@@ -70,6 +70,9 @@ public:
     /// wrong. To condemn a whole part, walk it in EMBLOCKSIZE steps.
     void corruptedData(uint64 startPos, uint64 endPos);
 
+    /// Mark what @p sender gave of a range bad, at any length. Verified data stays.
+    void corruptedBy(uint64 startPos, uint64 endPos, const Address& sender);
+
     [[nodiscard]] std::vector<EvaluationResult> evaluateData(uint16 part) const;
 
     /// Distinct senders that contributed to this part.

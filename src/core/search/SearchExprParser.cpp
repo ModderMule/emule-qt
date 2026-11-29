@@ -1047,12 +1047,23 @@ QByteArray buildSearchTermsPayload(const SearchParams& params, const QString& ka
         expr.add(parsed.expr);
     }
 
+    // a typed @complete as well: Kad entries carry FT_SOURCES only (see below)
+    if (forKad) {
+        for (SearchAttr& attr : expr.m_expr) {
+            if (attr.m_tag == FT_COMPLETE_SOURCES)
+                attr.m_tag = FT_SOURCES;
+        }
+    }
+
     // Filters, AND-chained on top. Order matches MFC GetSearchPacket:1030-1065.
     SearchExpr filters;
     if (!params.extension.isEmpty())
         addAndAttr(filters, SearchAttr(FT_FILEFORMAT, params.extension.toUtf8()));
-    if (params.availability > 0)
-        addAndAttr(filters, SearchAttr(FT_SOURCES, ED2K_SEARCH_OP_GREATER_EQUAL, params.availability));
+    // Kad publishers send no FT_COMPLETE_SOURCES: their FT_SOURCES is the complete count
+    // (preparePacketForTags). MFC disables the option for Kad (SearchParamsWnd.cpp:503).
+    const uint32 minSources = forKad ? std::max(params.availability, params.completeSources) : params.availability;
+    if (minSources > 0)
+        addAndAttr(filters, SearchAttr(FT_SOURCES, ED2K_SEARCH_OP_GREATER_EQUAL, minSources));
     if (params.maxSize > 0)
         addAndAttr(filters, SearchAttr(FT_FILESIZE, ED2K_SEARCH_OP_LESS_EQUAL, params.maxSize));
     if (params.minSize > 0)
@@ -1060,7 +1071,7 @@ QByteArray buildSearchTermsPayload(const SearchParams& params, const QString& ka
     // Archives and CD images are published and searched as "Pro" (MFC :968-975).
     if (!params.fileType.isEmpty())
         addAndAttr(filters, SearchAttr(FT_FILETYPE, ed2kFileTypeSearchTerm(params.fileType).toUtf8()));
-    if (params.completeSources > 0)
+    if (params.completeSources > 0 && !forKad)
         addAndAttr(filters, SearchAttr(FT_COMPLETE_SOURCES, ED2K_SEARCH_OP_GREATER_EQUAL, params.completeSources));
     if (params.minBitrate > 0)
         addAndAttr(filters, SearchAttr(FT_MEDIA_BITRATE, ED2K_SEARCH_OP_GREATER_EQUAL, params.minBitrate));

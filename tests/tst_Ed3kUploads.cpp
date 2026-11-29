@@ -119,6 +119,11 @@ private slots:
 void tst_Ed3kUploads::cleanup()
 {
     Ed3kUploadsBridge::setUploads(nullptr);
+    // no node: nothing forwarded, no relay partners
+    QVERIFY(!Ed3kUploadsBridge::forwarding().value(QStringLiteral("running")).toBool());
+    QCborArray known;
+    Ed3kUploadsBridge::appendBuddies(known);
+    QVERIFY(known.isEmpty());
 }
 
 void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()

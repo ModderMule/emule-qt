@@ -1,4 +1,6 @@
 #include "Ed3kHosterJoin.h"
+#include "Ed3kProxyLinkFilter.h"
+#include "Ed3kShared.h"
 
 #include "Ed3kHide.h"
 #include "Ed3kSession.h"
@@ -108,6 +110,8 @@ constexpr int kMaxAliasLinks = 4;
 constexpr qint64 kProofEveryMs = 6 * 3600 * 1000;
 constexpr qint64 kProofKeepMs = 7LL * 24 * 3600 * 1000;
 constexpr int kMaxShareLinks = 8;
+/// other links of a file proxies may fetch too (proxy.md §7.1)
+constexpr int kMaxProxyMirrors = 4;
 /// an unfinished item in Temp: <key>.hoster.part and its state <key>.hoster.part.met (JSON)
 const QString kPartSuffix = QStringLiteral(".hoster.part");
 const QString kMetSuffix = QStringLiteral(".hoster.part.met");
@@ -205,6 +209,15 @@ struct Ed3kHosterJoin::Entry {
         QString hash;
     };
     QList<OwnMirror> ownMirrors;
+    /// the own Checks of its links (proxy.md §7.1; not saved)
+    QList<OwnMirror> linkChecks;
+    // the told checksum as a name of the file (hoster.md §4.1)
+    QString hashName;                    ///< "md5:…" the complete file matched
+    bool hashOut = false;                ///< the core keeps its ALIAS record (not saved)
+    bool hashTried = false;              ///< its record was looked for (this run)
+    bool hashLookup = false;             ///< `search` is that one
+    bool hashClaim = false;              ///< the root came from it: the whole file's hash judges it
+    std::vector<ffi::Key32> hashPublishers;
 };
 
 /// Ed3kProxyOwn of the join.
@@ -294,6 +307,10 @@ void Ed3kHosterJoin::setProxyBuyer(Ed3kProxyBuyer* buyer)
             if (!e->have.contains(off))
                 return false;
         return from < to;
+    });
+    buyer->setRecheck([this](quint32 id) {
+        if (Entry* e = find(id); e && e->item.viaProxy)
+            checkProxyLinks(*e);
     });
     connect(buyer, &B::phaseChanged, this, &Ed3kHosterJoin::onProxyPhase);
     connect(buyer, &B::blockReady, this, &Ed3kHosterJoin::onProxyBlock);
@@ -479,6 +496,7 @@ void Ed3kHosterJoin::stop()
             l.checking = false;
         }
         e->sharedOut.clear();
+        e->hashOut = false;
     }
     m_aliasPending.clear();
     m_rootlessDone.clear();
@@ -1362,7 +1380,9 @@ void Ed3kHosterJoin::onOtherEvent(const ffi::Event& event)
                 e->item.name = safeName(QString::fromStdString(ck->name), kNoName);
             if (ck->size)
                 e->item.size = *ck->size;
-            askOpen(*e);
+            // hoster.md §4.1: no record of the link: one of the checksum told
+            if (!lookUpHash(*e))
+                askOpen(*e);
         }
     } else if (const auto* b = std::get_if<ev::LinkBlock>(&event))
         onLinkBlock(b->link, b->root, b->offset, b->data);
@@ -1685,7 +1705,9 @@ void Ed3kHosterJoin::begin(Entry& e)
     e.peerTried.clear();
     e.hashType.clear();
     e.hash.clear();
+    e.hashLookup = false;
     if (!keep) {
+        e.hashClaim = false;
         e.have.clear();
         if (!keepWhole)
             e.wholeAt = 0;
@@ -1803,6 +1825,27 @@ void Ed3kHosterJoin::lookUp(Entry& e)
     setState(e, State::Looking);
 }
 
+bool Ed3kHosterJoin::lookUpHash(Entry& e)
+{
+    // bytes held already go on with the link
+    if (e.hashTried || e.item.generic || e.item.viaProxy || e.wholeAt > 0 || e.hash.isEmpty() || m_session.contactCount() == 0)
+        return false;
+    auto* eng = m_session.engine();
+    const auto id = Ed3kProxyLinkFilter::checksumId(e.hashType + QLatin1Char(':') + e.hash.trimmed().toLower());
+    if (!eng || !id)
+        return false;
+    e.hashTried = true;
+    const auto search = eng->aliasSearchStart(m_session.now(), id->first, std::span<const std::uint8_t>{id->second}, ED3K_REL_SAME);
+    if (!search)
+        return false;
+    e.search = *search;
+    e.hashLookup = true;
+    m_searches[*search] = e.item.id;
+    e.nextAskAt = nowMs() + kLookupMs;
+    setState(e, State::Looking);
+    return true;
+}
+
 void Ed3kHosterJoin::onAliasFound(const ev::AliasFound& found)
 {
     const quint32 id = m_searches[found.search];
@@ -1820,12 +1863,28 @@ void Ed3kHosterJoin::onAliasFound(const ev::AliasFound& found)
         if (auto next = eng->aliasSearchNext(found.search); next && *next)
             cand = **next;
     (void)eng->aliasSearchEnd(found.search);
+    if (std::exchange(e->hashLookup, false)) {
+        e->nextAskAt = 0;
+        // the size is known: another one is another file
+        if (!cand || (e->item.size > 0 && cand->size != e->item.size)) {
+            askOpen(*e);
+            return;
+        }
+        if (e->link)
+            (void)eng->linkRemove(e->link);
+        e->link = 0;
+        e->hashClaim = true;
+        e->hashPublishers = cand->publishers;
+        logInfo(QStringLiteral("%1: the hoster's checksum names a file known in ed3k").arg(e->item.host));
+        startRooted(*e, cand->root, cand->size, {}, cand->publishers.empty() ? std::nullopt : std::optional(cand->publishers.front()));
+        return;
+    }
     if (!cand) {
         startRootless(*e);
         return;
     }
     if (e->item.viaProxy) {
-        startProxy(*e, cand->root, cand->size, cand->publishers);
+        startProxy(*e, cand->root, cand->size, cand->publishers, cand->sites);
         return;
     }
     std::optional<ffi::Key32> publisher;
@@ -2959,7 +3018,10 @@ void Ed3kHosterJoin::checkComplete(Entry& e)
     if (!e.root || e.item.size == 0)
         return;
     const std::uint64_t blocks = (e.item.size + kBlock - 1) / kBlock;
-    if (e.have.size() >= blocks)
+    // alias.md §4.1: a root a checksum named is judged by it
+    if (e.have.size() >= blocks && e.hashClaim && !e.hashing && checkHash(e))
+        return;
+    if (e.have.size() >= blocks && !e.hashing)
         finish(e);
     else
         changed(e);
@@ -2972,6 +3034,7 @@ void Ed3kHosterJoin::finish(Entry& e)
     const QString from = e.item.file;
     // proxy.md §6.3: an own fetch from the link agreed with the root
     const bool vouched = e.item.viaProxy && m_buyer && m_buyer->ownVouched(e.item.id);
+    const QStringList mirrors = e.item.viaProxy && m_buyer ? m_buyer->ownVouchedMirrors(e.item.id) : QStringList();
     release(e, true);
     // the incoming folder (a package's own folder in it), with a name that is free; an
     // archive to be unpacked waits in Temp instead: only what it holds goes to incoming
@@ -2995,6 +3058,8 @@ void Ed3kHosterJoin::finish(Entry& e)
     setState(e, State::Complete, archive ? Reason::UnpackWaiting : Reason::None);
     if (vouched)
         shareOwnLink(e);
+    for (const QString& url : mirrors)
+        shareLink(e, url);
     save();
     if (archive)
         queueUnpacks();
@@ -3046,21 +3111,55 @@ void Ed3kHosterJoin::hashChecked(quint32 id, std::uint64_t link, const QString& 
         return;
     } else {
         logInfo(QStringLiteral("%1: %2 matches the hoster's %3").arg(e->item.host, e->item.name, e->hashType));
+        e->hashClaim = false;
+        // hoster.md §4.1: a told checksum is a name too
+        const QString name = e->hashType + QLatin1Char(':') + e->hash.trimmed().toLower();
+        if (Ed3kProxyLinkFilter::checksumId(name))
+            e->hashName = name;
     }
     if (e->item.viaProxy) {
-        finishProxy(*e, !digest.isEmpty());
+        // proxy.md §6.3: garbage can be made to fit a CRC, it proves nothing
+        if (digest.isEmpty() || Ed3kProxyPlan::strongHash(e->hashType, e->hash))
+            finishProxy(*e, !digest.isEmpty());
+        else if (m_buyer)
+            m_buyer->verify(id);
         return;
     }
     finish(*e);
+    if (e->item.state == State::Complete && !e->shared.isEmpty())
+        publishShared(*e);
     if (held && e->item.state == State::Complete)
         vouch(*e, held->first, held->second);
 }
 
 void Ed3kHosterJoin::dropBadFile(Entry& e, const QString& type)
 {
+    // proxy.md §7.1: the links were not one file, it goes on with one of them
+    if (e.item.viaProxy && m_buyer && m_buyer->mismatch(e.item.id)) {
+        logWarning(QStringLiteral("%1: %2 does not match the hoster's %3, its mirrors differ").arg(e.item.host, e.item.name, type));
+        touch(e);
+        changed(e);
+        return;
+    }
     logWarning(QStringLiteral("%1: %2 does not match the hoster's %3, dropped").arg(e.item.host, e.item.name, type));
-    if (e.item.viaProxy && m_buyer)
-        m_buyer->mismatch(e.item.id);
+    // alias.md §4.1: another file was found under the checksum: its publisher is ignored, the link goes on
+    if (e.hashClaim) {
+        if (auto* eng = m_session.engine(); eng && !e.hashPublishers.empty())
+            (void)eng->aliasBan(m_session.now(), e.hashPublishers);
+        e.hashPublishers.clear();
+        e.hashClaim = false;
+        if (e.root)
+            stopDownload(*e.root);
+        release(e, false);
+        QFile::remove(e.item.file);
+        e.root.reset();
+        e.have.clear();
+        e.wholeAt = 0;
+        e.item.done = 0;
+        begin(e);
+        touch(e);
+        return;
+    }
     std::erase_if(m_rootlessDone, [&e](const auto& d) { return d.second == e.item.id; });
     release(e, false);
     e.root.reset();
@@ -3192,7 +3291,10 @@ void Ed3kHosterJoin::onTick()
             m_searches.erase(*e.search);
             e.search.reset();
             e.nextAskAt = 0;
-            startRootless(e);
+            if (std::exchange(e.hashLookup, false))
+                askOpen(e);
+            else
+                startRootless(e);
             continue;
         }
         if ((e.item.state == State::Queued || e.item.state == State::Waiting) && e.nextAskAt && e.nextAskAt <= now) {
@@ -3618,6 +3720,23 @@ void Ed3kHosterJoin::publishShared(Entry& e)
             logInfo(QStringLiteral("%1: link withdrawn (ALIAS url)").arg(host));
         }
     }
+    // hoster.md §4.1: the told checksum too, unless every link is held back
+    const bool wantHash = m_prefs.publishLinks && !anonFile && !deleted && !e.hashName.isEmpty() && aliases > 0;
+    if (wantHash != e.hashOut)
+        if (const auto id = Ed3kProxyLinkFilter::checksumId(e.hashName)) {
+            const std::vector<ffi::Bytes> list{Ed3kShared::sameAlias(id->first, id->second, e.item.size, *e.root, e.item.name)};
+            if (!wantHash) {
+                (void)eng->unpublishAlias(t, list);
+                e.hashOut = false;
+            } else if (auto ok = eng->publishAlias(t, list); ok) {
+                e.hashOut = true;
+                logInfo(QStringLiteral("%1: checksum published (ALIAS %2)").arg(e.item.host, QLatin1StringView(id->first.data(), qsizetype(id->first.size()))));
+            } else if (ok.error() == ffi::Error::State) {
+                waiting = true;
+            } else {
+                logDebug([&]() -> QString { return QStringLiteral("%1: checksum not published (error %2)").arg(e.item.host, errorName(ok.error())); });
+            }
+        }
     if (waiting)
         m_aliasPending.try_emplace(e.item.id, now);
     else
@@ -4008,6 +4127,8 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
     }
     if (const QJsonObject bought = m_buyer && m_buyer->active(it.id) ? m_buyer->json(it.id) : e.proxy; !bought.isEmpty())
         o.insert(QStringLiteral("proxy"), bought);
+    if (!e.hashName.isEmpty())
+        o.insert(QStringLiteral("hashName"), e.hashName);
     if (it.generic)
         o.insert(QStringLiteral("generic"), true);
     if (it.retired)
@@ -4048,6 +4169,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e) const
     e.proxyAuto = o.value(QStringLiteral("viaProxy")).toInt() == 2;
     it.unverified = o.value(QStringLiteral("unverified")).toBool();
     e.proofUntil = o.value(QStringLiteral("proofUntil")).toInteger();
+    e.hashName = o.value(QStringLiteral("hashName")).toString();
     e.proxy = o.value(QStringLiteral("proxy")).toObject();
     for (const QJsonValue& f : o.value(QStringLiteral("heldFiles")).toArray())
         e.heldFiles << f.toString();
@@ -4437,6 +4559,7 @@ void Ed3kHosterJoin::onDeletedEnded(const DeletedFile& f)
     // the engine dropped its records (aliasEndDeleted): out of date here
     for (SharedLink& l : e->shared)
         l.aliasOut = false;
+    e->hashOut = false;
     m_aliasPending.erase(id);
     if (e->item.retired) {
         release(*e, true);
@@ -4709,32 +4832,45 @@ void Ed3kHosterJoin::beginProxy(Entry& e)
     // the hoster's checksum by our own Check: what proves the file at the end (§6.3)
     e.ownResumable.reset();
     e.ownMirrors.clear();
-    if (m_resolver && m_resolver->available()) {
-        const auto check = [this, &e](const QString& url) {
-            const QString host = QUrl(url).host().toLower();
-            auto account = accountFor(host);
-            if (account)
-                account->premium = ownTraffic(host);   // what its plugin then resumes
-            m_proxyChecks[m_resolver->check(url, account)] = {e.item.id, url};
-        };
-        check(e.item.url);
-        // no account for the link's hoster: a mirror at one with an account may serve the samples
-        int n = 0;
-        if (m_prefs.proxyBuySamples && !ownTraffic(e.item.host))
-            for (const QString& url : e.item.mirrors + e.item.tried)
-                if (n < 2 && url != e.item.url && ownTraffic(QUrl(url).host().toLower())) {
-                    ++n;
-                    check(url);
-                }
-    }
+    e.linkChecks.clear();
+    checkProxyLinks(e);
     if (e.root && !e.have.empty())
         startProxy(e, e.root, e.item.size, {});
     else
         lookUp(e);
 }
 
+QStringList Ed3kHosterJoin::proxyMirrors(const Entry& e) const
+{
+    // a link that may carry the user's login or session is never sent unasked (§12)
+    QStringList out;
+    for (const QString& url : e.item.mirrors + e.item.tried)
+        if (out.size() < kMaxProxyMirrors && url != e.item.url && !out.contains(url) && !linkLooksPrivate(url)
+            && !Ed3kProxyBuyer::publicLink(url).isEmpty())
+            out << url;
+    return out;
+}
+
+void Ed3kHosterJoin::checkProxyLinks(Entry& e)
+{
+    if (!m_resolver || !m_resolver->available())
+        return;
+    const auto check = [this, &e](const QString& url) {
+        const QString host = QUrl(url).host().toLower();
+        auto account = accountFor(host);
+        if (account)
+            account->premium = ownTraffic(host);   // what its plugin then resumes
+        m_proxyChecks[m_resolver->check(url, account)] = {e.item.id, url};
+    };
+    check(e.item.url);
+    // §7.1: their checksums show whether they are the same file
+    // was: only mirrors at a hoster with an own account, for samples
+    for (const QString& url : proxyMirrors(e))
+        check(url);
+}
+
 void Ed3kHosterJoin::startProxy(Entry& e, const std::optional<ffi::Root>& root, std::uint64_t size,
-                                const std::vector<ffi::Key32>& publishers)
+                                const std::vector<ffi::Key32>& publishers, std::uint32_t sites)
 {
     e.nextAskAt = 0;
     if (e.item.file.isEmpty())
@@ -4748,7 +4884,14 @@ void Ed3kHosterJoin::startProxy(Entry& e, const std::optional<ffi::Root>& root, 
     for (const ffi::Key32& k : publishers)
         nodes.push_back(ffi::nodeIdOfKey(k));
     setState(e, State::Queued, Reason::ProxySearching);
-    (void)m_buyer->start(e.item.id, e.item.url, root ? size : 0, e.proxy, root, nodes);
+    const quint32 id = e.item.id;
+    (void)m_buyer->start(id, e.item.url, root ? size : 0, e.proxy, root, nodes, false, sites);
+    if (m_buyer->active(id)) {
+        m_buyer->setMirrors(id, proxyMirrors(e));
+        const auto checks = e.linkChecks;
+        for (const auto& c : checks)
+            m_buyer->ownCheck(id, c.url, c.size, c.hashType, c.hash);
+    }
     touch(e);
 }
 
@@ -4855,6 +4998,16 @@ void Ed3kHosterJoin::onProxyWhole(quint32 id)
         checkComplete(*e);
         return;
     }
+    // §6.3: any link's own checksum, a CRC only without a better one
+    if (!Ed3kProxyPlan::strongHash(e->hashType, e->hash) || !digestKnown(e->hashType))
+        for (const auto& [type, value] : m_buyer->checksums(id))
+            if (digestKnown(type)) {
+                e->hashType = type;
+                e->hash = value;
+                break;
+            }
+    if (m_buyer->info(id).kadOnly)
+        logWarning(QStringLiteral("%1: only Kad records say that its links are one file").arg(e->item.name));
     // a hash of the own Check is the stronger proof; without one an ALIAS record may
     if (!checkHash(*e))
         m_buyer->verify(id);
@@ -4871,6 +5024,7 @@ void Ed3kHosterJoin::onProxyVerified(quint32 id, const QByteArray& root)
         if (!e->item.unverified)
             return;
         const bool vouched = m_buyer->ownVouched(id);
+        const QStringList mirrors = m_buyer->ownVouchedMirrors(id);
         e->proxy = m_buyer->json(id);
         m_buyer->stop(id);
         e->item.unverified = false;
@@ -4892,6 +5046,8 @@ void Ed3kHosterJoin::onProxyVerified(quint32 id, const QByteArray& root)
         }
         if (vouched)
             shareOwnLink(*e);
+        for (const QString& url : mirrors)
+            shareLink(*e, url);
         changed(*e);
         save();
         return;
@@ -4943,7 +5099,10 @@ void Ed3kHosterJoin::finishProxy(Entry& e, bool proven)
         finish(e);
         // §6.3: the own Check's checksum of the whole file: the link may be published
         if (e.item.state == State::Complete) {
-            shareOwnLink(e);
+            // each link whose own Check told that checksum
+            for (const auto& c : std::as_const(e.linkChecks))
+                if (c.hashType == e.hashType && c.hash.compare(e.hash, Qt::CaseInsensitive) == 0)
+                    shareLink(e, c.url);
             save();
         }
         return;
@@ -4957,12 +5116,20 @@ void Ed3kHosterJoin::finishProxy(Entry& e, bool proven)
 
 void Ed3kHosterJoin::shareOwnLink(Entry& e)
 {
-    if (linkLooksPrivate(e.item.url) || std::ranges::any_of(e.shared, [&e](const SharedLink& l) { return l.url == e.item.url; }))
+    shareLink(e, e.item.url);
+}
+
+void Ed3kHosterJoin::shareLink(Entry& e, const QString& url)
+{
+    if (linkLooksPrivate(url) || std::ranges::any_of(e.shared, [&url](const SharedLink& l) { return l.url == url; }))
         return;
     SharedLink l;
-    l.url = e.item.url;
+    l.url = url;
     l.checkedAt = nowMs();
-    e.shared.prepend(l);
+    if (url == e.item.url)
+        e.shared.prepend(l);
+    else
+        e.shared.append(l);
     publishShared(e);
 }
 
@@ -4995,8 +5162,9 @@ std::optional<Ed3kHosterJoin::OwnLink> Ed3kHosterJoin::ownLink(const Entry& e) c
     for (const auto& m : e.ownMirrors) {
         if (m.size == 0 || m.size != e.item.size || !ownTraffic(QUrl(m.url).host().toLower()))
             continue;
+        // a CRC shows nothing (§6.3), only that a file is another one
         const bool both = !m.hash.isEmpty() && m.hashType == e.hashType && !e.hash.isEmpty();
-        const bool same = both && m.hash.compare(e.hash, Qt::CaseInsensitive) == 0;
+        const bool same = both && Ed3kProxyPlan::strongHash(m.hashType, m.hash) && m.hash.compare(e.hash, Qt::CaseInsensitive) == 0;
         // a checksum shows the same file; the name alone only makes a match worth something
         if (same || (!both && m.name.compare(e.item.name, Qt::CaseInsensitive) == 0))
             return OwnLink{m.url, same, false};
@@ -5155,7 +5323,7 @@ void Ed3kHosterJoin::readOwn(Ed3kResolver::TaskId task)
         const auto cv = ffi::proxyPieceCv(got.size, got.piece, std::as_bytes(std::span{data.constData(), std::size_t(data.size())}));
         endOwn(task, !cv, QStringLiteral("not a whole piece"));
         if (cv && m_buyer)
-            m_buyer->ownFetched(got.id, got.piece, *cv, got.day, got.proves, got.link);
+            m_buyer->ownFetched(got.id, got.piece, *cv, got.day, got.proves, got.link, got.link ? QString() : got.url);
     });
 }
 
@@ -5181,10 +5349,20 @@ void Ed3kHosterJoin::onProxyCheck(quint32 id, const QString& url, const Resolver
     Entry* e = find(id);
     if (!e || !e->item.viaProxy || e->item.state == State::Complete)
         return;
+    const auto old = std::ranges::find(e->linkChecks, url, &Entry::OwnMirror::url);
+    if (old != e->linkChecks.end())
+        e->linkChecks.erase(old);
+    e->linkChecks.append({url, ev.name, ev.size, ev.hashType, ev.hash});
+    const auto tell = [this, id, &url, &ev] {
+        if (m_buyer && m_buyer->active(id))
+            m_buyer->ownCheck(id, url, ev.size, ev.hashType, ev.hash);
+    };
     if (url != e->item.url) {
         // not resumable: no use as a sample source
-        if (ev.resumable.value_or(true))
+        e->ownMirrors.removeIf([&url](const auto& m) { return m.url == url; });
+        if (ev.resumable.value_or(true) && ownTraffic(QUrl(url).host().toLower()))
             e->ownMirrors.append({url, ev.name, ev.size, ev.hashType, ev.hash});
+        tell();
         return;
     }
     // §6.3: the checksum of the buyer's own Check proves the file at the end
@@ -5194,6 +5372,7 @@ void Ed3kHosterJoin::onProxyCheck(quint32 id, const QString& url, const Resolver
     if (!ev.name.isEmpty())
         e->item.name = safeName(ev.name, kNoName);
     changed(*e);
+    tell();
 }
 
 } // namespace eMule::ed3k

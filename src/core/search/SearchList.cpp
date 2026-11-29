@@ -18,6 +18,7 @@
 #include "utils/OtherFunctions.h"
 #include "utils/ArgStr.h"
 
+#include <algorithm>
 #include <QRegularExpression>
 
 
@@ -61,6 +62,8 @@ uint32 SearchList::newSearch(const QString& resultFileType, const SearchParams& 
     SearchListEntry entry;
     entry.searchID = m_currentSearchID;
     entry.keywords = searchKeywordTokens(params.expression);
+    entry.minSources = params.availability;
+    entry.minCompleteSources = params.completeSources;
     m_fileLists.push_back(std::move(entry));
 
     m_foundFilesCount[m_currentSearchID] = 0;
@@ -131,6 +134,29 @@ void SearchList::setSearchExpression(uint32 searchID, const QString& expression)
 {
     if (SearchListEntry* entry = findEntry(searchID))
         entry->keywords = searchKeywordTokens(expression);
+}
+
+void SearchList::setSourceLimits(uint32 searchID, const SearchParams& params)
+{
+    if (SearchListEntry* entry = findEntry(searchID)) {
+        entry->minSources = params.availability;
+        entry->minCompleteSources = params.completeSources;
+    }
+}
+
+bool SearchList::meetsSourceLimits(const SearchFile& file, uint32 minSources, uint32 minCompleteSources)
+{
+    if (minSources == 0 && minCompleteSources == 0)
+        return true;
+    if (file.isMetaResult()) {
+        // a Usenet release or web link set has no sources
+        return !file.meta().isTorrent() || file.meta().seeders >= std::max(minSources, minCompleteSources);
+    }
+    if (file.isWebOrigin())
+        return true;   // a page states no counts
+    if (file.isKadResult() || file.isKadOrigin())
+        return file.sourceCount() >= std::max(minSources, minCompleteSources);
+    return file.sourceCount() >= minSources && file.completeSourceCount() >= minCompleteSources;
 }
 
 void SearchList::releaseEd2kRouting(uint32 searchID)
@@ -515,6 +541,11 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         }
         ++topLevelRows;
     }
+
+    // A listed file keeps every answer's sources; a new one must reach the limits
+    if (!parent && !clientResponse
+        && !meetsSourceLimits(*fileOwner, entry->minSources, entry->minCompleteSources))
+        return;
 
     // Per-search cap on distinct files: flood guard, known files still merge
     const uint32 cap = m_maxResultsPerSearch ? m_maxResultsPerSearch : kMaxResultsPerSearch;

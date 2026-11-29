@@ -391,6 +391,7 @@ void tst_CategoryDialog::networkInfo_listsServerFeaturesAndLanMode()
          QCborMap{{QStringLiteral("connected"), true},
                   {QStringLiteral("server"),
                    QCborMap{{QStringLiteral("name"), QStringLiteral("srv")},
+                            {QStringLiteral("version"), QStringLiteral("17<img src='file://h/s'>")},
                             {QStringLiteral("softFiles"), 1000}, {QStringLiteral("hardFiles"), 5000},
                             {QStringLiteral("ping"), 42}, {QStringLiteral("features"), features}}}}},
         {QStringLiteral("kad"),
@@ -404,6 +405,8 @@ void tst_CategoryDialog::networkInfo_listsServerFeaturesAndLanMode()
         return doc.toPlainText();
     };
 
+    // a server's text is never markup
+    QVERIFY(!NetworkInfoDialog::infoHtml(info, true).contains(QStringLiteral("<img")));
     const QString extended = textOf(NetworkInfoDialog::infoHtml(info, /*extended*/ true));
     QVERIFY2(extended.contains(QStringLiteral("TCP compression:\tYes"))
                  || extended.contains(QRegularExpression(QStringLiteral("TCP compression:\\s+Yes"))),

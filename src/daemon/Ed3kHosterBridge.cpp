@@ -825,7 +825,15 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                                     {QStringLiteral("note"), p.note},
                                     {QStringLiteral("resumeAt"), qint64(p.resumeAt)},
                                     {QStringLiteral("sampled"), p.sampled},
-                                    {QStringLiteral("ownSampled"), p.ownSampled}});
+                                    {QStringLiteral("ownSampled"), p.ownSampled},
+                                    {QStringLiteral("host"), p.host}});
+        QCborArray mirrors;
+        for (const auto& m : info->mirrors)
+            mirrors.append(QCborMap{{QStringLiteral("host"), m.host},
+                                    {QStringLiteral("state"), m.state},
+                                    {QStringLiteral("by"), m.by},
+                                    {QStringLiteral("note"), m.note},
+                                    {QStringLiteral("pieces"), m.pieces}});
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("phase"), int(info->phase)},
                                                          {QStringLiteral("spent"), qint64(info->spent)},
                                                          {QStringLiteral("spentToday"), qint64(info->spentToday)},
@@ -834,6 +842,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                                                          {QStringLiteral("ownChecked"), info->ownChecked},
                                                          {QStringLiteral("ownInconclusive"), info->ownInconclusive},
                                                          {QStringLiteral("checksum"), info->agreedChecksum},
+                                                         {QStringLiteral("kadOnly"), info->kadOnly},
+                                                         {QStringLiteral("mirrors"), mirrors},
                                                          {QStringLiteral("proxies"), proxies}}));
         break;
     }

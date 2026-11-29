@@ -602,13 +602,19 @@ SideHasherFactory Ed3kShared::sideHasherFactory(quint64 pipeFrom)
 
 ffi::Bytes Ed3kShared::ed2kAlias(const QByteArray& md4, std::uint64_t size, const ffi::Root& root, const QString& name)
 {
-    // Alias (proto): scheme 1, id 2, rel 3 (SAME = 0, left out), root 4, size 5, name 6
     QByteArray id = md4;
     for (int i = 7; i >= 0; --i)
         id.append(char((size >> (8 * i)) & 0xff));
+    return sameAlias("ed2k", u8(id), size, root, name);
+}
+
+ffi::Bytes Ed3kShared::sameAlias(std::string_view scheme, std::span<const std::uint8_t> id, std::uint64_t size, const ffi::Root& root,
+                                 const QString& name)
+{
+    // Alias (proto): scheme 1, id 2, rel 3 (SAME = 0, left out), root 4, size 5, name 6
     ffi::Bytes out;
-    lenField(out, 0x0a, u8(QByteArrayLiteral("ed2k")));
-    lenField(out, 0x12, u8(id));
+    lenField(out, 0x0a, {reinterpret_cast<const std::uint8_t*>(scheme.data()), scheme.size()});
+    lenField(out, 0x12, id);
     lenField(out, 0x22, root.bytes);
     out.push_back(std::byte(0x28));
     varint(out, size);

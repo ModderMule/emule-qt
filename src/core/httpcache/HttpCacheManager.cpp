@@ -208,6 +208,12 @@ void HttpCacheManager::handlePacket(UpDownClient* sender, const uint8* data, uin
         // would look exactly like this to us.
         logDebug([&]() -> QString { return QStringLiteral("HTTP Cache: bad packet from %1: %2")
                      .arg(sender->userName(), parsed.error); });
+        // An offer we understood, but with an impossible link, is the peer's doing
+        if (parsed.badOffer) {
+            std::array<uint8, 16> hash{};
+            std::memcpy(hash.data(), sender->userHash(), hash.size());
+            noteBadLink(hash, sender->connectAddress(), parsed.error);
+        }
         break;
     }
 }
@@ -771,6 +777,10 @@ void HttpCacheManager::handleReport(UpDownClient* sender, const HttpCacheReport&
     if (it == m_entries.end())
         return;
 
+    // Only who was offered the chunk can have fetched it
+    if (!sender || !it->offeredTo.contains(QByteArray(reinterpret_cast<const char*>(sender->userHash()), 16)))
+        return;
+
     if (report.result == HttpCacheResult::Ok) {
         logDebug([&]() -> QString { return QStringLiteral("HTTP Cache: %1 fetched part %2 (%3 bytes)")
                      .arg(argStr(sender ? sender->userName() : QString()),
@@ -1052,11 +1062,12 @@ void HttpCacheManager::handleOffer(UpDownClient* sender, const HttpCacheOffer& o
 
 void HttpCacheManager::handleCancel(UpDownClient* sender, const HttpCacheReport& report)
 {
-    Q_UNUSED(sender);
-
     const QString key = entryKey(report.fileHash, report.partIndex);
 
-    if (auto* client = m_fetches.value(key, nullptr)) {
+    // Only who made the offer can withdraw it; one found in Kad has no such peer
+    auto* client = m_fetches.value(key, nullptr);
+    if (client && !m_kadFetches.contains(key)
+        && std::memcmp(client->offeringPeerHash().data(), sender->userHash(), 16) == 0) {
         logDebug([&]() -> QString { return QStringLiteral("HTTP Cache: offer for part %1 withdrawn")
                      .arg(report.partIndex); });
         client->sendCancelTransfer();
@@ -1100,6 +1111,16 @@ void HttpCacheManager::onFetchFinished(HttpCacheClient* client, HttpCacheResult 
         logDebug([&]() -> QString { return QStringLiteral("HTTP Cache: fetch of part %1 ended with code %2")
                      .arg(client->partIndex())
                      .arg(static_cast<int>(result)); });
+    }
+
+    // Not what the offer promised: blamed like corrupt eD2K data, on the peer that gave
+    // the link. Not HttpFailed, a server can be down or the chunk expired.
+    if (!fromKad && (result == HttpCacheResult::Corrupt || result == HttpCacheResult::SizeMismatch)) {
+        PartFile* file = theApp.downloadQueue ? theApp.downloadQueue->fileByID(client->offer().fileHash.data()) : nullptr;
+        if (file && client->plainWritten() > 0)
+            file->blameCorruptSender(client->partIndex(), client->plainWritten(), client->offeringPeerAddress());
+        else
+            noteBadLink(client->offeringPeerHash(), client->offeringPeerAddress(), QStringLiteral("not the chunk it offered"));
     }
 
     if (result != HttpCacheResult::Ok && fromKad) {
@@ -1482,6 +1503,28 @@ size_t HttpCacheManager::reachablePeerCount(const Candidate& candidate, CacheRea
         [reach, lanMode](const UpDownClient* peer) {
             return cacheReachAllowsPeer(reach, peerReachAddress(peer), lanMode);
         }));
+}
+
+void HttpCacheManager::noteBadLink(const std::array<uint8, 16>& peerHash, const Address& address, const QString& why)
+{
+    const QByteArray id(reinterpret_cast<const char*>(peerHash.data()), 16);
+    if (m_badLinks.size() >= kFetchLedgerMax && !m_badLinks.contains(id))
+        m_badLinks.clear();
+    // No bytes to weigh against good ones as the corruption black box does: a few tries
+    if (++m_badLinks[id] < kMaxBadLinks || !theApp.clientList)
+        return;
+    m_badLinks.remove(id);
+
+    const QString reason = QStringLiteral("Sent %1 invalid HTTP Cache links (%2)").arg(argStr(kMaxBadLinks), argStr(why));
+    UpDownClient* peer = theApp.clientList->findByUserHash(peerHash.data(), 0, 0);
+    if (peer && peer->connectAddress() == address) {
+        logLeecher(QStringLiteral("HTTP Cache: banning %1: %2").arg(argStr(address.toString()), argStr(reason)));
+        peer->noteAnalyzerCorruptSender();
+        peer->ban(reason);
+    } else if (!address.isNull() && !theApp.clientList->isBannedClient(address)) {
+        logLeecher(QStringLiteral("HTTP Cache: banning %1: %2").arg(argStr(address.toString()), argStr(reason)));
+        theApp.clientList->addBannedClient(address);
+    }
 }
 
 } // namespace eMule

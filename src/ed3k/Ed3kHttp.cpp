@@ -26,6 +26,8 @@ namespace {
 
 // headers at most 64 of 8 KiB (host-io.md "Limits"); a bit of room for the status line
 constexpr qsizetype kMaxHeaderBytes = 64 * 8 * 1024 + 1024;
+/// One chunk size line; all trailers together
+constexpr qsizetype kMaxChunkLine = 8 * 1024;
 
 QByteArray methodName(std::uint32_t m)
 {
@@ -88,6 +90,7 @@ struct Ed3kHttp::Request {
     bool chunked = false;
     bool noBody = false;
     bool chunkTrailer = false;
+    qsizetype trailerBytes = 0;
 
     ~Request()
     {
@@ -436,6 +439,11 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
             if (r.chunkTrailer) {
                 // trailers end with an empty line
                 const qsizetype end = r.in.indexOf("\r\n");
+                r.trailerBytes += end < 0 ? 0 : end + 2;
+                if (r.trailerBytes > kMaxChunkLine || (end < 0 && r.in.size() > kMaxChunkLine)) {
+                    fail(id);
+                    return false;
+                }
                 if (end < 0)
                     return true;
                 const bool last = end == 0;
@@ -447,6 +455,10 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
                 continue;
             }
             const qsizetype eol = r.in.indexOf("\r\n");
+            if (eol > kMaxChunkLine || (eol < 0 && r.in.size() > kMaxChunkLine)) {
+                fail(id);
+                return false;
+            }
             if (eol < 0)
                 return true;
             QByteArray sizeText = r.in.left(eol);

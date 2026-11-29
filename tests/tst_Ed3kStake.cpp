@@ -106,7 +106,7 @@ private:
                 const QByteArray to = claimPaid ? QByteArray(32, '\0') : addressWord(kTo);
                 result = hex0x(to + word(claimReadyAt) + word(2'000'000));
             } else if (data.startsWith(keccak("stakeRate()").left(4))) {
-                result = hex0x(word(1'000'000'000'000'000'000ULL));   // 1 E3S per credit
+                result = hex0x(word(1'000'000'000'000'000'000ULL));   // 1 ED3K per credit
             } else {
                 // any other view (balance, account, delay, token, …): zeros, long enough for
                 // a struct (a short or ill-typed answer marks the endpoint failed)

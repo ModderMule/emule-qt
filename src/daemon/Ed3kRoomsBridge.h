@@ -13,6 +13,7 @@ namespace eMule {
 
 namespace ed3k {
 class Ed3kRooms;
+class Ed3kRoomDirectory;
 } // namespace ed3k
 
 namespace Ed3kRoomsBridge {
@@ -25,6 +26,13 @@ void setRooms(ed3k::Ed3kRooms* rooms);
 
 /// Answers a rooms request through `reply`. False: not one of them.
 bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ipc::IpcMessage&)>& reply);
+
+/// Rooms found (1254-1256); null when absent.
+/// @p friendName: the name of a friend by its node (16 B).
+void setDirectory(ed3k::Ed3kRoomDirectory* directory, std::function<QString(const QByteArray&)> friendName = {});
+
+/// Broadcasts the pushes of @p directory through @p broadcast for as long as it lives.
+void connectPushes(ed3k::Ed3kRoomDirectory& directory, std::function<void(const Ipc::IpcMessage&)> broadcast);
 
 /// Broadcasts the pushes of @p rooms through @p broadcast for as long as it lives.
 void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const Ipc::IpcMessage&)> broadcast);

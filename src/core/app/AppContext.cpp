@@ -172,8 +172,8 @@ bool AppContext::isOwnTcpPort(uint16 port) const
 uint32 AppContext::publicIP(bool ignoreKadIP) const
 {
     // MFC: CemuleApp::GetPublicIP() — Emule.cpp:1542, with the priority inverted:
-    // Kad outranks the ED2K value here. KadPrefs::setIPAddress() only commits an
-    // address two independent nodes agreed on, while a server's claim is one
+    // Kad outranks the ED2K value here. KadPrefs::reportIPAddress() only commits an
+    // address two different nodes agreed on, while a server's claim is one
     // unverified assertion from a single host.
     if (!ignoreKadIP) {
         // Kad holds IPs with the first octet in the MSB; ED2K wants it in the LSB.

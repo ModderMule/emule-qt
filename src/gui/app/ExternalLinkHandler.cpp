@@ -28,6 +28,7 @@
 #include "utils/ContainerDrop.h"
 #include "utils/TorrentLinks.h"
 #include "utils/ModalHost.h"
+#include "utils/PlainMessageBox.h"
 #include "utils/ArgStr.h"
 
 #include <QDesktopServices>
@@ -275,7 +276,7 @@ void ExternalLinkHandler::openNow(const QString& link)
                 const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
                 logWarning(QStringLiteral("ed3k file link not taken (%1): %2").arg(why, redactLinkSecret(link)));
                 if (window)
-                    QMessageBox::warning(window, tr("ed3k link"), why.isEmpty() ? tr("The ed3k link could not be added.") : why);
+                    PlainMessageBox::warning(window, tr("ed3k link"), why.isEmpty() ? tr("The ed3k link could not be added.") : why);
                 return;
             }
             // #119: no raise; a confirmation already raised before its box
@@ -457,7 +458,7 @@ void ExternalLinkHandler::askBootstrapSource(const Ipc::IpcMessage& msg)
     const qint64 ask = msg.fieldInt(0);
     const QString host = msg.fieldString(1);
     // bootstrap.md §3: the user decides, shown the host name of the URL
-    const auto answer = QMessageBox::question(
+    const auto answer = PlainMessageBox::question(
         m_mainWindow, tr("ed3k node list"),
         tr("A link wants to add a source of ed3k node lists:\n\n%1\n\n"
            "Node lists are used only to find the first ed3k nodes. Add this source?")
@@ -503,7 +504,7 @@ void ExternalLinkHandler::openEd3kSet(const QString& link, bool noWebsite)
         if (!reply.fieldBool(0)) {
             const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
             if (window)
-                QMessageBox::warning(window, tr("ed3k set"), why.isEmpty() ? tr("The set could not be followed.") : why);
+                PlainMessageBox::warning(window, tr("ed3k set"), why.isEmpty() ? tr("The set could not be followed.") : why);
             return;
         }
         if (!window)
@@ -558,6 +559,7 @@ void ExternalLinkHandler::tellEd3kSetVersion(const Ipc::IpcMessage& msg)
                                          argStr(added),
                                          argStr(changed)),
                                 QMessageBox::NoButton, m_mainWindow);
+    box->setTextFormat(Qt::PlainText);   // the title is the author's
     box->setAttribute(Qt::WA_DeleteOnClose);
     QPushButton* show = box->addButton(tr("Show"), QMessageBox::AcceptRole);
     box->addButton(tr("Later"), QMessageBox::RejectRole);
@@ -595,10 +597,10 @@ void ExternalLinkHandler::openEd3kNode(const QString& link)
     const QString id = q.queryItemValue(QStringLiteral("id"));
     const QStringList eps = q.allQueryItemValues(QStringLiteral("ep"), QUrl::FullyDecoded);
     if (id.isEmpty() || eps.isEmpty()) {
-        QMessageBox::warning(m_mainWindow, tr("ed3k node"), errorText(-10));
+        PlainMessageBox::warning(m_mainWindow, tr("ed3k node"), errorText(-10));
         return;
     }
-    if (QMessageBox::question(m_mainWindow, tr("ed3k node"),
+    if (PlainMessageBox::question(m_mainWindow, tr("ed3k node"),
                               tr("Use node %1 at %2 to find ed3k nodes?").arg(id.left(8), eps.join(QStringLiteral(", "))),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
             != QMessageBox::Yes
@@ -610,7 +612,7 @@ void ExternalLinkHandler::openEd3kNode(const QString& link)
     m_ipc->sendRequest(std::move(msg), [window](const Ipc::IpcMessage& reply) {
         if (reply.type() == Ipc::IpcMsgType::Result && reply.fieldBool(0))
             return;
-        QMessageBox::warning(window, tr("ed3k node"), tr("The node was not used.\n\n%1").arg(replyError(reply)));
+        PlainMessageBox::warning(window, tr("ed3k node"), tr("The node was not used.\n\n%1").arg(replyError(reply)));
     });
 }
 
@@ -626,7 +628,7 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
     const QString dn = q.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     const QString kid = q.queryItemValue(QStringLiteral("kid"), QUrl::FullyDecoded);
     if (!url.isValid() || url.host().isEmpty()) {
-        QMessageBox::warning(m_mainWindow, tr("ed3k cache server"), errorText(-10));
+        PlainMessageBox::warning(m_mainWindow, tr("ed3k cache server"), errorText(-10));
         return;
     }
     QString what = url.host();
@@ -636,7 +638,7 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
     if (!kid.isEmpty())
         text += QLatin1Char('\n') + tr("Upload key: %1").arg(kid);
     text += QStringLiteral("\n\n") + tr("Parts of the files you share may be uploaded there with this key. Add this cache server?");
-    if (QMessageBox::question(m_mainWindow, tr("ed3k cache server"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+    if (PlainMessageBox::question(m_mainWindow, tr("ed3k cache server"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             != QMessageBox::Yes
         || !m_ipc)
         return;
@@ -649,7 +651,7 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
             logInfo(QStringLiteral("ed3k cache server %1 added").arg(host));
             return;
         }
-        QMessageBox::warning(window, tr("ed3k cache server"), tr("The cache server was not added.\n\n%1").arg(replyError(reply)));
+        PlainMessageBox::warning(window, tr("ed3k cache server"), tr("The cache server was not added.\n\n%1").arg(replyError(reply)));
     });
 }
 
@@ -660,7 +662,7 @@ bool ExternalLinkHandler::confirmClickedDownload(const QString& title, const QSt
     if (m_mainWindow && thePrefs.bringToFrontOnLinkClick())
         m_mainWindow->restoreWindow();
     const QString what = name.isEmpty() ? tr("(no name)") : name;
-    return QMessageBox::question(m_mainWindow, title,
+    return PlainMessageBox::question(m_mainWindow, title,
                                  tr("Do you want to download the following file(s)?\n\n%1").arg(what),
                                  QMessageBox::Yes | QMessageBox::No)
         == QMessageBox::Yes;

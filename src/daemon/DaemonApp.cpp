@@ -86,6 +86,7 @@
 #include "Ed3kUploads.h"
 #include "Ed3kDownloads.h"
 #include "Ed3kFriends.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
 #include "Ed3kSearch.h"
 #include "Ed3kPlainCopies.h"
@@ -266,7 +267,8 @@ bool DaemonApp::start()
         thePrefs.setIpcTokens(tokens);
         thePrefs.save();
     }
-    logInfo(QStringLiteral("IPC auth token: %1").arg(tokens.first()));
+    // the token itself is never logged: the logs are readable over REST/MCP
+    logInfo(QStringLiteral("IPC auth token: see %1").arg(thePrefs.filePath()));
 
     // Resolve and log public IP (non-blocking, opt-in)
     if (thePrefs.logPublicIP()) {
@@ -588,6 +590,16 @@ bool DaemonApp::start()
     // rooms (room.md); attaches on statusChanged and joins the saved rooms again
     m_ed3kRooms = std::make_unique<ed3k::Ed3kRooms>(*m_ed3kSession);
     Ed3kRoomsBridge::setRooms(m_ed3kRooms.get());
+    // listed and recommended rooms (room.md §5.1, §5.2)
+    m_ed3kRoomDirectory = std::make_unique<ed3k::Ed3kRoomDirectory>(*m_ed3kSession, *m_ed3kRooms, thePrefs.configDir());
+    Ed3kRoomsBridge::setDirectory(m_ed3kRoomDirectory.get(), [f = m_ed3kFriends.get()](const QByteArray& node) {
+        const auto id = ed3k::Ed3kFriends::nodeFrom(node);
+        return id ? f->nameOf(*id) : QString();
+    });
+    Ed3kRoomsBridge::connectPushes(*m_ed3kRoomDirectory, [this](const IpcMessage& msg) {
+        if (m_ipcServer)
+            m_ipcServer->broadcast(msg);
+    });
     // paired phones over the ed3k tunnel (ALPN emuleqt-ipc/1); listens on statusChanged
     Ed3kTunnelBridge::setSession(m_ed3kSession.get(), m_ed3kFriends.get());
     Ed3kRoomsBridge::connectPushes(*m_ed3kRooms, [this](const IpcMessage& msg) {
@@ -862,6 +874,11 @@ bool DaemonApp::start()
             v.judged = J::Mark;
         return v;
     });
+    // rooms found: hidden and marked files as in a search
+    if (m_ed3kRoomDirectory)
+        m_ed3kRoomDirectory->setJudge([s = QPointer(m_ed3kSearch.get())](const ::ed3k::FoundFile& f) {
+            return s ? s->judge(f) : ed3k::Ed3kSearch::Verdict{};
+        });
     // a verdict, a mode or a set's manifest changed: the rows shown are judged again
     {
         auto rejudge = [s = m_ed3kSearch.get()] { (void)s->rejudge(); };
@@ -943,7 +960,7 @@ bool DaemonApp::start()
         w.hiding = m_ed3kSession && m_ed3kSession->hide().hidingWanted();
         if (m_ed3kCredit) {
             const auto c = m_ed3kCredit->status();
-            w.configured = c.configured && c.download && c.endpoints > 0;
+            w.configured = c.configured && c.endpoints > 0;
             w.balance = c.balance;
             w.overdrawn = c.overdrawn;
             w.ledgerDown = c.ledgerDown;
@@ -1454,6 +1471,10 @@ void DaemonApp::stop()
     Ed3kBridge::setShared(nullptr);
     m_ed3kShared.reset();
     m_ed3kSharedSource.reset();
+    Ed3kRoomsBridge::setDirectory(nullptr);
+    if (m_ed3kRoomDirectory)
+        m_ed3kRoomDirectory->stop();
+    m_ed3kRoomDirectory.reset();
     Ed3kFriendsBridge::setFriends(nullptr);
     m_ed3kFriends.reset();
     Ed3kRoomsBridge::setRooms(nullptr);

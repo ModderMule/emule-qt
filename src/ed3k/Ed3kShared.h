@@ -215,6 +215,9 @@ public:
     void setAliasOnlyFiles(const QStringList& paths);
     /// The eD2K hash an alias-only file was read to; empty: none (yet).
     [[nodiscard]] QByteArray aliasOnlyEd2k(const QString& path) const;
+    /// The SAME Alias message (proto) of scheme and id.
+    [[nodiscard]] static ::ed3k::Bytes sameAlias(std::string_view scheme, std::span<const std::uint8_t> id, std::uint64_t size,
+                                                 const ::ed3k::Root& root, const QString& name);
     /// The `ed2k` Alias message (proto) of a file (alias.md §2): MD4 ‖ size as 8 B big endian.
     [[nodiscard]] static ::ed3k::Bytes ed2kAlias(const QByteArray& md4, std::uint64_t size, const ::ed3k::Root& root,
                                                  const QString& name);

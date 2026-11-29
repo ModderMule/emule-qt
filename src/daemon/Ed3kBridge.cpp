@@ -93,14 +93,11 @@ void handleFileLinks(const IpcMessage& msg, const std::function<void(const IpcMe
         const QByteArray raw = QByteArray::fromHex(m.value(QStringLiteral("h")).toString().toLatin1());
         std::optional<::ed3k::Root> root;
         std::optional<::ed3k::Ed2kHash> ed2k;
-        if (raw.size() == 32) {
+        if (const QByteArray r = rootOfFile(raw); r.size() == 32) {
             root.emplace();
-            std::copy_n(reinterpret_cast<const std::uint8_t*>(raw.constData()), 32, root->bytes.begin());
-        } else if (raw.size() == 16) {
-            // shared (hashed by Ed3kShared), else a running eD2K download's joint root
-            root = s_shared ? s_shared->rootOf(raw) : std::nullopt;
-            if (!root && s_ed2kJoin && s_ed2kJoin->isEnabled())
-                root = s_ed2kJoin->rootOf(raw);
+            std::copy_n(reinterpret_cast<const std::uint8_t*>(r.constData()), 32, root->bytes.begin());
+        }
+        if (raw.size() == 16) {
             // an ed3k-only file's key is no eD2K hash: no ed2k= in its link
             const KnownFile* kf = theApp.sharedFileList
                 ? theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(raw.constData())) : nullptr;
@@ -212,6 +209,23 @@ void appendDownloadInfo([[maybe_unused]] QCborMap& details, [[maybe_unused]] con
     details.insert(QLatin1StringView("ed3kSources"), info->sources);
     details.insert(QLatin1StringView("ed3kTransferring"), info->transferring);
 #endif
+}
+
+QByteArray rootOfFile(const QByteArray& raw)
+{
+    if (raw.size() == 32)
+        return raw;
+#ifdef EMULE_HAVE_ED3K
+    if (raw.size() == 16) {
+        // shared (hashed by Ed3kShared), else a running eD2K download's joint root
+        std::optional<::ed3k::Root> root = s_shared ? s_shared->rootOf(raw) : std::nullopt;
+        if (!root && s_ed2kJoin && s_ed2kJoin->isEnabled())
+            root = s_ed2kJoin->rootOf(raw);
+        if (root)
+            return QByteArray(reinterpret_cast<const char*>(root->bytes.data()), qsizetype(root->bytes.size()));
+    }
+#endif
+    return {};
 }
 
 QByteArray jointRoot([[maybe_unused]] const QByteArray& md4)
@@ -442,18 +456,23 @@ void sampleCounters()
 {
 #ifdef EMULE_HAVE_ED3K
     // last raw totals: the engine's own reset with each restart, a drop counts from 0
-    static std::array<std::uint64_t, 6> last{};
+    static std::array<std::uint64_t, 7> last{};
     Statistics* stats = theApp.statistics;
     if (!s_session || !stats)
         return;
     const ed3k::Ed3kStatus st = s_session->status();
     const ed3k::Ed3kTraffic t = s_session->traffic();
-    const std::array<std::uint64_t, 6> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
-                                           st.stats.sent_file, st.stats.sent_other};
+    std::uint64_t forwarded = 0;
+    if (auto* e = s_session->engine())
+        if (const auto sum = e->hopsTotals(s_session->now()))
+            forwarded = sum->bytes;
+    const std::array<std::uint64_t, 7> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
+                                           st.stats.sent_file, st.stats.sent_other, forwarded};
     Ed3kCounters& c = stats->ed3kSession();
     uint64 Ed3kCounters::* const fields[] = {&Ed3kCounters::wireRecv, &Ed3kCounters::wireSent,
                                              &Ed3kCounters::recvFile, &Ed3kCounters::recvOther,
-                                             &Ed3kCounters::sentFile, &Ed3kCounters::sentOther};
+                                             &Ed3kCounters::sentFile, &Ed3kCounters::sentOther,
+                                             &Ed3kCounters::forwarded};
     for (size_t i = 0; i < now.size(); ++i) {
         c.*fields[i] += now[i] >= last[i] ? now[i] - last[i] : now[i];
         last[i] = now[i];

@@ -224,6 +224,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetUploads:
     case IpcMsgType::GetDownloadClients:
     case IpcMsgType::GetKnownClients:
+    case IpcMsgType::GetEd3kForwarding:
     case IpcMsgType::GetServers:
     case IpcMsgType::GetConnection:
     case IpcMsgType::GetSearchResults:

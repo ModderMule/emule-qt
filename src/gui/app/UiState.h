@@ -506,6 +506,15 @@ public:
         m_searchHideRelatedContent = on;
         scheduleSave();
     }
+    /// Search list: hide files nobody is known to have whole.
+    [[nodiscard]] bool searchCompleteOnly() const { return m_searchCompleteOnly; }
+    void setSearchCompleteOnly(bool on)
+    {
+        if (m_searchCompleteOnly == on)
+            return;
+        m_searchCompleteOnly = on;
+        scheduleSave();
+    }
     void setSearchShowNetworks(bool usenet, bool kad, bool torrent, bool web)
     {
         m_searchShowUsenet = usenet;
@@ -651,6 +660,7 @@ private:
     bool m_searchShowTorrent = true;
     bool m_searchShowWeb = true;
     bool m_searchHideRelatedContent = true;
+    bool m_searchCompleteOnly = false;
     int  m_searchLastMethod = -1;     ///< -1 = never saved
     QStringList m_searchHistory;
     int  m_transferTopView = -1;      ///< -1 = never saved

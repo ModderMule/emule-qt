@@ -1029,6 +1029,55 @@ private slots:
         QCOMPARE(r.join->sharedLinks(id).size(), 1);
     }
 
+    /// hoster.md §4.1: the told checksum a file matched names it; another link telling the same
+    /// one, at another node, finds the root by it
+    void hash_namesTheFile()
+    {
+        Rig a;
+        Rig c;
+        QTemporaryDir db;
+        Ed3kSession b;
+        QVERIFY(b.start(loopback(db.path())));
+        const QString u1 = QStringLiteral("https://fake.example/h/one");
+        const QString u2 = QStringLiteral("https://fake.example/h/two");
+        const QString u3 = QStringLiteral("https://fake.example/h/crc");
+        const QString md5 = QString::fromLatin1(QCryptographicHash::hash(a.resolver.data, QCryptographicHash::Md5).toHex());
+        a.resolver.hashes[u1] = {QStringLiteral("md5"), md5.toUpper()};
+        c.resolver.hashes[u2] = {QStringLiteral("md5"), md5};
+        QVERIFY(a.start(true) && c.start(true));
+        const ::ed3k::Node bNode{*b.nodeId(), ::ed3k::Address::v4(127, 0, 0, 1, b.udpPort())};
+        for (Ed3kSession* s : {&a.session, &c.session})
+            s->post([&](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&bNode, 1}); });
+        QTRY_VERIFY_WITH_TIMEOUT(a.session.contactCount() > 0 && c.session.contactCount() > 0, 20000);
+        eMule::ed3k::test::LocalSharer local(a.session, a.tmp.filePath(QStringLiteral("cfg")));
+        local.start();
+        const quint32 id = a.completeOne(u1);
+        QVERIFY(id);
+        QVERIFY(local.shareFile(a.join->item(id)->file, a.resolver.data));
+        // as eMule's shared files do
+        const auto hashed = eMule::ed3k::test::localHashOf(a.resolver.data);
+        a.session.post([&](::ed3k::Engine& e, ::ed3k::Now now) {
+            ::ed3k::FileInfo info;
+            info.root = hashed.root;
+            info.size = hashed.size;
+            info.name = "movie.bin";
+            info.sources = 1;
+            (void)e.publish(now, info, ::ed3k::Publish::Source);
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(a.join->sharedLinks(id).value(0).aliasOut, 20000);
+        QTest::qWait(3000);   // stored at B
+        const auto ids = c.join->addLinks(u2);
+        QCOMPARE(ids.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(c.state(ids[0]), Ed3kHosterJoin::State::Complete, 90000);
+        QVERIFY(c.join->item(ids[0])->verified);   // under the root from the start
+        QCOMPARE(c.join->item(ids[0])->rootHex, a.join->item(id)->rootHex);
+        // told nothing: not computed, not found
+        const auto plain = c.join->addLinks(u3);
+        QTRY_COMPARE_WITH_TIMEOUT(c.state(plain[0]), Ed3kHosterJoin::State::Complete, 90000);
+        QVERIFY(!c.join->item(plain[0])->verified);
+        local.stop();
+    }
+
     /// a CRC32 told without its leading zeros still matches
     void hash_crcWithoutLeadingZeros()
     {

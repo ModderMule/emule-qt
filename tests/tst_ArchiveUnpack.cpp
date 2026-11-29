@@ -53,7 +53,20 @@ private slots:
     void truncatedGzip_doesNotYieldPartialData();
     void empty_staysEmpty();
     void sizeCap_rejectsOversizedExpansion();
+    void sizeCap_isForAllMembersTogether();
 };
+
+void tst_ArchiveUnpack::sizeCap_isForAllMembersTogether()
+{
+    const QByteArray zip = buildMinimalZip({
+        ZipMember{"a.p2p", QByteArray(600, 'a')},
+        ZipMember{"b.p2p", QByteArray(600, 'b')},
+    });
+    QVERIFY(unwrapDownload(zip, {}, 1200).error.isEmpty());
+    const UnwrapResult r = unwrapDownload(zip, {}, 1000);
+    QVERIFY(!r.error.isEmpty());
+    QVERIFY(r.data.isEmpty());
+}
 
 // ---------------------------------------------------------------------------
 // Compressed payloads

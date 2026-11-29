@@ -3,6 +3,8 @@
 /// loopback; an open room joined by its link with posts both ways, a closed room with the
 /// out-of-band admit, a ban that drops the member's posts, the rooms across a restart.
 
+#include "Ed3kFriends.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
 #include "Ed3kRoomsBridge.h"
 #include "Ed3kSession.h"
@@ -12,6 +14,8 @@
 #include "panels/Ed3kRoomTab.h"
 
 #include <QCborArray>
+#include <QDateTime>
+#include <QDeadlineTimer>
 #include <QBuffer>
 #include <QCborMap>
 #include <QImage>
@@ -29,6 +33,8 @@
 
 using namespace eMule;
 using eMule::ed3k::Ed3kHideSettings;
+using eMule::ed3k::Ed3kFriends;
+using eMule::ed3k::Ed3kRoomDirectory;
 using eMule::ed3k::Ed3kRooms;
 using eMule::ed3k::Ed3kSession;
 using eMule::ed3k::Ed3kSettings;
@@ -171,6 +177,7 @@ private slots:
     void postsOfPrivateRoomSealed();
     void mediaFetchedFromNeighbour_data();
     void mediaFetchedFromNeighbour();
+    void listedRoomIsFoundAndRecommended();
 };
 
 void tst_Ed3kRooms::cleanup()
@@ -882,6 +889,123 @@ void tst_Ed3kRooms::postsStoredAcrossRestart()
     QVERIFY(texts(ra, *room).isEmpty());
     thePrefs.setEd3kRoomHistoryStore(true);
     ra.applyHistoryPrefs();
+}
+
+// room.md §5.1, §5.2: the owner lists a public room; another node finds it by a word of its
+// title (the file fetched and checked), and as a friend's recommendation
+void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
+{
+    QTemporaryDir da, db, dc;
+    QVERIFY(da.isValid() && db.isValid() && dc.isValid());
+    Ed3kSession a, b, c;
+    const auto start = [](Ed3kSession& s, const QString& dir) {
+        auto set = loopback(dir);
+        set.smallNetS = 1;
+        return s.start(set);
+    };
+    QVERIFY(start(c, dc.path()));
+    QVERIFY(start(a, da.path()));
+    QVERIFY(start(b, db.path()));
+    const ::ed3k::Node cNode{*c.nodeId(), ::ed3k::Address::v4(127, 0, 0, 1, c.udpPort())};
+    for (Ed3kSession* s : {&a, &b}) {
+        s->post([&](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&cNode, 1}); });
+        QTRY_VERIFY_WITH_TIMEOUT(s->contactCount() > 0, 15000);
+    }
+    Ed3kRooms ra(a), rb(b);
+    Ed3kFriends fa(a), fb(b);
+    Ed3kRoomDirectory ad(a, ra, da.path()), bd(b, rb, db.path());
+
+    const auto set = [&](IpcMsgType type, const QString& room, bool on) {
+        IpcMessage m(type, 5);
+        m.append(room);
+        m.append(on);
+        return ask(&ra, m);
+    };
+    // a room with a secret is neither listed nor recommended
+    const auto priv = create(ra, QStringLiteral("hidden club"), ED3K_ROOM_PRIVATE, QStringLiteral("owner"));
+    QVERIFY(priv.fieldBool(0));
+    const QString privRoom = priv.fieldMap(1).value(QStringLiteral("room")).toString();
+    QVERIFY(!set(IpcMsgType::SetEd3kRoomListed, privRoom, true).fieldBool(0));
+    QVERIFY(!set(IpcMsgType::SetEd3kRoomRecommended, privRoom, true).fieldBool(0));
+
+    const auto made = create(ra, QStringLiteral("Marmalade fans"), 0, QStringLiteral("owner"));
+    QVERIFY(made.fieldBool(0));
+    const QString link = made.fieldMap(1).value(QStringLiteral("link")).toString();
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room);
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
+    QVERIFY(set(IpcMsgType::SetEd3kRoomListed, hexOf(*room), true).fieldBool(0));
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());   // with the listing
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    // a new room info keeps it listed
+    QVERIFY(ra.setInfo(*room, QStringLiteral("Marmalade fans"), QStringLiteral("orange"), 0, {}));
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+
+    // by a word, over IPC
+    Ed3kRoomsBridge::setDirectory(&bd, [](const QByteArray&) { return QStringLiteral("Alice"); });
+    const auto directory = [&] { return ask(&rb, IpcMessage(IpcMsgType::GetEd3kRoomDirectory, 6)).fieldMap(1); };
+    const auto rowsFound = [&] { return directory().value(QStringLiteral("rooms")).toArray(); };
+    QDeadlineTimer deadline(60000);
+    // the last push of a search says it ended: the GUI asks only on a push
+    bool pushedSearching = false;
+    connect(&bd, &Ed3kRoomDirectory::changed, &bd, [&] { pushedSearching = bd.searching(); });
+    while (rowsFound().isEmpty() && !deadline.hasExpired()) {
+        IpcMessage find(IpcMsgType::FindEd3kRooms, 7);
+        find.append(QStringLiteral("marma"));   // the beginning of a title word
+        QVERIFY(ask(&rb, find).fieldBool(0));
+        QVERIFY(pushedSearching);
+        QTRY_VERIFY_WITH_TIMEOUT(!bd.searching(), 40000);
+        QVERIFY(!pushedSearching);
+        QTest::qWait(500);
+    }
+    // the own room at once, by a part of its title
+    QVERIFY(ad.search(QStringLiteral("MALADE")));
+    QCOMPARE(ad.found().size(), std::size_t(1));
+    QVERIFY(ad.found().front().own);
+    QTRY_VERIFY_WITH_TIMEOUT(!ad.searching(), 40000);
+    // file names
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QStringLiteral("eMuleQt Chat")), QStringLiteral("eMuleQt Chat emul emule emuleq.ed3kroom"));
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QStringLiteral("a/b")), QStringLiteral("a b.ed3kroom"));
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QString()), QStringLiteral("room.ed3kroom"));
+    QCOMPARE(rowsFound().size(), 1);
+    QCborMap row = rowsFound().first().toMap();
+    QCOMPARE(row.value(QStringLiteral("title")).toString(), QStringLiteral("Marmalade fans"));
+    QCOMPARE(row.value(QStringLiteral("about")).toString(), QStringLiteral("orange"));
+    QVERIFY(row.value(QStringLiteral("kad")).toBool());
+    QVERIFY(row.value(QStringLiteral("friends")).toArray().isEmpty());
+    QVERIFY(Ed3kRooms::sameRoomLink(row.value(QStringLiteral("link")).toString(), link));
+
+    // no friends yet: told so, and not counted as a search
+    const auto askFriends = [&] { return ask(&rb, IpcMessage(IpcMsgType::AskEd3kFriendRooms, 8)); };
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::NotFound));
+    QCOMPARE(directory().value(QStringLiteral("friendsNext")).toInteger(), 0);
+    // both add each other; the records go through Kad
+    const auto la = fa.myLink(false, QStringLiteral("Alice")), lb = fb.myLink(false, QStringLiteral("Bob"));
+    QVERIFY(la && lb);
+    QVERIFY(fa.add(*lb, {}));
+    QVERIFY(fb.add(*la, {}));
+    QTest::qWait(4000);   // A's record for B is stored
+    QVERIFY(askFriends().fieldBool(0));
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::Busy));
+    QTRY_VERIFY_WITH_TIMEOUT(!bd.askingFriends(), 60000);
+    QCOMPARE(rowsFound().size(), 1);
+    row = rowsFound().first().toMap();
+    QCOMPARE(row.value(QStringLiteral("friends")).toArray(), QCborArray{QStringLiteral("Alice")});
+    // not again within 5 min
+    QVERIFY(directory().value(QStringLiteral("friendsNext")).toInteger() > QDateTime::currentSecsSinceEpoch());
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::Busy));
+
+    // joined by what was found
+    QVERIFY(join(rb, row.value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(rb.find(*room));
+    // both marks are kept; no longer listed
+    QVERIFY(set(IpcMsgType::SetEd3kRoomListed, hexOf(*room), false).fieldBool(0));
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
+    Ed3kRoomsBridge::setDirectory(nullptr);
+    ad.stop();
+    bd.stop();
 }
 
 QTEST_MAIN(tst_Ed3kRooms)   // the room tab is a widget

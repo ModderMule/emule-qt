@@ -8,6 +8,7 @@
 
 #include "controls/CategoryFilterProxy.h"
 #include "controls/SortableItems.h"
+#include "utils/ClientIcons.h"
 
 #include <QAbstractItemModel>
 #include <QByteArray>
@@ -68,6 +69,7 @@ struct SourceRow {
     int fileRating = 0;
     QStringList a4afFiles;
     bool isUrl = false;
+    BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: third icon
     bool noViewShared = false;      ///< peer refuses "View Shared Files"
     bool ed3k = false;              ///< an ed3k node (userHash: "ed3k:[anon:]<node>"), no eD2K client
     bool ed3kAnon = false;          ///< ed3k: runs on our anonymous key (hops.md §1)

@@ -1979,7 +1979,7 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
     double perCredit = 0;
     for (const QChar ch : rate)
         perCredit = perCredit * 16 + QString(ch).toInt(nullptr, 16);
-    perCredit /= 1e18;   // stake units of 10^-18 E3S
+    perCredit /= 1e18;   // stake units of 10^-18 ED3K
     const QString texts[] = {
         tr("Status: %1").arg(on ? tr("In use") : c.isEmpty() ? tr("Off") : tr("Not configured")),
         tr("Credit Address: %1").arg(address.isEmpty() ? tr("n/a") : address),
@@ -1995,7 +1995,7 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
                  argStr(formatByteSize(c.value(QStringLiteral("kibTaken")).toInteger() * 1024)),
                  argStr(c.value(QStringLiteral("slotHints")).toInteger())),
         tr("Stake: %1, claims waiting: %2")
-            .arg(rate.isEmpty() ? tr("n/a") : perCredit > 0 ? tr("%1 E3S per credit").arg(QLocale().toString(perCredit, 'g', 6)) : tr("burning off"))
+            .arg(rate.isEmpty() ? tr("n/a") : perCredit > 0 ? tr("%1 ED3K per credit").arg(QLocale().toString(perCredit, 'g', 6)) : tr("burning off"))
             .arg(c.value(QStringLiteral("claims")).toArray().size()),
     };
     for (size_t i = 0; i < m_ed3kCreditItems.size(); ++i)
@@ -2671,6 +2671,7 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::ed3kCounterRows()
         {QT_TR_NOOP("Network Traffic Sent: %1"), "wireSent", F::Bytes, nullptr, 1},
         {QT_TR_NOOP("File Data: %1 %2"), "sentFile", F::Bytes, "wireSent", 2},
         {QT_TR_NOOP("Other: %1 %2"), "sentOther", F::Bytes, "wireSent", 2},
+        {QT_TR_NOOP("Forwarded for Others: %1"), "forwarded", F::Bytes, nullptr, 1},
 
         {QT_TR_NOOP("Kad"), nullptr},
         {QT_TR_NOOP("Lookups Running: %1"), "lookups", F::Count, nullptr, 1, true},

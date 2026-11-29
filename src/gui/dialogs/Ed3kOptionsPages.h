@@ -265,7 +265,6 @@ private:
     // QLineEdit* m_ctForwarderEdit = nullptr;
 
     // Credits
-    QCheckBox* m_creditDownloadCheck = nullptr;   ///< ed3kCreditDownload
     QGroupBox* m_ledgerGroup = nullptr;
     QLineEdit* m_chainIdEdit = nullptr;
     QLineEdit* m_contractEdit = nullptr;

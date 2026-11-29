@@ -146,7 +146,8 @@ private:
     /// (streaming) or into @p captured when it is (listing). @p redactedArgs is
     /// what any message may show.
     int run(const QStringList& args, const QStringList& redactedArgs,
-            const QString& stdoutPath, QByteArray* captured, QString& error);
+            const QString& stdoutPath, QByteArray* captured, QString& error,
+            const QString& outputDir = {});
 
     /// Move everything under @p staging into @p destDir through safeEntryPath().
     static void harvest(const QString& staging, const QString& destDir, Result& result);

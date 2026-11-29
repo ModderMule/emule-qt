@@ -18,6 +18,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "controls/ClientListModel.h"
+#include "controls/ForwardingListModel.h"
 #include "controls/CategoryFilterProxy.h"
 #include "controls/CategoryTabBar.h"
 #include "controls/FilterEdit.h"
@@ -38,6 +39,7 @@
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/IpcFeedback.h"
 #include "utils/ListActivation.h"
+#include "utils/CreditDownloadMenu.h"
 #include "utils/Ed3kLinkMenu.h"
 #include "utils/MenuDump.h"
 #include "utils/MenuUtils.h"
@@ -151,6 +153,7 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
     row.isFriend        = m.value(QStringLiteral("isFriend")).toBool();
     row.isUrl           = m.value(QStringLiteral("isUrl")).toBool();
     row.noViewShared    = m.value(QStringLiteral("noViewSharedFiles")).toBool();
+    row.buddy           = buddyRoleOf(m.value(QStringLiteral("buddy")).toString());
     // the clients of torrent/usenet/hoster jobs joined with ed3k (Downloading list)
     const QString network = m.value(QStringLiteral("network")).toString();
     if (network == QLatin1String("bt") || network == QLatin1String("usenet") || network == QLatin1String("hoster")) {
@@ -287,7 +290,9 @@ void TransferPanel::setIpcClient(IpcClient* client)
     auto clearAll = [this] {
         m_downloadModel->clear();
         for (const auto& slot : m_clients)
-            slot.model->clear();
+            if (slot.model)
+                slot.model->clear();
+        m_forwardingModel->clear();
         m_queueCount = -1;
         updateToolbarLabels();
     };
@@ -378,6 +383,8 @@ void TransferPanel::onRefreshTimer()
         requestDownloadClients();
     if (onScreen(Known))
         requestKnownClients();
+    if (onScreen(Forwarding))
+        requestForwarding();
 }
 
 void TransferPanel::onDownloadContextMenu(const QPoint& pos)
@@ -480,6 +487,16 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
         if (allAuto())
             autoAct->setCheckable(true), autoAct->setChecked(true);
     }
+
+#ifndef NO_CREDIT_DOWNLOAD_MENU
+    {
+        QStringList unfinished;
+        for (const DownloadRow* d : selectedDls)
+            if (!d->isComplete() && !d->isNetworkJob())
+                unfinished << d->hash;
+        CreditDownloadMenu::add(m_downloadMenu, this, m_ipc, unfinished);
+    }
+#endif
 
     m_downloadMenu->addSeparator();
 
@@ -869,10 +886,13 @@ void TransferPanel::setupUi()
     clientSlot(OnQueue).model     = new ClientListModel(ClientListMode::OnQueue, this);
     clientSlot(Known).model       = new ClientListModel(ClientListMode::KnownClients, this);
 
+    m_forwardingModel = new ForwardingListModel(this);
+
     clientSlot(Uploading).icon   = ":/icons/Upload.ico";
     clientSlot(Downloading).icon = ":/icons/Download.ico";
     clientSlot(OnQueue).icon     = ":/icons/ClientsOnQueue.ico";
     clientSlot(Known).icon       = ":/icons/ClientsKnown.ico";
+    clientSlot(Forwarding).icon  = ":/icons/Forwarding.ico";
 
     auto* mainLayout = new QHBoxLayout(this);
     mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -1276,6 +1296,8 @@ QWidget* TransferPanel::createBottomPane()
     for (const auto& slot : m_clients) {
         QTreeView* view = slot.view;
         ClientListModel* model = slot.model;
+        if (!model)
+            continue;   // Forwarding
 
         connect(view, &QTreeView::customContextMenuRequested, this,
                 [this, view, model](const QPoint& p) { onClientContextMenu(view, model, p); });
@@ -1305,6 +1327,8 @@ QWidget* TransferPanel::createBottomPane()
         keys.escapeDeselects = true;
         bindListKeys(view, std::move(keys));
     }
+
+    createForwardingView();
 
     // The view itself is mounted by applyViews().
     m_bottomContent = new QVBoxLayout;
@@ -1495,6 +1519,27 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
                                             std::initializer_list<int> columnWidths,
                                             std::initializer_list<int> descendingFirst)
 {
+    auto* view = createListView(model);
+    auto* hdr = view->header();
+    // #261: a layout saved before Networks existed (or none) gets it next to the name
+    const int networks = model->networksColumn();
+    const bool placeNetworks = networks >= 0 && theUiState.headerStateSectionCount(headerKey) <= networks;
+    view->bindColumns(headerKey, columnWidths, model->defaultHiddenColumns());
+    if (placeNetworks) {
+        hdr->moveSection(hdr->visualIndex(networks), hdr->visualIndex(0) + 1);
+        // On Queue's Position (after Networks) beside it
+        if (networks + 1 < model->columnCount())
+            hdr->moveSection(hdr->visualIndex(networks + 1), hdr->visualIndex(networks) + 1);
+    }
+    if (networks >= 0)
+        view->setItemDelegateForColumn(networks, new FlagDecorationDelegate(view));
+    view->setExtColumns(model->extColumns(), thePrefs.showExtControls());
+    view->setDescendingFirst(descendingFirst);
+    return view;
+}
+
+ListTreeView* TransferPanel::createListView(QAbstractItemModel* model)
+{
     auto* proxy = new SortValueProxy(this);
     proxy->setSourceModel(model);
     proxy->setSortRole(Qt::UserRole);
@@ -1510,24 +1555,8 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
     view->setSelectionBehavior(QAbstractItemView::SelectRows);
     view->setUniformRowHeights(true);
     view->setContextMenuPolicy(Qt::CustomContextMenu);
-
-    auto* hdr = view->header();
-    hdr->setStretchLastSection(true);
-    hdr->setDefaultSectionSize(100);
-    // #261: a layout saved before Networks existed (or none) gets it next to the name
-    const int networks = model->networksColumn();
-    const bool placeNetworks = networks >= 0 && theUiState.headerStateSectionCount(headerKey) <= networks;
-    view->bindColumns(headerKey, columnWidths, model->defaultHiddenColumns());
-    if (placeNetworks) {
-        hdr->moveSection(hdr->visualIndex(networks), hdr->visualIndex(0) + 1);
-        // On Queue's Position (after Networks) beside it
-        if (networks + 1 < model->columnCount())
-            hdr->moveSection(hdr->visualIndex(networks + 1), hdr->visualIndex(networks) + 1);
-    }
-    if (networks >= 0)
-        view->setItemDelegateForColumn(networks, new FlagDecorationDelegate(view));
-    view->setExtColumns(model->extColumns(), thePrefs.showExtControls());
-    view->setDescendingFirst(descendingFirst);
+    view->header()->setStretchLastSection(true);
+    view->header()->setDefaultSectionSize(100);
     CountryFlags::bindFlagColumn(view);
 
     // A child widget that is in no layout is still shown with its parent, at its
@@ -1537,6 +1566,70 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
     view->hide();
 
     return view;
+}
+
+void TransferPanel::createForwardingView()
+{
+    auto* view = createListView(m_forwardingModel);
+    clientSlot(Forwarding).view = view;
+    view->setRootIsDecorated(true);
+    // User Name, Status, Paths, Streams, Speed, Forwarded, Forwarded for Us, Limit, Age,
+    // Software, Country, Node ID
+    view->bindColumns(QStringLiteral("clientsForwarding"), {220, 150, 60, 65, 80, 90, 110, 80, 80, 120, 100, 240},
+                      {ForwardingListModel::ColCountry});
+    view->setDescendingFirst({ForwardingListModel::ColPaths, ForwardingListModel::ColStreams,
+                              ForwardingListModel::ColSpeed, ForwardingListModel::ColForwarded,
+                              ForwardingListModel::ColForUs, ForwardingListModel::ColLimit,
+                              ForwardingListModel::ColAge});
+
+    auto* proxy = static_cast<QSortFilterProxyModel*>(view->model());
+    const auto rowOf = [this, proxy](const QModelIndex& idx) {
+        return m_forwardingModel->rowAt(proxy->mapToSource(idx));
+    };
+    connect(view, &QTreeView::expanded, this, [this, rowOf](const QModelIndex& idx) {
+        if (const auto* r = rowOf(idx))
+            m_expandedForwarding.insert(r->key);
+    });
+    connect(view, &QTreeView::collapsed, this, [this, rowOf](const QModelIndex& idx) {
+        if (const auto* r = rowOf(idx))
+            m_expandedForwarding.remove(r->key);
+    });
+    connect(view, &QTreeView::customContextMenuRequested, this, &TransferPanel::onForwardingContextMenu);
+    // a path row acts for its neighbour
+    const auto showDetails = [this, rowOf](const QModelIndex& idx) {
+        if (const auto* r = rowOf(idx); r && !r->own && r->connected)
+            fetchAndShowClientDetails(r->key);
+    };
+    view->setExpandsOnDoubleClick(false);
+    connect(view, &QTreeView::doubleClicked, this, showDetails);
+    ListKeyHandlers keys;
+    keys.activate = showDetails;
+    keys.details = showDetails;
+    keys.middleClick = showDetails;
+    keys.find = true;
+    keys.escapeDeselects = true;
+    bindListKeys(view, std::move(keys));
+}
+
+void TransferPanel::onForwardingContextMenu(const QPoint& pos)
+{
+    QTreeView* view = clientSlot(Forwarding).view;
+    const auto* proxy = static_cast<const QSortFilterProxyModel*>(view->model());
+    const ForwardRow* r = m_forwardingModel->rowAt(proxy->mapToSource(view->indexAt(pos)));
+    QMenu menu(this);
+    if (r && !r->own) {
+        const QString key = r->key;
+        const QString node = r->nodeId;
+        auto* details = menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+                                       [this, key] { fetchAndShowClientDetails(key); });
+        details->setEnabled(r->connected);
+        setMenuDefaultAction(&menu, details);
+        menu.addSeparator();
+        menu.addAction(tr("Copy ed3k Node ID"), this, [node] { eMule::Clipboard::setText(node); });
+        menu.addSeparator();
+    }
+    menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view] { showClientFindDialog(view); });
+    menu.exec(view->viewport()->mapToGlobal(pos));
 }
 
 // ---------------------------------------------------------------------------
@@ -1806,6 +1899,7 @@ void TransferPanel::requestDownloadSources(const QString& hash)
             src.ed3k            = m.value(QStringLiteral("network")).toString() == QLatin1String("ed3k");
             src.ed3kAnon        = src.ed3k && m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
             src.ed3kJoin        = m.value(QStringLiteral("join")).toString();
+            src.buddy           = buddyRoleOf(m.value(QStringLiteral("buddy")).toString());
             for (const auto& name : m.value(QStringLiteral("a4afFiles")).toArray())
                 src.a4afFiles << name.toString();
             if (auto spm = m.value(QStringLiteral("sourcePartMap")).toArray(); !spm.isEmpty()) {
@@ -1892,6 +1986,46 @@ void TransferPanel::requestKnownClients()
             rows.push_back(parseClient(val.toMap()));
 
         applyClients(Known, std::move(rows));
+        updateToolbarLabels();
+    });
+}
+
+void TransferPanel::requestForwarding()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+
+    m_ipc->sendPoll(this, IpcMessage(IpcMsgType::GetEd3kForwarding), [this](const IpcMessage& resp) {
+        if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
+            return;
+        QTreeView* view = clientSlot(Forwarding).view;
+        const auto* proxy = static_cast<const QSortFilterProxyModel*>(view->model());
+        const QModelIndex current = view->currentIndex();
+        const ForwardRow* selected = current.isValid() && view->selectionModel()->isSelected(current)
+            ? m_forwardingModel->rowAt(proxy->mapToSource(current)) : nullptr;
+        const QString key = selected ? selected->key : QString();
+        const int vScroll = view->verticalScrollBar()->value();
+        const int hScroll = view->horizontalScrollBar()->value();
+        const bool child = current.parent().isValid();
+
+        bool reset = false;
+        const auto watch = connect(m_forwardingModel, &QAbstractItemModel::modelReset, this, [&reset] { reset = true; });
+        m_forwardingModel->setForwarding(resp.fieldMap(1));
+        disconnect(watch);
+
+        if (reset) {
+            // a copy: expand() edits the set; a key gone stays known for when it returns
+            const QSet<QString> expanded = m_expandedForwarding;
+            for (const QString& k : expanded)
+                if (const QModelIndex idx = m_forwardingModel->indexOfKey(k); idx.isValid())
+                    view->expand(proxy->mapFromSource(idx));
+            if (const QModelIndex idx = key.isEmpty() || child ? QModelIndex() : m_forwardingModel->indexOfKey(key);
+                idx.isValid())
+                view->selectionModel()->setCurrentIndex(proxy->mapFromSource(idx), QItemSelectionModel::ClearAndSelect
+                                                                                       | QItemSelectionModel::Rows);
+            view->verticalScrollBar()->setValue(vScroll);
+            view->horizontalScrollBar()->setValue(hScroll);
+        }
         updateToolbarLabels();
     });
 }
@@ -2644,6 +2778,8 @@ void TransferPanel::applyViews(int topId, int clientView, Pane priority)
         m_toolbar2->setButtonEnabled(v, v != topClient && !isListDisabled(v));
         m_toolbar1->setButtonEnabled(TopView::TopClientFirst + v, !isListDisabled(v));
     }
+    m_toolbar1->setButtonShown(TopView::TopClientFirst + Forwarding, thePrefs.showExtControls());
+    m_toolbar2->setButtonShown(Forwarding, thePrefs.showExtControls());
 
     // Both belong to the download list and mean nothing while it is off screen.
     const bool showingDownloads = (topId == TopView::Downloads);
@@ -2710,13 +2846,20 @@ QString TransferPanel::clientViewName(int clientView)
     case Downloading: return tr("Downloading");
     case OnQueue:     return tr("On Queue");
     case Known:       return tr("Known Clients");
+    case Forwarding:  return tr("Forwarding (ed3k)");
     default:          return {};
     }
 }
 
 QString TransferPanel::clientLabelText(int clientView) const
 {
-    return clientLabelText(clientView, clientSlot(clientView).model->clientCount());
+    return clientLabelText(clientView, clientViewCount(clientView));
+}
+
+int TransferPanel::clientViewCount(int clientView) const
+{
+    const ClientListModel* model = clientSlot(clientView).model;
+    return model ? model->clientCount() : m_forwardingModel->neighbourCount();
 }
 
 QString TransferPanel::clientLabelText(int clientView, int n)
@@ -2726,6 +2869,7 @@ QString TransferPanel::clientLabelText(int clientView, int n)
     case Downloading: return tr("Downloading (%1)").arg(n);
     case OnQueue:     return tr("On Queue (%1)").arg(n);
     case Known:       return tr("Known Clients (%1)").arg(n);
+    case Forwarding:  return tr("Forwarding (%1)").arg(n);
     default:          return {};
     }
 }
@@ -2753,8 +2897,11 @@ void TransferPanel::updateToolbarLabels()
     // The count rides along with the stats push, so this label stays live even when
     // neither queue list is on screen and GetUploads is not being issued at all. The
     // model's own count stands in until the first push lands.
-    m_queueLabel->setText(tr("Clients on queue:   %1").arg(
-        m_queueCount >= 0 ? m_queueCount : clientSlot(OnQueue).model->clientCount()));
+    QString status = tr("Clients on queue:   %1").arg(
+        m_queueCount >= 0 ? m_queueCount : clientSlot(OnQueue).model->clientCount());
+    if (m_bottomView == Forwarding || m_topView - TopView::TopClientFirst == Forwarding)
+        status += QStringLiteral("      ") + m_forwardingModel->summary();
+    m_queueLabel->setText(status);
 }
 
 // ---------------------------------------------------------------------------
@@ -2832,7 +2979,8 @@ void TransferPanel::populateCategoryMenu(QMenu* menu, int index)
 bool TransferPanel::isListDisabled(int clientView)
 {
     return (clientView == Known && thePrefs.disableKnownClientList())
-        || (clientView == OnQueue && thePrefs.disableQueueList());
+        || (clientView == OnQueue && thePrefs.disableQueueList())
+        || (clientView == Forwarding && !thePrefs.showExtControls());
 }
 
 void TransferPanel::applyExtColumns()
@@ -2843,9 +2991,11 @@ void TransferPanel::applyExtColumns()
     if (auto* view = dynamic_cast<ListTreeView*>(m_downloadView))
         view->applyExtColumns(thePrefs.showExtControls());
     for (const auto& slot : m_clients) {
-        if (auto* view = dynamic_cast<ListTreeView*>(slot.view))
+        if (auto* view = slot.model ? dynamic_cast<ListTreeView*>(slot.view) : nullptr)
             view->applyExtColumns(thePrefs.showExtControls());
     }
+    // the Forwarding list comes and goes with them
+    applyViews(m_topView, m_bottomView, Pane::Top);
 }
 
 void TransferPanel::applyDisplayOptions()
@@ -2855,7 +3005,7 @@ void TransferPanel::applyDisplayOptions()
     const bool buttons = thePrefs.showTransToolbar();
     m_toolbar1->setButtonsVisible(buttons);
     m_toolbar2->setButtonsVisible(buttons);
-    applyViews(m_topView, m_bottomView, Pane::Top);   // a list may have been disabled
+    // applyExtColumns() below applies the views: a list may have been disabled
     updateCategoryTabInfo();
     m_categoryTabBar->applyDisplayOptions();   // the active tab may turn bold
 
@@ -3066,9 +3216,12 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
     }
 
     // Known Clients takes several rows; the others act on one
-    const auto targets = (model->mode() == ClientListMode::KnownClients)
+    auto targets = (model->mode() == ClientListMode::KnownClients)
         ? selectedClients(view, model, proxyIdx)
         : (client ? std::vector<const ClientRow*>{client} : std::vector<const ClientRow*>{});
+
+    // ed3k relay partners among several Known Clients rows: no eD2K client behind them
+    std::erase_if(targets, [](const ClientRow* c) { return c->network != ClientNetwork::Ed2k; });
 
     // 2. Add To Friends
     auto* addFriendAct = menu.addAction(menuIcon("UserAdd.ico"), tr("Add To Friends"));

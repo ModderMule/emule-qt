@@ -84,7 +84,19 @@ private slots:
     void blobsMoveToAnotherFolder();
     void punchedSpaceReadsAsZeros();
     void engineCipherIsSymmetric();
+    void holdsDoesNotWrap();
 };
+
+void tst_Ed3kProxyStore::holdsDoesNotWrap()
+{
+    Ed3kProxyStore::Blob b;
+    b.size = 1000;
+    b.pieces[0] = {};
+    QVERIFY(b.holds(0, 1000));
+    QVERIFY(!b.holds(1, 1000));
+    QVERIFY(!b.holds(0, 0));
+    QVERIFY(!b.holds(~std::uint64_t(0) - 9, 20));   // offset + len = 10
+}
 
 void tst_Ed3kProxyStore::fileNameIsLinkIdAndSizeInHex()
 {

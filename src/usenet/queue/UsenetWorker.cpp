@@ -220,10 +220,12 @@ void UsenetWorker::startJob(Job* job)
 
     const QStringList groups = job->socket->server().joinGroup ? job->request.groups
                                                                : QStringList();
-    if (job->request.probeOnly)
+    if (job->request.probeOnly) {
         job->fetcher->stat(job->socket, job->request.segment, groups);
-    else
+    } else {
+        job->fetcher->setMaxFileEnd(job->request.maxFileEnd);
         job->fetcher->fetch(job->socket, job->request.segment, job->writer.get(), groups);
+    }
 }
 
 void UsenetWorker::finishJob(Job* job, NntpError error, const QString& text)

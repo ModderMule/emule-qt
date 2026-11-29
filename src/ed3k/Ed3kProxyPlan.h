@@ -4,6 +4,8 @@
 /// @brief Buying a hoster file through proxies (proxy.md §6-§8): which piece is asked of which
 /// proxy, the commitments kept, cross-check samples between proxies of different sites, disputes.
 /// Pure (no engine, no clock); Ed3kProxyBuyer drives it. Saved with the download.
+/// Mirrors (§7.1): several links of one file. Commitments, `have` and CHANGED stay per link, so a
+/// proxy is known per link it fetches (From); link 0 is the download's own.
 ///
 /// - a piece is 4 MiB; its bytes on disk have one owner, the proxy they came from
 /// - a proxy is only ever told the pieces got from itself (§7), see Proxy::pieces
@@ -17,6 +19,7 @@
 #include <QString>
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -34,6 +37,36 @@ public:
     static constexpr std::uint64_t kPiece = 4ULL << 20;
     static constexpr std::uint64_t kBlock = 256ULL << 10;
     static constexpr std::uint32_t kSampleEvery = 64;   ///< §7: 1 sample per 64 pieces, at least 1
+    static constexpr std::uint32_t kAliasSites = 3;     ///< §6.3, §7.1: publisher sites of an ALIAS record
+    static constexpr std::int64_t kChecksApartS = 24 * 3600;   ///< §7.1: own Checks of two links
+
+    /// A proxy and the link it fetches.
+    struct From {
+        Node node{};
+        std::uint32_t link = 0;
+        From() = default;
+        From(const Node& n, std::uint32_t l = 0) : node(n), link(l) {}   // NOLINT: a node alone fetches link 0
+        auto operator<=>(const From&) const = default;
+    };
+    enum class LinkState : int {
+        Active = 0,
+        Left,   ///< replaced at its hoster, its pieces shown to be the file's: kept, nothing more bought
+        Out,    ///< not the same file: nothing of it counts
+    };
+    /// What shows that two links are one file (§7.1), strongest first.
+    enum class Shown : int { No = 0, Kad, Checksum, Root };
+    struct Link {
+        Key id{};
+        LinkState state = LinkState::Active;
+        QString why;                  ///< of Left, Out
+        std::uint64_t size = 0;       ///< of the own Check; 0: not told
+        QString checkType;            ///< own Checks ("md5", ...): the value seen from..to (unix s)
+        QString checkValue;
+        std::int64_t checkFrom = 0;
+        std::int64_t checkTo = 0;
+        std::optional<Key> kadRoot;   ///< its ALIAS SAME record, by kadSites publisher sites
+        std::uint32_t kadSites = 0;
+    };
 
     /// A verified commitment (§6.2). blocks: only until the piece is here (saved no longer).
     struct Commit {
@@ -48,10 +81,12 @@ public:
         Key cv{};
         std::uint32_t day = 0;   ///< Unix time / 86,400 of the fetch
         bool proves = false;     ///< from the link itself, or a mirror its checksum shows to be the same file
-        bool link = false;       ///< from the link itself
+        bool link = false;       ///< from a link of the download
+        std::uint32_t at = 0;    ///< that link; else the link it proves
     };
     struct Proxy {
         Node node{};
+        std::uint32_t link = 0;
         QString ep4;   ///< "ip:port"; empty: none
         QString ep6;
         QString site;  ///< siteKey() of its address; empty: unknown (never counts as another site)
@@ -75,37 +110,77 @@ public:
     [[nodiscard]] std::uint32_t pieceCount() const { return std::uint32_t((m_size + kPiece - 1) / kPiece); }
     [[nodiscard]] std::uint64_t pieceLen(std::uint32_t index) const;
 
-    /// The proxy @p node, made when missing.
-    Proxy& proxy(const Node& node);
-    [[nodiscard]] const Proxy* find(const Node& node) const;
-    [[nodiscard]] const std::map<Node, Proxy>& proxies() const { return m_proxies; }
+    /// The proxy @p from, made when missing.
+    Proxy& proxy(const From& from);
+    [[nodiscard]] const Proxy* find(const From& from) const;
+    [[nodiscard]] const std::map<From, Proxy>& proxies() const { return m_proxies; }
+    /// The node was found lying (on any link).
+    [[nodiscard]] bool droppedNode(const Node& node) const;
     /// Not dropped, and pieces came from it or it is connected now.
     [[nodiscard]] int usable() const;
+
+    /// What a commitment (or a Check, a split) did.
+    struct Outcome {
+        std::vector<Node> dropped;             ///< proxies found lying
+        std::vector<std::uint32_t> lost;       ///< pieces to be fetched again (their owner dropped)
+        std::vector<std::uint32_t> left;       ///< links used no more
+    };
 
     /// The pieces the join has from elsewhere (peers of a known root): never asked.
     using HaveElsewhere = std::function<bool(std::uint32_t)>;
     void setElsewhere(HaveElsewhere f) { m_elsewhere = std::move(f); }
 
+    // -- mirrors (§7.1) ------------------------------------------------------
+    /// The number of link @p id, added when missing. The first is the download's own.
+    std::uint32_t addLink(const Key& id);
+    [[nodiscard]] const std::vector<Link>& links() const { return m_links; }
+    [[nodiscard]] std::optional<std::uint32_t> linkOf(const Key& id) const;
+    /// An own Check of @p link. A checksum that differs from another link's: not mirrors.
+    Outcome setCheck(std::uint32_t link, std::uint64_t size, const QString& type, const QString& value, std::int64_t at);
+    void setKad(std::uint32_t link, const Key& root, std::uint32_t sites);
+    /// Links share a root whose whole file the pieces are not: Kad pairs none of this file any more.
+    void setKadDead() { m_kadDead = true; }
+    [[nodiscard]] Shown shown(std::uint32_t a, std::uint32_t b) const;
+    /// Own Checks told one strong checksum for both, at most kChecksApartS apart.
+    [[nodiscard]] bool sameChecksum(std::uint32_t a, std::uint32_t b) const;
+    /// Pieces of @p link may be bought: the download's own, or shown to be one file with what is here.
+    [[nodiscard]] bool usable(std::uint32_t link) const;
+    /// A piece of it was compared with another link's, or verified; the link most pieces are of needs none.
+    [[nodiscard]] bool compared(std::uint32_t link) const;
+    /// The link most pieces are of; nullopt: nothing here and nothing asked.
+    [[nodiscard]] std::optional<std::uint32_t> base() const;
+    /// Pieces of two links are here that only Kad records pair: their root.
+    [[nodiscard]] std::optional<Key> kadOnly() const;
+    /// Sample first: plans one piece of every link not compared yet at one of its proxies.
+    void planMirrors(const std::function<std::uint32_t(std::uint32_t)>& random, const std::set<From>& connected);
+    /// Pieces two links disagree on, each in itself not: a third source per link decides.
+    [[nodiscard]] std::set<std::uint32_t> linkConflicts() const;
+    /// A proxy of a link in conflict at @p index that could tell more.
+    [[nodiscard]] bool thirdSource(std::uint32_t index, const std::set<From>& connected) const;
+    /// Not mirrors: goes on with one link, the others' pieces are lost; nobody is blamed.
+    Outcome splitAt(std::uint32_t index);
+    /// The whole file is wrong: not mirrors if every link's own pieces stand; empty: they don't.
+    Outcome splitWhole();
+    /// CHANGED on @p link: it leaves; @p keep: its pieces stay.
+    Outcome leave(std::uint32_t link, bool keep, const QString& why);
+    /// Pieces of more than one link are here.
+    [[nodiscard]] bool mixed() const;
+
     /// The piece to ask @p node for next, marked in flight there; nullopt: nothing for it.
     /// @p focus: a player reads there, missing pieces from it on first. A not resumable proxy
     /// gets a piece only alone, in order from 0 (§5, §8).
-    std::optional<std::uint32_t> next(const Node& node, std::uint32_t focus = 0);
+    std::optional<std::uint32_t> next(const From& from, std::uint32_t focus = 0);
     /// The asks of @p node are void (stream gone, ranges void): pieces free again.
-    void release(const Node& node);
+    void release(const From& from);
     [[nodiscard]] bool inFlight(std::uint32_t index) const;
     /// Right after next(): @p node fetches @p index for its bytes (not as a sample, not beside another).
-    [[nodiscard]] bool wantsBytes(const Node& node, std::uint32_t index) const;
+    [[nodiscard]] bool wantsBytes(const From& from, std::uint32_t index) const;
 
-    /// What a commitment did.
-    struct Outcome {
-        std::vector<Node> dropped;             ///< proxies found lying
-        std::vector<std::uint32_t> lost;       ///< pieces to be fetched again (their owner dropped)
-    };
     /// A verified commitment of @p node. Another cv than its own earlier one drops it; another
     /// cv than another proxy's opens a dispute, which a third one decides.
-    Outcome commit(const Node& node, const Commit& c);
+    Outcome commit(const From& from, const Commit& c);
     /// @p node's piece is here, checked against its commitment; @p written: its bytes are on disk.
-    void got(const Node& node, std::uint32_t index, bool written);
+    void got(const From& from, std::uint32_t index, bool written);
     /// Drops @p node: its pieces are lost.
     Outcome drop(const Node& node, const QString& reason);
 
@@ -113,7 +188,7 @@ public:
     /// @p random(n): 0..n-1. Samples at a checker that went away are planned again.
     /// @p own: this node can fetch pieces itself now: they are samples of ownNext() instead, pieces
     /// committed @p today or the day before first (only these prove a lie, §6.3).
-    void planSamples(const std::function<std::uint32_t(std::uint32_t)>& random, const std::set<Node>& connected,
+    void planSamples(const std::function<std::uint32_t(std::uint32_t)>& random, const std::set<From>& connected,
                      bool own = false, std::uint32_t today = 0);
     /// The piece to fetch with the own account: a dispute, else a planned sample.
     [[nodiscard]] std::optional<std::uint32_t> ownNext() const;
@@ -125,37 +200,42 @@ public:
     void clearOwnPlanned() { m_ownPlanned.clear(); }
     [[nodiscard]] const std::set<std::uint32_t>& ownPlanned() const { return m_ownPlanned; }
     /// @p node's pieces were compared with the own account's and agreed at least once.
-    [[nodiscard]] bool ownSampled(const Node& node) const;
+    [[nodiscard]] bool ownSampled(const From& from) const;
     /// Own fetches that differ from a commitment too old to count against its proxy.
     [[nodiscard]] int ownInconclusive() const;
     /// Verified piece values against the own fetches: true they agree, false they differ, nullopt: none tells.
-    [[nodiscard]] std::optional<bool> ownAgrees(const std::vector<Key>& cvs) const;
+    [[nodiscard]] std::optional<bool> ownAgrees(const std::vector<Key>& cvs, std::uint32_t link = 0) const;
+    /// §6.3: a piece fetched from a link of the download itself fits them, one a proxy committed.
+    [[nodiscard]] bool ownFits(const std::vector<Key>& cvs) const;
     /// The planned ones are not asked any more (a root verifies the pieces).
     void clearSamples()
     {
         m_samples.clear();
         m_ownPlanned.clear();
     }
-    [[nodiscard]] const std::set<std::pair<Node, std::uint32_t>>& samples() const { return m_samples; }
+    [[nodiscard]] const std::set<std::pair<From, std::uint32_t>>& samples() const { return m_samples; }
     /// @p node's pieces were compared with another site's and agreed at least once.
-    [[nodiscard]] bool sampled(const Node& node) const;
+    [[nodiscard]] bool sampled(const From& from) const;
     [[nodiscard]] const std::set<std::uint32_t>& disputes() const { return m_disputes; }
 
     /// Every piece is here (or elsewhere).
     [[nodiscard]] bool whole() const;
     [[nodiscard]] std::uint64_t bytesHere() const;
     [[nodiscard]] std::optional<Node> owner(std::uint32_t index) const;
+    [[nodiscard]] std::optional<From> ownerFrom(std::uint32_t index) const;
     /// The piece values in order, of the bytes on disk; nullopt: not whole from proxies.
     [[nodiscard]] std::optional<std::vector<Key>> cvs() const;
     /// Verified piece values (an independent root's): pieces owned with another value are lost
     /// and their proxies dropped.
     Outcome applyVerified(const std::vector<Key>& cvs);
-    /// Bytes got from @p node (its late receipt).
+    /// Bytes got from @p node over all links (its late receipt).
     [[nodiscard]] std::uint64_t bytesFrom(const Node& node) const;
+    /// The same of one link.
+    [[nodiscard]] std::uint64_t bytesOf(const From& from) const;
     /// Checksums of two proxies at different sites agree: confidence, never an independent root.
     [[nodiscard]] QString agreedChecksum() const;
     /// FileRequest.have for @p node: pieces got from it alone, LSB first (§7).
-    [[nodiscard]] std::vector<std::uint8_t> haveBits(const Node& node) const;
+    [[nodiscard]] std::vector<std::uint8_t> haveBits(const From& from) const;
     /// §8 CHANGED: everything is another file's.
     void reset();
 
@@ -175,7 +255,10 @@ public:
         std::uint64_t quota = 0;
         bool resumable = true;
         int history = 0;             ///< pieces bought there before
+        std::uint32_t link = 0;
     };
+    /// A hash that proves a file: not a CRC (§6.3).
+    [[nodiscard]] static bool strongHash(const QString& type, const QString& value);
     /// Best first: within @p maxPrice and size, resumable, quota for the file, own history, floor.
     [[nodiscard]] static std::vector<Offer> rank(std::vector<Offer> offers, std::uint64_t maxPrice, std::uint64_t size);
 
@@ -184,13 +267,30 @@ private:
     void dropInto(const Node& node, const QString& reason, Outcome& out);
     [[nodiscard]] bool otherSite(const Proxy& a, const Proxy& b) const;
     /// @p o shows that @p c is not the hoster's piece.
-    [[nodiscard]] static bool refutes(const Own& o, const Commit& c);
+    [[nodiscard]] bool refutes(const Own& o, std::uint32_t link, const Commit& c) const;
+    /// @p o tells about the file of @p link.
+    [[nodiscard]] bool proves(const Own& o, std::uint32_t link) const;
+    [[nodiscard]] bool otherChecksum(std::uint32_t a, std::uint32_t b) const;
+    /// The bytes of @p p count: not dropped, its link is the file's.
+    [[nodiscard]] bool live(const Proxy& p) const;
+    [[nodiscard]] bool out(std::uint32_t link) const;
+    [[nodiscard]] bool verified(std::uint32_t link) const;
+    [[nodiscard]] std::size_t owned(std::uint32_t link) const;
+    /// §7.1: a root is proven, so one piece of a link nothing shows yet tells.
+    [[nodiscard]] bool trial(std::uint32_t link) const;
+    void leaveInto(std::uint32_t link, LinkState state, const QString& why, Outcome& out);
+    void loseOwned(const std::function<bool(const From&)>& which, Outcome& out);
+    void staleSamples(const std::set<From>& connected);
+    [[nodiscard]] bool commitsEqual(std::uint32_t a, std::uint32_t b) const;
 
     std::uint64_t m_size = 0;
-    std::map<Node, Proxy> m_proxies;
-    std::map<std::uint32_t, Node> m_owner;
-    std::map<std::uint32_t, std::set<Node>> m_flight;
-    std::set<std::pair<Node, std::uint32_t>> m_samples;   ///< (checker, piece) planned, not here yet
+    std::vector<Link> m_links;
+    bool m_kadDead = false;
+    std::vector<Key> m_known;   ///< of a proven root
+    std::map<From, Proxy> m_proxies;
+    std::map<std::uint32_t, From> m_owner;
+    std::map<std::uint32_t, std::set<From>> m_flight;
+    std::set<std::pair<From, std::uint32_t>> m_samples;   ///< (checker, piece) planned, not here yet
     std::set<std::uint32_t> m_disputes;
     std::map<std::uint32_t, Own> m_own;
     std::set<std::uint32_t> m_ownPlanned;

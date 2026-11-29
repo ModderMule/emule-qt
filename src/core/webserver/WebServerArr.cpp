@@ -594,8 +594,20 @@ QFuture<QHttpServerResponse> WebServer::handleTorznab(const QHttpServerRequest& 
     QByteArray key = arg(args, "apikey").toUtf8();
     if (key.isEmpty())
         key = requestApiKey(req.headers());
-    if (m_config.apiKey.isEmpty() || key.isEmpty() || !constantTimeEquals(key, m_config.apiKey.toUtf8()))
+    // as checkAuth(), same counter: a client that keeps guessing waits
+    const QString client = QStringLiteral("api:") + req.remoteAddress().toString();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_sessionManager && m_sessionManager->loginWaitSeconds(client, now) > 0)
+        return done(xml(arr::torznabError(100, QStringLiteral("Too many wrong API keys; try again later"))));
+    if (m_config.apiKey.isEmpty() || key.isEmpty() || !constantTimeEquals(key, m_config.apiKey.toUtf8())) {
+        if (m_sessionManager && !key.isEmpty()) {
+            m_sessionManager->noteLoginFailure(client, now);
+            logWarning(QStringLiteral("WebServer: wrong Torznab API key from %1").arg(req.remoteAddress().toString()));
+        }
         return done(xml(arr::torznabError(100, QStringLiteral("Incorrect user credentials"))));
+    }
+    if (m_sessionManager)
+        m_sessionManager->noteLoginSuccess(client);
 
     const QString t = arg(args, "t");
     if (t == L("caps"))

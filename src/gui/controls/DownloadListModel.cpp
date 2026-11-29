@@ -225,6 +225,8 @@ QString sourceTooltipText(const SourceRow& s, bool extended)
                                                ? QStringLiteral("(%1)").arg(DownloadListModel::tr("Unknown")) : s.userName);
     if (s.ed3k)
         info += u'\n' + ed3kNetworkText(s.ed3kAnon, ed3kJoinOf(s.ed3kJoin));
+    if (s.buddy != BuddyRole::None)
+        info += u'\n' + buddyText(s.buddy, s.ed3k);
     info += QStringLiteral("\n%1:%2:%3\n\n").arg(argStr(DownloadListModel::tr("Server")), argStr(s.serverAddr.isEmpty()
                                                         ? QStringLiteral("0.0.0.0") : s.serverAddr),
                      argStr(s.serverPort));
@@ -434,9 +436,10 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         // (DownloadListCtrl.cpp:563-630).
         if (role == Qt::DecorationRole && index.column() == ColFileName)
             return CountryFlags::withFlag(
-                iconPair(sourceStateIcon(sourceStateIconKind(s.downloadState, s.remoteQueueFull, s.a4af)),
-                         s.ed3k ? ed3kClientIcon(s.ed3kAnon, ed3kJoinOf(s.ed3kJoin))
-                                : clientSoftwareIcon(s.softwareId, s.hasCredit, s.isFriend)),
+                withBuddyIcon(iconPair(sourceStateIcon(sourceStateIconKind(s.downloadState, s.remoteQueueFull, s.a4af)),
+                                       s.ed3k ? ed3kClientIcon(s.ed3kAnon, ed3kJoinOf(s.ed3kJoin))
+                                              : clientSoftwareIcon(s.softwareId, s.hasCredit, s.isFriend)),
+                              s.buddy),
                 s.cc);
 
         if (role == Qt::TextAlignmentRole)

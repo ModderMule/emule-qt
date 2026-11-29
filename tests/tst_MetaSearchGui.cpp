@@ -95,6 +95,7 @@ private slots:
     void multiSelectionSurvivesReset();
     void networkFilterHidesForeignRows();
     void hideRelatedContentHidesOtherFiles();
+    void completeOnlyHidesIncompleteFiles();
     void webAndContainerRows();
     void webLinksDialog_longNamesLeaveStatusInView();   // first: needs no saved column layout
     void webLinksDialog_keepsColumnLayout();
@@ -417,6 +418,43 @@ void tst_MetaSearchGui::hideRelatedContentHidesOtherFiles()
     files.setKeywords(SearchResultsProxy::keywordsOf(u"vmware fusion"_s));
     QVERIFY(!files.relatedFallback());
     QCOMPARE(files.rowCount(), 1);
+}
+
+void tst_MetaSearchGui::completeOnlyHidesIncompleteFiles()
+{
+    std::vector<SearchResultRow> rows;
+    const auto add = [&rows](const QString& name, int metaKind, int sources, int complete) -> SearchResultRow& {
+        SearchResultRow r = row(name, metaKind);
+        r.hash = QStringLiteral("%1").arg(int(rows.size()), 32, 16, QLatin1Char('A'));
+        r.sourceCount = sources;
+        r.completeSourceCount = complete;
+        return rows.emplace_back(std::move(r));
+    };
+    add(QStringLiteral("a-ed2k"), 0, 9, 1);
+    add(QStringLiteral("x-ed2k"), 0, 9, 0);
+    add(QStringLiteral("b-kad"), 0, 1, 0).isKad = true;
+    add(QStringLiteral("x-kad"), 0, 0, 0).isKad = true;
+    add(QStringLiteral("c-kadOrigin"), 0, 2, 0).kadOrigin = true;
+    add(QStringLiteral("x-kadOrigin"), 0, 0, 0).kadOrigin = true;
+    auto& web = add(QStringLiteral("d-webEd2k"), 0, 0, 0);
+    web.kadOrigin = web.webOrigin = true;
+    add(QStringLiteral("e-bt"), 1, 1, 0);
+    add(QStringLiteral("x-bt"), 2, 0, 0);
+    add(QStringLiteral("f-nzb"), 3, 0, 0);
+    add(QStringLiteral("g-web"), 5, 0, 0);
+    add(QStringLiteral("h-ed3k"), 7, 3, 1);
+    add(QStringLiteral("x-ed3k"), 7, 3, 0);
+
+    SearchResultsModel model;
+    model.setResults(rows);
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    proxy.setNetworkFilter(SearchResultsProxy::NetworkFilter{.completeOnly = true});
+    QCOMPARE(proxy.hiddenCount(), 5);
+    for (int r = 0; r < proxy.rowCount(); ++r) {
+        const QString name = model.resultAt(proxy.mapToSource(proxy.index(r, 0)).row())->fileName;
+        QVERIFY2(!name.startsWith(QLatin1Char('x')), qPrintable(name));
+    }
 }
 
 void tst_MetaSearchGui::networkFilterHidesForeignRows()

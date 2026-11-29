@@ -11,6 +11,7 @@
 
 #include <QMetaObject>
 
+#include <algorithm>
 #include <chrono>
 
 namespace eMule::quic {
@@ -127,6 +128,9 @@ bool QuicNatEndpoint::handleFrame(uint8 type, const uint8* data, size_t len, con
         const bool ack = type == OP_NATT_FRAME_CAPS_ACK;
         if (!ack && available()) {
             const uint64 now = m_io.nowMs();
+            // full of spoofed addresses: start over rather than grow or go silent
+            if (m_lastCapsAck.size() >= kMaxPeers && !m_lastCapsAck.contains(from.address()))
+                m_lastCapsAck.clear();
             uint64& last = m_lastCapsAck[from.address()];
             if (last == 0 || now - last >= kCapsAckIntervalMs) {
                 last = now;
@@ -421,7 +425,34 @@ const Hash16* QuicNatEndpoint::cryptHashFor(const Endpoint& to, bool quicDatagra
 
 QuicNatEndpoint::PeerState& QuicNatEndpoint::peer(const Endpoint& ep)
 {
-    return m_peers[ep];
+    if (const auto it = m_peers.find(ep); it != m_peers.end())
+        return it->second;
+    if (m_peers.size() >= kMaxPeers)
+        evictPeers();
+    PeerState& p = m_peers[ep];
+    p.lastUseMs = m_io.nowMs();
+    return p;
+}
+
+void QuicNatEndpoint::evictPeers()
+{
+    // a batch: one scan per kEvictPeers new endpoints, not per packet of a flood
+    std::set<Endpoint> inUse;
+    for (const auto& e : m_expect)
+        inUse.insert(e.peer);
+#ifdef EMULE_HAVE_QUIC_NATT
+    for (const auto& c : m_conns)
+        inUse.insert(c->peerEndpoint());
+#endif
+    std::vector<std::pair<uint64, Endpoint>> idle;
+    idle.reserve(m_peers.size());
+    for (const auto& [ep, p] : m_peers)
+        if (!inUse.contains(ep))
+            idle.emplace_back(p.lastUseMs, ep);
+    const auto count = std::min(idle.size(), kEvictPeers);
+    std::partial_sort(idle.begin(), idle.begin() + static_cast<std::ptrdiff_t>(count), idle.end());
+    for (std::size_t i = 0; i < count; ++i)
+        m_peers.erase(idle[i].second);
 }
 
 void QuicNatEndpoint::noteHeard(const Endpoint& from)

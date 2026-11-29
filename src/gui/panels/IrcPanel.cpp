@@ -249,7 +249,8 @@ void IrcPanel::closeChannel(const QString& key)
     if (key.isEmpty() || key == m_statusKey)
         return;
     auto it = m_channels.find(key);
-    if (it == m_channels.end() || it->type == IrcChannel::ChannelList || it->type == IrcChannel::Ed3kRoomList)
+    if (it == m_channels.end() || it->type == IrcChannel::ChannelList || it->type == IrcChannel::Ed3kRoomList
+        || it->type == IrcChannel::Ed3kRoomFinder)
         return;
     // an ed3k room stays joined: its tab goes, the "Rooms (ed3k)" list opens it again
     if (it->type == IrcChannel::Ed3kRoom) {
@@ -1189,6 +1190,8 @@ void IrcPanel::removeChannelTab(const QString& name)
         m_channelListWidget = nullptr;
     if (it->type == IrcChannel::Ed3kRoomList)
         m_roomList = nullptr;
+    if (it->type == IrcChannel::Ed3kRoomFinder)
+        m_roomFinder = nullptr;
 
     m_channels.erase(it);
 }

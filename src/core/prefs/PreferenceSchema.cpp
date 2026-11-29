@@ -331,9 +331,6 @@ using Kind = PrefSpec::Kind;
                                                           "0 = no limit. The shipped list has none.");
     t << flag("ed3kSeedFromEd2k", "Seed ed3k Kad from eD2K peers that also speak ed3k while it has few contacts.");
     // credits (credit.md): no default chain or contract (§7.1); the uploader's side has no switch
-    t << flag("ed3kCreditDownload", "Use ed3k credits for downloads (credit.md): sign receipts, which is how uploaders earn, bid, and "
-                                   "download through proxies. Uploads always earn. The ledger is public: it shows with whom this "
-                                   "node traded, how much and when (§9).");
     t << advanced(text("ed3kCreditChainId", 20, "Chain ID of the credit ledger of the network (decimal). 0 = none."));
     t << advanced(text("ed3kCreditContract", 42, "Address of the credit ledger contract (0x + 40 hex digits)."));
     t << advanced(number("ed3kCreditQuorum", 1, 16, "", "Ledger endpoints that must agree on a read they act on (§7.3)."));
@@ -359,7 +356,7 @@ using Kind = PrefSpec::Kind;
                                    "their timers, show their puzzles and use the accounts given (hoster.md §3).");
     t << flag("ed3kHosterSingleTransfer", "Single transfer mode (ed3k only): no Hoster window; hoster downloads "
                                           "show in Transfers.");
-    t << advanced(text("ed3kHosterJava", 1024, "Path of the java program the hoster resolver runs on. Empty = find one."));
+    t << readOnly(advanced(text("ed3kHosterJava", 1024, "Path of the java program the hoster resolver runs on. Empty = find one.")));
     t << advanced(flag("ed3kHosterAutoJava", "Download a Java runtime into the eMuleQt folder when none is found."));
     t << number("ed3kHosterMaxStreams", 1, 16, "", "Hoster downloads at once (one per hoster and account in any case).");
     t << flag("ed3kHosterSolversEnabled", "Send hoster puzzles to the captcha solver services given first.");

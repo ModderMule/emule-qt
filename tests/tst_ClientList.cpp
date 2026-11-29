@@ -1237,7 +1237,6 @@ void tst_ClientList::helloID_followsKadWithoutAServer()
         eMule::testing::KadFixture kadFixture(eMule::testing::KadMode::Open);
         kadFixture.kadPrefs().setLastContact();
         kadFixture.kadPrefs().setIPAddress(0x01020304u);
-        kadFixture.kadPrefs().setIPAddress(0x01020304u);
         QCOMPARE(kadFixture.kad().getIPAddress(), 0x01020304u);
         // eD2K ID form: first octet in the low byte.
         QCOMPARE(theApp.getID(), htonl(0x01020304u));

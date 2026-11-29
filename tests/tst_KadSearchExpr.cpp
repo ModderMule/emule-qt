@@ -42,6 +42,7 @@ private slots:
     void orTerm_matchesEitherBranch();
     void sizeFilter_rejectsUndersizedEntry();
     void typeFilter_matchesMetaTag();
+    void completeSources_matchPublishedSources();
 
 private:
     /// Encode params for a Kad search, decode the blob back into a term tree.
@@ -97,6 +98,20 @@ void tst_KadSearchExpr::payload_isEmptyForKeywordOnlySearch()
 
     const QByteArray blob = buildSearchTermsPayload(params, kadSearchKeyword(params.expression));
     QVERIFY(blob.isEmpty());
+}
+
+void tst_KadSearchExpr::completeSources_matchPublishedSources()
+{
+    // Kad publishes its complete count as FT_SOURCES, never FT_COMPLETE_SOURCES
+    SearchParams params;
+    params.expression = QStringLiteral("ubuntu");
+    params.completeSources = 3;
+    params.availability = 2;
+    const auto term = roundTrip(params);
+    QVERIFY(term);
+    const auto sources = [](uint32 n) { return std::vector<Tag>{Tag(QByteArrayLiteral(TAG_SOURCES), n)}; };
+    QVERIFY(matches(term.get(), QStringLiteral("ubuntu.iso"), 1000, sources(3)));
+    QVERIFY(!matches(term.get(), QStringLiteral("ubuntu.iso"), 1000, sources(2)));
 }
 
 void tst_KadSearchExpr::andTerms_matchAllWordsPresent()

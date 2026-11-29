@@ -203,6 +203,8 @@ protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
     /// #224: blocks of a local copy per background read
     static constexpr std::size_t kCopyBatch = 16;
+    /// Largest set manifest (file-set.md §2.1)
+    static constexpr std::uint64_t kManifestMax = 4ULL * 1024 * 1024;
     /// member index of a set's manifest fetched into memory (set searches, links)
     static constexpr int kSetManifest = -1;
     /// a complete member whose hash failed is hashed again after this long (and at the next start)
@@ -352,8 +354,10 @@ protected:
     /// Opens a download of @p root into the member's file and searches its sources.
     /// false: open already, or refused.
     bool openDownload(const ffi::Root& root, std::uint64_t size, const QString& owner, int member);
-    /// The same into memory: onBlobFetched() when every block is there.
-    bool fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member);
+    /// The same into memory: onBlobFetched() when every block is there. The size is a stranger's
+    /// claim: one above @p maxSize is refused, before anything is held (file-set.md §2.1).
+    bool fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member,
+                   std::uint64_t maxSize = kManifestMax);
     void stopDownload(const ffi::Root& root);
     /// Every download of @p owner.
     void stopDownloads(const QString& owner);

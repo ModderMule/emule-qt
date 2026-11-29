@@ -547,6 +547,66 @@ ffi::Result<std::uint64_t> Ed3kRooms::startGeneration(const ffi::Room& room)
     return g;
 }
 
+ffi::Result<> Ed3kRooms::setListed(const ffi::Room& room, bool on)
+{
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    Room& r = it->second;
+    if (!r.owner)
+        return std::unexpected(ffi::Error::Denied);
+    // §5.1: public, and not under the anonymous key (the file would be shared under it)
+    if (on && (r.isPrivate || r.key != ffi::KeyKind::Node))
+        return std::unexpected(ffi::Error::Config);
+    const bool was = r.listWanted;
+    r.listWanted = on;
+    if (auto ok = renewListed(room); !ok) {
+        r.listWanted = was;
+        return ok;
+    }
+    m_saved[room].listWanted = on;
+    // who lists a room also recommends it to friends; can be unticked after
+    if (on && !was) {
+        r.recommended = true;
+        m_saved[room].recommended = true;
+    }
+    save();
+    logEd3k(on ? QStringLiteral("ed3k: room %1 listed").arg(roomHex(room)) : QStringLiteral("ed3k: room %1 no longer listed").arg(roomHex(room)));
+    emit roomsChanged();
+    return {};
+}
+
+ffi::Result<> Ed3kRooms::renewListed(const ffi::Room& room)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    const std::uint64_t until =
+        it->second.listWanted ? std::uint64_t(QDateTime::currentSecsSinceEpoch()) + kListedS : 0;
+    auto ok = e->roomSetListed(m_session.now(), room, until);
+    m_session.pump();
+    if (const auto again = m_rooms.find(room); ok && again != m_rooms.end())
+        readLimits(again->second);
+    return ok;
+}
+
+ffi::Result<> Ed3kRooms::setRecommended(const ffi::Room& room, bool on)
+{
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    if (on && (it->second.isPrivate || it->second.key != ffi::KeyKind::Node))
+        return std::unexpected(ffi::Error::Config);
+    it->second.recommended = on;
+    m_saved[room].recommended = on;
+    save();
+    emit roomsChanged();
+    return {};
+}
+
 ffi::Result<> Ed3kRooms::setMuted(const ffi::Room& room, const std::array<std::uint8_t, 16>& memberId, bool on)
 {
     const auto it = m_rooms.find(room);
@@ -856,6 +916,8 @@ void Ed3kRooms::rejoinSaved(std::optional<ffi::KeyKind> only)
         }
         if (auto it = m_rooms.find(*joined); it != m_rooms.end()) {
             it->second.muted = s.muted;
+            it->second.listWanted = s.listWanted;
+            it->second.recommended = s.recommended;
             // the info of the last run until a neighbour sends a newer one
             applySavedInfo(it->second, s);
         }
@@ -1056,6 +1118,10 @@ void Ed3kRooms::readLimits(Room& r)
         r.keepPosts = l->keepPosts;
         r.files = l->files;
     }
+    r.listedUntil = 0;
+    if (r.key == ffi::KeyKind::Node)
+        if (const auto f = e->roomListFile(m_session.now(), r.room))
+            r.listedUntil = f->until;
 }
 
 std::size_t Ed3kRooms::historyMax()
@@ -1255,6 +1321,8 @@ void Ed3kRooms::loadSaved()
             std::copy(raw.cbegin(), raw.cend(), reinterpret_cast<char*>(mid.data()));
             saved.muted.insert(mid);
         }
+        saved.listWanted = m.value(QStringLiteral("listed")).toBool();
+        saved.recommended = m.value(QStringLiteral("recommended")).toBool();
         m_saved[*room] = std::move(saved);
         // was: m_saved[*room] = Saved{link, nick, info};
     }
@@ -1287,6 +1355,10 @@ void Ed3kRooms::save() const
         };
         if (s.key == ffi::KeyKind::Anon)
             m.insert(QStringLiteral("key"), QStringLiteral("anon"));
+        if (s.listWanted)
+            m.insert(QStringLiteral("listed"), true);
+        if (s.recommended)
+            m.insert(QStringLiteral("recommended"), true);
         list.append(m);
     }
     QByteArray blob = list.toCborValue().toCbor();

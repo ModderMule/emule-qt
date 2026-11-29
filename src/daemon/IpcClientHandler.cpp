@@ -379,6 +379,21 @@ IpcClientHandler::IpcClientHandler(QTcpSocket* socket, bool isLocal, QObject* pa
 
     // A GUI that stopped reading must not grow this process without bound
     m_connection->setWriteLimits(Ipc::PushHoldBacklog, Ipc::MaxWriteBacklog);
+
+    // Not authenticated yet: little is taken, and not for long
+    m_connection->setInputLimit(kPreHandshakeInput);
+    m_handshakeTimer.setSingleShot(true);
+    connect(&m_handshakeTimer, &QTimer::timeout, this, [this] {
+        if (m_handshaked)
+            return;
+        if (m_connection->hasPendingInput()) {   // we are behind, not the peer
+            m_handshakeTimer.start();
+            return;
+        }
+        logWarning(QStringLiteral("IPC client dropped: no handshake"));
+        m_connection->close();
+    });
+    m_handshakeTimer.start(kHandshakeTimeoutMs);
 }
 
 IpcClientHandler::~IpcClientHandler() = default;
@@ -495,6 +510,9 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetUploads:           handleGetUploads(msg); break;
     case IpcMsgType::GetDownloadClients:   handleGetDownloadClients(msg); break;
     case IpcMsgType::GetKnownClients:      handleGetKnownClients(msg); break;
+    case IpcMsgType::GetEd3kForwarding:
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(Ed3kUploadsBridge::forwarding())));
+        break;
     case IpcMsgType::SetDownloadPriority:  handleSetDownloadPriority(msg); break;
     case IpcMsgType::ClearCompleted:       handleClearCompleted(msg); break;
     case IpcMsgType::RenameDownload:       handleRenameDownload(msg); break;
@@ -722,6 +740,8 @@ void IpcClientHandler::handleHandshake(const IpcMessage& msg)
     }
 
     m_handshaked = true;
+    m_handshakeTimer.stop();
+    m_connection->setInputLimit(0);
     // Fields 2-4: a GUI names itself, so the auto-updater can start it again
     m_isGui = msg.fieldString(2) == QStringLiteral("gui");
     m_guiPid = msg.fieldInt(3);
@@ -918,6 +938,7 @@ void IpcClientHandler::handleGetKnownClients(const IpcMessage& msg)
             clients.append(toCbor(*c));
         });
     }
+    Ed3kUploadsBridge::appendBuddies(clients);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(clients)));
 }
 

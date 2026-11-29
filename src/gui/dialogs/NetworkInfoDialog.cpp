@@ -10,6 +10,7 @@
 
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
+#include "controls/LocalTextBrowser.h"
 #include "utils/DialogSizing.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
@@ -96,7 +97,7 @@ NetworkInfoDialog::NetworkInfoDialog(IpcClient* ipc, QWidget* parent, const QStr
 
     auto* layout = new QVBoxLayout(this);
 
-    m_browser = new QTextBrowser(this);
+    m_browser = new LocalTextBrowser(this);
     m_browser->setOpenExternalLinks(true);
     m_browser->setReadOnly(true);
     layout->addWidget(m_browser);
@@ -277,10 +278,10 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended)
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Description:"))
                     .arg(srv.value(QStringLiteral("description")).toString().toHtmlEscaped());
         html += QStringLiteral("<tr><td>%1</td><td>%2:%3</td></tr>").arg(tr("IP:Port:"),
-                         argStr(srv.value(QStringLiteral("address")).toString()),
+                         argStr(srv.value(QStringLiteral("address")).toString().toHtmlEscaped()),
                          argStr(srv.value(QStringLiteral("port")).toInteger()));
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Version:"))
-                    .arg(srv.value(QStringLiteral("version")).toString());
+                    .arg(srv.value(QStringLiteral("version")).toString().toHtmlEscaped());
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Users:"))
                     .arg(formatNumber(srv.value(QStringLiteral("users")).toInteger()));
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Files:"),

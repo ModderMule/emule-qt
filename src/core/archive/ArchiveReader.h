@@ -127,6 +127,10 @@ public:
     /// @p destPath is used as given; the caller owns its safety.
     bool extractEntry(int index, const QString& destPath);
 
+    /// Free space at @p dir is below the minimum the user wants kept (checkDiskspace,
+    /// minFreeDiskSpace). false: off, or not readable. Any thread.
+    [[nodiscard]] static bool diskFloorReached(const QString& dir);
+
     /// Extract every member into @p destDir in a **single pass**.
     ///
     /// Both properties matter. The single pass is what makes a solid or

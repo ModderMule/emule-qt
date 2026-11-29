@@ -198,7 +198,10 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kSetManifest.cpp" />
     <ClCompile Include="Ed3kLive.cpp" />
     <ClCompile Include="Ed3kLiveBroadcast.cpp" />
+    <ClCompile Include="Ed3kBlobFiles.cpp" />
     <ClCompile Include="Ed3kLiveFiles.cpp" />
+    <ClCompile Include="Ed3kRoomDirectory.cpp" />
+    <ClCompile Include="Ed3kRoomFiles.cpp" />
     <ClCompile Include="Ed3kPaid.cpp" />
     <ClCompile Include="Ed3kPaidSeller.cpp" />
     <ClCompile Include="Ed3kProxy.cpp" />
@@ -265,7 +268,10 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kSealedOpener.h" />
     <QtMoc Include="Ed3kLive.h" />
     <QtMoc Include="Ed3kLiveBroadcast.h" />
+    <QtMoc Include="Ed3kBlobFiles.h" />
     <QtMoc Include="Ed3kLiveFiles.h" />
+    <QtMoc Include="Ed3kRoomDirectory.h" />
+    <QtMoc Include="Ed3kRoomFiles.h" />
     <QtMoc Include="Ed3kPaid.h" />
     <QtMoc Include="Ed3kPaidSeller.h" />
     <QtMoc Include="Ed3kProxy.h" />

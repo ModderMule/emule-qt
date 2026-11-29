@@ -248,6 +248,7 @@
     <ClCompile Include="utils\ClientIcons.cpp" />
     <ClCompile Include="utils\CountryFlags.cpp" />
     <ClCompile Include="controls\ClientListModel.cpp" />
+    <ClCompile Include="controls\ForwardingListModel.cpp" />
     <ClCompile Include="app\CommandLineExec.cpp" />
     <ClCompile Include="app\Ed3kLiveWatch.cpp" />
     <ClCompile Include="app\Ed3kNameOpener.cpp" />
@@ -305,6 +306,7 @@
     <ClCompile Include="panels\Ed3kProxyCacheView.cpp" />
     <ClCompile Include="panels\Ed3kRoomMediaView.cpp" />
     <ClCompile Include="panels\Ed3kRoomTab.cpp" />
+    <ClCompile Include="panels\Ed3kRoomFinder.cpp" />
     <ClCompile Include="panels\Ed3kRoomList.cpp" />
     <ClCompile Include="controls\KadContactHistogram.cpp" />
     <ClCompile Include="controls\KadContactsModel.cpp" />
@@ -392,6 +394,7 @@
     <ClCompile Include="utils\MassRenameAction.cpp" />
     <ClCompile Include="utils\MoveDownloadsAction.cpp" />
     <ClCompile Include="utils\LocateFilesAction.cpp" />
+    <ClCompile Include="utils\CreditDownloadMenu.cpp" />
     <ClCompile Include="utils\Ed3kLinkMenu.cpp" />
     <ClCompile Include="utils\FolderLister.cpp" />
     <ClCompile Include="utils\ListActivation.cpp" />
@@ -423,6 +426,8 @@
     <ClInclude Include="dialogs\PortTest.h" />
     <ClInclude Include="dialogs\RouterPage.h" />
     <ClInclude Include="dialogs\VpnPromo.h" />
+    <ClInclude Include="controls\LocalTextBrowser.h" />
+    <ClInclude Include="utils\PlainMessageBox.h" />
     <ClInclude Include="controls\SortArrowStyle.h" />
     <ClInclude Include="controls\FitTextTabBar.h" />
     <ClInclude Include="controls\BarShader.h" />
@@ -475,6 +480,7 @@
     <ClInclude Include="utils\MassRenameAction.h" />
     <ClInclude Include="utils\MoveDownloadsAction.h" />
     <ClInclude Include="utils\LocateFilesAction.h" />
+    <ClInclude Include="utils\CreditDownloadMenu.h" />
     <ClInclude Include="utils\Ed3kLinkMenu.h" />
     <ClInclude Include="utils\FolderLister.h" />
     <ClInclude Include="utils\AsyncMessageBox.h" />
@@ -520,6 +526,7 @@
     <QtMoc Include="dialogs\UsenetArchiveEntryDialog.h" />
     <QtMoc Include="dialogs\UsenetDetailsDialog.h" />
     <QtMoc Include="controls\ClientListModel.h" />
+    <QtMoc Include="controls\ForwardingListModel.h" />
     <ClInclude Include="app\CommandLineExec.h" />
     <QtMoc Include="controls\ContactsGraph.h" />
     <QtMoc Include="controls\AccordionSidebar.h" />
@@ -565,6 +572,7 @@
     <QtMoc Include="panels\Ed3kProxyCacheView.h" />
     <QtMoc Include="panels\Ed3kRoomMediaView.h" />
     <QtMoc Include="panels\Ed3kRoomTab.h" />
+    <QtMoc Include="panels\Ed3kRoomFinder.h" />
     <QtMoc Include="panels\Ed3kRoomList.h" />
     <QtMoc Include="controls\KadContactHistogram.h" />
     <QtMoc Include="controls\KadContactsModel.h" />
@@ -887,6 +895,9 @@
     <None Include="..\..\resources\icons\Hoster.ico" />
     <None Include="..\..\resources\icons\Memory.ico" />
     <None Include="..\..\resources\icons\I2P.ico" />
+    <None Include="..\..\resources\icons\BuddyServed.ico" />
+    <None Include="..\..\resources\icons\BuddyOurs.ico" />
+    <None Include="..\..\resources\icons\Forwarding.ico" />
     <None Include="..\..\resources\icons\User.ico" />
     <None Include="..\..\resources\icons\UserAdd.ico" />
     <None Include="..\..\resources\icons\UserDelete.ico" />

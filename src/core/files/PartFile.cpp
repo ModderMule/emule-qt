@@ -498,6 +498,15 @@ void PartFile::updateCompletedInfos()
     emit m_partNotifier.progressUpdated(m_percentCompleted);
 }
 
+void PartFile::blameCorruptSender(uint32 part, uint64 length, const Address& sender)
+{
+    if (sender.isNull() || length == 0 || part >= partCount())
+        return;
+    const uint64 start = static_cast<uint64>(part) * PARTSIZE;
+    m_corruptionBlackBox.corruptedBy(start, start + std::min<uint64>(length, PARTSIZE) - 1, sender);
+    punishCorruptionSenders(static_cast<uint16>(part));
+}
+
 // ===========================================================================
 // Buffered I/O
 // ===========================================================================

@@ -86,7 +86,7 @@ bool readCurrentEntry(struct archive* ar, uint64 maxBytes, QByteArray& out, QStr
         }
 
         if (static_cast<uint64>(out.size()) + size > maxBytes) {
-            error = QStringLiteral("uncompressed size exceeds %1 MB limit")
+            error = QStringLiteral("uncompressed size exceeds the limit (%1 MB left)")
                         .arg(maxBytes / (1024 * 1024));
             out.clear();
             return false;
@@ -151,6 +151,7 @@ UnwrapResult unwrapDownload(const QByteArray& data, const QStringList& preferred
     std::vector<Member> members;
     QString readError;
     bool truncated = false;
+    uint64 left = maxBytes;   // of all members together
 
     struct archive_entry* entry = nullptr;
     for (;;) {
@@ -182,12 +183,13 @@ UnwrapResult unwrapDownload(const QByteArray& data, const QStringList& preferred
             pathname = archive_entry_pathname(entry);
         m.name = pathname ? QString::fromUtf8(pathname) : QString();
 
-        if (!readCurrentEntry(ar, maxBytes, m.data, readError)) {
+        if (!readCurrentEntry(ar, left, m.data, readError)) {
             archive_read_free(ar);
             result.wasArchive = true;
             result.error = readError;
             return result;   // data stays empty — a failed unpack, not a passthrough
         }
+        left -= static_cast<uint64>(m.data.size());
         members.push_back(std::move(m));
     }
 

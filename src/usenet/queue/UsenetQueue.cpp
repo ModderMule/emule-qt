@@ -2338,6 +2338,7 @@ void UsenetQueue::dispatch()
                     req.segmentIndex = segIndex;
                     req.segment = info.segments.at(segIndex);
                     req.targetPath = st.tempPath;
+                    req.maxFileEnd = info.maxFileEnd(req.segment.number);
                     req.groups = info.groups;
                     req.level = payLevel;
                     req.ignoreServers = std::move(ignore);

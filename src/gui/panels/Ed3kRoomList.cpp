@@ -107,6 +107,7 @@ QIcon Ed3kRoomList::actionIcon(Action action)
     case Action::NewGeneration: return icon("Security.ico");
     case Action::EditInfo:      return icon("Info.ico");
     case Action::ChangeNick:    return icon("Rename.ico");
+    case Action::Recommend:     return icon("Friends1.ico");
     }
     return {};
 }
@@ -146,6 +147,15 @@ void Ed3kRoomList::showMenu(const QPoint& pos)
     add(tr("Copy link"), Action::CopyLink, has);
     add(tr("Change nick..."), Action::ChangeNick, has);
     add(tr("Copy my member key"), Action::CopyMemberKey, has);
+    // room.md §5.2: only rooms their owner lists, never an anonymous or secret one
+    const bool recommended = row.value(QStringLiteral("recommended")).toBool();
+    const bool listed = row.value(QStringLiteral("listed")).toBool();
+    QAction* rec = add(tr("Recommend to friends"), Action::Recommend, has && (listed || recommended));
+    rec->setCheckable(true);
+    rec->setChecked(recommended);
+    menu.setToolTipsVisible(true);
+    rec->setToolTip(listed ? tr("Friends that search for rooms see that you recommend it")
+                           : tr("Only public rooms their owner lists can be recommended"));
     // #17 (batch 12 ruling): the room info says closed/moderated, or a member refused us
     // as not admitted; not every room with a secret
     // was: has && row.value(QStringLiteral("private")).toBool() && !mod
@@ -182,6 +192,10 @@ void Ed3kRoomList::fillItem(QTreeWidgetItem* item, const QCborMap& r) const
         kind << tr("Public");
     if (r.value(QStringLiteral("moderated")).toBool())
         kind << tr("moderated");
+    if (r.value(QStringLiteral("listed")).toBool())
+        kind << tr("listed");
+    if (r.value(QStringLiteral("recommended")).toBool())
+        kind << tr("recommended");
     // hops.md §1: which key the room is under
     if (r.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous"))
         kind << tr("anonymous");

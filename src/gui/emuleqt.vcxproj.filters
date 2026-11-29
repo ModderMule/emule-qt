@@ -58,6 +58,9 @@
     <ClCompile Include="controls\ClientListModel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\ForwardingListModel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="app\CommandLineExec.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -238,6 +241,9 @@
     <ClCompile Include="utils\LocateFilesAction.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\CreditDownloadMenu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\Ed3kLinkMenu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -344,6 +350,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="panels\Ed3kRoomTab.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="panels\Ed3kRoomFinder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="panels\Ed3kRoomList.cpp">
@@ -717,6 +726,12 @@
     <ClInclude Include="dialogs\RouterPage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="controls\LocalTextBrowser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\PlainMessageBox.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="dialogs\VpnPromo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -757,6 +772,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\LocateFilesAction.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CreditDownloadMenu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\Ed3kLinkMenu.h">
@@ -856,6 +874,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\ClientListModel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\ForwardingListModel.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="app\CommandLineExec.h">
@@ -985,6 +1006,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="panels\Ed3kRoomTab.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="panels\Ed3kRoomFinder.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="panels\Ed3kRoomList.h">
@@ -1891,6 +1915,15 @@
       <Filter>Resource Files</Filter>
     </None>
     <None Include="..\..\resources\icons\Torrent.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\..\resources\icons\BuddyServed.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\..\resources\icons\BuddyOurs.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\..\resources\icons\Forwarding.ico">
       <Filter>Resource Files</Filter>
     </None>
     <None Include="..\..\resources\icons\I2P.ico">

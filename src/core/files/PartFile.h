@@ -356,6 +356,11 @@ public:
                          uint64 start, uint64 end,
                          Requested_Block_Struct* block,
                          const Address& sender = {});
+
+    /// What @p sender gave of the first @p length bytes of @p part is known to be bad
+    /// without MD4 (an HTTP Cache chunk failed its digest): weighed and banned like a
+    /// sender of corrupt eD2K data. The data itself is still MD4's to judge.
+    void blameCorruptSender(uint32 part, uint64 length, const Address& sender);
     /// @param forceICH  re-hash without asking AICH first (the ICH pass).
     /// @param noAICH    never start an AICH recovery request from this flush — the
     ///                  destructor flushes this way, since a request would outlive us.

@@ -72,6 +72,8 @@ public:
     };
     using Judge = std::function<Verdict(const ::ed3k::FoundFile& found)>;
     void setJudge(Judge judge) { m_judge = std::move(judge); }
+    /// A listed root or MD4 (Ed3kSession::declined) hides the row (by decline.txt), else m_judge.
+    [[nodiscard]] Verdict judge(const ::ed3k::FoundFile& found) const;
     /// Judges every ed3k row of the search lists again (a verdict, a mode or a set author
     /// changed); changed rows are stamped for the GUI. The rows changed.
     int rejudge();
@@ -187,8 +189,6 @@ private:
     int startNameWords(const QByteArray& root, const QStringList& words);
     /// No media tags found for @p root yet: asks words of the names found. False: none left.
     bool retryNames(const QByteArray& root);
-    /// A listed root or MD4 (Ed3kSession::declined) hides the row (by decline.txt), else m_judge.
-    [[nodiscard]] Verdict judge(const ::ed3k::FoundFile& found) const;
 
     Ed3kSession& m_session;
     std::map<uint32, Run> m_runs;

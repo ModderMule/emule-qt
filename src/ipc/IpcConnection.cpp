@@ -138,6 +138,10 @@ void IpcConnection::onReadyRead()
         return;
     }
     m_readBuffer.append(m_socket->readAll());
+    if (m_inputLimit > 0 && m_readBuffer.size() > m_inputLimit) {
+        closeInput(QStringLiteral("%1 bytes before the handshake").arg(m_readBuffer.size()));
+        return;
+    }
 
     const QPointer<IpcConnection> self(this);
     emit activity();
@@ -276,7 +280,7 @@ void IpcConnection::decodeFrames(const QElapsedTimer& clock, int budgetMs)
     if (m_readBuffer.size() >= FrameHeaderSize) {
         const auto payloadLen = qFromBigEndian<uint32_t>(
             reinterpret_cast<const uint8_t*>(m_readBuffer.constData()));
-        if (payloadLen > MaxPayloadSize)
+        if (payloadLen > MaxPayloadSize || (m_inputLimit > 0 && qint64(payloadLen) > m_inputLimit))
             closeInput(QStringLiteral("Oversized frame: %1 bytes").arg(payloadLen));
     }
 }

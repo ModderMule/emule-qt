@@ -21,6 +21,7 @@
 #include <initializer_list>
 #include <vector>
 
+#include "controls/AbstractListView.h"
 #include "controls/DownloadListModel.h"
 #include "dialogs/FileDetailDialog.h"
 #include "prefs/DownloadCategory.h"
@@ -44,6 +45,7 @@ class ClientListModel;
 struct ClientRow;
 class DownloadListModel;
 class DownloadSortProxy;
+class ForwardingListModel;
 struct SourceRow;
 class IpcClient;
 class PanelPoller;
@@ -68,10 +70,10 @@ public:
     void setCreditStatus(const QCborMap& credit);
     void setEd3kKeyState(const Ed3kKeyState& st) { m_ed3kKeyState = st; }
 
-    /// Switch the bottom pane by index (0=Uploading, 1=Downloading, 2=On Queue, 3=Known).
+    /// Switch the bottom pane by index (0=Uploading, 1=Downloading, 2=On Queue, 3=Known, 4=Forwarding).
     void switchToSubTab(int index);
 
-    /// Switch the top pane by index (0=Downloads, then the four client lists in the
+    /// Switch the top pane by index (0=Downloads, then the client lists in the
     /// same order as switchToSubTab()).
     void switchToTopView(int index);
 
@@ -108,10 +110,11 @@ private slots:
     void updateActionStates();
 
 private:
-    /// The four client lists, in toolbar button order — the order of both toolbars
+    /// The client lists, in toolbar button order — the order of both toolbars
     /// and of m_clients. Uploading and OnQueue are filled by the same GetUploads reply.
-    enum ClientView { Uploading = 0, Downloading = 1, OnQueue = 2, Known = 3,
-                      ClientViewCount = 4 };
+    /// Forwarding (ed3k hop traffic, "Show more controls" only) is no ClientListModel.
+    enum ClientView { Uploading = 0, Downloading = 1, OnQueue = 2, Known = 3, Forwarding = 4,
+                      ClientViewCount = 5 };
 
     /// Top-pane button order: the download list first, then the same four client
     /// lists. Downloads is offered by the top pane only.
@@ -123,7 +126,7 @@ private:
     /// One client list: its model, its single view, and the icon both toolbars show
     /// for it. Indexed by ClientView.
     struct ClientSlot {
-        ClientListModel* model = nullptr;
+        ClientListModel* model = nullptr;   ///< nullptr: Forwarding
         QTreeView* view = nullptr;
         const char* icon = nullptr;
     };
@@ -133,6 +136,10 @@ private:
     QWidget* createBottomPane();
     QToolBar* createActionToolbar();
     void setDownloadToolbarShown(bool shown);
+    /// The view every client list is: sorted proxy, not mounted. @p model's columns are bound by the caller.
+    ListTreeView* createListView(QAbstractItemModel* model);
+    void createForwardingView();
+    void onForwardingContextMenu(const QPoint& pos);
     QTreeView* createClientView(ClientListModel* model, const QString& headerKey,
                                 std::initializer_list<int> columnWidths,
                                 std::initializer_list<int> descendingFirst);
@@ -153,6 +160,7 @@ private:
     void requestUploads();
     void requestDownloadClients();
     void requestKnownClients();
+    void requestForwarding();
     /// Push a fresh snapshot into one client list, preserving its scroll position and
     /// selection across the model reset.
     void applyClients(int clientView, std::vector<ClientRow> rows);
@@ -210,6 +218,8 @@ private:
     {
         return m_clients[static_cast<size_t>(clientView)];
     }
+    /// Rows of one client list.
+    [[nodiscard]] int clientViewCount(int clientView) const;
     /// Plain list name, for the toolbar button tooltips.
     [[nodiscard]] static QString clientViewName(int clientView);
     /// List name with its current row count, for the toolbar's bold label.
@@ -240,7 +250,8 @@ private:
     /// The downloads' status filter row: its counts, and a click.
     void updateStatusFilterCounts();
     void setStatusFilter(int filter);
-    /// "Disable Known Clients list" / "Disable Queue list" for one client list.
+    /// "Disable Known Clients list" / "Disable Queue list" for one client list; Forwarding
+    /// without "Show more controls".
     [[nodiscard]] static bool isListDisabled(int clientView);
     void toggleDownloadExpanded(const QModelIndex& proxyIdx, const QString& hash);
     /// Run application @p appIndex of PreviewApps.dat on a download (MFC "Preview with").
@@ -289,8 +300,11 @@ private:
     // Data models
     DownloadListModel* m_downloadModel = nullptr;
 
-    // The four client lists — model, view and icon per list
+    // The client lists — model, view and icon per list
     std::array<ClientSlot, ClientViewCount> m_clients{};
+
+    ForwardingListModel* m_forwardingModel = nullptr;
+    QSet<QString> m_expandedForwarding;   ///< ForwardRow::key, kept over a model reset
 
     // Proxy models
     DownloadSortProxy* m_downloadProxy = nullptr;

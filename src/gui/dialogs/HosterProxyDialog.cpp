@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QPointer>
+#include <QStringList>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -43,6 +44,21 @@ QString stateText(const QString& state, qint64 resumeAt)
     if (state == u"dropped")
         return HosterProxyDialog::tr("Dropped");
     return HosterProxyDialog::tr("Not connected");
+}
+
+QString mirrorText(const QString& state, const QString& by)
+{
+    if (state == u"out")
+        return HosterProxyDialog::tr("another file, not used");
+    if (state == u"left")
+        return HosterProxyDialog::tr("replaced at its hoster, no longer used");
+    if (state == u"no")
+        return HosterProxyDialog::tr("not shown to be the same file");
+    if (state == u"waiting")
+        return HosterProxyDialog::tr("one piece is compared first");
+    if (by == u"root")
+        return HosterProxyDialog::tr("same file (ed3k root)");
+    return by == u"kad" ? HosterProxyDialog::tr("same file by Kad records") : HosterProxyDialog::tr("same checksum");
 }
 
 } // namespace
@@ -86,7 +102,22 @@ void HosterProxyDialog::apply(const QCborMap& info)
         text += QLatin1Char(' ') + tr("%n of them differ, but too late to blame the proxy: the hoster may have replaced the file.", nullptr, int(n));
     if (!info.value(QStringLiteral("checksum")).toString().isEmpty())
         text += QLatin1Char(' ') + tr("Two proxies tell the same checksum (a claim, no proof).");
+    QStringList used;
+    QStringList notes;
+    for (const QCborValue& v : info.value(QStringLiteral("mirrors")).toArray()) {
+        const QCborMap m = v.toMap();
+        const QString host = m.value(QStringLiteral("host")).toString();
+        const QString state = m.value(QStringLiteral("state")).toString();
+        if (m.value(QStringLiteral("pieces")).toInteger() > 0 || state == u"used")
+            used << host;
+        notes << QStringLiteral("%1: %2").arg(host, mirrorText(state, m.value(QStringLiteral("by")).toString()));
+    }
+    if (!used.isEmpty())
+        text += QLatin1Char(' ') + tr("Other links used: %1.").arg(used.join(QStringLiteral(", ")));
+    if (info.value(QStringLiteral("kadOnly")).toBool())
+        text += QLatin1Char(' ') + tr("Only Kad records say that its links are the same file.");
     m_summary->setText(text);
+    m_summary->setToolTip(notes.join(QLatin1Char('\n')));
     const QCborArray rows = info.value(QStringLiteral("proxies")).toArray();
     while (m_tree->topLevelItemCount() > rows.size())
         delete m_tree->takeTopLevelItem(m_tree->topLevelItemCount() - 1);
@@ -97,7 +128,8 @@ void HosterProxyDialog::apply(const QCborMap& info)
             row = new QTreeWidgetItem(m_tree);
         const QString node = p.value(QStringLiteral("node")).toString();
         row->setText(ColProxy, node.left(8));
-        row->setToolTip(ColProxy, node);
+        const QString host = p.value(QStringLiteral("host")).toString();
+        row->setToolTip(ColProxy, host.isEmpty() ? node : node + QLatin1Char('\n') + host);
         const QString note = p.value(QStringLiteral("note")).toString();
         row->setText(ColState, stateText(p.value(QStringLiteral("state")).toString(), p.value(QStringLiteral("resumeAt")).toInteger()));
         row->setToolTip(ColState, note);

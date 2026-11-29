@@ -527,6 +527,7 @@ QWidget* SearchPanel::createSearchBar()
         m_showKadCheck->setChecked(true);
         m_showTorrentCheck->setChecked(true);
         m_showWebCheck->setChecked(true);
+        m_completeOnlyCheck->setChecked(false);
         m_hideRelatedCheck->setChecked(true);
     });
     typeRow->addWidget(m_resetBtn);
@@ -566,6 +567,13 @@ QWidget* SearchPanel::createSearchBar()
     m_showWebCheck = addNetworkCheck(tr("Web results"), QStringLiteral(":/icons/Web.ico"),
                                      theUiState.searchShowWeb(), true);
     setTorrentSearchVisible(thePrefs.btEnabled());
+    m_completeOnlyCheck = new QCheckBox(tr("Complete files only"), container);
+    m_completeOnlyCheck->setChecked(theUiState.searchCompleteOnly());
+    m_completeOnlyCheck->setToolTip(tr("Hide files that nobody shares completely: no complete source, or a "
+                                       "torrent without seeders. On Kad the count is what publishers last "
+                                       "reported. Usenet and web results have no sources and stay."));
+    networkRow->addWidget(m_completeOnlyCheck);
+    connect(m_completeOnlyCheck, &QCheckBox::toggled, this, &SearchPanel::onNetworkFilterChanged);
     // A torrent, NZB or web page comes with every file in it, matching or not
     m_hideRelatedCheck = new QCheckBox(tr("Hide related folder content"), container);
     m_hideRelatedCheck->setChecked(theUiState.searchHideRelatedContent());
@@ -1448,6 +1456,7 @@ void SearchPanel::onNetworkFilterChanged()
 {
     theUiState.setSearchShowNetworks(m_showUsenetCheck->isChecked(), m_showKadCheck->isChecked(),
                                      m_showTorrentCheck->isChecked(), m_showWebCheck->isChecked());
+    theUiState.setSearchCompleteOnly(m_completeOnlyCheck->isChecked());
     theUiState.setSearchHideRelatedContent(m_hideRelatedCheck->isChecked());
     for (SearchTab& tab : m_tabs)
         applyNetworkFilter(tab);
@@ -3809,6 +3818,10 @@ void SearchPanel::updateNetworkChecks()
     const bool blends = uses(canBlendMetaSearch);
     for (QCheckBox* c : {m_showUsenetCheck, m_showKadCheck, m_showTorrentCheck, m_showWebCheck})
         c->setEnabled(blends);
+    // a Usenet release has no sources
+    m_completeOnlyCheck->setEnabled(uses([](SearchType t) {
+        return t != SearchType::UsenetIndexer && t != SearchType::MetaUsenet;
+    }));
     // release files come from server catalogues only
     m_hideRelatedCheck->setEnabled(blends || uses(isMetaSearchType));
 }
@@ -3838,6 +3851,7 @@ void SearchPanel::applyNetworkFilter(SearchTab& tab)
         filter.web = m_showWebCheck->isChecked();
     }
     filter.ed3kHidden = tab.showEd3kHidden;
+    filter.completeOnly = m_completeOnlyCheck && m_completeOnlyCheck->isChecked();
     filter.hideRelatedContent = m_hideRelatedCheck && m_hideRelatedCheck->isChecked();
     proxy->setKeywords(SearchResultsProxy::keywordsOf(tab.request.expression));
     proxy->setNetworkFilter(filter);

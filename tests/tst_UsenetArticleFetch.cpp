@@ -24,6 +24,7 @@
 #include "queue/ArticleFileCache.h"
 #include "queue/ArticleWriter.h"
 
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -110,6 +111,7 @@ private slots:
     void missingArticleEscalatesAndKeepsTheConnection();
     void obfuscatedNameComesFromTheArticle();
     void aCrcMismatchIsReportedAsCorrupt();
+    void aPartBeyondTheFileIsNotWritten();
     void pipelineLookaheadCoversBuffersAndTwoRoundTrips();
     void pipelinedBodiesBackToBackDecode_data();
     void pipelinedBodiesBackToBackDecode();
@@ -565,6 +567,58 @@ void tst_UsenetArticleFetch::obfuscatedNameComesFromTheArticle()
 // "." before the CRC was even checked, so the very same socket serves the next
 // article. Calling it a protocol error dropped the connection and backed the
 // whole account off for a minute over one bad article.
+void tst_UsenetArticleFetch::aPartBeyondTheFileIsNotWritten()
+{
+    const QByteArray whole = payload(kPartSize);
+    QByteArray forged = makeArticle(whole, 1, 1, QStringLiteral("x.bin"));
+    const qint64 far = qint64(4) << 40;   // 4 TiB, length and CRC still right
+    const QByteArray from = "begin=1 end=" + QByteArray::number(kPartSize);
+    const QByteArray to = "begin=" + QByteArray::number(far + 1) + " end=" + QByteArray::number(far + kPartSize);
+    QVERIFY(forged.contains(from));
+    forged.replace(from, to);
+
+    FakeNntpServer server;
+    server.addArticle(QStringLiteral("far@example.com"), forged);
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    NewsServer config;
+    config.host = QStringLiteral("127.0.0.1");
+    config.port = port;
+    config.tlsMode = TlsMode::None;
+    config.user = QStringLiteral("testuser");
+    config.pass = QStringLiteral("testpass");
+    NntpSocket socket;
+    QSignalSpy ready(&socket, &NntpSocket::ready);
+    socket.connectToServer(config);
+    QVERIFY(ready.wait(5000));
+
+    QTemporaryDir dir;
+    ArticleWriter writer;
+    QString error;
+    const QString path = dir.filePath(QStringLiteral("x.bin"));
+    QVERIFY(writer.open(path, error));
+
+    NzbFileInfo info;
+    NzbSegment segment;
+    segment.messageId = QStringLiteral("far@example.com");
+    segment.number = 1;
+    info.segments.append(segment);
+    QCOMPARE(info.maxFileEnd(1), qint64(16) << 20);
+    QCOMPARE(info.maxFileEnd(100), qint64(1600) << 20);   // incomplete NZB
+
+    ArticleFetcher fetcher;
+    fetcher.setMaxFileEnd(info.maxFileEnd(1));
+    QSignalSpy done(&fetcher, &ArticleFetcher::finished);
+    fetcher.fetch(&socket, segment, &writer);
+    QVERIFY(done.wait(5000));
+    QCOMPARE(done.first().at(0).value<NntpError>(), NntpError::ArticleCorrupt);
+    QCOMPARE(fetcher.decodedBytes(), qint64(0));
+    QVERIFY(writer.flush(error));
+    writer.close();
+    QCOMPARE(QFileInfo(path).size(), qint64(0));
+}
+
 void tst_UsenetArticleFetch::aCrcMismatchIsReportedAsCorrupt()
 {
     const QByteArray whole = payload(kPartSize);

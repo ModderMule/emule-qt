@@ -444,6 +444,23 @@ Ed3kStatus Ed3kSession::status() const
     return st;
 }
 
+Ed3kBuddies Ed3kSession::buddies() const
+{
+    Ed3kBuddies b;
+    if (!m_engine)
+        return b;
+    if (const auto leaves = m_engine->relaysServed())
+        for (const auto& l : *leaves)
+            b.served.insert(hex(l.id), endpointText(ffi::Address::from(l.addr)));
+    const auto add = [&b](const QStringList& ids, const QStringList& addrs) {
+        for (qsizetype i = 0; i < ids.size(); ++i)
+            b.ours.insert(ids.at(i), addrs.value(i));
+    };
+    add(m_relayIds6, m_relays6);
+    add(m_relayIds4, m_relays4);
+    return b;
+}
+
 Ed3kTraffic Ed3kSession::traffic() const
 {
     Ed3kTraffic t = m_trafficBase;

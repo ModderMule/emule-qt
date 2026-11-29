@@ -14,6 +14,7 @@
 #include "utils/Log.h"
 #include "utils/StringUtils.h"
 #include "utils/ModalHost.h"
+#include "utils/PlainMessageBox.h"
 #include "utils/ArgStr.h"
 
 #include <QApplication>
@@ -468,7 +469,7 @@ void Ed3kSetsDialog::addPassLink(QWidget* parent, IpcClient* ipc, const QString&
         const QCborMap m = r.fieldMap(1);
         if (r.type() != IpcMsgType::Result || !r.fieldBool(0)) {
             const QString why = m.value(QStringLiteral("error")).toString();
-            QMessageBox::warning(where, tr("ed3k Pass"), why.isEmpty() ? tr("The pass link could not be taken.") : why);
+            PlainMessageBox::warning(where, tr("ed3k Pass"), why.isEmpty() ? tr("The pass link could not be taken.") : why);
             return;
         }
         const QString scope = m.value(QStringLiteral("scope")).toString();
@@ -483,7 +484,7 @@ void Ed3kSetsDialog::addPassLink(QWidget* parent, IpcClient* ipc, const QString&
         if (m.value(QStringLiteral("voucher")).toBool())
             text += QStringLiteral("\n\n") + tr("This was a voucher: whoever has the link holds the pass. Don't hand it on; "
                                                "a voucher used twice is one pass for two people.");
-        QMessageBox::information(where, tr("ed3k Pass"), text);
+        PlainMessageBox::information(where, tr("ed3k Pass"), text);
     });
 }
 
@@ -493,7 +494,7 @@ void Ed3kSetsDialog::askPassScopes(QWidget* parent, IpcClient* ipc, const QStrin
         return;
     // subscription.md §5.1, ruling #10: told before the pass is first shown; no: kept unused
     const QString name = title.isEmpty() ? tr("this subscription") : QStringLiteral("\"%1\"").arg(title);
-    const auto answer = QMessageBox::question(
+    const auto answer = PlainMessageBox::question(
         parent, tr("ed3k Pass for Several Subscriptions"),
         tr("The pass for %1 also covers %n other subscription(s). Every node it is shown to sees all of them, "
            "so they can tell which other subscriptions you pay for.\n\nUse this pass? If not, it is kept unused; "
@@ -523,6 +524,7 @@ std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* p
     d.setWindowTitle(tr("Follow ed3k Set"));
     auto* layout = new QVBoxLayout(&d);
     auto* question = new QLabel(text, &d);
+    question->setTextFormat(Qt::PlainText);   // the name is from a link
     question->setWordWrap(true);
     layout->addWidget(question);
     // file-set.md §2.3, §5.3: browse first, or new files of these types at once
@@ -852,7 +854,7 @@ void Ed3kSetsDialog::unfollow()
     const QCborMap s = currentSet();
     if (s.isEmpty() || !m_ipc)
         return;
-    if (QMessageBox::question(this, tr("Unfollow ed3k Set"),
+    if (PlainMessageBox::question(this, tr("Unfollow ed3k Set"),
                               tr("Stop following \"%1\"? The files downloaded stay where they are.")
                                   .arg(s.value(QStringLiteral("title")).toString()))
         != QMessageBox::Yes)
@@ -1092,7 +1094,7 @@ void Ed3kSetsDialog::broadcast()
                                  }
                                  const QString link = r.fieldMap(1).value(QStringLiteral("link")).toString();
                                  QApplication::clipboard()->setText(link);
-                                 QMessageBox::information(self, tr("ed3k Live Stream"),
+                                 PlainMessageBox::information(self, tr("ed3k Live Stream"),
                                                           tr("On air. The link was copied to the clipboard:\n%1").arg(link));
                                  self->refresh();
                              });
@@ -1104,7 +1106,7 @@ void Ed3kSetsDialog::deleteChannel()
     const QString channel = item ? item->data(LiveName, kChannelRole).toString() : QString();
     if (channel.isEmpty() || !m_ipc)
         return;
-    if (QMessageBox::question(this, tr("Delete Channel"),
+    if (PlainMessageBox::question(this, tr("Delete Channel"),
                               tr("Delete the channel \"%1\"?\n\nIt goes off air, its channel file is no longer shared and "
                                  "its link stops working for good.")
                                   .arg(item->text(LiveName)),
@@ -1145,7 +1147,7 @@ void Ed3kSetsDialog::sellChannel()
             return;
         const bool stopped = sale.value(QStringLiteral("stopped")).toBool();
         if (!stopped
-            && QMessageBox::question(this, tr("Stop Selling"),
+            && PlainMessageBox::question(this, tr("Stop Selling"),
                                      tr("Stop selling \"%1\"?\n\nViewers see it is no longer sold; passes held still work until "
                                         "they end. The channel stays paid on air.")
                                          .arg(title))
@@ -1189,12 +1191,12 @@ void Ed3kSetsDialog::sellChannel()
             QApplication::clipboard()->setText(link);
             // live.md §10: a private link is a credential: not shown, marked private
             if (isPrivate)
-                QMessageBox::information(self, tr("ed3k Live Stream"),
+                PlainMessageBox::information(self, tr("ed3k Live Stream"),
                                          tr("The private channel is on air as a paid one now; viewers need a pass and its "
                                             "private link. Issue passes in Options → ed3k → Selling. The private link was "
                                             "copied to the clipboard: give it to buyers only."));
             else
-                QMessageBox::information(self, tr("ed3k Live Stream"),
+                PlainMessageBox::information(self, tr("ed3k Live Stream"),
                                          tr("The channel is on air as a paid one now; viewers need a pass. Issue passes in "
                                             "Options → ed3k → Selling. The link was copied to the clipboard:\n%1")
                                              .arg(link));
@@ -1227,7 +1229,7 @@ void Ed3kSetsDialog::renewPass(const QCborMap& p)
     if (p.isEmpty() || !m_ipc)
         return;
     // §9.2: polling the seller's pass address shows an address of this computer to the seller
-    if (QMessageBox::question(this, tr("Renew ed3k Pass"),
+    if (PlainMessageBox::question(this, tr("Renew ed3k Pass"),
                               tr("Ask the seller of \"%1\" for a renewed pass now? The seller's pass address is asked over "
                                  "the web and sees an address of this computer.")
                                   .arg(p.value(QStringLiteral("title")).toString()))
@@ -1283,6 +1285,7 @@ void Ed3kSetsDialog::buyPassFor(const QCborMap& p)
                nullptr, int(p.value(QStringLiteral("devices")).toInteger(3)))
                 .arg(p.value(QStringLiteral("payHost")).toString());
     QMessageBox box(QMessageBox::Question, tr("Buy ed3k Pass"), text.join(QStringLiteral("\n\n")), QMessageBox::Cancel, this);
+    box.setTextFormat(Qt::PlainText);   // the seller's texts
     auto* buy = box.addButton(tr("Buy"), QMessageBox::AcceptRole);
     auto* anon = box.addButton(tr("Buy for Anonymous Key"), QMessageBox::AcceptRole);
     anon->setToolTip(tr("The pass is shown under the anonymous key of the hops (hops.md) only."));
@@ -1307,7 +1310,7 @@ void Ed3kSetsDialog::onAnonWarn(const QString& scope, const QString& title)
     if (!m_ipc)
         return;
     // subscription.md §5.1: MUST tell the user before buying for the anonymous key
-    const auto answer = QMessageBox::warning(
+    const auto answer = PlainMessageBox::warning(
         this, tr("Pass for the Anonymous Key"),
         tr("Buying a pass for \"%1\" and asking the seller for it are not ed3k: the seller sees an address of this "
            "computer and can tie it to the pass key, which is shown under your anonymous key.\n\nGo on?")
@@ -1427,7 +1430,7 @@ QStringList Ed3kSetsDialog::skippedPaths() const
 void Ed3kSetsDialog::showError(const QString& what, const QCborMap& reply)
 {
     const QString why = reply.value(QStringLiteral("error")).toString();
-    QMessageBox::warning(this, tr("ed3k Sets"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
+    PlainMessageBox::warning(this, tr("ed3k Sets"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
 }
 
 } // namespace eMule

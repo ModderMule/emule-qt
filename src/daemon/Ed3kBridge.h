@@ -44,6 +44,8 @@ void setShared(ed3k::Ed3kShared* shared);
 /// (Ed3kUploadsBridge::joinsOf) once its root is known. Nothing without ed3k.
 void appendDownloadInfo(QCborMap& details, const QByteArray& md4);
 
+/// The ed3k root (32 B) of a root (32 B) or an MD4 (16 B, shared or a joint eD2K download); empty: none.
+[[nodiscard]] QByteArray rootOfFile(const QByteArray& raw);
 /// The ed3k root (32 B) a joint eD2K download of @p md4 fetches from; empty: none.
 [[nodiscard]] QByteArray jointRoot(const QByteArray& md4);
 /// Download row of @p md4: `ed3kSources`, `ed3kA4af` of its joint root, when above 0.

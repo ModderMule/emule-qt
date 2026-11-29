@@ -408,9 +408,10 @@ all.
 
 That is sound because the server is transparent to the content. It holds an AES-256-CBC blob it has
 no key for, and `verifyComplete()` checks the ciphertext against the SHA-256 the *peer* pinned in the
-offer before any plaintext is trusted. Bytes that reach the part file are therefore provably what the
-peer published; a part that then fails MD4 can only be the peer's doing. Banning the server instead
-would take a working cache away from every download over one peer's bad data.
+offer. That check comes after the last byte, so a mismatch is blamed on its own (table below); once it
+passes, the bytes are provably what the peer published and a part that then fails MD4 can only be the
+peer's doing. Banning the server instead would take a working cache away from every download over one
+peer's bad data.
 
 MFC only ever assigns blame from AICH recovery, which needs a second source to supply the reference
 hash and so may never arrive. eMuleQt adds one case that needs no AICH: when a single sender supplied
@@ -427,16 +428,27 @@ The threshold still applies on top of all this. `evaluateData()` weighs a sender
 against everything it has ever verified for this file, so a peer that has delivered several good
 parts is not banned over one bad one; a peer whose only contribution was the bad part is.
 
-A failure *before* the plaintext — a ciphertext digest mismatch, bad PKCS#7 padding, a wrong length —
-does **not** ban anybody. A peer that pinned a wrong hash and a broken cache server look identical
-from there. Those failures keep their `Corrupt` report, and the three-strike entry retirement in §5 is
-the proportionate answer.
+A failure of the fetch itself does not wait for MD4; see the table below. Such a fetch also keeps its
+`Corrupt` / `SizeMismatch` report, and the three-strike entry retirement in §5 is unchanged.
 
 When a part filled from a chunk later fails MD4, the downloader sends a **late** `HCOP_RESULT` with
 `Corrupt` to the offering peer. The fetch itself reported `Ok` — the digest did match — so without
 this the uploader would keep handing the bad chunk to everyone else. The report needs an attribution
 that outlives the fetch, because MD4 does not run until the part file next flushes its buffer; see
 `HttpCacheManager::m_fetchedFrom`.
+
+**A fetch that fails its own checks.** The offering peer answers for its link without waiting for MD4:
+
+| Fetch result | Blame |
+|---|---|
+| file bytes written, then SHA-256, padding or length wrong | the bytes count as corrupt in the black box at once, same threshold |
+| nothing written: malformed offer, wrong `Content-Length` or range | ban after 3 such links |
+| transport failure, 404/410, timeout, expired, withdrawn | none |
+
+SHA-256 cannot tell a bad server from a bad offer. Who chose the link is blamed, never the server.
+
+**Control messages.** `HCOP_CANCEL` counts only from the peer that made the offer, `HCOP_RESULT` only
+from a peer that was offered the chunk.
 
 ---
 

@@ -27,6 +27,7 @@
 #include "net/SendBufferSizer.h"
 #include "net/UdpSocketSet.h"
 
+#include <QHash>
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
@@ -144,6 +145,12 @@ struct Ed3kStatus {
     std::uint64_t filesPerUser = 0; ///< keyword targets held, 108..300
 };
 
+/// Relay partners of the node key (§9.4, eMule's buddies), node IDs in hex.
+struct Ed3kBuddies {
+    QHash<QString, QString> served;   ///< leaves we relay for → "ip:port"
+    QHash<QString, QString> ours;     ///< relays we are reached through → "ip:port"
+};
+
 /// Datagram payload bytes since this object was made (wire_sent / wire_recv of ed3k_stats,
 /// summed over restarts): what the limits count.
 struct Ed3kTraffic {
@@ -189,6 +196,8 @@ public:
     [[nodiscard]] std::uint64_t contactCount() const;
     /// Running, port, node, contacts, address class, router and the engine's counters.
     [[nodiscard]] Ed3kStatus status() const;
+    /// The relay partners now.
+    [[nodiscard]] Ed3kBuddies buddies() const;
     /// Bytes on the wire so far (see Ed3kTraffic).
     [[nodiscard]] Ed3kTraffic traffic() const;
 

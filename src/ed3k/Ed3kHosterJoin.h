@@ -663,7 +663,7 @@ private:
     /// The steps of an item bought through proxies: the hoster's checksum, an ALIAS root, the buy.
     void beginProxy(Entry& e);
     void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
-                    const std::vector<::ed3k::Key32>& publishers);
+                    const std::vector<::ed3k::Key32>& publishers, std::uint32_t sites = 0);
     void onProxyPhase(quint32 id, int phase, const QString& arg, qint64 until);
     void onProxyBlock(quint32 id, quint64 offset, const QByteArray& data, bool rooted);
     void onProxyLost(quint32 id, const QList<quint32>& pieces);
@@ -710,8 +710,16 @@ private:
     void onProxyCheck(quint32 id, const QString& url, const ResolverEvent& ev);
     /// Bought through no proxy so far and none sells it: its next mirror may be sold.
     [[nodiscard]] bool proxyMirrorDue(const Entry& e) const;
+    /// Its other links a proxy may be told (§7.1, §12).
+    [[nodiscard]] QStringList proxyMirrors(const Entry& e) const;
+    /// The own Checks of its link and mirrors: checksums, whether they resume.
+    void checkProxyLinks(Entry& e);
     /// §6.3: @p e's own link is vouched for and published with the complete file.
     void shareOwnLink(Entry& e);
+    /// The same of any link of it.
+    void shareLink(Entry& e, const QString& url);
+    /// hoster.md §4.1: looks for a record of the checksum told; false: none to look for.
+    bool lookUpHash(Entry& e);
     /// Whole and @p proven (own checksum) or not: to incoming, held out of sharing when not.
     void finishProxy(Entry& e, bool proven);
     /// A link to proxies of the user's own making: never sent to one by itself.

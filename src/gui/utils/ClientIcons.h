@@ -72,6 +72,16 @@ struct Ed3kJobSource {
     [[nodiscard]] QString toolTip() const;       ///< network line, client, file
 };
 
+/// A buddy link: the Kad buddy of eD2K, a relay of ed3k (§9.4).
+/// Served: a LowID client / leaf we relay for. Ours: it keeps us reachable.
+enum class BuddyRole : quint8 { None, Served, Ours };
+/// IPC "buddy": "served", "ours"; else None.
+[[nodiscard]] BuddyRole buddyRoleOf(const QString& token);
+/// @p base with the role's icon right of it; None: @p base.
+[[nodiscard]] QIcon withBuddyIcon(const QIcon& base, BuddyRole role);
+/// Tooltip line of the second icon; None: empty.
+[[nodiscard]] QString buddyText(BuddyRole role, bool ed3k);
+
 /// The I2P icon: I2P torrent peers, the Options > BitTorrent > I2P page.
 [[nodiscard]] QIcon i2pIcon();
 
@@ -85,7 +95,7 @@ enum class SourceStateIcon { Downloading, OnQueue, Connecting, NoNeededOrFull, U
                                                   bool a4af);
 [[nodiscard]] QIcon sourceStateIcon(SourceStateIcon kind);
 
-/// Two 16 px icons side by side, 20 px apart as MFC draws them.
+/// Two 16 px icons side by side, 20 px apart as MFC draws them. @p first may be a pair.
 [[nodiscard]] QIcon iconPair(const QIcon& first, const QIcon& second);
 
 /// One network a transfer runs on (Networks column of Transfers and Torrents, #261).

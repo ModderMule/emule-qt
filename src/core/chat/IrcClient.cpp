@@ -252,6 +252,15 @@ void IrcClient::onSocketReadyRead()
 
         processLine(line);
     }
+
+    // an IRC line has 512 bytes (8 KiB with tags): no server sends this much without an end
+    constexpr qsizetype kMaxLine = 64 * 1024;
+    if (m_readBuffer.size() > kMaxLine && m_socket) {
+        m_readBuffer.clear();
+        emit socketError(QStringLiteral("Line too long"));
+        if (m_socket)
+            m_socket->abort();
+    }
 }
 
 void IrcClient::onSocketError()

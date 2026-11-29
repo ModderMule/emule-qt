@@ -425,6 +425,7 @@ struct Ed3kCounters {
     uint64 recvOther = 0;          ///< everything else received
     uint64 sentFile = 0;           ///< file data sent
     uint64 sentOther = 0;          ///< everything else sent
+    uint64 forwarded = 0;          ///< forwarded on others' paths (hops.md §5), both directions
     uint64 downloadTimeMs = 0;     ///< time data was coming in
     uint64 uploadTimeMs = 0;       ///< time data was going out
     uint64 maxDownRate = 0;        ///< Max
@@ -443,6 +444,7 @@ struct Ed3kCounters {
         f("recvOther", &C::recvOther, CounterAgg::Sum);
         f("sentFile", &C::sentFile, CounterAgg::Sum);
         f("sentOther", &C::sentOther, CounterAgg::Sum);
+        f("forwarded", &C::forwarded, CounterAgg::Sum);
         f("downloadTimeMs", &C::downloadTimeMs, CounterAgg::Sum);
         f("uploadTimeMs", &C::uploadTimeMs, CounterAgg::Sum);
         f("maxDownRate", &C::maxDownRate, CounterAgg::Max);

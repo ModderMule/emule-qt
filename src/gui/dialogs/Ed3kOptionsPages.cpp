@@ -316,7 +316,6 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     Ed3kCreditPrefs c;
     for (auto it = p.cbegin(); it != p.cend(); ++it)
         Preferences::applyEd3kCreditKey(c, it.key().toString(), it.value());
-    m_creditDownloadCheck->setChecked(c.download);
     m_chainIdEdit->setText(c.chainId == 0 ? QString() : QString::number(c.chainId));
     m_contractEdit->setText(c.contract);
     m_creditRpcEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kCreditRpc"))));
@@ -432,7 +431,6 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     // }
     put("ed3kCreditRpc", linesOf(m_creditRpcEdit).join(QLatin1Char(' ')));
     const Ed3kCreditPrefs c = creditPrefs();
-    put("ed3kCreditDownload", c.download);
     put("ed3kCreditChainId", QString::number(c.chainId));   // a u64: as text
     put("ed3kCreditContract", c.contract);
     put("ed3kCreditQuorum", qint64(c.quorum));
@@ -1073,7 +1071,7 @@ void Ed3kOptionsPages::applyStatus(const QCborMap& st)
         const QString rate = c.value(QStringLiteral("stakeRate")).toString();
         if (!rate.isEmpty()) {
             const double perCredit = uint256Value(rate) / 1e18;
-            lines << (perCredit > 0 ? tr("Stake: a credit buys %1 E3S").arg(QLocale().toString(perCredit, 'g', 6))
+            lines << (perCredit > 0 ? tr("Stake: a credit buys %1 ED3K").arg(QLocale().toString(perCredit, 'g', 6))
                                     : tr("Stake: burning is off"));
         }
         const qint64 claims = qint64(c.value(QStringLiteral("claims")).toArray().size());
@@ -1420,7 +1418,6 @@ QStringList Ed3kOptionsPages::extOff() const
 Ed3kCreditPrefs Ed3kOptionsPages::creditPrefs() const
 {
     Ed3kCreditPrefs c;
-    c.download = m_creditDownloadCheck->isChecked();
     c.chainId = m_chainIdEdit->text().trimmed().toULongLong();
     c.contract = m_contractEdit->text().trimmed();
     c.quorum = uint32(m_quorumSpin->value());
@@ -1454,20 +1451,14 @@ bool Ed3kOptionsPages::keyActionsAllowed() const
 QString Ed3kOptionsPages::notesText()
 {
     // credit.md §9 (MUST tell), §9.1, §7.3, §10 (SHOULD say), paraphrased
-    return tr("<p><b>The ledger is public and stays so.</b> For every pair of credit addresses it shows how much "
+    return tr("<p><b>The ledger is public.</b> For every pair of credit addresses it shows how much "
               "one downloaded from the other, on which day, and what was paid; no file, host or node ID. Your node "
-              "tells its credit address to every peer that opens a file stream to it, so others can link your node "
-              "and host address to your credit address and read your whole trade history. A bid (a hold) is public "
-              "at once. A burn for stake tokens is public too: it ties your credit address to the address it pays, "
-              "and through the bridge to an address on the C-Chain, where an exchange may know your name.</p>"
+              "tells its credit address to every peer that opens a file stream to it.</p>"
               "<p><b>Hidden (anonymous) use</b> needs a credit address of its own that is never used outside the "
               "anonymous path; never move credits or gas coin between that address and this one, and never burn "
               "for it: a transfer is a public link for good.</p>"
               "<p>A remote ledger endpoint sees your IP address and every credit address it is asked about; the "
-              "calls go through the proxy you configured.</p>"
-              "<p><b>Not checked by a lawyer:</b> credits buy E3S stake tokens, which are traded on exchanges. "
-              "Whether credits and E3S are crypto-assets under the law of your country, and what being paid in "
-              "them means for you, was not checked by a lawyer.</p>");
+              "calls go through the proxy you configured.</p>");
 }
 
 QString Ed3kOptionsPages::creditsText(qint64 micro)
@@ -2487,12 +2478,6 @@ QWidget* Ed3kOptionsPages::buildAutoCredits(QWidget* parent)
             emit changed();
     };
 
-    // uploads always earn; only the downloader's side has a switch
-    m_creditDownloadCheck = new QCheckBox(tr("Use credits for downloads"), page);
-    m_creditDownloadCheck->setToolTip(tr("Signs receipts for what you download, which is how uploaders earn credits, and "
-                                         "allows highspeed and proxy downloads. Nothing is paid unless you choose it. "
-                                         "Uploads always earn credits."));
-    layout->addWidget(m_creditDownloadCheck);
     // spends credits on its own: off by default
     m_autoBidCheck = new QCheckBox(tr("Autostart highspeed download"), page);
     m_autoBidCheck->setToolTip(tr("Once the credit balance reaches the threshold, every ed3k download bids the credit "
@@ -2530,11 +2515,6 @@ QWidget* Ed3kOptionsPages::buildAutoCredits(QWidget* parent)
     notesLayout->addWidget(notesLabel);
     layout->addWidget(notes);
     layout->addStretch();
-    connect(m_creditDownloadCheck, &QCheckBox::toggled, this, [this, edited] {
-        updateAutoCredits();
-        edited();
-    });
-
     connect(m_autoBidCheck, &QCheckBox::toggled, this, [this, edited] {
         updateAutoCredits();
         edited();
@@ -2552,10 +2532,8 @@ void Ed3kOptionsPages::updateAutoCredits()
     if (!m_autoBidGroup)
         return;
     const bool ed3kOn = m_enabledCheck->isChecked();
-    const bool download = ed3kOn && m_creditDownloadCheck->isChecked();
-    m_creditDownloadCheck->setEnabled(ed3kOn);
-    m_autoBidCheck->setEnabled(download);
-    m_autoBidGroup->setEnabled(download && m_autoBidCheck->isChecked());
+    m_autoBidCheck->setEnabled(ed3kOn);
+    m_autoBidGroup->setEnabled(ed3kOn && m_autoBidCheck->isChecked());
     if (!ed3kOn) {
         m_autoNoteLabel->setText(tr("ed3k is off: this has no effect."));
         return;

@@ -29,6 +29,8 @@ public:
         bool ed3kHidden = false;   ///< ed3k rows a filter list hides (filter-list §3: shown on request)
         /// a release's file rows only when the name holds every search keyword; the release row stays
         bool hideRelatedContent = false;
+        /// hide what nobody is known to have whole (SearchResultRow::knownIncomplete)
+        bool completeOnly = false;
 
         bool operator==(const NetworkFilter&) const = default;
     };

@@ -217,14 +217,21 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
         return QVariant::fromValue(c.network == ClientNetwork::Ed3k ? qint64(0) : qint64(c.reqFileSize));
 
     if (role == Qt::DecorationRole && index.column() == 0)
-        return CountryFlags::withFlag(c.network == ClientNetwork::Ed3k
-                                          ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
-                                          : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend),
-                                      c.cc);
+        return CountryFlags::withFlag(
+            withBuddyIcon(c.network == ClientNetwork::Ed3k ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
+                                                           : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend),
+                          c.buddy),
+            c.cc);
 
     if (role == Qt::ToolTipRole && index.column() == 0 && c.network == ClientNetwork::Ed3k) {
-        const QString net = ed3kNetworkText(c.anonymous, ed3kJoinOf(c.ed3kJoin));
+        QString net = ed3kNetworkText(c.anonymous, ed3kJoinOf(c.ed3kJoin));
+        if (c.buddy != BuddyRole::None)
+            net += u'\n' + buddyText(c.buddy, true);
         return c.cc.isEmpty() ? net : net + u'\n' + CountryFlags::tooltip(c.cc);
+    }
+    if (role == Qt::ToolTipRole && index.column() == 0 && c.buddy != BuddyRole::None) {
+        const QString text = buddyText(c.buddy, false);
+        return c.cc.isEmpty() ? text : text + u'\n' + CountryFlags::tooltip(c.cc);
     }
     if (role == Qt::ToolTipRole && (index.column() == 0 || isCountry) && !c.cc.isEmpty())
         return CountryFlags::tooltip(c.cc);
@@ -416,7 +423,7 @@ QVariant ClientListModel::displayData(const ClientRow& c, int column) const
         case 4: return sizeCell(c.downloadedTotal);
         case 5: return c.software.isEmpty() ? tr("Unknown") : c.software;
         case 6: return c.isConnected ? tr("Yes") : tr("No");
-        case 7: return c.userHash;
+        case 7: return c.network == ClientNetwork::Ed3k ? c.userHash.section(u':', -1) : c.userHash;   // node ID
         default: return {};
         }
     }

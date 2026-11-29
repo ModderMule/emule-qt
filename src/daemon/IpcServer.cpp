@@ -221,6 +221,13 @@ void IpcServer::notifyCategoriesChanged()
 
 void IpcServer::onSocketReady(QSslSocket* socket, bool isLocal)
 {
+    constexpr std::size_t kMaxClients = 64;
+    if (m_clients.size() >= kMaxClients) {
+        logWarning(QStringLiteral("IPC client %1 dropped: too many connections").arg(socket->peerAddress().toString()));
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
     logInfo(QStringLiteral("IPC client connected from %1:%2%3%4")
                 .arg(argStr(socket->peerAddress().toString()),
                      argStr(socket->peerPort()),

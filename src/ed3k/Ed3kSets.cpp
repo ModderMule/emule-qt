@@ -810,15 +810,19 @@ void Ed3kSets::pumpQueue(Set& s)
 std::vector<Ed3kSetEntry> Ed3kSets::flatten(const Set& s, const QByteArray& file) const
 {
     std::vector<Ed3kSetEntry> out;
-    flattenInto(s, file, {}, 0, out);
+    FlattenBudget budget;
+    flattenInto(s, file, {}, 0, budget, out);
     return out;
 }
 
-void Ed3kSets::flattenInto(const Set& s, const QByteArray& file, const QString& prefix, int depth, std::vector<Ed3kSetEntry>& out) const
+void Ed3kSets::flattenInto(const Set& s, const QByteArray& file, const QString& prefix, int depth, FlattenBudget& budget,
+                           std::vector<Ed3kSetEntry>& out) const
 {
+    budget.bytes -= std::min(budget.bytes, std::size_t(file.size()));
     const auto m = Ed3kSetManifest::parse(file);
     if (!m)
         return;
+    budget.entries -= std::min(budget.entries, std::size_t(m->files.size()));
     for (Ed3kSetEntry e : m->files) {
         e.path = prefix + e.path;
         if (e.isSet || e.mount) {
@@ -826,9 +830,10 @@ void Ed3kSets::flattenInto(const Set& s, const QByteArray& file, const QString& 
             if (const auto it = s.mounts.find(e.path); it != s.mounts.end())
                 inner = it->second;
             const auto held = s.inner.find(inner);
-            if (held != s.inner.end() && depth < kDepthMax) {
+            if (held != s.inner.end() && depth < kDepthMax && budget.entries > 0
+                && budget.bytes >= std::size_t(held->second.size())) {
                 // shown as a subfolder
-                flattenInto(s, held->second, e.path + QLatin1Char('/'), depth + 1, out);
+                flattenInto(s, held->second, e.path + QLatin1Char('/'), depth + 1, budget, out);
                 continue;
             }
             e.isSet = true;

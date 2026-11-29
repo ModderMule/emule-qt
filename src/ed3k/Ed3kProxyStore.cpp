@@ -67,7 +67,7 @@ std::uint64_t Ed3kProxyStore::Blob::held() const
 
 bool Ed3kProxyStore::Blob::holds(std::uint64_t offset, std::uint64_t len) const
 {
-    if (len == 0 || offset + len > size)
+    if (len == 0 || len > size || offset > size - len)   // no wrap near 2^64
         return false;
     for (std::uint64_t i = offset / kPiece; i <= (offset + len - 1) / kPiece; ++i)
         if (!pieces.contains(std::uint32_t(i)))

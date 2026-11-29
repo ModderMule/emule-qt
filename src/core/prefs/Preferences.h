@@ -68,8 +68,7 @@ enum class HttpCacheServerAction : uint8 {
 /// Off by default (§9); no default chain or contract (§7.1). The key is not a preference:
 /// Config/ed3k/credit.key (Ed3kCredit).
 struct Ed3kCreditPrefs {
-    // the uploader's side is always on once the network's ledger is known
-    bool download = true;          ///< ed3kCreditDownload: the downloader's side (receipts, bids, proxy downloads)
+    // both sides are always on once the network's ledger is known
     uint64 chainId = 0;            ///< ed3kCreditChainId; 0 = none set
     QString contract;              ///< ed3kCreditContract: 0x + 40 hex; empty = none set
     uint32 quorum = 2;             ///< ed3kCreditQuorum: endpoints that must agree (§7.3), held to 1..endpoints

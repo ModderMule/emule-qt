@@ -46,6 +46,14 @@ void appendRows(QCborArray& uploading, QCborArray& waiting);
 /// GetDownloadClients rows of the ed3k sources holding a slot for us (every join).
 void appendDownloading(QCborArray& out);
 
+/// GetKnownClients: the ed3k relay partners (§9.4) as client maps without a file, `buddy`
+/// "served" (we relay for it) / "ours" (it relays for us). Every other ed3k row has `buddy` too.
+void appendBuddies(QCborArray& clients);
+
+/// GetEd3kForwarding: what this node forwards for others, and its own paths (hops.md §5). No
+/// destination, lookup or joiner, no guess at a path's owner (§6).
+[[nodiscard]] QCborMap forwarding();
+
 /// The node-key row whose derived eD2K user hash (§14.2) is @p userHash (16 bytes), as
 /// details() writes it: the same peer seen by eD2K too.
 [[nodiscard]] std::optional<QCborMap> detailsByEd2kHash(const QByteArray& userHash);

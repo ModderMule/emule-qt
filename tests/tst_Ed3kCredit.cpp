@@ -99,6 +99,8 @@ private slots:
     void autoBidStopsBeforeOverdraw();
     void autoBidNeverWithoutNodeOrRead();
     void autoBidPrefsAreHeld();
+    void filePaysOnlyWhileSafe();
+    void fileModeIsKeptAndRefused();
 
 private:
     static Ed3kSettings loopback(const QString& dir);
@@ -125,7 +127,6 @@ void tst_Ed3kCredit::offByDefaultMakesNoKey()
     QVERIFY(!c.status().configured);
     QVERIFY(!QFile::exists(keyPath(dir.path())));
     // on by default, but not without the network's parameters
-    QVERIFY(c.status().download);
     QVERIFY(!c.status().problem.isEmpty());
     QVERIFY(!QFile::exists(keyPath(dir.path())));
     s.stop();
@@ -170,12 +171,6 @@ void tst_Ed3kCredit::keyFileOwnerOnlyAndStable()
     QFile key(keyPath(dir.path()));
     QVERIFY(key.open(QIODevice::ReadOnly));
     QCOMPARE(key.readAll(), first);
-    // downloads without credits: the uploader's side stays
-    Ed3kCreditPrefs off = testChain();
-    off.download = false;
-    c.setConfig(off, 0);
-    QVERIFY(c.status().configured);
-    QVERIFY(!c.status().download);
     // no ledger any more: CREDIT no longer advertised, the key stays
     c.setConfig(Ed3kCreditPrefs{}, 0);
     QVERIFY(!c.status().configured);
@@ -485,6 +480,73 @@ void tst_Ed3kCredit::autoBidNeverWithoutNodeOrRead()
     QVERIFY(a.update(prefs, true, false, 0));
     QVERIFY(a.update(prefs, false, false, 0));   // node stopped
     QCOMPARE(a.price(prefs), prefs.bidMaxPrice);
+}
+
+void tst_Ed3kCredit::filePaysOnlyWhileSafe()
+{
+    using A = Ed3kCredit::AutoBid;
+    A a;
+    const std::uint64_t price = 5 * A::kMicro;
+    // 20 left + one tranche (4 MiB × 5) + 10
+    QCOMPARE(A::fileNeeds(price), std::uint64_t(50) * A::kMicro);
+    QCOMPARE(A::fileNeeds(1), std::max(A::kFileMin, A::kStopAt + 4 + 10 * A::kMicro));
+    QVERIFY(!a.filePays(price, false, true, false, 0));   // no read yet
+    a.ledgerBalance(49 * A::kMicro);
+    QVERIFY(!a.filePays(price, false, true, false, 0));
+    a.ledgerBalance(60 * A::kMicro);
+    QVERIFY(a.filePays(price, false, true, false, 0));
+    QVERIFY(!a.filePays(price, false, false, false, 0));
+    QVERIFY(!a.filePays(price, false, true, true, 0));
+    QVERIFY(!a.filePays(0, false, true, false, 0));
+    // hysteresis: goes on below what it needs to start, not below the reserve
+    a.ledgerBalance(45 * A::kMicro);
+    QVERIFY(a.filePays(price, true, true, false, 0));
+    QVERIFY(!a.filePays(price, false, true, false, 0));
+    a.ledgerBalance(40 * A::kMicro);
+    QVERIFY(!a.filePays(price, true, true, false, 0));
+}
+
+void tst_Ed3kCredit::fileModeIsKeptAndRefused()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ::ed3k::Root root{};
+    root.bytes.fill(0xab);
+    using M = Ed3kCredit::FileMode;
+    using R = Ed3kCredit::FileModeResult;
+    {
+        Ed3kSession s;
+        Ed3kCredit c(s, dir.path());
+        QCOMPARE(c.setFileMode(root, M::On), R::NotInUse);   // no ledger, no node
+        QCOMPARE(c.setFileMode(root, M::Off), R::Ok);
+        QVERIFY(s.start(loopback(dir.path())));
+        c.setConfig(testChain(), 0);
+        QVERIFY(c.status().configured);
+        QCOMPARE(c.setFileMode(root, M::On), R::NotEnough);   // balance not read
+        QCOMPARE(c.fileMode(root).mode, M::Off);
+        s.stop();
+    }
+    // a kept file comes back, a bad line does not
+    {
+        QFile f(QFileInfo(keyPath(dir.path())).dir().filePath(Ed3kCredit::filesFileName()));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QStringLiteral("[{\"root\":\"%1\",\"mode\":2,\"factor\":9000},{\"root\":\"ab\",\"mode\":1},"
+                               "{\"root\":\"%2\",\"mode\":7}]")
+                    .arg(QString(64, QLatin1Char('a')), QString(64, QLatin1Char('b'))).toUtf8());
+    }
+    Ed3kSession s;
+    Ed3kCredit c(s, dir.path());
+    c.setConfig(testChain(), 0);
+    root.bytes.fill(0xaa);
+    QCOMPARE(c.fileMode(root).mode, M::Manual);
+    QCOMPARE(c.fileMode(root).factor, Ed3kCreditPrefs::kAutoFactorMax);
+    QVERIFY(!c.fileMode(root).paying);
+    QCOMPARE(c.filePrice(M::On, 0), c.config().autoPrice());
+    QCOMPARE(c.filePrice(M::Manual, 25), std::uint64_t{2'500'000});
+    QCOMPARE(c.setFileMode(root, M::Off), R::Ok);
+    QCOMPARE(c.fileMode(root).mode, M::Off);
+    root.bytes.fill(0xbb);
+    QCOMPARE(c.fileMode(root).mode, M::Off);
 }
 
 void tst_Ed3kCredit::autoBidPrefsAreHeld()

@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QObject>
 #include <QStringList>
+#include <QTimer>
 
 #include <memory>
 
@@ -379,6 +380,9 @@ private:
     bool m_isGui = false;
     qint64 m_guiPid = 0;
     QStringList m_guiRelaunch;
+    static constexpr qint64 kPreHandshakeInput = 256 * 1024;
+    static constexpr int kHandshakeTimeoutMs = 30'000;
+    QTimer m_handshakeTimer;
     /// Requests that arrived while theApp.loading and need the file lists.
     Ipc::DeferredRequests m_deferred;
     /// Replayed read seqId -> older identical reads that get a copy of its reply

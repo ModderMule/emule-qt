@@ -133,7 +133,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `nodeListAuto` | `true` | IPC/REST `ed3kNodeListAuto`: node lists fetched automatically when < 10 nodes answer (bootstrap.md §1). No restart |
 | `nodeListMaxAgeDays` | `30` | IPC/REST `ed3kNodeListMaxAgeDays`: fetched or opened lists older than this are refused (§2 "MAY"); 0 = no limit; the shipped list has none. No restart |
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
-| `credit:` | | `download` (`true`: the downloader's side; the uploader's has no switch, §9), `chainId` (0 = none), `contract` (empty = none; no defaults, §7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditDownload`, `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
+| `credit:` | | `chainId` (0 = none), `contract` (empty = none; no defaults, §7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
 | `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my sets when their folders change": `Ed3kOwnSets::setWatchFolders`. No restart |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
@@ -146,6 +146,7 @@ The port is mapped as `PortMapPurpose::Ed3kUdp` while `ed3kEnabled`.
 | File | Slot | Written |
 |---|---|---|
 | `node.key` | 32-byte seed | once; 0600 on Unix, owner-only DACL on Windows (`Ed3kKeyFile` `ownerOnly`, batch 14); never logged |
+| `credit-files.json` | files with highspeed download switched on by the user: root, mode, factor (`Ed3kCredit::setFileMode`, Transfers menu `CreditDownloadMenu`, IPC 1028/1029; CMake `EMULE_CREDIT_DOWNLOAD_MENU`, default on) | when changed |
 | `credit.key` | 32-byte secp256k1 key (credit.md §2) | when credits are first configured, or by a new key / an import (replaced atomically, 0600); never logged |
 | `kad.dat` | `ED3K_STATE_KAD` | on `StateChanged` and at stop (only with contacts) |
 | `bad.dat` | `ED3K_STATE_BAD` | at most once a minute after `StateChanged`, and at stop |
@@ -839,6 +840,17 @@ ToDo (credits):
   `anonStart` (`ED3K_HOPS_OFF` is never sent). `ed3kHopShare` 25 %.
 - **Forwarding for others** (§1, §5): always on while hiding (`hopsSetHopping(on)`), no pref
   and no GUI switch; packmule keeps its own `hopsSetHopping` for other clients.
+- **Forwarding list** (Transfers, the last client list, "Show more controls" only;
+  `ForwardingListModel`): GetEd3kForwarding (124, `Ed3kUploadsBridge::forwarding`) over packmule's
+  `hopsNeighbours` / `hopsForwarded` / `hopsTotals` / `hopsPaths`. A row per neighbour of the give
+  and take (§5: paths, streams, speed, forwarded for it and for us in 7 days, its limit), below it
+  the paths it asked for (next node, role, bytes, age); "My paths" on top. The give and take is
+  in RAM: gone with a restart. Never shown: destinations, lookups, joiners, a guess at a path's
+  owner (§6). The total goes to Statistics › ed3k › Traffic (`Ed3kCounters::forwarded`).
+- **Buddies** (always shown): `buddy` "served" / "ours" of every client map gives the row a second
+  icon (`withBuddyIcon`): eD2K from `KadState::ConnectedBuddy`, ed3k from `Ed3kSession::buddies()`
+  (leaves we relay for, our own relays, §9.4; node key only). Client lists, download sources,
+  Client Details. ed3k relay partners also get a Known Clients row (`appendBuddies`).
 - **0 hops** (hops.md §2.6): deniable, not hidden: the node is its own last hop and gate.
   The spin goes 0 to 3, with the hint "0 = deniable, not hidden". A core without 0 hops
   refuses it (`Config`): hiding then starts with 1 (logged).

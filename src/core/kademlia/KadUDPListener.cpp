@@ -2040,10 +2040,13 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED_RES(const uint8* data, uin
     SafeMemFile io(data, len);
     uint32 externalIP = io.readUInt32();
 
-    // Update our known external IP in KadPrefs
+    // Our external IP, once another node confirms it. A bogus one is no answer: not counted
     if (auto* prefs = Kademlia::getInstancePrefs()) {
-        if (prefs->ipAddress() != externalIP)
-            prefs->setIPAddress(externalIP);
+        if (!prefs->reportIPAddress(externalIP, ip)) {
+            logKad(QStringLiteral("Kad: FIREWALLED_RES from %1 — unusable external IP %2 ignored")
+                       .arg(ipToString(ip)).arg(ipToString(externalIP)));
+            return;
+        }
         prefs->incRecheckIP();
     }
 

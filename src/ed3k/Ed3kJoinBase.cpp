@@ -416,8 +416,13 @@ bool Ed3kJoinBase::openDownload(const ffi::Root& root, std::uint64_t size, const
     return open(root, size, owner, member, false);
 }
 
-bool Ed3kJoinBase::fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member)
+bool Ed3kJoinBase::fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member,
+                             std::uint64_t maxSize)
 {
+    if (size > maxSize) {
+        logDebug([&]() -> QString { return QStringLiteral("%1 of %2 B not fetched, at most %3").arg(hexOf(root.bytes)).arg(size).arg(maxSize); });
+        return false;
+    }
     return open(root, size, owner, member, true);
 }
 

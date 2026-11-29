@@ -4,6 +4,7 @@
 
 #include "controls/SearchResultsProxy.h"
 #include "controls/FilterEdit.h"
+#include "controls/IndexerResultsModel.h"
 #include "controls/SearchResultsModel.h"
 
 namespace eMule {
@@ -170,11 +171,18 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
             return false;
     }
 
-    // an indexer list has rows of one network only
+    // an indexer list has rows of one network only; seeders -1 = not stated
+    if (const auto* indexer = qobject_cast<const IndexerResultsModel*>(sourceModel())) {
+        const IndexerResultRow* r = indexer->resultAt(sourceRow);
+        return !m_filter.completeOnly || !r || r->seeders != 0;
+    }
     const auto* model = qobject_cast<const SearchResultsModel*>(sourceModel());
     const SearchResultRow* row = model ? model->resultAt(sourceRow) : nullptr;
     if (!row)
         return true;
+
+    if (m_filter.completeOnly && row->knownIncomplete())
+        return false;
 
     // a release's file without the keywords: listed only for its release's name
     if (hideRelated && !m_keywords.isEmpty() && row->isMetaFileRow()) {

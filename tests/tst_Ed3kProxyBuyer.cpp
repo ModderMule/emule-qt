@@ -90,6 +90,10 @@ public:
         std::set<std::uint64_t> closed;
         std::vector<std::uint64_t> rooted;
         std::vector<std::uint64_t> late;
+        std::vector<::ed3k::Key32> lateLinks;
+        std::map<std::string, std::uint64_t> lookups;
+        std::map<::ed3k::Key32, std::uint32_t> linkAliases;
+        std::vector<std::string> hashAliases;
         std::vector<std::uint64_t> holds;   ///< MiB
         std::vector<::ed3k::NodeId> hashFrom;
         std::vector<Alias> aliases;
@@ -99,9 +103,10 @@ public:
     };
     explicit FakeEngine(State& s) : m(s) {}
     [[nodiscard]] bool running() const override { return true; }
-    std::optional<std::uint64_t> search(const std::string&) override
+    std::optional<std::uint64_t> search(const std::string& host) override
     {
         ++m.searches;
+        m.lookups[host] = m.next;
         return m.next++;
     }
     std::optional<std::uint64_t> request(const ::ed3k::ProxyRequestInfo& r) override
@@ -126,16 +131,24 @@ public:
         m.hashFrom.push_back(s.id);
         return m.next++;
     }
-    std::optional<std::uint64_t> lateReceipt(const ::ed3k::Source&, const ::ed3k::Key32&, std::uint64_t bytes) override
+    std::optional<std::uint64_t> lateReceipt(const ::ed3k::Source&, const ::ed3k::Key32& link, std::uint64_t bytes) override
     {
+        m.lateLinks.push_back(link);
         m.late.push_back(bytes);
         return m.next++;
     }
     void holdBytes(const ::ed3k::Root&, std::uint64_t bytes) override { m.holds.push_back(bytes >> 20); }
-    std::optional<std::uint32_t> aliasStart(const ::ed3k::Key32&) override
+    std::optional<std::uint32_t> aliasStartHash(std::string_view scheme, std::span<const std::uint8_t>) override
+    {
+        m.hashAliases.emplace_back(scheme);
+        m.lastAlias = m.next++;
+        return std::uint32_t(m.lastAlias);
+    }
+    std::optional<std::uint32_t> aliasStart(const ::ed3k::Key32& id) override
     {
         ++m.aliasSearches;
         m.lastAlias = m.next++;
+        m.linkAliases[id] = std::uint32_t(m.lastAlias);
         return std::uint32_t(m.lastAlias);
     }
     std::vector<Alias> aliasTake(std::uint32_t) override { return m.aliases; }
@@ -175,6 +188,31 @@ struct Rig {
     void found(std::vector<::ed3k::ProxyOfferInfo> offers)
     {
         b->onEvent(::ed3k::Event{ev::ProxyFound{st.next - 1, "hoster.example", std::move(offers)}});
+    }
+    void foundAt(const std::string& host, std::vector<::ed3k::ProxyOfferInfo> offers)
+    {
+        b->onEvent(::ed3k::Event{ev::ProxyFound{st.lookups.at(host), host, std::move(offers)}});
+    }
+    /// The record of @p link: @p root by @p sites sites.
+    void record(const QString& link, const ::ed3k::Root& root, std::uint64_t size, std::uint32_t sites)
+    {
+        st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}, sites}};
+        b->onEvent(::ed3k::Event{ev::AliasFound{st.linkAliases.at(::ed3k::proxyLinkId(link.toStdString())->first), 1}});
+        st.aliases.clear();
+    }
+    /// The stream of proxy @p n.
+    [[nodiscard]] std::uint64_t streamOf(std::uint8_t n) const
+    {
+        for (std::size_t i = st.requests.size(); i > 0; --i)
+            if (st.requests[i - 1].source.id.bytes == node(n))
+                return st.streams[i - 1];
+        return 0;
+    }
+    /// Proxy @p n commits and sends piece @p i.
+    void piece(std::uint8_t n, std::uint32_t i, std::uint8_t v, std::uint64_t size)
+    {
+        commitOf(streamOf(n), i, v, size);
+        blocks(streamOf(n), i, size);
     }
     void status(std::uint64_t s, std::uint32_t state, std::optional<std::uint64_t> size, std::uint32_t reason = 0,
                 std::uint64_t resumeAt = 0, bool resumable = true, const std::string& checksum = {})
@@ -236,6 +274,8 @@ struct FakeOwn final : Ed3kProxyOwn {
 class FakeResolver final : public Ed3kResolver {
 public:
     QByteArray data;
+    QString hashType;
+    QString hash;
     bool premium = true;
     qint64 trafficLeft = -1;
     bool resumes = true;
@@ -260,6 +300,8 @@ public:
         e.kind = ResolverEvent::Kind::Found;
         e.name = QStringLiteral("file.bin");
         e.size = std::uint64_t(data.size());
+        e.hashType = hashType;
+        e.hash = hash;
         return later(e);
     }
     TaskId expand(const QString&) override { return next++; }
@@ -346,6 +388,11 @@ private slots:
     void planSurvivesSavingWithoutBlockValues();
     void rankingKeepsThePriceLimit();
     void siteKeys();
+    void mirrorsAreShownFirst();
+    void mirrorsAreComparedFirst();
+    void mirrorsThatDifferAreSplit();
+    void aThirdSourcePerLinkDecides();
+    void aRootTriesAMirror();
     // service
     void nothingIsSpentWithoutCreditsOrWhileHiding();
     void overPriceOffersAreNotAsked();
@@ -365,6 +412,10 @@ private slots:
     void aBadProxyIsNeverAskedAgain();
     void independentRootTellsRootedAndLateReceipts();
     void aliasOfAProxyIsNoProof();
+    void aRecordOfTooFewSitesIsAHint();
+    void mirrorsAreCombined();
+    void kadMirrorsAreCheckedAtTheEnd();
+    void aReplacedMirrorLeaves();
     void theHoldFollowsTheRestAndTheBalance();
     void lateReceiptsAreSpreadOverDays();
     void publicLinkDropsTheLogin();
@@ -374,6 +425,7 @@ private slots:
     void joinSwitchAndPersistence();
     void joinFetchesOwnSamples();
     void joinGoesOnWithAMirror();
+    void joinTakesNoCrcAsProof();
 };
 
 void tst_Ed3kProxyBuyer::splitGivesEachItsOwnPieces()
@@ -604,6 +656,202 @@ void tst_Ed3kProxyBuyer::siteKeys()
     QVERIFY(Plan::siteKey(QStringLiteral("198.51.100.7:1")) != Plan::siteKey(QStringLiteral("198.51.101.7:1")));
     QCOMPARE(Plan::siteKey(QStringLiteral("[2001:db8:1:2::1]:1")), Plan::siteKey(QStringLiteral("[2001:db8:1:3::1]:1")));
     QVERIFY(Plan::siteKey(QString()).isEmpty());
+}
+
+void tst_Ed3kProxyBuyer::mirrorsAreShownFirst()
+{
+    const QString md5 = QString(32, QLatin1Char('a'));
+    const QString md5b = QString(32, QLatin1Char('b'));
+    Plan p;
+    p.setSize(3 * kPiece);
+    QCOMPARE(p.addLink(key(1)), 0U);
+    QCOMPARE(p.addLink(key(2)), 1U);
+    QCOMPARE(p.addLink(key(1)), 0U);
+    QVERIFY(p.usable(0) && !p.usable(1));   // name and size alone show nothing
+    // own Checks: the same strong checksum, a day apart at most
+    (void)p.setCheck(0, 3 * kPiece, QStringLiteral("crc32"), QStringLiteral("01020304"), 1000);
+    (void)p.setCheck(1, 3 * kPiece, QStringLiteral("crc32"), QStringLiteral("01020304"), 1000);
+    QCOMPARE(p.shown(0, 1), Plan::Shown::No);
+    (void)p.setCheck(0, 3 * kPiece, QStringLiteral("md5"), md5, 1000);
+    (void)p.setCheck(1, 3 * kPiece, QStringLiteral("md5"), md5.toUpper(), 1001 + Plan::kChecksApartS);
+    QCOMPARE(p.shown(0, 1), Plan::Shown::No);
+    (void)p.setCheck(0, 3 * kPiece, QStringLiteral("md5"), md5, 2000);
+    QCOMPARE(p.shown(0, 1), Plan::Shown::Checksum);
+    QVERIFY(p.usable(1));
+    // another size, another checksum of one type: no mirrors, whatever else agrees
+    (void)p.setCheck(1, 3 * kPiece - 1, QStringLiteral("md5"), md5, 2000);
+    QCOMPARE(p.shown(0, 1), Plan::Shown::No);
+    (void)p.setCheck(1, 3 * kPiece, QStringLiteral("md5"), md5b, 2000);
+    p.setKad(0, key(9), 5);
+    p.setKad(1, key(9), 5);
+    QCOMPARE(p.shown(0, 1), Plan::Shown::No);
+    // Kad alone: one root, three sites each
+    Plan k;
+    k.setSize(kPiece);
+    k.addLink(key(1));
+    k.addLink(key(2));
+    k.setKad(0, key(9), 3);
+    k.setKad(1, key(9), 2);
+    QCOMPARE(k.shown(0, 1), Plan::Shown::No);
+    k.setKad(1, key(9), 3);
+    QCOMPARE(k.shown(0, 1), Plan::Shown::Kad);
+    k.setKad(1, key(8), 3);
+    QCOMPARE(k.shown(0, 1), Plan::Shown::No);
+    // a differing record undoes no checksum
+    (void)k.setCheck(0, 0, QStringLiteral("md5"), md5, 10);
+    (void)k.setCheck(1, 0, QStringLiteral("md5"), md5, 10);
+    QCOMPARE(k.shown(0, 1), Plan::Shown::Checksum);
+    const Plan q = Plan::fromJson(k.toJson());
+    QCOMPARE(q.shown(0, 1), Plan::Shown::Checksum);
+    QCOMPARE(q.links().size(), 2U);
+}
+
+/// Two links with one checksum, proxy 1 of link 0 has piece 0.
+static Plan mirrored(std::uint32_t pieces)
+{
+    const QString md5 = QString(32, QLatin1Char('a'));
+    Plan p;
+    p.setSize(pieces * kPiece);
+    p.addLink(key(1));
+    p.addLink(key(2));
+    (void)p.setCheck(0, 0, QStringLiteral("md5"), md5, 10);
+    (void)p.setCheck(1, 0, QStringLiteral("md5"), md5, 10);
+    const auto add = [&p](Plan::From f, const QString& site) {
+        auto& x = p.proxy(f);
+        x.site = site;
+    };
+    add({node(1), 0}, QStringLiteral("4:a"));
+    add({node(2), 1}, QStringLiteral("4:b"));
+    add({node(3), 1}, QStringLiteral("4:c"));
+    (void)step(p, 1);
+    return p;
+}
+
+void tst_Ed3kProxyBuyer::mirrorsAreComparedFirst()
+{
+    const auto zero = [](std::uint32_t) { return 0U; };
+    Plan p = mirrored(4);
+    const Plan::From b{node(2), 1};
+    QCOMPARE(p.base().value(), 0U);
+    QVERIFY(!p.compared(1));
+    QVERIFY(!p.next(b));   // nothing before its sample
+    p.planMirrors(zero, {{node(1), 0}, b});
+    QCOMPARE(p.samples().size(), 1U);
+    QCOMPARE(p.next(b).value(), 0U);
+    QVERIFY(!p.wantsBytes(b, 0));
+    QVERIFY(!p.next(b));   // no more of it meanwhile
+    QVERIFY(p.commit(b, commit(0)).dropped.empty());
+    QVERIFY(!p.compared(1));   // committed, not got
+    p.got(b, 0, false);
+    QVERIFY(p.compared(1));
+    QCOMPARE(p.next(b).value(), 1U);
+    (void)p.commit(b, commit(1));
+    p.got(b, 1, true);
+    QVERIFY(p.mixed());
+    QVERIFY(!p.kadOnly());
+    // have and bytes stay per link, the late receipt is one per node
+    QCOMPARE(p.haveBits(b), (std::vector<std::uint8_t>{0x03}));
+    QCOMPARE(p.haveBits({node(2), 0}), (std::vector<std::uint8_t>{0x00}));
+    p.proxy({node(2), 0}).site = QStringLiteral("4:b");
+    (void)p.commit({node(2), 0}, commit(2));
+    p.got({node(2), 0}, 2, true);
+    QCOMPARE(p.bytesFrom(node(2)), 3 * kPiece);
+    QCOMPARE(p.bytesOf(b), 2 * kPiece);
+    const Plan q = Plan::fromJson(p.toJson());
+    QCOMPARE(q.ownerFrom(1).value(), b);
+    QVERIFY(q.mixed() && q.compared(1));
+    // a liar is dropped on every link
+    const auto o = p.drop(node(2), QStringLiteral("x"));
+    QCOMPARE(o.lost.size(), 2U);
+    QVERIFY(p.find(b)->dropped && p.find({node(2), 0})->dropped);
+}
+
+void tst_Ed3kProxyBuyer::mirrorsThatDifferAreSplit()
+{
+    const auto zero = [](std::uint32_t) { return 0U; };
+    Plan p = mirrored(2);
+    const Plan::From b{node(2), 1};
+    p.planMirrors(zero, {{node(1), 0}, b});
+    (void)p.next(b);
+    QVERIFY(p.commit(b, commit(0, 7)).dropped.empty());
+    p.got(b, 0, false);
+    QCOMPARE(p.linkConflicts(), (std::set<std::uint32_t>{0}));
+    QVERIFY(!p.next(b));
+    QVERIFY(!p.thirdSource(0, {{node(1), 0}, b}));
+    QVERIFY(p.thirdSource(0, {{node(3), 1}}));
+    const auto o = p.splitAt(0);
+    QVERIFY(o.dropped.empty() && o.lost.empty());
+    QCOMPARE(o.left, (std::vector<std::uint32_t>{1}));
+    QVERIFY(p.disputes().empty());
+    QVERIFY(!p.usable(1) && !p.next(b));
+    QCOMPARE(step(p, 1).value(), 1U);
+    QVERIFY(p.whole());
+    QVERIFY(!Plan::fromJson(p.toJson()).usable(1));
+    // the checksum kept from its Check changes: replaced at its hoster
+    Plan c = mirrored(3);
+    c.planMirrors(zero, {{node(1), 0}, b});
+    (void)c.next(b);
+    (void)c.commit(b, commit(0));
+    c.got(b, 0, false);
+    (void)c.next(b);
+    (void)c.commit(b, commit(1));
+    c.got(b, 1, true);
+    (void)step(c, 1);
+    const auto gone = c.setCheck(1, 0, QStringLiteral("md5"), QString(32, QLatin1Char('c')), 20);
+    QCOMPARE(gone.lost, (std::vector<std::uint32_t>{1}));
+    QVERIFY(gone.dropped.empty());
+}
+
+void tst_Ed3kProxyBuyer::aThirdSourcePerLinkDecides()
+{
+    const auto zero = [](std::uint32_t) { return 0U; };
+    const Plan::From b{node(2), 1};
+    const Plan::From c{node(3), 1};
+    for (const std::uint8_t third : {std::uint8_t(1), std::uint8_t(7)}) {
+        Plan p = mirrored(2);
+        p.planMirrors(zero, {{node(1), 0}, b, c});
+        const Plan::From first = p.samples().begin()->first;
+        const Plan::From other = first == b ? c : b;
+        (void)p.next(first);
+        (void)p.commit(first, commit(0, 7));
+        p.got(first, 0, false);
+        QCOMPARE(p.linkConflicts().size(), 1U);
+        // the link's other proxy is asked that piece
+        QCOMPARE(p.next(other).value(), 0U);
+        const auto o = p.commit(other, commit(0, third));
+        p.got(other, 0, false);
+        if (third == 1) {
+            QCOMPARE(o.dropped, (std::vector<Plan::Node>{first.node}));   // its own link says it lied
+            QVERIFY(p.disputes().empty() && p.compared(1));
+        } else {
+            QVERIFY(o.dropped.empty());   // both stand: no mirrors, nobody is blamed
+            QCOMPARE(p.linkConflicts().size(), 1U);
+            QCOMPARE(p.splitAt(0).left, (std::vector<std::uint32_t>{1}));
+        }
+    }
+}
+
+void tst_Ed3kProxyBuyer::aRootTriesAMirror()
+{
+    for (const bool same : {true, false}) {
+        Plan p;
+        p.setSize(4 * kPiece);
+        p.addLink(key(1));
+        p.addLink(key(2));   // nothing shows it
+        addProxy(p, 1, QStringLiteral("4:a"));
+        const Plan::From b{node(2), 1};
+        p.proxy(b).site = QStringLiteral("4:b");
+        (void)step(p, 1);
+        QVERIFY(!p.usable(1));
+        QVERIFY(p.applyVerified({key(1, 0), key(1, 1), key(1, 2), key(1, 3)}).dropped.empty());
+        QCOMPARE(p.next(b).value(), 1U);
+        QVERIFY(!p.next(b));   // one, until its commitment tells
+        const auto o = p.commit(b, commit(1, same ? 1 : 9));
+        QVERIFY(o.dropped.empty());
+        QCOMPARE(o.left.size(), same ? 0U : 1U);
+        QCOMPARE(p.compared(1), same);
+        QCOMPARE(p.next(b).has_value(), same);
+    }
 }
 
 void tst_Ed3kProxyBuyer::nothingIsSpentWithoutCreditsOrWhileHiding()
@@ -976,7 +1224,7 @@ void tst_Ed3kProxyBuyer::anOwnFetchDecidesOnARecord()
         r.commitOf(s, 0, 1, size);
         r.blocks(s, 0, size);
         own.able = true;
-        r.st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}}};
+        r.st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}, 3}};
         r.clock += 31 * 60;
         r.b->tick();
         own.fetched.clear();
@@ -1083,7 +1331,7 @@ void tst_Ed3kProxyBuyer::independentRootTellsRootedAndLateReceipts()
     r.commitOf(s, 0, 1, size);
     r.blocks(s, 0, size);
     // §6.4: an ALIAS record comes while it downloads
-    r.st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}}};
+    r.st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}, 3}};
     r.clock += 31 * 60;
     r.b->tick();
     QCOMPARE(r.st.aliasSearches, 1);
@@ -1127,10 +1375,178 @@ void tst_Ed3kProxyBuyer::aliasOfAProxyIsNoProof()
     r.commitOf(s, 0, 1, kPiece);
     r.blocks(s, 0, kPiece);
     r.b->verify(1);
-    r.st.aliases = {{*r.b->computedRoot(1), kPiece, {::ed3k::NodeId{node(1)}}}};   // published by the proxy itself
+    r.st.aliases = {{*r.b->computedRoot(1), kPiece, {::ed3k::NodeId{node(1)}}, 9}};   // published by the proxy itself
     r.b->onEvent(::ed3k::Event{ev::AliasFound{std::uint32_t(r.st.lastAlias), 1}});
     QCOMPARE(unverified.size(), 1);
     QCOMPARE(r.b->lateReceipts(), 0);
+}
+
+void tst_Ed3kProxyBuyer::aRecordOfTooFewSitesIsAHint()
+{
+    for (const int which : {0, 1, 2}) {   // two sites; then an own piece fits, or not
+        Rig r;
+        FakeOwn own;
+        own.able = false;
+        r.clock = 20000LL * 86'400;
+        r.b->setOwn(&own);
+        QSignalSpy verified(r.b.get(), &Buyer::verified);
+        const ::ed3k::Root root{key(5)};
+        const std::uint64_t size = 3 * kPiece;
+        QVERIFY(r.b->start(1, kLink, 0, {}));
+        r.found({Rig::offer(1, 1)});
+        const std::uint64_t s = r.st.streams[0];
+        r.status(s, 2, size);
+        r.slot(s);
+        r.piece(1, 0, 1, size);
+        r.clock += 31 * 60;
+        r.b->tick();
+        own.able = which > 0;
+        r.st.aliases = {{root, size, {::ed3k::NodeId{node(40)}}, 2}};
+        r.b->onEvent(::ed3k::Event{ev::AliasFound{std::uint32_t(r.st.lastAlias), 1}});
+        ev::KadFound kf{};
+        kf.lookup = r.st.lastSources;
+        ::ed3k::Source other{};
+        other.id = ::ed3k::NodeId{node(51)};
+        other.ep4 = ::ed3k::Address::v4(203, 0, 113, 9, 1);
+        kf.sources = {other};
+        r.b->onEvent(::ed3k::Event{kf});
+        r.b->onEvent(::ed3k::Event{ev::ProxyRootHashes{r.st.next - 1, root, size, ::ed3k::NodeId{node(51)}, {key(1, 0), key(1, 1), key(1, 2)}}});
+        QCOMPARE(verified.size(), 0);
+        QVERIFY(r.st.rooted.empty());
+        QCOMPARE(own.fetched.size(), which > 0 ? 1U : 0U);
+        if (which > 0)
+            r.b->ownFetched(1, 0, key(which == 1 ? 1 : 8, 0), 20000, true, true);
+        QCOMPARE(verified.size(), which == 1 ? 1 : 0);
+        QCOMPARE(r.b->lateReceipts(), which == 1 ? 1 : 0);
+    }
+    // no record of the link: one of its checksum, which needs an own piece
+    Rig r;
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    r.b->ownCheck(1, kLink, kPiece, QStringLiteral("md5"), QString(32, QLatin1Char('a')));
+    QCOMPARE(r.st.hashAliases, (std::vector<std::string>{"md5"}));
+    r.b->ownCheck(1, kLink, kPiece, QStringLiteral("md5"), QString(32, QLatin1Char('a')));
+    QCOMPARE(r.st.hashAliases.size(), 1U);
+}
+
+void tst_Ed3kProxyBuyer::mirrorsAreCombined()
+{
+    const QString mirror = QStringLiteral("https://other.example/f/abc");
+    const QString md5 = QString(32, QLatin1Char('a'));
+    const std::uint64_t size = 6 * kPiece;
+    Rig r;
+    std::map<::ed3k::Key32, int> guard;
+    r.b->setBidGuard([&guard](const ::ed3k::Root& root, bool on) { guard[root.bytes] += on ? 1 : -1; });
+    QSignalSpy whole(r.b.get(), &Buyer::whole);
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    r.b->setMirrors(1, {mirror});
+    r.foundAt("hoster.example", {Rig::offer(1, 1)});
+    QVERIFY(!r.st.lookups.contains("other.example"));   // nothing shows it yet
+    QCOMPARE(r.b->info(1).mirrors.size(), 1U);
+    QCOMPARE(r.b->info(1).mirrors[0].state, QStringLiteral("no"));
+    r.b->ownCheck(1, kLink, size, QStringLiteral("md5"), md5);
+    r.b->ownCheck(1, mirror, size, QStringLiteral("md5"), md5);
+    QVERIFY(r.st.lookups.contains("other.example"));
+    // node 1 sells both hosters: one stream
+    r.foundAt("other.example", {Rig::offer(1, 1), Rig::offer(2, 2)});
+    QCOMPARE(r.st.requests.size(), 2U);
+    QCOMPARE(r.st.requests[1].link, mirror.toStdString());
+    QVERIFY(r.st.requests[1].linkId == ::ed3k::proxyLinkId(mirror.toStdString())->first);
+    r.status(r.streamOf(1), 2, size);
+    r.slot(r.streamOf(1));
+    r.piece(1, 0, 1, size);
+    r.status(r.streamOf(2), 2, size);
+    r.slot(r.streamOf(2));
+    r.b->tick();
+    QCOMPARE(r.askedPieces(r.streamOf(2)), (std::set<std::uint32_t>{0}));   // the compare piece
+    QCOMPARE(r.b->info(1).mirrors[0].state, QStringLiteral("waiting"));
+    r.piece(2, 0, 1, size);
+    QVERIFY(r.askedPieces(r.streamOf(2)).size() > 1);
+    QCOMPARE(r.b->info(1).mirrors[0].state, QStringLiteral("used"));
+    QCOMPARE(r.b->info(1).mirrors[0].by, QStringLiteral("checksum"));
+    for (int k = 0; k < 8 && whole.isEmpty(); ++k)
+        for (const std::uint8_t n : {std::uint8_t(1), std::uint8_t(2)})
+            for (const std::uint32_t i : r.askedPieces(r.streamOf(n)))
+                r.piece(n, i, 1, size);
+    QCOMPARE(whole.size(), 1);
+    QVERIFY(!r.b->info(1).kadOnly);
+    // §7.1: one late receipt per proxy, under a link it fetched
+    r.b->independent(1);
+    QCOMPARE(r.st.late.size(), 2U);
+    QVERIFY(std::ranges::count(r.st.lateLinks, ::ed3k::proxyLinkId(mirror.toStdString())->first) == 1);
+    r.b->stop(1);
+    QCOMPARE(guard.size(), 2U);
+    QVERIFY(std::ranges::all_of(guard, [](const auto& g) { return g.second == 0; }));
+}
+
+void tst_Ed3kProxyBuyer::kadMirrorsAreCheckedAtTheEnd()
+{
+    const QString mirror = QStringLiteral("https://other.example/f/abc");
+    const std::uint64_t size = 2 * kPiece;
+    Rig r;
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    r.b->setMirrors(1, {mirror});
+    const ::ed3k::Root named{key(5)};
+    r.record(kLink, named, size, 3);
+    r.record(mirror, named, size, 3);
+    r.foundAt("hoster.example", {Rig::offer(1, 1)});
+    r.foundAt("other.example", {Rig::offer(2, 2)});
+    r.status(r.streamOf(1), 2, size);
+    r.status(r.streamOf(2), 2, size);
+    r.slot(r.streamOf(1));
+    r.piece(1, 0, 1, size);
+    // the rest of its asks is void: the mirror takes it after the compare piece
+    r.b->onEvent(::ed3k::Event{::ed3k::event::RangesVoid{r.streamOf(1), {kPiece}}});
+    r.b->onEvent(::ed3k::Event{ev::QueueRank{r.streamOf(1), 5, 0}});
+    r.slot(r.streamOf(2));
+    r.piece(2, 0, 1, size);
+    QCOMPARE(r.b->info(1).mirrors[0].by, QStringLiteral("kad"));
+    r.piece(2, 1, 1, size);
+    const auto info = r.b->info(1);
+    QCOMPARE(info.mirrors[0].by, QString());   // the records are false: Kad pairs nothing any more
+    QVERIFY(r.b->info(1).proxies.front().state != QStringLiteral("dropped"));
+}
+
+void tst_Ed3kProxyBuyer::aReplacedMirrorLeaves()
+{
+    const QString mirror = QStringLiteral("https://other.example/f/abc");
+    const QString md5 = QString(32, QLatin1Char('a'));
+    const std::uint64_t size = 8 * kPiece;
+    for (const bool told : {true, false}) {
+        Rig r;
+        int rechecks = 0;
+        r.b->setRecheck([&rechecks](quint32) { ++rechecks; });
+        QSignalSpy lost(r.b.get(), &Buyer::piecesLost);
+        QVERIFY(r.b->start(1, kLink, 0, {}));
+        r.b->setMirrors(1, {mirror});
+        r.b->ownCheck(1, kLink, size, QStringLiteral("md5"), md5);
+        r.b->ownCheck(1, mirror, size, QStringLiteral("md5"), md5);
+        r.foundAt("hoster.example", {Rig::offer(1, 1)});
+        r.foundAt("other.example", {Rig::offer(2, 2)});
+        r.status(r.streamOf(1), 2, size);
+        r.status(r.streamOf(2), 2, size);
+        r.slot(r.streamOf(1));
+        r.piece(1, 0, 1, size);
+        r.slot(r.streamOf(2));
+        r.piece(2, 0, 1, size);
+        const auto mine = r.askedPieces(r.streamOf(2));
+        for (const std::uint32_t i : mine)
+            if (i != 0)
+                r.piece(2, i, 1, size);
+        const std::uint64_t before = r.b->bytesHere(1);
+        QVERIFY(before > kPiece);
+        r.clock += 100;
+        r.status(r.streamOf(1), 6, std::nullopt);
+        QCOMPARE(rechecks, 1);
+        QVERIFY(r.b->info(1).phase != Buyer::Phase::Changed);
+        QCOMPARE(lost.size(), 0);   // until the Check of the mirror
+        if (told)
+            r.b->ownCheck(1, mirror, size, QStringLiteral("md5"), md5);
+        r.clock += 200;
+        r.b->tick();
+        QCOMPARE(lost.size(), told ? 0 : 1);
+        QCOMPARE(r.b->bytesHere(1), told ? before : before - kPiece);
+        QVERIFY(!r.b->droppedForGood(node(1)));
+    }
 }
 
 void tst_Ed3kProxyBuyer::theHoldFollowsTheRestAndTheBalance()
@@ -1441,16 +1857,60 @@ void tst_Ed3kProxyBuyer::joinGoesOnWithAMirror()
     QVERIFY(!join.item(id)->mirrors.isEmpty());
     const QString first = join.item(id)->url;
     QCOMPARE(join.setViaProxy(id, true), QString());
-    r.found({});   // nobody sells the first hoster
+    r.foundAt(QUrl(first).host().toStdString(), {});   // nobody sells the first hoster
     QTRY_VERIFY_WITH_TIMEOUT(join.item(id)->url != first, 10'000);
     QVERIFY(join.item(id)->viaProxy);
     QVERIFY(join.item(id)->mirrors.isEmpty());
     // the last one stays
-    r.found({});
+    r.foundAt(QUrl(join.item(id)->url).host().toStdString(), {});
     QTest::qWait(1500);
     QVERIFY(join.item(id)->url != first);
     join.stop();
     join.setProxyBuyer(nullptr);
+}
+
+void tst_Ed3kProxyBuyer::joinTakesNoCrcAsProof()
+{
+    QTemporaryDir tmp;
+    for (const bool crc : {true, false}) {
+        const QString cfg = tmp.filePath(QStringLiteral("cfg%1").arg(crc));
+        Ed3kSession session;
+        QVERIFY(session.start(loopback(cfg)));
+        FakeResolver res;
+        res.data = QByteArray(qsizetype(kPiece), 'y');
+        QFile f(tmp.filePath(QStringLiteral("f")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(res.data);
+        f.close();
+        res.hashType = crc ? QStringLiteral("crc32") : QStringLiteral("md5");
+        res.hash = Ed3kHosterJoin::fileDigest(f.fileName(), res.hashType);
+        Ed3kHosterJoin join(session, cfg);
+        Rig r;
+        join.setResolver(&res);
+        join.setProxyBuyer(r.b.get());
+        join.setConfig(Ed3kHosterPrefs{}, tmp.filePath(QStringLiteral("temp%1").arg(crc)), tmp.filePath(QStringLiteral("incoming")));
+        join.start();
+        const auto id = join.addLinks(kLink).first();
+        QCOMPARE(join.setViaProxy(id, true), QString());
+        r.foundAt("hoster.example", {Rig::offer(1, 1)});
+        QTest::qWait(50);   // the own Check
+        const std::uint64_t s = r.streamOf(1);
+        r.status(s, 2, kPiece);
+        r.slot(s);
+        r.commitOf(s, 0, 1, kPiece);
+        r.blocks(s, 0, kPiece, 'y');
+        if (crc) {
+            QTRY_VERIFY(r.st.aliasSearches > 0);   // it matched, and proves nothing
+            r.b->onEvent(::ed3k::Event{ev::AliasFound{std::uint32_t(r.st.lastAlias), 0}});
+        }
+        QTRY_COMPARE(join.item(id)->state, Ed3kHosterJoin::State::Complete);
+        QCOMPARE(join.item(id)->unverified, crc);
+        QCOMPARE(join.sharedLinks(id).isEmpty(), crc);
+        QCOMPARE(r.b->lateReceipts(), crc ? 0 : 1);
+        join.stop();
+        join.setProxyBuyer(nullptr);
+        join.setResolver(nullptr);
+    }
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kProxyBuyer)

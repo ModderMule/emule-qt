@@ -8,6 +8,7 @@
 
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kHide.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
 
 #include <QDateTime>
@@ -26,6 +27,8 @@ using Ipc::IpcMsgType;
 namespace {
 
 ed3k::Ed3kRooms* s_rooms = nullptr;
+ed3k::Ed3kRoomDirectory* s_directory = nullptr;
+std::function<QString(const QByteArray& node)> s_friendName;   ///< 16 B node -> shown name
 
 /// error 0: no ed3k node (not built or not running); else an ed3k::Error.
 IpcMessage failure(int seqId, int error)
@@ -166,6 +169,9 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
         {QStringLiteral("keepHours"), qint64(r.keepHours)},
         {QStringLiteral("keepPosts"), qint64(r.keepPosts)},
         {QStringLiteral("files"), r.files},
+        {QStringLiteral("listed"), r.listedUntil > std::uint64_t(QDateTime::currentSecsSinceEpoch())},   // §5.1
+        {QStringLiteral("listWanted"), r.listWanted},
+        {QStringLiteral("recommended"), r.recommended},   // §5.2
     };
 }
 
@@ -175,6 +181,35 @@ QCborMap roomsToCbor(const Rooms& rooms)
     for (const auto& [room, r] : rooms.rooms())
         list.append(roomToCbor(rooms, r));
     return QCborMap{{QStringLiteral("running"), rooms.isRunning()}, {QStringLiteral("rooms"), list}};
+}
+
+QCborMap directoryToCbor(const ed3k::Ed3kRoomDirectory& d, bool running)
+{
+    QCborArray list;
+    for (const auto& f : d.found()) {
+        QCborArray friends;
+        for (const auto& node : f.friends) {
+            const QString name = s_friendName ? s_friendName(QByteArray(reinterpret_cast<const char*>(node.bytes.data()), 16)) : QString();
+            friends.append(name.isEmpty() ? hexOf(node.bytes).left(8) : name);
+        }
+        list.append(QCborMap{
+            {QStringLiteral("link"), f.link},
+            {QStringLiteral("title"), f.title},
+            {QStringLiteral("about"), f.about},
+            {QStringLiteral("moderated"), f.moderated},
+            {QStringLiteral("media"), f.media},
+            {QStringLiteral("until"), qint64(f.until)},
+            {QStringLiteral("kad"), f.kad},
+            {QStringLiteral("own"), f.own},
+            {QStringLiteral("marked"), f.marked},
+            {QStringLiteral("friends"), friends},
+        });
+    }
+    return QCborMap{{QStringLiteral("running"), running},
+                    {QStringLiteral("searching"), d.searching()},
+                    {QStringLiteral("asking"), d.askingFriends()},
+                    {QStringLiteral("friendsNext"), d.friendsNext()},
+                    {QStringLiteral("rooms"), list}};
 }
 
 void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const IpcMessage&)>& reply)
@@ -190,6 +225,20 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
     }
     if (!rooms.isRunning()) {
         reply(failure(seq, 0));
+        return;
+    }
+    if (msg.type() == IpcMsgType::GetEd3kRoomDirectory || msg.type() == IpcMsgType::FindEd3kRooms
+        || msg.type() == IpcMsgType::AskEd3kFriendRooms) {
+        if (!s_directory)
+            reply(failure(seq, 0));
+        else if (msg.type() == IpcMsgType::GetEd3kRoomDirectory)
+            ok(directoryToCbor(*s_directory, rooms.isRunning()));
+        else if (msg.type() == IpcMsgType::AskEd3kFriendRooms)
+            done(s_directory->askFriends());
+        else if (s_directory->search(msg.fieldString(0)))
+            ok();
+        else
+            fail(ffi::Error::Argument);
         return;
     }
     if (msg.type() == IpcMsgType::CreateEd3kRoom) {
@@ -281,6 +330,12 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
     }
     case IpcMsgType::SetEd3kRoomNick:
         done(rooms.setNick(*room, msg.fieldString(1)));
+        break;
+    case IpcMsgType::SetEd3kRoomListed:
+        done(rooms.setListed(*room, msg.fieldBool(1)));
+        break;
+    case IpcMsgType::SetEd3kRoomRecommended:
+        done(rooms.setRecommended(*room, msg.fieldBool(1)));
         break;
     case IpcMsgType::SetEd3kRoomLimits:
         done(rooms.setLimits(*room, std::uint64_t(std::max<qint64>(0, msg.fieldInt(1))), std::uint32_t(std::max<qint64>(0, msg.fieldInt(2))),
@@ -396,10 +451,17 @@ void setRooms(ed3k::Ed3kRooms* rooms)
     s_rooms = rooms;
 }
 
+void setDirectory(ed3k::Ed3kRoomDirectory* directory, std::function<QString(const QByteArray&)> friendName)
+{
+    s_directory = directory;
+    s_friendName = std::move(friendName);
+}
+
 bool isRoomsRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
     return (t >= 1120 && t <= 1129) || type == IpcMsgType::MuteEd3kRoomMember   // batch 13: mute
+        || (t >= 1254 && t <= 1258)   // rooms found, listed, recommended
         || type == IpcMsgType::SetEd3kRoomLimits || type == IpcMsgType::PostEd3kRoomMedia
         || type == IpcMsgType::GetEd3kRoomMedia || type == IpcMsgType::FetchEd3kRoomMedia;
 }
@@ -419,6 +481,18 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     else
         reply(failure(msg.seqId(), 0));
     return true;
+}
+
+void connectPushes(ed3k::Ed3kRoomDirectory& directory, std::function<void(const IpcMessage&)> broadcast)
+{
+#ifdef EMULE_HAVE_ED3K
+    QObject::connect(&directory, &ed3k::Ed3kRoomDirectory::changed, &directory, [broadcast] {
+        broadcast(IpcMessage(IpcMsgType::PushEd3kRoomDirectory, 0));
+    });
+#else
+    (void)directory;
+    (void)broadcast;
+#endif
 }
 
 void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const IpcMessage&)> broadcast)

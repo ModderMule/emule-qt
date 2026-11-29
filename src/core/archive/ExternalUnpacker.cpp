@@ -216,7 +216,7 @@ ExternalUnpacker::Result ExternalUnpacker::extract(const QStringList& volumes,
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
 
     QString error;
-    const int code = run(args, redacted, {}, nullptr, error);
+    const int code = run(args, redacted, {}, nullptr, error, staging);
 
     harvest(staging, destDir, result);
     removeDirTree(staging);
@@ -489,16 +489,21 @@ qint64 ExternalUnpacker::streamMemberTo(const QStringList& volumes, const QStrin
 {
     if (volumes.isEmpty() || !available())
         return -1;
+    // the name is the archive's: no option, and no list file (works after -- too)
+    if (member.startsWith(u'-') || member.startsWith(u'@')) {
+        logWarning(QStringLiteral("ExternalUnpacker: refusing member '%1'").arg(member));
+        return -1;
+    }
 
     QStringList args;
     if (m_kind == Kind::SevenZip) {
         args = { QStringLiteral("x"), QStringLiteral("-so"), QStringLiteral("-y"),
-                 QStringLiteral("-bd"), passwordArg(password), volumes.first(), member };
+                 QStringLiteral("-bd"), passwordArg(password), QStringLiteral("--"), volumes.first(), member };
     } else {
         // `p` prints a member; `-inul` suppresses the banner, which would
         // otherwise be the first bytes of the "file".
         args = { QStringLiteral("p"), QStringLiteral("-inul"), passwordArg(password),
-                 volumes.first(), member };
+                 QStringLiteral("--"), volumes.first(), member };
     }
     QStringList redacted = args;
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
@@ -529,7 +534,8 @@ QString ExternalUnpacker::passwordArg(const QString& password) const
 }
 
 int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedArgs,
-                          const QString& stdoutPath, QByteArray* captured, QString& error)
+                          const QString& stdoutPath, QByteArray* captured, QString& error,
+                          const QString& outputDir)
 {
     QProcess process;
     process.setProgram(m_toolPath);
@@ -560,6 +566,8 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
     QByteArray tail;
     QElapsedTimer clock;
     clock.start();
+    QElapsedTimer diskClock;
+    diskClock.start();
 
     for (;;) {
         const bool done = process.waitForFinished(200);
@@ -590,6 +598,17 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
             error = QStringLiteral("cancelled");
             break;
         }
+        // an archive bomb ends at the free space the user wants kept
+        if (const QString dir = toFile ? QFileInfo(stdoutPath).absolutePath() : outputDir;
+            !dir.isEmpty() && diskClock.elapsed() >= 1'000) {
+            diskClock.restart();
+            if (ArchiveReader::diskFloorReached(dir)) {
+                process.kill();
+                process.waitForFinished(2'000);
+                error = QStringLiteral("not enough free disk space");
+                break;
+            }
+        }
         if (clock.elapsed() > m_timeoutMs) {
             process.kill();
             process.waitForFinished(2'000);
@@ -619,7 +638,8 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
 void ExternalUnpacker::harvest(const QString& staging, const QString& destDir, Result& result)
 {
     const QDir stagingDir(staging);
-    QDirIterator it(staging, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    // no symlinks: one could point outside and the file there would be shared
+    QDirIterator it(staging, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString from = it.next();
         const QString relative = stagingDir.relativeFilePath(from);

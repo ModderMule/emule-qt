@@ -4,6 +4,8 @@
 
 #include "archive/ArchiveReader.h"
 #include "archive/ArchiveContentsHook.h"
+#include "prefs/Preferences.h"
+#include "utils/PathUtils.h"
 #include "utils/Log.h"
 
 #include <QDir>
@@ -623,6 +625,14 @@ QString ArchiveReader::safeEntryPath(const QString& destDir, const QString& entr
 // difference between seconds and minutes.
 // ---------------------------------------------------------------------------
 
+bool ArchiveReader::diskFloorReached(const QString& dir)
+{
+    if (!thePrefs.checkDiskspace())
+        return false;
+    const auto free = tryFreeDiskSpace(dir);
+    return free && *free < thePrefs.minFreeDiskSpace();
+}
+
 bool ArchiveReader::extractAll(const QString& destDir)
 {
     if (!m_impl->opened)
@@ -997,6 +1007,11 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
     static constexpr int kBufSize = 65536;
     char buf[kBufSize];
 
+    // an archive bomb ends at the free space the user wants kept
+    constexpr qint64 kDiskCheckBytes = 64LL << 20;
+    qint64 sinceDiskCheck = 0;
+    bool diskFull = false;
+
     // A cancelled live set ends mid-member, which the format readers report as
     // corruption. It is not, so it is not logged as such.
     const auto cancelled = [this] { return m_impl->source && m_impl->source->cancelled(); };
@@ -1120,6 +1135,15 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                 break;
             }
             written += put;
+            sinceDiskCheck += put;
+            if (sinceDiskCheck >= kDiskCheckBytes) {
+                sinceDiskCheck = 0;
+                if (diskFloorReached(destDir)) {
+                    diskFull = true;
+                    allOk = false;
+                    break;
+                }
+            }
             // Bounded by bytes, not by blocks: a flush every 64 KiB is 600k
             // flushes on a 40 GB release. The first chunk always reports, so a
             // waiting reader starts as soon as there is anything to read.
@@ -1132,6 +1156,12 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                 tap->entryEnd();
             else
                 tap->spoil();
+        }
+        if (diskFull) {
+            QFile::remove(destPath);
+            m_impl->lastError = QStringLiteral("not enough free disk space");
+            logWarning(QStringLiteral("ArchiveReader: extraction of '%1' stopped: %2").arg(m_impl->filePath, m_impl->lastError));
+            return false;
         }
         // After close(), so "finished" really means the file is complete — and
         // extractedFiles() lists it from here on, which is what lets a cancelled

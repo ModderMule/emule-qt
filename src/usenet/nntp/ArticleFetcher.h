@@ -79,6 +79,10 @@ public:
     /// Where fetch() publishes the body bytes read so far. Kept across runs.
     void setProgressSink(ArticleProgress sink) { m_progress = std::move(sink); }
 
+    /// Largest file end an article may write to: a forged =ypart must not blow the file up.
+    /// 0 = no limit. Kept across runs.
+    void setMaxFileEnd(qint64 end) { m_maxFileEnd = end; }
+
     /// Whether the last stat() found the article. Meaningless after a fetch().
     [[nodiscard]] bool articleExists() const { return m_articleExists; }
 
@@ -149,6 +153,7 @@ private:
     ArticleWriter* m_writer = nullptr;
     NzbSegment m_segment;
     ArticleProgress m_progress;
+    qint64 m_maxFileEnd = 0;
     QStringList m_groups;
     int m_groupIndex = 0;   ///< which of m_groups the GROUP in flight names
     Mode m_mode = Mode::Body;

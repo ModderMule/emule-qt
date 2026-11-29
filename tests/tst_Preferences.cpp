@@ -1064,16 +1064,14 @@ private slots:
 
     void ed3kCredit_roundTrip()
     {
-        // the uploader's side has no switch; §7.1: no default chain or contract
+        // no switch; §7.1: no default chain or contract
         const Ed3kCreditPrefs none = Preferences().ed3kCredit();
-        QVERIFY(none.download);
         QCOMPARE(none.chainId, uint64{0});
         QVERIFY(none.contract.isEmpty());
 
         TempDir tmp;
         const auto file = tmp.filePath(QStringLiteral("ed3k.yaml"));
         Ed3kCreditPrefs c;
-        c.download = false;
         c.chainId = 18'446'744'073'709'551'000ULL;   // above INT64_MAX: text over IPC
         c.contract = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
         c.quorum = 3;
@@ -1329,6 +1327,9 @@ private slots:
     // Schema holds REST/IPC writes to the documented ranges
     void bittorrent_schema()
     {
+        // a program to run is not set over REST/MCP
+        QVERIFY(!findPreferenceSpec(QStringLiteral("ed3kHosterJava"))->writable);
+
         const QStringList keys{
             QStringLiteral("btEnabled"), QStringLiteral("btListenPort"),
             QStringLiteral("btDownloadDir"), QStringLiteral("btMaxDownloadKb"),

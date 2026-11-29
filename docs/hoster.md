@@ -41,7 +41,9 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
 6. Rootless and the hoster told a checksum (md5, sha1, sha224-512, crc32, crc32c): the core's file
    is hashed in the background first (*HashChecking*); the link's vouch waits for it. A mismatch,
    or JD's own check failing (error code `hash`), drops the bytes: *Failed* / `HashMismatch`, next
-   mirror, never published.
+   mirror, never published. A md5, sha1 or sha256 that matched is published as an `ALIAS` of its own (hoster.md §4.1,
+   `Entry::hashName`) while a link of the file is, and looked up after the Check when the link has no record; a root found
+   by it is judged by the links' blocks and the whole file's hash. Only the told type is ever computed.
 7. Complete: the file moves to the incoming folder; eMule's shared files take it from there.
 
 ## Files

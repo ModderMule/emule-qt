@@ -21,6 +21,7 @@ private slots:
     void labelClickCyclesWithoutButtons();
     void emptyAreaCyclesOnlyWithoutButtons();
     void buttonClickDoesNotCycle();
+    void oneButtonHiddenStaysHidden();
 
 private:
     static QLabel* boldLabel(TransferToolbar& bar);
@@ -39,6 +40,27 @@ void tst_TransferToolbar::labelClickCyclesWithButtons()
     QSignalSpy cycle(&bar, &TransferToolbar::cycleRequested);
     QTest::mouseClick(boldLabel(bar), Qt::LeftButton);
     QCOMPARE(cycle.count(), 1);
+}
+
+void tst_TransferToolbar::oneButtonHiddenStaysHidden()
+{
+    TransferToolbar bar;
+    bar.addButton(QIcon(), u"A"_s);
+    const int id = bar.addButton(QIcon(), u"B"_s);
+    const auto hidden = [&bar] {
+        QStringList out;
+        for (const auto* b : bar.findChildren<QAbstractButton*>())
+            if (b->isHidden())
+                out << b->toolTip();
+        return out;
+    };
+    bar.setButtonShown(id, false);
+    QCOMPARE(hidden(), QStringList{u"B"_s});
+    bar.setButtonsVisible(false);
+    bar.setButtonsVisible(true);
+    QCOMPARE(hidden(), QStringList{u"B"_s});
+    bar.setButtonShown(id, true);
+    QVERIFY(hidden().isEmpty());
 }
 
 void tst_TransferToolbar::labelClickCyclesWithoutButtons()

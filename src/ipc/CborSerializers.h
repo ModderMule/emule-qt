@@ -539,6 +539,9 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
     m.insert(QStringLiteral("software"),        c.dbgGetFullClientSoftVer());
     m.insert(QStringLiteral("uploadState"),     c.uploadStateToken());
     m.insert(QStringLiteral("uploadWait"),      c.uploadWaitToken());
+    // Kad buddy link: "served" we relay for it, "ours" it relays for us; absent otherwise
+    if (c.kadState() == KadState::ConnectedBuddy)
+        m.insert(QStringLiteral("buddy"), c.isServedBuddy() ? QStringLiteral("served") : QStringLiteral("ours"));
     m.insert(QStringLiteral("downloadState"),   c.downloadStateDisplayString());
     m.insert(QStringLiteral("sourceFrom"),      static_cast<int>(c.sourceFrom()));
     // Upload fields

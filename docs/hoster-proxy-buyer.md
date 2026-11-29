@@ -46,8 +46,10 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
   - own samples are no independent root: no late receipt, no sharing
 - **Cap**: over 4 GiB (setting) only with a second site to compare with, or a root, or once an own sample of
   every proxy with pieces agreed (a proxy may send one piece for that first).
-- **Proof** (independent root): the own resolver's Check checksum over the whole file, or an ALIAS SAME
-  record of a node that is no proxy of the file + block hashes from a source at another site. Looked for at
+- **Proof** (independent root): the own resolver's Check checksum over the whole file (no CRC: it only drops a file), or an
+  ALIAS SAME record of a node that is no proxy of the file + block hashes from a source at another site + 3 publisher sites
+  or an own piece from the link, picked after the proxies committed theirs. Without sites or piece: a hint, kept until an
+  own piece fits. A record of the checksum (md5, sha1, sha256) counts as a hint too. Looked for at
   the start, every 30 min while it runs, when whole (90 s) and every 6 h for 7 days after.
   Record and commitments disagree: an own fetch of one such piece tells which is false (§6.4); none possible → record let go.
   Then: late receipts (at most 10 GiB per proxy and day, the pair limit; kept and sent again until taken, 7 days), file shared; the link is published only
@@ -57,7 +59,19 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
   elsewhere is the user's.
 - **PAUSED / BUSY / refusals**: the stream is closed, the proxy asked again at its `resume_at` (30 min, 1 h, 24 h).
   **CHANGED**: pieces thrown away, item Failed; only Retry buys again.
-- **Mirrors**: nothing bought yet and no proxy, too expensive, or gone → the next mirror through proxies (not one that
+- **Mirrors together** (proxy.md §7.1, `setMirrors`): the item's other links (≤ 4, none that looks private) may be
+  fetched too once shown to be the same file, size equal: own Checks of both, ≤ 24 h apart, same strong checksum; or Kad
+  records of both naming one root by 3 sites each; or a proven root (one piece tries the link). A checksum of one type that
+  differs: never. The plan knows a proxy per link (`From`): commitments, `have`, bytes per link.
+  - one piece of a link is compared with another link's before any more of it (also with samples off)
+  - pieces differ: a third source of the link in question decides (30 min); else the links are no mirrors, the one a
+    checksum proves, then the one with more pieces goes on, nobody is blamed
+  - CHANGED on one: it leaves; its pieces stay under a root, or if another link's new Check (2 min) tells the old checksum
+  - whole: any link's checksum proves it; paired by Kad alone the computed root must be the record's. Wrong: split if every
+    link's pieces stand (another source of that link sent one too), else as without mirrors
+  - one late receipt per proxy over all links; a link is published only for its own checksum or own piece
+  - Proxies dialog: links used, why (tooltip), and a note if Kad alone says so
+- **Mirrors in turn**: nothing bought yet and no proxy, too expensive, or gone → the next mirror through proxies (not one that
   looks private). The last one stays and retries.
 - **Finding proxies**: Kad only (user ruling). A proxy advertises premium per hoster domain there; connected peers are not asked.
 - **Stop Using Proxy**: what came through proxies and is not verified is thrown away.
@@ -88,8 +102,3 @@ Web: Hoster page buttons and `&id=` details; REST `/hoster/{id}/proxy` (`docs/re
 
 `tst_Ed3kProxyBuyer` (planner, service on a fake engine, join), `tst_Ed3kProxyLoopback` (two nodes, fake
 hoster, fake ledger RPC: Check, pay, fetch, verify, share, late receipt), `tst_HosterPanel`, `tst_Preferences`.
-
-## ToDo
-
-- pieces of several mirrors' proxies in one file: not combined (another link id has commitments of its own, and only a
-  checksum shows the mirrors to be one file; suggestion 26 in the spec's proxy-implementation-notes)

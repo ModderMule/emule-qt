@@ -94,11 +94,17 @@ private:
         uint64 untilMs = 0;
     };
 
+    /// Frames are not authenticated: spoofed endpoints must not grow the maps
+    static constexpr std::size_t kMaxPeers = 4096;
+    static constexpr std::size_t kEvictPeers = 512;
+
     void onTimer();
     void routeQuic(const uint8* data, size_t len, const Endpoint& from);
     void sendFramed(uint8 type, const uint8* data, size_t len, const Endpoint& to);
     [[nodiscard]] const Hash16* cryptHashFor(const Endpoint& to, bool quicDatagram);
     PeerState& peer(const Endpoint& ep);
+    /// Drops the longest idle peers no connection or expectation needs.
+    void evictPeers();
     void noteHeard(const Endpoint& from);
     void reap();
     void prune(uint64 nowMs);

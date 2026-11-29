@@ -461,7 +461,9 @@ void WebServer::addHosterProxyOperations()
                             "What came through hoster proxies: phase, spent and spentToday (µ credits), "
                             "open samples, disputes, ownChecked (pieces fetched with the own account to compare), "
                             "ownInconclusive (of them other, too late to count), and per proxy node, site, floor and price (µ credits per MiB), "
-                            "paid, pieces, state, note, resumeAt (unix s), sampled, ownSampled.");
+                            "paid, pieces, state, note, resumeAt (unix s), sampled, ownSampled, host (the mirror it fetches). "
+                            "mirrors: other links of the file with host, state, by (root, checksum or kad), note, pieces; "
+                            "kadOnly: only Kad records say the links are one file.");
         op.flags = ReadOnly;
         op.mcpTool = s("hoster_proxy");
         op.params = {idParam()};

@@ -11,6 +11,7 @@
 #include <QString>
 
 #include "AbstractTableModel.h"
+#include "utils/ClientIcons.h"
 
 #include <cstdint>
 #include <utility>
@@ -73,6 +74,7 @@ struct ClientRow {
     /// Bt, Usenet, Hoster: not a peer of eD2K or ed3k, no actions but Find
     [[nodiscard]] bool isOtherNetwork() const { return network >= ClientNetwork::Bt; }
     bool anonymous = false;     ///< ed3k: the anonymous node's queue (hops.md §1), no address
+    BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
     bool noViewShared = false;     ///< peer refuses "View Shared Files"
     int64_t upDatarate = 0;       // bytes/sec upload rate

@@ -109,6 +109,7 @@ SOURCES += \
     app/ClickNLoadServer.cpp \
     controls/AccordionSidebar.cpp \
     controls/ClientListModel.cpp \
+    controls/ForwardingListModel.cpp \
     controls/ContactsGraph.cpp \
     controls/ContentScrollArea.cpp \
     controls/CheckComboBox.cpp \
@@ -184,6 +185,7 @@ SOURCES += \
     utils/CountryFlags.cpp \
     utils/MassRenameAction.cpp \
     utils/MoveDownloadsAction.cpp \
+    utils/CreditDownloadMenu.cpp \
     utils/Ed3kLinkMenu.cpp \
     utils/FolderLister.cpp \
     utils/MetaResultActions.cpp \
@@ -216,6 +218,7 @@ SOURCES += \
     panels/Ed3kProxyCacheView.cpp \
     panels/Ed3kRoomMediaView.cpp \
     panels/Ed3kRoomTab.cpp \
+    panels/Ed3kRoomFinder.cpp \
     panels/Ed3kRoomList.cpp \
     panels/KadPanel.cpp \
     panels/KadPanelBase.cpp \
@@ -262,6 +265,7 @@ HEADERS += \
     dialogs/FileDetailsMerge.h \
     controls/SortArrowStyle.h \
     controls/ClientListModel.h \
+    controls/ForwardingListModel.h \
     controls/ContactsGraph.h \
     controls/ContentScrollArea.h \
     controls/CheckComboBox.h \
@@ -345,6 +349,7 @@ HEADERS += \
     utils/InputHistory.h \
     utils/MassRenameAction.h \
     utils/MoveDownloadsAction.h \
+    utils/CreditDownloadMenu.h \
     utils/Ed3kLinkMenu.h \
     utils/FolderLister.h \
     utils/MetaResultActions.h \
@@ -375,6 +380,7 @@ HEADERS += \
     panels/Ed3kProxyCacheView.h \
     panels/Ed3kRoomMediaView.h \
     panels/Ed3kRoomTab.h \
+    panels/Ed3kRoomFinder.h \
     panels/Ed3kRoomList.h \
     panels/KadPanel.h \
     panels/KadPanelBase.h \
@@ -391,6 +397,7 @@ HEADERS += \
 
 # VPN referral links: shown by default. `qmake CONFIG+=no_promotions` drops them
 no_promotions: DEFINES += NO_PROMOTIONS
+no_credit_download_menu: DEFINES += NO_CREDIT_DOWNLOAD_MENU
 
 # BitTorrent: on by default, as in CMake (EMULE_BITTORRENT). `qmake CONFIG+=no_emule_bittorrent` turns it off
 !no_emule_bittorrent {

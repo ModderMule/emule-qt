@@ -23,6 +23,7 @@ private slots:
     void sendAndReceive_multipleMessages();
     void disconnected_signal();
     void protocolError_oversizedFrame();
+    void inputLimit_boundsFrameAndBacklog();
     void isConnected_state();
 
     // Busy states: a backlog on the read side, a peer that stopped reading
@@ -193,6 +194,29 @@ void tst_IpcConnection::disconnected_signal()
     QVERIFY(spy.wait(3000));
     // May fire more than once (disconnect + error), just verify at least one
     QVERIFY(spy.count() >= 1);
+}
+
+void tst_IpcConnection::inputLimit_boundsFrameAndBacklog()
+{
+    for (const bool header : {true, false}) {
+        auto [server, client] = createPair();
+        QVERIFY(server && client);
+        server->setInputLimit(1000);
+        QSignalSpy error(server.get(), &IpcConnection::protocolError);
+        uint8_t size[4];
+        qToBigEndian<uint32_t>(header ? 1001 : 900, size);   // too big, or never ending junk after it
+        QByteArray data(reinterpret_cast<const char*>(size), 4);
+        data.append(QByteArray(header ? 10 : 3000, 'x'));
+        client->socket()->write(data);
+        QVERIFY(error.wait(3000));
+    }
+    // lifted: the same frame is fine
+    auto [server, client] = createPair();
+    server->setInputLimit(1000);
+    server->setInputLimit(0);
+    QSignalSpy got(server.get(), &IpcConnection::messageReceived);
+    (void)client->sendMessage(bulkyReply(1));
+    QVERIFY(got.wait(3000));
 }
 
 void tst_IpcConnection::protocolError_oversizedFrame()

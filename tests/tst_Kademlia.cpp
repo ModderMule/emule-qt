@@ -158,8 +158,8 @@ void tst_Kademlia::appContextIsConnected_satisfiedByKadAlone()
 // ---------------------------------------------------------------------------
 // theApp.publicIP() priority: Kad -> ED2K server -> peer.
 //
-// Kad wins because KadPrefs::setIPAddress() only commits an address two
-// independent nodes agreed on, while a server's claim is one unverified
+// Kad wins because KadPrefs::reportIPAddress() only commits an address two
+// different nodes agreed on, while a server's claim is one unverified
 // assertion. This deliberately inverts MFC (Emule.cpp:1542), where the stored
 // ED2K value wins and Kad is only consulted when it is 0 — so these cases are
 // what stops a future "restore MFC parity" pass from silently flipping it back.
@@ -199,8 +199,6 @@ void tst_Kademlia::publicIP_kadOutranksServer()
     kad.getPrefs()->setLastContact();
     QVERIFY(kad.isConnected());
 
-    // setIPAddress needs the same value twice before it commits (KadPrefs.cpp:80).
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
     QCOMPARE(kad.getIPAddress(), kKadOrderIP);
 
@@ -221,8 +219,7 @@ void tst_Kademlia::publicIP_usesServerWhenKadHasNone()
 
     // Explicit, not assumed: KadPrefs persists to preferencesKad.dat and reloads
     // it on start(), so an address committed by an earlier case survives into
-    // this one. Setting 0 commits immediately (the ip == 0 branch of the two-step
-    // check in KadPrefs.cpp:80).
+    // this one.
     kad.getPrefs()->setIPAddress(0);
     QCOMPARE(kad.getIPAddress(), uint32{0});  // connected, but no external IP
 
@@ -239,7 +236,6 @@ void tst_Kademlia::publicIP_kadValueIsConvertedToED2KOrder()
     Kademlia kad;
     kad.start();
     kad.getPrefs()->setLastContact();
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
 
     // The whole point: assert the exact value, not merely non-zero. A missing
@@ -259,7 +255,6 @@ void tst_Kademlia::publicIP_ignoreKadIPReadsServerValue()
     kad.start();
     kad.getPrefs()->setLastContact();
     kad.getPrefs()->setIPAddress(kKadOrderIP);
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
 
     // The escape hatch for callers that must agree with what a specific server
     // sees — notably server UDP key stamping, if Kad and the server ever differ.
@@ -274,7 +269,6 @@ void tst_Kademlia::publicIP_kadIgnoredUntilConnected()
 
     Kademlia kad;
     kad.start();
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
     QCOMPARE(kad.getIPAddress(), kKadOrderIP);  // Kad *has* an address...
     QVERIFY(!kad.isConnected());                // ...but no contact yet

@@ -57,6 +57,9 @@ struct SearchListEntry {
     qint64 startedAt = QDateTime::currentSecsSinceEpoch();
     /// The words searched for: in every name the search returns (see countNameGroups).
     QSet<QString> keywords;
+    /// The search's source limits (meetsSourceLimits); 0 none.
+    uint32 minSources = 0;
+    uint32 minCompleteSources = 0;
     std::list<std::unique_ptr<SearchFile>> files;
     bool capLogged = false;         ///< result cap hit was logged
     /// Servers that sent catalogue rows (eNode meta, Kad or web rows) for this search:
@@ -101,6 +104,15 @@ public:
 
     /// The search text of a search that never goes through beginSearch() (catalogue searches).
     void setSearchExpression(uint32 searchID, const QString& expression);
+
+    /// The search's availability and complete source limits: a new row below them is not
+    /// listed. Some servers ignore them, and ed3k publishers know their own sources only.
+    void setSourceLimits(uint32 searchID, const SearchParams& params);
+
+    /// Whether the counts of @p file reach the limits. Counts by kind: torrents their
+    /// seeders, Kad rows the publishers' complete count; kinds without any pass.
+    [[nodiscard]] static bool meetsSourceLimits(const SearchFile& file, uint32 minSources,
+                                                uint32 minCompleteSources);
 
     /// The ED2K search @p searchID is over. A server answer arriving after this is
     /// nobody's and is dropped — it used to land in whichever search came next.

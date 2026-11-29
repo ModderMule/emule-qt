@@ -38,6 +38,7 @@ class QTreeWidget;
 namespace eMule {
 
 class ChatChannelView;
+class Ed3kRoomFinder;
 class Ed3kRoomList;
 class Ed3kRoomTab;
 class IpcClient;
@@ -68,8 +69,9 @@ struct MircFormat {
 
 /// Per-channel state for the IRC panel.
 struct IrcChannel {
-    /// Ed3kRoomList: the "Rooms (ed3k)" tab; Ed3kRoom: an ed3k room (room.md), not IRC.
-    enum Type { Status, ChannelList, Normal, Private, Ed3kRoomList, Ed3kRoom };
+    /// Ed3kRoomList: the "Rooms (ed3k)" tab; Ed3kRoomFinder: "Find rooms (ed3k)"; Ed3kRoom: an
+    /// ed3k room (room.md), not IRC.
+    enum Type { Status, ChannelList, Normal, Private, Ed3kRoomList, Ed3kRoomFinder, Ed3kRoom };
 
     QString name;
     IrcNickList nicks;
@@ -87,7 +89,7 @@ struct IrcChannel {
     Ed3kRoomTab* room = nullptr;   ///< the room of an Ed3kRoom tab (its widget)
 
     /// An ed3k tab: none of IRC's events touch it.
-    [[nodiscard]] bool isEd3k() const { return type == Ed3kRoomList || type == Ed3kRoom; }
+    [[nodiscard]] bool isEd3k() const { return type == Ed3kRoomList || type == Ed3kRoomFinder || type == Ed3kRoom; }
 };
 
 class IrcPanel : public QWidget {
@@ -285,6 +287,8 @@ private:
     void dumpEd3kNickMenus();
     void selfTestRoomFiles(const QString& dir);
     void createEd3kRoom();
+    /// Owner: the room listed for everyone (room.md §5.1), or no longer.
+    void setEd3kRoomListed(const QString& room, bool on);
     void joinEd3kRoom(const QString& link);
     void editEd3kRoomInfo(Ed3kRoomTab* tab);
     void admitEd3kMember(const QString& room, const QString& memberKey);
@@ -353,6 +357,7 @@ private:
 
     // ed3k rooms: the "Rooms (ed3k)" tab while the node runs
     Ed3kRoomList* m_roomList = nullptr;
+    Ed3kRoomFinder* m_roomFinder = nullptr;   ///< "Find rooms (ed3k)", next to it
     QStringList m_pendingRoomLinks;     ///< room links opened before the first room list
     bool m_roomListShownOnce = false;   ///< first "Rooms (ed3k)" tab of this GUI run gets the focus
     QStringList m_roomTabsClosed;   ///< rooms whose tab the user closed: a post opens it again

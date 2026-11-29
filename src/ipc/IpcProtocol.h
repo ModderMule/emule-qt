@@ -60,7 +60,13 @@ enum class IpcMsgType : int {
     /// lan, due and key ("Node" / "Anonymous": the anonymous node's queue, no addr, hops.md §1)
     GetUploads           = 120,
     GetDownloadClients   = 121,  ///< [] — source clients we are downloading from
-    GetKnownClients      = 122,  ///< [] — all known clients
+    GetKnownClients      = 122,  ///< [] — all known clients, and the ed3k relay partners ("buddy")
+    /// [] -> [ok, {running, hiding, totals: {paths, streams, neighbours, bytes, speed, refused},
+    ///   own: [{path, hops: [8 hex], answered, built, gate, streams, speed}],
+    ///   neighbours: [client map + {paths, streams, speed, given, taken (7 days), limit (0 none),
+    ///     waiting, forwarded: [{path, next (8 hex), nextName, role: ""|"middle"|"last"|"gate",
+    ///     open, streams, out, in, speed, age (s)}]}]}] — ed3k forwarding (hops.md §5)
+    GetEd3kForwarding    = 124,
     /// [network: int (0 eD2K, 1 ed3k, 2 BitTorrent, 3 Usenet, 4 Hoster), ids: [string], dir: string]
     /// → [[id, ok, error]...]. "Move to" (#187): the unfinished data to dir; for eD2K, ed3k,
     /// Usenet and hoster dir joins the temp dirs. A finished eD2K/ed3k file whose completion
@@ -1039,6 +1045,14 @@ enum class IpcMsgType : int {
     // (hash hex, "" unknown). ClaimEd3kStake takes a kept id or one read by this (§9.1)
     /// [id: int] -> [ok] — reads stakeClaims(id) of any id; PushEd3kStakeLookup follows
     ReadEd3kStakeClaim      = 1027,
+    // -- highspeed download per file (Transfers menu), Ed3kCreditBridge
+    /// [[MD4 (32 hex) or root (64 hex)]] -> [ok, {configured, autoActive, factor (tenths, the
+    ///   prefs'), files: [{h, mode (0 off, 1 the prefs' factor, 2 own), factor (tenths, mode 2)}]}]
+    ///   — only files with an ed3k root
+    GetEd3kCreditFiles      = 1028,
+    /// [[hash], mode, factor (tenths, mode 2)] -> [ok, {set: n}]. Failure: [false, {error: 1 not
+    ///   in use, 2 overdrawn, 3 not enough credits, 4 autostart running (mode 0), needed (µ, 3)}]
+    SetEd3kCreditFiles      = 1029,
 
     // ed3k plumbing (1030-1039): node list sources (bootstrap.md §3), Ed3kBridge.cpp
     /// [link: string (ed3k:nodes?url=…&key=…)] -> [ok, {ask}]; PushEd3kBootstrapAsk follows.
@@ -1173,8 +1187,11 @@ enum class IpcMsgType : int {
     ///   file), spentToday (µ, all), samples (open), disputes, ownChecked (pieces
     ///   fetched with the own account to compare), ownInconclusive (of them other, too late to count),
     ///   checksum (agreed by two proxies, a
-    ///   claim), proxies: [{node (hex), site, floor, price (µ/MiB), paid (µ), pieces, state
-    ///   ("connected"|"checking"|"queued"|"turn"|"waiting"|"dropped"|"idle"), note, resumeAt (s), sampled, ownSampled}]}]
+    ///   claim), kadOnly (only Kad records say its links are one file), mirrors: [{host, state
+    ///   ("used"|"waiting"|"no"|"left"|"out"), by ("root"|"checksum"|"kad"|""), note, pieces}],
+    ///   proxies: [{node (hex), site, floor, price (µ/MiB), paid (µ), pieces, state
+    ///   ("connected"|"checking"|"queued"|"turn"|"waiting"|"dropped"|"idle"), note, resumeAt (s), sampled, ownSampled,
+    ///   host (the mirror it fetches, "" the file's own link)}]}]
     GetHosterProxyBuy       = 1244,
 
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
@@ -1313,6 +1330,19 @@ enum class IpcMsgType : int {
     GetEd3kRoomMedia        = 1252,
     /// [room, root] -> [ok] — fetch now (a click), whatever the hourly limit says
     FetchEd3kRoomMedia      = 1253,
+    // rooms found (room.md §5.1, §5.2): Ed3kRoomDirectory
+    /// [] -> [ok, {running, searching, asking, friendsNext (Unix s, 0 now), rooms: [{link, title, about,
+    ///   moderated, media, until, kad, marked, friends: [name]}]}]
+    GetEd3kRoomDirectory    = 1254,
+    /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come
+    FindEd3kRooms           = 1255,
+    /// [] -> [ok] — asks every friend for the rooms it recommends; -16 one runs or ran within 5 min,
+    /// -18 no friends
+    AskEd3kFriendRooms      = 1256,
+    /// [room, on] -> [ok] — owner of a public room: listed for everyone (rows: listed, listWanted)
+    SetEd3kRoomListed       = 1257,
+    /// [room, on] -> [ok] — recommended to friends (rows: recommended)
+    SetEd3kRoomRecommended  = 1258,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as
     // their blocks above.
@@ -1699,6 +1729,8 @@ enum class IpcMsgType : int {
     PushEd3kRoomNotice     = 1164,
     /// [room, root, state (Ed3kRoomMedia::State)] — a post's media changed
     PushEd3kRoomMedia      = 1166,
+    /// [] — rooms found or a search's state changed (a state push): GetEd3kRoomDirectory
+    PushEd3kRoomDirectory  = 1168,
 
     // -- hoster proxy store, see GetProxyCache
     /// [{...GetProxyCache...}] — a blob was added, changed or removed (a state push)

@@ -626,6 +626,9 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
             break;
 
         const Endpoint requester(Address::fromIPv6Bytes(packet), peekUInt16(packet + 16));
+        // a server must not make us dial loopback or LAN
+        if (!isGoodIPPort(requester.address(), requester.port()))
+            break;
         logServerVerbose([&]() -> QString { return QStringLiteral("<<< OP_CALLBACKREQUESTED_IPV6 from %1 (%2 crypt bytes)")
                              .arg(requester.toString()).arg(size > 18 ? size - 18 : 0); });
         if (auto* filter = theApp.ipFilter) {

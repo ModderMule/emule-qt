@@ -45,6 +45,8 @@ constexpr int kClaimSearchesPerPost = 4;
 constexpr int kMaxReadsPerCall = 1 << 16;
 /// member index of a post set's article list fetched into memory (the manifest: kSetManifest)
 constexpr int kArticleList = -2;
+/// usenet.md §3: largest article list
+constexpr std::uint64_t kArticleListMax = 32ULL * 1024 * 1024;
 
 void le32(QByteArray& out, std::size_t v)
 {
@@ -1421,7 +1423,7 @@ void Ed3kUsenetJoin::fetchList(const QString& itemId, const ffi::Root& root, con
     post->setPublishers = std::move(publishers);
     post->setFromLink = fromLink;
     post->listRoot = list->root;
-    if (!fetchBlob(list->root, list->size, itemId, kArticleList)) {
+    if (!fetchBlob(list->root, list->size, itemId, kArticleList, kArticleListMax)) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k usenet: article list %1 of %2 not fetched").arg(hexOf(list->root.bytes), itemId); });
         setRefused(itemId, root, fromLink);
     }

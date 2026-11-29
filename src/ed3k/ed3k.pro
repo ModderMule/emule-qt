@@ -49,7 +49,10 @@ SOURCES += \
     Ed3kSetManifest.cpp \
     Ed3kLive.cpp \
     Ed3kLiveBroadcast.cpp \
+    Ed3kBlobFiles.cpp \
     Ed3kLiveFiles.cpp \
+    Ed3kRoomDirectory.cpp \
+    Ed3kRoomFiles.cpp \
     Ed3kPaid.cpp \
     Ed3kPaidSeller.cpp \
     Ed3kProxy.cpp \
@@ -99,7 +102,10 @@ HEADERS += \
     Ed3kSetManifest.h \
     Ed3kLive.h \
     Ed3kLiveBroadcast.h \
+    Ed3kBlobFiles.h \
     Ed3kLiveFiles.h \
+    Ed3kRoomDirectory.h \
+    Ed3kRoomFiles.h \
     Ed3kPaid.h \
     Ed3kPaidSeller.h \
     Ed3kProxy.h \

@@ -274,7 +274,8 @@ int Ed3kSearch::rejudge()
     f.ext = ext.toUtf8().toStdString();
     f.minSize = params.minSize;
     f.maxSize = params.maxSize;
-    f.minSources = params.availability;
+    // no minSources: it is compared with one publisher's complete count. The limits apply to
+    // the counts of all publishers (availabilityOf, SearchList::meetsSourceLimits)
     // a file type is the list of its extensions (Protocol.md §10.3 `exts`)
     f.exts = ed2kFileTypeExtensions(params.fileType).join(QLatin1Char(' ')).toStdString();
     f.minDuration = params.minLength;

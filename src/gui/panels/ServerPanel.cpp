@@ -3,6 +3,7 @@
 #include "utils/Appearance.h"
 
 #include "app/IpcClient.h"
+#include "controls/LocalTextBrowser.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
 #include "utils/MetaResultActions.h"
@@ -846,7 +847,7 @@ QWidget* ServerPanel::createControlsPanel()
     // A text browser, not a wrapped label in a scroll area: the label kept a wrap width
     // wider than the viewport at large text sizes, clipping the right edge.
     // Scrolls like MFC's My Info box and doesn't pin the window's minimum height.
-    m_infoView = new QTextBrowser;
+    m_infoView = new LocalTextBrowser;
     m_infoView->setOpenExternalLinks(true);
     m_infoView->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
     m_infoView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -948,12 +949,12 @@ void ServerPanel::refreshMyInfo()
         const bool      obfuscated = m_ed2kObfuscated;
         if (!srvName.isEmpty()) {
             html += QStringLiteral("<br>") + sp + QStringLiteral("<b>") + tr("eD2K Server") + QStringLiteral("</b><br>");
-            html += sp + tr("Name:") + QStringLiteral("\t") + srvName + QStringLiteral("<br>");
+            html += sp + tr("Name:") + QStringLiteral("\t") + srvName.toHtmlEscaped() + QStringLiteral("<br>");
             if (!srvDesc.isEmpty())
-                html += sp + tr("Description:") + QStringLiteral("\t") + srvDesc + QStringLiteral("<br>");
-            html += sp + tr("IP:Port:") + QStringLiteral("\t%1:%2<br>").arg(srvAddr).arg(srvPort);
+                html += sp + tr("Description:") + QStringLiteral("\t") + srvDesc.toHtmlEscaped() + QStringLiteral("<br>");
+            html += sp + tr("IP:Port:") + QStringLiteral("\t%1:%2<br>").arg(srvAddr.toHtmlEscaped()).arg(srvPort);
             if (!srvVersion.isEmpty())
-                html += sp + tr("Version:") + QStringLiteral("\t") + srvVersion + QStringLiteral("<br>");
+                html += sp + tr("Version:") + QStringLiteral("\t") + srvVersion.toHtmlEscaped() + QStringLiteral("<br>");
             html += sp + tr("Users:") + QStringLiteral("\t") + fmtNum(srvUsers) + QStringLiteral("<br>");
             html += sp + tr("Files:") + QStringLiteral("\t") + fmtNum(srvFiles) + QStringLiteral("<br>");
             html += sp + tr("Connection:") + QStringLiteral("\t")

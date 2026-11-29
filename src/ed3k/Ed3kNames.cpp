@@ -527,7 +527,7 @@ bool Ed3kNames::fetchSiteMember(const ffi::Root& root, std::uint64_t size)
         return false;
     if (downloading(root))
         return true;
-    if (!fetchBlob(root, size, kSiteOwner, 0))
+    if (!fetchBlob(root, size, kSiteOwner, 0, kSiteMemberMax))
         return false;
     pumpSession();
     return true;

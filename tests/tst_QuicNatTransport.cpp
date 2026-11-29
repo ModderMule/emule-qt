@@ -200,6 +200,26 @@ private slots:
             QSKIP("QUIC NAT-T not built in");
     }
 
+    // frames from spoofed endpoints cannot grow the peer map, nor push out a peer in use
+    void spoofedPeersAreBounded()
+    {
+        PipeIo io(Endpoint(Address::fromString(QStringLiteral("10.0.0.1")), 4672), Hash16{1});
+        QuicNatEndpoint ep(io);
+        const Endpoint wanted(Address::fromString(QStringLiteral("10.0.0.2")), 4672);
+        const uint8 key[16] = {7};
+        ep.expect(wanted, Hash16{7});
+        QVERIFY(ep.handleFrame(OP_NATT_FRAME_KEY, key, sizeof key, wanted, false));
+        std::vector<Endpoint> spoofed;
+        for (uint32 i = 0; i < 20000; ++i) {
+            spoofed.emplace_back(Address::fromHostOrder(0x50000000u + i), uint16(5000));
+            (void)ep.handleFrame(OP_NATT_FRAME_KEY, key, sizeof key, spoofed.back(), false);
+        }
+        QVERIFY(ep.heardFrom(wanted));
+        const auto held = std::ranges::count_if(spoofed, [&](const Endpoint& e) { return ep.heardFrom(e); });
+        QVERIFY2(held < 4096, qPrintable(QString::number(held)));
+        QVERIFY(ep.heardFrom(spoofed.back()));
+    }
+
     void handshakeProofAndBulkBothWays()
     {
         Pair p;

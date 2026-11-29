@@ -115,6 +115,12 @@ public:
         std::uint32_t keepPosts = 1000;
         /// other small files besides media (§2.6 `files`)
         bool files = false;
+        /// listed until (Unix) by the room info held (§5.1); 0 = not listed now
+        std::uint64_t listedUntil = 0;
+        /// owner: the user wants it listed (kept; renewed by Ed3kRoomDirectory)
+        bool listWanted = false;
+        /// the user recommends it to friends (§5.2, kept)
+        bool recommended = false;
         /// owner joined with a new member key (old one lost): put it back into the mods
         bool reModSelf = false;
 
@@ -122,6 +128,8 @@ public:
         /// This member may admit, ban and start generations.
         [[nodiscard]] bool canModerate() const { return owner || isModerator(memberKey); }
     };
+    /// `listed` the owner sets, from now (§2.1, initial)
+    static constexpr std::uint64_t kListedS = 30 * 24 * 3600;
     /// Posts held per room while the store is off.
     static constexpr std::size_t kHistory = 200;
 
@@ -151,6 +159,13 @@ public:
     /// Owner: media and history limits (§2.1); 0 media = none; @p files: other small files too.
     ::ed3k::Result<> setLimits(const ::ed3k::Room& room, std::uint64_t mediaMax, std::uint32_t keepHours, std::uint32_t keepPosts,
                                bool files = false);
+    /// Owner of a public room under the node key: lists it for everyone (§5.1), or no longer.
+    ::ed3k::Result<> setListed(const ::ed3k::Room& room, bool on);
+    /// A wanted listing gets a new `listed`.
+    ::ed3k::Result<> renewListed(const ::ed3k::Room& room);
+    /// Recommends a public room under the node key to friends (§5.2), or no longer. Only rooms
+    /// their owner lists reach them.
+    ::ed3k::Result<> setRecommended(const ::ed3k::Room& room, bool on);
     [[nodiscard]] Ed3kRoomMedia& media() { return *m_media; }
     [[nodiscard]] const Ed3kRoomMedia& media() const { return *m_media; }
     /// Owner: a new room info (ED3K_ROOM_CLOSED, _MODERATED) and the moderators.
@@ -211,6 +226,8 @@ private:
         QCborMap info;   ///< the last room info (title, about, closed, moderated, mods): shown before a neighbour sends one
         std::set<std::array<std::uint8_t, 16>> muted;   ///< member IDs muted (§6)
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;   ///< hops.md §1
+        bool listWanted = false;    ///< owner: listed (§5.1)
+        bool recommended = false;   ///< to friends (§5.2)
     };
 
     // was: void onEventPolled(const ::ed3k::Event& event, bool* handled);
@@ -236,7 +253,7 @@ private:
     void onPost(const ::ed3k::event::RoomPost& p);
     /// Owner with a new member key not in the mods yet: adds it (a plain room info update).
     void reModSelf(const ::ed3k::Room& room);
-    /// The limits of @p r's held room info (§2.1) into it.
+    /// The limits and the listing of @p r's held room info (§2.1) into it.
     void readLimits(Room& r);
     /// Posts kept per room: ed3k.roomHistoryMax while stored, else kHistory.
     [[nodiscard]] static std::size_t historyMax();

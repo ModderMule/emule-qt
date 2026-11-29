@@ -69,6 +69,10 @@ public:
     [[nodiscard]] static QStringList normalizeArgs(const QStringList& args);
     /// argv minus argv[0] and --hold-connect: what the restarted core gets.
     [[nodiscard]] static QStringList relaunchArgs(const QStringList& argv);
+    /// How to reopen a GUI that asked for @p asked, empty = not. The handshake is not
+    /// authenticated on loopback: only the GUI next to the core starts, with our own
+    /// arguments; a GUI of another config dir is left closed.
+    [[nodiscard]] static QStringList guiRelaunch(const QString& appDir, const QString& configDir, const QStringList& asked);
     /// 1..720 h; out of range = 0 (use the pref).
     [[nodiscard]] static int clampHours(int hours);
     [[nodiscard]] static bool isDue(qint64 lastCheck, qint64 now, qint64 intervalSecs);

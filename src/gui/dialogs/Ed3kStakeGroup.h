@@ -40,8 +40,8 @@ public:
     /// The credit map of GetEd3kStatus: the own address and whether credits are in use.
     void applyCredit(const QCborMap& credit);
 
-    /// uint256 big-endian hex of stake units (10^-18 E3S) as E3S text.
-    [[nodiscard]] static QString e3sText(const QString& hex);
+    /// uint256 big-endian hex of stake units (10^-18 ED3K) as ED3K text.
+    [[nodiscard]] static QString ed3kText(const QString& hex);
     /// The notice shown before a burn (§6.7, §9).
     [[nodiscard]] static QString burnNotice();
     /// What a PushEd3kStakeLookup map says, for the user (tests).

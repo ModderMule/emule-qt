@@ -1,6 +1,7 @@
 #include "Ed3kProxyBuyer.h"
 
 #include "Ed3kPlumbing.h"
+#include "Ed3kProxyLinkFilter.h"
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 #include "utils/ArgStr.h"
@@ -17,6 +18,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 namespace eMule::ed3k {
@@ -45,6 +47,8 @@ constexpr std::size_t kOutstanding = 16;            ///< ranges of a stream (Pro
 constexpr std::uint64_t kHoldsPct = 72;             ///< credit.md §5.4: of the balance, all holds
 constexpr std::uint64_t kHoldMib = 20;              ///< credit.md §5.2: a hold per proxy, at least
 constexpr std::uint64_t kHoldMibMax = 256;          ///< wanted: the uploader settles less often
+constexpr std::int64_t kConflictS = 30 * 60;        ///< mirrors disagree: a third source is waited for that long
+constexpr std::int64_t kChangedS = 120;             ///< a link replaced: the Checks of the others take that long
 constexpr std::uint64_t kLateDay = 10ULL << 30;     ///< a late receipt: the pair limit per week (credit.md §6.3)
 constexpr std::uint64_t kLateMax = 50ULL << 30;     ///< a receipt counts no more
 constexpr std::int64_t kDayS = 86'400;
@@ -165,6 +169,14 @@ public:
         const auto r = e->aliasSearchStart(m_session.now(), "url", std::span<const std::uint8_t>{linkId.data(), linkId.size()}, ED3K_REL_SAME);
         return r ? std::optional(*r) : std::nullopt;
     }
+    std::optional<std::uint32_t> aliasStartHash(std::string_view scheme, std::span<const std::uint8_t> id) override
+    {
+        auto* e = m_session.engine();
+        if (!e || m_session.contactCount() == 0)
+            return std::nullopt;
+        const auto r = e->aliasSearchStart(m_session.now(), scheme, id, ED3K_REL_SAME);
+        return r ? std::optional(*r) : std::nullopt;
+    }
     std::vector<Alias> aliasTake(std::uint32_t search) override
     {
         std::vector<Alias> out;
@@ -175,7 +187,7 @@ public:
             const auto next = e->aliasSearchNext(search);
             if (!next || !*next)
                 break;
-            Alias a{(*next)->root, (*next)->size, {}};
+            Alias a{(*next)->root, (*next)->size, {}, (*next)->sites};
             for (const ffi::Key32& k : (*next)->publishers)
                 a.publishers.push_back(ffi::nodeIdOfKey(k));
             out.push_back(std::move(a));
@@ -254,24 +266,30 @@ void Ed3kProxyBuyer::setConfig(const Config& c)
 }
 
 bool Ed3kProxyBuyer::start(quint32 id, const QString& link, std::uint64_t size, const QJsonObject& saved,
-                           const std::optional<ffi::Root>& claimed, const std::vector<ffi::NodeId>& publishers, bool proofOnly)
+                           const std::optional<ffi::Root>& claimed, const std::vector<ffi::NodeId>& publishers, bool proofOnly, std::uint32_t claimSites)
 {
     stop(id);
     auto owned = std::make_unique<Buy>();
     Buy& b = *owned;
     b.id = id;
     b.proofOnly = proofOnly;
-    b.link = publicLink(link);
-    const auto lid = b.link.isEmpty() ? std::nullopt : ffi::proxyLinkId(b.link.toStdString());
+    const QString url = publicLink(link);
+    const auto lid = url.isEmpty() ? std::nullopt : ffi::proxyLinkId(url.toStdString());
     m_buys[id] = std::move(owned);
     if (!lid) {
         b.stopped = true;
         setPhase(b, Phase::BadLink);
         return false;
     }
-    b.linkId = lid->first;
-    b.host = lid->second;
     b.plan = Ed3kProxyPlan::fromJson(saved);
+    if (!b.plan.links().empty() && b.plan.links().front().id != lid->first)
+        b.plan = {};   // of another link
+    b.plan.addLink(lid->first);
+    b.links.resize(b.plan.links().size());
+    b.links[0].url = url;
+    b.links[0].host = lid->second;
+    for (std::size_t i = 0; i < b.links.size(); ++i)
+        b.links[i].id = b.plan.links()[i].id;
     if (b.plan.size() == 0 && size > 0 && b.plan.proxies().empty())
         b.plan.setSize(size);
     b.plan.setElsewhere([this, id](std::uint32_t i) { return m_elsewhere && m_elsewhere(id, i); });
@@ -280,16 +298,17 @@ bool Ed3kProxyBuyer::start(quint32 id, const QString& link, std::uint64_t size, 
         if (const auto n = Ed3kProxyPlan::nodeFromHex(it.key()))
             b.counted[*n] = std::uint64_t(it.value().toInteger());
     // §8: the proxies of earlier days, at their last addresses
-    for (const auto& [node, p] : b.plan.proxies()) {
-        if (p.dropped || droppedForGood(node))
+    for (const auto& [from, p] : b.plan.proxies()) {
+        if (p.dropped || droppedForGood(from.node))
             continue;
-        b.offers[node] = {node, p.floor, 0, 0, p.resumable, int(p.pieces.size())};
-        b.sources[node] = sourceOf(node, p.ep4, p.ep6);
+        b.offers[from] = {from.node, p.floor, 0, 0, p.resumable, int(p.pieces.size()), from.link};
+        b.sources[from] = sourceOf(from.node, p.ep4, p.ep6);
     }
     b.claimed = claimed;
+    b.claimSites = claimSites;
     b.publishers = publishers;
     if (m_bidGuard)
-        m_bidGuard(ffi::Root{b.linkId}, true);
+        m_bidGuard(ffi::Root{b.links[0].id}, true);
     if (!m_timer.isActive())
         m_timer.start();
     if (b.claimed) {
@@ -316,10 +335,14 @@ void Ed3kProxyBuyer::stop(quint32 id)
         m_engine->aliasEnd(*b->alias);
     if (b->hashStream)
         m_engine->close(*b->hashStream);
-    if (m_bidGuard)
-        m_bidGuard(ffi::Root{b->linkId}, false);
-    if (b->holdMib > 0)
-        m_engine->holdBytes(ffi::Root{b->linkId}, 0);
+    for (const Mirror& l : b->links) {
+        if (l.alias)
+            m_engine->aliasEnd(*l.alias);
+        if (m_bidGuard && !l.url.isEmpty())
+            m_bidGuard(ffi::Root{l.id}, false);
+        if (l.holdMib > 0)
+            m_engine->holdBytes(ffi::Root{l.id}, 0);
+    }
     m_buys.erase(id);
     save();
 }
@@ -361,9 +384,34 @@ Ed3kProxyBuyer::Info Ed3kProxyBuyer::info(quint32 id) const
     out.ownInconclusive = b->plan.ownInconclusive();
     out.disputes = int(b->plan.disputes().size());
     out.agreedChecksum = b->plan.agreedChecksum();
+    out.kadOnly = b->plan.kadOnly().has_value();
+    using LS = Ed3kProxyPlan::LinkState;
+    for (std::uint32_t l = 1; l < b->links.size(); ++l) {
+        const auto& pl = b->plan.links()[l];
+        MirrorInfo m;
+        m.host = QString::fromStdString(b->links[l].host);
+        m.note = pl.why;
+        for (const std::uint32_t i : piecesHere(id))
+            m.pieces += b->plan.ownerFrom(i)->link == l ? 1 : 0;
+        switch (b->plan.shown(l, b->plan.base().value_or(0))) {
+        case Ed3kProxyPlan::Shown::No: break;
+        case Ed3kProxyPlan::Shown::Kad: m.by = QStringLiteral("kad"); break;
+        case Ed3kProxyPlan::Shown::Checksum: m.by = QStringLiteral("checksum"); break;
+        case Ed3kProxyPlan::Shown::Root: m.by = QStringLiteral("root"); break;
+        }
+        m.state = pl.state == LS::Out      ? QStringLiteral("out")
+                  : pl.state == LS::Left   ? QStringLiteral("left")
+                  : !b->plan.usable(l)     ? QStringLiteral("no")
+                  : b->plan.compared(l)    ? QStringLiteral("used")
+                                           : QStringLiteral("waiting");
+        if (!m.host.isEmpty())
+            out.mirrors.push_back(m);
+    }
     for (const auto& [node, p] : b->plan.proxies()) {
         ProxyInfo pi;
-        pi.node = Ed3kProxyPlan::hex(node);
+        pi.node = Ed3kProxyPlan::hex(node.node);
+        if (node.link > 0 && node.link < b->links.size())
+            pi.host = QString::fromStdString(b->links[node.link].host);
         pi.site = p.site;
         pi.floor = p.floor;
         pi.paid = p.paid;
@@ -376,7 +424,7 @@ Ed3kProxyBuyer::Info Ed3kProxyBuyer::info(quint32 id) const
         pi.state = p.dropped ? QStringLiteral("dropped")
                              : p.resumeAt > now() ? QStringLiteral("waiting") : QStringLiteral("idle");
         for (const auto& [s, st] : m_streams)
-            if (st.id == id && st.node == node) {
+            if (st.id == id && st.node == node.node && st.link == node.link) {
                 pi.price = st.slot ? st.price : 0;
                 pi.state = st.slot ? QStringLiteral("turn") : !st.ready ? QStringLiteral("checking")
                                    : st.ranked ? QStringLiteral("queued") : QStringLiteral("connected");
@@ -392,11 +440,12 @@ Ed3kProxyBuyer::Info Ed3kProxyBuyer::infoOf(const QJsonObject& saved)
     const Ed3kProxyPlan plan = Ed3kProxyPlan::fromJson(saved);
     out.disputes = int(plan.disputes().size());
     out.agreedChecksum = plan.agreedChecksum();
+    out.kadOnly = plan.kadOnly().has_value();
     out.ownChecked = int(plan.owns().size());
     out.ownInconclusive = plan.ownInconclusive();
     for (const auto& [node, p] : plan.proxies()) {
         ProxyInfo pi;
-        pi.node = Ed3kProxyPlan::hex(node);
+        pi.node = Ed3kProxyPlan::hex(node.node);
         pi.site = p.site;
         pi.floor = p.floor;
         pi.paid = p.paid;
@@ -480,7 +529,9 @@ void Ed3kProxyBuyer::verify(quint32 id)
     b->verifyUntil = now() + kVerifyS;
     if (b->alias || b->sourceLookup || b->hashStream)
         return;   // one runs: its end tells
-    b->alias = m_engine->aliasStart(b->linkId);
+    b->claimLink = 0;
+    b->hashTried = false;
+    b->alias = m_engine->aliasStart(b->links[0].id);
     if (!b->alias)
         proofFailed(*b);
 }
@@ -492,21 +543,31 @@ void Ed3kProxyBuyer::independent(quint32 id)
         return;
     for (const auto& [n, p] : b->plan.proxies())
         if (!p.dropped && !p.pieces.empty())
-            m_history[n].pieces += int(p.pieces.size());
+            m_history[n.node].pieces += int(p.pieces.size());
     queueLate(*b);
     m_dirty = true;
     save();
 }
 
-void Ed3kProxyBuyer::mismatch(quint32 id)
+bool Ed3kProxyBuyer::mismatch(quint32 id)
 {
     Buy* b = buy(id);
     if (!b)
-        return;
+        return false;
+    // §7.1: every link's pieces stand, so the links were not one file
+    if (const auto o = b->plan.splitWhole(); !o.left.empty()) {
+        logHosterWarning(QStringLiteral("proxy download: mirrors are not the same file, going on with one link"));
+        b->wholeTold = false;
+        setPhase(*b, Phase::Searching);
+        apply(*b, o);
+        if (Buy* still = buy(id))
+            update(*still);
+        return true;
+    }
     std::vector<Node> from;
     for (const auto& [n, p] : b->plan.proxies())
-        if (!p.dropped && !p.pieces.empty())
-            from.push_back(n);
+        if (!p.dropped && !p.pieces.empty() && std::ranges::find(from, n.node) == from.end())
+            from.push_back(n.node);
     // of several, nobody knows which one: none is condemned, none asked for this file again
     for (const Node& n : from) {
         if (from.size() == 1)
@@ -514,16 +575,87 @@ void Ed3kProxyBuyer::mismatch(quint32 id)
         (void)b->plan.drop(n, QStringLiteral("the file does not match the hoster's checksum"));
     }
     logHosterWarning(QStringLiteral("proxy download: a file got through %1 proxy(s) does not match the hoster's checksum").arg(from.size()));
+    return false;
 }
 
-void Ed3kProxyBuyer::ownFetched(quint32 id, std::uint32_t piece, const Key& cv, std::uint32_t day, bool proves, bool fromLink)
+void Ed3kProxyBuyer::setMirrors(quint32 id, const QStringList& urls)
+{
+    Buy* b = buy(id);
+    if (!b || b->stopped || b->proofOnly)
+        return;
+    for (const QString& u : urls) {
+        const QString url = publicLink(u);
+        const auto lid = url.isEmpty() ? std::nullopt : ffi::proxyLinkId(url.toStdString());
+        if (!lid)
+            continue;
+        const std::uint32_t l = b->plan.addLink(lid->first);
+        if (l == 0)
+            continue;
+        if (b->links.size() <= l)
+            b->links.resize(l + 1);
+        Mirror& m = b->links[l];
+        if (!m.url.isEmpty())
+            continue;
+        m.url = url;
+        m.host = lid->second;
+        m.id = lid->first;
+        if (m_bidGuard)
+            m_bidGuard(ffi::Root{m.id}, true);
+    }
+    if (!b->wholeTold)
+        update(*b);
+}
+
+void Ed3kProxyBuyer::ownCheck(quint32 id, const QString& url, std::uint64_t size, const QString& type, const QString& value)
+{
+    Buy* b = buy(id);
+    const auto l = b ? linkAt(*b, url) : std::nullopt;
+    if (!l)
+        return;
+    const auto o = b->plan.setCheck(*l, size, type, value, now());
+    if (!b->wholeTold)
+        apply(*b, o);
+    if (!(b = buy(id)))
+        return;
+    // §7.1 CHANGED: the others still tell the checksum both had
+    if (b->changedLink && *l != *b->changedLink && b->plan.sameChecksum(*l, *b->changedLink)
+        && b->plan.links()[*l].checkTo >= b->changedUntil - kChangedS) {
+        b->changedLink.reset();
+        emit progressed(id);
+    }
+    // hoster.md §4.1: no record of the link: one of its checksum
+    if (*l == 0 && !b->hashTried && !b->root && !b->claimed && !b->hint && !b->alias && b->verifyUntil == 0 && !b->wholeTold
+        && searchByHash(*b))
+        b->verifyUntil = now() + kVerifyS;
+    if (!b->wholeTold)
+        update(*b);
+}
+
+QList<std::pair<QString, QString>> Ed3kProxyBuyer::checksums(quint32 id) const
+{
+    QList<std::pair<QString, QString>> out;
+    const Buy* b = buy(id);
+    if (!b)
+        return out;
+    for (std::uint32_t l = 0; l < b->links.size(); ++l) {
+        const auto& pl = b->plan.links()[l];
+        if (pl.state != Ed3kProxyPlan::LinkState::Out && Ed3kProxyPlan::strongHash(pl.checkType, pl.checkValue)
+            && (l == 0 || std::ranges::any_of(piecesHere(id), [&](std::uint32_t i) { return b->plan.ownerFrom(i)->link == l; })))
+            out.append({pl.checkType, pl.checkValue});
+    }
+    return out;
+}
+
+void Ed3kProxyBuyer::ownFetched(quint32 id, std::uint32_t piece, const Key& cv, std::uint32_t day, bool proves, bool fromLink, const QString& url)
 {
     Buy* b = buy(id);
     if (!b || b->ownPiece != piece)
         return;
     b->ownPiece.reset();
     b->ownFails = 0;
-    const auto o = b->plan.own(piece, {cv, day, proves, fromLink});
+    // a mirror of the download: it tells about that link
+    const auto at = url.isEmpty() ? std::nullopt : linkAt(*b, url);
+    const auto o = b->plan.own(piece, {cv, day, proves || at, fromLink || at, at.value_or(0)});
     if (const int n = b->plan.ownInconclusive(); n > 0)
         logHosterDebug([n]() -> QString {
             return QStringLiteral("proxy download: %1 piece(s) differ from a later own fetch, the hoster may have replaced the file").arg(n);
@@ -538,6 +670,8 @@ void Ed3kProxyBuyer::ownFetched(quint32 id, std::uint32_t piece, const Key& cv, 
     if (!b->wholeTold)
         apply(*b, o);
     emit progressed(id);
+    if (Buy* still = buy(id))
+        judgeHint(*still);
     if (Buy* still = buy(id); still && !still->wholeTold)
         update(*still);
 }
@@ -563,8 +697,18 @@ bool Ed3kProxyBuyer::ownVouched(quint32 id) const
 {
     const Buy* b = buy(id);
     return b && b->root && std::ranges::any_of(b->plan.owns(), [b](const auto& o) {
-        return o.second.link && o.first < b->cvs.size() && b->cvs[o.first] == o.second.cv;
+        return o.second.link && o.second.at == 0 && o.first < b->cvs.size() && b->cvs[o.first] == o.second.cv;
     });
+}
+
+QStringList Ed3kProxyBuyer::ownVouchedMirrors(quint32 id) const
+{
+    QStringList out;
+    if (const Buy* b = buy(id); b && b->root)
+        for (const auto& [i, o] : b->plan.owns())
+            if (o.link && o.at > 0 && o.at < b->links.size() && i < b->cvs.size() && b->cvs[i] == o.cv && !out.contains(b->links[o.at].url))
+                out << b->links[o.at].url;
+    return out;
 }
 
 std::uint64_t Ed3kProxyBuyer::spentToday() const
@@ -584,16 +728,18 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         return;
     if (const auto* f = std::get_if<ev::ProxyFound>(&event)) {
         for (auto& [id, b] : m_buys) {
-            if (b->lookup != f->lookup)
+            const auto at = std::ranges::find_if(b->links, [f](const Mirror& l) { return l.lookup == f->lookup; });
+            if (at == b->links.end())
                 continue;
-            b->lookup.reset();
+            at->lookup.reset();
+            const auto link = std::uint32_t(at - b->links.begin());
             for (const auto& o : f->proxies) {
-                const Node n = o.node.bytes;
-                const Ed3kProxyPlan::Proxy* known = b->plan.find(n);
-                if (droppedForGood(n) || (known && known->dropped))
+                const From n{o.node.bytes, link};
+                if (droppedForGood(n.node) || b->plan.droppedNode(n.node))
                     continue;
-                const auto h = m_history.find(n);
-                b->offers[n] = {n, o.ad.floor, o.ad.maxSize, o.ad.quota, o.ad.resumable, h == m_history.end() ? 0 : h->second.pieces};
+                const auto h = m_history.find(n.node);
+                b->offers[n] = {n.node,        o.ad.floor, o.ad.maxSize, o.ad.quota, o.ad.resumable,
+                                h == m_history.end() ? 0 : h->second.pieces, link};
                 b->sources[n] = o.source;
             }
             logHosterDebug([&, n = f->proxies.size()]() -> QString { return QStringLiteral("proxy download: %1 proxy(s) found").arg(n); });
@@ -613,7 +759,12 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         k.cv = c->commit.cv;
         k.blocks = c->commit.blocks;
         k.sig = QByteArray(reinterpret_cast<const char*>(c->commit.sig.data()), qsizetype(c->commit.sig.size()));
-        apply(*b, b->plan.commit(it->second.node, k));
+        const From from{it->second.node, it->second.link};
+        const bool known = b->plan.compared(from.link);
+        apply(*b, b->plan.commit(from, k));
+        // its first piece fits the proven root: verified from here on
+        if (b->root && !known && m_streams.contains(c->stream) && b->plan.compared(from.link))
+            (void)m_engine->rooted(c->stream, *b->root, std::span<const ffi::Key32>(b->cvs));
         emit progressed(b->id);
     } else if (const auto* p = std::get_if<ev::ProxyBlock>(&event)) {
         onBlock(p->stream, *p);
@@ -640,7 +791,7 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
             st.left.clear();
             st.writes.clear();
             if (Buy* b = buy(st.id))
-                b->plan.release(st.node);
+                b->plan.release({st.node, st.link});
         }
         if (Buy* b = buy(st.id)) {
             fill(q->stream);
@@ -659,7 +810,7 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         st.left.clear();
         st.writes.clear();
         if (Buy* b = buy(st.id)) {
-            b->plan.release(st.node);
+            b->plan.release({st.node, st.link});
             update(*b);
         }
     } else if (const auto* sc = std::get_if<ev::StreamClosed>(&event)) {
@@ -676,7 +827,7 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         if (it == m_streams.end())
             return;
         const quint32 id = it->second.id;
-        const Node n = it->second.node;
+        const From n{it->second.node, it->second.link};
         dropStream(sc->stream, false);
         if (Buy* b = buy(id)) {
             auto& p = b->plan.proxy(n);
@@ -693,12 +844,26 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         onSigned(*cs);
     } else if (const auto* af = std::get_if<ev::AliasFound>(&event)) {
         for (auto& [id, b] : m_buys) {
+            // §7.1: the record of one of the links
+            if (const auto at = std::ranges::find_if(b->links, [af](const Mirror& l) { return l.alias == af->search; }); at != b->links.end()) {
+                at->alias.reset();
+                const Ed3kProxyEngine::Alias* best = nullptr;
+                const auto found = m_engine->aliasTake(af->search);
+                for (const auto& c : found)
+                    if ((b->plan.size() == 0 || c.size == b->plan.size()) && (!best || c.sites > best->sites))
+                        best = &c;
+                if (best)
+                    b->plan.setKad(std::uint32_t(at - b->links.begin()), best->root.bytes, best->sites);
+                if (best && !b->wholeTold)
+                    update(*b);
+                return;
+            }
             if (b->alias != af->search)
                 continue;
             b->alias.reset();
             std::set<Node> ours;
             for (const auto& [n, p] : b->plan.proxies())
-                ours.insert(n);
+                ours.insert(n.node);
             const auto want = computedRoot(id);
             for (const auto& c : m_engine->aliasTake(af->search)) {
                 // §6.3: by a publisher that is no proxy of this download, of this size
@@ -707,11 +872,13 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
                     continue;
                 b->claimed = c.root;
                 b->publishers = c.publishers;
+                // a record of the checksum isn't one of the link (§6.3): an own piece decides
+                b->claimSites = b->hashTried ? 0 : c.sites;
                 break;
             }
             if (b->claimed)
                 proveClaim(*b);
-            else
+            else if (!searchByHash(*b))
                 proofFailed(*b);
             return;
         }
@@ -723,7 +890,7 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
             std::set<QString> sites;
             std::set<Node> ours;
             for (const auto& [n, p] : b->plan.proxies()) {
-                ours.insert(n);
+                ours.insert(n.node);
                 sites.insert(p.site);
             }
             b->hashSources.clear();
@@ -789,7 +956,8 @@ void Ed3kProxyBuyer::tick()
         if (b && !b->root && !b->wholeTold && !b->stopped && b->verifyUntil == 0 && b->verifyAt > 0 && b->verifyAt <= t
             && !b->plan.proxies().empty()) {
             b->verifyAt = t + kVerifyEveryS;
-            b->alias = m_engine->aliasStart(b->linkId);
+            b->hashTried = false;
+            b->alias = m_engine->aliasStart(b->links[0].id);
             if (b->alias)
                 b->verifyUntil = t + kVerifyS;
         }
@@ -853,6 +1021,9 @@ void Ed3kProxyBuyer::update(Buy& b)
             closeStreams(b);
         return setPhase(b, Phase::SpendCap, {}, b.capUntil);
     }
+    tendMirrors(b);
+    if (b.stopped || b.wholeTold)
+        return;
     setHold(b);
     connectProxies(b);
     if (b.stopped)
@@ -872,9 +1043,9 @@ void Ed3kProxyBuyer::update(Buy& b)
     const bool may = ownCan(b) && (b.ownPiece || !b.plan.ownPlanned().empty()
         || std::ranges::none_of(m_streams, [&b](const auto& s) { return s.second.id == b.id; })
         || std::ranges::any_of(m_streams, [&](const auto& s) {
-               return s.second.id == b.id && (probe(b, s.second.node) || !s.second.left.empty());
+               return s.second.id == b.id && (probe(b, {s.second.node, s.second.link}) || !s.second.left.empty());
            }));
-    if (capped(b) && !may && !b.lookup && !b.claimed && b.verifyUntil == 0
+    if (capped(b) && !may && !searching(b) && !b.claimed && b.verifyUntil == 0
         && std::ranges::none_of(m_streams, [&b](const auto& s) { return s.second.id == b.id && !s.second.ready; })) {
         closeStreams(b);
         b.stopped = true;
@@ -914,7 +1085,7 @@ void Ed3kProxyBuyer::update(Buy& b)
     bool over = false;
     for (const auto& [n, o] : b.offers) {
         const auto* p = b.plan.find(n);
-        if (p && p->dropped)
+        if ((p && p->dropped) || !b.plan.usable(n.link))
             continue;
         if (o.floor > m_config.maxPrice) {
             over = true;
@@ -927,11 +1098,75 @@ void Ed3kProxyBuyer::update(Buy& b)
         return setPhase(b, Phase::Paused, {}, soonest);
     if (affordable() <= 0)
         return setPhase(b, Phase::NoCredits, QStringLiteral("balance"));
-    if (b.lookup)
+    if (searching(b))
         return setPhase(b, Phase::Searching);
     if (over)
-        return setPhase(b, Phase::OverPrice, QString::number(lowest), b.searchAt);
-    setPhase(b, Phase::NoProxies, {}, b.searchAt);
+        return setPhase(b, Phase::OverPrice, QString::number(lowest), b.links[0].searchAt);
+    setPhase(b, Phase::NoProxies, {}, b.links[0].searchAt);
+}
+
+bool Ed3kProxyBuyer::searching(const Buy& b) const
+{
+    for (std::uint32_t l = 0; l < b.links.size(); ++l)
+        if (b.links[l].lookup && (l == 0 || b.plan.usable(l)))
+            return true;
+    return false;
+}
+
+std::optional<std::uint32_t> Ed3kProxyBuyer::linkAt(const Buy& b, const QString& url) const
+{
+    const QString pub = publicLink(url);
+    const auto lid = pub.isEmpty() ? std::nullopt : ffi::proxyLinkId(pub.toStdString());
+    return lid ? b.plan.linkOf(lid->first) : std::nullopt;
+}
+
+std::function<std::uint32_t(std::uint32_t)> Ed3kProxyBuyer::random() const
+{
+    return [this](std::uint32_t n) { return n == 0 ? 0U : m_random ? m_random(n) : QRandomGenerator::global()->bounded(n); };
+}
+
+void Ed3kProxyBuyer::tendMirrors(Buy& b)
+{
+    if (b.links.size() < 2)
+        return;
+    const std::int64_t t = now();
+    // CHANGED: no Check of another link came in time
+    if (b.changedLink && b.changedUntil <= t) {
+        const std::uint32_t l = *std::exchange(b.changedLink, std::nullopt);
+        apply(b, b.plan.leave(l, false, QStringLiteral("replaced at its hoster")));
+    }
+    // a mirror no checksum shows: the records of the links
+    const std::uint32_t base = b.plan.base().value_or(0);
+    bool wanted = false;
+    for (std::uint32_t l = 0; l < b.links.size(); ++l)
+        wanted = wanted || (l != base && !b.links[l].url.isEmpty() && b.plan.links()[l].state == Ed3kProxyPlan::LinkState::Active
+                            && b.plan.shown(l, base) < Ed3kProxyPlan::Shown::Checksum);
+    for (Mirror& l : b.links)
+        if (wanted && !l.url.isEmpty() && !l.alias && l.aliasAt <= t) {
+            l.aliasAt = t + kVerifyEveryS;
+            l.alias = m_engine->aliasStart(l.id);
+        }
+    // "sample first", whatever the sample setting says
+    b.plan.planMirrors(random(), connected(b));
+    // what links disagree on: a third source of one of them, else they are no mirrors
+    const auto conflicts = b.plan.linkConflicts();
+    if (conflicts.empty()) {
+        b.conflictAt = 0;
+        return;
+    }
+    if (b.conflictAt == 0)
+        b.conflictAt = t;
+    const auto with = connected(b);
+    for (const std::uint32_t i : conflicts) {
+        const bool own = ownCan(b) && (b.ownPiece || !b.plan.owns().contains(i));
+        if (t < b.conflictAt + kConflictS && (own || b.plan.thirdSource(i, with)))
+            continue;
+        logHosterWarning(QStringLiteral("proxy download: links of %1 do not have the same file, going on with one")
+                             .arg(QString::fromStdString(b.links[0].host)));
+        apply(b, b.plan.splitAt(i));
+        b.conflictAt = 0;
+        return;
+    }
 }
 
 void Ed3kProxyBuyer::pauseForLedger(Buy& b)
@@ -946,19 +1181,22 @@ void Ed3kProxyBuyer::pauseForLedger(Buy& b)
 bool Ed3kProxyBuyer::unbroken(const Buy& b) const
 {
     return std::ranges::any_of(m_streams, [&b](const auto& s) {
-        const auto* p = s.second.id == b.id && s.second.slot ? b.plan.find(s.second.node) : nullptr;
+        const auto* p = s.second.id == b.id && s.second.slot ? b.plan.find({s.second.node, s.second.link}) : nullptr;
         return p && !p->resumable;
     });
 }
 
 void Ed3kProxyBuyer::searchProxies(Buy& b)
 {
-    if (b.lookup || b.searchAt > now())
-        return;
-    b.searchAt = now() + kSearchEveryS;
     // Kad only (user ruling): a proxy must advertise its premium hosters there (PROXY record, §9);
     // connected peers with the PROXY bit are not asked
-    b.lookup = m_engine->search(b.host);
+    for (std::uint32_t i = 0; i < b.links.size(); ++i) {
+        Mirror& l = b.links[i];
+        if (l.lookup || l.searchAt > now() || l.url.isEmpty() || !b.plan.usable(i))
+            continue;
+        l.searchAt = now() + kSearchEveryS;
+        l.lookup = m_engine->search(l.host);
+    }
 }
 
 void Ed3kProxyBuyer::connectProxies(Buy& b)
@@ -972,7 +1210,7 @@ void Ed3kProxyBuyer::connectProxies(Buy& b)
         if (st.id == b.id) {
             ++open;
             busy.insert(st.node);
-            if (const auto* p = b.plan.find(st.node))
+            if (const auto* p = b.plan.find({st.node, st.link}))
                 nonResumable = nonResumable || !p->resumable;
         }
     // a single not resumable proxy fetches the whole file alone (§8)
@@ -982,26 +1220,37 @@ void Ed3kProxyBuyer::connectProxies(Buy& b)
     std::vector<Ed3kProxyPlan::Offer> offers;
     for (const auto& [n, o] : b.offers) {
         const auto* p = b.plan.find(n);
-        if (busy.contains(n) || droppedForGood(n) || (p && (p->dropped || p->resumeAt > now())))
+        // one stream per node: a proxy of two links serves one at a time (§7.1)
+        if (busy.contains(n.node) || droppedForGood(n.node) || b.plan.droppedNode(n.node) || !b.plan.usable(n.link)
+            || n.link >= b.links.size() || b.links[n.link].url.isEmpty() || (p && (p->dropped || p->resumeAt > now())))
             continue;
         offers.push_back(o);
     }
     offers = Ed3kProxyPlan::rank(std::move(offers), m_config.maxPrice, b.plan.size());
+    // links compared already, then those checksums show, then Kad's word
+    const std::uint32_t base = b.plan.base().value_or(0);
+    const auto tier = [&b, base](const Ed3kProxyPlan::Offer& o) {
+        return o.link == base || b.plan.compared(o.link) ? 0 : b.plan.shown(o.link, base) == Ed3kProxyPlan::Shown::Kad ? 2 : 1;
+    };
+    std::ranges::stable_sort(offers, [&tier](const auto& x, const auto& y) { return tier(x) < tier(y); });
     for (const auto& o : offers) {
+        if (busy.contains(o.node))
+            continue;
+        const From from{o.node, o.link};
         if (open >= m_config.maxProxies || affordable() <= 0)
             break;
         // beside others only resumable ones; not resumable: alone, with nothing of others here
-        if (!o.resumable && (open > 0 || b.plan.bytesHere() > b.plan.bytesFrom(o.node)))
+        if (!o.resumable && (open > 0 || b.plan.bytesHere() > b.plan.bytesOf(from)))
             continue;
         ffi::ProxyRequestInfo r;
-        r.source = b.sources[o.node];
-        r.link = b.link.toStdString();
-        r.linkId = b.linkId;
+        r.source = b.sources[from];
+        r.link = b.links[o.link].url.toStdString();
+        r.linkId = b.links[o.link].id;
         if (b.plan.size() > 0)
             r.size = b.plan.size();
         r.share = false;
         r.maxPrice = m_config.maxPrice;
-        Ed3kProxyPlan::Proxy& p = b.plan.proxy(o.node);
+        Ed3kProxyPlan::Proxy& p = b.plan.proxy(from);
         p.floor = o.floor;
         p.resumable = o.resumable;
         if (r.source.ep4)
@@ -1010,7 +1259,7 @@ void Ed3kProxyBuyer::connectProxies(Buy& b)
             p.ep6 = endpointText(r.source.ep6);
         p.site = Ed3kProxyPlan::siteKey(p.ep4.isEmpty() ? p.ep6 : p.ep4);
         if (!p.pieces.empty())
-            r.have = ffi::Have::pieces(b.plan.haveBits(o.node));
+            r.have = ffi::Have::pieces(b.plan.haveBits(from));
         for (const auto& [i, c] : p.commits)
             if (!c.blocks.empty()) {
                 ffi::ProxyCommitInfo ci;
@@ -1030,10 +1279,12 @@ void Ed3kProxyBuyer::connectProxies(Buy& b)
         Stream st;
         st.id = b.id;
         st.node = o.node;
+        st.link = o.link;
         m_streams[*s] = std::move(st);
+        busy.insert(o.node);
         ++open;
         logHoster(QStringLiteral("proxy download: asking a proxy for a file of %1 (at most %2 credits per MiB)")
-                      .arg(QString::fromStdString(b.host), QString::number(double(m_config.maxPrice) / 1e6)));
+                      .arg(QString::fromStdString(b.links[o.link].host), QString::number(double(m_config.maxPrice) / 1e6)));
         if (!o.resumable)
             break;
     }
@@ -1048,8 +1299,9 @@ void Ed3kProxyBuyer::fill(std::uint64_t stream)
     if (!b || b->stopped || !it->second.slot || !it->second.ready || b->plan.size() == 0)
         return;
     Stream& st = it->second;
+    const From from{st.node, st.link};
     const bool one = capped(*b);
-    if (one && !probe(*b, st.node))
+    if (one && !probe(*b, from))
         return;   // §6.3; update() tells
     const std::uint64_t size = b->plan.size();
     while (!b->ledgerDown && st.queue.empty() && st.out.size() <= kOutstanding / 2 && !(one && !st.left.empty())) {
@@ -1059,14 +1311,14 @@ void Ed3kProxyBuyer::fill(std::uint64_t stream)
             b->capUntil = nextDay();
             break;
         }
-        const auto i = b->plan.next(st.node, b->focus);
+        const auto i = b->plan.next(from, b->focus);
         if (!i)
             break;
         st.left[*i] = b->plan.pieceLen(*i);
-        if (b->plan.wantsBytes(st.node, *i))
+        if (b->plan.wantsBytes(from, *i))
             st.writes.insert(*i);
-        const std::uint64_t from = std::uint64_t(*i) * kPiece;
-        for (std::uint64_t off = from; off < from + b->plan.pieceLen(*i); off += kBlock)
+        const std::uint64_t start = std::uint64_t(*i) * kPiece;
+        for (std::uint64_t off = start; off < start + b->plan.pieceLen(*i); off += kBlock)
             st.queue.push_back({off, std::uint32_t(std::min(kBlock, size - off))});
     }
     while (!st.queue.empty() && st.out.size() < kOutstanding) {
@@ -1097,7 +1349,7 @@ void Ed3kProxyBuyer::dropStream(std::uint64_t stream, bool close)
     if (it == m_streams.end())
         return;
     const quint32 id = it->second.id;
-    const Node n = it->second.node;
+    const From n{it->second.node, it->second.link};
     m_streams.erase(it);
     if (Buy* b = buy(id))
         b->plan.release(n);
@@ -1108,13 +1360,29 @@ void Ed3kProxyBuyer::dropStream(std::uint64_t stream, bool close)
 void Ed3kProxyBuyer::apply(Buy& b, const Ed3kProxyPlan::Outcome& o)
 {
     for (const Node& n : o.dropped) {
-        blame(b, n, b.plan.find(n) ? b.plan.find(n)->dropReason : QString());
+        QString why;
+        for (const auto& [from, p] : b.plan.proxies())
+            if (from.node == n && !p.dropReason.isEmpty())
+                why = p.dropReason;
+        blame(b, n, why);
         std::vector<std::uint64_t> mine;
         for (const auto& [s, st] : m_streams)
             if (st.id == b.id && st.node == n)
                 mine.push_back(s);
         for (const std::uint64_t s : mine)
             dropStream(s, true);
+    }
+    for (const std::uint32_t l : o.left) {
+        std::vector<std::uint64_t> mine;
+        for (const auto& [s, st] : m_streams)
+            if (st.id == b.id && st.link == l)
+                mine.push_back(s);
+        for (const std::uint64_t s : mine)
+            dropStream(s, true);
+        if (l < b.links.size())
+            logHoster(QStringLiteral("proxy download: link at %1 is used no more: %2")
+                          .arg(QString::fromStdString(b.links[l].host), b.plan.links()[l].why));
+        emit progressed(b.id);
     }
     if (!o.lost.empty()) {
         QList<quint32> lost;
@@ -1133,25 +1401,41 @@ void Ed3kProxyBuyer::blame(Buy& b, const Node& n, const QString& reason)
     h.dropped = true;
     h.reason = reason;
     // signed commitments stay: anyone fetching the range from the link can check them (§6.3)
-    if (const auto* p = b.plan.find(n))
-        for (const auto& [i, c] : p->commits) {
+    for (const auto& [from, p] : b.plan.proxies()) {
+        if (from.node != n || from.link >= b.links.size() || b.plan.links()[from.link].state == Ed3kProxyPlan::LinkState::Out)
+            continue;
+        for (const auto& [i, c] : p.commits) {
             if (h.evidence.size() >= kEvidenceMax)
                 break;
-            h.evidence.append(QJsonObject{{QStringLiteral("link"), QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(b.linkId.data()), 32).toHex())},
+            const ffi::Key32& id = b.links[from.link].id;
+            h.evidence.append(QJsonObject{{QStringLiteral("link"), QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(id.data()), 32).toHex())},
                                           {QStringLiteral("size"), qint64(b.plan.size())},
                                           {QStringLiteral("i"), qint64(i)},
                                           {QStringLiteral("day"), qint64(c.day)},
                                           {QStringLiteral("cv"), QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(c.cv.data()), 32).toHex())},
                                           {QStringLiteral("sig"), QString::fromLatin1(c.sig.toBase64())}});
         }
+    }
     m_dirty = true;
     logHosterWarning(QStringLiteral("proxy download: proxy %1 dropped: %2").arg(Ed3kProxyPlan::hex(n).left(8), reason));
 }
 
 void Ed3kProxyBuyer::checkWhole(Buy& b)
 {
-    if (b.wholeTold || !b.plan.whole() || !b.plan.disputes().empty())
+    if (b.wholeTold || !b.plan.whole() || !b.plan.disputes().empty() || b.changedLink)
         return;
+    // §7.1: paired by Kad, so the pieces are that root's, else records or bytes are false
+    if (const auto kad = b.root ? std::nullopt : b.plan.kadOnly()) {
+        if (const auto root = computedRoot(b.id); root && root->bytes != *kad) {
+            logHosterWarning(QStringLiteral("proxy download: the file of %1 is not the one Kad names for its links")
+                                 .arg(QString::fromStdString(b.links[0].host)));
+            b.plan.setKadDead();
+            const auto o = b.plan.splitWhole();
+            apply(b, o);
+            if (!o.left.empty())
+                return;
+        }
+    }
     if (m_config.samples && !b.root && !b.proofOnly) {
         // a last chance for samples while other sites (or the own account) are there
         sample(b);
@@ -1177,7 +1461,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
     Buy* b = it == m_streams.end() ? nullptr : buy(it->second.id);
     if (!b)
         return;
-    const Node n = it->second.node;
+    const From n{it->second.node, it->second.link};
     Ed3kProxyPlan::Proxy& p = b->plan.proxy(n);
     const std::int64_t t = now();
     if (!s.checksum.empty())
@@ -1199,7 +1483,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         if (b->plan.size() == 0) {
             b->plan.setSize(*s.size);
             emit sized(b->id, *s.size, QString::fromStdString(s.name));
-        } else if (b->plan.size() != *s.size && !b->root && b->plan.bytesHere() == 0
+        } else if (b->plan.size() != *s.size && n.link == 0 && !b->root && b->plan.bytesHere() == 0
                    && std::ranges::all_of(b->plan.proxies(), [](const auto& x) { return x.second.pieces.empty(); })
                    && std::ranges::none_of(m_streams, [&](const auto& o) {
                           return o.second.id == b->id && o.first != stream && o.second.ready;
@@ -1207,6 +1491,8 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
             // §8: the hoster replaced the file while nothing of it is here: on with the new one
             b->plan.reset();
             b->plan.setSize(*s.size);
+            for (Mirror& l : b->links)
+                l.aliasAt = 0;
             it->second.queue.clear();
             it->second.out.clear();
             it->second.left.clear();
@@ -1222,14 +1508,15 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         // a not resumable one beside others: one of them goes
         if (!s.resumable) {
             const bool others = std::ranges::any_of(m_streams, [&](const auto& o) { return o.second.id == b->id && o.first != stream; });
-            if (others || b->plan.bytesHere() > b->plan.bytesFrom(n)) {
+            if (others || b->plan.bytesHere() > b->plan.bytesOf(n)) {
                 p.resumeAt = t + kBusyS;
                 dropStream(stream, true);
                 break;
             }
         }
         it->second.ready = true;
-        if (b->root)
+        // a link nothing compared yet may be another file: its first commitment tells
+        if (b->root && b->plan.compared(n.link))
             (void)m_engine->rooted(stream, *b->root, std::span<const ffi::Key32>(b->cvs));
         fill(stream);
         break;
@@ -1248,7 +1535,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         logHosterDebug([&]() -> QString { return QStringLiteral("proxy download: a proxy refused (reason %1)").arg(s.reason); });
         dropStream(stream, true);
         const bool last = std::ranges::none_of(m_streams, [b](const auto& o) { return o.second.id == b->id; });
-        if (s.reason == kReasonGone && last && b->plan.bytesHere() == 0) {
+        if (s.reason == kReasonGone && last && b->plan.bytesHere() == 0 && n.link == 0 && b->links.size() == 1) {
             b->stopped = true;
             setPhase(*b, Phase::Gone);
             return;
@@ -1256,6 +1543,25 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         break;
     }
     case kChanged: {
+        // §7.1: one link of several: it leaves; its pieces stay under a root, or if another link's Check
+        // still tells the checksum both had
+        if (const bool others = b->plan.mixed() || b->plan.base().value_or(n.link) != n.link;
+            others || (b->root && b->links.size() > 1)) {
+            const bool paired = std::ranges::any_of(std::views::iota(0U, std::uint32_t(b->links.size())), [&](std::uint32_t l) {
+                return l != n.link && b->plan.shown(l, n.link) == Ed3kProxyPlan::Shown::Checksum;
+            });
+            const bool ask = !b->root && paired && m_recheck;
+            const quint32 id = b->id;
+            apply(*b, b->plan.leave(n.link, b->root || ask, QStringLiteral("replaced at its hoster")));
+            if (ask && (b = buy(id))) {
+                b->changedLink = n.link;
+                b->changedUntil = t + kChangedS;
+                m_recheck(id);
+            }
+            if (!(b = buy(id)))
+                return;
+            break;
+        }
         // §8: the hoster replaced the file, earlier pieces are another one's; never bought again by itself
         closeStreams(*b);
         QList<quint32> lost;
@@ -1286,7 +1592,7 @@ void Ed3kProxyBuyer::onBlock(std::uint64_t stream, const ev::ProxyBlock& p)
     const auto left = st.left.find(i);
     if (st.out.erase(p.offset) == 0 || left == st.left.end())
         return;
-    const Node n = st.node;
+    const From n{st.node, st.link};
     const quint32 id = b->id;
     const bool write = st.writes.contains(i);
     left->second -= std::min<std::uint64_t>(left->second, p.data.size());
@@ -1303,7 +1609,7 @@ void Ed3kProxyBuyer::onBlock(std::uint64_t stream, const ev::ProxyBlock& p)
         st.writes.erase(i);
         b->plan.got(n, i, write);
         if (b->root)
-            b->counted[n] += b->plan.pieceLen(i);
+            b->counted[n.node] += b->plan.pieceLen(i);
         emit progressed(id);
         if (!(b = buy(id)))
             return;
@@ -1333,7 +1639,7 @@ void Ed3kProxyBuyer::onSigned(const ev::CreditSigned& s)
         }
         m_spent += delta;
         if (Buy* b = buy(st.id)) {
-            b->plan.proxy(n).paid += delta;
+            b->plan.proxy({n, st.link}).paid += delta;
             emit progressed(b->id);
         }
         m_dirty = true;
@@ -1377,7 +1683,7 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
             if (!p.dropped && i < cvs.size())
                 ++(cvs[i] == c.cv ? agree : differ);
     // an own fetch from the hoster tells which of the two is false
-    const auto own = b.plan.ownAgrees(cvs);
+    const auto own = b.plan.ownAgrees(cvs, b.claimLink);
     const bool unsure = differ > 0 && (agree == 0 || b.wholeTold);
     if (cvs.size() == b.plan.pieceCount() && unsure && !own && !b.ownPiece && ownCan(b)) {
         for (const auto& [n, p] : b.plan.proxies())
@@ -1394,16 +1700,40 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
     if (bad && own == true)
         for (const auto& [n, p] : b.plan.proxies())
             if (!p.dropped && std::ranges::any_of(p.commits, [&cvs](const auto& c) { return c.first < cvs.size() && cvs[c.first] != c.second.cv; }))
-                blame(b, n, QStringLiteral("commitment differs from the verified root"));
+                blame(b, n.node, QStringLiteral("commitment differs from the verified root"));
     if (cvs.size() != b.plan.pieceCount() || bad || own == false || (unsure && own != true)) {
         logHosterDebug([] { return QStringLiteral("proxy download: an ALIAS root does not match the commitments, not used"); });
         proofFailed(b);
         return;
     }
+    // §6.3: three publisher sites, or an own piece from the link, picked after the proxies committed theirs
+    if (b.claimSites < Ed3kProxyPlan::kAliasSites && !b.plan.ownFits(cvs)) {
+        std::vector<std::uint32_t> can;
+        for (const auto& [n, p] : b.plan.proxies())
+            for (const auto& [i, c] : p.commits)
+                if (!p.dropped && i < cvs.size() && cvs[i] == c.cv && !b.plan.owns().contains(i))
+                    can.push_back(i);
+        if (!can.empty() && !b.ownPiece && ownCan(b)) {
+            const std::uint32_t i = can[random()(std::uint32_t(can.size()))];
+            if (m_own->fetch(id, i, b.plan.size())) {
+                b.ownPiece = i;
+                b.heldCvs = cvs;
+                b.verifyUntil = now() + kOwnProofS;
+                return;
+            }
+        }
+        logHosterDebug([] { return QStringLiteral("proxy download: an ALIAS root of too few publisher sites, a hint only"); });
+        b.hint = root;
+        b.hintCvs = cvs;
+        proofFailed(b);
+        return;
+    }
+    b.hint.reset();
+    b.hintCvs.clear();
     b.root = root;
     b.cvs = cvs;
     b.plan.clearSamples();
-    logHoster(QStringLiteral("proxy download: the file of %1 is known in ed3k, its pieces are verified").arg(QString::fromStdString(b.host)));
+    logHoster(QStringLiteral("proxy download: the file of %1 is known in ed3k, its pieces are verified").arg(QString::fromStdString(b.links[0].host)));
     if (differ > 0 && b.wholeTold) {
         b.wholeTold = false;   // its false pieces are fetched again
         setPhase(b, Phase::Searching);
@@ -1412,7 +1742,7 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
     queueLate(b);   // what came before; later bytes count in the receipts (§6.1)
     std::vector<std::uint64_t> mine;
     for (const auto& [s, st] : m_streams)
-        if (st.id == id && st.ready)
+        if (st.id == id && st.ready && b.plan.compared(st.link))
             mine.push_back(s);
     for (const std::uint64_t s : mine)
         (void)m_engine->rooted(s, root, std::span<const ffi::Key32>(b.cvs));
@@ -1420,6 +1750,28 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
     emit verified(id, QByteArray(reinterpret_cast<const char*>(root.bytes.data()), 32));
     if (Buy* still = buy(id); still && !still->wholeTold)
         update(*still);
+}
+
+void Ed3kProxyBuyer::judgeHint(Buy& b)
+{
+    if (b.root || !b.hint || b.claimed || b.ownPiece || !b.plan.ownFits(b.hintCvs))
+        return;
+    b.claimed = std::exchange(b.hint, std::nullopt);
+    b.claimSites = 0;
+    proven(b, std::exchange(b.hintCvs, {}));
+}
+
+bool Ed3kProxyBuyer::searchByHash(Buy& b)
+{
+    if (b.hashTried || b.plan.links().empty())
+        return false;
+    b.hashTried = true;
+    const auto& l = b.plan.links().front();
+    const auto id = Ed3kProxyLinkFilter::checksumId(l.checkType + QLatin1Char(':') + l.checkValue.toLower());
+    if (!id)
+        return false;
+    b.alias = m_engine->aliasStartHash(id->first, id->second);
+    return b.alias.has_value();
 }
 
 void Ed3kProxyBuyer::proofFailed(Buy& b)
@@ -1449,8 +1801,7 @@ void Ed3kProxyBuyer::sample(Buy& b)
             cancelOwn(b);
         return;
     }
-    b.plan.planSamples([this](std::uint32_t n) { return n == 0 ? 0U : m_random ? m_random(n) : QRandomGenerator::global()->bounded(n); },
-                       connected(b), ownCan(b), std::uint32_t(now() / 86'400));
+    b.plan.planSamples(random(), connected(b), ownCan(b), std::uint32_t(now() / 86'400));
     fetchOwn(b);
 }
 
@@ -1484,10 +1835,11 @@ bool Ed3kProxyBuyer::ownCan(const Buy& b) const
 
 void Ed3kProxyBuyer::queueLate(Buy& b)
 {
+    // §7.1: one per proxy over all links, under any it fetched
     for (const auto& [n, p] : b.plan.proxies()) {
-        const std::uint64_t bytes = b.plan.bytesFrom(n);
-        auto& counted = b.counted[n];
-        if (bytes <= counted)
+        const std::uint64_t bytes = b.plan.bytesFrom(n.node);
+        auto& counted = b.counted[n.node];
+        if (bytes <= counted || b.plan.bytesOf(n) == 0)
             continue;
         queueLate(b, p, bytes - counted);
         counted = bytes;
@@ -1518,7 +1870,7 @@ void Ed3kProxyBuyer::queueLate(const Buy& b, const Ed3kProxyPlan::Proxy& p, std:
         l.node = p.node;
         l.ep4 = p.ep4;
         l.ep6 = p.ep6;
-        l.linkId = b.linkId;
+        l.linkId = b.plan.links()[p.link].id;
         l.bytes = part;
         l.until = t + kKeepS;
         l.nextTry = d == 0 ? 0 : t + d * kDayS;
@@ -1554,7 +1906,7 @@ bool Ed3kProxyBuyer::capped(const Buy& b) const
     return m_config.rootlessCap > 0 && b.plan.size() > m_config.rootlessCap && !b.root && sole(b);
 }
 
-bool Ed3kProxyBuyer::probe(const Buy& b, const Node& node) const
+bool Ed3kProxyBuyer::probe(const Buy& b, const From& node) const
 {
     // the next once the own account compared the last (one too old to count compared nothing)
     const auto* p = b.plan.find(node);
@@ -1580,7 +1932,7 @@ bool Ed3kProxyBuyer::sole(const Buy& b) const
     // another site to compare with: connected, or pieces from it
     std::set<QString> sites;
     for (const auto& [n, p] : b.plan.proxies()) {
-        const bool here = std::ranges::any_of(m_streams, [&](const auto& s) { return s.second.id == b.id && s.second.node == n; });
+        const bool here = std::ranges::any_of(m_streams, [&](const auto& s) { return s.second.id == b.id && s.second.node == n.node && s.second.link == n.link; });
         if (!p.dropped && p.resumable && !p.site.isEmpty() && (here || !p.pieces.empty()))
             sites.insert(p.site);
     }
@@ -1615,7 +1967,7 @@ int Ed3kProxyBuyer::affordable() const
     for (const auto& [s, st] : m_streams) {
         const Buy* b = buy(st.id);
         auto& mibs = held[st.node];
-        mibs = std::max({mibs, kHoldMib, b ? b->holdMib : 0});
+        mibs = std::max({mibs, kHoldMib, b && st.link < b->links.size() ? b->links[st.link].holdMib : 0});
     }
     const std::uint64_t budget = *w.balance / 100 * kHoldsPct / m_config.maxPrice;   // MiB
     std::uint64_t used = 0;
@@ -1637,21 +1989,24 @@ void Ed3kProxyBuyer::setHold(Buy& b)
         want = std::min(want, *w.balance / 100 * kHoldsPct / m_config.maxPrice / shares);
     }
     want = std::max(want, kHoldMib);
-    if (want == b.holdMib)
-        return;
-    // the rest falls with every piece: lowered in steps
-    if (want < b.holdMib && b.holdMib - want < 16 && want > kHoldMib)
-        return;
-    b.holdMib = want;
-    m_engine->holdBytes(ffi::Root{b.linkId}, want << 20);
+    for (std::uint32_t i = 0; i < b.links.size(); ++i) {
+        Mirror& l = b.links[i];
+        if (want == l.holdMib || l.url.isEmpty() || (i > 0 && !b.plan.usable(i)))
+            continue;
+        // the rest falls with every piece: lowered in steps
+        if (want < l.holdMib && l.holdMib - want < 16 && want > kHoldMib)
+            continue;
+        l.holdMib = want;
+        m_engine->holdBytes(ffi::Root{l.id}, want << 20);
+    }
 }
 
-std::set<Ed3kProxyBuyer::Node> Ed3kProxyBuyer::connected(const Buy& b) const
+std::set<Ed3kProxyBuyer::From> Ed3kProxyBuyer::connected(const Buy& b) const
 {
-    std::set<Node> out;
+    std::set<From> out;
     for (const auto& [s, st] : m_streams)
         if (st.id == b.id && st.ready)
-            out.insert(st.node);
+            out.insert({st.node, st.link});
     return out;
 }
 

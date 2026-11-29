@@ -41,6 +41,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetUploads:           return QStringLiteral("GetUploads");
     case T::GetDownloadClients:   return QStringLiteral("GetDownloadClients");
     case T::GetKnownClients:      return QStringLiteral("GetKnownClients");
+    case T::GetEd3kForwarding:    return QStringLiteral("GetEd3kForwarding");
     case T::GetServers:           return QStringLiteral("GetServers");
     case T::RemoveServer:         return QStringLiteral("RemoveServer");
     case T::RemoveAllServers:     return QStringLiteral("RemoveAllServers");
@@ -285,6 +286,12 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushEd3kRoomPresence: return QStringLiteral("PushEd3kRoomPresence");
     case T::PushEd3kRoomNotice:   return QStringLiteral("PushEd3kRoomNotice");
     case T::PushEd3kRoomMedia:    return QStringLiteral("PushEd3kRoomMedia");
+    case T::PushEd3kRoomDirectory: return QStringLiteral("PushEd3kRoomDirectory");
+    case T::GetEd3kRoomDirectory: return QStringLiteral("GetEd3kRoomDirectory");
+    case T::FindEd3kRooms:        return QStringLiteral("FindEd3kRooms");
+    case T::AskEd3kFriendRooms:   return QStringLiteral("AskEd3kFriendRooms");
+    case T::SetEd3kRoomListed:    return QStringLiteral("SetEd3kRoomListed");
+    case T::SetEd3kRoomRecommended: return QStringLiteral("SetEd3kRoomRecommended");
     case T::SetEd3kRoomLimits:    return QStringLiteral("SetEd3kRoomLimits");
     case T::PostEd3kRoomMedia:    return QStringLiteral("PostEd3kRoomMedia");
     case T::GetEd3kRoomMedia:     return QStringLiteral("GetEd3kRoomMedia");
@@ -1216,6 +1223,39 @@ void IpcClient::getEd3kRoomMedia(const QString& root, std::function<void(bool, c
     (*askPart)(0);
 }
 
+void IpcClient::requestEd3kRoomDirectory(const QObject* owner, ResponseCallback callback)
+{
+    sendPoll(owner, IpcMessage(IpcMsgType::GetEd3kRoomDirectory), std::move(callback));
+}
+
+int IpcClient::findEd3kRooms(const QString& words, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::FindEd3kRooms);
+    msg.append(words);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::askEd3kFriendRooms(ResponseCallback callback)
+{
+    return sendRequest(IpcMessage(IpcMsgType::AskEd3kFriendRooms), std::move(callback));
+}
+
+int IpcClient::setEd3kRoomListed(const QString& room, bool on, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::SetEd3kRoomListed);
+    msg.append(room);
+    msg.append(on);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::setEd3kRoomRecommended(const QString& room, bool on, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::SetEd3kRoomRecommended);
+    msg.append(room);
+    msg.append(on);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
 int IpcClient::fetchEd3kRoomMedia(const QString& room, const QString& root, ResponseCallback callback)
 {
     IpcMessage msg(IpcMsgType::FetchEd3kRoomMedia);
@@ -1615,6 +1655,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushEd3kRoomPresence: emit ed3kRoomPresence(msg); break;
     case IpcMsgType::PushEd3kRoomNotice:   emit ed3kRoomNotice(msg); break;
     case IpcMsgType::PushEd3kRoomMedia:    emit ed3kRoomMedia(msg); break;
+    case IpcMsgType::PushEd3kRoomDirectory: emit ed3kRoomDirectoryChanged(msg); break;
     case IpcMsgType::PushEd3kDownloads:    emit ed3kDownloadsChanged(msg); break;
     case IpcMsgType::PushEd3kSetsChanged:  emit ed3kSetsChanged(msg); break;
     case IpcMsgType::PushEd3kSetVersion:   emit ed3kSetVersion(msg); break;

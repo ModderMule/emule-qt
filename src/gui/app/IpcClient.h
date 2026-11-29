@@ -240,6 +240,14 @@ public:
     void getEd3kRoomMedia(const QString& root, std::function<void(bool, const QString&, const QByteArray&)> done);
     /// Fetch a post's file now (a click).
     int fetchEd3kRoomMedia(const QString& room, const QString& root, ResponseCallback callback = nullptr);
+    // rooms found (room.md §5.1, §5.2)
+    /// -> {running, searching, asking, friendsNext, rooms: [{link, title, about, ...}]}
+    void requestEd3kRoomDirectory(const QObject* owner, ResponseCallback callback);
+    int findEd3kRooms(const QString& words, ResponseCallback callback = nullptr);
+    /// -16: one runs or ran within 5 min; -18: no friends
+    int askEd3kFriendRooms(ResponseCallback callback = nullptr);
+    int setEd3kRoomListed(const QString& room, bool on, ResponseCallback callback = nullptr);
+    int setEd3kRoomRecommended(const QString& room, bool on, ResponseCallback callback = nullptr);
 
     // -- My ed3k Sets (the user's own sets, IPC 1145-1148, batch 15) -------------
     // Ids: FileSet.id as 32 hex digits; kinds 1 open, 2 hidden, 3 paid. Failure: [false, {error}].
@@ -507,6 +515,8 @@ signals:
     void ed3kRoomNotice(const Ipc::IpcMessage& msg);
     /// [room, root, state] — a post's media changed (Ed3kRoomMedia::State).
     void ed3kRoomMedia(const Ipc::IpcMessage& msg);
+    /// [] — rooms found or a search's state changed: requestEd3kRoomDirectory.
+    void ed3kRoomDirectoryChanged(const Ipc::IpcMessage& msg);
     /// [{claims, rate, delay, address}] — the stake claims of own burns changed (credit.md §6.7).
     void ed3kStakeClaimsChanged(const Ipc::IpcMessage& msg);
     /// [{what, state, revert, tx}] — a stake transaction moved.

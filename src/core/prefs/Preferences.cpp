@@ -3029,9 +3029,7 @@ bool Preferences::applyEd3kCreditKey(Ed3kCreditPrefs& c, const QString& key, con
         const uint64 v = val.toString().trimmed().toULongLong(&ok);
         return ok ? v : old;
     };
-    if (key == QLatin1StringView("ed3kCreditDownload"))
-        c.download = val.toBool(c.download);
-    else if (key == QLatin1StringView("ed3kCreditChainId"))
+    if (key == QLatin1StringView("ed3kCreditChainId"))
         c.chainId = u64(c.chainId);
     else if (key == QLatin1StringView("ed3kCreditContract"))
         c.contract = val.toString().trimmed();
@@ -4720,7 +4718,6 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kSitePort"), static_cast<qint64>(ed3kSitePort()));
     {
         const Ed3kCreditPrefs c = ed3kCredit();
-        prefs.insert(QStringLiteral("ed3kCreditDownload"), c.download);
         // u64 as a string: a chain ID may not fit a CBOR signed int
         prefs.insert(QStringLiteral("ed3kCreditChainId"), QString::number(c.chainId));
         prefs.insert(QStringLiteral("ed3kCreditContract"), c.contract);
@@ -6700,7 +6697,6 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kSitePort = (sitePort >= 0 && sitePort <= 65535) ? static_cast<uint16>(sitePort) : 0;
             if (auto cr = e3["credit"]) {
                 Ed3kCreditPrefs& c = m_data->ed3kCredit;
-                c.download = cr["download"].as<bool>(c.download);
                 c.chainId = cr["chainId"].as<uint64>(c.chainId);
                 c.contract = QString::fromStdString(cr["contract"].as<std::string>(c.contract.toStdString())).trimmed();
                 c.quorum = std::clamp<uint32>(cr["quorum"].as<uint32>(c.quorum), 1, 16);
@@ -8306,7 +8302,6 @@ QByteArray Preferences::encode() const
     {
         const Ed3kCreditPrefs& c = m_data->ed3kCredit;
         out << YAML::Key << "credit" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "download" << YAML::Value << c.download;
         out << YAML::Key << "chainId" << YAML::Value << c.chainId;
         out << YAML::Key << "contract" << YAML::Value << c.contract.toStdString();
         out << YAML::Key << "quorum" << YAML::Value << c.quorum;

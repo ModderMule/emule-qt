@@ -11,6 +11,7 @@
 
 #include "app/IpcClient.h"
 #include "controls/LogTextView.h"
+#include "panels/Ed3kRoomFinder.h"
 #include "panels/Ed3kRoomList.h"
 #include "panels/Ed3kRoomTab.h"
 #include "utils/MediaSniff.h"
@@ -65,6 +66,7 @@ using Ipc::IpcMessage;
 namespace {
 
 const QString kRoomListKey = QStringLiteral("__ed3krooms__");
+const QString kRoomFinderKey = QStringLiteral("__ed3kroomfinder__");
 constexpr qint64 kBanSeconds = 30ll * 24 * 3600;   // room.md §2.3: at most 30 days
 
 // ED3K_ROOM_* of ed3k.h (the GUI does not include it)
@@ -90,6 +92,8 @@ struct RoomForm {
     qint64 mediaMax = 0;   ///< bytes, 0 = no media
     bool files = false;    ///< text, NZB, DLC, torrent too (§2.6)
     int keepDays = 1;
+    bool listed = false;    ///< public: listed for everyone (§5.1)
+    bool canList = true;    ///< not under the anonymous key
 };
 
 /// Someone else's post, not muted: one that can be unread.
@@ -153,6 +157,19 @@ std::optional<RoomForm> askRoomForm(QWidget* parent, const QString& caption, con
     files->setChecked(start.files && start.mediaMax > 0);
     files->setEnabled(media->isChecked());
     QObject::connect(media, &QCheckBox::toggled, files, &QWidget::setEnabled);
+    // §5.1: the owner's choice; a room with a secret is never listed
+    auto* listed = new QCheckBox(IrcPanel::tr("List this room publicly"), &dlg);
+    listed->setObjectName(QStringLiteral("roomListed"));
+    listed->setToolTip(start.canList
+                           ? IrcPanel::tr("Everyone can find the room by the words of its title, and members can recommend it to "
+                                          "their friends. It shows that your node publishes this room")
+                                 + QStringLiteral(". ") + IrcPanel::tr("Listing it also recommends it to your friends")
+                           : IrcPanel::tr("A room under your anonymous key is not listed"));
+    listed->setChecked(start.listed);
+    const auto updateListed = [listed, kind, canList = start.canList, isPrivate = !create && (start.flags & kRoomPrivate) != 0] {
+        listed->setEnabled(canList && !isPrivate && !(kind->currentData().toInt() & kRoomPrivate));
+    };
+    QObject::connect(kind, &QComboBox::currentIndexChanged, listed, updateListed);
     auto* keep = new QSpinBox(&dlg);
     keep->setRange(1, kKeepDaysMax);
     keep->setSuffix(IrcPanel::tr(" day(s)"));
@@ -179,6 +196,8 @@ std::optional<RoomForm> askRoomForm(QWidget* parent, const QString& caption, con
         }
     }
     form->addRow(QString(), moderated);
+    form->addRow(QString(), listed);
+    updateListed();
     form->addRow(IrcPanel::tr("Media:"), mediaRow);
     form->addRow(QString(), files);
     form->addRow(IrcPanel::tr("History kept:"), keep);
@@ -197,6 +216,7 @@ std::optional<RoomForm> askRoomForm(QWidget* parent, const QString& caption, con
     out.mediaMax = media->isChecked() ? qint64(mediaMiB->value() * (1 << 20)) : 0;
     out.files = media->isChecked() && files->isChecked();
     out.keepDays = keep->value();
+    out.listed = listed->isEnabled() && listed->isChecked();
     return out;
 }
 
@@ -357,7 +377,23 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
                 m_tabWidget->setCurrentIndex(idx);
         }
     }
+    if (!m_roomFinder) {
+        // "Find rooms (ed3k)" after it: listed and recommended rooms
+        m_roomFinder = new Ed3kRoomFinder(m_ipc, this);
+        m_roomFinder->setMemberCheck([this](const QString& link) { return isEd3kRoomMember(link); });
+        connect(m_roomFinder, &Ed3kRoomFinder::joinRequested, this, [this](const QString& link) { (void)openEd3kRoomLink(link); });
+        IrcChannel ch;
+        ch.name = tr("Find rooms (ed3k)");
+        ch.type = IrcChannel::Ed3kRoomFinder;
+        ch.widget = m_roomFinder;
+        const int idx = m_tabWidget->insertTab(m_tabWidget->indexOf(m_roomList) + 1, m_roomFinder,
+                                               skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
+        m_tabWidget->tabBar()->setTabButton(idx, QTabBar::RightSide, nullptr);
+        m_tabWidget->tabBar()->setTabButton(idx, QTabBar::LeftSide, nullptr);
+        m_channels[kRoomFinderKey] = ch;
+    }
     m_roomList->setRooms(rooms);
+    m_roomFinder->refreshMembership();
 
     QStringList present;
     for (const QCborValue& v : rooms) {
@@ -623,6 +659,16 @@ void IrcPanel::onEd3kRoomAction(int action, const QString& room)
         if (Ed3kRoomTab* t = tab ? tab : ensureRoomTab(room))
             editEd3kRoomInfo(t);
         break;
+    case A::Recommend: {
+        const bool on = !row.value(QStringLiteral("recommended")).toBool();
+        if (!m_ipc)
+            return;
+        m_ipc->setEd3kRoomRecommended(room, on, [self = QPointer<IrcPanel>(this)](const IpcMessage& r) {
+            if (self && (!r.isValid() || !r.fieldBool(0)))
+                self->ed3kRoomFailed(tr("The recommendation was not changed"), r);
+        });
+        break;
+    }
     case A::ChangeNick: {
         bool ok = false;
         const QString nick = QInputDialog::getText(this, tr("ed3k room"), tr("Your nick in this room:"), QLineEdit::Normal,
@@ -1019,6 +1065,16 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
     }
 }
 
+void IrcPanel::setEd3kRoomListed(const QString& room, bool on)
+{
+    if (!m_ipc)
+        return;
+    m_ipc->setEd3kRoomListed(room, on, [self = QPointer<IrcPanel>(this)](const IpcMessage& r) {
+        if (self && (!r.isValid() || !r.fieldBool(0)))
+            self->ed3kRoomFailed(tr("The public listing was not changed"), r);
+    });
+}
+
 void IrcPanel::createEd3kRoom()
 {
     if (!m_ipc || !m_ipc->isConnected())
@@ -1034,7 +1090,7 @@ void IrcPanel::createEd3kRoom()
         return;
     m_ipc->createEd3kRoom(form->title, form->about, form->flags, nick,
                           [self = QPointer<IrcPanel>(this), mediaMax = form->mediaMax, files = form->files,
-                           days = form->keepDays](const IpcMessage& r) {
+                           days = form->keepDays, listed = form->listed](const IpcMessage& r) {
                               if (!self)
                                   return;
                               if (!r.isValid() || !r.fieldBool(0)) {
@@ -1048,6 +1104,8 @@ void IrcPanel::createEd3kRoom()
                                       if (self && (!l.isValid() || !l.fieldBool(0)))
                                           self->ed3kRoomFailed(tr("The media and history limits were not set"), l);
                                   });
+                              if (listed)
+                                  self->setEd3kRoomListed(room, true);
                               // the list comes with PushEd3kRoomsChanged; then the tab opens
                               self->m_roomTabsClosed.removeAll(room);
                               self->appendInfo(self->m_statusKey,
@@ -1107,6 +1165,8 @@ void IrcPanel::editEd3kRoomInfo(Ed3kRoomTab* tab)
     start.mediaMax = row.value(QStringLiteral("mediaMax")).toInteger();
     start.files = row.value(QStringLiteral("files")).toBool();
     start.keepDays = int(std::max<qint64>(1, row.value(QStringLiteral("keepHours")).toInteger() / 24));
+    start.listed = row.value(QStringLiteral("listWanted")).toBool();
+    start.canList = row.value(QStringLiteral("key")).toString() != QLatin1String("Anonymous");
     const auto form = askRoomForm(this, tr("Room info"), start, false);
     if (!form)
         return;
@@ -1121,6 +1181,8 @@ void IrcPanel::editEd3kRoomInfo(Ed3kRoomTab* tab)
                                if (self && (!r.isValid() || !r.fieldBool(0)))
                                    self->ed3kRoomFailed(tr("The room info was not changed"), r);
                            });
+    if (form->listed != start.listed)
+        setEd3kRoomListed(tab->room(), form->listed);
 }
 
 void IrcPanel::admitEd3kMember(const QString& room, const QString& memberKey)

@@ -123,6 +123,9 @@
         <file alias="UsenetSearch.ico">icons/UsenetSearch.ico</file>
         <file alias="Torrent.ico">icons/Torrent.ico</file>
         <file alias="I2P.ico">icons/I2P.ico</file>
+        <file alias="BuddyServed.ico">icons/BuddyServed.ico</file>
+        <file alias="BuddyOurs.ico">icons/BuddyOurs.ico</file>
+        <file alias="Forwarding.ico">icons/Forwarding.ico</file>
         <file alias="Hoster.ico">icons/Hoster.ico</file>
         <file alias="DownloadsFolder.ico">icons/DownloadsFolder.ico</file>
         <file alias="Preferences.ico">icons/Preferences.ico</file>

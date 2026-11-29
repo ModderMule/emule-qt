@@ -1070,7 +1070,15 @@ void tst_ServerSocket::ipv6Callback_failAndRequestedForms()
     const char fail[5] = {0x56, 0x34, 0x12, 0x00, IPV6CB_REFUSED_NOT_OPTED_IN};
     writeRawPacket(rig.serverSide, OP_EDONKEYPROT, OP_CALLBACK_FAIL, fail, 5);
 
-    const Address v6 = Address::fromString(QStringLiteral("2001:db8::1234"));
+    // never dialled: loopback, LAN, port 0
+    for (const auto& bad : {std::pair{"::1", "3612"}, {"fd00::1", "3612"}, {"fe80::1", "3612"}, {"2a01:4f8::1", "0000"}}) {
+        const Address a = Address::fromString(QString::fromLatin1(bad.first));
+        QByteArray p(reinterpret_cast<const char*>(a.ipv6Bytes().data()), 16);
+        p += QByteArray::fromHex(bad.second);
+        writeRawPacket(rig.serverSide, OP_EDONKEYPROT, OP_CALLBACKREQUESTED_IPV6, p.constData(), 18);
+    }
+
+    const Address v6 = Address::fromString(QStringLiteral("2a01:4f8::1234"));
     QByteArray cb(reinterpret_cast<const char*>(v6.ipv6Bytes().data()), 16);
     cb += QByteArray::fromHex("3612");                       // port 4662, LE
     writeRawPacket(rig.serverSide, OP_EDONKEYPROT, OP_CALLBACKREQUESTED_IPV6, cb.constData(), 18);

@@ -11,8 +11,11 @@
 ///   afterwards (proxyRooted)
 /// - §7 samples, disputes, drops: Ed3kProxyPlan; blocks go to the host (blockReady), which writes them
 /// - §6.3/§6.4: an ALIAS SAME record of a node that is no proxy of the file, with the block hashes from
-///   a source at another site than every proxy, is an independent root; the host's own hoster
-///   checksum is the other (independent()). Then late receipts, sent again for keepDays
+///   a source at another site than every proxy, and 3 publisher sites or an own piece from the link
+///   that fits, is an independent root; the host's own hoster checksum is the other (independent()).
+///   Then late receipts, sent again for keepDays. Without sites or piece it is a hint only
+/// - §7.1 mirrors (setMirrors): other links of the file, shown to be it by own Checks, Kad records or a
+///   proven root, bought from too; one piece of each is compared first
 /// - money: nothing without Wallet::ready; never above maxPrice per MiB or dayCap per local day
 /// - kept in <config>/ed3k/hoster/proxy-buy.json (owner-only, made on the first need): spending of the
 ///   day, proxies dropped with their evidence, late receipts to send
@@ -27,6 +30,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include <cstdint>
@@ -60,11 +64,19 @@ public:
     /// credit.md §5.2: the hold wanted at each uploader of the bid on @p root, in bytes at its price.
     virtual void holdBytes(const ffi::Root& root, std::uint64_t bytes) = 0;
     virtual std::optional<std::uint32_t> aliasStart(const ffi::Key32& linkId) = 0;
+    /// The same by the file's checksum: scheme "md5", "sha1" or "sha256".
+    virtual std::optional<std::uint32_t> aliasStartHash(std::string_view scheme, std::span<const std::uint8_t> id)
+    {
+        Q_UNUSED(scheme)
+        Q_UNUSED(id)
+        return std::nullopt;
+    }
     /// The candidates of a search that ended, publishers as node ids; ends it.
     struct Alias {
         ffi::Root root;
         std::uint64_t size = 0;
         std::vector<ffi::NodeId> publishers;
+        std::uint32_t sites = 0;   ///< publisher sites
     };
     virtual std::vector<Alias> aliasTake(std::uint32_t search) = 0;
     virtual void aliasEnd(std::uint32_t search) = 0;
@@ -93,6 +105,7 @@ class Ed3kProxyBuyer : public QObject {
 public:
     using Node = Ed3kProxyPlan::Node;
     using Key = Ed3kProxyPlan::Key;
+    using From = Ed3kProxyPlan::From;
 
     /// Where a buy stands; the join words it as an item state and reason.
     enum class Phase : int {
@@ -145,6 +158,15 @@ public:
         std::int64_t resumeAt = 0;   ///< unix s
         bool sampled = false;
         bool ownSampled = false;     ///< compared with the own account's fetch and agreed
+        QString host;                ///< the mirror it fetches; empty: the file's own link
+    };
+    /// A link of the file besides its own.
+    struct MirrorInfo {
+        QString host;
+        QString state;   ///< "used", "waiting" (compared first), "no" (nothing shows it), "left", "out"
+        QString by;      ///< "root", "checksum", "kad"; empty: nothing
+        QString note;
+        int pieces = 0;
     };
     struct Info {
         Phase phase = Phase::Idle;
@@ -155,7 +177,9 @@ public:
         int ownChecked = 0;              ///< pieces fetched with the own account to compare
         int ownInconclusive = 0;         ///< of them other, but too late to count (the hoster may have replaced the file)
         QString agreedChecksum;          ///< confidence only
+        bool kadOnly = false;            ///< the file rests on links only Kad records pair
         std::vector<ProxyInfo> proxies;
+        std::vector<MirrorInfo> mirrors;
     };
 
     /// @p stateFile: proxy-buy.json. The session one: events and engine of @p session.
@@ -173,18 +197,29 @@ public:
 
     /// Samples by the user's own account; null: none.
     void setOwn(Ed3kProxyOwn* own) { m_own = own; }
+    /// Asks the host to Check the links of an item again (ownCheck() follows).
+    void setRecheck(std::function<void(quint32 id)> f) { m_recheck = std::move(f); }
     /// Piece @p piece of @p id fetched from the hoster on @p day. @p proves: from the link, or a link the
-    /// hosters' checksums show to be the same file; @p fromLink: from the link itself.
-    void ownFetched(quint32 id, std::uint32_t piece, const Key& cv, std::uint32_t day, bool proves, bool fromLink);
+    /// hosters' checksums show to be the same file; @p fromLink: from the link itself. @p url: the link
+    /// fetched from, when one of the mirrors.
+    void ownFetched(quint32 id, std::uint32_t piece, const Key& cv, std::uint32_t day, bool proves, bool fromLink, const QString& url = {});
     void ownFailed(quint32 id);
     /// §6.3 "Publishing the link": an own fetch from the link agreed with the proven root.
     [[nodiscard]] bool ownVouched(quint32 id) const;
+    /// The mirrors an own fetch vouched for the same way.
+    [[nodiscard]] QStringList ownVouchedMirrors(quint32 id) const;
+    /// Other links of the item (after start()).
+    void setMirrors(quint32 id, const QStringList& urls);
+    /// The own resolver's Check of the item's link or a mirror.
+    void ownCheck(quint32 id, const QString& url, std::uint64_t size, const QString& type, const QString& value);
+    /// Checksums (type, value) that prove the file: of its own link, then of mirrors pieces came from.
+    [[nodiscard]] QList<std::pair<QString, QString>> checksums(quint32 id) const;
 
     /// Buys @p link for item @p id; goes on from @p saved (json()). @p size 0: unknown. @p claimed:
     /// an ALIAS root to prove first; its publishers.
     /// @p proofOnly: the file is done, only a proof of it is looked for; nothing is bought.
     bool start(quint32 id, const QString& link, std::uint64_t size, const QJsonObject& saved,
-               const std::optional<ffi::Root>& claimed = {}, const std::vector<ffi::NodeId>& publishers = {}, bool proofOnly = false);
+               const std::optional<ffi::Root>& claimed = {}, const std::vector<ffi::NodeId>& publishers = {}, bool proofOnly = false, std::uint32_t claimSites = 0);
     /// Closes the streams, keeps nothing; json() first.
     void stop(quint32 id);
     /// The node stops: every stream is gone.
@@ -212,8 +247,9 @@ public:
     /// The host's own hoster checksum matched the whole file: independent, late receipts go out.
     void independent(quint32 id);
     /// The host's checksum did not match: a single proxy is dropped for good, several are kept as
-    /// suspects (their commitments stay as evidence).
-    void mismatch(quint32 id);
+    /// suspects (their commitments stay as evidence). True: the mirrors were not one file, it goes on with
+    /// one link (§7.1).
+    bool mismatch(quint32 id);
 
     /// µ spent on proxies today.
     [[nodiscard]] std::uint64_t spentToday() const;
@@ -254,6 +290,7 @@ private:
     struct Stream {
         quint32 id = 0;
         Node node{};
+        std::uint32_t link = 0;
         bool slot = false;
         bool ready = false;              ///< CHECKING ended
         std::uint32_t rank = 0;
@@ -264,20 +301,29 @@ private:
         std::map<std::uint32_t, std::uint64_t> left;   ///< piece → bytes to come
         std::set<std::uint32_t> writes;  ///< pieces whose bytes go to disk
     };
-    struct Buy {
-        quint32 id = 0;
-        QString link;
+    /// A link of the file, by its number in the plan.
+    struct Mirror {
+        QString url;
         std::string host;
-        ffi::Key32 linkId{};
-        Ed3kProxyPlan plan;
-        std::map<Node, Ed3kProxyPlan::Offer> offers;
-        std::map<Node, ffi::Source> sources;
+        ffi::Key32 id{};
         std::optional<std::uint64_t> lookup;
         std::int64_t searchAt = 0;       ///< next search
+        std::optional<std::uint32_t> alias;   ///< its record, for the pairing
+        std::int64_t aliasAt = 0;        ///< next one
+        std::uint64_t holdMib = 0;       ///< wanted per proxy (setHold)
+    };
+    struct Buy {
+        quint32 id = 0;
+        std::vector<Mirror> links;       ///< as plan.links(); an empty url: not given this time
+        Ed3kProxyPlan plan;
+        std::map<From, Ed3kProxyPlan::Offer> offers;
+        std::map<From, ffi::Source> sources;
         std::int64_t capUntil = 0;
         std::int64_t sampleWait = 0;
         std::uint32_t focus = 0;
-        std::uint64_t holdMib = 0;       ///< wanted per proxy (setHold)
+        std::int64_t conflictAt = 0;     ///< mirrors disagree since then
+        std::optional<std::uint32_t> changedLink;   ///< CHANGED: its pieces wait for a Check of the others
+        std::int64_t changedUntil = 0;
         Phase phase = Phase::Idle;
         QString arg;
         std::int64_t until = 0;
@@ -292,6 +338,11 @@ private:
         // §6.3 / §6.4
         std::optional<std::uint32_t> alias;
         std::optional<ffi::Root> claimed;
+        std::uint32_t claimSites = 0;    ///< publisher sites of its record
+        std::uint32_t claimLink = 0;     ///< the link the record is of
+        bool hashTried = false;          ///< a record of its checksum looked for
+        std::optional<ffi::Root> hint;   ///< a claim its hashes were got of, confidence only (§6.3)
+        std::vector<Key> hintCvs;
         std::vector<ffi::NodeId> publishers;
         std::optional<std::uint64_t> sourceLookup;
         std::optional<std::uint64_t> hashStream;
@@ -339,6 +390,16 @@ private:
     void nextHashSource(Buy& b);
     void proven(Buy& b, const std::vector<ffi::Key32>& cvs);
     void proofFailed(Buy& b);
+    /// The hint becomes the claim again once an own piece fits it.
+    void judgeHint(Buy& b);
+    /// A record of the file's checksum names a root too (hoster.md §4.1).
+    bool searchByHash(Buy& b);
+    /// §7.1: Kad records of the links, the compare sample, what links disagree on.
+    void tendMirrors(Buy& b);
+    [[nodiscard]] std::function<std::uint32_t(std::uint32_t)> random() const;
+    /// The links are @p b's own ones; nullopt: no such one.
+    [[nodiscard]] std::optional<std::uint32_t> linkAt(const Buy& b, const QString& url) const;
+    [[nodiscard]] bool searching(const Buy& b) const;
     /// The own account fetches what planSamples() gave it; plans first.
     void sample(Buy& b);
     void fetchOwn(Buy& b);
@@ -354,7 +415,7 @@ private:
     /// as far as the hold made before covers.
     [[nodiscard]] bool unbroken(const Buy& b) const;
     /// Capped, but @p node may send one piece for the own account to compare.
-    [[nodiscard]] bool probe(const Buy& b, const Node& node) const;
+    [[nodiscard]] bool probe(const Buy& b, const From& from) const;
     [[nodiscard]] bool sole(const Buy& b) const;
     [[nodiscard]] std::uint64_t inFlightCost(const Buy& b) const;
     [[nodiscard]] std::uint64_t pendingCost() const;
@@ -364,7 +425,7 @@ private:
     void setHold(Buy& b);
     /// Queues @p bytes of @p node as late receipts: at most 10 GiB a day, within kKeepS.
     void queueLate(const Buy& b, const Ed3kProxyPlan::Proxy& p, std::uint64_t bytes);
-    [[nodiscard]] std::set<Node> connected(const Buy& b) const;
+    [[nodiscard]] std::set<From> connected(const Buy& b) const;
     [[nodiscard]] Buy* buy(quint32 id);
     [[nodiscard]] const Buy* buy(quint32 id) const;
     [[nodiscard]] std::int64_t now() const;
@@ -379,6 +440,7 @@ private:
     Ed3kProxyOwn* m_own = nullptr;
     std::function<void(const ffi::Root&, bool)> m_bidGuard;
     std::function<bool(quint32, std::uint32_t)> m_elsewhere;
+    std::function<void(quint32)> m_recheck;
     std::function<std::int64_t()> m_clock;
     std::function<std::uint32_t(std::uint32_t)> m_random;
     std::map<quint32, std::unique_ptr<Buy>> m_buys;

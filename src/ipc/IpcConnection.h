@@ -68,6 +68,10 @@ public:
     /// replaced by a newer with the same snapshotPushKey. Off by default.
     void setCoalesceIncoming(bool on) { m_coalesceIncoming = on; }
 
+    /// Largest frame and unread backlog of the peer; past it protocolError() and closed.
+    /// 0 = MaxPayloadSize frames only. For a peer not authenticated yet.
+    void setInputLimit(qint64 bytes) { m_inputLimit = bytes; }
+
     /// Frames replaced by a newer one before they were dispatched.
     [[nodiscard]] quint64 coalescedFrames() const { return m_coalesced; }
 
@@ -145,6 +149,7 @@ private:
     qint64 m_queueBase = 0;
     QHash<quint64, qint64> m_queuedKeys;   ///< key -> sequence of its live entry
     quint64 m_coalesced = 0;
+    qint64 m_inputLimit = 0;
     int m_budgetMs = 15;
     bool m_coalesceIncoming = false;
     bool m_drainQueued = false;

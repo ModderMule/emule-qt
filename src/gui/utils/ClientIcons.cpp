@@ -300,6 +300,38 @@ QIcon sourceStateIcon(SourceStateIcon kind)
     return icons[static_cast<int>(kind)];
 }
 
+BuddyRole buddyRoleOf(const QString& token)
+{
+    return token == QLatin1String("served") ? BuddyRole::Served
+         : token == QLatin1String("ours")   ? BuddyRole::Ours
+                                            : BuddyRole::None;
+}
+
+QIcon withBuddyIcon(const QIcon& base, BuddyRole role)
+{
+    switch (role) {
+    case BuddyRole::Served: return iconPair(base, skinIcon(QStringLiteral(":/icons/BuddyServed.ico")));
+    case BuddyRole::Ours:   return iconPair(base, skinIcon(QStringLiteral(":/icons/BuddyOurs.ico")));
+    case BuddyRole::None:   break;
+    }
+    return base;
+}
+
+QString buddyText(BuddyRole role, bool ed3k)
+{
+    switch (role) {
+    case BuddyRole::Served:
+        return ed3k ? QCoreApplication::translate("ClientIcons", "We are a relay (buddy) for this firewalled node")
+                    : QCoreApplication::translate("ClientIcons", "We are the buddy of this firewalled client");
+    case BuddyRole::Ours:
+        return ed3k ? QCoreApplication::translate("ClientIcons", "Our relay (buddy): other nodes reach us through it")
+                    : QCoreApplication::translate("ClientIcons", "Our buddy: other clients reach us through it");
+    case BuddyRole::None:
+        break;
+    }
+    return {};
+}
+
 QIcon iconPair(const QIcon& first, const QIcon& second)
 {
     static QHash<QString, QIcon> cache;
@@ -312,14 +344,20 @@ QIcon iconPair(const QIcon& first, const QIcon& second)
 
     constexpr int kSize = 16;
     constexpr int kStep = 20;
+    // a first that is a pair already (source rows) keeps its width
+    int firstWidth = kSize;
+    if (const QList<QSize> sizes = first.availableSizes();
+        !sizes.isEmpty() && sizes.constFirst().width() > sizes.constFirst().height() && sizes.constFirst().height() > 0)
+        firstWidth = kSize * sizes.constFirst().width() / sizes.constFirst().height();
+    const int secondX = firstWidth + (kStep - kSize);
     const qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
-    QPixmap pm(qRound((kStep + kSize) * dpr), qRound(kSize * dpr));
+    QPixmap pm(qRound((secondX + kSize) * dpr), qRound(kSize * dpr));
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
     {
         QPainter p(&pm);
-        first.paint(&p, QRect(0, 0, kSize, kSize));
-        second.paint(&p, QRect(kStep, 0, kSize, kSize));
+        first.paint(&p, QRect(0, 0, firstWidth, kSize));
+        second.paint(&p, QRect(secondX, 0, kSize, kSize));
     }
     QIcon icon(pm);
     if (cache.size() > 500)

@@ -102,6 +102,9 @@ struct SearchResultRow {
     /// Model-assigned identity, never 0. Child indexes carry it as internalId.
     quintptr uid = 0;
 
+    /// Nobody is known to have the file whole: no complete source, a torrent without
+    /// seeders, a Kad file without sources. Never for kinds that state no counts.
+    [[nodiscard]] bool knownIncomplete() const;
     [[nodiscard]] bool isMeta() const { return metaKind != 0; }
     [[nodiscard]] bool isTorrent() const { return metaKind == 1 || metaKind == 2; }
     [[nodiscard]] bool isUsenet() const { return metaKind == 3; }

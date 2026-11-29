@@ -343,6 +343,7 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
     // Kad search started later runs — and reports its results — under.
     backend.create = [&list](const SearchParams& params) -> uint32 {
         const uint32 searchID = list.reserveSearch();
+        list.setSourceLimits(searchID, params);
         if (params.internal)
             list.markInternal(searchID);   // before the first state signal
         return searchID;

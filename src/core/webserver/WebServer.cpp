@@ -4273,7 +4273,8 @@ QString WebServer::buildHosterProxies(const QString& id, const QCborArray& items
         const qint64 price = p.value(QStringLiteral("price")).toInteger();
         QHash<QString, QString> h;
         h[QStringLiteral("ProxyNode")] = htmlText(node.left(8));
-        h[QStringLiteral("ProxyNodeTitle")] = htmlText(node);
+        const QString host = p.value(QStringLiteral("host")).toString();
+        h[QStringLiteral("ProxyNodeTitle")] = htmlText(host.isEmpty() ? node : node + QStringLiteral(" - ") + host);
         h[QStringLiteral("ProxyState")] = htmlText(proxyStateName(p.value(QStringLiteral("state")).toString(),
                                                                   p.value(QStringLiteral("resumeAt")).toInteger()));
         h[QStringLiteral("ProxyNote")] = htmlText(p.value(QStringLiteral("note")).toString());
@@ -4292,6 +4293,8 @@ QString WebServer::buildHosterProxies(const QString& id, const QCborArray& items
                                credits(info->value(QStringLiteral("spentToday")).toInteger()));
     if (const qint64 n = info->value(QStringLiteral("ownChecked")).toInteger(); n > 0)
         summary += QLatin1Char(' ') + tr("%n piece(s) checked with your own account.", nullptr, int(n));
+    if (info->value(QStringLiteral("kadOnly")).toBool())
+        summary += QLatin1Char(' ') + tr("Only Kad records say that its links are the same file.");
     vars[QStringLiteral("ProxySummary")] = htmlText(summary);
     vars[QStringLiteral("ProxyLines")] = lines;
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PROXIES")), vars);

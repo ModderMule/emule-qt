@@ -130,6 +130,10 @@ void ArticleFetcher::startBody()
             if (!m_writeError.isEmpty())
                 return;
 
+            // a range it can't have: nothing written, fails as a size mismatch at =yend
+            if (!m_bodyCommand->decoder().partValid())
+                return;
+
             if (!m_positioned) {
                 // YencDecoder::offset() has already applied the 1-based
                 // correction; a single-part post with no =ypart reports 0.
@@ -142,6 +146,7 @@ void ArticleFetcher::startBody()
                 return;
             m_decodedBytes += chunk.size();
         });
+    m_bodyCommand->setMaxEnd(m_maxFileEnd);
 
     m_socket->sendCommand(m_bodyCommand.get());
 

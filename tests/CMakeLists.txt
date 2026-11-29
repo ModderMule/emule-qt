@@ -1185,6 +1185,25 @@ target_include_directories(tst_ClientSelection PRIVATE
 target_link_libraries(tst_ClientSelection PRIVATE
     eMule::Core eMule::Ipc Qt6::Widgets)
 
+# The Forwarding list (ed3k hop traffic) and the buddy icon of the client lists.
+emule_add_test(tst_ForwardingList FOLDER "Gui"
+    SOURCES tst_ForwardingList.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/ClientListModel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/ForwardingListModel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/PriorityText.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc"
+            "${CMAKE_SOURCE_DIR}/resources/flags.qrc")
+target_include_directories(tst_ForwardingList PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_ForwardingList PRIVATE
+    eMule::Core eMule::Ipc Qt6::Widgets Qt6::Test)
+
 # Any list (Kad contacts, friends, IRC nicks, ...): removing the current row
 # selects nothing else, as MFC DeleteItem.
 emule_add_test(tst_NoNeighbourSelect FOLDER "Gui"
