@@ -78,6 +78,11 @@ struct DownloadPlanState {
     bool operator==(const DownloadPlanState&) const = default;
 };
 
+/// What planDownload divides, KB/s. The limit; without one the line @p capacityKb, but only
+/// while two engines compete: one alone stays unlimited. 0 = nothing to divide.
+[[nodiscard]] qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& ed2k,
+                                       const EngineDemand& usenet, const EngineDemand& bt);
+
 /// Priority eD2K > Usenet > BitTorrent: BitTorrent is split against eD2K and Usenet
 /// together, then what they get is split between them by @p usenetSharePercent.
 /// @p ceilingKb 0 = unlimited.

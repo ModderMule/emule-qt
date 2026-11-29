@@ -182,6 +182,7 @@
     <ClCompile Include="..\..\src\gui\dialogs\WebLinksDialog.cpp" />
     <ClCompile Include="..\..\src\gui\controls\FileCheckButtons.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Ed2kLinkImporter.cpp" />
     <ClCompile Include="..\..\src\gui\utils\TorrentLinks.cpp" />
     <ClCompile Include="..\..\src\gui\utils\HttpCacheLinkImporter.cpp" />
@@ -210,6 +211,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\ContentScrollArea.h">

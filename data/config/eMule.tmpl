@@ -1871,14 +1871,114 @@ unRestore();
  <button type="submit" name="op" value="retry" [FormOff]>{{Retry}}</button>
  <button type="submit" name="op" value="remove" [FormOff]>{{Remove}}</button>
  <button type="submit" name="op" value="delete" [FormOff] onclick="return confirm('{{js:Remove the ticked downloads and delete their files?}}')">{{Remove and delete files}}</button>
+ &nbsp;
+ <input type="hidden" name="allowprivate" value="0">
+ <button type="submit" name="op" value="proxy" [FormOff] title="{{Others with a premium account fetch the file for you, paid with credits}}" onclick="return hosterProxy(this.form)">{{Proxy Download}}</button>
+ <button type="submit" name="op" value="proxystop" [FormOff] onclick="return confirm('{{js:The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away. Continue?}}')">{{Stop Using Proxy}}</button>
 </form>
+<div data-live="hoster-proxies">[HosterProxies]</div>
+<div data-live="proxy-cache">[ProxyCache]</div>
+<script>
+function hosterProxy(f){
+ var rows=f.querySelectorAll('tbody input[type=checkbox]:checked'),priv=false;
+ rows.forEach(function(c){if(c.closest('tr').dataset.private==='1')priv=true;});
+ var q='{{js:The proxy learns the link and your address. What was downloaded so far and is not verified is thrown away. Continue?}}';
+ if(priv)q+='\n\n{{js:The link may carry your login or session.}}';
+ f.elements.allowprivate.value='0';
+ if(rows.length&&!confirm(q))return false;
+ f.elements.allowprivate.value=priv?'1':'0';
+ return true;
+}
+</script>
 <--TMPL_HOSTER_END-->
 
 
+<--TMPL_HOSTER_PROXIES-->
+<br>
+<p><b>{{Proxies:}}</b> [ProxyItemName] &nbsp; <a href="?w=hoster">{{Close}}</a></p>
+<p>[ProxySummary]</p>
+<table class="data-table">
+ <thead>
+  <tr>
+   <th class="left">{{Proxy}}</th>
+   <th class="left">{{Status}}</th>
+   <th>{{Pieces}}</th>
+   <th class="opt">{{Lowest price}}</th>
+   <th class="opt">{{Price}}</th>
+   <th>{{Paid}}</th>
+   <th class="opt" title="{{A piece of it was the same when fetched with your own account, or at a proxy of another network}}">{{Compared}}</th>
+  </tr>
+ </thead>
+ <tbody>[ProxyLines]</tbody>
+</table>
+<--TMPL_HOSTER_PROXIES_END-->
+
+
+<--TMPL_HOSTER_PROXY_LINE-->
+<tr>
+ <td class="left" title="[ProxyNodeTitle]">[ProxyNode]</td>
+ <td class="left" title="[ProxyNote]">[ProxyState]</td>
+ <td class="right">[ProxyPieces]</td>
+ <td class="right opt">[ProxyFloor]</td>
+ <td class="right opt">[ProxyPrice]</td>
+ <td class="right">[ProxyPaid]</td>
+ <td class="center opt">[ProxyCompared]</td>
+</tr>
+<--TMPL_HOSTER_PROXY_LINE_END-->
+
+
+<--TMPL_PROXY_CACHE-->
+<br>
+<div class="section-header"><b>{{Proxy cache}}</b></div>
+<form action="/" method="POST" class="ajax bulk">
+ <input type="hidden" name="w" value="hoster">
+ <p>[CacheSummary]</p>
+ <table class="data-table">
+  <thead>
+   <tr>
+    <th class="chk"><input type="checkbox" class="checkall" aria-label="{{All}}"></th>
+    <th class="left">{{Name}}</th>
+    <th class="left opt">{{Hoster}}</th>
+    <th class="opt">{{Size}}</th>
+    <th>{{Progress}}</th>
+    <th class="opt">{{Last use}}</th>
+    <th class="opt">{{Pinned until}}</th>
+    <th>{{Seeded}}</th>
+   </tr>
+  </thead>
+  <tbody>[CacheLines]</tbody>
+ </table>
+ <br>
+ <button type="submit" name="op" value="cacheseed" [FormOff]>{{Seed}}</button>
+ <button type="submit" name="op" value="cacheunseed" [FormOff]>{{Stop seeding}}</button>
+ <button type="submit" name="op" value="cacheremove" [FormOff] onclick="return confirm('{{js:Remove the ticked files from the proxy cache?}}')">{{Remove}}</button>
+</form>
+<--TMPL_PROXY_CACHE_END-->
+
+
+<--TMPL_PROXY_CACHE_LINE-->
+<tr>
+ <td class="center"><input type="checkbox" name="ids" value="[CacheId]"></td>
+ <td class="left">[CacheName]</td>
+ <td class="left opt">[CacheHost]</td>
+ <td class="right opt">[CacheSize]</td>
+ <td class="center">
+  <div class="progress-bar">
+   <div class="progress-fill" style="width:[CachePercent]%"></div>
+   <div class="progress-text">[CachePercent]%</div>
+  </div>
+ </td>
+ <td class="right opt">[CacheLastUse]</td>
+ <td class="right opt">[CachePinned]</td>
+ <td class="center">[CacheSeeded]</td>
+</tr>
+<--TMPL_PROXY_CACHE_LINE_END-->
+
+
 <--TMPL_HOSTER_LINE-->
-<tr data-status="[HosterStatusKey]" data-status-text="[HosterStatus]">
+<tr data-status="[HosterStatusKey]" data-status-text="[HosterStatus]" data-private="[HosterPrivate]">
  <td class="center"><input type="checkbox" name="ids" value="[HosterId]"></td>
- <td class="left" title="[HosterUrl]">[HosterName]</td>
+ <td class="left" title="[HosterUrl]">[HosterName] <a href="?w=hoster&amp;id=[HosterId]" title="{{Proxy Details}}" [HosterProxyOff]>({{Proxies}})</a></td>
  <td class="left opt">[HosterHost]</td>
  <td class="left opt">[HosterPackage]</td>
  <td class="right opt">[HosterSize]</td>
@@ -1889,7 +1989,7 @@ unRestore();
   </div>
  </td>
  <td class="right">[HosterSpeed]</td>
- <td class="left" title="[HosterStatusTitle]">[HosterStatus]</td>
+ <td class="left" title="[HosterStatusTitle]">[HosterStatus] <i title="[HosterMarkTitle]">[HosterMark]</i></td>
 </tr>
 <--TMPL_HOSTER_LINE_END-->
 

@@ -71,6 +71,15 @@ PairSplit computePairSplit(qint64 ceilingKb, int secondSharePercent, const Engin
     return split;
 }
 
+qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& ed2k,
+                         const EngineDemand& usenet, const EngineDemand& bt)
+{
+    if (limitKb > 0)
+        return limitKb;
+    const int active = int(ed2k.active) + int(usenet.active) + int(bt.active);
+    return active > 1 ? std::max<qint64>(0, capacityKb) : 0;
+}
+
 DownloadPlan planDownload(qint64 ceilingKb, int usenetSharePercent, int btSharePercent,
                           const EngineDemand& ed2k, const EngineDemand& usenet,
                           const EngineDemand& bt, DownloadPlanState* state)

@@ -8,9 +8,11 @@
 /// GetHosterItems maps; the /api/v1/hoster routes use it too.
 
 #include <QCborArray>
+#include <QCborMap>
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 namespace eMule {
 
@@ -30,6 +32,19 @@ public:
     /// with the count added, else 0 and why.
     virtual void openContainer(const QByteArray& data, const QString& fileName,
                                std::function<void(int added, const QString& error)> done) = 0;
+
+    // -- hoster proxy (proxy.md) --------------------------------------------
+
+    /// Proxy download from now on, or no longer (HosterAction "proxy" / "proxyStop").
+    /// Empty: taken; else why not (English).
+    virtual QString setViaProxy(quint32 id, bool on) = 0;
+    /// GetHosterProxyBuy; nullopt: no such item, or no proxy download.
+    [[nodiscard]] virtual std::optional<QCborMap> proxyBuy(quint32 id) const = 0;
+    /// GetProxyCache; empty without ed3k.
+    [[nodiscard]] virtual QCborMap proxyCache() const = 0;
+    enum class CacheAction : int { Remove = 1, SeedOn = 2, SeedOff = 3, Export = 4 };
+    /// ProxyCacheAction. Empty: done (an export runs on); else why not.
+    virtual QString proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder) = 0;
 };
 
 } // namespace eMule

@@ -6,16 +6,17 @@
 ///
 /// The size is stored in uistate.yml per class name, so the File and Search detail
 /// dialogs each keep their own. It is restored on the first show only, after the
-/// constructor's DialogSizing::applySize() set the minimum: the stored size is grown
-/// to that minimum and cut to the screen, so a bigger font or a smaller monitor still
-/// gets a window that fits. A fixed-size dialog is left alone.
+/// constructor's DialogSizing::applySize(): the stored size is grown until nothing
+/// scrolls and cut to the screen, so a bigger font or a smaller monitor still gets a
+/// window that fits.
 
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 #include <QString>
 
 namespace eMule {
 
-class RememberedSizeDialog : public QDialog {
+class RememberedSizeDialog : public FitDialog {
     Q_OBJECT
 
 public:

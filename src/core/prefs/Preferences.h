@@ -68,13 +68,14 @@ enum class HttpCacheServerAction : uint8 {
 /// Off by default (§9); no default chain or contract (§7.1). The key is not a preference:
 /// Config/ed3k/credit.key (Ed3kCredit).
 struct Ed3kCreditPrefs {
-    bool enabled = false;          ///< ed3kCreditEnabled
+    // the uploader's side is always on once the network's ledger is known
+    bool download = true;          ///< ed3kCreditDownload: the downloader's side (receipts, bids, proxy downloads)
     uint64 chainId = 0;            ///< ed3kCreditChainId; 0 = none set
     QString contract;              ///< ed3kCreditContract: 0x + 40 hex; empty = none set
     uint32 quorum = 2;             ///< ed3kCreditQuorum: endpoints that must agree (§7.3), held to 1..endpoints
     uint64 bidMaxPrice = 0;        ///< ed3kCreditBidMaxPrice: µ per MiB at most per download; 0 = receipts only
-    bool sell = false;             ///< ed3kCreditSell: sell priority slots (§5.1)
-    uint64 sellFloor = 0;          ///< ed3kCreditSellFloor: µ per MiB, the lowest bid taken
+    static constexpr uint64 kSellFloorMin = 2'000'000;   ///< regular priority: at least 2 credits per MiB
+    uint64 sellFloor = kSellFloorMin;          ///< ed3kCreditSellFloor: µ per MiB, the lowest bid taken
     uint32 sellSlots = 0;          ///< ed3kCreditSellSlots: 0 = the upload queue's slots
     // autostart highspeed download: bid autoFactor from autoThreshold credits down to ~20 credits
     bool autoBid = false;          ///< ed3kCreditAutoBid
@@ -116,6 +117,11 @@ struct Ed3kHosterAccount {
     /// the plugin's session (JSON: an OAuth token, cookies) of this login, so a browser login
     /// is not asked again after a restart; encrypted like the password, never sent over IPC
     QByteArray session{};
+    // proxy for others (proxy.md §2, §3): accounts list only; effective while the resolver says premium
+    bool proxy = true;                       ///< sell fetches of this hoster to ed3k buyers
+    int proxyShare = 50;                     ///< percent of trafficMax sold per budget day
+    quint64 proxyReserve = 0;                ///< bytes of trafficLeft kept for own downloads
+    quint64 proxyFallbackCap = 40ULL << 30;  ///< bytes per day when trafficMax is unlimited or unknown
     bool operator==(const Ed3kHosterAccount&) const = default;
     /// host, user and password alike (the session aside)
     [[nodiscard]] bool sameLogin(const Ed3kHosterAccount& o) const
@@ -159,6 +165,20 @@ struct Ed3kHosterPrefs {
     bool debridEnabled = true;
     /// ed3kHosterDebrid: multi-hoster logins (real-debrid.com, ...); user empty when the password is an API key
     QList<Ed3kHosterAccount> debrid;
+    // hoster proxy (proxy.md §10.1), YAML `ed3k: hoster: proxy:`
+    quint64 proxyCache = 50ULL << 30;      ///< ed3kHosterProxyCache: blob store cap in bytes; 0 = no cache
+    bool proxyCacheSeed = true;            ///< ed3kHosterProxyCacheSeed: whole blobs seeded under their root
+    static constexpr quint64 kProxyPriceMin = 3'000'000;   ///< proxy downloads: at least 3 credits per MiB, both sides
+    quint64 proxyFloor = kProxyPriceMin;   ///< ed3kHosterProxyFloor: µ credits per MiB
+    quint64 proxyMaxSize = 4ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size
+    QString proxyDeny;                     ///< ed3kHosterProxyDeny: names and links never fetched for others, wildcards by ';'
+    QString proxyCacheDir;                 ///< ed3kHosterProxyCacheDir: empty = hosterProxyTempDir()
+    // proxy download (through others' proxies), YAML `ed3k: hoster: proxyBuy:`
+    int proxyBuy = 1;                      ///< ed3kHosterProxyBuy: 0 off, 1 per download by hand, 2 by itself without premium
+    quint64 proxyBuyMaxPrice = kProxyPriceMin;  ///< ed3kHosterProxyBuyMaxPrice: highest bid, µ credits per MiB
+    quint64 proxyBuyRootlessCap = 4ULL << 30;   ///< ed3kHosterProxyBuyRootlessCap: bytes from a single proxy with nothing to compare with; 0 = no cap
+    quint64 proxyBuyDayCap = 0;            ///< ed3kHosterProxyBuyDayCap: YAML/IPC only: µ credits per local day; 0 = no cap
+    bool proxyBuySamples = true;           ///< ed3kHosterProxyBuySamples: pieces compared between proxies (proxy.md §7)
     bool operator==(const Ed3kHosterPrefs&) const = default;
 };
 
@@ -368,6 +388,16 @@ public:
     /// must read this, not maxUpload() — with the raw 0 they silently degrade to a
     /// zero-byte budget (throttler) or a zero slot cap (upload queue).
     [[nodiscard]] uint32 maxUploadLimit() const;
+
+    /// KB/s the upload may use: the limit, without one the line capacity, UNLIMITED when
+    /// that is unknown (0) too. What the sending side works with; maxUploadLimit() is for
+    /// rules about the user's own limit (UL:DL ratio, display).
+    [[nodiscard]] uint32 uploadLineKB() const;
+
+    /// Download capacity in KB/s for sharing an unlimited line between engines, 0 = unknown.
+    /// The shipped default counts as unknown: nobody entered it, and it would slow a
+    /// faster line.
+    [[nodiscard]] uint32 downloadSplitCapacity() const;
 
     [[nodiscard]] uint32 maxDownload() const;
     void setMaxDownload(uint32 val);
@@ -1205,6 +1235,10 @@ public:
     /// core may not depend on eMule::Usenet. Same call already made for
     /// NewsServer. Empty when no temp dir is configured.
     [[nodiscard]] QString usenetTempDir() const;
+
+    /// The hoster proxy's blob store when no cache folder is set: "HosterProxy" in the first
+    /// temp dir (usually the bigger partition). Empty when no temp dir is configured.
+    [[nodiscard]] QString hosterProxyTempDir() const;
 
     /// Whether @p path is inside usenetTempDir(). The one question SharedFileList
     /// asks, so the path comparison lives here rather than being re-spelled at

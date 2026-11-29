@@ -15,6 +15,8 @@
 
 #include "IndexerFeedList.h"
 #include "IndexerFeedStore.h"
+#include "IndexerSearchList.h"
+#include "utils/BackgroundFileWriter.h"
 #include "IndexerQuery.h"
 #include "prefs/Preferences.h"
 
@@ -57,6 +59,13 @@ private slots:
     void aFeedForcedToUsenetIgnoresTorrentHints();
     void checkingEveryFeedStillPollsOneAtATime();
     void removingAFeedMidPollIsSurvivable();
+    void aListOnlyFeedListsAndQueuesNothing();
+    void switchingBackToDownloadDoesNotQueueWhatWasListed();
+    void theFirstPollOfADownloadingFeedIsListedToo();
+    void theListKeepsTheNewestAndDoesNotFlap();
+    void theListSurvivesARestartAndGoesWithTheFeed();
+    void onlyMatchingRowsAreListed();
+    void aShownFeedsRowsAreGrabbedWithoutAnAccount();
 
 private:
     QTemporaryDir m_dir;
@@ -903,6 +912,245 @@ void tst_IndexerFeedPoller::removingAFeedMidPollIsSurvivable()
     QTest::qWait(1500);
     QCOMPARE(sink.titles.size(), 0);
     QVERIFY(feeds.statuses().isEmpty());
+}
+
+namespace {
+
+QStringList listedTitles(const IndexerFeedList& feeds, const QString& name)
+{
+    QStringList out;
+    if (const auto* items = feeds.items(name))
+        for (const auto& row : *items)
+            out.append(row.title);
+    return out;
+}
+
+} // namespace
+
+void tst_IndexerFeedPoller::aListOnlyFeedListsAndQueuesNothing()
+{
+    QStringList titles{QStringLiteral("a"), QStringLiteral("b")};
+    QString host;
+    FakeIndexerServer server([&](const QUrl&) { return qMakePair(200, searchFeed(titles, host)); });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    IndexerFeed feed = feedNamed(QStringLiteral("Lister"));
+    feed.listOnly = true;
+    feed.grabExisting = true;   // list-only wins
+    thePrefs.setIndexerFeeds({feed});
+
+    SinkLog sink;
+    IndexerFeedList feeds;
+    feeds.setNzbSink(sink.install());
+    feeds.applyPreferences();
+    QSignalSpy added(&feeds, &IndexerFeedList::itemsAdded);
+
+    pollAndWait(feeds, feed.name);
+    QCOMPARE(feeds.statusFor(feed.name).itemCount, 2);
+
+    titles.prepend(QStringLiteral("c"));
+    pollAndWait(feeds, feed.name);
+    QTRY_COMPARE(feeds.statusFor(feed.name).itemCount, 3);
+    QCOMPARE(sink.titles.size(), 0);
+    for (const QString& path : server.seenPaths)
+        QVERIFY(!path.startsWith(QStringLiteral("/nzb/")));
+
+    // the second poll reports only what is new
+    QCOMPARE(added.size(), 2);
+    const auto rows = added.at(1).at(1).value<QList<IndexerResult>>();
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.first().title, QStringLiteral("c"));
+}
+
+void tst_IndexerFeedPoller::switchingBackToDownloadDoesNotQueueWhatWasListed()
+{
+    QStringList titles{QStringLiteral("a"), QStringLiteral("b")};
+    QString host;
+    FakeIndexerServer server([&](const QUrl& url) {
+        if (url.path().startsWith(QStringLiteral("/nzb/")))
+            return qMakePair(200, anNzb());
+        return qMakePair(200, searchFeed(titles, host));
+    });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    IndexerFeed feed = feedNamed(QStringLiteral("Switcher"));
+    feed.listOnly = true;
+    thePrefs.setIndexerFeeds({feed});
+
+    SinkLog sink;
+    IndexerFeedList feeds;
+    feeds.setNzbSink(sink.install());
+    feeds.applyPreferences();
+    pollAndWait(feeds, feed.name);
+    titles.append(QStringLiteral("listed-later"));
+    pollAndWait(feeds, feed.name);
+    QTRY_COMPARE(feeds.statusFor(feed.name).itemCount, 3);
+
+    feed.listOnly = false;
+    thePrefs.setIndexerFeeds({feed});
+    feeds.applyPreferences();
+    titles.append(QStringLiteral("fresh"));
+    pollAndWait(feeds, feed.name);
+    QTRY_COMPARE(sink.titles, QStringList{QStringLiteral("fresh")});
+}
+
+void tst_IndexerFeedPoller::theFirstPollOfADownloadingFeedIsListedToo()
+{
+    QString host;
+    FakeIndexerServer server([&](const QUrl&) {
+        return qMakePair(200, searchFeed({QStringLiteral("a"), QStringLiteral("b")}, host));
+    });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    thePrefs.setIndexerFeeds({feedNamed(QStringLiteral("Seeder"))});
+    SinkLog sink;
+    IndexerFeedList feeds;
+    feeds.setNzbSink(sink.install());
+    feeds.applyPreferences();
+    pollAndWait(feeds, QStringLiteral("Seeder"));
+    QCOMPARE(sink.titles.size(), 0);
+    QCOMPARE(feeds.statusFor(QStringLiteral("Seeder")).itemCount, 2);
+}
+
+void tst_IndexerFeedPoller::theListKeepsTheNewestAndDoesNotFlap()
+{
+    // no dates: an RSS lists its newest first
+    QStringList titles{QStringLiteral("d"), QStringLiteral("c"), QStringLiteral("b"), QStringLiteral("a")};
+    QString host;
+    FakeIndexerServer server([&](const QUrl&) { return qMakePair(200, searchFeed(titles, host)); });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    IndexerFeed feed = feedNamed(QStringLiteral("Capped"));
+    feed.listOnly = true;
+    feed.historyLimit = 2;
+    thePrefs.setIndexerFeeds({feed});
+    IndexerFeedList feeds;
+    feeds.applyPreferences();
+    QSignalSpy added(&feeds, &IndexerFeedList::itemsAdded);
+
+    const QStringList newest{QStringLiteral("c"), QStringLiteral("d")};
+    pollAndWait(feeds, feed.name);
+    QCOMPARE(listedTitles(feeds, feed.name), newest);
+    pollAndWait(feeds, feed.name);
+    QTRY_COMPARE(server.requestCount, 2);
+    QTRY_VERIFY(!feeds.statusFor(feed.name).polling);
+    QCOMPARE(listedTitles(feeds, feed.name), newest);
+    QCOMPARE(added.size(), 1);   // the same rows are not new again
+}
+
+void tst_IndexerFeedPoller::theListSurvivesARestartAndGoesWithTheFeed()
+{
+    QString host;
+    FakeIndexerServer server([&](const QUrl&) {
+        return qMakePair(200, searchFeed({QStringLiteral("kept")}, host, /*torznab*/ true));
+    });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    IndexerFeed feed = feedNamed(QStringLiteral("Stored"));
+    feed.listOnly = true;
+    thePrefs.setIndexerFeeds({feed});
+    {
+        IndexerFeedList feeds;
+        feeds.applyPreferences();
+        pollAndWait(feeds, feed.name);
+    }
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(QFile::exists(IndexerFeedStore::itemsPathFor(feed)));
+
+    IndexerFeedList restarted;
+    restarted.applyPreferences();
+    const auto* items = restarted.items(feed.name);
+    QVERIFY(items);
+    QCOMPARE(items->size(), 1);
+    const IndexerResult& row = items->first();
+    QCOMPARE(row.title, QStringLiteral("kept"));
+    QCOMPARE(row.size, 1000);
+    QCOMPARE(row.seeders, 4);
+    QVERIFY(!row.isUsenet());
+    QCOMPARE(row.downloadUrl, QUrl(host + QStringLiteral("/nzb/kept")));
+    QVERIFY(restarted.itemById(row.id));
+
+    // a save still queued must not bring the file back
+    IndexerFeedStore::saveItems(feed, *items);
+    thePrefs.setIndexerFeeds({});
+    restarted.applyPreferences();
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(!QFile::exists(IndexerFeedStore::itemsPathFor(feed)));
+}
+
+void tst_IndexerFeedPoller::onlyMatchingRowsAreListed()
+{
+    QString host;
+    FakeIndexerServer server([&](const QUrl&) {
+        return qMakePair(200, searchFeed({QStringLiteral("good-one"), QStringLiteral("bad-one")}, host));
+    });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({accountFor(server, QStringLiteral("Main"))});
+    IndexerFeed feed = feedNamed(QStringLiteral("Picky"));
+    feed.listOnly = true;
+    feed.reject = QStringLiteral("^bad");
+    thePrefs.setIndexerFeeds({feed});
+    IndexerFeedList feeds;
+    feeds.applyPreferences();
+    pollAndWait(feeds, feed.name);
+    QCOMPARE(listedTitles(feeds, feed.name), QStringList{QStringLiteral("good-one")});
+}
+
+void tst_IndexerFeedPoller::aShownFeedsRowsAreGrabbedWithoutAnAccount()
+{
+    QString host;
+    FakeIndexerServer server([&host](const QUrl& url) {
+        if (url.path().startsWith(QStringLiteral("/get/")))
+            return qMakePair(200, QByteArray("d4:infod4:name1:xee"));
+        return qMakePair(200, trackerFeed(host, /*torrentHint*/ true));
+    });
+    host = server.urlFor(QString());
+    thePrefs.setIndexers({});
+    IndexerFeed feed = urlFeed(QStringLiteral("Tracker list"), server.urlFor(QStringLiteral("/rss")),
+                               IndexerFeedNetwork::Auto);
+    feed.listOnly = true;
+    thePrefs.setIndexerFeeds({feed});
+
+    IndexerFeedList feeds;
+    feeds.applyPreferences();
+    theIndexerFeeds = &feeds;
+    const auto reset = qScopeGuard([] { theIndexerFeeds = nullptr; });
+    pollAndWait(feeds, feed.name);
+    QCOMPARE(feeds.statusFor(feed.name).itemCount, 1);
+
+    IndexerSearchList searches;
+    connect(&feeds, &IndexerFeedList::itemsAdded, &searches, &IndexerSearchList::appendFeedRows);
+    QSignalSpy rows(&searches, &IndexerSearchList::resultsReady);
+    QSignalSpy done(&searches, &IndexerSearchList::searchFinished);
+    const quint32 id = searches.openFeed(feed.name, {}, true, *feeds.items(feed.name));
+    QCOMPARE(rows.size(), 0);   // only after the caller answered
+    QTRY_COMPARE(done.size(), 1);
+    QCOMPARE(rows.size(), 1);
+
+    // an open tab gets what a later poll finds, once
+    IndexerResult later = feeds.items(feed.name)->first();
+    later.id += QStringLiteral("-2");
+    searches.appendFeedRows(feed.key(), {later});
+    searches.appendFeedRows(feed.key(), {later});
+    QCOMPARE(rows.size(), 2);
+    searches.appendFeedRows(QStringLiteral("another"), {later});
+    QCOMPARE(rows.size(), 2);
+
+    const QString rowId = feeds.items(feed.name)->first().id;
+    QByteArray payload;
+    const auto take = [&payload](bool ok, const QByteArray& body, const QString&, const QString&,
+                                 const QString& error) {
+        payload = ok ? body : "error: " + error.toUtf8();
+    };
+    searches.grab(id, rowId, take);
+    QTRY_COMPARE(payload, QByteArray("d4:infod4:name1:xee"));
+
+    // its search gone (core restarted): the feed still knows the row
+    searches.removeSearch(id);
+    payload.clear();
+    searches.grab(id, rowId, take);
+    QTRY_COMPARE(payload, QByteArray("d4:infod4:name1:xee"));
+    QVERIFY(searches.grabSource(id, rowId));
 }
 
 QTEST_MAIN(tst_IndexerFeedPoller)

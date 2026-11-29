@@ -56,6 +56,7 @@ private:
     QList<ArrInstance> m_instances;
     int m_webPort = 4711;
 
+    // ToDo: Gluetun widgets unused while the UI is hidden (see .cpp); prefs stay in yaml
     QCheckBox* m_gluetunCheck = nullptr;
     QLineEdit* m_gluetunUrlEdit = nullptr;
     QLineEdit* m_gluetunKeyEdit = nullptr;

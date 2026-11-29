@@ -123,6 +123,27 @@ private slots:
         QCOMPARE(prefs.maxUploadLimit(), UNLIMITED);
     }
 
+    void uploadLine_isTheLimitElseTheCapacity()
+    {
+        Preferences prefs;
+        prefs.setMaxGraphUploadRate(2000);
+        prefs.setMaxUpload(250);
+        QCOMPARE(prefs.uploadLineKB(), 250u);
+        prefs.setMaxUpload(0);
+        QCOMPARE(prefs.uploadLineKB(), 2000u);
+        QCOMPARE(prefs.maxUploadLimit(), UNLIMITED);   // still no limit of the user's
+        prefs.setMaxGraphUploadRate(0);
+        QCOMPARE(prefs.uploadLineKB(), UNLIMITED);
+    }
+
+    void downloadSplitCapacity_ignoresTheShippedDefault()
+    {
+        Preferences prefs;
+        QCOMPARE(prefs.downloadSplitCapacity(), 0u);
+        prefs.setMaxGraphDownloadRate(6000);
+        QCOMPARE(prefs.downloadSplitCapacity(), 6000u);
+    }
+
     void defaults_encryption()
     {
         Preferences prefs;
@@ -939,24 +960,125 @@ private slots:
         QVERIFY(!Preferences().ed3kHoster().singleTransfer);
     }
 
+    // hoster proxy (proxy.md §2, §3, §10.1): per-account fields and the store settings, YAML and IPC
+    void hosterProxy_roundTrip()
+    {
+        const Ed3kHosterPrefs def;
+        QCOMPARE(def.proxyCache, 50ULL << 30);
+        QVERIFY(def.proxyCacheSeed);
+        QCOMPARE(def.proxyFloor, quint64(3'000'000));
+        QCOMPARE(def.proxyMaxSize, 4ULL << 30);
+        const Ed3kHosterAccount acc0;
+        QVERIFY(acc0.proxy);
+        QCOMPARE(acc0.proxyShare, 50);
+        QCOMPARE(acc0.proxyFallbackCap, 40ULL << 30);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("proxy.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            Ed3kHosterAccount a{QStringLiteral("hoster.example"), QStringLiteral("me"), {}};
+            a.proxy = false;
+            a.proxyShare = 30;
+            a.proxyReserve = 5ULL << 30;
+            a.proxyFallbackCap = 7ULL << 30;
+            h.accounts = {a};
+            h.proxyCache = 0;
+            h.proxyCacheSeed = false;
+            h.proxyFloor = 3'500'000;
+            h.proxyMaxSize = 1ULL << 30;
+            h.proxyCacheDir = QStringLiteral("/data/proxy");
+            h.proxyDeny = QStringLiteral("*.exe;bad*");
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        const Ed3kHosterPrefs h = loaded.ed3kHoster();
+        QCOMPARE(h.accounts.size(), 1);
+        QVERIFY(!h.accounts.at(0).proxy);
+        QCOMPARE(h.accounts.at(0).proxyShare, 30);
+        QCOMPARE(h.accounts.at(0).proxyReserve, 5ULL << 30);
+        QCOMPARE(h.accounts.at(0).proxyFallbackCap, 7ULL << 30);
+        QCOMPARE(h.proxyCache, quint64(0));
+        QVERIFY(!h.proxyCacheSeed);
+        QCOMPARE(h.proxyFloor, quint64(3'500'000));
+        QCOMPARE(h.proxyMaxSize, 1ULL << 30);
+        QCOMPARE(h.proxyCacheDir, QStringLiteral("/data/proxy"));
+        // the GUI mirror gets them over IPC
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QCOMPARE(mirror.ed3kHoster().accounts.size(), 1);
+        QCOMPARE(mirror.ed3kHoster().accounts.at(0).proxyShare, 30);
+        QVERIFY(!mirror.ed3kHoster().accounts.at(0).proxy);
+        QCOMPARE(mirror.ed3kHoster().proxyFloor, quint64(3'500'000));
+        QCOMPARE(mirror.ed3kHoster().proxyCacheDir, QStringLiteral("/data/proxy"));
+        QCOMPARE(h.proxyDeny, QStringLiteral("*.exe;bad*"));
+        QCOMPARE(mirror.ed3kHoster().proxyDeny, h.proxyDeny);
+    }
+
+    // buying through hoster proxies: nothing is spent by itself unless the user says so
+    void hosterProxyBuy_roundTrip()
+    {
+        const Ed3kHosterPrefs def;
+        QCOMPARE(def.proxyBuy, 1);
+        QCOMPARE(def.proxyBuyRootlessCap, 4ULL << 30);
+        QVERIFY(def.proxyBuySamples);
+        QCOMPARE(def.proxyBuyDayCap, quint64(0));
+        QCOMPARE(def.proxyBuyMaxPrice, quint64(3'000'000));
+        {
+            // never below 3 credits per MiB
+            Preferences low;
+            low.updateFromCbor(QCborMap{{QStringLiteral("ed3kHosterProxyBuyMaxPrice"), qint64(2'000'000)},
+                                        {QStringLiteral("ed3kHosterProxyFloor"), qint64(1'000'000)}});
+            QCOMPARE(low.ed3kHoster().proxyBuyMaxPrice, quint64(3'000'000));
+            QCOMPARE(low.ed3kHoster().proxyFloor, quint64(3'000'000));
+            low.setTempDirs({QStringLiteral("/data/temp")});
+            QCOMPARE(low.hosterProxyTempDir(), QStringLiteral("/data/temp/HosterProxy"));
+        }
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("proxybuy.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            h.proxyBuy = 2;
+            h.proxyBuyMaxPrice = 3'250'000;
+            h.proxyBuyRootlessCap = 0;
+            h.proxyBuyDayCap = 5'000'000;
+            h.proxyBuySamples = false;
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        for (const Ed3kHosterPrefs& h : {loaded.ed3kHoster(), mirror.ed3kHoster()}) {
+            QCOMPARE(h.proxyBuy, 2);
+            QCOMPARE(h.proxyBuyMaxPrice, quint64(3'250'000));
+            QCOMPARE(h.proxyBuyRootlessCap, quint64(0));
+            QCOMPARE(h.proxyBuyDayCap, quint64(5'000'000));
+            QVERIFY(!h.proxyBuySamples);
+        }
+    }
+
     void ed3kCredit_roundTrip()
     {
-        // credit.md §9: off by default; §7.1: no default chain or contract
+        // the uploader's side has no switch; §7.1: no default chain or contract
         const Ed3kCreditPrefs none = Preferences().ed3kCredit();
-        QVERIFY(!none.enabled);
+        QVERIFY(none.download);
         QCOMPARE(none.chainId, uint64{0});
         QVERIFY(none.contract.isEmpty());
 
         TempDir tmp;
         const auto file = tmp.filePath(QStringLiteral("ed3k.yaml"));
         Ed3kCreditPrefs c;
-        c.enabled = true;
+        c.download = false;
         c.chainId = 18'446'744'073'709'551'000ULL;   // above INT64_MAX: text over IPC
         c.contract = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
         c.quorum = 3;
-        c.bidMaxPrice = 2'500'000;
-        c.sell = true;
-        c.sellFloor = 1'000'000;
+        c.bidMaxPrice = 3'500'000;
+        c.sellFloor = 2'500'000;
         c.sellSlots = 4;
         {
             Preferences prefs;
@@ -978,6 +1100,9 @@ private slots:
         QVERIFY(Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kCreditChainId"), QCborValue(QStringLiteral("x"))));
         QCOMPARE(k.chainId, c.chainId);
         QVERIFY(!Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kLan"), QCborValue(true)));
+        // regular priority: never below 2 credits per MiB
+        QVERIFY(Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kCreditSellFloor"), QCborValue(0)));
+        QCOMPARE(k.sellFloor, uint64{2'000'000});
     }
 
     void hosterDownloadsOn_needsBothSwitches()

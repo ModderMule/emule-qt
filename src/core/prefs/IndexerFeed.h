@@ -123,6 +123,14 @@ struct IndexerFeed {
     /// first poll that acts downloads the entire retention window for the query.
     bool grabExisting = false;
 
+    /// Only list what the feed finds (Show Feed), queue nothing. Every row is
+    /// recorded as seeded, so switching back to downloading does not queue the
+    /// backlog that was listed meanwhile.
+    bool listOnly = false;
+
+    /// Rows kept for Show Feed, oldest dropped first. Both modes.
+    int historyLimit = kDefaultHistory;
+
     // -- Destination ---------------------------------------------------------
 
     /// Index into `Preferences::categories()` for everything this feed queues,
@@ -145,6 +153,10 @@ struct IndexerFeed {
     /// Minutes. Public newznab terms commonly cap RSS at one request per quarter
     /// hour, and a feed is not a search — nothing is lost by being slow.
     static constexpr int kMinIntervalMinutes = 15;
+
+    /// Bounds of historyLimit. The whole list is rewritten when it changes.
+    static constexpr int kDefaultHistory = 1000;
+    static constexpr int kMaxHistory = 10000;
 
     /// Identity, case-insensitive so a rename that only changes case keeps the
     /// feed's history.

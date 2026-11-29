@@ -2,6 +2,7 @@
 
 #include "IndexerCapsStore.h"
 #include "IndexerClient.h"
+#include "IndexerFeedList.h"
 #include "IndexerSearch.h"
 
 #include "app/AppContext.h"
@@ -177,6 +178,35 @@ quint32 IndexerSearchList::startSearch(const IndexerQuery& query, IndexerKind wa
     return id;
 }
 
+quint32 IndexerSearchList::openFeed(const QString& feedName, const QString& query, bool torrents,
+                                    const QList<IndexerResult>& rows)
+{
+    IndexerQuery asked;
+    asked.text = query;
+    const quint32 id = m_nextSearchId++;
+    auto* search = new IndexerSearch(id, m_client, asked, {}, 1, this);
+    search->setFeedKey(IndexerFeed{.name = feedName}.key());
+    search->setTorrentsOnly(torrents);
+    // no rememberGrabs(): the feed keeps its rows, and a long one would evict
+    // every other search from the grab cache
+    connect(search, &IndexerSearch::resultsReady, this, &IndexerSearchList::resultsReady);
+    m_searches.insert(id, search);
+
+    QTimer::singleShot(0, search, [this, search, id, rows] {
+        search->addFeedRows(rows);
+        emit searchFinished(id, {});
+    });
+    return id;
+}
+
+void IndexerSearchList::appendFeedRows(const QString& feedKey, const QList<IndexerResult>& rows)
+{
+    for (IndexerSearch* search : std::as_const(m_searches)) {
+        if (search->feedKey() == feedKey)
+            search->addFeedRows(rows);
+    }
+}
+
 bool IndexerSearchList::stopSearch(quint32 searchId)
 {
     const auto it = m_searches.constFind(searchId);
@@ -229,14 +259,23 @@ void IndexerSearchList::grab(quint32 searchId, const QString& resultId, GrabCall
     const auto it = m_searches.constFind(searchId);
     if (it != m_searches.constEnd()) {
         const IndexerSearch* search = *it;
-        if (const IndexerResult* result = search->find(resultId)) {
+        const IndexerResult* result = search->find(resultId);
+        if (result && search->isFeed()) {
+            // a URL feed has no account; its links carry their own credentials
+            const IndexerConfig* owner = accountNamed(result->indexerName);
+            fetchGrab(owner ? owner->timeoutMs : thePrefs.indexerTimeoutSeconds() * 1000, resultId,
+                      result->downloadUrl, result->magnetUrl, result->title, result->password,
+                      std::move(done));
+            return;
+        }
+        if (result) {
             const IndexerConfig* account = search->accountFor(*result);
             if (!account) {
                 done(false, {}, {}, {},
                      tr("The indexer \"%1\" is no longer configured.").arg(result->indexerName));
                 return;
             }
-            fetchGrab(*account, resultId, result->downloadUrl, result->magnetUrl, result->title, result->password,
+            fetchGrab(account->timeoutMs, resultId, result->downloadUrl, result->magnetUrl, result->title, result->password,
                       std::move(done));
             return;
         }
@@ -245,6 +284,12 @@ void IndexerSearchList::grab(quint32 searchId, const QString& resultId, GrabCall
     // search gone (restored tab) or row dropped: the cache still knows the URL
     const auto cached = m_grabCache.constFind(resultId);
     if (cached == m_grabCache.constEnd()) {
+        if (const IndexerResult* row = theIndexerFeeds ? theIndexerFeeds->itemById(resultId) : nullptr) {
+            const IndexerConfig* owner = accountNamed(row->indexerName);
+            fetchGrab(owner ? owner->timeoutMs : thePrefs.indexerTimeoutSeconds() * 1000, resultId,
+                      row->downloadUrl, row->magnetUrl, row->title, row->password, std::move(done));
+            return;
+        }
         done(false, {}, {}, {},
              it == m_searches.constEnd() ? tr("That search is no longer open.")
                                          : tr("That result is no longer in the list."));
@@ -256,7 +301,7 @@ void IndexerSearchList::grab(quint32 searchId, const QString& resultId, GrabCall
              tr("The indexer \"%1\" is no longer configured.").arg(cached->indexerName));
         return;
     }
-    fetchGrab(*account, resultId, cached->downloadUrl, cached->magnetUrl, cached->title, cached->password,
+    fetchGrab(account->timeoutMs, resultId, cached->downloadUrl, cached->magnetUrl, cached->title, cached->password,
               std::move(done));
 }
 
@@ -268,8 +313,11 @@ std::optional<IndexerSearchList::GrabSource> IndexerSearchList::grabSource(quint
             return GrabSource{r->indexerName, r->guid, r->title, r->downloadUrl, r->coverUrl};
     }
     const auto cached = m_grabCache.constFind(resultId);
-    if (cached == m_grabCache.constEnd())
+    if (cached == m_grabCache.constEnd()) {
+        if (const IndexerResult* r = theIndexerFeeds ? theIndexerFeeds->itemById(resultId) : nullptr)
+            return GrabSource{r->indexerName, r->guid, r->title, r->downloadUrl, r->coverUrl};
         return std::nullopt;
+    }
     // ids are "<slug>/<guid>"
     const qsizetype slash = resultId.indexOf(QLatin1Char('/'));
     return GrabSource{cached->indexerName, slash >= 0 ? resultId.mid(slash + 1) : resultId,
@@ -393,7 +441,7 @@ const IndexerConfig* IndexerSearchList::accountNamed(const QString& displayName)
     return it == m_accounts.cend() ? nullptr : &*it;
 }
 
-void IndexerSearchList::fetchGrab(const IndexerConfig& account, const QString& resultId, const QUrl& url,
+void IndexerSearchList::fetchGrab(int timeoutMs, const QString& resultId, const QUrl& url,
                                   const QUrl& magnet, const QString& name, const QString& password,
                                   GrabCallback done)
 {
@@ -413,7 +461,7 @@ void IndexerSearchList::fetchGrab(const IndexerConfig& account, const QString& r
         return;
     }
     const bool hasMagnet = magnet.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0;
-    m_client->fetch(account, url,
+    m_client->fetchUrl(url, timeoutMs,
                     [key, name, password, hasMagnet, magnetUri = magnet.toString(QUrl::FullyEncoded).toUtf8(),
                      done = std::move(done)](bool ok, const QByteArray& body, const QString& error) {
         if (ok && !body.isEmpty()) {

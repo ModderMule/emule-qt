@@ -12,6 +12,7 @@
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
 #include "stats/StatsHistory.h"
+#include "utils/CreditsText.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
 #include "utils/PanelPoller.h"
@@ -1969,12 +1970,9 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
     fillCounterRows(m_ed3kRows, v);
     fillCounterRows(m_ed3kCumulativeRows, scopeValues(QStringLiteral("cumulative"), m_cumRunTime));
 
-    // credits (credit.md): off by default
+    // credits (credit.md)
     const QCborMap c = st.value(QStringLiteral("credit")).toMap();
     const bool on = c.value(QStringLiteral("configured")).toBool();
-    const auto micro = [](qint64 m) {
-        return tr("%1.%2").arg(QLocale().toString(m / 1'000'000)).arg(m % 1'000'000, 6, 10, QLatin1Char('0'));
-    };
     const QString address = c.value(QStringLiteral("address")).toString();
     const qint64 balance = c.value(QStringLiteral("balance")).toInteger(-1);
     const QString rate = c.value(QStringLiteral("stakeRate")).toString();
@@ -1983,10 +1981,11 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
         perCredit = perCredit * 16 + QString(ch).toInt(nullptr, 16);
     perCredit /= 1e18;   // stake units of 10^-18 E3S
     const QString texts[] = {
-        tr("Status: %1").arg(on ? tr("In use") : c.value(QStringLiteral("enabled")).toBool() ? tr("Not configured") : tr("Off")),
+        tr("Status: %1").arg(on ? tr("In use") : c.isEmpty() ? tr("Off") : tr("Not configured")),
         tr("Credit Address: %1").arg(address.isEmpty() ? tr("n/a") : address),
-        tr("Balance: %1").arg(on && balance >= 0 ? tr("%1 credits").arg(micro(balance)) : tr("n/a")),
+        tr("Balance: %1").arg(on && balance >= 0 ? tr("%1 credits").arg(creditsNumber(balance)) : tr("n/a")),
         tr("Account: %1").arg(!on ? tr("n/a")
+                              : c.value(QStringLiteral("ledgerDown")).toBool() ? tr("Ledger not reachable")
                               : c.value(QStringLiteral("overdrawn")).toBool() ? tr("Overdrawn")
                               : c.value(QStringLiteral("mature")).toBool()    ? tr("Mature")
                                                                               : tr("Not mature")),

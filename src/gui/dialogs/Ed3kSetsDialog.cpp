@@ -519,7 +519,7 @@ void Ed3kSetsDialog::enterPass(QWidget* parent, IpcClient* ipc)
 std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* parent, IpcClient* ipc, const QString& text,
                                                                      bool offerWebsite)
 {
-    QDialog d(parent);
+    FitDialog d(parent);
     d.setWindowTitle(tr("Follow ed3k Set"));
     auto* layout = new QVBoxLayout(&d);
     auto* question = new QLabel(text, &d);
@@ -937,7 +937,7 @@ void Ed3kSetsDialog::editFilter()
     QStringList author;
     for (const auto& v : s.value(QStringLiteral("authorExts")).toArray())
         author << v.toString();
-    QDialog d(this);
+    FitDialog d(this);
     d.setWindowTitle(tr("File Types"));
     auto* layout = new QVBoxLayout(&d);
     auto* note = new QLabel(tr("With \"Download automatically\", new files of these types download as they come "
@@ -1048,7 +1048,7 @@ void Ed3kSetsDialog::broadcast()
     if (!m_ipc)
         return;
     // live.md §4: the encoder writes HLS with fMP4 segments into a folder of the core's machine
-    QDialog d(this);
+    FitDialog d(this);
     d.setWindowTitle(tr("Broadcast ed3k Live Stream"));
     auto* form = new QFormLayout(&d);
     auto* title = new QLineEdit(&d);

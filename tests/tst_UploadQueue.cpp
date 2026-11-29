@@ -3445,6 +3445,7 @@ void tst_UploadQueue::sessionLimit_waitsWhileTheSlotIsProductiveAndTheLineHasRoo
 
     // No known limit: there is no telling whether the line has room.
     thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
     QVERIFY(queue.checkForTimeOver(busy));
     thePrefs.setMaxUpload(100);
     QVERIFY(!queue.checkForTimeOver(busy));
@@ -3643,6 +3644,7 @@ void tst_UploadQueue::deadSlot_productiveSessionRestartsTheCooldown()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);   // unlimited, nothing going out: no room for a third slot
+    thePrefs.setMaxGraphUploadRate(0);
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3689,6 +3691,7 @@ void tst_UploadQueue::deadSlot_cooldownDoublesAndKeepsThePeerOutOfTheNextPick()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);   // unlimited: a dead slot always costs something
+    thePrefs.setMaxGraphUploadRate(0);
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3940,6 +3943,7 @@ void tst_UploadQueue::underfillSlots_upToTwiceTheLadderWhileBelowTheLimit()
     QVERIFY(!queue.underfillAllowsSlot(later));        // USS sizes the line itself
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
     QVERIFY(!queue.underfillAllowsSlot(later));        // no limit, nothing to fill
 }
 

@@ -105,7 +105,8 @@ public:
         PageEd3kSelling,    // selling paid subscriptions (Ed3kSellPage), not in the sidebar for now (hasPage)
         PageBtI2p,          // BitTorrent over I2P (BtI2pPage); empty slot without EMULE_HAVE_BITTORRENT
         PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage)
-        PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage); last: stored indices stay put
+        PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
+        PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab); last: stored indices stay put
         PageCount
     };
 
@@ -118,6 +119,8 @@ signals:
     void testNotificationRequested(const QString& soundFile);
     /// "Change Skin..." on the Display page: open the Browse Skins window.
     void changeSkinRequested();
+    /// "Show Feed" on the RSS page: the dialog closes, the Search page lists it.
+    void showFeedRequested(const QString& name);
 
 protected:
     /// Capture the active sidebar page on every close path (OK, Cancel, Esc,
@@ -270,6 +273,10 @@ private:
     void addFeed();
     void removeFeed();
     void checkFeedNow();
+    /// Applies pending edits, closes the dialog and lists the feed in a search tab.
+    void showFeed();
+    /// A list-only feed queues nothing: grey out what only concerns queueing.
+    void updateFeedModeControls();
 
     /// Apply one PushIndexerFeedStatus report to the table, so a feed that polls
     /// while the dialog is open updates in place.
@@ -601,6 +608,7 @@ private:
 
     // Scheduler page controls
     // -- Usenet page --------------------------------------------------------
+    QWidget*      m_usenetExtendedPage = nullptr;   ///< Usenet > Extended, built by createUsenetPage()
     QCheckBox*    m_usenetEnabledCheck = nullptr;
     QCheckBox*    m_usenetSingleCheck = nullptr;   ///< usenetSingleTransfer
     QSpinBox*     m_usenetRetrySpin = nullptr;
@@ -720,6 +728,9 @@ private:
     QPushButton* m_feedAddBtn = nullptr;
     QPushButton* m_feedRemoveBtn = nullptr;
     QPushButton* m_feedCheckBtn = nullptr;
+    QPushButton* m_feedShowBtn = nullptr;
+    QComboBox* m_feedActionCombo = nullptr;   ///< 0 download, 1 list only
+    QSpinBox* m_feedHistorySpin = nullptr;
     QLabel* m_feedStatusLabel = nullptr;
     QCheckBox* m_feedEnabledCheck = nullptr;
     QLineEdit* m_feedNameEdit = nullptr;

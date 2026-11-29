@@ -5,6 +5,7 @@
 #include "panels/Ed3kRoomMediaView.h"
 
 #include "controls/LogTextView.h"
+#include "dialogs/FitDialog.h"
 #include "prefs/Preferences.h"
 #include "utils/MediaSniff.h"
 #include "utils/ArgStr.h"
@@ -430,7 +431,7 @@ void Ed3kRoomMediaView::openFile(Item& it)
 
 void Ed3kRoomMediaView::showText(const Item& it)
 {
-    auto* dlg = new QDialog(m_log);
+    auto* dlg = new FitDialog(m_log);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowTitle(it.ref.name);
     auto* text = new QPlainTextEdit(dlg);
@@ -456,7 +457,7 @@ void Ed3kRoomMediaView::showText(const Item& it)
 
 void Ed3kRoomMediaView::showBig(Item& it, QWidget* parent)
 {
-    auto* dlg = new QDialog(parent);
+    auto* dlg = new FitDialog(parent);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowTitle(it.ref.name);
     auto* label = new QLabel(dlg);

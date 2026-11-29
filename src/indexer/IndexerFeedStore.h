@@ -15,6 +15,7 @@
 /// what catches the release an eviction re-admits.
 
 #include "IndexerFeed.h"
+#include "IndexerResult.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -99,7 +100,16 @@ public:
 
     static bool save(const IndexerFeed& feed, const FeedState& state);
 
-    /// Drop the sidecar for a feed the user deleted, so a later feed reusing the
+    /// `<slug>.items.json`: the rows Show Feed lists. Separate from the seen set,
+    /// which drops titles and is capped tighter. Holds download URLs, so it never
+    /// leaves the daemon (same rule as GrabCache.json).
+    [[nodiscard]] static QString itemsPathFor(const IndexerFeed& feed);
+    /// Oldest first. Empty when there is none.
+    [[nodiscard]] static QList<IndexerResult> loadItems(const IndexerFeed& feed);
+    /// Encoded and written off the main thread.
+    static void saveItems(const IndexerFeed& feed, const QList<IndexerResult>& items);
+
+    /// Drop the sidecars for a feed the user deleted, so a later feed reusing the
     /// name does not inherit a stranger's history -- and, more to the point, does
     /// not skip its own seed pass because of it.
     static void remove(const IndexerFeed& feed);

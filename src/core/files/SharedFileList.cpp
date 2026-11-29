@@ -2308,6 +2308,7 @@ void SharedFileList::adoptDiskDate(KnownFile* file, time_t onDisk)
 
 void SharedFileList::relocateFile(KnownFile* file, const DiskEntry& entry)
 {
+    const QString oldPath = file->filePath();
     removeKeywords(file);
     if (file->fileName() != entry.filename)
         file->setFileName(entry.filename);
@@ -2316,7 +2317,7 @@ void SharedFileList::relocateFile(KnownFile* file, const DiskEntry& entry)
     file->setSharedDirectory(entry.sharedDirectory);
     addKeywords(file);
     refreshDirectoryOf(file);
-    emit fileRelocated(file);
+    emit fileRelocated(file, oldPath);
 }
 
 void SharedFileList::stepDeferredScans()
@@ -2354,6 +2355,11 @@ void SharedFileList::stepDeferredScans()
 void SharedFileList::noteFileChanged(const uint8* fileHash)
 {
     emit fileChanged(QByteArray(reinterpret_cast<const char*>(fileHash), 16));
+}
+
+void SharedFileList::noteFileRelocated(KnownFile* file, const QString& oldPath)
+{
+    emit fileRelocated(file, oldPath);
 }
 
 void SharedFileList::forEachFile(const std::function<void(KnownFile*)>& callback) const

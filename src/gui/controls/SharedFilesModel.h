@@ -10,6 +10,7 @@
 
 #include "AbstractTableModel.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -73,6 +74,9 @@ struct SharedFileRow {
     int64_t uploadDataRate = 0;         ///< bytes/sec upload rate for this file
     /// #212: torrents with this file (a folder torrent's member too), id and name each
     QList<QPair<QString, QString>> torrents;
+    bool fromTorrent = false;   ///< a torrent covers it, or did before a rename or move
+    bool fromUsenet = false;    ///< a Usenet download put it into incoming
+    bool fromHoster = false;    ///< a hoster download did
 
     // -- Share membership, only meaningful in browse mode (see setBrowseMode) -----
     /// Is this file currently shared? Always true for rows that came from the shared
@@ -228,6 +232,10 @@ class SharedFilesSortProxy : public QSortFilterProxyModel {
     Q_OBJECT
 
 public:
+    /// By the network a file came from. A torrent's file a hoster fetched counts as both;
+    /// eD2K + ed3k is every other shared file, the user's own included.
+    enum NetworkFilter { AllNetworks = 0, TorrentFiles, Ed2kFiles, UsenetFiles, HosterFiles, NetworkFilterCount };
+
     using QSortFilterProxyModel::QSortFilterProxyModel;
 
     /// @p withSubdirs: Incoming / Shared Directories split at the incoming tree, not
@@ -238,6 +246,13 @@ public:
     /// @p column, a "-token" must not. Applied on top of the folder filter.
     void setTextFilter(const QStringList& tokens, int column);
 
+    /// Applied on top of the folder and text filters.
+    void setNetworkFilter(NetworkFilter filter);
+    [[nodiscard]] static QString networkFilterName(NetworkFilter filter);
+    [[nodiscard]] static bool matchesNetwork(const SharedFileRow& row, NetworkFilter filter);
+    /// Rows per network among those the folder and text filters let through.
+    [[nodiscard]] std::array<int, NetworkFilterCount> networkCounts() const;
+
     /// Sort @p column by its other value (SharedFilesModel::AltSortRole).
     void setAltSort(int column, bool alt);
 
@@ -246,6 +261,10 @@ protected:
     [[nodiscard]] bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
 private:
+    /// Folder and text filters, without the network.
+    [[nodiscard]] bool acceptsFolderAndText(const SharedFilesModel& model, int sourceRow) const;
+
+    NetworkFilter m_network = AllNetworks;
     SharedFilterType m_filterType = SharedFilterType::AllShared;
     QString m_filterPath;
     bool m_withSubdirs = false;

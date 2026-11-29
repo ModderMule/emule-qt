@@ -40,6 +40,7 @@ namespace eMule {
 class ArchivePreviewPanel;
 struct FolderEntry;
 class Ed3kOwnSetsView;
+class Ed3kProxyCacheView;
 class FilterEdit;
 class IpcClient;
 class PanelPoller;
@@ -47,6 +48,7 @@ struct SharedFileRow;
 class MediaInfoPanel;
 class SharedFilesModel;
 class SharedFilesSortProxy;
+class StatusFilterBar;
 
 /// Full Shared Files tab page matching the MFC eMule Shared Files window.
 class SharedFilesPanel : public QWidget {
@@ -73,6 +75,9 @@ public:
     /// Ratio columns follow "Show more controls".
     void applyDisplayOptions();
 
+    /// The "Proxy cache" node (hoster proxy, proxy.md §10.1): shown while ed3k and hosters are on.
+    void setProxyCacheVisible(bool visible);
+
 signals:
     /// Ask MainWindow to run this search in the Search panel and switch to it.
     /// Emitted by "Search Author's Collections…", which needs an explicit method and
@@ -96,6 +101,7 @@ private slots:
     void onRefreshTimer();
     void onFolderSelectionChanged();
     void onFileSelectionChanged();
+    void onNetworkFilterChanged(int filter);
     void onFileContextMenu(const QPoint& pos);
     void dumpEd3kMenus();   ///< dev aid, utils/MenuDump.h
     void onFolderContextMenu(const QPoint& pos);
@@ -114,6 +120,8 @@ private:
     void onSharedFileRemovedPush(const Ipc::IpcMessage& msg);
     /// Totals, header and the detail tabs, after the listed rows changed.
     void afterSharedRowsChanged();
+    /// Counts on the network filter buttons, for the selected folder and text filter.
+    void updateNetworkCounts();
     /// "Shared Files (N)" or "Shared Files (N, Hashing M)" — MFC ShowFilesCount().
     void showFilesCount(int files);
     /// Ask the daemon to share or unshare one file, then refetch.
@@ -186,6 +194,8 @@ private:
     // Header
     QLabel* m_headerLabel = nullptr;
     QPushButton* m_reloadButton = nullptr;
+    StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
+    QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()
 
     // Bottom tabs
     QTabWidget* m_bottomTabs = nullptr;
@@ -257,6 +267,9 @@ private:
     /// My ed3k Sets (batch 15): the node, its rows, the stack that shows them for the files
     QTreeWidgetItem* m_ownSetsItem = nullptr;
     Ed3kOwnSetsView* m_ownSetsView = nullptr;
+    /// Proxy cache: the hoster proxy's blobs (shown in the stack like the own sets)
+    QTreeWidgetItem* m_proxyCacheItem = nullptr;
+    Ed3kProxyCacheView* m_proxyCacheView = nullptr;
     QStackedWidget* m_listStack = nullptr;
 
     // IPC

@@ -359,6 +359,8 @@ public:
 
     /// See fileChanged(). Any thread.
     void noteFileChanged(const uint8* fileHash);
+    /// A rename by the app is done: see fileRelocated().
+    void noteFileRelocated(KnownFile* file, const QString& oldPath);
 
     /// Thread-safe iteration over all shared files. Lock is held during callback.
     void forEachFile(const std::function<void(KnownFile*)>& callback) const;
@@ -395,8 +397,8 @@ public:
 signals:
     void fileAdded(eMule::KnownFile* file);
     void fileRemoved(eMule::KnownFile* file);
-    /// A shared file was renamed or moved on disk; same object, new name and path.
-    void fileRelocated(eMule::KnownFile* file);
+    /// A shared file was renamed or moved from @p oldPath; same object, new name and path.
+    void fileRelocated(eMule::KnownFile* file, const QString& oldPath);
     /// Something a list row shows changed for the file with this hash. By hash, not
     /// by pointer: it may come from the hashing thread, for a file that is gone by
     /// the time it is delivered — and for one that is not shared at all.

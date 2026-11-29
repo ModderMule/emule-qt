@@ -17,7 +17,7 @@
 namespace eMule {
 
 AddSourceDialog::AddSourceDialog(const QString& fileName, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
 {
     // MFC appends the file to the caption (AddSourceDlg.cpp:66-68)
     setWindowTitle(fileName.isEmpty() ? tr("Add Sources")

@@ -71,10 +71,14 @@ Ed3kCredit::~Ed3kCredit() = default;
 
 void Ed3kCredit::setConfig(const Ed3kCreditPrefs& prefs, int endpoints)
 {
-    const bool market = prefs.bidMaxPrice != m_prefs.bidMaxPrice || prefs.sell != m_prefs.sell
+    const bool market = prefs.bidMaxPrice != m_prefs.bidMaxPrice || prefs.download != m_prefs.download
                         || prefs.sellFloor != m_prefs.sellFloor || prefs.sellSlots != m_prefs.sellSlots
                         || (m_auto.active && prefs.autoFactor != m_prefs.autoFactor);
     m_prefs = prefs;
+    if (!m_prefs.download) {   // nothing is paid then
+        m_prefs.bidMaxPrice = 0;
+        m_prefs.autoBid = false;
+    }
     m_endpoints = std::max(endpoints, 0);
     const bool was = m_configured;
     apply();
@@ -88,15 +92,27 @@ void Ed3kCredit::setConfig(const Ed3kCreditPrefs& prefs, int endpoints)
 Ed3kCredit::Status Ed3kCredit::status() const
 {
     Status st = m_status;
-    st.enabled = m_prefs.enabled;
+    st.download = m_prefs.download;
     st.configured = m_configured;
     st.endpoints = m_configured ? m_endpoints : 0;
     st.address = m_address;
     st.anonAddress = m_anonRaw ? addressText(*m_anonRaw) : QString();
     st.anonSet = m_anonSet;
     st.problem = m_problem;
+    st.ledgerDown = m_configured && m_status.ledgerDown;
     st.autoActive = m_auto.active;
     return st;
+}
+
+void Ed3kCredit::setOwnBid(const ffi::Root& root, bool on)
+{
+    if (on) {
+        m_ownBids.insert(root);
+        m_roots.erase(root);
+    } else if (m_ownBids.erase(root) > 0 && m_configured) {
+        if (auto* engine = m_session.engine())
+            (void)engine->creditBid(m_session.now(), root, 0);
+    }
 }
 
 std::optional<QString> Ed3kCredit::newKey(QString* error)
@@ -222,6 +238,8 @@ ffi::Result<> Ed3kCredit::applyAnonKey()
     auto ok = engine->creditAnonKey(m_session.now(), *key);
     wipe(std::span<std::uint8_t>{*key});
     m_anonSet = ok.has_value();
+    if (ok && m_configured)
+        (void)engine->creditDownload(m_session.now(), m_prefs.download);   // the anonymous key's too
     if (!ok)
         logEd3kWarning(QStringLiteral("ed3k: credits: the anonymous credit key was not taken (error %1)").arg(int(ok.error())));
     readAnonAddress(false);
@@ -332,7 +350,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
     namespace e = ffi::event;
     if (const auto* fs = std::get_if<e::FileStatus>(&ev)) {
         // not handled here: the joins answer it; only the root is noted for the bid
-        if (m_configured && m_roots.insert(fs->root).second)
+        if (m_configured && !m_ownBids.contains(fs->root) && m_roots.insert(fs->root).second)
             bid(fs->root);
         return;
     }
@@ -376,6 +394,14 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
                            .arg(argStr(w->endpoint), argStr(w->chainId), argStr(m_prefs.chainId)));
         if (std::ranges::find(m_status.wrongChain, w->endpoint) == m_status.wrongChain.end())
             m_status.wrongChain.push_back(w->endpoint);
+        changed(true);
+    } else if (const auto* lr = std::get_if<e::CreditLedgerReach>(&ev)) {
+        m_status.ledgerDown = !lr->up;
+        if (lr->up)
+            logEd3k(QStringLiteral("ed3k: the credit ledger answers again"));
+        else
+            logEd3kWarning(QStringLiteral("ed3k: no credit ledger node answers: uploads and downloads go on without "
+                                          "priority, receipts are kept, proxy downloads are paused"));
         changed(true);
     } else if (std::holds_alternative<e::CreditOverdrawn>(ev)) {
         // §6.4: for good; a new credit address is the way on
@@ -433,11 +459,7 @@ void Ed3kCredit::apply()
 {
     auto* engine = m_session.engine();
     if (!engine) {
-        m_problem = m_prefs.enabled ? QStringLiteral("the ed3k node is not running") : QString();
-        return;
-    }
-    if (!m_prefs.enabled) {
-        unconfigure({});
+        m_problem = QStringLiteral("the ed3k node is not running");
         return;
     }
     // §7.1: both parameters from the network, no defaults
@@ -478,6 +500,7 @@ void Ed3kCredit::apply()
     m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is sold or settled")
                                : QString();
     m_status.wrongChain.clear();
+    m_status.ledgerDown = false;   // the core looks anew and tells
     logEd3k(QStringLiteral("ed3k: credits on (chain %1, %2 ledger endpoint(s), quorum %3)")
                 .arg(argStr(m_prefs.chainId), argStr(endpoints), argStr(quorum)));
     applyMarket();
@@ -497,9 +520,11 @@ void Ed3kCredit::applyMarket()
     auto* engine = m_session.engine();
     if (!engine || !m_configured)
         return;
+    (void)engine->creditDownload(m_session.now(), m_prefs.download);
     // §5.1: the lowest bid taken; slot count 0 follows the queue policy's slots
-    const std::optional<std::uint64_t> floor = m_prefs.sell ? std::optional(m_prefs.sellFloor) : std::nullopt;
-    if (auto ok = engine->creditSell(m_session.now(), floor, m_prefs.sellSlots); !ok && m_prefs.sell)
+    const bool sell = m_endpoints > 0;   // a floor needs ledger reads (§7.3)
+    const std::optional<std::uint64_t> floor = sell ? std::optional(std::max(m_prefs.sellFloor, Ed3kCreditPrefs::kSellFloorMin)) : std::nullopt;
+    if (auto ok = engine->creditSell(m_session.now(), floor, m_prefs.sellSlots); !ok && sell)
         logEd3kWarning(QStringLiteral("ed3k: credits: no priority sold (error %1)").arg(int(ok.error())));
     for (const auto& root : m_roots)
         bid(root);

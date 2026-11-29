@@ -519,17 +519,9 @@ bool UploadQueue::acceptNewClient(int curUploadSlots, uint32 datarate) const
     if (maxSpeed != UNLIMITED && static_cast<uint32>(curUploadSlots) >= maxSpeed * 1024 / tgtRate)
         return false;
 
-    // An unlimited limit is still bounded by the configured line capacity — MFC
-    // srchybrid/UploadQueue.cpp:413-416. There MaxGraphUploadRate uses UNLIMITED for
-    // "capacity unknown" and falls back to an estimate; here that state is 0, and there
-    // is no maxGraphUploadRateEstimated to fall back to, so 0 simply means "no cap".
-    return maxSpeed != UNLIMITED
-        // Unreachable when USS is on: the cap is then getUpload()/1024, which cannot reach
-        // UINT32_MAX, so the disjunct above has already returned. Kept for MFC fidelity —
-        // srchybrid/UploadQueue.cpp:414 carries the same redundant test.
-        || thePrefs.isDynUpEnabled()
-        || thePrefs.maxGraphUploadRate() == 0
-        || static_cast<uint32>(curUploadSlots) < thePrefs.maxGraphUploadRate() * 1024 / tgtRate;
+    // MFC's capacity test for an unlimited line (srchybrid/UploadQueue.cpp:413-416) is in
+    // maxSpeed already: without a limit it is the capacity (uploadLineKB)
+    return true;
 }
 
 // ===========================================================================
@@ -1301,9 +1293,8 @@ void UploadQueue::updateMaxClientScore(bool force)
 // updateActiveClientsInfo — MFC CUploadQueue::UpdateActiveClientsInfo
 // ===========================================================================
 
-/// USS on → the finder's live limit; USS off → thePrefs.maxUploadLimit(), which maps
-/// eMuleQt's "no limit" (a raw 0) onto the UNLIMITED sentinel every MFC-derived
-/// comparison expects.
+/// USS on → the finder's live limit; USS off → thePrefs.uploadLineKB(): the limit, else
+/// the line capacity, else the UNLIMITED sentinel every MFC-derived comparison expects.
 ///
 /// Unlike MFC (srchybrid/UploadQueue.cpp:405) the finder pointer is null-checked — it is
 /// only constructed by CoreSession, so anything driving the queue without one falls back
@@ -1313,7 +1304,7 @@ uint32 UploadQueue::lineCapKB()
     if (thePrefs.isDynUpEnabled() && theApp.lastCommonRouteFinder
         && !theApp.lastCommonRouteFinder->hasGivenUp())
         return theApp.lastCommonRouteFinder->getUpload() / 1024;
-    return thePrefs.maxUploadLimit();
+    return thePrefs.uploadLineKB();
 }
 
 uint32 UploadQueue::datarateOver(uint32 windowMs) const

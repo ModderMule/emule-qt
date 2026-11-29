@@ -387,35 +387,33 @@ auto-start, so the switch never needs a daemon restart.
 
 Options → **Usenet** (`OptionsDialog::PageUsenet`, reachable as
 `emuleqt --options usenet`), in the sidebar's **Usenet** accordion group with
-Indexers and Feeds. The "Enable Usenet downloads" switch sits above two tabs:
+**Extended**. Two pages, split as ed3k › Extended is:
 
-- **Account** — the news-server list with Add/Remove, and **everything belonging
-  to the row selected in it**: the "Account" box (Enabled, Name, Host, Port +
-  Encryption, User, Password, Connections, Priority level, **Test**) and the
-  "Account options" box below it (Retention, Connection group, Certificate check,
-  Optional, Send GROUP, the allowance block, Used).
-- **Advanced** — settings that apply to the **whole Usenet engine**, never to one
-  account: "Downloading" (retry-after, share of the download limit), "When
+- **Usenet** — the "Enable Usenet downloads" switch above the news-server list
+  with Add/Remove, and **everything belonging to the row selected in it**: the
+  "Account" box (Enabled, Name, Host, Port + Encryption, User, Password,
+  Connections, Priority level, **Test**) and the "Account options" box below it
+  (Retention, Connection group, Certificate check, Optional, Send GROUP, the
+  allowance block, Used). The form scrolls under the fixed switch row.
+- **Extended** (`PageUsenetExtended`, `--options usenetextended`; was the
+  "Advanced" tab) — settings that apply to the **whole Usenet engine**, never to
+  one account: "Downloading" (retry-after, share of the download limit), "When
   adding", the watch folder, the .nzb file association, and "After downloading".
 
-The tabs divide the page by **scope, not by how advanced a setting looks**, and
-that is the whole rule. The account chooser is the news-server table, and it can
-only be on one tab; a per-account field on the other tab therefore sits on a tab
-with nothing saying which account it edits, and reads as a global setting. The
-per-account tuning fields did start out on the Advanced tab for balance — the
-Account tab is the taller of the two now — and it was the wrong trade.
-`tst_OptionsDialogSizing::usenetPageHasAccountAndAdvancedTabs` pins the rule by
-object name (`usenetAccountIdentity`, `usenetAccountTuning`), not by group title,
-so a translated build cannot pass it by finding nothing.
+The pages divide by **scope, not by how advanced a setting looks**, and that is
+the whole rule. The account chooser is the news-server table; a per-account field
+on Extended sits on a page with nothing saying which account it edits, and reads
+as a global setting. `tst_OptionsDialogSizing::usenetPageHasAccountAndAdvancedTabs`
+pins the rule by object name (`usenetAccountIdentity`, `usenetAccountTuning`), not
+by group title, so a translated build cannot pass it by finding nothing.
 
-Splitting the page at all is not cosmetic either. As one column it needed
-~1270 px of layout minimum, and `QStackedLayout::minimumSize()` is the maximum
-over *all* eighteen option pages — so it set the height of the whole Options
-window on every category. Both tabs are built up front and both scroll on their
-own; the fields on the hidden tab are real widgets, because
-`applyNewsServerDetails()` reads every one of them on each commit and would
-otherwise write defaults over half the account. Column layout persists under the
-`optionsUsenetServers` key in `uistate.yml`.
+Splitting at all is not cosmetic either. As one column it needed ~1270 px of
+layout minimum, and `QStackedLayout::minimumSize()` is the maximum over *all*
+option pages — so it set the height of the whole Options window. Both pages are
+built up front by `createUsenetPage()` (Extended is appended last in the page enum
+so stored indices stay put); the fields are real widgets either way, because
+`applyNewsServerDetails()` reads every one of them on each commit. Column layout
+persists under the `optionsUsenetServers` key in `uistate.yml`.
 
 On macOS the "Open .nzb files with eMule Qt" check box shows the live default app
 (`FileAssociation::claimedTypes()`) instead of a stored setting; see below.
@@ -426,6 +424,21 @@ not something you can test, only something you can make run early. Its status
 line and Last-checked column update from `PushIndexerFeedStatus` while the dialog
 is open, because a feed can finish a poll on its own schedule with the page in
 front of you.
+
+**New releases: List only** makes a feed queue nothing. Every row is recorded as
+seeded, so switching back to Download does not queue what was listed meanwhile.
+In both modes the rows that pass the filters are kept in `Feeds/<slug>.items.json`
+(**Keep listed**, default 1000, at most 10000; also after the site drops them).
+
+**Show Feed** (button and table context menu) applies pending edits, closes Options
+and opens those rows as an indexer tab of the Search page (`ShowIndexerFeed`):
+text filter, Details and Download work as on any indexer result, and a poll adds
+its new rows to the open tab. A feed that holds nothing yet is polled. The tab is
+not stored in `StoredSearches.json`; the core keeps the rows. A URL feed's row is
+fetched without an account, by the link the feed gave.
+
+The Search page has a **Feeds** button next to Reset (extended controls only): it
+opens Options on the RSS feeds tab.
 
 It also carries a **Download category** combo. Named in full because
 "Categories" four rows above it is the *indexer's* category id list; the combo

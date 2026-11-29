@@ -225,6 +225,7 @@ Status renameSharedFile(const QString& hashHex, const QString& newNameIn)
     file->setFilePath(newPath);
     theApp.sharedFileList->addKeywords(file);
     file->noteChanged();
+    theApp.sharedFileList->noteFileRelocated(file, oldPath);
     logInfo(QStringLiteral("Renamed \"%1\" to \"%2\"").arg(oldName, newName));
     return {};
 }

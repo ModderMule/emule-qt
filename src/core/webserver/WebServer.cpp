@@ -40,7 +40,9 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "kademlia/Kademlia.h"
+#include "utils/CreditsText.h"
 #include "utils/DateTimeText.h"
+#include "utils/HosterLinkPrivacy.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/PathUtils.h"
@@ -3360,7 +3362,7 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
     else if (page == QStringLiteral("torrents"))
         content = buildTorrentsPage(isAdmin, sessionId, query);
     else if (page == QStringLiteral("hoster"))
-        content = buildHosterPage(isAdmin);
+        content = buildHosterPage(isAdmin, query);
     else if (page == QStringLiteral("ed3k"))
         content = buildEd3kPage(isAdmin);
     else if (page == QStringLiteral("messages"))
@@ -4084,6 +4086,25 @@ QString hosterStatusName(int state)
     }
 }
 
+/// A proxy's state of GetHosterProxyBuy.
+QString proxyStateName(const QString& state, qint64 resumeAt)
+{
+    if (state == u"turn")
+        return WebServer::tr("Sending");
+    if (state == u"queued")
+        return WebServer::tr("Queued");
+    if (state == u"checking")
+        return WebServer::tr("Checking");
+    if (state == u"connected")
+        return WebServer::tr("Connected");
+    if (state == u"waiting")
+        return WebServer::tr("Waiting until %1")
+            .arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(resumeAt), QLocale::ShortFormat));
+    if (state == u"dropped")
+        return WebServer::tr("Dropped");
+    return WebServer::tr("Not connected");
+}
+
 [[nodiscard]] QString noticeHtml(QString& notice, bool failed)
 {
     return notice.isEmpty() ? QString()
@@ -4177,7 +4198,7 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("TORRENTS")), vars);
 }
 
-QString WebServer::buildHosterPage(bool isAdmin)
+QString WebServer::buildHosterPage(bool isAdmin, const QUrlQuery& query)
 {
     if (!m_hosterBackend || !m_hosterBackend->available())
         return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_UNAVAILABLE")));
@@ -4196,6 +4217,16 @@ QString WebServer::buildHosterPage(bool isAdmin)
         QHash<QString, QString> v;
         v[QStringLiteral("HosterId")] = QString::number(r.value(QStringLiteral("id")).toInteger());
         v[QStringLiteral("HosterName")] = htmlText(name);
+        // came through proxies: a link to their list
+        const bool hadProxy = r.value(QStringLiteral("hadProxy")).toBool();
+        const bool unverified = r.value(QStringLiteral("unverified")).toBool();
+        v[QStringLiteral("HosterProxyOff")] = hadProxy ? QString() : QStringLiteral("hidden");
+        v[QStringLiteral("HosterPrivate")] = linkLooksPrivate(r.value(QStringLiteral("url")).toString())
+            ? QStringLiteral("1") : QStringLiteral("0");
+        v[QStringLiteral("HosterMark")] = unverified ? htmlText(tr("Not verified"))
+            : r.value(QStringLiteral("viaProxy")).toBool() ? htmlText(tr("Via proxy")) : QString();
+        v[QStringLiteral("HosterMarkTitle")] = unverified
+            ? htmlText(tr("Nothing independent confirms the file yet, so it is not shared.")) : QString();
         v[QStringLiteral("HosterUrl")] = htmlText(r.value(QStringLiteral("url")).toString());
         v[QStringLiteral("HosterHost")] = htmlText(r.value(QStringLiteral("host")).toString());
         v[QStringLiteral("HosterPackage")] = htmlText(r.value(QStringLiteral("package")).toString());
@@ -4215,7 +4246,94 @@ QString WebServer::buildHosterPage(bool isAdmin)
     vars[QStringLiteral("HosterSummary")] = htmlText(
         tr("%n download(s)", nullptr, int(items.size())) + QStringLiteral(" — ") + formatByteRate(double(rate)));
     vars[QStringLiteral("HosterLines")] = lines;
+    vars[QStringLiteral("HosterProxies")] = buildHosterProxies(query.queryItemValue(QStringLiteral("id")), items);
+    vars[QStringLiteral("ProxyCache")] = buildProxyCache(isAdmin);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER")), vars);
+}
+
+QString WebServer::buildHosterProxies(const QString& id, const QCborArray& items)
+{
+    bool isNumber = false;
+    const quint32 itemId = id.toUInt(&isNumber);
+    if (!isNumber)
+        return {};
+    const auto info = m_hosterBackend->proxyBuy(itemId);
+    if (!info)
+        return {};
+    QString name;
+    for (const QCborValue& v : items)
+        if (v.toMap().value(QStringLiteral("id")).toInteger() == qint64(itemId))
+            name = v.toMap().value(QStringLiteral("name")).toString();
+    const auto credits = [](qint64 micro) { return tr("%1 credits").arg(creditsNumber(micro)); };
+    const QString lineTmpl = m_templateEngine->section(QStringLiteral("HOSTER_PROXY_LINE"));
+    QString lines;
+    for (const QCborValue& v : info->value(QStringLiteral("proxies")).toArray()) {
+        const QCborMap p = v.toMap();
+        const QString node = p.value(QStringLiteral("node")).toString();
+        const qint64 price = p.value(QStringLiteral("price")).toInteger();
+        QHash<QString, QString> h;
+        h[QStringLiteral("ProxyNode")] = htmlText(node.left(8));
+        h[QStringLiteral("ProxyNodeTitle")] = htmlText(node);
+        h[QStringLiteral("ProxyState")] = htmlText(proxyStateName(p.value(QStringLiteral("state")).toString(),
+                                                                  p.value(QStringLiteral("resumeAt")).toInteger()));
+        h[QStringLiteral("ProxyNote")] = htmlText(p.value(QStringLiteral("note")).toString());
+        h[QStringLiteral("ProxyPieces")] = QString::number(p.value(QStringLiteral("pieces")).toInteger());
+        h[QStringLiteral("ProxyFloor")] = htmlText(credits(p.value(QStringLiteral("floor")).toInteger()));
+        h[QStringLiteral("ProxyPrice")] = price > 0 ? htmlText(credits(price)) : QString();
+        h[QStringLiteral("ProxyPaid")] = htmlText(credits(p.value(QStringLiteral("paid")).toInteger()));
+        h[QStringLiteral("ProxyCompared")] = htmlText(p.value(QStringLiteral("ownSampled")).toBool() ? tr("Own account")
+            : p.value(QStringLiteral("sampled")).toBool() ? tr("Yes") : tr("No"));
+        lines += WebTemplateEngine::substitute(lineTmpl, h);
+    }
+    QHash<QString, QString> vars;
+    vars[QStringLiteral("ProxyItemName")] = htmlText(name);
+    QString summary = tr("Paid for this file: %1. Paid to proxies today: %2.")
+                          .arg(credits(info->value(QStringLiteral("spent")).toInteger()),
+                               credits(info->value(QStringLiteral("spentToday")).toInteger()));
+    if (const qint64 n = info->value(QStringLiteral("ownChecked")).toInteger(); n > 0)
+        summary += QLatin1Char(' ') + tr("%n piece(s) checked with your own account.", nullptr, int(n));
+    vars[QStringLiteral("ProxySummary")] = htmlText(summary);
+    vars[QStringLiteral("ProxyLines")] = lines;
+    return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PROXIES")), vars);
+}
+
+QString WebServer::buildProxyCache(bool isAdmin)
+{
+    const QCborMap cache = m_hosterBackend->proxyCache();
+    const QCborArray rows = cache.value(QStringLiteral("rows")).toArray();
+    if (rows.isEmpty() && !cache.value(QStringLiteral("running")).toBool())
+        return {};
+    const QString lineTmpl = m_templateEngine->section(QStringLiteral("PROXY_CACHE_LINE"));
+    const auto time = [](qint64 secs) {
+        return secs > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(secs), QLocale::ShortFormat) : QString();
+    };
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QString lines;
+    for (const QCborValue& v : rows) {
+        const QCborMap b = v.toMap();
+        const qint64 size = b.value(QStringLiteral("size")).toInteger();
+        const qint64 pinned = b.value(QStringLiteral("pinnedUntil")).toInteger();
+        QHash<QString, QString> h;
+        h[QStringLiteral("CacheId")] = htmlText(b.value(QStringLiteral("link")).toString() + QLatin1Char(':') + QString::number(size));
+        h[QStringLiteral("CacheName")] = htmlText(b.value(QStringLiteral("name")).toString());
+        h[QStringLiteral("CacheHost")] = htmlText(b.value(QStringLiteral("host")).toString());
+        h[QStringLiteral("CacheSize")] = formatByteSize(size);
+        h[QStringLiteral("CachePercent")] = percentText(b.value(QStringLiteral("have")).toInteger(),
+                                                        b.value(QStringLiteral("total")).toInteger());
+        h[QStringLiteral("CacheLastUse")] = htmlText(time(b.value(QStringLiteral("lastUse")).toInteger()));
+        h[QStringLiteral("CachePinned")] = pinned > now ? htmlText(time(pinned)) : QString();
+        h[QStringLiteral("CacheSeeded")] = b.value(QStringLiteral("seed")).toBool() && b.value(QStringLiteral("whole")).toBool()
+            ? htmlText(tr("Yes")) : htmlText(tr("No"));
+        lines += WebTemplateEngine::substitute(lineTmpl, h);
+    }
+    QHash<QString, QString> vars;
+    vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
+    vars[QStringLiteral("CacheSummary")] = htmlText(
+        tr("%n file(s)", nullptr, int(rows.size())) + QStringLiteral(" — ")
+        + formatByteSize(cache.value(QStringLiteral("used")).toInteger()) + QStringLiteral(" / ")
+        + formatByteSize(cache.value(QStringLiteral("cap")).toInteger()));
+    vars[QStringLiteral("CacheLines")] = lines;
+    return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("PROXY_CACHE")), vars);
 }
 
 void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& uploads)
@@ -4297,16 +4415,61 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
     }
 
     static const QStringList kOps = {QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
-                                     QStringLiteral("remove"), QStringLiteral("delete")};
+                                     QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("proxy"),
+                                     QStringLiteral("proxystop")};
+    if (op.startsWith(QLatin1StringView("cache"))) {
+        webProxyCacheAction(op, form);
+        return;
+    }
     if (!kOps.contains(op))
         return;
     const QStringList ids = form.allQueryItemValues(QStringLiteral("ids"));
+    if (op.startsWith(QLatin1StringView("proxy"))) {
+        const bool on = op == QLatin1StringView("proxy");
+        const bool privateOk = form.queryItemValue(QStringLiteral("allowprivate")) == QLatin1StringView("1");
+        QHash<QString, bool> privates;
+        for (const QCborValue& v : m_hosterBackend->items())
+            privates.insert(QString::number(v.toMap().value(QStringLiteral("id")).toInteger()),
+                            linkLooksPrivate(v.toMap().value(QStringLiteral("url")).toString()));
+        QStringList errors;
+        for (const QString& id : ids) {
+            if (on && !privateOk && privates.value(id))
+                errors << tr("The link may carry your login or session.");
+            else if (const QString why = m_hosterBackend->setViaProxy(id.toUInt(), on); !why.isEmpty())
+                errors << why;
+        }
+        if (!errors.isEmpty()) {
+            m_webHosterFailed = true;
+            m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(errors.size()).arg(ids.size())
+                + QLatin1Char(' ') + errors.constFirst();
+        }
+        return;
+    }
     int done = 0;
     for (const QString& id : ids)
         done += m_hosterBackend->action(id.toUInt(), op) ? 1 : 0;
     if (!ids.isEmpty() && done < ids.size()) {
         m_webHosterFailed = true;
         m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());
+    }
+}
+
+void WebServer::webProxyCacheAction(const QString& op, const QUrlQuery& form)
+{
+    using A = HosterWebBackend::CacheAction;
+    static const QHash<QString, A> kOps{{QStringLiteral("cacheremove"), A::Remove},
+                                        {QStringLiteral("cacheseed"), A::SeedOn},
+                                        {QStringLiteral("cacheunseed"), A::SeedOff}};
+    const auto action = kOps.constFind(op);
+    if (action == kOps.cend())
+        return;
+    for (const QString& id : form.allQueryItemValues(QStringLiteral("ids"), QUrl::FullyDecoded)) {
+        const QString why = m_hosterBackend->proxyCacheAction(*action, id.section(QLatin1Char(':'), 0, 0),
+                                                              id.section(QLatin1Char(':'), 1).toLongLong(), {});
+        if (!why.isEmpty()) {
+            m_webHosterFailed = true;
+            m_webHosterNotice = why;
+        }
     }
 }
 

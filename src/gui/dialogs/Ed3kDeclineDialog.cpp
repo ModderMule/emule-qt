@@ -26,7 +26,7 @@ using Ipc::IpcMessage;
 using Ipc::IpcMsgType;
 
 Ed3kDeclineDialog::Ed3kDeclineDialog(IpcClient* ipc, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_ipc(ipc)
 {
     setWindowTitle(tr("Declined records"));

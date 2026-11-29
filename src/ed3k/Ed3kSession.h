@@ -141,6 +141,7 @@ struct Ed3kStatus {
     std::uint64_t usersByTable = 0;
     std::uint64_t usersByLookups = 0;
     std::uint32_t leafPct = 0;   ///< leaves added in percent
+    std::uint64_t filesPerUser = 0; ///< keyword targets held, 108..300
 };
 
 /// Datagram payload bytes since this object was made (wire_sent / wire_recv of ed3k_stats,

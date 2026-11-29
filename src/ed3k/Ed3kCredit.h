@@ -7,12 +7,12 @@
 /// - The credit key (§2) is Config/ed3k/credit.key: 32 bytes from the CSPRNG that
 ///   ed3k_credit_address takes, owner-only (Ed3kStore), never logged, wiped after use.
 ///   It is made on the first enable or by newKey(); import/export go over local IPC only.
-/// - Off by default (§9); no default chain or contract (§7.1): creditConfigure only with
-///   enabled + chain ID + contract. Without ledger endpoints receipts are still signed and
+/// - The uploader's side is always on; no default chain or contract (§7.1): creditConfigure only
+///   with chain ID + contract. Prefs `download` switches the downloader's side (creditDownload). Without ledger endpoints receipts are still signed and
 ///   kept (§7.3 "A node that reaches no RPC endpoint ..."); nothing is sold then.
 /// - creditConfigure drops the held receipts, so it is called again only when the key, the
 ///   chain, the contract or the endpoints change.
-/// - Priority slots: the engine's queue policy (queueAuto, on from start) grants a
+/// - Priority slots (always sold, with endpoints): the engine's queue policy (queueAuto, on from start) grants a
 ///   CreditSlotHint itself (ffi.md "The queue policy"); this class only counts them.
 /// - Bids: bidMaxPrice for every root of an ed3k download (FileStatus seen), 0 = none.
 /// - Autostart highspeed download (AutoBid): from autoThreshold credits on, every download
@@ -73,7 +73,7 @@ public:
     };
     /// What the GUI shows (GetEd3kStatus "credit").
     struct Status {
-        bool enabled = false;      ///< the pref
+        bool download = true;      ///< the pref: the downloader's side
         bool configured = false;   ///< creditConfigure took it on the running node
         int endpoints = 0;         ///< ledger endpoint classes configured
         QString address;           ///< 0x + 40 hex of credit.key; empty: no key yet
@@ -83,6 +83,7 @@ public:
         std::optional<std::uint64_t> balance;   ///< µ, as last read
         bool mature = false;
         bool overdrawn = false;
+        bool ledgerDown = false;   ///< no ledger node answers (§7.3): transfers go on, nothing is bought or settled
         bool autoActive = false;   ///< autostart highspeed download bids now
         std::uint32_t lastTxWhat = 0;    ///< ED3K_CREDIT_TX_*
         std::uint32_t lastTxState = 0;   ///< ED3K_CREDIT_STATE_*
@@ -143,6 +144,8 @@ public:
     [[nodiscard]] const Ed3kCreditPrefs& config() const { return m_prefs; }
 
     [[nodiscard]] Status status() const;
+    /// @p root's bid is another's (a hoster proxy buy, proxy.md): never bid on here while @p on.
+    void setOwnBid(const ::ed3k::Root& root, bool on);
 
     /// A new credit key replaces credit.key (a new address: no balance, immature, §2).
     /// The new address, or nullopt with @p error.
@@ -237,6 +240,7 @@ private:
     std::optional<::ed3k::event::CreditAddress> m_anonRaw;   ///< of credit-anon.key
     bool m_anonSet = false;   ///< creditAnonKey taken by the hiding node
     Status m_status;
+    std::set<::ed3k::Root> m_ownBids;   ///< setOwnBid
     std::set<::ed3k::Root> m_roots;   ///< ed3k downloads seen (bidMaxPrice)
     AutoBid m_auto;
     std::set<std::uint64_t> m_lookups;              ///< readClaim asked, not answered yet

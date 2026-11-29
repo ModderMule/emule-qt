@@ -3,7 +3,8 @@
 /// @file AddFriendDialog.h
 /// @brief "Add..." dialog for adding a friend, matching the MFC eMule layout.
 
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 #include <QString>
 
 #include <functional>
@@ -14,7 +15,7 @@ class QPushButton;
 
 namespace eMule {
 
-class AddFriendDialog : public QDialog {
+class AddFriendDialog : public FitDialog {
     Q_OBJECT
 
 public:

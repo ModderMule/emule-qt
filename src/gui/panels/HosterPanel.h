@@ -40,6 +40,7 @@ class IpcClient;
 class LinkGrabberPanel;
 class PanelPoller;
 class FilterEdit;
+class HighSpeedCreditsLabel;
 class StatusFilterBar;
 
 namespace Ipc {
@@ -64,6 +65,8 @@ public:
                   const QStringList& passwords = {});
     /// Asks for links, one per line; @p prefill lands in the box.
     void promptAddLinks(const QStringList& prefill = {});
+    /// GetEd3kStatus "credit": the HighSpeed Credits counter.
+    void setCreditStatus(const QCborMap& credit);
     [[nodiscard]] QAction* addLinksAction() const { return m_addAction; }
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
     void openContainerFiles(const QStringList& paths);
@@ -132,6 +135,11 @@ private:
     /// An OpenHosterContainer result (PushHosterLinks with item 0): which links to add, or why none.
     void onContainer(const QCborMap& container, const QCborArray& links);
     void applyStatus(const QCborMap& ed3kStatus);
+    /// Asks (price, who learns the link) and sends "proxy" for @p ids.
+    void proxyDownload(const QList<qint64>& ids);
+    /// Asks (unproven bytes are lost) and sends "proxyStop" for @p ids.
+    void stopProxy(const QList<qint64>& ids);
+    void sendAction(qint64 id, const QString& op, const QString& title = {});
     [[nodiscard]] QList<qint64> selectedIds() const;
     /// http(s) links on the clipboard, one per line
     [[nodiscard]] static QStringList clipboardLinks();
@@ -191,6 +199,8 @@ private:
     bool m_grabAll = false;
     bool m_watchClipboard = false;
     QString m_streamToken;
+    HighSpeedCreditsLabel* m_creditsLabel = nullptr;
+    int m_proxyBuy = 1;                  ///< the core's ed3kHosterProxyBuy
 };
 
 } // namespace eMule

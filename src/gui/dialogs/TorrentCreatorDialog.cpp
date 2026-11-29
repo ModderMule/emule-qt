@@ -28,7 +28,6 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -84,18 +83,28 @@ QCborArray linesOf(const QString& text, bool keepEmpty)
     return out;
 }
 
-/// @p grow: takes the dialog's spare height; else @p lines high
+/// Opens @p lines high (QPlainTextEdit's own size hint is 192 px) and shrinks to one line
+/// on a small screen.
+class LinesEdit final : public QPlainTextEdit {
+public:
+    LinesEdit(QWidget* parent, int lines) : QPlainTextEdit(parent), m_lines(lines) {}
+
+    [[nodiscard]] QSize sizeHint() const override { return {QPlainTextEdit::sizeHint().width(), heightOf(m_lines)}; }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {80, heightOf(1)}; }
+
+private:
+    [[nodiscard]] int heightOf(int lines) const { return fontMetrics().lineSpacing() * lines + 2 * frameWidth() + 12; }
+
+    int m_lines;
+};
+
+/// @p grow: takes the dialog's spare height; else at most @p lines high
 QPlainTextEdit* textBox(QWidget* parent, int lines, bool grow)
 {
-    auto* e = new QPlainTextEdit(parent);
+    auto* e = new LinesEdit(parent, lines);
     e->setTabChangesFocus(true);
     e->setLineWrapMode(QPlainTextEdit::NoWrap);
-    const int h = e->fontMetrics().lineSpacing() * lines + 2 * e->frameWidth() + 8;
-    e->setMinimumHeight(h);
-    if (!grow)
-        e->setMaximumHeight(h);
-    // QPlainTextEdit's size hint is 256 px high: the content fit would make a tall dialog
-    e->setSizePolicy(QSizePolicy::Expanding, grow ? QSizePolicy::Expanding : QSizePolicy::Fixed);
+    e->setSizePolicy(QSizePolicy::Expanding, grow ? QSizePolicy::Expanding : QSizePolicy::Maximum);
     return e;
 }
 
@@ -150,12 +159,6 @@ TorrentCreatorDialog::TorrentCreatorDialog(IpcClient* ipc, const QString& path, 
     m_pathEdit->setPlaceholderText(tr("Drop a file or folder here"));
     connect(m_pathEdit, &QLineEdit::textEdited, this, [this] { m_onlyFiles.clear(); m_selectionLabel->hide(); });
     pathRow->addWidget(m_pathEdit, 1);
-    sourceLayout->addLayout(pathRow);
-    m_selectionLabel = new QLabel(sourceBox);
-    m_selectionLabel->setWordWrap(true);
-    sourceLayout->addWidget(m_selectionLabel);
-    auto* buttonRow = new QHBoxLayout;
-    buttonRow->addStretch(1);
     m_fileButton = new QPushButton(tr("Select file"), sourceBox);
     // a file dialog shows this machine's disk; the core's is only browsable by folder
     m_fileButton->setEnabled(m_ipc && m_ipc->isLocalConnection());
@@ -166,30 +169,37 @@ TorrentCreatorDialog::TorrentCreatorDialog(IpcClient* ipc, const QString& path, 
     m_folderButton = new QPushButton(tr("Select folder"), sourceBox);
     m_folderButton->setToolTip(tr("Pick a folder; every file below it goes into the torrent."));
     connect(m_folderButton, &QPushButton::clicked, this, &TorrentCreatorDialog::selectFolder);
-    buttonRow->addWidget(m_fileButton);
-    buttonRow->addWidget(m_folderButton);
-    sourceLayout->addLayout(buttonRow);
+    // beside the path, not below as in qBittorrent: the window has to fit 720 lines (#271)
+    pathRow->addWidget(m_fileButton);
+    pathRow->addWidget(m_folderButton);
+    sourceLayout->addLayout(pathRow);
+    m_selectionLabel = new QLabel(sourceBox);
+    m_selectionLabel->setWordWrap(true);
+    sourceLayout->addWidget(m_selectionLabel);
     layout->addWidget(sourceBox);
 
     // -- settings ------------------------------------------------------------
     auto* settingsBox = new QGroupBox(tr("Settings"), this);
     auto* settingsLayout = new QVBoxLayout(settingsBox);
-    auto* form = new QFormLayout;
-    form->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+    auto* form = new QHBoxLayout;
     m_format = new QComboBox(settingsBox);
     // BitTorrent has these hashes and no other: v1 SHA-1 pieces, v2 SHA-256 merkle trees
     m_format->addItem(tr("Hybrid (v1 + v2)"), 2);
     m_format->addItem(tr("v2 (SHA-256)"), 1);
     m_format->addItem(tr("v1 (SHA-1)"), 0);
     m_format->setToolTip(tr("Hybrid torrents work with every client. v2 is not understood by older clients."));
-    form->addRow(tr("Torrent format:"), m_format);
+    form->addWidget(new QLabel(tr("Torrent format:"), settingsBox));
+    form->addWidget(m_format);
+    form->addSpacing(12);
     m_pieceSize = new QComboBox(settingsBox);
     m_pieceSize->addItem(tr("Auto"), 0);
     for (int i = 4; i <= 17; ++i)   // 16 KiB .. 128 MiB, as qBittorrent
         m_pieceSize->addItem(pieceLabel(1024 << i), 1024 << i);
     m_pieceSize->setToolTip(tr("Size of the blocks the content is hashed and traded in. Auto picks one "
                                "by total size; larger pieces make a smaller .torrent file."));
-    form->addRow(tr("Piece size:"), m_pieceSize);
+    form->addWidget(new QLabel(tr("Piece size:"), settingsBox));
+    form->addWidget(m_pieceSize);
+    form->addStretch(1);
     settingsLayout->addLayout(form);
     m_ignoreDotfiles = new QCheckBox(tr("Ignore dotfiles"), settingsBox);
     m_ignoreDotfiles->setToolTip(tr("Files and folders whose name starts with a period are left out."));

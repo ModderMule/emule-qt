@@ -863,11 +863,9 @@ uint64 HttpCacheManager::publishRateBytesPerSecond() const
     if (const uint32 explicitKBs = thePrefs.httpCachePublishRateKBs(); explicitKBs != 0)
         return static_cast<uint64>(explicitKBs) * 1024;
 
-    // Note the port's sentinel: 0 means *unlimited* here, where MFC used
-    // UNLIMITED. Reading it as "no bandwidth" would throttle the publish to a
-    // standstill on the most generously configured nodes.
-    const uint32 uploadLimit = thePrefs.maxUploadLimit();
-    if (uploadLimit == 0)
+    // Neither limit nor capacity: no budget to take a quarter of
+    const uint32 uploadLimit = thePrefs.uploadLineKB();
+    if (uploadLimit == UNLIMITED)
         return kDefaultPublishBytesPerSecond;
 
     // A quarter of the upload budget: enough to move a part in a couple of

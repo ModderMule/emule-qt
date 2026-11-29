@@ -107,7 +107,7 @@ IntegrationsPage::IntegrationsPage(QWidget* parent)
     // --- Sonarr / Radarr ---
     auto* arrGroup = new QGroupBox(tr("Sonarr / Radarr"), this);
     auto* arrLayout = new QVBoxLayout(arrGroup);
-    m_arrCheck = new QCheckBox(tr("Act as qBittorrent download client and Torznab indexer for eD2K"), arrGroup);
+    m_arrCheck = new QCheckBox(tr("Let Sonarr and Radarr download and search on eD2K"), arrGroup);
     m_arrCheck->setToolTip(tr("Sonarr and Radarr add eD2K downloads and search eD2K and Kad. "
                               "Served on the Web Interface port."));
     arrLayout->addWidget(m_arrCheck);
@@ -149,7 +149,10 @@ IntegrationsPage::IntegrationsPage(QWidget* parent)
     layout->addWidget(arrGroup);
 
     // --- Gluetun ---
-    auto* gtGroup = new QGroupBox(tr("Gluetun VPN"), this);
+    // ToDo: Gluetun UI hidden for now, maybe later. gluetun* prefs stay in preferences.yml
+    // and the core still syncs the port when gluetunEnabled is set there.
+#if 0
+    auto* gtGroup = new QGroupBox(tr("Gluetun (self-hosted VPN)"), this);
     auto* gtLayout = new QVBoxLayout(gtGroup);
     m_gluetunCheck = new QCheckBox(tr("Use the port Gluetun forwards"), gtGroup);
     m_gluetunCheck->setToolTip(tr("Behind a VPN, UPnP cannot open a port. The VPN provider's forwarded "
@@ -171,16 +174,19 @@ IntegrationsPage::IntegrationsPage(QWidget* parent)
     gtForm->addRow(tr("Port for:"), m_gluetunTargetCombo);
     gtLayout->addLayout(gtForm);
     layout->addWidget(gtGroup);
+#endif
     layout->addStretch();
 
     const auto dirty = [this] { emit changed(); };
     connect(m_arrCheck, &QCheckBox::toggled, this, [this, dirty] { updateEnabled(); dirty(); });
     connect(m_waitSpin, &QSpinBox::valueChanged, this, dirty);
     connect(m_pollSpin, &QSpinBox::valueChanged, this, dirty);
+#if 0 // ToDo: Gluetun UI hidden, see above
     connect(m_gluetunCheck, &QCheckBox::toggled, this, [this, dirty] { updateEnabled(); dirty(); });
     connect(m_gluetunUrlEdit, &QLineEdit::textEdited, this, dirty);
     connect(m_gluetunKeyEdit, &QLineEdit::textEdited, this, dirty);
     connect(m_gluetunTargetCombo, &QComboBox::currentIndexChanged, this, dirty);
+#endif
     connect(m_addBtn, &QPushButton::clicked, this, [this] { editInstance(-1); });
     connect(m_editBtn, &QPushButton::clicked, this, [this] {
         editInstance(m_table->indexOfTopLevelItem(m_table->currentItem()));
@@ -203,8 +209,8 @@ IntegrationsPage::IntegrationsPage(QWidget* parent)
 void IntegrationsPage::load(const QCborMap& prefs)
 {
     std::vector<QSignalBlocker> blockers;
-    for (QObject* o : std::initializer_list<QObject*>{m_arrCheck, m_waitSpin, m_pollSpin, m_gluetunCheck,
-                                                      m_gluetunUrlEdit, m_gluetunKeyEdit, m_gluetunTargetCombo})
+    // ToDo: add m_gluetun* back when the Gluetun UI returns
+    for (QObject* o : std::initializer_list<QObject*>{m_arrCheck, m_waitSpin, m_pollSpin})
         blockers.emplace_back(o);
 
     m_webPort = int(prefs.value(QStringLiteral("webServerPort")).toInteger(4711));
@@ -214,11 +220,13 @@ void IntegrationsPage::load(const QCborMap& prefs)
     m_instances = arrInstancesFromCbor(prefs.value(QStringLiteral("arrInstances")).toArray());
     fillTable();
 
+#if 0 // ToDo: Gluetun UI hidden
     m_gluetunCheck->setChecked(prefs.value(QStringLiteral("gluetunEnabled")).toBool());
     m_gluetunUrlEdit->setText(prefs.value(QStringLiteral("gluetunUrl")).toString());
     m_gluetunKeyEdit->setText(prefs.value(QStringLiteral("gluetunApiKey")).toString());
     m_gluetunTargetCombo->setCurrentIndex(
         prefs.value(QStringLiteral("gluetunPortTarget")).toString() == QLatin1StringView("bt") ? 1 : 0);
+#endif
     updateHint();
     updateEnabled();
 }
@@ -239,10 +247,12 @@ void IntegrationsPage::appendTo(IpcMessage& req) const
                              {QStringLiteral("enabled"), a.enabled}});
     }
     put("arrInstances", list);
+#if 0 // ToDo: Gluetun UI hidden; not sending the keys keeps the yaml values
     put("gluetunEnabled", m_gluetunCheck->isChecked());
     put("gluetunUrl", m_gluetunUrlEdit->text().trimmed());
     put("gluetunApiKey", m_gluetunKeyEdit->text().trimmed());
     put("gluetunPortTarget", m_gluetunTargetCombo->currentData().toString());
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -287,17 +297,19 @@ void IntegrationsPage::updateEnabled()
     m_removeBtn->setEnabled(selected);
     m_addBtn->setEnabled(arr && m_instances.size() < kMaxInstances);
 
+#if 0 // ToDo: Gluetun UI hidden
     const bool gt = m_gluetunCheck->isChecked();
     for (QWidget* w : std::initializer_list<QWidget*>{m_gluetunUrlEdit, m_gluetunKeyEdit, m_gluetunTargetCombo})
         w->setEnabled(gt);
+#endif
 }
 
 void IntegrationsPage::updateHint()
 {
     m_arrHint->setText(
-        tr("Download client: qBittorrent, host of this computer, port %1, any user name, password "
-           "= the REST API key (Web Interface page).\nIndexer: Torznab, URL http://<host>:%1/torznab, "
-           "API key = the same key.")
+        tr("Download client: type qBittorrent (built in, nothing to install), host of this computer, "
+           "port %1, any user name, password = the REST API key (Web Interface page).\n"
+           "Indexer: Torznab, URL http://<host>:%1/torznab, API key = the same key.")
             .arg(m_webPort));
 }
 

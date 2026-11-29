@@ -113,6 +113,8 @@ QJsonObject accountJson(const std::optional<ResolverAccount>& a)
     QJsonObject o{{QStringLiteral("user"), a->user}, {QStringLiteral("password"), a->password}};
     if (!a->via.isEmpty())
         o.insert(QStringLiteral("host"), a->via);
+    if (a->premium)
+        o.insert(QStringLiteral("premium"), true);
     if (const QJsonDocument d = QJsonDocument::fromJson(a->state); d.isObject())
         o.insert(QStringLiteral("state"), d.object());
     return o;
@@ -559,6 +561,16 @@ void Ed3kJdResolver::answerCode(TaskId task, const QString& code)
               {QStringLiteral("text"), code}});
 }
 
+void Ed3kJdResolver::setLimit(TaskId task, std::uint64_t to)
+{
+    // an older sidecar answers "unknown op": harmless, the transfer runs on
+    if (running())
+        request({{QStringLiteral("op"), QStringLiteral("limit")},
+                 {QStringLiteral("task"), qint64(task)},
+                 {QStringLiteral("to"), qint64(to)}},
+                false);
+}
+
 void Ed3kJdResolver::cancel(TaskId task)
 {
     if (std::erase_if(m_held, [task](const auto& h) { return h.first == task; }) > 0) {
@@ -625,7 +637,7 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
         {QStringLiteral("status"), K::Status},       {QStringLiteral("solvers"), K::Solvers},
         {QStringLiteral("solved"), K::Solved},       {QStringLiteral("login"), K::Login},
         {QStringLiteral("accountHosts"), K::AccountHosts}, {QStringLiteral("favicon"), K::Icon},
-        {QStringLiteral("code"), K::Code}};
+        {QStringLiteral("code"), K::Code},           {QStringLiteral("puzzleEnd"), K::PuzzleEnd}};
     const auto k = kinds.find(ev);
     if (k == kinds.end())
         return std::nullopt;
@@ -647,6 +659,8 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
     e.total = u64("total");
     if (o.contains(QStringLiteral("from")))
         e.from = u64("from");
+    if (o.contains(QStringLiteral("resumable")))
+        e.resumable = o.value(QLatin1StringView("resumable")).toBool();
     e.muxed = o.value(QLatin1StringView("muxed")).toBool();
     e.seconds = u64("seconds");
     e.puzzle = u64("puzzle");
@@ -654,6 +668,8 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
     e.timeoutS = int(u64("timeout"));
     if (e.kind == K::Wait && e.text.isEmpty())
         e.text = str("reason");
+    if (e.kind == K::Puzzle)
+        e.page = str("url");
     if (e.kind == K::Puzzle || e.kind == K::Icon)
         e.image = QByteArray::fromBase64(str("image").toLatin1());
     for (const QJsonValue& v : o.value(QStringLiteral("links")).toArray()) {
@@ -678,6 +694,7 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
     e.trafficLeft = o.contains(QStringLiteral("trafficLeft")) ? o.value(QStringLiteral("trafficLeft")).toInteger(-1) : -1;
     e.trafficMax = o.value(QStringLiteral("trafficMax")).toInteger(-1);
     e.unlimited = o.value(QStringLiteral("unlimited")).toBool();
+    e.noRefill = o.value(QStringLiteral("noRefill")).toBool();
     e.unusable = str("unusable");
     e.maxDownloads = int(o.value(QStringLiteral("maxDownloads")).toInteger(0));
     e.balance = o.value(QStringLiteral("balance")).toDouble(-1);
@@ -1068,7 +1085,7 @@ void Ed3kJdResolver::handleLine(const QByteArray& line)
     }
     const auto& [id, ev] = *parsed;
     // a puzzle of a link no open task names (a check) has id 0
-    if (id == 0 && ev.kind != ResolverEvent::Kind::Puzzle)
+    if (id == 0 && ev.kind != ResolverEvent::Kind::Puzzle && ev.kind != ResolverEvent::Kind::PuzzleEnd)
         return;
     if (id != 0 && !m_pending.contains(id)) {
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: <- %1 for task %2, not open any more, dropped")
@@ -1278,6 +1295,9 @@ void Ed3kJdResolver::logEvent(TaskId id, const QString& ev, const ResolverEvent&
         break;
     case K::Puzzle:
         d = QStringLiteral("puzzle %1 of %2, %3 s to answer").arg(argStr(e.puzzle), argStr(e.host), argStr(e.timeoutS));
+        break;
+    case K::PuzzleEnd:
+        d = QStringLiteral("puzzle %1").arg(e.puzzle);
         break;
     case K::Login:
         d = QStringLiteral("browser login at %1, %2 s").arg(argStr(e.host), argStr(e.timeoutS));

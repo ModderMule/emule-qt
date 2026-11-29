@@ -170,7 +170,10 @@ void BandwidthCoordinator::tick()
     Snapshot s;
     const uint32 maxDown = thePrefs.maxDownload();
     s.maxDownloadKb = maxDown;
-    const DownloadPlan down = planDownload(maxDown, thePrefs.usenetDownloadSharePercent(),
+    // no limit: the capacity, or eD2K's and Usenet's priority has no line to hold on
+    const qint64 downLine = downloadCeilingKb(maxDown, thePrefs.downloadSplitCapacity(),
+                                              ed2kDown, usenetDown, btDown);
+    const DownloadPlan down = planDownload(downLine, thePrefs.usenetDownloadSharePercent(),
                                            thePrefs.btDownloadSharePercent(), ed2kDown,
                                            usenetDown, btDown, &m_downState);
     // replaced: eD2K yields what ed3k receives of their share
@@ -243,10 +246,10 @@ void BandwidthCoordinator::tick()
     applyEd3kSlots(ed3kRunning, s.ed2kUpKb);
 
     const auto held = [](const EngineDemand& d, qint64 capKb, qint64 lineKb) {
-        return d.active && lineKb > 0 && capKb < lineKb;
+        return d.active && lineKb > 0 && capKb > 0 && capKb < lineKb;
     };
-    s.contended = held(ed2kDown, s.ed2kDownKb, maxDown) || held(usenetDown, s.usenetDownKb, maxDown)
-        || held(btDown, down.btCapKb, maxDown) || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
+    s.contended = held(ed2kDown, s.ed2kDownKb, downLine) || held(usenetDown, s.usenetDownKb, downLine)
+        || held(btDown, down.btCapKb, downLine) || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
         || held(btUp, up.btCapKb, s.uploadLineKb);
 
     m_snapshot = s;

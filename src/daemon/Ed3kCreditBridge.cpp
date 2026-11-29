@@ -206,7 +206,7 @@ QCborMap statusToCbor()
     const QCborArray claims = claimsToCbor(st.claims);   // + state
     const auto i64 = [](std::uint64_t v) { return qint64(std::min<std::uint64_t>(v, INT64_MAX)); };
     return QCborMap{
-        {QStringLiteral("enabled"), st.enabled},
+        {QStringLiteral("download"), st.download},
         {QStringLiteral("configured"), st.configured},
         {QStringLiteral("endpoints"), st.endpoints},
         {QStringLiteral("address"), st.address},
@@ -217,6 +217,7 @@ QCborMap statusToCbor()
         {QStringLiteral("balance"), st.balance ? i64(*st.balance) : qint64(-1)},
         {QStringLiteral("mature"), st.mature},
         {QStringLiteral("overdrawn"), st.overdrawn},
+        {QStringLiteral("ledgerDown"), st.ledgerDown},
         {QStringLiteral("autoActive"), st.autoActive},
         {QStringLiteral("lastTxWhat"), qint64(st.lastTxWhat)},
         {QStringLiteral("lastTxState"), qint64(st.lastTxState)},

@@ -10,9 +10,9 @@
 
 #include "dialogs/ConnectionPresets.h"
 #include "utils/FileAssociation.h"
+#include "dialogs/FitDialog.h"
 
 #include <QCborMap>
-#include <QDialog>
 #include <QList>
 
 #include <functional>
@@ -37,7 +37,7 @@ namespace eMule {
 class IpcClient;
 class LegacyImportPage;
 
-class FirstStartWizard : public QDialog {
+class FirstStartWizard : public FitDialog {
     Q_OBJECT
 
 public:

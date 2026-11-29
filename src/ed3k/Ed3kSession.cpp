@@ -439,6 +439,7 @@ Ed3kStatus Ed3kSession::status() const
         st.usersByTable = u->by_table;
         st.usersByLookups = u->by_lookups;
         st.leafPct = u->leaf_pct;
+        st.filesPerUser = u->files_per_user;
     }
     return st;
 }

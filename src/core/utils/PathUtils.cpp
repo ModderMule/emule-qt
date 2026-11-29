@@ -325,6 +325,35 @@ bool markFileSparse(QFile& file)
 #endif
 }
 
+bool punchFileHole(QFile& file, qint64 offset, qint64 len)
+{
+    // whole file system blocks only (macOS refuses others)
+    constexpr qint64 kAlign = 16384;
+    const qint64 from = (offset + kAlign - 1) / kAlign * kAlign;
+    const qint64 to = (offset + len) / kAlign * kAlign;
+    if (!file.isOpen() || to <= from)
+        return false;
+#if defined(Q_OS_WIN)
+    const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    FILE_ZERO_DATA_INFORMATION z{};
+    z.FileOffset.QuadPart = from;
+    z.BeyondFinalZero.QuadPart = to;
+    DWORD returned = 0;   // sparse files only give the space back
+    return DeviceIoControl(h, FSCTL_SET_ZERO_DATA, &z, sizeof(z), nullptr, 0, &returned, nullptr) != 0;
+#elif defined(Q_OS_MACOS)
+    fpunchhole_t p{};
+    p.fp_offset = from;
+    p.fp_length = to - from;
+    return ::fcntl(file.handle(), F_PUNCHHOLE, &p) == 0;
+#elif defined(Q_OS_LINUX) && defined(FALLOC_FL_PUNCH_HOLE)
+    return ::fallocate(file.handle(), FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, off_t(from), off_t(to - from)) == 0;
+#else
+    return false;
+#endif
+}
+
 QString findBundledFile(const char* envVar, const QStringList& names, const QString& buildTreeRel)
 {
     if (const QString env = qEnvironmentVariable(envVar); !env.isEmpty() && QFileInfo(env).isFile())

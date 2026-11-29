@@ -5,9 +5,7 @@
 
 #include "prefs/Preferences.h"
 #include "utils/Appearance.h"
-#include "utils/ColorUtils.h"
 
-#include <QAbstractItemView>
 #include <QApplication>
 #include <QPalette>
 #include <QPointer>
@@ -102,29 +100,6 @@ public:
             for (const auto group : {QPalette::Active, QPalette::Inactive})
                 pal.setColor(group, QPalette::Highlight, sel);
         }
-    }
-
-    // windows11 fills selected/hovered rows of alternating lists with Highlight but
-    // keeps Text: black on blue, or on a dark accent unreadable. Use a readable colour.
-    void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
-                     const QWidget* widget = nullptr) const override
-    {
-        if (element == CE_ItemViewItem && isWindows11()) {
-            const auto* vopt = qstyleoption_cast<const QStyleOptionViewItem*>(option);
-            const auto* view = qobject_cast<const QAbstractItemView*>(widget);
-            if (vopt && view && view->alternatingRowColors()
-                && vopt->state.testAnyFlags(State_Selected | State_MouseOver)) {
-                QStyleOptionViewItem copy(*vopt);
-                for (const auto group : {QPalette::Active, QPalette::Inactive}) {
-                    copy.palette.setColor(group, QPalette::Text,
-                        readableTextOn(copy.palette.color(group, QPalette::Highlight),
-                                       copy.palette.color(group, QPalette::HighlightedText)));
-                }
-                QProxyStyle::drawControl(element, &copy, painter, widget);
-                return;
-            }
-        }
-        QProxyStyle::drawControl(element, option, painter, widget);
     }
 
     // macOS draws an item check as a bare tick: an unchecked row shows nothing at all.

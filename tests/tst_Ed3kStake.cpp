@@ -431,7 +431,6 @@ Ed3kSettings tst_Ed3kStake::loopback(const QString& dir)
 Ed3kCreditPrefs tst_Ed3kStake::testChain()
 {
     Ed3kCreditPrefs p;
-    p.enabled = true;
     p.chainId = 31337;
     p.contract = kLedger;
     p.quorum = 1;

@@ -149,6 +149,8 @@ public:
     QStringList openSteps;       ///< open() sends these status events first
     bool holdAfterSteps = false; ///< open() stops after its steps (a plugin stuck on a captcha)
     QSet<QString> puzzleUrls;    ///< open() asks an image puzzle; no answer ends needsUser{skipped}
+    QSet<QString> captchaHosts;  ///< accountCheck(): a login captcha, then a puzzle to solve in the browser
+    QList<TaskId> cancelled;
     std::map<std::uint64_t, TaskId> puzzles;   ///< asked, not answered yet
     std::uint64_t nextPuzzle = 100;
     int puzzlesAsked = 0;
@@ -338,6 +340,21 @@ public:
             later(t, c);
             return t;
         }
+        if (captchaHosts.contains(host)) {
+            ResolverEvent s;
+            s.kind = ResolverEvent::Kind::Status;
+            s.text = QStringLiteral("puzzle");
+            later(t, s);
+            ResolverEvent pz;
+            pz.kind = ResolverEvent::Kind::Puzzle;
+            pz.puzzle = nextPuzzle++;
+            pz.host = host;
+            pz.page = QStringLiteral("https://%1/api/v2/reCaptcha.html?id=1").arg(host);
+            pz.timeoutS = 300;
+            puzzles[pz.puzzle] = t;
+            later(t, pz);
+            return t;
+        }
         ResolverEvent e;
         e.kind = ResolverEvent::Kind::Account;
         e.valid = true;
@@ -385,8 +402,17 @@ public:
         const auto it = puzzles.find(puzzle);
         if (it == puzzles.end())
             return;
+        ResolverEvent end;
+        end.kind = ResolverEvent::Kind::PuzzleEnd;
+        end.puzzle = puzzle;
+        later(0, end);
         ResolverEvent e;
         e.kind = ResolverEvent::Kind::NeedsUser;
+        if (!captchaHosts.isEmpty()) {
+            e.kind = text.isEmpty() ? ResolverEvent::Kind::Failed : ResolverEvent::Kind::Account;
+            e.code = text.isEmpty() ? QStringLiteral("captcha") : QString();
+            e.valid = e.premium = !text.isEmpty();
+        }
         e.text = text.isEmpty() ? QStringLiteral("skipped") : QStringLiteral("wrong");
         later(it->second, e);
         puzzles.erase(it);
@@ -407,7 +433,7 @@ public:
         later(t, e);
         return t;
     }
-    void cancel(TaskId) override {}
+    void cancel(TaskId t) override { cancelled << t; }
     void setAskPuzzles(bool) override {}
     void setProxy(const QString&) override {}
 
@@ -2288,6 +2314,45 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(r.resolver.codeAnswered.last(), kDownload + 1, 10000);
     }
 
+    /// a login captcha (k2s.cc, tezfiles.com): the check tells it is being solved, a puzzle with its
+    /// page comes, a Check meanwhile starts no second login; the answer finishes the check, a
+    /// skipped one says nothing about the login; another password replaces the waiting check
+    void account_loginCaptcha()
+    {
+        Rig r;
+        const QString host = QStringLiteral("cap.example");
+        const QString u = QStringLiteral("u");
+        r.resolver.captchaHosts = {host};
+        r.prefs.accounts = {{host, u, QStringLiteral("p")}};
+        QVERIFY(r.start(true));
+        QSignalSpy spy(r.join.get(), &Ed3kHosterJoin::accountChecked);
+        QSignalSpy asked(r.join.get(), &Ed3kHosterJoin::puzzleAsked);
+        QSignalSpy ended(r.join.get(), &Ed3kHosterJoin::puzzleEnded);
+        // the background check at start
+        QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 1, 10000);
+        QCOMPARE(spy.last().at(2).value<ResolverEvent>().kind, ResolverEvent::Kind::Status);
+        QCOMPARE(asked.at(0).at(0).toUInt(), 0u);
+        QVERIFY(asked.at(0).at(6).toString().startsWith(QStringLiteral("https://cap.example/")));
+        QCOMPARE(asked.at(0).at(7).toString(), u);
+        // the user's Check: told it waits, no second login
+        r.join->checkAccount(host, u, {});
+        QCOMPARE(spy.last().at(2).value<ResolverEvent>().text, QStringLiteral("puzzle"));
+        QCOMPARE(r.resolver.accountChecks, 1);
+        r.join->answerPuzzle(asked.at(0).at(1).toULongLong(), {});
+        QTRY_COMPARE_WITH_TIMEOUT(spy.last().at(2).value<ResolverEvent>().code, QStringLiteral("captcha"), 10000);
+        QCOMPARE(ended.count(), 1);
+        // again, now with another password while it waits: the old check goes
+        r.join->checkAccount(host, u, {});
+        QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 2, 10000);
+        QVERIFY(r.resolver.cancelled.isEmpty());
+        r.join->checkAccount(host, u, QStringLiteral("p2"));
+        QCOMPARE(r.resolver.cancelled.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 3, 10000);
+        r.join->answerPuzzle(asked.at(2).at(1).toULongLong(), QStringLiteral("03AGdBq"));
+        QTRY_COMPARE_WITH_TIMEOUT(spy.last().at(2).value<ResolverEvent>().kind, ResolverEvent::Kind::Account, 10000);
+        QVERIFY(spy.last().at(2).value<ResolverEvent>().valid);
+    }
+
     /// the multi-hoster fails: the hoster itself is asked next, without a try counted
     void debrid_failureFallsBackToHoster()
     {
@@ -2771,6 +2836,12 @@ private slots:
         QVERIFY(!e->second.isFinal());
         e = Ed3kJdResolver::parseEvent(R"({"id":4,"ev":"puzzle","puzzle":9,"image":"aGk=","timeout":300})");
         QCOMPARE(e->second.image, QByteArray("hi"));
+        QCOMPARE(e->second.puzzle, std::uint64_t{9});
+        e = Ed3kJdResolver::parseEvent("{\"id\":4,\"ev\":\"puzzle\",\"puzzle\":9,\"kind\":\"browser\",\"url\":\"https://a.test/c\",\"timeout\":300}");
+        QVERIFY(e);
+        QCOMPARE(e->second.page, QStringLiteral("https://a.test/c"));
+        e = Ed3kJdResolver::parseEvent(R"({"id":0,"ev":"puzzleEnd","puzzle":9})");
+        QVERIFY(e && !e->second.isFinal());
         QCOMPARE(e->second.puzzle, std::uint64_t{9});
         e = Ed3kJdResolver::parseEvent(R"({"id":5,"ev":"status","text":"puzzle"})");
         QCOMPARE(e->second.kind, K::Status);

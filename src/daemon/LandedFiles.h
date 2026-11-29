@@ -24,6 +24,10 @@ public:
     void load();
     /// Adds @p paths and saves the list.
     void add(const QStringList& paths);
+    /// Takes @p paths off the list and saves it.
+    void remove(const QStringList& paths);
+    /// @p oldPath was renamed or moved; no-op when not listed.
+    void rename(const QString& oldPath, const QString& newPath);
     [[nodiscard]] bool contains(const QString& filePath) const;
     [[nodiscard]] qsizetype size() const { return m_keys.size(); }
     /// Every landed path, oldest first.

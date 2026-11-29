@@ -3,8 +3,8 @@
 /// @file DaemonHosterWebBackend.h
 /// @brief The web page's view of the hoster downloads, as the daemon provides it.
 ///
-/// Every call goes through Ed3kHosterBridge::handleRequest, the IPC's one
-/// implementation, so the GUI and the web page cannot drift apart.
+/// Every call goes through Ed3kHosterBridge / Ed3kProxyBridge::handleRequest, the IPC's
+/// one implementation, so the GUI and the web page cannot drift apart.
 
 #include "IpcProtocol.h"
 
@@ -26,6 +26,10 @@ public:
     bool action(quint32 id, const QString& op) override;
     void openContainer(const QByteArray& data, const QString& fileName,
                        std::function<void(int added, const QString& error)> done) override;
+    QString setViaProxy(quint32 id, bool on) override;
+    [[nodiscard]] std::optional<QCborMap> proxyBuy(quint32 id) const override;
+    [[nodiscard]] QCborMap proxyCache() const override;
+    QString proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder) override;
 
 private:
     /// The data of a successful Result (null when it has none), else nullopt.

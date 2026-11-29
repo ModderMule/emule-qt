@@ -4,14 +4,23 @@
 /// @brief What eMule::Bt hands out: plain Qt values, no libtorrent type (research doc §4).
 
 #include <QByteArray>
+#include <QDir>
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 #include <array>
 #include <optional>
+#include <string>
 
 namespace eMule::bt {
+
+/// A folder as libtorrent wants it. Windows: libtorrent knows UNC only by leading backslashes;
+/// Qt's "//nas/share" got a long-path prefix, became invalid, no write on a share worked.
+[[nodiscard]] inline std::string toLtPath(const QString& dir)
+{
+    return QDir::toNativeSeparators(dir).toStdString();
+}
 
 /// The session's settings, resolved by the daemon from Preferences.
 struct BtSettings {

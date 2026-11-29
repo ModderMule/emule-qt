@@ -72,12 +72,13 @@ public:
         neededCalls.fetch_add(1, std::memory_order_relaxed);
         return 1024;
     }
-    [[nodiscard]] bool isBusyExtensiveCheck() override { return false; }
-    [[nodiscard]] bool isBusyQuickCheck() const override { return false; }
+    [[nodiscard]] bool isBusyExtensiveCheck() override { return busy.load(); }
+    [[nodiscard]] bool isBusyQuickCheck() const override { return busy.load(); }
     [[nodiscard]] bool isEnoughFileDataQueued(uint32) const override { return true; }
     [[nodiscard]] bool hasQueues(bool) const override { return true; }
     [[nodiscard]] bool hasControlQueue() const override { return false; }
 
+    std::atomic<bool> busy{false};            // peer takes nothing
     std::atomic<int> fileSendCalls{0};
     std::atomic<uint32> perCall{1024};        // what one send call takes at most
     std::atomic<uint64> sentBytes{0};
@@ -107,6 +108,8 @@ private slots:
     void wakesOnAddToStandardList();
     void trickleOnlyAfterASecondOfSilence();
     void trickleIsPacedOnACappedLine();
+    void blockedSlotsLeaveNoLimitBehind();
+    void noLimitUsesTheLineCapacity();
     void controlQueueDrainsWhenSocketEmpty();
     void surplusPassRotatesItsStartSlot();
     void foreignBytesStayInsideTheLimit();
@@ -317,6 +320,76 @@ void tst_UploadBandwidthThrottler::trickleOnlyAfterASecondOfSilence()
     throttler.endThread();
 }
 
+// #254: no limit, every slot blocked by a slow peer for over a minute. MFC's guessed
+// limit fell to 1 KB/s meanwhile and stayed there when fast peers took the slots.
+// Takes a good minute: the guess only began 60 s after the third slot.
+void tst_UploadBandwidthThrottler::blockedSlotsLeaveNoLimitBehind()
+{
+    const uint32 oldLimit = thePrefs.maxUpload();
+    const uint32 oldCapacity = thePrefs.maxGraphUploadRate();
+    const bool oldDyn = thePrefs.dynUpEnabled();
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
+
+    FakeFileSocket socks[4];
+    for (auto& s : socks)
+        s.busy = true;
+    UploadBandwidthThrottler throttler;
+    for (int i = 0; i < 4; ++i)
+        throttler.addToStandardList(i, &socks[i]);
+    QTest::qWait(75'000);
+
+    uint64 before = 0, after = 0;
+    for (auto& s : socks) {
+        before += s.sentBytes.load();
+        s.busy = false;
+    }
+    QTest::qWait(3000);
+    for (auto& s : socks) {
+        throttler.removeFromAllQueues(static_cast<ThrottledFileSocket*>(&s));
+        after += s.sentBytes.load();
+    }
+    throttler.endThread();
+    thePrefs.setMaxUpload(oldLimit);
+    thePrefs.setMaxGraphUploadRate(oldCapacity);
+    thePrefs.setDynUpEnabled(oldDyn);
+
+    const double kbPerSec = double(after - before) / 1024.0 / 3.0;
+    QVERIFY2(kbPerSec > 200.0, qPrintable(QStringLiteral("%1 KB/s after the slots freed up").arg(kbPerSec)));
+}
+
+void tst_UploadBandwidthThrottler::noLimitUsesTheLineCapacity()
+{
+    const uint32 oldLimit = thePrefs.maxUpload();
+    const uint32 oldCapacity = thePrefs.maxGraphUploadRate();
+    const bool oldDyn = thePrefs.dynUpEnabled();
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(100);
+
+    FakeFileSocket socks[4];
+    UploadBandwidthThrottler throttler;
+    for (int i = 0; i < 4; ++i)
+        throttler.addToStandardList(i, &socks[i]);
+    QElapsedTimer clock;
+    clock.start();
+    QTest::qWait(3000);
+    uint64 sent = 0;
+    const qint64 ms = clock.elapsed();
+    for (auto& s : socks) {
+        throttler.removeFromAllQueues(static_cast<ThrottledFileSocket*>(&s));
+        sent += s.sentBytes.load();
+    }
+    throttler.endThread();
+    thePrefs.setMaxUpload(oldLimit);
+    thePrefs.setMaxGraphUploadRate(oldCapacity);
+    thePrefs.setDynUpEnabled(oldDyn);
+
+    const double kbPerSec = double(sent) / 1024.0 * 1000.0 / double(ms);
+    QVERIFY2(kbPerSec > 60.0 && kbPerSec < 120.0, qPrintable(QString::number(kbPerSec)));
+}
+
 // Report 25: 12 KB/s, 5 slots at 6.5 KB/s each from the trickle alone. Capped, each
 // slot is paced at its share of half the line; uncapped, not at all.
 void tst_UploadBandwidthThrottler::trickleIsPacedOnACappedLine()
@@ -324,6 +397,9 @@ void tst_UploadBandwidthThrottler::trickleIsPacedOnACappedLine()
     const uint32 oldLimit = thePrefs.maxUpload();
     const bool oldDyn = thePrefs.dynUpEnabled();
     thePrefs.setDynUpEnabled(false);
+
+    const uint32 oldCapacity = thePrefs.maxGraphUploadRate();
+    thePrefs.setMaxGraphUploadRate(0);
 
     const auto paceWith = [](uint32 limitKb) -> uint32 {
         thePrefs.setMaxUpload(limitKb);
@@ -343,6 +419,7 @@ void tst_UploadBandwidthThrottler::trickleIsPacedOnACappedLine()
     const uint32 capped = paceWith(12);
     const uint32 uncapped = paceWith(0);
 
+    thePrefs.setMaxGraphUploadRate(oldCapacity);
     thePrefs.setMaxUpload(oldLimit);
     thePrefs.setDynUpEnabled(oldDyn);
 

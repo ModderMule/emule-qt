@@ -72,6 +72,13 @@ public:
     quint32 startSearch(const IndexerQuery& query, IndexerKind wanted,
                         const QStringList& onlyNames, QString& error);
 
+    /// Open @p feedName's stored rows as a search (Show Feed). They are pushed on the
+    /// next event-loop turn, after the caller has answered with the id.
+    quint32 openFeed(const QString& feedName, const QString& query, bool torrents,
+                     const QList<IndexerResult>& rows);
+    /// A poll found rows: extend every open Show Feed search of that feed.
+    void appendFeedRows(const QString& feedKey, const QList<IndexerResult>& rows);
+
     bool stopSearch(quint32 searchId);
     bool removeSearch(quint32 searchId);
     void clearSearches();
@@ -140,7 +147,8 @@ private:
     void pruneGrabCache();
     [[nodiscard]] static QString grabCachePath();
     [[nodiscard]] const IndexerConfig* accountNamed(const QString& displayName) const;
-    void fetchGrab(const IndexerConfig& account, const QString& resultId, const QUrl& url,
+    /// @p timeoutMs the account's, or the general one for a URL feed's row.
+    void fetchGrab(int timeoutMs, const QString& resultId, const QUrl& url,
                    const QUrl& magnet, const QString& name, const QString& password,
                    GrabCallback done);
 

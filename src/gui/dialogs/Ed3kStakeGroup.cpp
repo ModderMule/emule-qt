@@ -7,6 +7,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "dialogs/FitDialog.h"
 #include "utils/ArgStr.h"
 
 #include <QCborArray>
@@ -252,12 +253,12 @@ void Ed3kStakeGroup::burn()
 {
     if (!m_ipc || !m_configured)
         return;
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Burn for stake"));
     auto* form = new QFormLayout;
     auto* amount = new QDoubleSpinBox(&dlg);
-    amount->setDecimals(6);
-    amount->setRange(0.000001, 1'000'000'000);
+    amount->setDecimals(1);
+    amount->setRange(0.1, 1'000'000'000);
     amount->setValue(1);
     amount->setSuffix(tr(" credits"));
     form->addRow(tr("Burn:"), amount);
@@ -301,7 +302,7 @@ void Ed3kStakeGroup::burn()
     const qint64 micro = qint64(std::llround(amount->value() * kMicro));
     // the second, last question: §6.7 "A burn cannot be undone"
     QMessageBox box(QMessageBox::Warning, tr("Burn for stake"),
-                    tr("Burn %1 credits for stake tokens to %2?").arg(QLocale().toString(amount->value(), 'f', 6), to),
+                    tr("Burn %1 credits for stake tokens to %2?").arg(QLocale().toString(amount->value(), 'f', 1), to),
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setInformativeText(tr("This cannot be undone, and it is public."));
     box.setDefaultButton(QMessageBox::No);

@@ -67,6 +67,7 @@ final class Jd {
         } catch (final Throwable ignore) {
         }
         applyRoute();
+        GuardedSockets.install();
         Browser.setGlobalReadTimeout(60000);
         Browser.setGlobalConnectTimeout(30000);
         HostPluginController.getInstance().ensureLoaded();
@@ -351,6 +352,23 @@ final class Jd {
         final LogSource log = new LogSource("resolver." + name);
         log.setLevel(java.util.logging.Level.WARNING);
         return log;
+    }
+
+    /**
+     * Whether @p plugin resumes @p link with @p acc at an offset, as its isResumeable says; null: it
+     * says nothing (JD's default body, which only knows what an earlier download of the link found).
+     */
+    static Boolean resumable(final PluginForHost plugin, final DownloadLink link, final jd.plugins.Account acc) {
+        try {
+            final Class<?> in = plugin.getClass()
+                    .getMethod("isResumeable", DownloadLink.class, jd.plugins.Account.class).getDeclaringClass();
+            if (in == PluginForHost.class && !link.hasProperty(DownloadLink.PROPERTY_RESUMEABLE)) {
+                return null;
+            }
+            return plugin.isResumeable(link, acc);
+        } catch (final Throwable e) {
+            return null;
+        }
     }
 
     /** The host plugin for a domain or one of its aliases (siteSupportedNames); "www." and subdomains too. */

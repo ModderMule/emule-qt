@@ -5,7 +5,7 @@
 ///
 /// Layout (matching MFC Search screenshots):
 ///   - Row 1: "Name:" text field
-///   - Row 2: Type dropdown + Method dropdown + Reset button
+///   - Row 2: Type dropdown + Method dropdown + Reset button + Feeds button (ext controls)
 ///   - Right column: Start button, scrollable filter area, Cancel button
 ///   - Tab bar for multiple concurrent searches
 ///   - Results tree view with sortable columns
@@ -75,6 +75,7 @@ struct SearchRequest {
     int season = 0;          ///< TV: 0 = none
     int episode = 0;
     QString imdbId;          ///< Movies
+    QString feedName;        ///< Show Feed: a saved feed's rows, no search behind the tab
 };
 
 /// Per-search tab state.
@@ -175,6 +176,9 @@ public:
     /// selecting it. MFC CSearchList::ProcessSearchAnswer(…, sender, …).
     void showClientSharedFiles(uint32_t searchID, const QString& userName);
 
+    /// List a saved feed's rows in its own tab (Show Feed), replacing an older one.
+    void showIndexerFeed(const QString& name);
+
     /// Set the stream token for preview streaming (received from daemon GetStats).
     void setStreamToken(const QString& token) { m_streamToken = token; }
 
@@ -189,6 +193,8 @@ public:
 signals:
     /// "Open Indexer Options" in the no-indexer message.
     void indexerOptionsRequested();
+    /// The Feeds button.
+    void feedOptionsRequested();
 
 private slots:
     void onStartSearch();
@@ -417,6 +423,7 @@ private:
     QComboBox* m_typeCombo = nullptr;
     QComboBox* m_methodCombo = nullptr;
     QPushButton* m_resetBtn = nullptr;
+    QPushButton* m_feedsBtn = nullptr;    ///< ext controls only
     QProgressBar* m_sweepProgress = nullptr;
 
     // Live ED2K global (UDP) sweep, as reported by PushGlobalSearchProgress.

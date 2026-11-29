@@ -179,6 +179,7 @@
     <ClCompile Include="..\tst_MassRenameDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\MassRenameDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\SimpleCleanupDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\DialogSizing.cpp" />
     <ClCompile Include="..\..\src\gui\controls\ContentScrollArea.cpp" />
@@ -192,6 +193,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\SimpleCleanupDialog.h">

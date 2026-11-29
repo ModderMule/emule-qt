@@ -117,6 +117,15 @@ final class AddressGuard implements ProxySelectorInterface {
         }
     }
 
+    /** Throws Blocked for a non-public address about to be connected (GuardedSockets). */
+    static void checkAddress(final InetAddress a) {
+        final String ip = a.getHostAddress();
+        if (isPublic(a) || Jd.loopbackHoster("http://" + (a instanceof Inet6Address ? "[" + ip + "]" : ip) + "/")) {
+            return;
+        }
+        throw new Blocked(ip);
+    }
+
     /** Names that only mean something on this machine or LAN; no lookup. */
     static boolean localName(final String host) {
         final String h = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;

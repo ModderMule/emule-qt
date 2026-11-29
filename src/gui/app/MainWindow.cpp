@@ -462,6 +462,9 @@ void MainWindow::applyFeatureTabs()
         log->setHosterTabVisible(thePrefs.hosterDownloadsOn(), thePrefs.hosterVerboseLog());
         log->setEd3kTabsVisible(thePrefs.ed3kEnabled(), thePrefs.ed3kVerboseLog());
     }
+    // the hoster proxy's store node follows the hoster switch
+    if (m_sharedFilesPanel)
+        m_sharedFilesPanel->setProxyCacheVisible(thePrefs.hosterDownloadsOn());
 }
 
 void MainWindow::onToolbarAction(QAction* action)
@@ -603,6 +606,8 @@ void MainWindow::showOptionsDialog(int page)
                          tr("eMule Version %1 ready").arg(QCoreApplication::applicationVersion()),
                          soundFile);
     });
+    QString showFeed;   // "Show Feed" closed the dialog
+    connect(&dlg, &OptionsDialog::showFeedRequested, this, [&showFeed](const QString& name) { showFeed = name; });
     const bool hadSpeedGraph = (m_speedGraph != nullptr);
     const bool hadDwlPercentage = thePrefs.showDwlPercentage();
     const int hadBarMode = thePrefs.downloadBarMode();
@@ -674,6 +679,11 @@ void MainWindow::showOptionsDialog(int page)
 
     // The daemon reacts to logToDiskCore over IPC; logToDiskGui is ours to act on.
     LogWidget::applyLogFileSettings();
+
+    if (!showFeed.isEmpty()) {
+        switchToTab(TabSearch);
+        m_searchPanel->showIndexerFeed(showFeed);
+    }
 
     m_taskbarProgress->setEnabled(theUiState.showTaskbarProgress());
 
@@ -859,6 +869,11 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
                                 status.value(QStringLiteral("hide")).toMap().value(QStringLiteral("running")).toBool()};
     if (m_transferPanel)
         m_transferPanel->setEd3kKeyState(keyState);
+    const QCborMap credit = status.value(QStringLiteral("credit")).toMap();
+    if (m_transferPanel)
+        m_transferPanel->setCreditStatus(credit);
+    if (m_hosterPanel)
+        m_hosterPanel->setCreditStatus(credit);
     if (m_sharedFilesPanel)
         m_sharedFilesPanel->setEd3kKeyState(keyState);
     const bool running = status.value(QStringLiteral("running")).toBool();
@@ -2509,33 +2524,18 @@ void MainWindow::setupStatusBar()
     sb->addWidget(m_statusMsg, 1);
 
     // Free space of the current window's save folder (#165, as qBittorrent's)
-    m_statusFreeSpace = new QLabel(this);
-    m_statusFreeSpace->hide();
-    sb->addPermanentWidget(m_statusFreeSpace);
+    m_statusFreeSpaceWidget = addStatusPane(QStringLiteral(":/icons/HardDisk.ico"), m_statusFreeSpace);
+    m_statusFreeSpaceWidget->hide();
     connect(m_pages, &QStackedWidget::currentChanged, this, &MainWindow::updateFreeSpaceLabel);
 
     // Session totals of all networks (#223, as qBittorrent's status bar)
-    m_statusSessionTotals = new QLabel(this);
-    m_statusSessionTotals->hide();
-    sb->addPermanentWidget(m_statusSessionTotals);
+    m_statusSessionTotalsWidget = addStatusPane(QStringLiteral(":/icons/TransferUpDown.ico"), m_statusSessionTotals);
+    m_statusSessionTotalsWidget->hide();
 
     // Users/Files indicator with green person icon (matching MFC status bar)
-    m_statusUsersWidget = new QWidget(this);
-    auto* usersLayout = new QHBoxLayout(m_statusUsersWidget);
-    usersLayout->setContentsMargins(0, 0, 0, 0);
-    usersLayout->setSpacing(2);
-
-    auto* usersIcon = new QLabel;
-    usersIcon->setFixedSize(16, 16);
-    usersIcon->setScaledContents(true);
-    setSkinPixmap(usersIcon, QStringLiteral(":/icons/User.ico"));
-    usersLayout->addWidget(usersIcon);
-
-    m_statusUsersLabel = new QLabel(tr("Users: 0 | Files: 0"));
-    usersLayout->addWidget(m_statusUsersLabel);
-
+    m_statusUsersWidget = addStatusPane(QStringLiteral(":/icons/User.ico"), m_statusUsersLabel);
+    m_statusUsersLabel->setText(tr("Users: 0 | Files: 0"));
     m_statusUsersWidget->installEventFilter(this);
-    sb->addPermanentWidget(m_statusUsersWidget);
 
     // Up/Down speed indicator: one combined arrow icon, red = idle, green = active
     // (MFC SBarUpDown + ShowTransferStateIcon)
@@ -2645,6 +2645,12 @@ void MainWindow::setupStatusBar()
     });
     connect(m_ircPanel, &IrcPanel::unreadChanged, this, [this](bool unread) { setChatUnread(TabIRC, unread); });
     connect(m_ircPanel, &IrcPanel::messageArrived, this, [this](bool mention) { chatAttention(mention); });
+
+    // The texts clip in a narrow window instead of setting its minimum width (#271)
+    for (auto* label : sb->findChildren<QLabel*>()) {
+        if (label->minimumWidth() == 0)
+            label->setMinimumWidth(1);
+    }
 }
 
 void MainWindow::requestEd3kStatus()
@@ -2662,8 +2668,7 @@ void MainWindow::setupPages()
     m_pages = new QStackedWidget(this);
     // Each page sits in a scroll area (addPage()), so the pages' size hints no
     // longer set the window minimum: with large fonts that outgrew small screens
-    // (bug report #7). A floor instead, MFC's dialog has none at all.
-    m_pages->setMinimumSize(400, 240);
+    // (bug report #7). No floor either, as MFC's dialog (#271).
     setCentralWidget(m_pages);
 
     // Tab 0: Kad
@@ -2685,6 +2690,8 @@ void MainWindow::setupPages()
     addPage(m_searchPanel);
     connect(m_searchPanel, &SearchPanel::indexerOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageIndexers); });
+    connect(m_searchPanel, &SearchPanel::feedOptionsRequested, this,
+            [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
 
     // Wire "Search Related Files" from TransferPanel → SearchPanel
     connect(m_transferPanel, &TransferPanel::searchRequested,
@@ -3585,6 +3592,23 @@ void MainWindow::chatAttention(bool mention, bool soundDone)
     }
 }
 
+QWidget* MainWindow::addStatusPane(const QString& icon, QLabel*& label)
+{
+    auto* pane = new QWidget(this);
+    auto* layout = new QHBoxLayout(pane);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto* iconLabel = new QLabel(pane);
+    iconLabel->setFixedSize(16, 16);
+    iconLabel->setScaledContents(true);
+    setSkinPixmap(iconLabel, icon);
+    layout->addWidget(iconLabel);
+    label = new QLabel(pane);
+    layout->addWidget(label);
+    statusBar()->addPermanentWidget(pane);
+    return pane;
+}
+
 void MainWindow::updateFreeSpaceLabel()
 {
     if (!m_statusFreeSpace)
@@ -3601,14 +3625,14 @@ void MainWindow::updateFreeSpaceLabel()
     if (folder.isEmpty())
         folder = m_saveFolderSpace.value(QStringLiteral("incoming")).toMap();
     if (!thePrefs.showStatusBarFreeSpace() || folder.isEmpty()) {
-        m_statusFreeSpace->hide();
+        m_statusFreeSpaceWidget->hide();
         return;
     }
     const QCborValue free = folder.value(QStringLiteral("free"));
     m_statusFreeSpace->setText(tr("Free space: %1")
                                    .arg(free.isInteger() ? formatByteSize(free.toInteger()) : tr("N/A")));
-    m_statusFreeSpace->setToolTip(QDir::toNativeSeparators(folder.value(QStringLiteral("path")).toString()));
-    m_statusFreeSpace->show();
+    m_statusFreeSpaceWidget->setToolTip(QDir::toNativeSeparators(folder.value(QStringLiteral("path")).toString()));
+    m_statusFreeSpaceWidget->show();
 }
 
 void MainWindow::updateSessionTotalsLabel()
@@ -3616,7 +3640,7 @@ void MainWindow::updateSessionTotalsLabel()
     if (!m_statusSessionTotals)
         return;
     if (!thePrefs.showStatusBarSessionTotals() || m_sessionTotals.isEmpty()) {
-        m_statusSessionTotals->hide();
+        m_statusSessionTotalsWidget->hide();
         return;
     }
     static constexpr std::pair<QLatin1StringView, const char*> kNetworks[] = {
@@ -3640,9 +3664,9 @@ void MainWindow::updateSessionTotalsLabel()
     }
     m_statusSessionTotals->setText(tr("Session: Down %1 / Up %2")
                                        .arg(formatByteSize(down), formatByteSize(up)));
-    m_statusSessionTotals->setToolTip(lines.isEmpty() ? tr("Nothing transferred since the core started")
+    m_statusSessionTotalsWidget->setToolTip(lines.isEmpty() ? tr("Nothing transferred since the core started")
                                                       : lines.join(QLatin1Char('\n')));
-    m_statusSessionTotals->show();
+    m_statusSessionTotalsWidget->show();
 }
 
 // MFC CemuleDlg::ShowUserCount: "Users:ed2k(kad)|Files:ed2k(kad)" when both are up

@@ -5,10 +5,14 @@
 #include "IndexerFeedStore.h"
 
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimeZone>
 
 #include <yaml-cpp/yaml.h>
@@ -17,6 +21,87 @@
 #include <fstream>
 
 namespace eMule::indexer {
+
+namespace {
+
+constexpr QLatin1StringView kItemsSuffix{".items.json"};
+
+QJsonObject itemToJson(const IndexerResult& row)
+{
+    QJsonObject o{
+        {QStringLiteral("id"), row.id},
+        {QStringLiteral("indexer"), row.indexerName},
+        {QStringLiteral("title"), row.title},
+        {QStringLiteral("guid"), row.guid},
+        {QStringLiteral("url"), row.downloadUrl.toString(QUrl::FullyEncoded)},
+    };
+    // only what is set: a plain tracker row stays short
+    if (row.size > 0)
+        o[QStringLiteral("size")] = row.size;
+    if (row.published.isValid())
+        o[QStringLiteral("published")] = row.published.toSecsSinceEpoch();
+    if (!row.category.isEmpty())
+        o[QStringLiteral("category")] = row.category;
+    if (row.grabs >= 0)
+        o[QStringLiteral("grabs")] = row.grabs;
+    if (row.files >= 0)
+        o[QStringLiteral("files")] = row.files;
+    if (row.seeders >= 0)
+        o[QStringLiteral("seeders")] = row.seeders;
+    if (row.peers >= 0)
+        o[QStringLiteral("peers")] = row.peers;
+    if (!row.magnetUrl.isEmpty())
+        o[QStringLiteral("magnet")] = row.magnetUrl.toString(QUrl::FullyEncoded);
+    if (!row.infoHash.isEmpty())
+        o[QStringLiteral("infoHash")] = row.infoHash;
+    if (!row.coverUrl.isEmpty())
+        o[QStringLiteral("cover")] = row.coverUrl.toString(QUrl::FullyEncoded);
+    if (!row.poster.isEmpty())
+        o[QStringLiteral("poster")] = row.poster;
+    if (!row.group.isEmpty())
+        o[QStringLiteral("group")] = row.group;
+    if (!row.password.isEmpty())
+        o[QStringLiteral("password")] = row.password;
+    if (row.passwordProtected)
+        o[QStringLiteral("protected")] = true;
+    if (row.passwordStated)
+        o[QStringLiteral("passwordStated")] = true;
+    if (row.payload != IndexerPayload::Unknown)
+        o[QStringLiteral("payload")] = int(row.payload);
+    return o;
+}
+
+IndexerResult itemFromJson(const QJsonObject& o)
+{
+    IndexerResult row;
+    row.id = o[QStringLiteral("id")].toString();
+    row.indexerName = o[QStringLiteral("indexer")].toString();
+    row.title = o[QStringLiteral("title")].toString();
+    row.guid = o[QStringLiteral("guid")].toString();
+    row.downloadUrl = QUrl(o[QStringLiteral("url")].toString(), QUrl::StrictMode);
+    row.size = o[QStringLiteral("size")].toInteger();
+    if (const qint64 at = o[QStringLiteral("published")].toInteger(); at > 0)
+        row.published = QDateTime::fromSecsSinceEpoch(at, QTimeZone::UTC);
+    row.category = o[QStringLiteral("category")].toString();
+    row.grabs = o[QStringLiteral("grabs")].toInt(-1);
+    row.files = o[QStringLiteral("files")].toInt(-1);
+    row.seeders = o[QStringLiteral("seeders")].toInt(-1);
+    row.peers = o[QStringLiteral("peers")].toInt(-1);
+    row.magnetUrl = QUrl(o[QStringLiteral("magnet")].toString());
+    row.infoHash = o[QStringLiteral("infoHash")].toString();
+    row.coverUrl = QUrl(o[QStringLiteral("cover")].toString());
+    row.poster = o[QStringLiteral("poster")].toString();
+    row.group = o[QStringLiteral("group")].toString();
+    row.password = o[QStringLiteral("password")].toString();
+    row.passwordProtected = o[QStringLiteral("protected")].toBool();
+    row.passwordStated = o[QStringLiteral("passwordStated")].toBool();
+    const int payload = o[QStringLiteral("payload")].toInt();
+    if (payload == int(IndexerPayload::Usenet) || payload == int(IndexerPayload::Torrent))
+        row.payload = IndexerPayload(payload);
+    return row;
+}
+
+} // namespace
 
 QString feedSeenStateToString(FeedSeenState state)
 {
@@ -206,22 +291,64 @@ bool IndexerFeedStore::save(const IndexerFeed& feed, const FeedState& state)
     return file.good();
 }
 
+QString IndexerFeedStore::itemsPathFor(const IndexerFeed& feed)
+{
+    return QDir(directory()).filePath(feed.slug() + kItemsSuffix);
+}
+
+QList<IndexerResult> IndexerFeedStore::loadItems(const IndexerFeed& feed)
+{
+    QList<IndexerResult> items;
+    const auto raw = BackgroundFileWriter::readFile(itemsPathFor(feed));   // a queued save is newer
+    if (!raw)
+        return items;
+    const QJsonObject root = QJsonDocument::fromJson(*raw).object();
+    if (root.value(QStringLiteral("version")).toInt() != 1)
+        return items;
+    const QJsonArray rows = root.value(QStringLiteral("items")).toArray();
+    items.reserve(rows.size());
+    for (const QJsonValue& v : rows) {
+        IndexerResult row = itemFromJson(v.toObject());
+        if (!row.id.isEmpty() && row.downloadUrl.isValid())
+            items.append(std::move(row));
+    }
+    return items;
+}
+
+void IndexerFeedStore::saveItems(const IndexerFeed& feed, const QList<IndexerResult>& items)
+{
+    BackgroundFileWriter::instance().writeProduced(itemsPathFor(feed), [items] {
+        QJsonArray rows;
+        for (const IndexerResult& row : items)
+            rows.append(itemToJson(row));
+        return QJsonDocument(QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("items"), rows}})
+            .toJson(QJsonDocument::Compact);
+    }, {});
+}
+
 void IndexerFeedStore::remove(const IndexerFeed& feed)
 {
     QFile::remove(pathFor(feed));
+    const QString items = itemsPathFor(feed);
+    BackgroundFileWriter::instance().discard(items);
+    QFile::remove(items);
 }
 
 void IndexerFeedStore::removeOrphans(const QList<IndexerFeed>& feeds)
 {
     QSet<QString> keep;
-    for (const auto& feed : feeds)
+    for (const auto& feed : feeds) {
         keep.insert(QFileInfo(pathFor(feed)).fileName());
+        keep.insert(QFileInfo(itemsPathFor(feed)).fileName());
+    }
 
     QDir dir(directory());
-    const auto files = dir.entryList({QStringLiteral("*.yml")}, QDir::Files);
+    const auto files = dir.entryList({QStringLiteral("*.yml"), u'*' + kItemsSuffix}, QDir::Files);
     for (const QString& name : files) {
-        if (!keep.contains(name))
-            QFile::remove(dir.filePath(name));
+        if (keep.contains(name))
+            continue;
+        BackgroundFileWriter::instance().discard(dir.filePath(name));
+        QFile::remove(dir.filePath(name));
     }
 }
 

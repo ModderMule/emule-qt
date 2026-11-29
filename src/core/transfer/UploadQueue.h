@@ -115,7 +115,7 @@ public:
     /// daemon's upload split; datarate() is MFC's 30 s average.
     [[nodiscard]] uint32 datarateOver(uint32 windowMs) const;
     /// The upload line in KB/s before any split, UNLIMITED when uncapped: USS's live
-    /// limit when on, else maxUploadLimit().
+    /// limit when on, else thePrefs.uploadLineKB().
     [[nodiscard]] static uint32 lineCapKB();
     [[nodiscard]] bool hasActiveUploads() const { return !m_uploadingList.empty(); }
     [[nodiscard]] uint32 friendDatarate() const { return m_friendDatarate; }

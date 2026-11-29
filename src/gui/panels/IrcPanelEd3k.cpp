@@ -6,6 +6,7 @@
 /// A room link with `s` is a credential (§1.3): never logged, never in an error line.
 
 #include "utils/Clipboard.h"
+#include "dialogs/FitDialog.h"
 #include "panels/IrcPanel.h"
 
 #include "app/IpcClient.h"
@@ -113,7 +114,7 @@ int keepPostsOf(int days)
 
 std::optional<RoomForm> askRoomForm(QWidget* parent, const QString& caption, const RoomForm& start, bool create)
 {
-    QDialog dlg(parent);
+    FitDialog dlg(parent);
     dlg.setWindowTitle(caption);
     auto* form = new QFormLayout(&dlg);
     auto* title = new QLineEdit(start.title, &dlg);
@@ -1208,7 +1209,7 @@ void IrcPanel::showEd3kBans(Ed3kRoomTab* tab)
 {
     if (!tab || !m_ipc)
         return;
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Banned members - %1").arg(tab->title()));
     auto* layout = new QVBoxLayout(&dlg);
     auto* list = new QTreeWidget(&dlg);

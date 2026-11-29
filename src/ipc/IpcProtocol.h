@@ -473,8 +473,8 @@ enum class IpcMsgType : int {
 
     /// [] -> [[{name, kind, enabled, query, categories, indexers, url, hasUrl,
     ///          network (auto|usenet|bittorrent, URL feeds), accept, reject, minSize, maxSize, maxAgeDays, intervalMinutes,
-    ///          grabExisting, lastPolled, lastError, lastMatched, seenCount,
-    ///          polling}]]
+    ///          grabExisting, listOnly, historyLimit, lastPolled, lastError, lastMatched,
+    ///          seenCount, itemCount, polling}]]
     /// `url` arrives **redacted** and `hasUrl` says whether one is stored. A
     /// pasted RSS link carries the API key in its query, so it is a credential
     /// wearing a URL's clothes and gets the GetIndexers treatment.
@@ -498,6 +498,11 @@ enum class IpcMsgType : int {
     /// Optional [raw: bool] (field 2): no parse, the file for another client instead:
     /// {kind: "torrent" | "nzb", content: bytes, fileName} or {kind: "magnet", magnet}.
     InspectIndexerResult    = 711,
+    /// [name: string] -> [ok, searchId | error, torrents: bool, count: int, lastError: string]
+    /// The rows a feed holds, as an indexer search: PushIndexerResults and
+    /// PushIndexerSearchDone follow, later polls append. A feed holding none is
+    /// polled. Grab, Inspect and RemoveIndexerSearch work as on any search.
+    ShowIndexerFeed         = 712,
 
     // -- Usenet (720-799) ----------------------------------------------------
     //
@@ -1155,10 +1160,28 @@ enum class IpcMsgType : int {
     /// [id, dir ("" the default)] -> [ok] — refused once a file of the set is downloaded
     SetEd3kSetFolder        = 1241,
 
+    // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; 1245-1249 free for it
+    /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
+    ///   (pieces), total, lastUse (s), pinnedUntil (s), seed, whole, root (hex, "" unknown),
+    ///   sold}]}]
+    GetProxyCache           = 1242,
+    /// [action (1 remove, 2 seeding on, 3 seeding off, 4 export a decrypted copy), link (hex),
+    ///   size, folder (4 only)] -> [ok]; export: the copy is written in the background, a
+    ///   Hoster log line tells the end
+    ProxyCacheAction        = 1243,
+    /// Ed3kHosterBridge.cpp: [item id] -> [ok, {phase (Ed3kProxyBuyer::Phase), spent (µ credits, this
+    ///   file), spentToday (µ, all), samples (open), disputes, ownChecked (pieces
+    ///   fetched with the own account to compare), ownInconclusive (of them other, too late to count),
+    ///   checksum (agreed by two proxies, a
+    ///   claim), proxies: [{node (hex), site, floor, price (µ/MiB), paid (µ), pieces, state
+    ///   ("connected"|"checking"|"queued"|"turn"|"waiting"|"dropped"|"idle"), note, resumeAt (s), sampled, ownSampled}]}]
+    GetHosterProxyBuy       = 1244,
+
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
     // GUI words it), reasonArg (technical, not localized), waitUntil (ms), verified, file, root,
-    // packageId (0: none), package (its name)}
+    // packageId (0: none), package (its name), viaProxy (bought through hoster proxies), unverified
+    // (Complete, bought and not proven: not shared), hadProxy (details to ask: GetHosterProxyBuy)}
     /// [] -> [ok, {items: [item], status: {...GetEd3kStatus "hoster"...}}]
     /// [true] -> [ok, {sources: {id: [GetDownloadSources ed3k row + fileName]}}]: the ed3k
     /// sources of the items joined with ed3k
@@ -1171,16 +1194,17 @@ enum class IpcMsgType : int {
     /// stuck, text ignored. package: the items form a new package (a folder under incoming);
     /// packageId != 0: they join that package instead. PushHosterItem follows each
     AddHosterLinks          = 1101,
-    /// [id: int, op: "pause"|"resume"|"retry"|"remove"|"delete"|"password", password?: string] -> [ok];
+    /// [id: int, op: "pause"|"resume"|"retry"|"remove"|"delete"|"password"|"proxy"|"proxyStop", password?: string] -> [ok];
     /// delete also removes a complete file; retry starts over from the first link and asks the
     /// puzzles of its hosters again; password: an archive password for its encrypted set, kept
-    /// with its package and tried first, the extraction runs again (failure: none is wanted)
+    /// with its package and tried first, the extraction runs again (failure: none is wanted);
+    /// proxy: bought through hoster proxies from now on (credits), proxyStop: no longer
     HosterAction            = 1102,
     /// [puzzle: int, text: string, skipHoster?: bool] -> [ok]; empty text skips the puzzle;
     /// skipHoster: also every later puzzle of that hoster, until a retry
     AnswerHosterPuzzle      = 1103,
     /// [host, user, password] -> [ok]; PushHosterAccount follows (first one with "login": URL when the
-    /// plugin waits for a browser login, or error "code" + codeText/codeTitle when it waits for a
+    /// plugin waits for a browser login, error "puzzle" while a login's captcha is solved, or error "code" + codeText/codeTitle when it waits for a
     /// confirmation code: AnswerHosterAccountCode). Empty password: the stored login. Local clients only (a password)
     CheckHosterAccount      = 1104,
     /// [] -> [ok]; fetches a Java runtime into the eMuleQt folder (PushEd3kStatus shows progress)
@@ -1531,7 +1555,7 @@ enum class IpcMsgType : int {
     /// perfectly good set of rows — one indexer being down is not a failed
     /// search.
     PushIndexerSearchDone  = 902,
-    /// [{name, lastPolled, lastError, lastMatched, seenCount, polling}]
+    /// [{name, lastPolled, lastError, lastMatched, seenCount, itemCount, polling}]
     /// Coalesced on the feed name. A feed's whole point is that it acts while
     /// nobody is watching, so "last checked, this many matched, this error" is
     /// the only visibility there is.
@@ -1627,8 +1651,9 @@ enum class IpcMsgType : int {
     PushHosterItem         = 1150,
     /// [id: int]
     PushHosterItemRemoved  = 1151,
-    /// [item: int (0: none), puzzle: int, image: bytes, host, explain, timeout: s] — show the
-    /// image puzzle, answer with AnswerHosterPuzzle
+    /// [item: int (0: none), puzzle: int, image: bytes, host, explain, timeout: s, page, user] — show
+    /// the puzzle, answer with AnswerHosterPuzzle. page: no image but a captcha page for the browser,
+    /// the answer is the response it shows; user: the login being checked. timeout 0: ended, close it
     PushHosterPuzzle       = 1152,
     /// [item: int, links: [{url, name, host, size, package, passwords}], container?: {token,
     ///  fileName, code, text}] — a folder link: ask which to add (AddHosterLinks). Item 0 with
@@ -1674,6 +1699,10 @@ enum class IpcMsgType : int {
     PushEd3kRoomNotice     = 1164,
     /// [room, root, state (Ed3kRoomMedia::State)] — a post's media changed
     PushEd3kRoomMedia      = 1166,
+
+    // -- hoster proxy store, see GetProxyCache
+    /// [{...GetProxyCache...}] — a blob was added, changed or removed (a state push)
+    PushProxyCache         = 1167,
 
     // -- My ed3k Sets (batch 15), see GetEd3kOwnSets
     /// [{...GetEd3kOwnSets...}] — own sets, their versions or sales changed (a state push)

@@ -52,6 +52,12 @@ SOURCES += \
     Ed3kLiveFiles.cpp \
     Ed3kPaid.cpp \
     Ed3kPaidSeller.cpp \
+    Ed3kProxy.cpp \
+    Ed3kProxyBudget.cpp \
+    Ed3kProxyBuyer.cpp \
+    Ed3kProxyLinkFilter.cpp \
+    Ed3kProxyPlan.cpp \
+    Ed3kProxyStore.cpp \
     Ed3kHosterJoin.cpp \
     Ed3kHosterCatalog.cpp \
     Ed3kLinkGrabber.cpp \
@@ -96,6 +102,12 @@ HEADERS += \
     Ed3kLiveFiles.h \
     Ed3kPaid.h \
     Ed3kPaidSeller.h \
+    Ed3kProxy.h \
+    Ed3kProxyBudget.h \
+    Ed3kProxyBuyer.h \
+    Ed3kProxyLinkFilter.h \
+    Ed3kProxyPlan.h \
+    Ed3kProxyStore.h \
     Ed3kProto.h \
     Ed3kHosterJoin.h \
     Ed3kHosterCatalog.h \

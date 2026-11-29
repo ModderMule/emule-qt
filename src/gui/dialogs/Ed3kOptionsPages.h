@@ -34,6 +34,7 @@
 #include <QStringList>
 
 class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QGroupBox;
 class QLabel;
@@ -132,7 +133,6 @@ private:
     /// The ed3k UDP spin or, joined, the note naming the shared port.
     void showPortJoined();
     /// The user ticked "Use credits": the notes of credit.md §9, §9.1, §10; false: not agreed.
-    [[nodiscard]] bool confirmCredits();
     void newKey();
     void importKey();
     void exportKey();
@@ -170,6 +170,10 @@ private:
     void buildSolvers(QVBoxLayout* layout, QWidget* parent);
     /// The "Multi-hosters" tab of the Hoster page.
     void buildDebrid(QVBoxLayout* layout, QWidget* parent);
+    /// The "Proxy for others" tab of the Hoster page (proxy.md): cache, seeding, floor.
+    void buildProxy(QVBoxLayout* layout, QWidget* parent);
+    /// The "Proxy download" tab: mode, price, trust.
+    void buildProxyBuy(QVBoxLayout* layout, QWidget* parent);
     /// m_debridHostsTree: the hosters of the selected multi-hoster row, as its last check named them.
     void fillDebridHosts();
     /// A login's status from a check (live or kept): valid, premium/free, until, traffic left; a
@@ -261,14 +265,13 @@ private:
     // QLineEdit* m_ctForwarderEdit = nullptr;
 
     // Credits
-    QCheckBox* m_creditEnabledCheck = nullptr;
+    QCheckBox* m_creditDownloadCheck = nullptr;   ///< ed3kCreditDownload
     QGroupBox* m_ledgerGroup = nullptr;
     QLineEdit* m_chainIdEdit = nullptr;
     QLineEdit* m_contractEdit = nullptr;
     QPlainTextEdit* m_creditRpcEdit = nullptr;
     QSpinBox* m_quorumSpin = nullptr;
     QDoubleSpinBox* m_bidSpin = nullptr;
-    QCheckBox* m_sellCheck = nullptr;
     QDoubleSpinBox* m_sellFloorSpin = nullptr;
     QSpinBox* m_sellSlotsSpin = nullptr;
     QLabel* m_addressLabel = nullptr;
@@ -300,6 +303,11 @@ private:
         QString status;
         QCborArray hosts{};    ///< a multi-hoster: the hosters its last check named
         qint64 checked = 0;    ///< when status was found (s); 0: not a check
+        // hoster proxy for others (proxy.md §2, §3): hoster accounts only
+        bool proxy = true;
+        int proxyShare = 50;                     ///< percent of trafficMax
+        qint64 proxyReserve = 0;                 ///< bytes
+        qint64 proxyFallbackCap = 40LL << 30;    ///< bytes per day
     };
     QCheckBox* m_hosterEnabledCheck = nullptr;
     QCheckBox* m_hosterSingleCheck = nullptr;   ///< ed3kHosterSingleTransfer
@@ -345,6 +353,18 @@ private:
     QTreeWidget* m_debridHostsTree = nullptr;
     QCheckBox* m_solversCheck = nullptr;   ///< ed3kHosterSolversEnabled
     QGroupBox* m_solversGroup = nullptr;   ///< enabled by m_solversCheck
+    // the "Proxy download" tab
+    QComboBox* m_proxyBuyCombo = nullptr;              ///< ed3kHosterProxyBuy
+    QDoubleSpinBox* m_proxyBuyPriceSpin = nullptr;     ///< ed3kHosterProxyBuyMaxPrice, credits per MiB
+    QSpinBox* m_proxyBuyRootlessSpin = nullptr;        ///< ed3kHosterProxyBuyRootlessCap, GiB
+    QCheckBox* m_proxyBuySamplesCheck = nullptr;       ///< ed3kHosterProxyBuySamples
+    // hoster proxy (proxy.md §10.1): the "Proxy for others" tab
+    QSpinBox* m_proxyCacheSpin = nullptr;      ///< ed3kHosterProxyCache, GiB
+    QCheckBox* m_proxySeedCheck = nullptr;     ///< ed3kHosterProxyCacheSeed
+    QDoubleSpinBox* m_proxyFloorSpin = nullptr;   ///< ed3kHosterProxyFloor, credits per MiB
+    QLineEdit* m_proxyDenyEdit = nullptr;      ///< ed3kHosterProxyDeny
+    QSpinBox* m_proxyMaxSizeSpin = nullptr;    ///< ed3kHosterProxyMaxSize, GiB
+    QLineEdit* m_proxyDirEdit = nullptr;       ///< ed3kHosterProxyCacheDir
 };
 
 } // namespace eMule

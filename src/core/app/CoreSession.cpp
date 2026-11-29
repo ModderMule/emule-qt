@@ -667,8 +667,8 @@ void CoreSession::updateUSSParams()
     p.goingDownDivider = static_cast<uint32>(thePrefs.dynUpGoingDownDivider());
     p.numberOfPingsForAverage = static_cast<uint32>(thePrefs.dynUpNumberOfPings());
     p.minUpload = thePrefs.minUpload();  // KB/s — setPrefs() converts to bytes/s
-    // maxUploadLimit() already maps "no limit" (0) onto the UNLIMITED sentinel USSParams uses.
-    p.maxUpload = thePrefs.maxUploadLimit();
+    // the limit, else the capacity, else the UNLIMITED sentinel USSParams uses
+    p.maxUpload = thePrefs.uploadLineKB();
     p.curUpload = theApp.uploadQueue ? theApp.uploadQueue->datarate() : 0;
 
     // A raised limit is reached faster. MFC PPgConnection.cpp:244-246.

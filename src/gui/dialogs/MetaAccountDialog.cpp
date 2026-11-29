@@ -44,7 +44,7 @@ MetaStatus statusOf(const QCborMap& m)
 } // namespace
 
 MetaAccountDialog::MetaAccountDialog(IpcClient* ipc, const QCborMap& meta, Purpose purpose, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_ipc(ipc)
     , m_purpose(purpose)
 {
@@ -207,7 +207,7 @@ void MetaAccountDialog::applyMeta(const QCborMap& meta)
     m_closeButton->setText(m_purpose == Purpose::Download && needLogin ? tr("Cancel") : tr("Close"));
     if (needLogin)
         (m_user->text().isEmpty() ? m_user : m_pass)->setFocus();
-    adjustSize();
+    refit();
 }
 
 void MetaAccountDialog::onLogin()

@@ -341,6 +341,9 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetEd3kOwnSetLink:    return QStringLiteral("GetEd3kOwnSetLink");
     case T::GetEd3kFileLinks:     return QStringLiteral("GetEd3kFileLinks");
     case T::PushEd3kOwnSetsChanged: return QStringLiteral("PushEd3kOwnSetsChanged");
+    case T::GetProxyCache:        return QStringLiteral("GetProxyCache");
+    case T::ProxyCacheAction:     return QStringLiteral("ProxyCacheAction");
+    case T::PushProxyCache:       return QStringLiteral("PushProxyCache");
     case T::BurnEd3kStake:        return QStringLiteral("BurnEd3kStake");
     case T::ClaimEd3kStake:       return QStringLiteral("ClaimEd3kStake");
     case T::GetEd3kStakeClaims:   return QStringLiteral("GetEd3kStakeClaims");
@@ -1625,6 +1628,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushEd3kSellingChanged: emit ed3kSellingChanged(msg); break;
     case IpcMsgType::PushEd3kSeasonStarted: emit ed3kSeasonStarted(msg); break;
     case IpcMsgType::PushEd3kOwnSetsChanged: emit ed3kOwnSetsChanged(msg); break;
+    case IpcMsgType::PushProxyCache:         emit proxyCacheChanged(msg); break;
     case IpcMsgType::PushEd3kSetOffer:     emit ed3kSetOffered(msg); break;
     case IpcMsgType::PushEd3kStakeClaims:  emit ed3kStakeClaimsChanged(msg); break;
     case IpcMsgType::PushEd3kStakeTx:      emit ed3kStakeTx(msg); break;

@@ -6,6 +6,7 @@
 #include "BridgeAsk.h"
 
 #include "Ed3kHosterBridge.h"
+#include "Ed3kProxyBridge.h"
 #include "IpcMessage.h"
 
 #include <QCborMap>
@@ -40,6 +41,33 @@ void DaemonHosterWebBackend::openContainer(const QByteArray& data, const QString
                                            std::function<void(int added, const QString& error)> done)
 {
     Ed3kHosterBridge::openContainerAndAdd(data, fileName, std::move(done));
+}
+
+QString DaemonHosterWebBackend::setViaProxy(quint32 id, bool on)
+{
+    const auto r = askBridge(Ed3kHosterBridge::handleRequest, IpcMsgType::HosterAction,
+                             {qint64(id), on ? QStringLiteral("proxy") : QStringLiteral("proxyStop")});
+    return r ? QString() : r.error();
+}
+
+std::optional<QCborMap> DaemonHosterWebBackend::proxyBuy(quint32 id) const
+{
+    const auto r = ask(IpcMsgType::GetHosterProxyBuy, {qint64(id)});
+    // ed3k off: an empty answer
+    return r && r->isMap() && !r->toMap().isEmpty() ? std::optional(r->toMap()) : std::nullopt;
+}
+
+QCborMap DaemonHosterWebBackend::proxyCache() const
+{
+    const auto r = askBridge(Ed3kProxyBridge::handleRequest, IpcMsgType::GetProxyCache, {});
+    return r ? r->toMap() : QCborMap{};
+}
+
+QString DaemonHosterWebBackend::proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder)
+{
+    const auto r = askBridge(Ed3kProxyBridge::handleRequest, IpcMsgType::ProxyCacheAction,
+                             {qint64(action), link, size, folder});
+    return r ? QString() : r.error();
 }
 
 std::optional<QCborValue> DaemonHosterWebBackend::ask(IpcMsgType type, const QCborArray& fields)

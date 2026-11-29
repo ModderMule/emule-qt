@@ -6,6 +6,7 @@
 #include "BtFileIndex.h"
 #include "BtShareGuard.h"
 #include "LandedFiles.h"
+#include "SharedFileOrigins.h"
 #include "files/SharedFileList.h"
 
 #include "TestHelpers.h"
@@ -32,6 +33,8 @@ private slots:
     void shareModePublic_blocksPrivateAndI2p();
     void shareModePublic_allowedRootWins();
     void landedFiles_blockOnlyWhileOff();
+    void landedFiles_followARename();
+    void sharedFileOrigins_keptByHash();
 };
 
 namespace {
@@ -323,6 +326,50 @@ void tst_BtShareGuard::landedFiles_blockOnlyWhileOff()
     QVERIFY(again.contains(QStringLiteral("/in/pkg/a.bin")));
     QVERIFY(again.contains(QStringLiteral("/in/b.bin")));
     QCOMPARE(again.size(), SharedFileList::pathKey(QStringLiteral("/in/b.bin")) == SharedFileList::pathKey(QStringLiteral("/IN/B.BIN")) ? 2 : 3);
+}
+
+void tst_BtShareGuard::landedFiles_followARename()
+{
+    eMule::testing::TempDir tmp;
+    const QString list = tmp.path() + QStringLiteral("/landed.txt");
+    LandedFiles landed(list);
+    landed.add({QStringLiteral("/in/a.bin"), QStringLiteral("/in/b.bin")});
+    landed.rename(QStringLiteral("/in/a.bin"), QStringLiteral("/share/new.bin"));
+    landed.rename(QStringLiteral("/in/own.bin"), QStringLiteral("/share/own.bin"));   // not listed
+    landed.rename(QStringLiteral("/in/b.bin"), QStringLiteral("/share/new.bin"));     // both are one now
+    QVERIFY(!landed.contains(QStringLiteral("/in/a.bin")));
+    QVERIFY(landed.contains(QStringLiteral("/share/new.bin")));
+    QVERIFY(!landed.contains(QStringLiteral("/share/own.bin")));
+    LandedFiles again(list);
+    again.load();
+    QCOMPARE(again.paths(), QStringList{QStringLiteral("/share/new.bin")});
+}
+
+void tst_BtShareGuard::sharedFileOrigins_keptByHash()
+{
+    using O = SharedFileOrigins;
+    eMule::testing::TempDir tmp;
+    const QString list = tmp.path() + QStringLiteral("/shared_origins.txt");
+    const QByteArray a(16, 'a'), b(16, 'b');
+    O origins(list);
+    origins.load();   // no file yet
+    QVERIFY(!origins.note(a, O::None));
+    QVERIFY(!origins.note(QByteArray(16, '\0'), O::Usenet));   // no hash yet
+    QVERIFY(!origins.note({}, O::Usenet));
+    origins.save();
+    eMule::BackgroundFileWriter::instance().flush();
+    QVERIFY(!QFile::exists(list));
+    QVERIFY(origins.note(a, O::Usenet));
+    QVERIFY(!origins.note(a, O::Usenet));
+    QVERIFY(origins.note(a, O::Torrent));
+    QVERIFY(origins.note(b, O::Hoster));
+    origins.save();
+    O again(list);
+    again.load();
+    QCOMPARE(again.size(), 2);
+    QCOMPARE(again.of(a), O::Usenet | O::Torrent);
+    QCOMPARE(again.of(b), O::Origins(O::Hoster));
+    QCOMPARE(again.of(QByteArray(16, 'c')), O::Origins());
 }
 
 // #212: a file of a folder torrent is covered; removal and a move clear the old keys

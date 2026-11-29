@@ -27,6 +27,7 @@ struct ResolverAccount {
     QString via{};       ///< open only: the multi-hoster's domain; its plugin downloads the link with this login
     QByteArray state{};  ///< the plugin's session (JSON object) an Account event gave; empty: none
     bool askLogin = false;  ///< accountCheck only: a browser login the plugin needs goes to the user (Login event)
+    bool premium = false;   ///< check only: the last account check said premium (what the plugin then resumes)
 };
 
 /// One hoster a multi-hoster account downloads (accountCheck of a multi-hoster).
@@ -92,18 +93,20 @@ struct ResolverEvent {
         Links,        ///< expand, openContainer: links
         Progress,     ///< open: bytes on disk from the front of path; total if known
         Wait,         ///< a timer or a quota: seconds; open goes on by itself while reason is "timer"
-        Puzzle,       ///< an image puzzle: puzzle id, image, host, explain, timeoutS
+        Puzzle,       ///< a puzzle: puzzle id, image (or page: a captcha page), host, explain, timeoutS
+        PuzzleEnd,    ///< puzzle id needs no answer any more (answered, timed out, a solver was faster)
         Done,         ///< open: the whole file is at path (size, name, hash)
         Gone,         ///< the hoster says the file was removed
         NeedsUser,    ///< text: "puzzle" or "login"
         Failed,       ///< code: "io", "defect", "failed", "noPlugin", "folder", "unavailable", "ffmpeg"
                       ///< (HLS/DASH and no ffmpeg came, text: why), "private"
                       ///< (a request to a non-public address refused, text: the host); openContainer
-                      ///< also "limit" (the DLC service refuses for a while), "invalid", "password",
+                      ///< also "captcha" (accountCheck: the login's captcha stayed unsolved, text: "skipped",
+                      ///< "wrong" or empty: no one could solve it), "limit" (the DLC service refuses for a while), "invalid", "password",
                       ///< "bad" (a resolver without containers); text
         Cancelled,
         Account,      ///< accountCheck: valid, premium, expires, trafficLeft, maxDownloads; multi, hosts, state
-        Status,       ///< open: what the plugin does, text: "link", "hoster", "hosterAccount", "puzzle", "ffmpeg"
+        Status,       ///< accountCheck: "puzzle" while the login's captcha is solved; open: what the plugin does, text: "link", "hoster", "hosterAccount", "puzzle", "ffmpeg"
                       ///< (waits for the daemon's ffmpeg), "connect", "transfer"
         Solvers,      ///< setSolverAccounts: solvers
         Solved,       ///< solveTest: text, host (the solver), name (the expected text, if known)
@@ -128,10 +131,14 @@ struct ResolverEvent {
     /// open with have > 0: where the new bytes start (have: resumed, 0: from the start);
     /// sent once, with a progress or the done
     std::optional<std::uint64_t> from;
+    /// check, accountCheck: whether the hoster resumes at an offset with this login, as its plugin says;
+    /// open's progress: as the transfer showed. nullopt: unknown
+    std::optional<bool> resumable;
     /// open's progress: not written in file order (HLS/DASH muxed by ffmpeg), the bytes come with the done
     bool muxed = false;
     std::uint64_t seconds = 0;
     std::uint64_t puzzle = 0;
+    QString page;                 ///< puzzle: no image; https page where a browser shows the response to paste
     int count = 0;
     int timeoutS = 0;
     QByteArray image;
@@ -146,6 +153,7 @@ struct ResolverEvent {
     qint64 trafficLeft = -1;      ///< bytes; -1 = unlimited or unknown
     qint64 trafficMax = -1;       ///< accountCheck: the account's traffic in all; -1 = unknown
     bool unlimited = false;       ///< accountCheck: JD says unlimited traffic
+    bool noRefill = false;        ///< accountCheck: bought traffic, never refilled by itself
     /// accountCheck, login worked but not usable: "free" (the plugin can't use free logins), "expired";
     /// "login": no session, only a browser login the user starts (Check) helps
     QString unusable;
@@ -161,7 +169,7 @@ struct ResolverEvent {
     /// The last event of a task.
     [[nodiscard]] bool isFinal() const
     {
-        return kind != Kind::Progress && kind != Kind::Wait && kind != Kind::Puzzle && kind != Kind::Status
+        return kind != Kind::Progress && kind != Kind::Wait && kind != Kind::Puzzle && kind != Kind::PuzzleEnd && kind != Kind::Status
                && kind != Kind::Login && kind != Kind::Code;
     }
 };
@@ -233,6 +241,13 @@ public:
         (void)code;
     }
     virtual void cancel(TaskId task) = 0;
+    /// A running open waits (connection kept) once the first @p to bytes of the file are in; 0: no
+    /// limit. A byte or so over is normal. Default: nothing
+    virtual void setLimit(TaskId task, std::uint64_t to)
+    {
+        (void)task;
+        (void)to;
+    }
     /// Image puzzles are asked (true) or skipped.
     virtual void setAskPuzzles(bool on) = 0;
     /// Proxy for every request ("http://h:p", "socks5://user:pass@h:p"); empty = direct.

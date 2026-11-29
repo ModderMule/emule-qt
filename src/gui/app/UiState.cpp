@@ -103,6 +103,7 @@ void UiState::load(const QString& configDir)
         m_torrentPaneTab       = root["torrentPaneTab"].as<int>(m_torrentPaneTab);
         m_kadNetworkTab        = root["kadNetworkTab"].as<int>(m_kadNetworkTab);
         m_hosterFilter         = root["hosterFilter"].as<int>(m_hosterFilter);
+        m_sharedNetworkFilter  = root["sharedNetworkFilter"].as<int>(m_sharedNetworkFilter);
 
         m_windowWidth      = root["windowWidth"].as<int>(m_windowWidth);
         m_windowHeight     = root["windowHeight"].as<int>(m_windowHeight);
@@ -283,6 +284,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "torrentPaneTab" << YAML::Value << m_torrentPaneTab;
     out << YAML::Key << "kadNetworkTab" << YAML::Value << m_kadNetworkTab;
     out << YAML::Key << "hosterFilter" << YAML::Value << m_hosterFilter;
+    out << YAML::Key << "sharedNetworkFilter" << YAML::Value << m_sharedNetworkFilter;
 
     out << YAML::Key << "windowWidth"      << YAML::Value << m_windowWidth;
     out << YAML::Key << "windowHeight"     << YAML::Value << m_windowHeight;

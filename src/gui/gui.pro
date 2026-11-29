@@ -156,6 +156,7 @@ SOURCES += \
     utils/CoreConnectScript.cpp \
     dialogs/DetailDialog.cpp \
     dialogs/RememberedSizeDialog.cpp \
+    dialogs/FitDialog.cpp \
     dialogs/FileDetailDialog.cpp \
     dialogs/FindInListDialog.cpp \
     dialogs/FirstStartWizard.cpp \
@@ -212,6 +213,7 @@ SOURCES += \
     panels/IrcPanelEd3k.cpp \
     panels/ChatChannelView.cpp \
     panels/Ed3kOwnSetsView.cpp \
+    panels/Ed3kProxyCacheView.cpp \
     panels/Ed3kRoomMediaView.cpp \
     panels/Ed3kRoomTab.cpp \
     panels/Ed3kRoomList.cpp \
@@ -254,6 +256,7 @@ HEADERS += \
     app/ClickNLoadServer.h \
     controls/AccordionSidebar.h \
     controls/AbstractListView.h \
+    controls/HighSpeedCreditsLabel.h \
     controls/SortableItems.h \
     controls/ListSortClick.h \
     dialogs/FileDetailsMerge.h \
@@ -308,6 +311,7 @@ HEADERS += \
     utils/CoreConnectScript.h \
     dialogs/DetailDialog.h \
     dialogs/RememberedSizeDialog.h \
+    dialogs/FitDialog.h \
     dialogs/FileDetailDialog.h \
     dialogs/FindInListDialog.h \
     dialogs/ConnectionPresets.h \
@@ -368,6 +372,7 @@ HEADERS += \
     panels/IrcPanel.h \
     panels/ChatChannelView.h \
     panels/Ed3kOwnSetsView.h \
+    panels/Ed3kProxyCacheView.h \
     panels/Ed3kRoomMediaView.h \
     panels/Ed3kRoomTab.h \
     panels/Ed3kRoomList.h \
@@ -425,6 +430,6 @@ no_promotions: DEFINES += NO_PROMOTIONS
 # Hoster resolver: on by default, as in CMake (EMULE_HOSTER_JD). `qmake CONFIG+=no_emule_hoster_jd` turns it off
 !no_emule_hoster_jd {
     DEFINES += EMULE_HAVE_HOSTER_JD=1
-    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/HosterPuzzleDialog.cpp
-    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/HosterPuzzleDialog.h
+    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/HosterPuzzleDialog.cpp dialogs/HosterProxyDialog.cpp
+    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/HosterPuzzleDialog.h dialogs/HosterProxyDialog.h
 }

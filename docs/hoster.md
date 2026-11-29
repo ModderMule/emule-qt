@@ -192,7 +192,8 @@ an older sidecar answers "unknown op" and keeps refusing such links), sent at st
   request, all plugins). JD picks the route once per request and a redirect inherits it, so the
   plugin's browser is a `GuardedBrowser` (checks every `createHTTPConnection`: each redirect hop,
   the download, clones) wherever the plugin keeps JD's plain `PluginBrowser` (DirectHTTP and most
-  others; a plugin with its own browser class keeps it, first hop guarded only). A refusal JD
+  others; a plugin with its own browser class keeps it). `GuardedSockets` (AppWork `SocketFactory`) checks
+  every direct HTTP socket at its connect, whatever opened it: the address checked is the one connected to. A refusal JD
   swallows (DirectHTTP says *gone*) is remembered per thread and reported as `private` all the same. Direct: the host is resolved and refused when any address is loopback, private,
   link-local, CGNAT, ULA, multicast, reserved, or a 6to4/NAT64 wrap of one (JVM DNS cache 30 s: the
   connect sees the same addresses). Through a proxy: literals and local names (`localhost`, `.local`,
@@ -647,9 +648,28 @@ JD's `CaptchaAPISolver` is switched off at sidecar start: headless, its `isEnabl
 which asks for logins on the console. That once read the request pipe and hung; since protocol 2 requests
 go over a loopback socket and stdin is empty, so any console read gets EOF.
 
+## Login captchas
+
+Some hosters ask for a captcha at login (keep2share family: k2s.cc, tezfiles.com, reCAPTCHA; the session
+token is then kept as `state`, so only a new login asks). An `accountCheck` that gets one:
+
+- sends `status{puzzle}`: `accountChecked` with `Status` → `PushHosterAccount` error `puzzle` → Options shows
+  *Solving the login captcha...* (a solver service may take minutes).
+- captcha solvers have 45 s alone (`LOGIN_SOLVERS_MS`); then the user is asked too, first answer wins. The
+  puzzle's `puzzleEnd` (answered, timed out, solver faster) closes its window in every GUI
+  (`PushHosterPuzzle` with timeout 0).
+- an image captcha shows as any puzzle, with the login instead of a file. A reCAPTCHA whose page hands its
+  response out (`/api/vN/reCaptcha.html?id=`, the keep2share API) comes as puzzle `kind: browser` with
+  `url`: *Open Browser*, solve it there, paste the Response text. Downloads that log in get it too.
+- other browser captchas still need a solver account. Unsolved = error `captcha` (the login's state stays
+  unknown, never *Not valid*).
+- one check per login: a second Check joins the one running (asked, or with its captcha open), another
+  password cancels it. JD holds its account lock and a lock over all keep2share sites meanwhile, so a
+  second check would park and ask for a captcha again. A Check lifts *Skip hoster* of its site.
+
 ## Open (ToDo in code)
 
-- reCAPTCHA, hCaptcha, Turnstile need a browser: without a captcha solver account such links end
+- reCAPTCHA (other than the keep2share pages above), hCaptcha, Turnstile need a browser: without a captcha solver account such links end
   as *Needs you*. A real download through a solver service is not tested yet (it costs per puzzle).
 - Resume of a rootless item after a pause or a restart (the core's hash state is not saved).
 - Peers' links for plain ed3k downloads (`Ed3kDownloads`) and the links of Kad answers; only

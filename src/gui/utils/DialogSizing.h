@@ -12,6 +12,9 @@
 /// The numbers in the dialogs were picked for one font, one language and one platform,
 /// so they stay as a floor only — the content raises them whenever it needs more. They
 /// were also picked for a 1024x768 screen: a smaller one scales them down (issue #36).
+///
+/// The minimum holds until the dialog is shown: FitDialog then scrolls the content below
+/// it, so no window is locked to a size (issue #271).
 
 #include <QSize>
 
@@ -68,15 +71,15 @@ enum class Fit {
 void applySize(QWidget* dialog, QSize designedMin, QSize designedDefault = {},
                Fit fit = Fit::Content);
 
-/// Non-resizable variant for the dialogs that match a fixed MFC layout: the size becomes
-/// max(@p designed, what the content needs), clamped to the screen. Always Fit::Content —
-/// a window the user cannot resize has to show everything on its own.
-void applyFixedSize(QWidget* dialog, QSize designed);
-
 /// How tall @p layout has to be at @p width for nothing inside it to be clipped —
 /// totalSizeHint() plus whatever wrapping adds at that width. Exposed because a scroll
 /// area has to measure its own content by the same rule.
 int neededHeight(QLayout* layout, int width);
+
+/// How small @p layout may get at @p width before something is cut off: neededHeight()
+/// with lists, text boxes, tab and stacked pages at their minimum. Qt's own
+/// minimumHeightForWidth() asks nested widgets for their preferred height.
+int minimumHeight(QLayout* layout, int width);
 
 /// Let @p widget's height follow its width through the layout chain.
 ///

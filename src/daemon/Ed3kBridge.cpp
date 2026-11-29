@@ -13,6 +13,7 @@
 #include "Ed3kFriendsBridge.h"
 #include "Ed3kNamesBridge.h"
 #include "Ed3kOwnSetsBridge.h"
+#include "Ed3kProxyBridge.h"
 #include "Ed3kRoomsBridge.h"
 #include "Ed3kSetsBridge.h"
 #include "Ed3kUploadsBridge.h"
@@ -336,14 +337,19 @@ bool isEd3kRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
-    // 1210-1218: the Link Grabber, 1219-1229: account dialogs (Ed3kHosterBridge), 1250-1259: room media
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259);
+    // 1210-1218: the Link Grabber, 1219-1229: account dialogs (Ed3kHosterBridge), 1250-1259: room media,
+    // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259)
+           || (t >= 1242 && t <= 1249);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
 {
     if (!isEd3kRequest(msg.type()))
         return false;
+    // hoster proxy store: 1242-1243
+    if (Ed3kProxyBridge::handleRequest(msg, reply))
+        return true;
     // file links: 1149, inside the downloads' block, so first
     if (msg.type() == IpcMsgType::GetEd3kFileLinks) {
         handleFileLinks(msg, reply);
@@ -536,10 +542,10 @@ QCborMap statusToCbor()
                               {QStringLiteral("rttMs"), qint64(l.rttMs)}, {QStringLiteral("agent"), l.agent},
                               {QStringLiteral("nick"), l.nick}});
     out.insert(QStringLiteral("indexNodes"), links);
-    // eMule's two Kad user estimates; files = users × 108, eMule's default files per user
+    // eMule's two Kad user estimates; files = users × local keyword targets (108..300, as Kad)
     out.insert(QStringLiteral("users"), qint64(st.usersByTable));
     out.insert(QStringLiteral("usersExperimental"), qint64(st.usersByLookups));
-    out.insert(QStringLiteral("files"), qint64(st.usersByTable * 108));
+    out.insert(QStringLiteral("files"), qint64(st.usersByTable * st.filesPerUser));
     out.insert(QStringLiteral("leafPct"), qint64(st.leafPct));
     out.insert(QStringLiteral("wireSent"), qint64(t.sent));
     out.insert(QStringLiteral("wireRecv"), qint64(t.recv));

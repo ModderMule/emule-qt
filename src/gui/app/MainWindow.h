@@ -404,6 +404,8 @@ private:
     /// SkinInstaller done: an updated active skin is applied again
     void onSkinInstalled(const QString& id, bool ok);
     void setupStatusBar();
+    /// A status bar pane: 16 px icon and @p label (made here)
+    QWidget* addStatusPane(const QString& icon, QLabel*& label);
     /// m_statusFreeSpace for the current page: torrent, Usenet, hoster or incoming folder
     void updateFreeSpaceLabel();
     /// m_statusSessionTotals from m_sessionTotals, hidden while the option is off
@@ -517,6 +519,8 @@ private:
     QLabel* m_statusVpn = nullptr;    ///< VpnPromo link while eD2K is connected
     bool m_vpnLogShown = false;       ///< VpnPromo line written to Server Info once
     QLabel* m_statusUss = nullptr;    ///< Upload SpeedSense ping, MFC SBarUSS
+    QWidget* m_statusFreeSpaceWidget = nullptr;       ///< icon + m_statusFreeSpace
+    QWidget* m_statusSessionTotalsWidget = nullptr;   ///< icon + m_statusSessionTotals
     QLabel* m_statusFreeSpace = nullptr;   ///< free space of the current window's save folder (#165)
     QCborMap m_saveFolderSpace;
     QLabel* m_statusSessionTotals = nullptr;   ///< session down/up of all networks (#223)

@@ -18,12 +18,15 @@ final class Account {
     final String host;   ///< via: the multi-hoster's domain; null for a hoster's own login
     final String user;
     final String password;
+    final boolean premium;   ///< the daemon's last check said premium
     private final Map<String, Object> state;
 
-    private Account(final String host, final String user, final String password, final Map<String, Object> state) {
+    private Account(final String host, final String user, final String password, final boolean premium,
+            final Map<String, Object> state) {
         this.host = host;
         this.user = user;
         this.password = password;
+        this.premium = premium;
         this.state = state;
     }
 
@@ -50,7 +53,7 @@ final class Account {
             return null;
         }
         final Object s = m.get("state");
-        return new Account(h, u, p == null ? "" : p, s instanceof Map ? (Map<String, Object>) s : null);
+        return new Account(h, u, p == null ? "" : p, Boolean.TRUE.equals(m.get("premium")), s instanceof Map ? (Map<String, Object>) s : null);
     }
 
     /** The JD account for @p host: the one of this run, else a new one with the daemon's state. */

@@ -201,6 +201,12 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kLiveFiles.cpp" />
     <ClCompile Include="Ed3kPaid.cpp" />
     <ClCompile Include="Ed3kPaidSeller.cpp" />
+    <ClCompile Include="Ed3kProxy.cpp" />
+    <ClCompile Include="Ed3kProxyBudget.cpp" />
+    <ClCompile Include="Ed3kProxyBuyer.cpp" />
+    <ClCompile Include="Ed3kProxyLinkFilter.cpp" />
+    <ClCompile Include="Ed3kProxyPlan.cpp" />
+    <ClCompile Include="Ed3kProxyStore.cpp" />
     <ClCompile Include="Ed3kHttp.cpp" />
     <ClCompile Include="Ed3kHide.cpp" />
     <ClCompile Include="Ed3kJoinBase.cpp" />
@@ -222,6 +228,9 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClInclude Include="Ed3kDecline.h" />
     <ClInclude Include="Ed3kPlumbing.h" />
     <ClInclude Include="Ed3kStore.h" />
+    <ClInclude Include="Ed3kProxyBudget.h" />
+    <ClInclude Include="Ed3kProxyLinkFilter.h" />
+    <ClInclude Include="Ed3kProxyPlan.h" />
     <ClInclude Include="Ed3kKeyFile.h" />
     <ClInclude Include="Ed3kSetManifest.h" />
     <ClInclude Include="Ed3kSiteCache.h" />
@@ -259,6 +268,9 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kLiveFiles.h" />
     <QtMoc Include="Ed3kPaid.h" />
     <QtMoc Include="Ed3kPaidSeller.h" />
+    <QtMoc Include="Ed3kProxy.h" />
+    <QtMoc Include="Ed3kProxyBuyer.h" />
+    <QtMoc Include="Ed3kProxyStore.h" />
     <QtMoc Include="Ed3kHttp.h" />
     <QtMoc Include="Ed3kHide.h" />
     <QtMoc Include="Ed3kJoinBase.h" />

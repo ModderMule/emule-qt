@@ -5,6 +5,7 @@
 #include "panels/LinkGrabberPanel.h"
 
 #include "app/IpcClient.h"
+#include "dialogs/FitDialog.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterLinkStatus.h"
@@ -180,7 +181,7 @@ void LinkGrabberPanel::setIpcClient(IpcClient* ipc)
 
 void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
 {
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Add links to the Link Grabber"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(tr("Links, or text with links in it:"), &dlg));
@@ -188,7 +189,6 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
     const QStringList links = prefill.isEmpty() ? Clipboard::httpLinksIn(Clipboard::text()) : prefill;
     auto* edit = new QPlainTextEdit(links.join(QLatin1Char('\n')), &dlg);
     edit->selectAll();
-    edit->setMinimumSize(520, 180);
     layout->addWidget(edit);
     auto* packageRow = new QHBoxLayout;
     packageRow->addWidget(new QLabel(tr("Package Name:"), &dlg));
@@ -210,6 +210,7 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);
+    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
     if (dlg.exec() != QDialog::Accepted)
         return;
     grab(edit->toPlainText(), tr("Add Links"), m_deep && deep->isChecked(), packageEdit->text(),

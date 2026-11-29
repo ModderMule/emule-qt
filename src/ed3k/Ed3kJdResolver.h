@@ -151,6 +151,7 @@ public:
     void answerPuzzle(std::uint64_t puzzle, const QString& text) override;
     void answerCode(TaskId task, const QString& code) override;
     void cancel(TaskId task) override;
+    void setLimit(TaskId task, std::uint64_t to) override;
     void setAskPuzzles(bool on) override;
     void setProxy(const QString& url) override;
     void setGenericHttp(bool on) override;

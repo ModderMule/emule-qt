@@ -564,40 +564,72 @@ void SharedFilesSortProxy::setTextFilter(const QStringList& tokens, int column)
 #endif
 }
 
+void SharedFilesSortProxy::setNetworkFilter(NetworkFilter filter)
+{
+    if (filter == m_network)
+        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    m_network = filter;
+    endFilterChange();
+#else
+    m_network = filter;
+    invalidateFilter();
+#endif
+}
+
+QString SharedFilesSortProxy::networkFilterName(NetworkFilter filter)
+{
+    switch (filter) {
+    case TorrentFiles: return tr("Torrent");
+    case Ed2kFiles:    return tr("eD2K + ed3k");
+    case UsenetFiles:  return tr("Usenet");
+    case HosterFiles:  return tr("Hoster");
+    case AllNetworks:
+    case NetworkFilterCount:
+        break;
+    }
+    return tr("All");
+}
+
+bool SharedFilesSortProxy::matchesNetwork(const SharedFileRow& row, NetworkFilter filter)
+{
+    switch (filter) {
+    case TorrentFiles: return row.fromTorrent;
+    case UsenetFiles:  return row.fromUsenet;
+    case HosterFiles:  return row.fromHoster;
+    case Ed2kFiles:    // a browsed folder's unshared files are on no network
+        return row.shareChecked && !row.fromTorrent && !row.fromUsenet && !row.fromHoster;
+    case AllNetworks:
+    case NetworkFilterCount:
+        break;
+    }
+    return true;
+}
+
+std::array<int, SharedFilesSortProxy::NetworkFilterCount> SharedFilesSortProxy::networkCounts() const
+{
+    std::array<int, NetworkFilterCount> counts{};
+    const auto* model = qobject_cast<const SharedFilesModel*>(sourceModel());
+    if (!model)
+        return counts;
+    for (int i = 0; i < model->fileCount(); ++i) {
+        if (!acceptsFolderAndText(*model, i))
+            continue;
+        for (int f = 0; f < NetworkFilterCount; ++f)
+            if (matchesNetwork(*model->fileAt(i), static_cast<NetworkFilter>(f)))
+                ++counts[static_cast<std::size_t>(f)];
+    }
+    return counts;
+}
+
 bool SharedFilesSortProxy::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceParent*/) const
 {
-    auto* model = qobject_cast<SharedFilesModel*>(sourceModel());
+    const auto* model = qobject_cast<const SharedFilesModel*>(sourceModel());
     if (!model)
         return true;
     const auto* f = model->fileAt(sourceRow);
-    if (!f)
-        return false;
-
-    // The cell's text, as MFC matches GetItemDisplayText
-    if (!m_tokens.isEmpty()
-        && !FilterEdit::matches(m_tokens, model->index(sourceRow, m_tokenColumn).data().toString()))
-        return false;
-
-    switch (m_filterType) {
-    case SharedFilterType::AllShared:
-        return true;
-    // MFC CSharedFilesCtrl::AddFile (SharedFilesCtrl.cpp:386-398): "Incoming" is the
-    // main incoming dir only, "Shared Directories" every finished file outside it,
-    // category incoming dirs included. m_filterPath holds the main incoming dir.
-    case SharedFilterType::Incoming:
-        return !f->isPartFile && (m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                : sameDir(f->path, m_filterPath));
-    case SharedFilterType::Incomplete:
-        return f->isPartFile;
-    case SharedFilterType::SharedDirs:
-        return !f->isPartFile && !(m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                 : sameDir(f->path, m_filterPath));
-    case SharedFilterType::SpecificDir:
-        return sameDir(f->path, m_filterPath);
-    case SharedFilterType::IncompleteCategory:
-        return f->isPartFile && f->category == m_filterPath.toInt();
-    }
-    return true;
+    return f && matchesNetwork(*f, m_network) && acceptsFolderAndText(*model, sourceRow);
 }
 
 SharedCategoryNodes sharedCategoryNodes(const QList<std::pair<QString, QString>>& categories,
@@ -652,6 +684,39 @@ bool SharedFilesSortProxy::lessThan(const QModelIndex& left, const QModelIndex& 
     if (lv.typeId() == QMetaType::Double || lv.typeId() == QMetaType::Float)
         return lv.toDouble() < rv.toDouble();
     return lv.toLongLong() < rv.toLongLong();
+}
+
+bool SharedFilesSortProxy::acceptsFolderAndText(const SharedFilesModel& model, int sourceRow) const
+{
+    const auto* f = model.fileAt(sourceRow);
+    if (!f)
+        return false;
+
+    // The cell's text, as MFC matches GetItemDisplayText
+    if (!m_tokens.isEmpty()
+        && !FilterEdit::matches(m_tokens, model.index(sourceRow, m_tokenColumn).data().toString()))
+        return false;
+
+    switch (m_filterType) {
+    case SharedFilterType::AllShared:
+        return true;
+    // MFC CSharedFilesCtrl::AddFile (SharedFilesCtrl.cpp:386-398): "Incoming" is the
+    // main incoming dir only, "Shared Directories" every finished file outside it,
+    // category incoming dirs included. m_filterPath holds the main incoming dir.
+    case SharedFilterType::Incoming:
+        return !f->isPartFile && (m_withSubdirs ? atOrBelow(f->path, m_filterPath)
+                                                : sameDir(f->path, m_filterPath));
+    case SharedFilterType::Incomplete:
+        return f->isPartFile;
+    case SharedFilterType::SharedDirs:
+        return !f->isPartFile && !(m_withSubdirs ? atOrBelow(f->path, m_filterPath)
+                                                 : sameDir(f->path, m_filterPath));
+    case SharedFilterType::SpecificDir:
+        return sameDir(f->path, m_filterPath);
+    case SharedFilterType::IncompleteCategory:
+        return f->isPartFile && f->category == m_filterPath.toInt();
+    }
+    return true;
 }
 
 } // namespace eMule

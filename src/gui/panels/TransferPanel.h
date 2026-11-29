@@ -48,6 +48,7 @@ struct SourceRow;
 class IpcClient;
 class PanelPoller;
 class FilterEdit;
+class HighSpeedCreditsLabel;
 class StatusFilterBar;
 class TransferToolbar;
 
@@ -63,6 +64,8 @@ public:
     void setIpcClient(IpcClient* client);
 
     /// ed3k node / anonymous key running; "Move to ... ed3k Key" is greyed without them.
+    /// GetEd3kStatus "credit": the HighSpeed Credits counter.
+    void setCreditStatus(const QCborMap& credit);
     void setEd3kKeyState(const Ed3kKeyState& st) { m_ed3kKeyState = st; }
 
     /// Switch the bottom pane by index (0=Uploading, 1=Downloading, 2=On Queue, 3=Known).
@@ -320,6 +323,7 @@ private:
 
     // Bottom status label
     QLabel* m_queueLabel = nullptr;
+    HighSpeedCreditsLabel* m_creditsLabel = nullptr;
 
     /// Waiting-client count from the stats push; -1 until the first one arrives, when
     /// the On Queue model's own count stands in.

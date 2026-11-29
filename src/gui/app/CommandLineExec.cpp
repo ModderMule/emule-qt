@@ -152,6 +152,7 @@ void CommandLineExec::parse(QApplication& app)
             {QStringLiteral("scheduler"),    OptionsDialog::PageScheduler},
             {QStringLiteral("webinterface"), OptionsDialog::PageWebInterface},
             {QStringLiteral("usenet"),       OptionsDialog::PageUsenet},
+            {QStringLiteral("usenetextended"), OptionsDialog::PageUsenetExtended},
             {QStringLiteral("indexers"),     OptionsDialog::PageIndexers},
             {QStringLiteral("feeds"),        OptionsDialog::PageFeeds},
             {QStringLiteral("extended"),     OptionsDialog::PageExtended},

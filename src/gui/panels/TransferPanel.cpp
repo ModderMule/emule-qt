@@ -21,6 +21,7 @@
 #include "controls/CategoryFilterProxy.h"
 #include "controls/CategoryTabBar.h"
 #include "controls/FilterEdit.h"
+#include "controls/HighSpeedCreditsLabel.h"
 #include "controls/StatusFilterBar.h"
 #include "controls/DownloadListModel.h"
 #include "controls/DownloadProgressDelegate.h"
@@ -1313,9 +1314,19 @@ QWidget* TransferPanel::createBottomPane()
     // Bottom status label matching MFC: "Clients on queue:    N"
     m_queueLabel = new QLabel(tr("Clients on queue:   0"));
     m_queueLabel->setContentsMargins(4, 2, 4, 2);
-    layout->addWidget(m_queueLabel);
+    auto* statusRow = new QHBoxLayout;
+    statusRow->setContentsMargins(0, 0, 0, 0);
+    statusRow->addWidget(m_queueLabel, 1);
+    m_creditsLabel = new HighSpeedCreditsLabel(widget);
+    statusRow->addWidget(m_creditsLabel);
+    layout->addLayout(statusRow);
 
     return widget;
+}
+
+void TransferPanel::setCreditStatus(const QCborMap& credit)
+{
+    m_creditsLabel->setCredit(credit);
 }
 
 void TransferPanel::setDownloadToolbarShown(bool shown)
@@ -3014,7 +3025,7 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
                 ? (client->addr.contains(u':') ? QStringLiteral("[%1]:%2") : QStringLiteral("%1:%2"))
                       .arg(client->addr).arg(client->port)
                 : client->addr;
-            otherMenu.addAction(tr("Copy Address"), this, [addr]() { eMule::Clipboard::setText(addr); });
+            otherMenu.addAction(menuIcon("Copy.ico"), tr("Copy Address"), this, [addr]() { eMule::Clipboard::setText(addr); });
             otherMenu.addSeparator();
         }
         otherMenu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() { showClientFindDialog(view); });

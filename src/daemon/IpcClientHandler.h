@@ -266,6 +266,7 @@ private:
     void handleGetIndexerFeeds(const Ipc::IpcMessage& msg);
     void handleSetIndexerFeeds(const Ipc::IpcMessage& msg);
     void handlePollIndexerFeedNow(const Ipc::IpcMessage& msg);
+    void handleShowIndexerFeed(const Ipc::IpcMessage& msg);
     void handleInspectIndexerResult(const Ipc::IpcMessage& msg);
 
     // Usenet (720-799)

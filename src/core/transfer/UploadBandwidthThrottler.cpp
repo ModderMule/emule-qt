@@ -277,14 +277,6 @@ uint32 UploadBandwidthThrottler::getSlotLimit(uint32 currentUpSpeed) const
     return MIN_UP_CLIENTS_ALLOWED;
 }
 
-uint32 UploadBandwidthThrottler::calculateChangeDelta(uint32 numberOfConsecutiveChanges)
-{
-    // eMule 2026 bandwidth: larger steps for faster convergence at high bandwidth. MFC default: 9 entries, max 1536.
-    static constexpr uint32 deltas[12] =
-        {50u, 50u, 128u, 256u, 512u, 768u, 1024u, 1280u, 1536u, 2048u, 3072u, 4096u};
-    return deltas[std::min(numberOfConsecutiveChanges, static_cast<uint32>(std::size(deltas) - 1))];
-}
-
 void UploadBandwidthThrottler::run()
 {
 #ifdef Q_OS_WIN
@@ -301,13 +293,6 @@ void UploadBandwidthThrottler::runInternal()
     int surplusStart = 0;
     bool recentlySentData = false;
 
-    uint32 nEstimatedDataRate = 0;
-    int nSlotsBusyLevel = 0;
-    uint64 nUploadStartTime = 0;
-    uint32 numberOfConsecutiveUpChanges = 0;
-    uint32 numberOfConsecutiveDownChanges = 0;
-    uint32 changesCount = 0;
-    uint32 loopsCount = 0;
 
     uint64 lastLoopTick = getTickCount();
     uint64 lastTickReachedBandwidth = lastLoopTick;
@@ -330,10 +315,10 @@ void UploadBandwidthThrottler::runInternal()
         if (theApp.lastCommonRouteFinder)
             allowedDataRate = theApp.lastCommonRouteFinder->getUpload();
         if (allowedDataRate == 0) {
-            // USS not running or returned 0 — fall back to prefs. maxUploadLimit(), not
+            // USS not running or returned 0 — fall back to prefs. uploadLineKB(), not
             // maxUpload(): the raw pref stores "no limit" as 0, which would survive the
             // *1024 as 0 and starve every send loop below down to the 1 Hz trickle.
-            allowedDataRate = thePrefs.maxUploadLimit();
+            allowedDataRate = thePrefs.uploadLineKB();
             if (allowedDataRate != UNLIMITED)
                 allowedDataRate *= 1024;
         }
@@ -380,100 +365,10 @@ void UploadBandwidthThrottler::runInternal()
             }
         }
 
-        // When no upload limit has been set, try to guess a good upload limit.
-        // maxUploadLimit(), not maxUpload(): the raw pref never equals UNLIMITED, which
-        // left this whole block unreachable (and changesCount below never incremented).
-        if (thePrefs.maxUploadLimit() == UNLIMITED) {
-            ++loopsCount;
-            if (nCanSend > 0) {
-                const int iBusyFraction = static_cast<int>((nBusy << 5) / nCanSend);
-                // changesCount counts busy-level movements — it damps the change-delta
-                // ramp below once the estimate starts hunting. srchybrid:413,418.
-                if (nBusy > 2 && iBusyFraction > 24 && nSlotsBusyLevel < 255) {
-                    ++nSlotsBusyLevel;
-                    ++changesCount;
-                } else if ((nBusy <= 2 || iBusyFraction < 8) && nSlotsBusyLevel > -255) {
-                    --nSlotsBusyLevel;
-                    ++changesCount;
-                }
-            }
-
-            if (nUploadStartTime == 0) {
-                if (static_cast<int>(m_standardOrder.size()) >= 3)
-                    nUploadStartTime = getTickCount();
-            } else if (getTickCount() >= nUploadStartTime + SEC2MS(60)) {
-                if (nEstimatedDataRate == 0) {
-                    if (nSlotsBusyLevel >= 250) {
-                        // MFC seeds straight from the queue datarate (srchybrid:430); the
-                        // fallbacks are ours, for the case where the queue has no reading
-                        // yet. Never seed UNLIMITED — the deltas below top out at 4 KB per
-                        // change, so an estimate starting at 4 GB/s would never converge.
-                        nEstimatedDataRate = (m_uploadQueue && m_uploadQueue->datarate() > 0)
-                            ? m_uploadQueue->datarate()
-                            : ((allowedDataRate > 0 && allowedDataRate != UNLIMITED)
-                                   ? allowedDataRate
-                                   : 10u * 1024u);
-                        nSlotsBusyLevel = -200;
-                        changesCount = 0;
-                        loopsCount = 0;
-                        if (thePrefs.verbose())
-                            logDebug([&]() -> QString { return QStringLiteral("Throttler: initial guessed upload limit %1 KB/s")
-                                         .arg(nEstimatedDataRate / 1024.0, 0, 'f', 1); });
-                    }
-                } else if (nSlotsBusyLevel > 250) {
-                    if (changesCount > 500 || (changesCount > 300 && loopsCount > 1000) || loopsCount > 2000)
-                        numberOfConsecutiveDownChanges = 0;
-                    else
-                        ++numberOfConsecutiveDownChanges;
-                    uint32 changeDelta = calculateChangeDelta(numberOfConsecutiveDownChanges);
-                    if (nEstimatedDataRate < changeDelta + 1024)
-                        changeDelta = (nEstimatedDataRate > 1024) ? nEstimatedDataRate - 1024 : 0;
-                    nEstimatedDataRate -= changeDelta;
-                    numberOfConsecutiveUpChanges = 0;
-                    nSlotsBusyLevel = 0;
-                    if (thePrefs.verbose())
-                        logDebug([&]() -> QString { return QStringLiteral("Throttler: REDUCED guessed limit #%1 by %2 bytes to %3 KB/s "
-                                                "(changes %4, loops %5)")
-                                     .arg(numberOfConsecutiveDownChanges).arg(changeDelta)
-                                     .arg(nEstimatedDataRate / 1024.0, 0, 'f', 1)
-                                     .arg(changesCount).arg(loopsCount); });
-                    changesCount = 0;
-                    loopsCount = 0;
-                } else if (nSlotsBusyLevel < -250) {
-                    if (changesCount > 500 || (changesCount > 300 && loopsCount > 1000) || loopsCount > 2000)
-                        numberOfConsecutiveUpChanges = 0;
-                    else
-                        ++numberOfConsecutiveUpChanges;
-                    uint32 changeDelta = calculateChangeDelta(numberOfConsecutiveUpChanges);
-                    nEstimatedDataRate += changeDelta;
-                    // Don't raise the estimate above the rate we are actually allowed to
-                    // send at. No UNLIMITED guard — nothing exceeds UINT32_MAX, so this is
-                    // already a no-op in the unlimited case (srchybrid:465-470).
-                    if (nEstimatedDataRate > allowedDataRate)
-                        nEstimatedDataRate = allowedDataRate;
-                    numberOfConsecutiveDownChanges = 0;
-                    nSlotsBusyLevel = 0;
-                    if (thePrefs.verbose())
-                        logDebug([&]() -> QString { return QStringLiteral("Throttler: INCREASED guessed limit #%1 by %2 bytes to %3 KB/s "
-                                                "(changes %4, loops %5)")
-                                     .arg(numberOfConsecutiveUpChanges).arg(changeDelta)
-                                     .arg(nEstimatedDataRate / 1024.0, 0, 'f', 1)
-                                     .arg(changesCount).arg(loopsCount); });
-                    changesCount = 0;
-                    loopsCount = 0;
-                }
-
-                // The guessed limit replaces "unlimited" — this is the whole point of the
-                // block, so it must NOT be skipped when allowedDataRate is UNLIMITED
-                // (srchybrid:481-482).
-                if (allowedDataRate > nEstimatedDataRate)
-                    allowedDataRate = nEstimatedDataRate;
-            }
-
-            int listSize = static_cast<int>(m_standardOrder.size());
-            if (nCanSend == nBusy && listSize > 0 && nSlotsBusyLevel < 125)
-                nSlotsBusyLevel = 125;
-        }
+        // MFC guesses a limit here when none is set. Left out on purpose: it took blocked
+        // sockets for a full line, so slow peers ratcheted it to 1 KB/s, and it counted
+        // loops, which sleep long at a low rate, so it never came back (#254). The line
+        // capacity is the ceiling instead (uploadLineKB).
 
         // eMule 2026 bandwidth: larger fragments for modern speeds reduce per-loop overhead.
         // MFC default: two tiers, threshold at 6 KB/s (minFrag 536 or 1300).
@@ -494,13 +389,10 @@ void UploadBandwidthThrottler::runInternal()
 
         constexpr uint32 kTimeBetweenUploadLoops = 1;
         uint32 sleepTime;
-        if (allowedDataRate == UNLIMITED || realBytesToSpend >= 1000 || (allowedDataRate | nEstimatedDataRate) == 0) {
+        if (allowedDataRate == UNLIMITED || realBytesToSpend >= 1000 || allowedDataRate == 0) {
             sleepTime = kTimeBetweenUploadLoops;
         } else {
-            if (allowedDataRate > 0)
-                sleepTime = static_cast<uint32>(std::ceil((1000.0 - static_cast<double>(realBytesToSpend)) / static_cast<double>(allowedDataRate)));
-            else
-                sleepTime = static_cast<uint32>(std::ceil((doubleSendSize * 1000.0) / static_cast<double>(nEstimatedDataRate)));
+            sleepTime = static_cast<uint32>(std::ceil((1000.0 - static_cast<double>(realBytesToSpend)) / static_cast<double>(allowedDataRate)));
             if (sleepTime < kTimeBetweenUploadLoops)
                 sleepTime = kTimeBetweenUploadLoops;
         }

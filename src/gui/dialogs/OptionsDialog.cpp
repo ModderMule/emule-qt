@@ -47,6 +47,7 @@
 #include "IpcMessage.h"
 #include "app/SkinIcons.h"
 
+#include <cstdint>
 #include <iterator>   // std::size, for the sidebar table asserts
 
 #include <QCborArray>
@@ -245,6 +246,8 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
         hasPage(storedPage) ? storedPage : int{PageGeneral};
     m_sidebar->setCurrentItemId(lastPage);
     onPageChanged(lastPage);
+    if (theUiState.optionsLastPage() == PageFeeds && m_indexerTabs)
+        m_indexerTabs->setCurrentIndex(1);   // as selectPage(PageFeeds)
 
     // Load current settings into controls (before wiring change signals
     // so that loading doesn't immediately mark the dialog dirty).
@@ -790,6 +793,7 @@ void OptionsDialog::setupSidebar()
     };
     static constexpr PageDef kUsenetPages[] = {
         {PageUsenet,        QT_TR_NOOP("Usenet"),              QStyle::SP_DriveNetIcon,           "Usenet.ico"},
+        {PageUsenetExtended, QT_TR_NOOP("Extended"),           QStyle::SP_DialogCancelButton,     "Tweak.ico"},
     };
     static constexpr PageDef kBitTorrentPages[] = {
         {PageBitTorrent,    QT_TR_NOOP("BitTorrent"),    QStyle::SP_DriveNetIcon,           "Torrent.ico"},
@@ -816,9 +820,9 @@ void OptionsDialog::setupSidebar()
     // unreachable, with nothing to say so. The count catches a missing entry, the bit set
     // catches a duplicated one -- neither alone catches both.
     constexpr auto idMask = [](const auto& table) constexpr {
-        unsigned mask = 0;
+        std::uint64_t mask = 0;
         for (const PageDef& def : table)
-            mask |= 1u << unsigned(def.id);
+            mask |= std::uint64_t{1} << unsigned(def.id);
         return mask;
     };
     // + 3: PageEd3kCredits, PageEd3kSelling hidden for now; PageFeeds is a tab of PageIndexers
@@ -827,10 +831,12 @@ void OptionsDialog::setupSidebar()
                           + std::size(kEd3kPages) + 3
                       == std::size_t(PageCount),
                   "every Page must appear in a sidebar group");
+    constexpr auto bit = [](Page id) constexpr { return std::uint64_t{1} << unsigned(id); };
+    static_assert(PageCount < 64, "idMask holds 64 pages");
     static_assert((idMask(kGeneralPages) | idMask(kAdvancedPages) | idMask(kUsenetPages)
-                   | idMask(kBitTorrentPages) | idMask(kEd3kPages) | (1u << unsigned(PageEd3kCredits)) | (1u << unsigned(PageFeeds))
-                   | (1u << unsigned(PageEd3kSelling)))
-                      == (1u << unsigned(PageCount)) - 1u,
+                   | idMask(kBitTorrentPages) | idMask(kEd3kPages) | bit(PageEd3kCredits) | bit(PageFeeds)
+                   | bit(PageEd3kSelling))
+                      == bit(PageCount) - 1u,
                   "every Page must appear in exactly one sidebar group");
 
     const bool useOriginal = thePrefs.useOriginalIcons();
@@ -904,8 +910,8 @@ void OptionsDialog::setupPages()
     addPage(PageScheduler,     createSchedulerPage());
     addPage(PageWebInterface,  createWebInterfacePage());
 
-    // Usenet — news server accounts (NNTP). Its two tabs scroll individually, so the
-    // tab bar stays put rather than scrolling away with the form under it.
+    // Usenet — news server accounts (NNTP). The account form scrolls on its own, so the
+    // enable row stays put; also builds m_usenetExtendedPage (added last).
     addPage(PageUsenet,        createUsenetPage(), PageScroll::Self);
 
     // Indexers/RSS: two tabs that scroll on their own (as Usenet)
@@ -946,6 +952,7 @@ void OptionsDialog::setupPages()
     m_integrationsPage = new IntegrationsPage(this);
     connect(m_integrationsPage, &IntegrationsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageIntegrations,   m_integrationsPage);
+    addPage(PageUsenetExtended, m_usenetExtendedPage);   // built by createUsenetPage()
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -2903,7 +2910,7 @@ QWidget* OptionsDialog::createNotificationsPage()
 
     // SMTP server dialog
     connect(m_smtpServerBtn, &QPushButton::clicked, this, [this]() {
-        QDialog dlg(this);
+        FitDialog dlg(this);
         dlg.setWindowTitle(tr("SMTP Server Settings"));
         // MFC IDD_SMTPSERVER (emule.rc:464-482): a Connection and an Authentication group.
         auto* outer = new QVBoxLayout(&dlg);
@@ -4060,32 +4067,26 @@ QWidget* OptionsDialog::createUsenetPage()
     enableRow->addStretch();
     pageLayout->addLayout(enableRow);
 
-    // Two tabs rather than the one ~1300 px column this page used to be -- which, being
-    // the tallest of the eighteen, set the minimum height of every one of them.
+    // Split by *scope*, not by how advanced a setting looks: everything here belongs to
+    // the one server highlighted in the table, everything on Usenet > Extended applies
+    // to the whole Usenet engine. Anything else and a per-account field ends up on a page
+    // with no account chooser on it, reading as global.
     //
-    // The split is by *scope*, not by how advanced a setting looks: everything on
-    // Account belongs to the one server highlighted in the table there, everything on
-    // Advanced applies to the whole Usenet engine. Anything else and a per-account
-    // field ends up on a tab with no account chooser on it, reading as global.
-    auto* tabs = new QTabWidget(page);
-    pageLayout->addWidget(tabs, 1);
+    // The account body scrolls on its own so the enable row stays put; that is why
+    // setupPages() hands this page over as PageScroll::Self.
+    auto* accountBody = new QWidget;
+    auto* accountLayout = new QVBoxLayout(accountBody);
+    accountLayout->setContentsMargins(0, 0, 0, 0);
+    DialogSizing::enableHeightForWidth(accountBody);
+    auto* accountArea = new ContentScrollArea(page);
+    accountArea->setWidget(accountBody);
+    pageLayout->addWidget(accountArea, 1);
 
-    // Each tab scrolls on its own, so the tab bar stays put instead of scrolling away
-    // with the form under it. That is why setupPages() hands this page over as
-    // PageScroll::Self -- an outer wrapper on top would mean two vertical scrollbars.
-    const auto addTab = [tabs](const QString& title) {
-        auto* body = new QWidget;
-        auto* layout = new QVBoxLayout(body);
-        layout->setContentsMargins(4, 4, 4, 4);
-        DialogSizing::enableHeightForWidth(body);
-        auto* area = new ContentScrollArea(tabs);
-        area->setWidget(body);
-        tabs->addTab(area, title);
-        return layout;
-    };
-    auto* accountLayout  = addTab(tr("Account"));
-
-    auto* advancedLayout = addTab(tr("Advanced"));
+    // Engine-wide settings: own sidebar page (as ed3k > Extended), built here since the
+    // wiring below spans both pages. setupPages() adds it with the default scroll wrapper.
+    m_usenetExtendedPage = new QWidget(this);
+    auto* advancedLayout = new QVBoxLayout(m_usenetExtendedPage);
+    advancedLayout->setContentsMargins(4, 4, 4, 4);
 
     // -- Account list -------------------------------------------------------
     auto* serversGroup = new QGroupBox(tr("News servers"), page);
@@ -5382,6 +5383,11 @@ QWidget* OptionsDialog::createFeedsPage()
 
     auto* btnRow = new QHBoxLayout;
     btnRow->addStretch();
+    m_feedShowBtn = new QPushButton(tr("Show Feed"), listGroup);
+    m_feedShowBtn->setToolTip(
+        tr("List the releases this feed has found in a search tab. Download any of "
+           "them from there."));
+    btnRow->addWidget(m_feedShowBtn);
     m_feedAddBtn = new QPushButton(tr("Add"), listGroup);
     m_feedRemoveBtn = new QPushButton(tr("Remove"), listGroup);
     btnRow->addWidget(m_feedAddBtn);
@@ -5491,6 +5497,25 @@ QWidget* OptionsDialog::createFeedsPage()
            "suspended."));
     form->addRow(tr("Check every:"), m_feedIntervalSpin);
 
+    m_feedActionCombo = new QComboBox(details);
+    // Order is the value: 1 is listOnly.
+    m_feedActionCombo->addItem(tr("Download"));
+    m_feedActionCombo->addItem(tr("List only"));
+    m_feedActionCombo->setToolTip(
+        tr("What happens to new releases that match. \"List only\" downloads nothing "
+           "by itself: use Show Feed to look through them.\n\nSwitching back to "
+           "Download does not queue what was listed before."));
+    form->addRow(tr("New releases:"), m_feedActionCombo);
+
+    m_feedHistorySpin = new QSpinBox(details);
+    m_feedHistorySpin->setRange(1, IndexerFeed::kMaxHistory);
+    m_feedHistorySpin->setValue(IndexerFeed::kDefaultHistory);
+    m_feedHistorySpin->setSuffix(tr(" releases"));
+    m_feedHistorySpin->setToolTip(
+        tr("How many releases Show Feed keeps for this feed, also after the website "
+           "stops listing them. The oldest are dropped first."));
+    form->addRow(tr("Keep listed:"), m_feedHistorySpin);
+
     // The download category everything this feed queues lands in. Named in full
     // in the UI too: "Categories" three rows up is the *indexer's* category ids.
     m_feedDownloadCategoryCombo = new QComboBox(details);
@@ -5530,6 +5555,20 @@ QWidget* OptionsDialog::createFeedsPage()
     connect(m_feedAddBtn, &QPushButton::clicked, this, &OptionsDialog::addFeed);
     connect(m_feedRemoveBtn, &QPushButton::clicked, this, &OptionsDialog::removeFeed);
     connect(m_feedCheckBtn, &QPushButton::clicked, this, &OptionsDialog::checkFeedNow);
+    connect(m_feedShowBtn, &QPushButton::clicked, this, &OptionsDialog::showFeed);
+    m_feedTable->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_feedTable, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        if (!m_feedTable->itemAt(pos))
+            return;
+        QMenu menu(this);
+        menu.addAction(tr("Show Feed"), this, &OptionsDialog::showFeed);
+        menu.addAction(tr("Check now"), this, &OptionsDialog::checkFeedNow);
+        menu.exec(m_feedTable->viewport()->mapToGlobal(pos));
+    });
+    connect(m_feedActionCombo, &QComboBox::currentIndexChanged, this, [this] {
+        updateFeedModeControls();
+        markDirty();
+    });
 
     connect(m_feedKindCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
         // A URL feed carries its own query; a saved search builds one.
@@ -5549,7 +5588,7 @@ QWidget* OptionsDialog::createFeedsPage()
         connect(edit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
     }
     for (QSpinBox* spin : {m_feedMinSizeSpin, m_feedMaxSizeSpin, m_feedMaxAgeSpin,
-                           m_feedIntervalSpin}) {
+                           m_feedIntervalSpin, m_feedHistorySpin}) {
         connect(spin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     }
     for (QCheckBox* check : {m_feedEnabledCheck, m_feedGrabExistingCheck})
@@ -5773,6 +5812,8 @@ void OptionsDialog::selectFeed(int index)
         m_feedRemoveBtn->setEnabled(have);
     if (m_feedCheckBtn)
         m_feedCheckBtn->setEnabled(have);
+    if (m_feedShowBtn)
+        m_feedShowBtn->setEnabled(have);
 }
 
 void OptionsDialog::populateFeedDetails(int index)
@@ -5799,6 +5840,8 @@ void OptionsDialog::populateFeedDetails(int index)
     const QSignalBlocker b14(m_feedGrabExistingCheck);
     const QSignalBlocker b15(m_feedDownloadCategoryCombo);
     const QSignalBlocker b16(m_feedNetworkCombo);
+    const QSignalBlocker b17(m_feedActionCombo);
+    const QSignalBlocker b18(m_feedHistorySpin);
 
     m_feedNameEdit->setText(feed.value(QStringLiteral("name")).toString());
     const bool isUrl = feed.value(QStringLiteral("kind")).toString() == QLatin1String("url");
@@ -5833,6 +5876,9 @@ void OptionsDialog::populateFeedDetails(int index)
     m_feedEnabledCheck->setChecked(feed.value(QStringLiteral("enabled")).toBool(true));
     m_feedGrabExistingCheck->setChecked(
         feed.value(QStringLiteral("grabExisting")).toBool(false));
+    m_feedActionCombo->setCurrentIndex(feed.value(QStringLiteral("listOnly")).toBool(false) ? 1 : 0);
+    m_feedHistorySpin->setValue(int(feed.value(QStringLiteral("historyLimit"))
+                                        .toInteger(IndexerFeed::kDefaultHistory)));
 
     // findData, not an index: the combo holds category *indices* as item data,
     // and a feed can name one the list no longer has. -1 then falls back to
@@ -5858,17 +5904,19 @@ void OptionsDialog::populateFeedDetails(int index)
                        static_cast<QWidget*>(m_feedMaxAgeSpin),
                        static_cast<QWidget*>(m_feedIntervalSpin),
                        static_cast<QWidget*>(m_feedEnabledCheck),
-                       static_cast<QWidget*>(m_feedGrabExistingCheck),
-                       static_cast<QWidget*>(m_feedDownloadCategoryCombo)}) {
+                       static_cast<QWidget*>(m_feedActionCombo),
+                       static_cast<QWidget*>(m_feedHistorySpin)}) {
         w->setEnabled(have);
     }
+    updateFeedModeControls();
 
     if (m_feedStatusLabel) {
         const qint64 matched = feed.value(QStringLiteral("lastMatched")).toInteger(0);
         const qint64 seen = feed.value(QStringLiteral("seenCount")).toInteger(0);
+        const qint64 listed = feed.value(QStringLiteral("itemCount")).toInteger(0);
         m_feedStatusLabel->setText(
-            have ? tr("%1 queued on the last check; %2 releases remembered.")
-                       .arg(matched).arg(seen)
+            have ? tr("%1 queued on the last check; %2 releases remembered, %3 listed.")
+                       .arg(matched).arg(seen).arg(listed)
                  : QString());
     }
 }
@@ -5927,6 +5975,8 @@ void OptionsDialog::applyFeedDetails()
     feed.insert(QStringLiteral("intervalMinutes"), m_feedIntervalSpin->value());
     feed.insert(QStringLiteral("enabled"), m_feedEnabledCheck->isChecked());
     feed.insert(QStringLiteral("grabExisting"), m_feedGrabExistingCheck->isChecked());
+    feed.insert(QStringLiteral("listOnly"), m_feedActionCombo->currentIndex() == 1);
+    feed.insert(QStringLiteral("historyLimit"), m_feedHistorySpin->value());
     feed.insert(QStringLiteral("downloadCategory"),
                 m_feedDownloadCategoryCombo->currentData().toInt());
 
@@ -5998,6 +6048,32 @@ void OptionsDialog::checkFeedNow()
     });
 }
 
+void OptionsDialog::showFeed()
+{
+    if (!m_ipc || m_currentFeed < 0 || m_currentFeed >= m_feeds.size())
+        return;
+
+    // The daemon lists the feed it has stored: save edits first.
+    if (m_applyBtn->isEnabled()) {
+        onApply();
+        if (m_applyBtn->isEnabled())
+            return;   // a page refused its values
+    }
+    const QString name = m_feeds.at(m_currentFeed).value(QStringLiteral("name")).toString();
+    if (name.isEmpty())
+        return;
+    emit showFeedRequested(name);
+    accept();
+}
+
+void OptionsDialog::updateFeedModeControls()
+{
+    const bool queues = m_currentFeed >= 0 && m_currentFeed < m_feeds.size()
+                        && m_feedActionCombo->currentIndex() == 0;
+    m_feedGrabExistingCheck->setEnabled(queues);
+    m_feedDownloadCategoryCombo->setEnabled(queues);
+}
+
 void OptionsDialog::applyFeedStatus(const QCborMap& status)
 {
     const QString name = status.value(QStringLiteral("name")).toString();
@@ -6008,7 +6084,7 @@ void OptionsDialog::applyFeedStatus(const QCborMap& status)
         QCborMap feed = m_feeds.at(i);
         for (const auto& key : {QStringLiteral("lastPolled"), QStringLiteral("lastError"),
                                 QStringLiteral("lastMatched"), QStringLiteral("seenCount"),
-                                QStringLiteral("polling")}) {
+                                QStringLiteral("itemCount"), QStringLiteral("polling")}) {
             feed.insert(key, status.value(key));
         }
         m_feeds[i] = feed;
@@ -10122,7 +10198,7 @@ void OptionsDialog::showGeoIpStatus(const QCborMap& status, const QString& messa
 // Edited as one entry per line; stored '|'-separated like stock.
 void OptionsDialog::editFilenameCleanups()
 {
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Filename Cleanup"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(

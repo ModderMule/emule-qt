@@ -52,7 +52,7 @@ joins.
 | `src/daemon/Ed3kFiltersBridge.{h,cpp}` | IPC 1130-1136, 1042-1043 / push 1170 of the filter lists, reached through `Ed3kBridge` |
 | `tests/tst_Ed3kFilters.cpp` | follow by link and unfollow, a `FilterFetch` fetched from a second node and handed in, a list file opened by hand marking then hiding an entry, own verdicts across a restart, the IPC; batch 13: the own list published (and again on a change, across a restart), show anyway, a mark judging search rows again, a set author judging a row |
 | `src/ed3k/Ed3kChain.{h,cpp}` | `eMule::ed3k::Ed3kChain`: `chainConfigure` from the `ed3k.chain` prefs (chaintube.md §4.2) |
-| `tests/tst_Ed3kCredit.cpp` | off by default, the key file (owner-only, stable over a restart, import/export, a new key), the key over IPC, `creditConfigure` reaching a fake JSON-RPC ledger (chain ID, balance, no second configure), an endpoint on another chain |
+| `tests/tst_Ed3kCredit.cpp` | not configured without a ledger, downloader switch, the key file (owner-only, stable over a restart, import/export, a new key), the key over IPC, `creditConfigure` reaching a fake JSON-RPC ledger (chain ID, balance, no second configure), an endpoint on another chain |
 | `tests/tst_Ed3kTorrentJoin.cpp` | real `BtSession`s and ed3k nodes on loopback: a completed torrent gives its set, ed3k alone fills a torrent, the join saved and loaded, a magnet with `xs` fetches its set (§4.1) |
 | `src/ed3k/Ed3kDownloads.{h,cpp}` | `eMule::ed3k::Ed3kDownloads`: plain ed3k file downloads (search rows, `ed3k:file` links without `bt=`; set members later), derived from `Ed3kJoinBase` (see "Downloads and search" below) |
 | `src/ed3k/Ed3kSearch.{h,cpp}` | `eMule::ed3k::Ed3kSearch`: ed3k keyword search (`SearchType::Ed3k`) as a `MetaSearchRunner` |
@@ -133,7 +133,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `nodeListAuto` | `true` | IPC/REST `ed3kNodeListAuto`: node lists fetched automatically when < 10 nodes answer (bootstrap.md §1). No restart |
 | `nodeListMaxAgeDays` | `30` | IPC/REST `ed3kNodeListMaxAgeDays`: fetched or opened lists older than this are refused (§2 "MAY"); 0 = no limit; the shipped list has none. No restart |
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
-| `credit:` | | `enabled` (`false`, §9), `chainId` (0 = none), `contract` (empty = none; no defaults, §7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sell` (`false`), `sellFloor` (µ/MiB), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditEnabled`, `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSell`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
+| `credit:` | | `download` (`true`: the downloader's side; the uploader's has no switch, §9), `chainId` (0 = none), `contract` (empty = none; no defaults, §7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditDownload`, `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
 | `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my sets when their folders change": `Ed3kOwnSets::setWatchFolders`. No restart |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
@@ -767,6 +767,11 @@ node start:
   use, never logged. IPC `NewEd3kCreditKey` (1020), `ImportEd3kCreditKey` (1021, 64 hex
   digits), `ExportEd3kCreditKey` (1022) only for a local GUI (`IpcClientHandler`: 403 for a
   remote one).
+- **Ledger out of reach** (§7.3): no quorum of endpoints answered for 60 s → `CreditLedgerReach{up=false}`,
+  status `ledgerDown`. Normal uploads and downloads go on: no priority is sold, a priority turn runs on
+  as far as its hold covers and then continues in the normal queue at once, receipts are signed and kept
+  (settled later, at most 7 days old). Proxy downloads are paused (`docs/hoster-proxy-buyer.md`). A node
+  that answers ends it.
 - **Slot hints:** the engine's queue policy grants a `CreditSlotHint` itself (ffi.md "The queue
   policy"); `Ed3kCredit` only counts them (no `creditSlotGrant`).
 - **Status:** balance (`CreditBalance`), mature / overdrawn, the last transaction, receipts

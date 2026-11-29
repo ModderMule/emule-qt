@@ -493,6 +493,8 @@ signals:
     void ed3kSeasonStarted(const Ipc::IpcMessage& msg);
     /// [{...GetEd3kOwnSets...}] — the user's own sets changed (batch 15).
     void ed3kOwnSetsChanged(const Ipc::IpcMessage& msg);
+    /// [{...GetProxyCache...}] — the hoster proxy's blob store changed.
+    void proxyCacheChanged(const Ipc::IpcMessage& msg);
     /// [link] — a set opened as a website is no website: offer it for download.
     void ed3kSetOffered(const Ipc::IpcMessage& msg);
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo}] — a post.

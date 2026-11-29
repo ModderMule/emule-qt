@@ -337,6 +337,7 @@ private:
     void addTorrentOperations();   // WebServerTorrents.cpp; empty without BitTorrent
     void addEd3kOperations();      // WebServerEd3k.cpp: ed3k downloads
     void addHosterOperations();    // WebServerEd3k.cpp: hoster downloads
+    void addHosterProxyOperations();   // same file: hoster proxy, both sides
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
     void registerApiRoutes();
     void registerEventRoute();
@@ -711,7 +712,12 @@ private:
     [[nodiscard]] QString buildTorrentsPage(bool isAdmin, const QString& sessionId, const QUrlQuery& query);
     /// One torrent's files with availability; empty for no or an unknown @p id.
     [[nodiscard]] QString buildTorrentFiles(const QString& id, const QString& streamToken);
-    [[nodiscard]] QString buildHosterPage(bool isAdmin);
+    [[nodiscard]] QString buildHosterPage(bool isAdmin, const QUrlQuery& query);
+    /// The proxies of the hoster item in ?id= (Proxy Details); empty without.
+    [[nodiscard]] QString buildHosterProxies(const QString& id, const QCborArray& items);
+    /// The hoster proxy's blob store; empty while not running and nothing in it.
+    [[nodiscard]] QString buildProxyCache(bool isAdmin);
+    void webProxyCacheAction(const QString& op, const QUrlQuery& form);
 
     // WebServerUi.cpp: ed3k, Messages, Scheduler, Add Link pages, speed menu, status poll
     /// The ed3k page: node status and the plain ed3k downloads.

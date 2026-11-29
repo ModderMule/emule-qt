@@ -76,17 +76,19 @@ namespace {
 constexpr int kPageBudget = 460;
 
 /// The stack has every Page; without EMULE_HAVE_BITTORRENT the two BitTorrent slots are
-/// empty and not in the sidebar. ed3k Credits is built but hidden for now (OptionsDialog hasPage)
+/// empty and not in the sidebar. ed3k Credits/Selling are built but hidden for now, Feeds
+/// is a slot only (a tab of Indexers/RSS) -- OptionsDialog hasPage
 constexpr int kBuiltPages = int(OptionsDialog::PageCount);
 #ifdef EMULE_HAVE_BITTORRENT
-constexpr int kSidebarPages = kBuiltPages - 2;   // ed3k Credits + Selling hidden
+constexpr int kSidebarPages = kBuiltPages - 3;   // ed3k Credits + Selling, Feeds
 #else
-constexpr int kSidebarPages = kBuiltPages - 4;
+constexpr int kSidebarPages = kBuiltPages - 5;
 #endif
 /// A page the sidebar lists in this build.
 constexpr bool listed(int page)
 {
-    if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling)
+    if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling
+        || page == OptionsDialog::PageFeeds)
         return false;
 #ifdef EMULE_HAVE_BITTORRENT
     return true;
@@ -125,7 +127,8 @@ const char* pageName(int page)
         "General", "Display", "Connection", "Proxy", "Server", "Directories", "Files",
         "Notifications", "Statistics", "IRC", "Messages", "Security", "Scheduler",
         "WebInterface", "Usenet", "Indexers", "Feeds", "Extended", "BitTorrent", "BtConnection",
-        "Ed3k", "Ed3kConnection", "Ed3kCredits", "Ed3kHoster", "Ed3kNames", "Ed3kFilters"};
+        "Ed3k", "Ed3kConnection", "Ed3kCredits", "Ed3kHoster", "Ed3kNames", "Ed3kFilters",
+        "Ed3kAutoCredits", "Ed3kSelling", "BtI2p", "Ed3kExtended", "Integrations", "UsenetExtended"};
     return (page >= 0 && page < int(std::size(names))) ? names[page] : "?";
 }
 
@@ -282,9 +285,20 @@ void TestOptionsDialogSizing::everyPageAppearsOnceInTheSidebar()
 /// reordering the enum would repoint it — this fails the moment somebody does.
 void TestOptionsDialogSizing::storedPageIsRestored()
 {
+    theUiState.setOptionsLastPage(OptionsDialog::PageExtended);
+    {
+        OptionsDialog dlg(nullptr, nullptr);
+        QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageExtended));
+    }
+
+    // the old Feeds page: Indexers/RSS on its RSS tab
     theUiState.setOptionsLastPage(OptionsDialog::PageFeeds);
     OptionsDialog dlg(nullptr, nullptr);
-    QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageFeeds));
+    QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageIndexers));
+    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageIndexers)->findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    QCOMPARE(tabs->currentIndex(), 1);
+    theUiState.setOptionsLastPage(OptionsDialog::PageGeneral);
 }
 
 void TestOptionsDialogSizing::outOfRangeStoredPageFallsBackToGeneral()
@@ -320,7 +334,7 @@ void TestOptionsDialogSizing::storedSizeIsRestored()
         QSKIP("offscreen platform without real fonts");
 
     OptionsDialog probe(nullptr, nullptr);
-    const QSize wanted = probe.minimumSize() + QSize(8, 12);
+    const QSize wanted = probe.minimumSize() + QSize(8, 40);
     QVERIFY2(wanted.width() < probe.screen()->availableGeometry().width() - 40
                  && wanted.height() < probe.screen()->availableGeometry().height() - 60,
              "test screen too small to tell a restored size from a clamped one");
@@ -350,7 +364,10 @@ void TestOptionsDialogSizing::undersizedStoredSizeGrowsToTheMinimum()
     theUiState.setDialogSize(kSizeKey, QSize(100, 100));
     OptionsDialog dlg(nullptr, nullptr);
     dlg.show();
-    QCOMPARE(dlg.size(), dlg.minimumSize());
+    // large enough for its content, though the window itself may go smaller (#271)
+    OptionsDialog probe(nullptr, nullptr);
+    QVERIFY(dlg.width() >= probe.minimumWidth() && dlg.height() >= probe.minimumHeight());
+    QVERIFY(dlg.minimumWidth() < probe.minimumWidth() && dlg.minimumHeight() < probe.minimumHeight());
     theUiState.setDialogSize(kSizeKey, {});
 }
 
@@ -380,40 +397,32 @@ void TestOptionsDialogSizing::breadcrumbNamesGroupAndPage()
              qPrintable(dlg.windowTitle()));
 }
 
-/// The tabs split the page by scope, not by difficulty: the Account tab owns the server
-/// table and *every* field belonging to the selected server, the Advanced tab owns only
-/// settings that apply to the whole engine. Put a per-account field on the Advanced tab
-/// and it sits on a tab with no account chooser, where it reads as global — which is a
-/// wrong answer to "what does this apply to", not a layout nit.
+/// Usenet and Usenet > Extended split by scope, not by difficulty: the Usenet page owns
+/// the server table and *every* field belonging to the selected server, Extended owns
+/// only settings that apply to the whole engine. Put a per-account field on Extended and
+/// it sits on a page with no account chooser, where it reads as global.
 void TestOptionsDialogSizing::usenetPageHasAccountAndAdvancedTabs()
 {
     OptionsDialog dlg(nullptr, nullptr);
     dlg.selectPage(OptionsDialog::PageUsenet);
 
-    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageUsenet)->findChild<QTabWidget*>();
-    QVERIFY(tabs);
-    QCOMPARE(tabs->count(), 2);
-
     // By object name, because the titles are tr()'d and a translated build would
     // otherwise pass this test by finding nothing at all.
-    const auto perAccountGroups = [](QWidget* tab) {
+    const auto perAccountGroups = [](QWidget* page) {
         int found = 0;
-        for (const QWidget* w : tab->findChildren<QWidget*>())
+        for (const QWidget* w : page->findChildren<QWidget*>())
             found += w->objectName().startsWith(QStringLiteral("usenetAccount")) ? 1 : 0;
         return found;
     };
-    QCOMPARE(perAccountGroups(tabs->widget(0)), 2);
-    QCOMPARE(perAccountGroups(tabs->widget(1)), 0);
+    QWidget* account = stackOf(dlg)->widget(OptionsDialog::PageUsenet);
+    QWidget* extended = stackOf(dlg)->widget(OptionsDialog::PageUsenetExtended);
+    QCOMPARE(perAccountGroups(account), 2);
+    QCOMPARE(perAccountGroups(extended), 0);
+    QVERIFY(!account->findChild<QTabWidget*>());
 
-    // Both tabs are built up front, so a widget that lives on the hidden one is findable
-    // and enabled-able from the moment the page exists. Building the Advanced tab lazily
-    // would make the first commit write defaults over half the global settings.
-    tabs->setCurrentIndex(0);
-    QVERIFY(tabs->widget(1)->findChildren<QWidget*>().size() > 5);
-
-    // Each tab scrolls on its own; an outer wrapper as well would mean two scrollbars.
-    QVERIFY(qobject_cast<QScrollArea*>(tabs->widget(0)));
-    QVERIFY(qobject_cast<QScrollArea*>(tabs->widget(1)));
+    // Both pages are built up front: the first commit must not write defaults over the
+    // global settings just because Extended was never opened.
+    QVERIFY(extended->findChildren<QWidget*>().size() > 5);
 }
 
 /// An unlimited limit left the slider at its floor of 1, so ticking the box and pressing
@@ -1522,7 +1531,7 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
 }
 
 /// Issue #193: typing hides pages without a match, highlights the control and opens
-/// its tab (the SFV box sits on Usenet's second tab).
+/// its page (the SFV box sits on Usenet > Extended).
 void TestOptionsDialogSizing::searchFiltersPagesAndHighlights()
 {
     OptionsDialog dlg(nullptr, nullptr);
@@ -1531,25 +1540,24 @@ void TestOptionsDialogSizing::searchFiltersPagesAndHighlights()
     QVERIFY(search && sidebar);
 
     search->search(QStringLiteral("verify SFV"));
-    QCOMPARE(search->matchingPages(), QList<int>{OptionsDialog::PageUsenet});
-    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenet));
-    QVERIFY(!sidebar->isItemHidden(OptionsDialog::PageUsenet));
+    QCOMPARE(search->matchingPages(), QList<int>{OptionsDialog::PageUsenetExtended});
+    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenetExtended));
+    QVERIFY(!sidebar->isItemHidden(OptionsDialog::PageUsenetExtended));
     QVERIFY(sidebar->isItemHidden(OptionsDialog::PageGeneral));
 
-    const QList<QWidget*> hits = search->highlightedWidgets(OptionsDialog::PageUsenet);
+    const QList<QWidget*> hits = search->highlightedWidgets(OptionsDialog::PageUsenetExtended);
     QCOMPARE(hits.size(), 1);
     auto* box = qobject_cast<QCheckBox*>(hits.first());
     QVERIFY(box);
     QVERIFY(box->text().contains(QStringLiteral("SFV")));
-    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageUsenet)->findChild<QTabWidget*>();
-    QVERIFY(tabs && tabs->currentWidget()->isAncestorOf(box));
+    QVERIFY(stackOf(dlg)->widget(OptionsDialog::PageUsenetExtended)->isAncestorOf(box));
 
     // cleared: every page back, the page stays
     search->search(QString());
     QVERIFY(search->matchingPages().isEmpty());
     for (int id : sidebar->itemIds())
         QVERIFY2(!sidebar->isItemHidden(id), pageName(id));
-    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenet));
+    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenetExtended));
 }
 
 /// Rows of a settings tree are searched; rows of data tables are not.

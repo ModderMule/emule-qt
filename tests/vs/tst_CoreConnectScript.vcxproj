@@ -180,6 +180,7 @@
     <ClCompile Include="..\..\src\gui\utils\CoreConnectScript.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\CoreScriptDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\DialogSizing.cpp" />
     <ClCompile Include="..\..\src\gui\controls\ContentScrollArea.cpp" />
     <ClCompile Include="..\..\src\gui\app\UiState.cpp" />
@@ -190,6 +191,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\ContentScrollArea.h">

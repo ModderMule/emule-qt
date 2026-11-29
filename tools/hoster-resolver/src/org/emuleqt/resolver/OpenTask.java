@@ -47,6 +47,13 @@ final class OpenTask extends Task {
     /** ffmpeg was asked for once (Tools.request) */
     private boolean toolsAsked;
 
+    /** The transfer waits once this many bytes of the file are in; 0: never (a proxy's paid pieces). */
+    private volatile long limit;
+
+    void setLimit(final long to) {
+        limit = Math.max(0, to);
+    }
+
     /** The open task that downloads @p dl, for a puzzle it raises. */
     static Long taskOfLink(final DownloadLink dl) {
         return BY_LINK.get(dl);
@@ -153,8 +160,15 @@ final class OpenTask extends Task {
         boolean fromSent = have == 0;
         boolean told = false;
         boolean muxedSent = false;
+        boolean resumableSent = false;
         while (d.isAlive()) {
-            d.join(500);
+            // a limit: throttled as soon as the transfer opens, then often enough near it
+            final long tick = System.nanoTime() + (limit > 0 ? 200 : 500) * 1000000L;
+            while (d.isAlive() && System.nanoTime() < tick) {
+                final long to = limit;
+                d.join(to <= 0 ? 100 : 5);
+                throttle(d.downloadInterface(), part);
+            }
             final DownloadInterface di = d.downloadInterface();
             if (di != null && !told) {
                 told = true;
@@ -189,6 +203,14 @@ final class OpenTask extends Task {
                     m.put("total", total);
                 }
                 m.put("path", part.getAbsolutePath());
+                if (!resumableSent && di != null && bytes > have && from != null) {
+                    // what the transfer showed: resumed, or a range answer to a range request
+                    final Boolean r = resumable(di, from);
+                    if (r != null) {
+                        m.put("resumable", r);
+                    }
+                    resumableSent = true;
+                }
                 Out.send(m);
             }
             final PluginProgress pp = link.getPluginProgress();
@@ -291,6 +313,45 @@ final class OpenTask extends Task {
             m.put("host", server);
         }
         Out.send(m);
+    }
+
+    /**
+     * Holds the transfer at the limit: the connection stays open, read at a byte a second. JD's
+     * throttle grants a second's worth at once, so near the limit it gets what is left to it.
+     */
+    private void throttle(final DownloadInterface di, final File part) {
+        if (di == null || muxed) {
+            return;
+        }
+        final long to = limit;
+        final long left = to <= 0 ? Long.MAX_VALUE : to - loaded(part);
+        final int rate = left > (64L << 20) ? 0 : left <= 0 ? 1 : (int) Math.max(left, 64 << 10);
+        try {
+            for (final org.appwork.utils.net.throttledconnection.ThrottledConnection c : di.getManagedConnetionHandler().getConnections()) {
+                c.setLimit(rate);
+            }
+        } catch (final Throwable ignore) {
+            // not an HTTP transfer
+        }
+    }
+
+    /** Whether the hoster resumes, as this transfer shows; null: it doesn't show. */
+    private Boolean resumable(final DownloadInterface di, final Long from) {
+        if (have > 0) {
+            return from.longValue() == have;
+        }
+        if (!(di instanceof jd.plugins.download.raf.OldRAFDownload)) {
+            return null;
+        }
+        if (!((jd.plugins.download.raf.OldRAFDownload) di).isRangeRequestSupported()) {
+            return Boolean.FALSE;   // the plugin, or an answer that can't be ranged
+        }
+        try {
+            final org.appwork.utils.net.httpconnection.HTTPConnection c = di.getConnection();
+            return c != null && c.getRange() != null ? Boolean.TRUE : null;
+        } catch (final Throwable e) {
+            return null;
+        }
     }
 
     /** The host of the transfer's connection (after redirects), null before it opens. */

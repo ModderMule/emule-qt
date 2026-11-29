@@ -71,6 +71,9 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("waitUntil"), it.waitUntil},
                     {QStringLiteral("verified"), it.verified},
                     {QStringLiteral("muxed"), it.muxed},
+                    {QStringLiteral("viaProxy"), it.viaProxy},
+                    {QStringLiteral("unverified"), it.unverified},
+                    {QStringLiteral("hadProxy"), it.viaProxy || it.unverified},
                     {QStringLiteral("file"), it.file},
                     {QStringLiteral("root"), it.rootHex},
                     {QStringLiteral("added"), it.added},
@@ -354,6 +357,9 @@ QCborMap resultToCbor(const ed3k::ResolverEvent& r)
         out.insert(QStringLiteral("login"), r.text);
         out.insert(QStringLiteral("timeout"), r.timeoutS);
     }
+    // the login's captcha is being solved: the result follows
+    if (r.kind == ed3k::ResolverEvent::Kind::Status)
+        out.insert(QStringLiteral("error"), r.text);
     // a confirmation code waits (2FA, a "new sign in" mail): AnswerHosterAccountCode
     if (r.kind == ed3k::ResolverEvent::Kind::Code) {
         out.insert(QStringLiteral("error"), QStringLiteral("code"));
@@ -659,7 +665,7 @@ bool isHosterRequest(IpcMsgType type)
     const int t = static_cast<int>(type);
     // 1139: AddClickNLoad, after the block was full; 1210-1218: the Link Grabber; 1219-1221:
     // account dialogs
-    return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || (t >= 1210 && t <= 1221);
+    return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || type == IpcMsgType::GetHosterProxyBuy || (t >= 1210 && t <= 1221);
 }
 
 bool carriesSecret(IpcMsgType type)
@@ -672,7 +678,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     if (!isHosterRequest(msg.type()))
         return false;
     // ed3k off: nothing under config/ed3k is written
-    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::GetHosterItems, IpcMsgType::GetHosterStats, IpcMsgType::GetLinkGrabber},
+    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::GetHosterItems, IpcMsgType::GetHosterStats, IpcMsgType::GetLinkGrabber, IpcMsgType::GetHosterProxyBuy},
                                    reply))
         return true;
     const int seq = msg.seqId();
@@ -776,7 +782,12 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             reply(failure(seq, QStringLiteral("no such item")));
             break;
         }
-        if (op == QLatin1StringView("pause"))
+        if (op == QLatin1StringView("proxy") || op == QLatin1StringView("proxyStop")) {
+            if (const QString why = s_join->setViaProxy(id, op == QLatin1StringView("proxy")); !why.isEmpty()) {
+                reply(failure(seq, why));
+                break;
+            }
+        } else if (op == QLatin1StringView("pause"))
             s_join->pause(id);
         else if (op == QLatin1StringView("resume"))
             s_join->resume(id);
@@ -794,6 +805,36 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             break;
         }
         reply(IpcMessage::makeResult(seq, true, QCborValue{}));
+        break;
+    }
+    case IpcMsgType::GetHosterProxyBuy: {
+        const auto info = s_join->proxyInfo(quint32(msg.field(0).toInteger()));
+        if (!info) {
+            reply(failure(seq, QStringLiteral("not downloaded through proxies")));
+            break;
+        }
+        QCborArray proxies;
+        for (const auto& p : info->proxies)
+            proxies.append(QCborMap{{QStringLiteral("node"), p.node},
+                                    {QStringLiteral("site"), p.site},
+                                    {QStringLiteral("floor"), qint64(p.floor)},
+                                    {QStringLiteral("price"), qint64(p.price)},
+                                    {QStringLiteral("paid"), qint64(p.paid)},
+                                    {QStringLiteral("pieces"), p.pieces},
+                                    {QStringLiteral("state"), p.state},
+                                    {QStringLiteral("note"), p.note},
+                                    {QStringLiteral("resumeAt"), qint64(p.resumeAt)},
+                                    {QStringLiteral("sampled"), p.sampled},
+                                    {QStringLiteral("ownSampled"), p.ownSampled}});
+        reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("phase"), int(info->phase)},
+                                                         {QStringLiteral("spent"), qint64(info->spent)},
+                                                         {QStringLiteral("spentToday"), qint64(info->spentToday)},
+                                                         {QStringLiteral("samples"), info->samplesOpen},
+                                                         {QStringLiteral("disputes"), info->disputes},
+                                                         {QStringLiteral("ownChecked"), info->ownChecked},
+                                                         {QStringLiteral("ownInconclusive"), info->ownInconclusive},
+                                                         {QStringLiteral("checksum"), info->agreedChecksum},
+                                                         {QStringLiteral("proxies"), proxies}}));
         break;
     }
     case IpcMsgType::AnswerHosterPuzzle:
@@ -914,7 +955,7 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
     });
     QObject::connect(&join, &ed3k::Ed3kHosterJoin::puzzleAsked, &join,
                      [broadcast](quint32 id, quint64 puzzle, const QByteArray& image, const QString& host,
-                                 const QString& explain, int timeoutS) {
+                                 const QString& explain, int timeoutS, const QString& page, const QString& user) {
                          IpcMessage msg(IpcMsgType::PushHosterPuzzle, 0);
                          msg.append(qint64(id));
                          msg.append(qint64(puzzle));
@@ -922,8 +963,20 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                          msg.append(host);
                          msg.append(explain);
                          msg.append(qint64(timeoutS));
+                         msg.append(page);
+                         msg.append(user);
                          broadcast(msg);
                      });
+    QObject::connect(&join, &ed3k::Ed3kHosterJoin::puzzleEnded, &join, [broadcast](quint64 puzzle) {
+        IpcMessage msg(IpcMsgType::PushHosterPuzzle, 0);
+        msg.append(qint64(0));
+        msg.append(qint64(puzzle));
+        msg.append(QCborValue(QByteArray()));
+        msg.append(QString());
+        msg.append(QString());
+        msg.append(qint64(0));
+        broadcast(msg);
+    });
     QObject::connect(&join, &ed3k::Ed3kHosterJoin::linksExpanded, &join,
                      [broadcast, j = &join](quint32 id, const QList<ed3k::ResolverLink>& links) {
                          // the Link Grabber on: a folder's links go there, no dialog
@@ -1080,6 +1133,7 @@ QCborMap statusToCbor()
     out.insert(QStringLiteral("enabled"), thePrefs.hosterDownloadsOn());
     const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
     out.insert(QStringLiteral("clipboard"), h.clipboard);
+    out.insert(QStringLiteral("proxyBuy"), h.proxyBuy);
     out.insert(QStringLiteral("linkGrabber"), h.linkGrabber);
     out.insert(QStringLiteral("grabAll"), h.linkGrabber && h.grabAll);
     out.insert(QStringLiteral("deepCrawl"), s_grabber && s_grabber->canDeepCrawl());

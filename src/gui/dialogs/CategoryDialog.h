@@ -15,9 +15,9 @@
 /// caller reads `category()` after `exec()` returns `Accepted` — the same
 /// contract AddFriendDialog uses.
 
+#include "dialogs/FitDialog.h"
 #include "prefs/DownloadCategory.h"
 
-#include <QDialog>
 #include <QString>
 
 class QCheckBox;
@@ -30,7 +30,7 @@ namespace eMule {
 
 class IpcClient;
 
-class CategoryDialog : public QDialog {
+class CategoryDialog : public FitDialog {
     Q_OBJECT
 
 public:

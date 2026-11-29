@@ -7,7 +7,8 @@
 
 #include <QCborArray>
 #include <QCborMap>
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 #include <QString>
 
 #include <optional>
@@ -34,7 +35,7 @@ inline constexpr bool kEd3kSellingShown = false;
 /// new sale also the epoch and season length, for the defaults the days of a pass. A terms
 /// map with `private` true (a private channel): the note that the shop's pass address must
 /// send the offer (subscription.md §9.1 Ed3k-Offer: there is no channel file).
-class Ed3kSellTermsDialog : public QDialog {
+class Ed3kSellTermsDialog : public FitDialog {
     Q_OBJECT
 
 public:
@@ -64,7 +65,7 @@ private:
 };
 
 /// Issue pass…: the subscriptions (scopes) sold, the buyer's pass key or a voucher, the end.
-class Ed3kIssuePassDialog : public QDialog {
+class Ed3kIssuePassDialog : public FitDialog {
     Q_OBJECT
 
 public:

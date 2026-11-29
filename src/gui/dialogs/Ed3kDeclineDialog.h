@@ -7,7 +7,8 @@
 /// Below it the URLs of shared lists (pref ed3k.declineUrls, one per line) and how each
 /// one's last fetch went.
 
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 #include <QPointer>
 
 class QLabel;
@@ -24,7 +25,7 @@ namespace Ipc {
 class IpcMessage;
 }
 
-class Ed3kDeclineDialog : public QDialog {
+class Ed3kDeclineDialog : public FitDialog {
     Q_OBJECT
 
 public:

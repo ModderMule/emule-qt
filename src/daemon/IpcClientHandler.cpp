@@ -621,6 +621,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetIndexerFeeds:      handleGetIndexerFeeds(msg); break;
     case IpcMsgType::SetIndexerFeeds:      handleSetIndexerFeeds(msg); break;
     case IpcMsgType::PollIndexerFeedNow:   handlePollIndexerFeedNow(msg); break;
+    case IpcMsgType::ShowIndexerFeed:      handleShowIndexerFeed(msg); break;
     case IpcMsgType::InspectIndexerResult: handleInspectIndexerResult(msg); break;
 
     case IpcMsgType::GetNewsServers:       handleGetNewsServers(msg); break;
@@ -4052,7 +4053,7 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
                 // a browsed row up with the shared-files list.
                 const QString hash = hashByPath.value(row.path.toLower());
 
-                files.append(QCborMap{
+                QCborMap file{
                     {QStringLiteral("name"),      row.name},
                     {QStringLiteral("path"),      row.path},
                     {QStringLiteral("size"),      row.size},
@@ -4063,7 +4064,9 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
                     {QStringLiteral("containerMislabelled"), row.check.isMislabelled()},
                     {QStringLiteral("containerExpected"), row.check.expected},
                     {QStringLiteral("containerActual"),   row.check.actual},
-                });
+                };
+                insertSharedFileOrigin(file, row.path, QByteArray::fromHex(hash.toLatin1()));
+                files.append(file);
             }
             self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(files)));
         });
@@ -5954,12 +5957,15 @@ QCborMap indexerFeedToCbor(const IndexerFeed& feed, const indexer::IndexerFeedSt
         {QStringLiteral("maxAgeDays"),      feed.maxAgeDays},
         {QStringLiteral("intervalMinutes"), feed.intervalMinutes},
         {QStringLiteral("grabExisting"),    feed.grabExisting},
+        {QStringLiteral("listOnly"),        feed.listOnly},
+        {QStringLiteral("historyLimit"),    feed.historyLimit},
         {QStringLiteral("downloadCategory"), feed.downloadCategory},
         {QStringLiteral("lastPolled"),
          status.lastPolled.isValid() ? status.lastPolled.toSecsSinceEpoch() : qint64(0)},
         {QStringLiteral("lastError"),       status.lastError},
         {QStringLiteral("lastMatched"),     status.lastMatched},
         {QStringLiteral("seenCount"),       status.seenCount},
+        {QStringLiteral("itemCount"),       status.itemCount},
         {QStringLiteral("polling"),         status.polling},
     };
 }
@@ -5978,6 +5984,9 @@ IndexerFeed indexerFeedFromCbor(const QCborMap& map)
     feed.maxAgeDays = int(map.value(QStringLiteral("maxAgeDays")).toInteger(0));
     feed.intervalMinutes = int(map.value(QStringLiteral("intervalMinutes")).toInteger(30));
     feed.grabExisting = map.value(QStringLiteral("grabExisting")).toBool(false);
+    feed.listOnly = map.value(QStringLiteral("listOnly")).toBool(false);
+    feed.historyLimit =
+        int(map.value(QStringLiteral("historyLimit")).toInteger(IndexerFeed::kDefaultHistory));
     feed.network = indexerFeedNetworkFromString(map.value(QStringLiteral("network")).toString());
     feed.downloadCategory = int(map.value(QStringLiteral("downloadCategory")).toInteger(0));
 
@@ -6247,6 +6256,53 @@ void IpcClientHandler::handlePollIndexerFeedNow(const IpcMessage& msg)
     }
 
     sendMessage(IpcMessage::makeResult(msg.seqId(), true));
+}
+
+void IpcClientHandler::handleShowIndexerFeed(const IpcMessage& msg)
+{
+    const QString name = msg.fieldString(0);
+    const auto* items = indexer::theIndexerFeeds && indexer::theIndexerSearchList
+                            ? indexer::theIndexerFeeds->items(name) : nullptr;
+    if (!items) {
+        sendMessage(IpcMessage::makeResult(
+            msg.seqId(), false,
+            QCborValue(indexer::theIndexerFeeds ? tr("There is no feed called \"%1\".").arg(name)
+                                                : tr("Feeds are not running."))));
+        return;
+    }
+
+    QString query;
+    IndexerFeedNetwork network = IndexerFeedNetwork::Auto;
+    const auto feeds = thePrefs.indexerFeeds();
+    const QString key = IndexerFeed{.name = name}.key();
+    for (const auto& feed : feeds) {
+        if (feed.key() == key) {
+            query = feed.kind == IndexerFeedKind::SavedSearch ? feed.query : QString();
+            network = feed.kind == IndexerFeedKind::Url ? feed.network : IndexerFeedNetwork::Auto;
+        }
+    }
+
+    // which columns the tab shows: what the feed says, else what most rows are
+    bool torrents = network == IndexerFeedNetwork::BitTorrent;
+    if (network == IndexerFeedNetwork::Auto) {
+        const auto usenet = std::ranges::count_if(
+            *items, [](const indexer::IndexerResult& row) { return row.isUsenet(); });
+        torrents = usenet * 2 < items->size();
+    }
+
+    const quint32 id = indexer::theIndexerSearchList->openFeed(name, query, torrents, *items);
+    IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, QCborValue(static_cast<qint64>(id)));
+    reply.append(torrents);
+    reply.append(static_cast<qint64>(items->size()));
+    reply.append(indexer::theIndexerFeeds->statusFor(name).lastError);
+    const bool empty = items->isEmpty();
+    sendMessage(std::move(reply));
+
+    // nothing kept yet: fetch it, the rows reach the open search when they arrive
+    if (empty) {
+        QString error;
+        indexer::theIndexerFeeds->pollNow(name, error);
+    }
 }
 
 void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)

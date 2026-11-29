@@ -15,6 +15,7 @@
 #include "dialogs/CoreConnectDialog.h"
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FirstStartWizard.h"
+#include "dialogs/FitDialog.h"
 #include "dialogs/ImportDownloadsDialog.h"
 #include "dialogs/MetaAccountDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
@@ -23,11 +24,13 @@
 #include "dialogs/PasteTextDialog.h"
 #include "dialogs/SearchDetailDialog.h"
 #include "dialogs/ToolbarCustomizeDialog.h"
+#include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/UsenetArchiveEntryDialog.h"
 #include "dialogs/UsenetDetailsDialog.h"
 #include "dialogs/VpnPromo.h"
 #include "dialogs/WebLinksDialog.h"
 #include "app/ToolbarButtons.h"
+#include "controls/ContentScrollArea.h"
 #include "controls/LogWidget.h"
 #include "files/Collection.h"
 #include "prefs/DownloadCategory.h"
@@ -39,7 +42,15 @@
 #include <QCborMap>
 #include <QDir>
 #include <QFile>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScrollBar>
 #include <QScreen>
 #include <QTemporaryDir>
 #include <QTest>
@@ -185,6 +196,10 @@ QList<Case> cases()
                      static LogWidget log;
                      return std::make_unique<BugReportDialog>(&log);
                  }});
+    list.append({"TorrentCreatorDialog", [] {
+                     return std::make_unique<TorrentCreatorDialog>(nullptr, QStringLiteral("/tmp/film.mkv"),
+                                                                   QStringList{});
+                 }});
     list.append({"ToolbarCustomizeDialog",
                  [] { return std::make_unique<ToolbarCustomizeDialog>(QList<ToolbarButtonId>{}); }});
     list.append({"MetaAccountDialog", [] {
@@ -203,9 +218,152 @@ class TestSmallScreenDialogs : public QObject {
 
 private slots:
     void everyDialogFits();
+    void everyDialogShrinks();
+    void fitDialogWraps();
     void clientDetailsShrink();
     void vpnPromoLinks();
 };
+
+struct Wrapped {
+    ContentScrollArea* area = nullptr;   ///< the content
+    ContentScrollArea* row = nullptr;    ///< the pinned button row
+};
+
+/// FitDialog's two scroll areas
+Wrapped wrappedOf(const QWidget* dlg)
+{
+    Wrapped w;
+    const QLayout* layout = dlg->layout();
+    if (layout && layout->count() > 0)
+        w.area = qobject_cast<ContentScrollArea*>(layout->itemAt(0)->widget());
+    if (layout && layout->count() > 1)
+        w.row = qobject_cast<ContentScrollArea*>(layout->itemAt(1)->widget());
+    return w;
+}
+
+/// Issue #271: no dialog is locked to a size, its buttons stay reachable, and scroll bars
+/// come only where the content cannot give way any more.
+void TestSmallScreenDialogs::everyDialogShrinks()
+{
+    const QFontMetrics fm(QApplication::font());
+    if (fm.horizontalAdvance(u'i') == fm.horizontalAdvance(u'W'))
+        QSKIP("offscreen platform without real fonts");
+
+    for (const Case& c : cases()) {
+        auto dlg = c.make();
+        QVERIFY2(qobject_cast<FitDialog*>(dlg.get()), c.name);
+        dlg->show();
+        QVERIFY(QTest::qWaitForWindowExposed(dlg.get()));
+        QTest::qWait(10);
+
+        const Wrapped w = wrappedOf(dlg.get());
+        QVERIFY2(w.area && w.area->isWholeWindow(), c.name);
+        if (QByteArrayView(c.name) == "ToolbarCustomizeDialog") {
+            QVERIFY(!w.row);   // MFC's button column at the right: scrolls with the lists
+            continue;
+        }
+        QVERIFY2(w.row, c.name);
+        const QSize budget = DialogSizing::screenBudget(dlg.get());
+        const auto state = [&] {
+            return QStringLiteral("%1: size %2x%3, min %4x%5, content %6x%7 in %8x%9, row %10 of %11, hint %12")
+                .arg(QLatin1StringView(c.name)).arg(dlg->width()).arg(dlg->height())
+                .arg(dlg->minimumSizeHint().width()).arg(dlg->minimumSizeHint().height())
+                .arg(w.area->widget()->width()).arg(w.area->widget()->height())
+                .arg(w.area->viewport()->width()).arg(w.area->viewport()->height())
+                .arg(w.row->viewport()->height()).arg(w.row->height()).arg(w.row->widget()->sizeHint().height());
+        };
+        // opened: bars only where the screen is full
+        QVERIFY2(!w.area->verticalScrollBar()->isVisible() || dlg->height() >= budget.height(), qPrintable(state()));
+        QVERIFY2(!w.area->horizontalScrollBar()->isVisible() || dlg->width() >= budget.width(), qPrintable(state()));
+        QVERIFY2(!w.row->horizontalScrollBar()->isVisible(), qPrintable(state()));
+
+        for (const QSize& size : {QSize(400, 300), QSize(240, 180), QSize(1, 1)}) {
+            dlg->resize(size);
+            QTest::qWait(10);
+            QVERIFY2(dlg->width() <= std::max(size.width(), 200) && dlg->height() <= std::max(size.height(), 180),
+                     qPrintable(state()));
+            // the content is not squeezed under its minimum, the buttons are on screen
+            const QSize need = w.area->widget()->minimumSizeHint();
+            QVERIFY2(w.area->widget()->width() >= need.width() && w.area->widget()->height() >= need.height(),
+                     qPrintable(state()));
+            QVERIFY2(w.row->geometry().bottom() <= dlg->rect().bottom() && w.row->y() >= 0, qPrintable(state()));
+            QVERIFY2(w.row->viewport()->height() >= w.row->widget()->minimumSizeHint().height(), qPrintable(state()));
+        }
+    }
+}
+
+/// The wrapper on dialogs built inline: each kind of top layout, the focus set in the
+/// constructor, and content that grows later.
+void TestSmallScreenDialogs::fitDialogWraps()
+{
+    for (const int kind : {0, 1, 2}) {
+        FitDialog dlg;
+        auto* edit = new QLineEdit(&dlg);
+        auto* text = new QPlainTextEdit(&dlg);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        QVBoxLayout* box = nullptr;
+        if (kind == 0) {
+            box = new QVBoxLayout(&dlg);
+            box->addWidget(text);
+            box->addWidget(edit);
+            box->addWidget(buttons);
+        } else if (kind == 1) {
+            auto* form = new QFormLayout(&dlg);
+            form->addRow(QStringLiteral("Text:"), text);
+            form->addRow(QStringLiteral("Line:"), edit);
+            form->addRow(buttons);
+        } else {
+            auto* grid = new QGridLayout(&dlg);
+            grid->addWidget(text, 0, 0);
+            grid->addWidget(edit, 1, 0);
+            grid->addWidget(buttons, 2, 0);
+        }
+        edit->setFocus();
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        QTest::qWait(10);
+
+        const Wrapped w = wrappedOf(&dlg);
+        QVERIFY(w.area && w.row);
+        QVERIFY(w.row->isAncestorOf(buttons));
+        QVERIFY(w.area->isAncestorOf(edit));
+        QVERIFY(buttons->isVisible() && text->isVisible());
+        QCOMPARE(dlg.focusWidget(), edit);
+        QVERIFY(buttons->button(QDialogButtonBox::Ok)->isDefault());
+
+        // the text box gives way first, then the content scrolls
+        dlg.resize(dlg.width(), dlg.height() - 60);
+        QTest::qWait(10);
+        QVERIFY(!w.area->verticalScrollBar()->isVisible());
+        dlg.resize(dlg.width(), 90);
+        QTest::qWait(10);
+        QVERIFY(w.area->verticalScrollBar()->isVisible());
+
+        if (!box)
+            continue;
+        // made small by the user: stays so when the content grows
+        const int small = dlg.height();
+        auto* more = new QLabel(&dlg);
+        more->setMinimumHeight(40);
+        box->insertWidget(0, more);
+        more->show();
+        QTest::qWait(10);
+        QCOMPARE(dlg.height(), small);
+        // unscrolled: grows along
+        dlg.resize(dlg.width(), 300);
+        QTest::qWait(10);
+        QVERIFY(!w.area->verticalScrollBar()->isVisible());
+        more->setMinimumHeight(250);
+        QTest::qWait(20);
+        QVERIFY(dlg.height() > 300);
+        QVERIFY(!w.area->verticalScrollBar()->isVisible());
+        // but not past the screen
+        more->setMinimumHeight(2000);
+        QTest::qWait(20);
+        QVERIFY(dlg.height() <= DialogSizing::screenBudget(&dlg).height());
+        QVERIFY(w.area->verticalScrollBar()->isVisible());
+    }
+}
 
 /// Per dialog, on an 800x600 screen:
 /// - its layout minimum fits: nothing is cut off at the smallest size

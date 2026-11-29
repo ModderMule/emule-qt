@@ -717,7 +717,6 @@ void tst_Ed3kHide::anonymousCreditKeyAfterEachStart()
     Ed3kCredit c(s, dir.path());
     QVERIFY(s.start(loopback(dir.path())));
     Ed3kCreditPrefs p;
-    p.enabled = true;
     p.chainId = 31337;
     p.contract = QStringLiteral("0x") + QString(40, QLatin1Char('1'));
     p.quorum = 1;

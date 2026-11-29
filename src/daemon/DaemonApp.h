@@ -9,19 +9,20 @@
 #include "BtShareGuard.h"
 #include "LandedFiles.h"
 #include "LogRelay.h"
+#include "SharedFileOrigins.h"
 #include "net/BindAddress.h"
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 
 #include <cstdint>
 #include <memory>
 #include <vector>
 
-class QTimer;
-
 namespace eMule {
 class ArchiveFill;
+class KnownFile;
 
 class BandwidthCoordinator;
 class ScheduleNetworkBridge;
@@ -51,7 +52,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kShared; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kShared; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -163,6 +164,12 @@ private:
     /// Files never shared on eD2K/Kad and ed3k: ed3k plain copies, hoster and Usenet
     /// downloads while their share switch is off (#177)
     [[nodiscard]] bool neverShared(const QString& path) const;
+    /// What the torrents and landed lists say of @p path.
+    [[nodiscard]] SharedFileOrigins::Origins originsOfPath(const QString& path) const;
+    /// Remembers the origins of a shared file by its hash.
+    void noteSharedOrigin(const KnownFile* file);
+    /// The same for the shared files under @p pathKeys; refreshes their rows.
+    void noteSharedOriginsOf(const QSet<QString>& pathKeys);
     /// Landed files kept out of eD2K (hoster/Usenet share switch off) to Ed3kShared for their
     /// `ed2k` ALIAS alone, and whether new eD2K hashes may be made (eD2K not disabled).
     void syncEd3kAliasOnly();
@@ -239,6 +246,9 @@ private:
     std::unique_ptr<usenet::UsenetSession> m_usenetSession;
     /// finished Usenet downloads in incoming: kept out of the share while usenetShareFiles is off
     LandedFiles m_usenetLanded;
+    /// origins of shared files by hash, for the Shared Files network filter
+    SharedFileOrigins m_sharedOrigins;
+    QTimer m_sharedOriginsSave;
 #ifdef EMULE_HAVE_BITTORRENT
     std::unique_ptr<bt::BtSession> m_btSession;
     /// files of unfinished torrents stay out of the share (#124)
@@ -249,6 +259,7 @@ private:
 #ifdef EMULE_HAVE_ED3K
     /// hoster downloads in incoming: kept out of the share while ed3kHosterShareFiles is off
     LandedFiles m_hosterLanded;
+    LandedFiles m_hosterHeld;   ///< bought through proxies, not proven (proxy.md §6.3): never shared
     /// The ed3k node (packmule); started after Usenet, stopped before it
     std::unique_ptr<ed3k::Ed3kSession> m_ed3kSession;
     /// the interface selection the node's own socket was pinned under (an adapter switch restarts it)
@@ -295,6 +306,8 @@ private:
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
+    std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< buys hoster files through others' proxies
+    std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k buyers (proxy.md)
     /// archive contents records (hoster.md §6.1, ArchiveContentsBridge); readers of the
     /// unpack hook stop on m_archiveCancel
     std::unique_ptr<ed3k::Ed3kArchiveContents> m_archiveContents;

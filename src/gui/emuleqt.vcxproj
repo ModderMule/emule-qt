@@ -209,6 +209,7 @@
     <ClCompile Include="dialogs\MediaInfoPanel.cpp" />
     <ClCompile Include="dialogs\BugReportDialog.cpp" />
     <ClCompile Include="dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="dialogs\FitDialog.cpp" />
     <ClCompile Include="app\AutoStart.cpp" />
     <ClCompile Include="dialogs\ClientDetailDialog.cpp" />
     <ClCompile Include="dialogs\UsenetArchiveEntryDialog.cpp" />
@@ -238,6 +239,7 @@
     <ClCompile Include="panels\HosterPanel.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="panels\LinkGrabberPanel.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="dialogs\HosterPuzzleDialog.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
+    <ClCompile Include="dialogs\HosterProxyDialog.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="utils\PriorityText.cpp" />
     <ClCompile Include="utils\Smileys.cpp" />
     <ClCompile Include="utils\ColumnTooltip.cpp" />
@@ -300,6 +302,7 @@
     <ClCompile Include="panels\IrcPanelEd3k.cpp" />
     <ClCompile Include="panels\ChatChannelView.cpp" />
     <ClCompile Include="panels\Ed3kOwnSetsView.cpp" />
+    <ClCompile Include="panels\Ed3kProxyCacheView.cpp" />
     <ClCompile Include="panels\Ed3kRoomMediaView.cpp" />
     <ClCompile Include="panels\Ed3kRoomTab.cpp" />
     <ClCompile Include="panels\Ed3kRoomList.cpp" />
@@ -409,6 +412,7 @@
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="controls\AbstractListView.h" />
+    <ClInclude Include="controls\HighSpeedCreditsLabel.h" />
     <ClInclude Include="controls\NoNeighbourSelect.h" />
     <ClInclude Include="panels\ChatNetwork.h" />
     <ClInclude Include="controls\SortableItems.h" />
@@ -504,6 +508,7 @@
     <QtMoc Include="dialogs\AddFriendDialog.h" />
     <QtMoc Include="dialogs\IntegrationsPage.h" />
     <QtMoc Include="dialogs\RememberedSizeDialog.h" />
+    <QtMoc Include="dialogs\FitDialog.h" />
     <QtMoc Include="dialogs\CategoryDialog.h" />
     <QtMoc Include="dialogs\AddSourceDialog.h" />
     <QtMoc Include="dialogs\ArchivePreviewPanel.h" />
@@ -557,6 +562,7 @@
     <QtMoc Include="panels\IrcPanel.h" />
     <QtMoc Include="panels\ChatChannelView.h" />
     <QtMoc Include="panels\Ed3kOwnSetsView.h" />
+    <QtMoc Include="panels\Ed3kProxyCacheView.h" />
     <QtMoc Include="panels\Ed3kRoomMediaView.h" />
     <QtMoc Include="panels\Ed3kRoomTab.h" />
     <QtMoc Include="panels\Ed3kRoomList.h" />
@@ -612,6 +618,7 @@
     <QtMoc Include="panels\HosterPanel.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="panels\LinkGrabberPanel.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="dialogs\HosterPuzzleDialog.h" Condition="'$(EmuleHosterJd)'=='true'" />
+    <QtMoc Include="dialogs\HosterProxyDialog.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="dialogs\WebLinksDialog.h" />
     <QtMoc Include="dialogs\ArchiveContentsDialog.h" />
     <QtMoc Include="dialogs\PeerPreviewDialog.h" />

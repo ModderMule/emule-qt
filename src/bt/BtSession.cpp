@@ -1137,8 +1137,8 @@ void BtSession::start(const BtSettings& settings)
             logWarning(QStringLiteral("BitTorrent: resume data %1 unreadable: %2").arg(file, QString::fromStdString(ec.message())));
             continue;
         }
-        if (atp.save_path.empty())
-            atp.save_path = settings.downloadDir.toStdString();
+        // stored "//nas/share" from older builds gets native separators too
+        atp.save_path = toLtPath(atp.save_path.empty() ? settings.downloadDir : QString::fromStdString(atp.save_path));
         if (const QString id = BtTorrentView::idOf(atp.ti ? atp.ti->info_hashes() : atp.info_hashes);
             d->stopAtMeta.contains(id)) {
             if (!atp.ti) {
@@ -1738,7 +1738,7 @@ bool BtSession::moveStorage(const QString& id, const QString& dir)
     }
     d->moving.insert(id);
     // files already at the target are taken as they are, never overwritten
-    h.move_storage(QDir::toNativeSeparators(target).toStdString(), lt::move_flags_t::dont_replace);
+    h.move_storage(toLtPath(target), lt::move_flags_t::dont_replace);
     h.post_status();
     return true;
 }
@@ -2678,7 +2678,7 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         if (any)
             atp.file_priorities = std::move(prio);
     }
-    atp.save_path = (savePath.isEmpty() ? settings.downloadDir : savePath).toStdString();
+    atp.save_path = toLtPath(savePath.isEmpty() ? settings.downloadDir : savePath);
     if (paused) {
         atp.flags |= lt::torrent_flags::paused;
         atp.flags &= ~lt::torrent_flags::auto_managed;

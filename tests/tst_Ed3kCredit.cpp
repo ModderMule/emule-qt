@@ -124,11 +124,8 @@ void tst_Ed3kCredit::offByDefaultMakesNoKey()
     c.setConfig(Ed3kCreditPrefs{}, 0);
     QVERIFY(!c.status().configured);
     QVERIFY(!QFile::exists(keyPath(dir.path())));
-    // enabled without the network's parameters: still nothing
-    Ed3kCreditPrefs p;
-    p.enabled = true;
-    c.setConfig(p, 0);
-    QVERIFY(!c.status().configured);
+    // on by default, but not without the network's parameters
+    QVERIFY(c.status().download);
     QVERIFY(!c.status().problem.isEmpty());
     QVERIFY(!QFile::exists(keyPath(dir.path())));
     s.stop();
@@ -173,10 +170,14 @@ void tst_Ed3kCredit::keyFileOwnerOnlyAndStable()
     QFile key(keyPath(dir.path()));
     QVERIFY(key.open(QIODevice::ReadOnly));
     QCOMPARE(key.readAll(), first);
-    // switched off: CREDIT no longer advertised, the key stays
+    // downloads without credits: the uploader's side stays
     Ed3kCreditPrefs off = testChain();
-    off.enabled = false;
+    off.download = false;
     c.setConfig(off, 0);
+    QVERIFY(c.status().configured);
+    QVERIFY(!c.status().download);
+    // no ledger any more: CREDIT no longer advertised, the key stays
+    c.setConfig(Ed3kCreditPrefs{}, 0);
     QVERIFY(!c.status().configured);
     QVERIFY(QFile::exists(keyPath(dir.path())));
     s.stop();
@@ -261,7 +262,6 @@ void tst_Ed3kCredit::configureReachesTheLedger()
     Ed3kBridge::setSession(&s);
     Ed3kCreditBridge::setCredit(&c);
     Ed3kCreditPrefs p = testChain();
-    p.sell = true;   // selling needs the balance read
     p.sellFloor = 1'000'000;
     p.sellSlots = 3;
     c.setConfig(p, 1);
@@ -297,7 +297,6 @@ void tst_Ed3kCredit::wrongChainIsNotUsed()
     QVERIFY(s.start(settings));
     Ed3kCredit c(s, dir.path());
     Ed3kCreditPrefs p = testChain();
-    p.sell = true;
     c.setConfig(p, 1);
     QTRY_VERIFY_WITH_TIMEOUT(!c.status().wrongChain.empty(), 10000);
     QVERIFY(!c.status().balance);
@@ -393,7 +392,6 @@ Ed3kSettings tst_Ed3kCredit::loopback(const QString& dir)
 Ed3kCreditPrefs tst_Ed3kCredit::testChain()
 {
     Ed3kCreditPrefs p;
-    p.enabled = true;
     p.chainId = 31337;
     p.contract = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
     p.quorum = 1;

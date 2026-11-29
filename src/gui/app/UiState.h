@@ -465,6 +465,15 @@ public:
         m_hosterFilter = filter;
         scheduleSave();
     }
+    /// Shared Files: the network filter (SharedFilesSortProxy::NetworkFilter).
+    [[nodiscard]] int sharedNetworkFilter() const { return m_sharedNetworkFilter; }
+    void setSharedNetworkFilter(int filter)
+    {
+        if (m_sharedNetworkFilter == filter)
+            return;
+        m_sharedNetworkFilter = filter;
+        scheduleSave();
+    }
     [[nodiscard]] int torrentPaneTab() const { return m_torrentPaneTab; }
     void setTorrentPaneTab(int tab)
     {
@@ -596,6 +605,7 @@ private:
     int m_torrentPaneTab = 0;
     int m_kadNetworkTab = 1;
     int m_hosterFilter = 0;
+    int m_sharedNetworkFilter = 0;
     QList<int> m_statsGraphSplitSizes;
     int  m_windowWidth     = 0;
     int  m_windowHeight    = 0;

@@ -355,7 +355,10 @@ public:
                          {QStringLiteral("host"), QStringLiteral("files.test")}, {QStringLiteral("size"), 200},
                          {QStringLiteral("done"), 50}, {QStringLiteral("speed"), 1000}, {QStringLiteral("state"), 5}},
                 QCborMap{{QStringLiteral("id"), 8}, {QStringLiteral("url"), QStringLiteral("https://files.test/x")},
-                         {QStringLiteral("state"), 12}}};
+                         {QStringLiteral("state"), 12}},
+                // proxy download, not proven; its link carries a session
+                QCborMap{{QStringLiteral("id"), 9}, {QStringLiteral("url"), QStringLiteral("https://files.test/y?session=1")},
+                         {QStringLiteral("state"), 5}, {QStringLiteral("unverified"), true}, {QStringLiteral("hadProxy"), true}}};
     }
     int addLinks(const QString& text, const QString& package) override
     {
@@ -375,6 +378,34 @@ public:
             done(0, QStringLiteral("invalid"));
         else
             done(3, {});
+    }
+    QString setViaProxy(quint32 id, bool on) override
+    {
+        calls << QStringLiteral("proxy:%1:%2").arg(id).arg(int(on));
+        return id == 8 ? QStringLiteral("buying through proxies is off") : QString();
+    }
+    std::optional<QCborMap> proxyBuy(quint32 id) const override
+    {
+        if (id != 9)
+            return std::nullopt;
+        return QCborMap{{QStringLiteral("phase"), 13}, {QStringLiteral("spent"), 12'500'000}, {QStringLiteral("spentToday"), 13'000'000}, {QStringLiteral("ownChecked"), 2},
+                        {QStringLiteral("proxies"), QCborArray{QCborMap{{QStringLiteral("node"), QStringLiteral("abcdef0123")},
+                             {QStringLiteral("state"), QStringLiteral("turn")}, {QStringLiteral("note"), QStringLiteral("<b>")},
+                             {QStringLiteral("pieces"), 3}, {QStringLiteral("sampled"), true},
+                             {QStringLiteral("ownSampled"), true}}}}};
+    }
+    QCborMap proxyCache() const override
+    {
+        return QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("cap"), 1000}, {QStringLiteral("used"), 200},
+                        {QStringLiteral("rows"), QCborArray{QCborMap{{QStringLiteral("link"), QString(64, QLatin1Char('c'))},
+                             {QStringLiteral("size"), 200}, {QStringLiteral("name"), QStringLiteral("<i>cached</i>")},
+                             {QStringLiteral("have"), 1}, {QStringLiteral("total"), 1}, {QStringLiteral("whole"), true},
+                             {QStringLiteral("seed"), true}}}}};
+    }
+    QString proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder) override
+    {
+        calls << QStringLiteral("cache:%1:%2:%3:%4").arg(int(action)).arg(link.left(2)).arg(size).arg(folder);
+        return size == 200 ? QString() : QStringLiteral("No such blob.");
     }
 };
 
@@ -857,6 +888,7 @@ private slots:
     void restUsenetClearCompletedAndInspect();
     void restUsenetAbsentWhenRestDisabled();
     void restHosterRoutes();
+    void restHosterProxyRoutes();
     void restEd3kRoutes();
     void restIndexerRoutes();
     void restSharedEditChecksInput();
@@ -4633,6 +4665,29 @@ void tst_WebServer::webHosterPage_listsAndActs()
     QVERIFY(page.contains(QStringLiteral("b.rsdf: no links added: invalid")));
     QVERIFY(!page.contains(QStringLiteral("Opening")));
 
+    // hoster proxy: marks, details, start and stop, the cache
+    QVERIFY(page.contains(QStringLiteral("Not verified")));
+    QVERIFY(page.contains(QStringLiteral("data-private=\"1\"")));
+    QVERIFY(page.contains(QStringLiteral("&lt;i&gt;cached&lt;/i&gt;")));
+    QVERIFY(!page.contains(QStringLiteral("[Cache")) && !page.contains(QStringLiteral("[Proxy")));
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=hoster&id=9").arg(ses));
+    QVERIFY(page.contains(QStringLiteral("abcdef01</td>")));
+    QVERIFY(page.contains(QStringLiteral("Own account</td>")));
+    QVERIFY(page.contains(QStringLiteral("2 piece(s) checked with your own account.")));
+    QVERIFY(page.contains(QStringLiteral("&lt;b&gt;")));
+    QVERIFY(!page.contains(QStringLiteral("[Proxy")));
+    fake.calls.clear();
+    const auto post = [&](const QByteArray& body) { sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), body, form); };
+    post("w=hoster&op=proxy&ids=7&ids=9&allowprivate=0");   // 9: private, refused
+    QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=hoster").arg(ses))
+                .contains(QStringLiteral("1 of 2 download(s) did not take it. The link may carry your login or session.")));
+    post("w=hoster&op=proxy&ids=9&allowprivate=1");
+    post("w=hoster&op=proxystop&ids=7");
+    post("w=hoster&op=cacheremove&ids=" + QByteArray(64, 'c') + "%3A200");
+    post("w=hoster&op=cacheunseed&ids=" + QByteArray(64, 'c') + "%3A200");
+    QCOMPARE(fake.calls, (QStringList{QStringLiteral("proxy:7:1"), QStringLiteral("proxy:9:1"), QStringLiteral("proxy:7:0"),
+                                      QStringLiteral("cache:1:cc:200:"), QStringLiteral("cache:3:cc:200:")}));
+
     // an unknown op does nothing
     fake.calls.clear();
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), QByteArrayLiteral("w=hoster&op=password&ids=7"), form);
@@ -5378,7 +5433,7 @@ void tst_WebServer::restHosterRoutes()
 
     Response r = sendRequest("GET", QStringLiteral("/api/v1/hoster"));
     QCOMPARE(r.statusCode, 200);
-    QCOMPARE(r.json.object().value(QStringLiteral("total")).toInt(), 2);
+    QCOMPARE(r.json.object().value(QStringLiteral("total")).toInt(), 3);
     const QJsonObject first = r.json.object().value(QStringLiteral("items")).toArray().at(0).toObject();
     QCOMPARE(first.value(QStringLiteral("state")).toString(), QStringLiteral("downloading"));
     QCOMPARE(first.value(QStringLiteral("id")).toInt(), 7);
@@ -5414,6 +5469,55 @@ void tst_WebServer::restHosterRoutes()
     QCOMPARE(r.statusCode, 422);
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/container"),
                          "{\"data\":\"!!!!\",\"fileName\":\"links.dlc\"}").statusCode, 400);
+}
+
+void tst_WebServer::restHosterProxyRoutes()
+{
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/hoster-proxy/cache")).statusCode, 503);
+    FakeHosterBackend fake;
+    m_webServer->setHosterBackend(&fake);
+    const auto reset = qScopeGuard([this] { m_webServer->setHosterBackend(nullptr); });
+
+    Response r = sendRequest("GET", QStringLiteral("/api/v1/hoster"));
+    const QJsonArray rows = r.json.object().value(QStringLiteral("items")).toArray();
+    QCOMPARE(rows.at(1).toObject().value(QStringLiteral("linkLooksPrivate")).toBool(true), false);
+    QCOMPARE(rows.at(2).toObject().value(QStringLiteral("linkLooksPrivate")).toBool(), true);
+    QCOMPARE(rows.at(2).toObject().value(QStringLiteral("unverified")).toBool(), true);
+
+    // spends credits: nothing without the confirmation
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/proxy"), "{}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/99/proxy"), "{\"confirm\":true}").statusCode, 404);
+    r = sendRequest("POST", QStringLiteral("/api/v1/hoster/9/proxy"), "{\"confirm\":true}");
+    QCOMPARE(r.statusCode, 409);
+    QVERIFY(r.json.object().value(QStringLiteral("linkLooksPrivate")).toBool());
+    QVERIFY(fake.calls.isEmpty());
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/9/proxy"),
+                         "{\"confirm\":true,\"allowPrivateLink\":true}").statusCode, 200);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/proxy"), "{\"confirm\":true}").statusCode, 200);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/8/proxy"), "{\"confirm\":true}").statusCode, 409);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/proxy/stop"), "{}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/proxy/stop"), "{\"confirm\":true}").statusCode, 200);
+    QCOMPARE(fake.calls, (QStringList{QStringLiteral("proxy:9:1"), QStringLiteral("proxy:7:1"), QStringLiteral("proxy:8:1"),
+                                      QStringLiteral("proxy:7:0")}));
+
+    r = sendRequest("GET", QStringLiteral("/api/v1/hoster/9/proxy"));
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(r.json.object().value(QStringLiteral("phase")).toString(), QStringLiteral("verifying"));
+    QCOMPARE(r.json.object().value(QStringLiteral("proxies")).toArray().size(), 1);
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/hoster/7/proxy")).statusCode, 404);
+
+    r = sendRequest("GET", QStringLiteral("/api/v1/hoster-proxy/cache"));
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(r.json.object().value(QStringLiteral("used")).toInt(), 200);
+    fake.calls.clear();
+    const QString blob = QStringLiteral("/api/v1/hoster-proxy/cache/") + QString(64, QLatin1Char('c'));
+    QCOMPARE(sendRequest("POST", blob + QStringLiteral("/seed"), "{\"size\":200,\"on\":false}").statusCode, 200);
+    QCOMPARE(sendRequest("POST", blob + QStringLiteral("/seed"), "{\"size\":201,\"on\":true}").statusCode, 409);
+    QCOMPARE(sendRequest("POST", blob + QStringLiteral("/remove"), "{\"size\":200}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", blob + QStringLiteral("/remove"), "{\"size\":200,\"confirm\":true}").statusCode, 200);
+    QCOMPARE(sendRequest("POST", blob + QStringLiteral("/export"), "{\"size\":200,\"folder\":\"/x\"}").statusCode, 200);
+    QCOMPARE(fake.calls, (QStringList{QStringLiteral("cache:3:cc:200:"), QStringLiteral("cache:2:cc:201:"),
+                                      QStringLiteral("cache:1:cc:200:"), QStringLiteral("cache:4:cc:200:/x")}));
 }
 
 void tst_WebServer::restEd3kRoutes()

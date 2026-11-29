@@ -413,6 +413,32 @@ RouteProbe LastCommonRouteFinder::traceLastCommonHost(std::vector<uint32>& hosts
     return probe;
 }
 
+std::optional<uint32> LastCommonRouteFinder::measureBaseline(RouteProbe& probe, uint32 lowestAllowed,
+                                                             const PingFn& ping,
+                                                             const std::function<bool()>& keepGoing,
+                                                             const std::function<void(uint32)>& pause)
+{
+    bool answered = false;
+    uint32 lowest = UINT32_MAX;
+    for (int i = 0; i < kBaselinePingCount && keepGoing(); ++i) {
+        pause(kBaselinePingInterval);
+        const PingStatus ps = ping(probe.hostToPing, probe.lastCommonTTL, probe.useUdp);
+        logUssVerbose([&]() -> QString {
+            return describePing(probe.hostToPing, probe.lastCommonTTL, probe.useUdp, ps);
+        });
+        if (ps.success && ps.status == kPingTTLExpired) {
+            answered = true;
+            if (ps.delay > 0 && ps.delay < static_cast<float>(lowest))
+                lowest = std::max(static_cast<uint32>(ps.delay), lowestAllowed);
+        } else if (!ps.success && !answered) {
+            probe.useUdp = !probe.useUdp;
+        }
+    }
+    if (!answered)
+        return std::nullopt;
+    return lowest == UINT32_MAX ? lowestAllowed : lowest;
+}
+
 // ---------------------------------------------------------------------------
 // Thread entry
 // ---------------------------------------------------------------------------
@@ -481,11 +507,12 @@ void LastCommonRouteFinder::run()
         }
 
         const auto keepGoing = [this] { return m_run.load() && enabledNow(); };
-        const PingFn pingFn = [&pinger](uint32 addr, uint8 ttl, bool useUdp) {
-            return pinger.ping(addr, ttl, useUdp);
+        const PingFn pingFn = [this, &pinger](uint32 addr, uint8 ttl, bool useUdp) {
+            return m_pingForTest ? m_pingForTest(addr, ttl, useUdp) : pinger.ping(addr, ttl, useUdp);
         };
 
         RouteProbe probe;
+        uint32 initialPing = 0;
         std::vector<uint32> hosts;
         for (uint32 tries = 0; keepGoing() && !probe.found
                                && (tries < 5 || hasSucceededAtLeastOnce);)
@@ -556,13 +583,38 @@ void LastCommonRouteFinder::run()
                     return QStringLiteral("USS: Try #%1 found no last common host, %2 hosts left")
                         .arg(tries).arg(hosts.size());
                 });
-            if (!probe.found && tries >= 3 && keepGoing()) {
-                logDebug(QStringLiteral("USS: Tracing failed several times, resting 3 minutes"));
+
+            // --- Phase 3: lowest ping (MFC :502-549). A route nobody answers through is a
+            // failed try; MFC took it as found, then held the limit and traced forever. ---
+            if (probe.found && keepGoing()) {
+                logDebug([&]() -> QString { return QStringLiteral("USS: Last common hop at TTL %1: %2, pinging through it to %3")
+                            .arg(probe.lastCommonTTL).arg(ipstr(probe.lastCommonHost), ipstr(probe.hostToPing)); });
+                uint32 lowestInitAllowed;
+                {
+                    std::lock_guard lock(m_prefsMutex);
+                    lowestInitAllowed = m_lowestInitialPingAllowed;
+                }
+                const std::optional<uint32> baseline = measureBaseline(
+                    probe, lowestInitAllowed, pingFn, keepGoing,
+                    [this](uint32 ms) { waitWhileEnabled(ms); });
+                if (baseline) {
+                    initialPing = *baseline;
+                } else {
+                    probe.found = false;
+                    logDebug([&]() -> QString { return QStringLiteral("USS: Try #%1, no answer through the last common hop").arg(tries); });
+                }
+            }
+
+            // Not held down while the next try waits for hosts
+            if (!probe.found) {
                 {
                     std::lock_guard lock(m_prefsMutex);
                     m_upload.store(m_maxUpload);
                 }
                 emit uploadLimitChanged(m_upload.load());
+            }
+            if (!probe.found && tries >= 3 && keepGoing()) {
+                logDebug(QStringLiteral("USS: Tracing failed several times, resting 3 minutes"));
                 setState(UssState::Waiting);
                 waitWhileEnabled(3 * 60 * 1000);
                 setState(UssState::Preparing);
@@ -591,32 +643,7 @@ void LastCommonRouteFinder::run()
         const uint32 lastCommonHost = probe.lastCommonHost;
         const uint8 lastCommonTTL = probe.lastCommonTTL;
         const uint32 hostToPing = probe.hostToPing;
-        bool useUdp = probe.useUdp;
-        logDebug([&]() -> QString { return QStringLiteral("USS: Last common hop at TTL %1: %2, pinging through it to %3")
-                    .arg(lastCommonTTL).arg(ipstr(lastCommonHost), ipstr(hostToPing)); });
-
-        // --- Phase 3: lowest ping, the smallest of ten (MFC :502-549) ---
-        uint32 lowestInitAllowed;
-        {
-            std::lock_guard lock(m_prefsMutex);
-            lowestInitAllowed = m_lowestInitialPingAllowed;
-        }
-        uint32 initialPing = UINT32_MAX;
-        bool foundWorkingPingMethod = false;
-        for (int i = 0; i < kBaselinePingCount && keepGoing(); ++i) {
-            QThread::msleep(kBaselinePingInterval);
-            const PingStatus ps = pinger.ping(hostToPing, lastCommonTTL, useUdp);
-            logUssVerbose([&]() -> QString { return describePing(hostToPing, lastCommonTTL, useUdp, ps); });
-            if (ps.success && ps.status == kPingTTLExpired) {
-                foundWorkingPingMethod = true;
-                if (ps.delay > 0 && ps.delay < static_cast<float>(initialPing))
-                    initialPing = std::max(static_cast<uint32>(ps.delay), lowestInitAllowed);
-            } else if (!ps.success && !foundWorkingPingMethod) {
-                useUdp = !useUdp;
-            }
-        }
-        if (initialPing == UINT32_MAX)
-            initialPing = lowestInitAllowed;
+        const bool useUdp = probe.useUdp;
 
         m_upload.store(startUpload);
         emit uploadLimitChanged(startUpload);
@@ -685,7 +712,7 @@ void LastCommonRouteFinder::run()
             bool pinged = false;
             uint32 pingMs = 0;
             for (int tries = 0; keepGoing() && !pinged && tries < kMaxPingTries; ++tries) {
-                const PingStatus ps = pinger.ping(hostToPing, lastCommonTTL, useUdp);
+                const PingStatus ps = pingFn(hostToPing, lastCommonTTL, useUdp);
                 if (ps.success && ps.status == kPingTTLExpired) {
                     if (ps.destinationAddress != lastCommonHost) {
                         logDebug([&]() -> QString { return QStringLiteral("USS: Network topology has changed at TTL %1 "

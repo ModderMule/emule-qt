@@ -15,6 +15,7 @@
 #include "controls/FilterEdit.h"
 #include "controls/SharedFilesModel.h"
 #include "controls/SharedPartsDelegate.h"
+#include "controls/StatusFilterBar.h"
 #include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FindInListDialog.h"
@@ -44,6 +45,7 @@
 #include "dialogs/TorrentCreatorDialog.h"
 #endif
 #include "panels/Ed3kOwnSetsView.h"
+#include "panels/Ed3kProxyCacheView.h"
 
 #include "search/SearchParams.h"
 #include "utils/Opcodes.h"
@@ -227,6 +229,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         disconnect(m_ipc, nullptr, this, nullptr);
     m_ipc = client;
     m_ownSetsView->setIpcClient(client);
+    m_proxyCacheView->setIpcClient(client);
     if (client && MenuDump::level() > 0 && !findChild<QTimer*>(QStringLiteral("menuDump"))) {
         auto* dump = new QTimer(this);
         dump->setObjectName(QStringLiteral("menuDump"));
@@ -411,9 +414,18 @@ void SharedFilesPanel::onFolderSelectionChanged()
 
     // My ed3k Sets: its rows in place of the file list
     const bool ownSets = item == m_ownSetsItem;
-    m_listStack->setCurrentWidget(ownSets ? static_cast<QWidget*>(m_ownSetsView) : m_fileView);
+    // Proxy cache: the hoster proxy's blobs, likewise
+    const bool proxyCache = item == m_proxyCacheItem;
+    m_listStack->setCurrentWidget(ownSets      ? static_cast<QWidget*>(m_ownSetsView)
+                                  : proxyCache ? static_cast<QWidget*>(m_proxyCacheView)
+                                               : m_fileView);
+    m_networkBar->setEnabled(!ownSets && !proxyCache);   // filters the file list only
     if (ownSets) {
         m_ownSetsView->refresh();
+        return;
+    }
+    if (proxyCache) {
+        m_proxyCacheView->refresh();
         return;
     }
 
@@ -432,6 +444,7 @@ void SharedFilesPanel::onFolderSelectionChanged()
         // The listing is the whole folder: drop the last node's filter (Incomplete,
         // a category, another dir), or it hides every browsed row
         m_proxy->setFolderFilter(SharedFilterType::AllShared, {}, false);
+        m_networkCountTimer->start();
         requestBrowseDirectory(path);
         return;
     }
@@ -441,7 +454,17 @@ void SharedFilesPanel::onFolderSelectionChanged()
     const bool byIncoming = type == SharedFilterType::Incoming || type == SharedFilterType::SharedDirs;
     m_proxy->setFolderFilter(type, byIncoming ? thePrefs.incomingDir() : path,
                              byIncoming);
+    m_networkCountTimer->start();
     requestSharedFiles();
+}
+
+void SharedFilesPanel::onNetworkFilterChanged(int filter)
+{
+    const ViewSelection selection = saveSelection();
+    m_proxy->setNetworkFilter(static_cast<SharedFilesSortProxy::NetworkFilter>(filter));
+    theUiState.setSharedNetworkFilter(m_networkBar->current());
+    restoreSelection(selection);
+    onFileSelectionChanged();
 }
 
 void SharedFilesPanel::onFileSelectionChanged()
@@ -869,6 +892,34 @@ QWidget* SharedFilesPanel::createTopSection()
     headerRow->addWidget(m_headerLabel);
     headerRow->addStretch(1);
 
+    // Files by the network they came from
+    QStringList networks;
+    for (int f = 0; f < SharedFilesSortProxy::NetworkFilterCount; ++f)
+        networks << SharedFilesSortProxy::networkFilterName(static_cast<SharedFilesSortProxy::NetworkFilter>(f));
+    m_networkBar = new StatusFilterBar(networks, theUiState.sharedNetworkFilter());
+    m_networkBar->layout()->setContentsMargins(0, 0, 0, 0);
+    m_networkBar->setFixedHeight(22);
+    m_networkBar->setRowOn(thePrefs.showExtControls());
+    m_networkBar->setToolTip(tr("Files by the network they came from. \"eD2K + ed3k\" also holds "
+                                "the files you shared yourself."));
+    m_proxy->setNetworkFilter(static_cast<SharedFilesSortProxy::NetworkFilter>(m_networkBar->activeFilter()));
+    connect(m_networkBar, &StatusFilterBar::filterChanged, this, &SharedFilesPanel::onNetworkFilterChanged);
+    headerRow->addWidget(m_networkBar);
+
+    // whatever changes the listed rows: at most one recount per 200 ms
+    m_networkCountTimer = new QTimer(this);
+    m_networkCountTimer->setSingleShot(true);
+    m_networkCountTimer->setInterval(200);
+    connect(m_networkCountTimer, &QTimer::timeout, this, &SharedFilesPanel::updateNetworkCounts);
+    const auto recount = [this] {
+        if (!m_networkCountTimer->isActive())
+            m_networkCountTimer->start();
+    };
+    connect(m_model, &QAbstractItemModel::modelReset, this, recount);
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, recount);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, recount);
+    connect(m_model, &QAbstractItemModel::dataChanged, this, recount);
+
     m_reloadButton = new QPushButton(tr("Reload"));
     m_reloadButton->setFlat(true);
     m_reloadButton->setFixedHeight(22);
@@ -924,6 +975,12 @@ QWidget* SharedFilesPanel::createTopSection()
     m_ownSetsItem = new QTreeWidgetItem(m_allSharedItem, {tr("My ed3k Sets")});
     m_ownSetsItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
     m_ownSetsItem->setIcon(0, skinIcon(QStringLiteral(":/icons/SharedFilesList.ico")));
+
+    // Proxy cache (proxy.md §10.1): what the hoster proxy fetched for others; never shared files
+    m_proxyCacheItem = new QTreeWidgetItem(m_allSharedItem, {tr("Proxy cache")});
+    m_proxyCacheItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
+    m_proxyCacheItem->setIcon(0, skinIcon(QStringLiteral(":/icons/FolderOpen.ico")));
+    m_proxyCacheItem->setHidden(!thePrefs.hosterDownloadsOn());
 
     m_allDirsItem = new QTreeWidgetItem(m_folderTree, {tr("All Directories")});
     m_allDirsItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
@@ -1106,6 +1163,7 @@ QWidget* SharedFilesPanel::createTopSection()
                                      SharedFilesModel::ColSharedNetworks});
     m_filterEdit->setHeader(header);
     connect(m_filterEdit, &FilterEdit::filterChanged, m_proxy, &SharedFilesSortProxy::setTextFilter);
+    connect(m_filterEdit, &FilterEdit::filterChanged, m_networkCountTimer, qOverload<>(&QTimer::start));
 
     m_fileView->setItemDelegateForColumn(SharedFilesModel::ColSharedParts,
                                           new SharedPartsDelegate(m_fileView));
@@ -1119,6 +1177,8 @@ QWidget* SharedFilesPanel::createTopSection()
     m_listStack->addWidget(m_fileView);
     m_ownSetsView = new Ed3kOwnSetsView;
     m_listStack->addWidget(m_ownSetsView);
+    m_proxyCacheView = new Ed3kProxyCacheView;
+    m_listStack->addWidget(m_proxyCacheView);
     rightLayout->addWidget(m_listStack, 1);
     m_horzSplitter->addWidget(rightWidget);
 
@@ -1355,6 +1415,18 @@ QWidget* SharedFilesPanel::createBottomTabs()
 
 namespace {
 
+/// The networks a file came from, in a shared row and a browsed one.
+void readOrigin(SharedFileRow& row, const QCborMap& m)
+{
+    for (const auto& t : m.value(QStringLiteral("torrents")).toArray()) {
+        const QCborArray pair = t.toArray();
+        row.torrents.append({pair.at(0).toString(), pair.at(1).toString()});
+    }
+    row.fromTorrent = m.value(QStringLiteral("torrent")).toBool();
+    row.fromUsenet = m.value(QStringLiteral("usenet")).toBool();
+    row.fromHoster = m.value(QStringLiteral("hoster")).toBool();
+}
+
 /// One row as the daemon sends it, in the list reply and in a push.
 SharedFileRow sharedRowFromCbor(const QCborMap& m)
 {
@@ -1379,10 +1451,7 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     row.allTimeAccepted   = m.value(QStringLiteral("allTimeAccepted")).toInteger();
     row.allTimeTransferred = m.value(QStringLiteral("allTimeTransferred")).toInteger();
     row.lastRequested     = m.value(QStringLiteral("lastRequested")).toInteger();
-    for (const auto& t : m.value(QStringLiteral("torrents")).toArray()) {
-        const QCborArray pair = t.toArray();
-        row.torrents.append({pair.at(0).toString(), pair.at(1).toString()});
-    }
+    readOrigin(row, m);
     row.completeSources   = static_cast<int>(m.value(QStringLiteral("completeSources")).toInteger());
     row.completeSourcesLo = static_cast<int>(m.value(QStringLiteral("completeSourcesLo")).toInteger());
     row.completeSourcesHi = static_cast<int>(m.value(QStringLiteral("completeSourcesHi")).toInteger());
@@ -1520,6 +1589,11 @@ void SharedFilesPanel::afterSharedRowsChanged()
     updateEd2kTab();
 }
 
+void SharedFilesPanel::updateNetworkCounts()
+{
+    m_networkBar->setCounts(m_proxy->networkCounts());
+}
+
 void SharedFilesPanel::showFilesCount(int files)
 {
     const int hashing = m_ipc ? m_ipc->sharedHashingCount() : 0;
@@ -1567,6 +1641,7 @@ void SharedFilesPanel::requestBrowseDirectory(const QString& dirPath)
             row.containerExpected = m.value(QStringLiteral("containerExpected")).toString();
             row.containerActual   = m.value(QStringLiteral("containerActual")).toString();
             row.path            = dirPath;
+            readOrigin(row, m);
             if (row.shareChecked)
                 ++sharedCount;
 
@@ -2555,10 +2630,20 @@ void SharedFilesPanel::resetFilesystemTree()
 // Share marks in the folder tree
 // ---------------------------------------------------------------------------
 
+void SharedFilesPanel::setProxyCacheVisible(bool visible)
+{
+    if (!m_proxyCacheItem || m_proxyCacheItem->isHidden() == !visible)
+        return;
+    if (!visible && m_folderTree->currentItem() == m_proxyCacheItem)
+        m_folderTree->setCurrentItem(m_allSharedItem);
+    m_proxyCacheItem->setHidden(!visible);
+}
+
 void SharedFilesPanel::applyDisplayOptions()
 {
     if (auto* view = dynamic_cast<ListTreeView*>(m_fileView))
         view->applyExtColumns(thePrefs.showExtControls());
+    m_networkBar->setRowOn(thePrefs.showExtControls());   // off: all files
     if (m_ed2kMediaInfoCheck)
         m_ed2kMediaInfoCheck->setVisible(thePrefs.showExtControls());
 }

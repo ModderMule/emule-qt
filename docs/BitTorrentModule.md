@@ -48,7 +48,7 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
 - Download: BitTorrent against eD2K and Usenet *together*, by `btDownloadSharePercent`
   (default 25). What the two get is then split between them by `usenetDownloadSharePercent`.
 - Upload: eD2K against BitTorrent by `btUploadSharePercent` (default 25). The line is
-  `UploadQueue::lineCapKB()`: USS's live limit when on, else `maxUpload`. Unlimited = no split.
+  `UploadQueue::lineCapKB()`: USS's live limit when on, else `uploadLineKB()`: `maxUpload`, without one the upload capacity. Unlimited (capacity 0 too) = no split. Download without a limit: the download capacity is divided, only while two engines are active and the capacity is not the shipped default.
 - A share is a floor while the others are busy, never a cap: an idle engine lends its whole
   share, and one pressing its cap is back at its share within ~2 s.
 - BitTorrent's demand: active = a torrent downloading (or fetching metadata) / a torrent with

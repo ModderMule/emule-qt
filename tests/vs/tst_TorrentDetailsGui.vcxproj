@@ -195,6 +195,7 @@
     <ClCompile Include="..\..\src\gui\controls\TorrentOptionsForm.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\DetailDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ClientDetailDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\IpcFeedback.cpp" />
     <ClCompile Include="..\..\src\gui\utils\CountryFlags.cpp" />
@@ -251,6 +252,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\ClientDetailDialog.h">

@@ -330,16 +330,16 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kNodeListMaxAgeDays", 0, 3650, "days", "Refuse fetched or opened ed3k node lists older than this; "
                                                           "0 = no limit. The shipped list has none.");
     t << flag("ed3kSeedFromEd2k", "Seed ed3k Kad from eD2K peers that also speak ed3k while it has few contacts.");
-    // credits (credit.md): off by default, no default chain or contract (§7.1, §9)
-    t << flag("ed3kCreditEnabled", "Use ed3k credits (credit.md). The ledger is public: it shows with whom this "
+    // credits (credit.md): no default chain or contract (§7.1); the uploader's side has no switch
+    t << flag("ed3kCreditDownload", "Use ed3k credits for downloads (credit.md): sign receipts, which is how uploaders earn, bid, and "
+                                   "download through proxies. Uploads always earn. The ledger is public: it shows with whom this "
                                    "node traded, how much and when (§9).");
     t << advanced(text("ed3kCreditChainId", 20, "Chain ID of the credit ledger of the network (decimal). 0 = none."));
     t << advanced(text("ed3kCreditContract", 42, "Address of the credit ledger contract (0x + 40 hex digits)."));
     t << advanced(number("ed3kCreditQuorum", 1, 16, "", "Ledger endpoints that must agree on a read they act on (§7.3)."));
     t << advanced(number("ed3kCreditBidMaxPrice", 0, 9.0e15, "", "Highest price (µ credits per MiB) bid for a priority slot per "
                                                                  "download. 0 = sign receipts only, never pay."));
-    t << advanced(flag("ed3kCreditSell", "Sell priority upload slots for credits (§5.1)."));
-    t << advanced(number("ed3kCreditSellFloor", 0, 9.0e15, "", "Lowest bid (µ credits per MiB) taken for a priority slot."));
+    t << advanced(number("ed3kCreditSellFloor", double(Ed3kCreditPrefs::kSellFloorMin), 9.0e15, "", "Lowest bid (µ credits per MiB) taken for a priority slot."));
     t << advanced(number("ed3kCreditSellSlots", 0, 1000, "", "Upload slots the priority lane counts. 0 = the upload queue's."));
     t << flag("ed3kCreditAutoBid", "Autostart highspeed download: bid the credit factor on every download once the "
                                    "balance reaches the threshold, until about 20 credits are left.");
@@ -381,6 +381,25 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterClipboard", "The GUI watches the clipboard for http/https hoster links.");
     t << flag("ed3kHosterLinkGrabber", "Hoster links collect in the Link Grabber (crawled, checked, editable) before downloading.");
     t << flag("ed3kHosterGrabAll", "Click'n'Load, Add Links and DLC files go to the Link Grabber too; search results never do.");
+    // hoster proxy (proxy.md §10.1); per-account proxy fields ride in ed3kHosterAccounts
+    t << advanced(number("ed3kHosterProxyCache", 0, 9.0e15, "bytes", "Size cap of the hoster proxy's blob store. "
+                                                                      "0 = no cache: a blob goes once nothing pins it."));
+    t << flag("ed3kHosterProxyCacheSeed", "Seed whole blobs of the hoster proxy store as ordinary ed3k sources "
+                                          "(proxy.md §10.1): same liability as any shared file.");
+    t << advanced(number("ed3kHosterProxyFloor", double(Ed3kHosterPrefs::kProxyPriceMin), 9.0e15, "", "Lowest bid (µ credits per MiB) for a hoster proxy turn."));
+    t << advanced(number("ed3kHosterProxyMaxSize", 0, 9.0e15, "bytes", "Largest file fetched for others from a hoster "
+                                                                        "that can't resume."));
+    t << advanced(text("ed3kHosterProxyCacheDir", 1024, "Folder of the hoster proxy's blob store. Empty = HosterProxy in the first temp folder."));
+    t << number("ed3kHosterProxyBuy", 0, 2, "", "Proxy download: hoster files through other users' proxies (paid with credits): 0 off, "
+                "1 per download by hand, 2 by itself for hosters without a premium account of your own.");
+    t << advanced(number("ed3kHosterProxyBuyMaxPrice", double(Ed3kHosterPrefs::kProxyPriceMin), 9.0e15, "", "Highest bid (µ credits per MiB) for a hoster proxy turn."));
+    t << advanced(number("ed3kHosterProxyBuyRootlessCap", 0, 9.0e15, "bytes", "Largest file downloaded from a single hoster proxy "
+                         "with nothing to compare it with. 0 = no limit."));
+    t << advanced(number("ed3kHosterProxyBuyDayCap", 0, 9.0e15, "", "Most µ credits paid to hoster proxies per day. 0 = no limit."));
+    t << flag("ed3kHosterProxyBuySamples", "Compare a few pieces between hoster proxies of different networks. "
+                                          "Only for files without a known ed3k root.");
+    t << advanced(text("ed3kHosterProxyDeny", 4096, "Names and links the hoster proxy never fetches for others: wildcards "
+                                                    "separated by ;"));
     t << flag("ed3kHosterAutoUpdate", "Fetch newer hoster resolver plugins (resolver.zip) from the update manifest; swapped in while the resolver is idle.");
 
     // --- Logging ---

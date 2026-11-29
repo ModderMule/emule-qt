@@ -20,6 +20,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -157,6 +158,13 @@ public:
                                                         const std::function<bool()>& keepGoing,
                                                         const std::function<void(uint32)>& pause);
 
+    /// The smallest of ten pings through the found hop, at least @p lowestAllowed ms. Tries
+    /// the other ping method (@p probe.useUdp) until one works. Empty: nobody answered.
+    [[nodiscard]] static std::optional<uint32> measureBaseline(RouteProbe& probe, uint32 lowestAllowed,
+                                                               const PingFn& ping,
+                                                               const std::function<bool()>& keepGoing,
+                                                               const std::function<void(uint32)>& pause);
+
 signals:
     /// Emitted when the finder needs more hosts for traceroute.
     /// Connect to server/client list providers.
@@ -220,6 +228,8 @@ private:
     // --- Upload limit (atomic, no lock needed) ---
     std::atomic<uint32> m_upload{0};
     std::atomic<bool> m_acceptNewClient{true};
+
+    PingFn m_pingForTest;   ///< set before start(): replaces the real ping
 
     // --- Thread control ---
     std::atomic<bool> m_run{true};

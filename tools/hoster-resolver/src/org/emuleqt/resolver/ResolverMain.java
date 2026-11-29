@@ -122,6 +122,8 @@ public final class ResolverMain {
             m.put("debrid", true);
             m.put("accountHosts", true);
             m.put("code", true);
+            // takes limit (open tasks stop at a byte) and tells resumable
+            m.put("limit", true);
             // takes setTools (ffmpeg paths) at run time
             m.put("tools", true);
             Out.send(m);
@@ -196,6 +198,13 @@ public final class ResolverMain {
         case "open":
             start(new OpenTask(id, str(req.get("url")), Account.of(req), Account.via(req), str(req.get("path")), num(req.get("have"))));
             break;
+        case "limit": {
+            final Task t = TASKS.get(num(req.get("task")));
+            if (t instanceof OpenTask) {
+                ((OpenTask) t).setLimit(num(req.get("to")));
+            }
+            break;
+        }
         case "accountCheck":
             start(new AccountTask(id, str(req.get("host")), Account.of(req), Boolean.TRUE.equals(req.get("askLogin"))));
             break;
