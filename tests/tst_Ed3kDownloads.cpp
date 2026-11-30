@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QDateTime>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -158,6 +159,7 @@ private slots:
     void cancelDeletesACompleteFile();
     void autoClearDropsTheRowKeepsTheFile();
     void aLostSourceHoldsNoSlotAndIsSearchedAgain();
+    void aListingsRangesComeFirst();
     void downloadsOfOneSourceTakeTurns();
     void aHigherPriorityGetsMoreBlocks();
     void aRaisedPriorityTakesTheSource();
@@ -810,6 +812,60 @@ void tst_Ed3kDownloads::aLostSourceHoldsNoSlotAndIsSearchedAgain()
     const std::size_t once = d.sourceSearches();
     QTRY_VERIFY_WITH_TIMEOUT(d.sourceSearches() > once, 10000);
     d.stop();
+}
+
+// Archive Preview: the range it lacks is fetched before the rest; a player keeps its place
+void tst_Ed3kDownloads::aListingsRangesComeFirst()
+{
+    QByteArray data(int(32 * kBlock), Qt::Uninitialized);
+    QRandomGenerator(13).fillRange(reinterpret_cast<quint32*>(data.data()), data.size() / 4);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("a.zip")));
+    a.session.setLimits(512 * 1024, 0);
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    Ed3kDownloadsBridge::setDownloads(&d);
+    const auto bridgeOff = qScopeGuard([] { Ed3kDownloadsBridge::setDownloads(nullptr); });
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("a.zip"), {}, {}, 0, false, 1}).has_value());
+    const std::uint64_t size = std::uint64_t(data.size());
+    // what is asked for
+    const std::vector<std::pair<std::uint64_t, std::uint64_t>> tail{{size - 1000, size - 1}};
+    QVERIFY(d.fetchFirst(a.root, tail));
+    QVERIFY(!d.fetchFirst(a.root, {}));
+    QVERIFY(!d.fetchFirst(a.root, {{size, size + 5}}));
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->blocks.back(), 30000);
+    QVERIFY2(d.info(a.root)->done < size / 2, "the end came in its turn only");
+    QVERIFY(!d.fetchFirst(a.root, tail));   // here
+
+    // the bridge: what the preview reads, and the gaps as pairs
+    const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(a.root.bytes.data()),
+                                                       qsizetype(a.root.bytes.size())).toHex());
+    const auto src = Ed3kDownloadsBridge::archiveSource(hex);
+    QVERIFY(src && !src->complete && !src->canRecover);
+    QCOMPARE(src->size, qint64(size));
+    const QList<qint64> gaps = src->volumes.first().gapPairs;
+    QVERIFY(!gaps.isEmpty() && gaps.size() % 2 == 0);
+    QVERIFY(gaps.last() < qint64(size - kBlock));
+    QVERIFY(!Ed3kDownloadsBridge::archiveSource(QString(64, u'0')));
+
+    // a player's place is not taken
+    const auto blocks = d.info(a.root)->blocks;
+    std::uint64_t missing = 0;
+    for (std::size_t i = blocks.size(); i-- > 0 && missing == 0;)
+        if (!blocks[i])
+            missing = i * kBlock;
+    if (missing > 0) {
+        QCOMPARE(d.playFrom(a.root, missing).value_or(0), missing);
+        (void)d.fetchFirst(a.root, {{0, size - 1}});
+        QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->blocks[std::size_t(missing / kBlock)], 30000);
+    }
+    d.stop();
+    a.shared->stop();
 }
 
 // Protocol.md §12.5: one file stream per uploader (a second FileRequest replaces the first).

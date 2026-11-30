@@ -3,7 +3,6 @@
 
 #include "UsenetBridge.h"
 
-#include "ArchiveRecoveryJob.h"
 #include "BandwidthCoordinator.h"
 #include "Ed3kUploadsBridge.h"
 #include "IndexerQuery.h"
@@ -259,7 +258,7 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
             // encrypted one never will, and the GUI shows this instead of
             // leaving the user with an unexplained greyed-out entry.
             {QStringLiteral("previewNote"), preview.note},
-            // The Archive Preview lists it (GetUsenetArchivePreview).
+            // The Archive Preview lists it (GetArchiveListing).
             {QStringLiteral("archive"), preview.archive},
         };
 
@@ -455,47 +454,29 @@ QCborMap archiveEntriesToCbor(const QString& itemId, int fileIndex)
     };
 }
 
-QCborMap archivePreviewToCbor(const QString& itemId, int fileIndex, bool fetch)
+std::optional<ArchiveSource> archiveSource(const QString& itemId, int fileIndex, bool fetch)
 {
     const auto archive = archiveFileOf(itemId, fileIndex, fetch);
     if (!archive)
-        return {};
-    QCborArray volumes;
-    qint64 size = 0;
+        return std::nullopt;
+    ArchiveSource s;
+    s.index = archive->index;
+    s.name = archive->name;
+    s.single = false;
+    s.joined = archive->joined;
+    s.complete = archive->complete;
+    s.listed = archive->listed;
+    s.waiting = archive->waiting;
+    s.skipped = archive->skipped;
+    s.canRecover = !archive->complete && archive->volumes.size() == 1 && !archive->volumes.first().path.isEmpty();
     for (const auto& v : archive->volumes) {
-        QCborArray gaps;
+        ArchiveVolume volume{v.path, v.size, {}};
         for (const auto& [from, to] : v.gaps)
-            gaps << from << to;
-        volumes.append(QCborMap{{QStringLiteral("path"), v.path},
-                                {QStringLiteral("size"), v.size},
-                                {QStringLiteral("gaps"), gaps}});
-        size += v.size;
+            volume.gapPairs << from << to;
+        s.volumes.append(volume);
+        s.size += v.size;
     }
-    return QCborMap{{QStringLiteral("index"), archive->index},
-                    {QStringLiteral("name"), archive->name},
-                    {QStringLiteral("size"), size},
-                    {QStringLiteral("volumes"), volumes},
-                    {QStringLiteral("joined"), archive->joined},
-                    {QStringLiteral("complete"), archive->complete},
-                    {QStringLiteral("listed"), archive->listed},
-                    {QStringLiteral("waiting"), archive->waiting},
-                    {QStringLiteral("skipped"), archive->skipped},
-                    {QStringLiteral("canRecover"), !archive->complete && archive->volumes.size() == 1
-                                                       && !archive->volumes.first().path.isEmpty()}};
-}
-
-void recoverArchive(const QString& itemId, int fileIndex, int seq,
-                    const std::function<void(const IpcMessage&)>& reply)
-{
-    const auto archive = archiveFileOf(itemId, fileIndex, false);
-    if (!archive || archive->volumes.size() != 1 || archive->volumes.first().path.isEmpty()) {
-        reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
-        return;
-    }
-    const auto& volume = archive->volumes.first();
-    ArchiveRecoveryJob::start({.key = QStringLiteral("usenet/%1/%2").arg(itemId).arg(archive->index),
-                               .path = volume.path, .name = archive->name, .size = volume.size, .gaps = volume.gaps},
-                              seq, reply);
+    return s;
 }
 
 void insertDownloadSplit(QCborMap& stats)

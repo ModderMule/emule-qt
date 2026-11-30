@@ -43,6 +43,9 @@
     <ClCompile Include="dialogs\ArchivePreviewPage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\ArchivePreviewLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\ArchivePreviewPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -643,6 +646,7 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\ArchivePreviewPage.h">
+    <QtMoc Include="dialogs\ArchivePreviewLoader.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\ArchivePreviewPanel.h">

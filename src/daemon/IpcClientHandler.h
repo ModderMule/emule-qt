@@ -319,7 +319,6 @@ private:
     void handleMetaLogout(const Ipc::IpcMessage& msg);
     void handleSetUsenetItemPassword(const Ipc::IpcMessage& msg);
     void handleListUsenetArchiveEntries(const Ipc::IpcMessage& msg);
-    void handleUsenetArchivePreview(const Ipc::IpcMessage& msg);
     void handleSetDownloadCategory(const Ipc::IpcMessage& msg);
     void handleGetDownloadDetails(const Ipc::IpcMessage& msg);
     void handlePreviewDownload(const Ipc::IpcMessage& msg);
@@ -335,7 +334,6 @@ private:
     void handleGetCollectionInfo(const Ipc::IpcMessage& msg);
     void handleSaveCollection(const Ipc::IpcMessage& msg);
     void handleGetKnownFiles(const Ipc::IpcMessage& msg);
-    void handleRecoverArchivePreview(const Ipc::IpcMessage& msg);
 
     /// Reject @p msg when Kad cannot serve it, using the same wording as the Kad branch of
     /// handleStartSearch so every rejection reads alike in the GUI.

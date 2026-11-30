@@ -57,6 +57,16 @@ public:
     /// The bytes, or nothing when any of them is missing or unreadable.
     [[nodiscard]] std::optional<QByteArray> read(qint64 offset, qint64 length) const
     {
+        if (!present(offset, length)) {
+            want(offset, length);
+            return std::nullopt;
+        }
+        return readPresent(offset, length);
+    }
+
+    /// As read(), of no use to the list itself when missing.
+    [[nodiscard]] std::optional<QByteArray> readPresent(qint64 offset, qint64 length) const
+    {
         if (!present(offset, length) || !m_device.seek(offset))
             return std::nullopt;
         QByteArray data = m_device.read(length);
@@ -65,10 +75,20 @@ public:
         return data;
     }
 
+    /// These bytes would have told more.
+    void want(qint64 offset, qint64 length) const
+    {
+        constexpr qsizetype kMaxWanted = 16;
+        if (offset >= 0 && length > 0 && length <= m_size - offset && m_wanted.size() < kMaxWanted)
+            m_wanted.append({offset, offset + length - 1});
+    }
+    [[nodiscard]] const ArchiveGaps& wanted() const { return m_wanted; }
+
 private:
     QIODevice& m_device;
     qint64 m_size;
     const ArchiveGaps& m_gaps;
+    mutable ArchiveGaps m_wanted;
 };
 
 [[nodiscard]] quint16 le16(const QByteArray& d, qsizetype at)
@@ -165,7 +185,7 @@ void applyZip64(const QByteArray& extra, quint64& size, quint64& packed, quint64
 
         // The entry is whole when its local header and its data are there. The local
         // header carries its own extra field, so its length has to be read from it.
-        const auto local = src.read(static_cast<qint64>(localOffset), kZipLocalFixed);
+        const auto local = src.readPresent(static_cast<qint64>(localOffset), kZipLocalFixed);
         if (!local || le32(*local, 0) != kZipLocal) {
             entry.complete = false;
         } else {
@@ -230,10 +250,13 @@ void scanZip(const Source& src, ArchiveScanResult& result)
     // hole further up must not hide a directory that has arrived.
     const qint64 windowStart = src.presentTailStart(std::max<qint64>(0, src.size() - kZipEndFixed - 0xFFFF));
     const qint64 window = src.size() - windowStart;
+    const qint64 fullWindow = std::min(src.size(), kZipEndFixed + 0xFFFF);
+    bool endFound = false;
     if (const auto tail = window >= kZipEndFixed ? src.read(windowStart, window) : std::nullopt) {
         for (qint64 at = window - kZipEndFixed; at >= 0; --at) {
             if (le32(*tail, at) != kZipEnd)
                 continue;
+            endFound = true;
             quint64 count = le16(*tail, at + 10);
             quint64 cdOffset = le32(*tail, at + 16);
             // ZIP64: the real numbers are in the record the locator points at
@@ -256,6 +279,9 @@ void scanZip(const Source& src, ArchiveScanResult& result)
             break;
         }
     }
+    // not even the end record: the end first, then where the local headers stop
+    if (!endFound && window < fullWindow)
+        src.want(src.size() - fullWindow, fullWindow);
 
     // No directory (the end of the file is not there yet): the local headers
     result.entries.clear();
@@ -863,6 +889,7 @@ ArchiveScanResult scanArchive(QIODevice& device, qint64 fileSize, const ArchiveG
     const auto head = src.read(0, std::min<qint64>(8, fileSize));
     if (!head || head->size() < 8) {
         result.status = ArchiveScanResult::Status::InsufficientData;
+        result.wanted = src.wanted();
         return result;
     }
 
@@ -879,6 +906,8 @@ ArchiveScanResult scanArchive(QIODevice& device, qint64 fileSize, const ArchiveG
     } else if (const auto iso = src.read(kIsoFirstDescriptor * kIsoSector + 1, kIsoMark.size()); iso && *iso == kIsoMark) {
         scanIso(src, result);
     }
+    if (result.status != ArchiveScanResult::Status::Ok)
+        result.wanted = src.wanted();
     return result;
 }
 

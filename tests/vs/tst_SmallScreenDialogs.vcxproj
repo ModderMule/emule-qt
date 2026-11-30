@@ -180,6 +180,9 @@
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\AddFriendDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\AddSourceDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPage.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewLoader.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ArchivePreviewFile.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPanel.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BugReportDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
@@ -273,6 +276,12 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\AddSourceDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPage.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewLoader.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPanel.h">

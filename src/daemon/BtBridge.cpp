@@ -2,7 +2,6 @@
 
 #include "BandwidthCoordinator.h"
 #include "BtCreateBridge.h"
-#include "ArchiveRecoveryJob.h"
 #include "Ed3kUploadsBridge.h"
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
@@ -620,6 +619,33 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
     return src;
 }
 
+std::optional<ArchiveSource> archiveSource([[maybe_unused]] const QString& id, [[maybe_unused]] int fileIndex,
+                                           [[maybe_unused]] bool fetch)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto p = s_session ? s_session->filePreview(id, fileIndex, fetch) : std::nullopt;
+    if (!p)
+        return std::nullopt;
+    ArchiveSource s;
+    s.index = p->index;
+    s.name = p->name;
+    s.size = p->size;
+    s.complete = p->complete;
+    s.skipped = p->skipped;
+    ArchiveVolume file{p->path, p->size, {}};
+    qint64 missing = 0;
+    for (const auto& [from, to] : p->gaps) {
+        file.gapPairs << from << to;
+        missing += to - from + 1;
+    }
+    s.canRecover = !p->complete && !p->skipped && missing < p->size;
+    s.volumes = {file};
+    return s;
+#else
+    return std::nullopt;
+#endif
+}
+
 void setI2pRouter(I2pRouter* router)
 {
     s_router = router;
@@ -1017,20 +1043,6 @@ bool wantsI2pRouter(const bt::BtSettings& s, bool enginesHeld)
 #ifdef EMULE_HAVE_BITTORRENT
 namespace {
 
-/// A readable archive from the pieces on disk, into the temp folder; the torrent's file is
-/// only read (as IpcClientHandler::handleRecoverArchivePreview).
-void recoverArchive(const QString& id, int fileIndex, int seq, const std::function<void(const IpcMessage&)>& reply)
-{
-    const auto p = s_session->filePreview(id, fileIndex, false);
-    if (!p) {
-        reply(IpcMessage::makeError(seq, 404, QStringLiteral("Torrent not found")));
-        return;
-    }
-    ArchiveRecoveryJob::start({.key = QStringLiteral("%1/%2").arg(id).arg(p->index),
-                               .path = p->path, .name = p->name, .size = p->size, .gaps = p->gaps},
-                              seq, reply);
-}
-
 void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
 {
     const int seq = msg.seqId();
@@ -1079,28 +1091,13 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
         });
         break;
     case IpcMsgType::GetTorrentFilePreview: {
-        const auto p = s_session->filePreview(id, int(msg.fieldInt(1)), msg.fieldBool(2));
-        if (!p) {
+        const auto source = archiveSource(id, int(msg.fieldInt(1)), msg.fieldBool(2));
+        if (source)
+            reply(IpcMessage::makeResult(seq, true, source->toCbor()));
+        else
             boolResult(false);
-            break;
-        }
-        QCborArray gaps;
-        qint64 missing = 0;
-        for (const auto& [from, to] : p->gaps) {
-            gaps << from << to;
-            missing += to - from + 1;
-        }
-        reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("index"), p->index},
-                                                         {QStringLiteral("name"), p->name},
-                                                         {QStringLiteral("size"), p->size},
-                                                         {QStringLiteral("path"), p->path},
-                                                         {QStringLiteral("gaps"), gaps},
-                                                         {QStringLiteral("complete"), p->complete},
-                                                         {QStringLiteral("skipped"), p->skipped},
-                                                         {QStringLiteral("canRecover"), !p->complete && !p->skipped && missing < p->size}}));
         break;
     }
-    case IpcMsgType::RecoverTorrentArchive: recoverArchive(id, int(msg.fieldInt(1)), seq, reply); break;
     case IpcMsgType::ReannounceTorrent: boolResult(s_session->reannounce(id)); break;
     case IpcMsgType::GetTorrentDetails:
         if (!s_session->torrent(id))

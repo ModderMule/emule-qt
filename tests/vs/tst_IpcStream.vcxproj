@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_IpcStream.cpp" />
     <ClCompile Include="..\..\src\daemon\IpcStreamBridge.cpp" />
+    <ClCompile Include="..\..\src\daemon\ArchiveCopies.cpp" />
     <ClCompile Include="..\..\src\daemon\Ed3kTunnelBridge.cpp" />
   </ItemGroup>
   <ItemGroup>

@@ -1147,9 +1147,11 @@ void UsenetPanel::onArchivePreview()
     if (itemId.isEmpty() || !m_ipc || !m_ipc->isConnected())
         return;
     // any volume: the core says which one opens the set
-    Ipc::IpcMessage req(Ipc::IpcMsgType::GetUsenetArchivePreview);
+    Ipc::IpcMessage req(Ipc::IpcMsgType::GetArchiveListing);
+    req.append(QStringLiteral("usenet"));
     req.append(itemId);
     req.append(qint64(fileIndex));
+    req.append(false);
     req.append(false);
     m_ipc->sendRequest(std::move(req), [self = QPointer(this), itemId](const Ipc::IpcMessage& resp) {
         if (!self)

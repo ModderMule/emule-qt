@@ -376,10 +376,7 @@ enum class IpcMsgType : int {
     /// "Known" side of the collection editor (MFC CopyKnownFileMap).
     GetKnownFiles           = 288,
 
-    /// [hash] -> [ok, path]. Rebuild a readable archive from what a download has so
-    /// far, into a file of its own; the download is only read (MFC "Create preview
-    /// file", CArchiveRecovery::recover).
-    RecoverArchivePreview   = 289,
+    // 289 free (was RecoverArchivePreview, now CreateArchivePreview 1237)
 
     /// [hash: string] -> [ok, swapped: int]. Moves the download's idle A4AF sources
     /// to it (Source Handling > Swap All A4AF Sources to This File).
@@ -849,14 +846,7 @@ enum class IpcMsgType : int {
 
     // -- Usenet, continued (755-799) -------------------------------------------
 
-    /// [itemId, fileIndex: int (any volume; -1: the largest archive), fetch: bool] -> [ok,
-    /// {index, name, size, volumes: [{path (core's disk), size, gaps: [start, end, ...]}],
-    /// joined (the volumes are one file cut in pieces), complete, listed, waiting (its headers
-    /// are being fetched), skipped, canRecover}] or error. What the Archive Preview of a Usenet
-    /// release scans; fetch: the table of contents comes first.
-    GetUsenetArchivePreview = 755,
-    /// [itemId, fileIndex: int] -> [ok, path]. RecoverArchivePreview for a lone archive.
-    RecoverUsenetArchive    = 756,
+    // 755, 756 free (were GetUsenetArchivePreview, RecoverUsenetArchive: now 1236, 1237)
 
     // -- BitTorrent (800-899) -------------------------------------------------
     //
@@ -960,8 +950,7 @@ enum class IpcMsgType : int {
     /// (inclusive), complete, skipped (not selected for download), canRecover}] or error.
     /// What Preview of a torrent file opens; fetch: its first and last pieces come first.
     GetTorrentFilePreview   = 824,
-    /// [id: string, fileIndex: int] -> [ok, path]. RecoverArchivePreview for a torrent's file.
-    RecoverTorrentArchive   = 825,
+    // 825 free (was RecoverTorrentArchive, now CreateArchivePreview 1237)
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //
@@ -1166,7 +1155,7 @@ enum class IpcMsgType : int {
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
-    // download or shared file) or 64 hex (ed3k download root). Stateless: no open/close.
+    // download or shared file), 64 hex (ed3k download root) or CreateArchivePreview's. Stateless: no open/close.
     // Failure: [false, {error: string}].
     /// [id] -> [ok, {name, size, complete, seekable (downloadSeeking on and unfinished)}]
     StatStream              = 1230,
@@ -1186,6 +1175,24 @@ enum class IpcMsgType : int {
     GetTunnelPeers          = 1234,
     /// [node id hex] -> [ok] — unpairs a phone; its open tunnel closes
     RemoveTunnelPeer        = 1235,
+
+    // -- Archive Preview, every network (1236-1238): daemon/ArchiveListingBridge.cpp. kind
+    // "ed2k" (hash of a download or shared file), "ed3k" (download root), "torrent" or "usenet"
+    // (id + fileIndex: any volume; -1: the core picks)
+    /// [kind, id, fileIndex, fetch: bool, scan: bool, wanted: [start, end, ...]] -> [ok, {index,
+    /// name, size, joined, complete, listed, waiting (its headers are fetched), skipped (not
+    /// selected for download), canRecover; scan off, for a client on the core's disk: path, gaps
+    /// [start, end, ...] (inclusive) or volumes: [{path, size, gaps}]; scan on: listing:
+    /// ArchiveListing::toCbor}] or error. fetch: the table of contents comes first; eD2K and
+    /// ed3k: only with Download seeking, and wanted is what the client's last scan missed
+    GetArchiveListing       = 1236,
+    /// [kind, id, fileIndex, transfer: bool] -> [ok, path (core's disk), transfer on: {id, name,
+    /// size}] or error. A readable archive from what has arrived, into a file of its own; the
+    /// download is only read (MFC "Create preview file"). transfer: for this client to read with
+    /// ReadStream(id), deleted on DropArchiveCopy, when the client goes, or unread for 10 min
+    CreateArchivePreview    = 1237,
+    /// [id] -> [ok]
+    DropArchiveCopy         = 1238,
 
     // -- ed3k set options (Ed3kSetsBridge.cpp; the rest of the sets at 1110-1119)
     /// [id, exts ([ext]; null: back to the author's or the default)] -> [ok] — the file types a

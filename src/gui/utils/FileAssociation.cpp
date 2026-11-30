@@ -352,7 +352,7 @@ QList<RegistryValue> registryValues(const QString& exePath, FileTypes types)
     // a URL scheme, like ed2k (Ed2kSchemeHandler)
     const auto urlScheme = [&](const QString& scheme, const QString& name) {
         out.append({scheme, {}, name});
-        out.append({scheme, QStringLiteral("URL Protocol"), {}});
+        out.append(RegistryValue{scheme, QStringLiteral("URL Protocol"), {}});
         out.append({scheme + QStringLiteral("/DefaultIcon"), {}, icon});
         out.append({scheme + QStringLiteral("/shell/open/command"), {}, command});
     };

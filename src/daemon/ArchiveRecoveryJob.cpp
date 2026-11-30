@@ -5,10 +5,8 @@
 
 #include "ArchiveRecoveryJob.h"
 
-#include "IpcMessage.h"
 #include "archive/ArchiveRecovery.h"
 #include "files/PartFile.h"
-#include "prefs/Preferences.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -19,33 +17,29 @@
 
 namespace eMule::ArchiveRecoveryJob {
 
-using Ipc::IpcMessage;
-
-void start(const Source& source, int seq, const std::function<void(const IpcMessage&)>& reply)
+void start(const Source& source, const std::function<void(const QString& path, bool running)>& done)
 {
     static QSet<QString> s_running;   // main thread
     if (s_running.contains(source.key)) {
-        reply(IpcMessage::makeError(seq, 409, QCoreApplication::translate("BtBridge", "A preview file is already being created.")));
+        done({}, true);
         return;
     }
     s_running.insert(source.key);
     std::vector<Gap> filled;
     qint64 at = 0;
-    for (const auto& [from, to] : source.gaps) {
-        if (from > at)
-            filled.push_back({static_cast<uint64>(at), static_cast<uint64>(from - 1)});
-        at = to + 1;
+    for (qsizetype i = 0; i + 1 < source.gapPairs.size(); i += 2) {
+        if (source.gapPairs.at(i) > at)
+            filled.push_back({static_cast<uint64>(at), static_cast<uint64>(source.gapPairs.at(i) - 1)});
+        at = source.gapPairs.at(i + 1) + 1;
     }
     if (at < source.size)
         filled.push_back({static_cast<uint64>(at), static_cast<uint64>(source.size - 1)});
-    auto* thread = QThread::create([source, filled = std::move(filled), outDir = thePrefs.tempDirs().value(0), seq, reply] {
-        const QString out = ArchiveRecovery::recoverFile(source.path, filled, static_cast<uint64>(source.size), outDir,
-                                                         QFileInfo(source.name).completeBaseName());
-        QMetaObject::invokeMethod(qApp, [out, key = source.key, seq, reply] {
+    auto* thread = QThread::create([source, filled = std::move(filled), done] {
+        const QString out = ArchiveRecovery::recoverFile(source.path, filled, static_cast<uint64>(source.size),
+                                                         source.outDir, QFileInfo(source.name).completeBaseName());
+        QMetaObject::invokeMethod(qApp, [out, key = source.key, done] {
             s_running.remove(key);
-            reply(out.isEmpty()
-                      ? IpcMessage::makeError(seq, 422, QCoreApplication::translate("BtBridge", "No readable archive could be built from what has arrived so far."))
-                      : IpcMessage::makeResult(seq, true, QCborValue(out)));
+            done(out, false);
         }, Qt::QueuedConnection);
     });
     thread->setObjectName(QStringLiteral("ArchiveRecovery"));

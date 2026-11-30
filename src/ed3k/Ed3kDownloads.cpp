@@ -438,15 +438,30 @@ std::optional<std::uint64_t> Ed3kDownloads::playFrom(const ffi::Root& root, std:
         return held;
     // the first missing block: there on, in file order
     const std::uint64_t at = held / kBlock * kBlock;
-    const bool moved = e->focus != at || e->focusUntil.hasExpired();
-    e->focus = at;
-    e->focusUntil.setRemainingTime(PartFile::kStreamFocusMs);
-    if (moved) {
-        if (auto* engine = m_session.engine())
-            (void)engine->downloadFocus(m_session.now(), root, at);
-        requestBlocks(root);
-    }
+    setFocus(*e, at, PartFile::kStreamLead, true);
     return held;
+}
+
+bool Ed3kDownloads::fetchFirst(const ffi::Root& root,
+                               const std::vector<std::pair<std::uint64_t, std::uint64_t>>& ranges)
+{
+    Entry* e = entryOf(root);
+    if (!e || e->info.state == Ed3kDownloadInfo::State::Complete || e->info.state == Ed3kDownloadInfo::State::Failed)
+        return false;
+    for (const auto& [from, to] : ranges) {
+        if (from > to || from >= e->info.size)
+            continue;
+        const std::uint64_t last = std::min(to, e->info.size - 1) / kBlock;
+        std::uint64_t b = from / kBlock;
+        while (b <= last && b < e->have.size() && e->have[std::size_t(b)])
+            ++b;
+        if (b > last || b >= e->have.size())
+            continue;
+        if (!e->focus || !e->focusPlayer || e->focusUntil.hasExpired())   // else: the player's bytes first
+            setFocus(*e, b * kBlock, (last - b + 1) * kBlock, false);
+        return true;
+    }
+    return false;
 }
 
 bool Ed3kDownloads::setCategory(const ffi::Root& root, int category)
@@ -744,7 +759,7 @@ std::vector<std::uint64_t> Ed3kDownloads::wantedBlocks(const Download& d) const
     if (e->focus && !e->focusUntil.hasExpired()) {
         const std::uint64_t from = *e->focus;
         std::ranges::stable_partition(wanted, [&](std::uint64_t off) {
-            return off >= from && off < from + PartFile::kStreamLead;
+            return off >= from && off < from + e->focusLength;
         });
     }
     return wanted;
@@ -1500,6 +1515,21 @@ void Ed3kDownloads::dropSharedDuplicate(const ffi::Root& root)
     if (const Entry* e = entryOf(root))
         logInfo(QStringLiteral("download of \"%1\" dropped: the file is shared already").arg(e->info.name));
     (void)cancel(root);
+}
+
+void Ed3kDownloads::setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player)
+{
+    const bool moved = e.focus != at || e.focusUntil.hasExpired();
+    e.focus = at;
+    e.focusLength = length;
+    e.focusPlayer = player;
+    e.focusUntil.setRemainingTime(PartFile::kStreamFocusMs);
+    if (!moved)
+        return;
+    const ffi::Root root = e.info.root;
+    if (auto* engine = m_session.engine())
+        (void)engine->downloadFocus(m_session.now(), root, at);
+    requestBlocks(root);
 }
 
 } // namespace eMule::ed3k

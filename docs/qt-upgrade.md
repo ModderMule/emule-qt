@@ -91,6 +91,8 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
 
 - After a Qt change remove `CMakeCache.txt` and `CMakeFiles/` in the `emuleqt-linux-build` volume
   (or use a new volume): the cache keeps the old Qt paths.
+- Tests: `-e LC_ALL=en_US.UTF-8` (the `C` locale sorts no numbers: `tst_BtTorrentCreator`), `--tmpfs /tmp:size=3g`.
+  Keep ~15 GB free in Docker: a full disk looks like random test failures.
 - `emuleqt-linux-builder:x64` (gcc 12, own recipe, no Dockerfile in the repo) is a separate image
   with its own volume `emuleqt-linux-build-x64`.
 
@@ -103,6 +105,7 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
 - New system libraries: on Linux `ldd /opt/qt/lib/*.so | grep "not found"`. 6.12's Multimedia needs
   libva (`libva-dev` to link, `libva2 libva-drm2 libva-x11-2` at run time), otherwise linking fails with
   ``undefined reference to `vaErrorStr'``. `docker/emuleqt/Dockerfile` has no `libva-dev` yet.
+- gcc + 6.12: `list.append({a, b, {}})` with two `QString`s is ambiguous: name the type (`append(Item{...})`).
 - Private layouts that follow Qt: `UiState::repairedHeaderState` (QHeaderView state, checked on 6.10);
   Wayland plugin names in `scripts/bundle-linux.sh`.
 - Version-dependent tests: `kRelayMinQt` (6.12.1) in `tests/tst_BindInterface.cpp`: Qt before it can

@@ -190,9 +190,6 @@ signals:
     void postFileComment(const QStringList& fileHashes, const QString& comment, int rating,
                          bool keepEmpty);
 
-    /// The Archive Preview page asks for a preview file of the download.
-    void archivePreviewFileRequested(const QString& fileHash);
-
     /// The File Names page asks for the download to be renamed.
     void renameFileRequested(const QString& fileHash, const QString& newName);
 

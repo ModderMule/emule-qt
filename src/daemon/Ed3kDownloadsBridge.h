@@ -9,6 +9,7 @@
 /// holding it; only when one told its bitmap).
 
 #include "IpcMessage.h"
+#include "archive/ArchiveListing.h"
 
 #include <QCborMap>
 
@@ -53,6 +54,10 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 /// its file, size and the end of the bytes held from there (Ed3kDownloads::playFrom, which
 /// fetches the blocks there first). `found` false: none, failed, or no node.
 [[nodiscard]] UsenetStreamSource streamFrom(const QString& hexRoot, qint64 offset);
+/// The download of @p hexRoot as the Archive Preview reads it. nullopt: none, failed, or no node.
+[[nodiscard]] std::optional<ArchiveSource> archiveSource(const QString& hexRoot);
+/// A listing reads the first of @p ranges not held (Ed3kDownloads::fetchFirst).
+void fetchFirst(const QString& hexRoot, const ArchiveGaps& ranges);
 
 /// "Move to" (#187) of the download of @p hexRoot. Empty: started; else why not.
 [[nodiscard]] QString moveTo(const QString& hexRoot, const QString& dir);

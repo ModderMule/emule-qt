@@ -201,6 +201,9 @@ public:
     /// PartFile::kStreamLead ahead: the blocks from the first missing one go first, their
     /// hash values too (downloadFocus), for PartFile::kStreamFocusMs.
     std::optional<std::uint64_t> playFrom(const ::ed3k::Root& root, std::uint64_t offset);
+    /// A listing (Archive Preview) reads the first range not held of @p ranges (inclusive
+    /// ends): as PartFile::fetchFirst. False: all held, or nothing to fetch.
+    bool fetchFirst(const ::ed3k::Root& root, const std::vector<std::pair<std::uint64_t, std::uint64_t>>& ranges);
     /// An unfinished download to @p owner (Ed3kSets: an imported member of an unknown set).
     bool setOwner(const ::ed3k::Root& root, const QString& owner);
     /// Complete rows leave the list; their files stay (served on by the share list, if it took them).
@@ -320,6 +323,8 @@ private:
         bool moving = false;             ///< moveTo() runs
         bool resumeAfterMove = false;
         std::optional<std::uint64_t> focus;   ///< playFrom(): first byte fetched first
+        std::uint64_t focusLength = 0;
+        bool focusPlayer = false;             ///< playFrom(), not a listing (fetchFirst)
         QDeadlineTimer focusUntil;       ///< focus ends (onTick)
         QStringList webUrls;             ///< ws= HTTP sources (kept in the .met)
         QStringList webHashUrls;         ///< wh= hash body URLs (kept in the .met)
@@ -382,6 +387,8 @@ private:
     void webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, const std::optional<HashCheckpoint>& cp);
     Entry* entryOfWebSource(std::uint64_t source);
     void markChanged();
+    /// The blocks of @p length from @p at before all else, for PartFile::kStreamFocusMs.
+    void setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player);
     /// The entry changed: its .met is written at the next save.
     void touch(Entry& e);
     void onTick();

@@ -152,6 +152,9 @@ void tst_IpcProtocol::tryDecodeFrame_multipleFrames()
 void tst_IpcProtocol::msgTypeEnum_values()
 {
     // Verify key enum values match the protocol spec
+    QCOMPARE(static_cast<int>(IpcMsgType::GetArchiveListing), 1236);
+    QCOMPARE(static_cast<int>(IpcMsgType::CreateArchivePreview), 1237);
+    QCOMPARE(static_cast<int>(IpcMsgType::DropArchiveCopy), 1238);
     QCOMPARE(static_cast<int>(IpcMsgType::Handshake), 100);
     QCOMPARE(static_cast<int>(IpcMsgType::GetDownloads), 110);
     QCOMPARE(static_cast<int>(IpcMsgType::RenameDownload), 118);
@@ -166,8 +169,6 @@ void tst_IpcProtocol::msgTypeEnum_values()
     // older daemon, which is exactly the failure an enum makes invisible.
     QCOMPARE(static_cast<int>(IpcMsgType::GetUsenetQueue), 723);
     QCOMPARE(static_cast<int>(IpcMsgType::ListUsenetArchiveEntries), 729);
-    QCOMPARE(static_cast<int>(IpcMsgType::GetUsenetArchivePreview), 755);
-    QCOMPARE(static_cast<int>(IpcMsgType::RecoverUsenetArchive), 756);
     // The BitTorrent block (800-899) and its pushes (950-999).
     QCOMPARE(static_cast<int>(IpcMsgType::GetTorrents), 800);
     QCOMPARE(static_cast<int>(IpcMsgType::AddTorrentFile), 801);

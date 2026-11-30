@@ -311,6 +311,7 @@ emule_add_test(tst_SizeContradiction  FOLDER "Files")
 emule_add_test(tst_ArchiveReader       FOLDER "Archive")
 emule_add_test(tst_ArchiveRecovery     FOLDER "Archive")
 emule_add_test(tst_ArchiveScan         FOLDER "Archive")
+emule_add_test(tst_ArchiveListing      FOLDER "Archive")
 emule_add_test(tst_ArchiveUnpack       FOLDER "Archive")
 
 # Module 12: Upload Queue & Transfer Engine
@@ -396,9 +397,18 @@ emule_add_test(tst_IpcMessage    FOLDER "Ipc" LIBRARIES eMule::Ipc)
 # StatStream / ReadStream over IPC (qDonkey phone app): links the daemon lib
 emule_add_test(tst_IpcStream FOLDER "Ipc"
     SOURCES tst_IpcStream.cpp "${CMAKE_SOURCE_DIR}/src/daemon/IpcStreamBridge.cpp"
+            "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveCopies.cpp"
             "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kTunnelBridge.cpp"
     LIBRARIES eMule::Core)
 target_include_directories(tst_IpcStream PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
+# Archive Preview over IPC, every network, and the copies for a GUI elsewhere
+emule_add_test(tst_ArchiveListingBridge FOLDER "Ipc"
+    SOURCES tst_ArchiveListingBridge.cpp "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveListingBridge.cpp"
+            "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveCopies.cpp"
+            "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveRecoveryJob.cpp"
+            "${CMAKE_SOURCE_DIR}/src/daemon/IpcStreamBridge.cpp"
+    LIBRARIES eMule::Core)
+target_include_directories(tst_ArchiveListingBridge PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 emule_add_test(tst_IpcConnection FOLDER "Ipc" LIBRARIES eMule::Ipc)
 emule_add_test(tst_PreferencesIpc FOLDER "Ipc" LIBRARIES eMule::Ipc yaml-cpp::yaml-cpp)
 # Push broadcast rate limiter — pure Qt Core, so it links the real library directly.
@@ -1062,6 +1072,8 @@ emule_add_test(tst_UsenetDetailsDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetDetailsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPage.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ListActivation.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/IpcFeedback.cpp"
@@ -1088,6 +1100,19 @@ target_include_directories(tst_UsenetDetailsDialog PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_UsenetDetailsDialog PRIVATE
+    eMule::Core eMule::Ipc Qt6::Widgets)
+
+# Archive Preview: a local core's files read here, a remote core's listed and fetched
+emule_add_test(tst_ArchivePreviewLoader FOLDER "Gui"
+    SOURCES tst_ArchivePreviewLoader.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/IpcClient.cpp")
+target_include_directories(tst_ArchivePreviewLoader PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_ArchivePreviewLoader PRIVATE
     eMule::Core eMule::Ipc Qt6::Widgets)
 
 # The Usenet queue model's progress bars and file checkboxes, off hand-built rows.
@@ -1756,6 +1781,8 @@ emule_add_test(tst_FileDetailDialog FOLDER "Gui"
     SOURCES tst_FileDetailDialog.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FileDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/DetailDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
@@ -1792,6 +1819,8 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/AddFriendDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/AddSourceDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPage.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/BugReportDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"

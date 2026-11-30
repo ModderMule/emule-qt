@@ -212,8 +212,25 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: vcpkg-${{ env.VCPKG_TARGET_TRIPLET }}-${{ hashFiles('src/vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # protoc for qt_add_protobuf (enodemeta).  The official binary rather than
+      # Chocolatey's: its feed answers 503 at times and the step stayed green.
       - name: Install protoc
-        run: choco install protoc -y --no-progress   # for qt_add_protobuf (enodemeta)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '36.2'
+          $sha = 'F0C128DC0D8492ECEECE83BB459A4C0E316764B929FFBF1AA416357FD644EDD3'
+          $name = "protoc-$ver-win64.zip"
+          $zip = "$env:RUNNER_TEMP\$name"
+          $dir = "$env:RUNNER_TEMP\protoc"
+          curl -fsSL --retry 8 --retry-delay 15 --retry-all-errors -o $zip "https://github.com/protocolbuffers/protobuf/releases/download/v$ver/$name"
+          if ($LASTEXITCODE -ne 0) { throw "protoc download failed ($LASTEXITCODE)" }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "protoc $ver checksum mismatch" }
+          7z x -y "-o$dir" $zip | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)" }
+          echo "$dir\bin" >> $env:GITHUB_PATH
+          & "$dir\bin\protoc.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "protoc does not run ($LASTEXITCODE)" }
 
       # let Ninja use the MSVC compiler (also puts dumpbin on PATH for the
       # bundle verification step below)

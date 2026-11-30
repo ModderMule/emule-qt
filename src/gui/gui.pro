@@ -148,6 +148,7 @@ SOURCES += \
     dialogs/UploadsPage.cpp \
     dialogs/CategoryDialog.cpp \
     dialogs/ArchivePreviewPage.cpp \
+    dialogs/ArchivePreviewLoader.cpp \
     dialogs/ArchivePreviewPanel.cpp \
     dialogs/ClientDetailDialog.cpp \
     dialogs/CommentEditPanel.cpp \
@@ -157,6 +158,7 @@ SOURCES += \
     dialogs/PhonePairDialog.cpp \
     utils/qrcodegen/qrcodegen.cpp \
     utils/CoreConnectScript.cpp \
+    utils/ArchivePreviewFile.cpp \
     dialogs/DetailDialog.cpp \
     dialogs/RememberedSizeDialog.cpp \
     dialogs/FitDialog.cpp \
@@ -311,6 +313,7 @@ HEADERS += \
     dialogs/UploadsPage.h \
     dialogs/CategoryDialog.h \
     dialogs/ArchivePreviewPage.h \
+    dialogs/ArchivePreviewLoader.h \
     dialogs/ArchivePreviewPanel.h \
     dialogs/ClientDetailDialog.h \
     dialogs/CommentEditPanel.h \
@@ -320,6 +323,7 @@ HEADERS += \
     dialogs/PhonePairDialog.h \
     utils/qrcodegen/qrcodegen.hpp \
     utils/CoreConnectScript.h \
+    utils/ArchivePreviewFile.h \
     dialogs/DetailDialog.h \
     dialogs/RememberedSizeDialog.h \
     dialogs/FitDialog.h \

@@ -138,6 +138,41 @@ var SEP='<div class="menusep"></div>';
 // Set by pages that offer Preview; the link plays in the browser or can be copied into a media player.
 var STREAM_TOKEN='';
 function previewItem(path){return STREAM_TOKEN?'<a class="menuitems" href="'+esc(path+'?token='+encodeURIComponent(STREAM_TOKEN))+'" target="_blank" onclick="hideMenu()">'+ic('filetype_video')+esc('{{js:Preview}}')+'</a>'+SEP:'';}
+// What an archive holds: asked again while the core still fetches its table of contents.
+var ARCHIVE_STATUS={complete:'{{js:Archive scanned.}}',incomplete:'{{js:File list may be incomplete.}}',encrypted:'{{js:Headers encrypted - unable to read archive.}}',insufficientData:'{{js:Insufficient data available.}}',noContents:'{{js:Table of contents not found.}}'};
+var archiveJob=0;
+function contentsItem(type,kind,id,file){return type==='archive'||type==='cdimage'?'<a class="menuitems" href="#" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'" data-file="'+(file||0)+'" onclick="hideMenu();return showContents(this)">'+ic('filetype_archive')+esc('{{js:Contents}}')+'</a>':'';}
+function hashKind(hash){return hash.length===64?'ed3k':'ed2k';}
+function archiveSize(n){var u=['B','KB','MB','GB','TB'],i=0;while(n>=1024&&i<4){n/=1024;i++;}return (i?n.toFixed(2):n)+' '+u[+i];}
+function closeContents(){archiveJob++;var b=document.getElementById('archive-box');if(b)b.hidden=true;return false;}
+function showContents(a){
+ var job=++archiveJob,started=Date.now(),b=document.getElementById('archive-box');
+ if(!b){b=document.createElement('div');b.id='archive-box';b.className='un-chooser archive-box';document.body.appendChild(b);}
+ var url='/archive/contents?kind='+encodeURIComponent(a.dataset.kind)+'&id='+encodeURIComponent(a.dataset.id)+'&file='+encodeURIComponent(a.dataset.file);
+ function draw(title,text,rows){
+  var h='<div class="section-header">'+esc(title)+'</div><div class="archive-status">'+esc(text)+'</div>';
+  if(rows.length){
+   h+='<div class="archive-list"><table class="data-table"><thead><tr><th class="left">'+esc('{{js:Name}}')+'</th><th>'+esc('{{js:Size}}')+'</th></tr></thead><tbody>';
+   rows.forEach(function(x){h+='<tr'+(x.here?'':' style="opacity:.55"')+'><td class="left">'+esc(x.name)+'</td><td class="right">'+(x.directory?'':esc(archiveSize(x.size)))+'</td></tr>';});
+   h+='</tbody></table></div>';
+  }
+  b.innerHTML=h+'<div style="text-align:right;padding-top:6px"><button type="button" onclick="closeContents()">'+esc('{{js:Close}}')+'</button></div>';b.hidden=false;
+ }
+ draw('{{js:Contents}}','{{js:Scanning archive...}}',[]);
+ (function poll(){
+  fetch(url,{cache:'no-store'}).then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});}).then(function(r){
+   if(job!==archiveJob)return;
+   var j=r.j;
+   if(r.s!==200){draw('{{js:Contents}}','{{js:The file is not available yet.}}',[]);return;}
+   var text=j.skipped?'{{js:This file is not selected for download.}}':ARCHIVE_STATUS[j.status]||'';
+   if(j.waiting&&!j.items.length)text='{{js:Waiting for the table of contents...}}';
+   if(j.fileCount)text+=' '+emqFmt('{{js:Files: %1}}',j.fileCount);
+   draw(j.name,text,j.items);
+   if(j.waiting&&Date.now()-started<600000)setTimeout(function(){if(job===archiveJob)poll();},3000);
+  }).catch(function(){if(job===archiveJob)draw('{{js:Contents}}','{{js:The file is not available yet.}}',[]);});
+ })();
+ return false;
+}
 function setlang(code){var q=new URLSearchParams(location.search);q.set('setlang',code);location.search=q.toString();}
 
 // --- notices
@@ -408,6 +443,7 @@ function downmenu(e,hash,st){
  var h='';
  var u='w=transfer&file='+encodeURIComponent(hash)+'&op=';
  h+=previewItem('/api/v1/downloads/'+encodeURIComponent(hash)+'/preview');
+ h+=contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash);
  if(st==='paused'||st==='stopped')
   h+=mi(u+'resume','l_resume','{{js:Resume}}');
  if(st==='downloading'||st==='waiting')
@@ -448,7 +484,7 @@ function servermenu(e,ip,port){
 
 function sharedmenu(e,link,hash){
  var m=document.getElementById('sharedmenu');
- m.innerHTML=previewItem('/api/v1/downloads/'+encodeURIComponent(hash)+'/preview')+'<a class="menuitems" href="#" id="copyed2k">'+ic('l_ed2klink')+esc('{{js:Copy ED2K Link}}')+'</a>';
+ m.innerHTML=previewItem('/api/v1/downloads/'+encodeURIComponent(hash)+'/preview')+contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash)+'<a class="menuitems" href="#" id="copyed2k">'+ic('l_ed2klink')+esc('{{js:Copy ED2K Link}}')+'</a>';
  document.getElementById('copyed2k').onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(link);hideMenu();return false;};
  showMenu(e,m);
 }
@@ -796,6 +832,10 @@ img { border: 0; }
 .un-details-grid .k { color:#99CCFF; }
 .un-chooser { position:fixed; left:50%; top:25%; transform:translateX(-50%); background:#005784; border:1px solid #000; padding:8px; z-index:200; min-width:380px; }
 
+.archive-box { max-width:calc(100vw - 24px); top:10%; }
+.archive-list { max-height:60vh; overflow:auto; }
+.archive-status { padding:4px 0; }
+
 /* === Header controls, notices, drag and drop === */
 .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
 .topbar-right { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; justify-content:flex-end; }
@@ -1135,7 +1175,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 
 
 <--TMPL_TRANSFER_DOWN_LINE-->
-<tr data-status="[DownloadStatusKey]" data-status-text="[DownloadStatusText]" oncontextmenu="downmenu(event,'[DownloadFileHash]','[DownloadStatusKey]')">
+<tr data-status="[DownloadStatusKey]" data-status-text="[DownloadStatusText]" data-type="[DownloadFileType]" oncontextmenu="downmenu(event,'[DownloadFileHash]','[DownloadStatusKey]')">
  <td class="chk" [AdminHidden]><input type="checkbox" name="file" value="[DownloadFileHash]"></td>
  <td class="left">
   <span class="icon icon-[DownloadStatus]" style="vertical-align:middle"></span>
@@ -1466,6 +1506,7 @@ function unMenu(e,tr){
  var t=unPreviewTarget(isFile?tr:item);
  UN.menuId=id;UN.menuFile=t.file;
  h+=t.file>=0?unMi('filetype_video','{{js:Preview}}','unPreview(UN.menuId,UN.menuFile)'):unMiOff('filetype_video','{{js:Preview}}',t.note||'{{js:Nothing here can be previewed yet.}}');
+ if(isFile&&tr.dataset.archive==='1')h+=contentsItem('archive','usenet',id,tr.dataset.index);
  UN.menuRow=isFile?tr:item;
  var openable=isFile?tr.dataset.final==='1':(item&&item.dataset.status==='complete'&&item.dataset.payload==='1');
  h+=openable&&one?unMi('filetype_other','{{js:Open File}}',isFile?'unOpenFile(UN.menuRow)':'unOpenPayload(UN.menuRow)',true):unMiOff('filetype_other','{{js:Open File}}');
@@ -1639,7 +1680,7 @@ unRestore();
 
 
 <--TMPL_USENET_FILE_LINE-->
-<tr class="un-file [UsenetFileClass]" data-id="[UsenetId]" data-index="[UsenetFileIndex]" data-preview="[UsenetFilePreview]" data-note="[UsenetFileNote]" data-open="[UsenetFileOpen]" data-play="[UsenetFilePlay]" data-final="[UsenetFileHasFinal]" hidden>
+<tr class="un-file [UsenetFileClass]" data-id="[UsenetId]" data-index="[UsenetFileIndex]" data-preview="[UsenetFilePreview]" data-archive="[UsenetFileArchive]" data-note="[UsenetFileNote]" data-open="[UsenetFileOpen]" data-play="[UsenetFilePlay]" data-final="[UsenetFileHasFinal]" hidden>
  <td></td>
  <td class="left un-fname" title="[UsenetFileTitle]"><span class="icon icon-filetype_[UsenetFileType]" style="vertical-align:middle"></span>&nbsp;[UsenetFileName]</td>
  <td class="right">[UsenetFileSize]</td>
@@ -1791,7 +1832,7 @@ unRestore();
  </td>
  <td class="center">[TorrentFilePriority]</td>
  <td class="center">[TorrentFileAvailability]</td>
- <td class="center"><a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a></td>
+ <td class="center"><a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a> <a href="#" data-kind="torrent" data-id="[TorrentId]" data-file="[TorrentFileIndex]" onclick="return showContents(this)" [TorrentFileContentsOff]>{{Contents}}</a></td>
 </tr>
 <--TMPL_TORRENT_FILE_LINE_END-->
 
@@ -2133,7 +2174,7 @@ function hosterProxy(f){
 
 
 <--TMPL_SHARED_LINE-->
-<tr data-link="[SharedED2kLink]" data-hash="[SharedFileHash]" oncontextmenu="sharedmenu(event,this.dataset.link,this.dataset.hash)">
+<tr data-link="[SharedED2kLink]" data-hash="[SharedFileHash]" data-type="[SharedFileType]" oncontextmenu="sharedmenu(event,this.dataset.link,this.dataset.hash)">
  <td class="left">
   <span class="icon icon-filetype_[SharedFileType]" style="vertical-align:middle"></span>
   <span class="icon icon-rating_[SharedFake]" style="vertical-align:middle" title="[SharedFakeTitle]"></span>

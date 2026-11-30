@@ -400,8 +400,7 @@ void UsenetDetailsDialog::buildUi()
     filesLayout->addWidget(m_checks->createButtonRow(this));
     filesLayout->addWidget(tree, 1);
 
-    m_preview = new ArchivePreviewPage(m_ipc, Ipc::IpcMsgType::GetUsenetArchivePreview,
-                                       Ipc::IpcMsgType::RecoverUsenetArchive, this);
+    m_preview = new ArchivePreviewPage(m_ipc, QStringLiteral("usenet"), this);
     m_preview->setSubject(m_itemId);
     m_preview->hide();   // until the release has an archive
     m_tabs = new QTabWidget(this);

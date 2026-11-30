@@ -371,7 +371,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.7.46",
+        "version": "0.8.0",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -540,6 +540,110 @@
                 "tags": [
                     "App"
                 ]
+            }
+        },
+        "/api/v1/archives/{kind}/{id}": {
+            "get": {
+                "description": "ZIP, RAR, 7z, ISO and more, of a download as far as it is here. status: complete, incomplete, encrypted (its headers), insufficientData or noContents. waiting: ask again, more of its table of contents is on its way. items: name, directory, size, here (all its data is), crc, attributes, modified, comment; 20000 at most, fileCount counts all.",
+                "operationId": "archives.contents",
+                "parameters": [
+                    {
+                        "description": "ed2k: a download or shared file; ed3k: a download.",
+                        "in": "path",
+                        "name": "kind",
+                        "required": true,
+                        "schema": {
+                            "description": "ed2k: a download or shared file; ed3k: a download.",
+                            "enum": [
+                                "ed2k",
+                                "ed3k",
+                                "torrent",
+                                "usenet"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.",
+                        "in": "query",
+                        "name": "fileIndex",
+                        "required": false,
+                        "schema": {
+                            "default": -1,
+                            "description": "File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.",
+                            "minimum": -1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Fetch its table of contents first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                        "in": "query",
+                        "name": "fetch",
+                        "required": false,
+                        "schema": {
+                            "default": true,
+                            "description": "Fetch its table of contents first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "What an archive holds",
+                "tags": [
+                    "Archives"
+                ],
+                "x-mcp-tool": "archive_contents"
             }
         },
         "/api/v1/capabilities": {
@@ -8207,6 +8311,9 @@
         },
         {
             "name": "Diagnostics"
+        },
+        {
+            "name": "Archives"
         },
         {
             "name": "Uploads"

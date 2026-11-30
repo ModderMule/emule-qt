@@ -2,15 +2,12 @@
 
 /// @file ArchiveRecoveryJob.h
 /// @brief "Create preview file" for a torrent's or a Usenet release's archive: a readable
-///        copy from the bytes on disk, built on a worker thread (as RecoverArchivePreview).
+///        copy from the bytes on disk, built on a worker thread.
 
 #include <QList>
 #include <QString>
 
 #include <functional>
-#include <utility>
-
-namespace eMule::Ipc { class IpcMessage; }
 
 namespace eMule {
 
@@ -21,11 +18,13 @@ struct Source {
     QString path;   ///< only read
     QString name;
     qint64 size = 0;
-    QList<std::pair<qint64, qint64>> gaps;   ///< missing, inclusive ends, ascending
+    QList<qint64> gapPairs;   ///< missing, flat [start, end, ...], inclusive ends, ascending
+    QString outDir;
 };
 
-/// Into the temp folder. @p reply: [ok, path] or an error; main thread, as the call.
-void start(const Source& source, int seq, const std::function<void(const Ipc::IpcMessage&)>& reply);
+/// @p done: the copy's path, or empty (@p running: a job of this key is under way); main
+/// thread, as the call.
+void start(const Source& source, const std::function<void(const QString& path, bool running)>& done);
 
 } // namespace ArchiveRecoveryJob
 

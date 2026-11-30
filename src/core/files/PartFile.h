@@ -315,6 +315,12 @@ public:
     /// == @p offset when none. When less than kStreamLead follows, the parts from the
     /// first missing byte go first (kStreamFocusMs) and buffered bytes are flushed.
     uint64 playFrom(uint64 offset);
+    /// A listing (Archive Preview) reads the first range not on disk of @p ranges (inclusive
+    /// ends): it goes first for kStreamFocusMs, unless a player has the focus. False: all are
+    /// on disk.
+    bool fetchFirst(const std::vector<Gap>& ranges);
+    /// The gaps plus what is only buffered: the bytes not on disk, sorted.
+    [[nodiscard]] std::vector<Gap> missingOnDisk() const;
     /// The first byte the parts are fetched from while a player streams; none: normal order.
     [[nodiscard]] std::optional<uint64> streamFocus() const;
 
@@ -988,6 +994,8 @@ private:
     bool m_previewPrio = false;
     bool m_pauseOnPreview = false;
     uint64 m_streamFocus = 0;              // playFrom(): first byte fetched first
+    uint64 m_streamFocusLength = kStreamLead;
+    bool m_streamFocusPlayer = false;      // playFrom(), not a listing (fetchFirst)
     QDeadlineTimer m_streamFocusUntil;     // expired: no stream focus
     uint64 m_clientSrcAnswered = 0;  // MFC: m_ClientSrcAnswered
 

@@ -1074,6 +1074,9 @@ void WebServer::registerRoutes()
             [this](const QHttpServerRequest& req) {
                 return handleWebUsenetEntries(req);
             });
+
+        m_server->route(QStringLiteral("/archive/contents"), QHttpServerRequest::Method::Get,
+            [this](const QHttpServerRequest& req) { return handleWebArchive(req); });
     }
 
     // --- Preview streaming (always available, uses stream token auth) ---
@@ -5508,6 +5511,84 @@ QHttpServerResponse WebServer::handleWebUsenetEntries(const QHttpServerRequest& 
                                    query.queryItemValue(QStringLiteral("file")));
 }
 
+QFuture<QHttpServerResponse> WebServer::handleWebArchive(const QHttpServerRequest& req)
+{
+    const WebSessionCheck ses = webSession(req);
+    const TranslationRouter::Scope language(m_translations, webLanguage(ses.id));
+    if (!ses.valid)
+        return finishedResponse(jsonError(401, tr("Session expired — log in again")));
+    const QUrlQuery query(req.query());
+    // a guest looks, and does not change what is downloaded first
+    return listArchiveContents(query.queryItemValue(QStringLiteral("kind")),
+                               query.queryItemValue(QStringLiteral("id"), QUrl::FullyDecoded),
+                               query.queryItemValue(QStringLiteral("file")).toInt(), ses.admin)
+        .then(this, [](const api::Result& r) {
+            return QHttpServerResponse("application/json", QJsonDocument(r.body.toObject()).toJson(QJsonDocument::Compact),
+                                       QHttpServerResponse::StatusCode(r.status));
+        });
+}
+
+QFuture<api::Result> WebServer::listArchiveContents(const QString& kind, const QString& id, int fileIndex, bool fetch)
+{
+    if (!m_archiveLister)
+        return api::Registry::finished(api::error(503, QStringLiteral("Archive listing unavailable")));
+    auto promise = std::make_shared<QPromise<api::Result>>();
+    promise->start();
+    QFuture<api::Result> future = promise->future();
+    m_archiveLister(kind, id, fileIndex, fetch, [promise](const ArchiveListed& listed) {
+        using Status = ArchiveListing::Status;
+        if (!listed) {
+            promise->addResult(api::error(404, QStringLiteral("No such archive")));
+            promise->finish();
+            return;
+        }
+        const auto& [source, listing] = *listed;
+        QString status;
+        switch (listing.status) {
+        case Status::Unknown:          status = QStringLiteral("unknown"); break;
+        case Status::Scanned:          status = QStringLiteral("complete"); break;
+        case Status::Incomplete:       status = QStringLiteral("incomplete"); break;
+        case Status::HeadersEncrypted: status = QStringLiteral("encrypted"); break;
+        case Status::InsufficientData: status = QStringLiteral("insufficientData"); break;
+        case Status::NoContents:       status = QStringLiteral("noContents"); break;
+        }
+        // a page, not a dump: as many as one IPC reply carries
+        QJsonArray items;
+        for (const ArchiveListing::Row& r : listing.rows) {
+            if (items.size() >= ArchiveListing::kMaxRows)
+                break;
+            QJsonObject row{{QStringLiteral("name"), r.name},
+                            {QStringLiteral("directory"), r.directory},
+                            {QStringLiteral("size"), qint64(r.size)},
+                            {QStringLiteral("here"), r.complete}};
+            if (!r.crc.isEmpty())
+                row.insert(QStringLiteral("crc"), r.crc);
+            if (!r.attributes.isEmpty())
+                row.insert(QStringLiteral("attributes"), r.attributes);
+            if (r.modified.isValid())
+                row.insert(QStringLiteral("modified"), r.modified.toUTC().toString(Qt::ISODate));
+            if (!r.comment.isEmpty())
+                row.insert(QStringLiteral("comment"), r.comment);
+            items.append(row);
+        }
+        promise->addResult(api::ok(QJsonObject{
+            {QStringLiteral("name"), source.name},
+            {QStringLiteral("fileIndex"), source.index},
+            {QStringLiteral("size"), source.size},
+            {QStringLiteral("downloaded"), source.complete},
+            {QStringLiteral("skipped"), source.skipped},
+            {QStringLiteral("status"), status},
+            {QStringLiteral("waiting"), !source.skipped && listing.status != Status::Scanned
+                                            && (source.waiting || listing.needsData)},
+            {QStringLiteral("format"), listing.typeName},
+            {QStringLiteral("marks"), QJsonArray::fromStringList(listing.marks)},
+            {QStringLiteral("fileCount"), listing.fileCount},
+            {QStringLiteral("items"), items}}));
+        promise->finish();
+    });
+    return future;
+}
+
 // --- Page ------------------------------------------------------------------------
 
 QString WebServer::mintPageStreamToken(const QString& sessionId)
@@ -5661,6 +5742,8 @@ QString WebServer::buildUsenetList(const QString& /*sessionId*/, const QUrlQuery
             v[QStringLiteral("UsenetFileTitle")] = htmlText(finalPath);
             v[QStringLiteral("UsenetFilePreview")] =
                 f.value(QStringLiteral("previewable")).toBool() ? QStringLiteral("1") : QStringLiteral("0");
+            v[QStringLiteral("UsenetFileArchive")] =
+                f.value(QStringLiteral("archive")).toBool() ? QStringLiteral("1") : QStringLiteral("0");
             v[QStringLiteral("UsenetFileNote")] = htmlText(f.value(QStringLiteral("previewNote")).toString());
             v[QStringLiteral("UsenetFileOpen")] =
                 htmlText(usenetPublishedFor(row, finalPath).value(QStringLiteral("relPath")).toString());
@@ -5944,6 +6027,12 @@ QString WebServer::buildTorrentFiles(const QString& id, const QString& streamTok
             ? htmlText(previewBase + QString::number(index) + tokenQuery) : QString();
         v[QStringLiteral("TorrentFilePreviewOff")] = v.value(QStringLiteral("TorrentFilePreviewUrl")).isEmpty()
             ? QStringLiteral("hidden") : QString();
+        const bool archive = getED2KFileTypeID(path) == ED2KFileType::Archive
+            || getED2KFileTypeID(path) == ED2KFileType::CDImage;
+        v[QStringLiteral("TorrentFileContentsOff")] = archive && index >= 0 && priority > 0 ? QString()
+                                                                                           : QStringLiteral("hidden");
+        v[QStringLiteral("TorrentFileIndex")] = QString::number(index);
+        v[QStringLiteral("TorrentId")] = htmlText(id);
         v[QStringLiteral("TorrentFileName")] = htmlText(path.section(QLatin1Char('/'), -1));
         v[QStringLiteral("TorrentFileTitle")] = htmlText(path);
         v[QStringLiteral("TorrentFileType")] = webFileTypeToken(path);

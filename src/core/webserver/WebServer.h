@@ -10,6 +10,7 @@
 #include "media/ContainerSniffer.h"
 #include "utils/Types.h"
 #include "webserver/ApiRegistry.h"
+#include "archive/ArchiveListing.h"
 #include "webserver/Ed3kWebBackend.h"
 #include "webserver/IndexerWebBackend.h"
 #include "webserver/HosterWebBackend.h"
@@ -229,6 +230,14 @@ public:
     /// Unset: the route answers 503.
     using HosterStreamResolver = std::function<UsenetStreamSource(const QString& id, qint64 offset, bool fetch)>;
     void setHosterStreamResolver(HosterStreamResolver resolver) { m_hosterStreamResolver = std::move(resolver); }
+
+    /// Archive Preview: list an archive ("ed2k", "ed3k", "torrent", "usenet" + id + file index);
+    /// @p fetch: its table of contents first. @p done on the core thread, nullopt: none such.
+    /// Unset: the routes answer 503.
+    using ArchiveListed = std::optional<std::pair<ArchiveSource, ArchiveListing>>;
+    using ArchiveLister = std::function<void(const QString& kind, const QString& id, int fileIndex, bool fetch,
+                                             const std::function<void(const ArchiveListed&)>& done)>;
+    void setArchiveLister(ArchiveLister lister) { m_archiveLister = std::move(lister); }
 
     /// The Usenet page and the /api/v1/usenet routes. Optional and not owned:
     /// without it both answer "Usenet engine unavailable".
@@ -493,6 +502,11 @@ private:
     // like preview they must work with both of those surfaces switched off.
     /// The three read the folder on the pool and answer back on this thread (#84).
     QFuture<QHttpServerResponse> handleIncomingListing(const QHttpServerRequest& req);
+    /// GET /archive/contents of the web interface
+    QFuture<QHttpServerResponse> handleWebArchive(const QHttpServerRequest& req);
+    /// What is in an archive, as GET /api/v1/archives answers
+    [[nodiscard]] QFuture<api::Result> listArchiveContents(const QString& kind, const QString& id, int fileIndex,
+                                                           bool fetch);
     void handleIncomingStream(const QHttpServerRequest& req,
                               QHttpServerResponder& responder);
     void handleIncomingDownload(const QHttpServerRequest& req, QHttpServerResponder& responder);
@@ -839,6 +853,7 @@ private:
     Ed3kFileResolver m_ed3kFileResolver;
     Ed3kStreamResolver m_ed3kStreamResolver;
     BtStreamResolver m_btStreamResolver;
+    ArchiveLister m_archiveLister;
     HosterStreamResolver m_hosterStreamResolver;
 
     // Usenet queue (injected by DaemonApp; not owned)

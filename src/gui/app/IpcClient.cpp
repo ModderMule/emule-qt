@@ -130,7 +130,6 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushDownloadAdded:    return QStringLiteral("PushDownloadAdded");
     case T::PushDownloadRemoved:  return QStringLiteral("PushDownloadRemoved");
     case T::GetKnownFiles:        return QStringLiteral("GetKnownFiles");
-    case T::RecoverArchivePreview: return QStringLiteral("RecoverArchivePreview");
     case T::SwapA4AFToFile:       return QStringLiteral("SwapA4AFToFile");
     case T::UpdateIpFilterNow:    return QStringLiteral("UpdateIpFilterNow");
     case T::RehashAllSharedFiles: return QStringLiteral("RehashAllSharedFiles");
@@ -186,8 +185,6 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetUsenetItemPriority: return QStringLiteral("SetUsenetItemPriority");
     case T::SetUsenetItemPassword: return QStringLiteral("SetUsenetItemPassword");
     case T::CheckUsenetItem:      return QStringLiteral("CheckUsenetItem");
-    case T::GetUsenetArchivePreview: return QStringLiteral("GetUsenetArchivePreview");
-    case T::RecoverUsenetArchive: return QStringLiteral("RecoverUsenetArchive");
     case T::ListUsenetArchiveEntries: return QStringLiteral("ListUsenetArchiveEntries");
     case T::PushUsenetQueueItem:  return QStringLiteral("PushUsenetQueueItem");
     case T::PushUsenetItemRemoved: return QStringLiteral("PushUsenetItemRemoved");
@@ -224,7 +221,6 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::ExportTorrent:        return QStringLiteral("ExportTorrent");
     case T::GetBtStatus:          return QStringLiteral("GetBtStatus");
     case T::GetTorrentFilePreview: return QStringLiteral("GetTorrentFilePreview");
-    case T::RecoverTorrentArchive: return QStringLiteral("RecoverTorrentArchive");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");
@@ -383,6 +379,9 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::AnswerHosterAccountCode: return QStringLiteral("AnswerHosterAccountCode");
     case T::StatStream:           return QStringLiteral("StatStream");
     case T::ReadStream:           return QStringLiteral("ReadStream");
+    case T::GetArchiveListing:    return QStringLiteral("GetArchiveListing");
+    case T::CreateArchivePreview: return QStringLiteral("CreateArchivePreview");
+    case T::DropArchiveCopy:      return QStringLiteral("DropArchiveCopy");
     case T::GetIpcIdentity:       return QStringLiteral("GetIpcIdentity");
     case T::RegisterTunnelPeer:   return QStringLiteral("RegisterTunnelPeer");
     case T::GetTunnelPeers:       return QStringLiteral("GetTunnelPeers");

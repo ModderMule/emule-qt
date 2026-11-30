@@ -179,6 +179,8 @@
     <ClCompile Include="..\tst_FileDetailDialog.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FileDetailDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewLoader.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ArchivePreviewFile.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\DetailDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
@@ -208,6 +210,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\FileDetailDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewLoader.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\DetailDialog.h">

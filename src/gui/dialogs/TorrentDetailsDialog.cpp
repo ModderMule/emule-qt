@@ -133,8 +133,7 @@ TorrentDetailsDialog::TorrentDetailsDialog(IpcClient* ipc, const TorrentListMode
     ArchiveContentsIpc::attach(m_archive, m_ipc, [this] {
         return std::pair{QStringLiteral("torrent"), QCborMap{{QStringLiteral("torrentId"), m_id}}};
     }, QString());
-    m_preview = new ArchivePreviewPage(m_ipc, Ipc::IpcMsgType::GetTorrentFilePreview,
-                                       Ipc::IpcMsgType::RecoverTorrentArchive, this);
+    m_preview = new ArchivePreviewPage(m_ipc, QStringLiteral("torrent"), this);
     m_tabs->insertTab(TabArchivePreview, m_preview, menuIcon("ArchivePreview.ico"), tr("Archive Preview"));
     m_tabs->setTabVisible(TabArchivePreview, false);   // until the torrent has an archive
     m_tabs->setCurrentIndex(s_lastTab == TabArchivePreview ? int(TabInfo) : s_lastTab);

@@ -18,6 +18,7 @@
 #include "Ed3kSearch.h"
 #include "Ed3kSession.h"
 #include "media/MediaInfo.h"
+#include "prefs/Preferences.h"
 
 #include "app/AppContext.h"
 #include "files/KnownFile.h"
@@ -75,6 +76,24 @@ std::optional<ffi::Root> rootOf(const QString& hex)
         return std::nullopt;
     std::memcpy(r.bytes.data(), raw.constData(), r.bytes.size());
     return r;
+}
+
+/// The missing ranges, eD2K's gap pairs (end inclusive)
+QList<qint64> gapPairsOf(const ed3k::Ed3kDownloadInfo& info)
+{
+    QList<qint64> gaps;
+    const auto& held = info.blocks;
+    for (std::size_t b = 0; b < held.size();) {
+        if (held[b]) {
+            ++b;
+            continue;
+        }
+        const std::size_t from = b;
+        while (b < held.size() && !held[b])
+            ++b;
+        gaps << qint64(from * kBarBlock) << qint64(std::min<std::uint64_t>(b * kBarBlock, info.size) - 1);
+    }
+    return gaps;
 }
 
 /// Cancel as eD2K's CancelDownload (MFC MP_CANCEL): a complete file goes from disk too,
@@ -476,18 +495,8 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
     // Archive Preview: the missing ranges, eD2K's gap pairs (end inclusive)
     if (info->state != State::Complete) {
         QCborArray gaps;
-        const auto& held = info->blocks;
-        for (std::size_t b = 0; b < held.size();) {
-            if (held[b]) {
-                ++b;
-                continue;
-            }
-            const std::size_t from = b;
-            while (b < held.size() && !held[b])
-                ++b;
-            gaps.append(qint64(from * kBarBlock));
-            gaps.append(qint64(std::min<std::uint64_t>(b * kBarBlock, info->size) - 1));
-        }
+        for (const qint64 v : gapPairsOf(*info))
+            gaps.append(v);
         m.insert(QStringLiteral("archiveGaps"), gaps);
     }
     m.insert(QStringLiteral("canRecoverArchive"), false);
@@ -518,6 +527,39 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     src.pieces = {{info->path, 0, 0, qint64(info->size)}};
 #endif
     return src;
+}
+
+std::optional<ArchiveSource> archiveSource([[maybe_unused]] const QString& hexRoot)
+{
+#ifdef EMULE_HAVE_ED3K
+    using State = ed3k::Ed3kDownloadInfo::State;
+    const auto r = rootOf(hexRoot);
+    const auto info = s_downloads && r ? s_downloads->info(*r) : std::nullopt;
+    if (!info || info->state == State::Failed || info->path.isEmpty())
+        return std::nullopt;
+    ArchiveSource s;
+    s.name = info->name;
+    s.size = qint64(info->size);
+    s.complete = info->state == State::Complete;
+    s.volumes = {ArchiveVolume{info->path, s.size, s.complete ? QList<qint64>() : gapPairsOf(*info)}};
+    s.waiting = info->state == State::Downloading && thePrefs.downloadSeeking();
+    return s;
+#else
+    return std::nullopt;
+#endif
+}
+
+void fetchFirst([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] const ArchiveGaps& ranges)
+{
+#ifdef EMULE_HAVE_ED3K
+    const auto r = rootOf(hexRoot);
+    if (!s_downloads || !r)
+        return;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> list;
+    for (const auto& [from, to] : ranges)
+        list.emplace_back(std::uint64_t(from), std::uint64_t(to));
+    (void)s_downloads->fetchFirst(*r, list);
+#endif
 }
 
 QString moveTo([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] const QString& dir)

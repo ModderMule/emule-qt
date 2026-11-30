@@ -16,6 +16,7 @@
 #include "controls/SharedFilesModel.h"
 #include "controls/SharedPartsDelegate.h"
 #include "controls/StatusFilterBar.h"
+#include "dialogs/ArchivePreviewLoader.h"
 #include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FindInListDialog.h"
@@ -1348,6 +1349,9 @@ QWidget* SharedFilesPanel::createBottomTabs()
     m_contentStack = new QStackedWidget;
     m_mediaInfoPanel = new MediaInfoPanel;
     m_archivePreview = new ArchivePreviewPanel;
+    m_archiveLoader = new ArchivePreviewLoader(m_archivePreview, m_ipc);
+    m_archiveLoader->setPassive();
+    m_archiveLoader->setActivateOnShow();
     m_contentStack->addWidget(m_mediaInfoPanel);   // index 0
     m_contentStack->addWidget(m_archivePreview);   // index 1
     m_bottomTabs->addTab(scrolled(m_contentStack), skinIcon(QStringLiteral(":/icons/FileInfo.ico")),
@@ -2055,6 +2059,7 @@ void SharedFilesPanel::updateContentTab()
     m_shownContentPath = path;
 
     if (!f) {
+        m_archiveLoader->setSubject({}, {});
         m_archivePreview->clear();
         m_mediaInfoPanel->clear();
         m_contentStack->setCurrentIndex(0);
@@ -2064,31 +2069,22 @@ void SharedFilesPanel::updateContentTab()
     if (isArchiveFile(f->fileType, f->fileName)) {
         m_contentStack->setCurrentIndex(1);
         m_mediaInfoPanel->clear();
-        if (f->isPartFile && m_ipc) {
-            // The .part and its missing ranges are the daemon's to tell. Asked as a download:
-            // the shared list only knows a part file once it has a complete part.
+        m_archiveLoader->setIpc(m_ipc);
+        m_archiveLoader->setSubject(QStringLiteral("ed2k"), f->hash);
+        // a download's .part and its missing ranges, files not on this disk: the core's to tell
+        if (m_ipc && (f->isPartFile || m_archiveLoader->remoteDisk() || !QFileInfo::exists(f->filePath))) {
             m_archivePreview->setFile({}, static_cast<uint64_t>(f->fileSize));
-            IpcMessage msg(IpcMsgType::GetDownloadDetails);
-            msg.append(f->hash);
-            m_ipc->sendRequest(std::move(msg), [this, path](const IpcMessage& resp) {
-                if (path != m_shownContentPath || !resp.isValid() || !resp.fieldBool(0))
-                    return;
-                const QCborMap details = resp.field(1).toMap();
-                QList<qint64> gaps;
-                for (const auto& value : details.value(QLatin1StringView("archiveGaps")).toArray())
-                    gaps << value.toInteger();
-                m_archivePreview->setFile(details.value(QLatin1StringView("dataPath")).toString(),
-                                          static_cast<uint64_t>(details.value(QLatin1StringView("fileSize")).toInteger()));
-                m_archivePreview->setPartFile(gaps, false);
-                m_archivePreview->setAutoScan(thePrefs.autoArchivePreviewStart());
-            });
+            if (m_archivePreview->isVisible())
+                m_archiveLoader->activate();
             return;
         }
+        m_archiveLoader->noteScanned();
         m_archivePreview->setFile(f->filePath, static_cast<uint64_t>(f->fileSize));
         m_archivePreview->setAutoScan(thePrefs.autoArchivePreviewStart());   // else: its Update button
     } else {
         m_contentStack->setCurrentIndex(0);
         m_mediaInfoPanel->setFile(f->filePath, f->fileSize);
+        m_archiveLoader->setSubject({}, {});
         m_archivePreview->clear();
     }
 }
@@ -2432,6 +2428,7 @@ void SharedFilesPanel::fetchAndShowSharedFileDetails(const QString& hash, int ta
         connectKadNotesSearch(dlg, m_ipc, IpcMsgType::GetSharedFileDetails);
         connectCommentFilter(dlg, m_ipc);
         connectCommentPosting(dlg, m_ipc);
+        dlg->setIpc(m_ipc);
         dlg->setWalker(makeSharedFileWalker(hash));
         connectDetailNavigation(dlg, m_ipc, IpcMsgType::GetSharedFileDetails);
         dlg->show();

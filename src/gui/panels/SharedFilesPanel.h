@@ -37,6 +37,7 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+class ArchivePreviewLoader;
 class ArchivePreviewPanel;
 struct FolderEntry;
 class Ed3kOwnSetsView;
@@ -239,6 +240,7 @@ private:
     // Content tab (archive preview / media info)
     QStackedWidget* m_contentStack = nullptr;
     ArchivePreviewPanel* m_archivePreview = nullptr;
+    ArchivePreviewLoader* m_archiveLoader = nullptr;
     MediaInfoPanel* m_mediaInfoPanel = nullptr;
 
     // eD2K Links tab

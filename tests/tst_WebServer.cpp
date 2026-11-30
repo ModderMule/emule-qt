@@ -776,6 +776,7 @@ private slots:
     void ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff();
     void torrentPreviewWaitsAndFetches();
     void torrentPreviewOfASkippedFileIsRefused();
+    void archiveContents_restAndPage();
     void previewLinksCarryAWorkingToken();
 
     // Graphs page data
@@ -2756,6 +2757,90 @@ void tst_WebServer::torrentPreviewWaitsAndFetches()
     QCOMPARE(offsets.first(), kSeek);
     QVERIFY(std::ranges::all_of(offsets, [](qint64 o) { return o >= kSeek; }));
     QVERIFY(fetchedAlways);
+}
+
+// Archive Preview on the web: the core's list by the REST API and by a web session
+void tst_WebServer::archiveContents_restAndPage()
+{
+    struct Asked {
+        QString kind, id;
+        int file = -9;
+        bool fetch = false;
+    } asked;
+    const auto lister = [&asked](const QString& kind, const QString& id, int file, bool fetch,
+                                 const std::function<void(const WebServer::ArchiveListed&)>& done) {
+        asked = {kind, id, file, fetch};
+        if (id == QLatin1StringView("none")) {
+            done(std::nullopt);
+            return;
+        }
+        ArchiveSource s;
+        s.name = QStringLiteral("x.rar");
+        s.index = 2;
+        s.size = 900;
+        s.waiting = true;
+        ArchiveListing l;
+        l.typeName = QStringLiteral("RAR");
+        l.status = ArchiveListing::Status::Incomplete;
+        l.marks = {QStringLiteral("Solid")};
+        l.fileCount = 1;
+        ArchiveListing::Row r;
+        r.name = QStringLiteral("a/<b>.txt");
+        r.size = 7;
+        r.crc = QStringLiteral("CAFEBABE");
+        r.complete = false;
+        l.rows = {r};
+        // later, as a scan on a worker
+        QTimer::singleShot(20, qApp, [done, s, l] { done(std::pair{s, l}); });
+    };
+    const QString path = QStringLiteral("/api/v1/archives/torrent/bt:v1:%1?fileIndex=2").arg(QString(40, u'c'));
+    const QList<std::pair<QByteArray, QByteArray>> key{{"X-Api-Key", m_apiKey.toUtf8()}};
+    QCOMPARE(sendRaw(m_port, "GET", path, {}, {}, key).statusCode, 503);
+    m_webServer->setArchiveLister(lister);
+    const auto off = qScopeGuard([this] { m_webServer->setArchiveLister({}); });
+
+    const Response ok = sendRaw(m_port, "GET", path, {}, {}, key);
+    QCOMPARE(ok.statusCode, 200);
+    QCOMPARE(asked.kind, QStringLiteral("torrent"));
+    QCOMPARE(asked.id, QStringLiteral("bt:v1:") + QString(40, u'c'));
+    QCOMPARE(asked.file, 2);
+    QVERIFY(asked.fetch);
+    const QJsonObject o = QJsonDocument::fromJson(ok.rawBody).object();
+    QCOMPARE(o.value(QStringLiteral("status")).toString(), QStringLiteral("incomplete"));
+    QVERIFY(o.value(QStringLiteral("waiting")).toBool());
+    QCOMPARE(o.value(QStringLiteral("format")).toString(), QStringLiteral("RAR"));
+    const QJsonObject row = o.value(QStringLiteral("items")).toArray().at(0).toObject();
+    QCOMPARE(row.value(QStringLiteral("name")).toString(), QStringLiteral("a/<b>.txt"));
+    QCOMPARE(row.value(QStringLiteral("crc")).toString(), QStringLiteral("CAFEBABE"));
+    QVERIFY(!row.value(QStringLiteral("here")).toBool(true));
+    // nothing about the core's disk
+    QVERIFY(!o.contains(QStringLiteral("path")) && !o.contains(QStringLiteral("volumes")));
+
+    QCOMPARE(sendRaw(m_port, "GET", path + QStringLiteral("&fetch=false"), {}, {}, key).statusCode, 200);
+    QVERIFY(!asked.fetch);
+    QCOMPARE(sendRaw(m_port, "GET", QStringLiteral("/api/v1/archives/usenet/none"), {}, {}, key).statusCode, 404);
+    QCOMPARE(sendRaw(m_port, "GET", QStringLiteral("/api/v1/archives/other/x"), {}, {}, key).statusCode, 400);
+    QCOMPARE(sendRaw(m_port, "GET", path).statusCode, 401);
+
+    // the page's own request: a session, no API key; a guest's look changes no download
+    auto server = startUsenetUi(nullptr);
+    server->setArchiveLister(lister);
+    const QString web = QStringLiteral("/archive/contents?kind=ed2k&id=%1&file=0").arg(QString(32, u'a'));
+    QCOMPARE(sendRaw(server->port(), "GET", web).statusCode, 401);
+    const QString admin = webLogin(server->port(), QStringLiteral("admin-pw"));
+    const QJsonObject page = QJsonDocument::fromJson(
+        rawGetBody(server->port(), web + QStringLiteral("&ses=") + admin).toUtf8()).object();
+    QCOMPARE(page.value(QStringLiteral("items")).toArray().size(), 1);
+    QCOMPARE(asked.kind, QStringLiteral("ed2k"));
+    QVERIFY(asked.fetch);
+    const QString guest = webLogin(server->port(), QStringLiteral("guest-pw"));
+    QVERIFY(rawGetBody(server->port(), web + QStringLiteral("&ses=") + guest).contains(QStringLiteral("items")));
+    QVERIFY(!asked.fetch);
+    // the template's script is whole: no [placeholder] of it was replaced
+    const QString html = rawGetBody(server->port(), QStringLiteral("/?w=transfer&ses=") + admin);
+    QVERIFY(html.contains(QStringLiteral("u[+i]")));
+    QVERIFY(html.contains(QStringLiteral("function showContents(")));
+    server->stop();
 }
 
 void tst_WebServer::torrentPreviewOfASkippedFileIsRefused()

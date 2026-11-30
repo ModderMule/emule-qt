@@ -77,6 +77,8 @@ SOURCES += \
     app/AppContext.cpp \
     app/CoreSession.cpp \
     archive/ArchiveReader.cpp \
+    archive/ArchiveListing.cpp \
+    archive/ArchiveScan.cpp \
     archive/ArchiveContentsHook.cpp \
     archive/ExternalUnpacker.cpp \
     archive/ArchiveRecovery.cpp \
@@ -279,6 +281,8 @@ HEADERS += \
     app/AppContext.h \
     app/CoreSession.h \
     archive/ArchiveReader.h \
+    archive/ArchiveListing.h \
+    archive/ArchiveScan.h \
     archive/ArchiveContentsHook.h \
     archive/ExternalUnpacker.h \
     archive/ArchiveRecovery.h \

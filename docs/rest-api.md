@@ -81,6 +81,12 @@ the link with its key:
 | `GET /torrents/{id}/{fileIndex}/preview-link` | `/torrents/{id}/{fileIndex}/preview` — `fileIndex` -1 = largest video or audio file, else the largest; a file not selected for download: 406 |
 | `GET /hoster/{id}/preview-link` | `/hoster/{id}/preview` — video/audio items only; archive or other file: 406 |
 
+`GET /archives/{kind}/{id}` lists what an archive holds, a download's as far as it is here:
+`kind` is `ed2k` (hash of a download or shared file), `ed3k` (root of a download), `torrent` or
+`usenet` (with `fileIndex`; -1 = the largest). The core reads the headers only and, with `fetch`
+(default), has them downloaded first: always for torrents and Usenet, for eD2K and ed3k while
+"Enable seeking in downloads" is on. `waiting` true: ask again in a few seconds.
+
 The answer is `{url, path, token}`: `url` is absolute, built from the request's scheme and
 `Host`, and goes straight to the player. Each call mints a new token; it lapses after 6 hours
 unused, and only the 16 newest stay valid. The MCP tools (`download_preview_link`,

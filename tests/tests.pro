@@ -108,6 +108,9 @@ SOURCES += \
     tst_IpcMessage.cpp \
     tst_IpcProtocol.cpp \
     tst_IpcStream.cpp \
+    tst_ArchiveListing.cpp \
+    tst_ArchiveListingBridge.cpp \
+    tst_ArchivePreviewLoader.cpp \
     tst_IpcTls.cpp \
     tst_IrcClient.cpp \
     tst_IrcProtocol.cpp \

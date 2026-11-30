@@ -228,6 +228,8 @@
     <ClCompile Include="ArchiveContentsBridge.cpp" />
     <ClCompile Include="ArchiveFill.cpp" />
     <ClCompile Include="ArchiveRecoveryJob.cpp" />
+    <ClCompile Include="ArchiveListingBridge.cpp" />
+    <ClCompile Include="ArchiveCopies.cpp" />
     <ClCompile Include="Ed3kKadBridge.cpp" />
     <ClCompile Include="Ed3kLinksBridge.cpp" />
     <ClCompile Include="UsenetBridge.cpp" />
@@ -255,6 +257,8 @@
     <ClInclude Include="Ed3kHosterBridge.h" />
     <ClInclude Include="ArchiveContentsBridge.h" />
     <ClInclude Include="ArchiveRecoveryJob.h" />
+    <ClInclude Include="ArchiveListingBridge.h" />
+    <ClInclude Include="ArchiveCopies.h" />
     <ClInclude Include="Ed3kKadBridge.h" />
     <ClInclude Include="Ed3kLinksBridge.h" />
     <ClInclude Include="DaemonHosterWebBackend.h" />

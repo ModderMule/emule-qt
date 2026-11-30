@@ -918,6 +918,31 @@ void WebServer::buildApiTable()
         add(op);
     }
 
+    // --- Archives ------------------------------------------------------------------
+    {
+        Operation op = make("archives.contents", Method::Get, "/api/v1/archives/{kind}/{id}",
+                            "Archives", "What an archive holds",
+                            "ZIP, RAR, 7z, ISO and more, of a download as far as it is here. status: "
+                            "complete, incomplete, encrypted (its headers), insufficientData or "
+                            "noContents. waiting: ask again, more of its table of contents is on its "
+                            "way. items: name, directory, size, here (all its data is), crc, "
+                            "attributes, modified, comment; 20000 at most, fileCount counts all.");
+        op.flags = ReadOnly;
+        op.mcpTool = s("archive_contents");
+        op.params = {
+            pathStr(s("kind"), s("ed2k: a download or shared file; ed3k: a download.")).oneOf({s("ed2k"), s("ed3k"), s("torrent"), s("usenet")}),
+            pathStr(s("id"), s("eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.")),
+            queryInt(s("fileIndex"), s("File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.")).atLeast(-1).def(-1),
+            queryBool(s("fetch"), s("Fetch its table of contents first (eD2K, ed3k: with \"Enable "
+                                    "seeking in downloads\" only).")).def(true),
+        };
+        op.asyncHandler = [this](const Call& c) {
+            return listArchiveContents(c.str(L("kind")), c.str(L("id")), static_cast<int>(c.integer(L("fileIndex"))),
+                                       c.flag(L("fetch")));
+        };
+        add(op);
+    }
+
     // --- Uploads -------------------------------------------------------------------
     const auto clientList = [&add, this](const char* id, const char* path, const char* tool,
                                          const char* summary, const char* description,

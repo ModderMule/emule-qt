@@ -19,6 +19,7 @@
 #include "DaemonApp.h"
 #include "Ed3kTunnelBridge.h"
 #include "IpcStreamBridge.h"
+#include "ArchiveListingBridge.h"
 #include "IpcServer.h"
 #include "net/OwnAddress.h"
 #ifdef EMULE_HAVE_ED3K
@@ -50,7 +51,6 @@
 
 #include "app/AppContext.h"
 #include "net/ReachabilityWatch.h"
-#include "archive/ArchiveRecovery.h"
 #include "app/CoreInfo.h"
 #include "app/CoreOps.h"
 #include "app/CoreSession.h"
@@ -521,6 +521,9 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     // remote streaming + pairing (1230-1232): a phone reads file bytes over this link
     if (IpcStreamBridge::handleRequest(msg, this, [this](const IpcMessage& reply) { sendMessage(reply); }))
         return;
+    // Archive Preview of every network (1236-1238)
+    if (ArchiveListingBridge::handleRequest(msg, this, [this](const IpcMessage& reply) { sendMessage(reply); }))
+        return;
     // phones paired for the ed3k tunnel (1233-1235)
     if (Ed3kTunnelBridge::handleRequest(msg, [this](const IpcMessage& reply) { sendMessage(reply); }))
         return;
@@ -596,7 +599,6 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetSpeedHistory:      handleGetSpeedHistory(msg); break;
     case IpcMsgType::GetStatsHistory:      handleGetStatsHistory(msg); break;
     case IpcMsgType::GetKnownFiles:        handleGetKnownFiles(msg); break;
-    case IpcMsgType::RecoverArchivePreview: handleRecoverArchivePreview(msg); break;
     case IpcMsgType::GetPreferences:       handleGetPreferences(msg); break;
     case IpcMsgType::SetPreferences:       handleSetPreferences(msg); break;
     case IpcMsgType::ReloadPreferences:    handleReloadPreferences(msg); break;
@@ -705,8 +707,6 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::MetaLogout:          handleMetaLogout(msg); break;
     case IpcMsgType::SetUsenetItemPassword: handleSetUsenetItemPassword(msg); break;
     case IpcMsgType::ListUsenetArchiveEntries: handleListUsenetArchiveEntries(msg); break;
-    case IpcMsgType::GetUsenetArchivePreview:
-    case IpcMsgType::RecoverUsenetArchive: handleUsenetArchivePreview(msg); break;
     case IpcMsgType::GetUsenetItemDetails:     handleGetUsenetItemDetails(msg);     break;
     case IpcMsgType::SetDownloadCategory:  handleSetDownloadCategory(msg); break;
     case IpcMsgType::GetDownloadDetails:   handleGetDownloadDetails(msg); break;
@@ -5823,41 +5823,6 @@ void IpcClientHandler::handleGetCollectionInfo(const IpcMessage& msg)
 // handleSaveCollection
 // ---------------------------------------------------------------------------
 
-void IpcClientHandler::handleRecoverArchivePreview(const IpcMessage& msg)
-{
-    const QByteArray hashBytes = QByteArray::fromHex(msg.fieldString(0).toLatin1());
-    PartFile* pf = hashBytes.size() == 16 && theApp.downloadQueue
-        ? theApp.downloadQueue->fileByID(reinterpret_cast<const uint8*>(hashBytes.constData()))
-        : nullptr;
-    if (!pf) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Download not found")));
-        return;
-    }
-    if (pf->isRecoveringArchive()) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 409, tr("A preview file is already being created.")));
-        return;
-    }
-
-    pf->flushBuffer();   // what is only buffered is not in the .part yet
-
-    // Into the temp folder, as MFC ("<name>-rec.<ext>"); the download is only read.
-    const QString outDir = thePrefs.tempDirs().value(0);
-    const int seq = msg.seqId();
-    ArchiveRecovery::recoverToCopyAsync(pf, outDir,
-        [self = QPointer<IpcClientHandler>(this), seq](const QString& path) {
-            // back on the handler's thread: sockets are not touched from a worker
-            QMetaObject::invokeMethod(qApp, [self, seq, path] {
-                if (!self)
-                    return;
-                if (path.isEmpty())
-                    self->sendMessage(IpcMessage::makeError(seq, 422,
-                        tr("No readable archive could be built from what has arrived so far.")));
-                else
-                    self->sendMessage(IpcMessage::makeResult(seq, true, QCborValue(path)));
-            }, Qt::QueuedConnection);
-        });
-}
-
 void IpcClientHandler::handleGetKnownFiles(const IpcMessage& msg)
 {
     constexpr qint64 kPageRows = 2000;
@@ -7246,29 +7211,6 @@ void IpcClientHandler::handleListUsenetArchiveEntries(const IpcMessage& msg)
 
     sendMessage(IpcMessage::makeResult(
         msg.seqId(), true, QCborValue(UsenetBridge::archiveEntriesToCbor(itemId, fileIndex))));
-}
-
-void IpcClientHandler::handleUsenetArchivePreview(const IpcMessage& msg)
-{
-    if (!usenet::theUsenetSession || !usenet::theUsenetSession->queue()) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 503,
-                                          QStringLiteral("Usenet engine unavailable")));
-        return;
-    }
-    const QString itemId = msg.fieldString(0);
-    const int fileIndex = int(msg.fieldInt(1));
-    if (msg.type() == IpcMsgType::RecoverUsenetArchive) {
-        UsenetBridge::recoverArchive(itemId, fileIndex, msg.seqId(),
-                                     [self = QPointer(this)](const IpcMessage& reply) {
-                                         if (self)
-                                             self->sendMessage(reply);
-                                     });
-        return;
-    }
-    const QCborMap preview = UsenetBridge::archivePreviewToCbor(itemId, fileIndex, msg.fieldBool(2));
-    sendMessage(preview.isEmpty()
-                    ? IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No such archive"))
-                    : IpcMessage::makeResult(msg.seqId(), true, QCborValue(preview)));
 }
 
 void IpcClientHandler::handleAddNzb(const IpcMessage& msg)

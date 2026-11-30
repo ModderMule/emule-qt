@@ -20,6 +20,9 @@ class QIODevice;
 
 namespace eMule {
 
+/// Missing byte ranges of a part file, inclusive ends, as the gap list has them.
+using ArchiveGaps = QList<std::pair<qint64, qint64>>;
+
 enum class ArchiveScanType { Unknown, Zip, Rar, Ace, Iso };
 
 struct ArchiveScanEntry {
@@ -70,6 +73,8 @@ struct ArchiveScanResult {
     bool iso9660 = false;
     bool joliet = false;
     bool udf = false;
+    /// Unless Ok: the missing ranges the scan ended at, the first one first.
+    ArchiveGaps wanted;
 
     /// Files, without directories (MFC uArchiveFileEntries).
     [[nodiscard]] int fileCount() const;
@@ -79,9 +84,6 @@ struct ArchiveScanResult {
     /// "Bootable,ISO9660,Joliet" for an image (ArchivePreviewDlg.cpp:591-612).
     [[nodiscard]] QString imageInfoLine(const QString& bootableText) const;
 };
-
-/// Missing byte ranges of a part file, inclusive ends, as the gap list has them.
-using ArchiveGaps = QList<std::pair<qint64, qint64>>;
 
 /// What the first bytes say the file is; needs the first 8 bytes to be present.
 [[nodiscard]] ArchiveScanType detectArchiveType(QIODevice& device, const ArchiveGaps& gaps);

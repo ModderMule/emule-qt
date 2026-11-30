@@ -207,6 +207,7 @@
     <ClCompile Include="dialogs\CategoryDialog.cpp" />
     <ClCompile Include="dialogs\AddSourceDialog.cpp" />
     <ClCompile Include="dialogs\ArchivePreviewPage.cpp" />
+    <ClCompile Include="dialogs\ArchivePreviewLoader.cpp" />
     <ClCompile Include="dialogs\ArchivePreviewPanel.cpp" />
     <ClCompile Include="dialogs\MediaInfoPanel.cpp" />
     <ClCompile Include="dialogs\BugReportDialog.cpp" />
@@ -413,6 +414,7 @@
     <ClCompile Include="utils\TaskbarProgressWin.cpp" />
     <ClCompile Include="utils\SharedFilesFetch.cpp" />
     <ClCompile Include="utils\PreviewLauncher.cpp" />
+    <ClCompile Include="utils\ArchivePreviewFile.cpp" />
     <ClCompile Include="utils\StatusBarNotifier.cpp" />
     <ClCompile Include="utils\WebServices.cpp" />
   </ItemGroup>
@@ -509,6 +511,7 @@
     <ClInclude Include="utils\ClientIcons.h" />
     <ClInclude Include="utils\ClientSelection.h" />
     <ClInclude Include="utils\PreviewLauncher.h" />
+    <ClInclude Include="utils\ArchivePreviewFile.h" />
     <ClInclude Include="utils\TextLinks.h" />
     <ClInclude Include="utils\StatusBarNotifier.h" />
     <ClInclude Include="utils\WebServices.h" />
@@ -524,6 +527,7 @@
     <QtMoc Include="dialogs\CategoryDialog.h" />
     <QtMoc Include="dialogs\AddSourceDialog.h" />
     <QtMoc Include="dialogs\ArchivePreviewPage.h" />
+    <QtMoc Include="dialogs\ArchivePreviewLoader.h" />
     <QtMoc Include="dialogs\ArchivePreviewPanel.h" />
     <QtMoc Include="dialogs\MediaInfoPanel.h" />
     <QtMoc Include="dialogs\BugReportDialog.h" />

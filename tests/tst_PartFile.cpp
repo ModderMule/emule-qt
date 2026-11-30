@@ -79,6 +79,9 @@ private slots:
     void chunkSelection_previewBeatsCurrentChunk();
     void chunkSelection_previewTailFormats();
     void playFrom_reportsTheRunAndFocusesTheHole();
+    void fetchFirst_focusesOnlyTheRange();
+    void fetchFirst_leavesAPlayersFocusAlone();
+    void missingOnDisk_countsWhatIsOnlyBuffered();
     void chunkSelection_streamFocusBeatsPreview();
     void emptyBlock_alignsToEmBlockSize();
     void endPhase_followsWhatIsLeft();
@@ -731,6 +734,81 @@ void tst_PartFile::playFrom_reportsTheRunAndFocusesTheHole()
 
     // the end probe
     QCOMPARE(pf.playFrom(PARTSIZE * 20), uint64{PARTSIZE} * 20);
+}
+
+// Archive Preview: the missing headers come first, one range at a time
+void tst_PartFile::fetchFirst_focusesOnlyTheRange()
+{
+    PartFile pf;
+    httpFile(pf, 20);
+    pf.setFileName(QStringLiteral("a.zip"));
+    pf.fillGap(0, 99'999);
+    const uint64 size = PARTSIZE * 20;
+    // the start is here (as good as on disk: nothing buffered), the end is not
+    const std::vector<Gap> ranges{{0, 65'535}, {size - 65'536, size - 1}};
+    QVERIFY(pf.fetchFirst(ranges));
+    QCOMPARE(pf.streamFocus().value_or(0), size - 65'536);
+
+    UpDownClient client;
+    client.setCompleteSource(true);
+    Requested_Block_Struct* block[1] = {};
+    int count = 1;
+    QVERIFY(pf.getNextRequestedBlock(&client, block, count));
+    QCOMPARE(block[0]->startOffset, size - 65'536);
+    // asked for: the next block is an ordinary one, not the parts around the range
+    std::vector<Requested_Block_Struct*> run;
+    QVERIFY(pf.getNextHttpRange(&client, EMBLOCKSIZE, run) > 0);
+    QVERIFY(run.front()->startOffset < size - PARTSIZE);
+    pf.releaseReservedBlocks(run);
+
+    pf.fillGap(size - 65'536, size - 1);
+    QVERIFY(!pf.fetchFirst(ranges));
+    QVERIFY(!pf.fetchFirst({{size, size + 10}}));   // past the end
+    QVERIFY(!pf.fetchFirst({}));
+}
+
+void tst_PartFile::fetchFirst_leavesAPlayersFocusAlone()
+{
+    PartFile pf;
+    httpFile(pf, 20);
+    pf.setFileName(QStringLiteral("movie.mkv"));
+    const uint64 seek = PARTSIZE * 12;
+    QCOMPARE(pf.playFrom(seek), seek);
+    QVERIFY(pf.fetchFirst({{0, 65'535}}));   // missing still
+    QCOMPARE(pf.streamFocus().value_or(0), seek);
+
+    // a listing first: the player takes over
+    PartFile other;
+    httpFile(other, 20);
+    QVERIFY(other.fetchFirst({{PARTSIZE, PARTSIZE + 65'535}}));
+    QCOMPARE(other.streamFocus().value_or(0), uint64{PARTSIZE});
+    QVERIFY(other.fetchFirst({{PARTSIZE * 3, PARTSIZE * 3 + 10}}));   // the next listing moves it
+    QCOMPARE(other.streamFocus().value_or(0), uint64{PARTSIZE} * 3);
+    QCOMPARE(other.playFrom(seek), seek);
+    QCOMPARE(other.streamFocus().value_or(0), seek);
+}
+
+// Bytes in the write buffer read as zeros from the .part: no archive header is taken from there
+void tst_PartFile::missingOnDisk_countsWhatIsOnlyBuffered()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/missing");
+    QDir().mkpath(tempDir);
+    PartFile pf;
+    pf.setFileSize(1000);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+    std::vector<uint8> data(100, 0xBB);
+    pf.writeToBuffer(100, data.data(), 0, 99, nullptr);
+    auto missing = pf.missingOnDisk();
+    QCOMPARE(missing.size(), std::size_t{1});
+    QCOMPARE(missing.front().start, uint64{0});
+    QCOMPARE(missing.front().end, uint64{999});
+    QVERIFY(pf.fetchFirst({{0, 99}}));   // here, not on disk: no focus, the buffer goes out
+    QVERIFY(!pf.streamFocus());
+    pf.flushBuffer();
+    missing = pf.missingOnDisk();
+    QCOMPARE(missing.size(), std::size_t{1});
+    QCOMPARE(missing.front().start, uint64{100});
 }
 
 void tst_PartFile::chunkSelection_streamFocusBeatsPreview()

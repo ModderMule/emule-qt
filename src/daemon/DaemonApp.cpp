@@ -21,6 +21,7 @@
 #include "PowerManager.h"
 #include "ScheduleNetworkBridge.h"
 #include "BandwidthCoordinator.h"
+#include "ArchiveListingBridge.h"
 #include "BtBridge.h"
 #include "BtFileIndex.h"
 #include "SharedFileRows.h"
@@ -1671,6 +1672,10 @@ void DaemonApp::startWebServer()
     m_webServer->setEd3kStreamResolver(&Ed3kDownloadsBridge::streamFrom);
     m_webServer->setBtStreamResolver(&BtBridge::streamFrom);
     m_webServer->setHosterStreamResolver(&Ed3kHosterBridge::streamFrom);
+    m_webServer->setArchiveLister([server = m_webServer.get()](const QString& kind, const QString& id, int fileIndex,
+                                                              bool fetch, const std::function<void(const WebServer::ArchiveListed&)>& done) {
+        ArchiveListingBridge::list({kind, id, fileIndex}, fetch, server, done);
+    });
 
     m_webServer->setUsenetStreamResolver(
         [](const UsenetStreamRequest& ask) -> UsenetStreamSource {

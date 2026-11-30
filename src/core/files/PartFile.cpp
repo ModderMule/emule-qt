@@ -392,9 +392,55 @@ uint64 PartFile::playFrom(uint64 offset)
 
     if (filledEnd < fs && filledEnd - offset < kStreamLead) {
         m_streamFocus = filledEnd;
+        m_streamFocusLength = kStreamLead;
+        m_streamFocusPlayer = true;
         m_streamFocusUntil.setRemainingTime(kStreamFocusMs);
     }
     return diskEnd;
+}
+
+bool PartFile::fetchFirst(const std::vector<Gap>& ranges)
+{
+    const uint64 fs = static_cast<uint64>(fileSize());
+    if (m_status == PartFileStatus::Complete)
+        return false;
+    for (const Gap& range : ranges) {
+        if (range.start > range.end || range.start >= fs)
+            continue;
+        const uint64 end = std::min(range.end, fs - 1);
+        if (isCompleteBDSafe(range.start, end))
+            continue;
+        const auto gap = std::ranges::find_if(m_gapList, [&](const Gap& g) { return g.end >= range.start; });
+        if (gap == m_gapList.end() || gap->start > end) {
+            flushBufferAsync();   // all here, some of it only buffered
+            return true;
+        }
+        if (m_streamFocusPlayer && !m_streamFocusUntil.hasExpired())
+            return true;   // the player's bytes first
+        m_streamFocus = std::max(gap->start, range.start);
+        m_streamFocusLength = end - m_streamFocus + 1;
+        m_streamFocusPlayer = false;
+        m_streamFocusUntil.setRemainingTime(kStreamFocusMs);
+        return true;
+    }
+    return false;
+}
+
+std::vector<Gap> PartFile::missingOnDisk() const
+{
+    std::vector<Gap> all(m_gapList.begin(), m_gapList.end());
+    const auto add = [&all](const BufferedData& bd) { all.push_back({bd.start, bd.end}); };
+    std::ranges::for_each(m_bufferedData, add);
+    std::ranges::for_each(m_flushingData, add);
+    std::ranges::sort(all, {}, &Gap::start);
+    std::vector<Gap> merged;
+    for (const Gap& g : all) {
+        if (!merged.empty() && g.start <= merged.back().end + 1)
+            merged.back().end = std::max(merged.back().end, g.end);
+        else
+            merged.push_back(g);
+    }
+    return merged;
 }
 
 std::optional<uint64> PartFile::streamFocus() const
@@ -1038,7 +1084,7 @@ bool PartFile::getNextRequestedBlock(UpDownClient* sender,
     const std::optional<uint64> focus = streamFocus();
     const uint32 focusPart = focus ? static_cast<uint32>(*focus / PARTSIZE) : 0;
     const uint32 focusLast = focus
-        ? static_cast<uint32>((std::min(*focus + kStreamLead, fs) - 1) / PARTSIZE) : 0;
+        ? static_cast<uint32>((std::min(*focus + m_streamFocusLength, fs) - 1) / PARTSIZE) : 0;
     auto isStreamPart = [&](uint32 p) { return focus && p >= focusPart && p <= focusLast; };
 
     auto allocateFromPart = [&](uint32 partNum) {
@@ -1294,7 +1340,7 @@ uint64 PartFile::getNextHttpRange(UpDownClient* sender, uint64 maxBytes,
     // there), then the preview parts, then the largest stretch
     bool picked = false;
     if (const std::optional<uint64> focus = streamFocus())
-        picked = firstFreeIn(*focus, std::min(*focus + kStreamLead, fs) - 1);
+        picked = firstFreeIn(*focus, std::min(*focus + m_streamFocusLength, fs) - 1);
     if (!picked && previewPartsFirst()) {
         const uint32 pc = partCount();
         for (const uint32 p : {0u, pc - 2u, pc - 1u}) {
