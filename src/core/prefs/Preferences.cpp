@@ -5223,6 +5223,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     {
         // defaults for a key an older daemon does not send
         Ed3kCreditPrefs c;
+        c.useCredits = m_data->ed3kCredit.useCredits;   // YAML only
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kCreditKey(c, it.key().toString(), it.value());
         m_data->ed3kCredit = c;
@@ -6770,6 +6771,7 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kSitePort = (sitePort >= 0 && sitePort <= 65535) ? static_cast<uint16>(sitePort) : 0;
             if (auto cr = e3["credit"]) {
                 Ed3kCreditPrefs& c = m_data->ed3kCredit;
+                c.useCredits = cr["useCredits"].as<bool>(c.useCredits);
                 c.chainId = cr["chainId"].as<uint64>(c.chainId);
                 c.contract = QString::fromStdString(cr["contract"].as<std::string>(c.contract.toStdString())).trimmed();
                 c.quorum = std::clamp<uint32>(cr["quorum"].as<uint32>(c.quorum), 1, 16);
@@ -8397,6 +8399,7 @@ QByteArray Preferences::encode() const
     {
         const Ed3kCreditPrefs& c = m_data->ed3kCredit;
         out << YAML::Key << "credit" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "useCredits" << YAML::Value << c.useCredits;
         out << YAML::Key << "chainId" << YAML::Value << c.chainId;
         out << YAML::Key << "contract" << YAML::Value << c.contract.toStdString();
         out << YAML::Key << "quorum" << YAML::Value << c.quorum;

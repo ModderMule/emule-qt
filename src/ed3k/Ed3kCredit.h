@@ -7,8 +7,9 @@
 /// - The credit key (§2) is Config/ed3k/credit.key: 32 bytes from the CSPRNG that
 ///   ed3k_credit_address takes, owner-only (Ed3kStore), never logged, wiped after use.
 ///   It is made on the first enable or by newKey(); import/export go over local IPC only.
-/// - Both sides are always on; the prefs default to the public ledger: creditConfigure only
-///   with chain ID + contract. Without ledger endpoints receipts are still signed and
+/// - Both sides are on unless useCredits is false (YAML only: no CREDIT capability, nothing
+///   earned, sold, signed, bid or read); the prefs default to the public ledger:
+///   creditConfigure only with chain ID + contract. Without ledger endpoints receipts are still signed and
 ///   kept (§7.3 "A node that reaches no RPC endpoint ..."); nothing is sold then.
 /// - creditConfigure drops the held receipts, so it is called again only when the key, the
 ///   chain, the contract or the endpoints change.

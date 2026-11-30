@@ -530,7 +530,9 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kChaintubeRpc(linesOf(m_chaintubeRpcEdit));
     // thePrefs.setEd3kChain(chainPrefs());   // ToDo: chaintube chain not in the UI for now
     thePrefs.setEd3kCreditRpc(linesOf(m_creditRpcEdit));
-    thePrefs.setEd3kCredit(creditPrefs());
+    Ed3kCreditPrefs credit = creditPrefs();
+    credit.useCredits = thePrefs.ed3kCredit().useCredits;   // YAML only
+    thePrefs.setEd3kCredit(credit);
     Ed3kHosterPrefs h = hosterPrefs();
     // without a daemon the stored passwords are here: keep those not typed again, and the
     // session of an unchanged login

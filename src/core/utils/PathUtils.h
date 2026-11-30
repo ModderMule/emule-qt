@@ -98,6 +98,9 @@ enum class AppDir {
 /// zeros, size kept). False: the file system can't (data unchanged or zeroed, never moved).
 [[nodiscard]] bool punchFileHole(QFile& file, qint64 offset, qint64 len);
 
+/// @p path for the Win32 API: native, absolute, "\\\\?\\" when over MAX_PATH. Elsewhere as it is.
+[[nodiscard]] QString nativeLongPath(const QString& path);
+
 /// Open @p file read-only without locking it against deletion or renaming: on Windows
 /// QFile leaves FILE_SHARE_DELETE out, so a reader would keep a moved .part from going.
 /// @p sequential: hint a front-to-back read.

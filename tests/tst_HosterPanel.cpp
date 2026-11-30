@@ -127,7 +127,7 @@ private slots:
         push(ipc, it);
         QCOMPARE(tree->topLevelItemCount(), 1);
         QVERIFY(tree->topLevelItem(0)->text(5).contains(HosterProxyDialog::creditsText(2'500'000)));
-        QCOMPARE(tree->topLevelItem(0)->text(6), QStringLiteral("proxy"));
+        QCOMPARE(tree->topLevelItem(0)->text(6), QStringLiteral("credit proxy"));
         // done and not proven: said so
         it = item(1, QStringLiteral("a.mkv"), 0, {}, 8, 100, 100);
         it.insert(QStringLiteral("viaProxy"), true);

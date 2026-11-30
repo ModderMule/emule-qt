@@ -522,6 +522,10 @@ void Ed3kCredit::apply()
         m_problem = QStringLiteral("the ed3k node is not running");
         return;
     }
+    if (!m_prefs.useCredits) {
+        unconfigure(QStringLiteral("turned off in the preferences (useCredits)"));
+        return;
+    }
     // §7.1: both parameters from the network
     const auto contract = parseAddress(m_prefs.contract);
     if (m_prefs.chainId == 0 || !contract) {

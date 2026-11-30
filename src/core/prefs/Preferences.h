@@ -73,7 +73,8 @@ struct Ed3kCreditPrefs {
     static constexpr QLatin1StringView kPublicContract{"0x7dB47ff66ED4827F340C422dE2C13429DA50dB10"};
     static constexpr QLatin1StringView kPublicRpc{
         "https://chain.emule-qt.org:2096/ext/bc/2Z5DuiCiPPdcsJYcGs6LYYTbzr3zLbxkq2EqWikdviMUwmmzc6/rpc"};
-    // both sides are always on once the network's ledger is known
+    // both sides are on once the network's ledger is known
+    bool useCredits = true;        ///< YAML only (read at start): false = nothing earned, sold, signed or bid
     uint64 chainId = 0;            ///< ed3kCreditChainId; 0 = none set
     QString contract;              ///< ed3kCreditContract: 0x + 40 hex; empty = none set
     uint32 quorum = 2;             ///< ed3kCreditQuorum: endpoints that must agree (§7.3), held to 1..endpoints

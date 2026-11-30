@@ -87,6 +87,7 @@ private slots:
     void cleanup();
     void offByDefaultMakesNoKey();
     void keyFileOwnerOnlyAndStable();
+    void useCreditsOff();
     void importExportRoundTrip();
     void keyOverIpc();
     void configureReachesTheLedger();
@@ -173,6 +174,35 @@ void tst_Ed3kCredit::keyFileOwnerOnlyAndStable()
     QCOMPARE(key.readAll(), first);
     // no ledger any more: CREDIT no longer advertised, the key stays
     c.setConfig(Ed3kCreditPrefs{}, 0);
+    QVERIFY(!c.status().configured);
+    QVERIFY(QFile::exists(keyPath(dir.path())));
+    s.stop();
+}
+
+void tst_Ed3kCredit::useCreditsOff()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FakeLedger ledger(QStringLiteral("0x7a69"));
+    Ed3kSettings settings = loopback(dir.path());
+    settings.creditRpc = {ledger.url()};
+    Ed3kSession s;
+    QVERIFY(s.start(settings));
+    Ed3kCredit c(s, dir.path());
+    Ed3kCreditPrefs p = testChain();
+    p.useCredits = false;
+    c.setConfig(p, 1);
+    QVERIFY(!c.status().configured);
+    QVERIFY(c.canEnableFile(Ed3kCredit::FileMode::On, 50) == Ed3kCredit::FileModeResult::NotInUse);
+    QVERIFY(!QFile::exists(keyPath(dir.path())));   // no key is made
+    QTest::qWait(300);
+    QVERIFY(ledger.methods.isEmpty());              // nothing asked
+    // on, and off again: the key stays
+    p.useCredits = true;
+    c.setConfig(p, 1);
+    QVERIFY2(c.status().configured, qPrintable(c.status().problem));
+    p.useCredits = false;
+    c.setConfig(p, 1);
     QVERIFY(!c.status().configured);
     QVERIFY(QFile::exists(keyPath(dir.path())));
     s.stop();

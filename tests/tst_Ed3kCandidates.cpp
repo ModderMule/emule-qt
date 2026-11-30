@@ -193,6 +193,7 @@ struct World {
     std::vector<Ed3kCandidates::Step> asked;
     /// serve(): blocks from here on wait for giveRest()
     std::uint64_t serveUpTo = ~std::uint64_t(0);
+    std::uint64_t serveFrom = 0;   ///< and those before this
     struct Waiting {
         std::uint64_t id;
         std::uint64_t offset;
@@ -280,7 +281,7 @@ struct World {
                 *handled = true;
             } else if (const auto* w = std::get_if<event::WantBlock>(&ev); w && w->root == root) {
                 const Waiting ask{w->id, w->offset, w->len, data};
-                if (w->offset >= serveUpTo)
+                if (w->offset >= serveUpTo || w->offset < serveFrom)
                     waiting.push_back(ask);
                 else
                     answer(ask);
@@ -304,6 +305,7 @@ struct World {
     void giveRest()
     {
         serveUpTo = ~std::uint64_t(0);
+        serveFrom = 0;
         for (const Waiting& w : std::exchange(waiting, {}))
             answer(w);
         a.pump();
@@ -460,6 +462,7 @@ private slots:
     void aFeedOutlivesItsTorrentSession();
 
     void anEd2kPartNextToACandidateBlockProvesNothing();
+    void anEd2kPartNextToAnEd3kBlockProvesNothing();
     void aHeldFileOfACandidateGoesLater();
 
     void aRefusedCandidateStaysRefusedAfterARestart();
@@ -1252,6 +1255,36 @@ void tst_Ed3kCandidates::anEd2kPartNextToACandidateBlockProvesNothing()
     // given up: its bytes go, those of part 2 stay
     w.cand->setEnabled(false);
     QCOMPARE(pf->totalGapSize(), border);
+    QVERIFY(pf->isPartVerified(2));
+}
+
+void tst_Ed3kCandidates::anEd2kPartNextToAnEd3kBlockProvesNothing()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const std::uint64_t border = 2 * PARTSIZE;
+    const std::uint64_t block = border - border % kBlock;
+    w.serveFrom = block;   // of parts 0 and 1 only the block over the border to part 2
+    const auto root = w.serve(payload(kThreeParts, 2));
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    // part 1 closest to done: asked first. Its start is in a block of part 0's, so it stays open
+    give(pf, data, 38 * kBlock, block);
+    w.cand->setSearchGap(0);
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.join->ed3kBytes(hash) > 0; }));
+    QCOMPARE(w.join->ed3kBytes(hash), border - block);
+    give(pf, data, border, kThreeParts);
+    QVERIFY(flushUntil([&] { return pf->isPartVerified(2); }));
+    QTest::qWait(200);
+    QVERIFY(w.join->pairOf(hash) == Ed3kEd2kJoin::Pair::Unknown);
+    QVERIFY(!w.cand->isConfirmed(hash));
+    // its own parts judge it
+    QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
+    w.giveRest();
+    QVERIFY(flushUntil([&] { return !refused.isEmpty(); }));
     QVERIFY(pf->isPartVerified(2));
 }
 

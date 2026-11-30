@@ -90,7 +90,8 @@ inline bool removeDirTree(const QString& path)
         logWarning(QStringLiteral("Refused to delete folder tree \"%1\": %2").arg(path, why));
         return false;
     }
-    return removeDirTreeUnchecked(path);
+    // cleaned: "link/" would be what the link points to
+    return removeDirTreeUnchecked(QDir::cleanPath(path));
 }
 
 } // namespace eMule

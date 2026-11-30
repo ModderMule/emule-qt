@@ -418,6 +418,11 @@ private slots:
         QVERIFY(eMule::removeDirTree(link));
         QVERIFY(!QFileInfo::exists(link));
         QVERIFY(kept.exists());
+        // named with a trailing slash
+        QVERIFY(linkDir(tmp.filePath(QStringLiteral("outside")), link));
+        QVERIFY(eMule::removeDirTree(link + QLatin1Char('/')));
+        QVERIFY(!QFileInfo::exists(link));
+        QVERIFY(kept.exists());
     }
 
     // EMULE_TEST_OTHER_VOLUME: a writable folder on another volume than the temp dir
@@ -431,6 +436,20 @@ private slots:
         const QString same = tmp.filePath(QStringLiteral("b.bin"));
         QVERIFY(eMule::renameOnVolume(src, same));
         QVERIFY(!QFileInfo::exists(src) && QFileInfo::exists(same));
+        // a name that is no valid UTF-16: no exception
+        QString odd = tmp.filePath(QStringLiteral("c"));
+        odd += QChar(0xD800);
+        (void)eMule::renameOnVolume(same, odd);
+        if (QFile::exists(odd))
+            QVERIFY(eMule::renameOnVolume(odd, same));
+        // over MAX_PATH
+        QString deep = tmp.path();
+        for (int i = 0; i < 4; ++i)
+            deep += QLatin1Char('/') + QString(80, QLatin1Char('d'));
+        QVERIFY(QDir().mkpath(deep));
+        const QString longName = deep + QStringLiteral("/b.bin");
+        QVERIFY(eMule::renameOnVolume(same, longName));
+        QVERIFY(eMule::renameOnVolume(longName, same));
         const QString other = qEnvironmentVariable("EMULE_TEST_OTHER_VOLUME");
         if (other.isEmpty())
             QSKIP("EMULE_TEST_OTHER_VOLUME not set");

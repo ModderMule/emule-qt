@@ -138,7 +138,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `nodeListAuto` | `true` | IPC/REST `ed3kNodeListAuto`: node lists fetched automatically when < 10 nodes answer (bootstrap.md §1). No restart |
 | `nodeListMaxAgeDays` | `30` | IPC/REST `ed3kNodeListMaxAgeDays`: fetched or opened lists older than this are refused (§2 "MAY"); 0 = no limit; the shipped list has none. No restart |
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
-| `credit:` | | `chainId` (0 = none), `contract` (empty = none); default the public ledger (`Ed3kCreditPrefs::publicLedger`, filled in once for older configs), never used with `EMULE_ED3K_NETWORK` (§7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
+| `credit:` | | `useCredits` (true; YAML only, read at start: false = nothing earned, sold, signed or bid), `chainId` (0 = none), `contract` (empty = none); default the public ledger (`Ed3kCreditPrefs::publicLedger`, filled in once for older configs), never used with `EMULE_ED3K_NETWORK` (§7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
 | `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my sets when their folders change": `Ed3kOwnSets::setWatchFolders`. No restart |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
@@ -761,8 +761,16 @@ outside the count.
 `Ed3kCredit` (credit.md), owned by `DaemonApp`, configured on `applyEd3kConfig` and at each
 node start:
 
-- **Off by default** (§9) and no default chain or contract (§7.1): `creditConfigure` only with
-  `enabled`, a chain ID and a contract. Without ledger endpoints (`ed3k.creditRpc`) the node
+- **On by default** with the public ledger; a named network has no default chain or contract
+  (§7.1): `creditConfigure` only with a chain ID and a contract.
+- **`useCredits: false`** (`ed3k: credit:` in `preferences.yml`, YAML only: no IPC key, no GUI;
+  stop the core, edit, start) turns off both sides: no `CREDIT` capability, no receipts earned
+  or signed, no priority sold, no bids, no hoster proxy sold or used, no relay, no ledger
+  calls, no stake burns or claims. The anonymous key gets no credit address either; it still
+  advertises `CREDIT` like every hidden node (§9.1) but sends no `credit` field. No credit key is made, an
+  existing one stays. Peers are served from the normal queue. Payments signed before can still
+  be settled by their uploaders; receipts not settled yet are dropped.
+- Without ledger endpoints (`ed3k.creditRpc`) the node
   signs and keeps receipts and sells nothing (§7.3); each endpoint URL is one operator class,
   `quorum` of them must agree.
 - `creditConfigure` drops the receipts held, so it runs again only when the key, the chain, the

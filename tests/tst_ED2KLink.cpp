@@ -92,6 +92,7 @@ private slots:
     void fileLink_sourceNeedsAPortUnlessIPv6();
     void fileLink_datedSourcesExpire();
     void magnetLink_aichAndUrlSource();
+    void magnetLink_webSeeds();
     void ownIPv4Source_onlyWhenReachable();
 
     // HTTP Cache configuration links (docs/protocol/http-cache-spec.md §8.1)
@@ -1189,6 +1190,28 @@ void tst_ED2KLink::magnetLink_aichAndUrlSource()
     QCOMPARE(ports.hostnameSources[0].port, uint16{443});
     QCOMPARE(ports.hostnameSources[1].port, uint16{8080});
     QCOMPARE(ports.hostnameSources[2].port, uint16{8443});
+}
+
+// ws= as as=: http(s) only, plain or percent-encoded
+void tst_ED2KLink::magnetLink_webSeeds()
+{
+    const QString uri = QStringLiteral("magnet:?dn=m.7z&xt=urn:ed2k:") + kTestHash
+        + QStringLiteral("&xt=urn:ed2khash:") + kTestHash
+        + QStringLiteral("&xl=4096&xt=urn:aich:AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT"
+                         "&ws=http://a.example.com/m.7z&ws=ftp://a.example.com/m.7z"
+                         "&ws=gemini://a.example.com/m.7z&WS=https%3A%2F%2Fb.example.com%2Fm.7z"
+                         "&ws=rsync://b.example.com/m.7z&ws=&as=http://c.example.com/m.7z");
+    const auto result = parseED2KLink(uri);
+    QVERIFY(result.has_value());
+    const auto& link = std::get<ED2KFileLink>(*result);
+    QCOMPARE(link.name, QStringLiteral("m.7z"));
+    QVERIFY(link.hasValidAICHHash);
+    QCOMPARE(link.hostnameSources.size(), std::size_t{3});
+    QCOMPARE(link.hostnameSources[0].url, QStringLiteral("http://a.example.com/m.7z"));
+    QCOMPARE(link.hostnameSources[0].port, uint16{80});
+    QCOMPARE(link.hostnameSources[1].url, QStringLiteral("https://b.example.com/m.7z"));
+    QCOMPARE(link.hostnameSources[1].port, uint16{443});
+    QCOMPARE(link.hostnameSources[2].url, QStringLiteral("http://c.example.com/m.7z"));
 }
 
 // C72: MFC AbstractFile.cpp:441-443, WebServer.cpp:2840-2843

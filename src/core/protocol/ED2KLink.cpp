@@ -71,7 +71,7 @@ bool isValidLinkFileSize(uint64 size)
     return size > 0 && size <= MAX_EMULE_FILE_SIZE;
 }
 
-/// `s=` of a file link, `as=` of a magnet: an http(s) URL source.
+/// `s=` of a file link, `as=`/`ws=` of a magnet: an http(s) URL source.
 void appendUrlSource(ED2KFileLink& link, const QString& sourceUrl)
 {
     if (static_cast<int>(link.hostnameSources.size()) >= kMaxLinkSources)
@@ -617,6 +617,8 @@ static std::optional<ED2KLink> parseMagnetLink(const QString& uri)
                 // MFC ED2KLink.cpp:421-424: an http alternative source is a URL source
                 urlSources << urlDecode(val);
             }
+        } else if (key == QStringLiteral("ws")) {
+            urlSources << urlDecode(val);   // web seed, as in BitTorrent magnets
         }
     }
 

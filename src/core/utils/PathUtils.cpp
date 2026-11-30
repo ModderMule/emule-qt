@@ -277,17 +277,27 @@ bool preallocateFile(QFile& file, std::uint64_t size)
 #endif
 }
 
-bool openReadShared(QFile& file, bool sequential)
+QString nativeLongPath(const QString& path)
 {
 #if defined(Q_OS_WIN)
-    // MFC shares all three (srchybrid/UploadDiskIOThread.cpp:147)
-    QString native = QDir::toNativeSeparators(QFileInfo(file.fileName()).absoluteFilePath());
+    QString native = QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
     if (native.size() >= MAX_PATH && !native.startsWith(QStringLiteral("\\\\?\\"))) {
         if (native.startsWith(QStringLiteral("\\\\")))
             native = QStringLiteral("\\\\?\\UNC") + native.mid(1);
         else
             native.prepend(QStringLiteral("\\\\?\\"));
     }
+    return native;
+#else
+    return path;
+#endif
+}
+
+bool openReadShared(QFile& file, bool sequential)
+{
+#if defined(Q_OS_WIN)
+    // MFC shares all three (srchybrid/UploadDiskIOThread.cpp:147)
+    const QString native = nativeLongPath(file.fileName());
     const HANDLE handle = ::CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), GENERIC_READ,
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                                         OPEN_EXISTING, sequential ? FILE_FLAG_SEQUENTIAL_SCAN : 0, nullptr);

@@ -24,8 +24,7 @@
 #endif
 #include <qt_windows.h>
 #else
-#include <filesystem>
-#include <system_error>
+#include <cstdio>
 #endif
 
 namespace eMule {
@@ -122,15 +121,15 @@ void retryRemoveDir(const QString& path, int left)
 bool renameOnVolume(const QString& src, const QString& dst)
 {
     if (QFile::exists(dst))
-        return false;   // std::filesystem::rename would replace it
+        return false;   // POSIX rename would replace it
 #ifdef Q_OS_WIN
     // std::filesystem::rename copies across volumes here (MOVEFILE_COPY_ALLOWED), on the caller's thread
-    const auto native = [](const QString& p) { return QDir::toNativeSeparators(p).toStdWString(); };
-    return MoveFileExW(native(src).c_str(), native(dst).c_str(), 0) != 0;
+    const QString from = nativeLongPath(src);
+    const QString to = nativeLongPath(dst);
+    return MoveFileExW(reinterpret_cast<LPCWSTR>(from.utf16()), reinterpret_cast<LPCWSTR>(to.utf16()), 0) != 0;
 #else
-    std::error_code ec;
-    std::filesystem::rename(std::filesystem::path(src.toStdU16String()), std::filesystem::path(dst.toStdU16String()), ec);
-    return !ec;
+    // was: std::filesystem::path(u16string), which throws on a lone surrogate
+    return std::rename(QFile::encodeName(src).constData(), QFile::encodeName(dst).constData()) == 0;
 #endif
 }
 

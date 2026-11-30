@@ -1138,6 +1138,8 @@ private slots:
         c.bidMaxPrice = 3'500'000;
         c.sellFloor = 2'500'000;
         c.sellSlots = 4;
+        QVERIFY(c.useCredits);   // on by default
+        c.useCredits = false;
         {
             Preferences prefs;
             prefs.setEd3kCredit(c);
@@ -1147,7 +1149,12 @@ private slots:
         QVERIFY(loaded.load(file));
         QVERIFY(loaded.ed3kCredit() == c);
 
+        // useCredits is YAML only: not sent, and a mirror keeps its own
+        QVERIFY(!loaded.toIpcMap().contains(QStringLiteral("ed3kCreditUseCredits")));
         Preferences mirror;
+        Ed3kCreditPrefs own;
+        own.useCredits = false;
+        mirror.setEd3kCredit(own);
         mirror.updateFromCbor(loaded.toIpcMap());
         QVERIFY(mirror.ed3kCredit() == c);
 

@@ -248,7 +248,8 @@ void tst_ArchiveFill::aStoredVolumeIsFilledFromItsEntryOnDisk()
     QVERIFY2(skipped >= 1, "every article of the range was in flight");
     QVERIFY(skipped <= int((last - first) / kPartSize));
 
-    QVERIFY(finished.wait(60000));
+    // may have come while waiting for the above
+    QTRY_VERIFY_WITH_TIMEOUT(!finished.isEmpty(), 60000);
     QVERIFY(finished.at(0).at(1).toBool());
     QString out;
     for (QDirIterator it(thePrefs.incomingDir(), {QStringLiteral("rel.rar")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
