@@ -34,6 +34,8 @@ RUN curl -fsSL --retry 8 --retry-all-errors -o /tmp/rustup-init.sh https://sh.ru
     && sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable \
     && rm /tmp/rustup-init.sh
 
+ENV PATH="/opt/qt/bin:/opt/tools/bin:/root/.cargo/bin:${PATH}"
+
 COPY build-linux-deps.sh /tmp/
 RUN bash /tmp/build-linux-deps.sh /opt/linux-deps
 
@@ -44,4 +46,3 @@ RUN /opt/tools/bin/aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 \
     && ln -s "/opt/Qt/$QT_VERSION/gcc_64" /opt/qt
 
 ENV CMAKE_PREFIX_PATH=/opt/qt
-ENV PATH="/opt/qt/bin:/opt/tools/bin:/root/.cargo/bin:${PATH}"

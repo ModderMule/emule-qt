@@ -90,7 +90,7 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
       -DCMAKE_PREFIX_PATH="/opt/qt;/opt/linux-deps" && cmake --build /b'
 ```
 
-- After a Qt change remove `CMakeCache.txt` and `CMakeFiles/` in the `emuleqt-linux-build` volume
+- After a Qt change remove `CMakeCache.txt` and `CMakeFiles/` in the `emuleqt-linux-build` and `emuleqt-linux-build-x64` volumes
   (or use a new volume): the cache keeps the old Qt paths.
 - Tests: `-e LC_ALL=en_US.UTF-8` (the `C` locale sorts no numbers: `tst_BtTorrentCreator`), `--tmpfs /tmp:size=3g`.
   Keep ~15 GB free in Docker: a full disk looks like random test failures.
@@ -114,6 +114,9 @@ docker run --rm --platform linux/amd64 emuleqt-linux-builder:x64 qmake -query QT
   libva (`libva-dev` to link, `libva2 libva-drm2 libva-x11-2` at run time), otherwise linking fails with
   ``undefined reference to `vaErrorStr'``. Add a new library to all of: `linux.yml`, `docker/emuleqt/Dockerfile`,
   both files in `docker/linux-builder/`, `docker/daemon.Dockerfile`, `docker/Dockerfile` where they need it.
+- Bundled libs can change what they link: `scripts/bundle-linux.sh` stops with `bundled libs need libdrm.so.2`
+  when a lib needs it and it is not found. Build `docker/emuleqt/Dockerfile` once before the release:
+  a bundling error there costs the whole Docker job.
 - gcc + 6.12: `list.append({a, b, {}})` with two `QString`s is ambiguous: name the type (`append(Item{...})`).
 - Private layouts that follow Qt: `UiState::repairedHeaderState` (QHeaderView state, checked on 6.10);
   Wayland plugin names in `scripts/bundle-linux.sh`.

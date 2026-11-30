@@ -1255,8 +1255,14 @@ void ServerPanel::requestNetworkInfo()
         const QCborMap info = resp.fieldMap(1);
         QCborMap ed3k = info.value(QStringLiteral("ed3k")).toMap();
         QCborMap shared = info.value(QStringLiteral("shared")).toMap();
-        if (ed3k == m_ed3kInfo && shared == m_sharedInfo)
+        // Kad can learn a new public IP after login; no server-state push follows (#294)
+        const QCborMap ed2k = info.value(QStringLiteral("ed2k")).toMap();
+        const auto publicIP = ed2k.contains(QStringLiteral("publicIP"))
+            ? static_cast<uint32_t>(ed2k.value(QStringLiteral("publicIP")).toInteger())
+            : m_ed2kPublicIP;
+        if (ed3k == m_ed3kInfo && shared == m_sharedInfo && publicIP == m_ed2kPublicIP)
             return;
+        m_ed2kPublicIP = publicIP;
         m_ed3kInfo = std::move(ed3k);
         m_sharedInfo = std::move(shared);
         // a server naming a connected index node is emphasised like the eD2K one
