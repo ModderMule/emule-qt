@@ -140,6 +140,8 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
         !aliases.isEmpty())
         m.insert(QStringLiteral("aliases"), aliases);
     // HTTP sources not used while hiding (tooltip, Details); absent: none dropped
+    if (i.waitingHashes && i.state == ed3k::Ed3kDownloadInfo::State::Downloading)
+        m.insert(QStringLiteral("waitingHashes"), true);
     if (i.webDropped > 0)
         m.insert(QStringLiteral("webDropped"), i.webDropped);
     // the progress bar: held blocks as runs (BlockRuns.h), those asked for, sources per piece
@@ -403,6 +405,8 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
         !joins.isEmpty())
         m.insert(QStringLiteral("ed3kJoins"), joins);
     // HTTP sources not used while hiding (hops.md §1); absent: none dropped
+    if (info->waitingHashes && info->state == State::Downloading)
+        m.insert(QStringLiteral("ed3kWaitingHashes"), true);
     if (info->webDropped > 0)
         m.insert(QStringLiteral("ed3kWebDropped"), info->webDropped);
     if (generalOnly)

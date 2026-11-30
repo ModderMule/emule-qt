@@ -35,6 +35,8 @@
 /// (saved, debounced, into the .met; Config/ed3k/downloads.dat keeps the complete rows). Complete: hashed on a worker (root and
 /// size must agree; else the bitmap is dropped and it downloads again), moved, shared
 /// (Publish::Both, keywords unless holding back) and kept (keepMember) for a restart.
+/// The block values are kept beside the part file (<root hex>.ed3k.part.hashes): an uploader
+/// gives them twice a day only (Protocol.md §12.4), a restart must not ask again.
 /// Pieces (4 MiB) held are shared while it runs once the block values are in.
 /// HTTP sources (`ws=` of a link, kept in the .met): Ed3kDownloadsWeb.cpp. One fetch per
 /// download at a time, missing blocks in order; without block values packmule reads the
@@ -124,6 +126,8 @@ struct Ed3kDownloadInfo {
     int maxSources = 0;
     /// media file, unfinished, first eD2K part held (PartFile::isPreviewPossible)
     bool previewPossible = false;
+    /// sources answered, none gave the block values yet: no block can be asked for (onTick)
+    bool waitingHashes = false;
     /// HTTP sources (ws=) left out: the file is under the anonymous key (hops.md §1); 0: none
     int webDropped = 0;
     /// Verifying: the final hash or copy, 0-1000; -1 none
@@ -271,6 +275,7 @@ protected:
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     bool takeLocalBlock(const Download& d, std::uint64_t offset, std::span<const std::byte> data) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
+    void onDownloadOpen(const Download& d, const ::ed3k::Root& root) override;
     void onDownloadHashes(const Download& d, const ::ed3k::Bytes& blob) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
     [[nodiscard]] bool keepsOwner(const QString& owner) const override;
@@ -305,6 +310,8 @@ private:
         int id = -1;                     ///< member index in the base
         std::vector<bool> have;          ///< per 256 KiB block
         ::ed3k::Bytes hashes;            ///< block values (event::Hashes), for sharing pieces
+        bool hashesRead = false;         ///< the kept block values were looked for (loadHashes)
+        int hashWaitTicks = 0;           ///< ticks in a row without block values (waitingHashes)
         bool sharedByList = false;       ///< complete, served by another sharer
         bool metDirty = false;           ///< the .met is behind
         std::uint64_t received = 0;      ///< bytes this run (rate)
@@ -383,9 +390,17 @@ private:
     void scanTempDirs();
     [[nodiscard]] std::optional<Entry> readMet(const QString& metPath) const;
     void writeMet(Entry& e);
+    /// The block values kept beside the part file, once per run.
+    void loadHashes(Entry& e);
+    void writeHashes(const Entry& e);
+    /// The .met and the kept block values leave the disk.
+    void removeState(const Entry& e);
+    /// A source answered and block values are all it waits for.
+    [[nodiscard]] bool lacksHashes(const Entry& e) const;
     /// moveTo() done: the entry's part file is at @p to now (its .met written there).
     void relocated(Entry& e, const QString& from, const QString& to, const QString& dir);
     [[nodiscard]] static QString metPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".met"); }
+    [[nodiscard]] static QString hashesPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".hashes"); }
     [[nodiscard]] QString partPathOf(const ::ed3k::Root& root) const;
     [[nodiscard]] static QString freePath(const QString& path);
 

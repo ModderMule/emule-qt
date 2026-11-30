@@ -213,7 +213,6 @@ void Ed3kFfmpegTool::onManifest(const QByteArray& json)
     }
     if (!m_nam)
         m_nam = std::make_unique<GuardedNetworkAccessManager>();
-    m_nam->setProxy(m_proxy);
     m_dl = std::make_unique<HttpStreamDownload>(m_nam.get());
     connect(m_dl.get(), &HttpStreamDownload::progress, this, [this, total = d.size](qint64 got, qint64) {
         const int pct = total > 0 ? int(std::min<qint64>(100, got * 100 / total)) : 0;

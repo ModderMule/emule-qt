@@ -997,6 +997,9 @@ downloads them with `AddEd3kDownload`.
   (`QDataStream` Qt_6_0, magic `E3PM`, v1: root, size, name, owner, category, priority, state,
   target kind + target, block bitmap, added, error), 5 s after a change and at stop. No absolute
   paths: the part file is the one beside the `.met`; a target under the incoming dir is stored
+  relative. Block values beside it in `<root hex>.ed3k.part.hashes` (blob of `event::Hashes`,
+  written once): handed to the engine at open (`downloadHashes`), no source is asked again after
+  a restart (Protocol.md §12.4: 2 n values per node, file and 24 h).
   relative. Every temp dir is scanned (`setDirs`, `start`): the two files copied into another
   machine's temp dir are that download there. A target folder that cannot be made → incoming dir;
   a set member of a set not followed there → plain download (`Ed3kSets::releaseOrphan`).
@@ -1455,7 +1458,8 @@ shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Ho
 Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup) →
 open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k ones) → Meta API torrents → connected
 server, when its lane is free. Query: the two longest words, exact size (not for torrents: the Meta API
-bounds the release's total; row sizes are checked here). One lookup at a time, 24 h apart per file,
+bounds the release's total; row sizes are checked here). An ALIAS root without a source for 5 min counts as nothing found, for torrents only (one root per
+download). One lookup at a time, 24 h apart per file,
 the download with the fewest sources first.
 No global sweep, no indexers.
 
@@ -1487,6 +1491,22 @@ No global sweep, no indexers.
 - **Live test:** `tst_Ed3kCandidatesLive` (`EMULE_CANDIDATE_*` in `.env`, see `.env.example`).
 - libtorrent calls a torrent whose asked pieces are all here finished and meets its seeds again a minute
   later: the first unproven unit has top priority, so the proof comes while the second still runs.
+
+**Design note: Usenet candidates (discarded for now, 2026-11-30).** Not built; maybe later.
+
+- Could work for posts whose bytes are the file's: unpacked ones, and RAR stored (`-m0`), unencrypted
+  (headers give the offsets in the volumes). Not for compressed ones (all of it must be fetched and
+  unpacked first), nor encrypted without the password.
+- Find: Meta API Usenet search by name (`SearchType::MetaUsenet`). No exact size up front: a release's
+  total holds RAR and par2 overhead, NZB segment sizes are yEnc-encoded; obfuscated names fail the name check.
+- Test: download the archive header (first article of the first volume, ~700 KB), go on only if inner
+  name + exact size match and the method is stored. Solid or multi-file sets, and headers past that
+  article, need more.
+- Judge: as for torrents (MD4 of the part / block values). Feed: a `UsenetCandidateFeed`, last step,
+  own switch.
+- **Why discarded:** expensive. Every hit costs an article of paid quota before anything is known, most
+  releases are expected to be unusable (not measured). Reopen: sample Meta API releases by their first
+  article, count the unpacked and stored ones.
 
 ## Local copies (#224)
 

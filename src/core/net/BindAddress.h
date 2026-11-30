@@ -104,6 +104,13 @@ void setPinProbe(std::function<PinProbe(int index, const QString& name)> probe);
 /// Re-enumerate and re-resolve. True when the resolution changed.
 bool refresh();
 
+/// refresh() when a selection is set and the last look is older than @p ms.
+void refreshIfOlder(int ms);
+
+/// The GUI of a core on another machine or in a container: the preference names an interface
+/// over there, so nothing is selected here.
+void setForeign(bool foreign);
+
 /// False while the selection does not resolve: nothing may be sent, pinned or not.
 [[nodiscard]] bool outboundAllowed();
 

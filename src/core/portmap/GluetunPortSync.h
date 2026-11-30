@@ -10,7 +10,8 @@
 /// /v1/portforward (v3.40+) or /v1/openvpn/portforwarded, /v1/vpn/status or
 /// /v1/openvpn/status, /v1/publicip/ip. Auth: X-API-Key when one is set.
 
-#include <QNetworkAccessManager>
+#include "net/GuardedNetworkAccessManager.h"
+
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -40,7 +41,7 @@ private:
     void poll();
     void get(const QString& path, std::function<void(int status, const QByteArray& body)> done);
 
-    QNetworkAccessManager m_nam;
+    GuardedNetworkAccessManager m_nam;
     QTimer m_timer;
     QString m_base;
     QByteArray m_apiKey;

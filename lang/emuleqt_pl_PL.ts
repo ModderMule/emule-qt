@@ -251,18 +251,18 @@
         <translation>Kredyty nie są używane.</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+68"/>
+        <location line="+8"/>
+        <location line="+86"/>
         <source>Highspeed Download</source>
         <translation>Szybkie pobieranie</translation>
     </message>
     <message>
-        <location line="-45"/>
+        <location line="-64"/>
         <source>Highspeed Download (Credits)</source>
         <translation>Szybkie pobieranie (kredyty)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+11"/>
         <source>Disable</source>
         <translation>Wyłącz</translation>
     </message>
@@ -277,7 +277,7 @@
         <translation>Włącz (ręcznie)...</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+32"/>
         <source>Enable (%1)</source>
         <translation>Włącz (%1)</translation>
     </message>
@@ -287,7 +287,7 @@
         <translation>Włącz (ręcznie, %1)...</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+19"/>
         <source>Credits per MiB paid at most:</source>
         <translation>Maksymalna liczba kredytów za MiB:</translation>
     </message>
@@ -1379,7 +1379,7 @@ Zaufać nowemu certyfikatowi?</translation>
         <translation type="vanished">Dodano nowe pobieranie.</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+401"/>
         <source>Message from %1</source>
         <translation>Wiadomość od %1</translation>
     </message>
@@ -5745,12 +5745,12 @@ Nasłuchiwać na wszystkich adresach?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+785"/>
+        <location line="+788"/>
         <source>Asked for another file</source>
         <translation>Zapytanie o inny plik</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-782"/>
         <source>Swap blocked for %1: the client said it lacks this file</source>
         <translation>Zamiana zablokowana na %1: klient zgłosił, że nie ma tego pliku</translation>
     </message>
@@ -6052,7 +6052,12 @@ Wysłano:	%9</translation>
         <translation>nie można ukończyć</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
+        <source>Waiting for hashes</source>
+        <translation>Oczekiwanie na hasze</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Downloading</source>
         <translation>Pobieranie</translation>
     </message>
@@ -7617,9 +7622,9 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation type="vanished">Węzeł ed3k używa nicka ze strony Ogólne: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+545"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
         <location line="+11"/>
-        <location line="+571"/>
+        <location line="+576"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -7629,7 +7634,7 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation>Kredyty ed3k</translation>
     </message>
     <message>
-        <location line="-671"/>
+        <location line="-676"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation>Kontrakt rejestru to adres: 0x i 40 cyfr szesnastkowych.</translation>
     </message>
@@ -7639,7 +7644,7 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation>Chain ID jest liczbą całkowitą.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Enable the ed3k node</source>
         <translation>Włącz węzeł ed3k</translation>
     </message>
@@ -7683,7 +7688,7 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Random</source>
         <translation>Losowy</translation>
     </message>
@@ -7692,7 +7697,7 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation type="vanished">Port UDP węzła ed3k, a nie port UDP eD2K. Zmiana uruchamia węzeł ponownie.</translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="-16"/>
         <source>Test Ports</source>
         <translation>Testuj porty</translation>
     </message>
@@ -7707,7 +7712,7 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation>Port UDP:</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>TCP port of the local website server (this computer only). It is part of every site&apos;s address: a change loses what sites stored in the browser.</source>
         <translation>Port TCP lokalnego serwera witryn (tylko ten komputer). Jest częścią adresu każdej witryny: zmiana powoduje utratę danych, które witryny zapisały w przeglądarce.</translation>
     </message>
@@ -7722,12 +7727,12 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
         <translation>Wyszukiwanie węzłów</translation>
     </message>
     <message>
-        <location line="+1705"/>
+        <location line="+1715"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>Szukaj węzłów ed3k w sieci lokalnej (uruchamia węzeł ponownie)</translation>
     </message>
     <message>
-        <location line="-1703"/>
+        <location line="-1713"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>Listy węzłów do pierwszego kontaktu, jeden link ed3k:nodes w wierszu:</translation>
     </message>
@@ -7770,12 +7775,12 @@ Jej nazwy będą wtedy rozwiązywane po listach, które już obserwujesz.</trans
     <message>
         <location line="+909"/>
         <location line="+553"/>
-        <location line="+341"/>
+        <location line="+351"/>
         <source>Not valid</source>
         <translation>Nieprawidłowe</translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-679"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>Część dziennego transferu konta oferowana innym.</translation>
     </message>
@@ -7812,7 +7817,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 Kilka części jest pobieranych drugi raz: z hostera przez własne konto premium, dopóki ma transfer, w przeciwnym razie z proxy w innej sieci. Proxy, które wysłało inne bajty, nie jest już nigdy używane.</translation>
     </message>
     <message>
-        <location line="+443"/>
+        <location line="+453"/>
         <source>Premium until %1</source>
         <translation>Premium do %1</translation>
     </message>
@@ -7868,7 +7873,7 @@ Kilka części jest pobieranych drugi raz: z hostera przez własne konto premium
         <translation type="vanished">Przekaźnik:</translation>
     </message>
     <message>
-        <location line="-2089"/>
+        <location line="-2103"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Udostępniaj też posty Usenet przez ed3k</translation>
     </message>
@@ -7918,7 +7923,7 @@ Kilka części jest pobieranych drugi raz: z hostera przez własne konto premium
         <translation>&lt;p&gt;Pobierania eD2K i ed3k z małą liczbą źródeł próbują też plików z innych sieci (ed3k, eD2K, torrenty), które mają dokładnie ten sam rozmiar i podobną nazwę.&lt;/p&gt;&lt;p&gt;To słabsze niż rekord ALIAS. ALIAS jest podpisany przez kogoś, kto miał cały plik lub sprawdził jego dane pod oboma haszami. Znajduje się go po dokładnym haszu, także gdy nazwa pliku została zmieniona. Kandydat to tylko przypuszczenie: nikt nie mówi, że to ten sam plik, kopia o zmienionej nazwie nie zostanie znaleziona, a wyszukiwanie ujawnia nazwę pliku odpytywanym sieciom. Dlatego rekordy ALIAS są sprawdzane najpierw.&lt;/p&gt;&lt;p&gt;Dodany hasz zawsze wygrywa: kandydat może pobrać tylko dwie części, dopóki jego dane nie przejdą tego hasza. Jeśli okaże się innym plikiem, zostaje odrzucony, a pobieranie trwa bez niego. W tym czasie zajmuje miejsce drugiej kopii. Nieużywane podczas ukrywania. Pobierania eD2K wymagają też opcji powyżej.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+103"/>
         <source> days</source>
         <translation> dni</translation>
     </message>
@@ -7997,12 +8002,12 @@ Kilka części jest pobieranych drugi raz: z hostera przez własne konto premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1623"/>
+        <location line="+1633"/>
         <source> credits/MiB</source>
         <translation> kredytów/MiB</translation>
     </message>
     <message>
-        <location line="-1630"/>
+        <location line="-1640"/>
         <source>Never pay (receipts only)</source>
         <translation>Nigdy nie płać (tylko pokwitowania)</translation>
     </message>
@@ -8247,12 +8252,12 @@ Kilka części jest pobieranych drugi raz: z hostera przez własne konto premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1496"/>
+        <location line="+1506"/>
         <source>not read yet</source>
         <translation>jeszcze nie odczytano</translation>
     </message>
     <message>
-        <location line="-1492"/>
+        <location line="-1502"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>Konto ma debet: dalsza droga to nowy klucz kredytowy.</translation>
     </message>
@@ -8778,7 +8783,7 @@ Kilka części jest pobieranych drugi raz od proxy z innej sieci. Takie, które 
         <translation>Oczekiwanie na kod potwierdzający...</translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+139"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>Brak limitów prędkości dla peerów ed3k w sieci lokalnej</translation>
     </message>
@@ -8904,7 +8909,7 @@ Sprawdzanie trwa samo; logowanie zostanie zachowane na później.</translation>
         </translation>
     </message>
     <message>
-        <location line="-587"/>
+        <location line="-597"/>
         <source>Download through these multi-hosters</source>
         <translation>Pobieraj przez te multihostery</translation>
     </message>
@@ -9223,7 +9228,7 @@ Wyłącz, aby rozwiązywać samodzielnie, np. gdy usługi wielokrotnie zawodzą 
         <translation>Captcha logowania nierozwiązana: sprawdź ponownie lub dodaj usługę rozwiązywania captchy</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+141"/>
         <source>Kad publishing</source>
         <translation>Publikowanie w Kad</translation>
     </message>
@@ -9315,8 +9320,8 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
         <translation>Trzymaj tylko używane hashe poniżej wolnego RAM</translation>
     </message>
     <message>
-        <location line="-213"/>
-        <location line="+213"/>
+        <location line="-223"/>
+        <location line="+223"/>
         <source>Never</source>
         <translation>Nigdy</translation>
     </message>
@@ -9485,12 +9490,12 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
         <translation>Szybkie pobieranie nie działa. Saldo: %1</translation>
     </message>
     <message>
-        <location line="-1155"/>
+        <location line="-1165"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-840"/>
+        <location line="-844"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation>Uruchamia węzeł ed3k (packmule) w rdzeniu, na porcie UDP eD2K lub na własnym. Znajduje inne węzły przez Kad i udostępnia współdzielone pliki.</translation>
     </message>
@@ -9500,7 +9505,7 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
     </message>
     <message>
         <location line="+45"/>
-        <location line="+720"/>
+        <location line="+724"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -9510,7 +9515,7 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
         <translation>Zgodność z eD2K</translation>
     </message>
     <message>
-        <location line="-756"/>
+        <location line="-760"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation>Jeden port dla eD2K i ed3k oraz hash użytkownika, który mówi peerom eD2K, że ten klient obsługuje też ed3k.</translation>
     </message>
@@ -9545,7 +9550,7 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
         <translation>ed3k współdzieli port TCP/UDP eD2K; zmień go na stronie Połączenie.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+13"/>
         <source>Open Router</source>
         <translation>Otwórz router</translation>
     </message>
@@ -9555,7 +9560,7 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
         <translation>Otwiera stronę WWW routera tego komputera, na której przekierowuje się porty</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Fetch node lists automatically when few nodes answer</source>
         <translation>Pobieraj listy węzłów automatycznie, gdy odpowiada mało węzłów</translation>
     </message>
@@ -12931,28 +12936,28 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         <location line="+59"/>
         <location line="+7"/>
         <location line="+169"/>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>General</source>
         <translation>Ogólne</translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-777"/>
         <location line="+60"/>
         <location line="+7"/>
-        <location line="+713"/>
+        <location line="+714"/>
         <source>Comments</source>
         <translation>Komentarze</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-780"/>
         <location line="+60"/>
         <location line="+7"/>
-        <location line="+713"/>
+        <location line="+714"/>
         <source>Media Info</source>
         <translation>Informacje o mediach</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-780"/>
         <location line="+61"/>
         <location line="+7"/>
         <source>ED2K Link</source>
@@ -12966,33 +12971,33 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
     <message>
         <location line="+20"/>
         <location line="+7"/>
-        <location line="+711"/>
+        <location line="+712"/>
         <source>File Names</source>
         <translation>Nazwy pliku</translation>
     </message>
     <message>
-        <location line="-715"/>
+        <location line="-716"/>
         <location line="+7"/>
-        <location line="+717"/>
+        <location line="+718"/>
         <source>Metadata</source>
         <translation>Metadane</translation>
     </message>
     <message>
-        <location line="-706"/>
+        <location line="-707"/>
         <location line="+2"/>
-        <location line="+724"/>
+        <location line="+725"/>
         <source>Archive Preview</source>
         <translation>Podgląd archiwum</translation>
     </message>
     <message>
-        <location line="-684"/>
+        <location line="-685"/>
         <location line="+20"/>
-        <location line="+271"/>
+        <location line="+272"/>
         <source>File Name</source>
         <translation>Nazwa pliku</translation>
     </message>
     <message>
-        <location line="-290"/>
+        <location line="-291"/>
         <location line="+32"/>
         <source>Hash (MD4)</source>
         <translation>Hash (MD4)</translation>
@@ -13012,46 +13017,46 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
     <message>
         <location line="-55"/>
         <location line="+60"/>
-        <location line="+154"/>
+        <location line="+155"/>
         <location line="+6"/>
         <source>Completed</source>
         <translation>Ukończone</translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-218"/>
         <location line="+62"/>
-        <location line="+147"/>
+        <location line="+148"/>
         <location line="+7"/>
         <location line="+48"/>
         <source>Transferred</source>
         <translation>Przesłano</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-264"/>
         <location line="+62"/>
-        <location line="+128"/>
+        <location line="+129"/>
         <location line="+2"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="-191"/>
+        <location line="-192"/>
         <location line="+62"/>
-        <location line="+142"/>
+        <location line="+143"/>
         <source>Priority</source>
         <translation>Priorytet</translation>
     </message>
     <message>
-        <location line="-203"/>
+        <location line="-204"/>
         <location line="+66"/>
-        <location line="+130"/>
+        <location line="+131"/>
         <location line="+63"/>
         <location line="+23"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>
     <message>
-        <location line="-278"/>
+        <location line="-279"/>
         <location line="+65"/>
         <source>Created</source>
         <translation>Utworzono</translation>
@@ -13102,14 +13107,14 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
     <message>
         <location line="+3"/>
         <location line="+27"/>
-        <location line="+78"/>
+        <location line="+79"/>
         <location line="+2"/>
         <location line="+35"/>
         <source>Unknown</source>
         <translation>Nieznany</translation>
     </message>
     <message>
-        <location line="-140"/>
+        <location line="-141"/>
         <source>Size</source>
         <translation>Rozmiar</translation>
     </message>
@@ -13133,12 +13138,12 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
     <message>
         <location line="-1"/>
         <location line="+5"/>
-        <location line="+109"/>
+        <location line="+110"/>
         <source>%1 (Unverified)</source>
         <translation>%1 (Niezweryfikowany)</translation>
     </message>
     <message>
-        <location line="-105"/>
+        <location line="-106"/>
         <source>Type</source>
         <translation>Typ</translation>
     </message>
@@ -13153,7 +13158,7 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         <translation>%1; dostępne: %2 (%3%)</translation>
     </message>
     <message numerus="yes">
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Downloading (from %n source(s))</source>
         <translation>
             <numerusform>Ściągane (z %n źródła)</numerusform>
@@ -13162,25 +13167,25 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         </translation>
     </message>
     <message>
-        <location line="-124"/>
-        <location line="+134"/>
+        <location line="-125"/>
+        <location line="+135"/>
         <location line="+13"/>
         <source>No</source>
         <translation>Nie</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-163"/>
         <source>None (hashed while eD2K was disabled)</source>
         <translation>Brak (zahaszowano, gdy eD2K był wyłączony)</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+225"/>
+        <location line="+226"/>
         <source>BLAKE3 Hash</source>
         <translation>Hash BLAKE3</translation>
     </message>
     <message>
-        <location line="-225"/>
+        <location line="-226"/>
         <source>Not hashed yet</source>
         <translation>Jeszcze nie zahashowany</translation>
     </message>
@@ -13200,7 +13205,12 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         <translation>Opublikowano w ed3k</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+123"/>
+        <source>Waiting for hashes</source>
+        <translation>Oczekiwanie na hasze</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <location line="+5"/>
         <location line="+2"/>
         <location line="+2"/>
@@ -13295,14 +13305,14 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-206"/>
-        <location line="+194"/>
+        <location line="-207"/>
+        <location line="+195"/>
         <source>Key</source>
         <translation>Klucz</translation>
     </message>
     <message>
-        <location line="-191"/>
-        <location line="+198"/>
+        <location line="-192"/>
+        <location line="+199"/>
         <location line="+24"/>
         <source>Joins</source>
         <translation>Połączenia</translation>
@@ -13980,7 +13990,7 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
 <context>
     <name>eMule::ForwardingListModel</name>
     <message>
-        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+51"/>
         <source>My paths</source>
         <translation>Moje ścieżki</translation>
     </message>
@@ -14134,7 +14144,7 @@ Jego pliki trafiają do folderu pobranych, do własnego folderu zestawu; nowe we
         <translation>Ścieżki naszego własnego anonimowego ruchu: najpierw pierwszy przeskok</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>Not connected</source>
         <translation>Nie połączono</translation>
     </message>
@@ -14528,22 +14538,19 @@ Do niego: %2</translation>
         <translation>Pobierania z hostingów</translation>
     </message>
     <message>
-        <location line="+640"/>
         <source>Downloaded through hoster proxies and not proven to be the hoster&apos;s file: not shared</source>
-        <translation>Pobrane przez proxy hostera i nieudowodnione jako plik hostera: nieudostępniane</translation>
+        <translation type="vanished">Pobrane przez proxy hostera i nieudowodnione jako plik hostera: nieudostępniane</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Downloaded through hoster proxies: checked against what they signed, not against the hoster</source>
-        <translation>Pobrane przez proxy hostera: sprawdzone z tym, co podpisały, nie z hosterem</translation>
+        <translation type="vanished">Pobrane przez proxy hostera: sprawdzone z tym, co podpisały, nie z hosterem</translation>
     </message>
     <message>
-        <location line="+86"/>
         <source>Proxy Download...</source>
-        <translation>Pobieranie przez proxy...</translation>
+        <translation type="vanished">Pobieranie przez proxy...</translation>
     </message>
     <message>
-        <location line="+139"/>
+        <location line="+870"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Proxy pozna link i twój adres. Kontynuować?</translation>
     </message>
@@ -14558,13 +14565,11 @@ Do niego: %2</translation>
         <translation>Link może zawierać twoje dane logowania lub sesję.</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+7"/>
         <source>Proxy Download</source>
-        <translation>Pobieranie przez proxy</translation>
+        <translation type="vanished">Pobieranie przez proxy</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+19"/>
         <source>The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away.
 
 Continue?</source>
@@ -14573,12 +14578,11 @@ Continue?</source>
 Kontynuować?</translation>
     </message>
     <message>
-        <location line="+45"/>
         <source>Paused, Resume starts the proxy download</source>
-        <translation>Wstrzymano, Wznów rozpoczyna pobieranie przez proxy</translation>
+        <translation type="vanished">Wstrzymano, Wznów rozpoczyna pobieranie przez proxy</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+345"/>
         <source>Clipboard</source>
         <translation>Schowek</translation>
     </message>
@@ -14641,32 +14645,56 @@ Kontynuować?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1515"/>
+        <location line="-1518"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nie znaleziono wysyłającego z kontem premium dla tego hostingu, nastąpi ponowna próba</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Only one proxy and nothing to compare it with: files over %1 are not downloaded</source>
-        <translation>Tylko jedno proxy i nie ma z czym porównać: pliki powyżej %1 nie są pobierane</translation>
+        <translation type="vanished">Tylko jedno proxy i nie ma z czym porównać: pliki powyżej %1 nie są pobierane</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Proxy download is off (Options, ed3k, Hoster)</source>
-        <translation>Pobieranie przez proxy jest wyłączone (Opcje, ed3k, Hoster)</translation>
+        <translation type="vanished">Pobieranie przez proxy jest wyłączone (Opcje, ed3k, Hoster)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy download paused: the credit ledger cannot be reached</source>
-        <translation>Pobieranie przez proxy wstrzymane: rejestr kredytów jest nieosiągalny</translation>
+        <translation type="vanished">Pobieranie przez proxy wstrzymane: rejestr kredytów jest nieosiągalny</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>The proxy can&apos;t be reached, tried again</source>
-        <translation>Proxy jest nieosiągalne, nastąpi ponowna próba</translation>
+        <translation type="vanished">Proxy jest nieosiągalne, nastąpi ponowna próba</translation>
     </message>
     <message>
-        <location line="+1514"/>
+        <location line="+918"/>
+        <source>Enable Credit Proxy Download...</source>
+        <translation>Włącz pobieranie przez proxy za kredyty...</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+157"/>
+        <location line="+5"/>
+        <source>Disable Credit Proxy Download</source>
+        <translation>Wyłącz pobieranie przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="-161"/>
+        <source>Credit Proxy Details...</source>
+        <translation>Szczegóły proxy za kredyty...</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <location line="+7"/>
+        <source>Enable Credit Proxy Download</source>
+        <translation>Włącz pobieranie przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Paused, Resume starts the credit proxy download</source>
+        <translation>Wstrzymano, Wznów rozpoczyna pobieranie przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+409"/>
         <source>Links of %1</source>
         <translation>Linki z %1</translation>
     </message>
@@ -14717,12 +14745,12 @@ Kontynuować?</translation>
         <translation type="vanished">Dodaj linki...</translation>
     </message>
     <message>
-        <location line="-671"/>
+        <location line="-674"/>
         <source>Retry</source>
         <translation>Ponów</translation>
     </message>
     <message>
-        <location line="+460"/>
+        <location line="+463"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -14731,7 +14759,7 @@ Kontynuować?</translation>
         <translation type="vanished">Opcje...</translation>
     </message>
     <message>
-        <location line="-1141"/>
+        <location line="-1144"/>
         <source>File Name</source>
         <translation>Nazwa pliku</translation>
     </message>
@@ -14797,23 +14825,23 @@ Kontynuować?</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1154"/>
+        <location line="+1157"/>
         <source>Package Name:</source>
         <translation>Nazwa pakietu:</translation>
     </message>
     <message>
-        <location line="-1152"/>
+        <location line="-1155"/>
         <source>optional</source>
         <translation>opcjonalnie</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1154"/>
+        <location line="+1157"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>Linki są pobierane jako jedna pozycja, do folderu o tej nazwie</translation>
     </message>
     <message>
-        <location line="-1138"/>
+        <location line="-1141"/>
         <location line="+11"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
@@ -14826,12 +14854,12 @@ Kontynuować?</translation>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+979"/>
+        <location line="+982"/>
         <source>Open DLC</source>
         <translation>Otwórz DLC</translation>
     </message>
     <message>
-        <location line="-1044"/>
+        <location line="-1047"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Nie można odczytać %1.</translation>
@@ -14901,7 +14929,106 @@ Kontynuować?</translation>
         <translation>Znany w ed3k: każdy blok jest weryfikowany, peery pomagają</translation>
     </message>
     <message>
+        <location line="-834"/>
+        <source>Looking for credit proxies of this hoster</source>
+        <translation>Szukanie proxy za kredyty dla tego hostingu</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Credit proxies ask more than your limit (from %1 per MiB)</source>
+        <translation>Proxy za kredyty żądają więcej niż twój limit (od %1 za MiB)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not enough credits for a credit proxy</source>
+        <translation>Za mało kredytów na proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Credit proxies are paid with credits, which are off (Options, ed3k, Credits)</source>
+        <translation>Za proxy za kredyty płaci się kredytami, które są wyłączone (Opcje, ed3k, Kredyty)</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>Not through credit proxies while hiding</source>
+        <translation>Nie przez proxy za kredyty podczas ukrywania</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit proxies check the link</source>
+        <translation>Proxy za kredyty sprawdzają link</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued at a credit proxy, position %1</source>
+        <translation>W kolejce u proxy za kredyty, pozycja %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>via %n credit proxies</source>
+        <translation>
+            <numerusform>przez %n proxy za kredyty</numerusform>
+            <numerusform>przez %n proxy za kredyty</numerusform>
+            <numerusform>przez %n proxy za kredyty</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The credit proxies&apos; budget of the day is used up</source>
+        <translation>Dzienny budżet proxy za kredyty został wyczerpany</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Your daily limit for credit proxies is reached</source>
+        <translation>Osiągnięto twój dzienny limit na proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Only one credit proxy and nothing to compare it with: files over %1 are not downloaded</source>
+        <translation>Tylko jedno proxy za kredyty i nie ma z czym porównać: pliki powyżej %1 nie są pobierane</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Two credit proxies sent different bytes, waiting for a third</source>
+        <translation>Dwa proxy za kredyty wysłały różne bajty, oczekiwanie na trzecie</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Credit proxy download is off (Options, ed3k, Hoster)</source>
+        <translation>Pobieranie przez proxy za kredyty jest wyłączone (Opcje, ed3k, Hoster)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit proxy download paused: the credit ledger cannot be reached</source>
+        <translation>Pobieranie przez proxy za kredyty wstrzymane: rejestr kredytów jest nieosiągalny</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The credit proxy can&apos;t be reached, tried again</source>
+        <translation>Proxy za kredyty jest nieosiągalne, nastąpi ponowna próba</translation>
+    </message>
+    <message>
+        <location line="+808"/>
+        <source>ed3k + credit proxy</source>
+        <translation>ed3k + proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>credit proxy</source>
+        <translation>proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Downloaded through credit proxies and not proven to be the hoster&apos;s file: not shared</source>
+        <translation>Pobrane przez proxy za kredyty i nieudowodnione jako plik hostera: nieudostępniane</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Downloaded through credit proxies: checked against what they signed, not against the hoster</source>
+        <translation>Pobrane przez proxy za kredyty: sprawdzone z tym, co podpisały, nie z hosterem</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Unknown in ed3k: checked as a whole when complete</source>
         <translation>Nieznany w ed3k: sprawdzany w całości po ukończeniu</translation>
     </message>
@@ -14917,12 +15044,12 @@ Kontynuować?</translation>
     </message>
     <message>
         <location line="-633"/>
-        <location line="+661"/>
+        <location line="+664"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-933"/>
+        <location line="-936"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Archiwum wymaga hasła (Ustaw hasło…)</translation>
     </message>
@@ -14952,79 +15079,68 @@ Kontynuować?</translation>
         <translation>przez %1</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Looking for proxies of this hoster</source>
-        <translation>Szukanie proxy dla tego hostingu</translation>
+        <translation type="vanished">Szukanie proxy dla tego hostingu</translation>
     </message>
     <message>
         <source>No proxy sells this hoster now, tried again</source>
         <translation type="vanished">Żadne proxy nie sprzedaje teraz tego hostingu, nastąpi ponowna próba</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Proxies ask more than your limit (from %1 per MiB)</source>
-        <translation>Proxy żądają więcej niż twój limit (od %1 za MiB)</translation>
+        <translation type="vanished">Proxy żądają więcej niż twój limit (od %1 za MiB)</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Not enough credits for a proxy</source>
-        <translation>Za mało kredytów na proxy</translation>
+        <translation type="vanished">Za mało kredytów na proxy</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+7"/>
         <source>Waiting for the credit balance</source>
         <translation>Oczekiwanie na saldo kredytów</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies are paid with credits, which are off (Options, ed3k, Credits)</source>
-        <translation>Za proxy płaci się kredytami, które są wyłączone (Opcje, ed3k, Kredyty)</translation>
+        <translation type="vanished">Za proxy płaci się kredytami, które są wyłączone (Opcje, ed3k, Kredyty)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Not through proxies while hiding</source>
-        <translation>Nie przez proxy podczas ukrywania</translation>
+        <translation type="vanished">Nie przez proxy podczas ukrywania</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies check the link</source>
-        <translation>Proxy sprawdzają link</translation>
+        <translation type="vanished">Proxy sprawdzają link</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Queued at a proxy, position %1</source>
-        <translation>W kolejce u proxy, pozycja %1</translation>
+        <translation type="vanished">W kolejce u proxy, pozycja %1</translation>
     </message>
     <message numerus="yes">
-        <location line="+1"/>
         <source>via %n hoster proxies</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>przez %n proxy hostingu</numerusform>
             <numerusform>przez %n proxy hostingu</numerusform>
             <numerusform>przez %n proxy hostingu</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>The proxies&apos; budget of the day is used up</source>
-        <translation>Dzienny budżet proxy został wyczerpany</translation>
+        <translation type="vanished">Dzienny budżet proxy został wyczerpany</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Your daily limit for proxies is reached</source>
-        <translation>Osiągnięto twój dzienny limit na proxy</translation>
+        <translation type="vanished">Osiągnięto twój dzienny limit na proxy</translation>
     </message>
     <message>
         <source>Only one proxy and nothing to compare it with: files over %1 are not bought</source>
         <translation type="vanished">Tylko jedno proxy i brak możliwości porównania: pliki powyżej %1 nie są kupowane</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Two proxies sent different bytes, waiting for a third</source>
-        <translation>Dwa proxy wysłały różne bajty, oczekiwanie na trzecie</translation>
+        <translation type="vanished">Dwa proxy wysłały różne bajty, oczekiwanie na trzecie</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+10"/>
         <source>Looking for proof that this is the hoster&apos;s file</source>
         <translation>Szukanie dowodu, że to plik z hostingu</translation>
     </message>
@@ -15049,29 +15165,29 @@ Kontynuować?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1254"/>
+        <location line="+1257"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1240"/>
-        <location line="+747"/>
+        <location line="-1243"/>
+        <location line="+750"/>
         <source>Add Links...</source>
         <translation>Dodaj linki...</translation>
     </message>
     <message>
-        <location line="-746"/>
+        <location line="-749"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Linki do plików w hostingach, jeden w wierszu</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+745"/>
+        <location line="+748"/>
         <source>Open DLC...</source>
         <translation>Otwórz DLC...</translation>
     </message>
     <message>
-        <location line="-744"/>
+        <location line="-747"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Dodaje linki z kontenera linków (.dlc, .rsdf, .ccf); możesz go też upuścić tutaj</translation>
     </message>
@@ -15082,14 +15198,12 @@ Kontynuować?</translation>
         <translation>niezweryfikowany</translation>
     </message>
     <message>
-        <location line="-23"/>
         <source>ed3k + proxy</source>
-        <translation>ed3k + proxy</translation>
+        <translation type="vanished">ed3k + proxy</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>proxy</source>
-        <translation>proxy</translation>
+        <translation type="vanished">proxy</translation>
     </message>
     <message>
         <source>Bought through hoster proxies and not proven to be the hoster&apos;s file: not shared</source>
@@ -15100,7 +15214,7 @@ Kontynuować?</translation>
         <translation type="vanished">Kupiono przez proxy hostingu: sprawdzono z tym, co podpisały, a nie z hostingiem</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-7"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Podgląd niedostępny — serwer WWW nie działa lub nie otrzymano tokenu strumienia.</translation>
     </message>
@@ -15119,24 +15233,20 @@ Kontynuować?</translation>
         <translation type="vanished">Pobierz przez proxy...</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+19"/>
         <source>Others with a premium account fetch the file for you, paid with credits</source>
         <translation>Inni użytkownicy z kontem premium pobierają dla ciebie plik za kredyty</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+158"/>
-        <location line="+5"/>
         <source>Stop Using Proxy</source>
-        <translation>Przestań używać proxy</translation>
+        <translation type="vanished">Przestań używać proxy</translation>
     </message>
     <message>
-        <location line="-161"/>
         <source>Proxy Details...</source>
-        <translation>Szczegóły proxy...</translation>
+        <translation type="vanished">Szczegóły proxy...</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <location line="+79"/>
         <source>Remove and delete file</source>
         <translation>Usuń i skasuj plik</translation>
@@ -18458,13 +18568,13 @@ Wysłać mimo to?</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+149"/>
-        <location line="+903"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
+        <location line="+915"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-762"/>
+        <location line="-774"/>
         <source>Quit eMule Qt</source>
         <translation>Zakończ eMule Qt</translation>
     </message>
@@ -18520,12 +18630,12 @@ Używasz wersji %2. Otworzyć stronę eMule Qt?</translation>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1301"/>
+        <location line="+1313"/>
         <source>Version Check</source>
         <translation>Sprawdzanie wersji</translation>
     </message>
     <message>
-        <location line="-1307"/>
+        <location line="-1319"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>Używasz najnowszej wersji eMule Qt (v%1).</translation>
     </message>
@@ -18584,12 +18694,12 @@ Włącz co najmniej jedną w Opcje → Połączenie, aby się połączyć.</tran
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1822"/>
+        <location line="+1834"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Rozłączony</translation>
     </message>
     <message>
-        <location line="-1813"/>
+        <location line="-1825"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>Serwer eD2K: %1  (%2 użytkowników)</translation>
     </message>
@@ -18614,7 +18724,7 @@ Włącz co najmniej jedną w Opcje → Połączenie, aby się połączyć.</tran
         <translation>Interfejs sieciowy: %1 — żadne połączenie nie zostanie otwarte, dopóki nie będzie dostępny</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+36"/>
         <source>Kad: Connected</source>
         <translation>Kad: Podłączony</translation>
     </message>
@@ -18975,7 +19085,7 @@ Rdzeń jest odłączony: działa dalej ze wszystkimi pobieraniami i wysyłaniami
         <translation>Kreator pierwszego uruchomienia eMule...</translation>
     </message>
     <message>
-        <location line="-906"/>
+        <location line="-918"/>
         <source>Unlimited</source>
         <translation>Bez limitu</translation>
     </message>
@@ -18994,7 +19104,7 @@ Limit wysyłania: %2
 Kliknij dwukrotnie, aby zmienić</translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+230"/>
         <source>Not proven open: no ed3k node could test the port yet</source>
         <translation>Otwarcie niepotwierdzone: żaden węzeł ed3k nie mógł jeszcze przetestować portu</translation>
     </message>
@@ -34727,109 +34837,109 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
     <name>eMule::TransferPanel</name>
     <message>
         <location filename="../src/gui/panels/TransferPanel.cpp" line="+353"/>
-        <location line="+379"/>
-        <location line="+26"/>
+        <location line="+384"/>
+        <location line="+29"/>
         <source>Priority (Download)</source>
         <translation>Priorytet (pobieranie)</translation>
     </message>
     <message>
-        <location line="-376"/>
-        <location line="+2455"/>
+        <location line="-384"/>
+        <location line="+2463"/>
         <location line="+201"/>
         <source>Low</source>
         <translation>Niski</translation>
     </message>
     <message>
-        <location line="-2655"/>
-        <location line="+2454"/>
+        <location line="-2663"/>
+        <location line="+2462"/>
         <location line="+202"/>
         <source>Normal</source>
         <translation>Normalny</translation>
     </message>
     <message>
-        <location line="-2655"/>
-        <location line="+2453"/>
+        <location line="-2663"/>
+        <location line="+2461"/>
         <location line="+203"/>
         <source>High</source>
         <translation>Wysoki</translation>
     </message>
     <message>
-        <location line="-2652"/>
-        <location line="+2656"/>
+        <location line="-2660"/>
+        <location line="+2664"/>
         <source>Very Low</source>
         <translation>Bardzo niski</translation>
     </message>
     <message>
-        <location line="-2654"/>
-        <location line="+2656"/>
+        <location line="-2662"/>
+        <location line="+2664"/>
         <source>Very High</source>
         <translation>Bardzo wysoki</translation>
     </message>
     <message>
-        <location line="-2654"/>
-        <location line="+2657"/>
+        <location line="-2662"/>
+        <location line="+2665"/>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2636"/>
+        <location line="-2639"/>
         <location line="+319"/>
-        <location line="+568"/>
+        <location line="+571"/>
         <location line="+1551"/>
         <source>Pause</source>
         <translation>Pauza</translation>
     </message>
     <message>
-        <location line="-2429"/>
+        <location line="-2432"/>
         <location line="+310"/>
-        <location line="+574"/>
+        <location line="+577"/>
         <location line="+1547"/>
         <source>Stop</source>
         <translation>Zatrzymaj</translation>
     </message>
     <message>
-        <location line="-2422"/>
+        <location line="-2425"/>
         <location line="+301"/>
-        <location line="+580"/>
+        <location line="+583"/>
         <location line="+1543"/>
         <source>Resume</source>
         <translation>Wznów</translation>
     </message>
     <message>
-        <location line="-2123"/>
-        <location line="+586"/>
+        <location line="-2126"/>
+        <location line="+589"/>
         <location line="+1539"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location line="-2401"/>
+        <location line="-2404"/>
         <location line="+274"/>
-        <location line="+591"/>
+        <location line="+594"/>
         <location line="+816"/>
         <source>Open File</source>
         <translation>Otwórz plik</translation>
     </message>
     <message>
-        <location line="-1672"/>
+        <location line="-1675"/>
         <location line="+2"/>
         <location line="+263"/>
-        <location line="+20"/>
+        <location line="+23"/>
         <location line="+585"/>
         <location line="+860"/>
         <source>Preview</source>
         <translation>Podgląd</translation>
     </message>
     <message>
-        <location line="-1722"/>
+        <location line="-1725"/>
         <location line="+257"/>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>Preview with</source>
         <translation>Podgląd za pomocą</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-268"/>
         <source>Pause when preview is possible</source>
         <translation>Wstrzymaj, gdy podgląd będzie możliwy</translation>
     </message>
@@ -34841,7 +34951,7 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
     <message>
         <location line="+9"/>
         <location line="+223"/>
-        <location line="+21"/>
+        <location line="+24"/>
         <location line="+778"/>
         <location line="+1568"/>
         <location line="+18"/>
@@ -34851,66 +34961,66 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <translation>Szczegóły...</translation>
     </message>
     <message>
-        <location line="-2741"/>
+        <location line="-2744"/>
         <location line="+214"/>
-        <location line="+21"/>
+        <location line="+24"/>
         <source>Comments...</source>
         <translation>Komentarze...</translation>
     </message>
     <message>
-        <location line="-214"/>
+        <location line="-217"/>
         <source>Stop Import parts to file</source>
         <translation>Zatrzymaj import części do pliku</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1763"/>
+        <location line="+1766"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>Importuj części do pliku...</translation>
     </message>
     <message>
-        <location line="-1769"/>
+        <location line="-1772"/>
         <location line="+193"/>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Mass Rename...</source>
         <translation>Masowa zmiana nazw...</translation>
     </message>
     <message>
-        <location line="-168"/>
+        <location line="-171"/>
         <location line="+147"/>
-        <location line="+656"/>
+        <location line="+659"/>
         <source>Clear Completed</source>
         <translation>Wyczyść skończone</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-798"/>
         <location line="+144"/>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>Source Handling</source>
         <translation>Obsługa źródeł</translation>
     </message>
     <message>
-        <location line="-159"/>
+        <location line="-162"/>
         <source>Add Sources...</source>
         <translation>Dodaj źródła...</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1653"/>
+        <location line="+1656"/>
         <location line="+1446"/>
         <source>Source Limit...</source>
         <translation>Limit źródeł...</translation>
     </message>
     <message>
-        <location line="-3096"/>
-        <location line="+3092"/>
+        <location line="-3099"/>
+        <location line="+3095"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>Przełącz wszystkie źródła A4AF na ten plik</translation>
     </message>
     <message>
-        <location line="-3090"/>
+        <location line="-3093"/>
         <source>cannot swap sources.</source>
         <translation>nie można przełączyć źródeł.</translation>
     </message>
@@ -34934,7 +35044,7 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <translation>Linki eD2K...</translation>
     </message>
     <message>
-        <location line="+3018"/>
+        <location line="+3021"/>
         <source>Paste eD2K Links</source>
         <translation>Wklej linki eD2K</translation>
     </message>
@@ -34943,9 +35053,9 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <translation type="vanished">Zestawy ed3k...</translation>
     </message>
     <message>
-        <location line="-2983"/>
+        <location line="-2986"/>
         <location line="+69"/>
-        <location line="+804"/>
+        <location line="+807"/>
         <location line="+1550"/>
         <location line="+17"/>
         <location line="+116"/>
@@ -34954,41 +35064,41 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <translation>Znajdź...</translation>
     </message>
     <message>
-        <location line="-2641"/>
+        <location line="-2644"/>
         <location line="+64"/>
-        <location line="+7"/>
+        <location line="+10"/>
         <location line="+10"/>
         <source>Search Related Files</source>
         <translation>Znajdź podobne pliki</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-75"/>
         <location line="+55"/>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Web Services</source>
         <translation>Usługi Web</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-62"/>
         <location line="+38"/>
-        <location line="+23"/>
+        <location line="+26"/>
         <location line="+613"/>
         <source>Assign To Category</source>
         <translation>Przypisz do kategorii</translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-672"/>
         <source>New...</source>
         <translation>Nowa...</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+672"/>
+        <location line="+675"/>
         <source>(Unassign)</source>
         <translation>(Usuń przypisanie)</translation>
     </message>
     <message>
-        <location line="-654"/>
+        <location line="-657"/>
         <location line="+12"/>
         <source>Show Toolbar</source>
         <translation>Pokaż pasek narzędzi</translation>
@@ -34999,7 +35109,7 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+45"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>Przenieś do anonimowego klucza ed3k...</translation>
     </message>
@@ -36431,13 +36541,13 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="-4437"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+104"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+110"/>
         <source>Guests cannot add downloads</source>
         <translation>Goście nie mogą dodawać pobierań</translation>
     </message>
     <message>
         <location line="+752"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+170"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+164"/>
         <source>Torrent</source>
         <translation>Torrent</translation>
     </message>
@@ -36475,13 +36585,13 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-158"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-152"/>
         <source>Name</source>
         <translation>Nazwa</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+100"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+95"/>
         <source>Size</source>
         <translation>Rozmiar</translation>
     </message>
@@ -36492,7 +36602,7 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+40"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-159"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-155"/>
         <source>Download</source>
         <translation>Pobierz</translation>
     </message>
@@ -36664,7 +36774,7 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+201"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+196"/>
         <source>Uploads</source>
         <translation>Wysyłanie</translation>
     </message>
@@ -36682,7 +36792,7 @@ Dla tego wydania ustawiono hasło.</translation>
     <message>
         <location line="+1"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+121"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-157"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-151"/>
         <source>KB/s</source>
         <translation>KB/s</translation>
     </message>
@@ -36936,12 +37046,11 @@ Dla tego wydania ustawiono hasło.</translation>
         <translation>Niezweryfikowany</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Via proxy</source>
-        <translation>Przez proxy</translation>
+        <translation type="vanished">Przez proxy</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Nothing independent confirms the file yet, so it is not shared.</source>
         <translation>Nic niezależnego jeszcze nie potwierdza pliku, więc nie jest udostępniany.</translation>
     </message>
@@ -37039,7 +37148,7 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+50"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+144"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+138"/>
         <source>The link may carry your login or session.</source>
         <translation>Link może zawierać twoje dane logowania lub sesję.</translation>
     </message>
@@ -37177,7 +37286,7 @@ Dla tego wydania ustawiono hasło.</translation>
         <location line="-887"/>
         <location line="+888"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-403"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-185"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-179"/>
         <source>High</source>
         <translation>Wysoki</translation>
     </message>
@@ -37256,12 +37365,17 @@ Dla tego wydania ustawiono hasło.</translation>
     <message>
         <location line="-1902"/>
         <location line="+1964"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-117"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-123"/>
         <source>All</source>
         <translation>Wszystkie</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1315"/>
+        <source>Via credit proxy</source>
+        <translation>Przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1316"/>
         <source>No category</source>
         <translation>Brak kategorii</translation>
     </message>
@@ -37790,6 +37904,26 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Credit Proxies</source>
+        <translation>Proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxies:</source>
+        <translation>Proxy za kredyty:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxy</source>
+        <translation>Proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxy Details</source>
+        <translation>Szczegóły proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Date:</source>
         <translation>Data:</translation>
     </message>
@@ -37815,6 +37949,11 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Disable Credit Proxy Download</source>
+        <translation>Wyłącz pobieranie przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Disconnect</source>
         <translation>Rozłącz</translation>
     </message>
@@ -37834,7 +37973,12 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Prędkość pobierania</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+6"/>
+        <source>Enable Credit Proxy Download</source>
+        <translation>Włącz pobieranie przez proxy za kredyty</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>File</source>
         <translation>Plik</translation>
     </message>
@@ -37895,7 +38039,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Hosting</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-94"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-100"/>
         <source>%1 of %2 shown</source>
         <translation>Pokazano %1 z %2</translation>
     </message>
@@ -37984,12 +38128,12 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Kontakty</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Days</source>
         <translation>Dni</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Download completed</source>
         <translation>Pobieranie zakończone</translation>
     </message>
@@ -38009,7 +38153,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Puste zakończenie: bez godziny końca</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Enable scheduler</source>
         <translation>Włącz harmonogram</translation>
     </message>
@@ -38447,29 +38591,24 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Postęp</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies</source>
-        <translation>Proxy</translation>
+        <translation type="vanished">Proxy</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies:</source>
-        <translation>Proxy:</translation>
+        <translation type="vanished">Proxy:</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy</source>
-        <translation>Proxy</translation>
+        <translation type="vanished">Proxy</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy Details</source>
-        <translation>Szczegóły proxy</translation>
+        <translation type="vanished">Szczegóły proxy</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy Download</source>
-        <translation>Pobieranie przez proxy</translation>
+        <translation type="vanished">Pobieranie przez proxy</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -38522,12 +38661,11 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Seedowany</translation>
     </message>
     <message>
-        <location line="+23"/>
         <source>Stop Using Proxy</source>
-        <translation>Przestań używać proxy</translation>
+        <translation type="vanished">Przestań używać proxy</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+23"/>
         <source>Stop seeding</source>
         <translation>Zakończ seedowanie</translation>
     </message>
@@ -38551,7 +38689,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation type="vanished">Odśwież</translation>
     </message>
     <message>
-        <location line="-83"/>
+        <location line="-82"/>
         <source>Remaining</source>
         <translation>Pozostało</translation>
     </message>
@@ -38751,7 +38889,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Zatrzymaj</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>TCP Port</source>
         <translation>Port TCP</translation>
     </message>

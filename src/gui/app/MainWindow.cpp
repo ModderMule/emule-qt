@@ -47,6 +47,7 @@
 #include "utils/ContainerDrop.h"
 
 #include "IpcMessage.h"
+#include "net/BindAddress.h"
 #include "prefs/Preferences.h"
 #include "utils/MediaSniff.h"
 #include "utils/WebServices.h"
@@ -836,6 +837,18 @@ void MainWindow::setNetworkBlocked(bool blocked, const QString& reason)
                                    "is available").arg(reason));
     m_netBlocked = blocked;
     m_netBlockReason = reason;
+    updateBindScope();
+}
+
+void MainWindow::updateBindScope()
+{
+    using namespace BindAddress;
+    const QString selector = thePrefs.bindAddress().trimmed();
+    // a container's core is on loopback, yet its interface is not here: it is up, we do not see it
+    const bool foreign = !selector.isEmpty() && m_ipc
+        && (!m_ipc->isLocalConnection()
+            || (!m_netBlocked && resolve(selector, localInterfaces()).state == State::Blocked));
+    setForeign(foreign);
 }
 
 void MainWindow::setConnectionOffline(bool offline, const QString& reason)

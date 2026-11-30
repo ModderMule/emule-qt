@@ -9,6 +9,7 @@
 #include "app/SkinInstaller.h"
 #include "app/UiState.h"
 #include "app/VersionChecker.h"
+#include "net/GuardedNetworkAccessManager.h"   // src/core
 #include "net/HttpDefaults.h"   // src/core
 #include "utils/StringUtils.h"
 
@@ -17,7 +18,6 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -39,7 +39,7 @@ SkinBrowserDialog::SkinBrowserDialog(VersionChecker* checker, SkinInstaller* ins
     : RememberedSizeDialog(parent)
     , m_checker(checker)
     , m_installer(installer)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new GuardedNetworkAccessManager(this))
 {
     setWindowTitle(tr("Browse Skins"));
     setWindowIcon(skinIcon(QStringLiteral(":/icons/Display.ico")));

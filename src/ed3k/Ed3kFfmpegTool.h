@@ -18,7 +18,6 @@
 #ifdef EMULE_HAVE_HOSTER_JD
 
 #include <QDateTime>
-#include <QNetworkProxy>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -63,7 +62,6 @@ public:
     bool download();
     /// Off: download() refused, a running one stopped
     void setAllowed(bool allowed);
-    void setProxy(const QNetworkProxy& proxy) { m_proxy = proxy; }
     /// Tests: a local manifest; default VersionManifest::manifestUrl()
     void setManifestUrl(const QUrl& url) { m_manifestUrl = url; }
 
@@ -106,7 +104,6 @@ private:
     QString m_version;   ///< of the zip being fetched
     QDateTime m_failedAt;
     QUrl m_manifestUrl;
-    QNetworkProxy m_proxy{QNetworkProxy::DefaultProxy};
     QPointer<HttpDownloadJob> m_job;
     std::unique_ptr<GuardedNetworkAccessManager> m_nam;
     std::unique_ptr<HttpStreamDownload> m_dl;

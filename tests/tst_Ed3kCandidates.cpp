@@ -432,6 +432,7 @@ private slots:
 
     void aRightTorrentFeedsAnEd2kDownload();
     void aWrongTorrentIsDiscardedAndTheEd2kFileFinishes();
+    void aTorrentFeedsADownloadWhoseAliasHasNoSource();
     void aTorrentFeedsAnEd3kDownload();
     void aHiddenTorrentShowsNowhere();
     void aFeedOutlivesItsTorrentSession();
@@ -1061,6 +1062,37 @@ void tst_Ed3kCandidates::aWrongTorrentIsDiscardedAndTheEd2kFileFinishes()
     give(pf, data, 0, kThreeParts);
     QVERIFY(flushUntil([&] { return !m_done.isEmpty(); }));
     QCOMPARE(md4(finished(hash)), md4(data));
+    w.cand.reset();
+    leech.stop();
+    seeder.stop();
+}
+
+// its publisher is gone: the record alone must not keep the candidates away
+void tst_Ed3kCandidates::aTorrentFeedsADownloadWhoseAliasHasNoSource()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const QByteArray hash = ed2kOf(data).hash;
+    const auto root = w.serve(data);
+    const auto record = Ed3kShared::ed2kAlias(hash, kThreeParts, root, kName);
+    w.a.post([record](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.publishAlias(now, std::span{&record, 1}); });
+    QCOMPARE(w.aliasSeen(hash, kThreeParts), std::optional(root));
+    w.a.stop();
+    bt::BtSession seeder, leech;
+    quint16 port = 0;
+    const QByteArray torrent = seed(seeder, data, QStringLiteral("gone"), port);
+    QVERIFY(!torrent.isEmpty());
+    useTorrents(w, leech);
+    w.join->setSearchGap(500);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    QTRY_VERIFY_WITH_TIMEOUT((w.join->sync(), w.join->rootOf(hash) == std::optional(root)), 30000);
+    w.finds[Ed3kCandidates::Step::Torrents] = {torrentHit(torrent, QByteArray(16, char(1)), kThreeParts, port)};
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !m_done.isEmpty(); }));
+    QCOMPARE(md4(finished(hash)), md4(data));
+    using Step = Ed3kCandidates::Step;
+    QVERIFY(std::ranges::find(w.asked, Step::Torrents) != w.asked.end());
     w.cand.reset();
     leech.stop();
     seeder.stop();

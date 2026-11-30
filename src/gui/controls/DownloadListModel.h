@@ -176,6 +176,7 @@ struct DownloadRow {
     QStringList ed3kAliases;   ///< ed3k: other names of the root known here (ed3kAliasText lines)
     QStringList ed3kAliasNets; ///< ed3k: their networks ("ed2k", "torrent", ...): Networks column
     int ed3kWebDropped = 0;    ///< ed3k: HTTP sources not used under the anonymous key (hops.md §1)
+    bool ed3kWaitingHashes = false;   ///< ed3k: sources answered, none gave the block hashes yet
     /// single transfer mode: a torrent/usenet/hoster job joined with ed3k ("torrent", "usenet",
     /// "hoster"; hash = "<tag>|<owner>"), its own network acts; empty: an ed3k root
     QString ed3kNetwork;

@@ -272,6 +272,9 @@ protected:
     virtual void onFileBlock(const Download& d, const ffi::event::Block& b) = 0;
     /// A blob (fetchBlob) is complete and verified block by block. The download is gone.
     virtual void onBlobFetched(const QString& owner, int member, const ffi::Root& root, const QByteArray& data) = 0;
+    /// The engine holds download @p d of @p root now, no source asked yet: the place for
+    /// block values kept of an earlier run (Engine::downloadHashes).
+    virtual void onDownloadOpen(const Download& d, const ffi::Root& root) { Q_UNUSED(d) Q_UNUSED(root) }
     /// The block values of a download arrived (event::Hashes).
     virtual void onDownloadHashes(const Download& d, const ffi::Bytes& blob) { Q_UNUSED(d) Q_UNUSED(blob) }
     /// #224: a block of download @p d read from a local copy (copyLocal): taken like a network

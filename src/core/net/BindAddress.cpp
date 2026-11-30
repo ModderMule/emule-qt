@@ -10,6 +10,7 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QElapsedTimer>
 #include <QNetworkInterface>
 
 #include <mutex>
@@ -21,6 +22,8 @@ namespace {
 std::mutex s_lock;
 Resolution s_cache;
 bool s_resolved = false;
+bool s_foreign = false;
+QElapsedTimer s_resolvedAt;
 std::function<QList<LocalInterface>()> s_source;
 std::function<PinProbe(int, const QString&)> s_probe;
 
@@ -179,9 +182,16 @@ void report(const Resolution& r)
     }
 }
 
+// Caller holds s_lock.
+QString selectorLocked()
+{
+    return s_foreign ? QString() : thePrefs.bindAddress().trimmed();
+}
+
 // Caller holds s_lock. True when the resolution changed.
 bool resolveLocked(const QString& text)
 {
+    s_resolvedAt.start();
     Resolution next = resolve(text, s_source ? s_source() : systemInterfaces());
     probePin(next);
     // test interfaces: their indexes are not real
@@ -284,8 +294,8 @@ void setPinProbe(std::function<PinProbe(int index, const QString& name)> probe)
 Resolution current()
 {
     // The UDP sockets ask per datagram and from their own thread: resolve once per value.
-    const QString text = thePrefs.bindAddress().trimmed();
     std::lock_guard guard(s_lock);
+    const QString text = selectorLocked();
     if (!s_resolved || text != s_cache.selector)
         resolveLocked(text);
     return s_cache;
@@ -293,9 +303,22 @@ Resolution current()
 
 bool refresh()
 {
-    const QString text = thePrefs.bindAddress().trimmed();
     std::lock_guard guard(s_lock);
-    return resolveLocked(text);
+    return resolveLocked(selectorLocked());
+}
+
+void refreshIfOlder(int ms)
+{
+    std::lock_guard guard(s_lock);
+    const QString text = selectorLocked();
+    if (!text.isEmpty() && (!s_resolved || s_resolvedAt.hasExpired(ms)))
+        resolveLocked(text);
+}
+
+void setForeign(bool foreign)
+{
+    std::lock_guard guard(s_lock);
+    s_foreign = foreign;
 }
 
 bool outboundAllowed()

@@ -392,6 +392,7 @@
     <ClCompile Include="files\ShareDiskWorker.cpp" />
     <ClCompile Include="files\SharedFileList.cpp" />
     <ClCompile Include="net\SmtpClient.cpp" />
+    <ClCompile Include="net\PinnedRelay.cpp" />
     <ClCompile Include="net\TlsRelay.cpp" />
     <ClCompile Include="files\SourceSaver.cpp" />
     <ClCompile Include="files\StatisticFile.cpp" />
@@ -742,6 +743,7 @@
     <QtMoc Include="files\ShareDiskWorker.h" />
     <QtMoc Include="files\SharedFileList.h" />
     <QtMoc Include="net\SmtpClient.h" />
+    <QtMoc Include="net\PinnedRelay.h" />
     <QtMoc Include="net\TlsRelay.h" />
     <ClInclude Include="files\StatisticFile.h" />
     <ClInclude Include="stats\CardinalitySketch.h" />

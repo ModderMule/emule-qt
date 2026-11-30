@@ -1256,7 +1256,8 @@ enum class IpcMsgType : int {
     // done, rate (B/s), sources, transferring, state (0 downloading, 1 paused, 2 verifying,
     // 3 complete, 4 failed), priority (eMule's kPr*: 0 low, 1 normal, 2 high, 3 very high,
     // 4 very low), category, owner, path, addedOn, completedOn, error, webDropped (HTTP
-    // sources not used under the anonymous key, absent: none)}; a local GUI opens
+    // sources not used under the anonymous key, absent: none), waitingHashes (true: sources
+    // answered, none gave the block hashes yet; absent: no)}; a local GUI opens
     // `path` itself. Failure: [false,
     // {error: string (localized)}]. (1100-1109 were taken by the hoster links: 1140-1149.)
     /// [] -> [ok, {running, downloads: [download]}]

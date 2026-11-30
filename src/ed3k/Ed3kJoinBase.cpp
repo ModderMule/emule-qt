@@ -2522,7 +2522,9 @@ bool Ed3kJoinBase::open(const ffi::Root& root, std::uint64_t size, const QString
     d->member = member;
     d->size = size;
     d->inMemory = inMemory;
-    m_downloads.emplace(root, std::move(d));
+    const Download& held = *m_downloads.emplace(root, std::move(d)).first->second;
+    if (key == ffi::KeyKind::Node && !inMemory)
+        onDownloadOpen(held, root);
     // was: ToDo: search again every so often while no stream holds a slot (done: m_researchTimer)
     searchSourcesAgain(root, true);
     return true;
@@ -3011,6 +3013,8 @@ bool Ed3kJoinBase::openStream(const ffi::Root& root, const ffi::Source& source)
         if (auto ok = e->downloadOpen(m_session.now(), root, d.size); !ok)
             logDebug([&]() -> QString { return QStringLiteral("anonymous download of %1 not opened (error %2)").arg(hexOf(root.bytes), errorName(ok.error())); });
         d.anonOpened = true;
+        if (!d.inMemory)
+            onDownloadOpen(d, root);
     }
     d.asked.insert(source.id);
     d.streams[*stream] = false;

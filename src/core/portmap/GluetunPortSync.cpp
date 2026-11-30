@@ -8,7 +8,6 @@
 #include "webserver/ArrCompat.h"
 #include "utils/Log.h"
 
-#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrl>
@@ -23,9 +22,9 @@ constexpr int kRequestTimeoutMs = 10 * 1000;
 
 GluetunPortSync::GluetunPortSync(QObject* parent)
     : QObject(parent)
-{
     // the control server is local (same network namespace)
-    m_nam.setProxy(QNetworkProxy::NoProxy);
+    , m_nam(nullptr, GuardedNetworkAccessManager::Route::OwnService)
+{
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &QTimer::timeout, this, &GluetunPortSync::poll);
 }

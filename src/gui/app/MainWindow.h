@@ -224,6 +224,8 @@ public:
     /// Shown in place of "Disconnected", with @p reason as the tooltip. Call before
     /// setEd2kStatus(), which redraws the label.
     void setNetworkBlocked(bool blocked, const QString& reason);
+    /// The core's bindAddress holds for this process too, unless the core runs elsewhere.
+    void updateBindScope();
     /// Connection checker (#115): internet down, the daemon holds eD2K.
     void setConnectionOffline(bool offline, const QString& reason);
 

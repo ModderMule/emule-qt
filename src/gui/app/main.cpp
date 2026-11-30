@@ -1218,6 +1218,7 @@ int main(int argc, char* argv[])
                 if (!resp.fieldBool(0))
                     return;
                 eMule::thePrefs.updateFromCbor(resp.fieldMap(1));
+                mainWindow.updateBindScope();
                 // Pushes only report changes, so the starting value comes from here.
                 const QCborMap prefMap = resp.fieldMap(1);
                 ipcClient.setUsenetEnginePaused(

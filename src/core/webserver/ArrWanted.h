@@ -4,11 +4,11 @@
 /// @brief Polls the Wanted > Missing list of each configured Sonarr/Radarr
 ///        (Preferences::arrInstances) and hands the titles to ArrSearchBridge.
 
+#include "net/GuardedNetworkAccessManager.h"
 #include "prefs/ArrInstance.h"
 #include "webserver/ArrCompat.h"
 
 #include <QList>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QTimer>
 
@@ -34,7 +34,7 @@ private:
     void collect(const QList<arr::WantedTerm>& terms);
 
     ArrSearchBridge* m_bridge;
-    QNetworkAccessManager m_nam;
+    GuardedNetworkAccessManager m_nam;
     QTimer m_timer;
     QList<arr::WantedTerm> m_round;   ///< answers of the poll in progress
     QList<ArrInstance> m_instances;   ///< as last applied: a change polls soon
