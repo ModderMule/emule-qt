@@ -444,16 +444,16 @@ done
 
 echo "  $BUNDLED_SYSLIBS system libraries bundled"
 
-# libdrm: Qt Multimedia -> libva-drm needs it, linuxdeploy excludes it (the system's must
+# libdrm: Qt Multimedia -> libva-drm / libavutil needs it, linuxdeploy excludes it (the system's must
 # win, see wrap_launcher) and a headless host has none: v0.7.46 cores did not start there.
-NEEDS_DRM=false
+DRM_USER=""   # probed below: the core itself may not pull libdrm in
 for elf in "$PROBE_BIN" "$STAGE_DIR"/lib/*.so*; do
     # no grep -q: pipefail + SIGPIPE would lose a match
-    [ -n "$(readelf -d "$elf" 2>/dev/null | grep -F 'libdrm.so.2' || true)" ] && NEEDS_DRM=true
+    [ -n "$(readelf -d "$elf" 2>/dev/null | grep -F 'libdrm.so.2' || true)" ] && DRM_USER="$elf"
 done
-if [ "$NEEDS_DRM" = true ]; then
+if [ -n "$DRM_USER" ]; then
     drmpath=$(LD_LIBRARY_PATH="$STAGE_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-        ldd "$PROBE_BIN" 2>/dev/null | awk '$1 == "libdrm.so.2" { print $3; exit }' || true)
+        ldd "$DRM_USER" 2>/dev/null | awk '$1 == "libdrm.so.2" { print $3; exit }' || true)
     if [ -z "$drmpath" ] || [ ! -f "$drmpath" ]; then
         echo "Error: bundled libs need libdrm.so.2, not found on the build host" >&2
         exit 1

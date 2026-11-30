@@ -19,7 +19,7 @@ Line numbers drift: search for the old version (last section).
 |---|---|
 | `CMakeLists.txt` | hint paths: Windows list (add the new one in front), macOS, Linux |
 | `CMakeLists.txt` | `find_package(Qt6 6.5 ...)`: the minimum; raise only when older Qt must not build |
-| `QtVersion.props` | `QtInstall` = name registered in Qt VS Tools, e.g. `6.12.1_msvc2022_64` |
+| `QtVersion.props` | `QtInstall`, e.g. `6.12.1_msvc2022_64`. Each Windows machine must register a kit of that name in Qt VS Tools (Extensions > Qt VS Tools > Qt Versions), else MSBuild finds no Qt |
 | `scripts/bundle-macos.sh` | `macdeployqt` candidate path |
 | `scripts/localize.sh` | known `lupdate` / `lrelease` path |
 | `scripts/qdonkey-run.sh` | `QT_VER` default |
@@ -40,10 +40,11 @@ Examples only: `scripts/build-win.ps1`, `bundle-win.ps1`, `generate-vs.ps1` (`-Q
 
 | File | What |
 |---|---|
-| `docker/emuleqt/Dockerfile` | `ARG QT_VERSION`: the **official image** |
+| `docker/emuleqt/Dockerfile` | `ARG QT_VERSION`: the **official image**. Easy to miss: no CI file names its version. New system libs go to the builder's apt list (`libva-dev` since 6.12); the runtime stage fails on a lib that is missing |
 | `docker/daemon.Dockerfile` | comment, aqt, 3 × `ENV`, 2 × `COPY --from=builder /opt/Qt/<ver>` |
 | `docker/Dockerfile` | comment, aqt, 3 × `ENV` |
-| `docker/linux-builder/Dockerfile` | `ARG QT_VERSION`; then rebuild the local image (section 3) |
+| `docker/linux-builder/Dockerfile` | `ARG QT_VERSION`; then rebuild `emuleqt-linux-builder:latest` (section 3) |
+| `docker/linux-builder/x64.Dockerfile` | `ARG QT_VERSION`; then rebuild `emuleqt-linux-builder:x64` (section 3). Packages follow `linux.yml` |
 
 ### Docs
 
@@ -93,8 +94,15 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
   (or use a new volume): the cache keeps the old Qt paths.
 - Tests: `-e LC_ALL=en_US.UTF-8` (the `C` locale sorts no numbers: `tst_BtTorrentCreator`), `--tmpfs /tmp:size=3g`.
   Keep ~15 GB free in Docker: a full disk looks like random test failures.
-- `emuleqt-linux-builder:x64` (gcc 12, own recipe, no Dockerfile in the repo) is a separate image
-  with its own volume `emuleqt-linux-build-x64`.
+
+`emuleqt-linux-builder:x64` is the second local image: Ubuntu 22.04 + gcc 12 like `linux.yml`, emulated on
+Apple silicon, volume `emuleqt-linux-build-x64`. Qt is at `/opt/qt` here too (before: `/opt/Qt/<ver>/gcc_64`).
+
+```bash
+docker build --platform linux/amd64 -f docker/linux-builder/x64.Dockerfile \
+  -t emuleqt-linux-builder:x64 scripts
+docker run --rm --platform linux/amd64 emuleqt-linux-builder:x64 qmake -query QT_VERSION
+```
 
 ## 4. Before and after
 
@@ -104,7 +112,8 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
 - Windows: aqt misses newer repo layouts, see `scripts/aqt-win.py`; `windows.yml` uses the mirror `ftp.fau.de`.
 - New system libraries: on Linux `ldd /opt/qt/lib/*.so | grep "not found"`. 6.12's Multimedia needs
   libva (`libva-dev` to link, `libva2 libva-drm2 libva-x11-2` at run time), otherwise linking fails with
-  ``undefined reference to `vaErrorStr'``. `docker/emuleqt/Dockerfile` has no `libva-dev` yet.
+  ``undefined reference to `vaErrorStr'``. Add a new library to all of: `linux.yml`, `docker/emuleqt/Dockerfile`,
+  both files in `docker/linux-builder/`, `docker/daemon.Dockerfile`, `docker/Dockerfile` where they need it.
 - gcc + 6.12: `list.append({a, b, {}})` with two `QString`s is ambiguous: name the type (`append(Item{...})`).
 - Private layouts that follow Qt: `UiState::repairedHeaderState` (QHeaderView state, checked on 6.10);
   Wayland plugin names in `scripts/bundle-linux.sh`.
@@ -118,15 +127,15 @@ docker run --rm -v "$PWD":/src:ro -v /tmp/empty.env:/src/.env:ro -v emuleqt-linu
 
 | Where | Qt |
 |---|---|
-| `docker/emuleqt/Dockerfile` (official image) | 6.10.3 |
 | `.github/workflows/windows-3rd.yml` (Windows 7) | 6.8.3 |
-| `QtVersion.props` (Visual Studio) | 6.10.2 |
-| local image `emuleqt-linux-builder:x64` | 6.10.3 |
 | `dev/minidump/README.md` | 6.10.3 |
 | `docs/windows-build.md` | 6.8.3 (as minimum) |
 | `libs/qDonkey/docs/architecture.md` | 6.10.2 |
 
-The first two run the relay on a Qt that can cut off large HTTP transfers while an interface is bound.
+The first one runs the relay on a Qt that can cut off large HTTP transfers while an interface is bound.
+
+Missed in the 6.12.1 round and raised later: `docker/emuleqt/Dockerfile` (shipped 6.10.3), `QtVersion.props`
+(6.10.2), `emuleqt-linux-builder:x64` (6.10.3). Run the search below with every older version too.
 
 ## Find the rest
 

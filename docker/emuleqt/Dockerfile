@@ -10,7 +10,7 @@
 # Multi-arch: linux/amd64 and linux/arm64 (TARGETARCH picks the Qt build).
 # ---------------------------------------------------------------------------
 
-ARG QT_VERSION=6.10.3
+ARG QT_VERSION=6.12.1
 
 # === Stage 1: Build =========================================================
 FROM debian:trixie AS builder
@@ -24,7 +24,7 @@ RUN echo 'Acquire::Retries "8";' > /etc/apt/apt.conf.d/80-retries \
         build-essential cmake ninja-build git curl ca-certificates file \
         pkg-config protobuf-compiler squashfs-tools \
         python3 python3-venv \
-        zlib1g-dev libssl-dev libboost-dev libglib2.0-dev libdbus-1-dev libpulse-dev \
+        zlib1g-dev libssl-dev libboost-dev libglib2.0-dev libdbus-1-dev libpulse-dev libva-dev \
         libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev \
         libfontconfig1-dev libfreetype6-dev libwayland-dev \
         libxkbcommon-dev libxkbcommon-x11-dev \

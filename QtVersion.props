@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Label="QtSettings">
-    <QtInstall>6.10.2_msvc2022_64</QtInstall>
+    <QtInstall>6.12.1_msvc2022_64</QtInstall>
   </PropertyGroup>
   <!-- BitTorrent: the one switch for every project, as CMake EMULE_BITTORRENT.
        On by default (vcpkg libtorrent >= 2.1); off with msbuild /p:EmuleBitTorrent=false -->
