@@ -439,7 +439,7 @@ private:
     [[nodiscard]] const Buy* buy(quint32 id) const;
     [[nodiscard]] std::int64_t now() const;
     [[nodiscard]] std::int64_t nextDay() const;
-    void load();
+    bool load(int tries);   ///< false: the file is there but locked
     void save();
 
     std::unique_ptr<Ed3kProxyEngine> m_engine;
@@ -461,6 +461,7 @@ private:
     /// (node, receipt day) → cumulative µ signed
     std::map<std::pair<Node, std::uint32_t>, std::uint64_t> m_signed;
     bool m_dirty = false;
+    bool m_locked = false;   ///< the state file could not be read yet
     QTimer m_timer;
 };
 

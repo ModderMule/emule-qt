@@ -48,6 +48,7 @@ constexpr std::int64_t kSampleWaitS = 30 * 60;      ///< a whole file waits that
 constexpr std::int64_t kOwnRetryS = 30 * 60;        ///< an own fetch failed
 constexpr int kOwnFails = 3;                        ///< so often: other proxies only, for this file
 constexpr std::int64_t kOwnProofS = 10 * 60;        ///< a root waits that long for the own fetch that decides on it
+constexpr int kReadTries = 5;                       ///< of the state file at the start
 constexpr std::size_t kOutstanding = 16;            ///< ranges of a stream (Protocol.md §12.2)
 constexpr std::uint64_t kHoldsPct = 72;             ///< credit.md §5.4: of the balance, all holds
 constexpr std::uint64_t kHoldMib = 20;              ///< credit.md §5.2: a hold per proxy, at least
@@ -232,10 +233,10 @@ std::unique_ptr<Ed3kProxyEngine> makeProxyEngine(Ed3kSession& session)
 Ed3kProxyBuyer::Ed3kProxyBuyer(std::unique_ptr<Ed3kProxyEngine> engine, QString stateFile, QObject* parent)
     : QObject(parent), m_engine(std::move(engine)), m_stateFile(std::move(stateFile))
 {
-    load();
+    (void)load(kReadTries);
     m_timer.setInterval(kTickMs);
     connect(&m_timer, &QTimer::timeout, this, &Ed3kProxyBuyer::tick);
-    if (!m_late.empty())
+    if (!m_late.empty() || m_locked)
         m_timer.start();
 }
 
@@ -928,7 +929,8 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         for (auto& [id, b] : m_buys)
             if (b->hashStream == h->stream) {
                 b->hashStream.reset();
-                if (b->claimed && *b->claimed == h->root && (b->plan.size() == 0 || b->plan.size() == h->size)) {
+                if (b->claimed && *b->claimed == h->root && (b->plan.size() == 0 || b->plan.size() == h->size)
+                    && h->size <= Ed3kProxyPlan::kMaxSize) {
                     if (b->plan.size() == 0) {
                         b->plan.setSize(h->size);
                         emit sized(id, h->size, {});
@@ -986,10 +988,12 @@ void Ed3kProxyBuyer::tick()
         if (b && !b->wholeTold)
             update(*b);
     }
+    if (m_locked)
+        (void)load(1);
     sendLate();
     if (m_dirty)
         save();
-    if (m_buys.empty() && m_late.empty())
+    if (m_buys.empty() && m_late.empty() && !m_locked)
         m_timer.stop();
 }
 
@@ -1523,6 +1527,11 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         }
         if (!s.size)
             break;
+        if (*s.size > Ed3kProxyPlan::kMaxSize) {
+            p.resumeAt = t + kRefusedS;
+            dropStream(stream, true);
+            break;
+        }
         if (b->plan.size() == 0) {
             b->plan.setSize(*s.size);
             emit sized(b->id, *s.size, QString::fromStdString(s.name));
@@ -1633,7 +1642,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
 bool Ed3kProxyBuyer::takeSize(Buy& b, const From& n, std::uint64_t stream, std::uint64_t size)
 {
     const std::uint64_t own = b.plan.links().empty() ? 0 : b.plan.links().front().size;
-    if (size == 0 || n.link != 0 || b.root || b.proofOnly || b.plan.bytesHere() > 0 || (own > 0 && own != size)
+    if (size == 0 || size > Ed3kProxyPlan::kMaxSize || n.link != 0 || b.root || b.proofOnly || b.plan.bytesHere() > 0 || (own > 0 && own != size)
         || b.sizesLeft.contains(size) || std::ranges::any_of(b.plan.proxies(), [](const auto& x) { return !x.second.pieces.empty(); })
         || std::ranges::any_of(m_streams, [&](const auto& o) { return o.second.id == b.id && o.first != stream && o.second.ready; }))
         return false;
@@ -2097,25 +2106,43 @@ std::int64_t Ed3kProxyBuyer::nextDay() const
     return QDateTime::fromSecsSinceEpoch(now()).date().addDays(1).startOfDay().toSecsSinceEpoch();
 }
 
-void Ed3kProxyBuyer::load()
+bool Ed3kProxyBuyer::load(int tries)
 {
-    QFile f(m_stateFile);
-    if (m_stateFile.isEmpty() || !f.open(QIODevice::ReadOnly))
-        return;
-    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-    m_day = o.value(QStringLiteral("day")).toString();
-    m_spent = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("spent")).toInteger()));
+    if (m_stateFile.isEmpty())
+        return true;
+    QByteArray data;
+    const StateFile found = readStateFile(m_stateFile, data, tries);
+    m_locked = found == StateFile::Locked;
+    if (m_locked) {
+        logHosterDebug([this]() -> QString { return QStringLiteral("proxy download: %1 is in use, read later").arg(m_stateFile); });
+        return false;
+    }
+    // read late: added to what came meanwhile
+    const QJsonObject o = QJsonDocument::fromJson(data).object();
+    if (const QString day = o.value(QStringLiteral("day")).toString(); m_day.isEmpty() || m_day == day) {
+        m_day = day;
+        m_spent += std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("spent")).toInteger()));
+    }
     for (const QJsonValue& v : o.value(QStringLiteral("signed")).toArray()) {
         const QJsonArray a = v.toArray();
         if (const auto n = Ed3kProxyPlan::nodeFromHex(a.at(0).toString()))
-            m_signed[{*n, std::uint32_t(a.at(1).toInteger())}] = std::uint64_t(a.at(2).toInteger());
+        {
+            auto& last = m_signed[{*n, std::uint32_t(a.at(1).toInteger())}];
+            last = std::max(last, std::uint64_t(a.at(2).toInteger()));
+        }
     }
     const QJsonObject hist = o.value(QStringLiteral("proxies")).toObject();
     for (auto it = hist.begin(); it != hist.end(); ++it)
         if (const auto n = Ed3kProxyPlan::nodeFromHex(it.key())) {
             const QJsonObject h = it.value().toObject();
-            m_history[*n] = {int(h.value(QStringLiteral("pieces")).toInteger()), h.contains(QStringLiteral("dropped")),
-                             h.value(QStringLiteral("dropped")).toString(), h.value(QStringLiteral("evidence")).toArray()};
+            auto& have = m_history[*n];
+            have.pieces += int(h.value(QStringLiteral("pieces")).toInteger());
+            if (!have.dropped && h.contains(QStringLiteral("dropped"))) {
+                have.dropped = true;
+                have.reason = h.value(QStringLiteral("dropped")).toString();
+            }
+            if (have.evidence.isEmpty())
+                have.evidence = h.value(QStringLiteral("evidence")).toArray();
         }
     for (const QJsonValue& v : o.value(QStringLiteral("late")).toArray()) {
         const QJsonObject lo = v.toObject();
@@ -2133,12 +2160,15 @@ void Ed3kProxyBuyer::load()
         l.nextTry = lo.value(QStringLiteral("at")).toInteger();
         m_late.push_back(std::move(l));
     }
+    return true;
 }
 
 void Ed3kProxyBuyer::save()
 {
     if (m_stateFile.isEmpty() || !m_dirty)
         return;
+    if (m_locked && !load(1))
+        return;   // never over what was saved before
     QJsonArray signedOut;
     for (const auto& [k, spent] : m_signed)
         signedOut.append(QJsonArray{Ed3kProxyPlan::hex(k.first), qint64(k.second), qint64(spent)});

@@ -7,6 +7,7 @@
 #include "net/Address.h"
 #include "net/HostResolver.h"
 #include "utils/ArgStr.h"
+#include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/OwnerOnly.h"
 #include "utils/PathUtils.h"
@@ -53,6 +54,9 @@ constexpr std::uint64_t kLimitSlack = 768ULL << 10;   ///< JD's write buffer (50
 constexpr std::uint64_t kOvershoot = 64ULL << 20;  ///< a resolver without limits: stopped beyond
 constexpr std::uint64_t kDiskFloor = 10ULL << 30;  ///< §10.1: free disk below → BUSY
 constexpr int kTimerMs = 15'000;
+constexpr int kReadTries = 5;                      ///< of a state file at the start
+constexpr int kReadRetries = 20;                   ///< a piece that could not be copied: again that often,
+constexpr int kReadRetryMs = 250;                  ///< this much later
 constexpr int kStateSaveMs = 2'000;                ///< paid pieces saved together
 
 // ProxyState.State / Reason (proxy.md §4)
@@ -177,6 +181,10 @@ void Ed3kProxy::setConfig(const Ed3kHosterPrefs& prefs, bool on)
 #endif
         });
         connect(m_store.get(), &Ed3kProxyStore::changed, this, &Ed3kProxy::cacheChanged);
+        connect(m_store.get(), &Ed3kProxyStore::loaded, this, [this] {
+            if (m_started)
+                announceBlobs();
+        });
         connect(m_store.get(), &Ed3kProxyStore::moved, this, [this] {
             emit cacheChanged();
             for (const auto& id : [this] {
@@ -478,7 +486,7 @@ void Ed3kProxy::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& 
         const QString dir = it->second;
         m_ending.erase(it);
         if (!dir.isEmpty())
-            removeDirTree(dir);
+            removeDirTreeWhenFree(dir);
         drainWaiting();
         return;
     }
@@ -743,7 +751,7 @@ void Ed3kProxy::probed(Ed3kResolver::TaskId task, const ResolverEvent& ev)
     m_asks.erase(it);
     const QString dir = workDir(QStringLiteral("probe-%1").arg(done.ask));
     if (ev.isFinal()) {
-        removeDirTree(dir);
+        removeDirTreeWhenFree(dir);
     } else {
         m_ending[task] = dir;
         if (Ed3kResolver* r = m_hoster ? m_hoster->resolver() : nullptr)
@@ -1188,14 +1196,28 @@ void Ed3kProxy::pump(FetchId id)
         m_session.readPool().start([self, id, i, src = f.path, at, len, dst = m_store->pathOf(f.linkId, f.size), key = blob->key,
                                     cipher = m_store->cipher()] {
             std::optional<QByteArray> plain;
-            QFile in(src);
-            if (in.open(QIODevice::ReadWrite | QIODevice::ExistingOnly) && in.seek(qint64(at)))
-                if (QByteArray d = in.read(qint64(len)); d.size() == qsizetype(len))
-                    plain = std::move(d);
-            if (plain && !Ed3kProxyStore::writePiece(dst, key, at, *plain, cipher))
-                plain.reset();
-            if (plain)
-                (void)punchFileHole(in, qint64(at), qint64(len));
+            // the resolver drops ".part" when it is done, its event may still be on the way
+            QStringList paths{src};
+            if (src.endsWith(QLatin1StringView(".part")))
+                paths << src.chopped(5);
+            for (const QString& path : paths) {
+                {
+                    // shared: else Windows refuses that rename meanwhile
+                    QFile in(path);
+                    if (!openReadShared(in) || !in.seek(qint64(at)))
+                        continue;
+                    if (QByteArray d = in.read(qint64(len)); d.size() == qsizetype(len))
+                        plain = std::move(d);
+                }
+                if (plain && !Ed3kProxyStore::writePiece(dst, key, at, *plain, cipher))
+                    plain.reset();
+                if (plain) {
+                    QFile hole(path);
+                    if (hole.open(QIODevice::ReadWrite | QIODevice::ExistingOnly))
+                        (void)punchFileHole(hole, qint64(at), qint64(len));
+                }
+                break;
+            }
             QMetaObject::invokeMethod(
                 self.data(),
                 [self, id, i, plain = std::move(plain)] {
@@ -1221,6 +1243,11 @@ void Ed3kProxy::pieceCopied(FetchId id, std::uint32_t index, std::optional<QByte
         return;
     Fetch& f = it->second;
     f.reading.erase(index);
+    if (!plain && ++f.readFails <= kReadRetries) {
+        QTimer::singleShot(kReadRetryMs, this, [this, id] { pump(id); });
+        return;
+    }
+    f.readFails = 0;
     f.wanted.erase(index);
     const Key linkId = f.linkId;
     const std::uint64_t size = f.size;
@@ -1290,7 +1317,7 @@ void Ed3kProxy::endFetch(FetchId id)
     const bool stopping = it->second.stopping;
     m_fetches.erase(it);
     if (task == 0) {
-        removeDirTree(dir);
+        removeDirTreeWhenFree(dir);   // a piece may still be read
         return;
     }
     // its writer may still run: the work dir goes with the final event
@@ -1578,7 +1605,7 @@ void Ed3kProxy::pause(std::uint64_t ask, std::uint64_t resumeAt)
 #endif
 }
 
-void Ed3kProxy::saveBudget() const
+void Ed3kProxy::saveBudget()
 {
     if (!m_store)
         return;
@@ -1586,14 +1613,24 @@ void Ed3kProxy::saveBudget() const
     // nothing sold yet: no file
     if (m_budget.isEmpty() && !QFile::exists(path))
         return;
+    // locked when read: what it says is sold today must not be lost
+    if (m_budgetLocked) {
+        QByteArray data;
+        if (readStateFile(path, data) == StateFile::Locked)
+            return;
+        m_budget.mergeJson(QJsonDocument::fromJson(data).object());
+        m_budgetLocked = false;
+    }
     (void)writeOwnerOnly(path, QJsonDocument(m_budget.toJson()).toJson(QJsonDocument::Compact));
 }
 
 void Ed3kProxy::loadBudget()
 {
-    QFile f(QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy-budget.json")));
-    if (f.open(QIODevice::ReadOnly))
-        m_budget.fromJson(QJsonDocument::fromJson(f.readAll()).object());
+    QByteArray data;
+    const auto found = readStateFile(QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy-budget.json")), data, kReadTries);
+    m_budgetLocked = found == StateFile::Locked;
+    if (found == StateFile::Read)
+        m_budget.fromJson(QJsonDocument::fromJson(data).object());
 }
 
 void Ed3kProxy::saveState()
@@ -1619,20 +1656,26 @@ void Ed3kProxy::saveState()
 void Ed3kProxy::loadState()
 {
 #ifdef EMULE_PROXY_ENGINE
-    QFile f(statePath());
     auto* e = engine();
     if (m_stateLoaded || !e)
         return;
+    QByteArray data;
+    const auto found = readStateFile(statePath(), data);
+    if (found == StateFile::Locked)
+        return;   // tried again, not saved over till then
     m_stateLoaded = true;
-    if (!f.open(QIODevice::ReadOnly))
+    if (found == StateFile::Missing)
         return;
-    const QByteArray data = f.readAll();
     const auto ok = e->proxyStateImport(
         m_session.now(), std::span<const std::byte>(reinterpret_cast<const std::byte*>(data.constData()), std::size_t(data.size())));
     if (!ok && ok.error() == ffi::Error::State)
         m_stateLoaded = false;   // credits off: once they are on
-    else if (!ok)
-        logHosterWarning(QStringLiteral("proxy: %1 is unreadable, late receipts for earlier sales are lost").arg(statePath()));
+    else if (!ok) {
+        const QString bad = statePath() + QStringLiteral(".bad");
+        QFile::remove(bad);
+        (void)QFile::copy(statePath(), bad);
+        logHosterWarning(QStringLiteral("proxy: %1 is unreadable (kept as .bad), late receipts for earlier sales are lost").arg(statePath()));
+    }
 #endif
 }
 

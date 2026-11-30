@@ -145,7 +145,12 @@ QStringList AutoUpdater::guiRelaunch(const QString& appDir, const QString& confi
     QStringList args{QStringLiteral("--after-update")};
     if (const qsizetype i = asked.indexOf(QStringLiteral("--config")); i >= 0) {
         const QString dir = QDir(configDir).absolutePath();
-        if (asked.value(i + 1).isEmpty() || QDir(asked.at(i + 1)).absolutePath() != dir) {
+#ifdef Q_OS_WIN
+        constexpr auto cs = Qt::CaseInsensitive;
+#else
+        constexpr auto cs = Qt::CaseSensitive;
+#endif
+        if (asked.value(i + 1).isEmpty() || QDir(asked.at(i + 1)).absolutePath().compare(dir, cs) != 0) {
             logInfo(QStringLiteral("Auto-update: a GUI of another config folder is not reopened"));
             return {};
         }

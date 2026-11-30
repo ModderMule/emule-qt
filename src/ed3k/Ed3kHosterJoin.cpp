@@ -12,6 +12,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/PathUtils.h"
+#include "utils/FileRelocate.h"
 #include "utils/SafeRemove.h"
 #include "utils/ArgStr.h"
 #include "utils/HosterLinkPrivacy.h"
@@ -3060,6 +3061,9 @@ void Ed3kHosterJoin::finish(Entry& e)
     if (e.item.unverified && m_hold)
         m_hold({to}, true);
     if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from))) {
+        // a copy that was made stays held
+        if (e.item.unverified && m_hold && !QFileInfo::exists(to))
+            m_hold({to}, false);
         setState(e, State::Failed, Reason::MoveFailed, dir);
         return;
     }
@@ -4596,8 +4600,11 @@ void Ed3kHosterJoin::releaseArchives()
         const QString to = freePath(dir, QFileInfo(from).fileName());
         if (e.item.unverified && m_hold)
             m_hold({to}, true);
-        if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from)))
+        if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from))) {
+            if (e.item.unverified && m_hold && !QFileInfo::exists(to))
+                m_hold({to}, false);
             continue;
+        }
         QDir().rmdir(QFileInfo(from).absolutePath());
         e.item.file = to;
         e.item.reason = Reason::None;
@@ -4658,7 +4665,7 @@ void Ed3kHosterJoin::startTail(Entry& e, std::uint64_t offset)
     a.kind = ED3K_LINK_OPEN;
     a.url = e.item.url;
     a.have = offset;
-    a.dir = QDir(workDir(e.item.id)).filePath(QStringLiteral("tail"));
+    a.dir = QDir(workDir(e.item.id)).filePath(QStringLiteral("tail-%1").arg(++m_sideDirs));
     removeDirTree(a.dir);
     QDir().mkpath(a.dir);
     // JD resumes from where its part file ends: a sparse one that long, nothing copied
@@ -4819,7 +4826,7 @@ void Ed3kHosterJoin::endTail(Ed3kResolver::TaskId task, bool cancel)
     if (!a.via.isEmpty() && a.fed > a.have)
         chargeDebrid(a, a.fed - a.have);
     if (!a.dir.isEmpty())   // QDir("") is the cwd
-        removeDirTree(a.dir);
+        removeDirTreeWhenFree(a.dir);   // JD may still write
     if (Entry* e = find(a.item); e && e->tailTask == task)
         e->tailTask = 0;
 }
@@ -5257,7 +5264,7 @@ bool Ed3kHosterJoin::ownFetch(quint32 id, std::uint32_t piece, std::uint64_t siz
     s.proves = l->proves;
     s.link = l->link;
     s.day = std::uint32_t(nowMs() / 86'400'000);
-    s.dir = QDir(workDir(id)).filePath(QStringLiteral("sample"));
+    s.dir = QDir(workDir(id)).filePath(QStringLiteral("sample-%1").arg(++m_sideDirs));
     removeDirTree(s.dir);
     QDir().mkpath(s.dir);
     // JD resumes from where its part file ends: a sparse one that long
@@ -5388,7 +5395,7 @@ void Ed3kHosterJoin::endOwn(Ed3kResolver::TaskId task, bool failed, const QStrin
     const OwnSample& s = node.mapped();
     if (m_resolver)
         m_resolver->cancel(task);
-    removeDirTree(s.dir);
+    removeDirTreeWhenFree(s.dir);   // JD still writes till it took the cancel
     QDir().rmdir(workDir(s.id));   // only when empty
     if (!failed)
         return;

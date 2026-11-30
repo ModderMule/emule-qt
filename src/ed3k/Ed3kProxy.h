@@ -160,6 +160,7 @@ private:
         qint64 startedAt = 0;         ///< ms
         qint64 lastAsk = 0;           ///< ms of the last ProxyFetch for it
         qint64 accountAt = 0;         ///< ms of the last account re-read (§3: every 10 min)
+        int readFails = 0;            ///< copies in a row that could not be read or stored
         int fails = 0;                ///< §5: opens that failed without a byte between
         qint64 failedAt = 0;          ///< ms of the first of them
     };
@@ -265,7 +266,7 @@ private:
     [[nodiscard]] bool inUse(const Ed3kProxyStore::Blob& b) const;
     void refuse(std::uint64_t ask, std::uint32_t reason, std::uint64_t resumeAt = 0);
     void pause(std::uint64_t ask, std::uint64_t resumeAt);
-    void saveBudget() const;
+    void saveBudget();
     /// What packmule needs for late receipts after a restart (§6.2): after paid pieces, back at start.
     void saveState();
     void loadState();
@@ -286,6 +287,7 @@ private:
     std::unique_ptr<Ed3kProxyStore> m_store;
     QString m_storeDir;
     Ed3kProxyBudget m_budget;
+    bool m_budgetLocked = false;   ///< its file could not be read yet
     std::map<Ed3kResolver::TaskId, Ask> m_asks;
     std::map<FetchId, Fetch> m_fetches;
     FetchId m_nextFetch = 1;

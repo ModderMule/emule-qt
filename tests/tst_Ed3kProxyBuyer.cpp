@@ -378,6 +378,7 @@ class tst_Ed3kProxyBuyer : public QObject {
 private slots:
     // planner
     void splitGivesEachItsOwnPieces();
+    void aHugeSizeIsNotTaken();
     void haveTellsOnlyThatProxysPieces();
     void aNotResumableProxyWorksAlone();
     void samplesAreChosenAtAnotherSite();
@@ -430,6 +431,18 @@ private slots:
     void joinGoesOnWithAMirror();
     void joinTakesNoCrcAsProof();
 };
+
+void tst_Ed3kProxyBuyer::aHugeSizeIsNotTaken()
+{
+    Plan p;
+    p.setSize(Plan::kMaxSize + 1);
+    QCOMPARE(p.size(), 0u);
+    p.setSize(Plan::kMaxSize);
+    QCOMPARE(p.size(), Plan::kMaxSize);
+    QJsonObject o = p.toJson();
+    o.insert(QStringLiteral("size"), qint64(1) << 61);
+    QCOMPARE(Plan::fromJson(o).size(), 0u);
+}
 
 void tst_Ed3kProxyBuyer::splitGivesEachItsOwnPieces()
 {

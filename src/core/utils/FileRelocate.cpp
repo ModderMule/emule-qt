@@ -97,6 +97,19 @@ void retryRemove(const QString& path, const QDateTime& born, int left)
     });
 }
 
+/// The same for removeDirTreeWhenFree().
+void retryRemoveDir(const QString& path, int left)
+{
+    QTimer::singleShot(kRemoveRetryMs, QCoreApplication::instance(), [path, left] {
+        if (!QFileInfo::exists(path) || removeDirTree(path))
+            return;
+        if (left > 1)
+            retryRemoveDir(path, left - 1);
+        else
+            logWarning(QStringLiteral("Could not remove %1: still in use").arg(path));
+    });
+}
+
 } // namespace
 
 bool renameOnVolume(const QString& src, const QString& dst)
@@ -170,6 +183,17 @@ bool removeWhenFree(const QString& path)
         return false;
     logDebug(QStringLiteral("%1 is still in use, removing it later").arg(path));
     retryRemove(path, QFileInfo(path).birthTime(), kRemoveRetries);
+    return false;
+}
+
+bool removeDirTreeWhenFree(const QString& path)
+{
+    if (!unsafeDirTreeReason(path).isEmpty())
+        return removeDirTree(path);   // refused, logged
+    if (!QFileInfo::exists(path) || removeDirTree(path))
+        return true;
+    if (QCoreApplication::instance())
+        retryRemoveDir(path, kRemoveRetries);
     return false;
 }
 

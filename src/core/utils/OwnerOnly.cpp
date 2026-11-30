@@ -10,6 +10,7 @@
 #include <QFileDevice>
 #include <QRandomGenerator>
 #include <QSaveFile>
+#include <QThread>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -209,6 +210,24 @@ bool writeOwnerOnly(const QString& path, QByteArrayView data, QString* error)
         return fail(error, QStringLiteral("%1 not committed: %2").arg(path, f.errorString()));
     return true;
 #endif
+}
+
+StateFile readStateFile(const QString& path, QByteArray& out, int tries)
+{
+    for (int i = 0; i < tries; ++i) {
+        if (i > 0)
+            QThread::msleep(50);
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly)) {
+            out = f.readAll();
+            if (f.error() == QFileDevice::NoError && out.size() == f.size())
+                return StateFile::Read;
+        } else if (!QFile::exists(path)) {
+            return StateFile::Missing;
+        }
+    }
+    out.clear();
+    return StateFile::Locked;
 }
 
 } // namespace eMule

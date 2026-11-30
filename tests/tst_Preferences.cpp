@@ -134,6 +134,8 @@ private slots:
         QCOMPARE(prefs.maxUploadLimit(), UNLIMITED);   // still no limit of the user's
         prefs.setMaxGraphUploadRate(0);
         QCOMPARE(prefs.uploadLineKB(), UNLIMITED);
+        prefs.setMaxGraphUploadRate(kDefaultMaxGraphUploadRate);   // nobody entered it
+        QCOMPARE(prefs.uploadLineKB(), UNLIMITED);
     }
 
     void downloadSplitCapacity_ignoresTheShippedDefault()

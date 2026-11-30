@@ -1230,7 +1230,7 @@ uint32 Preferences::uploadLineKB() const
     if (const uint32 limit = maxUploadLimit(); limit != UNLIMITED)
         return limit;
     const uint32 capacity = maxGraphUploadRate();
-    return capacity ? capacity : UNLIMITED;
+    return capacity && capacity != kDefaultMaxGraphUploadRate ? capacity : UNLIMITED;
 }
 
 uint32 Preferences::downloadSplitCapacity() const

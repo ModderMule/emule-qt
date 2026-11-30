@@ -138,17 +138,26 @@ QJsonObject Ed3kProxyBudget::toJson() const
 void Ed3kProxyBudget::fromJson(const QJsonObject& o)
 {
     m_sites.clear();
+    mergeJson(o);
+}
+
+void Ed3kProxyBudget::mergeJson(const QJsonObject& o)
+{
     for (auto it = o.begin(); it != o.end(); ++it) {
         const QJsonObject d = it.value().toObject();
-        Site s;
-        s.day = d.value(QStringLiteral("day")).toString();
-        s.sold = std::uint64_t(std::max<qint64>(0, d.value(QStringLiteral("sold")).toInteger()));
-        s.refillAt = d.value(QStringLiteral("refillAt")).toInteger();
-        if (const QJsonValue r = d.value(QStringLiteral("resume")); r.isBool()) {
+        Site& s = m_sites[it.key()];
+        const QString day = d.value(QStringLiteral("day")).toString();
+        // what was counted since is of today: another day's is past
+        if (s.day.isEmpty() || s.day == day) {
+            s.day = day;
+            s.sold += std::uint64_t(std::max<qint64>(0, d.value(QStringLiteral("sold")).toInteger()));
+        }
+        if (s.refillAt == 0)
+            s.refillAt = d.value(QStringLiteral("refillAt")).toInteger();
+        if (const QJsonValue r = d.value(QStringLiteral("resume")); r.isBool() && !s.resume) {
             s.resume = r.toBool();
             s.resumeAt = d.value(QStringLiteral("resumeAt")).toInteger();
         }
-        m_sites.insert(it.key(), s);
     }
 }
 

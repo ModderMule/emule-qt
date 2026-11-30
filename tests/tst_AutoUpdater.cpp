@@ -378,6 +378,10 @@ void TestAutoUpdater::guiRelaunchOnlyOurGui()
     QCOMPARE(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--after-update"_s, u"--config"_s, cfg}),
              (QStringList{exe, u"--after-update"_s, u"--config"_s, cfg}));
     QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s, u"/evil"_s}).isEmpty());
+#ifdef Q_OS_WIN
+    QCOMPARE(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s, cfg.toUpper()}),
+             (QStringList{exe, u"--after-update"_s, u"--config"_s, cfg}));
+#endif
     QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s}).isEmpty());
 }
 

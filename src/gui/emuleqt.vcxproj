@@ -277,6 +277,8 @@
     <ClCompile Include="controls\PreviewTabView.cpp" />
     <ClCompile Include="controls\UsenetFileCheckList.cpp" />
     <ClCompile Include="controls\UsenetProgressDelegate.cpp" />
+    <ClCompile Include="controls\UsenetQueueModel.cpp" />
+    <ClCompile Include="panels\UsenetPanel.cpp" />
     <ClCompile Include="app\Ed2kSchemeHandler.cpp" />
     <ClCompile Include="dialogs\CollectionCreateDialog.cpp" />
     <ClCompile Include="dialogs\CollectionViewDialog.cpp" />
@@ -548,6 +550,8 @@
     <QtMoc Include="controls\PreviewTabView.h" />
     <QtMoc Include="controls\UsenetFileCheckList.h" />
     <QtMoc Include="controls\UsenetProgressDelegate.h" />
+    <QtMoc Include="controls\UsenetQueueModel.h" />
+    <QtMoc Include="panels\UsenetPanel.h" />
     <ClInclude Include="app\Ed2kSchemeHandler.h" />
     <ClInclude Include="app\PendingOpenQueue.h" />
     <QtMoc Include="dialogs\CollectionCreateDialog.h" />

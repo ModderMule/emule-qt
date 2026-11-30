@@ -541,9 +541,10 @@ bool UploadQueue::acceptNewClient(int curUploadSlots, uint32 datarate) const
     if (maxSpeed != UNLIMITED && static_cast<uint32>(curUploadSlots) >= maxSpeed * 1024 / tgtRate)
         return false;
 
-    // MFC's capacity test for an unlimited line (srchybrid/UploadQueue.cpp:413-416) is in
-    // maxSpeed already: without a limit it is the capacity (uploadLineKB)
-    return true;
+    // MFC's capacity test for an unlimited line (srchybrid/UploadQueue.cpp:413-416): an entered
+    // capacity is in maxSpeed already (uploadLineKB), this is for the shipped default
+    const uint32 capacity = thePrefs.maxGraphUploadRate();
+    return maxSpeed != UNLIMITED || capacity == 0 || static_cast<uint32>(curUploadSlots) < capacity * 1024 / tgtRate;
 }
 
 // ===========================================================================

@@ -208,6 +208,7 @@ void Ed3kProxyCacheView::remove(const QString& link, qint64 size)
                                    "again.")
                                     .arg(name),
                                 QMessageBox::Yes | QMessageBox::No, this);
+    box->setTextFormat(Qt::PlainText);   // the name is the hoster's
     box->setAttribute(Qt::WA_DeleteOnClose);
     connect(box, &QMessageBox::finished, this, [this, link, size](int r) {
         if (r == QMessageBox::Yes)

@@ -702,7 +702,9 @@ void tst_Ed3kProxy::engineStateSurvivesARestart()
     paid();
     QVERIFY(!QFileInfo::exists(path));
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 5000);
+#ifndef Q_OS_WIN
     QCOMPARE(QFile::permissions(path) & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteOther), QFile::Permissions());
+#endif
     // the engine takes it back
     QFile f(path);
     QVERIFY(f.open(QIODevice::ReadOnly));

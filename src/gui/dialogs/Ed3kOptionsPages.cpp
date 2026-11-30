@@ -67,7 +67,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include "utils/DateTimeFormat.h"
 
 namespace eMule {
@@ -78,6 +80,27 @@ using Ipc::IpcMsgType;
 namespace {
 
 constexpr double kMicro = 1'000'000.0;   // µ per credit
+
+/// Bytes in a spin box of GiB, rounded up (0 means "no limit" or "none").
+int gibShown(quint64 bytes)
+{
+    constexpr quint64 gib = 1ULL << 30;
+    return int(std::min<quint64>(bytes / gib + (bytes % gib ? 1 : 0), quint64(std::numeric_limits<int>::max())));
+}
+
+void setGib(QSpinBox* spin, quint64 bytes)
+{
+    spin->setProperty("bytes", bytes);
+    spin->setValue(gibShown(bytes));
+}
+
+/// The bytes set, exact while the value was not changed (500 MiB stay 500 MiB).
+quint64 gibOf(const QSpinBox* spin)
+{
+    const quint64 bytes = spin->property("bytes").toULongLong();
+    const bool same = spin->value() == std::clamp(gibShown(bytes), spin->minimum(), spin->maximum());
+    return same ? bytes : quint64(spin->value()) << 30;
+}
 
 /// One entry per non-empty line.
 QStringList linesOf(const QPlainTextEdit* edit)
@@ -364,12 +387,12 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     fillAccounts(m_hosterAccounts);
     m_proxyBuyCombo->setCurrentIndex(std::clamp(h.proxyBuy, 0, 2));
     m_proxyBuyPriceSpin->setValue(double(h.proxyBuyMaxPrice) / 1e6);
-    m_proxyBuyRootlessSpin->setValue(int(h.proxyBuyRootlessCap >> 30));
+    setGib(m_proxyBuyRootlessSpin, h.proxyBuyRootlessCap);
     m_proxyBuySamplesCheck->setChecked(h.proxyBuySamples);
-    m_proxyCacheSpin->setValue(int(h.proxyCache >> 30));
+    setGib(m_proxyCacheSpin, h.proxyCache);
     m_proxySeedCheck->setChecked(h.proxyCacheSeed);
     m_proxyFloorSpin->setValue(double(h.proxyFloor) / 1e6);
-    m_proxyMaxSizeSpin->setValue(int(h.proxyMaxSize >> 30));
+    setGib(m_proxyMaxSizeSpin, h.proxyMaxSize);
     m_proxyDirEdit->setText(h.proxyCacheDir);
     m_proxyDenyEdit->setText(h.proxyDeny);
     m_solversCheck->setChecked(h.solversEnabled);
@@ -1987,12 +2010,12 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         reserveSpin = new QSpinBox(proxyGroup);
         reserveSpin->setRange(0, 100000);
         reserveSpin->setSuffix(tr(" GiB"));
-        reserveSpin->setValue(int(a.proxyReserve >> 30));
+        setGib(reserveSpin, quint64(std::max<qint64>(0, a.proxyReserve)));
         reserveSpin->setToolTip(tr("Traffic left that is kept for your own downloads."));
         capSpin = new QSpinBox(proxyGroup);
         capSpin->setRange(0, 100000);
         capSpin->setSuffix(tr(" GiB per day"));
-        capSpin->setValue(int(a.proxyFallbackCap >> 30));
+        setGib(capSpin, quint64(std::max<qint64>(0, a.proxyFallbackCap)));
         capSpin->setToolTip(tr("Offered per day when the hoster shows no traffic limit."));
         pl->addRow(tr("Share of daily traffic:"), shareSpin);
         pl->addRow(tr("Keep for own downloads:"), reserveSpin);
@@ -2026,8 +2049,8 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
     if (proxyGroup) {
         a.proxy = proxyGroup->isChecked();
         a.proxyShare = shareSpin->value();
-        a.proxyReserve = qint64(reserveSpin->value()) << 30;
-        a.proxyFallbackCap = qint64(capSpin->value()) << 30;
+        a.proxyReserve = qint64(gibOf(reserveSpin));
+        a.proxyFallbackCap = qint64(gibOf(capSpin));
     }
     if (add)
         list.rows.append(a);
@@ -2359,12 +2382,12 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     }
     h.proxyBuy = m_proxyBuyCombo->currentIndex();
     h.proxyBuyMaxPrice = quint64(std::llround(m_proxyBuyPriceSpin->value() * 1e6));
-    h.proxyBuyRootlessCap = quint64(m_proxyBuyRootlessSpin->value()) << 30;
+    h.proxyBuyRootlessCap = gibOf(m_proxyBuyRootlessSpin);
     h.proxyBuySamples = m_proxyBuySamplesCheck->isChecked();
-    h.proxyCache = quint64(m_proxyCacheSpin->value()) << 30;
+    h.proxyCache = gibOf(m_proxyCacheSpin);
     h.proxyCacheSeed = m_proxySeedCheck->isChecked();
     h.proxyFloor = quint64(std::llround(m_proxyFloorSpin->value() * 1e6));
-    h.proxyMaxSize = quint64(m_proxyMaxSizeSpin->value()) << 30;
+    h.proxyMaxSize = gibOf(m_proxyMaxSizeSpin);
     h.proxyCacheDir = m_proxyDirEdit->text().trimmed();
     h.proxyDeny = m_proxyDenyEdit->text().trimmed();
     h.solversEnabled = m_solversCheck->isChecked();

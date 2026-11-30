@@ -29,6 +29,9 @@ namespace eMule {
 /// copied .part an upload or preview has open) is tried again every kRemoveRetryMs, up
 /// to kRemoveRetries times, and given up on with a warning. True: gone now.
 [[nodiscard]] bool removeWhenFree(const QString& path);
+/// The same for folder @p path and all in it, over removeDirTree(). Only for a path nobody
+/// makes again meanwhile: a retry would take the new one.
+bool removeDirTreeWhenFree(const QString& path);
 inline constexpr int kRemoveRetryMs = 5000;
 inline constexpr int kRemoveRetries = 120;   // 10 min
 
