@@ -14149,7 +14149,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 <context>
     <name>eMule::ForwardingListModel</name>
     <message>
-        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+51"/>
+        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+70"/>
         <source>My paths</source>
         <translation>Мои пути</translation>
     </message>
@@ -14169,7 +14169,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Открыт</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>To %1</source>
         <translation>К %1</translation>
     </message>
@@ -14213,7 +14213,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">Пересылка: выключена (включена, пока включено «Скрывать мой узел»)</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+43"/>
         <source>Forwarding: off (turn it on in Options &gt; ed3k &gt; General &gt; Hiding)</source>
         <translation>Пересылка: выключена (включите в Настройки &gt; ed3k &gt; Основные &gt; Скрытие)</translation>
     </message>
@@ -14223,7 +14223,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Пересылка: путей %1, %2, всего %3, отклонено %4</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
         <source>Bytes forwarded for this node in the last 7 days; of a path: since it was opened. Lost with a restart of the core.</source>
         <translation>Байт переслано для этого узла за последние 7 дней; для пути: с его открытия. Теряется при перезапуске ядра.</translation>
     </message>
@@ -14239,6 +14239,16 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     </message>
     <message>
         <location line="+8"/>
+        <source>Hostname / IP</source>
+        <translation>Имя хоста / IP</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Peer IP</source>
+        <translation>IP пира</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>User Name</source>
         <translation>Имя клиента</translation>
     </message>
@@ -14328,6 +14338,11 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 Towards it: %2</source>
         <translation>От соседа: %1
 К нему: %2</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
     </message>
 </context>
 <context>
@@ -18792,7 +18807,7 @@ TCP-порт: %3</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
-        <location line="+919"/>
+        <location line="+920"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -18853,12 +18868,12 @@ You are running %2. Open the eMule Qt website?</source>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1325"/>
+        <location line="+1318"/>
         <source>Version Check</source>
         <translation>Проверка версии</translation>
     </message>
     <message>
-        <location line="-1331"/>
+        <location line="-1324"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>У вас последняя версия eMule Qt (v%1).</translation>
     </message>
@@ -18917,12 +18932,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1841"/>
+        <location line="+1834"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1832"/>
+        <location line="-1825"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K сервер: %1  (%2 пользователей)</translation>
     </message>
@@ -18963,12 +18978,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1746"/>
+        <location line="+1739"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1697"/>
+        <location line="-1690"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: Соединён</translation>
     </message>
@@ -19038,7 +19053,7 @@ IPv6: %5
         <translation>скрыт (%1/%2 путей)</translation>
     </message>
     <message>
-        <location line="+690"/>
+        <location line="+683"/>
         <source>Backup Config...</source>
         <translation>Резервная копия настроек...</translation>
     </message>
@@ -19149,7 +19164,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>Пользователей: %1 | Файлов: %2</translation>
     </message>
     <message>
-        <location line="-2695"/>
+        <location line="-2688"/>
         <source>Up: %1(%2)</source>
         <translation>Отдача: %1(%2)</translation>
     </message>
@@ -19278,7 +19293,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Запись журнала</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+200"/>
         <source>eMule Log</source>
         <translation>Журнал eMule</translation>
     </message>
@@ -19308,7 +19323,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Помощник первого запуска eMule...</translation>
     </message>
     <message>
-        <location line="-925"/>
+        <location line="-918"/>
         <source>Unlimited</source>
         <translation>Без ограничений</translation>
     </message>
@@ -19337,7 +19352,7 @@ Double-click to change</source>
         <translation>Проверка порта не пройдена: зонд не дошёл</translation>
     </message>
     <message>
-        <location line="+709"/>
+        <location line="+702"/>
         <source>IP Filter...</source>
         <translation>IP-фильтр...</translation>
     </message>
@@ -19433,12 +19448,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1988"/>
+        <location line="+1972"/>
         <source>Open Options</source>
         <translation>Открыть настройки</translation>
     </message>
     <message>
-        <location line="-1726"/>
+        <location line="-1710"/>
         <source>Main</source>
         <translation>Основная</translation>
     </message>
@@ -35128,95 +35143,95 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="-384"/>
-        <location line="+2470"/>
-        <location line="+203"/>
+        <location line="+2478"/>
+        <location line="+204"/>
         <source>Low</source>
         <translation>Низкий</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2469"/>
-        <location line="+204"/>
+        <location line="-2681"/>
+        <location line="+2477"/>
+        <location line="+205"/>
         <source>Normal</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2468"/>
-        <location line="+205"/>
+        <location line="-2681"/>
+        <location line="+2476"/>
+        <location line="+206"/>
         <source>High</source>
         <translation>Высокий</translation>
     </message>
     <message>
-        <location line="-2669"/>
-        <location line="+2673"/>
+        <location line="-2678"/>
+        <location line="+2682"/>
         <source>Very Low</source>
         <translation>Очень низкий</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2673"/>
+        <location line="-2680"/>
+        <location line="+2682"/>
         <source>Very High</source>
         <translation>Очень высокий</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2674"/>
+        <location line="-2680"/>
+        <location line="+2683"/>
         <source>Auto</source>
         <translation>Авто</translation>
     </message>
     <message>
-        <location line="-2648"/>
+        <location line="-2657"/>
         <location line="+319"/>
         <location line="+571"/>
-        <location line="+1558"/>
+        <location line="+1566"/>
         <source>Pause</source>
         <translation>Пауза</translation>
     </message>
     <message>
-        <location line="-2439"/>
+        <location line="-2447"/>
         <location line="+310"/>
         <location line="+577"/>
-        <location line="+1554"/>
+        <location line="+1562"/>
         <source>Stop</source>
         <translation>Остановить</translation>
     </message>
     <message>
-        <location line="-2432"/>
+        <location line="-2440"/>
         <location line="+301"/>
         <location line="+583"/>
-        <location line="+1550"/>
+        <location line="+1558"/>
         <source>Resume</source>
         <translation>Продолжить</translation>
     </message>
     <message>
-        <location line="-2133"/>
+        <location line="-2141"/>
         <location line="+589"/>
-        <location line="+1546"/>
+        <location line="+1554"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-2411"/>
+        <location line="-2419"/>
         <location line="+274"/>
         <location line="+594"/>
-        <location line="+823"/>
+        <location line="+831"/>
         <source>Open File</source>
         <translation>Открыть файл</translation>
     </message>
     <message>
-        <location line="-1682"/>
+        <location line="-1690"/>
         <location line="+2"/>
         <location line="+263"/>
         <location line="+23"/>
         <location line="+585"/>
-        <location line="+867"/>
+        <location line="+875"/>
         <source>Preview</source>
         <translation>Предпросмотр</translation>
     </message>
     <message>
-        <location line="-1732"/>
+        <location line="-1740"/>
         <location line="+257"/>
         <location line="+23"/>
         <source>Preview with</source>
@@ -35236,8 +35251,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+9"/>
         <location line="+223"/>
         <location line="+24"/>
-        <location line="+785"/>
-        <location line="+1570"/>
+        <location line="+793"/>
+        <location line="+1571"/>
         <location line="+18"/>
         <location line="+126"/>
         <location line="+16"/>
@@ -35245,7 +35260,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Детали...</translation>
     </message>
     <message>
-        <location line="-2753"/>
+        <location line="-2762"/>
         <location line="+214"/>
         <location line="+24"/>
         <source>Comments...</source>
@@ -35258,14 +35273,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1773"/>
+        <location line="+1781"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>Импортировать части в файл...</translation>
     </message>
     <message>
-        <location line="-1779"/>
+        <location line="-1787"/>
         <location line="+193"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
@@ -35292,19 +35307,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1663"/>
-        <location line="+1448"/>
+        <location line="+1671"/>
+        <location line="+1449"/>
         <source>Source Limit...</source>
         <translation>Лимит источников...</translation>
     </message>
     <message>
-        <location line="-3108"/>
-        <location line="+3104"/>
+        <location line="-3117"/>
+        <location line="+3113"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>Переключить все источники A4AF на этот файл</translation>
     </message>
     <message>
-        <location line="-3102"/>
+        <location line="-3111"/>
         <source>cannot swap sources.</source>
         <translation>невозможно переключить источники.</translation>
     </message>
@@ -35328,7 +35343,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>eD2K ссылки...</translation>
     </message>
     <message>
-        <location line="+3030"/>
+        <location line="+3039"/>
         <source>Paste eD2K Links</source>
         <translation>Вставить eD2K ссылки</translation>
     </message>
@@ -35337,10 +35352,10 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Наборы ed3k...</translation>
     </message>
     <message>
-        <location line="-2995"/>
+        <location line="-3004"/>
         <location line="+69"/>
-        <location line="+814"/>
-        <location line="+1552"/>
+        <location line="+822"/>
+        <location line="+1553"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+93"/>
@@ -35348,7 +35363,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Найти...</translation>
     </message>
     <message>
-        <location line="-2653"/>
+        <location line="-2662"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -35419,12 +35434,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+11"/>
-        <location line="+1547"/>
+        <location line="+1555"/>
         <source>Priority</source>
         <translation>Приоритет</translation>
     </message>
     <message>
-        <location line="-1510"/>
+        <location line="-1518"/>
         <source>Open Folder</source>
         <translation>Открыть папку</translation>
     </message>
@@ -35454,7 +35469,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Найти</translation>
     </message>
     <message numerus="yes">
-        <location line="+204"/>
+        <location line="+212"/>
         <source>Download %n file(s) under the anonymous ed3k key from now on?
 
 The sources are asked again through other nodes; queue places are lost.</source>
@@ -35632,13 +35647,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>Загружать в алфавитном порядке</translation>
     </message>
     <message>
-        <location line="+211"/>
+        <location line="+212"/>
         <source>Copy Address</source>
         <translation>Копировать адрес</translation>
     </message>
     <message>
-        <location line="-1552"/>
-        <location line="+1570"/>
+        <location line="-1553"/>
+        <location line="+1571"/>
         <location line="+144"/>
         <source>Copy ed3k Node ID</source>
         <translation>Копировать Node ID ed3k</translation>

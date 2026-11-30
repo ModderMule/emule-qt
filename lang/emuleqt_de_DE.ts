@@ -14460,7 +14460,7 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
 <context>
     <name>eMule::ForwardingListModel</name>
     <message>
-        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+51"/>
+        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+70"/>
         <source>My paths</source>
         <translation>Meine Pfade</translation>
     </message>
@@ -14480,7 +14480,7 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
         <translation>Offen</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>To %1</source>
         <translation>Zu %1</translation>
     </message>
@@ -14524,7 +14524,7 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
         <translation type="vanished">Weiterleitung: aus (an, solange „Meinen Knoten verbergen“ an ist)</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+43"/>
         <source>Forwarding: off (turn it on in Options &gt; ed3k &gt; General &gt; Hiding)</source>
         <translation>Weiterleitung: aus (einschalten unter Optionen &gt; ed3k &gt; Allgemein &gt; Verbergen)</translation>
     </message>
@@ -14534,7 +14534,7 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
         <translation>Weiterleitung: %1 Pfad(e), %2, gesamt %3, abgelehnt %4</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
         <source>Bytes forwarded for this node in the last 7 days; of a path: since it was opened. Lost with a restart of the core.</source>
         <translation>In den letzten 7 Tagen für diesen Knoten weitergeleitete Bytes; bei einem Pfad: seit seiner Öffnung. Geht mit einem Neustart des Cores verloren.</translation>
     </message>
@@ -14550,6 +14550,16 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
     </message>
     <message>
         <location line="+8"/>
+        <source>Hostname / IP</source>
+        <translation>Hostname / IP</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Peer IP</source>
+        <translation>Peer-IP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>User Name</source>
         <translation>Benutzername</translation>
     </message>
@@ -14639,6 +14649,11 @@ Falls der Internetanbieter eMule drosselt oder blockiert, hilft die Verschleieru
 Towards it: %2</source>
         <translation>Vom Nachbarn weg: %1
 Zu ihm hin: %2</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
     </message>
 </context>
 <context>
@@ -19103,7 +19118,7 @@ TCP-Port: %3</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
-        <location line="+919"/>
+        <location line="+920"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -19130,12 +19145,12 @@ TCP-Port: %3</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1841"/>
+        <location line="+1834"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Getrennt</translation>
     </message>
     <message>
-        <location line="-1743"/>
+        <location line="-1736"/>
         <source>Kad: Connected</source>
         <translation>Kad: Verbunden</translation>
     </message>
@@ -19151,7 +19166,7 @@ TCP-Port: %3</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1746"/>
+        <location line="+1739"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Getrennt</translation>
     </message>
@@ -19259,14 +19274,14 @@ Schalten Sie sie unter Optionen → ed3k → Hoster ein und versuchen Sie es ern
         <translation>Funktionen</translation>
     </message>
     <message>
-        <location line="-1329"/>
+        <location line="-1322"/>
         <location line="+7"/>
-        <location line="+1325"/>
+        <location line="+1318"/>
         <source>Version Check</source>
         <translation>Versionsprüfung</translation>
     </message>
     <message>
-        <location line="-1437"/>
+        <location line="-1430"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt beenden</translation>
     </message>
@@ -19610,7 +19625,7 @@ Der Core ist getrennt: Er läuft mit allen Downloads und Uploads weiter. Öffnen
         <translation>Protokolleintrag</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+200"/>
         <source>eMule Log</source>
         <translation>eMule-Protokoll</translation>
     </message>
@@ -19701,12 +19716,12 @@ Aktivieren Sie sie unter Optionen → Weboberfläche und versuchen Sie es erneut
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1988"/>
+        <location line="+1972"/>
         <source>Open Options</source>
         <translation>Optionen öffnen</translation>
     </message>
     <message>
-        <location line="-1902"/>
+        <location line="-1886"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -35790,77 +35805,77 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="-384"/>
-        <location line="+2470"/>
-        <location line="+203"/>
+        <location line="+2478"/>
+        <location line="+204"/>
         <source>Low</source>
         <translation>Niedrig</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2469"/>
-        <location line="+204"/>
+        <location line="-2681"/>
+        <location line="+2477"/>
+        <location line="+205"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2468"/>
-        <location line="+205"/>
+        <location line="-2681"/>
+        <location line="+2476"/>
+        <location line="+206"/>
         <source>High</source>
         <translation>Hoch</translation>
     </message>
     <message>
-        <location line="-2669"/>
-        <location line="+2673"/>
+        <location line="-2678"/>
+        <location line="+2682"/>
         <source>Very Low</source>
         <translation>Sehr niedrig</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2673"/>
+        <location line="-2680"/>
+        <location line="+2682"/>
         <source>Very High</source>
         <translation>Sehr hoch</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2674"/>
+        <location line="-2680"/>
+        <location line="+2683"/>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2648"/>
+        <location line="-2657"/>
         <location line="+319"/>
         <location line="+571"/>
-        <location line="+1558"/>
+        <location line="+1566"/>
         <source>Pause</source>
         <translation>Pause</translation>
     </message>
     <message>
-        <location line="-2439"/>
+        <location line="-2447"/>
         <location line="+310"/>
         <location line="+577"/>
-        <location line="+1554"/>
+        <location line="+1562"/>
         <source>Stop</source>
         <translation>Stopp</translation>
     </message>
     <message>
-        <location line="-2432"/>
+        <location line="-2440"/>
         <location line="+301"/>
         <location line="+583"/>
-        <location line="+1550"/>
+        <location line="+1558"/>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
     </message>
     <message>
-        <location line="-2133"/>
+        <location line="-2141"/>
         <location line="+589"/>
-        <location line="+1546"/>
+        <location line="+1554"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-2394"/>
+        <location line="-2402"/>
         <location line="+257"/>
         <location line="+23"/>
         <source>Preview with</source>
@@ -35883,14 +35898,14 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1773"/>
+        <location line="+1781"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>Teile in Datei importieren...</translation>
     </message>
     <message>
-        <location line="-1779"/>
+        <location line="-1787"/>
         <location line="+193"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
@@ -35910,19 +35925,19 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1663"/>
-        <location line="+1448"/>
+        <location line="+1671"/>
+        <location line="+1449"/>
         <source>Source Limit...</source>
         <translation>Quellenlimit...</translation>
     </message>
     <message>
-        <location line="-3108"/>
-        <location line="+3104"/>
+        <location line="-3117"/>
+        <location line="+3113"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>Alle A4AF-Quellen zu dieser Datei wechseln</translation>
     </message>
     <message>
-        <location line="-3102"/>
+        <location line="-3111"/>
         <source>cannot swap sources.</source>
         <translation>Quellen können nicht gewechselt werden.</translation>
     </message>
@@ -35975,7 +35990,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Symbolleiste schließen</translation>
     </message>
     <message numerus="yes">
-        <location line="+332"/>
+        <location line="+340"/>
         <source>Download %n file(s) under the anonymous ed3k key from now on?
 
 The sources are asked again through other nodes; queue places are lost.</source>
@@ -36075,13 +36090,13 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>In alphabetischer Reihenfolge herunterladen</translation>
     </message>
     <message>
-        <location line="+211"/>
+        <location line="+212"/>
         <source>Copy Address</source>
         <translation>Adresse kopieren</translation>
     </message>
     <message>
-        <location line="-1552"/>
-        <location line="+1570"/>
+        <location line="-1553"/>
+        <location line="+1571"/>
         <location line="+144"/>
         <source>Copy ed3k Node ID</source>
         <translation>ed3k Node ID kopieren</translation>
@@ -36182,29 +36197,29 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation type="vanished">Dateiname:</translation>
     </message>
     <message>
-        <location line="-3130"/>
+        <location line="-3139"/>
         <location line="+274"/>
         <location line="+594"/>
-        <location line="+823"/>
+        <location line="+831"/>
         <source>Open File</source>
         <translation>Datei öffnen</translation>
     </message>
     <message>
-        <location line="-1682"/>
+        <location line="-1690"/>
         <location line="+2"/>
         <location line="+263"/>
         <location line="+23"/>
         <location line="+585"/>
-        <location line="+867"/>
+        <location line="+875"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location line="-1699"/>
+        <location line="-1707"/>
         <location line="+223"/>
         <location line="+24"/>
-        <location line="+785"/>
-        <location line="+1570"/>
+        <location line="+793"/>
+        <location line="+1571"/>
         <location line="+18"/>
         <location line="+126"/>
         <location line="+16"/>
@@ -36212,7 +36227,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Details...</translation>
     </message>
     <message>
-        <location line="-2753"/>
+        <location line="-2762"/>
         <location line="+214"/>
         <location line="+24"/>
         <source>Comments...</source>
@@ -36231,15 +36246,15 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>eD2K-Links...</translation>
     </message>
     <message>
-        <location line="+3030"/>
+        <location line="+3039"/>
         <source>Paste eD2K Links</source>
         <translation>eD2K-Links einfügen</translation>
     </message>
     <message>
-        <location line="-2995"/>
+        <location line="-3004"/>
         <location line="+69"/>
-        <location line="+814"/>
-        <location line="+1552"/>
+        <location line="+822"/>
+        <location line="+1553"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+93"/>
@@ -36247,7 +36262,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Suchen...</translation>
     </message>
     <message>
-        <location line="-2653"/>
+        <location line="-2662"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -36278,7 +36293,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation type="vanished">Alle</translation>
     </message>
     <message>
-        <location line="+1390"/>
+        <location line="+1398"/>
         <source>Uploading</source>
         <translation>Hochladen</translation>
     </message>
@@ -36298,7 +36313,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Bekannte Clients</translation>
     </message>
     <message>
-        <location line="-1516"/>
+        <location line="-1524"/>
         <source>Clients on queue:   0</source>
         <translation>Clients in Warteschlange:   0</translation>
     </message>
@@ -36310,12 +36325,12 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1547"/>
+        <location line="+1555"/>
         <source>Priority</source>
         <translation>Priorität</translation>
     </message>
     <message>
-        <location line="-1510"/>
+        <location line="-1518"/>
         <source>Open Folder</source>
         <translation>Ordner öffnen</translation>
     </message>
@@ -36345,7 +36360,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Suchen</translation>
     </message>
     <message>
-        <location line="+779"/>
+        <location line="+787"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Vorschau nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
@@ -36409,7 +36424,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation type="vanished">Eingangsordner öffnen</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+268"/>
         <location line="+133"/>
         <source>Add To Friends</source>
         <translation>Zu Freunden hinzufügen</translation>

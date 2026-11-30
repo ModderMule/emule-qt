@@ -4,6 +4,7 @@
 
 #include "controls/ForwardingListModel.h"
 
+#include "utils/AddressSortKey.h"
 #include "utils/CountryFlags.h"
 #include "utils/StringUtils.h"
 
@@ -36,6 +37,24 @@ QString countCell(qint64 n)
 }
 
 } // namespace
+
+ForwardingListModel::ForwardingListModel(QObject* parent)
+    : QAbstractItemModel(parent)
+{
+    connect(&m_resolver, &HostnameResolver::resolved, this, &ForwardingListModel::hostnameChanged);
+}
+
+void ForwardingListModel::setResolveHostnames(bool enabled)
+{
+    if (m_resolver.enabled() == enabled)
+        return;
+    m_resolver.setEnabled(enabled);
+    refreshHostnames();
+    emit headerDataChanged(Qt::Horizontal, ColPeerIp, ColPeerIp);
+    if (!m_rows.empty())
+        emit dataChanged(index(0, ColPeerIp), index(int(m_rows.size()) - 1, ColPeerIp),
+                         {Qt::DisplayRole, Qt::ToolTipRole, Qt::UserRole});
+}
 
 void ForwardingListModel::setForwarding(const QCborMap& m)
 {
@@ -78,6 +97,7 @@ void ForwardingListModel::setForwarding(const QCborMap& m)
         r.name = n.value(QStringLiteral("userName")).toString();
         r.software = n.value(QStringLiteral("software")).toString();
         r.addr = n.value(QStringLiteral("addr")).toString();
+        r.port = int(n.value(QStringLiteral("port")).toInteger());
         r.cc = n.value(QStringLiteral("cc")).toString();
         r.buddy = buddyRoleOf(n.value(QStringLiteral("buddy")).toString());
         r.connected = n.value(QStringLiteral("isConnected")).toBool();
@@ -120,9 +140,11 @@ void ForwardingListModel::setForwarding(const QCborMap& m)
         beginResetModel();
         m_rows = std::move(rows);
         endResetModel();
+        refreshHostnames();
         return;
     }
     m_rows = std::move(rows);
+    refreshHostnames();
     if (m_rows.empty())
         return;
     emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, ColumnCount - 1));
@@ -204,6 +226,8 @@ QVariant ForwardingListModel::data(const QModelIndex& index, int role) const
         const bool right = index.column() >= ColPaths && index.column() <= ColAge;
         return static_cast<int>((right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter);
     }
+    if (index.internalId() == kTop && index.column() == ColPeerIp)
+        return peerIpData(*r, role);
     if (index.internalId() == kTop)
         return rowData(*r, index.column(), role);
     const auto row = size_t(index.row());
@@ -227,6 +251,7 @@ QVariant ForwardingListModel::headerData(int section, Qt::Orientation orientatio
     if (role != Qt::DisplayRole)
         return {};
     switch (section) {
+    case ColPeerIp:    return m_resolver.enabled() ? tr("Hostname / IP") : tr("Peer IP");
     case ColName:      return tr("User Name");
     case ColStatus:    return tr("Status");
     case ColPaths:     return tr("Paths");
@@ -343,6 +368,42 @@ QVariant ForwardingListModel::pathData(const ForwardRow& r, const ForwardPathRow
         }
     }
     return {};
+}
+
+QVariant ForwardingListModel::peerIpData(const ForwardRow& r, int role) const
+{
+    if (r.own)
+        return {};
+    if (role == Qt::DisplayRole || role == Qt::ToolTipRole) {
+        if (r.addr.isEmpty())
+            return tr("Unknown");
+        const auto port = uint16_t(r.port);
+        return role == Qt::DisplayRole ? m_resolver.endpointText(r.addr, port) : m_resolver.toolTip(r.addr, port);
+    }
+    if (role == Qt::UserRole)
+        return m_resolver.displayText(r.addr, addressSortKey(r.addr, uint16_t(r.port)));
+    return {};
+}
+
+void ForwardingListModel::refreshHostnames()
+{
+    // results stay while listed: no lookup again on every poll
+    QSet<QString> listed;
+    QStringList candidates;
+    for (const auto& r : m_rows)
+        if (!r.own && !r.addr.isEmpty()) {
+            listed.insert(r.addr);
+            candidates.append(r.addr);
+        }
+    m_resolver.sync(listed, candidates);
+}
+
+void ForwardingListModel::hostnameChanged(const QString& address)
+{
+    for (int row = 0; row < int(m_rows.size()); ++row)
+        if (m_rows[size_t(row)].addr == address)
+            emit dataChanged(index(row, ColPeerIp), index(row, ColPeerIp),
+                             {Qt::DisplayRole, Qt::ToolTipRole, Qt::UserRole});
 }
 
 } // namespace eMule

@@ -14397,7 +14397,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 <context>
     <name>eMule::ForwardingListModel</name>
     <message>
-        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+51"/>
+        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+70"/>
         <source>My paths</source>
         <translation>我的路径</translation>
     </message>
@@ -14417,7 +14417,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
         <translation>开放</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>To %1</source>
         <translation>至 %1</translation>
     </message>
@@ -14461,7 +14461,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
         <translation type="vanished">转发：关闭（启用“隐匿我的节点”时开启）</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+43"/>
         <source>Forwarding: off (turn it on in Options &gt; ed3k &gt; General &gt; Hiding)</source>
         <translation>转发：关闭（在 选项 &gt; ed3k &gt; 常规 &gt; 隐匿 中开启）</translation>
     </message>
@@ -14471,7 +14471,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
         <translation>转发：%1 条路径，%2，共 %3，已拒绝 %4</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+70"/>
         <source>Bytes forwarded for this node in the last 7 days; of a path: since it was opened. Lost with a restart of the core.</source>
         <translation>最近 7 天为此节点转发的字节数；对于路径：自打开以来。核心重启后丢失。</translation>
     </message>
@@ -14487,6 +14487,16 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
     </message>
     <message>
         <location line="+8"/>
+        <source>Hostname / IP</source>
+        <translation>主机名 / IP</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Peer IP</source>
+        <translation>对端 IP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>User Name</source>
         <translation>用户名</translation>
     </message>
@@ -14576,6 +14586,11 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 Towards it: %2</source>
         <translation>离开邻居：%1
 前往邻居：%2</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Unknown</source>
+        <translation>未知</translation>
     </message>
 </context>
 <context>
@@ -19012,7 +19027,7 @@ TCP 端口：%3</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
-        <location line="+919"/>
+        <location line="+920"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -19039,12 +19054,12 @@ TCP 端口：%3</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1841"/>
+        <location line="+1834"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已断开</translation>
     </message>
     <message>
-        <location line="-1743"/>
+        <location line="-1736"/>
         <source>Kad: Connected</source>
         <translation>Kad：已连接</translation>
     </message>
@@ -19060,7 +19075,7 @@ TCP 端口：%3</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1746"/>
+        <location line="+1739"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已断开</translation>
     </message>
@@ -19168,14 +19183,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>功能</translation>
     </message>
     <message>
-        <location line="-1329"/>
+        <location line="-1322"/>
         <location line="+7"/>
-        <location line="+1325"/>
+        <location line="+1318"/>
         <source>Version Check</source>
         <translation>版本检查</translation>
     </message>
     <message>
-        <location line="-1437"/>
+        <location line="-1430"/>
         <source>Quit eMule Qt</source>
         <translation>退出 eMule Qt</translation>
     </message>
@@ -19519,7 +19534,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>日志条目</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+200"/>
         <source>eMule Log</source>
         <translation>eMule 日志</translation>
     </message>
@@ -19610,12 +19625,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1988"/>
+        <location line="+1972"/>
         <source>Open Options</source>
         <translation>打开选项</translation>
     </message>
     <message>
-        <location line="-1902"/>
+        <location line="-1886"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -35661,77 +35676,77 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="-384"/>
-        <location line="+2470"/>
-        <location line="+203"/>
+        <location line="+2478"/>
+        <location line="+204"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2469"/>
-        <location line="+204"/>
+        <location line="-2681"/>
+        <location line="+2477"/>
+        <location line="+205"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2672"/>
-        <location line="+2468"/>
-        <location line="+205"/>
+        <location line="-2681"/>
+        <location line="+2476"/>
+        <location line="+206"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-2669"/>
-        <location line="+2673"/>
+        <location line="-2678"/>
+        <location line="+2682"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2673"/>
+        <location line="-2680"/>
+        <location line="+2682"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-2671"/>
-        <location line="+2674"/>
+        <location line="-2680"/>
+        <location line="+2683"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="-2648"/>
+        <location line="-2657"/>
         <location line="+319"/>
         <location line="+571"/>
-        <location line="+1558"/>
+        <location line="+1566"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location line="-2439"/>
+        <location line="-2447"/>
         <location line="+310"/>
         <location line="+577"/>
-        <location line="+1554"/>
+        <location line="+1562"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="-2432"/>
+        <location line="-2440"/>
         <location line="+301"/>
         <location line="+583"/>
-        <location line="+1550"/>
+        <location line="+1558"/>
         <source>Resume</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location line="-2133"/>
+        <location line="-2141"/>
         <location line="+589"/>
-        <location line="+1546"/>
+        <location line="+1554"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-2394"/>
+        <location line="-2402"/>
         <location line="+257"/>
         <location line="+23"/>
         <source>Preview with</source>
@@ -35754,14 +35769,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1773"/>
+        <location line="+1781"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>向文件导入分块...</translation>
     </message>
     <message>
-        <location line="-1779"/>
+        <location line="-1787"/>
         <location line="+193"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
@@ -35781,19 +35796,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1663"/>
-        <location line="+1448"/>
+        <location line="+1671"/>
+        <location line="+1449"/>
         <source>Source Limit...</source>
         <translation>来源限制...</translation>
     </message>
     <message>
-        <location line="-3108"/>
-        <location line="+3104"/>
+        <location line="-3117"/>
+        <location line="+3113"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>将所有 A4AF 来源切换到此文件</translation>
     </message>
     <message>
-        <location line="-3102"/>
+        <location line="-3111"/>
         <source>cannot swap sources.</source>
         <translation>无法切换来源。</translation>
     </message>
@@ -35845,7 +35860,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>关闭工具栏</translation>
     </message>
     <message numerus="yes">
-        <location line="+332"/>
+        <location line="+340"/>
         <source>Download %n file(s) under the anonymous ed3k key from now on?
 
 The sources are asked again through other nodes; queue places are lost.</source>
@@ -35939,13 +35954,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>按字母顺序下载</translation>
     </message>
     <message>
-        <location line="+211"/>
+        <location line="+212"/>
         <source>Copy Address</source>
         <translation>复制地址</translation>
     </message>
     <message>
-        <location line="-1552"/>
-        <location line="+1570"/>
+        <location line="-1553"/>
+        <location line="+1571"/>
         <location line="+144"/>
         <source>Copy ed3k Node ID</source>
         <translation>复制 ed3k Node ID</translation>
@@ -36046,29 +36061,29 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">文件名：</translation>
     </message>
     <message>
-        <location line="-3130"/>
+        <location line="-3139"/>
         <location line="+274"/>
         <location line="+594"/>
-        <location line="+823"/>
+        <location line="+831"/>
         <source>Open File</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location line="-1682"/>
+        <location line="-1690"/>
         <location line="+2"/>
         <location line="+263"/>
         <location line="+23"/>
         <location line="+585"/>
-        <location line="+867"/>
+        <location line="+875"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-1699"/>
+        <location line="-1707"/>
         <location line="+223"/>
         <location line="+24"/>
-        <location line="+785"/>
-        <location line="+1570"/>
+        <location line="+793"/>
+        <location line="+1571"/>
         <location line="+18"/>
         <location line="+126"/>
         <location line="+16"/>
@@ -36076,7 +36091,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>详情...</translation>
     </message>
     <message>
-        <location line="-2753"/>
+        <location line="-2762"/>
         <location line="+214"/>
         <location line="+24"/>
         <source>Comments...</source>
@@ -36095,15 +36110,15 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>eD2K 链接...</translation>
     </message>
     <message>
-        <location line="+3030"/>
+        <location line="+3039"/>
         <source>Paste eD2K Links</source>
         <translation>粘贴 eD2K 链接</translation>
     </message>
     <message>
-        <location line="-2995"/>
+        <location line="-3004"/>
         <location line="+69"/>
-        <location line="+814"/>
-        <location line="+1552"/>
+        <location line="+822"/>
+        <location line="+1553"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+93"/>
@@ -36111,7 +36126,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>查找...</translation>
     </message>
     <message>
-        <location line="-2653"/>
+        <location line="-2662"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -36142,7 +36157,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">全部</translation>
     </message>
     <message>
-        <location line="+1390"/>
+        <location line="+1398"/>
         <source>Uploading</source>
         <translation>上传中</translation>
     </message>
@@ -36162,7 +36177,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>已知客户端</translation>
     </message>
     <message>
-        <location line="-1516"/>
+        <location line="-1524"/>
         <source>Clients on queue:   0</source>
         <translation>排队客户端：   0</translation>
     </message>
@@ -36174,12 +36189,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1547"/>
+        <location line="+1555"/>
         <source>Priority</source>
         <translation>优先级</translation>
     </message>
     <message>
-        <location line="-1510"/>
+        <location line="-1518"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
@@ -36209,7 +36224,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>查找</translation>
     </message>
     <message>
-        <location line="+779"/>
+        <location line="+787"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
@@ -36273,7 +36288,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">打开接收文件夹</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+268"/>
         <location line="+133"/>
         <source>Add To Friends</source>
         <translation>添加到好友</translation>

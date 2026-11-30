@@ -1605,9 +1605,17 @@ void TransferPanel::createForwardingView()
     clientSlot(Forwarding).view = view;
     view->setRootIsDecorated(true);
     // User Name, Status, Paths, Streams, Speed, Forwarded, Forwarded for Us, Limit, Age,
-    // Software, Country, Node ID
-    view->bindColumns(QStringLiteral("clientsForwarding"), {220, 150, 60, 65, 80, 90, 110, 80, 80, 120, 100, 240},
+    // Software, Country, Node ID, Peer IP
+    const QString headerKey = QStringLiteral("clientsForwarding");
+    const bool newPeerIpColumn = !theUiState.hasHeaderState(headerKey)
+        || theUiState.headerStateSectionCount(headerKey) <= ForwardingListModel::ColPeerIp;
+    view->bindColumns(headerKey, {220, 150, 60, 65, 80, 90, 110, 80, 80, 120, 100, 240, 200},
                       {ForwardingListModel::ColCountry});
+    if (newPeerIpColumn) {
+        auto* hdr = view->header();
+        hdr->moveSection(hdr->visualIndex(ForwardingListModel::ColPeerIp), hdr->visualIndex(0) + 1);
+    }
+    m_forwardingModel->setResolveHostnames(theUiState.resolvePeerHostnames());
     view->setDescendingFirst({ForwardingListModel::ColPaths, ForwardingListModel::ColStreams,
                               ForwardingListModel::ColSpeed, ForwardingListModel::ColForwarded,
                               ForwardingListModel::ColForUs, ForwardingListModel::ColLimit,
@@ -3033,6 +3041,7 @@ void TransferPanel::applyDisplayOptions()
 {
     for (const auto id : {Uploading, Downloading, OnQueue, Known})
         clientSlot(id).model->setResolveHostnames(theUiState.resolvePeerHostnames());
+    m_forwardingModel->setResolveHostnames(theUiState.resolvePeerHostnames());
     m_statusFilterBar->setRowOn(theUiState.showDownloadStatusFilter());
     m_downloadProxy->setSortHistoryEnabled(theUiState.downloadSortHistory());
     const bool buttons = thePrefs.showTransToolbar();
