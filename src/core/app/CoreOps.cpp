@@ -410,7 +410,7 @@ AddOutcome addDownloadFromLink(const QString& linkIn, qint64 category, bool paus
     }
 
     out.hash = md4str(fileLink->hash.data());
-    const bool queuedBefore = theApp.downloadQueue->fileByID(fileLink->hash.data()) != nullptr;
+    const bool queuedBefore = theApp.downloadQueue->userFileByID(fileLink->hash.data()) != nullptr;
     out.added = theApp.downloadQueue->addDownloadFromED2KLink(
         link, DownloadQueue::defaultTempDir(), validCategory(category), paused);
     if (!out.added && !queuedBefore) {

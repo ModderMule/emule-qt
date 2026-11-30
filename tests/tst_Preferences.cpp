@@ -967,7 +967,7 @@ private slots:
         QCOMPARE(def.proxyCache, 50ULL << 30);
         QVERIFY(def.proxyCacheSeed);
         QCOMPARE(def.proxyFloor, quint64(3'000'000));
-        QCOMPARE(def.proxyMaxSize, 4ULL << 30);
+        QCOMPARE(def.proxyMaxSize, 8ULL << 30);
         const Ed3kHosterAccount acc0;
         QVERIFY(acc0.proxy);
         QCOMPARE(acc0.proxyShare, 50);
@@ -1022,7 +1022,7 @@ private slots:
     {
         const Ed3kHosterPrefs def;
         QCOMPARE(def.proxyBuy, 1);
-        QCOMPARE(def.proxyBuyRootlessCap, 4ULL << 30);
+        QCOMPARE(def.proxyBuyRootlessCap, 8ULL << 30);
         QVERIFY(def.proxyBuySamples);
         QCOMPARE(def.proxyBuyDayCap, quint64(0));
         QCOMPARE(def.proxyBuyMaxPrice, quint64(3'000'000));

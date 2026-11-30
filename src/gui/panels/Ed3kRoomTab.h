@@ -114,6 +114,8 @@ public:
     [[nodiscard]] const Post* post(const QString& id) const;
     /// The newest post of a member key; null: none.
     [[nodiscard]] const Post* lastPostOf(const QString& key) const;
+    /// The nick a listed member shows; "?" of another.
+    [[nodiscard]] QString nickOf(const QString& key) const { return m_members.value(key, QStringLiteral("?")); }
     /// The post drawn at @p pos of the log's viewport; empty: none there.
     [[nodiscard]] QString postIdAt(const QPoint& pos) const;
     /// The post the next one answers (§2.5); empty: none.

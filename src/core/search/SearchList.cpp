@@ -1481,7 +1481,7 @@ void SearchList::addResultCount(uint32 searchID, const uint8* hash, uint32 count
 {
     // files we already have or are downloading don't count towards the limit
     if ((theApp.sharedFileList && theApp.sharedFileList->getFileByID(hash))
-        || (theApp.downloadQueue && theApp.downloadQueue->fileByID(hash)))
+        || (theApp.downloadQueue && theApp.downloadQueue->userFileByID(hash)))
         return;
 
     // a spam file counts as at most 5

@@ -144,6 +144,7 @@ private slots:
     void filenameCleanupSkipsFinishedAndUnchanged();
     void remainingAndSeenCompleteFollowMfc();
     void knownClientsFollowMfc();
+    void knownClientsShowScoreFactors();
     void uploadStateIsWordedAndSortedByState();
     void removingASearchNameKeepsTheFile();
     void downloadingClientsCarryThePartBar();
@@ -1158,6 +1159,38 @@ void tst_ListSorting::knownClientsFollowMfc()
     QCOMPARE(text(4), QString());                 // no credits: blank
     QCOMPARE(text(5), QStringLiteral("Unknown"));
     QCOMPARE(text(6), QStringLiteral("No"));
+}
+
+// The score factors of Client Details, with ext controls only; unknown is blank, not 1
+void tst_ListSorting::knownClientsShowScoreFactors()
+{
+    ClientRow known, unknown;
+    known.userHash = QStringLiteral("a");
+    known.scoreRatio = 2.5;
+    known.analyzerScore = 0.45;
+    known.analyzerReasons = QStringLiteral("file faker");
+    unknown.userHash = QStringLiteral("b");
+
+    ClientListModel model(ClientListMode::KnownClients);
+    model.setClients({known, unknown});
+    const int modifier = model.sharedListColumn() + 1;
+    const int analyzer = modifier + 1;
+    QCOMPARE(model.columnCount(), analyzer + 1);
+    QCOMPARE(model.headerData(modifier, Qt::Horizontal).toString(), QStringLiteral("DL/UP Modifier"));
+    QCOMPARE(model.headerData(analyzer, Qt::Horizontal).toString(), QStringLiteral("Client Analyzer"));
+    QCOMPARE(model.index(0, modifier).data().toString(), QStringLiteral("2.5"));
+    QCOMPARE(model.index(0, analyzer).data().toString(), QStringLiteral("0.45"));
+    QCOMPARE(model.index(0, analyzer).data(Qt::ToolTipRole).toString(), QStringLiteral("file faker"));
+    for (const int col : {modifier, analyzer}) {
+        QCOMPARE(model.index(1, col).data().toString(), QString());
+        QVERIFY(model.index(1, col).data(Qt::UserRole).toDouble() < model.index(0, col).data(Qt::UserRole).toDouble());
+    }
+    const auto ext = model.extColumns();
+    const auto hidden = model.defaultHiddenColumns();
+    for (const int col : {modifier, analyzer}) {
+        QVERIFY(std::ranges::find(ext, col) != ext.end());
+        QVERIFY(std::ranges::find(hidden, col) == hidden.end());
+    }
 }
 
 // MFC GetUploadStateDisplayString (BaseClient.cpp:2480-2510): the daemon sent English

@@ -897,6 +897,7 @@ struct Preferences::Data {
     int ed3kRoomMediaCacheMiB = 200;      // room media disk cache
     int ed3kRoomMediaPerHour = 60;        // media fetched by itself per room and hour
     bool ed3kJointDownloads = true;    // eD2K downloads from ed3k too (§14.4)
+    bool ed3kCandidates = false;       // bytes of same-size files of other networks (Ed3kCandidates)
     bool ed3kShareUsenetPosts = true;  // off = hold back, usenet.md §6
     bool ed3kArchiveContents = true;   // hoster.md §6.1 contents records
     // was: false (limits held for LAN peers too); packmule's default again
@@ -2957,6 +2958,8 @@ int Preferences::ed3kRoomMediaPerHour() const { return get(&Data::ed3kRoomMediaP
 void Preferences::setEd3kRoomMediaPerHour(int val) { set(&Data::ed3kRoomMediaPerHour, std::clamp(val, 0, 100000)); }
 bool Preferences::ed3kJointDownloads() const { return get(&Data::ed3kJointDownloads); }
 void Preferences::setEd3kJointDownloads(bool val) { set(&Data::ed3kJointDownloads, val); }
+bool Preferences::ed3kCandidates() const { return get(&Data::ed3kCandidates); }
+void Preferences::setEd3kCandidates(bool val) { set(&Data::ed3kCandidates, val); }
 bool Preferences::ed3kShareUsenetPosts() const { return get(&Data::ed3kShareUsenetPosts); }
 void Preferences::setEd3kShareUsenetPosts(bool val) { set(&Data::ed3kShareUsenetPosts, val); }
 bool Preferences::ed3kArchiveContents() const { return get(&Data::ed3kArchiveContents); }
@@ -4714,6 +4717,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("chatRoomPrivateMessages"), chatRoomPrivateMessages());
     prefs.insert(QStringLiteral("ed3kRoomHistoryMax"), static_cast<qint64>(ed3kRoomHistoryMax()));
     prefs.insert(QStringLiteral("ed3kJointDownloads"), ed3kJointDownloads());
+    prefs.insert(QStringLiteral("ed3kCandidates"), ed3kCandidates());
     prefs.insert(QStringLiteral("ed3kShareUsenetPosts"), ed3kShareUsenetPosts());
     prefs.insert(QStringLiteral("ed3kArchiveContents"), ed3kArchiveContents());
     prefs.insert(QStringLiteral("ed3kLanUnlimited"), ed3kLanUnlimited());
@@ -5177,6 +5181,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
         p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000), kMinEd3kRoomHistoryMax, kMaxEd3kRoomHistoryMax));
     m_data->ed3kJointDownloads = p.value(QStringLiteral("ed3kJointDownloads")).toBool(true);
+    m_data->ed3kCandidates = p.value(QStringLiteral("ed3kCandidates")).toBool(false);
     m_data->ed3kShareUsenetPosts = p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true);
     m_data->ed3kArchiveContents = p.value(QStringLiteral("ed3kArchiveContents")).toBool(true);
     m_data->ed3kLanUnlimited = p.value(QStringLiteral("ed3kLanUnlimited")).toBool(m_data->ed3kLanUnlimited);
@@ -6704,6 +6709,7 @@ bool Preferences::load(const QString& filePath)
                                                        kMinEd3kRoomMediaCacheMiB, kMaxEd3kRoomMediaCacheMiB);
             m_data->ed3kRoomMediaPerHour = std::clamp(e3["roomMediaPerHour"].as<int>(m_data->ed3kRoomMediaPerHour), 0, 100000);
             m_data->ed3kJointDownloads = e3["jointDownloads"].as<bool>(m_data->ed3kJointDownloads);
+            m_data->ed3kCandidates = e3["candidates"].as<bool>(m_data->ed3kCandidates);
             m_data->ed3kShareUsenetPosts = e3["shareUsenetPosts"].as<bool>(m_data->ed3kShareUsenetPosts);
             m_data->ed3kArchiveContents = e3["archiveContents"].as<bool>(m_data->ed3kArchiveContents);
             m_data->ed3kLanUnlimited = e3["lanUnlimited"].as<bool>(m_data->ed3kLanUnlimited);
@@ -8319,6 +8325,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "roomMediaCacheMiB" << YAML::Value << m_data->ed3kRoomMediaCacheMiB;
     out << YAML::Key << "roomMediaPerHour" << YAML::Value << m_data->ed3kRoomMediaPerHour;
     out << YAML::Key << "jointDownloads" << YAML::Value << m_data->ed3kJointDownloads;
+    out << YAML::Key << "candidates" << YAML::Value << m_data->ed3kCandidates;
     out << YAML::Key << "shareUsenetPosts" << YAML::Value << m_data->ed3kShareUsenetPosts;
     out << YAML::Key << "archiveContents" << YAML::Value << m_data->ed3kArchiveContents;
     out << YAML::Key << "lanUnlimited" << YAML::Value << m_data->ed3kLanUnlimited;

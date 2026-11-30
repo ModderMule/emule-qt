@@ -227,6 +227,19 @@ public:
     /// Moves a running download to @p key (the user was asked). false: none running, same key.
     bool moveKey(const ::ed3k::Root& root, ::ed3k::KeyKind key) { return moveDownloadKey(root, key); }
 
+    // -- bytes from elsewhere (Ed3kCandidates) -----------------------------------
+
+    enum class Outside { Taken, Wrong, NoValues, NotWanted };
+    /// A whole block of @p root from another network: checked against the block values, taken
+    /// like a peer's. Wrong: not this file's bytes (nothing written). NoValues: cannot be
+    /// checked yet. @p proven: the whole file it is from hashed to the root.
+    Outside offerBlock(const ::ed3k::Root& root, std::uint64_t offset, std::span<const std::byte> data, bool proven = false);
+    /// Offsets of the blocks a running download misses.
+    [[nodiscard]] std::vector<std::uint64_t> missingBlocks(const ::ed3k::Root& root) const;
+    [[nodiscard]] bool hasBlockValues(const ::ed3k::Root& root) const;
+    /// Byte ranges [from, to) another network fetches now: asked of ed3k last. Empty: none.
+    void setFetchedElsewhere(const ::ed3k::Root& root, std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges);
+
     // -- tests -----------------------------------------------------------------
 
     /// A source by hand (tests switch Kad searches off).
@@ -303,6 +316,7 @@ private:
         bool prefixChecking = false;     ///< webCheckPrefix() runs on a worker
         std::shared_ptr<FileStep> completion;   ///< final hash/copy running
         Web web;
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> elsewhere;   ///< setFetchedElsewhere
     };
 
     Entry* entryOf(const ::ed3k::Root& root);

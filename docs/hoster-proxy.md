@@ -37,7 +37,7 @@ Global (`ed3k: hoster: proxy: {cache, seed, floor, maxSize, cacheDir}`):
 | `ed3kHosterProxyCache` | 50 GiB | store cap; 0 = no cache (blob goes once unpinned) |
 | `ed3kHosterProxyCacheSeed` | on | whole blobs seeded under their root |
 | `ed3kHosterProxyFloor` | 3,000,000 µ/MiB (3 credits, the minimum) | ad floor |
-| `ed3kHosterProxyMaxSize` | 4 GiB | non-resumable cap |
+| `ed3kHosterProxyMaxSize` | 8 GiB | non-resumable cap, 0 = no limit |
 | `ed3kHosterProxyCacheDir` | `<first temp dir>/HosterProxy` | blob folder; changed: blobs move over in the background |
 | `ed3kHosterProxyDeny` | empty | names and links never fetched: wildcards by `;` (plain text: contained) → `FILTERED` (§10.2) |
 

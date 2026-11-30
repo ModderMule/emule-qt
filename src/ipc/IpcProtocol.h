@@ -1296,7 +1296,8 @@ enum class IpcMsgType : int {
     // never logged. Failure: [false, {error: ed3k::Error}] (0: no node).
     /// [] -> [ok, {running, rooms: [{room, link, title, about, nick, owner, moderator, private,
     ///   closed, moderated, joined, neighbours, generation, keyHeld, keyMissing, memberKey,
-    ///   mods: [key], members: [{key, nick, moderator, invites}], privateChat, batch 13: muted: [member ID hex],
+    ///   mods: [key], members: [{key, nick, moderator, invites}], invitePosts: [{key, id, count}]
+    ///   (moderators: hidden invite posts per author, §2.7), privateChat, batch 13: muted: [member ID hex],
     ///   notAdmitted (a member answered ROOM_MEMBER since the last join)}], invites: [{id, room,
     ///   title, author, authorId, nick, sent, key}] (open private chat invites), privateMessages}]
     GetEd3kRooms            = 1120,

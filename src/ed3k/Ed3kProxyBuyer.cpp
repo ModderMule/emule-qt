@@ -619,6 +619,17 @@ void Ed3kProxyBuyer::ownCheck(quint32 id, const QString& url, std::uint64_t size
     const auto l = b ? linkAt(*b, url) : std::nullopt;
     if (!l)
         return;
+    // §6.3 CHANGED: the same size and checksum still, so the file was not replaced
+    if (b->changedClaim == *l) {
+        const auto& was = b->plan.links()[*l];
+        if (type == was.checkType && value.compare(was.checkValue, Qt::CaseInsensitive) == 0 && (size == 0 || was.size == 0 || size == was.size)) {
+            b->changedClaim.reset();
+            logHosterWarning(QStringLiteral("proxy download: a proxy told that the file was replaced at its hoster, which still tells the same checksum"));
+        } else {
+            linkChanged(id, *l);
+            return;
+        }
+    }
     const auto o = b->plan.setCheck(*l, size, type, value, now());
     if (!b->wholeTold)
         apply(*b, o);
@@ -973,6 +984,9 @@ void Ed3kProxyBuyer::tick()
             b->sourceLookup.reset();
             proofFailed(*b);
         }
+        // CHANGED: no Check came that tells otherwise
+        if ((b = buy(id)) && b->changedClaim && b->changedClaimUntil <= t)
+            linkChanged(id, *b->changedClaim);
         b = buy(id);
         // §6.4: a record may come while it downloads
         if (b && !b->root && !b->wholeTold && !b->stopped && b->verifyUntil == 0 && b->verifyAt > 0 && b->verifyAt <= t
@@ -1154,6 +1168,44 @@ std::optional<std::uint32_t> Ed3kProxyBuyer::linkAt(const Buy& b, const QString&
 std::function<std::uint32_t(std::uint32_t)> Ed3kProxyBuyer::random() const
 {
     return [this](std::uint32_t n) { return n == 0 ? 0U : m_random ? m_random(n) : QRandomGenerator::global()->bounded(n); };
+}
+
+void Ed3kProxyBuyer::linkChanged(quint32 id, std::uint32_t link)
+{
+    Buy* b = buy(id);
+    if (!b)
+        return;
+    const std::int64_t t = now();
+    b->changedClaim.reset();
+    // §7.1: one link of several: it leaves; its pieces stay under a root, or if another link's Check
+    // still tells the checksum both had
+    if (const bool others = b->plan.mixed() || b->plan.base().value_or(link) != link;
+        others || (b->root && b->links.size() > 1)) {
+        const bool paired = std::ranges::any_of(std::views::iota(0U, std::uint32_t(b->links.size())), [&](std::uint32_t l) {
+            return l != link && b->plan.shown(l, link) == Ed3kProxyPlan::Shown::Checksum;
+        });
+        const bool ask = !b->root && paired && m_recheck;
+        apply(*b, b->plan.leave(link, b->root || ask, QStringLiteral("replaced at its hoster")));
+        if (ask && (b = buy(id))) {
+            b->changedLink = link;
+            b->changedUntil = t + kChangedS;
+            m_recheck(id);
+        }
+        if ((b = buy(id)))
+            update(*b);
+        return;
+    }
+    // §8: the hoster replaced the file, earlier pieces are another one's; never bought again by itself
+    closeStreams(*b);
+    QList<quint32> lost;
+    for (std::uint32_t i = 0; i < b->plan.pieceCount(); ++i)
+        if (b->plan.owner(i))
+            lost << i;
+    b->plan.reset();
+    b->stopped = true;
+    emit piecesLost(b->id, lost);
+    emit progressed(b->id);
+    setPhase(*b, Phase::Changed);
 }
 
 void Ed3kProxyBuyer::tendMirrors(Buy& b)
@@ -1463,7 +1515,7 @@ void Ed3kProxyBuyer::blame(Buy& b, const Node& n, const QString& reason)
 
 void Ed3kProxyBuyer::checkWhole(Buy& b)
 {
-    if (b.wholeTold || !b.plan.whole() || !b.plan.disputes().empty() || b.changedLink)
+    if (b.wholeTold || !b.plan.whole() || !b.plan.disputes().empty() || b.changedLink || b.changedClaim)
         return;
     // §7.1: paired by Kad, so the pieces are that root's, else records or bytes are false
     if (const auto kad = b.root ? std::nullopt : b.plan.kadOnly()) {
@@ -1592,37 +1644,26 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         break;
     }
     case kChanged: {
-        // §7.1: one link of several: it leaves; its pieces stay under a root, or if another link's Check
-        // still tells the checksum both had
-        if (const bool others = b->plan.mixed() || b->plan.base().value_or(n.link) != n.link;
-            others || (b->root && b->links.size() > 1)) {
-            const bool paired = std::ranges::any_of(std::views::iota(0U, std::uint32_t(b->links.size())), [&](std::uint32_t l) {
-                return l != n.link && b->plan.shown(l, n.link) == Ed3kProxyPlan::Shown::Checksum;
-            });
-            const bool ask = !b->root && paired && m_recheck;
-            const quint32 id = b->id;
-            apply(*b, b->plan.leave(n.link, b->root || ask, QStringLiteral("replaced at its hoster")));
-            if (ask && (b = buy(id))) {
-                b->changedLink = n.link;
-                b->changedUntil = t + kChangedS;
-                m_recheck(id);
-            }
-            if (!(b = buy(id)))
-                return;
-            break;
+        // §6.3: a claim; where the own Check told a checksum another Check decides first
+        const quint32 id = b->id;
+        const auto& told = b->plan.links()[n.link];
+        const bool ask = !b->changedClaim && m_recheck && b->links.size() == 1 && told.checkTo > 0
+            && Ed3kProxyPlan::strongHash(told.checkType, told.checkValue);
+        if (!ask && b->changedClaim != n.link) {
+            linkChanged(id, n.link);
+            return;
         }
-        // §8: the hoster replaced the file, earlier pieces are another one's; never bought again by itself
-        closeStreams(*b);
-        QList<quint32> lost;
-        for (std::uint32_t i = 0; i < b->plan.pieceCount(); ++i)
-            if (b->plan.owner(i))
-                lost << i;
-        b->plan.reset();
-        b->stopped = true;
-        emit piecesLost(b->id, lost);
-        emit progressed(b->id);
-        setPhase(*b, Phase::Changed);
-        return;
+        // its store is gone, so not asked again soon
+        p.resumeAt = t + kDayS;
+        dropStream(stream, true);
+        if (ask) {
+            b->changedClaim = n.link;
+            b->changedClaimUntil = t + kChangedS;
+            m_recheck(id);
+        }
+        if (!(b = buy(id)) || b->stopped)
+            return;
+        break;
     }
     default:
         break;

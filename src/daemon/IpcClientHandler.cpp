@@ -261,7 +261,7 @@ Server* resolveServerFromMsg(const IpcMessage& msg, int ipField, int addrField)
 /// Priority matches MFC eMule: downloading > shared > downloaded > cancelled.
 SearchFile::KnownType determineKnownType(const uint8* hash)
 {
-    if (theApp.downloadQueue && theApp.downloadQueue->fileByID(hash))
+    if (theApp.downloadQueue && theApp.downloadQueue->userFileByID(hash))
         return SearchFile::KnownType::Downloading;
     if (theApp.sharedFileList && theApp.sharedFileList->getFileByID(hash))
         return SearchFile::KnownType::Shared;
@@ -278,7 +278,7 @@ SearchFile::KnownType determineKnownType(const uint8* hash)
 QString localFolderOf(const uint8* hash)
 {
     if (theApp.downloadQueue) {
-        if (const PartFile* pf = theApp.downloadQueue->fileByID(hash))
+        if (const PartFile* pf = theApp.downloadQueue->userFileByID(hash))
             return pf->tmpPath();
     }
     if (theApp.sharedFileList) {
@@ -936,7 +936,15 @@ void IpcClientHandler::handleGetKnownClients(const IpcMessage& msg)
     QCborArray clients;
     if (theApp.clientList) {
         theApp.clientList->forEachClient([&](UpDownClient* c) {
-            clients.append(toCbor(*c));
+            QCborMap m = toCbor(*c);
+            // DL/UP Modifier and Client Analyzer columns; absent = not known
+            if (c->credits())
+                m.insert(QStringLiteral("scoreRatio"), static_cast<double>(c->credits()->scoreRatio(c->userAddress())));
+            if (const auto score = c->analyzerRecordScore()) {
+                m.insert(QStringLiteral("analyzerScore"), static_cast<double>(*score));
+                m.insert(QStringLiteral("analyzerReasons"), c->analyzerReasons());
+            }
+            clients.append(m);
         });
     }
     Ed3kUploadsBridge::appendBuddies(clients);
@@ -5650,6 +5658,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kHashCacheLowRamPercent(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("ed3kJointDownloads"))
         thePrefs.setEd3kJointDownloads(val.toBool());
+    else if (key == QStringLiteral("ed3kCandidates"))
+        thePrefs.setEd3kCandidates(val.toBool());
     else if (key == QStringLiteral("ed3kShareUsenetPosts"))
         thePrefs.setEd3kShareUsenetPosts(val.toBool());
     else if (key == QStringLiteral("ed3kArchiveContents"))

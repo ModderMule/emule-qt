@@ -140,6 +140,12 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
             bans.append(QCborMap{{QStringLiteral("key"), Rooms::keyText(b.member)},
                                  {QStringLiteral("id"), memberIdOf(b.member)},
                                  {QStringLiteral("until"), qint64(b.until)}});
+    QCborArray invitePosts;   // §2.7: hidden posts per author, for the moderator
+    if (r.canModerate())
+        for (const auto& p : rooms.invitePosts(r.room))
+            invitePosts.append(QCborMap{{QStringLiteral("key"), Rooms::keyText(p.member)},
+                                        {QStringLiteral("id"), memberIdOf(p.member)},
+                                        {QStringLiteral("count"), qint64(p.count)}});
     QCborArray muted;   // batch 13: member IDs muted here (room.md §6)
     for (const auto& id : r.muted)
         muted.append(hexOf(id));
@@ -165,6 +171,7 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
         {QStringLiteral("members"), members},
         {QStringLiteral("muted"), muted},
         {QStringLiteral("bans"), bans},
+        {QStringLiteral("invitePosts"), invitePosts},
         {QStringLiteral("notAdmitted"), r.notAdmitted},
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(r.key)},   // hops.md §1: shown
         {QStringLiteral("waitingHide"), r.waitingHide},

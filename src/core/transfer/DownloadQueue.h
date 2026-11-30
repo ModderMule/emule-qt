@@ -131,7 +131,18 @@ public:
     /// Shared (complete or part) or queued. MFC IsFileExisting: refuses a file
     /// that was downloaded already.
     [[nodiscard]] bool isFileExisting(const uint8* hash, bool logWarnings = false) const;
-    [[nodiscard]] const std::vector<PartFile*>& files() const { return items(); }
+    /// The user's downloads; hidden candidates (PartFile::isCandidate) left out.
+    [[nodiscard]] const std::vector<PartFile*>& files() const;
+
+    // -- Hidden candidates (Ed3kCandidates) -------------------------------------
+
+    /// Queues @p file (setCandidate(true)) hidden: asked for like any download, very low
+    /// priority. false: the hash is queued already (not taken).
+    bool addCandidate(PartFile* file);
+    /// Deletes a candidate with its temp files; no cancelled hash, no fileRemoved.
+    void removeCandidate(PartFile* file);
+    /// The user's download of @p hash; a candidate is not one.
+    [[nodiscard]] PartFile* userFileByID(const uint8* hash) const;
 
     // -- Source management (basic) --------------------------------------------
 
@@ -377,6 +388,8 @@ signals:
     void fileAdded(eMule::PartFile* file);
     void fileRemoved(eMule::PartFile* file);
     void fileCompleted(eMule::PartFile* file);
+    /// A candidate left the queue (discarded, or the user added its hash as a download).
+    void candidateRemoved(const QByteArray& md4);
 
 private:
     /// Filters both source-add paths share: stopped download, obfuscation compatibility,
@@ -468,6 +481,12 @@ private:
     // EntityList hooks — emit the queue's signals + run side-effects on add/remove.
     void onEntityAdded(PartFile* file) override;
     void onEntityRemoved(PartFile* file) override;
+    /// The user wants @p hash itself: its candidate makes room.
+    void dropCandidate(const uint8* hash);
+    /// files() while candidates are queued
+    mutable std::vector<PartFile*> m_visible;
+    mutable bool m_visibleDirty = true;
+    int m_candidates = 0;
 
     HostResolver* m_hostResolver = nullptr;   // created on first hostname source
     SharedFileList* m_sharedFileList = nullptr;

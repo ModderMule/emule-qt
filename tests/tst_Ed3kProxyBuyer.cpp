@@ -410,6 +410,7 @@ private slots:
     void anotherSizeIsAnotherFile();
     void aRefusedSizeIsAskedAnew();
     void changedIsNotBoughtAgain();
+    void changedIsCheckedFirst();
     void aBadProxyIsNeverAskedAgain();
     void independentRootTellsRootedAndLateReceipts();
     void aliasOfAProxyIsNoProof();
@@ -1314,6 +1315,43 @@ void tst_Ed3kProxyBuyer::aRefusedSizeIsAskedAnew()
     o.status(o.st.streams[0], 5, 2 * kPiece, 10);
     QCOMPARE(other.size(), 0);
     QCOMPARE(o.st.streams.size(), 1U);
+}
+
+/// proxy.md §6.3: CHANGED where the own Check told a checksum: the same one still, and the download goes
+/// on without that proxy; another one, or no Check, and it stops.
+void tst_Ed3kProxyBuyer::changedIsCheckedFirst()
+{
+    const QString md5(32, u'a');
+    for (const int how : {0, 1, 2}) {
+        Rig r;
+        int rechecks = 0;
+        r.b->setRecheck([&](quint32) { ++rechecks; });
+        QSignalSpy lost(r.b.get(), &Buyer::piecesLost);
+        QVERIFY(r.b->start(1, kLink, 0, {}));
+        r.b->ownCheck(1, kLink, 2 * kPiece, QStringLiteral("md5"), md5);
+        r.foundAt("hoster.example", {Rig::offer(1, 1)});
+        const std::uint64_t s = r.st.streams[0];
+        r.status(s, 2, 2 * kPiece);
+        r.slot(s);
+        r.commitOf(s, 0, 1, 2 * kPiece);
+        r.blocks(s, 0, 2 * kPiece);
+        const std::uint64_t before = r.b->bytesHere(1);
+        QCOMPARE(before, kPiece);
+        r.status(s, 6, std::nullopt);
+        QCOMPARE(rechecks, 1);
+        QCOMPARE(lost.size(), 0);
+        QVERIFY(r.b->info(1).phase != Buyer::Phase::Changed);
+        if (how == 0)
+            r.b->ownCheck(1, kLink, 2 * kPiece, QStringLiteral("md5"), md5);
+        else if (how == 1)
+            r.b->ownCheck(1, kLink, 2 * kPiece, QStringLiteral("md5"), QString(32, u'b'));
+        r.clock += 200;
+        r.b->tick();
+        QCOMPARE(r.b->bytesHere(1), how == 0 ? before : 0U);
+        QCOMPARE(lost.size(), how == 0 ? 0 : 1);
+        QCOMPARE(r.b->info(1).phase == Buyer::Phase::Changed, how != 0);
+        QCOMPARE(r.st.requests.size(), 1U);   // its store is gone: not asked again soon
+    }
 }
 
 void tst_Ed3kProxyBuyer::changedIsNotBoughtAgain()

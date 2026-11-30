@@ -765,6 +765,9 @@ if(EMULE_ED3K)
     if(TARGET eMule::Bt)
         emule_add_test(tst_Ed3kTorrentJoin FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)
         set_tests_properties(tst_Ed3kTorrentJoin PROPERTIES TIMEOUT 240)
+        # candidate files: right and wrong ones of every network, recovery from the wrong
+        emule_add_test(tst_Ed3kCandidates FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)
+        set_tests_properties(tst_Ed3kCandidates PROPERTIES TIMEOUT 600)
     endif()
 endif()
 

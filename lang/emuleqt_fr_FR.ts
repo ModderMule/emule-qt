@@ -4683,7 +4683,7 @@ En file : il en attend un, à la place indiquée.</translation>
 <context>
     <name>eMule::ClientListModel</name>
     <message>
-        <location filename="../src/gui/controls/ClientListModel.cpp" line="+436"/>
+        <location filename="../src/gui/controls/ClientListModel.cpp" line="+467"/>
         <location line="+13"/>
         <location line="+13"/>
         <location line="+15"/>
@@ -4730,19 +4730,29 @@ En file : il en attend un, à la place indiquée.</translation>
         <translation>Parties obtenues</translation>
     </message>
     <message>
-        <location line="-272"/>
-        <location line="+251"/>
+        <location line="-287"/>
+        <location line="+266"/>
         <location line="+32"/>
         <source>Software</source>
         <translation>Logiciel</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-410"/>
         <source>anonymous</source>
         <translation>anonyme</translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="+90"/>
+        <source>Credit modifier (1 to 10) from what the client uploaded to us; it multiplies its queue score.</source>
+        <translation>Modificateur de crédits (1 à 10) d&apos;après ce que le client nous a envoyé ; il multiplie son score dans la file d&apos;attente.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Client Analyzer factor from the client&apos;s behaviour; it multiplies its queue score. Empty while the Client Analyzer is off or has no record of the client.</source>
+        <translation>Facteur du Client Analyzer d&apos;après le comportement du client ; il multiplie son score dans la file d&apos;attente. Vide tant que le Client Analyzer est désactivé ou n&apos;a aucune donnée sur le client.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Networks</source>
         <translation>Réseaux</translation>
     </message>
@@ -4752,12 +4762,22 @@ En file : il en attend un, à la place indiquée.</translation>
         <translation>Position</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+1"/>
+        <source>DL/UP Modifier</source>
+        <translation>Modificateur DL/UP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Client Analyzer</source>
+        <translation>Analyseur de clients</translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot</source>
         <translation>Ordre estimé sur les files d&apos;envoi eD2K et ed3k ; 1 = prochain à obtenir un slot</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+205"/>
         <source>Available Parts</source>
         <translation>Parties disponibles</translation>
     </message>
@@ -4837,12 +4857,12 @@ En file : il en attend un, à la place indiquée.</translation>
         <translation type="vanished">anonyme (ed3k)</translation>
     </message>
     <message>
-        <location line="-381"/>
+        <location line="-407"/>
         <source>place %1</source>
         <translation>place %1</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+99"/>
         <source>Country</source>
         <translation>Pays</translation>
     </message>
@@ -4877,7 +4897,7 @@ En file : il en attend un, à la place indiquée.</translation>
         <translation>N° de slot</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+313"/>
         <source>QUIC</source>
         <translation>QUIC</translation>
     </message>
@@ -4892,22 +4912,22 @@ En file : il en attend un, à la place indiquée.</translation>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="-369"/>
-        <location line="+212"/>
+        <location line="-395"/>
+        <location line="+238"/>
         <location line="+15"/>
         <source>Yes</source>
         <translation>Oui</translation>
     </message>
     <message>
-        <location line="-227"/>
-        <location line="+212"/>
+        <location line="-253"/>
+        <location line="+238"/>
         <location line="+15"/>
         <source>No</source>
         <translation>Non</translation>
     </message>
     <message>
-        <location line="-93"/>
-        <location line="+92"/>
+        <location line="-97"/>
+        <location line="+96"/>
         <source>Unknown</source>
         <translation>Inconnu</translation>
     </message>
@@ -7774,9 +7794,9 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
         <translation type="vanished">Le nœud ed3k utilise le pseudo de la page Général : %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+536"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+545"/>
         <location line="+11"/>
-        <location line="+555"/>
+        <location line="+567"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -7786,7 +7806,7 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
         <translation>Crédits ed3k</translation>
     </message>
     <message>
-        <location line="-655"/>
+        <location line="-667"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation>Le contrat du registre est une adresse : 0x et 40 chiffres hexadécimaux.</translation>
     </message>
@@ -7834,7 +7854,7 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
         <translation type="vanished">Parties facultatives du protocole ed3k. Une modification redémarre le nœud.</translation>
     </message>
     <message>
-        <location line="+95"/>
+        <location line="+107"/>
         <source>Ports</source>
         <translation>Ports</translation>
     </message>
@@ -7879,12 +7899,12 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
         <translation>Recherche de nœuds</translation>
     </message>
     <message>
-        <location line="+1700"/>
+        <location line="+1701"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>Trouver des nœuds ed3k dans le réseau local (redémarre le nœud)</translation>
     </message>
     <message>
-        <location line="-1698"/>
+        <location line="-1699"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>Listes de nœuds pour le premier contact, un lien ed3k:nodes par ligne :</translation>
     </message>
@@ -7927,13 +7947,13 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
     </message>
     <message>
         <location line="+920"/>
-        <location line="+552"/>
+        <location line="+553"/>
         <location line="+341"/>
         <source>Not valid</source>
         <translation>Non valide</translation>
     </message>
     <message>
-        <location line="-668"/>
+        <location line="-669"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>Part du trafic quotidien du compte proposée aux autres.</translation>
     </message>
@@ -7958,7 +7978,7 @@ Ses noms seront alors résolus après les listes que vous suivez déjà.</transl
         <translation>Offre</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+60"/>
         <source>Compare sample pieces (about 2 % extra)</source>
         <translation>Comparer des morceaux échantillons (environ 2 % en plus)</translation>
     </message>
@@ -8026,7 +8046,7 @@ Quelques morceaux sont téléchargés une seconde fois : depuis l&apos;hébergeu
         <translation type="vanished">Relais :</translation>
     </message>
     <message>
-        <location line="-2072"/>
+        <location line="-2085"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Partager aussi les publications Usenet sur ed3k</translation>
     </message>
@@ -8066,7 +8086,17 @@ Quelques morceaux sont téléchargés une seconde fois : depuis l&apos;hébergeu
         <translation>Enregistrements refusés...</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+35"/>
+        <source>Enable candidate files download</source>
+        <translation>Activer le téléchargement depuis des fichiers candidats</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&lt;p&gt;eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have exactly the same size and a like name.&lt;/p&gt;&lt;p&gt;This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. So ALIAS records are tried first.&lt;/p&gt;&lt;p&gt;The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. Not used while hiding. eD2K downloads need the option above too.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Les téléchargements eD2K et ed3k manquant de sources essaient aussi des fichiers d’autres réseaux (ed3k, eD2K, torrents) ayant exactement la même taille et un nom semblable.&lt;/p&gt;&lt;p&gt;C’est plus faible qu’un enregistrement ALIAS. Un ALIAS est signé par quelqu’un qui avait le fichier complet, ou a vérifié ses données, sous les deux hachages. On le trouve par le hachage exact, même si le fichier a été renommé. Un candidat n’est qu’une supposition : personne ne dit que c’est le même fichier, une copie renommée n’est pas trouvée, et la recherche montre le nom du fichier aux réseaux interrogés. Les enregistrements ALIAS sont donc essayés d’abord.&lt;/p&gt;&lt;p&gt;Le hachage que vous avez ajouté l’emporte toujours : un candidat ne peut récupérer que deux parties tant que ses données ne passent pas ce hachage. S’il s’avère être un autre fichier, il est abandonné et le téléchargement continue sans lui. Entre-temps, il occupe la place d’une seconde copie. Pas utilisé en mode caché. Les téléchargements eD2K ont aussi besoin de l’option ci-dessus.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location line="+99"/>
         <source> days</source>
         <translation> jours</translation>
     </message>
@@ -8147,12 +8177,12 @@ Quelques morceaux sont téléchargés une seconde fois : depuis l&apos;hébergeu
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1626"/>
+        <location line="+1627"/>
         <source> credits/MiB</source>
         <translation> crédits/MiB</translation>
     </message>
     <message>
-        <location line="-1633"/>
+        <location line="-1634"/>
         <source>Never pay (receipts only)</source>
         <translation>Ne jamais payer (reçus uniquement)</translation>
     </message>
@@ -8397,12 +8427,12 @@ Quelques morceaux sont téléchargés une seconde fois : depuis l&apos;hébergeu
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1495"/>
+        <location line="+1496"/>
         <source>not read yet</source>
         <translation>pas encore lu</translation>
     </message>
     <message>
-        <location line="-1491"/>
+        <location line="-1492"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>Le compte est à découvert : une nouvelle clé de crédit permet de continuer.</translation>
     </message>
@@ -8830,12 +8860,12 @@ Désactivé : ils n&apos;y sont jamais partagés, même dans le dossier des fich
     </message>
     <message>
         <location line="+39"/>
-        <location line="+549"/>
+        <location line="+550"/>
         <source>Not reachable</source>
         <translation>Injoignable</translation>
     </message>
     <message>
-        <location line="-472"/>
+        <location line="-473"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>Mode transfert unique (ed3k seulement)</translation>
     </message>
@@ -8912,7 +8942,7 @@ Désactivé : ils n&apos;y sont jamais partagés, même dans le dossier des fich
         <translation>Les fichiers récupérés sont gardés chiffrés (jamais ouverts) et resservis sans trafic chez l&apos;hébergeur. Les moins récemment utilisés partent d&apos;abord ; ceux que quelqu&apos;un a payés depuis moins de 7 jours restent. Sans cache : un fichier part dès que personne n&apos;en a besoin.</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Download</source>
         <translation>Téléchargement</translation>
     </message>
@@ -9052,7 +9082,7 @@ La vérification continue d&apos;elle-même ; la connexion est conservée pour p
         </translation>
     </message>
     <message>
-        <location line="-586"/>
+        <location line="-587"/>
         <source>Download through these multi-hosters</source>
         <translation>Télécharger via ces multi-hébergeurs</translation>
     </message>
@@ -9099,12 +9129,12 @@ Désactivez pour résoudre vous-même, par exemple si les services échouent à 
         <location line="+11"/>
         <location line="+148"/>
         <location line="+33"/>
-        <location line="+44"/>
+        <location line="+45"/>
         <source> GiB</source>
         <translation> GiB</translation>
     </message>
     <message>
-        <location line="-223"/>
+        <location line="-224"/>
         <source>Traffic left that is kept for your own downloads.</source>
         <translation>Trafic restant réservé à vos propres téléchargements.</translation>
     </message>
@@ -9215,12 +9245,12 @@ Désactivez pour résoudre vous-même, par exemple si les services échouent à 
     </message>
     <message>
         <location line="+9"/>
-        <location line="+40"/>
+        <location line="+41"/>
         <source> credits per MiB</source>
         <translation> crédits par Mio</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-40"/>
         <source>Lowest bid taken for a fetch.</source>
         <translation>Enchère minimale acceptée pour une récupération.</translation>
     </message>
@@ -9230,7 +9260,7 @@ Désactivez pour résoudre vous-même, par exemple si les services échouent à 
         <translation>Prix minimal :</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Largest file fetched in one go from a hoster that can&apos;t resume a download.</source>
         <translation>Plus gros fichier récupéré d&apos;un seul tenant chez un hébergeur qui ne peut pas reprendre.</translation>
     </message>
@@ -9293,7 +9323,8 @@ Désactivez pour résoudre vous-même, par exemple si les services échouent à 
         <translation type="vanished"> crédits par jour</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-38"/>
+        <location line="+45"/>
         <source>No limit</source>
         <translation>Sans limite</translation>
     </message>
@@ -9632,12 +9663,12 @@ Auto : 2 % de la RAM, au moins 64 Mio et au plus 512 Mio.</translation>
         <translation>Le téléchargement haute vitesse n&apos;est pas actif. Solde : %1</translation>
     </message>
     <message>
-        <location line="-1154"/>
+        <location line="-1155"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-824"/>
+        <location line="-836"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation>Exécute le nœud ed3k (packmule) dans le noyau, sur le port UDP eD2K ou sur un port propre. Il trouve d&apos;autres nœuds via Kad et sert les fichiers partagés.</translation>
     </message>
@@ -9647,7 +9678,7 @@ Auto : 2 % de la RAM, au moins 64 Mio et au plus 512 Mio.</translation>
     </message>
     <message>
         <location line="+45"/>
-        <location line="+704"/>
+        <location line="+716"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -9657,7 +9688,7 @@ Auto : 2 % de la RAM, au moins 64 Mio et au plus 512 Mio.</translation>
         <translation>Compatibilité eD2K</translation>
     </message>
     <message>
-        <location line="-740"/>
+        <location line="-752"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation>Un port pour eD2K et ed3k, et un hash utilisateur qui indique aux pairs eD2K que ce client parle aussi ed3k.</translation>
     </message>
@@ -9682,7 +9713,7 @@ Auto : 2 % de la RAM, au moins 64 Mio et au plus 512 Mio.</translation>
         <translation>Trouve la copie ed3k de chaque téléchargement eD2K par son hash eD2K et y récupère aussi les parties manquantes. Une source qui parle aussi ed3k est utilisée via ed3k.</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+60"/>
         <source>UDP port of the ed3k node. On the eD2K UDP port it shares that socket. A change restarts the node.</source>
         <translation>Port UDP du nœud ed3k. Sur le port UDP eD2K, il partage ce socket. Un changement redémarre le nœud.</translation>
     </message>
@@ -16362,7 +16393,7 @@ Le pseudo peut être modifié dans Options-&gt;IRC.</translation>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+512"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+513"/>
         <source>* %1 is now known as %2</source>
         <translation>* %1 s&apos;appelle maintenant %2</translation>
     </message>
@@ -16688,12 +16719,12 @@ Veuillez en choisir un autre :</translation>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+624"/>
+        <location line="+691"/>
         <source>ed3k room</source>
         <translation>Salon ed3k</translation>
     </message>
     <message>
-        <location line="-1208"/>
+        <location line="-1275"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -16909,22 +16940,23 @@ Envoyer quand même ?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+291"/>
+        <location line="+294"/>
         <source>Admit</source>
         <translation>Admettre</translation>
     </message>
     <message>
-        <location line="-289"/>
+        <location line="-292"/>
+        <location line="+436"/>
         <source>Ban (30 days)</source>
         <translation>Bannir (30 jours)</translation>
     </message>
     <message>
-        <location line="+374"/>
+        <location line="-59"/>
         <source>Lift ban</source>
         <translation>Lever le bannissement</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-372"/>
         <source>Remove moderator</source>
         <translation>Retirer le modérateur</translation>
     </message>
@@ -17050,7 +17082,12 @@ Envoyer quand même ?</translation>
         <translation>Membres bannis...</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+4"/>
+        <source>Invite posts...</source>
+        <translation>Messages d&apos;invitation...</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Your anonymous key is used, as in this room.</source>
         <translation>Votre clé anonyme est utilisée, comme dans ce salon.</translation>
     </message>
@@ -17236,16 +17273,32 @@ Envoyer quand même ?</translation>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+60"/>
         <source>Member</source>
         <translation>Membre</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-60"/>
         <source>Banned until</source>
         <translation>Banni jusqu&apos;au</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+53"/>
+        <source>Invite posts - %1</source>
+        <translation>Messages d&apos;invitation - %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation>Les invitations à des discussions privées ne sont pas affichées comme messages, mais elles remplissent l&apos;historique du salon. Bannissez un membre qui en envoie beaucoup trop.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Invite posts</source>
+        <translation>Messages d&apos;invitation</translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>* Your next post answers %1: %2</source>
         <translation>* Votre prochain message répond à %1 : %2</translation>
     </message>
@@ -35264,7 +35317,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+840"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+845"/>
         <source>Downloads</source>
         <translation>Téléchargements</translation>
     </message>

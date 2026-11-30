@@ -107,7 +107,10 @@
 #include "Ed3kSiteServer.h"
 #include "Ed3kUsenetJoin.h"
 #include "Ed3kTorrentJoin.h"
+#include "Ed3kCandidateSearch.h"
+#include "Ed3kCandidates.h"
 #include "Ed3kEd2kJoin.h"
+#include "MetaRowFiles.h"
 #include "Ed3kHosterJoin.h"
 #include "Ed3kProxy.h"
 #include "Ed3kProxyBuyer.h"
@@ -855,12 +858,15 @@ bool DaemonApp::start()
         m_ed2kJoin->setRootTaken([d = m_ed3kDownloads.get()](const ::ed3k::Root& root) { return d && d->contains(root); });
         theApp.ed3kHint = [j = m_ed2kJoin.get()](UpDownClient& client, bool wait) { return j->offerHint(client, wait); };
         // queued: the verdict may come from a part file being destroyed
-        theApp.partVerdict = [j = QPointer<ed3k::Ed3kEd2kJoin>(m_ed2kJoin.get())](PartFile& file, uint32 part, bool ok) {
+        theApp.partVerdict = [this, j = QPointer<ed3k::Ed3kEd2kJoin>(m_ed2kJoin.get())](PartFile& file, uint32 part, bool ok) {
             const QByteArray md4(reinterpret_cast<const char*>(file.fileHash()), 16);
             QMetaObject::invokeMethod(
-                j.data(), [j, md4, part, ok] {
-                    if (j)
-                        j->onPartVerdict(md4, part, ok);
+                j.data(), [this, j, md4, part, ok] {
+                    if (!j)
+                        return;
+                    j->onPartVerdict(md4, part, ok);
+                    if (m_ed3kCandidates)
+                        m_ed3kCandidates->onPartVerdict(md4, part, ok);
                 },
                 Qt::QueuedConnection);
         };
@@ -948,7 +954,7 @@ bool DaemonApp::start()
                                                                                                 const QString& name) {
             QStringList on;
             if (md4.size() == 16 && theApp.downloadQueue
-                && theApp.downloadQueue->fileByID(reinterpret_cast<const uint8*>(md4.constData())))
+                && theApp.downloadQueue->userFileByID(reinterpret_cast<const uint8*>(md4.constData())))
                 on << QStringLiteral("eD2K");
             const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(root.bytes.data()), qsizetype(root.bytes.size())).toHex());
             if (h && std::ranges::any_of(h->items(), [&](const auto& it) { return it.rootHex.compare(hex, Qt::CaseInsensitive) == 0; }))
@@ -1279,6 +1285,7 @@ bool DaemonApp::start()
         guardSavedTorrents();
     applyI2pRouter(BtBridge::settingsFromPrefs());
 #endif
+    startEd3kCandidates();   // after both sessions
 #if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_BITTORRENT)
     // after both sessions; the node may run already (statusChanged was before this)
     m_torrentJoin = std::make_unique<ed3k::Ed3kTorrentJoin>(*m_ed3kSession, *m_btSession, thePrefs.configDir());
@@ -1451,6 +1458,7 @@ void DaemonApp::stop()
         m_archiveContents->stop();
     m_archiveContents.reset();
     Ed3kBridge::setEd2kJoin(nullptr);
+    m_ed3kCandidates.reset();   // while the queue and libtorrent still run
     if (m_ed2kJoin)
         m_ed2kJoin->stop();
     m_ed2kJoin.reset();
@@ -2084,6 +2092,8 @@ void DaemonApp::applyEd3kConfig()
     // ed3kJointDownloads: on/off while the node runs
     if (m_ed2kJoin)
         m_ed2kJoin->setEnabled(thePrefs.ed3kJointDownloads());
+    if (m_ed3kCandidates)
+        m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
     // ed3kShareUsenetPosts: a change restarts the usenet join (kept lists and records follow)
     if (m_usenetJoin)
         m_usenetJoin->setHoldBack(!thePrefs.ed3kShareUsenetPosts());
@@ -2134,6 +2144,53 @@ void DaemonApp::applyJoinKeys()
 #if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_BITTORRENT)
     if (m_torrentJoin)
         m_torrentJoin->setAnonKey(thePrefs.ed3kAnonTorrent());
+#endif
+}
+
+void DaemonApp::startEd3kCandidates()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!m_ed3kSession || !m_ed3kDownloads)
+        return;
+    // beside the part files, on their volume; not scanned for part files
+    const QString dir = QDir(DownloadQueue::defaultTempDir()).filePath(QStringLiteral("ed3k-candidates"));
+    m_ed3kCandidates = std::make_unique<ed3k::Ed3kCandidates>(*m_ed3kSession, theApp.downloadQueue, m_ed2kJoin.get(), *m_ed3kDownloads,
+                                                              thePrefs.configDir(), dir);
+    ed3k::CandidateTorrentFetch torrent;
+#ifdef EMULE_HAVE_BITTORRENT
+    // the row is gone when the torrent is wanted: what its fetch needs is kept
+    torrent = [this](const SearchFile& f) -> std::function<void(std::function<void(QByteArray)>)> {
+        if (!m_btSession || !m_btSession->isRunning())
+            return {};
+        const MetaRow row = metaRowOf(f, QByteArray(reinterpret_cast<const char*>(f.fileHash()), 16));
+        const QByteArray magnet = f.meta().magnet.toUtf8();
+        if (!magnet.isEmpty() && (f.meta().isMagnetOnly() || !row.target))
+            return [magnet](const auto& done) { done(magnet); };
+        if (!row.target)
+            return {};
+        return [row, magnet](std::function<void(QByteArray)> done) {
+            MetaSearchService::instance().fetch(*row.target, row.hash16, row.catalogId, 0,
+                                                [magnet, done = std::move(done)](Ipc::MetaStatus status, const QString&, const QCborMap&,
+                                                                                 const enodemeta::pb::MetaFile& file) {
+                                                    done(status == Ipc::MetaStatus::Ok ? file.content() : magnet);
+                                                });
+        };
+    };
+#endif
+    if (theApp.searchList)
+        m_ed3kCandidates->setSearch(ed3k::candidateSearch(*theApp.searchList, torrent));
+    m_ed3kCandidates->setOpenFeed([this](const ed3k::CandidateHit& hit, const ed3k::Ed3kCandidates::Query& q,
+                                         const QString& dir) -> std::unique_ptr<ed3k::Ed3kCandidateFeed> {
+        using Kind = ed3k::CandidateHit::Kind;
+        if (hit.kind == Kind::Ed2k && theApp.downloadQueue && thePrefs.networkED2K())
+            return std::make_unique<ed3k::Ed2kCandidateFeed>(*theApp.downloadQueue, hit.id, q.size, hit.name, dir);
+#ifdef EMULE_HAVE_BITTORRENT
+        if (hit.kind == Kind::Torrent && m_btSession && m_btSession->isRunning())
+            return std::make_unique<ed3k::BtCandidateFeed>(*m_btSession, hit.fetch, q.size, q.name, dir);
+#endif
+        return nullptr;
+    });
+    m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
 #endif
 }
 

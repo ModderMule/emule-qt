@@ -187,6 +187,11 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
     row.uploadFileTransferred = m.value(QStringLiteral("uploadFileTransferred")).toInteger();
     row.uploadFileAllTimeTransferred =
         m.value(QStringLiteral("uploadFileAllTimeTransferred")).toInteger();
+    if (const QCborValue v = m.value(QStringLiteral("scoreRatio")); !v.isUndefined())
+        row.scoreRatio = v.toDouble();
+    if (const QCborValue v = m.value(QStringLiteral("analyzerScore")); !v.isUndefined())
+        row.analyzerScore = v.toDouble();
+    row.analyzerReasons  = m.value(QStringLiteral("analyzerReasons")).toString();
     row.isConnected      = m.value(QStringLiteral("isConnected")).toBool();
     row.remoteQueueFull  = m.value(QStringLiteral("remoteQueueFull")).toBool();
     row.kadPort          = static_cast<int>(m.value(QStringLiteral("kadPort")).toInteger());
@@ -1285,9 +1290,9 @@ QWidget* TransferPanel::createBottomPane()
     clientSlot(Known).view = createClientView(
         clientSlot(Known).model, QStringLiteral("clientsKnown3"),
         // User Name, Upload Status, Transferred, Download Status, Transferred Down,
-        // Software, Connected, Hash, Country
-        {150, 100, 90, 100, 110, 90, 80, 240, 100},
-        {1, 2, 4, 5, 6});    // ClientListCtrl.cpp:233-240
+        // Software, Connected, Hash, Country, Shared List, DL/UP Modifier, Client Analyzer
+        {150, 100, 90, 100, 110, 90, 80, 240, 100, 80, 100, 100},
+        {1, 2, 4, 5, 6, 10, 11});    // ClientListCtrl.cpp:233-240, + the 2 new ones
     // Several known clients at once, e.g. to unban them
     clientSlot(Known).view->setSelectionMode(QAbstractItemView::ExtendedSelection);
 

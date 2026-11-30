@@ -77,6 +77,12 @@ using Ipc::IpcMsgType;
 
 namespace {
 
+/// A size cap in GiB for a spin box where 0 is "No limit": a smaller cap shows as 1.
+int gibCap(quint64 bytes)
+{
+    return bytes == 0 ? 0 : int(std::max<quint64>(bytes >> 30, 1));
+}
+
 constexpr double kMicro = 1'000'000.0;   // µ per credit
 
 /// One entry per non-empty line.
@@ -264,6 +270,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_loading = true;
     m_enabledCheck->setChecked(p.value(QStringLiteral("ed3kEnabled")).toBool(true));
     m_jointDownloadsCheck->setChecked(p.value(QStringLiteral("ed3kJointDownloads")).toBool(true));
+    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(false));
     m_shareUsenetCheck->setChecked(p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true));
     m_archiveContentsCheck->setChecked(p.value(QStringLiteral("ed3kArchiveContents")).toBool(true));
     m_ownSetsWatchCheck->setChecked(p.value(QStringLiteral("ed3kOwnSetsWatch")).toBool(true));
@@ -364,12 +371,12 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     fillAccounts(m_hosterAccounts);
     m_proxyBuyCombo->setCurrentIndex(std::clamp(h.proxyBuy, 0, 2));
     m_proxyBuyPriceSpin->setValue(double(h.proxyBuyMaxPrice) / 1e6);
-    m_proxyBuyRootlessSpin->setValue(int(h.proxyBuyRootlessCap >> 30));
+    m_proxyBuyRootlessSpin->setValue(gibCap(h.proxyBuyRootlessCap));
     m_proxyBuySamplesCheck->setChecked(h.proxyBuySamples);
     m_proxyCacheSpin->setValue(int(h.proxyCache >> 30));
     m_proxySeedCheck->setChecked(h.proxyCacheSeed);
     m_proxyFloorSpin->setValue(double(h.proxyFloor) / 1e6);
-    m_proxyMaxSizeSpin->setValue(int(h.proxyMaxSize >> 30));
+    m_proxyMaxSizeSpin->setValue(gibCap(h.proxyMaxSize));
     m_proxyDirEdit->setText(h.proxyCacheDir);
     m_proxyDenyEdit->setText(h.proxyDeny);
     m_solversCheck->setChecked(h.solversEnabled);
@@ -395,6 +402,7 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     };
     put("ed3kEnabled", m_enabledCheck->isChecked());
     put("ed3kJointDownloads", m_jointDownloadsCheck->isChecked());
+    put("ed3kCandidates", m_candidatesCheck->isChecked());
     put("ed3kShareUsenetPosts", m_shareUsenetCheck->isChecked());
     put("ed3kArchiveContents", m_archiveContentsCheck->isChecked());
     put("ed3kOwnSetsWatch", m_ownSetsWatchCheck->isChecked());
@@ -479,6 +487,7 @@ void Ed3kOptionsPages::saveLocal() const
 {
     thePrefs.setEd3kEnabled(m_enabledCheck->isChecked());
     thePrefs.setEd3kJointDownloads(m_jointDownloadsCheck->isChecked());
+    thePrefs.setEd3kCandidates(m_candidatesCheck->isChecked());
     thePrefs.setEd3kShareUsenetPosts(m_shareUsenetCheck->isChecked());
     thePrefs.setEd3kArchiveContents(m_archiveContentsCheck->isChecked());
     thePrefs.setEd3kOwnSetsWatch(m_ownSetsWatchCheck->isChecked());
@@ -638,6 +647,18 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     m_jointDownloadsCheck->setToolTip(tr("Finds the ed3k copy of each eD2K download by its eD2K hash and fetches the "
                                          "missing parts there too. A source that also speaks ed3k is used over ed3k."));
     compatOuter->addWidget(m_jointDownloadsCheck);
+    m_candidatesCheck = new QCheckBox(tr("Enable candidate files download"), compatGroup);
+    m_candidatesCheck->setToolTip(
+        tr("<p>eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have "
+           "exactly the same size and a like name.</p>"
+           "<p>This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, "
+           "under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody "
+           "says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. "
+           "So ALIAS records are tried first.</p>"
+           "<p>The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to "
+           "be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. "
+           "Not used while hiding. eD2K downloads need the option above too.</p>"));
+    compatOuter->addWidget(m_candidatesCheck);
     layout->addWidget(compatGroup);
 
     // ToDo: decide which extensions the user can switch. Until then none are shown:
@@ -659,7 +680,7 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     layout->addStretch();
 
     for (QCheckBox* box : {m_enabledCheck, m_shareUsenetCheck, m_archiveContentsCheck, m_ownSetsWatchCheck,
-                           m_jointDownloadsCheck})
+                           m_jointDownloadsCheck, m_candidatesCheck})
         connect(box, &QCheckBox::toggled, this, [this] {
             if (!m_loading)
                 emit changed();
@@ -2168,6 +2189,7 @@ void Ed3kOptionsPages::buildProxy(QVBoxLayout* layout, QWidget* parent)
     m_proxyMaxSizeSpin = new QSpinBox(sellGroup);
     m_proxyMaxSizeSpin->setRange(0, 100000);
     m_proxyMaxSizeSpin->setSuffix(tr(" GiB"));
+    m_proxyMaxSizeSpin->setSpecialValueText(tr("No limit"));
     m_proxyMaxSizeSpin->setToolTip(tr("Largest file fetched in one go from a hoster that can't resume a download."));
     sellForm->addRow(tr("Largest unresumable file:"), m_proxyMaxSizeSpin);
     m_proxyDenyEdit = new QLineEdit(sellGroup);

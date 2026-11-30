@@ -364,7 +364,7 @@ ConvertStatus PartFileConvert::performConvertToeMule(ConvertJob& job)
         || format == PartFileFormat::BadFormat || size == 0)
         return ConvertStatus::BadFormat;
     runOnMain([&] {
-        duplicate = theApp.downloadQueue && theApp.downloadQueue->fileByID(hash.data());
+        duplicate = theApp.downloadQueue && theApp.downloadQueue->userFileByID(hash.data());
         tempDir = DownloadQueue::defaultTempDir();
     });
 

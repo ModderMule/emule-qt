@@ -132,7 +132,7 @@ public:
 
     struct Config {
         std::uint64_t maxPrice = 3'000'000;       ///< µ per MiB
-        std::uint64_t rootlessCap = 4ULL << 30;   ///< bytes; 0 = no cap
+        std::uint64_t rootlessCap = 8ULL << 30;   ///< bytes; 0 = no cap
         std::uint64_t dayCap = 0;    ///< µ per local day; 0 = no cap
         bool samples = true;
         int maxProxies = 3;
@@ -327,6 +327,8 @@ private:
         std::int64_t conflictAt = 0;     ///< mirrors disagree since then
         std::optional<std::uint32_t> changedLink;   ///< CHANGED: its pieces wait for a Check of the others
         std::int64_t changedUntil = 0;
+        std::optional<std::uint32_t> changedClaim;  ///< CHANGED of a link its own Check told a checksum of: Checked again first (§6.3)
+        std::int64_t changedClaimUntil = 0;
         Phase phase = Phase::Idle;
         QString arg;
         std::int64_t until = 0;
@@ -404,6 +406,8 @@ private:
     /// A record of the file's checksum names a root too (hoster.md §4.1).
     bool searchByHash(Buy& b);
     /// §7.1: Kad records of the links, the compare sample, what links disagree on.
+    /// The hoster replaced the file of @p link (§8): the link leaves, or the download stops.
+    void linkChanged(quint32 id, std::uint32_t link);
     void tendMirrors(Buy& b);
     [[nodiscard]] std::function<std::uint32_t(std::uint32_t)> random() const;
     /// The links are @p b's own ones; nullopt: no such one.

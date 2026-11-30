@@ -297,10 +297,14 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
             QCOMPARE(model.data(model.index(0, position), Qt::UserRole).toInt(), 4);
         }
     }
-    // The other two tabs keep Shared List last
+    // Downloading keeps Shared List last, Known Clients adds its two score factors
+    ClientListModel downloading(ClientListMode::Downloading);
+    QCOMPARE(downloading.sharedListColumn(), downloading.columnCount() - 1);
+    QCOMPARE(downloading.extColumns(), std::vector<int>{downloading.sharedListColumn()});
     ClientListModel known(ClientListMode::KnownClients);
-    QCOMPARE(known.sharedListColumn(), known.columnCount() - 1);
-    QCOMPARE(known.extColumns(), std::vector<int>{known.sharedListColumn()});
+    const int list = known.sharedListColumn();
+    QCOMPARE(known.columnCount(), list + 3);
+    QCOMPARE(known.extColumns(), (std::vector<int>{list, list + 1, list + 2}));
 }
 
 void tst_CountryFlags::restoreHeader_keepsLayoutWhenColumnAppended()

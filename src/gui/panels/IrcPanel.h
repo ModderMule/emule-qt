@@ -302,6 +302,9 @@ private:
     void setEd3kModerator(Ed3kRoomTab* tab, const QString& memberKey, bool on);
     /// The keys banned now, to lift (room.md §2.3).
     void showEd3kBans(Ed3kRoomTab* tab);
+    /// §2.7: hidden invite posts per author, for a moderator.
+    void showEd3kInvitePosts(Ed3kRoomTab* tab);
+    void openEd3kInvitePosts(Ed3kRoomTab* tab);
     /// §2.6: the attach button shows in a room tab that takes media.
     void updateAttachButton();
     /// A picked file posted with the input line as caption (room.md §2.6).

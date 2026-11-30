@@ -44,7 +44,7 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
   - own piece differs on the commitment's day or the next, or within 24 h of the piece coming here (a store piece's day is the
     proxy's claim) → proxy dropped for good, its pieces fetched again; later → inconclusive, shown, a proxy sample instead
   - own samples are no independent root: no late receipt, no sharing
-- **Cap**: over 4 GiB (setting) only with a second site to compare with, or a root, or once an own sample of
+- **Cap**: over 8 GiB (setting, 0 = no limit) only with a second site to compare with, or a root, or once an own sample of
   every proxy with pieces agreed (a proxy may send one piece for that first).
 - **Proof** (independent root): the own resolver's Check checksum over the whole file (no CRC: it only drops a file), or an
   ALIAS SAME record of a node that is no proxy of the file + block hashes from a source at another site + 3 publisher sites
@@ -96,7 +96,7 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 | `ed3kHosterProxyBuy` (mode) | 1 | 0 never, 1 per download, 2 by itself without a premium account |
 | `ed3kHosterProxyBuyMaxPrice` | 3,000,000 | µ per MiB, at least 3,000,000 |
 | `ed3kHosterProxyBuyDayCap` | 0 | YAML/IPC only; 0 = no limit |
-| `ed3kHosterProxyBuyRootlessCap` | 4 GiB | 0 = no limit |
+| `ed3kHosterProxyBuyRootlessCap` | 8 GiB | 0 = no limit |
 | `ed3kHosterProxyBuySamples` | on | own account first, else other proxies; no effect once a root is known |
 
 GUI: Options › Hoster › Proxy download; Hoster tab menu Proxy Download / Stop Using Proxy /
