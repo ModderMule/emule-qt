@@ -30,6 +30,7 @@
 #include "utils/FileDate.h"
 #include "utils/PathUtils.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -189,8 +190,8 @@ void HashingThread::run()
             emit fullRehashDone(kf, job.directory, job.filename, changedSinceScan);
         } else if (ok) {
             logDebug([&]() -> QString { return QStringLiteral("Hashed OK: %1/%2 (%3 bytes)")
-                         .arg(job.directory, job.filename)
-                         .arg(kf->fileSize()); });
+                         .arg(argStr(job.directory), argStr(job.filename),
+                              argStr(kf->fileSize())); });
             if (!job.sharedDirectory.isEmpty())
                 kf->setSharedDirectory(job.sharedDirectory);
             // before hashingFinished: queued to the same thread, its result is there first
@@ -946,8 +947,8 @@ void SharedFileList::loadSharedFilesConfig()
     }
 
     logDebug([&]() -> QString { return QStringLiteral("sharedfiles.dat: %1 shared, %2 excluded")
-                 .arg(m_singleSharedFiles.size())
-                 .arg(m_singleExcludedFiles.size()); });
+                 .arg(argStr(m_singleSharedFiles.size()),
+                      argStr(m_singleExcludedFiles.size())); });
 }
 
 void SharedFileList::saveSharedFilesConfig() const
@@ -2284,8 +2285,8 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
 
     if (joined > 0 || relocated > 0 || !leaving.empty() || !toHash.empty())
         logInfo(QStringLiteral("Shared files%1: %2 joined, %3 left, %4 renamed, %5 to hash")
-                    .arg(full ? QString() : QStringLiteral(" in ") + onlyDirs.join(QStringLiteral(", ")))
-                    .arg(joined).arg(leaving.size()).arg(relocated).arg(toHash.size()));
+                    .arg(argStr(full ? QString() : QStringLiteral(" in ") + onlyDirs.join(QStringLiteral(", "))),
+                         argStr(joined), argStr(leaving.size()), argStr(relocated), argStr(toHash.size())));
     emit scanned(full);
 }
 
@@ -2307,6 +2308,7 @@ void SharedFileList::adoptDiskDate(KnownFile* file, time_t onDisk)
 
 void SharedFileList::relocateFile(KnownFile* file, const DiskEntry& entry)
 {
+    const QString oldPath = file->filePath();
     removeKeywords(file);
     if (file->fileName() != entry.filename)
         file->setFileName(entry.filename);
@@ -2315,7 +2317,7 @@ void SharedFileList::relocateFile(KnownFile* file, const DiskEntry& entry)
     file->setSharedDirectory(entry.sharedDirectory);
     addKeywords(file);
     refreshDirectoryOf(file);
-    emit fileRelocated(file);
+    emit fileRelocated(file, oldPath);
 }
 
 void SharedFileList::stepDeferredScans()
@@ -2353,6 +2355,11 @@ void SharedFileList::stepDeferredScans()
 void SharedFileList::noteFileChanged(const uint8* fileHash)
 {
     emit fileChanged(QByteArray(reinterpret_cast<const char*>(fileHash), 16));
+}
+
+void SharedFileList::noteFileRelocated(KnownFile* file, const QString& oldPath)
+{
+    emit fileRelocated(file, oldPath);
 }
 
 void SharedFileList::forEachFile(const std::function<void(KnownFile*)>& callback) const
@@ -2653,6 +2660,7 @@ void SharedFileList::replaceSharedRecord(KnownFile* old, KnownFile* fresh)
 {
     // The user's settings follow the file, whatever its content is now
     fresh->setUpPriorityFromTag(old->upPriorityTagValue());
+    fresh->setPowerShareOverride(old->powerShareOverride());
     if (fresh->isAutoUpPriority())
         fresh->updateAutoUpPriority();
     if (!md4equ(fresh->fileHash(), old->fileHash())) {
@@ -2982,7 +2990,7 @@ void SharedFileList::publishDueKeyword(time_t tProbe)
 
         if (added > 0) {
             kad::logKad(QStringLiteral("Kad: publishing keyword \"%1\" (%2 files)")
-                            .arg(kw->keyword()).arg(added));
+                            .arg(argStr(kw->keyword()), argStr(added)));
             kad::SearchManager::startSearch(search);
             kw->incPublishedCount();
             ++running;
@@ -3023,7 +3031,7 @@ QString SharedFileList::pseudoDirName(const ShareRules& rules, const QString& di
     if (m_pseudoDirNames.contains(name)) {
         QString unique;
         for (int i = 2;; ++i) {
-            unique = QStringLiteral("%1_%2").arg(name).arg(i);
+            unique = QStringLiteral("%1_%2").arg(argStr(name), argStr(i));
             if (!m_pseudoDirNames.contains(unique))
                 break;
             if (i > 200)
@@ -3076,7 +3084,7 @@ bool SharedFileList::hasWrongSize(const KnownFile* file)
     }
     logWarning(QStringLiteral("Not sharing \"%1\": it is incomplete — its hashset is for a "
                               "larger file than its %2 bytes. Delete it and download it again.")
-                   .arg(file->fileName()).arg(static_cast<uint64>(file->fileSize())));
+                   .arg(argStr(file->fileName()), argStr(static_cast<uint64>(file->fileSize()))));
     return true;
 }
 

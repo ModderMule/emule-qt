@@ -4,14 +4,20 @@
 #include "pch.h"
 #include "panels/HosterPanel.h"
 #include "dialogs/ArchiveContentsDialog.h"
+#include "dialogs/FitDialog.h"
 #include "utils/Log.h"
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/FilterEdit.h"
+#include "controls/ElidedLabel.h"
+#include "controls/HighSpeedCreditsLabel.h"
 #include "controls/StatusFilterBar.h"
 #include "controls/TorrentListModel.h"
 #include "controls/TorrentProgressDelegate.h"
+#include "dialogs/HosterProxyDialog.h"
 #include "dialogs/HosterPuzzleDialog.h"
+#include "utils/HosterLinkPrivacy.h"
 #include "panels/LinkGrabberPanel.h"
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
@@ -30,6 +36,7 @@
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
 #include "app/SkinIcons.h"
+#include "utils/ArgStr.h"
 
 #include <QAction>
 #include <QApplication>
@@ -50,6 +57,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
@@ -229,6 +237,27 @@ QString reasonText(int reason, const QString& arg)
     case 37: return HosterPanel::tr("%1 is a local or private address, not downloaded").arg(arg);
     case 38: return HosterPanel::tr("%1 could not download it, trying another way").arg(arg);
     case 39: return HosterPanel::tr("via %1").arg(arg);
+    // hoster proxies (proxy.md)
+    case 40: return HosterPanel::tr("Looking for credit proxies of this hoster");
+    case 41: return HosterPanel::tr("No premium uploader found for this hoster, tried again");
+    case 42: return HosterPanel::tr("Credit proxies ask more than your limit (from %1 per MiB)").arg(HosterProxyDialog::creditsText(arg.toLongLong()));
+    case 43:
+        return arg == u"balance" ? HosterPanel::tr("Not enough credits for a credit proxy")
+             : arg == u"unread"  ? HosterPanel::tr("Waiting for the credit balance")
+                                 : HosterPanel::tr("Credit proxies are paid with credits, which are off (Options, ed3k, Credits)");
+    case 44: return HosterPanel::tr("Not through credit proxies while hiding");
+    case 45: return HosterPanel::tr("Credit proxies check the link");
+    case 46: return HosterPanel::tr("Queued at a credit proxy, position %1").arg(arg);
+    case 47: return HosterPanel::tr("via %n credit proxies", nullptr, arg.toInt());
+    case 48: return HosterPanel::tr("The credit proxies' budget of the day is used up");
+    case 49: return HosterPanel::tr("Your daily limit for credit proxies is reached");
+    case 50: return HosterPanel::tr("Only one credit proxy and nothing to compare it with: files over %1 are not downloaded").arg(formatByteSize(arg.toLongLong()));
+    case 51: return HosterPanel::tr("Two credit proxies sent different bytes, waiting for a third");
+    case 52: return HosterPanel::tr("Looking for proof that this is the hoster's file");
+    case 53: return HosterPanel::tr("The hoster replaced the file meanwhile (Retry starts over and pays again)");
+    case 54: return HosterPanel::tr("Credit proxy download is off (Options, ed3k, Hoster)");
+    case 55: return HosterPanel::tr("Credit proxy download paused: the credit ledger cannot be reached");
+    case 56: return HosterPanel::tr("The credit proxy can't be reached, tried again");
     default: return {};
     }
 }
@@ -373,6 +402,16 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
     outer->addWidget(m_tabs);
+    // bottom bar: where proxy downloads stand | credits
+    auto* bottom = new QHBoxLayout;
+    bottom->setContentsMargins(0, 0, 0, 0);
+    m_proxyLabel = new ElidedLabel(this);
+    m_proxyLabel->setObjectName(QStringLiteral("proxyFeedback"));
+    m_proxyLabel->setContentsMargins(4, 2, 4, 2);
+    bottom->addWidget(m_proxyLabel, 1);
+    m_creditsLabel = new HighSpeedCreditsLabel(this);
+    bottom->addWidget(m_creditsLabel);
+    outer->addLayout(bottom);
     auto* page = new QWidget(m_tabs);
     m_tabs->addTab(page, menuIcon("Hoster.ico"), tr("Downloads"));
     m_tabs->tabBar()->setVisible(false);
@@ -401,6 +440,11 @@ HosterPanel::HosterPanel(QWidget* parent)
     auto* dlcBtn = new QPushButton(menuIcon("DLC.ico"), tr("Open DLC..."), this);
     dlcBtn->setToolTip(tr("Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here"));
     bar->addWidget(dlcBtn);
+    // #282: filter box, "Show more controls" only
+    m_textFilter = new FilterEdit(this);
+    m_textFilter->setFixedWidth(200);
+    m_textFilter->setShown(thePrefs.showExtControls());
+    bar->addWidget(m_textFilter);
     layout->addLayout(bar);
     m_filterBar = new StatusFilterBar(filterNames(), theUiState.hosterFilter(), this);
     m_filterBar->layout()->setContentsMargins(0, 0, 0, 0);
@@ -425,6 +469,9 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->bindColumns(QStringLiteral("hosterList"), {320});
     // After the restore: an older saved state pinned the name column to Stretch
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
+    m_textFilter->setIgnoredColumns({ColProgress});   // bar only
+    m_textFilter->setHeader(m_tree->header());
+    connect(m_textFilter, &FilterEdit::filterChanged, this, &HosterPanel::setTextFilter);
     m_tree->header()->setStretchLastSection(true);
     // favicon + server flag before the hoster, as in Options; every host on a package row
     CountryFlags::bindFlagColumn(m_tree, ColHoster);
@@ -445,6 +492,10 @@ HosterPanel::HosterPanel(QWidget* parent)
     connect(dlcBtn, &QPushButton::clicked, this, &HosterPanel::promptOpenContainer);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &HosterPanel::showContextMenu);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, &HosterPanel::openRow);
+    connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
+        m_proxyNote.clear();
+        updateProxyFeedback();
+    });
 
     // the Transfer list's keys
     ListKeyHandlers keys;
@@ -498,6 +549,11 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
         refresh();
 }
 
+void HosterPanel::setCreditStatus(const QCborMap& credit)
+{
+    m_creditsLabel->setCredit(credit);
+}
+
 void HosterPanel::grabLinks(const QString& text, const QString& source, bool clipboard)
 {
     if (m_grabberOn) {
@@ -531,6 +587,7 @@ void HosterPanel::showLinkGrabber()
 void HosterPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showHosterStatusFilter());
+    m_textFilter->setShown(thePrefs.showExtControls());
 }
 
 void HosterPanel::addLinks(const QStringList& links, const QString& package)
@@ -576,14 +633,13 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
         m_grabber->promptAddLinks(prefill);
         return;
     }
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Add hoster links"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(tr("Links to files at hosters, one per line:"), &dlg));
     // nothing handed in: the clipboard's http(s) links, if any
     auto* edit = new QPlainTextEdit((prefill.isEmpty() ? clipboardLinks() : prefill).join(QLatin1Char('\n')), &dlg);
     edit->selectAll();
-    edit->setMinimumSize(520, 180);
     layout->addWidget(edit);
     // optional: the links download as one package, into a folder of that name
     auto* packageRowLayout = new QHBoxLayout;
@@ -597,6 +653,7 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);
+    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
     if (dlg.exec() != QDialog::Accepted)
         return;
     QStringList links;
@@ -778,6 +835,7 @@ void HosterPanel::refresh()
         for (const QCborValue& v : res.value(QStringLiteral("items")).toArray())
             upsert(v.toMap());
         m_bulkFill = false;
+        updateProxyFeedback();
         updateFilterCounts();
         applyStatus(QCborMap{{QStringLiteral("hoster"), res.value(QStringLiteral("status"))}});
     });
@@ -815,7 +873,7 @@ void HosterPanel::applySources(const QCborMap& sources)
             child->setIcon(ColName, e.icon());
             child->setToolTip(ColName, tip);
             const double pct = e.pieces > 0 ? 100.0 * e.have / e.pieces : 0.0;
-            child->setText(ColProgress, e.pieces > 0 ? QStringLiteral("%1%").arg(pct, 0, 'f', 1) : QString());
+            child->setText(ColProgress, e.pieces > 0 ? QStringLiteral("%1%").arg(formatPercent(pct)) : QString());
             child->setData(ColProgress, Qt::UserRole, pct);
             child->setText(ColSpeed, e.rate > 0 ? formatByteRate(double(e.rate)) : QString());
             child->setData(ColSpeed, Qt::UserRole, e.rate);
@@ -839,6 +897,14 @@ void HosterPanel::upsert(const QCborMap& item)
         && m_items.value(id).value(QStringLiteral("reason")).toInteger() != kReasonUnpackPassword
         && item.value(QStringLiteral("state")).toInteger() == kStateComplete
         && item.value(QStringLiteral("reason")).toInteger() == kReasonUnpackPassword;
+    // the proxy download that moved last is the one the bottom bar tells about
+    if (const QCborMap old = m_items.value(id); item.value(QStringLiteral("viaProxy")).toBool() && !m_bulkFill
+        && (!old.value(QStringLiteral("viaProxy")).toBool()
+            || old.value(QStringLiteral("state")) != item.value(QStringLiteral("state"))
+            || old.value(QStringLiteral("reason")) != item.value(QStringLiteral("reason")))) {
+        m_proxyItem = id;
+        m_proxyNote.clear();
+    }
     m_items[id] = item;
     const qint64 pkg = item.value(QStringLiteral("packageId")).toInteger();
     QTreeWidgetItem* parent = pkg != 0 ? packageRow(pkg, item.value(QStringLiteral("package")).toString())
@@ -866,8 +932,10 @@ void HosterPanel::upsert(const QCborMap& item)
         updatePackage(oldPackage);
     if (pkg != 0)
         updatePackage(pkg);
-    if (!m_bulkFill)
+    if (!m_bulkFill) {
         updateFilterCounts();
+        updateProxyFeedback();
+    }
     if (askPassword)
         QMetaObject::invokeMethod(this, [this, id] { promptArchivePassword({id}); }, Qt::QueuedConnection);
 }
@@ -879,6 +947,7 @@ void HosterPanel::removeRow(qint64 id)
     if (pkg != 0)
         updatePackage(pkg);
     updateFilterCounts();
+    updateProxyFeedback();
 }
 
 QTreeWidgetItem* HosterPanel::packageRow(qint64 id, const QString& name)
@@ -935,7 +1004,7 @@ void HosterPanel::updatePackage(qint64 id)
     const double pct = complete == total ? 100.0 : (size > 0 ? 100.0 * double(done) / double(size) : 0.0);
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
-    row->setText(ColProgress, QStringLiteral("%1%").arg(pct, 0, 'f', 1));
+    row->setText(ColProgress, QStringLiteral("%1%").arg(formatPercent(pct)));
     row->setData(ColProgress, Qt::UserRole, pct);
     // unfinished items all paused: muted; all failed: red
     setBar(row, parts, pct, complete == total, paused > 0 && paused + complete == total, failed + complete < total);
@@ -969,7 +1038,7 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setToolTip(ColName, it.value(QStringLiteral("url")).toString());
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
-    row->setText(ColProgress, QStringLiteral("%1%").arg(pct, 0, 'f', 1));
+    row->setText(ColProgress, QStringLiteral("%1%").arg(formatPercent(pct)));
     row->setData(ColProgress, Qt::UserRole, pct);
     setBar(row, {{size, state == kStateComplete ? size : done}}, pct, state == kStateComplete, state == kStatePaused,
            state <= kStateComplete);
@@ -990,12 +1059,22 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     }
     if (!error.isEmpty())
         status += QStringLiteral(": ") + error;
+    if (it.value(QStringLiteral("unverified")).toBool())
+        status += QStringLiteral(" (%1)").arg(tr("not verified"));
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
-    row->setText(ColSource, it.value(QStringLiteral("verified")).toBool() ? tr("ed3k + link") : tr("link"));
-    row->setToolTip(ColSource, it.value(QStringLiteral("verified")).toBool()
-                                   ? tr("Known in ed3k: every block is verified, peers help")
-                                   : tr("Unknown in ed3k: checked as a whole when complete"));
+    const bool known = it.value(QStringLiteral("verified")).toBool();
+    if (it.value(QStringLiteral("viaProxy")).toBool()) {
+        row->setText(ColSource, known ? tr("ed3k + credit proxy") : tr("credit proxy"));
+        row->setToolTip(ColSource, it.value(QStringLiteral("unverified")).toBool()
+                                       ? tr("Downloaded through credit proxies and not proven to be the hoster's file: not shared")
+                                   : known ? tr("Known in ed3k: every block is verified, peers help")
+                                           : tr("Downloaded through credit proxies: checked against what they signed, not against the hoster"));
+    } else {
+        row->setText(ColSource, known ? tr("ed3k + link") : tr("link"));
+        row->setToolTip(ColSource, known ? tr("Known in ed3k: every block is verified, peers help")
+                                         : tr("Unknown in ed3k: checked as a whole when complete"));
+    }
 }
 
 void HosterPanel::previewItem(qint64 id)
@@ -1005,7 +1084,12 @@ void HosterPanel::previewItem(qint64 id)
         logWarning(tr("Preview not available — web server is not running or stream token not received."));
         return;
     }
-    playStreamUrl(this, url, m_items.value(id).value(QStringLiteral("name")).toString());
+    // proxy.md §7: bytes of a proxy, not proven
+    const QCborMap it = m_items.value(id);
+    QString name = it.value(QStringLiteral("name")).toString();
+    if (it.value(QStringLiteral("viaProxy")).toBool() && !it.value(QStringLiteral("verified")).toBool())
+        name += QStringLiteral(" (%1)").arg(tr("not verified"));
+    playStreamUrl(this, url, name);
 }
 
 qint64 HosterPanel::mainVideoOf(const QList<qint64>& ids) const
@@ -1056,6 +1140,32 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     // from the first link again; skipped puzzles are asked again
     QAction* retry = menu.addAction(menuIcon("Restore.ico"), tr("Retry"));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Password…"));
+    // hoster proxies (proxy.md): only with the switch on, or for what uses them already
+    QList<qint64> proxyIds;
+    QList<qint64> proxyStopIds;
+    for (const qint64 id : ids) {
+        const QCborMap it = m_items.value(id);
+        if (it.value(QStringLiteral("state")).toInteger() == kStateComplete)
+            continue;
+        (it.value(QStringLiteral("viaProxy")).toBool() ? proxyStopIds : proxyIds) << id;
+    }
+    const bool hadProxy = ids.size() == 1 && m_items.value(ids.first()).value(QStringLiteral("hadProxy")).toBool();
+    QAction* proxy = nullptr;
+    QAction* proxyStop = nullptr;
+    QAction* proxyDetails = nullptr;
+    if (m_proxyBuy > 0 || !proxyStopIds.isEmpty() || hadProxy) {
+        menu.addSeparator();
+        // one entry that toggles; both only for a mixed selection
+        if (proxyStopIds.isEmpty() || (m_proxyBuy > 0 && !proxyIds.isEmpty())) {
+            proxy = menu.addAction(menuIcon("Hoster.ico"), tr("Enable Credit Proxy Download..."));
+            proxy->setToolTip(tr("Others with a premium account fetch the file for you, paid with credits"));
+            proxy->setEnabled(m_proxyBuy > 0 && !proxyIds.isEmpty());
+        }
+        if (!proxyStopIds.isEmpty())
+            proxyStop = menu.addAction(menuIcon("Stop.ico"), tr("Disable Credit Proxy Download"));
+        proxyDetails = menu.addAction(menuIcon("FileInfo.ico"), tr("Credit Proxy Details..."));
+        proxyDetails->setEnabled(hadProxy);
+    }
     menu.addSeparator();
     QAction* remove = menu.addAction(menuIcon("ListRemove.ico"), tr("Remove"));
     QAction* del = menu.addAction(menuIcon("Delete.ico"), tr("Remove and delete file"));
@@ -1128,6 +1238,12 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         act(QStringLiteral("retry"));
     else if (chosen == password)
         promptArchivePassword(passwordIds);
+    else if (chosen && chosen == proxy)
+        proxyDownload(proxyIds);
+    else if (chosen && chosen == proxyStop)
+        stopProxy(proxyStopIds);
+    else if (chosen && chosen == proxyDetails)
+        (new HosterProxyDialog(m_ipc, ids.first(), m_items.value(ids.first()).value(QStringLiteral("name")).toString(), this))->show();
     else if (chosen == remove)
         act(QStringLiteral("remove"));
     else if (chosen == del) {
@@ -1170,14 +1286,113 @@ void HosterPanel::act(const QString& op)
     }
 }
 
+void HosterPanel::proxyDownload(const QList<qint64>& ids)
+{
+    if (ids.isEmpty() || !m_ipc)
+        return;
+    bool lost = false;
+    bool hasPrivate = false;
+    for (const qint64 id : ids) {
+        const QCborMap it = m_items.value(id);
+        lost = lost || (it.value(QStringLiteral("done")).toInteger() > 0 && !it.value(QStringLiteral("verified")).toBool());
+        hasPrivate = hasPrivate || linkLooksPrivate(it.value(QStringLiteral("url")).toString());
+    }
+    QString text = tr("The proxy learns the link and your address. Continue?");
+    if (lost)
+        text += QStringLiteral("\n\n") + tr("What was downloaded so far is thrown away.");
+    if (hasPrivate)
+        text += QStringLiteral("\n\n") + tr("The link may carry your login or session.");
+    QMessageBox box(hasPrivate ? QMessageBox::Warning : QMessageBox::Question, tr("Enable Credit Proxy Download"), text,
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::Yes);
+    if (box.exec() != QMessageBox::Yes)
+        return;
+    m_proxyNote.clear();
+    for (const qint64 id : ids)
+        sendAction(id, QStringLiteral("proxy"), tr("Enable Credit Proxy Download"));
+}
+
+void HosterPanel::stopProxy(const QList<qint64>& ids)
+{
+    const bool lost = std::ranges::any_of(ids, [this](qint64 id) {
+        const QCborMap it = m_items.value(id);
+        return it.value(QStringLiteral("done")).toInteger() > 0 && !it.value(QStringLiteral("verified")).toBool();
+    });
+    if (lost
+        && QMessageBox::question(this, tr("Disable Credit Proxy Download"),
+                                 tr("The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away.\n\nContinue?"))
+               != QMessageBox::Yes)
+        return;
+    for (const qint64 id : ids)
+        sendAction(id, QStringLiteral("proxyStop"), tr("Disable Credit Proxy Download"));
+}
+
+void HosterPanel::sendAction(qint64 id, const QString& op, const QString& title)
+{
+    if (!m_ipc)
+        return;
+    IpcMessage req(IpcMsgType::HosterAction);
+    req.append(id);
+    req.append(op);
+    m_ipc->sendRequest(std::move(req), [self = QPointer<HosterPanel>(this), title](const IpcMessage& msg) {
+        if (!self || title.isEmpty() || msg.fieldBool(0))
+            return;
+        // the proxy actions: why not, also in the bottom bar
+        self->m_proxyNote = QStringLiteral("%1: %2").arg(title, msg.fieldMap(1).value(QStringLiteral("error")).toString());
+        logWarning(self->m_proxyNote);
+        self->updateProxyFeedback();
+    });
+}
+
+void HosterPanel::updateProxyFeedback()
+{
+    const auto live = [this](qint64 id) {
+        const QCborMap it = m_items.value(id);
+        return it.value(QStringLiteral("viaProxy")).toBool() && it.value(QStringLiteral("state")).toInteger() != kStateComplete;
+    };
+    // the selected one, else the one that moved last, else any
+    qint64 id = 0;
+    if (const QList<QTreeWidgetItem*> selected = m_tree->selectedItems(); selected.size() == 1)
+        if (const qint64 s = selected.first()->data(ColName, kItemIdRole).toLongLong(); live(s))
+            id = s;
+    if (id == 0 && live(m_proxyItem))
+        id = m_proxyItem;
+    if (id == 0)
+        for (auto it = m_items.cbegin(); it != m_items.cend() && id == 0; ++it)
+            if (live(it.key()))
+                id = it.key();
+    QString text = m_proxyNote;
+    if (text.isEmpty() && id != 0) {
+        const QCborMap it = m_items.value(id);
+        const auto state = int(it.value(QStringLiteral("state")).toInteger());
+        QString status = state == kStatePaused ? tr("Paused, Resume starts the credit proxy download")
+                                               : reasonText(int(it.value(QStringLiteral("reason")).toInteger()),
+                                                            it.value(QStringLiteral("reasonArg")).toString());
+        if (status.isEmpty())
+            status = stateText(state);
+        if (const qint64 until = it.value(QStringLiteral("waitUntil")).toInteger(); until > QDateTime::currentMSecsSinceEpoch())
+            status += QStringLiteral(" (%1)").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(until).time(), QLocale::ShortFormat));
+        text = QStringLiteral("%1: %2").arg(it.value(QStringLiteral("name")).toString(), status);
+    }
+    m_proxyLabel->setFullText(text);
+}
+
 void HosterPanel::onPuzzle(const IpcMessage& msg)
 {
     const qint64 item = msg.field(0).toInteger();
     const quint64 puzzle = quint64(msg.field(1).toInteger());
+    if (msg.field(5).toInteger() <= 0) {
+        // answered elsewhere, or a solver was faster
+        for (const QPointer<HosterPuzzleDialog>& d : std::as_const(m_puzzleDialogs))
+            if (d && d->puzzle() == puzzle)
+                QMetaObject::invokeMethod(d.data(), &HosterPuzzleDialog::closeSilently, Qt::QueuedConnection);
+        return;
+    }
     const QByteArray image = msg.field(2).toByteArray();
     QString name = m_items.value(item).value(QStringLiteral("name")).toString();
     auto* dlg = new HosterPuzzleDialog(image, msg.fieldString(3), name, msg.fieldString(4), int(msg.field(5).toInteger()),
-                                       window());
+                                       window(), QUrl(msg.fieldString(6)), msg.fieldString(7));
+    dlg->setPuzzle(puzzle);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     ModalHost::adopt(dlg);   // usable while Options is open
     connect(dlg, &HosterPuzzleDialog::answered, this, [this, puzzle, dlg](const QString& text, bool skipHoster) {
@@ -1209,6 +1424,8 @@ void HosterPanel::onAccountChecked(const IpcMessage& msg)
     const QString user = msg.fieldString(1);
     const QCborMap r = msg.field(2).toMap();
     const QString key = host + QLatin1Char('|') + user;
+    if (r.value(QStringLiteral("error")).toString() == QLatin1StringView("puzzle"))
+        return;   // the check goes on
     if (r.value(QStringLiteral("error")).toString() != QLatin1StringView("code")) {
         // the check ended (answered in another GUI, timed out): its window goes, nothing sent
         if (const QPointer<QDialog> dlg = m_codeAsks.take(key)) {
@@ -1234,7 +1451,7 @@ void HosterPanel::askAccountCode(const QString& host, const QString& user, const
     if (!m_ipc || m_codeAsks.value(key))
         return;
     // like a puzzle: not modal, over Options too
-    auto* dlg = new QDialog(window());
+    auto* dlg = new FitDialog(window());
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowTitle(tr("Confirmation code for %1").arg(host));
     auto* layout = new QVBoxLayout(dlg);
@@ -1313,7 +1530,7 @@ void HosterPanel::onLinks(const IpcMessage& msg)
         folderName = QUrl(folderItem.value(QStringLiteral("url")).toString()).fileName();
     const qint64 inPackage = folderItem.value(QStringLiteral("packageId")).toInteger();
     const QString inPackageName = folderItem.value(QStringLiteral("package")).toString();
-    QDialog dlg(window());
+    FitDialog dlg(window());
     dlg.setWindowTitle(tr("Links of a folder"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(tr("The link names a folder. Add which of its files?"), &dlg));
@@ -1331,7 +1548,6 @@ void HosterPanel::onLinks(const IpcMessage& msg)
         row->setToolTip(l.value(QStringLiteral("url")).toString());
         row->setCheckState(Qt::Checked);
     }
-    list->setMinimumSize(480, 220);
     layout->addWidget(list);
     QRadioButton* joinPackage = nullptr;
     if (inPackage != 0) {
@@ -1347,6 +1563,7 @@ void HosterPanel::onLinks(const IpcMessage& msg)
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);
+    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
     if (dlg.exec() != QDialog::Accepted)
         return;
     QList<QStringList> files;
@@ -1371,6 +1588,7 @@ void HosterPanel::applyStatus(const QCborMap& st)
     m_grabAll = h.value(QStringLiteral("grabAll")).toBool();
     m_grabber->setDeepCrawl(h.value(QStringLiteral("deepCrawl")).toBool());
     setGrabberOn(h.value(QStringLiteral("linkGrabber")).toBool());
+    m_proxyBuy = int(h.value(QStringLiteral("proxyBuy")).toInteger(m_proxyBuy));
     if (const bool watch = h.value(QStringLiteral("clipboard")).toBool(); watch != m_watchClipboard) {
         m_watchClipboard = watch;
         emit clipboardWatchChanged(watch);
@@ -1552,10 +1770,10 @@ void HosterPanel::onContainer(const QCborMap& c, const QCborArray& links)
 
     if (cnl)
         logInfo(QStringLiteral("%1: %2 link(s) from %3, asking which to add")
-                    .arg(grab ? QStringLiteral("Clipboard") : QStringLiteral("Click'n'Load"))
-                    .arg(links.size())
-                    .arg(fileName));
-    QDialog dlg(window());
+                    .arg(argStr(grab ? QStringLiteral("Clipboard") : QStringLiteral("Click'n'Load")),
+                         argStr(links.size()),
+                         argStr(fileName)));
+    FitDialog dlg(window());
     dlg.setWindowTitle(grab ? tr("Copied hoster links") : tr("Links of %1").arg(fileName));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(grab  ? tr("You copied %n hoster link(s). Add which?", nullptr, int(links.size()))
@@ -1578,7 +1796,6 @@ void HosterPanel::onContainer(const QCborMap& c, const QCborArray& links)
         row->setToolTip(url);
         row->setCheckState(Qt::Checked);
     }
-    list->setMinimumSize(520, 240);
     layout->addWidget(list);
     QLineEdit* packageEdit = nullptr;
     if (single) {
@@ -1604,6 +1821,7 @@ void HosterPanel::onContainer(const QCborMap& c, const QCborArray& links)
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);
+    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
     if (dlg.exec() != QDialog::Accepted)
         return;
 
@@ -1630,6 +1848,18 @@ void HosterPanel::setFilter(int filter)
 {
     m_filter = std::clamp(filter, 0, int(FilterCount) - 1);
     theUiState.setHosterFilter(m_filterBar->current());
+    applyAllFilters();
+}
+
+void HosterPanel::setTextFilter(const QStringList& tokens, int column)
+{
+    m_textTokens = tokens;
+    m_textColumn = column;
+    applyAllFilters();
+}
+
+void HosterPanel::applyAllFilters()
+{
     for (QTreeWidgetItem* row : std::as_const(m_rows))
         applyFilter(row);
     for (QTreeWidgetItem* row : std::as_const(m_packages))
@@ -1638,7 +1868,15 @@ void HosterPanel::setFilter(int filter)
 
 void HosterPanel::applyFilter(QTreeWidgetItem* row)
 {
-    const bool hide = !matchesFilter(m_items.value(row->data(ColName, kItemIdRole).toLongLong()), m_filter);
+    // A package name matches all its items
+    const auto textMatches = [&] {
+        if (FilterEdit::matches(m_textTokens, row->text(m_textColumn)))
+            return true;
+        const QTreeWidgetItem* pkg = row->parent();
+        return m_textColumn == ColName && pkg && FilterEdit::matches(m_textTokens, pkg->text(ColName));
+    };
+    const bool hide = !matchesFilter(m_items.value(row->data(ColName, kItemIdRole).toLongLong()), m_filter)
+                      || (!m_textTokens.isEmpty() && !textMatches());
     if (hide)
         row->setSelected(false);
     row->setHidden(hide);

@@ -66,7 +66,7 @@ QString limitText(uint32 kib)
 } // namespace
 
 FirstStartWizard::FirstStartWizard(IpcClient* ipc, QWidget* parent, StartPage startPage)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_ipc(ipc)
 {
     setWindowTitle(tr("eMule First Runtime Wizard"));
@@ -111,8 +111,8 @@ FirstStartWizard::FirstStartWizard(IpcClient* ipc, QWidget* parent, StartPage st
             m_backBtn->setEnabled(m_pages->currentIndex() > firstPage());
     });
 
-    // Fixed like the MFC wizard, but never smaller than its own explanatory text.
-    DialogSizing::applyFixedSize(this, QSize(530, 460));
+    // Opens at the MFC wizard's size, but never smaller than its own explanatory text.
+    DialogSizing::applySize(this, QSize(530, 460), QSize(530, 460));
 }
 
 // ---------------------------------------------------------------------------

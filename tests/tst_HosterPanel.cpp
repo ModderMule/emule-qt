@@ -6,6 +6,8 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/HighSpeedCreditsLabel.h"
+#include "dialogs/HosterProxyDialog.h"
 #include "dialogs/HosterPuzzleDialog.h"
 #include "panels/HosterPanel.h"
 #include "panels/LinkGrabberPanel.h"
@@ -111,6 +113,116 @@ class tst_HosterPanel : public QObject {
     Q_OBJECT
 
 private slots:
+    void proxyItemsTellWhereTheyStand()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>();
+        QVERIFY(tree);
+        QCborMap it = item(1, QStringLiteral("a.mkv"), 0, {}, 4);
+        it.insert(QStringLiteral("viaProxy"), true);
+        it.insert(QStringLiteral("reason"), 42);   // ProxyOverPrice
+        it.insert(QStringLiteral("reasonArg"), QStringLiteral("2500000"));
+        push(ipc, it);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(tree->topLevelItem(0)->text(5).contains(HosterProxyDialog::creditsText(2'500'000)));
+        QCOMPARE(tree->topLevelItem(0)->text(6), QStringLiteral("credit proxy"));
+        // done and not proven: said so
+        it = item(1, QStringLiteral("a.mkv"), 0, {}, 8, 100, 100);
+        it.insert(QStringLiteral("viaProxy"), true);
+        it.insert(QStringLiteral("unverified"), true);
+        push(ipc, it);
+        QVERIFY(tree->topLevelItem(0)->text(5).contains(QStringLiteral("not verified")));
+        // every reason the core sends has words (40-54: proxies)
+        for (int reason = 40; reason <= 54; ++reason) {
+            it = item(2, QStringLiteral("b.bin"), 0, {}, 3);
+            it.insert(QStringLiteral("viaProxy"), true);
+            it.insert(QStringLiteral("reason"), reason);
+            it.insert(QStringLiteral("reasonArg"), QStringLiteral("2"));
+            push(ipc, it);
+            const auto rows = tree->findItems(QStringLiteral("b.bin"), Qt::MatchExactly);
+            QCOMPARE(rows.size(), 1);
+            QVERIFY2(rows.first()->text(5).contains(QLatin1String(": ")), qPrintable(QString::number(reason)));
+        }
+    }
+    /// The bottom bar says where a proxy download stands, also a paused one
+    void proxyFeedbackInBottomBar()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* label = panel.findChild<QLabel*>(QStringLiteral("proxyFeedback"));
+        QVERIFY(label);
+        push(ipc, item(1, QStringLiteral("a.mkv"), 0, {}, 7));
+        QVERIFY(label->text().isEmpty());
+        QCborMap it = item(1, QStringLiteral("a.mkv"), 0, {}, 7);
+        it.insert(QStringLiteral("viaProxy"), true);
+        push(ipc, it);
+        QVERIFY(label->text().contains(QStringLiteral("a.mkv: Paused")));
+        it.insert(QStringLiteral("state"), 4);
+        it.insert(QStringLiteral("reason"), 41);   // ProxyNone
+        push(ipc, it);
+        QVERIFY(label->text().contains(QStringLiteral("No premium uploader")));
+        // another one moves: it is told about; the selected one wins
+        QCborMap b = item(2, QStringLiteral("b.mkv"), 0, {}, 4);
+        b.insert(QStringLiteral("viaProxy"), true);
+        b.insert(QStringLiteral("reason"), 40);
+        push(ipc, b);
+        QVERIFY(label->text().startsWith(QStringLiteral("b.mkv")));
+        auto* tree = panel.findChild<QTreeWidget*>();
+        tree->findItems(QStringLiteral("a.mkv"), Qt::MatchExactly).first()->setSelected(true);
+        QVERIFY(label->text().startsWith(QStringLiteral("a.mkv")));
+        panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(1'000'000)}});
+        shoot(&panel, QStringLiteral("hoster-proxy-feedback.png"));
+        pushRemoved(ipc, 1);
+        pushRemoved(ipc, 2);
+        QVERIFY(label->text().isEmpty());
+    }
+    void highSpeedCreditsCounter()
+    {
+        HosterPanel panel;
+        const auto labels = panel.findChildren<QLabel*>();
+        const auto it = std::ranges::find_if(labels, [](QLabel* l) { return dynamic_cast<HighSpeedCreditsLabel*>(l); });
+        QVERIFY(it != labels.end());
+        QLabel* label = *it;
+        QVERIFY(label->isHidden());   // no ed3k node
+        panel.setCreditStatus(QCborMap{{QStringLiteral("balance"), qint64(-1)}});
+        QVERIFY(!label->isHidden());
+        QVERIFY(label->text().endsWith(u'-'));   // not read
+        panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true},
+                                       {QStringLiteral("balance"), qint64(1'234'590'000)}});
+        QVERIFY(!label->isHidden());
+        QVERIFY(label->text().endsWith(QLocale().toString(1234.5, 'f', 1)));   // rounded down
+        panel.setCreditStatus({});
+        QVERIFY(label->isHidden());
+    }
+    void proxyDetailsListTheProxies()
+    {
+        HosterProxyDialog dlg(nullptr, 1, QStringLiteral("a.mkv"));
+        dlg.apply(QCborMap{{QStringLiteral("spent"), qint64(8'000'000)},
+                           {QStringLiteral("spentToday"), qint64(9'000'000)},
+                           {QStringLiteral("disputes"), 1},
+                           {QStringLiteral("proxies"),
+                            QCborArray{QCborMap{{QStringLiteral("node"), QStringLiteral("0123456789abcdef0123456789abcdef")},
+                                                {QStringLiteral("state"), QStringLiteral("turn")},
+                                                {QStringLiteral("pieces"), 2},
+                                                {QStringLiteral("price"), qint64(1'500'000)},
+                                                {QStringLiteral("paid"), qint64(8'000'000)},
+                                                {QStringLiteral("sampled"), true}},
+                                       QCborMap{{QStringLiteral("node"), QStringLiteral("ff")},
+                                                {QStringLiteral("state"), QStringLiteral("dropped")},
+                                                {QStringLiteral("note"), QStringLiteral("why")}}}}});
+        auto* tree = dlg.findChild<QTreeWidget*>();
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("01234567"));
+        QCOMPARE(tree->topLevelItem(0)->text(2), QStringLiteral("2"));
+        QCOMPARE(tree->topLevelItem(0)->text(5), HosterProxyDialog::creditsText(8'000'000));
+        QCOMPARE(tree->topLevelItem(1)->toolTip(1), QStringLiteral("why"));
+        dlg.apply(QCborMap{});
+        QCOMPARE(tree->topLevelItemCount(), 0);
+    }
     void packagesHoldTheirItems()
     {
         IpcClient ipc;
@@ -457,6 +569,30 @@ private slots:
             QCOMPARE(calls, 1);
             QCOMPARE(skipHoster, label == QLatin1String("Skip hoster"));
         }
+    }
+
+    /// a captcha page for a login: browser button, pasted response; ended elsewhere: nothing sent
+    void puzzleBrowserPage()
+    {
+        const QUrl page(QStringLiteral("https://a.test/api/v2/reCaptcha.html?id=1"));
+        HosterPuzzleDialog dlg({}, QStringLiteral("a.test"), {}, {}, 60, nullptr, page, QStringLiteral("me"));
+        const auto buttons = dlg.findChildren<QPushButton*>();
+        QVERIFY(std::ranges::any_of(buttons, [](QPushButton* b) { return b->text() == QLatin1String("Open Browser"); }));
+        QString got;
+        connect(&dlg, &HosterPuzzleDialog::answered, this, [&](const QString& text, bool) { got = text; });
+        dlg.show();
+        shoot(&dlg, QStringLiteral("puzzle-page.png"));
+        dlg.findChild<QLineEdit*>()->setText(QStringLiteral(" 03AGdBq "));
+        dlg.accept();
+        QCOMPARE(got, QStringLiteral("03AGdBq"));
+        // an image puzzle, or a page that is no https: no button
+        HosterPuzzleDialog plain({}, QStringLiteral("a.test"), {}, {}, 60, nullptr, QUrl(QStringLiteral("file:///etc/hosts")));
+        const auto none = plain.findChildren<QPushButton*>();
+        QVERIFY(std::ranges::none_of(none, [](QPushButton* b) { return b->text() == QLatin1String("Open Browser"); }));
+        int calls = 0;
+        connect(&plain, &HosterPuzzleDialog::answered, this, [&] { ++calls; });
+        plain.closeSilently();
+        QCOMPARE(calls, 0);
     }
 
     /// the Link Grabber switch: a second tab beside Downloads; off, no tab bar at all

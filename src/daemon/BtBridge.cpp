@@ -19,6 +19,7 @@
 #include "webserver/WebServer.h"
 
 #include <QCborArray>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QHostAddress>
@@ -170,6 +171,9 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("totalSize"), r.totalSize},
         {QStringLiteral("availability"), r.availability},
         {QStringLiteral("i2p"), r.i2p},
+        // Networks column (#261): BtI2pMode, and whether ed3k serves it too
+        {QStringLiteral("i2pMode"), r.i2pMode},
+        {QStringLiteral("ed3kJoined"), Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id)},
     };
 }
 
@@ -183,6 +187,8 @@ QCborMap optionsToCbor(const bt::BtTorrentOptions& o)
         {QStringLiteral("ratioPercent"), o.ratioPercent},
         {QStringLiteral("seedTimeMode"), static_cast<int>(o.seedTimeMode)},
         {QStringLiteral("seedTimeMinutes"), o.seedTimeMinutes},
+        {QStringLiteral("minSeedsMode"), static_cast<int>(o.minSeedsMode)},
+        {QStringLiteral("minSeeds"), o.minSeeds},
         {QStringLiteral("i2pMode"), static_cast<int>(o.i2pMode.value_or(bt::BtI2pMode::Direct))},
         // read only: the form greys "I2P only" while mixed, warns while the router is off
         {QStringLiteral("i2pEnabled"), thePrefs.btI2pMode() != Preferences::kBtI2pOff},
@@ -211,6 +217,8 @@ bt::BtTorrentOptions optionsFromCbor(const QCborMap& m)
     o.ratioPercent = static_cast<int>(m.value(QStringLiteral("ratioPercent")).toInteger(100));
     o.seedTimeMode = limitModeOf(m.value(QStringLiteral("seedTimeMode")).toInteger());
     o.seedTimeMinutes = static_cast<int>(m.value(QStringLiteral("seedTimeMinutes")).toInteger(60));
+    o.minSeedsMode = limitModeOf(m.value(QStringLiteral("minSeedsMode")).toInteger());
+    o.minSeeds = static_cast<int>(std::clamp<qint64>(m.value(QStringLiteral("minSeeds")).toInteger(2), 0, 100000));
     if (const QCborValue v = m.value(QStringLiteral("i2pMode")); v.isInteger())
         o.i2pMode = static_cast<bt::BtI2pMode>(std::clamp<qint64>(v.toInteger(), 0, 2));
     return o;
@@ -236,6 +244,10 @@ bt::BtTorrentOptions mergeOptions(const bt::BtTorrentOptions& base, const QCborM
         o.seedTimeMode = sent.seedTimeMode;
     if (has("seedTimeMinutes"))
         o.seedTimeMinutes = sent.seedTimeMinutes;
+    if (has("minSeedsMode"))
+        o.minSeedsMode = sent.minSeedsMode;
+    if (has("minSeeds"))
+        o.minSeeds = sent.minSeeds;
     if (sent.i2pMode)
         o.i2pMode = sent.i2pMode;
     return o;
@@ -601,8 +613,37 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
     src.complete = span->complete;
     src.availableEnd = span->availableEnd;
     src.pieces = {{span->path, 0, 0, span->size}};
+    if (span->skipped)
+        src.notSeekableReason = QCoreApplication::translate("BtBridge", "This file is not selected for download.");
 #endif
     return src;
+}
+
+std::optional<ArchiveSource> archiveSource([[maybe_unused]] const QString& id, [[maybe_unused]] int fileIndex,
+                                           [[maybe_unused]] bool fetch)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto p = s_session ? s_session->filePreview(id, fileIndex, fetch) : std::nullopt;
+    if (!p)
+        return std::nullopt;
+    ArchiveSource s;
+    s.index = p->index;
+    s.name = p->name;
+    s.size = p->size;
+    s.complete = p->complete;
+    s.skipped = p->skipped;
+    ArchiveVolume file{p->path, p->size, {}};
+    qint64 missing = 0;
+    for (const auto& [from, to] : p->gaps) {
+        file.gapPairs << from << to;
+        missing += to - from + 1;
+    }
+    s.canRecover = !p->complete && !p->skipped && missing < p->size;
+    s.volumes = {file};
+    return s;
+#else
+    return std::nullopt;
+#endif
 }
 
 void setI2pRouter(I2pRouter* router)
@@ -939,6 +980,7 @@ bt::BtSettings settingsFromPrefs()
     s.maxConnectionsPerTorrent = thePrefs.btMaxConnectionsPerTorrent();
     s.seedRatioPercent = thePrefs.btSeedRatioPercent();
     s.seedTimeLimitMinutes = thePrefs.btSeedTimeLimitMinutes();
+    s.seedMinSeeds = thePrefs.btSeedMinSeeds();
     s.stopAfterMetadata = thePrefs.btStopAfterMetadata();
     s.userAgent = QStringLiteral("eMuleQt/") + kAppVersion;
     s.versionMajor = EMULE_VERSION_MAJOR;
@@ -1033,6 +1075,29 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
     case IpcMsgType::PauseTorrent: boolResult(s_session->pause(id)); break;
     case IpcMsgType::ResumeTorrent: boolResult(s_session->resume(id)); break;
     case IpcMsgType::RecheckTorrent: boolResult(s_session->recheck(id)); break;
+    case IpcMsgType::LocateTorrentFiles:
+        s_session->locateFiles(id, stringsOf(msg.fieldArray(1)), [seq, reply](std::optional<bt::BtLocateReport> r) {
+            if (!r) {
+                reply(IpcMessage::makeError(seq, 409, QStringLiteral("Torrent not found or busy")));
+                return;
+            }
+            reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("files"), r->files},
+                                                             {QStringLiteral("candidates"), r->candidates},
+                                                             {QStringLiteral("hashed"), r->hashed},
+                                                             {QStringLiteral("linked"), r->linked},
+                                                             {QStringLiteral("partial"), r->partial},
+                                                             {QStringLiteral("copied"), r->copied},
+                                                             {QStringLiteral("failed"), r->failed}}));
+        });
+        break;
+    case IpcMsgType::GetTorrentFilePreview: {
+        const auto source = archiveSource(id, int(msg.fieldInt(1)), msg.fieldBool(2));
+        if (source)
+            reply(IpcMessage::makeResult(seq, true, source->toCbor()));
+        else
+            boolResult(false);
+        break;
+    }
     case IpcMsgType::ReannounceTorrent: boolResult(s_session->reannounce(id)); break;
     case IpcMsgType::GetTorrentDetails:
         if (!s_session->torrent(id))

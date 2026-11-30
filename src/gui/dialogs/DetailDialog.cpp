@@ -13,9 +13,6 @@
 #include "utils/IpcFeedback.h"
 
 #include <QDialogButtonBox>
-#include <QUrl>
-#include <QMessageBox>
-#include <QDesktopServices>
 #include <QEvent>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -218,26 +215,6 @@ void connectKadNotesSearch(DetailDialog* dialog, IpcClient* ipc,
                             dlgPtr->setDetails(r.field(1).toMap());
                     });
                 });
-        });
-
-    // "Create preview file": the daemon builds it, this side opens it — which only
-    // works when both see the same disk.
-    QObject::connect(dialog, &DetailDialog::archivePreviewFileRequested, dialog,
-        [ipc, dlgPtr](const QString& fileHash) {
-            if (!ipc->isConnected())
-                return;
-            if (!ipc->isLocalConnection()) {
-                QMessageBox::information(dlgPtr, DetailDialog::tr("Archive Preview"),
-                    DetailDialog::tr("A preview file can only be opened when the core runs on this computer."));
-                return;
-            }
-            Ipc::IpcMessage req(Ipc::IpcMsgType::RecoverArchivePreview);
-            req.append(fileHash);
-            ipc->sendRequest(std::move(req), [dlgPtr](const Ipc::IpcMessage& resp) {
-                if (!dlgPtr || !IpcFeedback::checkOrWarn(resp, dlgPtr, DetailDialog::tr("Archive Preview")))
-                    return;
-                QDesktopServices::openUrl(QUrl::fromLocalFile(resp.fieldString(1)));
-            });
         });
 
     QObject::connect(dialog, &DetailDialog::searchKadNotes, dialog,

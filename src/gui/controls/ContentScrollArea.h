@@ -26,11 +26,19 @@ class ContentScrollArea : public QScrollArea {
 public:
     explicit ContentScrollArea(QWidget* parent = nullptr);
 
+    /// Holds (part of) a whole window: FitDialog's wrapper. DialogSizing then opens the
+    /// window at the content's minimum, not at this area's own small one.
+    void setWholeWindow(bool on) { m_wholeWindow = on; }
+    [[nodiscard]] bool isWholeWindow() const { return m_wholeWindow; }
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] int   heightForWidth(int width) const override;
 
     /// How tall the content is when this area is @p areaWidth wide, scrollbar included.
     [[nodiscard]] int contentHeightForWidth(int areaWidth) const;
+
+private:
+    bool m_wholeWindow = false;
 };
 
 } // namespace eMule

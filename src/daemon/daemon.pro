@@ -100,6 +100,7 @@ SOURCES += \
     BtCreateBridge.cpp \
     BtFileIndex.cpp \
     LandedFiles.cpp \
+    SharedFileOrigins.cpp \
     Ed3kBridge.cpp \
     Ed3kFriendsBridge.cpp \
     Ed3kRoomsBridge.cpp \
@@ -111,6 +112,7 @@ SOURCES += \
     Ed3kPaidBridge.cpp \
     Ed3kPaidSellerBridge.cpp \
     Ed3kOwnSetsBridge.cpp \
+    Ed3kProxyBridge.cpp \
     Ed3kFiltersBridge.cpp \
     Ed3kUploadsBridge.cpp \
     SingleTransfer.cpp \
@@ -119,6 +121,9 @@ SOURCES += \
     Ed3kTunnelBridge.cpp \
     Ed3kHosterBridge.cpp \
     ArchiveContentsBridge.cpp \
+    ArchiveRecoveryJob.cpp \
+    ArchiveListingBridge.cpp \
+    ArchiveCopies.cpp \
     DaemonApiBackend.cpp \
     DaemonHosterWebBackend.cpp \
     DaemonEd3kWebBackend.cpp \
@@ -154,6 +159,7 @@ HEADERS += \
     BtCreateBridge.h \
     BtFileIndex.h \
     LandedFiles.h \
+    SharedFileOrigins.h \
     Ed3kBridge.h \
     Ed3kOffGate.h \
     Ed3kFriendsBridge.h \
@@ -166,6 +172,7 @@ HEADERS += \
     Ed3kPaidBridge.h \
     Ed3kPaidSellerBridge.h \
     Ed3kOwnSetsBridge.h \
+    Ed3kProxyBridge.h \
     Ed3kFiltersBridge.h \
     Ed3kUploadsBridge.h \
     SingleTransfer.h \

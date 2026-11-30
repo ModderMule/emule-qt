@@ -204,7 +204,7 @@ void YencDecoder::parsePart(QByteArrayView line)
     const qint64 end = headerDecimal(line, "end=");
     // usenet.md §4: decimal begin and end, 1 <= begin <= end, glued or not; else
     // the article fails as a failed CRC-32 (checked at =yend)
-    m_partValid = begin >= 1 && end >= begin;
+    m_partValid = begin >= 1 && end >= begin && (m_maxEnd <= 0 || end <= m_maxEnd);
     m_offset = begin > 0 ? begin - 1 : 0;
     m_endOffset = end > 0 ? end : 0;
 }

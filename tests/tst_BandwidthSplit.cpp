@@ -64,6 +64,7 @@ private slots:
     void ed2kAloneRunsFree();
     void btYieldsToEd2kButBorrowsWhatItLeaves();
     void capsNeverZeroOnATinyLine();
+    void noLimitDividesTheCapacityWhileEnginesCompete();
     void uploadUnlimitedOrBtIdleHasNoBudget();
     void uploadSaturatedHoldsTheShare();
     void uploadBtBorrowsIdleLine();
@@ -202,6 +203,17 @@ void tst_BandwidthSplit::ed2kFloorStaysOutOfEd3kCap()
             }
         }
     }
+}
+
+void tst_BandwidthSplit::noLimitDividesTheCapacityWhileEnginesCompete()
+{
+    // a limit is the ceiling whoever is active
+    QCOMPARE(downloadCeilingKb(800, 4000, busy(10), idle(), idle()), 800);
+    // none: one engine alone, or an unknown capacity, stays unlimited
+    QCOMPARE(downloadCeilingKb(0, 4000, idle(), idle(), idle()), 0);
+    QCOMPARE(downloadCeilingKb(0, 4000, idle(), busy(9000), idle()), 0);
+    QCOMPARE(downloadCeilingKb(0, 0, busy(10), busy(10), busy(10)), 0);
+    QCOMPARE(downloadCeilingKb(0, 4000, busy(10), idle(), busy(10)), 4000);
 }
 
 QTEST_GUILESS_MAIN(tst_BandwidthSplit)

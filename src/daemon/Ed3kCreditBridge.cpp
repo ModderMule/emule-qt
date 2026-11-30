@@ -2,6 +2,7 @@
 /// @brief ed3k credits over IPC — implementation.
 
 #include "Ed3kCreditBridge.h"
+#include "Ed3kBridge.h"
 #include "Ed3kOffGate.h"
 
 #include <QCborArray>
@@ -68,6 +69,64 @@ IpcMessage stakeResult(int seq, const ::ed3k::Result<>& ok)
               : IpcMessage::makeResult(seq, false, QCborMap{{QStringLiteral("error"), int(ok.error())}});
 }
 
+/// @p fn(hash text, root) for every file of the request that has an ed3k root
+void forEachRoot(const IpcMessage& msg, const std::function<void(const QString&, const ::ed3k::Root&)>& fn)
+{
+    for (const auto& v : msg.fieldArray(0)) {
+        const QByteArray raw = Ed3kBridge::rootOfFile(QByteArray::fromHex(v.toString().toLatin1()));
+        ::ed3k::Root root{};
+        if (raw.size() != qsizetype(root.bytes.size()))
+            continue;
+        std::copy(raw.cbegin(), raw.cend(), reinterpret_cast<char*>(root.bytes.data()));
+        fn(v.toString(), root);
+    }
+}
+
+QCborMap creditFiles(const IpcMessage& msg, const ed3k::Ed3kCredit& c)
+{
+    QCborArray files;
+    forEachRoot(msg, [&](const QString& hash, const ::ed3k::Root& root) {
+        const auto f = c.fileMode(root);
+        files.append(QCborMap{{QStringLiteral("h"), hash}, {QStringLiteral("mode"), int(f.mode)}, {QStringLiteral("factor"), qint64(f.factor)}});
+    });
+    const auto st = c.status();
+    using C = ed3k::Ed3kCredit;
+    const auto needed = [&c](C::FileMode mode) {
+        return qint64(C::AutoBid::fileNeeds(c.filePrice(mode, Ed3kCreditPrefs::kAutoFactorMin)));
+    };
+    return QCborMap{{QStringLiteral("configured"), st.configured},
+                    {QStringLiteral("autoActive"), st.autoActive},
+                    {QStringLiteral("onError"), int(c.canEnableFile(C::FileMode::On, 0))},
+                    {QStringLiteral("onNeeded"), needed(C::FileMode::On)},
+                    {QStringLiteral("manualError"), int(c.canEnableFile(C::FileMode::Manual, Ed3kCreditPrefs::kAutoFactorMin))},
+                    {QStringLiteral("manualNeeded"), needed(C::FileMode::Manual)},
+                    {QStringLiteral("factor"), qint64(c.config().autoFactor)},
+                    {QStringLiteral("files"), files}};
+}
+
+IpcMessage setCreditFiles(const IpcMessage& msg, ed3k::Ed3kCredit& c)
+{
+    using C = ed3k::Ed3kCredit;
+    const qint64 mode = msg.fieldInt(1);
+    if (mode < 0 || mode > 2)
+        return failure(msg.seqId(), QStringLiteral("no such mode"));
+    const auto factor = std::uint32_t(std::clamp<qint64>(msg.fieldInt(2), 0, 1000));
+    int set = 0;
+    auto bad = C::FileModeResult::Ok;
+    forEachRoot(msg, [&](const QString&, const ::ed3k::Root& root) {
+        if (bad != C::FileModeResult::Ok)
+            return;
+        bad = c.setFileMode(root, C::FileMode(mode), factor);
+        if (bad == C::FileModeResult::Ok)
+            ++set;
+    });
+    if (bad != C::FileModeResult::Ok) {
+        const std::uint64_t price = c.filePrice(C::FileMode(mode), std::clamp(factor, Ed3kCreditPrefs::kAutoFactorMin, Ed3kCreditPrefs::kAutoFactorMax));
+        return IpcMessage::makeResult(msg.seqId(), false, QCborMap{{QStringLiteral("error"), int(bad)}, {QStringLiteral("needed"), qint64(C::AutoBid::fileNeeds(price))}});
+    }
+    return IpcMessage::makeResult(msg.seqId(), true, QCborMap{{QStringLiteral("set"), set}});
+}
+
 void answer(const IpcMessage& msg, ed3k::Ed3kCredit& c, const std::function<void(const IpcMessage&)>& reply)
 {
     const int seq = msg.seqId();
@@ -130,6 +189,12 @@ void answer(const IpcMessage& msg, ed3k::Ed3kCredit& c, const std::function<void
         reply(id > 0 ? stakeResult(seq, c.readClaim(std::uint64_t(id))) : failure(seq, QStringLiteral("a claim id is needed")));
         break;
     }
+    case IpcMsgType::GetEd3kCreditFiles:
+        reply(IpcMessage::makeResult(seq, true, creditFiles(msg, c)));
+        break;
+    case IpcMsgType::SetEd3kCreditFiles:
+        reply(setCreditFiles(msg, c));
+        break;
     default:
         reply(IpcMessage::makeError(seq, 400, QStringLiteral("Unknown ed3k request")));
         break;
@@ -166,7 +231,7 @@ QCborMap chainStatusToCbor()
 bool isCreditRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return t >= 1020 && t <= 1029;
+    return (t >= 1020 && t <= 1027) || type == IpcMsgType::GetEd3kCreditFiles || type == IpcMsgType::SetEd3kCreditFiles;
 }
 
 bool carriesKey(IpcMsgType type)
@@ -180,7 +245,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     if (!isCreditRequest(msg.type()))
         return false;
     // ed3k off: nothing under config/ed3k is written
-    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::ExportEd3kCreditKey, IpcMsgType::GetEd3kStakeClaims, IpcMsgType::ReadEd3kStakeClaim}, reply))
+    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::ExportEd3kCreditKey, IpcMsgType::GetEd3kStakeClaims, IpcMsgType::ReadEd3kStakeClaim, IpcMsgType::GetEd3kCreditFiles},
+                                      reply))
         return true;
 #ifdef EMULE_HAVE_ED3K
     if (s_credit) {
@@ -206,7 +272,6 @@ QCborMap statusToCbor()
     const QCborArray claims = claimsToCbor(st.claims);   // + state
     const auto i64 = [](std::uint64_t v) { return qint64(std::min<std::uint64_t>(v, INT64_MAX)); };
     return QCborMap{
-        {QStringLiteral("enabled"), st.enabled},
         {QStringLiteral("configured"), st.configured},
         {QStringLiteral("endpoints"), st.endpoints},
         {QStringLiteral("address"), st.address},
@@ -217,6 +282,7 @@ QCborMap statusToCbor()
         {QStringLiteral("balance"), st.balance ? i64(*st.balance) : qint64(-1)},
         {QStringLiteral("mature"), st.mature},
         {QStringLiteral("overdrawn"), st.overdrawn},
+        {QStringLiteral("ledgerDown"), st.ledgerDown},
         {QStringLiteral("autoActive"), st.autoActive},
         {QStringLiteral("lastTxWhat"), qint64(st.lastTxWhat)},
         {QStringLiteral("lastTxState"), qint64(st.lastTxState)},

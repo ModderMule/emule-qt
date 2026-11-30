@@ -10,7 +10,7 @@
 # Multi-arch: linux/amd64 and linux/arm64 (TARGETARCH picks the Qt build).
 # ---------------------------------------------------------------------------
 
-ARG QT_VERSION=6.10.3
+ARG QT_VERSION=6.12.1
 
 # === Stage 1: Build =========================================================
 FROM debian:trixie AS builder
@@ -19,11 +19,12 @@ ARG QT_VERSION
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN echo 'Acquire::Retries "8";' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build git curl ca-certificates file \
         pkg-config protobuf-compiler squashfs-tools \
         python3 python3-venv \
-        zlib1g-dev libssl-dev libboost-dev libglib2.0-dev libdbus-1-dev libpulse-dev \
+        zlib1g-dev libssl-dev libboost-dev libglib2.0-dev libdbus-1-dev libpulse-dev libva-dev \
         libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev \
         libfontconfig1-dev libfreetype6-dev libwayland-dev \
         libxkbcommon-dev libxkbcommon-x11-dev \
@@ -41,18 +42,28 @@ RUN case "$TARGETARCH" in \
         *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
     esac \
     && python3 -m venv /opt/aqt-venv \
-    && /opt/aqt-venv/bin/pip install --no-cache-dir aqtinstall \
-    && /opt/aqt-venv/bin/aqt install-qt "$AQT_HOST" desktop "$QT_VERSION" "$AQT_ARCH" \
-        -m qtmultimedia qthttpserver qtwebsockets qtgrpc \
-        --outputdir /opt/Qt \
+    && /opt/aqt-venv/bin/pip install --no-cache-dir --retries 8 aqtinstall \
+    && for try in 1 2 3; do \
+        /opt/aqt-venv/bin/aqt install-qt "$AQT_HOST" desktop "$QT_VERSION" "$AQT_ARCH" \
+            -m qtmultimedia qthttpserver qtwebsockets qtgrpc \
+            --outputdir /opt/Qt && break; \
+        [ "$try" = 3 ] && { echo "aqt install-qt failed 3 times" >&2; exit 1; }; \
+        echo "aqt failed, retry $try/2"; rm -rf /opt/Qt; sleep 30; \
+    done \
     && rm -rf /opt/aqt-venv \
     && ln -s "/opt/Qt/$QT_VERSION/$QT_DIR" /opt/qt
 
 # Rust for ed3k (packmule): used only when libs/packmule is in the context,
 # otherwise CMake turns EMULE_ED3K off. packmule rust-version 1.98
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo
-RUN curl -fsSL --retry 3 https://sh.rustup.rs \
-        | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+# to a file: sh has no pipefail, a failed curl | sh stays green
+RUN curl -fsSL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/rustup-init.sh https://sh.rustup.rs \
+    && for try in 1 2 3; do \
+        sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable --no-modify-path && break; \
+        [ "$try" = 3 ] && { echo "rustup failed 3 times" >&2; exit 1; }; \
+        echo "rustup failed, retry $try/2"; sleep 30; \
+    done \
+    && rm /tmp/rustup-init.sh && /opt/cargo/bin/cargo --version
 ENV PATH="/opt/cargo/bin:${PATH}"
 
 ENV CMAKE_PREFIX_PATH=/opt/qt
@@ -99,7 +110,8 @@ LABEL org.opencontainers.image.title="eMuleQt" \
       org.opencontainers.image.licenses="GPL-2.0"
 
 # Base libs the bundle leaves to the system, plus the virtual-display GUI stack
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get -o Acquire::Retries=8 update \
+    && apt-get -o Acquire::Retries=8 install -y --no-install-recommends \
         ca-certificates tini procps \
         libgl1 libegl1 libopengl0 libglib2.0-0t64 libdbus-1-3 libgssapi-krb5-2 \
         libfontconfig1 libfreetype6 fonts-dejavu-core \

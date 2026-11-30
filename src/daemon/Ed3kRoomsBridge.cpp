@@ -8,7 +8,10 @@
 
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kHide.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
+
+#include "prefs/Preferences.h"
 
 #include <QDateTime>
 #include <QObject>
@@ -26,6 +29,8 @@ using Ipc::IpcMsgType;
 namespace {
 
 ed3k::Ed3kRooms* s_rooms = nullptr;
+ed3k::Ed3kRoomDirectory* s_directory = nullptr;
+std::function<QString(const QByteArray& node)> s_friendName;   ///< 16 B node -> shown name
 
 /// error 0: no ed3k node (not built or not running); else an ed3k::Error.
 IpcMessage failure(int seqId, int error)
@@ -126,6 +131,7 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
             {QStringLiteral("id"), memberIdOf(key)},
             {QStringLiteral("nick"), nick},
             {QStringLiteral("moderator"), r.isModerator(key)},
+            {QStringLiteral("invites"), r.invitable.contains(key)},   // §2.7
             {QStringLiteral("admitted"), askStatus && (rooms.memberStatus(r.room, key) & ED3K_ROOM_MEMBER_ADMITTED) != 0},
         });
     QCborArray bans;   // keys banned now by a held ban, for the ban list
@@ -134,6 +140,12 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
             bans.append(QCborMap{{QStringLiteral("key"), Rooms::keyText(b.member)},
                                  {QStringLiteral("id"), memberIdOf(b.member)},
                                  {QStringLiteral("until"), qint64(b.until)}});
+    QCborArray invitePosts;   // §2.7: hidden posts per author, for the moderator
+    if (r.canModerate())
+        for (const auto& p : rooms.invitePosts(r.room))
+            invitePosts.append(QCborMap{{QStringLiteral("key"), Rooms::keyText(p.member)},
+                                        {QStringLiteral("id"), memberIdOf(p.member)},
+                                        {QStringLiteral("count"), qint64(p.count)}});
     QCborArray muted;   // batch 13: member IDs muted here (room.md §6)
     for (const auto& id : r.muted)
         muted.append(hexOf(id));
@@ -159,6 +171,7 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
         {QStringLiteral("members"), members},
         {QStringLiteral("muted"), muted},
         {QStringLiteral("bans"), bans},
+        {QStringLiteral("invitePosts"), invitePosts},
         {QStringLiteral("notAdmitted"), r.notAdmitted},
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(r.key)},   // hops.md §1: shown
         {QStringLiteral("waitingHide"), r.waitingHide},
@@ -166,6 +179,10 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
         {QStringLiteral("keepHours"), qint64(r.keepHours)},
         {QStringLiteral("keepPosts"), qint64(r.keepPosts)},
         {QStringLiteral("files"), r.files},
+        {QStringLiteral("listed"), r.listedUntil > std::uint64_t(QDateTime::currentSecsSinceEpoch())},   // §5.1
+        {QStringLiteral("listWanted"), r.listWanted},
+        {QStringLiteral("recommended"), r.recommended},   // §5.2
+        {QStringLiteral("privateChat"), !r.chatPeer.isEmpty()},   // §2.7
     };
 }
 
@@ -174,7 +191,53 @@ QCborMap roomsToCbor(const Rooms& rooms)
     QCborArray list;
     for (const auto& [room, r] : rooms.rooms())
         list.append(roomToCbor(rooms, r));
-    return QCborMap{{QStringLiteral("running"), rooms.isRunning()}, {QStringLiteral("rooms"), list}};
+    QCborArray invites;   // §2.7: never the link
+    for (const auto& i : rooms.invites()) {
+        const Rooms::Room* r = rooms.find(i.room);
+        invites.append(QCborMap{
+            {QStringLiteral("id"), hexOf(i.id)},
+            {QStringLiteral("room"), Rooms::roomHex(i.room)},
+            {QStringLiteral("title"), !r ? QString() : r->title.isEmpty() ? linkName(r->link) : r->title},
+            {QStringLiteral("author"), Rooms::keyText(i.author)},
+            {QStringLiteral("authorId"), hexOf(i.authorId)},
+            {QStringLiteral("nick"), i.nick},
+            {QStringLiteral("sent"), qint64(i.sent)},
+            {QStringLiteral("key"), r ? ed3k::Ed3kHide::keyName(r->key) : QString()},
+        });
+    }
+    return QCborMap{{QStringLiteral("running"), rooms.isRunning()}, {QStringLiteral("rooms"), list},
+                    {QStringLiteral("invites"), invites}, {QStringLiteral("privateMessages"), thePrefs.chatRoomPrivateMessages()}};
+}
+
+QCborMap directoryToCbor(const ed3k::Ed3kRoomDirectory& d, bool running)
+{
+    QCborArray list;
+    for (const auto& f : d.found()) {
+        QCborArray friends;
+        for (const auto& node : f.friends) {
+            const QString name = s_friendName ? s_friendName(QByteArray(reinterpret_cast<const char*>(node.bytes.data()), 16)) : QString();
+            friends.append(name.isEmpty() ? hexOf(node.bytes).left(8) : name);
+        }
+        list.append(QCborMap{
+            {QStringLiteral("link"), f.link},
+            {QStringLiteral("title"), f.title},
+            {QStringLiteral("about"), f.about},
+            {QStringLiteral("moderated"), f.moderated},
+            {QStringLiteral("media"), f.media},
+            {QStringLiteral("until"), qint64(f.until)},
+            {QStringLiteral("kad"), f.kad},
+            {QStringLiteral("own"), f.own},
+            {QStringLiteral("marked"), f.marked},
+            {QStringLiteral("friends"), friends},
+        });
+    }
+    return QCborMap{{QStringLiteral("running"), running},
+                    {QStringLiteral("searching"), d.searching()},
+                    {QStringLiteral("asking"), d.askingFriends()},
+                    {QStringLiteral("friendsNext"), d.friendsNext()},
+                    {QStringLiteral("friendsAsked"), d.friendsAsked()},
+                    {QStringLiteral("friendsAnswered"), d.friendsAnswered()},
+                    {QStringLiteral("rooms"), list}};
 }
 
 void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const IpcMessage&)>& reply)
@@ -192,6 +255,20 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
         reply(failure(seq, 0));
         return;
     }
+    if (msg.type() == IpcMsgType::GetEd3kRoomDirectory || msg.type() == IpcMsgType::FindEd3kRooms
+        || msg.type() == IpcMsgType::AskEd3kFriendRooms) {
+        if (!s_directory)
+            reply(failure(seq, 0));
+        else if (msg.type() == IpcMsgType::GetEd3kRoomDirectory)
+            ok(directoryToCbor(*s_directory, rooms.isRunning()));
+        else if (msg.type() == IpcMsgType::AskEd3kFriendRooms)
+            done(s_directory->askFriends());
+        else if (s_directory->search(msg.fieldString(0)))
+            ok();
+        else
+            fail(ffi::Error::Argument);
+        return;
+    }
     if (msg.type() == IpcMsgType::CreateEd3kRoom) {
         const auto room = rooms.create(msg.fieldString(0), msg.fieldString(1), std::uint32_t(msg.fieldInt(2)), msg.fieldString(3));
         if (!room) {
@@ -207,6 +284,34 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
             ok(QCborMap{{QStringLiteral("room"), Rooms::roomHex(*room)}});
         else
             fail(room.error());
+        return;
+    }
+    if (msg.type() == IpcMsgType::Ed3kRoomPrivateChat) {
+        // [action, ...]: 0 start [room, member], 1 accept [invite, nick], 2 decline [invite]
+        const auto chat = [&](const ffi::Result<ffi::Room>& c) {
+            if (c)
+                ok(QCborMap{{QStringLiteral("room"), Rooms::roomHex(*c)}});
+            else
+                fail(c.error());
+        };
+        const int action = int(msg.fieldInt(0));
+        if (action == 0) {
+            const auto shared = Rooms::roomFrom(msg.fieldString(1));
+            const auto member = Rooms::keyFromText(msg.fieldString(2));
+            if (shared && member)
+                chat(rooms.startPrivateChat(*shared, *member));
+            else
+                fail(ffi::Error::Argument);
+            return;
+        }
+        bool bad = false;
+        const auto id = replyOf(msg.fieldString(1), &bad);
+        if (bad || !id || action > 2)
+            fail(ffi::Error::Argument);
+        else if (action == 1)
+            chat(rooms.acceptInvite(*id, msg.fieldString(2)));
+        else
+            done(rooms.declineInvite(*id));
         return;
     }
     if (msg.type() == IpcMsgType::GetEd3kRoomMedia) {
@@ -269,18 +374,27 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
             replyTo.emplace();
             std::copy(b.cbegin(), b.cend(), reinterpret_cast<char*>(replyTo->data()));
         }
+        if (msg.fieldBool(3))
+            (void)rooms.postWithoutInfo(*room);
         if (auto ids = rooms.post(*room, msg.fieldString(1), replyTo)) {
             QCborArray out;
             for (const auto& id : *ids)
                 out.append(hexOf(id));
             ok(out);
         } else {
-            fail(ids.error());
+            reply(IpcMessage::makeResult(seq, false, QCborMap{{QStringLiteral("error"), int(ids.error())},
+                                                              {QStringLiteral("waitsInfo"), rooms.waitsInfo(*room)}}));
         }
         break;
     }
     case IpcMsgType::SetEd3kRoomNick:
         done(rooms.setNick(*room, msg.fieldString(1)));
+        break;
+    case IpcMsgType::SetEd3kRoomListed:
+        done(rooms.setListed(*room, msg.fieldBool(1)));
+        break;
+    case IpcMsgType::SetEd3kRoomRecommended:
+        done(rooms.setRecommended(*room, msg.fieldBool(1)));
         break;
     case IpcMsgType::SetEd3kRoomLimits:
         done(rooms.setLimits(*room, std::uint64_t(std::max<qint64>(0, msg.fieldInt(1))), std::uint32_t(std::max<qint64>(0, msg.fieldInt(2))),
@@ -396,10 +510,17 @@ void setRooms(ed3k::Ed3kRooms* rooms)
     s_rooms = rooms;
 }
 
+void setDirectory(ed3k::Ed3kRoomDirectory* directory, std::function<QString(const QByteArray&)> friendName)
+{
+    s_directory = directory;
+    s_friendName = std::move(friendName);
+}
+
 bool isRoomsRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
     return (t >= 1120 && t <= 1129) || type == IpcMsgType::MuteEd3kRoomMember   // batch 13: mute
+        || (t >= 1254 && t <= 1259)   // rooms found, listed, recommended; private chats
         || type == IpcMsgType::SetEd3kRoomLimits || type == IpcMsgType::PostEd3kRoomMedia
         || type == IpcMsgType::GetEd3kRoomMedia || type == IpcMsgType::FetchEd3kRoomMedia;
 }
@@ -419,6 +540,18 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     else
         reply(failure(msg.seqId(), 0));
     return true;
+}
+
+void connectPushes(ed3k::Ed3kRoomDirectory& directory, std::function<void(const IpcMessage&)> broadcast)
+{
+#ifdef EMULE_HAVE_ED3K
+    QObject::connect(&directory, &ed3k::Ed3kRoomDirectory::changed, &directory, [broadcast] {
+        broadcast(IpcMessage(IpcMsgType::PushEd3kRoomDirectory, 0));
+    });
+#else
+    (void)directory;
+    (void)broadcast;
+#endif
 }
 
 void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const IpcMessage&)> broadcast)
@@ -462,7 +595,7 @@ void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const IpcMessage&)
         return Rooms::keyText(k);
     };
     QObject::connect(&rooms, &Rooms::presenceChanged, &rooms,
-                     [broadcast, hex, who](const QByteArray& room, const QByteArray& member, const QString& nick, bool left) {
+                     [broadcast, hex, who](const QByteArray& room, const QByteArray& member, const QString& nick, bool left, bool invites) {
                          IpcMessage m(IpcMsgType::PushEd3kRoomPresence, 0);
                          m.append(hex(room));
                          m.append(who(member));
@@ -473,6 +606,7 @@ void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const IpcMessage&)
                          if (member.size() == qsizetype(k.size()))
                              std::copy(member.cbegin(), member.cend(), reinterpret_cast<char*>(k.data()));
                          m.append(member.size() == qsizetype(k.size()) ? memberIdOf(k) : QString());
+                         m.append(invites);   // field 5: §2.7
                          broadcast(m);
                      });
     QObject::connect(&rooms.media(), &ed3k::Ed3kRoomMedia::stateChanged, &rooms,

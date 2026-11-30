@@ -73,8 +73,8 @@ public:
     /// by extension, so a .yml among them is never mistaken for a queue item.
     [[nodiscard]] static QString usagePath();
 
-    /// Read the sidecar into the base. Safe to call twice; the session is not
-    /// disturbed, so a reload cannot double-count what this run has spent.
+    /// Read the sidecar into the base, once per tracker: what flush() wrote
+    /// holds the session, so a second read would count it twice.
     void load();
 
     /// Take the current account list, for context and for the rollover rules.

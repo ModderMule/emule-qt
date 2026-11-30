@@ -7,6 +7,7 @@
 
 #include "net/ListenConflict.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QSslSocket>
 
@@ -220,11 +221,18 @@ void IpcServer::notifyCategoriesChanged()
 
 void IpcServer::onSocketReady(QSslSocket* socket, bool isLocal)
 {
+    constexpr std::size_t kMaxClients = 64;
+    if (m_clients.size() >= kMaxClients) {
+        logWarning(QStringLiteral("IPC client %1 dropped: too many connections").arg(socket->peerAddress().toString()));
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
     logInfo(QStringLiteral("IPC client connected from %1:%2%3%4")
-                .arg(socket->peerAddress().toString())
-                .arg(socket->peerPort())
-                .arg(isLocal ? QString() : QStringLiteral(" (remote)"))
-                .arg(socket->isEncrypted() ? QStringLiteral(", TLS") : QString()));
+                .arg(argStr(socket->peerAddress().toString()),
+                     argStr(socket->peerPort()),
+                     argStr(isLocal ? QString() : QStringLiteral(" (remote)")),
+                     argStr(socket->isEncrypted() ? QStringLiteral(", TLS") : QString())));
     addClient(socket, isLocal);
 }
 

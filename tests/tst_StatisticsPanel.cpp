@@ -13,6 +13,7 @@
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
 #include "utils/StringUtils.h"
+#include "utils/CreditsText.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -335,8 +336,7 @@ void tst_StatisticsPanel::ed3kBranchShowsStatusQueueAndCredits()
         {QStringLiteral("cumulative"), QCborMap{{QStringLiteral("wireRecv"), 9000}, {QStringLiteral("peakContacts"), 77}}},
         {QStringLiteral("queue"), QCborMap{{QStringLiteral("slotCount"), 5}, {QStringLiteral("holders"), 2},
                                            {QStringLiteral("waiting"), 7}}},
-        {QStringLiteral("credit"), QCborMap{{QStringLiteral("enabled"), true},
-                                            {QStringLiteral("configured"), true},
+        {QStringLiteral("credit"), QCborMap{{QStringLiteral("configured"), true},
                                             {QStringLiteral("address"), QStringLiteral("0x7e5f4552091a69125d5dfcb7b8c2659029395bdf")},
                                             {QStringLiteral("balance"), 1'500'000},
                                             {QStringLiteral("mature"), true}}},
@@ -369,7 +369,7 @@ void tst_StatisticsPanel::ed3kBranchShowsStatusQueueAndCredits()
     QVERIFY(!childNamed(cumulative, QStringLiteral("Upload Queue")));
     QTreeWidgetItem* credits = childNamed(e3, QStringLiteral("Credits"));
     QVERIFY(credits);
-    QVERIFY(childNamed(credits, QStringLiteral("Balance:"))->text(0).contains(QStringLiteral("500000")));
+    QVERIFY(childNamed(credits, QStringLiteral("Balance:"))->text(0).contains(creditsNumber(1'500'000)));
     QCOMPARE(childNamed(credits, QStringLiteral("Account:"))->text(0), QStringLiteral("Account: Mature"));
 }
 

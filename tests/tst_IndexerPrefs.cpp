@@ -353,12 +353,15 @@ void tst_IndexerPrefs::feedsRoundTrip()
         search.maxAgeDays = 14;
         search.intervalMinutes = 45;
         search.grabExisting = true;
+        search.listOnly = true;
+        search.historyLimit = 999999;   // clamped
         search.downloadCategory = 3;
 
         IndexerFeed pasted;
         pasted.name = QStringLiteral("Pasted");
         pasted.kind = IndexerFeedKind::Url;
         pasted.url = QStringLiteral("https://ix.example/rss?r=abc");
+        pasted.network = IndexerFeedNetwork::BitTorrent;
         pasted.enabled = false;
 
         p.setIndexerFeeds({search, pasted});
@@ -382,11 +385,17 @@ void tst_IndexerPrefs::feedsRoundTrip()
     QCOMPARE(feeds[0].maxAgeDays, 14);
     QCOMPARE(feeds[0].intervalMinutes, 45);
     QVERIFY(feeds[0].grabExisting);
+    QVERIFY(feeds[0].listOnly);
+    QCOMPARE(feeds[0].historyLimit, IndexerFeed::kMaxHistory);
+    QVERIFY(!feeds[1].listOnly);
+    QCOMPARE(feeds[1].historyLimit, IndexerFeed::kDefaultHistory);
     QCOMPARE(feeds[0].downloadCategory, 3);
 
     QCOMPARE(feeds[1].name, QStringLiteral("Pasted"));
     QCOMPARE(feeds[1].kind, IndexerFeedKind::Url);
     QCOMPARE(feeds[1].url, QStringLiteral("https://ix.example/rss?r=abc"));
+    QCOMPARE(feeds[1].network, IndexerFeedNetwork::BitTorrent);
+    QCOMPARE(feeds[0].network, IndexerFeedNetwork::Auto);
     QVERIFY(!feeds[1].enabled);
 }
 

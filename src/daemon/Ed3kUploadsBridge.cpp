@@ -5,6 +5,8 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QDateTime>
 #include <QHostAddress>
 #include <QRegularExpression>
@@ -60,6 +62,32 @@ QString hexOf(std::span<const std::uint8_t> bytes)
 constexpr std::uint64_t kPiece = 4 * 1024 * 1024;
 constexpr std::uint64_t kBlock = 256 * 1024;   ///< ed3k block (§12.2)
 
+/// The relay partners, read at most once a second (asked per row).
+const ed3k::Ed3kBuddies& buddies()
+{
+    static ed3k::Ed3kBuddies cached;
+    static const ed3k::Ed3kUploads* of = nullptr;
+    static QElapsedTimer age;
+    if (!s_uploads)
+        return cached = {};
+    if (of != s_uploads || !age.isValid() || age.hasExpired(1000)) {
+        cached = s_uploads->session().buddies();
+        of = s_uploads;
+        age.start();
+    }
+    return cached;
+}
+
+/// "served" (we relay for it), "ours" (we are reached through it); else empty. Node key only:
+/// an anonymous row is no known node.
+QString buddyOf(::ed3k::KeyKind key, const QString& node)
+{
+    if (key == ::ed3k::KeyKind::Anon)
+        return {};
+    const auto& b = buddies();
+    return b.served.contains(node) ? QStringLiteral("served") : b.ours.contains(node) ? QStringLiteral("ours") : QString();
+}
+
 QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)
 {
     const QString node = hexOf(r.node.bytes);
@@ -96,6 +124,7 @@ QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(r.key)},
         // the root belongs to a torrent/usenet/hoster join: the GUI badges the node icon
         {QStringLiteral("join"), s_uploads ? ed3k::Ed3kJoinBase::networkJoinAt(s_uploads->session(), r.root) : QString()},
+        {QStringLiteral("buddy"), buddyOf(r.key, node)},
     };
     // Uploaded / Downloaded columns: file bytes with the node this daemon run, the running turn too
     if (s_uploads) {
@@ -266,6 +295,7 @@ QCborMap sourceToCbor(const SourceInfo& s)
         {QStringLiteral("cc"), seen.address.isEmpty() ? QString() : countryCodeOf(QHostAddress(seen.address))},
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(s.key)},
         {QStringLiteral("sourceFrom"), -1},   // no eD2K source kind ("?")
+        {QStringLiteral("buddy"), buddyOf(s.key, node)},
     };
     if (s.join == QLatin1String("torrent") || s.join == QLatin1String("usenet") || s.join == QLatin1String("hoster"))
         m.insert(QStringLiteral("join"), s.join);
@@ -305,10 +335,71 @@ QCborMap sourceDetailsOf(const SourceInfo& s)
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(s.key)},
         {QStringLiteral("sentTotal"), qint64(std::min<std::uint64_t>(up, INT64_MAX))},
         {QStringLiteral("receivedTotal"), qint64(std::min<std::uint64_t>(down, INT64_MAX))},
+        {QStringLiteral("buddy"), buddyOf(s.key, node)},
     };
     if (!anon)
         m.insert(QStringLiteral("ed2kUserHash"), hexOf(::ed3k::userHash(s.node)));
     return m;
+}
+
+std::optional<::ed3k::NodeId> nodeIdOf(const QString& hex)
+{
+    const QByteArray raw = QByteArray::fromHex(hex.toLatin1());
+    ::ed3k::NodeId node;
+    if (raw.size() != qsizetype(node.bytes.size()))
+        return std::nullopt;
+    std::copy_n(reinterpret_cast<const std::uint8_t*>(raw.constData()), raw.size(), node.bytes.begin());
+    return node;
+}
+
+/// A node as a client map: no file. @p endpoint "ip:port" when it is not connected.
+QCborMap nodeRow(const ::ed3k::NodeId& node, const QString& endpoint = {})
+{
+    SourceInfo s;
+    s.key = ::ed3k::KeyKind::Node;
+    s.node = node;
+    const Seen seen = seenOf(s);
+    const QString id = hexOf(node.bytes);
+    QString addr = seen.address;
+    int port = seen.port;
+    if (addr.isEmpty() && !endpoint.isEmpty()) {
+        const qsizetype colon = endpoint.lastIndexOf(u':');
+        addr = endpoint.left(colon);
+        if (addr.startsWith(u'[') && addr.endsWith(u']'))
+            addr = addr.mid(1, addr.size() - 2);
+        port = endpoint.mid(colon + 1).toInt();
+    }
+    const auto [up, down] = s_uploads->peerBytes(s.key, node);
+    return QCborMap{
+        {QStringLiteral("network"), QStringLiteral("ed3k")},
+        {QStringLiteral("userName"), seen.nick.isEmpty() ? id.left(8) : seen.nick},
+        {QStringLiteral("software"), softwareOf(seen.agent)},
+        {QStringLiteral("softwareId"), -1},
+        {QStringLiteral("userHash"), id},
+        {QStringLiteral("addr"), addr},
+        {QStringLiteral("port"), port},
+        {QStringLiteral("cc"), addr.isEmpty() ? QString() : countryCodeOf(QHostAddress(addr))},
+        {QStringLiteral("isConnected"), seen.known},
+        {QStringLiteral("key"), ed3k::Ed3kHide::keyName(s.key)},
+        {QStringLiteral("uploadedTotal"), qint64(std::min<std::uint64_t>(up, INT64_MAX))},
+        {QStringLiteral("downloadedTotal"), qint64(std::min<std::uint64_t>(down, INT64_MAX))},
+        {QStringLiteral("buddy"), buddyOf(s.key, id)},
+    };
+}
+
+qint64 clampI64(std::uint64_t v)
+{
+    return qint64(std::min<std::uint64_t>(v, INT64_MAX));
+}
+
+const char* roleToken(std::uint8_t role)
+{
+    switch (role) {
+    case ED3K_HOPS_ROLE_MIDDLE: return "middle";
+    case ED3K_HOPS_ROLE_LAST:   return "last";
+    case ED3K_HOPS_ROLE_GATE:   return "gate";
+    default:                    return "";
+    }
 }
 
 /// what details() shows of our download from the node
@@ -393,8 +484,16 @@ std::optional<QCborMap> details(const QString& key)
                     m.insert(QStringLiteral("source"), sourcePart(*source));
                 return m;
             }
-    if (!source)
-        return std::nullopt;
+    if (!source) {
+        // no transfer: a relay partner or a neighbour (Known Clients, Forwarding)
+        SourceInfo s;
+        s.key = wanted;
+        s.node = node;
+        QCborMap m = sourceDetailsOf(s);
+        if (anon || (!m.value(QStringLiteral("helloKnown")).toBool() && m.value(QStringLiteral("buddy")).toString().isEmpty()))
+            return std::nullopt;
+        return m;
+    }
     QCborMap m = sourceDetailsOf(*source);
     m.insert(QStringLiteral("source"), sourcePart(*source));
     return m;
@@ -436,6 +535,99 @@ void appendDownloading(QCborArray& out)
 #else
     (void)out;
 #endif
+}
+
+void appendBuddies([[maybe_unused]] QCborArray& clients)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_uploads)
+        return;
+    const ed3k::Ed3kBuddies& b = buddies();
+    const auto add = [&clients](const QHash<QString, QString>& nodes, const QHash<QString, QString>* but) {
+        for (const auto& [id, endpoint] : nodes.asKeyValueRange())
+            if (const auto node = nodeIdOf(id); node && (!but || !but->contains(id)))
+                clients.append(nodeRow(*node, endpoint));
+    };
+    add(b.served, nullptr);
+    add(b.ours, &b.served);
+#endif
+}
+
+QCborMap forwarding()
+{
+    QCborMap out{{QStringLiteral("running"), false}};
+#ifdef EMULE_HAVE_ED3K
+    auto* eng = s_uploads ? s_uploads->session().engine() : nullptr;
+    if (!eng)
+        return out;
+    const auto now = s_uploads->session().now();
+    out.insert(QStringLiteral("running"), true);
+    out.insert(QStringLiteral("forwarding"), s_uploads->session().hide().forwarding());
+    if (const auto t = eng->hopsTotals(now))
+        out.insert(QStringLiteral("totals"),
+                   QCborMap{{QStringLiteral("paths"), qint64(t->paths)},
+                            {QStringLiteral("streams"), qint64(t->streams)},
+                            {QStringLiteral("neighbours"), qint64(t->neighbours)},
+                            {QStringLiteral("bytes"), clampI64(t->bytes)},
+                            {QStringLiteral("speed"), clampI64(t->speed)},
+                            {QStringLiteral("refused"), clampI64(t->refused)}});
+
+    QCborArray own;
+    if (const auto paths = eng->hopsPaths())
+        for (const auto& p : *paths) {
+            QCborArray hops;
+            for (const auto& h : p.hops)
+                hops.append(hexOf(h.id.bytes).left(8));
+            own.append(QCborMap{{QStringLiteral("path"), clampI64(p.path)},
+                                {QStringLiteral("hops"), hops},
+                                {QStringLiteral("answered"), qint64(p.answered)},
+                                {QStringLiteral("built"), p.built},
+                                {QStringLiteral("gate"), p.gate.has_value()},
+                                {QStringLiteral("streams"), qint64(p.streams)},
+                                {QStringLiteral("speed"), clampI64(p.rate)}});
+        }
+    out.insert(QStringLiteral("own"), own);
+
+    // the paths through us, under the neighbour that asked
+    QHash<QString, QCborArray> through;
+    if (const auto paths = eng->hopsForwarded(now))
+        for (const auto& p : *paths) {
+            ::ed3k::NodeId next;
+            std::copy(std::begin(p.next), std::end(p.next), next.bytes.begin());
+            QCborMap m{{QStringLiteral("path"), clampI64(p.path)},
+                       {QStringLiteral("role"), QLatin1String(roleToken(p.role))},
+                       {QStringLiteral("open"), p.open != 0},
+                       {QStringLiteral("streams"), qint64(p.streams)},
+                       {QStringLiteral("out"), clampI64(p.sent_out)},
+                       {QStringLiteral("in"), clampI64(p.sent_in)},
+                       {QStringLiteral("speed"), clampI64(p.speed)},
+                       {QStringLiteral("age"), clampI64(p.age_s)}};
+            if (p.has_next) {
+                const QCborMap row = nodeRow(next);
+                m.insert(QStringLiteral("next"), hexOf(next.bytes).left(8));
+                m.insert(QStringLiteral("nextName"), row.value(QStringLiteral("userName")));
+            }
+            through[hexOf(p.prev)].append(m);
+        }
+    QCborArray neighbours;
+    if (const auto list = eng->hopsNeighbours(now))
+        for (const auto& n : *list) {
+            ::ed3k::NodeId id;
+            std::copy(std::begin(n.id), std::end(n.id), id.bytes.begin());
+            QCborMap m = nodeRow(id);
+            m.insert(QStringLiteral("paths"), qint64(n.paths));
+            m.insert(QStringLiteral("streams"), qint64(n.streams));
+            m.insert(QStringLiteral("speed"), clampI64(n.speed));
+            m.insert(QStringLiteral("given"), clampI64(n.given));
+            m.insert(QStringLiteral("taken"), clampI64(n.taken));
+            m.insert(QStringLiteral("limit"), clampI64(n.rate));
+            m.insert(QStringLiteral("waiting"), n.waiting != 0);
+            m.insert(QStringLiteral("forwarded"), through.value(hexOf(n.id)));
+            neighbours.append(m);
+        }
+    out.insert(QStringLiteral("neighbours"), neighbours);
+#endif
+    return out;
 }
 
 #ifdef EMULE_HAVE_ED3K
@@ -522,14 +714,25 @@ void appendNetworkDownloading([[maybe_unused]] QCborArray& out)
 #ifdef EMULE_HAVE_ED3K
     if (!s_uploads)
         return;
+    // single transfer mode: every job fetching now (unjoined ones get paused), also joined ones
+    // whose ed3k member is not open yet (set still searched) — as appendNetworkUploading
+    QStringList torrents = thePrefs.btSingleTransferOn() ? BtBridge::jobIds(true) : QStringList();
+    QStringList usenet = thePrefs.usenetSingleTransferOn() ? UsenetBridge::jobIds(true) : QStringList();
+    QStringList hoster = thePrefs.hosterSingleTransferOn() ? Ed3kHosterBridge::owners() : QStringList();
     for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(s_uploads->session())) {
-        if (job.tag == QLatin1String("torrent"))
-            BtBridge::appendDownloading(out, job.owner);
-        else if (job.tag == QLatin1String("usenet"))
-            UsenetBridge::appendDownloading(out, job.owner);
-        else if (job.tag == QLatin1String("hoster"))
-            Ed3kHosterBridge::appendDownloading(out, job.owner);
+        QStringList* ids = job.tag == QLatin1String("torrent") ? &torrents
+                         : job.tag == QLatin1String("usenet")  ? &usenet
+                         : job.tag == QLatin1String("hoster")  ? &hoster
+                                                               : nullptr;
+        if (ids && !ids->contains(job.owner))
+            *ids << job.owner;
     }
+    for (const QString& id : std::as_const(torrents))
+        BtBridge::appendDownloading(out, id);
+    for (const QString& id : std::as_const(usenet))
+        UsenetBridge::appendDownloading(out, id);
+    for (const QString& id : std::as_const(hoster))
+        Ed3kHosterBridge::appendDownloading(out, id);
 #endif
 }
 
@@ -570,6 +773,15 @@ QCborArray jobSources([[maybe_unused]] const QString& tag, [[maybe_unused]] cons
     }
 #endif
     return out;
+}
+
+bool jobJoined([[maybe_unused]] const QString& tag, [[maybe_unused]] const QString& owner)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_uploads)
+        return ed3k::Ed3kJoinBase::joinedAt(s_uploads->session(), tag, owner).value_or(false);
+#endif
+    return false;
 }
 
 std::optional<QCborMap> detailsByEd2kHash(const QByteArray& userHash)

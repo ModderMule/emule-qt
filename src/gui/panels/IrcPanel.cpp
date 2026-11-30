@@ -18,6 +18,7 @@
 #include "chat/IrcClient.h"
 #include "chat/IrcEmuleProto.h"
 #include "chat/IrcRouting.h"
+#include "media/FfmpegLog.h"
 #include "IpcMessage.h"
 #include "net/Address.h"
 #include "prefs/Preferences.h"
@@ -249,7 +250,8 @@ void IrcPanel::closeChannel(const QString& key)
     if (key.isEmpty() || key == m_statusKey)
         return;
     auto it = m_channels.find(key);
-    if (it == m_channels.end() || it->type == IrcChannel::ChannelList || it->type == IrcChannel::Ed3kRoomList)
+    if (it == m_channels.end() || it->type == IrcChannel::ChannelList || it->type == IrcChannel::Ed3kRoomList
+        || it->type == IrcChannel::Ed3kRoomFinder)
         return;
     // an ed3k room stays joined: its tab goes, the "Rooms (ed3k)" list opens it again
     if (it->type == IrcChannel::Ed3kRoom) {
@@ -757,6 +759,7 @@ void IrcPanel::playIrcSound(const QString& fileName)
         if (!m_soundOutput) {
             m_soundOutput = new QAudioOutput(this);
             m_soundPlayer = new QMediaPlayer(this);
+            captureFfmpegLog();
             m_soundPlayer->setAudioOutput(m_soundOutput);
         }
         m_soundPlayer->setSource(QUrl::fromLocalFile(path));
@@ -799,7 +802,7 @@ void IrcPanel::setupUi()
 
     // Nick list view
     m_nickModel = new QStringListModel(this);
-    m_nickListView = new QListView(leftWidget);
+    m_nickListView = new NoNeighbourSelect<QListView>(leftWidget);
     SkinColors::bind(m_nickListView, {QStringLiteral("IRCNicksLv"), QStringLiteral("DefLv")}, true);
     m_nickProxy = new RoomNickProxy(this);
     m_nickProxy->setSourceModel(m_nickModel);
@@ -1189,6 +1192,8 @@ void IrcPanel::removeChannelTab(const QString& name)
         m_channelListWidget = nullptr;
     if (it->type == IrcChannel::Ed3kRoomList)
         m_roomList = nullptr;
+    if (it->type == IrcChannel::Ed3kRoomFinder)
+        m_roomFinder = nullptr;
 
     m_channels.erase(it);
 }

@@ -6,6 +6,7 @@
 /// Replicates the MFC m_btnWnd1 / m_btnWnd2 header bars that show a bold
 /// label with a row of toggled icon buttons for view switching.
 
+#include <QSet>
 #include <QStringList>
 #include <QWidget>
 
@@ -34,6 +35,10 @@ public:
     /// Enable or disable a button by ID. A list the other pane is showing is greyed
     /// out here, matching the MFC toolbar's `fsState = 0` for unavailable lists.
     void setButtonEnabled(int id, bool on);
+
+    /// Show or hide one button (a list that follows "Show more controls"), on top of
+    /// setButtonsVisible().
+    void setButtonShown(int id, bool on);
 
     /// Show or hide the row of buttons ("Show additional toolbar on Transfers
     /// window"). A click on the icon or the label always asks for the next list, as
@@ -75,6 +80,7 @@ private:
     QLabel* m_iconLabel = nullptr;
     QLabel* m_label = nullptr;
     QButtonGroup* m_group = nullptr;
+    QSet<int> m_hiddenButtons;   ///< setButtonShown(id, false)
     int m_nextId = 0;
     bool m_buttonsVisible = true;
     bool m_headerHovered = false;

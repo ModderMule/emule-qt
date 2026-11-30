@@ -8,6 +8,7 @@
 ///   the read-only attribute there.
 /// - Elsewhere: mode 0600 when the file has any group/other bit.
 
+#include <QByteArray>
 #include <QByteArrayView>
 #include <QString>
 
@@ -24,5 +25,13 @@ bool isOwnerOnly(const QString& path);
 /// Writes @p data to @p path atomically (temp file + rename), owner-only from the temp
 /// file's creation on: no moment where the new file has its folder's access.
 bool writeOwnerOnly(const QString& path, QByteArrayView data, QString* error = nullptr);
+
+/// What readStateFile() found.
+enum class StateFile { Missing, Read, Locked };
+
+/// Reads @p path into @p out, tried @p tries times 50 ms apart while something holds it (Windows:
+/// a virus scanner). Locked: there but not readable; never to be taken for missing, what it
+/// holds must not be overwritten.
+StateFile readStateFile(const QString& path, QByteArray& out, int tries = 1);
 
 } // namespace eMule

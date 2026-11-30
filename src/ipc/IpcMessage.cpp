@@ -198,6 +198,7 @@ quint64 snapshotPushKey(const IpcMessage& msg)
     case IpcMsgType::PushEd3kFiltersChanged:   // ed3k filter lists (batch 12)
     case IpcMsgType::PushEd3kRoomsChanged:     // ed3k rooms (batch 12)
     case IpcMsgType::PushEd3kDownloads:        // ed3k downloads (batch 12)
+    case IpcMsgType::PushProxyCache:           // hoster proxy store
     case IpcMsgType::PushEd3kSetsChanged:      // ed3k sets (batch 12)
     case IpcMsgType::PushEd3kLiveChanged:      // ed3k live (batch 12)
     case IpcMsgType::PushEd3kHideChanged:      // ed3k hiding (batch 15)
@@ -223,6 +224,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetUploads:
     case IpcMsgType::GetDownloadClients:
     case IpcMsgType::GetKnownClients:
+    case IpcMsgType::GetEd3kForwarding:
     case IpcMsgType::GetServers:
     case IpcMsgType::GetConnection:
     case IpcMsgType::GetSearchResults:
@@ -239,6 +241,8 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetEd3kStatus:
     case IpcMsgType::GetEd3kFriends:
     case IpcMsgType::GetEd3kDownloads:   // ed3k downloads (batch 12)
+    case IpcMsgType::GetProxyCache:      // hoster proxy store
+    case IpcMsgType::GetHosterProxyBuy:  // proxies of a hoster download
     case IpcMsgType::GetEd3kSets:        // ed3k sets (batch 12)
     case IpcMsgType::GetEd3kLive:        // ed3k live (batch 12)
     case IpcMsgType::GetKadContacts:

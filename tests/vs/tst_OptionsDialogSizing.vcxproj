@@ -184,6 +184,7 @@
     <ClCompile Include="..\..\src\gui\utils\CoreConnectScript.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\OptionsSearch.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kOptionsPages.cpp" />
     <ClCompile Include="..\..\src\gui\controls\HosterCombo.cpp" />
     <ClCompile Include="..\..\src\gui\utils\HosterIcons.cpp" />
@@ -232,6 +233,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kOptionsPages.h">

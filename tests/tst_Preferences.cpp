@@ -123,6 +123,29 @@ private slots:
         QCOMPARE(prefs.maxUploadLimit(), UNLIMITED);
     }
 
+    void uploadLine_isTheLimitElseTheCapacity()
+    {
+        Preferences prefs;
+        prefs.setMaxGraphUploadRate(2000);
+        prefs.setMaxUpload(250);
+        QCOMPARE(prefs.uploadLineKB(), 250u);
+        prefs.setMaxUpload(0);
+        QCOMPARE(prefs.uploadLineKB(), 2000u);
+        QCOMPARE(prefs.maxUploadLimit(), UNLIMITED);   // still no limit of the user's
+        prefs.setMaxGraphUploadRate(0);
+        QCOMPARE(prefs.uploadLineKB(), UNLIMITED);
+        prefs.setMaxGraphUploadRate(kDefaultMaxGraphUploadRate);   // nobody entered it
+        QCOMPARE(prefs.uploadLineKB(), UNLIMITED);
+    }
+
+    void downloadSplitCapacity_ignoresTheShippedDefault()
+    {
+        Preferences prefs;
+        QCOMPARE(prefs.downloadSplitCapacity(), 0u);
+        prefs.setMaxGraphDownloadRate(6000);
+        QCOMPARE(prefs.downloadSplitCapacity(), 6000u);
+    }
+
     void defaults_encryption()
     {
         Preferences prefs;
@@ -545,6 +568,29 @@ private slots:
         QCOMPARE(mirror.ed3kHashCacheLowRamPercent(), 10);
     }
 
+    // candidate files: YAML only, clamped
+    void ed3kCandidateLimits_roundTrip()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+
+        Preferences prefs;
+        QCOMPARE(prefs.ed3kCandidateSources(), 100);
+        QCOMPARE(prefs.ed3kCandidateAliasPercent(), 50);
+        prefs.setEd3kCandidateSources(0);
+        QCOMPARE(prefs.ed3kCandidateSources(), 1);
+        prefs.setEd3kCandidateAliasPercent(101);
+        QCOMPARE(prefs.ed3kCandidateAliasPercent(), 100);
+        prefs.setEd3kCandidateSources(7);
+        prefs.setEd3kCandidateAliasPercent(0);
+        QVERIFY(prefs.saveTo(file));
+
+        Preferences loaded;
+        loaded.load(file);
+        QCOMPARE(loaded.ed3kCandidateSources(), 7);
+        QCOMPARE(loaded.ed3kCandidateAliasPercent(), 0);
+    }
+
     // ed3k Kad record store RAM: 0 = engine default, clamped; YAML and IPC round trip
     void ed3kKadStore_roundTrips()
     {
@@ -589,6 +635,7 @@ private slots:
         QCOMPARE(prefs.btMaxActiveSeeds(), 5);
         QCOMPARE(prefs.btSeedRatioPercent(), 100);
         QCOMPARE(prefs.btSeedTimeLimitMinutes(), 0);
+        QCOMPARE(prefs.btSeedMinSeeds(), 0);
     }
 
     // v3: a config from before BT shipped stored `enabled: false` as the default
@@ -606,7 +653,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.btEnabled(), version < 3);
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -635,7 +682,7 @@ private slots:
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.nick(), version < 5 ? Preferences::defaultNick()
                                                 : QStringLiteral("https://emule-project.net"));
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -658,7 +705,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.ed3kHoster().maxStreams, uint32(expected));
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -678,7 +725,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.ed3kLanUnlimited(), version < 8);
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -728,6 +775,7 @@ private slots:
             prefs.setBtMaxActiveSeeds(0);
             prefs.setBtSeedRatioPercent(250);
             prefs.setBtSeedTimeLimitMinutes(1440);
+            prefs.setBtSeedMinSeeds(2);
             prefs.setBtI2pMode(Preferences::kBtI2pExternal);
             prefs.setBtI2pHost(QStringLiteral("10.0.0.5"));
             prefs.setBtI2pPort(7660);
@@ -772,6 +820,7 @@ private slots:
             QCOMPARE(p.btMaxActiveSeeds(), 0);
             QCOMPARE(p.btSeedRatioPercent(), 250);
             QCOMPARE(p.btSeedTimeLimitMinutes(), 1440);
+            QCOMPARE(p.btSeedMinSeeds(), 2);
             QCOMPARE(p.btI2pMode(), Preferences::kBtI2pExternal);
             QCOMPARE(p.btI2pHost(), QStringLiteral("10.0.0.5"));
             QCOMPARE(p.btI2pPort(), uint16{7660});
@@ -820,6 +869,68 @@ private slots:
         QCOMPARE(gui.btI2pEd3kJoin(), true);
         QCOMPARE(gui.btI2pTrackers(), Preferences::defaultBtI2pTrackers());
         QCOMPARE(gui.btPublicTrackers(), Preferences::defaultBtPublicTrackers());
+    }
+
+    // user deleted every suggested tracker: must not come back as defaults
+    void btI2pTrackers_emptyListStaysEmpty()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("i2p-empty.yaml"));
+        {
+            Preferences prefs;
+            prefs.setBtI2pTrackers({});
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        QVERIFY(loaded.btI2pTrackers().isEmpty());
+    }
+
+    // unedited profiles move to the new defaults, edited ones stay
+    void btI2pTrackers_migratesOnlyUnedited()
+    {
+        const QStringList oldDefault{
+            QStringLiteral("http://btrackrqkjp6kgelov5a3uxisis77ofxqt5nvy5hvvtoybjpmq4q.b32.i2p/announce"),
+            QStringLiteral("http://qimlze77z7w32lx2ntnwkuqslrzlsqy7774v3urueuarafyqik5a.b32.i2p:80/a"),
+            QStringLiteral("http://opentracker.dg2.i2p:80/a"),
+            QStringLiteral("http://opentracker.r4sas.i2p:80/a"),
+            QStringLiteral("http://opentracker.simp.i2p:80/a"),
+            QStringLiteral("http://opentracker.skank.i2p:80/a"),
+            QStringLiteral("http://opentracker.eeptorrent.i2p:80/a"),
+            QStringLiteral("http://opentracker.fattydove.i2p:80/a"),
+            QStringLiteral("http://freetracker.i2p:7331/announce"),
+            QStringLiteral("http://nyaaplus.i2p:80/announce"),
+            QStringLiteral("http://sigmatracker.i2p:80/a"),
+            QStringLiteral("http://tracker.insulaocculta.i2p/a"),
+            QStringLiteral("http://tracker.nyaa2p.i2p:80/announce"),
+            QStringLiteral("http://yet-another-public-tracker.i2p/announce"),
+        };
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("i2p-migrate.yaml"));
+        const auto reload = [&](const QStringList& saved) {
+            Preferences prefs;
+            prefs.setBtI2pTrackers(saved);
+            if (!prefs.saveTo(file))
+                return QStringList{QStringLiteral("save failed")};
+            Preferences loaded;
+            if (!loaded.load(file))
+                return QStringList{QStringLiteral("load failed")};
+            return loaded.btI2pTrackers();
+        };
+
+        QCOMPARE(reload(oldDefault), Preferences::defaultBtI2pTrackers());
+        // one entry removed = edited
+        QStringList edited = oldDefault;
+        edited.removeLast();
+        QCOMPARE(reload(edited), edited);
+        const QStringList custom{QStringLiteral("http://mine.i2p/a")};
+        QCOMPARE(reload(custom), custom);
+
+        // current defaults aren't written, so the next version's list applies
+        QCOMPARE(reload(Preferences::defaultBtI2pTrackers()), Preferences::defaultBtI2pTrackers());
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(!f.readAll().contains(Preferences::defaultBtI2pTrackers().first().toUtf8()));
     }
 
     // single transfer mode (ed3k only): per network, through YAML and IPC; in effect only with ed3k
@@ -874,25 +985,161 @@ private slots:
         QVERIFY(!Preferences().ed3kHoster().singleTransfer);
     }
 
+    // hoster proxy (proxy.md §2, §3, §10.1): per-account fields and the store settings, YAML and IPC
+    void hosterProxy_roundTrip()
+    {
+        const Ed3kHosterPrefs def;
+        QCOMPARE(def.proxyCache, 50ULL << 30);
+        QVERIFY(def.proxyCacheSeed);
+        QCOMPARE(def.proxyFloor, quint64(3'000'000));
+        QCOMPARE(def.proxyMaxSize, 8ULL << 30);
+        const Ed3kHosterAccount acc0;
+        QVERIFY(acc0.proxy);
+        QCOMPARE(acc0.proxyShare, 50);
+        QCOMPARE(acc0.proxyFallbackCap, 40ULL << 30);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("proxy.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            Ed3kHosterAccount a{QStringLiteral("hoster.example"), QStringLiteral("me"), {}};
+            a.proxy = false;
+            a.proxyShare = 30;
+            a.proxyReserve = 5ULL << 30;
+            a.proxyFallbackCap = 7ULL << 30;
+            h.accounts = {a};
+            h.proxyCache = 0;
+            h.proxyCacheSeed = false;
+            h.proxyFloor = 3'500'000;
+            h.proxyMaxSize = 1ULL << 30;
+            h.proxyCacheDir = QStringLiteral("/data/proxy");
+            h.proxyDeny = QStringLiteral("*.exe;bad*");
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        const Ed3kHosterPrefs h = loaded.ed3kHoster();
+        QCOMPARE(h.accounts.size(), 1);
+        QVERIFY(!h.accounts.at(0).proxy);
+        QCOMPARE(h.accounts.at(0).proxyShare, 30);
+        QCOMPARE(h.accounts.at(0).proxyReserve, 5ULL << 30);
+        QCOMPARE(h.accounts.at(0).proxyFallbackCap, 7ULL << 30);
+        QCOMPARE(h.proxyCache, quint64(0));
+        QVERIFY(!h.proxyCacheSeed);
+        QCOMPARE(h.proxyFloor, quint64(3'500'000));
+        QCOMPARE(h.proxyMaxSize, 1ULL << 30);
+        QCOMPARE(h.proxyCacheDir, QStringLiteral("/data/proxy"));
+        // the GUI mirror gets them over IPC
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QCOMPARE(mirror.ed3kHoster().accounts.size(), 1);
+        QCOMPARE(mirror.ed3kHoster().accounts.at(0).proxyShare, 30);
+        QVERIFY(!mirror.ed3kHoster().accounts.at(0).proxy);
+        QCOMPARE(mirror.ed3kHoster().proxyFloor, quint64(3'500'000));
+        QCOMPARE(mirror.ed3kHoster().proxyCacheDir, QStringLiteral("/data/proxy"));
+        QCOMPARE(h.proxyDeny, QStringLiteral("*.exe;bad*"));
+        QCOMPARE(mirror.ed3kHoster().proxyDeny, h.proxyDeny);
+    }
+
+    // buying through hoster proxies: nothing is spent by itself unless the user says so
+    void hosterProxyBuy_roundTrip()
+    {
+        const Ed3kHosterPrefs def;
+        QCOMPARE(def.proxyBuy, 1);
+        QCOMPARE(def.proxyBuyRootlessCap, 8ULL << 30);
+        QVERIFY(def.proxyBuySamples);
+        QCOMPARE(def.proxyBuyDayCap, quint64(0));
+        QCOMPARE(def.proxyBuyMaxPrice, quint64(3'000'000));
+        {
+            // never below 3 credits per MiB
+            Preferences low;
+            low.updateFromCbor(QCborMap{{QStringLiteral("ed3kHosterProxyBuyMaxPrice"), qint64(2'000'000)},
+                                        {QStringLiteral("ed3kHosterProxyFloor"), qint64(1'000'000)}});
+            QCOMPARE(low.ed3kHoster().proxyBuyMaxPrice, quint64(3'000'000));
+            QCOMPARE(low.ed3kHoster().proxyFloor, quint64(3'000'000));
+            low.setTempDirs({QStringLiteral("/data/temp")});
+            QCOMPARE(low.hosterProxyTempDir(), QStringLiteral("/data/temp/HosterProxy"));
+        }
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("proxybuy.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            h.proxyBuy = 2;
+            h.proxyBuyMaxPrice = 3'250'000;
+            h.proxyBuyRootlessCap = 0;
+            h.proxyBuyDayCap = 5'000'000;
+            h.proxyBuySamples = false;
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        for (const Ed3kHosterPrefs& h : {loaded.ed3kHoster(), mirror.ed3kHoster()}) {
+            QCOMPARE(h.proxyBuy, 2);
+            QCOMPARE(h.proxyBuyMaxPrice, quint64(3'250'000));
+            QCOMPARE(h.proxyBuyRootlessCap, quint64(0));
+            QCOMPARE(h.proxyBuyDayCap, quint64(5'000'000));
+            QVERIFY(!h.proxyBuySamples);
+        }
+    }
+
+    // v9: the public ledger where none was set; after it an emptied one stays off
+    void ed3kCredit_v9PublicLedger()
+    {
+        const QString other = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
+        const QStringList own{QStringLiteral("https://example.org/rpc")};
+        const QStringList ours{Ed3kCreditPrefs::kPublicRpc};
+        TempDir tmp;
+        int n = 0;
+        const auto reload = [&](uint32 version, uint64 chain, const QString& contract, const QStringList& rpc, Preferences& out) {
+            const auto file = tmp.filePath(QStringLiteral("ledger%1.yaml").arg(n++));
+            Preferences prefs;
+            prefs.setStartVersion(version);
+            Ed3kCreditPrefs c;
+            c.chainId = chain;
+            c.contract = contract;
+            prefs.setEd3kCredit(c);
+            prefs.setEd3kCreditRpc(rpc);
+            return prefs.saveTo(file) && out.load(file) && out.startVersion() == 9u;
+        };
+        Preferences unset, ownRpc, ownLedger, off;
+        QVERIFY(reload(8, 0, {}, {}, unset));
+        QVERIFY(unset.ed3kCredit().isPublicLedger());
+        QCOMPARE(unset.ed3kCreditRpc(), ours);
+        QVERIFY(reload(8, 0, {}, own, ownRpc));
+        QVERIFY(ownRpc.ed3kCredit().isPublicLedger());
+        QCOMPARE(ownRpc.ed3kCreditRpc(), own);
+        QVERIFY(reload(8, 31337, other, {}, ownLedger));
+        QCOMPARE(ownLedger.ed3kCredit().contract, other);
+        QVERIFY(ownLedger.ed3kCreditRpc().isEmpty());
+        QVERIFY(reload(9, 0, {}, {}, off));
+        QCOMPARE(off.ed3kCredit().chainId, uint64{0});
+        QVERIFY(off.ed3kCredit().contract.isEmpty());
+        QVERIFY(off.ed3kCreditRpc().isEmpty());
+    }
+
     void ed3kCredit_roundTrip()
     {
-        // credit.md §9: off by default; §7.1: no default chain or contract
-        const Ed3kCreditPrefs none = Preferences().ed3kCredit();
-        QVERIFY(!none.enabled);
-        QCOMPARE(none.chainId, uint64{0});
-        QVERIFY(none.contract.isEmpty());
+        // no switch; the public ledger is the default
+        QVERIFY(Preferences().ed3kCredit().isPublicLedger());
+        QCOMPARE(Preferences().ed3kCreditRpc(), QStringList{Ed3kCreditPrefs::kPublicRpc});
+        QVERIFY(!Ed3kCreditPrefs{}.isPublicLedger());
 
         TempDir tmp;
         const auto file = tmp.filePath(QStringLiteral("ed3k.yaml"));
         Ed3kCreditPrefs c;
-        c.enabled = true;
         c.chainId = 18'446'744'073'709'551'000ULL;   // above INT64_MAX: text over IPC
         c.contract = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
         c.quorum = 3;
-        c.bidMaxPrice = 2'500'000;
-        c.sell = true;
-        c.sellFloor = 1'000'000;
+        c.bidMaxPrice = 3'500'000;
+        c.sellFloor = 2'500'000;
         c.sellSlots = 4;
+        QVERIFY(c.useCredits);   // on by default
+        c.useCredits = false;
         {
             Preferences prefs;
             prefs.setEd3kCredit(c);
@@ -902,7 +1149,12 @@ private slots:
         QVERIFY(loaded.load(file));
         QVERIFY(loaded.ed3kCredit() == c);
 
+        // useCredits is YAML only: not sent, and a mirror keeps its own
+        QVERIFY(!loaded.toIpcMap().contains(QStringLiteral("ed3kCreditUseCredits")));
         Preferences mirror;
+        Ed3kCreditPrefs own;
+        own.useCredits = false;
+        mirror.setEd3kCredit(own);
         mirror.updateFromCbor(loaded.toIpcMap());
         QVERIFY(mirror.ed3kCredit() == c);
 
@@ -913,6 +1165,9 @@ private slots:
         QVERIFY(Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kCreditChainId"), QCborValue(QStringLiteral("x"))));
         QCOMPARE(k.chainId, c.chainId);
         QVERIFY(!Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kLan"), QCborValue(true)));
+        // regular priority: never below 2 credits per MiB
+        QVERIFY(Preferences::applyEd3kCreditKey(k, QStringLiteral("ed3kCreditSellFloor"), QCborValue(0)));
+        QCOMPARE(k.sellFloor, uint64{2'000'000});
     }
 
     void hosterDownloadsOn_needsBothSwitches()
@@ -1110,6 +1365,10 @@ private slots:
         QCOMPARE(prefs.btSeedRatioPercent(), 0);
         prefs.setBtSeedTimeLimitMinutes(10'000'000);
         QCOMPARE(prefs.btSeedTimeLimitMinutes(), Preferences::kMaxBtSeedTimeLimitMinutes);
+        prefs.setBtSeedMinSeeds(-1);
+        QCOMPARE(prefs.btSeedMinSeeds(), 0);
+        prefs.setBtSeedMinSeeds(5000);
+        QCOMPARE(prefs.btSeedMinSeeds(), Preferences::kMaxBtSeedMinSeeds);
 
         // Hand-edited file out of range
         TempDir tmp;
@@ -1135,6 +1394,9 @@ private slots:
     // Schema holds REST/IPC writes to the documented ranges
     void bittorrent_schema()
     {
+        // a program to run is not set over REST/MCP
+        QVERIFY(!findPreferenceSpec(QStringLiteral("ed3kHosterJava"))->writable);
+
         const QStringList keys{
             QStringLiteral("btEnabled"), QStringLiteral("btListenPort"),
             QStringLiteral("btDownloadDir"), QStringLiteral("btMaxDownloadKb"),
@@ -1142,7 +1404,7 @@ private slots:
             QStringLiteral("btPex"), QStringLiteral("btEncryption"),
             QStringLiteral("btMaxActiveDownloads"), QStringLiteral("btMaxActiveSeeds"),
             QStringLiteral("btSeedRatioPercent"), QStringLiteral("btSeedTimeLimitMinutes"),
-            QStringLiteral("btStopAfterMetadata")};
+            QStringLiteral("btSeedMinSeeds"), QStringLiteral("btStopAfterMetadata")};
         const QCborMap map = Preferences{}.toIpcMap();
         for (const QString& key : keys) {
             const PrefSpec* spec = findPreferenceSpec(key);
@@ -1163,6 +1425,7 @@ private slots:
         QVERIFY(problem("btMaxActiveSeeds", 0).isEmpty());
         QVERIFY(!problem("btSeedRatioPercent", 10001).isEmpty());
         QVERIFY(!problem("btSeedTimeLimitMinutes", 525601).isEmpty());
+        QVERIFY(!problem("btSeedMinSeeds", 1001).isEmpty());
         QVERIFY(!problem("btDht", 1).isEmpty());   // must be a bool
         QVERIFY(!problem("btDownloadDir", true).isEmpty());
     }

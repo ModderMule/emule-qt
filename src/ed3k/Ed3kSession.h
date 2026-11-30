@@ -27,6 +27,7 @@
 #include "net/SendBufferSizer.h"
 #include "net/UdpSocketSet.h"
 
+#include <QHash>
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
@@ -52,6 +53,15 @@
 namespace eMule::ed3k {
 
 class Ed3kHttp;
+
+/// A polled event as signal argument. Keeps the ~200-way ::ed3k::Event variant out of Qt's
+/// metatype machinery: every connect() instantiated it, MSVC took 20-40 min per ed3k TU.
+/// Converts both ways, so emit sites pass an Event and slots/lambdas take const Event&.
+struct PolledEvent {
+    PolledEvent(const ::ed3k::Event& e) : ev(&e) {}   // NOLINT(google-explicit-constructor)
+    operator const ::ed3k::Event&() const { return *ev; }   // NOLINT(google-explicit-constructor)
+    const ::ed3k::Event* ev;
+};
 
 /// What start() needs. The daemon fills it from thePrefs; tests set the rest.
 struct Ed3kSettings {
@@ -132,6 +142,13 @@ struct Ed3kStatus {
     std::uint64_t usersByTable = 0;
     std::uint64_t usersByLookups = 0;
     std::uint32_t leafPct = 0;   ///< leaves added in percent
+    std::uint64_t filesPerUser = 0; ///< keyword targets held, 108..300
+};
+
+/// Relay partners of the node key (§9.4, eMule's buddies), node IDs in hex.
+struct Ed3kBuddies {
+    QHash<QString, QString> served;   ///< leaves we relay for → "ip:port"
+    QHash<QString, QString> ours;     ///< relays we are reached through → "ip:port"
 };
 
 /// Datagram payload bytes since this object was made (wire_sent / wire_recv of ed3k_stats,
@@ -179,6 +196,8 @@ public:
     [[nodiscard]] std::uint64_t contactCount() const;
     /// Running, port, node, contacts, address class, router and the engine's counters.
     [[nodiscard]] Ed3kStatus status() const;
+    /// The relay partners now.
+    [[nodiscard]] Ed3kBuddies buddies() const;
     /// Bytes on the wire so far (see Ed3kTraffic).
     [[nodiscard]] Ed3kTraffic traffic() const;
 
@@ -196,6 +215,8 @@ public:
     /// Slots of the engine's upload queue policy (ed3k_queue_auto, on from start): 0 = from
     /// the upload limit. Kept across restarts; set by BandwidthCoordinator.
     void setUploadSlots(std::uint32_t count);
+    /// Percent of the slots PowerShare files take at most while others wait. Kept across restarts.
+    void setPowerShareSlots(std::uint32_t percent);
     /// An eD2K server's index node (ST_ED3K, ed3k §11), an ed3k:node link: kept across
     /// restarts, each once. false: not a valid ed3k:node link.
     bool addIndexLink(const QString& link);
@@ -296,11 +317,11 @@ signals:
     /// Each polled event, synchronously inside the pump. Set *handled when the slot
     /// answered an event that needs an answer (WantBlock ...); else the session answers
     /// it with a failure so the core does not wait.
-    void eventPolled(const ::ed3k::Event& event, bool* handled);
+    void eventPolled(const eMule::ed3k::PolledEvent& event, bool* handled);
     /// Every polled event with the node that had it (KeyKind::Anon: the anonymous node), before
     /// eventPolled. eventPolled gets the node key's events only: a slot that does not know the
     /// anonymous key never takes its events for the node key's (hops.md §1).
-    void keyedEventPolled(const ::ed3k::Event& event, ::ed3k::KeyKind key, bool* handled);
+    void keyedEventPolled(const eMule::ed3k::PolledEvent& event, ::ed3k::KeyKind key, bool* handled);
     /// declined() changed and went to the engine: joins withdraw or publish again, search
     /// rows are judged again.
     void declinedChanged();
@@ -393,6 +414,7 @@ private:
     bool m_ed2kCap = false;   ///< CAP_ED2K last told to the engine
     eMule::SendBufferSizer m_sendBufSizer;
     std::uint32_t m_uploadSlots = 0;
+    std::uint32_t m_powerShareSlots = 75;
     int m_logLevel = -1;   ///< ed3k::LogLevel set on this engine; -1 = none yet
     Ed3kTraffic m_trafficBase;   ///< of the engines before this one
     std::unique_ptr<Ed3kHide> m_hide;

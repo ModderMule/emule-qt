@@ -172,8 +172,8 @@ struct AppContext {
     /// Our public IP in ED2K byte order (first octet in the LSB), 0 if unknown.
     ///
     /// Priority is Kad -> ED2K session -> server-corroborated. Kad's IP wins whenever
-    /// it has one because KadPrefs::setIPAddress() only commits a value confirmed by
-    /// two independent nodes, whereas a single server's claim is one unverified
+    /// it has one because KadPrefs::reportIPAddress() only commits a value confirmed by
+    /// two different nodes, whereas a single server's claim is one unverified
     /// assertion. Pass @p ignoreKadIP to skip the Kad source — callers that must agree
     /// with what a *specific* server sees need that.
     ///

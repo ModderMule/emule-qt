@@ -7,6 +7,8 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "dialogs/FitDialog.h"
+#include "utils/ArgStr.h"
 
 #include <QCborArray>
 #include <QDateTime>
@@ -30,6 +32,7 @@
 
 #include <cmath>
 #include <vector>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -76,7 +79,7 @@ QString decimalOf(const QString& hex)
 } // namespace
 
 Ed3kStakeGroup::Ed3kStakeGroup(IpcClient* ipc, QWidget* parent)
-    : QGroupBox(tr("Stake tokens (E3S)"), parent)
+    : QGroupBox(tr("Stake tokens (ED3K)"), parent)
     , m_ipc(ipc)
 {
     auto* layout = new QVBoxLayout(this);
@@ -84,7 +87,7 @@ Ed3kStakeGroup::Ed3kStakeGroup(IpcClient* ipc, QWidget* parent)
     m_rateLabel->setWordWrap(true);
     layout->addWidget(m_rateLabel);
 
-    m_tree = makeFlatList({tr("Claim"), tr("Amount (E3S)"), tr("To"), tr("Ready"), tr("State")},
+    m_tree = makeFlatList({tr("Claim"), tr("Amount (ED3K)"), tr("To"), tr("Ready"), tr("State")},
                           QStringLiteral("ed3kStakeClaims"), this);
     m_tree->setFixedHeight(m_tree->fontMetrics().lineSpacing() * 6);
     layout->addWidget(m_tree);
@@ -139,9 +142,9 @@ void Ed3kStakeGroup::fill(const QCborMap& stake)
     else if (decimalOf(rate) == QLatin1String("0"))
         m_rateLabel->setText(tr("Burning for stake is off on this ledger."));
     else
-        m_rateLabel->setText(tr("A credit buys %1 E3S, claimable %2 day(s) after the burn.")
-                                 .arg(e3sText(rate))
-                                 .arg(QLocale().toString(double(delay) / 86400.0, 'g', 3)));
+        m_rateLabel->setText(tr("A credit buys %1 ED3K, claimable %2 day(s) after the burn.")
+                                 .arg(argStr(ed3kText(rate)),
+                                      argStr(QLocale().toString(double(delay) / 86400.0, 'g', 3))));
 
     const qint64 selected = m_tree->currentItem() ? m_tree->currentItem()->data(0, Qt::UserRole).toLongLong() : -1;
     m_tree->clear();
@@ -153,9 +156,9 @@ void Ed3kStakeGroup::fill(const QCborMap& stake)
         const int state = int(c.value(QStringLiteral("state")).toInteger());
         auto* it = new QTreeWidgetItem(m_tree);
         it->setText(0, QString::number(id));
-        it->setText(1, e3sText(c.value(QStringLiteral("amount")).toString()));
+        it->setText(1, ed3kText(c.value(QStringLiteral("amount")).toString()));
         it->setText(2, c.value(QStringLiteral("to")).toString());
-        it->setText(3, QLocale().toString(QDateTime::fromSecsSinceEpoch(readyAt), QLocale::ShortFormat));
+        it->setText(3, toDisplayString(QDateTime::fromSecsSinceEpoch(readyAt)));
         const bool ready = readyAt <= now;
         it->setText(4, state == kClaimClaiming ? tr("Claiming…")
                        : state == kClaimWaiting ? (ready ? tr("Ready") : tr("Waiting"))
@@ -187,7 +190,7 @@ void Ed3kStakeGroup::applyCredit(const QCborMap& credit)
     updateButtons();
 }
 
-QString Ed3kStakeGroup::e3sText(const QString& hex)
+QString Ed3kStakeGroup::ed3kText(const QString& hex)
 {
     QString d = decimalOf(hex);
     if (d.isEmpty())
@@ -199,7 +202,7 @@ QString Ed3kStakeGroup::e3sText(const QString& hex)
     QString frac = d.right(18);
     while (frac.endsWith(u'0'))
         frac.chop(1);
-    whole = QLocale().toString(whole.toULongLong());   // whole E3S fits a u64 for any real amount
+    whole = QLocale().toString(whole.toULongLong());   // whole ED3K fits a u64 for any real amount
     return frac.isEmpty() ? whole : whole + QLocale().decimalPoint() + frac;
 }
 
@@ -224,10 +227,10 @@ QString Ed3kStakeGroup::lookupText(const QCborMap& lookup)
         return lookup.value(QStringLiteral("paid")).toBool() ? tr("Claim %1 is paid already.").arg(id)
                                                              : tr("There is no claim %1 to mint: it was never made, or it is paid already.").arg(id);
     const qint64 readyAt = lookup.value(QStringLiteral("readyAt")).toInteger();
-    const QString when = QLocale().toString(QDateTime::fromSecsSinceEpoch(readyAt), QLocale::ShortFormat);
-    const QString what = tr("Claim %1: %2 E3S to %3.")
-                             .arg(id)
-                             .arg(e3sText(lookup.value(QStringLiteral("amount")).toString()), lookup.value(QStringLiteral("to")).toString());
+    const QString when = toDisplayString(QDateTime::fromSecsSinceEpoch(readyAt));
+    const QString what = tr("Claim %1: %2 ED3K to %3.")
+                             .arg(argStr(id),
+                                  argStr(ed3kText(lookup.value(QStringLiteral("amount")).toString())), argStr(lookup.value(QStringLiteral("to")).toString()));
     return readyAt <= QDateTime::currentSecsSinceEpoch() ? what + QLatin1Char(' ') + tr("Ready since %1.").arg(when)
                                                          : what + QLatin1Char(' ') + tr("Ready at %1.").arg(when);
 }
@@ -250,12 +253,12 @@ void Ed3kStakeGroup::burn()
 {
     if (!m_ipc || !m_configured)
         return;
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Burn for stake"));
     auto* form = new QFormLayout;
     auto* amount = new QDoubleSpinBox(&dlg);
-    amount->setDecimals(6);
-    amount->setRange(0.000001, 1'000'000'000);
+    amount->setDecimals(1);
+    amount->setRange(0.1, 1'000'000'000);
     amount->setValue(1);
     amount->setSuffix(tr(" credits"));
     form->addRow(tr("Burn:"), amount);
@@ -299,7 +302,7 @@ void Ed3kStakeGroup::burn()
     const qint64 micro = qint64(std::llround(amount->value() * kMicro));
     // the second, last question: §6.7 "A burn cannot be undone"
     QMessageBox box(QMessageBox::Warning, tr("Burn for stake"),
-                    tr("Burn %1 credits for stake tokens to %2?").arg(QLocale().toString(amount->value(), 'f', 6), to),
+                    tr("Burn %1 credits for stake tokens to %2?").arg(QLocale().toString(amount->value(), 'f', 1), to),
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setInformativeText(tr("This cannot be undone, and it is public."));
     box.setDefaultButton(QMessageBox::No);

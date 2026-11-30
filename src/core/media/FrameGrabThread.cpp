@@ -8,9 +8,12 @@
 
 #include "media/FrameGrabThread.h"
 
+#include "media/FfmpegLog.h"
+
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QMediaPlayer>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QUrl>
 #include <QVideoFrame>
@@ -30,7 +33,10 @@ void FrameGrabWorker::grabFrames(eMule::FrameGrabRequest request)
         return;
     }
 
+    // before the player: runs after it is gone
+    const auto flushLog = qScopeGuard([] { flushFfmpegLog(); });
     QMediaPlayer player;
+    captureFfmpegLog();
     QVideoSink sink;
     player.setVideoSink(&sink);
     player.setSource(QUrl::fromLocalFile(request.filePath));

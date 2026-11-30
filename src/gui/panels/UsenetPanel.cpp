@@ -38,6 +38,7 @@
 #include <QInputDialog>
 #include "controls/CategoryFilterProxy.h"
 #include "controls/CategoryTabBar.h"
+#include "controls/FilterEdit.h"
 #include "prefs/Preferences.h"
 
 #include <QHBoxLayout>
@@ -291,6 +292,12 @@ void UsenetPanel::promptAddNzbUrl()
         m_poller->refreshNow();
 }
 
+void UsenetPanel::applyDisplayOptions()
+{
+    updateCategoryTabInfo();
+    m_textFilter->setShown(thePrefs.showExtControls());
+}
+
 // ---------------------------------------------------------------------------
 // Private — construction
 // ---------------------------------------------------------------------------
@@ -340,6 +347,8 @@ void UsenetPanel::setupUi()
     // release's life and do nothing, because most posts are RAR sets.
     m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Preview"), this);
     connect(m_previewAction, &QAction::triggered, this, &UsenetPanel::onPreview);
+    m_archiveAction = new QAction(menuIcon("ArchivePreview.ico"), tr("Archive Preview"), this);
+    connect(m_archiveAction, &QAction::triggered, this, &UsenetPanel::onArchivePreview);
 
     // Context menu only, and for the same reason: a release queued a week ago is
     // a different question from the one answered when it was added, but it is
@@ -367,6 +376,11 @@ void UsenetPanel::setupUi()
     });
     connect(m_categoryTabBar, &CategoryTabBar::menuRequested, this,
             &UsenetPanel::populateCategoryMenu);
+    // #282: filter box, "Show more controls" only
+    m_textFilter = new FilterEdit(this);
+    m_textFilter->setFixedWidth(200);
+    m_textFilter->setShown(thePrefs.showExtControls());
+    headerRow->addWidget(m_textFilter);
     headerRow->addWidget(m_categoryTabBar);
 
     layout->addLayout(headerRow);
@@ -416,6 +430,8 @@ void UsenetPanel::setupUi()
     // bindColumns only after setModel(): a header with no sections cannot take a
     // restore, and caching that empty state would destroy the saved layout.
     view->bindColumns(QStringLiteral("usenetQueue"), {280, 80, 110, 160, 85, 85, 60, 60, 90});
+    m_textFilter->setHeader(m_view->header());
+    connect(m_textFilter, &FilterEdit::filterChanged, m_categoryProxy, &CategoryFilterProxy::setTextFilter);
 
     connect(m_view, &QWidget::customContextMenuRequested,
             this, &UsenetPanel::onContextMenu);
@@ -658,6 +674,8 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         menu.addSeparator();
         menu.addAction(m_checkAction);
         menu.addAction(m_previewAction);
+        if (!archiveTarget().first.isEmpty())
+            menu.addAction(m_archiveAction);
 
         // The file rows' checkboxes, for a whole selection at once.
         QHash<QString, QList<int>> toSkip;
@@ -1061,6 +1079,8 @@ void UsenetPanel::showDetails(const QString& itemId)
     if (itemId.isEmpty())
         return;
 
+    if (m_detailsDialog && m_detailsDialog->itemId() != itemId)
+        delete m_detailsDialog;   // another release's
     if (m_detailsDialog) {
         m_detailsDialog->raise();
         m_detailsDialog->activateWindow();
@@ -1106,6 +1126,47 @@ QPair<QString, int> UsenetPanel::previewTarget() const
     return {row->id, best->index};
 }
 
+QPair<QString, int> UsenetPanel::archiveTarget() const
+{
+    const QModelIndex current = m_view->currentIndex();
+    if (current.isValid()) {
+        QString ownerId;
+        if (const UsenetFileRow* f = m_model->fileAt(toSourceIndex(current), &ownerId))
+            return f->archive ? qMakePair(ownerId, f->index) : qMakePair(QString(), -1);
+    }
+    const QStringList ids = selectedItemIds();
+    const UsenetItemRow* row = ids.isEmpty() ? nullptr : m_model->findById(ids.first());
+    if (!row || std::ranges::none_of(row->files, &UsenetFileRow::archive))
+        return {QString(), -1};
+    return {row->id, -1};
+}
+
+void UsenetPanel::onArchivePreview()
+{
+    const auto [itemId, fileIndex] = archiveTarget();
+    if (itemId.isEmpty() || !m_ipc || !m_ipc->isConnected())
+        return;
+    // any volume: the core says which one opens the set
+    Ipc::IpcMessage req(Ipc::IpcMsgType::GetArchiveListing);
+    req.append(QStringLiteral("usenet"));
+    req.append(itemId);
+    req.append(qint64(fileIndex));
+    req.append(false);
+    req.append(false);
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), itemId](const Ipc::IpcMessage& resp) {
+        if (!self)
+            return;
+        if (!resp.isValid() || resp.type() == Ipc::IpcMsgType::Error || !resp.fieldBool(0)) {
+            StatusBarNotifier::post(tr("Nothing here can be previewed yet."));
+            return;
+        }
+        self->showDetails(itemId);
+        if (self->m_detailsDialog)
+            self->m_detailsDialog->showArchivePreview(
+                int(resp.fieldMap(1).value(QStringLiteral("index")).toInteger()));
+    });
+}
+
 void UsenetPanel::onCheckAvailability()
 {
     const QStringList ids = selectedItemIds();
@@ -1129,6 +1190,11 @@ void UsenetPanel::onPreview()
 {
     const auto [itemId, fileIndex] = previewTarget();
     if (itemId.isEmpty() || fileIndex < 0) {
+        // nothing to play: what the archive holds
+        if (!archiveTarget().first.isEmpty()) {
+            onArchivePreview();
+            return;
+        }
         // A refusal the daemon can explain — a compressed or solid archive —
         // deserves the explanation rather than the generic line.
         const QString note = previewNote();
@@ -1188,8 +1254,8 @@ void UsenetPanel::updateActions()
     // stream token has to have arrived, or the action offers a URL that cannot
     // be built.
     const auto [previewId, previewIndex] = previewTarget();
-    m_previewAction->setEnabled(!previewId.isEmpty() && previewIndex >= 0
-                                && !m_streamToken.isEmpty());
+    const bool playable = !previewId.isEmpty() && previewIndex >= 0;
+    m_previewAction->setEnabled(playable ? !m_streamToken.isEmpty() : !archiveTarget().first.isEmpty());
 
     // On a disabled action the tooltip is the only place the reason can go.
     const QString note = m_previewAction->isEnabled() ? QString() : previewNote();

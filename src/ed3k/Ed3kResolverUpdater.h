@@ -27,7 +27,6 @@
 
 #include <QDateTime>
 #include <QLockFile>
-#include <QNetworkProxy>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
@@ -60,7 +59,6 @@ public:
     [[nodiscard]] QString dir() const { return m_dir; }
     /// @p on: autoUpdate and hoster downloads on. @p hours: check interval
     void setSchedule(bool on, int hours);
-    void setProxy(const QNetworkProxy& proxy) { m_proxy = proxy; }
     /// The zip that ships with the application; empty: none
     void setBundledZip(const QString& zip);
     /// Tests: a local manifest; default VersionManifest::manifestUrl()
@@ -114,7 +112,6 @@ private:
     bool m_on = false;
     bool m_started = false;
     int m_hours = 24;
-    QNetworkProxy m_proxy{QNetworkProxy::DefaultProxy};
     QUrl m_manifestUrl;
     QString m_bundled;
     int m_bundledRevision = 0;

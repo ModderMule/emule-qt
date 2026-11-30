@@ -70,6 +70,7 @@ private slots:
     void connectAndDisconnect();
     void loginSequence_sendsUserAndNick();
     void ping_autoResponds();
+    void endlessLine_dropsTheConnection();
     void channelMessage_signal();
     void privateMessage_signal();
     void action_signal();
@@ -143,6 +144,17 @@ void tst_IrcClient::loginSequence_sendsUserAndNick()
                      && sent.contains(QStringLiteral("NICK myNick"))));
 
     client.disconnect();
+}
+
+void tst_IrcClient::endlessLine_dropsTheConnection()
+{
+    LoopbackFixture f;
+    QVERIFY(f.setup());
+    QSignalSpy error(&f.client, &IrcClient::socketError);
+    QSignalSpy gone(&f.client, &IrcClient::disconnected);
+    f.serverSocket->write(QByteArray(200 * 1024, 'x'));
+    QTRY_COMPARE_WITH_TIMEOUT(gone.count(), 1, 5000);
+    QVERIFY(error.count() >= 1);
 }
 
 void tst_IrcClient::ping_autoResponds()

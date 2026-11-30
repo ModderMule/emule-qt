@@ -254,7 +254,6 @@ void Ed3kResolverUpdater::startZip(const HosterResolverRelease& r)
     }
     if (!m_nam)
         m_nam = std::make_unique<GuardedNetworkAccessManager>();
-    m_nam->setProxy(m_proxy);
     m_wanted = r;
     m_dl = std::make_unique<HttpStreamDownload>(m_nam.get());
     connect(m_dl.get(), &HttpStreamDownload::finished, this, &Ed3kResolverUpdater::onZipDone);

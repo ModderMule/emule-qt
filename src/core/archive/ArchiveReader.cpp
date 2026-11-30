@@ -4,6 +4,8 @@
 
 #include "archive/ArchiveReader.h"
 #include "archive/ArchiveContentsHook.h"
+#include "prefs/Preferences.h"
+#include "utils/PathUtils.h"
 #include "utils/Log.h"
 
 #include <QDir>
@@ -241,6 +243,33 @@ int tapClose(struct archive*, void* clientData)
     return ARCHIVE_OK;
 }
 
+/// open(QIODevice&)
+struct DeviceClient {
+    QIODevice* device = nullptr;
+    QByteArray buffer;
+};
+
+la_ssize_t deviceRead(struct archive*, void* clientData, const void** buffer)
+{
+    auto* c = static_cast<DeviceClient*>(clientData);
+    *buffer = c->buffer.constData();
+    return la_ssize_t(c->device->read(c->buffer.data(), c->buffer.size()));
+}
+
+la_int64_t deviceSeek(struct archive*, void* clientData, la_int64_t offset, int whence)
+{
+    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
+    const qint64 to = whence == SEEK_CUR ? d.pos() + offset : whence == SEEK_END ? d.size() + offset : qint64(offset);
+    return to >= 0 && d.seek(std::min(to, d.size())) ? la_int64_t(d.pos()) : la_int64_t(ARCHIVE_FATAL);
+}
+
+la_int64_t deviceSkip(struct archive*, void* clientData, la_int64_t request)
+{
+    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
+    const qint64 step = std::min<qint64>(request, d.size() - d.pos());
+    return d.seek(d.pos() + step) ? step : 0;
+}
+
 /// Where a live set's stream stood when a read failed, for the warning.
 ///
 /// libarchive's own text ("Unpacker has written too many bytes") names neither
@@ -274,6 +303,7 @@ struct ArchiveReader::Impl {
     QStringList extracted;        ///< what the last extractAll*() wrote
     ProgressSink sink;            ///< optional; see setProgressSink()
     std::unique_ptr<LiveClient> live;
+    std::unique_ptr<DeviceClient> device; ///< open(QIODevice&)
     std::unique_ptr<TapClient> tapped;   ///< the stream of a tapped read
     ArchiveContentsTap* tap = nullptr;
     bool tapping = false;                ///< this open feeds the tap (not the scan)
@@ -347,6 +377,16 @@ bool ArchiveReader::open(const QStringList& volumes)
     return scanEntries();
 }
 
+bool ArchiveReader::open(QIODevice& device, const QString& name)
+{
+    close();
+    m_impl->device = std::make_unique<DeviceClient>();
+    m_impl->device->device = &device;
+    m_impl->device->buffer.resize(qsizetype(64 * 1024));
+    m_impl->filePath = name;
+    return scanEntries();
+}
+
 // ---------------------------------------------------------------------------
 // close
 // ---------------------------------------------------------------------------
@@ -357,6 +397,7 @@ void ArchiveReader::close()
     m_impl->extracted.clear();
     m_impl->live.reset();
     m_impl->tapped.reset();
+    m_impl->device.reset();
     m_impl->volumes.clear();
     m_impl->source = nullptr;
     m_impl->filePath.clear();
@@ -623,6 +664,14 @@ QString ArchiveReader::safeEntryPath(const QString& destDir, const QString& entr
 // difference between seconds and minutes.
 // ---------------------------------------------------------------------------
 
+bool ArchiveReader::diskFloorReached(const QString& dir)
+{
+    if (!thePrefs.checkDiskspace())
+        return false;
+    const auto free = tryFreeDiskSpace(dir);
+    return free && *free < thePrefs.minFreeDiskSpace();
+}
+
 bool ArchiveReader::extractAll(const QString& destDir)
 {
     if (!m_impl->opened)
@@ -864,6 +913,13 @@ void ArchiveReader::finishTap(bool ok)
         archive_read_set_close_callback(ar, tapClose);
         archive_read_set_callback_data(ar, m_impl->tapped.get());
         result = archive_read_open1(ar);
+    } else if (m_impl->device) {
+        m_impl->device->device->seek(0);
+        archive_read_set_read_callback(ar, deviceRead);
+        archive_read_set_seek_callback(ar, deviceSeek);
+        archive_read_set_skip_callback(ar, deviceSkip);
+        archive_read_set_callback_data(ar, m_impl->device.get());
+        result = archive_read_open1(ar);
     } else {
         std::vector<QByteArray> utf8;
         std::vector<const char*> names;
@@ -997,6 +1053,11 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
     static constexpr int kBufSize = 65536;
     char buf[kBufSize];
 
+    // an archive bomb ends at the free space the user wants kept
+    constexpr qint64 kDiskCheckBytes = 64LL << 20;
+    qint64 sinceDiskCheck = 0;
+    bool diskFull = false;
+
     // A cancelled live set ends mid-member, which the format readers report as
     // corruption. It is not, so it is not logged as such.
     const auto cancelled = [this] { return m_impl->source && m_impl->source->cancelled(); };
@@ -1120,6 +1181,15 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                 break;
             }
             written += put;
+            sinceDiskCheck += put;
+            if (sinceDiskCheck >= kDiskCheckBytes) {
+                sinceDiskCheck = 0;
+                if (diskFloorReached(destDir)) {
+                    diskFull = true;
+                    allOk = false;
+                    break;
+                }
+            }
             // Bounded by bytes, not by blocks: a flush every 64 KiB is 600k
             // flushes on a 40 GB release. The first chunk always reports, so a
             // waiting reader starts as soon as there is anything to read.
@@ -1132,6 +1202,12 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                 tap->entryEnd();
             else
                 tap->spoil();
+        }
+        if (diskFull) {
+            QFile::remove(destPath);
+            m_impl->lastError = QStringLiteral("not enough free disk space");
+            logWarning(QStringLiteral("ArchiveReader: extraction of '%1' stopped: %2").arg(m_impl->filePath, m_impl->lastError));
+            return false;
         }
         // After close(), so "finished" really means the file is complete — and
         // extractedFiles() lists it from here on, which is what lets a cancelled

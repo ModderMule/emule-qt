@@ -92,6 +92,8 @@ public:
 signals:
     /// A row was added, changed or dropped.
     void changed();
+    /// A turn ended after @p bytes of @p root (the file it ended with, when it changed).
+    void turnEnded(const ::ed3k::Root& root, std::uint64_t bytes);
 
 private:
     /// The engine's queue (queueList) merged with what the events told; nullopt: no engine.

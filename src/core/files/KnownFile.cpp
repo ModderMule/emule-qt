@@ -355,6 +355,19 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             if (tag.isBlob())
                 deserializeKadNotes(tag.blobValue());
             break;
+        case FT_POWERSHAREMODE:
+            if (tag.isInt())
+                m_powerShareOverride = tag.intValue() <= static_cast<uint32>(PowerShareMode::Auto)
+                    ? static_cast<int8>(tag.intValue()) : int8{kPowerShareDefault};
+            break;
+        case FT_SOURCEAVAILABILITY:
+            if (tag.isBlob())
+                m_sourceAvailability.deserialize(tag.blobValue());
+            break;
+        case FT_ED3KUPLOADED:
+            if (tag.isInt64())
+                m_ed3kUploaded = tag.int64Value();
+            break;
         case FT_CONTAINERCHECK:
             // Unpacked after the loop: it needs the file name
             if (tag.isBlob())
@@ -451,6 +464,13 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     if (writeContainerCheck)
         ++tagCount;
 
+    if (m_powerShareOverride != kPowerShareDefault)
+        ++tagCount;    // FT_POWERSHAREMODE
+    if (!m_sourceAvailability.isEmpty())
+        ++tagCount;    // FT_SOURCEAVAILABILITY
+    if (m_ed3kUploaded > 0)
+        ++tagCount;    // FT_ED3KUPLOADED
+
     // Extra tags
     tagCount += static_cast<uint32>(tags().size());
 
@@ -541,6 +561,16 @@ bool KnownFile::writeToFile(FileDataIO& file) const
 
     if (writeContainerCheck)
         Tag(FT_CONTAINERCHECK, packContainerCheck(*m_containerCheck)).writeNewEd2kTag(file);
+
+    if (m_powerShareOverride != kPowerShareDefault)
+        Tag(FT_POWERSHAREMODE, static_cast<uint32>(m_powerShareOverride)).writeNewEd2kTag(file);
+    if (!m_sourceAvailability.isEmpty()) {
+        QByteArray blob;
+        m_sourceAvailability.serialize(blob);
+        Tag(FT_SOURCEAVAILABILITY, blob).writeNewEd2kTag(file);
+    }
+    if (m_ed3kUploaded > 0)
+        Tag(FT_ED3KUPLOADED, m_ed3kUploaded).writeNewEd2kTag(file);
 
     // Extra tags
     for (const auto& tag : tags())
@@ -819,6 +849,86 @@ void KnownFile::updateAutoUpPriority()
         emit m_notifier.priorityChanged(m_upPriority);
         noteChanged();
     }
+}
+
+// ---------------------------------------------------------------------------
+// PowerShare
+// ---------------------------------------------------------------------------
+
+void KnownFile::setPowerShareOverride(int mode)
+{
+    const auto value = static_cast<int8>(
+        mode >= 0 && mode <= static_cast<int>(PowerShareMode::Auto) ? mode : kPowerShareDefault);
+    if (value == m_powerShareOverride)
+        return;
+    m_powerShareOverride = value;
+    // A new choice starts over, without the hold time of the old one
+    m_powerShareAutoOn = false;
+    m_powerShareAutoSince = 0;
+    m_powerShareGuessed = false;
+    noteChanged();
+}
+
+PowerShareMode KnownFile::powerShareMode() const
+{
+    return m_powerShareOverride >= 0 ? static_cast<PowerShareMode>(m_powerShareOverride)
+                                     : static_cast<PowerShareMode>(thePrefs.powerShareMode());
+}
+
+bool KnownFile::isPowerShared() const
+{
+    if (isPartFile())
+        return false;
+    const PowerShareMode mode = powerShareMode();
+    return mode == PowerShareMode::On || (mode == PowerShareMode::Auto && m_powerShareAutoOn);
+}
+
+void KnownFile::setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed)
+{
+    m_powerShareGuessed = guessed;
+    m_powerShareAutoOn = on;
+    m_powerShareAutoSince = nowMs;
+    noteChanged();
+}
+
+void KnownFile::addEd3kUploaded(uint64 bytes)
+{
+    if (bytes == 0)
+        return;
+    m_ed3kUploaded += bytes;
+    noteChanged();
+}
+
+double KnownFile::uploadedCopies() const
+{
+    const uint64 size = static_cast<uint64>(fileSize());
+    return allTimeUploadRatio() + (size ? static_cast<double>(m_ed3kUploaded) / static_cast<double>(size) : 0.0);
+}
+
+void KnownFile::setSourceAvailability(const SourceAvailability& a)
+{
+    m_sourceAvailability = a;
+    noteChanged();
+}
+
+SourceAvailability::LocalView KnownFile::localSourceView() const
+{
+    SourceAvailability::LocalView view;
+    view.ed3kPartialPeers = m_ed3kPartialPeers;
+    bool reported = false;
+    for (const auto* client : m_uploadingClients) {
+        const auto& status = client->upPartStatus();
+        if (client->upPartCount() != m_partCount || status.size() < m_partCount)
+            continue;
+        reported = reported || client->upCompleteSourcesCount() > 0;
+        const auto held = std::ranges::count_if(status, [](auto s) { return s != 0; });
+        if (held > 0 && held < m_partCount)
+            ++view.partialPeers;
+    }
+    // Nobody reported: the count below is just us, by default
+    if (reported)
+        view.complete = m_completeSourcesCount;
+    return view;
 }
 
 // ---------------------------------------------------------------------------
@@ -1624,7 +1734,8 @@ bool KnownFile::createAICHHashSetOnly()
 }
 
 bool KnownFile::buildAICHHashSet(const QString& path, uint64 expectedSize,
-                                 AICHRecoveryHashSet& out, const std::atomic<bool>* cancel)
+                                 AICHRecoveryHashSet& out, const std::atomic<bool>* cancel,
+                                 const std::function<void(uint64, uint64)>& onProgress)
 {
     if (path.isEmpty() || expectedSize == 0)
         return false;
@@ -1645,6 +1756,8 @@ bool KnownFile::buildAICHHashSet(const QString& path, uint64 expectedSize,
         if (!createHash(file, partLength, dummyHash, partTree, cancel))
             return false;
         remaining -= partLength;
+        if (onProgress)
+            onProgress(expectedSize - remaining, expectedSize);
     }
 
     out.reCalculateHash(false);

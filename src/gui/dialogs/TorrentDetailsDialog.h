@@ -19,7 +19,10 @@ class QLabel;
 class QPlainTextEdit;
 class QTabWidget;
 
-namespace eMule { class ArchiveContentsView; }
+namespace eMule {
+class ArchiveContentsView;
+class ArchivePreviewPage;
+}
 class QTextBrowser;
 class QTimer;
 class QToolButton;
@@ -37,7 +40,7 @@ class TorrentDetailsDialog : public DetailDialog {
 
 public:
     /// Tab order, for tests and the panel.
-    enum Tab { TabInfo = 0, TabActivity, TabOptions, TabArchive };
+    enum Tab { TabInfo = 0, TabActivity, TabOptions, TabArchive, TabArchivePreview };
 
     TorrentDetailsDialog(IpcClient* ipc, const TorrentListModel* model, const QString& torrentId,
                          QWidget* parent = nullptr);
@@ -49,6 +52,11 @@ public:
 
     /// Apply one GetTorrentDetails reply for the torrent shown. Public for tests.
     void setDetails(const QCborMap& details) override;
+    /// Archive Preview of file @p fileIndex: what the archive holds, as far as it is here.
+    void showArchivePreview(int fileIndex);
+    /// Archives and images (as eD2K's Archive Preview). Public for the panel.
+    [[nodiscard]] static bool isArchive(const QString& fileName);
+    [[nodiscard]] ArchivePreviewPage* previewPage() const { return m_preview; }
     /// Fill Info and Activity from a row. Public for tests.
     void setRow(const TorrentRow& row);
 
@@ -84,6 +92,8 @@ private:
     QTabWidget* m_tabs = nullptr;
     ArchiveContentsView* m_archive = nullptr;   ///< Archive tab (hoster.md §6.1)
     QTimer* m_pollTimer = nullptr;
+
+    ArchivePreviewPage* m_preview = nullptr;    ///< Archive Preview tab
 
     // Info
     QLabel* m_size = nullptr;

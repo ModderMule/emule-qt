@@ -30,7 +30,7 @@ class Ed3kHidingGroup : public QGroupBox {
 public:
     Ed3kHidingGroup(IpcClient* ipc, QWidget* parent = nullptr);
 
-    /// ed3kHide, ed3kHops, ed3kHopShare, ed3kReportProxy*, ed3kAnonHttp of a preferences map.
+    /// ed3kHide, ed3kHops, ed3kHopShare, ed3kForward, ed3kReportProxy*, ed3kAnonHttp of a preferences map.
     void load(const QCborMap& prefs);
     /// The same keys into a SetPreferences request.
     void appendTo(Ipc::IpcMessage& req) const;
@@ -58,6 +58,7 @@ private:
     QCheckBox* m_hideCheck = nullptr;
     QSpinBox* m_hopsSpin = nullptr;
     QLabel* m_zeroHint = nullptr;   ///< "0 = deniable, not hidden" (§2.6)
+    QCheckBox* m_forwardCheck = nullptr;   ///< ed3kForward: also while not hiding
     QSpinBox* m_shareSpin = nullptr;
     QComboBox* m_reportProxyType = nullptr;   ///< data: PROXYTYPE_* (0 = none)
     QLineEdit* m_reportProxyHost = nullptr;

@@ -115,7 +115,7 @@ public:
     /// daemon's upload split; datarate() is MFC's 30 s average.
     [[nodiscard]] uint32 datarateOver(uint32 windowMs) const;
     /// The upload line in KB/s before any split, UNLIMITED when uncapped: USS's live
-    /// limit when on, else maxUploadLimit().
+    /// limit when on, else thePrefs.uploadLineKB().
     [[nodiscard]] static uint32 lineCapKB();
     [[nodiscard]] bool hasActiveUploads() const { return !m_uploadingList.empty(); }
     [[nodiscard]] uint32 friendDatarate() const { return m_friendDatarate; }
@@ -147,7 +147,7 @@ public:
     /// Give the slot of a peer that is taking nothing to someone who is waiting.
     ///
     /// Only while the line is not full (rate + 2 % under the limit for kUnderfillMs,
-    /// or no limit at all) and a reachable client, or a LowID we can call back, is waiting. A slot counts as dead
+    /// or no limit at all), no further slot may be opened (slotRoomLeft()), and a reachable client, or a LowID we can call back, is waiting. A slot counts as dead
     /// when the peer has had all we sent and asked for nothing for kDeadSlotMs, or has data queued and
     /// took none of it after the warm-up, or sent data has gone unacked for
     /// UpDownClient::kUnackedStuckMs (UpDownClient::upSlotActivity). Without this
@@ -155,7 +155,8 @@ public:
     ///
     /// The peer goes back on the waiting list the way a finished session does — no
     /// ban, it may simply be busy with another file — and its address is passed over
-    /// for a slot for kSlotCooldownMs, doubling each time it happens again.
+    /// for a slot for kSlotCooldownMs, doubling each time it happens again — unless the
+    /// session it lost sent a part or more: then the doubling starts over.
     /// One slot per call. @p curTick is passed in so a test can move time.
     void recycleDeadSlots(uint64 curTick);
     /// Drop waiters not heard from in MAX_PURGEQUEUETIME, or whose file is gone. Run
@@ -215,6 +216,10 @@ public:
 
     [[nodiscard]] uint64 maxClientScore() const { return m_maxScore; }
 
+    /// PowerShare holds its share of the slots (thePrefs.powerShareSlotPercent(), always
+    /// at least one, one kept for the rest) and a normal client could take the next one.
+    [[nodiscard]] bool powerShareCapped(uint64 curTick) const;
+
     /// Upload slots of another network on the same line (ed3k, set by the daemon): counted
     /// with ours by acceptNewClient() and the slot ladder, not by the minimum. 0 = none.
     void setForeignSlots(int count) { m_foreignSlots = std::max(0, count); }
@@ -242,6 +247,10 @@ public:
     /// while the rate stayed under kUnderfillSlotPercent of a known limit for
     /// kUnderfillSlotMs and fewer than 90 % of the slot sockets are full. Public for tests.
     [[nodiscard]] bool underfillAllowsSlot(uint64 curTick) const;
+    /// The slot rules would open another slot now, pacing aside: forceNewClient()
+    /// without its timers. recycleDeadSlots() needs it false — with room left the
+    /// waiter gets a slot of its own, no one has to give theirs up. Public for tests.
+    [[nodiscard]] bool slotRoomLeft() const;
     static constexpr uint32 kUnderfillSlotMs = 5'000;
     static constexpr uint32 kUnderfillSlotPercent = 95;
     /// Cap (KB/s) up to which acceptNewClient's slot floor is 3, not MFC's 4; matches
@@ -290,6 +299,14 @@ private:
     /// The file a slot is being served from: its head block's, else the one it asked for.
     [[nodiscard]] static const uint8* servedFileId(const UpDownClient* client);
 
+    /// MFC's rate test: the slots don't carry their minimum rate on average.
+    [[nodiscard]] bool slotRateRefuses(int curUploadSlots, uint32 datarate) const;
+    /// User target rate (uploadSlotTargetRate) and a known limit, missed for kUnderfillSlotMs:
+    /// slots may grow to limit / target whatever the peers take.
+    [[nodiscard]] bool targetRateSlotsOpen(uint64 curTick) const;
+    /// underfillAllowsSlot() without its timers: below the limit, under the cap, line not busy.
+    [[nodiscard]] bool underfillHasRoom() const;
+
     /// Point the client's upload file at the file a block request names — MFC
     /// srchybrid/UploadQueue.cpp:339-358. Removes the slot when that file is no longer
     /// shared; returns false then.
@@ -332,6 +349,8 @@ private:
     [[nodiscard]] bool queueLimitRejects(const UpDownClient* client);
 
     // Slot management
+    /// Not passed over for this slot round: no cooldown, no failing sessions.
+    [[nodiscard]] bool mayTakeSlot(const UpDownClient* client, uint64 curTick) const;
     UpDownClient* findBestClientInQueue();
     bool forceNewClient(bool allowEmptyWaitingQueue = false);
 
@@ -373,6 +392,7 @@ private:
     /// checkForTimeOver()'s score kick. Both are inert while thePrefs.transferFullChunks()
     /// is on, which is the default — MFC gates them the same way.
     uint64 m_maxScore = 0;
+    uint64 m_maxPowerShareScore = 0;   // same, of the PowerShare lane
     int m_foreignSlots = 0;
     uint64 m_lastCalculatedMaxScore = 0;
 

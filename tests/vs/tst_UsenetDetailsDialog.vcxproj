@@ -180,7 +180,15 @@
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\UsenetDetailsDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPage.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewLoader.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ArchivePreviewFile.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPanel.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ListActivation.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\IpcFeedback.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FindInListDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\controls\UsenetQueueModel.cpp" />
     <ClCompile Include="..\..\src\gui\controls\UsenetFileCheckList.cpp" />
     <ClCompile Include="..\..\src\gui\controls\FileCheckButtons.cpp" />
@@ -205,7 +213,19 @@
     <QtMoc Include="..\..\src\gui\dialogs\UsenetDetailsDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPage.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewLoader.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPanel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\UsenetQueueModel.h">

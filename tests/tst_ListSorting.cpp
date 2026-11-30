@@ -21,6 +21,7 @@
 #include "controls/KadContactsModel.h"
 #include "controls/KadSearchesModel.h"
 #include "controls/KnownTypeStyle.h"
+#include "controls/PartBarPainter.h"
 #include "controls/SearchResultsModel.h"
 #include "controls/ServerListModel.h"
 #include "controls/SortableItems.h"
@@ -130,6 +131,8 @@ private slots:
     void sourceRowsFollowMfcColumns();
     void sourceStatusFollowsMfc();
     void a4afSourcesStayBelowAvailableOnes();
+    void a4afOnlyDownloadCanExpand();
+    void jointOnlyDownloadCanExpand();
     void downloadSortHistoryBreaksTies();
     void activeDownloadsAreBoldWhenEnabled();
     void sourcesSortByQueueRankWithDownloadingFirst();
@@ -141,6 +144,7 @@ private slots:
     void filenameCleanupSkipsFinishedAndUnchanged();
     void remainingAndSeenCompleteFollowMfc();
     void knownClientsFollowMfc();
+    void knownClientsShowScoreFactors();
     void uploadStateIsWordedAndSortedByState();
     void removingASearchNameKeepsTheFile();
     void downloadingClientsCarryThePartBar();
@@ -162,6 +166,7 @@ private slots:
     void barShaderShadesRoundBars();
     void barShaderBlendsSubPixelSpans();
     void downloadBarDrawsDataWhereItSits();
+    void completingFileShowsItsProgress();
     void barRangesAreCappedKeepingTheEnds();
 };
 
@@ -1156,6 +1161,38 @@ void tst_ListSorting::knownClientsFollowMfc()
     QCOMPARE(text(6), QStringLiteral("No"));
 }
 
+// The score factors of Client Details, with ext controls only; unknown is blank, not 1
+void tst_ListSorting::knownClientsShowScoreFactors()
+{
+    ClientRow known, unknown;
+    known.userHash = QStringLiteral("a");
+    known.scoreRatio = 2.5;
+    known.analyzerScore = 0.45;
+    known.analyzerReasons = QStringLiteral("file faker");
+    unknown.userHash = QStringLiteral("b");
+
+    ClientListModel model(ClientListMode::KnownClients);
+    model.setClients({known, unknown});
+    const int modifier = model.sharedListColumn() + 1;
+    const int analyzer = modifier + 1;
+    QCOMPARE(model.columnCount(), analyzer + 1);
+    QCOMPARE(model.headerData(modifier, Qt::Horizontal).toString(), QStringLiteral("DL/UP Modifier"));
+    QCOMPARE(model.headerData(analyzer, Qt::Horizontal).toString(), QStringLiteral("Client Analyzer"));
+    QCOMPARE(model.index(0, modifier).data().toString(), QStringLiteral("2.5"));
+    QCOMPARE(model.index(0, analyzer).data().toString(), QStringLiteral("0.45"));
+    QCOMPARE(model.index(0, analyzer).data(Qt::ToolTipRole).toString(), QStringLiteral("file faker"));
+    for (const int col : {modifier, analyzer}) {
+        QCOMPARE(model.index(1, col).data().toString(), QString());
+        QVERIFY(model.index(1, col).data(Qt::UserRole).toDouble() < model.index(0, col).data(Qt::UserRole).toDouble());
+    }
+    const auto ext = model.extColumns();
+    const auto hidden = model.defaultHiddenColumns();
+    for (const int col : {modifier, analyzer}) {
+        QVERIFY(std::ranges::find(ext, col) != ext.end());
+        QVERIFY(std::ranges::find(hidden, col) == hidden.end());
+    }
+}
+
 // MFC GetUploadStateDisplayString (BaseClient.cpp:2480-2510): the daemon sent English
 // text, which no translation could reach, and the column sorted by that text.
 void tst_ListSorting::uploadStateIsWordedAndSortedByState()
@@ -1169,7 +1206,8 @@ void tst_ListSorting::uploadStateIsWordedAndSortedByState()
         rows[i].userHash = QString::number(i);
         rows[i].uploadState = QString::fromLatin1(tokens[i]);
     }
-    rows[1].uploadStalled = true;
+    rows[1].uploadWait = QStringLiteral("Request");
+    rows[2].uploadWait = QStringLiteral("Ack");
 
     ClientListModel model(ClientListMode::KnownClients);
     model.setClients(rows);
@@ -1177,12 +1215,13 @@ void tst_ListSorting::uploadStateIsWordedAndSortedByState()
 
     thePrefs.setShowExtControls(false);
     QCOMPARE(text(0), QStringLiteral("On Queue"));
-    QCOMPARE(text(1), QStringLiteral("Transferring"));   // stalled shows in advanced mode only
+    QCOMPARE(text(1), QStringLiteral("Transferring"));   // waits show in advanced mode only
     QCOMPARE(text(2), QStringLiteral("Standby"));
     QCOMPARE(text(3), QStringLiteral("Banned"));
     QCOMPARE(text(4), QStringLiteral("Connecting"));
     thePrefs.setShowExtControls(true);
     QCOMPARE(text(1), QStringLiteral("Stalled! Waiting for block request."));
+    QCOMPARE(text(2), QStringLiteral("Stalled! Waiting for acknowledgement."));
 
     // uploading, queued, connecting, banned — not alphabetical
     const auto rank = [&model](int row) { return model.index(row, 1).data(Qt::UserRole).toInt(); };
@@ -1758,6 +1797,47 @@ void tst_ListSorting::downloadBarDrawsDataWhereItSits()
     thePrefs.setDepth3D(0);
 }
 
+void tst_ListSorting::completingFileShowsItsProgress()
+{
+    DownloadRow row;
+    row.hash = QStringLiteral("00112233445566778899aabbccddeeff");
+    row.status = QStringLiteral("completing");
+    row.percentCompleted = 100.0;
+    row.completionPermille = 455;
+    DownloadListModel model;
+    model.setDownloads({row});
+    const QModelIndex cell = model.index(0, DownloadListModel::ColProgress);
+    QCOMPARE(cell.data(Qt::DisplayRole).toString(), QStringLiteral("45.5%"));
+    QCOMPARE(cell.data(DownloadListModel::CompletionPercentRole).toDouble(), 45.5);
+    QCOMPARE(cell.data(Qt::UserRole).toDouble(), 100.0);   // sorting keeps the download's own
+
+    row.completionPermille = -1;
+    model.setDownloads({row});
+    QCOMPARE(cell.data(Qt::DisplayRole).toString(), QStringLiteral("100.0%"));
+    QVERIFY(!cell.data(DownloadListModel::CompletionPercentRole).isValid());
+
+    DownloadBarData bar;
+    bar.fileSize = 1000;
+    const auto render = [&] {
+        return renderBar(200, 16, [&](QPainter& p, const QRect& r) {
+            paintDownloadBar(p, r, bar, 100.0, false, false);
+            paintProgressStrip(p, r, 50.0, /*track*/ true);
+        });
+    };
+    thePrefs.setDepth3D(0);
+    QImage image = render();
+    QCOMPARE(image.pixelColor(50, 1), QColor(0, 150, 0));
+    QCOMPARE(image.pixelColor(150, 1), QColor(224, 224, 224));
+    QCOMPARE(image.pixelColor(150, 8), QColor(0, 150, 0));   // the bar below stays green
+
+    // Round: the unfinished strip must not vanish into the green
+    thePrefs.setDepth3D(5);
+    image = render();
+    QCOMPARE(image.pixelColor(50, 1), QColor(0, 224, 0));
+    QVERIFY(image.pixelColor(150, 1).red() > 100);
+    thePrefs.setDepth3D(0);
+}
+
 void tst_ListSorting::barRangesAreCappedKeepingTheEnds()
 {
     std::vector<std::pair<uint64, uint64>> ranges;
@@ -1892,6 +1972,48 @@ void tst_ListSorting::sourceTooltipFollowsMfc()
     url.userName = QStringLiteral("http://example.org/f");
     url.availPartCount = 4;
     QCOMPARE(sourceTooltipText(url, true), QStringLiteral("URL: http://example.org/f\nAvailable parts: 4"));
+}
+
+// all its peers serve another file first: still needs an arrow to list them
+void tst_ListSorting::a4afOnlyDownloadCanExpand()
+{
+    DownloadRow file;
+    file.hash = QStringLiteral("file");
+    file.status = QStringLiteral("empty");
+    file.a4afSrcCount = 2;
+
+    DownloadListModel model;
+    model.setDownloads({file});
+
+    thePrefs.setShowExtControls(true);
+    QVERIFY(model.hasChildren(model.index(0, 0)));
+    // A4AF rows are advanced-mode only: nothing to list
+    thePrefs.setShowExtControls(false);
+    QVERIFY(!model.hasChildren(model.index(0, 0)));
+    thePrefs.setShowExtControls(true);
+}
+
+// joint eD2K download, 0 eD2K sources: its ed3k peers need the arrow
+void tst_ListSorting::jointOnlyDownloadCanExpand()
+{
+    DownloadRow file;
+    file.hash = QStringLiteral("file");
+    file.status = QStringLiteral("empty");
+    file.jointSrcCount = 1;
+
+    DownloadRow waiting = file;
+    waiting.hash = QStringLiteral("waiting");
+    waiting.jointSrcCount = 0;
+    waiting.jointA4afCount = 1;
+
+    DownloadListModel model;
+    model.setDownloads({file, waiting});
+
+    thePrefs.setShowExtControls(false);
+    QVERIFY(model.hasChildren(model.index(0, 0)));
+    QVERIFY(!model.hasChildren(model.index(1, 0)));
+    thePrefs.setShowExtControls(true);
+    QVERIFY(model.hasChildren(model.index(1, 0)));
 }
 
 // MFC's LVCFMT_RIGHT columns. Only the server list answered the role.

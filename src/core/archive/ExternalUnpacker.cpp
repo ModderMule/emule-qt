@@ -8,9 +8,9 @@
 #include "archive/ArchiveReader.h"
 #include "utils/Log.h"
 #include "utils/SafeRemove.h"
+#include "utils/ArgStr.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -215,7 +215,7 @@ ExternalUnpacker::Result ExternalUnpacker::extract(const QStringList& volumes,
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
 
     QString error;
-    const int code = run(args, redacted, {}, nullptr, error);
+    const int code = run(args, redacted, {}, nullptr, error, staging);
 
     harvest(staging, destDir, result);
     removeDirTree(staging);
@@ -250,8 +250,8 @@ ExternalUnpacker::Result ExternalUnpacker::extract(const QStringList& volumes,
 
     result.outcome = Outcome::Failed;
     result.error = QObject::tr("%1 could not unpack %2 (exit %3)")
-                       .arg(toolName(), QFileInfo(archive).fileName())
-                       .arg(code);
+                       .arg(argStr(toolName()), argStr(QFileInfo(archive).fileName()),
+                            argStr(code));
     return result;
 }
 
@@ -478,8 +478,8 @@ ExternalUnpacker::Result ExternalUnpacker::extractStreamed(const QStringList& vo
     result.outcome = Outcome::Failed;
     result.error = m_cancelled.load() ? QObject::tr("Cancelled")
                                       : QObject::tr("%1 could not unpack %2 (exit %3)")
-                                            .arg(toolName(), QFileInfo(volumes.first()).fileName())
-                                            .arg(code);
+                                            .arg(argStr(toolName()), argStr(QFileInfo(volumes.first()).fileName()),
+                                                 argStr(code));
     return result;
 }
 
@@ -488,16 +488,21 @@ qint64 ExternalUnpacker::streamMemberTo(const QStringList& volumes, const QStrin
 {
     if (volumes.isEmpty() || !available())
         return -1;
+    // the name is the archive's: no option, and no list file (works after -- too)
+    if (member.startsWith(u'-') || member.startsWith(u'@')) {
+        logWarning(QStringLiteral("ExternalUnpacker: refusing member '%1'").arg(member));
+        return -1;
+    }
 
     QStringList args;
     if (m_kind == Kind::SevenZip) {
         args = { QStringLiteral("x"), QStringLiteral("-so"), QStringLiteral("-y"),
-                 QStringLiteral("-bd"), passwordArg(password), volumes.first(), member };
+                 QStringLiteral("-bd"), passwordArg(password), QStringLiteral("--"), volumes.first(), member };
     } else {
         // `p` prints a member; `-inul` suppresses the banner, which would
         // otherwise be the first bytes of the "file".
         args = { QStringLiteral("p"), QStringLiteral("-inul"), passwordArg(password),
-                 volumes.first(), member };
+                 QStringLiteral("--"), volumes.first(), member };
     }
     QStringList redacted = args;
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
@@ -528,7 +533,8 @@ QString ExternalUnpacker::passwordArg(const QString& password) const
 }
 
 int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedArgs,
-                          const QString& stdoutPath, QByteArray* captured, QString& error)
+                          const QString& stdoutPath, QByteArray* captured, QString& error,
+                          const QString& outputDir)
 {
     QProcess process;
     process.setProgram(m_toolPath);
@@ -559,6 +565,8 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
     QByteArray tail;
     QElapsedTimer clock;
     clock.start();
+    QElapsedTimer diskClock;
+    diskClock.start();
 
     for (;;) {
         const bool done = process.waitForFinished(200);
@@ -589,6 +597,17 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
             error = QStringLiteral("cancelled");
             break;
         }
+        // an archive bomb ends at the free space the user wants kept
+        if (const QString dir = toFile ? QFileInfo(stdoutPath).absolutePath() : outputDir;
+            !dir.isEmpty() && diskClock.elapsed() >= 1'000) {
+            diskClock.restart();
+            if (ArchiveReader::diskFloorReached(dir)) {
+                process.kill();
+                process.waitForFinished(2'000);
+                error = QStringLiteral("not enough free disk space");
+                break;
+            }
+        }
         if (clock.elapsed() > m_timeoutMs) {
             process.kill();
             process.waitForFinished(2'000);
@@ -618,9 +637,21 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
 void ExternalUnpacker::harvest(const QString& staging, const QString& destDir, Result& result)
 {
     const QDir stagingDir(staging);
-    QDirIterator it(staging, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString from = it.next();
+    // no symlinks, no junctions (QDirIterator follows those): one could point outside and the
+    // file there would be shared
+    QStringList members;
+    for (QStringList dirs{staging}; !dirs.isEmpty();) {
+        const QFileInfoList entries = QDir(dirs.takeLast()).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+        for (const QFileInfo& fi : entries) {
+            if (isDirLink(fi))
+                logWarning(QStringLiteral("ExternalUnpacker: refusing link '%1'").arg(fi.filePath()));
+            else if (fi.isDir())
+                dirs << fi.filePath();
+            else
+                members << fi.filePath();
+        }
+    }
+    for (const QString& from : std::as_const(members)) {
         const QString relative = stagingDir.relativeFilePath(from);
 
         const QString to = ArchiveReader::safeEntryPath(destDir, relative);

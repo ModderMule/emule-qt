@@ -5,6 +5,7 @@
 
 #include "webserver/WebServer.h"
 #include "webserver/ApiOpBuilder.h"
+#include "utils/HosterLinkPrivacy.h"
 
 #include <QCborMap>
 #include <QCborValue>
@@ -85,7 +86,28 @@ const QStringList& hosterStateNames()
     QJsonObject o = row.toJsonObject();
     const auto state = row.value(L("state")).toInteger();
     o.insert(L("state"), hosterStateNames().value(int(state), s("unknown")));
+    o.insert(L("linkLooksPrivate"), linkLooksPrivate(row.value(L("url")).toString()));
     return o;
+}
+
+/// GetHosterProxyBuy as JSON; phase named (Ed3kProxyBuyer::Phase).
+[[nodiscard]] QJsonObject proxyBuyJson(const QCborMap& info)
+{
+    static const QStringList names{s("idle"), s("searching"), s("noProxies"), s("overPrice"), s("noCredits"), s("hiding"),
+                                   s("checking"), s("queued"), s("downloading"), s("paused"), s("spendCap"), s("tooLarge"),
+                                   s("disputed"), s("verifying"), s("changed"), s("gone"), s("badLink"), s("ledgerDown")};
+    QJsonObject o = info.toJsonObject();
+    o.insert(L("phase"), names.value(int(info.value(L("phase")).toInteger()), s("unknown")));
+    return o;
+}
+
+/// The hoster item @p id as GetHosterItems has it; empty: none.
+[[nodiscard]] QCborMap hosterItem(const HosterWebBackend& backend, quint32 id)
+{
+    for (const QCborValue& v : backend.items())
+        if (v.toMap().value(L("id")).toInteger() == qint64(id))
+            return v.toMap();
+    return {};
 }
 
 [[nodiscard]] Result hosterUnavailable()
@@ -324,7 +346,9 @@ void WebServer::addHosterOperations()
                             "List hoster downloads",
                             "Downloads from one-click hosters and web links, resolved by the "
                             "hoster plugins: state, size and done in bytes, speed in bytes/s, "
-                            "package. \"needsUser\" waits for a captcha or password in the app.");
+                            "package. \"needsUser\" waits for a captcha or password in the app. viaProxy: "
+                            "downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, "
+                            "so not shared; linkLooksPrivate: the link may carry a login or session.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("hoster_list");
         op.handler = [this](const Call& c) {
@@ -422,6 +446,142 @@ void WebServer::addHosterOperations()
                 return error(404, s("No such hoster download"));
             return ok(QJsonObject{{s("ok"), true}, {s("id"), qint64(id)}});
         };
+        add(op);
+    }
+    addHosterProxyOperations();
+}
+
+void WebServer::addHosterProxyOperations()
+{
+    const auto add = [this](Operation op) { m_api.add(std::move(op)); };
+    const auto idParam = [] { return pathInt(s("id"), s("Hoster item id from GET /hoster.")).atLeast(0); };
+    {
+        Operation op = make("hoster.proxy", Method::Get, "/api/v1/hoster/{id}/proxy", "Hoster",
+                            "Proxies of a hoster download",
+                            "What came through hoster proxies: phase, spent and spentToday (µ credits), "
+                            "open samples, disputes, ownChecked (pieces fetched with the own account to compare), "
+                            "ownInconclusive (of them other, too late to count), and per proxy node, site, floor and price (µ credits per MiB), "
+                            "paid, pieces, state, note, resumeAt (unix s), sampled, ownSampled, host (the mirror it fetches). "
+                            "mirrors: other links of the file with host, state, by (root, checksum or kad), note, pieces; "
+                            "kadOnly: only Kad records say the links are one file.");
+        op.flags = ReadOnly;
+        op.mcpTool = s("hoster_proxy");
+        op.params = {idParam()};
+        op.handler = [this](const Call& c) {
+            if (!m_hosterBackend || !m_hosterBackend->available())
+                return hosterUnavailable();
+            const auto info = m_hosterBackend->proxyBuy(quint32(c.integer(L("id"))));
+            return info ? ok(proxyBuyJson(*info)) : error(404, s("Nothing downloaded through proxies"));
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hoster.proxyStart", Method::Post, "/api/v1/hoster/{id}/proxy", "Hoster",
+                            "Download a hoster link through proxies",
+                            "Other users' premium accounts fetch it, paid with credits within the proxy "
+                            "preferences. The proxies learn the link and this node's address. Bytes fetched so far "
+                            "without a known root are thrown away. A link with linkLooksPrivate (GET /hoster) "
+                            "is refused with 409 unless allowPrivateLink is sent too.");
+        op.flags = Destructive;
+        op.mcpTool = s("hoster_proxy_start");
+        op.params = {idParam(),
+                     bodyBool(s("allowPrivateLink"), s("Send the link although it may carry a login or session.")).def(false)};
+        op.handler = [this](const Call& c) {
+            if (!m_hosterBackend || !m_hosterBackend->available())
+                return hosterUnavailable();
+            const auto id = quint32(c.integer(L("id")));
+            const QCborMap item = hosterItem(*m_hosterBackend, id);
+            if (item.isEmpty())
+                return error(404, s("No such hoster download"));
+            if (!c.flag(L("allowPrivateLink")) && linkLooksPrivate(item.value(L("url")).toString())) {
+                Result r = error(409, s("The link may carry your login or session; send allowPrivateLink to go on"));
+                QJsonObject body = r.body.toObject();
+                body.insert(L("linkLooksPrivate"), true);
+                r.body = body;
+                return r;
+            }
+            if (const QString why = m_hosterBackend->setViaProxy(id, true); !why.isEmpty())
+                return error(409, why);
+            return ok(QJsonObject{{s("ok"), true}, {s("id"), qint64(id)}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hoster.proxyStop", Method::Post, "/api/v1/hoster/{id}/proxy/stop", "Hoster",
+                            "Stop using proxies for a hoster download",
+                            "Downloaded from the hoster again. What came through proxies and is not verified is "
+                            "thrown away.");
+        op.flags = Destructive;
+        op.mcpTool = s("hoster_proxy_stop");
+        op.params = {idParam()};
+        op.handler = [this](const Call& c) {
+            if (!m_hosterBackend || !m_hosterBackend->available())
+                return hosterUnavailable();
+            const auto id = quint32(c.integer(L("id")));
+            if (hosterItem(*m_hosterBackend, id).isEmpty())
+                return error(404, s("No such hoster download"));
+            if (const QString why = m_hosterBackend->setViaProxy(id, false); !why.isEmpty())
+                return error(409, why);
+            return ok(QJsonObject{{s("ok"), true}, {s("id"), qint64(id)}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterProxy.cache", Method::Get, "/api/v1/hoster-proxy/cache", "Hoster",
+                            "The proxy cache",
+                            "Files this node's premium accounts fetched for others: running, cap and used (bytes), "
+                            "seed (the default), rows with link id (hex), size, name, host, have and total (pieces), "
+                            "lastUse, pinnedUntil (unix s), seed, whole, root, sold (bytes).");
+        op.flags = ReadOnly;
+        op.mcpTool = s("hoster_proxy_cache");
+        op.handler = [this](const Call&) {
+            const QCborMap cache = m_hosterBackend ? m_hosterBackend->proxyCache() : QCborMap{};
+            return cache.isEmpty() ? hosterUnavailable() : ok(cache.toJsonObject());
+        };
+        add(op);
+    }
+    // one entry of the cache: link id + size
+    const auto entryParams = [] {
+        return QList<Param>{pathStr(s("link"), s("Link id from the cache list.")).range(64, 64),
+                            bodyInt(s("size"), s("Size from the cache list.")).req().atLeast(1)};
+    };
+    const auto act = [this](const Call& c, HosterWebBackend::CacheAction action) -> Result {
+        if (!m_hosterBackend || !m_hosterBackend->available())
+            return hosterUnavailable();
+        const QString why = m_hosterBackend->proxyCacheAction(action, c.str(L("link")).toLower(), c.integer(L("size")),
+                                                              c.str(L("folder")));
+        if (!why.isEmpty())
+            return error(409, why);
+        return ok(QJsonObject{{s("ok"), true}});
+    };
+    {
+        Operation op = make("hosterProxy.cacheSeed", Method::Post, "/api/v1/hoster-proxy/cache/{link}/seed", "Hoster",
+                            "Seed a file of the proxy cache, or stop",
+                            "Only whole files are seeded over ed3k.");
+        op.mcpTool = s("hoster_proxy_cache_seed");
+        op.params = entryParams() << bodyBool(s("on"), s("Seed it.")).req();
+        op.handler = [act](const Call& c) {
+            return act(c, c.flag(L("on")) ? HosterWebBackend::CacheAction::SeedOn : HosterWebBackend::CacheAction::SeedOff);
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterProxy.cacheRemove", Method::Post, "/api/v1/hoster-proxy/cache/{link}/remove", "Hoster",
+                            "Remove a file from the proxy cache");
+        op.flags = Destructive;
+        op.mcpTool = s("hoster_proxy_cache_remove");
+        op.params = entryParams();
+        op.handler = [act](const Call& c) { return act(c, HosterWebBackend::CacheAction::Remove); };
+        add(op);
+    }
+    {
+        Operation op = make("hosterProxy.cacheExport", Method::Post, "/api/v1/hoster-proxy/cache/{link}/export", "Hoster",
+                            "Write a decrypted copy of a cached file to a folder of the server",
+                            "Whole files only, under the name the hoster tells; in the background, a log line tells "
+                            "the end.");
+        op.mcpTool = s("hoster_proxy_cache_export");
+        op.params = entryParams() << bodyStr(s("folder"), s("Existing, writable folder.")).req().range(1, 4096);
+        op.handler = [act](const Call& c) { return act(c, HosterWebBackend::CacheAction::Export); };
         add(op);
     }
 }

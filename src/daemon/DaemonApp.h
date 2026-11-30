@@ -9,19 +9,20 @@
 #include "BtShareGuard.h"
 #include "LandedFiles.h"
 #include "LogRelay.h"
+#include "SharedFileOrigins.h"
 #include "net/BindAddress.h"
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 
 #include <cstdint>
 #include <memory>
 #include <vector>
 
-class QTimer;
-
 namespace eMule {
 class ArchiveFill;
+class KnownFile;
 
 class BandwidthCoordinator;
 class ScheduleNetworkBridge;
@@ -31,6 +32,9 @@ class IpcListenWatch;
 class ApiEventFeeder;
 class ApiEventHub;
 class DaemonApiBackend;
+class ArrSearchBridge;
+class ArrWanted;
+class GluetunPortSync;
 class DaemonEd3kWebBackend;
 class DaemonIndexerWebBackend;
 class DaemonHosterWebBackend;
@@ -48,7 +52,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kShared; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -150,6 +154,9 @@ private:
     void stopWebServer();
     void restartWebServer();
     void onWebServerConfigChanged();
+    /// Sonarr/Radarr feed poller and Gluetun port sync follow the preferences.
+    void applyArrAndGluetun();
+    void onGluetunPort(quint16 port);
 
     /// Re-apply the news-server list after an Options save. Reached from any
     /// IPC client through IpcServer::usenetConfigChanged.
@@ -157,6 +164,12 @@ private:
     /// Files never shared on eD2K/Kad and ed3k: ed3k plain copies, hoster and Usenet
     /// downloads while their share switch is off (#177)
     [[nodiscard]] bool neverShared(const QString& path) const;
+    /// What the torrents and landed lists say of @p path.
+    [[nodiscard]] SharedFileOrigins::Origins originsOfPath(const QString& path) const;
+    /// Remembers the origins of a shared file by its hash.
+    void noteSharedOrigin(const KnownFile* file);
+    /// The same for the shared files under @p pathKeys; refreshes their rows.
+    void noteSharedOriginsOf(const QSet<QString>& pathKeys);
     /// Landed files kept out of eD2K (hoster/Usenet share switch off) to Ed3kShared for their
     /// `ed2k` ALIAS alone, and whether new eD2K hashes may be made (eD2K not disabled).
     void syncEd3kAliasOnly();
@@ -222,6 +235,10 @@ private:
     std::unique_ptr<DaemonEd3kWebBackend> m_ed3kWebBackend;
     std::unique_ptr<DaemonIndexerWebBackend> m_indexerWebBackend;
     std::unique_ptr<DaemonApiBackend> m_apiBackend;
+    /// Sonarr/Radarr Torznab searches + synthetic feed, and its Wanted poller
+    std::unique_ptr<ArrSearchBridge> m_arrBridge;
+    std::unique_ptr<ArrWanted> m_arrWanted;
+    std::unique_ptr<GluetunPortSync> m_gluetun;
     /// Events for GET /api/v1/events; outlive a web-server restart.
     ApiEventHub* m_eventHub = nullptr;
     ApiEventFeeder* m_eventFeeder = nullptr;
@@ -229,6 +246,9 @@ private:
     std::unique_ptr<usenet::UsenetSession> m_usenetSession;
     /// finished Usenet downloads in incoming: kept out of the share while usenetShareFiles is off
     LandedFiles m_usenetLanded;
+    /// origins of shared files by hash, for the Shared Files network filter
+    SharedFileOrigins m_sharedOrigins;
+    QTimer m_sharedOriginsSave;
 #ifdef EMULE_HAVE_BITTORRENT
     std::unique_ptr<bt::BtSession> m_btSession;
     /// files of unfinished torrents stay out of the share (#124)
@@ -239,6 +259,7 @@ private:
 #ifdef EMULE_HAVE_ED3K
     /// hoster downloads in incoming: kept out of the share while ed3kHosterShareFiles is off
     LandedFiles m_hosterLanded;
+    LandedFiles m_hosterHeld;   ///< downloaded through proxies, not proven (proxy.md §6.3): never shared
     /// The ed3k node (packmule); started after Usenet, stopped before it
     std::unique_ptr<ed3k::Ed3kSession> m_ed3kSession;
     /// the interface selection the node's own socket was pinned under (an adapter switch restarts it)
@@ -253,6 +274,8 @@ private:
     std::unique_ptr<ed3k::Ed3kFriends> m_ed3kFriends;
     /// ed3k rooms (Ed3kRoomsBridge); dies before the session
     std::unique_ptr<ed3k::Ed3kRooms> m_ed3kRooms;
+    /// rooms found, own listings; dies before the rooms
+    std::unique_ptr<ed3k::Ed3kRoomDirectory> m_ed3kRoomDirectory;
     /// node list sources (pref ed3kNodeLists) and the asks of ed3k:nodes links; dies before the session
     std::unique_ptr<ed3k::Ed3kBootstrap> m_ed3kBootstrap;
     /// readable names and the local website server (Ed3kNamesBridge, pref ed3kSitePort); die before the session
@@ -263,6 +286,7 @@ private:
     /// the upload queue view (GetUploads), filter lists (Ed3kFiltersBridge), the chaintube
     /// chain (prefs ed3kChain*); die before the session
     std::unique_ptr<ed3k::Ed3kUploads> m_ed3kUploads;
+    std::unique_ptr<ed3k::Ed3kPowerShare> m_ed3kPowerShare;
     std::unique_ptr<ed3k::Ed3kFilters> m_ed3kFilters;
     std::unique_ptr<ed3k::Ed3kChain> m_ed3kChain;
     /// plain ed3k downloads (Ed3kDownloadsBridge) and ed3k keyword search (SearchType::Ed3k
@@ -271,6 +295,8 @@ private:
     std::unique_ptr<ed3k::Ed3kSearch> m_ed3kSearch;
     /// eD2K downloads fed from ed3k too (§14.4); dies before the session
     std::unique_ptr<ed3k::Ed3kEd2kJoin> m_ed2kJoin;
+    /// candidate files (pref ed3kCandidates); dies before the join, the downloads and both sessions
+    std::unique_ptr<ed3k::Ed3kCandidates> m_ed3kCandidates;
     /// followed sets (their members through m_ed3kDownloads) and live streams (on the website
     /// server's port, Ed3kSetsBridge); die before the downloads and the website server
     /// paid subscriptions (Ed3kPaidBridge); the sets follow paid sets there: dies after them
@@ -285,6 +311,8 @@ private:
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
+    std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
+    std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)
     /// archive contents records (hoster.md §6.1, ArchiveContentsBridge); readers of the
     /// unpack hook stop on m_archiveCancel
     std::unique_ptr<ed3k::Ed3kArchiveContents> m_archiveContents;
@@ -327,6 +355,8 @@ private:
     /// (hoster.md §6.1). Not for private torrents.
     /// The torrent join's archive sets: contents published from its verify read, or not.
     void applyTorrentArchiveContents();
+    /// Ed3kCandidates with its searches and hidden downloads
+    void startEd3kCandidates();
     /// ed3kAnonEd2k/Torrent/Usenet/Hoster into the joins (hops.md §1): a change restarts the join
     void applyJoinKeys();
     /// eD2K/Usenet/BitTorrent share of the global limits; after both sessions

@@ -17,13 +17,13 @@ namespace eMule::ed3k {
 namespace {
 
 /// the optional extensions of version 1 by the names of their documents (ext::switch)
-constexpr std::array<std::pair<const char*, std::uint64_t>, 23> kExtensions{{
+constexpr std::array<std::pair<const char*, std::uint64_t>, 24> kExtensions{{
     {"alias", ED3K_EXT_ALIAS},
     {"bootstrap", ED3K_EXT_BOOTSTRAP},
     {"browse", ED3K_EXT_BROWSE},
     {"chaintube", ED3K_EXT_CHAINTUBE},
     {"chat", ED3K_EXT_CHAT},
-    {"credit", ED3K_EXT_CREDIT},
+    // no "credit": uploads always earn, the prefs switch only the downloader's side
     {"file-set", ED3K_EXT_FILE_SET},
     {"filter-list", ED3K_EXT_FILTER_LIST},
     {"flood-protection", ED3K_EXT_FLOOD_PROTECTION},
@@ -41,6 +41,7 @@ constexpr std::array<std::pair<const char*, std::uint64_t>, 23> kExtensions{{
     {"usenet", ED3K_EXT_USENET},
     {"room", ED3K_EXT_ROOM},
     {"name", ED3K_EXT_NAMES},
+    {"proxy", ED3K_EXT_PROXY},   // needs hoster
 }};
 
 constexpr char kBase32[] = "abcdefghijklmnopqrstuvwxyz234567";

@@ -54,6 +54,7 @@ struct UsenetFetchRequest {
 
     NzbSegment segment;
     QString targetPath;
+    qint64 maxFileEnd = 0;   ///< NzbFileInfo::maxFileEnd(); 0 = no limit
     QStringList groups;   ///< the file's newsgroups; only used with joinGroup
 
     /// Failover rung, already normalized by the pool's level mapping.

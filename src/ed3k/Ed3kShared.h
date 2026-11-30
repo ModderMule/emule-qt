@@ -76,6 +76,9 @@ struct SharedEntry {
     bool ed3kOnly = false;
     /// the share list's date of it (secs, stat'ed off the main thread); 0 = unknown
     time_t fileDate = 0;
+    /// PowerShare is on for it now (KnownFile::isPowerShared): the engine's queue serves its
+    /// requesters first
+    bool powerShared = false;
 
     [[nodiscard]] bool hasNote() const { return rating != 0 || !comment.isEmpty(); }
 };
@@ -215,6 +218,9 @@ public:
     void setAliasOnlyFiles(const QStringList& paths);
     /// The eD2K hash an alias-only file was read to; empty: none (yet).
     [[nodiscard]] QByteArray aliasOnlyEd2k(const QString& path) const;
+    /// The SAME Alias message (proto) of scheme and id.
+    [[nodiscard]] static ::ed3k::Bytes sameAlias(std::string_view scheme, std::span<const std::uint8_t> id, std::uint64_t size,
+                                                 const ::ed3k::Root& root, const QString& name);
     /// The `ed2k` Alias message (proto) of a file (alias.md §2): MD4 ‖ size as 8 B big endian.
     [[nodiscard]] static ::ed3k::Bytes ed2kAlias(const QByteArray& md4, std::uint64_t size, const ::ed3k::Root& root,
                                                  const QString& name);
@@ -244,6 +250,7 @@ protected:
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
     [[nodiscard]] bool sharedGone(const Shared& s) const override;
     [[nodiscard]] ::ed3k::UploadPriority uploadPriority(const Shared& s) const override;
+    [[nodiscard]] bool powerShared(const Shared& s) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
     /// The share list follows the hiding switch (no eD2K ALIAS under the anonymous key).
@@ -337,7 +344,7 @@ private:
     void rehash(const QByteArray& md4);
     /// Files whose shares the base closed (gone or changed): dropped, taken again if listed.
     void recheck();
-    /// Upload priorities read again (the user's, or auto): changed ones to the engine.
+    /// Upload priorities and PowerShare read again (the user's, or auto): changed ones to the engine.
     /// Own notes too: a changed one published, a held one again before it expires.
     void refreshPriorities();
     /// Publishes @p f's NOTE record (rating, comment, nick) when it has one and does not hold

@@ -136,6 +136,9 @@ public:
     /// that are still there. Rebuilding costs CPU and never costs an article.
     void invalidate();
 
+    /// The `.001`/`.002` pieces of the file @p fileIndex is one of, in order; empty: it is none.
+    [[nodiscard]] static QList<int> splitMembersOf(const UsenetQueueItem& item, int fileIndex);
+
 private:
     /// What a volume's headers told us. Keyed by NZB file index.
     struct VolumeCache {
@@ -205,7 +208,6 @@ private:
     /// difference never shows; with a small-article post, asking for 8 KB leaves
     /// the name unsettled forever and the prefetch loops.
     [[nodiscard]] static qint64 nameProbeBytes(const UsenetQueueItem& item);
-    [[nodiscard]] static QList<int> splitMembersOf(const UsenetQueueItem& item, int fileIndex);
     [[nodiscard]] static bool readIfAvailable(const UsenetQueueItem& item, int fileIndex,
                                               qint64 offset, qint64 length, QByteArray& out);
 

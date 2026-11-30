@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <algorithm>
+
 namespace eMule {
 
 LandedFiles::LandedFiles(QString listPath)
@@ -52,6 +54,40 @@ void LandedFiles::add(const QStringList& paths)
         return;
     while (m_paths.size() > kMaxEntries)
         m_keys.remove(SharedFileList::pathKey(m_paths.takeFirst()));
+    save();
+}
+
+void LandedFiles::remove(const QStringList& paths)
+{
+    bool removed = false;
+    for (const QString& path : paths) {
+        const QString key = SharedFileList::pathKey(path);
+        if (!m_keys.remove(key))
+            continue;
+        m_paths.removeIf([&key](const QString& p) { return SharedFileList::pathKey(p) == key; });
+        removed = true;
+    }
+    if (removed)
+        save();
+}
+
+void LandedFiles::rename(const QString& oldPath, const QString& newPath)
+{
+    if (newPath.isEmpty() || oldPath == newPath || !contains(oldPath))
+        return;
+    const QString oldKey = SharedFileList::pathKey(oldPath);
+    const QString newKey = SharedFileList::pathKey(newPath);
+    m_keys.remove(oldKey);
+    const bool listed = m_keys.contains(newKey);
+    if (!listed)
+        m_keys.insert(newKey);
+    const auto it = std::ranges::find_if(m_paths, [&oldKey](const QString& p) { return SharedFileList::pathKey(p) == oldKey; });
+    if (it != m_paths.end()) {
+        if (listed)
+            m_paths.erase(it);
+        else
+            *it = newPath;
+    }
     save();
 }
 

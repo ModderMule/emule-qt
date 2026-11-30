@@ -21,8 +21,10 @@
 #include "PowerManager.h"
 #include "ScheduleNetworkBridge.h"
 #include "BandwidthCoordinator.h"
+#include "ArchiveListingBridge.h"
 #include "BtBridge.h"
 #include "BtFileIndex.h"
+#include "SharedFileRows.h"
 #include "BtCreateBridge.h"
 #include "Ed3kBridge.h"
 #include "Ed3kCreditBridge.h"
@@ -55,8 +57,12 @@
 #include "PortTestRunner.h"
 #include "net/PortTestApi.h"
 #include "net/ReachabilityWatch.h"
+#include "portmap/GluetunPortSync.h"
+#include "webserver/ArrSearchBridge.h"
+#include "webserver/ArrWanted.h"
 #include "ipfilter/IPFilter.h"
 #include "kademlia/KadLog.h"
+#include "media/FfmpegLog.h"
 #include "net/BindAddress.h"
 #include "net/ClientUDPSocket.h"
 #include "net/HttpDefaults.h"
@@ -82,6 +88,7 @@
 #include "Ed3kUploads.h"
 #include "Ed3kDownloads.h"
 #include "Ed3kFriends.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
 #include "Ed3kSearch.h"
 #include "Ed3kPlainCopies.h"
@@ -96,11 +103,19 @@
 #include "Ed3kSession.h"
 #include "SingleTransfer.h"
 #include "Ed3kShared.h"
+#include "Ed3kPowerShare.h"
+#include "transfer/PowerShare.h"
 #include "Ed3kSiteServer.h"
 #include "Ed3kUsenetJoin.h"
 #include "Ed3kTorrentJoin.h"
+#include "Ed3kCandidateSearch.h"
+#include "Ed3kCandidates.h"
 #include "Ed3kEd2kJoin.h"
+#include "MetaRowFiles.h"
 #include "Ed3kHosterJoin.h"
+#include "Ed3kProxy.h"
+#include "Ed3kProxyBuyer.h"
+#include "Ed3kProxyBridge.h"
 #include "Ed3kArchiveContents.h"
 #include "ArchiveFill.h"
 #include "Ed3kHosterCatalog.h"
@@ -132,6 +147,7 @@
 #include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/SafeRemove.h"
+#include "utils/ArgStr.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -169,6 +185,14 @@ namespace {
 
 /// Process lifetime, not DaemonApp's: a worker thread can log until it is joined.
 Q_GLOBAL_STATIC(Ipc::LogRelay, s_logRelay)
+
+QSet<QString> pathKeysOf(const QStringList& paths)
+{
+    QSet<QString> keys;
+    for (const QString& p : paths)
+        keys.insert(SharedFileList::pathKey(p));
+    return keys;
+}
 
 } // namespace
 
@@ -250,7 +274,8 @@ bool DaemonApp::start()
         thePrefs.setIpcTokens(tokens);
         thePrefs.save();
     }
-    logInfo(QStringLiteral("IPC auth token: %1").arg(tokens.first()));
+    // the token itself is never logged: the logs are readable over REST/MCP
+    logInfo(QStringLiteral("IPC auth token: see %1").arg(thePrefs.filePath()));
 
     // Resolve and log public IP (non-blocking, opt-in)
     if (thePrefs.logPublicIP()) {
@@ -303,7 +328,7 @@ bool DaemonApp::start()
 
     if (!m_ipcServer->start(addrs, port)) {
         logError(QStringLiteral("Failed to start IPC server on %1 port %2")
-                     .arg(addressListText(addrs)).arg(port));
+                     .arg(argStr(addressListText(addrs)), argStr(port)));
         m_startError = m_ipcServer->errorText();
         m_coreSession->stop();
         m_coreSession.reset();
@@ -445,6 +470,29 @@ bool DaemonApp::start()
     m_usenetLanded.setBlocking(!thePrefs.usenetShareFiles());
     if (theApp.sharedFileList)
         theApp.sharedFileList->setNeverShared([this](const QString& path) { return neverShared(path); });
+    // Shared Files network filter
+    m_sharedOrigins.setListPath(QDir(thePrefs.configDir()).filePath(QStringLiteral("shared_origins.txt")));
+    m_sharedOrigins.load();
+    m_sharedOriginsSave.setSingleShot(true);
+    m_sharedOriginsSave.setInterval(5000);
+    connect(&m_sharedOriginsSave, &QTimer::timeout, this, [this] { m_sharedOrigins.save(); });
+    setSharedFileOriginSource([this](const QString& path, const QByteArray& hash) {
+        return originsOfPath(path) | m_sharedOrigins.of(hash);
+    });
+    if (theApp.sharedFileList) {
+        connect(theApp.sharedFileList, &SharedFileList::fileAdded, this,
+                [this](KnownFile* f) { noteSharedOrigin(f); });
+        connect(theApp.sharedFileList, &SharedFileList::fileRelocated, this,
+                [this](KnownFile* f, const QString& oldPath) {
+            if (!f)
+                return;
+            m_usenetLanded.rename(oldPath, f->filePath());
+#ifdef EMULE_HAVE_ED3K
+            m_hosterLanded.rename(oldPath, f->filePath());
+#endif
+            noteSharedOrigin(f);
+        });
+    }
     if (auto* queue = m_usenetSession->queue()) {
         // releases done before the list existed
         QStringList done;
@@ -453,6 +501,7 @@ bool DaemonApp::start()
         m_usenetLanded.add(done);
         connect(queue, &usenet::UsenetQueue::filesPublished, this, [this](const QStringList& paths) {
             m_usenetLanded.add(paths);
+            noteSharedOriginsOf(pathKeysOf(paths));
             // a folder scan may have taken them meanwhile
             if (m_usenetLanded.blocking() && theApp.sharedFileList)
                 theApp.sharedFileList->dropNeverShared();
@@ -548,6 +597,19 @@ bool DaemonApp::start()
     // rooms (room.md); attaches on statusChanged and joins the saved rooms again
     m_ed3kRooms = std::make_unique<ed3k::Ed3kRooms>(*m_ed3kSession);
     Ed3kRoomsBridge::setRooms(m_ed3kRooms.get());
+    // listed and recommended rooms (room.md §5.1, §5.2)
+    m_ed3kRoomDirectory = std::make_unique<ed3k::Ed3kRoomDirectory>(*m_ed3kSession, *m_ed3kRooms, thePrefs.configDir());
+    Ed3kRoomsBridge::setDirectory(m_ed3kRoomDirectory.get(), [f = m_ed3kFriends.get()](const QByteArray& node) {
+        const auto id = ed3k::Ed3kFriends::nodeFrom(node);
+        return id ? f->nameOf(*id) : QString();
+    });
+    m_ed3kRoomDirectory->setSkip([](const ::ed3k::NodeId& node) {
+        return Ed3kTunnelBridge::isPeer(QByteArray(reinterpret_cast<const char*>(node.bytes.data()), qsizetype(node.bytes.size())));
+    });
+    Ed3kRoomsBridge::connectPushes(*m_ed3kRoomDirectory, [this](const IpcMessage& msg) {
+        if (m_ipcServer)
+            m_ipcServer->broadcast(msg);
+    });
     // paired phones over the ed3k tunnel (ALPN emuleqt-ipc/1); listens on statusChanged
     Ed3kTunnelBridge::setSession(m_ed3kSession.get(), m_ed3kFriends.get());
     Ed3kRoomsBridge::connectPushes(*m_ed3kRooms, [this](const IpcMessage& msg) {
@@ -624,6 +686,21 @@ bool DaemonApp::start()
         return e ? std::optional(std::pair{e->name, e->size}) : std::nullopt;
     });
     Ed3kUploadsBridge::setUploads(m_ed3kUploads.get());
+    // PowerShare: ed3k's requesters, source counts and uploaded bytes
+    m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
+    if (PowerShare* power = m_coreSession ? m_coreSession->powerShare() : nullptr; power && m_ed3kShared) {
+        m_ed3kPowerShare = std::make_unique<ed3k::Ed3kPowerShare>(*m_ed3kSession, *m_ed3kShared, *m_ed3kUploads);
+        power->setEd3k(m_ed3kPowerShare->side());
+        connect(m_ed3kPowerShare.get(), &ed3k::Ed3kPowerShare::uploaded, this, [](const QByteArray& hash, std::uint64_t bytes) {
+            KnownFile* file = theApp.sharedFileList
+                ? theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(hash.constData())) : nullptr;
+            if (!file)
+                return;
+            file->addEd3kUploaded(bytes);
+            if (theApp.knownFileList)
+                theApp.knownFileList->markDirty();
+        });
+    }
     m_ed3kFilters = std::make_unique<ed3k::Ed3kFilters>(*m_ed3kSession, thePrefs.configDir());
     Ed3kFiltersBridge::setFilters(m_ed3kFilters.get());
     Ed3kFiltersBridge::connectPushes(*m_ed3kFilters, [this](const IpcMessage& msg) {
@@ -708,8 +785,13 @@ bool DaemonApp::start()
         m_hosterLanded.setListPath(QDir(ed3k::stateDir(thePrefs.configDir())).filePath(QStringLiteral("hoster/landed.txt")));
         m_hosterLanded.load();
         m_hosterLanded.setBlocking(!thePrefs.ed3kHoster().shareFiles);
+        m_hosterHeld.setListPath(QDir(ed3k::stateDir(thePrefs.configDir())).filePath(QStringLiteral("hoster/unproven.txt")));
+        m_hosterHeld.load();
+        m_hosterHeld.setBlocking(true);
         syncEd3kAliasOnly();
         if (theApp.sharedFileList) {
+            // shared before the list was read
+            theApp.sharedFileList->forEachFile([this](KnownFile* f) { noteSharedOrigin(f); });
             connect(&m_ed3kSets->plainCopies(), &ed3k::Ed3kPlainCopies::added, this, [] {
                 if (theApp.sharedFileList)
                     theApp.sharedFileList->dropNeverShared();
@@ -777,12 +859,15 @@ bool DaemonApp::start()
         m_ed2kJoin->setRootTaken([d = m_ed3kDownloads.get()](const ::ed3k::Root& root) { return d && d->contains(root); });
         theApp.ed3kHint = [j = m_ed2kJoin.get()](UpDownClient& client, bool wait) { return j->offerHint(client, wait); };
         // queued: the verdict may come from a part file being destroyed
-        theApp.partVerdict = [j = QPointer<ed3k::Ed3kEd2kJoin>(m_ed2kJoin.get())](PartFile& file, uint32 part, bool ok) {
+        theApp.partVerdict = [this, j = QPointer<ed3k::Ed3kEd2kJoin>(m_ed2kJoin.get())](PartFile& file, uint32 part, bool ok) {
             const QByteArray md4(reinterpret_cast<const char*>(file.fileHash()), 16);
             QMetaObject::invokeMethod(
-                j.data(), [j, md4, part, ok] {
-                    if (j)
-                        j->onPartVerdict(md4, part, ok);
+                j.data(), [this, j, md4, part, ok] {
+                    if (!j)
+                        return;
+                    j->onPartVerdict(md4, part, ok);
+                    if (m_ed3kCandidates)
+                        m_ed3kCandidates->onPartVerdict(md4, part, ok);
                 },
                 Qt::QueuedConnection);
         };
@@ -817,6 +902,11 @@ bool DaemonApp::start()
             v.judged = J::Mark;
         return v;
     });
+    // rooms found: hidden and marked files as in a search
+    if (m_ed3kRoomDirectory)
+        m_ed3kRoomDirectory->setJudge([s = QPointer(m_ed3kSearch.get())](const ::ed3k::FoundFile& f) {
+            return s ? s->judge(f) : ed3k::Ed3kSearch::Verdict{};
+        });
     // a verdict, a mode or a set's manifest changed: the rows shown are judged again
     {
         auto rejudge = [s = m_ed3kSearch.get()] { (void)s->rejudge(); };
@@ -865,7 +955,7 @@ bool DaemonApp::start()
                                                                                                 const QString& name) {
             QStringList on;
             if (md4.size() == 16 && theApp.downloadQueue
-                && theApp.downloadQueue->fileByID(reinterpret_cast<const uint8*>(md4.constData())))
+                && theApp.downloadQueue->userFileByID(reinterpret_cast<const uint8*>(md4.constData())))
                 on << QStringLiteral("eD2K");
             const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(root.bytes.data()), qsizetype(root.bytes.size())).toHex());
             if (h && std::ranges::any_of(h->items(), [&](const auto& it) { return it.rootHex.compare(hex, Qt::CaseInsensitive) == 0; }))
@@ -883,9 +973,37 @@ bool DaemonApp::start()
     // done files and unpacked ones: eD2K shares them (Ed3kShared serves them on ed3k); a
     // package's subfolder of incoming is in the share tree, else
     // those are single shared files
+    // downloaded through proxies and not proven (proxy.md §6.3): out of every share until it is
+    m_hosterJoin->setHoldHook([this](const QStringList& files, bool held) {
+        if (held)
+            m_hosterHeld.add(files);
+        else
+            m_hosterHeld.remove(files);
+        if (held && theApp.sharedFileList)
+            theApp.sharedFileList->dropNeverShared();
+    });
+    m_proxyBuyer = std::make_unique<ed3k::Ed3kProxyBuyer>(*m_ed3kSession, thePrefs.configDir());
+    m_proxyBuyer->setWallet([this] {
+        ed3k::Ed3kProxyBuyer::Wallet w;
+        w.hiding = m_ed3kSession && m_ed3kSession->hide().hidingWanted();
+        if (m_ed3kCredit) {
+            const auto c = m_ed3kCredit->status();
+            w.configured = c.configured && c.endpoints > 0;
+            w.balance = c.balance;
+            w.overdrawn = c.overdrawn;
+            w.ledgerDown = c.ledgerDown;
+        }
+        return w;
+    });
+    m_proxyBuyer->setBidGuard([this](const ::ed3k::Root& root, bool on) {
+        if (m_ed3kCredit)
+            m_ed3kCredit->setOwnBid(root, on);
+    });
+    m_hosterJoin->setProxyBuyer(m_proxyBuyer.get());
     m_hosterJoin->setPublishedHook([this](const QStringList& files) {
         // remembered either way: switching sharing off later covers these too
         m_hosterLanded.add(files);
+        noteSharedOriginsOf(pathKeysOf(files));
         if (m_hosterLanded.blocking())
             syncEd3kAliasOnly();   // their ed2k ALIAS alone
         if (!theApp.sharedFileList || m_hosterLanded.blocking())
@@ -985,6 +1103,35 @@ bool DaemonApp::start()
                 });
         m_hosterJoin->setCounters(theApp.statistics ? &theApp.statistics->hosterSession() : nullptr);
         Ed3kHosterBridge::setHoster(m_hosterJoin.get(), resolver, java);
+        // the hoster proxy (proxy.md): offers fetches with premium accounts, its blob store
+        m_hosterProxy = std::make_unique<ed3k::Ed3kProxy>(*m_ed3kSession, *m_hosterJoin, thePrefs.configDir());
+        Ed3kProxyBridge::setProxy(m_hosterProxy.get());
+        // §10.2: files a followed filter list (or the own one) refuses or hides are not offered or seeded
+        m_hosterProxy->setFilter([this](const ed3k::Ed3kProxy::Key& root) {
+            if (!m_ed3kFilters)
+                return false;
+            ::ed3k::Root r;
+            std::copy(root.begin(), root.end(), r.bytes.begin());
+            const auto j = m_ed3kFilters->judge(r, std::nullopt, std::nullopt);
+            return j && (j->refuse || j->hide) && !j->shown;
+        }, [this] {
+            if (!m_ed3kFilters)
+                return false;
+            const auto lists = m_ed3kFilters->lists();
+            return m_ed3kFilters->ownHide() || m_ed3kFilters->ownRefuse()
+                   || std::ranges::any_of(lists, [](const auto& l) { return l.hide || l.refuse; });
+        });
+        m_hosterProxy->setCanSell([this] {
+            if (!m_ed3kCredit)
+                return false;
+            const auto c = m_ed3kCredit->status();
+            return c.configured && c.endpoints > 0;
+        });
+        connect(m_ed3kCredit.get(), &ed3k::Ed3kCredit::statusChanged, m_hosterProxy.get(), &ed3k::Ed3kProxy::creditChanged);
+        Ed3kProxyBridge::connectPushes(*m_hosterProxy, [this](const IpcMessage& msg) {
+            if (m_ipcServer)
+                m_ipcServer->broadcast(msg);
+        });
         Ed3kHosterBridge::connectPushes(*m_hosterJoin, [this](const IpcMessage& msg) {
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);
@@ -1033,8 +1180,11 @@ bool DaemonApp::start()
         });
     }
     applyEd3kConfig();
-    if (m_ed3kSession->isRunning())
+    if (m_ed3kSession->isRunning()) {
         m_hosterJoin->start();
+        if (m_hosterProxy)
+            m_hosterProxy->start();
+    }
 #endif
 
     // BitTorrent. Like Usenet: always constructed, btEnabled() gates the start.
@@ -1080,18 +1230,7 @@ bool DaemonApp::start()
     }
     {
         // #212: which torrents cover a shared file (torrent mark, Remove Torrent keeping files)
-        const auto refreshRows = [](const QSet<QString>& keys) {
-            if (keys.isEmpty() || !theApp.sharedFileList)
-                return;
-            // collected under the list's lock, told after it (lock re-entry)
-            std::vector<MD4Key> hashes;
-            theApp.sharedFileList->forEachFile([&](KnownFile* kf) {
-                if (keys.contains(SharedFileList::pathKey(kf->filePath())))
-                    hashes.emplace_back(kf->fileHash());
-            });
-            for (const MD4Key& h : hashes)
-                theApp.sharedFileList->noteFileChanged(h.data.data());
-        };
+        const auto refreshRows = [this](const QSet<QString>& keys) { noteSharedOriginsOf(keys); };
         const auto index = [this, refreshRows](const QString& id) {
             if (!m_btSession)
                 return;
@@ -1147,6 +1286,7 @@ bool DaemonApp::start()
         guardSavedTorrents();
     applyI2pRouter(BtBridge::settingsFromPrefs());
 #endif
+    startEd3kCandidates();   // after both sessions
 #if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_BITTORRENT)
     // after both sessions; the node may run already (statusChanged was before this)
     m_torrentJoin = std::make_unique<ed3k::Ed3kTorrentJoin>(*m_ed3kSession, *m_btSession, thePrefs.configDir());
@@ -1241,7 +1381,7 @@ bool DaemonApp::start()
 
     m_running = true;
     logInfo(QStringLiteral("Daemon started — IPC server on %1 port %2")
-                .arg(addressListText(m_ipcServer->listenAddresses())).arg(port));
+                .arg(argStr(addressListText(m_ipcServer->listenAddresses())), argStr(port)));
     return true;
 }
 
@@ -1266,6 +1406,10 @@ void DaemonApp::stop()
     m_powerManager.reset();
 
     stopWebServer();
+    // before the core goes: the bridge removes its searches from theApp.searchList
+    m_gluetun.reset();
+    m_arrWanted.reset();
+    m_arrBridge.reset();
 
     // Before the IPC server goes away: a Test-button reply in flight holds a
     // QPointer to its handler, and the engine's own sockets must be torn down
@@ -1294,6 +1438,9 @@ void DaemonApp::stop()
         theApp.statsHistory->setEd3kRateSource({});
     m_bandwidth.reset();
 
+    setSharedFileOriginSource({});
+    m_sharedOriginsSave.stop();
+    m_sharedOrigins.save();
 #ifdef EMULE_HAVE_ED3K
     logInfo(QStringLiteral("Stopping ed3k..."));
     // the joins first: save themselves and close their downloads while the engines run
@@ -1312,6 +1459,7 @@ void DaemonApp::stop()
         m_archiveContents->stop();
     m_archiveContents.reset();
     Ed3kBridge::setEd2kJoin(nullptr);
+    m_ed3kCandidates.reset();   // while the queue and libtorrent still run
     if (m_ed2kJoin)
         m_ed2kJoin->stop();
     m_ed2kJoin.reset();
@@ -1346,6 +1494,9 @@ void DaemonApp::stop()
     if (m_ed3kDownloads)
         m_ed3kDownloads->stop();
     m_ed3kDownloads.reset();
+    if (PowerShare* power = m_coreSession ? m_coreSession->powerShare() : nullptr)
+        power->setEd3k({});
+    m_ed3kPowerShare.reset();
     if (m_ed3kShared)
         m_ed3kShared->stop();
     if (theApp.sharedFileList)
@@ -1353,6 +1504,10 @@ void DaemonApp::stop()
     Ed3kBridge::setShared(nullptr);
     m_ed3kShared.reset();
     m_ed3kSharedSource.reset();
+    Ed3kRoomsBridge::setDirectory(nullptr);
+    if (m_ed3kRoomDirectory)
+        m_ed3kRoomDirectory->stop();
+    m_ed3kRoomDirectory.reset();
     Ed3kFriendsBridge::setFriends(nullptr);
     m_ed3kFriends.reset();
     Ed3kRoomsBridge::setRooms(nullptr);
@@ -1383,12 +1538,19 @@ void DaemonApp::stop()
         m_linkGrabber->save();
     }
     m_linkGrabber.reset();
+    Ed3kProxyBridge::setProxy(nullptr);
+    if (m_hosterProxy)
+        m_hosterProxy->stop();
+    m_hosterProxy.reset();
     Ed3kHosterBridge::setHoster(nullptr, nullptr, nullptr);
     if (m_hosterJoin) {
         m_hosterJoin->setCounters(nullptr);   // banked already
         m_hosterJoin->stop();
     }
+    if (m_hosterJoin)
+        m_hosterJoin->setProxyBuyer(nullptr);
     m_hosterJoin.reset();
+    m_proxyBuyer.reset();   // late receipts and the day's spending saved
 #ifdef EMULE_HAVE_HOSTER_JD
     m_resolverUpdater.reset();
     m_ffmpegTool.reset();   // its signals reach the resolver
@@ -1510,6 +1672,10 @@ void DaemonApp::startWebServer()
     m_webServer->setEd3kStreamResolver(&Ed3kDownloadsBridge::streamFrom);
     m_webServer->setBtStreamResolver(&BtBridge::streamFrom);
     m_webServer->setHosterStreamResolver(&Ed3kHosterBridge::streamFrom);
+    m_webServer->setArchiveLister([server = m_webServer.get()](const QString& kind, const QString& id, int fileIndex,
+                                                              bool fetch, const std::function<void(const WebServer::ArchiveListed&)>& done) {
+        ArchiveListingBridge::list({kind, id, fileIndex}, fetch, server, done);
+    });
 
     m_webServer->setUsenetStreamResolver(
         [](const UsenetStreamRequest& ask) -> UsenetStreamSource {
@@ -1561,6 +1727,10 @@ void DaemonApp::startWebServer()
     if (!m_indexerWebBackend)
         m_indexerWebBackend = std::make_unique<DaemonIndexerWebBackend>();
     m_webServer->setIndexerBackend(m_indexerWebBackend.get());
+    // Sonarr/Radarr Torznab searches and feed: kept across restarts like the backends
+    if (!m_arrBridge)
+        m_arrBridge = std::make_unique<ArrSearchBridge>();
+    m_webServer->setArrBridge(m_arrBridge.get());
 
     // The REST API's daemon half and its event source, kept the same way.
     if (!m_apiBackend)
@@ -1583,6 +1753,7 @@ void DaemonApp::startWebServer()
     const WebServerConfig config = WebServerConfig::fromPreferences(thePrefs);
 
     m_webServer->start(config);
+    applyArrAndGluetun();
 
     // The web port only needs forwarding while the server is actually up, and
     // only when the user asked for it. This is what finally gives the
@@ -1811,7 +1982,7 @@ void DaemonApp::applyEd3kConfig()
     if (!m_ed3kSession)
         return;
     // hiding (hops.md §1): live, no restart; applied at start too
-    // forwarding for others is always on while hiding (§1, §5): no pref
+    // forwarding for others: always on while hiding (§1, §5), else the pref
     ed3k::Ed3kHideSettings hide{thePrefs.ed3kHide(), thePrefs.ed3kHops(), thePrefs.ed3kHopShare()};
     // subscription.md §5.3: anonymous share reports only through the report proxy (off: none)
     if (const ProxySettings rp = thePrefs.ed3kReportProxy(); rp.useProxy)
@@ -1819,12 +1990,23 @@ void DaemonApp::applyEd3kConfig()
             hide.reportProxy = p;
     // hops.md §1: anonymous downloads' HTTP sources only through that proxy
     hide.anonHttp = thePrefs.ed3kAnonHttp();
+    hide.forward = thePrefs.ed3kForward();
     m_ed3kSession->setHideSettings(hide);
     // a server's index node: on is live; off keeps a connection made (no restart)
     m_ed3kSession->setAutoIndexNodes(thePrefs.ed3kAutoIndexNode());
     // ed3kEnabled = the feature; connectWanted = autoConnect at start, then the Connect button
     const bool enabled = thePrefs.ed3kEnabled() && Ed3kBridge::connectWanted() && !m_enginesHeld;
     const uint16 port = thePrefs.ed3kUdpPort();
+    // dev aid: a named (test) network, private addresses dialable (live rigs on one host)
+    const QString network = qEnvironmentVariable("EMULE_ED3K_NETWORK");
+    // credit.md §7.1: a named network never uses the public ledger
+    Ed3kCreditPrefs credit = thePrefs.ed3kCredit();
+    QStringList creditRpc = thePrefs.ed3kCreditRpc();
+    if (!network.isEmpty() && credit.isPublicLedger()) {
+        credit.chainId = 0;
+        credit.contract.clear();
+        creditRpc.clear();
+    }
     // was: ToDo: the bindAddress pref (interface selection) for the ed3k socket (done: its
     // listen address; a selected interface pins the socket in Ed3kSession::start)
     const std::optional<QHostAddress> bind = BindAddress::listenAddress();
@@ -1867,14 +2049,13 @@ void DaemonApp::applyEd3kConfig()
         settings.udpPort = port;
         settings.sharedSocket = shared;
         settings.configDir = thePrefs.configDir();
-        settings.creditRpc = thePrefs.ed3kCreditRpc();
+        settings.creditRpc = creditRpc;
         settings.chaintubeRpc = thePrefs.ed3kChaintubeRpc();
         settings.nick = thePrefs.nick();
         settings.extOff = extOff;
         settings.lan = thePrefs.ed3kLan();
         settings.forceOpen = thePrefs.ed3kForceOpen();
-        // dev aid: a named (test) network, private addresses dialable (live rigs on one host)
-        settings.network = qEnvironmentVariable("EMULE_ED3K_NETWORK");
+        settings.network = network;
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
         if (bind) {
             settings.bindAddress = *bind;
@@ -1883,13 +2064,15 @@ void DaemonApp::applyEd3kConfig()
             // a node started later (Connect) brings the hoster downloads back
             if (m_hosterJoin && m_ed3kSession->isRunning())
                 m_hosterJoin->start();
+            if (m_hosterProxy && m_ed3kSession->isRunning())
+                m_hosterProxy->start();
         } else {
             logWarning(QStringLiteral("ed3k: the bind address %1 does not resolve; the node is not started")
                            .arg(thePrefs.bindAddress()));
         }
     } else if (enabled) {
         // the RPC endpoints take no restart
-        m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Credit, thePrefs.ed3kCreditRpc());
+        m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Credit, creditRpc);
         m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Chaintube, thePrefs.ed3kChaintubeRpc());
     }
     // ed3kSitePort: the website server rebinds (it listens only while the node runs)
@@ -1897,7 +2080,7 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kSites->setPort(thePrefs.ed3kSitePort());
     // ed3kCredit*, ed3kCreditRpc: no restart; reconfigured when the ledger moved
     if (m_ed3kCredit)
-        m_ed3kCredit->setConfig(thePrefs.ed3kCredit(), int(thePrefs.ed3kCreditRpc().size()));
+        m_ed3kCredit->setConfig(credit, int(creditRpc.size()));
     // ed3kChain*, ed3kChaintubeRpc: no restart; chainConfigure again when they moved
     if (m_ed3kChain)
         m_ed3kChain->setConfig(thePrefs.ed3kChain(), thePrefs.ed3kChaintubeRpc());
@@ -1908,8 +2091,11 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kBootstrap->setSeedFromEd2k(thePrefs.ed3kSeedFromEd2k());
     }
     // ed3kRoomHistoryStore / ed3kRoomHistoryMax: no restart
-    if (m_ed3kRooms)
+    if (m_ed3kRooms) {
         m_ed3kRooms->applyHistoryPrefs();
+        m_ed3kRooms->applyInvitePref();   // chatRoomPrivateMessages
+    }
+    m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
     // ed3kShareFiles: on/off while the node runs (starts with it otherwise)
     if (m_ed3kShared) {
         m_ed3kShared->setLowRamPercent(thePrefs.ed3kHashCacheLowRamPercent());
@@ -1920,6 +2106,10 @@ void DaemonApp::applyEd3kConfig()
     // ed3kJointDownloads: on/off while the node runs
     if (m_ed2kJoin)
         m_ed2kJoin->setEnabled(thePrefs.ed3kJointDownloads());
+    if (m_ed3kCandidates) {
+        m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
+        m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
+    }
     // ed3kShareUsenetPosts: a change restarts the usenet join (kept lists and records follow)
     if (m_usenetJoin)
         m_usenetJoin->setHoldBack(!thePrefs.ed3kShareUsenetPosts());
@@ -1973,6 +2163,54 @@ void DaemonApp::applyJoinKeys()
 #endif
 }
 
+void DaemonApp::startEd3kCandidates()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!m_ed3kSession || !m_ed3kDownloads)
+        return;
+    // beside the part files, on their volume; not scanned for part files
+    const QString dir = QDir(DownloadQueue::defaultTempDir()).filePath(QStringLiteral("ed3k-candidates"));
+    m_ed3kCandidates = std::make_unique<ed3k::Ed3kCandidates>(*m_ed3kSession, theApp.downloadQueue, m_ed2kJoin.get(), *m_ed3kDownloads,
+                                                              thePrefs.configDir(), dir);
+    ed3k::CandidateTorrentFetch torrent;
+#ifdef EMULE_HAVE_BITTORRENT
+    // the row is gone when the torrent is wanted: what its fetch needs is kept
+    torrent = [this](const SearchFile& f) -> std::function<void(std::function<void(QByteArray)>)> {
+        if (!m_btSession || !m_btSession->isRunning())
+            return {};
+        const MetaRow row = metaRowOf(f, QByteArray(reinterpret_cast<const char*>(f.fileHash()), 16));
+        const QByteArray magnet = f.meta().magnet.toUtf8();
+        if (!magnet.isEmpty() && (f.meta().isMagnetOnly() || !row.target))
+            return [magnet](const auto& done) { done(magnet); };
+        if (!row.target)
+            return {};
+        return [row, magnet](std::function<void(QByteArray)> done) {
+            MetaSearchService::instance().fetch(*row.target, row.hash16, row.catalogId, 0,
+                                                [magnet, done = std::move(done)](Ipc::MetaStatus status, const QString&, const QCborMap&,
+                                                                                 const enodemeta::pb::MetaFile& file) {
+                                                    done(status == Ipc::MetaStatus::Ok ? file.content() : magnet);
+                                                });
+        };
+    };
+#endif
+    if (theApp.searchList)
+        m_ed3kCandidates->setSearch(ed3k::candidateSearch(*theApp.searchList, torrent));
+    m_ed3kCandidates->setOpenFeed([this](const ed3k::CandidateHit& hit, const ed3k::Ed3kCandidates::Query& q,
+                                         const QString& dir) -> std::unique_ptr<ed3k::Ed3kCandidateFeed> {
+        using Kind = ed3k::CandidateHit::Kind;
+        if (hit.kind == Kind::Ed2k && theApp.downloadQueue && thePrefs.networkED2K())
+            return std::make_unique<ed3k::Ed2kCandidateFeed>(*theApp.downloadQueue, hit.id, q.size, hit.name, dir);
+#ifdef EMULE_HAVE_BITTORRENT
+        if (hit.kind == Kind::Torrent && m_btSession && m_btSession->isRunning())
+            return std::make_unique<ed3k::BtCandidateFeed>(*m_btSession, hit.fetch, q.size, q.name, dir);
+#endif
+        return nullptr;
+    });
+    m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
+    m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
+#endif
+}
+
 void DaemonApp::stopEd3kNode()
 {
 #ifdef EMULE_HAVE_ED3K
@@ -1986,8 +2224,12 @@ void DaemonApp::stopEd3kNode()
         m_ed3kDownloads->stop();
     if (m_ed3kShared)
         m_ed3kShared->stop();
+    if (m_hosterProxy)
+        m_hosterProxy->stop();
     if (m_hosterJoin)
         m_hosterJoin->stop();
+    if (m_proxyBuyer)
+        m_proxyBuyer->stopAll();
     if (m_archiveContents)
         m_archiveContents->stop();
 #ifdef EMULE_HAVE_BITTORRENT
@@ -2006,6 +2248,12 @@ void DaemonApp::applyHosterConfig()
     const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
     const QStringList temps = thePrefs.tempDirs();
     m_hosterJoin->setConfig(h, temps, thePrefs.incomingDir());
+    if (m_hosterProxy) {
+        Ed3kHosterPrefs p = h;
+        if (p.proxyCacheDir.isEmpty())
+            p.proxyCacheDir = thePrefs.hosterProxyTempDir();
+        m_hosterProxy->setConfig(p, thePrefs.hosterDownloadsOn() && !m_enginesHeld);
+    }
     // shareFiles: off drops the shared hoster files now, on scans them in again (#177)
     if (m_hosterLanded.setBlocking(!h.shareFiles) && theApp.sharedFileList) {
         if (h.shareFiles)
@@ -2071,16 +2319,7 @@ void DaemonApp::applyHosterConfig()
                                  ? QString::fromLatin1(QUrl::toPercentEncoding(p.user)) + QLatin1Char(':')
                                        + QString::fromLatin1(QUrl::toPercentEncoding(p.password)) + QLatin1Char('@')
                                  : QString();
-        proxy = QStringLiteral("%1://%2%3:%4").arg(scheme, auth, p.host).arg(p.port);
-        m_javaRuntime->setProxy(toNetworkProxy(p));
-        m_ffmpegTool->setProxy(toNetworkProxy(p));
-        if (m_resolverUpdater)
-            m_resolverUpdater->setProxy(toNetworkProxy(p));
-    } else {
-        m_javaRuntime->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
-        m_ffmpegTool->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
-        if (m_resolverUpdater)
-            m_resolverUpdater->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+        proxy = QStringLiteral("%1://%2%3:%4").arg(argStr(scheme), argStr(auth), argStr(p.host), argStr(p.port));
     }
     ed3k::JdResolverConfig cfg;
     if (const auto rt = m_javaRuntime->runtime())
@@ -2229,6 +2468,11 @@ void DaemonApp::connectIndexerFeedSink()
             return indexer::FeedAddOutcome::Retry;
         });
 
+    if (m_indexerSearches) {
+        connect(m_indexerFeeds.get(), &indexer::IndexerFeedList::itemsAdded,
+                m_indexerSearches.get(), &indexer::IndexerSearchList::appendFeedRows);
+    }
+
     if (!m_ipcServer)
         return;
 
@@ -2251,6 +2495,7 @@ void DaemonApp::connectIndexerFeedSink()
                 {QStringLiteral("lastError"),   status.lastError},
                 {QStringLiteral("lastMatched"), status.lastMatched},
                 {QStringLiteral("seenCount"),   status.seenCount},
+                {QStringLiteral("itemCount"),   status.itemCount},
                 {QStringLiteral("polling"),     status.polling},
             });
             return msg;
@@ -2369,6 +2614,7 @@ void DaemonApp::stopWebServer()
 
 void DaemonApp::onWebServerConfigChanged()
 {
+    applyArrAndGluetun();
     // Fired after every preference save. A restart ends all web sessions and changes
     // the stream token, so only do it when a setting the server uses has changed.
     if (m_webServer && m_webServer->isRunning()
@@ -2380,6 +2626,50 @@ void DaemonApp::onWebServerConfigChanged()
     if (m_coreSession)
         m_coreSession->applyPortMapPreferences();
     restartWebServer();
+}
+
+void DaemonApp::applyArrAndGluetun()
+{
+    if (!m_arrBridge)
+        return;   // before the core loaded: startWebServer() comes back here
+    if (!m_arrWanted)
+        m_arrWanted = std::make_unique<ArrWanted>(m_arrBridge.get());
+    m_arrWanted->applyPreferences();
+    if (!m_gluetun) {
+        m_gluetun = std::make_unique<GluetunPortSync>();
+        connect(m_gluetun.get(), &GluetunPortSync::forwardedPortChanged, this, &DaemonApp::onGluetunPort);
+    }
+    m_gluetun->applyPreferences();
+}
+
+void DaemonApp::onGluetunPort(quint16 port)
+{
+    if (!m_apiBackend)
+        return;
+    // the same path as an Options save, so the sockets move with it
+    PrefChanges changes;
+    if (thePrefs.gluetunPortTarget() == QLatin1StringView("bt")) {
+        if (thePrefs.btListenPort() == port)
+            return;
+        changes.append({QStringLiteral("btListenPort"), qint64(port)});
+    } else {
+        if (thePrefs.port() != port)
+            changes.append({QStringLiteral("port"), qint64(port)});
+        if (thePrefs.udpPort() != 0 && thePrefs.udpPort() != port)   // UDP off stays off
+            changes.append({QStringLiteral("udpPort"), qint64(port)});
+        if (changes.isEmpty())
+            return;
+    }
+    const ApiBackend::PrefApplyReport report = m_apiBackend->applyPreferences(changes);
+    if (report.ports == PortApplyResult::RestartRequired)
+        logInfo(QStringLiteral("Gluetun: port %1 stored, used after the next restart").arg(port));
+    else if (report.ports == PortApplyResult::BindFailed)
+        logWarning(QStringLiteral("Gluetun: port %1 is in use, the old port stays").arg(port));
+    else
+        logInfo(QStringLiteral("Gluetun: %1 port set to %2")
+                    .arg(thePrefs.gluetunPortTarget() == QLatin1StringView("bt") ? QStringLiteral("BitTorrent")
+                                                                                : QStringLiteral("eD2K"))
+                    .arg(port));
 }
 
 void DaemonApp::restartWebServer()
@@ -2465,6 +2755,7 @@ void DaemonApp::applyLogFilterRules()
     // actual show/hide is still gated by the pref (verbose) or the emit-site
     // bool (kad / server-verbose), so this never leaks one channel into another.
     QStringList rules;
+    rules << QLatin1StringView(kQuietMediaLogRule);
     rules << QStringLiteral("emule.*.debug=false");
     if (thePrefs.verbose())
         rules << QStringLiteral("emule.*.debug=true");
@@ -2544,6 +2835,48 @@ void DaemonApp::syncEd3kAliasOnly()
 #endif
 }
 
+SharedFileOrigins::Origins DaemonApp::originsOfPath(const QString& path) const
+{
+    SharedFileOrigins::Origins origins;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (!BtFileIndex::instance().torrentsOf(path).isEmpty())
+        origins |= SharedFileOrigins::Torrent;
+#endif
+    if (m_usenetLanded.contains(path))
+        origins |= SharedFileOrigins::Usenet;
+#ifdef EMULE_HAVE_ED3K
+    if (m_hosterLanded.contains(path))
+        origins |= SharedFileOrigins::Hoster;
+#endif
+    return origins;
+}
+
+void DaemonApp::noteSharedOrigin(const KnownFile* file)
+{
+    // a part file's bytes are eD2K's own
+    if (file && !file->isPartFile()
+        && m_sharedOrigins.note(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16),
+                                originsOfPath(file->filePath()))
+        && !m_sharedOriginsSave.isActive())
+        m_sharedOriginsSave.start();
+}
+
+void DaemonApp::noteSharedOriginsOf(const QSet<QString>& pathKeys)
+{
+    if (pathKeys.isEmpty() || !theApp.sharedFileList)
+        return;
+    // told after the list's lock (re-entry)
+    std::vector<MD4Key> hashes;
+    theApp.sharedFileList->forEachFile([&](KnownFile* f) {
+        if (!pathKeys.contains(SharedFileList::pathKey(f->filePath())))
+            return;
+        noteSharedOrigin(f);
+        hashes.emplace_back(f->fileHash());
+    });
+    for (const MD4Key& h : hashes)
+        theApp.sharedFileList->noteFileChanged(h.data.data());
+}
+
 bool DaemonApp::neverShared(const QString& path) const
 {
     if (m_usenetLanded.blocks(path))
@@ -2552,7 +2885,7 @@ bool DaemonApp::neverShared(const QString& path) const
     // batch 15 #12 (hidden-set.md §4.2): opened plain copies of sealed set members
     if (m_ed3kSets && m_ed3kSets->plainCopies().contains(path))
         return true;
-    if (m_hosterLanded.blocks(path))
+    if (m_hosterLanded.blocks(path) || m_hosterHeld.blocks(path))
         return true;
 #endif
     return false;

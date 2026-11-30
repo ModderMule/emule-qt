@@ -79,6 +79,7 @@ private slots:
     void packageKeyAndFormat();
     void installRoot();
     void configKeepArgs();
+    void guiRelaunchOnlyOurGui();
     void appImageBlocksSelfUpdate();
     void downloadsVerifiesAndHandsOver();
     void hashMismatchLaunchesNothing();
@@ -221,8 +222,10 @@ void TestAutoUpdater::downloadsVerifiesAndHandsOver()
     QCOMPARE(a.at(core + 2), QStringLiteral("--autoupdate=2"));
     QCOMPARE(a.at(core + 3), QStringLiteral("--end"));
     QCOMPARE(a.at(core + 4), QStringLiteral("--launch"));
-    QCOMPARE(a.at(core + 5), QStringLiteral("/gui/emuleqt"));
-    QCOMPARE(a.at(core + 6), QStringLiteral("--end"));
+    const QString gui = QDir(rig.appDir).filePath(QFileInfo(a.at(core + 1)).fileName().replace(u"emulecored"_s, u"emuleqt"_s));
+    QCOMPARE(a.at(core + 5), QDir::toNativeSeparators(gui));   // ours, not what the handshake named
+    QCOMPARE(a.at(core + 6), QStringLiteral("--after-update"));
+    QCOMPARE(a.at(core + 7), QStringLiteral("--end"));
 }
 
 void TestAutoUpdater::hashMismatchLaunchesNothing()
@@ -309,6 +312,14 @@ std::unique_ptr<AutoUpdater> TestAutoUpdater::makeUpdater(Rig& rig)
     if (!helper.exists() && helper.open(QIODevice::WriteOnly))
         helper.write("fake helper");
     helper.close();
+#ifdef Q_OS_WIN
+    QFile gui(QDir(rig.appDir).filePath(u"emuleqt.exe"_s));
+#else
+    QFile gui(QDir(rig.appDir).filePath(u"emuleqt"_s));
+#endif
+    if (gui.open(QIODevice::WriteOnly))
+        gui.write("fake gui");
+    gui.close();
 
     auto up = std::make_unique<AutoUpdater>(rig.stateDir, 2);
     up->setCurrentVersion(u"1.0.0"_s);
@@ -343,6 +354,35 @@ void TestAutoUpdater::serve(Rig& rig, const QByteArray& pkg, const QString& sha)
     rig.http.files.insert("/manifest.json",
                           manifestFor(VersionManifest::platformKey(), rig.http.url(u"/pkg/eMuleQt-v9.0.0.tar.gz"_s), pkg, sha));
     qputenv("EMULEQT_VERSION_MANIFEST_URL", rig.http.url(u"/manifest.json"_s).toUtf8());
+}
+
+void TestAutoUpdater::guiRelaunchOnlyOurGui()
+{
+    QTemporaryDir dir;
+    const QString cfg = dir.filePath(u"cfg"_s);
+    QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {u"/bin/sh"_s}).isEmpty());   // no GUI next to the core
+#ifdef Q_OS_WIN
+    const QString gui = dir.filePath(u"emuleqt.exe"_s);
+#else
+    const QString gui = dir.filePath(u"emuleqt"_s);
+#endif
+    QFile f(gui);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+    const QString exe = QDir::toNativeSeparators(gui);
+
+    QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {}).isEmpty());
+    // program and arguments of the handshake do not matter
+    QCOMPARE(AutoUpdater::guiRelaunch(dir.path(), cfg, {u"/bin/sh"_s, u"-c"_s, u"--end"_s, u"--target"_s, u"/"_s}),
+             (QStringList{exe, u"--after-update"_s}));
+    QCOMPARE(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--after-update"_s, u"--config"_s, cfg}),
+             (QStringList{exe, u"--after-update"_s, u"--config"_s, cfg}));
+    QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s, u"/evil"_s}).isEmpty());
+#ifdef Q_OS_WIN
+    QCOMPARE(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s, cfg.toUpper()}),
+             (QStringList{exe, u"--after-update"_s, u"--config"_s, cfg}));
+#endif
+    QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s}).isEmpty());
 }
 
 void TestAutoUpdater::appImageBlocksSelfUpdate()

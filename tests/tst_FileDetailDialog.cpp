@@ -405,9 +405,9 @@ void TestFileDetailDialog::shrinksAndKeepsItsSizeAfterARename()
         QVERIFY2(dlg.minimumHeight() < dlg.height() - 50, qPrintable(where));
 
         // The user drags it smaller, then renames: the dialog is rebuilt from new details
-        const QSize chosen(dlg.minimumWidth(), dlg.minimumHeight());
-        dlg.resize(chosen);
+        dlg.resize(dlg.minimumSize());
         QTest::qWait(10);
+        const QSize chosen = dlg.size();   // the button row's scroll bar added to the minimum
         QCborMap renamed = details;
         renamed.insert(QStringLiteral("fileName"), QStringLiteral("Renamed.file.name.iso"));
         dlg.setDetails(renamed);

@@ -7,6 +7,7 @@
 #include "utils/ColorUtils.h"
 #include "utils/CountryFlags.h"
 #include "utils/StringUtils.h"
+#include "utils/ArgStr.h"
 
 #include <QCborMap>
 #include <QColor>

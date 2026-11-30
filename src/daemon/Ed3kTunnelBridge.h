@@ -54,6 +54,9 @@ void setSession(ed3k::Ed3kSession* session, ed3k::Ed3kFriends* friends = nullptr
 /// RegisterTunnelPeer / GetTunnelPeers / RemoveTunnelPeer. False: not one of them.
 bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ipc::IpcMessage&)>& reply);
 
+/// Whether @p node (16 bytes) is a paired phone of ipc.tunnelPeers.
+[[nodiscard]] bool isPeer(const QByteArray& node);
+
 /// Peers of ipc.tunnelPeers changed outside the bridge (tests): listen and allow again.
 void reapply();
 

@@ -6,10 +6,14 @@
 
 #include "controls/ContentScrollArea.h"
 
+#include <QAbstractScrollArea>
 #include <QBoxLayout>
+#include <QFormLayout>
 #include <QGuiApplication>
 #include <QLayout>
+#include <QList>
 #include <QScreen>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QWidget>
@@ -43,6 +47,22 @@ struct Fitted {
     QSize preferred;
 };
 
+/// @p layout's minimum, with FitDialog's scroll areas counted at what they hold: where a
+/// window opens, not how small it may get.
+QSize unscrolledMinimum(const QLayout* layout)
+{
+    QSize size = layout->totalMinimumSize();
+    for (int i = 0; i < layout->count(); ++i) {
+        const auto* area = qobject_cast<const ContentScrollArea*>(layout->itemAt(i)->widget());
+        if (!area || !area->isWholeWindow() || !area->widget())
+            continue;
+        const QSize content = area->widget()->minimumSizeHint();
+        size.setWidth(std::max(size.width(), content.width()));
+        size.rheight() += std::max(0, content.height() - area->minimumSizeHint().height());
+    }
+    return size;
+}
+
 /// The size at which nothing in @p dialog is clipped.
 ///
 /// Width comes from the layout *minimum* — the size hint of a wrapping label is as wide
@@ -68,9 +88,10 @@ Fitted contentSize(QWidget* dialog, QSize floor, Fit fit, QSize budget)
     layout->activate();
 
     const QSize layoutMin = layout->totalMinimumSize();
+    const QSize opensMin  = unscrolledMinimum(layout);
     // cut to the screen before measuring: wrapped text at a wider width needs fewer lines
-    const int   width     = std::min(std::max(floor.width(), layoutMin.width()), budget.width());
-    const int   minHeight = std::max(floor.height(), layoutMin.height());
+    const int   width     = std::min(std::max(floor.width(), opensMin.width()), budget.width());
+    const int   minHeight = std::max(floor.height(), opensMin.height());
     int         preferred = minHeight;
 
     if (fit != Fit::Layout)
@@ -152,6 +173,60 @@ int tabPagesHeight(const QTabWidget* tabs, int width)
     return tabs->minimumSizeHint().height() + maxNeeded - maxMin;
 }
 
+/// Has a minimum of its own well below its preferred height
+bool givesWay(const QWidget* widget)
+{
+    return qobject_cast<const QAbstractScrollArea*>(widget) || qobject_cast<const QStackedWidget*>(widget)
+           || qobject_cast<const QTabWidget*>(widget);
+}
+
+/// The pages of a tab or stacked widget
+QList<QWidget*> pagesOf(const QWidget* widget)
+{
+    QList<QWidget*> pages;
+    if (const auto* tabs = qobject_cast<const QTabWidget*>(widget)) {
+        for (int i = 0; i < tabs->count(); ++i)
+            pages << tabs->widget(i);
+    } else if (const auto* stack = qobject_cast<const QStackedWidget*>(widget)) {
+        for (int i = 0; i < stack->count(); ++i)
+            pages << stack->widget(i);
+    }
+    return pages;
+}
+
+/// @p widget's minimum at @p width, its pages' wrapped text included
+int minimumPagesHeight(const QWidget* widget, const QList<QWidget*>& pages, int width)
+{
+    QSize pageMin;
+    for (const QWidget* page : pages)
+        pageMin = pageMin.expandedTo(page->minimumSizeHint());
+    const QSize chrome = (widget->minimumSizeHint() - pageMin).expandedTo(QSize(0, 0));
+
+    int needed = pageMin.height();
+    for (const QWidget* page : pages) {
+        if (page->layout() && !givesWay(page))
+            needed = std::max(needed, minimumHeight(page->layout(), width - chrome.width()));
+    }
+    return chrome.height() + needed;
+}
+
+/// Anything below @p layout that gives way?
+bool holdsGivingWay(const QLayout* layout)
+{
+    for (int i = 0; i < layout->count(); ++i) {
+        const QLayoutItem* item = layout->itemAt(i);
+        const QWidget* widget = item->widget();
+        if (givesWay(widget))
+            return true;
+        const QLayout* nested = const_cast<QLayoutItem*>(item)->layout();
+        if (!nested && widget)
+            nested = widget->layout();
+        if (nested && holdsGivingWay(nested))
+            return true;
+    }
+    return false;
+}
+
 } // anonymous namespace
 
 // ── public API ─────────────────────────────────────────────────────────
@@ -226,6 +301,48 @@ int neededHeight(QLayout* layout, int width)
     return height;
 }
 
+int minimumHeight(QLayout* layout, int width)
+{
+    const int minimum = layout->totalMinimumSize().height();
+    if (!layout->hasHeightForWidth())
+        return minimum;
+
+    QMargins margins = layout->contentsMargins();
+    if (const QWidget* parent = layout->parentWidget(); parent && parent->layout() == layout)
+        margins += parent->contentsMargins();   // a group box's frame
+    const int inner = width - margins.left() - margins.right();
+
+    if (!qobject_cast<QVBoxLayout*>(layout)) {
+        if (const auto* form = qobject_cast<QFormLayout*>(layout)) {
+            int height = layout->totalHeightForWidth(width);
+            for (int i = 0; i < form->count(); ++i) {
+                const QLayoutItem* item = form->itemAt(i);
+                if (givesWay(item->widget()))
+                    height -= std::max(0, item->sizeHint().height() - item->minimumSize().height());
+            }
+            return std::max(minimum, height);
+        }
+        return holdsGivingWay(layout) ? minimum : std::max(minimum, layout->totalHeightForWidth(width));
+    }
+
+    int height = minimum;
+    for (int i = 0; i < layout->count(); ++i) {
+        QLayoutItem* item = layout->itemAt(i);
+        QWidget* widget = item->widget();
+        if (item->isEmpty())
+            continue;
+        int needed = 0;
+        if (const QList<QWidget*> pages = pagesOf(widget); !pages.isEmpty()) {
+            needed = minimumPagesHeight(widget, pages, inner);
+        } else if (!givesWay(widget) && item->hasHeightForWidth()) {
+            QLayout* nested = item->layout() ? item->layout() : widget ? widget->layout() : nullptr;
+            needed = nested ? minimumHeight(nested, inner) : item->heightForWidth(inner);
+        }
+        height += std::max(0, needed - item->minimumSize().height());
+    }
+    return height;
+}
+
 void applySize(QWidget* dialog, QSize designedMin, QSize designedDefault, Fit fit)
 {
     if (!dialog)
@@ -271,25 +388,6 @@ void applySize(QWidget* dialog, QSize designedMin, QSize designedDefault, Fit fi
         dialog->resize(dialog->isVisible()
                            ? grown.expandedTo(needed).boundedTo(budget.expandedTo(dialog->size()))
                            : wished.expandedTo(measured.preferred).boundedTo(budget));
-    }
-}
-
-void applyFixedSize(QWidget* dialog, QSize designed)
-{
-    if (!dialog)
-        return;
-
-    const QSize budget = screenBudget(dialog);
-    const QSize floor  = scaledFloor(designed, budget);
-    QSize       needed;
-
-    for (int pass = 0; pass < 3; ++pass) {   // settles like applySize(), see there
-        // Can't be resized, so can't scroll either: all of the content, cut to the screen
-        const QSize measured = contentSize(dialog, floor, Fit::Content, budget).preferred;
-        if (measured == needed)
-            break;
-        needed = measured;
-        dialog->setFixedSize(needed);
     }
 }
 

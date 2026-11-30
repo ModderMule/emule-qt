@@ -20,6 +20,7 @@
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/SafeRemove.h"
+#include "utils/ArgStr.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -132,6 +133,32 @@ const QString kArticleCheckPrefix = QStringLiteral("\x01check:");
     return true;
 }
 
+/// `x.rar`, `x.part01.rar`, `x.r00`: volumes with headers of their own.
+[[nodiscard]] bool isRarVolumeName(const QString& name)
+{
+    const QString ext = name.mid(name.lastIndexOf(u'.') + 1).toLower();
+    if (ext == u"rar")
+        return true;
+    return ext.size() > 2 && ext.startsWith(u'r')
+        && std::all_of(ext.cbegin() + 1, ext.cend(), [](QChar c) { return c.isDigit(); });
+}
+
+/// File @p fileIndex, called @p name, is an archive or a disc image, or a piece of one.
+[[nodiscard]] bool isArchiveName(const UsenetQueueItem& item, int fileIndex, const QString& name)
+{
+    if (name.isEmpty() || item.nzb.files.at(fileIndex).isPar2())
+        return false;
+    if (UsenetUnpacker::isArchiveVolume(name))
+        return true;
+    QString base = name;
+    const qsizetype dot = name.lastIndexOf(u'.');
+    if (const QString ext = name.mid(dot + 1); dot > 0 && ext.size() >= 3
+        && std::ranges::all_of(ext, [](QChar c) { return c.isDigit(); }))
+        base = name.left(dot);   // x.iso.001
+    const ED2KFileType type = getED2KFileTypeID(base);
+    return type == ED2KFileType::Archive || type == ED2KFileType::CDImage;
+}
+
 } // namespace
 
 UsenetQueue::UsenetQueue(QObject* parent)
@@ -168,34 +195,8 @@ void UsenetQueue::start()
     m_usage.rollOverIfDue();
     refreshQuotaState();
 
-    // Restore before the workers exist, so nothing dispatches into a half-built
-    // queue. A remove posted while stopped must land before the listing.
-    m_stateWriter.flush();
-    for (const QString& path : UsenetQueueStore::listStateFiles()) {
-        auto item = std::make_unique<UsenetQueueItem>();
-        QString error;
-        if (!UsenetQueueStore::load(path, *item, error)) {
-            logUsenetWarning(QStringLiteral("Usenet: ignoring unreadable queue state %1: %2")
-                           .arg(path, error));
-            continue;
-        }
-        item->initFileStates(thePrefs.usenetTempDir());
-        // Re-derived rather than persisted: every message-id is already in the
-        // sidecar, so a stored digest would only be a second thing that could
-        // disagree with the first. Without this the duplicate guard is blind to
-        // everything restored from disk, which after one restart is everything.
-        item->articleDigest = nzbArticleDigest(item->nzb);
-        item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
-
-        auto rt = std::make_unique<ItemRuntime>();
-        rt->item = std::move(item);
-        rebuildPlan(*rt);
-        m_items.push_back(std::move(rt));
-    }
-
-    if (!m_items.empty()) {
-        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(m_items.size())));
-    }
+    // Before the workers exist, so nothing dispatches into a half-built queue.
+    restoreItems();
     for (auto& rt : m_items)
         noteWaitReason(*rt);
 
@@ -260,6 +261,7 @@ void UsenetQueue::stop()
     for (auto& rt : m_items)
         persist(*rt);
     m_items.clear();
+    m_itemsRestored = false;
     m_stateWriter.flush();
 
     // Absolute, so this cannot double-count whatever the last timed flush wrote.
@@ -394,6 +396,9 @@ QString UsenetQueue::addNzb(const QByteArray& data, const QString& name, QString
     else if (nzb.password.isEmpty())
         nzb.password = namePassword.isEmpty() ? options.password : namePassword;
 
+    // Stopped, the queue is on disk only: list it, or the duplicate guard below is blind.
+    restoreItems();
+
     // Before anything is created on disk: the preallocation loop below does not
     // clean up after itself, so a refusal must happen ahead of it.
     QString inFlightId;
@@ -523,21 +528,21 @@ QString UsenetQueue::addNzb(const QByteArray& data, const QString& name, QString
 
     const NzbShortfall shortfall = m_items.back()->item->nzb.shortfall();
     logUsenet(QStringLiteral("Usenet: queued \"%1\" (%2 file(s), %3 article(s))")
-                .arg(m_items.back()->item->name)
-                .arg(m_items.back()->item->nzb.files.size())
-                .arg(m_items.back()->item->segmentCount()));
+                .arg(argStr(m_items.back()->item->name),
+                     argStr(m_items.back()->item->nzb.files.size()),
+                     argStr(m_items.back()->item->segmentCount())));
     if (shortfall.missingSegments > 0) {
         // The NZB is short of what its own subject counters claim. Said once,
         // as information: those articles may still be on every server, and this
         // has changed nothing about what will be fetched.
         logUsenetWarning(QStringLiteral("Usenet: \"%1\" lists %2% of the articles its "
                                   "subjects claim (%3 not listed)%4")
-                       .arg(m_items.back()->item->name)
-                       .arg(shortfall.percent())
-                       .arg(shortfall.missingSegments)
-                       .arg(shortfall.likelyRecoverable()
+                       .arg(argStr(m_items.back()->item->name),
+                            argStr(shortfall.percent()),
+                            argStr(shortfall.missingSegments),
+                            argStr(shortfall.likelyRecoverable()
                                 ? QStringLiteral("; the recovery volumes should cover it")
-                                : QString()));
+                                : QString())));
     }
 
     report(UsenetAddOutcome::Added);
@@ -872,13 +877,13 @@ int UsenetQueue::refetchRange(const QString& itemId, int fileIndex, qint64 offse
         rt->plan.insert(insertAt, keys.at(k));
 
     logUsenet(QStringLiteral("Usenet: re-fetching %1 article(s) of \"%2\" for bytes %3-%4%5")
-                  .arg(keys.size())
-                  .arg(rt->item->bestFileName(fileIndex))
-                  .arg(offset)
-                  .arg(end)
-                  .arg(excludeServerKey.isEmpty()
+                  .arg(argStr(keys.size()),
+                       argStr(rt->item->bestFileName(fileIndex)),
+                       argStr(offset),
+                       argStr(end),
+                       argStr(excludeServerKey.isEmpty()
                            ? QString()
-                           : QStringLiteral(", not from %1").arg(excludeServerKey)));
+                           : QStringLiteral(", not from %1").arg(excludeServerKey))));
 
     rt->dirty = true;
     persist(*rt);
@@ -1151,8 +1156,8 @@ QString UsenetQueue::setFilesSkipped(const QString& id, const QList<int>& fileIn
     }
 
     logUsenet(QStringLiteral("Usenet: \"%1\" — %2 %3 file(s)")
-                .arg(item.name, skipped ? QStringLiteral("skipping") : QStringLiteral("fetching"))
-                .arg(targets.size()));
+                .arg(argStr(item.name), argStr(skipped ? QStringLiteral("skipping") : QStringLiteral("fetching")),
+                     argStr(targets.size())));
 
     // A set being extracted may just have lost its volumes, or regained them.
     if (touchesArchive) {
@@ -1272,6 +1277,8 @@ UsenetQueue::PreviewInfo UsenetQueue::previewability(const QString& itemId, int 
     }
 
     const QString name = item.bestFileName(fileIndex);
+    out.archive = isArchiveName(item, fileIndex, name)
+        && (item.status != UsenetItemStatus::Complete || !st.finalPath.isEmpty());
     if (name.isEmpty() || !UsenetUnpacker::isArchiveVolume(name))
         return out;
 
@@ -1495,6 +1502,136 @@ UsenetQueue::ArchiveListing UsenetQueue::listArchiveEntries(const QString& itemI
     if (found.isArchive && !found.complete)
         listing.status = ArchiveListing::Status::Scanning;
     return listing;
+}
+
+QList<UsenetQueue::ArchiveSetInfo> UsenetQueue::archiveSets(const UsenetQueueItem& item)
+{
+    QList<ArchiveSetInfo> sets;
+    QHash<QString, qsizetype> byKey;
+    QHash<QString, QList<QPair<int, int>>> order;   // (volume number, file index)
+    QSet<int> taken;
+    for (int i = 0; i < item.files.size() && i < item.nzb.files.size(); ++i) {
+        const QString name = item.bestFileName(i);
+        if (taken.contains(i) || !isArchiveName(item, i, name))
+            continue;
+        const auto pos = UsenetUnpacker::volumePositionOf(name);
+        if (pos.index < 0) {
+            const QList<int> pieces = UsenetStreamIndex::splitMembersOf(item, i);
+            if (pieces.size() > 1) {
+                sets.append({name.left(name.lastIndexOf(u'.')), pieces, true});
+                taken.unite(QSet<int>(pieces.cbegin(), pieces.cend()));
+            } else {
+                sets.append({name, {i}, true});
+            }
+            continue;
+        }
+        const bool rar = isRarVolumeName(name);
+        // "x.rar" and "x.zip" share a base name, not a set
+        const bool lone = !rar && pos.first == 0;
+        const QString key = rar ? QStringLiteral("rar:") + pos.baseName : lone ? name.toLower() : pos.baseName;
+        if (!byKey.contains(key)) {
+            byKey.insert(key, sets.size());
+            sets.append({rar || lone ? name : name.left(name.lastIndexOf(u'.')), {}, !rar});
+        }
+        order[key].append({pos.index, i});
+    }
+    for (auto it = order.begin(); it != order.end(); ++it) {
+        std::sort(it->begin(), it->end());
+        ArchiveSetInfo& set = sets[byKey.value(it.key())];
+        for (const auto& v : std::as_const(*it))
+            set.volumes.append(v.second);
+        if (!set.joined)
+            set.name = item.bestFileName(set.volumes.first());
+    }
+    return sets;
+}
+
+std::optional<UsenetQueue::ArchiveFile> UsenetQueue::archiveFile(const QString& itemId, int fileIndex, bool fetch)
+{
+    ItemRuntime* rt = runtimeFor(itemId);
+    if (!rt)
+        return std::nullopt;
+    const UsenetQueueItem& item = *rt->item;
+    const QList<ArchiveSetInfo> sets = archiveSets(item);
+    const auto set = std::find_if(sets.cbegin(), sets.cend(),
+                                  [&](const ArchiveSetInfo& s) { return s.volumes.contains(fileIndex); });
+    if (set == sets.cend())
+        return std::nullopt;
+
+    ArchiveFile out;
+    out.index = set->volumes.first();
+    out.name = set->name;
+    out.joined = set->joined;
+    out.skipped = std::ranges::all_of(set->volumes, [&](int v) { return item.files.at(v).isSkipped(); });
+    if (out.skipped)
+        return out;
+
+    const auto want = [&](int volume, qint64 offset, qint64 length) {
+        const UsenetFileState& st = item.files.at(volume);
+        // never a range that is here, nor a file the user left out
+        if (st.isSkipped() || st.finalized || (st.declaredSize > 0 && st.availableFrom(offset) >= qMin(offset + length, st.declaredSize)))
+            return;
+        out.waiting = item.isActive();
+        if (fetch && item.isActive())
+            promoteRange(*rt, volume, offset, length);
+    };
+    constexpr qint64 kEnds = 1024 * 1024;
+
+    if (!set->joined) {
+        // RAR: a header in front of each file inside; the stream index walks them
+        const StreamListing found = rt->streamIndex.list(item, out.index);
+        out.listed = found.isArchive && found.complete;
+        if (found.plan == StreamPlan::NeedBytes) {
+            want(found.needFileIndex, found.needOffset, found.needLength);
+            out.waiting = item.isActive();
+        } else if (found.plan == StreamPlan::NotSeekable) {
+            // solid, encrypted headers: the start of each volume, the rest as it comes
+            for (const int v : set->volumes)
+                want(v, 0, kRarHeaderProbeBytes);
+        }
+    } else {
+        // 7z and ZIP: the list is at the end, the pointer to it or the type at the start
+        want(set->volumes.first(), 0, kEnds);
+        const int last = set->volumes.last();
+        const qint64 lastSize = item.files.at(last).declaredSize;
+        if (lastSize <= 0) {
+            want(last, 0, kRarHeaderProbeBytes);   // its size comes with its first article
+        } else {
+            want(last, qMax<qint64>(0, lastSize - kEnds), qMin(lastSize, kEnds));
+            if (const qsizetype n = set->volumes.size(); lastSize < kEnds && n > 1) {
+                const int before = set->volumes.at(n - 2);
+                const qint64 size = qMax(item.files.at(before).declaredSize, item.files.at(out.index).declaredSize);
+                if (size > 0)
+                    want(before, qMax<qint64>(0, size - kEnds), qMin(size, kEnds));
+            }
+        }
+    }
+    if (fetch && out.waiting)
+        dispatch();
+
+    out.complete = true;
+    const qint64 fullVolume = item.files.at(out.index).declaredSize;
+    for (const int v : set->volumes) {
+        const UsenetFileState& st = item.files.at(v);
+        ArchiveFile::Volume vol;
+        // pieces are cut to one size, the last one excepted
+        vol.size = st.declaredSize > 0 || v == set->volumes.last() ? st.declaredSize : fullVolume;
+        if (!st.written.isEmpty() || st.finalized)
+            vol.path = !st.finalPath.isEmpty() ? st.finalPath : st.tempPath;
+        qint64 at = 0;
+        for (const auto& [from, to] : st.written) {
+            if (from > at)
+                vol.gaps.append({at, from - 1});
+            at = qMax(at, to);
+        }
+        if (at < vol.size)
+            vol.gaps.append({at, vol.size - 1});
+        out.complete = out.complete && st.finalized && vol.gaps.isEmpty() && vol.size > 0;
+        out.volumes.append(std::move(vol));
+    }
+    if (out.complete)
+        out.waiting = false;
+    return out;
 }
 
 QList<int> UsenetQueue::segmentsCovering(const UsenetQueueItem& item, int fileIndex,
@@ -1764,6 +1901,41 @@ int UsenetQueue::activeFetches() const
 // ---------------------------------------------------------------------------
 // Private — workers
 // ---------------------------------------------------------------------------
+
+void UsenetQueue::restoreItems()
+{
+    if (m_itemsRestored)
+        return;
+    m_itemsRestored = true;
+
+    // A remove posted while stopped must land before the listing.
+    m_stateWriter.flush();
+    for (const QString& path : UsenetQueueStore::listStateFiles()) {
+        auto item = std::make_unique<UsenetQueueItem>();
+        QString error;
+        if (!UsenetQueueStore::load(path, *item, error)) {
+            logUsenetWarning(QStringLiteral("Usenet: ignoring unreadable queue state %1: %2")
+                           .arg(path, error));
+            continue;
+        }
+        item->initFileStates(thePrefs.usenetTempDir());
+        // Re-derived rather than persisted: every message-id is already in the
+        // sidecar, so a stored digest would only be a second thing that could
+        // disagree with the first. Without this the duplicate guard is blind to
+        // everything restored from disk, which after one restart is everything.
+        item->articleDigest = nzbArticleDigest(item->nzb);
+        item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
+
+        auto rt = std::make_unique<ItemRuntime>();
+        rt->item = std::move(item);
+        rebuildPlan(*rt);
+        m_items.push_back(std::move(rt));
+    }
+
+    if (!m_items.empty()) {
+        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(m_items.size())));
+    }
+}
 
 void UsenetQueue::startWorkers()
 {
@@ -2337,6 +2509,7 @@ void UsenetQueue::dispatch()
                     req.segmentIndex = segIndex;
                     req.segment = info.segments.at(segIndex);
                     req.targetPath = st.tempPath;
+                    req.maxFileEnd = info.maxFileEnd(req.segment.number);
                     req.groups = info.groups;
                     req.level = payLevel;
                     req.ignoreServers = std::move(ignore);
@@ -2439,8 +2612,8 @@ void UsenetQueue::onTick()
             continue;
         if (held && !rt->propagationHeld) {
             logUsenet(QStringLiteral("Usenet: \"%1\" waits %2 min for propagation")
-                          .arg(rt->item->name)
-                          .arg((propagationWaitSecs(*rt) + 59) / 60));
+                          .arg(argStr(rt->item->name),
+                               argStr((propagationWaitSecs(*rt) + 59) / 60)));
         }
         rt->propagationHeld = held;
         if (!rt->quotaParked && noteWaitReason(*rt))
@@ -2984,7 +3157,7 @@ void UsenetQueue::sealFile(ItemRuntime& rt, int fileIndex)
     // the staged copy inside the incoming directory.
     QString name = rt.item->bestFileName(fileIndex);
     if (name.isEmpty())
-        name = QStringLiteral("%1-%2").arg(rt.item->name).arg(fileIndex);
+        name = QStringLiteral("%1-%2").arg(argStr(rt.item->name), argStr(fileIndex));
     name = QFileInfo(name).fileName();       // never let a stranger choose a directory
 
     const QString itemDir = QFileInfo(st.tempPath).absolutePath();
@@ -3036,8 +3209,8 @@ void UsenetQueue::sealFile(ItemRuntime& rt, int fileIndex)
 
     if (st.missingSegments > 0) {
         logUsenet(QStringLiteral("Usenet: assembled \"%1\" with %2 article(s) missing")
-                    .arg(QFileInfo(st.tempPath).fileName())
-                    .arg(st.missingSegments));
+                    .arg(argStr(QFileInfo(st.tempPath).fileName()),
+                         argStr(st.missingSegments)));
     }
 }
 
@@ -4087,7 +4260,7 @@ void UsenetQueue::onPostFinished(const UsenetPostResult& result)
 
         logUsenet(QStringLiteral("Usenet: \"%1\" needs %2 skipped file(s) for its repair; "
                                "fetching them")
-                    .arg(rt->item->name).arg(fetched));
+                    .arg(argStr(rt->item->name), argStr(fetched)));
 
         rt->item->status = UsenetItemStatus::Downloading;
         noteWaitReason(*rt);    // the cycle re-enters a queue that may be waiting
@@ -4118,7 +4291,7 @@ void UsenetQueue::onPostFinished(const UsenetPostResult& result)
         }
 
         logUsenet(QStringLiteral("Usenet: \"%1\" needs %2 recovery block(s); fetching volumes")
-                    .arg(rt->item->name).arg(result.blocksNeeded));
+                    .arg(argStr(rt->item->name), argStr(result.blocksNeeded)));
 
         rt->item->status = UsenetItemStatus::Downloading;
         noteWaitReason(*rt);    // the cycle re-enters a queue that may be waiting
@@ -4314,9 +4487,9 @@ void UsenetQueue::failItem(ItemRuntime& rt, const QString& message)
     rt.item->error = rt.refetch.armed > 0
         ? (rt.refetch.landed > 0
                ? tr("%1; %2 of %3 re-fetched article(s) came back")
-                     .arg(message).arg(rt.refetch.landed).arg(rt.refetch.armed)
+                     .arg(argStr(message), argStr(rt.refetch.landed), argStr(rt.refetch.armed))
                : tr("%1; none of the %2 missing article(s) came back")
-                     .arg(message).arg(rt.refetch.armed))
+                     .arg(argStr(message), argStr(rt.refetch.armed)))
         : message;
     rt.refetch = {};
 
@@ -4596,8 +4769,8 @@ void UsenetQueue::refreshQuotaState()
         if (spent * 10 >= *allowance * 9 && !m_quotaWarned.contains(bucket)) {
             warned.insert(bucket);
             logUsenetWarning(QStringLiteral("Usenet: %1 has used %2% of its allowance")
-                           .arg(s.displayName())
-                           .arg(*allowance > 0 ? spent * 100 / *allowance : 0));
+                           .arg(argStr(s.displayName()),
+                                argStr(*allowance > 0 ? spent * 100 / *allowance : 0)));
         }
     }
 
@@ -5011,7 +5184,7 @@ void UsenetQueue::finishArticleChecks()
             done.append(it.key());
     for (const QString& id : std::as_const(done)) {
         const ArticleCheck c = m_articleChecks.take(id);
-        logUsenet(QStringLiteral("Usenet: article check %1: %2 present, %3 missing, %4 unknown").arg(id).arg(c.present).arg(c.missing).arg(c.unknown));
+        logUsenet(QStringLiteral("Usenet: article check %1: %2 present, %3 missing, %4 unknown").arg(argStr(id), argStr(c.present), argStr(c.missing), argStr(c.unknown)));
         emit articlesChecked(id, c.present, c.missing, c.unknown);
     }
 }
@@ -5155,10 +5328,10 @@ void UsenetQueue::finishHealthCheck(ItemRuntime& rt)
                                  .arg(verdict.percent);
         logUsenetWarning(QStringLiteral("Usenet: \"%1\" paused before downloading — "
                                   "%2% available, %3 short, %4 recovery")
-                       .arg(item.name)
-                       .arg(verdict.percent)
-                       .arg(verdict.missingBytes)
-                       .arg(verdict.recoveryBytes));
+                       .arg(argStr(item.name),
+                            argStr(verdict.percent),
+                            argStr(verdict.missingBytes),
+                            argStr(verdict.recoveryBytes)));
     } else {
         // Back to where it was, not unconditionally to Queued: a recheck of a
         // paused item must leave it paused. Asking a question about something is
@@ -5168,8 +5341,8 @@ void UsenetQueue::finishHealthCheck(ItemRuntime& rt)
         noteWaitReason(rt);
         if (verdict.probed) {
             logUsenet(QStringLiteral("Usenet: \"%1\" checked out at %2%")
-                        .arg(item.name)
-                        .arg(verdict.percent));
+                        .arg(argStr(item.name),
+                             argStr(verdict.percent)));
         }
     }
 
@@ -5482,9 +5655,9 @@ void UsenetQueue::learnPar2Names(ItemRuntime& rt)
     }
 
     logUsenet(QStringLiteral("Usenet: PAR2 set names %1 file(s) of \"%2\" (%3 ms)")
-                .arg(rt.par2Names.size())
-                .arg(rt.item->name)
-                .arg(clock.elapsed()));
+                .arg(argStr(rt.par2Names.size()),
+                     argStr(rt.item->name),
+                     argStr(clock.elapsed())));
 
     // Whatever has already arrived far enough can be named right now, in file
     // order so the answer does not depend on what landed first.
@@ -5534,7 +5707,7 @@ void UsenetQueue::resolvePar2Name(ItemRuntime& rt, int fileIndex)
     rt.streamIndex.invalidate();
 
     logUsenet(QStringLiteral("Usenet: PAR2 names file %1 of \"%2\" \"%3\"")
-                .arg(fileIndex).arg(rt.item->name, safe));
+                .arg(argStr(fileIndex), argStr(rt.item->name), argStr(safe)));
     emit itemChanged(rt.item->id);
 }
 
@@ -5650,9 +5823,9 @@ void UsenetQueue::noteRefetchResolved(ItemRuntime& rt, int fileIndex, int segmen
     rt.streamIndex.invalidate();
 
     logUsenet(QStringLiteral("Usenet: retry of \"%1\" recovered %2 of %3 article(s)")
-                .arg(rt.item->name)
-                .arg(rt.refetch.landed)
-                .arg(rt.refetch.armed));
+                .arg(argStr(rt.item->name),
+                     argStr(rt.refetch.landed),
+                     argStr(rt.refetch.armed)));
 }
 
 void UsenetQueue::refreshDiskState(bool force)
@@ -6098,22 +6271,22 @@ void UsenetQueue::logQueueState()
     logUsenetDebug([&]() -> QString { return QStringLiteral("Usenet: %1 KB/s (limit %2) | %3 conns open | in flight %4 "
                                   "of %5 (+%6 slots, %7 pipelined) | per worker %8 | "
                                   "no-server %9, starved skips %10, requeued %11 | %12 active%13")
-                       .arg(currentRate() / 1024)
-                       .arg(m_rateLimit > 0 ? QString::number(m_rateLimit / 1024)
-                                            : QStringLiteral("none"))
-                       .arg(NntpSocket::openConnectionCount())
-                       .arg(inFlight)
-                       .arg(capacity)
-                       .arg(slotCount)
-                       .arg(followers)
-                       .arg(caps.join(QLatin1Char('/')))
-                       .arg(m_diagNoServer)
-                       .arg(m_diagStarvedSkips)
-                       .arg(m_diagRequeued)
-                       .arg(active)
-                       .arg(m_dispatchParkReason.isEmpty()
+                       .arg(argStr(currentRate() / 1024),
+                            argStr(m_rateLimit > 0 ? QString::number(m_rateLimit / 1024)
+                                            : QStringLiteral("none")),
+                            argStr(NntpSocket::openConnectionCount()),
+                            argStr(inFlight),
+                            argStr(capacity),
+                            argStr(slotCount),
+                            argStr(followers),
+                            argStr(caps.join(QLatin1Char('/'))),
+                            argStr(m_diagNoServer),
+                            argStr(m_diagStarvedSkips),
+                            argStr(m_diagRequeued),
+                            argStr(active),
+                            argStr(m_dispatchParkReason.isEmpty()
                                 ? QString()
-                                : QStringLiteral(" | parked: %1").arg(m_dispatchParkReason)); });
+                                : QStringLiteral(" | parked: %1").arg(m_dispatchParkReason))); });
     m_diagNoServer = 0;
     m_diagStarvedSkips = 0;
     m_diagRequeued = 0;

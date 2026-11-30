@@ -18,6 +18,15 @@
 #include <algorithm>
 #include <optional>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <qt_windows.h>
+#else
+#include <cstdio>
+#endif
+
 namespace eMule {
 
 namespace {
@@ -94,7 +103,35 @@ void retryRemove(const QString& path, const QDateTime& born, int left)
     });
 }
 
+/// The same for removeDirTreeWhenFree().
+void retryRemoveDir(const QString& path, int left)
+{
+    QTimer::singleShot(kRemoveRetryMs, QCoreApplication::instance(), [path, left] {
+        if (!QFileInfo::exists(path) || removeDirTree(path))
+            return;
+        if (left > 1)
+            retryRemoveDir(path, left - 1);
+        else
+            logWarning(QStringLiteral("Could not remove %1: still in use").arg(path));
+    });
+}
+
 } // namespace
+
+bool renameOnVolume(const QString& src, const QString& dst)
+{
+    if (QFile::exists(dst))
+        return false;   // POSIX rename would replace it
+#ifdef Q_OS_WIN
+    // std::filesystem::rename copies across volumes here (MOVEFILE_COPY_ALLOWED), on the caller's thread
+    const QString from = nativeLongPath(src);
+    const QString to = nativeLongPath(dst);
+    return MoveFileExW(reinterpret_cast<LPCWSTR>(from.utf16()), reinterpret_cast<LPCWSTR>(to.utf16()), 0) != 0;
+#else
+    // was: std::filesystem::path(u16string), which throws on a lone surrogate
+    return std::rename(QFile::encodeName(src).constData(), QFile::encodeName(dst).constData()) == 0;
+#endif
+}
 
 QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor, bool removeSource, bool* renamed,
                      std::uint64_t dataSize)
@@ -105,7 +142,8 @@ QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor
         return QStringLiteral("%1 is missing").arg(src);
     QDir().mkpath(QFileInfo(dst).absolutePath());
     QFile::remove(dst);
-    if (QFile::rename(src, dst)) {
+    // was: QFile::rename, which copies across volumes itself: no room check, holes filled
+    if (renameOnVolume(src, dst)) {
         if (renamed)
             *renamed = true;
         return {};
@@ -158,6 +196,17 @@ bool removeWhenFree(const QString& path)
         return false;
     logDebug(QStringLiteral("%1 is still in use, removing it later").arg(path));
     retryRemove(path, QFileInfo(path).birthTime(), kRemoveRetries);
+    return false;
+}
+
+bool removeDirTreeWhenFree(const QString& path)
+{
+    if (!unsafeDirTreeReason(path).isEmpty())
+        return removeDirTree(path);   // refused, logged
+    if (!QFileInfo::exists(path) || removeDirTree(path))
+        return true;
+    if (QCoreApplication::instance())
+        retryRemoveDir(path, kRemoveRetries);
     return false;
 }
 

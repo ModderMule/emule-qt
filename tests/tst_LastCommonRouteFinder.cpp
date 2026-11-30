@@ -35,6 +35,9 @@ private slots:
     void trace_retriesAFailedPingWithTheOtherMethod();
     void trace_takesADivergingFirstHopOnTrust();
     void setPrefs_staysOffAfterGivingUpUntilSwitchedOff();
+    void baseline_needsAnAnswer();
+    void run_failedTryLiftsTheTraceLimit();
+    void run_silentHopIsAFailedTry();
     void trace_liveRoute();
 };
 
@@ -477,6 +480,115 @@ void tst_LastCommonRouteFinder::setPrefs_staysOffAfterGivingUpUntilSwitchedOff()
     params.enabled = true;
     finder.setPrefs(params);
     QVERIFY(finder.isEnabled());
+}
+
+/// Hosts addHostsToCheck() takes (public addresses)
+static std::vector<uint32> publicHosts()
+{
+    std::vector<uint32> hosts;
+    for (int i = 0; i < 12; ++i)
+        hosts.push_back(htonl(0x08080801u + (static_cast<uint32>(i) << 16)));
+    return hosts;
+}
+
+void tst_LastCommonRouteFinder::baseline_needsAnAnswer()
+{
+    RouteProbe probe;
+    probe.found = true;
+    probe.lastCommonTTL = 2;
+    const auto silent = [](uint32, uint8, bool) {
+        PingStatus s;
+        s.error = kPingTimedOut;
+        return s;
+    };
+    QVERIFY(!LastCommonRouteFinder::measureBaseline(probe, 20, silent, kAlways, kNoPause));
+
+    // Only UDP works: found, and kept
+    probe.useUdp = false;
+    const auto udpOnly = [&](uint32 a, uint8 t, bool udp) {
+        if (!udp)
+            return silent(a, t, udp);
+        PingStatus s = expired(kR1);
+        s.delay = 35.0f;
+        return s;
+    };
+    const auto ms = LastCommonRouteFinder::measureBaseline(probe, 20, udpOnly, kAlways, kNoPause);
+    QVERIFY(ms.has_value());
+    QCOMPARE(*ms, 35u);
+    QVERIFY(probe.useUdp);
+    // never below the allowed minimum
+    QCOMPARE(*LastCommonRouteFinder::measureBaseline(probe, 50, udpOnly, kAlways, kNoPause), 50u);
+}
+
+// All hosts answer themselves, so the first try drops them and waits for new ones that
+// never come: the 2 KB/s of the trace must not stay on.
+void tst_LastCommonRouteFinder::run_failedTryLiftsTheTraceLimit()
+{
+    LastCommonRouteFinder finder;
+    std::atomic<int> minSeen{INT_MAX};
+    finder.m_pingForTest = [&](uint32 addr, uint8, bool) {
+        minSeen = std::min<int>(minSeen, static_cast<int>(finder.getUpload()));
+        PingStatus s;
+        s.success = true;
+        s.status = kPingSuccess;
+        s.destinationAddress = addr;
+        return s;
+    };
+    int asked = 0;
+    connect(&finder, &LastCommonRouteFinder::needMoreHosts, &finder, [&] {
+        if (asked++ == 0)
+            finder.addHostsToCheck(publicHosts());
+    });
+    USSParams params;
+    params.enabled = true;
+    params.maxUpload = 300;
+    finder.setPrefs(params);
+    finder.start();
+
+    QTRY_VERIFY_WITH_TIMEOUT(asked >= 2, 15000);   // traced once, waiting for more
+    QCOMPARE(minSeen.load(), 2048);                // held down while tracing
+    QCOMPARE(finder.getUpload(), 300u * 1024);
+    finder.endThread();
+}
+
+// A route is found, but nobody answers the baseline pings through it.
+void tst_LastCommonRouteFinder::run_silentHopIsAFailedTry()
+{
+    LastCommonRouteFinder finder;
+    const auto hosts = publicHosts();
+    int ttl2Pings = 0, silent = 0;   // finder thread only
+    finder.m_pingForTest = [&](uint32, uint8 ttl, bool) {
+        // routes part at TTL 2 on its second host; the ten baseline pings get no answer
+        if (ttl2Pings == 2) {
+            if (++silent == 10)
+                ttl2Pings = silent = 0;
+            PingStatus s;
+            s.error = kPingTimedOut;
+            return s;
+        }
+        if (ttl == 1)
+            return expired(kR1);
+        return expired(++ttl2Pings == 1 ? kR3a : kR3b);
+    };
+    connect(&finder, &LastCommonRouteFinder::needMoreHosts, &finder,
+            [&] { finder.addHostsToCheck(hosts); });
+    USSParams params;
+    params.enabled = true;
+    params.maxUpload = 300;
+    finder.setPrefs(params);
+    finder.start();
+
+    // three failed tries, then the rest at the configured limit; never active
+    bool wasActive = false;
+    const bool rested = QTest::qWaitFor([&] {
+        const UssState st = finder.currentStatus().phase;
+        wasActive = wasActive || st == UssState::Active;
+        return st == UssState::Waiting || wasActive;
+    }, 60000);
+    QVERIFY(!wasActive);
+    QVERIFY(rested);
+    QCOMPARE(finder.getUpload(), 300u * 1024);
+    finder.endThread();
 }
 
 // Against the real network: EMULE_LIVE_USS=1 ./tst_LastCommonRouteFinder trace_liveRoute

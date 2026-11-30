@@ -32,6 +32,7 @@
 /// eMule::archive and every libarchive call would stop matching.
 struct archive;
 
+class QIODevice;
 namespace eMule { class ArchiveContentsTap; }
 
 namespace eMule {
@@ -67,6 +68,9 @@ public:
     /// Open a multi-volume set. Volumes must be in volume order — the stream is
     /// their concatenation, so a wrong order is a corrupt archive.
     bool open(const QStringList& volumes);
+
+    /// List @p device (random access, open); it must outlive this reader. @p name is for messages.
+    bool open(QIODevice& device, const QString& name);
 
     void close();
 
@@ -126,6 +130,10 @@ public:
     ///
     /// @p destPath is used as given; the caller owns its safety.
     bool extractEntry(int index, const QString& destPath);
+
+    /// Free space at @p dir is below the minimum the user wants kept (checkDiskspace,
+    /// minFreeDiskSpace). false: off, or not readable. Any thread.
+    [[nodiscard]] static bool diskFloorReached(const QString& dir);
 
     /// Extract every member into @p destDir in a **single pass**.
     ///

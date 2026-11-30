@@ -102,7 +102,9 @@ void UiState::load(const QString& configDir)
         m_torrentSplitSizes    = readIntList(root, "torrentSplitSizes");
         m_torrentFilter        = root["torrentFilter"].as<int>(m_torrentFilter);
         m_torrentPaneTab       = root["torrentPaneTab"].as<int>(m_torrentPaneTab);
+        m_kadNetworkTab        = root["kadNetworkTab"].as<int>(m_kadNetworkTab);
         m_hosterFilter         = root["hosterFilter"].as<int>(m_hosterFilter);
+        m_sharedNetworkFilter  = root["sharedNetworkFilter"].as<int>(m_sharedNetworkFilter);
 
         m_windowWidth      = root["windowWidth"].as<int>(m_windowWidth);
         m_windowHeight     = root["windowHeight"].as<int>(m_windowHeight);
@@ -148,6 +150,7 @@ void UiState::load(const QString& configDir)
         m_firstStartWizardDone = root["firstStartWizardDone"].as<bool>(m_firstStartWizardDone);
         if (const auto lang = root["language"]; lang && lang.IsScalar())
             m_language = QString::fromStdString(lang.as<std::string>());
+        m_dateFormat = std::clamp(root["dateFormat"].as<int>(m_dateFormat), 0, 2);
         m_startCount = root["startCount"].as<int>(m_startCount);
         m_lowIdHintDisabled = root["lowIdHintDisabled"].as<bool>(m_lowIdHintDisabled);
         m_showCountryFlags = root["showCountryFlags"].as<bool>(m_showCountryFlags);
@@ -184,6 +187,7 @@ void UiState::load(const QString& configDir)
         m_searchShowTorrent = root["searchShowTorrent"].as<bool>(m_searchShowTorrent);
         m_searchShowWeb = root["searchShowWeb"].as<bool>(m_searchShowWeb);
         m_searchHideRelatedContent = root["searchHideRelatedContent"].as<bool>(m_searchHideRelatedContent);
+        m_searchCompleteOnly = root["searchCompleteOnly"].as<bool>(m_searchCompleteOnly);
         m_searchLastMethod = root["searchLastMethod"].as<int>(m_searchLastMethod);
         m_transferTopView = root["transferTopView"].as<int>(m_transferTopView);
         m_transferBottomView = root["transferBottomView"].as<int>(m_transferBottomView);
@@ -283,7 +287,9 @@ void UiState::save(const QString& configDir)
     writeIntList(out, "torrentSplitSizes",    m_torrentSplitSizes);
     out << YAML::Key << "torrentFilter" << YAML::Value << m_torrentFilter;
     out << YAML::Key << "torrentPaneTab" << YAML::Value << m_torrentPaneTab;
+    out << YAML::Key << "kadNetworkTab" << YAML::Value << m_kadNetworkTab;
     out << YAML::Key << "hosterFilter" << YAML::Value << m_hosterFilter;
+    out << YAML::Key << "sharedNetworkFilter" << YAML::Value << m_sharedNetworkFilter;
 
     out << YAML::Key << "windowWidth"      << YAML::Value << m_windowWidth;
     out << YAML::Key << "windowHeight"     << YAML::Value << m_windowHeight;
@@ -307,6 +313,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "firstStartWizardDone" << YAML::Value << m_firstStartWizardDone;
     if (m_language)
         out << YAML::Key << "language" << YAML::Value << m_language->toStdString();
+    out << YAML::Key << "dateFormat" << YAML::Value << m_dateFormat;
     out << YAML::Key << "startCount" << YAML::Value << m_startCount;
     out << YAML::Key << "lowIdHintDisabled" << YAML::Value << m_lowIdHintDisabled;
     out << YAML::Key << "showCountryFlags" << YAML::Value << m_showCountryFlags;
@@ -342,6 +349,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "searchShowTorrent" << YAML::Value << m_searchShowTorrent;
     out << YAML::Key << "searchShowWeb" << YAML::Value << m_searchShowWeb;
     out << YAML::Key << "searchHideRelatedContent" << YAML::Value << m_searchHideRelatedContent;
+    out << YAML::Key << "searchCompleteOnly" << YAML::Value << m_searchCompleteOnly;
     if (m_searchLastMethod >= 0)
         out << YAML::Key << "searchLastMethod" << YAML::Value << m_searchLastMethod;
     if (m_transferTopView >= 0)

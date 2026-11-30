@@ -141,7 +141,7 @@ void tst_Ed3kSearch::theFilterTakesSizeExtensionAndSources()
     QCOMPARE(f.ext, std::string("mkv"));
     QCOMPARE(f.minSize, std::uint64_t(10));
     QCOMPARE(f.maxSize, std::uint64_t(1000));
-    QCOMPARE(f.minSources, 3u);
+    QCOMPARE(f.minSources, 0u);   // checked on the counts of all publishers (SearchList)
     QVERIFY(f.none.empty());
     QVERIFY(f.exts.empty());
     // a file type goes as its extensions; media limits as they are

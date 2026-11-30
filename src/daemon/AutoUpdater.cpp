@@ -135,6 +135,35 @@ QStringList AutoUpdater::relaunchArgs(const QStringList& argv)
     return out;
 }
 
+QStringList AutoUpdater::guiRelaunch(const QString& appDir, const QString& configDir, const QStringList& asked)
+{
+    if (asked.isEmpty())
+        return {};
+    const QString gui = QDir(appDir).filePath(exeName(QStringLiteral("emuleqt")));
+    if (!QFileInfo(gui).isFile())
+        return {};
+    QStringList args{QStringLiteral("--after-update")};
+    if (const qsizetype i = asked.indexOf(QStringLiteral("--config")); i >= 0) {
+        const QString dir = QDir(configDir).absolutePath();
+#ifdef Q_OS_WIN
+        constexpr auto cs = Qt::CaseInsensitive;
+#else
+        constexpr auto cs = Qt::CaseSensitive;
+#endif
+        if (asked.value(i + 1).isEmpty() || QDir(asked.at(i + 1)).absolutePath().compare(dir, cs) != 0) {
+            logInfo(QStringLiteral("Auto-update: a GUI of another config folder is not reopened"));
+            return {};
+        }
+        args << QStringLiteral("--config") << dir;
+    }
+#ifdef Q_OS_MACOS
+    // reopen the bundle so it is a proper app launch
+    if (const QString bundle = installRoot(appDir); bundle.endsWith(QStringLiteral(".app")))
+        return QStringList{QStringLiteral("/usr/bin/open"), QStringLiteral("-a"), bundle, QStringLiteral("--args")} + args;
+#endif
+    return QStringList{QDir::toNativeSeparators(gui)} + args;
+}
+
 int AutoUpdater::clampHours(int hours)
 {
     return hours >= 1 && hours <= kMaxHours ? hours : 0;
@@ -385,8 +414,9 @@ void AutoUpdater::handOver()
     args << QStringLiteral("--launch") << QDir(m_appDir).filePath(exeName(QStringLiteral("emulecored")))
          << relaunchArgs(m_coreArgv) << QStringLiteral("--end");
     for (const Gui& g : guis) {
-        if (!g.relaunch.isEmpty() && QFileInfo(g.relaunch.first()).isAbsolute())
-            args << QStringLiteral("--launch") << g.relaunch << QStringLiteral("--end");
+        const QStringList cmd = guiRelaunch(m_appDir, AppConfig::configDir(), g.relaunch);
+        if (!cmd.isEmpty())
+            args << QStringLiteral("--launch") << cmd << QStringLiteral("--end");
     }
 
     m_pendingPackage = m_package;

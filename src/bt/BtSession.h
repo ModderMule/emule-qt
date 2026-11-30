@@ -19,6 +19,8 @@
 #include <QStringList>
 
 #include <expected>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -90,14 +92,32 @@ public:
                           std::optional<bool> i2pOnly = std::nullopt,
                           std::optional<bool> stopAfterMetadata = std::nullopt);
 
+    // -- hidden candidates (Ed3kCandidates) ----------------------------------------
+
+    /// Adds a torrent (a .torrent or a magnet link) that maybe holds a file downloaded
+    /// elsewhere: in no list and no signal but the candidate ones, no resume data, gone at
+    /// stop(). Nothing is fetched before setCandidatePieces(). Duplicate: the user has it.
+    BtAddResult addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath);
+    [[nodiscard]] bool isCandidate(const QString& id) const;
+    /// The only pieces fetched of a candidate, @p first before the others. Once all are here
+    /// libtorrent calls it finished and leaves the seeds: they are dialled again when more is asked.
+    bool setCandidatePieces(const QString& id, const QList<int>& pieces, const QList<int>& first = {});
+
     bool remove(const QString& id, bool deleteFiles);
     bool pause(const QString& id);
-    bool resume(const QString& id);
+    /// @p byUser: resuming a seed at its limit keeps it seeding past the limit
+    bool resume(const QString& id, bool byUser = true);
     bool recheck(const QString& id);
     /// File @p path of a torrent was deleted outside libtorrent (Shared Files): skipped in
     /// every torrent holding it, then rechecked so its pieces are neither served nor fetched
     /// again. Call after the delete. Returns the torrents left with no wanted file.
     QStringList skipDeletedFile(const QString& path);
+    /// #224: unfinished files of the torrent looked for in @p folders (size, then the torrent's
+    /// own hashes). Proved ones are used where they are (not copied), then the torrent is
+    /// rechecked. Remove with files keeps them. @p done: nullopt = unknown id, busy or stopped.
+    void locateFiles(const QString& id, const QStringList& folders, std::function<void(std::optional<BtLocateReport>)> done);
+    /// Files used in place (file index → path).
+    [[nodiscard]] std::map<int, QString> locatedFiles(const QString& id) const;
     bool reannounce(const QString& id);
     /// Moves the torrent's data to @p dir (#187); an errored torrent (disk full) restarts
     /// there. Async: storage_moved(_failed)_alert finishes it. false: unknown id.
@@ -114,7 +134,7 @@ public:
     /// One edit of the tracker list (#143). nullopt: unknown id; false: nothing changed.
     std::optional<bool> editTrackers(const QString& id, const BtTrackerEdit& edit);
 
-    /// The rows as of the last status update (≤ 1 s old).
+    /// The rows as of the last status update (≤ 1 s old); candidates left out.
     [[nodiscard]] QList<BtTorrentRow> torrents() const;
     [[nodiscard]] std::optional<BtTorrentRow> torrent(const QString& id) const;
     /// Detail queries answer from the last libtorrent answer and ask for a new one: the
@@ -149,17 +169,24 @@ public:
     bool addPiece(const QString& id, int piece, const QByteArray& data);
     /// Asks peers for these pieces first (a held piece waits for them).
     void raisePieces(const QString& id, const QList<int>& pieces);
-    /// File @p fileIndex of @p id (-1: the largest) for a player reading from @p offset.
-    /// @p fetch ("Enable seeking in downloads"): the pieces from the first missing one get
+    /// File @p fileIndex of @p id (-1: the largest playable, else the largest) for a player
+    /// reading from @p offset. @p fetch: the pieces from the first missing one get
     /// deadlines, and passed pieces still in the write cache are flushed. nullopt: unknown
     /// id, no metadata yet, or no such file.
     [[nodiscard]] std::optional<BtStreamSpan> streamFrom(const QString& id, int fileIndex, qint64 offset, bool fetch);
+    /// The archive preview of file @p fileIndex (-1: as streamFrom()). @p fetch: its first and
+    /// last pieces (an archive's table of contents) are fetched before all others.
+    [[nodiscard]] std::optional<BtFilePreview> filePreview(const QString& id, int fileIndex, bool fetch);
     /// Writes the blocks libtorrent holds in memory to disk; cacheFlushed follows. false:
     /// unknown id (no signal).
     bool flushCache(const QString& id);
     /// Pieces libtorrent has (hash passed); empty before the metadata or for an unknown id.
     /// From the last status update (≤ 1 s old) plus finished pieces; never waits.
     [[nodiscard]] QBitArray havePieces(const QString& id) const;
+    /// libtorrent has checked the files since the last (re)check began, havePieces is
+    /// current. false while queued for a check: writing into its files then could
+    /// overwrite pieces it would have found whole (#264).
+    [[nodiscard]] bool filesChecked(const QString& id) const;
     /// The ed3k:file link the torrent was added with (link or magnet `xs`); kept across
     /// restarts. Empty: none.
     [[nodiscard]] QString ed3kLink(const QString& id) const;
@@ -178,6 +205,10 @@ signals:
     /// libtorrent checked the files of a torrent with a join attached; follows the status
     /// update with the checked pieces, so havePieces is current.
     void torrentChecked(const QString& id);
+    /// A candidate is gone: removed, refused by libtorrent, or added by the user.
+    void candidateRemoved(const QString& id);
+    /// The info dictionary of a candidate magnet arrived; no piece is fetched yet.
+    void candidateMetadata(const QString& id);
     /// Every block written before the last flushCache (or finish) is on disk.
     void cacheFlushed(const QString& id);
 
@@ -188,6 +219,10 @@ private slots:
 private:
     /// I2P flag, I2P trackers and the peers of the dropped kind (setOptions)
     void setI2pMode(const QString& id, BtI2pMode mode);
+    /// Locate Files: the next batch of proved pieces read and given to libtorrent, then the links
+    void locateCopyNext(const QString& id);
+    /// Locate Files: stopped, then the found files linked (linkLocated)
+    void locateLink(const QString& id);
 
     struct Impl;
     std::unique_ptr<Impl> d;

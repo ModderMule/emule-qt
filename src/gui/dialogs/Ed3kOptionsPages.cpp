@@ -3,6 +3,8 @@
 
 #include "pch.h"
 #include "dialogs/Ed3kOptionsPages.h"
+#include "dialogs/FitDialog.h"
+#include "utils/CreditsText.h"
 #include "utils/Clipboard.h"
 #include "controls/AbstractListView.h"
 
@@ -29,6 +31,7 @@
 #include "prefs/Preferences.h"
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
+#include "utils/ArgStr.h"
 
 #include <QCborArray>
 #include <QCheckBox>
@@ -37,6 +40,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
@@ -63,7 +67,10 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -73,6 +80,27 @@ using Ipc::IpcMsgType;
 namespace {
 
 constexpr double kMicro = 1'000'000.0;   // µ per credit
+
+/// Bytes in a spin box of GiB, rounded up (0 means "no limit" or "none").
+int gibShown(quint64 bytes)
+{
+    constexpr quint64 gib = 1ULL << 30;
+    return int(std::min<quint64>(bytes / gib + (bytes % gib ? 1 : 0), quint64(std::numeric_limits<int>::max())));
+}
+
+void setGib(QSpinBox* spin, quint64 bytes)
+{
+    spin->setProperty("bytes", bytes);
+    spin->setValue(gibShown(bytes));
+}
+
+/// The bytes set, exact while the value was not changed (500 MiB stay 500 MiB).
+quint64 gibOf(const QSpinBox* spin)
+{
+    const quint64 bytes = spin->property("bytes").toULongLong();
+    const bool same = spin->value() == std::clamp(gibShown(bytes), spin->minimum(), spin->maximum());
+    return same ? bytes : quint64(spin->value()) << 30;
+}
 
 /// One entry per non-empty line.
 QStringList linesOf(const QPlainTextEdit* edit)
@@ -259,6 +287,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_loading = true;
     m_enabledCheck->setChecked(p.value(QStringLiteral("ed3kEnabled")).toBool(true));
     m_jointDownloadsCheck->setChecked(p.value(QStringLiteral("ed3kJointDownloads")).toBool(true));
+    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(false));
     m_shareUsenetCheck->setChecked(p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true));
     m_archiveContentsCheck->setChecked(p.value(QStringLiteral("ed3kArchiveContents")).toBool(true));
     m_ownSetsWatchCheck->setChecked(p.value(QStringLiteral("ed3kOwnSetsWatch")).toBool(true));
@@ -311,16 +340,13 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     Ed3kCreditPrefs c;
     for (auto it = p.cbegin(); it != p.cend(); ++it)
         Preferences::applyEd3kCreditKey(c, it.key().toString(), it.value());
-    m_creditEnabledCheck->setChecked(c.enabled);
     m_chainIdEdit->setText(c.chainId == 0 ? QString() : QString::number(c.chainId));
     m_contractEdit->setText(c.contract);
     m_creditRpcEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kCreditRpc"))));
     m_quorumSpin->setValue(int(c.quorum));
     m_bidSpin->setValue(double(c.bidMaxPrice) / kMicro);
-    m_sellCheck->setChecked(c.sell);
     m_sellFloorSpin->setValue(double(c.sellFloor) / kMicro);
     m_sellSlotsSpin->setValue(int(c.sellSlots));
-    m_ledgerGroup->setEnabled(c.enabled);
     m_autoBidCheck->setChecked(c.autoBid);
     m_autoFactorSpin->setValue(c.autoFactor / 10.0);
     m_autoThresholdSpin->setValue(int(std::min<uint64>(c.autoThreshold, uint64(m_autoThresholdSpin->maximum()))));
@@ -351,9 +377,25 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_autoJavaCheck->setChecked(h.autoJava);
     m_resolverAutoUpdateCheck->setChecked(h.autoUpdate);
     m_hosterAccounts.rows.clear();
-    for (const Ed3kHosterAccount& a : h.accounts)
-        m_hosterAccounts.rows.append({a.host, a.user, {}, false, {}});
+    for (const Ed3kHosterAccount& a : h.accounts) {
+        HosterAccountRow r{a.host, a.user, {}, false, {}};
+        r.proxy = a.proxy;
+        r.proxyShare = a.proxyShare;
+        r.proxyReserve = qint64(a.proxyReserve);
+        r.proxyFallbackCap = qint64(a.proxyFallbackCap);
+        m_hosterAccounts.rows.append(r);
+    }
     fillAccounts(m_hosterAccounts);
+    m_proxyBuyCombo->setCurrentIndex(std::clamp(h.proxyBuy, 0, 2));
+    m_proxyBuyPriceSpin->setValue(double(h.proxyBuyMaxPrice) / 1e6);
+    setGib(m_proxyBuyRootlessSpin, h.proxyBuyRootlessCap);
+    m_proxyBuySamplesCheck->setChecked(h.proxyBuySamples);
+    setGib(m_proxyCacheSpin, h.proxyCache);
+    m_proxySeedCheck->setChecked(h.proxyCacheSeed);
+    m_proxyFloorSpin->setValue(double(h.proxyFloor) / 1e6);
+    setGib(m_proxyMaxSizeSpin, h.proxyMaxSize);
+    m_proxyDirEdit->setText(h.proxyCacheDir);
+    m_proxyDenyEdit->setText(h.proxyDeny);
     m_solversCheck->setChecked(h.solversEnabled);
     m_solverAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.solvers)
@@ -377,6 +419,7 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     };
     put("ed3kEnabled", m_enabledCheck->isChecked());
     put("ed3kJointDownloads", m_jointDownloadsCheck->isChecked());
+    put("ed3kCandidates", m_candidatesCheck->isChecked());
     put("ed3kShareUsenetPosts", m_shareUsenetCheck->isChecked());
     put("ed3kArchiveContents", m_archiveContentsCheck->isChecked());
     put("ed3kOwnSetsWatch", m_ownSetsWatchCheck->isChecked());
@@ -413,12 +456,10 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     // }
     put("ed3kCreditRpc", linesOf(m_creditRpcEdit).join(QLatin1Char(' ')));
     const Ed3kCreditPrefs c = creditPrefs();
-    put("ed3kCreditEnabled", c.enabled);
     put("ed3kCreditChainId", QString::number(c.chainId));   // a u64: as text
     put("ed3kCreditContract", c.contract);
     put("ed3kCreditQuorum", qint64(c.quorum));
     put("ed3kCreditBidMaxPrice", qint64(c.bidMaxPrice));
-    put("ed3kCreditSell", c.sell);
     put("ed3kCreditSellFloor", qint64(c.sellFloor));
     put("ed3kCreditSellSlots", qint64(c.sellSlots));
     put("ed3kCreditAutoBid", c.autoBid);
@@ -447,12 +488,23 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kHosterSolvers", accountRows(m_solverAccounts));
     put("ed3kHosterDebridEnabled", h.debridEnabled);
     put("ed3kHosterDebrid", accountRows(m_debridAccounts));
+    put("ed3kHosterProxyBuy", h.proxyBuy);
+    put("ed3kHosterProxyBuyMaxPrice", qint64(h.proxyBuyMaxPrice));
+    put("ed3kHosterProxyBuyRootlessCap", qint64(h.proxyBuyRootlessCap));
+    put("ed3kHosterProxyBuySamples", h.proxyBuySamples);
+    put("ed3kHosterProxyCache", qint64(h.proxyCache));
+    put("ed3kHosterProxyCacheSeed", h.proxyCacheSeed);
+    put("ed3kHosterProxyFloor", qint64(h.proxyFloor));
+    put("ed3kHosterProxyMaxSize", qint64(h.proxyMaxSize));
+    put("ed3kHosterProxyCacheDir", h.proxyCacheDir);
+    put("ed3kHosterProxyDeny", h.proxyDeny);
 }
 
 void Ed3kOptionsPages::saveLocal() const
 {
     thePrefs.setEd3kEnabled(m_enabledCheck->isChecked());
     thePrefs.setEd3kJointDownloads(m_jointDownloadsCheck->isChecked());
+    thePrefs.setEd3kCandidates(m_candidatesCheck->isChecked());
     thePrefs.setEd3kShareUsenetPosts(m_shareUsenetCheck->isChecked());
     thePrefs.setEd3kArchiveContents(m_archiveContentsCheck->isChecked());
     thePrefs.setEd3kOwnSetsWatch(m_ownSetsWatchCheck->isChecked());
@@ -478,7 +530,9 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kChaintubeRpc(linesOf(m_chaintubeRpcEdit));
     // thePrefs.setEd3kChain(chainPrefs());   // ToDo: chaintube chain not in the UI for now
     thePrefs.setEd3kCreditRpc(linesOf(m_creditRpcEdit));
-    thePrefs.setEd3kCredit(creditPrefs());
+    Ed3kCreditPrefs credit = creditPrefs();
+    credit.useCredits = thePrefs.ed3kCredit().useCredits;   // YAML only
+    thePrefs.setEd3kCredit(credit);
     Ed3kHosterPrefs h = hosterPrefs();
     // without a daemon the stored passwords are here: keep those not typed again, and the
     // session of an unchanged login
@@ -531,6 +585,7 @@ bool Ed3kOptionsPages::validate()
     //         return false;
     //     }
     // }
+    restoreChainUrls();
     return true;
 }
 
@@ -612,6 +667,18 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     m_jointDownloadsCheck->setToolTip(tr("Finds the ed3k copy of each eD2K download by its eD2K hash and fetches the "
                                          "missing parts there too. A source that also speaks ed3k is used over ed3k."));
     compatOuter->addWidget(m_jointDownloadsCheck);
+    m_candidatesCheck = new QCheckBox(tr("Enable candidate files download"), compatGroup);
+    m_candidatesCheck->setToolTip(
+        tr("<p>eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have "
+           "exactly the same size and a like name.</p>"
+           "<p>This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, "
+           "under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody "
+           "says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. "
+           "So ALIAS records are tried first.</p>"
+           "<p>The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to "
+           "be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. "
+           "Not used while hiding. eD2K downloads need the option above too.</p>"));
+    compatOuter->addWidget(m_candidatesCheck);
     layout->addWidget(compatGroup);
 
     // ToDo: decide which extensions the user can switch. Until then none are shown:
@@ -633,7 +700,7 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     layout->addStretch();
 
     for (QCheckBox* box : {m_enabledCheck, m_shareUsenetCheck, m_archiveContentsCheck, m_ownSetsWatchCheck,
-                           m_jointDownloadsCheck})
+                           m_jointDownloadsCheck, m_candidatesCheck})
         connect(box, &QCheckBox::toggled, this, [this] {
             if (!m_loading)
                 emit changed();
@@ -664,19 +731,23 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     m_udpPortJoinedLabel->setToolTip(tr("ed3k shares the eD2K TCP/UDP port; change it on the Connection page."));
     m_udpPortJoinedLabel->setVisible(false);
     udpRow->addWidget(m_udpPortJoinedLabel);
+    udpRow->addStretch();
+    // a row of their own: beside the port the page is too wide once it scrolls
+    auto* testRow = new QHBoxLayout;
     auto* testBtn = new QPushButton(tr("Test Ports"), portGroup);
     testBtn->setToolTip(tr("Asks emule-qt.org whether the UDP port the node uses now is reachable. ed3k needs only "
                            "UDP. Apply a changed port first."));
     connect(testBtn, &QPushButton::clicked, this, [this, testBtn] {
         PortTest::NetworkTest::run(m_ipc, m_parent, testBtn, PortTest::Network::Ed3k);
     });
-    udpRow->addWidget(testBtn);
+    testRow->addWidget(testBtn);
     auto* routerBtn = new QPushButton(tr("Open Router"), portGroup);
     routerBtn->setToolTip(tr("Opens the web page of this computer's router, where ports are forwarded"));
     connect(routerBtn, &QPushButton::clicked, this, [this] { RouterPage::open(m_parent); });
-    udpRow->addWidget(routerBtn);
-    udpRow->addStretch();
+    testRow->addWidget(routerBtn);
+    testRow->addStretch();
     portForm->addRow(tr("UDP port:"), udpRow);
+    portForm->addRow(QString(), testRow);
     m_sitePortSpin = new QSpinBox(portGroup);
     m_sitePortSpin->setRange(0, 65535);
     m_sitePortSpin->setSpecialValueText(tr("Random"));
@@ -736,6 +807,22 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     findLayout->addLayout(openListRow);
     layout->addWidget(findGroup);
 
+    // apart from chaintube's: another chain, and a chain node serves only the chains it follows
+    auto* creditGroup = new QGroupBox(tr("Credits ledger"), page);
+    auto* creditLayout = new QVBoxLayout(creditGroup);
+    creditLayout->addWidget(noteLabel(tr("JSON-RPC endpoints of the credits ledger, one URL per line (https, or http "
+                                         "to a node on this computer)."),
+                                      creditGroup));
+    m_creditRpcEdit = new QPlainTextEdit(creditGroup);
+    m_creditRpcEdit->setObjectName(QStringLiteral("ed3kCreditRpc"));
+    m_creditRpcEdit->setPlaceholderText(QStringLiteral("https://<host>/ext/bc/<blockchain ID>/rpc"));
+    m_creditRpcEdit->setToolTip(tr("JSON-RPC endpoints of the ledger, one URL per line, best of different operators. "
+                                   "They go through the proxy you configured. Without one, receipts are signed and kept, "
+                                   "nothing is offered or settled."));
+    m_creditRpcEdit->setFixedHeight(m_creditRpcEdit->fontMetrics().lineSpacing() * 3 + 12);
+    creditLayout->addWidget(m_creditRpcEdit);
+    layout->addWidget(creditGroup);
+
     auto* chainGroup = new QGroupBox(tr("Chaintube"), page);
     auto* chainLayout = new QVBoxLayout(chainGroup);
     chainLayout->addWidget(noteLabel(tr("JSON-RPC endpoints of the chaintube chain, one URL per line (https, or http "
@@ -790,7 +877,7 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
             if (!m_loading)
                 emit changed();
         });
-    for (QPlainTextEdit* e : {m_nodeListsEdit, m_chaintubeRpcEdit})
+    for (QPlainTextEdit* e : {m_nodeListsEdit, m_creditRpcEdit, m_chaintubeRpcEdit})
         connect(e, &QPlainTextEdit::textChanged, this, [this] {
             if (!m_loading)
                 emit changed();
@@ -804,11 +891,6 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     auto* layout = new QVBoxLayout(page);
     layout->setContentsMargins(4, 4, 4, 4);
 
-    // credit.md §9: off by default, and the user is told when switching on
-    m_creditEnabledCheck = new QCheckBox(tr("Use credits (off by default)"), page);
-    m_creditEnabledCheck->setToolTip(tr("Earn credits for uploading, and spend them on priority upload slots at others."));
-    layout->addWidget(m_creditEnabledCheck);
-
     m_ledgerGroup = new QGroupBox(tr("Ledger of the network"), page);
     auto* ledgerForm = new QFormLayout(m_ledgerGroup);
     // macOS keeps fields at their hint: the contract (42 characters) wants the room
@@ -816,39 +898,29 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     m_chainIdEdit = new QLineEdit(m_ledgerGroup);
     m_chainIdEdit->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9]{0,20}")), m_chainIdEdit));
     m_chainIdEdit->setPlaceholderText(tr("assigned at deployment"));
-    m_chainIdEdit->setToolTip(tr("There is no default: take it from the network you are in (credit.md §7.1)."));
     ledgerForm->addRow(tr("Chain ID:"), m_chainIdEdit);
     m_contractEdit = new QLineEdit(m_ledgerGroup);
     m_contractEdit->setValidator(
         new QRegularExpressionValidator(QRegularExpression(QStringLiteral("(0[xX][0-9a-fA-F]{0,40})?")), m_contractEdit));
     m_contractEdit->setPlaceholderText(QStringLiteral("0x…"));
-    m_contractEdit->setToolTip(tr("The ledger contract of the network: 0x and 40 hexadecimal digits. No default."));
     ledgerForm->addRow(tr("Ledger contract:"), m_contractEdit);
-    m_creditRpcEdit = new QPlainTextEdit(m_ledgerGroup);
-    m_creditRpcEdit->setPlaceholderText(QStringLiteral("https://<host>/ext/bc/<blockchain ID>/rpc"));
-    m_creditRpcEdit->setToolTip(tr("JSON-RPC endpoints of the ledger, one URL per line, best of different operators. "
-                                   "They go through the proxy you configured. Without one, receipts are signed and kept, "
-                                   "nothing is sold or settled."));
-    m_creditRpcEdit->setFixedHeight(m_creditRpcEdit->fontMetrics().lineSpacing() * 4 + 12);
-    ledgerForm->addRow(tr("RPC endpoints:"), m_creditRpcEdit);
+    // was: RPC endpoints (m_creditRpcEdit); on the Connection page now
     m_quorumSpin = new QSpinBox(m_ledgerGroup);
     m_quorumSpin->setRange(1, 16);
     m_quorumSpin->setToolTip(tr("How many endpoints must agree on a read the node acts on (credit.md §7.3: two)."));
     ledgerForm->addRow(tr("Endpoints that must agree:"), m_quorumSpin);
 
     m_bidSpin = new QDoubleSpinBox(m_ledgerGroup);
-    m_bidSpin->setDecimals(6);
+    m_bidSpin->setDecimals(1);
     m_bidSpin->setRange(0, 1'000'000);
     m_bidSpin->setSuffix(tr(" credits/MiB"));
     m_bidSpin->setSpecialValueText(tr("Never pay (receipts only)"));
     m_bidSpin->setMinimumWidth(m_bidSpin->fontMetrics().horizontalAdvance(m_bidSpin->specialValueText()) + 44);
     m_bidSpin->setToolTip(tr("The most paid for a priority slot per MiB, for every ed3k download."));
     ledgerForm->addRow(tr("Bid at most:"), m_bidSpin);
-    m_sellCheck = new QCheckBox(tr("Sell priority upload slots"), m_ledgerGroup);
-    ledgerForm->addRow(QString(), m_sellCheck);
     m_sellFloorSpin = new QDoubleSpinBox(m_ledgerGroup);
-    m_sellFloorSpin->setDecimals(6);
-    m_sellFloorSpin->setRange(0, 1'000'000);
+    m_sellFloorSpin->setDecimals(1);
+    m_sellFloorSpin->setRange(double(Ed3kCreditPrefs::kSellFloorMin) / 1e6, 1'000'000);
     m_sellFloorSpin->setSuffix(tr(" credits/MiB"));
     ledgerForm->addRow(tr("Lowest bid taken:"), m_sellFloorSpin);
     m_sellSlotsSpin = new QSpinBox(m_ledgerGroup);
@@ -889,32 +961,10 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     // stake tokens (credit.md §6.7): burns and claims, at once over IPC
     layout->addWidget(new Ed3kStakeGroup(m_ipc, page));
 
-    // also shown and asked when the switch is ticked (confirmCredits)
-    auto* notes = new QGroupBox(tr("What switching credits on means"), page);
-    auto* notesLayout = new QVBoxLayout(notes);
-    auto* notesLabel = noteLabel(notesText(), notes);
-    notesLabel->setTextFormat(Qt::RichText);
-    notesLayout->addWidget(notesLabel);
-    layout->addWidget(notes);
     layout->addStretch();
 
-    connect(m_creditEnabledCheck, &QCheckBox::toggled, this, [this](bool on) {
-        if (m_loading)
-            return;
-        if (on && !confirmCredits()) {
-            const QSignalBlocker block(m_creditEnabledCheck);
-            m_creditEnabledCheck->setChecked(false);
-            return;
-        }
-        m_ledgerGroup->setEnabled(on);
-        emit changed();
-    });
     for (QLineEdit* e : {m_chainIdEdit, m_contractEdit})
         connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
-    connect(m_creditRpcEdit, &QPlainTextEdit::textChanged, this, [this] {
-        if (!m_loading)
-            emit changed();
-    });
     for (QSpinBox* s : {m_quorumSpin, m_sellSlotsSpin})
         connect(s, &QSpinBox::valueChanged, this, [this] {
             if (!m_loading)
@@ -925,10 +975,6 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
             if (!m_loading)
                 emit changed();
         });
-    connect(m_sellCheck, &QCheckBox::toggled, this, [this] {
-        if (!m_loading)
-            emit changed();
-    });
     connect(m_newKeyBtn, &QPushButton::clicked, this, &Ed3kOptionsPages::newKey);
     connect(m_importKeyBtn, &QPushButton::clicked, this, &Ed3kOptionsPages::importKey);
     connect(m_exportKeyBtn, &QPushButton::clicked, this, &Ed3kOptionsPages::exportKey);
@@ -1041,7 +1087,7 @@ void Ed3kOptionsPages::applyStatus(const QCborMap& st)
     updateAutoCredits();
     const QString address = c.value(QStringLiteral("address")).toString();
     // m_addressLabel->setText(address.isEmpty() ? tr("No credit key yet: ...") : tr("Credit address: %1").arg(address));
-    QString addressText = address.isEmpty() ? tr("No credit key yet: one is made when credits are switched on.")
+    QString addressText = address.isEmpty() ? tr("No credit key yet: one is made once the ledger is known.")
                                             : tr("Credit address: %1").arg(address);
     // batch 14, credit.md §9.1: the address used only under the anonymous key
     if (const QString anon = c.value(QStringLiteral("anonAddress")).toString(); !anon.isEmpty())
@@ -1049,7 +1095,7 @@ void Ed3kOptionsPages::applyStatus(const QCborMap& st)
     m_addressLabel->setText(addressText);
     m_exportKeyBtn->setEnabled(keyActionsAllowed() && !address.isEmpty());
 
-    if (c.isEmpty() || !c.value(QStringLiteral("enabled")).toBool()) {
+    if (c.isEmpty()) {
         m_accountLabel->setText(tr("Not known while credits are off."));
         return;
     }
@@ -1061,18 +1107,20 @@ void Ed3kOptionsPages::applyStatus(const QCborMap& st)
             lines << problem;
         const qint64 balance = c.value(QStringLiteral("balance")).toInteger(-1);
         lines << tr("Balance: %1").arg(balance < 0 ? tr("not read yet") : creditsText(balance));
+        if (c.value(QStringLiteral("ledgerDown")).toBool())
+            lines << tr("The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused.");
         if (c.value(QStringLiteral("overdrawn")).toBool())
             lines << tr("The account is overdrawn: a new credit key is the way on.");
         else
             lines << (c.value(QStringLiteral("mature")).toBool() ? tr("Mature: the receipts you sign mint credits.")
                                                                  : tr("Not mature yet: the receipts you sign mint nothing."));
         lines << tr("Receipts signed: %1, received: %2")
-                     .arg(c.value(QStringLiteral("receiptsSigned")).toInteger())
-                     .arg(c.value(QStringLiteral("receiptsTaken")).toInteger());
+                     .arg(argStr(c.value(QStringLiteral("receiptsSigned")).toInteger()),
+                          argStr(c.value(QStringLiteral("receiptsTaken")).toInteger()));
         const QString rate = c.value(QStringLiteral("stakeRate")).toString();
         if (!rate.isEmpty()) {
             const double perCredit = uint256Value(rate) / 1e18;
-            lines << (perCredit > 0 ? tr("Stake: a credit buys %1 E3S").arg(QLocale().toString(perCredit, 'g', 6))
+            lines << (perCredit > 0 ? tr("Stake: a credit buys %1 ED3K").arg(QLocale().toString(perCredit, 'g', 6))
                                     : tr("Stake: burning is off"));
         }
         const qint64 claims = qint64(c.value(QStringLiteral("claims")).toArray().size());
@@ -1094,15 +1142,6 @@ void Ed3kOptionsPages::requestStatus()
         if (self && r.type() == IpcMsgType::Result && r.fieldBool(0))
             self->applyStatus(r.fieldMap(1));
     });
-}
-
-bool Ed3kOptionsPages::confirmCredits()
-{
-    QMessageBox box(QMessageBox::Warning, tr("ed3k credits"), tr("Switch credits on?"), QMessageBox::Yes | QMessageBox::No, m_parent);
-    box.setInformativeText(notesText());
-    box.setTextFormat(Qt::RichText);
-    box.setDefaultButton(QMessageBox::No);
-    return box.exec() == QMessageBox::Yes;
 }
 
 void Ed3kOptionsPages::newKey()
@@ -1428,12 +1467,10 @@ QStringList Ed3kOptionsPages::extOff() const
 Ed3kCreditPrefs Ed3kOptionsPages::creditPrefs() const
 {
     Ed3kCreditPrefs c;
-    c.enabled = m_creditEnabledCheck->isChecked();
     c.chainId = m_chainIdEdit->text().trimmed().toULongLong();
     c.contract = m_contractEdit->text().trimmed();
     c.quorum = uint32(m_quorumSpin->value());
     c.bidMaxPrice = uint64(microOf(m_bidSpin));
-    c.sell = m_sellCheck->isChecked();
     c.sellFloor = uint64(microOf(m_sellFloorSpin));
     c.sellSlots = uint32(m_sellSlotsSpin->value());
     c.autoBid = m_autoBidCheck->isChecked();
@@ -1463,27 +1500,19 @@ bool Ed3kOptionsPages::keyActionsAllowed() const
 QString Ed3kOptionsPages::notesText()
 {
     // credit.md §9 (MUST tell), §9.1, §7.3, §10 (SHOULD say), paraphrased
-    return tr("<p><b>The ledger is public and stays so.</b> For every pair of credit addresses it shows how much "
+    return tr("<p><b>The ledger is public.</b> For every pair of credit addresses it shows how much "
               "one downloaded from the other, on which day, and what was paid; no file, host or node ID. Your node "
-              "tells its credit address to every peer that opens a file stream to it, so others can link your node "
-              "and host address to your credit address and read your whole trade history. A bid (a hold) is public "
-              "at once. A burn for stake tokens is public too: it ties your credit address to the address it pays, "
-              "and through the bridge to an address on the C-Chain, where an exchange may know your name.</p>"
+              "tells its credit address to every peer that opens a file stream to it.</p>"
               "<p><b>Hidden (anonymous) use</b> needs a credit address of its own that is never used outside the "
               "anonymous path; never move credits or gas coin between that address and this one, and never burn "
               "for it: a transfer is a public link for good.</p>"
               "<p>A remote ledger endpoint sees your IP address and every credit address it is asked about; the "
-              "calls go through the proxy you configured.</p>"
-              "<p><b>Not checked by a lawyer:</b> credits buy E3S stake tokens, which are traded on exchanges. "
-              "Whether credits and E3S are crypto-assets under the law of your country, and what being paid in "
-              "them means for you, was not checked by a lawyer.</p>");
+              "calls go through the proxy you configured.</p>");
 }
 
 QString Ed3kOptionsPages::creditsText(qint64 micro)
 {
-    const qint64 whole = micro / 1'000'000;
-    const qint64 frac = micro % 1'000'000;
-    return tr("%1.%2 credits").arg(QLocale().toString(whole)).arg(frac, 6, 10, QLatin1Char('0'));
+    return tr("%1 credits").arg(creditsNumber(micro));
 }
 
 QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
@@ -1507,6 +1536,8 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     auto* layout = addTab(tr("General"));
     auto* solversLayout = addTab(tr("Captcha solvers"));
     auto* debridLayout = addTab(tr("Multi-hosters"));
+    auto* proxyLayout = addTab(tr("Proxy for others"));
+    auto* proxyBuyLayout = addTab(tr("Proxy download"));
     const auto edited = [this] {
         if (!m_loading)
             emit changed();
@@ -1676,6 +1707,8 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
 
     buildSolvers(solversLayout, page);
     buildDebrid(debridLayout, page);
+    buildProxy(proxyLayout, page);
+    buildProxyBuy(proxyBuyLayout, page);
 
     connect(m_hosterSingleCheck, &QCheckBox::toggled, this, edited);
     connect(m_hosterEnabledCheck, &QCheckBox::toggled, this, [this] {
@@ -1745,8 +1778,8 @@ void Ed3kOptionsPages::applyHosterStatus(const QCborMap& h)
     case 1: text = tr("Looking for Java..."); break;
     case 2:
         text = tr("Java %1 (%2): %3")
-                   .arg(j.value(QStringLiteral("version")).toInteger())
-                   .arg(j.value(QStringLiteral("vendor")).toString(), j.value(QStringLiteral("path")).toString());
+                   .arg(argStr(j.value(QStringLiteral("version")).toInteger()),
+                        argStr(j.value(QStringLiteral("vendor")).toString()), argStr(j.value(QStringLiteral("path")).toString()));
         break;
     case 3: text = tr("No Java 17 or newer found."); break;
     case 4: text = tr("Downloading Java... %1%").arg(j.value(QStringLiteral("progress")).toInteger()); break;
@@ -1944,7 +1977,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
 {
     const bool add = row < 0 || row >= list.rows.size();
     HosterAccountRow a = add ? HosterAccountRow{} : list.rows.at(row);
-    QDialog dlg(m_parent);
+    FitDialog dlg(m_parent);
     if (list.solvers)
         dlg.setWindowTitle(add ? tr("Add captcha solver") : tr("Edit captcha solver"));
     else if (list.debrid)
@@ -1985,6 +2018,40 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
     };
     connect(hostCombo, &HosterCombo::hostChanged, &dlg, updateFields);
     updateFields();
+    // proxy for others (proxy.md §2, §3, §10.3): hoster logins only
+    QGroupBox* proxyGroup = nullptr;
+    QSpinBox* shareSpin = nullptr;
+    QSpinBox* reserveSpin = nullptr;
+    QSpinBox* capSpin = nullptr;
+    if (!list.services()) {
+        proxyGroup = new QGroupBox(tr("Fetch links for other ed3k users (proxy)"), &dlg);
+        proxyGroup->setCheckable(true);
+        proxyGroup->setChecked(a.proxy);
+        auto* pl = new QFormLayout(proxyGroup);
+        shareSpin = new QSpinBox(proxyGroup);
+        shareSpin->setRange(0, 100);
+        shareSpin->setSuffix(QStringLiteral(" %"));
+        shareSpin->setValue(a.proxyShare);
+        shareSpin->setToolTip(tr("Part of the account's daily traffic offered to others."));
+        reserveSpin = new QSpinBox(proxyGroup);
+        reserveSpin->setRange(0, 100000);
+        reserveSpin->setSuffix(tr(" GiB"));
+        setGib(reserveSpin, quint64(std::max<qint64>(0, a.proxyReserve)));
+        reserveSpin->setToolTip(tr("Traffic left that is kept for your own downloads."));
+        capSpin = new QSpinBox(proxyGroup);
+        capSpin->setRange(0, 100000);
+        capSpin->setSuffix(tr(" GiB per day"));
+        setGib(capSpin, quint64(std::max<qint64>(0, a.proxyFallbackCap)));
+        capSpin->setToolTip(tr("Offered per day when the hoster shows no traffic limit."));
+        pl->addRow(tr("Share of daily traffic:"), shareSpin);
+        pl->addRow(tr("Keep for own downloads:"), reserveSpin);
+        pl->addRow(tr("Limit without traffic info:"), capSpin);
+        pl->addRow(noteLabel(tr("Only while the account is premium. Other ed3k users pay credits per piece; the "
+                                "login never leaves this computer. The hoster sees your account and address fetching "
+                                "whatever the downloader picks."),
+                             proxyGroup));
+        form->addRow(proxyGroup);
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
@@ -2005,6 +2072,12 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
     }
     a.status.clear();
     a.hosts = {};
+    if (proxyGroup) {
+        a.proxy = proxyGroup->isChecked();
+        a.proxyShare = shareSpin->value();
+        a.proxyReserve = qint64(gibOf(reserveSpin));
+        a.proxyFallbackCap = qint64(gibOf(capSpin));
+    }
     if (add)
         list.rows.append(a);
     else
@@ -2053,7 +2126,7 @@ void Ed3kOptionsPages::fillAccounts(AccountList& list)
         const QString host = list.services() ? solverName(a.host) : a.host;
         auto* it = new QTreeWidgetItem({host, a.user, a.status});
         if (a.checked > 0)
-            it->setToolTip(2, tr("Checked %1").arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(a.checked), QLocale::ShortFormat)));
+            it->setToolTip(2, tr("Checked %1").arg(toDisplayString(QDateTime::fromSecsSinceEpoch(a.checked))));
         if (HosterIcons* icons = HosterIcons::of(m_ipc))
             it->setIcon(0, icons->iconWithFlag(a.host));
         list.tree->addTopLevelItem(it);
@@ -2092,6 +2165,123 @@ void Ed3kOptionsPages::buildDebrid(QVBoxLayout* layout, QWidget* parent)
             emit changed();
     });
     connect(m_debridAccounts.tree, &QTreeWidget::currentItemChanged, this, [this] { fillDebridHosts(); });
+}
+
+void Ed3kOptionsPages::buildProxy(QVBoxLayout* layout, QWidget* parent)
+{
+    const auto edited = [this] {
+        if (!m_loading)
+            emit changed();
+    };
+    layout->addWidget(noteLabel(tr("Premium hoster accounts can fetch links for other ed3k users, who pay credits per "
+                                   "4 MiB piece; switch it per account (Accounts, Edit). The login never leaves this "
+                                   "computer. "
+                                   "The hoster sees your account and address fetching what others pick. Each link "
+                                   "fetched is written to the Hoster log."),
+                                parent));
+    auto* cacheGroup = new QGroupBox(tr("Proxy cache"), parent);
+    auto* form = new QFormLayout(cacheGroup);
+    m_proxyCacheSpin = new QSpinBox(cacheGroup);
+    m_proxyCacheSpin->setRange(0, 100000);
+    m_proxyCacheSpin->setSuffix(tr(" GiB"));
+    m_proxyCacheSpin->setSpecialValueText(tr("No cache"));
+    m_proxyCacheSpin->setToolTip(tr("Fetched files are kept encrypted (never opened) and served again without hoster "
+                                    "traffic. The least recently used go first; files somebody paid for within 7 days "
+                                    "stay. No cache: a file goes once nobody needs it."));
+    form->addRow(tr("Cache size:"), m_proxyCacheSpin);
+    auto* dirRow = new QHBoxLayout;
+    m_proxyDirEdit = new QLineEdit(cacheGroup);
+    m_proxyDirEdit->setPlaceholderText(QDir::toNativeSeparators(thePrefs.hosterProxyTempDir()));
+    auto* browse = new QPushButton(tr("Browse..."), cacheGroup);
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(m_parent, tr("Proxy cache folder"), m_proxyDirEdit->text());
+        if (!dir.isEmpty())
+            m_proxyDirEdit->setText(QDir::toNativeSeparators(dir));
+    });
+    dirRow->addWidget(m_proxyDirEdit, 1);
+    dirRow->addWidget(browse);
+    form->addRow(tr("Cache folder:"), dirRow);
+    m_proxySeedCheck = new QCheckBox(tr("Share whole cached files as ed3k sources (seeding)"), cacheGroup);
+    m_proxySeedCheck->setToolTip(tr("Anyone can download them from this computer under their ed3k root: the same "
+                                    "liability as any file you share. The hoster link itself stays private."));
+    form->addRow(m_proxySeedCheck);
+    layout->addWidget(cacheGroup);
+    auto* sellGroup = new QGroupBox(tr("Offer"), parent);
+    auto* sellForm = new QFormLayout(sellGroup);
+    m_proxyFloorSpin = new QDoubleSpinBox(sellGroup);
+    m_proxyFloorSpin->setRange(double(Ed3kHosterPrefs::kProxyPriceMin) / 1e6, 1.0e9);
+    m_proxyFloorSpin->setDecimals(1);
+    m_proxyFloorSpin->setSuffix(tr(" credits per MiB"));
+    m_proxyFloorSpin->setToolTip(tr("Lowest bid taken for a fetch."));
+    sellForm->addRow(tr("Lowest price:"), m_proxyFloorSpin);
+    m_proxyMaxSizeSpin = new QSpinBox(sellGroup);
+    m_proxyMaxSizeSpin->setRange(0, 100000);
+    m_proxyMaxSizeSpin->setSuffix(tr(" GiB"));
+    m_proxyMaxSizeSpin->setSpecialValueText(tr("No limit"));
+    m_proxyMaxSizeSpin->setToolTip(tr("Largest file fetched in one go from a hoster that can't resume a download."));
+    sellForm->addRow(tr("Largest unresumable file:"), m_proxyMaxSizeSpin);
+    m_proxyDenyEdit = new QLineEdit(sellGroup);
+    m_proxyDenyEdit->setPlaceholderText(QStringLiteral("*.exe;*keygen*"));
+    m_proxyDenyEdit->setToolTip(tr("File names and links never fetched for others: wildcards separated by ;"));
+    sellForm->addRow(tr("Never fetch:"), m_proxyDenyEdit);
+    connect(m_proxyDenyEdit, &QLineEdit::textChanged, this, edited);
+    layout->addWidget(sellGroup);
+    layout->addStretch();
+    connect(m_proxyCacheSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_proxyMaxSizeSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_proxyFloorSpin, &QDoubleSpinBox::valueChanged, this, edited);
+    connect(m_proxySeedCheck, &QCheckBox::toggled, this, edited);
+    connect(m_proxyDirEdit, &QLineEdit::textEdited, this, edited);
+    connect(m_proxyDirEdit, &QLineEdit::textChanged, this, edited);
+}
+
+void Ed3kOptionsPages::buildProxyBuy(QVBoxLayout* layout, QWidget* parent)
+{
+    layout->addWidget(noteLabel(tr("Without a premium account of your own, other ed3k users can fetch a hoster file for "
+                                   "you, paid with credits per 4 MiB piece. They learn the link and your address. "
+                                   "Credits must be on. Not while hiding."),
+                                parent));
+    auto* group = new QGroupBox(tr("Download"), parent);
+    auto* form = new QFormLayout(group);
+    m_proxyBuyCombo = new QComboBox(group);
+    m_proxyBuyCombo->addItems({tr("Never"), tr("Only when I choose it for a download"),
+                               tr("By itself for hosters without a premium account")});
+    m_proxyBuyCombo->setToolTip(tr("By itself: links that may carry your login or session are left out; with no proxy of "
+                                   "use the link is downloaded as usual."));
+    form->addRow(tr("Use proxies:"), m_proxyBuyCombo);
+    m_proxyBuyPriceSpin = new QDoubleSpinBox(group);
+    m_proxyBuyPriceSpin->setRange(double(Ed3kHosterPrefs::kProxyPriceMin) / 1e6, 1.0e6);
+    m_proxyBuyPriceSpin->setDecimals(1);
+    m_proxyBuyPriceSpin->setSuffix(tr(" credits per MiB"));
+    m_proxyBuyPriceSpin->setToolTip(tr("Your highest bid. You pay less when nobody bids against you. 20 MiB at this price "
+                                       "are held back per proxy while it works."));
+    form->addRow(tr("Highest price:"), m_proxyBuyPriceSpin);
+    layout->addWidget(group);
+    auto* riskGroup = new QGroupBox(tr("Trust"), parent);
+    auto* riskForm = new QFormLayout(riskGroup);
+    m_proxyBuyRootlessSpin = new QSpinBox(riskGroup);
+    m_proxyBuyRootlessSpin->setRange(0, 100000);
+    m_proxyBuyRootlessSpin->setSuffix(tr(" GiB"));
+    m_proxyBuyRootlessSpin->setSpecialValueText(tr("No limit"));
+    m_proxyBuyRootlessSpin->setToolTip(tr("A single proxy could send garbage for the whole file when ed3k does not know the "
+                                          "file and no second proxy is there to compare with."));
+    riskForm->addRow(tr("Largest file from one proxy alone:"), m_proxyBuyRootlessSpin);
+    m_proxyBuySamplesCheck = new QCheckBox(tr("Compare sample pieces (about 2 % extra)"), riskGroup);
+    m_proxyBuySamplesCheck->setToolTip(tr("Only needed while ed3k does not know the file: with a known ed3k root every block "
+                                          "is verified and nothing is compared.\nA few pieces are downloaded a second time: "
+                                          "from the hoster with your own premium account while it has traffic left, else from "
+                                          "a proxy in another network. A proxy that sent other bytes is never used again."));
+    riskForm->addRow(m_proxyBuySamplesCheck);
+    layout->addWidget(riskGroup);
+    layout->addStretch();
+    const auto edited = [this] {
+        if (!m_loading)
+            emit changed();
+    };
+    connect(m_proxyBuyCombo, &QComboBox::currentIndexChanged, this, edited);
+    connect(m_proxyBuyPriceSpin, &QDoubleSpinBox::valueChanged, this, edited);
+    connect(m_proxyBuyRootlessSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_proxyBuySamplesCheck, &QCheckBox::toggled, this, edited);
 }
 
 void Ed3kOptionsPages::fillDebridHosts()
@@ -2139,6 +2329,8 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
     const bool login = error == QLatin1StringView("login");
     // a confirmation code waits (2FA, a "new sign in" mail): the check goes on once it is typed
     const bool code = error == QLatin1StringView("code");
+    // the login's captcha is being solved (a solver service, or HosterPanel's puzzle window)
+    const bool puzzle = error == QLatin1StringView("puzzle");
     bool shown = false;
     for (AccountList* list : {&m_hosterAccounts, &m_solverAccounts, &m_debridAccounts}) {
         bool hit = false;
@@ -2156,19 +2348,25 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
                 shown = true;
                 continue;
             }
+            if (puzzle) {
+                a.status = tr("Solving the login captcha...");
+                continue;
+            }
             if (list->debrid)
                 a.hosts = r.value(QStringLiteral("hosts")).toArray();
             a.checked = QDateTime::currentSecsSinceEpoch();
             if (!r.value(QStringLiteral("valid")).toBool() && !error.isEmpty())
                 a.status = error == QLatin1StringView("io")        ? tr("Not reachable")
                            : error == QLatin1StringView("noLogin") ? tr("No password stored")
-                                                                    : tr("Not valid");
+                           : error == QLatin1StringView("captcha")
+                               ? tr("Login captcha not solved: press Check again, or add a captcha solver")
+                               : tr("Not valid");
             else
                 a.status = accountText(*list, r, r.value(QStringLiteral("multi")).toBool() ? int(a.hosts.size()) : -1);
         }
         if (hit)
             fillAccounts(*list);
-        if (hit && list->debrid && !login && !code)
+        if (hit && list->debrid && !login && !code && !puzzle)
             fillDebridHosts();
     }
     // the code window: HosterPanel's, like a puzzle
@@ -2201,8 +2399,24 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     h.clipboard = m_hosterClipboardCheck->isChecked();
     h.linkGrabber = m_linkGrabberCheck->isChecked();
     h.grabAll = m_grabAllCheck->isChecked();
-    for (const HosterAccountRow& a : m_hosterAccounts.rows)
-        h.accounts.append({a.host, a.user, a.passwordSet ? a.password : QString()});
+    for (const HosterAccountRow& a : m_hosterAccounts.rows) {
+        Ed3kHosterAccount acc{a.host, a.user, a.passwordSet ? a.password : QString()};
+        acc.proxy = a.proxy;
+        acc.proxyShare = a.proxyShare;
+        acc.proxyReserve = quint64(std::max<qint64>(0, a.proxyReserve));
+        acc.proxyFallbackCap = quint64(std::max<qint64>(0, a.proxyFallbackCap));
+        h.accounts.append(acc);
+    }
+    h.proxyBuy = m_proxyBuyCombo->currentIndex();
+    h.proxyBuyMaxPrice = quint64(std::llround(m_proxyBuyPriceSpin->value() * 1e6));
+    h.proxyBuyRootlessCap = gibOf(m_proxyBuyRootlessSpin);
+    h.proxyBuySamples = m_proxyBuySamplesCheck->isChecked();
+    h.proxyCache = gibOf(m_proxyCacheSpin);
+    h.proxyCacheSeed = m_proxySeedCheck->isChecked();
+    h.proxyFloor = quint64(std::llround(m_proxyFloorSpin->value() * 1e6));
+    h.proxyMaxSize = gibOf(m_proxyMaxSizeSpin);
+    h.proxyCacheDir = m_proxyDirEdit->text().trimmed();
+    h.proxyDeny = m_proxyDenyEdit->text().trimmed();
     h.solversEnabled = m_solversCheck->isChecked();
     h.solvers.clear();
     for (const HosterAccountRow& a : m_solverAccounts.rows)
@@ -2212,6 +2426,16 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     for (const HosterAccountRow& a : m_debridAccounts.rows)
         h.debrid.append({a.host, a.user, a.passwordSet ? a.password : QString()});
     return h;
+}
+
+void Ed3kOptionsPages::restoreChainUrls()
+{
+    // the default serves the public ledger only: an own ledger's list may stay empty.
+    // chaintube has no default endpoint
+    const Ed3kCreditPrefs c = creditPrefs();
+    const bool ownLedger = c.chainId != 0 && !c.contract.isEmpty() && !c.isPublicLedger();
+    if (!ownLedger && linesOf(m_creditRpcEdit).isEmpty())
+        m_creditRpcEdit->setPlainText(Ed3kCreditPrefs::kPublicRpc);
 }
 
 void Ed3kOptionsPages::updateChainNote()
@@ -2343,8 +2567,14 @@ QWidget* Ed3kOptionsPages::buildAutoCredits(QWidget* parent)
     m_autoNoteLabel = noteLabel(QString(), m_autoBidGroup);
     groupLayout->addWidget(m_autoNoteLabel);
     layout->addWidget(m_autoBidGroup);
+    // credit.md §9: credits are on by default, so the user reads it here
+    auto* notes = new QGroupBox(tr("What credits show to others"), page);
+    auto* notesLayout = new QVBoxLayout(notes);
+    auto* notesLabel = noteLabel(notesText(), notes);
+    notesLabel->setTextFormat(Qt::RichText);
+    notesLayout->addWidget(notesLabel);
+    layout->addWidget(notes);
     layout->addStretch();
-
     connect(m_autoBidCheck, &QCheckBox::toggled, this, [this, edited] {
         updateAutoCredits();
         edited();
@@ -2378,6 +2608,10 @@ void Ed3kOptionsPages::updateAutoCredits()
         return;
     }
     const qint64 balance = c.value(QStringLiteral("balance")).toInteger(-1);
+    if (c.value(QStringLiteral("ledgerDown")).toBool()) {
+        m_autoNoteLabel->setText(tr("The credit ledger cannot be reached: downloads go on without high speed."));
+        return;
+    }
     const QString bal = balance < 0 ? tr("not read yet") : creditsText(balance);
     m_autoNoteLabel->setText(c.value(QStringLiteral("autoActive")).toBool()
                                  ? tr("Highspeed download is running. Balance: %1").arg(bal)
@@ -2422,6 +2656,10 @@ bool Ed3kOptionsPages::saveAccounts(AccountList& list)
     target.clear();
     for (const HosterAccountRow& a : list.rows) {
         Ed3kHosterAccount acc{a.host, a.user, a.passwordSet ? a.password : QString()};
+        acc.proxy = a.proxy;
+        acc.proxyShare = a.proxyShare;
+        acc.proxyReserve = quint64(std::max<qint64>(0, a.proxyReserve));
+        acc.proxyFallbackCap = quint64(std::max<qint64>(0, a.proxyFallbackCap));
         for (const Ed3kHosterAccount& o : before) {
             if (o.host != acc.host || o.user != acc.user)
                 continue;
@@ -2444,6 +2682,12 @@ QCborArray Ed3kOptionsPages::accountRows(const AccountList& list)
         QCborMap m{{QStringLiteral("host"), a.host}, {QStringLiteral("user"), a.user}};
         if (a.passwordSet)
             m.insert(QStringLiteral("password"), a.password);
+        if (!list.services()) {
+            m.insert(QStringLiteral("proxy"), a.proxy);
+            m.insert(QStringLiteral("proxyShare"), a.proxyShare);
+            m.insert(QStringLiteral("proxyReserve"), a.proxyReserve);
+            m.insert(QStringLiteral("proxyFallbackCap"), a.proxyFallbackCap);
+        }
         out.append(m);
     }
     return out;
@@ -2477,7 +2721,7 @@ QString Ed3kOptionsPages::accountText(const AccountList& list, const QCborMap& c
     QString text = premium ? tr("Premium") : tr("Free");
     if (const qint64 exp = check.value(QStringLiteral("expires")).toInteger(); exp > 0)
         text = (premium ? tr("Premium until %1") : tr("Free until %1"))
-                   .arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(exp).date(), QLocale::ShortFormat));
+                   .arg(toDisplayString(QDateTime::fromSecsSinceEpoch(exp).date()));
     // traffic: none told = unlimited or unknown, said nothing
     if (const qint64 left = check.value(QStringLiteral("trafficLeft")).toInteger(-1); left >= 0) {
         const qint64 max = check.value(QStringLiteral("trafficMax")).toInteger(-1);
@@ -2489,7 +2733,7 @@ QString Ed3kOptionsPages::accountText(const AccountList& list, const QCborMap& c
     if (!list.debrid)
         return text;
     if (working >= 0)
-        return tr("%1, %2 of %n hoster(s) usable", nullptr, hosts).arg(text).arg(working);
+        return tr("%1, %2 of %n hoster(s) usable", nullptr, hosts).arg(argStr(text), argStr(working));
     return tr("%1, %n hoster(s)", nullptr, hosts).arg(text);
 }
 

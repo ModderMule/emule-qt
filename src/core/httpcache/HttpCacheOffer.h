@@ -86,6 +86,7 @@ struct Parsed {
     HttpCacheOffer offer;
     HttpCacheReport report;
     QString error;    ///< set when kind == Invalid
+    bool badOffer = false;   ///< Invalid: an offer whose link or sizes are wrong, not an unknown packet
 };
 
 /// Parse an OP_HTTPCACHE payload.

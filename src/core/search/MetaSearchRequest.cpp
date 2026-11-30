@@ -15,6 +15,7 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <algorithm>
 #include <QCoreApplication>
 
 namespace eMule {
@@ -220,9 +221,10 @@ buildMetaSearchRequest(const SearchParams& params, SearchType type)
         req.setType(params.fileType);
     req.setMinSize(params.minSize);
     req.setMaxSize(params.maxSize);
-    // availability means sources; only a torrent has any
+    // availability means sources; only a torrent has any, and a seeder is a complete one.
+    // A web answer mixes kinds: its torrents are checked as they come in (SearchList).
     if (type == SearchType::MetaTorrent)
-        req.setMinSeeders(params.availability);
+        req.setMinSeeders(std::max(params.availability, params.completeSources));
     // a web answer holds torrents too: a row a file, as for a torrent search
     req.setLimit(type == SearchType::MetaUsenet ? kPageReleasesUsenet : kPageReleasesTorrent);
     return req;

@@ -7,18 +7,21 @@
 /// - The credit key (§2) is Config/ed3k/credit.key: 32 bytes from the CSPRNG that
 ///   ed3k_credit_address takes, owner-only (Ed3kStore), never logged, wiped after use.
 ///   It is made on the first enable or by newKey(); import/export go over local IPC only.
-/// - Off by default (§9); no default chain or contract (§7.1): creditConfigure only with
-///   enabled + chain ID + contract. Without ledger endpoints receipts are still signed and
+/// - Both sides are on unless useCredits is false (YAML only: no CREDIT capability, nothing
+///   earned, sold, signed, bid or read); the prefs default to the public ledger:
+///   creditConfigure only with chain ID + contract. Without ledger endpoints receipts are still signed and
 ///   kept (§7.3 "A node that reaches no RPC endpoint ..."); nothing is sold then.
 /// - creditConfigure drops the held receipts, so it is called again only when the key, the
 ///   chain, the contract or the endpoints change.
-/// - Priority slots: the engine's queue policy (queueAuto, on from start) grants a
+/// - Priority slots (always sold, with endpoints): the engine's queue policy (queueAuto, on from start) grants a
 ///   CreditSlotHint itself (ffi.md "The queue policy"); this class only counts them.
 /// - Bids: bidMaxPrice for every root of an ed3k download (FileStatus seen), 0 = none.
 /// - Autostart highspeed download (AutoBid): from autoThreshold credits on, every download
 ///   bids the credit factor until ~20 credits would be left; then back to bidMaxPrice until
 ///   the threshold again. Never overdrawn (§6.4): packmule keeps open payments at 80 % of
 ///   the balance read, this stops on a local estimate between ledger reads.
+/// - Highspeed download per file (setFileMode, Transfers menu): that file bids the credit factor or
+///   its own, kept in Config/ed3k/credit-files.json. It bids nothing while the balance is too low.
 /// - Stake (§6.7): burns and claims for the user (main node only, never the anonymous key,
 ///   §9.1); the claims of own burns are kept in Config/ed3k/stake-claims.json (not a secret)
 ///   and read again (creditStakeClaim) at each configure and on refreshClaims(), with the
@@ -63,7 +66,7 @@ public:
     struct StakeClaim {
         std::uint64_t id = 0;
         ::ed3k::event::CreditAddress to{};
-        ::ed3k::Key32 amount{};   ///< uint256 BE, 10^-18 E3S
+        ::ed3k::Key32 amount{};   ///< uint256 BE, 10^-18 ED3K
         std::uint64_t readyAt = 0;
         ClaimState state = ClaimState::Waiting;
         QString burnTx;    ///< hash hex of the burn; empty: unknown (a typed id)
@@ -71,9 +74,16 @@ public:
         /// sent before a restart: claimed again once read unpaid (and ready)
         bool reclaim = false;
     };
+    /// Highspeed download of one file: off, the credit factor of the prefs, or its own.
+    enum class FileMode : int { Off = 0, On = 1, Manual = 2 };
+    struct FileBid {
+        FileMode mode = FileMode::Off;
+        std::uint32_t factor = 0;   ///< Manual: credits per MiB in tenths
+        bool paying = false;        ///< the balance allows it: the bid is out
+    };
+    enum class FileModeResult : int { Ok = 0, NotInUse = 1, Overdrawn = 2, NotEnough = 3, AutoRunning = 4 };
     /// What the GUI shows (GetEd3kStatus "credit").
     struct Status {
-        bool enabled = false;      ///< the pref
         bool configured = false;   ///< creditConfigure took it on the running node
         int endpoints = 0;         ///< ledger endpoint classes configured
         QString address;           ///< 0x + 40 hex of credit.key; empty: no key yet
@@ -83,6 +93,7 @@ public:
         std::optional<std::uint64_t> balance;   ///< µ, as last read
         bool mature = false;
         bool overdrawn = false;
+        bool ledgerDown = false;   ///< no ledger node answers (§7.3): transfers go on, nothing is bought or settled
         bool autoActive = false;   ///< autostart highspeed download bids now
         std::uint32_t lastTxWhat = 0;    ///< ED3K_CREDIT_TX_*
         std::uint32_t lastTxState = 0;   ///< ED3K_CREDIT_STATE_*
@@ -108,6 +119,7 @@ public:
         static constexpr std::uint64_t kLookaheadS = 10;          ///< spend still coming after a stop
         static constexpr std::uint64_t kTrancheMib = 4;           ///< one tranche paid ahead (§3.2)
         static constexpr std::uint64_t kOpenPct = 80;             ///< open payments at most (§5.4)
+        static constexpr std::uint64_t kFileMin = 30 * kMicro;    ///< µ at least for one file's highspeed download
 
         bool active = false;
         std::optional<std::uint64_t> balance;   ///< µ, last ledger read
@@ -128,6 +140,12 @@ public:
         [[nodiscard]] std::uint64_t estimated() const;
         /// µ per second over the past window.
         [[nodiscard]] std::uint64_t rate(std::int64_t nowMs) const;
+        /// Whether paying up to @p price µ per MiB is safe now (never overdrawn, §6.4).
+        [[nodiscard]] bool canPay(std::uint64_t price, std::int64_t nowMs) const;
+        /// µ a highspeed download of one file at @p price needs to start.
+        [[nodiscard]] static std::uint64_t fileNeeds(std::uint64_t price);
+        /// Whether one file bids @p price now; @p was: it did until now.
+        [[nodiscard]] bool filePays(std::uint64_t price, bool was, bool running, bool overdrawn, std::int64_t nowMs) const;
         /// Starts or stops; true when it flipped. @p running: ed3k on and credits configured.
         bool update(const Ed3kCreditPrefs& prefs, bool running, bool overdrawn, std::int64_t nowMs);
         /// The bid now, µ per MiB.
@@ -143,6 +161,17 @@ public:
     [[nodiscard]] const Ed3kCreditPrefs& config() const { return m_prefs; }
 
     [[nodiscard]] Status status() const;
+    /// @p root's bid is another's (a hoster proxy buy, proxy.md): never bid on here while @p on.
+    void setOwnBid(const ::ed3k::Root& root, bool on);
+
+    /// Highspeed download of one file, by the user (Transfers menu). @p factor: Manual only,
+    /// held to the prefs' range. Off is refused while the autostart runs (it bids on every file).
+    FileModeResult setFileMode(const ::ed3k::Root& root, FileMode mode, std::uint32_t factor = 0);
+    /// Whether setFileMode(On / Manual) would take it now (the same for every file).
+    [[nodiscard]] FileModeResult canEnableFile(FileMode mode, std::uint32_t factor) const;
+    [[nodiscard]] FileBid fileMode(const ::ed3k::Root& root) const;
+    /// µ per MiB of a mode now.
+    [[nodiscard]] std::uint64_t filePrice(FileMode mode, std::uint32_t factor) const;
 
     /// A new credit key replaces credit.key (a new address: no balance, immature, §2).
     /// The new address, or nullopt with @p error.
@@ -160,6 +189,8 @@ public:
     [[nodiscard]] static QString keyFileName();
     /// The stake claims' file in Config/ed3k.
     [[nodiscard]] static QString claimsFileName();
+    /// The highspeed files' file in Config/ed3k (setFileMode).
+    [[nodiscard]] static QString filesFileName();
     /// The anonymous credit key's file in Config/ed3k (§9.1).
     [[nodiscard]] static QString anonKeyFileName();
 
@@ -208,6 +239,10 @@ private:
     void bid(const ::ed3k::Root& root);
     /// AutoBid::update; a flip re-bids every download.
     void updateAuto();
+    /// filePays of every file; a flip re-bids it.
+    void updateFiles();
+    void loadFiles();
+    void saveFiles() const;
     void unconfigure(const QString& why);
     /// Reads credit.key, making it when @p create; nullopt when missing or not a key.
     [[nodiscard]] std::optional<::ed3k::Key32> loadKey(bool create, QString* error) const;
@@ -237,8 +272,10 @@ private:
     std::optional<::ed3k::event::CreditAddress> m_anonRaw;   ///< of credit-anon.key
     bool m_anonSet = false;   ///< creditAnonKey taken by the hiding node
     Status m_status;
+    std::set<::ed3k::Root> m_ownBids;   ///< setOwnBid
     std::set<::ed3k::Root> m_roots;   ///< ed3k downloads seen (bidMaxPrice)
     AutoBid m_auto;
+    std::map<::ed3k::Root, FileBid> m_files;   ///< setFileMode, the ones not off
     std::set<std::uint64_t> m_lookups;              ///< readClaim asked, not answered yet
     std::map<std::uint64_t, StakeClaim> m_looked;   ///< read unpaid by readClaim (fresh view)
     /// kept ids the core may claim this run: an own burn of it, or read (stakeClaims) since

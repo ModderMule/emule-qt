@@ -300,6 +300,38 @@ QIcon sourceStateIcon(SourceStateIcon kind)
     return icons[static_cast<int>(kind)];
 }
 
+BuddyRole buddyRoleOf(const QString& token)
+{
+    return token == QLatin1String("served") ? BuddyRole::Served
+         : token == QLatin1String("ours")   ? BuddyRole::Ours
+                                            : BuddyRole::None;
+}
+
+QIcon withBuddyIcon(const QIcon& base, BuddyRole role)
+{
+    switch (role) {
+    case BuddyRole::Served: return iconPair(base, skinIcon(QStringLiteral(":/icons/BuddyServed.ico")));
+    case BuddyRole::Ours:   return iconPair(base, skinIcon(QStringLiteral(":/icons/BuddyOurs.ico")));
+    case BuddyRole::None:   break;
+    }
+    return base;
+}
+
+QString buddyText(BuddyRole role, bool ed3k)
+{
+    switch (role) {
+    case BuddyRole::Served:
+        return ed3k ? QCoreApplication::translate("ClientIcons", "We are a relay (buddy) for this firewalled node")
+                    : QCoreApplication::translate("ClientIcons", "We are the buddy of this firewalled client");
+    case BuddyRole::Ours:
+        return ed3k ? QCoreApplication::translate("ClientIcons", "Our relay (buddy): other nodes reach us through it")
+                    : QCoreApplication::translate("ClientIcons", "Our buddy: other clients reach us through it");
+    case BuddyRole::None:
+        break;
+    }
+    return {};
+}
+
 QIcon iconPair(const QIcon& first, const QIcon& second)
 {
     static QHash<QString, QIcon> cache;
@@ -312,20 +344,102 @@ QIcon iconPair(const QIcon& first, const QIcon& second)
 
     constexpr int kSize = 16;
     constexpr int kStep = 20;
+    // a first that is a pair already (source rows) keeps its width
+    int firstWidth = kSize;
+    if (const QList<QSize> sizes = first.availableSizes();
+        !sizes.isEmpty() && sizes.constFirst().width() > sizes.constFirst().height() && sizes.constFirst().height() > 0)
+        firstWidth = kSize * sizes.constFirst().width() / sizes.constFirst().height();
+    const int secondX = firstWidth + (kStep - kSize);
     const qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
-    QPixmap pm(qRound((kStep + kSize) * dpr), qRound(kSize * dpr));
+    QPixmap pm(qRound((secondX + kSize) * dpr), qRound(kSize * dpr));
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
     {
         QPainter p(&pm);
-        first.paint(&p, QRect(0, 0, kSize, kSize));
-        second.paint(&p, QRect(kStep, 0, kSize, kSize));
+        first.paint(&p, QRect(0, 0, firstWidth, kSize));
+        second.paint(&p, QRect(secondX, 0, kSize, kSize));
     }
     QIcon icon(pm);
     if (cache.size() > 500)
         cache.clear();
     cache.insert(key, icon);
     return icon;
+}
+
+std::optional<TransferNet> transferNetOf(Ed3kJoin network)
+{
+    switch (network) {
+    case Ed3kJoin::Torrent: return TransferNet::Torrent;
+    case Ed3kJoin::Usenet:  return TransferNet::Usenet;
+    case Ed3kJoin::Hoster:  return TransferNet::Hoster;
+    case Ed3kJoin::None:    break;
+    }
+    return std::nullopt;
+}
+
+QIcon transferNetsIcon(const QList<TransferNet>& nets)
+{
+    if (nets.isEmpty())
+        return {};
+    static QHash<QString, QIcon> cache;
+    static quint64 skinSeen = 0;
+    if (SkinIcons::instance().changedSince(skinSeen))
+        cache.clear();
+    QString key;
+    for (const TransferNet n : nets)
+        key += QChar(u'a' + static_cast<int>(n));
+    if (const auto it = cache.constFind(key); it != cache.cend())
+        return *it;
+
+    const auto iconOf = [](TransferNet n) {
+        switch (n) {
+        case TransferNet::Ed2k:     return skinIcon(QStringLiteral(":/icons/ClientCompatible.ico"));
+        case TransferNet::Ed3k:     return ed3kClientIcon();
+        case TransferNet::Ed3kAnon: return ed3kClientIcon(true);
+        case TransferNet::Torrent:  return networkClientIcon(Ed3kJoin::Torrent);
+        case TransferNet::Usenet:   return networkClientIcon(Ed3kJoin::Usenet);
+        case TransferNet::Hoster:   return networkClientIcon(Ed3kJoin::Hoster);
+        case TransferNet::Public:   return skinIcon(QStringLiteral(":/icons/Global.ico"));
+        case TransferNet::I2p:      return i2pIcon();
+        }
+        return QIcon();
+    };
+    constexpr int kSize = 16;
+    constexpr int kStep = 18;   // 2 px apart
+    constexpr int kDpr = 2;     // no widget here; Qt scales per screen
+    const int width = kSize + static_cast<int>(nets.size() - 1) * kStep;
+    QPixmap pm(QSize(width, kSize) * kDpr);
+    pm.setDevicePixelRatio(kDpr);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        int x = 0;
+        for (const TransferNet n : nets) {
+            iconOf(n).paint(&p, QRect(x, 0, kSize, kSize));
+            x += kStep;
+        }
+    }
+    QIcon icon(pm);
+    cache.insert(key, icon);
+    return icon;
+}
+
+QString transferNetsText(const QList<TransferNet>& nets)
+{
+    QStringList names;
+    for (const TransferNet n : nets) {
+        switch (n) {
+        case TransferNet::Ed2k:     names << QStringLiteral("eD2K"); break;
+        case TransferNet::Ed3k:     names << QStringLiteral("ed3k"); break;
+        case TransferNet::Ed3kAnon: names << QCoreApplication::translate("ClientIcons", "ed3k (anonymous key)"); break;
+        case TransferNet::Torrent:  names << networkName(Ed3kJoin::Torrent); break;
+        case TransferNet::Usenet:   names << networkName(Ed3kJoin::Usenet); break;
+        case TransferNet::Hoster:   names << networkName(Ed3kJoin::Hoster); break;
+        case TransferNet::Public:   names << QCoreApplication::translate("ClientIcons", "Public"); break;
+        case TransferNet::I2p:      names << QStringLiteral("I2P"); break;
+        }
+    }
+    return names.join(QStringLiteral(", "));
 }
 
 Ed3kJobSource Ed3kJobSource::fromCbor(const QCborMap& m)

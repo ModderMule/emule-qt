@@ -21,11 +21,12 @@
 #include <QPushButton>
 #include <QUrlQuery>
 #include <QVBoxLayout>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
 AddFriendDialog::AddFriendDialog(QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
 {
     setWindowTitle(tr("Add..."));
 
@@ -101,9 +102,9 @@ AddFriendDialog::AddFriendDialog(QWidget* parent)
 
     m_ipEdit->setFocus();
 
-    // Not resizable, like the MFC original — but sized from the content, so a longer
-    // translation or a larger system font grows the dialog instead of being cut off.
-    DialogSizing::applyFixedSize(this, QSize(340, 260));
+    // Opens at the MFC size, sized from the content: a longer translation or a larger
+    // system font grows the dialog instead of being cut off.
+    DialogSizing::applySize(this, QSize(340, 260), QSize(340, 260));
 }
 
 void AddFriendDialog::setEd3kAvailable(bool on)
@@ -117,7 +118,7 @@ void AddFriendDialog::setEd3kAvailable(bool on)
             if (isOpenFriendLink(link))
                 m_ed3kLinkEdit->setEchoMode(QLineEdit::Password);
         }
-    DialogSizing::applyFixedSize(this, QSize(340, on ? 330 : 260));
+    refit();
 }
 
 QString AddFriendDialog::ed3kLink() const
@@ -245,7 +246,7 @@ void AddFriendDialog::showFriend(const QString& name, const QString& hash, const
     if (!kadId.isEmpty())
         m_kadIdLabel->setText(kadId);
     m_lastSeenLabel->setText(lastSeen > 0
-        ? QLocale().toString(QDateTime::fromSecsSinceEpoch(lastSeen), QLocale::ShortFormat)
+        ? toDisplayString(QDateTime::fromSecsSinceEpoch(lastSeen))
         : tr("Never"));
     m_ed3kGroup->hide();
     m_addButton->hide();

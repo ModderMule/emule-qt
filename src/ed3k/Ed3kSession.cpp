@@ -16,6 +16,7 @@
 #include "prefs/Preferences.h"
 #include "utils/DebugUtils.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -438,8 +439,26 @@ Ed3kStatus Ed3kSession::status() const
         st.usersByTable = u->by_table;
         st.usersByLookups = u->by_lookups;
         st.leafPct = u->leaf_pct;
+        st.filesPerUser = u->files_per_user;
     }
     return st;
+}
+
+Ed3kBuddies Ed3kSession::buddies() const
+{
+    Ed3kBuddies b;
+    if (!m_engine)
+        return b;
+    if (const auto leaves = m_engine->relaysServed())
+        for (const auto& l : *leaves)
+            b.served.insert(hex(l.id), endpointText(ffi::Address::from(l.addr)));
+    const auto add = [&b](const QStringList& ids, const QStringList& addrs) {
+        for (qsizetype i = 0; i < ids.size(); ++i)
+            b.ours.insert(ids.at(i), addrs.value(i));
+    };
+    add(m_relayIds6, m_relays6);
+    add(m_relayIds4, m_relays4);
+    return b;
 }
 
 Ed3kTraffic Ed3kSession::traffic() const
@@ -528,6 +547,14 @@ void Ed3kSession::setUploadSlots(std::uint32_t count)
     m_uploadSlots = count;
     applyUploadSlots();
     pump();
+}
+
+void Ed3kSession::setPowerShareSlots(std::uint32_t percent)
+{
+    if (m_powerShareSlots == percent)
+        return;
+    m_powerShareSlots = percent;
+    applyUploadSlots();
 }
 
 std::uint64_t Ed3kSession::extensions() const
@@ -842,7 +869,7 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         // packmule logs the batch itself ("sources published <target>: N nodes, x of y along")
     } else if (const auto* kp = std::get_if<e::KeywordsPublished>(&ev)) {
         logEd3kKadDebug([&]() -> QString { return QStringLiteral("ed3k: keywords of %1 file(s) published: %2 stored, %3 full, %4 rejected, %5 unanswered")
-                            .arg(kp->files).arg(kp->stored).arg(kp->full).arg(kp->rejected).arg(kp->unanswered); });
+                            .arg(argStr(kp->files), argStr(kp->stored), argStr(kp->full), argStr(kp->rejected), argStr(kp->unanswered)); });
     } else if (const auto* n = std::get_if<e::NatClass>(&ev)) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: IPv%1 class %2").arg(n->family).arg(n->natClass); });
         emit statusChanged();
@@ -1007,12 +1034,12 @@ void Ed3kSession::applyDeclined()
     m_declineDropped = *dropped;
     if (!m_decline.invalid.isEmpty())
         logEd3kWarning(QStringLiteral("ed3k: %1 line(s) of %2 skipped: %3")
-                           .arg(m_decline.invalid.size()).arg(QString::fromLatin1(kDeclineFile), m_decline.invalid.join(QStringLiteral("; "))));
+                           .arg(argStr(m_decline.invalid.size()), QString::fromLatin1(kDeclineFile), argStr(m_decline.invalid.join(QStringLiteral("; ")))));
     if (!m_applied.isEmpty() || *dropped > 0)
         logEd3k(QStringLiteral("ed3k: declining %1 root(s), %2 eD2K hash(es), %3 publisher key(s), %4 kind(s), %5 keyword(s); "
                                "%6 held record(s) dropped")
-                    .arg(m_applied.roots.size()).arg(m_applied.ed2k.size()).arg(m_applied.keys.size())
-                    .arg(m_applied.kinds.size()).arg(m_applied.keywords.size()).arg(*dropped));
+                    .arg(argStr(m_applied.roots.size()), argStr(m_applied.ed2k.size()), argStr(m_applied.keys.size()),
+                         argStr(m_applied.kinds.size()), argStr(m_applied.keywords.size()), argStr(*dropped)));
     // joins withdraw or publish again, search rows judged again
     if (changed)
         emit declinedChanged();
@@ -1060,6 +1087,7 @@ void Ed3kSession::applyUploadSlots()
         return;
     if (auto ok = m_engine->queueAuto(now(), true, m_uploadSlots); !ok)
         logEd3kWarning(QStringLiteral("ed3k: upload queue not set (error %1)").arg(errorName(ok.error())));
+    (void)m_engine->powerShareSlots(m_powerShareSlots);   // both nodes
     // the anonymous node's queue with the full limit too (both count from one upload limit)
     if (m_hide->hiding())
         if (auto ok = m_engine->queueAuto(now(), true, m_uploadSlots, ffi::KeyKind::Anon); !ok)

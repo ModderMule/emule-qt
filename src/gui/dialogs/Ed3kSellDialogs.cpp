@@ -61,7 +61,7 @@ bool urlOk(const QString& u)
 // ---------------------------------------------------------------------------
 
 Ed3kSellTermsDialog::Ed3kSellTermsDialog(Mode mode, const QCborMap& t, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_mode(mode)
 {
     auto* form = new QFormLayout(this);
@@ -192,7 +192,7 @@ void Ed3kSellTermsDialog::accept()
 // ---------------------------------------------------------------------------
 
 Ed3kIssuePassDialog::Ed3kIssuePassDialog(const QCborArray& sales, const QString& scope, int passDays, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
 {
     setWindowTitle(tr("Issue ed3k Pass"));
     auto* layout = new QVBoxLayout(this);
@@ -302,7 +302,7 @@ void Ed3kIssuePassDialog::showLink(QWidget* parent, const QString& link, bool vo
     // the pass and the private channels' links (live.md §10: the buyer needs both)
     const QString all = channelLinks.isEmpty() ? link : link + QLatin1Char('\n') + channelLinks.join(QLatin1Char('\n'));
     QApplication::clipboard()->setText(all);
-    QDialog d(parent);
+    FitDialog d(parent);
     d.setWindowTitle(tr("ed3k Pass"));
     auto* layout = new QVBoxLayout(&d);
     auto* text = new QLabel(voucher ? tr("The voucher was copied to the clipboard. Whoever has this link holds the pass: "

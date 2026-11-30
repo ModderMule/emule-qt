@@ -4,8 +4,10 @@
 #include "Ed3kJoinBase.h"
 
 #include "Ed3kSession.h"
+#include "Ed3kShared.h"
 #include "Ed3kStore.h"
 
+#include "files/PartFile.h"
 #include "prefs/Preferences.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/FileRelocate.h"
@@ -14,6 +16,7 @@
 #include "utils/Opcodes.h"
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
+#include "utils/ArgStr.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -30,6 +33,7 @@
 #include <iterator>
 #include <chrono>
 #include <cstring>
+#include <limits>
 
 namespace eMule::ed3k {
 
@@ -117,7 +121,8 @@ private:
 
 /// Hashes a file on a worker; nullopt when unreadable or cancelled. @p ed2k: its eD2K hash too.
 std::optional<std::pair<ffi::Hashed, ffi::Bytes>> hashFile(const QString& path, const std::atomic<bool>& cancel,
-                                                          QByteArray* ed2k = nullptr)
+                                                          QByteArray* ed2k = nullptr,
+                                                          std::atomic<int>* permille = nullptr)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
@@ -143,6 +148,8 @@ std::optional<std::pair<ffi::Hashed, ffi::Bytes>> hashFile(const QString& path, 
         if (ed2k)
             md4.update(chunk.constData(), chunk.size());
         readOnce.readUpTo(f.pos());
+        if (permille && f.size() > 0)
+            permille->store(int(f.pos() * 1000 / f.size()), std::memory_order_relaxed);
     }
     if (ed2k)
         *ed2k = md4.finish();
@@ -411,8 +418,13 @@ bool Ed3kJoinBase::openDownload(const ffi::Root& root, std::uint64_t size, const
     return open(root, size, owner, member, false);
 }
 
-bool Ed3kJoinBase::fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member)
+bool Ed3kJoinBase::fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member,
+                             std::uint64_t maxSize)
 {
+    if (size > maxSize) {
+        logDebug([&]() -> QString { return QStringLiteral("%1 of %2 B not fetched, at most %3").arg(hexOf(root.bytes)).arg(size).arg(maxSize); });
+        return false;
+    }
     return open(root, size, owner, member, true);
 }
 
@@ -939,7 +951,8 @@ bool Ed3kJoinBase::shareMember(const ffi::SharedFile& file, const QString& owner
     m_skipped.erase(file.root);
     m_shared[file.root] = Shared{owner, member, file.size, {}};
     // the engine's queue policy ranks its downloaders by it (eMule's score)
-    (void)e->uploadPriority(file.root, uploadPriority(m_shared[file.root]));
+    // was: (void)e->uploadPriority(file.root, uploadPriority(m_shared[file.root]));
+    updateUploadPriority(file.root);
     return true;
 }
 
@@ -947,8 +960,10 @@ void Ed3kJoinBase::updateUploadPriority(const ffi::Root& root)
 {
     auto* e = m_session.engine();
     const auto it = m_shared.find(root);
-    if (e && it != m_shared.end())
-        (void)e->uploadPriority(root, uploadPriority(it->second));
+    if (!e || it == m_shared.end())
+        return;
+    (void)e->uploadPriority(root, uploadPriority(it->second));
+    (void)e->powerShare(m_session.now(), root, powerShared(it->second));
 }
 
 void Ed3kJoinBase::unshare(const ffi::Root& root)
@@ -956,6 +971,7 @@ void Ed3kJoinBase::unshare(const ffi::Root& root)
     const auto it = m_shared.find(root);
     if (it == m_shared.end())
         return;
+    withdrawEarlyAlias(root);
     if (auto* e = m_session.engine())
         (void)e->fileClose(m_session.now(), root);
     m_shared.erase(it);
@@ -969,6 +985,7 @@ void Ed3kJoinBase::unshareOwner(const QString& owner)
     auto* e = m_session.engine();
     for (auto it = m_shared.begin(); it != m_shared.end();) {
         if (it->second.blob.isEmpty() && it->second.owner == owner) {
+            withdrawEarlyAlias(it->first);
             if (e)
                 (void)e->fileClose(m_session.now(), it->first);
             it = m_shared.erase(it);
@@ -1322,6 +1339,56 @@ std::expected<std::uint32_t, ffi::Error> Ed3kJoinBase::publishAliasRecords(std::
     return published;
 }
 
+bool Ed3kJoinBase::publishEarlyAlias(const ffi::Root& root, std::uint64_t size, const QString& name, const QByteArray& md4)
+{
+    if (m_earlyAliases.contains(root))
+        return true;
+    auto* e = m_session.engine();
+    if (!e || m_holdBack || !isShared(root) || !thePrefs.ed3kShareFiles() || keyOf(root) == ffi::KeyKind::Anon
+        || m_session.declined().listsFile(root, md4))
+        return false;
+    const auto t = m_session.now();
+    EarlyAlias early{Ed3kShared::ed2kAlias(md4, size, root, name), false};
+    auto ok = e->publishAlias(t, std::span{&early.record, 1});
+    if (!ok && ok.error() == ffi::Error::State) {
+        // no SOURCE record of the root yet: a partial source is one too (§10.3)
+        const QByteArray n = name.toUtf8();
+        const ffi::FileInfo info{root, size, std::string(n.constData(), std::size_t(n.size())), std::nullopt, 1, 0, 0, 0, 0, 0};
+        if (!e->publish(t, info, ffi::Publish::Source))
+            return false;
+        early.source = true;
+        ok = e->publishAlias(t, std::span{&early.record, 1});
+        if (!ok)
+            (void)e->unpublish(t, root, ffi::Publish::Source);
+    }
+    if (!ok) {
+        logDebug([&]() -> QString { return QStringLiteral("ed2k record of unfinished \"%1\" not published (error %2)")
+                     .arg(argStr(name), argStr(errorName(ok.error()))); });
+        return false;
+    }
+    logInfo(QStringLiteral("\"%1\": ed2k ALIAS record published (proven under both hashes, not complete yet)").arg(name));
+    m_earlyAliases.emplace(root, std::move(early));
+    return true;
+}
+
+void Ed3kJoinBase::withdrawEarlyAlias(const ffi::Root& root)
+{
+    const auto it = m_earlyAliases.find(root);
+    if (it == m_earlyAliases.end())
+        return;
+    const EarlyAlias early = std::move(it->second);
+    m_earlyAliases.erase(it);
+    auto* e = m_session.engine();
+    if (!e)
+        return;
+    const auto t = m_session.now();
+    (void)e->unpublishAlias(t, std::span{&early.record, 1});
+    // another join of the session may share the root by now
+    const bool elsewhere = std::ranges::any_of(turnsOf(m_session).joins, [&](const Ed3kJoinBase* j) { return j != this && j->isShared(root); });
+    if (early.source && !elsewhere)
+        (void)e->unpublish(t, root, ffi::Publish::Source);
+}
+
 void Ed3kJoinBase::unpublishSet(const ffi::Root& root)
 {
     auto* e = m_session.engine();
@@ -1338,6 +1405,7 @@ bool Ed3kJoinBase::moveDownloadKey(const ffi::Root& root, ffi::KeyKind key)
     const auto it = m_downloads.find(root);
     if (!anonCapable() || it == m_downloads.end() || it->second->key == key)
         return false;
+    withdrawEarlyAlias(root);   // it ties the file to this key
     const QString owner = it->second->owner;
     const int member = it->second->member;
     const std::uint64_t size = it->second->size;
@@ -1369,14 +1437,15 @@ void Ed3kJoinBase::runHashJob(std::function<std::function<void()>(const std::ato
     });
 }
 
-void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k)
+void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k,
+                                    std::shared_ptr<FileStep> step)
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    hashPool()->start([self, cancel, path, withEd2k, done = std::move(done)]() mutable {
+    hashPool()->start([self, cancel, path, withEd2k, step = std::move(step), done = std::move(done)]() mutable {
         DiskLoadLimiter::lowerThisThread();
         QByteArray ed2k;
-        auto hashed = hashFile(path, *cancel, withEd2k ? &ed2k : nullptr);
+        auto hashed = hashFile(path, *cancel, withEd2k ? &ed2k : nullptr, step ? &step->permille : nullptr);
         if (cancel->load())
             return;
         // owned copies into the lambda; ffi::Hashed holds a move-only Buffer
@@ -1448,6 +1517,27 @@ void Ed3kJoinBase::relocateInBackground(const QString& src, const QString& dst, 
             [self, cancel, error, done = std::move(done)] {
                 if (self && !cancel->load())
                     done(error);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Ed3kJoinBase::copyInBackground(const QString& src, const QString& dst, std::shared_ptr<FileStep> step,
+                                    std::function<void(bool ok)> done)
+{
+    QPointer<Ed3kJoinBase> self(this);
+    const auto cancel = m_cancel;
+    QThreadPool::globalInstance()->start([self, cancel, src, dst, step = std::move(step), done = std::move(done)]() mutable {
+        const bool ok = FileMoveThread::copyThenRename(
+            src, dst, [&] { return !cancel->load() && !step->stop.load(); },
+            [&](qint64 copied, qint64 total) {
+                step->permille.store(total > 0 ? int(copied * 1000 / total) : 1000, std::memory_order_relaxed);
+            });
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, cancel, ok, done = std::move(done)] {
+                if (self && !cancel->load())
+                    done(ok);
             },
             Qt::QueuedConnection);
     });
@@ -1800,12 +1890,12 @@ void Ed3kJoinBase::saveDeleted() const
     QString out;
     for (const DeletedFile& d : deletedRows())
         out += QStringLiteral("%1\t%2\t%3\t%4\t%5\t%6\t%7\t%8\n")
-                   .arg(hexOf(d.root.bytes), QString::fromLatin1(QUrl::toPercentEncoding(d.owner)))
-                   .arg(d.member)
-                   .arg(d.size)
-                   .arg(d.deletedAt)
-                   .arg(d.checkedAt)
-                   .arg(field(d.name), d.check.join(QLatin1Char(' ')));
+                   .arg(argStr(hexOf(d.root.bytes)), QString::fromLatin1(QUrl::toPercentEncoding(d.owner)),
+                        argStr(d.member),
+                        argStr(d.size),
+                        argStr(d.deletedAt),
+                        argStr(d.checkedAt),
+                        argStr(field(d.name)), argStr(d.check.join(QLatin1Char(' '))));
     QDir().mkpath(joinDir(m_tag));
     const QByteArray utf8 = out.toUtf8();
     writeBlobLater(deletedPath(), spanOf(utf8));
@@ -1983,9 +2073,12 @@ void Ed3kJoinBase::closeAll()
                 (void)e->streamClose(t, stream);
             (void)e->downloadClose(t, root);
         }
+        while (!m_earlyAliases.empty())
+            withdrawEarlyAlias(ffi::Root(m_earlyAliases.begin()->first));
         for (const auto& [root, shared] : m_shared)
             (void)e->fileClose(t, root);
     }
+    m_earlyAliases.clear();
     m_downloads.clear();
     m_streams.clear();
     m_sourceLookups.clear();
@@ -2121,6 +2214,13 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (turnEnded && q->recheck == 0)
                 (void)switchTurn(root, q->stream);
             requestBlocks(root);
+            // no position: its connection was lost. Other sources are searched while the core
+            // comes back, unless another one sends
+            if (q->rank == std::numeric_limits<std::uint32_t>::max()) {
+                if (const auto d = m_downloads.find(root); d != m_downloads.end()
+                    && std::ranges::none_of(d->second->streams, [](const auto& s) { return s.second; }))
+                    searchSourcesAgain(root, false);
+            }
         }
     } else if (const auto* h = std::get_if<ev::Hashes>(&event)) {
         if (const auto d = m_downloads.find(h->root); d != m_downloads.end()) {
@@ -2140,6 +2240,8 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (const auto d = m_downloads.find(root); d != m_downloads.end())
                 for (const auto off : rv->offsets)
                     d->second->outstanding.erase(off);
+            // the streams left take them over
+            requestBlocks(root);
         }
     } else if (const auto* fs = std::get_if<ev::FileStatus>(&event)) {
         if (const auto it = m_streams.find(fs->stream); it != m_streams.end() && fs->have)
@@ -2284,6 +2386,7 @@ void Ed3kJoinBase::finishBlock(std::uint64_t id, const ffi::Root& root, std::opt
         const auto it = m_shared.find(root);
         if (it != m_shared.end() && it->second.blob.isEmpty() && sharedGone(it->second)) {
             logDebug([&]() -> QString { return QStringLiteral("%1 is gone, not shared any more").arg(hexOf(root.bytes)); });
+            withdrawEarlyAlias(root);
             (void)e->fileClose(t, root);
             m_shared.erase(it);
         }
@@ -2429,7 +2532,9 @@ bool Ed3kJoinBase::open(const ffi::Root& root, std::uint64_t size, const QString
     d->member = member;
     d->size = size;
     d->inMemory = inMemory;
-    m_downloads.emplace(root, std::move(d));
+    const Download& held = *m_downloads.emplace(root, std::move(d)).first->second;
+    if (key == ffi::KeyKind::Node && !inMemory)
+        onDownloadOpen(held, root);
     // was: ToDo: search again every so often while no stream holds a slot (done: m_researchTimer)
     searchSourcesAgain(root, true);
     return true;
@@ -2590,7 +2695,7 @@ bool Ed3kJoinBase::tryNextSet(const QString& owner)
                 continue;
             t.root = c.root;
             t.publishers.assign(c.publishers.begin(), c.publishers.end());
-            logInfo(QStringLiteral("trying set %1 of %2 (%3 site(s))").arg(hexOf(c.root.bytes), owner).arg(c.sites));
+            logInfo(QStringLiteral("trying set %1 of %2 (%3 site(s))").arg(argStr(hexOf(c.root.bytes)), argStr(owner), argStr(c.sites)));
             return true;
         }
         (void)e->aliasSearchEnd(*t.search);
@@ -2736,7 +2841,7 @@ void Ed3kJoinBase::shareKeptHashed(const QString& owner, int member, const ffi::
         }
         if (hashed->root != root || hashed->size != size) {
             logInfo(QStringLiteral("kept member %1 of %2 changed: not shared any more (%3 B, %4; kept %5 B, %6)")
-                        .arg(member).arg(owner).arg(hashed->size).arg(hexOf(hashed->root.bytes)).arg(size).arg(hexOf(root.bytes)));
+                        .arg(argStr(member), argStr(owner), argStr(hashed->size), argStr(hexOf(hashed->root.bytes)), argStr(size), argStr(hexOf(root.bytes))));
             Kept kept = readKept(owner);
             std::erase_if(kept.members, [&](const Kept::Member& m) { return m.member == member; });
             writeKept(owner, kept);
@@ -2848,7 +2953,7 @@ void Ed3kJoinBase::publishKeptRead(const QString& owner, const Kept& kept, const
         }
     }
     logDebug([&]() -> QString {
-        return QStringLiteral("kept records of %1 published again (%2 alias(es), %3 of unshared files skipped)").arg(owner).arg(published).arg(unshared);
+        return QStringLiteral("kept records of %1 published again (%2 alias(es), %3 of unshared files skipped)").arg(argStr(owner), argStr(published), argStr(unshared));
     });
     pumpSession();
     emit keptRecordsPublished(owner, published);
@@ -2918,6 +3023,8 @@ bool Ed3kJoinBase::openStream(const ffi::Root& root, const ffi::Source& source)
         if (auto ok = e->downloadOpen(m_session.now(), root, d.size); !ok)
             logDebug([&]() -> QString { return QStringLiteral("anonymous download of %1 not opened (error %2)").arg(hexOf(root.bytes), errorName(ok.error())); });
         d.anonOpened = true;
+        if (!d.inMemory)
+            onDownloadOpen(d, root);
     }
     d.asked.insert(source.id);
     d.streams[*stream] = false;

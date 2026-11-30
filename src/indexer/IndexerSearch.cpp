@@ -73,6 +73,20 @@ void IndexerSearch::stop()
     checkFinished();
 }
 
+void IndexerSearch::addFeedRows(const QList<IndexerResult>& rows)
+{
+    QList<IndexerResult> fresh;
+    for (const auto& row : rows) {
+        if (m_seen.contains(row.id))
+            continue;
+        m_seen.insert(row.id);
+        m_results.append(row);
+        fresh.append(row);
+    }
+    for (qsizetype at = 0; at < fresh.size(); at += kFeedBatch)
+        emit resultsReady(m_id, fresh.mid(at, kFeedBatch));
+}
+
 void IndexerSearch::requestPage(int accountIndex)
 {
     AccountState& state = m_accounts[accountIndex];

@@ -26,12 +26,17 @@ final class GuardedBrowser extends PluginBrowser<Plugin> {
     /** @p plugin's fresh browser, guarded unless the plugin brings its own browser class. */
     static Browser of(final Plugin plugin) {
         final Browser b = plugin.createNewBrowserInstance();
-        return b != null && b.getClass() == PluginBrowser.class ? new GuardedBrowser(plugin) : b;
+        if (b == null || b.getClass() != PluginBrowser.class) {
+            return b;
+        }
+        // what the plugin set on it stays (XFileSharing: setFollowRedirects(true))
+        return b.cloneBrowser(new GuardedBrowser(plugin));
     }
 
+    /** As JD's PluginBrowser: a browser with the plugin's own settings. */
     @Override
     public Browser createNewBrowserInstance() {
-        return new GuardedBrowser(getPlugin());
+        return of(getPlugin());
     }
 
     @Override

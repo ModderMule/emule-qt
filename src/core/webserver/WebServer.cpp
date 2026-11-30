@@ -7,6 +7,7 @@
 #include "net/ListenConflict.h"
 #include "webserver/ApiBackend.h"
 #include "webserver/ApiEventHub.h"
+#include "webserver/FormParts.h"
 #include "webserver/WebSessionManager.h"
 #include "webserver/WebTemplateEngine.h"
 
@@ -27,6 +28,7 @@
 #include "search/SearchList.h"
 #include "search/SearchStarter.h"
 #include "app/AppContext.h"
+#include "app/CoreOps.h"
 #include "transfer/Scheduler.h"
 #include "search/SearchParams.h"
 #include "server/Server.h"
@@ -38,18 +40,23 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "kademlia/Kademlia.h"
+#include "utils/CreditsText.h"
+#include "utils/DateTimeText.h"
+#include "utils/HosterLinkPrivacy.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/PathUtils.h"
 #include "utils/ShareRatio.h"
 #include "utils/StringUtils.h"
 #include "utils/UsenetDisplay.h"
+#include "utils/ArgStr.h"
 
 #include <QCborArray>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -256,6 +263,239 @@ private:
     bool m_failed = false;
 };
 
+/// @p want bytes of the logical file at @p from, stitched across @p pieces; short
+/// at a gap in the map or an unreadable file. Pool-safe. A piece with no length
+/// runs to the end of its file.
+QByteArray readPieces(const QList<UsenetStreamPiece>& pieces, qint64 from, qint64 want)
+{
+    QByteArray data;
+    data.reserve(want);
+    for (const UsenetStreamPiece& p : pieces) {
+        const qint64 pos = from + data.size();
+        if (data.size() >= want)
+            break;
+        const qint64 length = p.length > 0 ? p.length : std::numeric_limits<qint64>::max() / 2;
+        if (p.virtualOffset + length <= pos)
+            continue;
+        if (p.virtualOffset > pos)
+            break;                  // a gap in the map
+        QFile file(p.path);
+        if (!openReadShared(file))  // a moved .part can still go (#187)
+            break;
+        const qint64 into = pos - p.virtualOffset;
+        if (!file.seek(p.fileOffset + into))
+            break;
+        const QByteArray chunk = file.read(qMin(want - data.size(), length - into));
+        if (chunk.isEmpty())
+            break;
+        data.append(chunk);
+    }
+    return data;
+}
+
+/// A file as it is on disk, holes read as zeros; not found when it is missing or empty
+UsenetStreamSource wholeFileSource(const QString& path, const QString& fileName)
+{
+    UsenetStreamSource src;
+    if (path.isEmpty())
+        return src;
+    const QFileInfo fi(path);
+    if (!fi.exists() || fi.size() <= 0)
+        return src;
+    src.found = true;
+    src.fileName = fileName;
+    src.totalSize = fi.size();
+    src.availableEnd = src.totalSize;
+    src.pieces = {{path, 0, 0, src.totalSize}};
+    return src;
+}
+
+/// The body of a preview answer: a window of a file that may still be downloading (#279).
+///
+/// Sent with the window's full length as Content-Length, so a player that opened
+/// without a Range (GStreamer) learns the real size instead of one 4 MiB slice.
+/// Reads ahead on the pool what @p probe says is on disk; at the write head it
+/// polls @p probe at the read offset (which also renews a download's stream focus
+/// or a Usenet boost) and hands out more once it is there. No bytes for @p waitMs,
+/// or the file gone: ends short and calls @p giveUp, which drops the connection.
+/// Not sequential: QHttpServerResponder sends size() as Content-Length and waits
+/// for readyRead while a read returns 0.
+class PreviewStreamDevice : public QIODevice     // no Q_OBJECT: adds no signals
+{
+public:
+    using Probe = std::function<UsenetStreamSource(qint64 offset)>;
+
+    static constexpr qint64 kChunk = 256 * 1024;
+    static constexpr qint64 kAhead = 1024 * 1024;
+
+    PreviewStreamDevice(Probe probe, UsenetStreamSource now, qint64 start, qint64 length,
+                        qint64 fileSize, int waitMs, QString what, std::function<void()> giveUp)
+        : m_probe(std::move(probe)), m_src(std::move(now)), m_start(start), m_length(length),
+          m_fileSize(fileSize), m_waitMs(waitMs), m_what(std::move(what)), m_giveUp(std::move(giveUp))
+    {
+        m_poll.setInterval(kStreamPollMs);
+        QObject::connect(&m_poll, &QTimer::timeout, &m_poll, [this] { onPoll(); });
+        m_sinceProbe.start();
+    }
+
+    bool open(OpenMode mode) override
+    {
+        const bool ok = QIODevice::open(mode | QIODevice::Unbuffered);
+        requestMore();
+        return ok;
+    }
+
+    /// The window, sent as Content-Length
+    qint64 size() const override { return m_length; }
+    bool isSequential() const override { return false; }
+    qint64 bytesAvailable() const override { return m_buf.size() - m_bufPos; }
+    bool atEnd() const override { return (m_failed && bytesAvailable() == 0) || pos() >= m_length; }
+
+    /// Forward only: nothing behind is kept
+    bool seek(qint64 pos) override { return pos == this->pos() && QIODevice::seek(pos); }
+
+protected:
+    qint64 readData(char* data, qint64 maxSize) override
+    {
+        const qint64 n = qMin(maxSize, bytesAvailable());
+        std::memcpy(data, m_buf.constData() + m_bufPos, static_cast<size_t>(n));
+        m_bufPos += n;
+        if (m_bufPos == m_buf.size()) {
+            m_buf.clear();
+            m_bufPos = 0;
+        }
+        requestMore();
+        return n;
+    }
+
+    qint64 writeData(const char*, qint64) override { return -1; }
+
+private:
+    [[nodiscard]] qint64 readHead() const { return m_start + m_fetched; }
+
+    /// Where the content stops as last probed; 0 = the caller tracks no holes
+    [[nodiscard]] qint64 contentEnd() const
+    {
+        return m_src.availableEnd > 0 ? qMin(m_src.availableEnd, m_fileSize) : m_fileSize;
+    }
+
+    void requestMore()
+    {
+        if (m_reading || m_failed || m_fetched >= m_length || bytesAvailable() >= kAhead)
+            return;
+        // renew the stream focus / boost while the player reads
+        if (m_sinceProbe.hasExpired(kStreamPollMs) && !reprobe())
+            return;
+        const qint64 at = readHead();
+        if (at >= contentEnd()) {
+            startWaiting();
+            return;
+        }
+        m_poll.stop();
+        m_reading = true;
+        const qint64 want = qMin(qMin(kChunk, contentEnd() - at), m_length - m_fetched);
+        QThreadPool::globalInstance()->start([self = QPointer<QObject>(&m_poll), pieces = m_src.pieces,
+                                              at, want] {
+            QByteArray data = readPieces(pieces, at, want);
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, data = std::move(data)] {
+                if (self)
+                    static_cast<PreviewStreamDevice*>(self->parent())->onRead(data);
+            });
+        });
+    }
+
+    void onRead(const QByteArray& data)
+    {
+        m_reading = false;
+        if (m_failed)
+            return;
+        if (data.isEmpty()) {
+            // not on disk after all (flush pending, file moved): wait for a fresh probe
+            m_src.availableEnd = readHead();
+            startWaiting();
+            return;
+        }
+        m_waiting = false;
+        if (m_bufPos > 0) {
+            m_buf.remove(0, m_bufPos);
+            m_bufPos = 0;
+        }
+        m_buf.append(data);
+        m_fetched += data.size();
+        emit readyRead();
+        requestMore();
+    }
+
+    /// False: the file is gone or will never stream, and the stream has ended
+    bool reprobe()
+    {
+        m_src = m_probe(readHead());
+        m_sinceProbe.restart();
+        if (!m_src.found || !m_src.notSeekableReason.isEmpty()) {
+            fail(m_src.found ? m_src.notSeekableReason : QStringLiteral("file gone"));
+            return false;
+        }
+        return true;
+    }
+
+    void startWaiting()
+    {
+        // the stall clock runs from the first wait without bytes, not per poll
+        if (!m_waiting) {
+            m_waiting = true;
+            m_stall = QDeadlineTimer(m_waitMs);
+        }
+        if (!m_poll.isActive())
+            m_poll.start();
+    }
+
+    void onPoll()
+    {
+        if (m_reading || m_failed)
+            return;
+        if (!reprobe())
+            return;
+        if (readHead() < contentEnd()) {
+            m_poll.stop();
+            requestMore();
+        } else if (m_stall.hasExpired()) {
+            fail(QStringLiteral("timed out waiting for byte %1 (have %2)")
+                     .arg(argStr(readHead()), argStr(m_src.availableEnd)));
+        }
+    }
+
+    /// End short of the promised length; the connection has to go with it, or
+    /// the player waits on the rest
+    void fail(const QString& why)
+    {
+        logDebug([&]() -> QString { return QStringLiteral("%1: stream ended at byte %2 of %3 — %4")
+                       .arg(argStr(m_what), argStr(readHead()), argStr(m_start + m_length), argStr(why)); });
+        m_failed = true;
+        m_poll.stop();
+        emit readChannelFinished();
+        if (m_giveUp)
+            m_giveUp();
+    }
+
+    Probe m_probe;
+    UsenetStreamSource m_src;        ///< as last probed
+    qint64 m_start;                  ///< window start in the file
+    qint64 m_length;
+    qint64 m_fileSize;
+    int m_waitMs;
+    QString m_what;
+    std::function<void()> m_giveUp;
+    QByteArray m_buf;
+    qint64 m_bufPos = 0;
+    qint64 m_fetched = 0;            ///< bytes of the window read so far
+    QTimer m_poll{this};             ///< polls at the write head; parent of pool replies
+    QElapsedTimer m_sinceProbe;
+    QDeadlineTimer m_stall;
+    bool m_reading = false;
+    bool m_waiting = false;          ///< no bytes since the stall clock started
+    bool m_failed = false;
+};
+
 QHttpServerResponse jsonError(int code, const QString& message)
 {
     QJsonObject errObj{
@@ -454,6 +694,7 @@ bool WebServer::start(const WebServerConfig& config)
             m_config.webUiEnabled   = false;
             m_config.restApiEnabled = false;
             m_config.mcpEnabled     = false;
+            m_config.arrApiEnabled  = false;
             m_config.guestEnabled   = false;
             m_config.listenAddress  = QStringLiteral("127.0.0.1");
         }
@@ -575,7 +816,8 @@ bool WebServer::start(const WebServerConfig& config)
     }
 
     if (!m_tcpServer->listen(addr, m_config.port)) {
-        logError(QStringLiteral("WebServer: failed to listen on port %1: %2")
+        // Status bar too: without the server there is no preview at all
+        logStatusError(QStringLiteral("WebServer: failed to listen on port %1: %2")
                      .arg(m_config.port)
                      .arg(m_tcpServer->errorString()));
         m_server.reset();
@@ -586,17 +828,17 @@ bool WebServer::start(const WebServerConfig& config)
 
     const auto actualPort = m_tcpServer->serverPort();
     logInfo(QStringLiteral("WebServer: listening on %1 port %2%3")
-                .arg(addr == QHostAddress::Any ? QStringLiteral("all interfaces") : addr.toString())
-                .arg(actualPort)
-                .arg(m_config.httpsEnabled ? QStringLiteral(" (HTTPS)") : QString()));
+                .arg(argStr(addr == QHostAddress::Any ? QStringLiteral("all interfaces") : addr.toString()),
+                     argStr(actualPort),
+                     argStr(m_config.httpsEnabled ? QStringLiteral(" (HTTPS)") : QString())));
     // Where the API explains itself. A wildcard bind is shown as localhost.
     const QString base = QStringLiteral("%1://%2:%3")
-        .arg(m_config.httpsEnabled ? QStringLiteral("https") : QStringLiteral("http"),
-             addr == QHostAddress::Any || addr == QHostAddress::AnyIPv4 || addr == QHostAddress::AnyIPv6
+        .arg(argStr(m_config.httpsEnabled ? QStringLiteral("https") : QStringLiteral("http")),
+             argStr(addr == QHostAddress::Any || addr == QHostAddress::AnyIPv4 || addr == QHostAddress::AnyIPv6
                  ? QStringLiteral("localhost")
                  : addr.protocol() == QAbstractSocket::IPv6Protocol
-                       ? QStringLiteral("[%1]").arg(addr.toString()) : addr.toString())
-        .arg(actualPort);
+                       ? QStringLiteral("[%1]").arg(addr.toString()) : addr.toString()),
+             argStr(actualPort));
     if (m_config.restApiEnabled) {
         logDebug(QStringLiteral("WebServer: REST API playground at %1/api/v1/docs").arg(base));
         logDebug(QStringLiteral("WebServer: OpenAPI document at %1/api/v1/openapi.json").arg(base));
@@ -606,8 +848,13 @@ bool WebServer::start(const WebServerConfig& config)
                     .arg(base, m_config.mcpReadOnly ? QStringLiteral(" (read-only tools)")
                                                     : QString()));
     }
+    if (m_config.arrApiEnabled) {
+        logInfo(QStringLiteral("WebServer: Sonarr/Radarr bridge at %1 (qBittorrent) and %1/torznab "
+                               "(Torznab)").arg(base));
+    }
     if (!addr.isLoopback()
-        && (m_config.webUiEnabled || m_config.restApiEnabled || m_config.mcpEnabled))
+        && (m_config.webUiEnabled || m_config.restApiEnabled || m_config.mcpEnabled
+            || m_config.arrApiEnabled))
         logInfo(QStringLiteral("WebServer: reachable from other hosts; set a listen address "
                                "of 127.0.0.1 to keep it local"));
 
@@ -626,8 +873,10 @@ WebServerConfig WebServerConfig::fromPreferences(const Preferences& prefs)
     config.restApiEnabled = prefs.webServerRestApiEnabled();
     config.mcpEnabled     = prefs.webServerMcpEnabled();
     config.mcpReadOnly    = prefs.webServerMcpReadOnly();
+    config.arrApiEnabled  = prefs.arrApiEnabled();
+    config.arrSearchWaitSeconds = prefs.arrSearchWaitSeconds();
 
-    if (config.webUiEnabled || config.restApiEnabled || config.mcpEnabled) {
+    if (config.webUiEnabled || config.restApiEnabled || config.mcpEnabled || config.arrApiEnabled) {
         // Either surface needs the shared server + auth settings: REST authenticates
         // with apiKey, the web UI with a session login.
         config.listenAddress       = prefs.webServerListenAddress();
@@ -673,6 +922,7 @@ void WebServer::stop()
 
     m_server.reset();   // Destroys QHttpServer + owned QTcpServer
     m_tcpServer = nullptr;
+    m_qbitSessions.clear();
     m_sessionManager.reset();
     m_templateEngine.reset();
     m_streamTokens.clear();
@@ -696,6 +946,19 @@ uint16 WebServer::port() const
 bool WebServer::isHttps() const
 {
     return isRunning() && qobject_cast<QSslServer*>(m_tcpServer) != nullptr;
+}
+
+QString WebServer::localHost() const
+{
+    if (!isRunning())
+        return {};
+    const QHostAddress addr = m_tcpServer->serverAddress();
+    // literal, not "localhost": Windows resolves that to ::1 first
+    if (addr == QHostAddress::AnyIPv6)
+        return QStringLiteral("::1");
+    if (addr == QHostAddress::Any || addr == QHostAddress::AnyIPv4)
+        return QStringLiteral("127.0.0.1");
+    return addr.toString();
 }
 
 int WebServer::sessionCount() const
@@ -740,6 +1003,10 @@ void WebServer::registerRoutes()
             return QHttpServerResponse(QHttpServerResponse::StatusCode::NoContent);
         });
 
+    // --- Sonarr/Radarr: qBittorrent API + Torznab (own switch) ---
+    if (m_config.arrApiEnabled)
+        registerArrRoutes();
+
     // --- Template web interface routes (only if the web UI is enabled) ---
     // Independent of the REST API: the UI is fully server-rendered and does not
     // call /api/v1/*. Gated so "web server disabled" actually serves no UI.
@@ -755,6 +1022,12 @@ void WebServer::registerRoutes()
             [this](const QHttpServerRequest& req) {
                 return handlePage(req);
             });
+
+        // App manifest and the header's status poll; before /<arg>, which would take them for assets
+        m_server->route(QStringLiteral("/manifest.webmanifest"), QHttpServerRequest::Method::Get,
+            [] { return webManifest(); });
+        m_server->route(QStringLiteral("/ui/status"), QHttpServerRequest::Method::Get,
+            [this](const QHttpServerRequest& req) { return handleUiStatus(req); });
 
         // Favicon
         m_server->route(QStringLiteral("/favicon.ico"), QHttpServerRequest::Method::Get,
@@ -801,14 +1074,17 @@ void WebServer::registerRoutes()
             [this](const QHttpServerRequest& req) {
                 return handleWebUsenetEntries(req);
             });
+
+        m_server->route(QStringLiteral("/archive/contents"), QHttpServerRequest::Method::Get,
+            [this](const QHttpServerRequest& req) { return handleWebArchive(req); });
     }
 
     // --- Preview streaming (always available, uses stream token auth) ---
     // Neither web UI nor REST API — the GUI's preview feature relies on it, so it
     // is served regardless of either flag.
     m_server->route(QStringLiteral("/api/v1/downloads/<arg>/preview"), QHttpServerRequest::Method::Get,
-        [this](const QString& hash, const QHttpServerRequest& req) {
-            return handlePreviewStream(hash, req);
+        [this](const QString& hash, const QHttpServerRequest& req, QHttpServerResponder& responder) {
+            handlePreviewStream(hash, req, responder);
         });
 
     // --- Incoming folder browsing (always available, stream-token auth) ---
@@ -820,9 +1096,9 @@ void WebServer::registerRoutes()
             return handleIncomingListing(req);
         });
 
-    // The two routes in the daemon that answer through the responder rather than
-    // by returning a response, for the same reason: every QHttpServerResponse
-    // holds its body in memory, and these two hand over a whole file.
+    // These answer through the responder rather than by returning a response, as
+    // the preview routes do: every QHttpServerResponse holds its body in memory,
+    // and these hand over a whole file.
     m_server->route(QStringLiteral("/api/v1/incoming/stream"), QHttpServerRequest::Method::Get,
         [this](const QHttpServerRequest& req, QHttpServerResponder& responder) {
             handleIncomingStream(req, responder);
@@ -839,22 +1115,24 @@ void WebServer::registerRoutes()
     // by waiting, which is why it returns a future.
     m_server->route(QStringLiteral("/api/v1/usenet/<arg>/<arg>/preview"),
         QHttpServerRequest::Method::Get,
-        [this](const QString& itemId, const QString& fileIndex, const QHttpServerRequest& req) {
-            return handleUsenetPreviewStream(itemId, fileIndex, req);
+        [this](const QString& itemId, const QString& fileIndex, const QHttpServerRequest& req,
+               QHttpServerResponder& responder) {
+            handleUsenetPreviewStream(itemId, fileIndex, req, responder);
         });
 
     // Hoster preview: a hoster item by its id
     m_server->route(QStringLiteral("/api/v1/hoster/<arg>/preview"),
         QHttpServerRequest::Method::Get,
-        [this](const QString& id, const QHttpServerRequest& req) {
-            return handleHosterPreviewStream(id, req);
+        [this](const QString& id, const QHttpServerRequest& req, QHttpServerResponder& responder) {
+            handleHosterPreviewStream(id, req, responder);
         });
 
-    // Torrent preview: one file of a torrent by its id and file index (-1: the largest)
+    // Torrent preview: one file of a torrent by its id and file index (-1: the largest playable)
     m_server->route(QStringLiteral("/api/v1/torrents/<arg>/<arg>/preview"),
         QHttpServerRequest::Method::Get,
-        [this](const QString& id, const QString& fileIndex, const QHttpServerRequest& req) {
-            return handleTorrentPreviewStream(id, fileIndex, req);
+        [this](const QString& id, const QString& fileIndex, const QHttpServerRequest& req,
+               QHttpServerResponder& responder) {
+            handleTorrentPreviewStream(id, fileIndex, req, responder);
         });
 
     // --- REST API (/api/v1/*), from the operation table ---
@@ -943,7 +1221,8 @@ bool WebServer::requestBodyTooLarge(const QHttpServerRequest& req)
 // Preview streaming handler
 // ---------------------------------------------------------------------------
 
-QFuture<QHttpServerResponse> WebServer::handlePreviewStream(const QString& hash, const QHttpServerRequest& req)
+void WebServer::handlePreviewStream(const QString& hash, const QHttpServerRequest& req,
+                                    QHttpServerResponder& responder)
 {
     const bool dbg = m_preferences && m_preferences->logWebServer();
 
@@ -959,52 +1238,59 @@ QFuture<QHttpServerResponse> WebServer::handlePreviewStream(const QString& hash,
     }
 
     // Authenticate via stream token query parameter
-    if (auto refusal = streamTokenRefusal(req, u"Preview"))
-        return finishedResponse(std::move(*refusal));
+    if (auto refusal = streamTokenRefusal(req, u"Preview")) {
+        responder.sendResponse(std::move(*refusal));
+        return;
+    }
 
     // "Enable seeking in downloads": a read of an unfinished download waits for
     // its bytes — and has them fetched first — instead of getting the zeros of
     // the preallocated part file. Off: the part file as it is on disk.
     const QByteArray rangeHeader = req.headers().combinedValue(QByteArrayLiteral("Range"));
     const bool seeking = m_preferences && m_preferences->downloadSeeking();
+    auto pending = std::make_shared<QHttpServerResponder>(std::move(responder));
+    auto drop = connectionDropper(req);
 
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
-        const qint64 wantStart = parseRangeStart(rangeHeader);
-        auto probe = [this, hash, wantStart] {
-            return m_ed3kStreamResolver ? m_ed3kStreamResolver(hash, wantStart) : UsenetStreamSource{};
+        auto probe = [this, hash](qint64 offset) {
+            return m_ed3kStreamResolver ? m_ed3kStreamResolver(hash, offset) : UsenetStreamSource{};
         };
-        return serveWhenAvailable(std::move(probe), rangeHeader, kDownloadStreamWaitMs,
-                                  QStringLiteral("ed3k preview"));
+        serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
+                           QStringLiteral("ed3k preview"), std::move(drop));
+        return;
     }
     if (hash.size() == 64) {
-        QString path;
-        QString fileName;
-        if (!m_ed3kFileResolver || !m_ed3kFileResolver(hash, path, fileName) || !QFileInfo::exists(path)) {
-            logDebug([&]() -> QString { return QStringLiteral("Preview: 404 — no ed3k download for root %1").arg(hash); });
-            return finishedResponse(jsonError(404, QStringLiteral("File not found")));
-        }
-        return finishedResponse(serveRange({{path, 0, 0, 0}}, fileName, /*totalSize*/ 0,
-                                           /*availableEnd*/ 0, rangeHeader));
+        auto probe = [this, hash](qint64) {
+            QString path;
+            QString fileName;
+            if (!m_ed3kFileResolver || !m_ed3kFileResolver(hash, path, fileName))
+                return UsenetStreamSource{};
+            return wholeFileSource(path, fileName);
+        };
+        serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
+                           QStringLiteral("ed3k preview"), std::move(drop));
+        return;
     }
 
     if (!m_downloadQueue) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 500 — download queue not available"); });
-        return finishedResponse(jsonError(500, QStringLiteral("Download queue not available")));
+        pending->sendResponse(jsonError(500, QStringLiteral("Download queue not available")));
+        return;
     }
 
     std::array<uint8, 16> hashBytes{};
     if (hash.size() != 32 || decodeBase16(hash, hashBytes.data(), 16) != 16) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 400 — invalid hash format: %1").arg(hash); });
-        return finishedResponse(jsonError(400, QStringLiteral("Invalid hash format")));
+        pending->sendResponse(jsonError(400, QStringLiteral("Invalid hash format")));
+        return;
     }
 
     // Seeking on and still downloading: wait for the bytes (PartFile::playFrom).
     // Looked up anew on every poll — the download may finish or go meanwhile.
     if (const auto* download = m_downloadQueue->fileByID(hashBytes.data());
         seeking && download && download->status() != PartFileStatus::Complete) {
-        const qint64 wantStart = parseRangeStart(rangeHeader);
-        auto probe = [this, hashBytes, wantStart] {
+        auto probe = [this, hashBytes](qint64 offset) {
             UsenetStreamSource src;
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
             if (!f)
@@ -1014,110 +1300,116 @@ QFuture<QHttpServerResponse> WebServer::handlePreviewStream(const QString& hash,
             src.fileName = f->fileName();
             src.totalSize = static_cast<qint64>(static_cast<uint64>(f->fileSize()));
             src.complete = complete;
-            src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(wantStart)));
+            src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset))));
             src.pieces = {{f->dataFilePath(), 0, 0, src.totalSize}};
             return src;
         };
-        return serveWhenAvailable(std::move(probe), rangeHeader, kDownloadStreamWaitMs,
-                                  QStringLiteral("Preview"));
+        serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
+                           QStringLiteral("Preview"), std::move(drop));
+        return;
     }
 
     // The hash may name an active download or any other shared file. A finished
     // download leaves the queue — KnownFileList owns it from then on — and a file that
     // came from a shared directory was never in it, so asking the queue alone would
     // answer 404 for nearly everything the Shared Files window can offer to open.
-    QString path;
-    QString fileName;
-    if (const auto* download = m_downloadQueue->fileByID(hashBytes.data())) {
-        fileName = download->fileName();
-
-        // For an in-progress download fullName() is the .part.met metadata path — strip
-        // .met to get the .part data file. A completed download has been moved to the
-        // incoming dir and fullName() still points at the now-deleted .part, so use the
-        // final path recorded in filePath() instead. This lets the endpoint back both
-        // live preview and completed-file open (remote core).
-        if (download->status() == PartFileStatus::Complete && !download->filePath().isEmpty()) {
-            path = download->filePath();
-        } else {
-            path = download->fullName();
-            if (path.endsWith(QStringLiteral(".met")))
-                path.chop(4);
+    // Resolved anew on every probe: a download completing mid-stream moves its file.
+    auto probe = [this, hashBytes](qint64) {
+        QString path;
+        QString fileName;
+        if (const auto* download = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr) {
+            fileName = download->fileName();
+            // In progress: fullName() is the .part.met — strip .met for the .part data
+            // file. Completed: moved to incoming, filePath() holds the final path.
+            if (download->status() == PartFileStatus::Complete && !download->filePath().isEmpty()) {
+                path = download->filePath();
+            } else {
+                path = download->fullName();
+                if (path.endsWith(QStringLiteral(".met")))
+                    path.chop(4);
+            }
+        } else if (m_sharedFiles) {
+            if (const auto* shared = m_sharedFiles->getFileByID(hashBytes.data())) {
+                fileName = shared->fileName();
+                path = shared->filePath();
+            }
         }
-    } else if (m_sharedFiles) {
-        if (const auto* shared = m_sharedFiles->getFileByID(hashBytes.data())) {
-            fileName = shared->fileName();
-            path = shared->filePath();
-        }
-    }
-
-    if (path.isEmpty()) {
-        logDebug([&]() -> QString { return QStringLiteral("Preview: 404 — no download or shared file for hash %1").arg(hash); });
-        return finishedResponse(jsonError(404, QStringLiteral("File not found")));
-    }
-    if (!QFileInfo::exists(path)) {
-        logDebug([&]() -> QString { return QStringLiteral("Preview: 404 — file not available: %1").arg(path); });
-        return finishedResponse(jsonError(404, QStringLiteral("File not available")));
-    }
-
-    // The file is resolved fresh on every request; serveRange does the rest,
-    // and is also where the response-size cap lives.
-    return finishedResponse(serveRange({{path, 0, 0, 0}}, fileName, /*totalSize*/ 0,
-                                       /*availableEnd*/ 0, rangeHeader));
+        return wholeFileSource(path, fileName);
+    };
+    serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
+                       QStringLiteral("Preview"), std::move(drop));
 }
 
-QFuture<QHttpServerResponse> WebServer::handleTorrentPreviewStream(
-    const QString& id, const QString& fileIndexText, const QHttpServerRequest& req)
+void WebServer::handleTorrentPreviewStream(const QString& id, const QString& fileIndexText,
+                                           const QHttpServerRequest& req, QHttpServerResponder& responder)
 {
-    if (auto refusal = streamTokenRefusal(req, u"Torrent preview"))
-        return finishedResponse(std::move(*refusal));
-    if (!m_btStreamResolver)
-        return finishedResponse(jsonError(503, QStringLiteral("BitTorrent unavailable")));
+    if (auto refusal = streamTokenRefusal(req, u"Torrent preview")) {
+        responder.sendResponse(std::move(*refusal));
+        return;
+    }
+    if (!m_btStreamResolver) {
+        responder.sendResponse(jsonError(503, QStringLiteral("BitTorrent unavailable")));
+        return;
+    }
     bool indexOk = false;
     const int fileIndex = fileIndexText.toInt(&indexOk);
-    if (!indexOk || fileIndex < -1)
-        return finishedResponse(jsonError(400, QStringLiteral("Invalid file index")));
+    if (!indexOk || fileIndex < -1) {
+        responder.sendResponse(jsonError(400, QStringLiteral("Invalid file index")));
+        return;
+    }
 
     const QByteArray rangeHeader = req.headers().combinedValue(QByteArrayLiteral("Range"));
-    const qint64 wantStart = parseRangeStart(rangeHeader);
-    auto resolve = [this, id, fileIndex, wantStart](bool fetch) {
-        return m_btStreamResolver ? m_btStreamResolver(id, fileIndex, wantStart, fetch) : UsenetStreamSource{};
+    auto resolve = [this, id, fileIndex](bool fetch, qint64 offset) {
+        return m_btStreamResolver ? m_btStreamResolver(id, fileIndex, offset, fetch) : UsenetStreamSource{};
     };
-    return serveDownloadPreview(std::move(resolve), rangeHeader, kDownloadStreamWaitMs,
-                                QStringLiteral("Torrent preview"), false);
+    serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
+                         rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Torrent preview"), true,
+                         connectionDropper(req));
 }
 
-QFuture<QHttpServerResponse> WebServer::handleHosterPreviewStream(const QString& id, const QHttpServerRequest& req)
+void WebServer::handleHosterPreviewStream(const QString& id, const QHttpServerRequest& req,
+                                          QHttpServerResponder& responder)
 {
-    if (auto refusal = streamTokenRefusal(req, u"Hoster preview"))
-        return finishedResponse(std::move(*refusal));
-    if (!m_hosterStreamResolver)
-        return finishedResponse(jsonError(503, QStringLiteral("Hoster downloads unavailable")));
+    if (auto refusal = streamTokenRefusal(req, u"Hoster preview")) {
+        responder.sendResponse(std::move(*refusal));
+        return;
+    }
+    if (!m_hosterStreamResolver) {
+        responder.sendResponse(jsonError(503, QStringLiteral("Hoster downloads unavailable")));
+        return;
+    }
     const QByteArray rangeHeader = req.headers().combinedValue(QByteArrayLiteral("Range"));
-    const qint64 wantStart = parseRangeStart(rangeHeader);
-    auto resolve = [this, id, wantStart](bool fetch) {
-        return m_hosterStreamResolver ? m_hosterStreamResolver(id, wantStart, fetch) : UsenetStreamSource{};
+    auto resolve = [this, id](bool fetch, qint64 offset) {
+        return m_hosterStreamResolver ? m_hosterStreamResolver(id, offset, fetch) : UsenetStreamSource{};
     };
-    return serveDownloadPreview(std::move(resolve), rangeHeader, kDownloadStreamWaitMs,
-                                QStringLiteral("Hoster preview"), true);
+    serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
+                         rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Hoster preview"), true,
+                         connectionDropper(req));
 }
 
-QFuture<QHttpServerResponse> WebServer::handleUsenetPreviewStream(
-    const QString& itemId, const QString& fileIndexText, const QHttpServerRequest& req)
+void WebServer::handleUsenetPreviewStream(const QString& itemId, const QString& fileIndexText,
+                                          const QHttpServerRequest& req, QHttpServerResponder& responder)
 {
     // Same gate as the ED2K route: a stream token, not the REST API key.
     // Preview is served even with both web surfaces switched off, so it cannot
     // lean on either one's authentication.
-    if (auto refusal = streamTokenRefusal(req, u"Usenet preview"))
-        return finishedResponse(std::move(*refusal));
+    if (auto refusal = streamTokenRefusal(req, u"Usenet preview")) {
+        responder.sendResponse(std::move(*refusal));
+        return;
+    }
     const QUrlQuery query(req.query());
 
-    if (!m_usenetStreamResolver)
-        return finishedResponse(jsonError(503, QStringLiteral("Usenet engine unavailable")));
+    if (!m_usenetStreamResolver) {
+        responder.sendResponse(jsonError(503, QStringLiteral("Usenet engine unavailable")));
+        return;
+    }
 
     bool indexOk = false;
     const int fileIndex = fileIndexText.toInt(&indexOk);
-    if (!indexOk || fileIndex < 0)
-        return finishedResponse(jsonError(400, QStringLiteral("Invalid file index")));
+    if (!indexOk || fileIndex < 0) {
+        responder.sendResponse(jsonError(400, QStringLiteral("Invalid file index")));
+        return;
+    }
 
     // Which file inside the archive set. Absent means "the first playable one",
     // which is what every URL predating the chooser carries. A malformed value
@@ -1127,58 +1419,61 @@ QFuture<QHttpServerResponse> WebServer::handleUsenetPreviewStream(
     if (query.hasQueryItem(QStringLiteral("entry"))) {
         bool entryOk = false;
         entryOrdinal = query.queryItemValue(QStringLiteral("entry")).toInt(&entryOk);
-        if (!entryOk || entryOrdinal < 0)
-            return finishedResponse(jsonError(400, QStringLiteral("Invalid archive entry")));
+        if (!entryOk || entryOrdinal < 0) {
+            responder.sendResponse(jsonError(400, QStringLiteral("Invalid archive entry")));
+            return;
+        }
     }
 
     // The request object does not outlive this call, so everything the deferred
     // path needs is copied out now.
     const QByteArray rangeHeader = req.headers().combinedValue(QByteArrayLiteral("Range"));
-    const qint64 wantStart = parseRangeStart(rangeHeader);
 
-    // What to ask the queue to fetch. The response is capped at one chunk
-    // anyway, so asking for more than that would promote articles the client is
-    // not going to read yet.
-    constexpr qint64 kWantLength = kPreviewChunkBytes;
-
+    // What to ask the queue to fetch at each probe: one chunk from the read offset.
+    // The stream probes again as it reads on, so asking for more would promote
+    // articles the client is not going to read yet.
     UsenetStreamRequest ask;
     ask.itemId = itemId;
     ask.fileIndex = fileIndex;
-    ask.wantOffset = wantStart;
-    ask.wantLength = kWantLength;
+    ask.wantLength = kPreviewChunkBytes;
     ask.entryOrdinal = entryOrdinal;
 
     // Resolving is not a pure lookup (a preview fetches, seeking on or off) — it also tells the queue
     // somebody is watching this item, which is what puts its articles at the
     // front of the schedule. That is why the poll calls it again rather than
     // caching: the boost has to be refreshed for as long as a player is reading.
-    auto resolve = [this, ask](bool fetch) mutable {
+    auto resolve = [this, ask](bool fetch, qint64 offset) mutable {
         ask.fetch = fetch;
+        ask.wantOffset = offset;
         return m_usenetStreamResolver ? m_usenetStreamResolver(ask) : UsenetStreamSource{};
     };
-    return serveDownloadPreview(std::move(resolve), rangeHeader, kStreamWaitMs, QStringLiteral("Usenet preview"),
-                                true);
+    serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
+                         rangeHeader, kStreamWaitMs, QStringLiteral("Usenet preview"), true,
+                         connectionDropper(req));
 }
 
-QFuture<QHttpServerResponse> WebServer::serveDownloadPreview(std::function<UsenetStreamSource(bool fetch)> resolve,
-                                                             const QByteArray& rangeHeader, int waitMs,
-                                                             const QString& what, bool alwaysFetch)
+void WebServer::serveDownloadPreview(std::shared_ptr<QHttpServerResponder> responder,
+                                     std::function<UsenetStreamSource(bool fetch, qint64 offset)> resolve,
+                                     const QByteArray& rangeHeader, int waitMs, const QString& what,
+                                     bool alwaysFetch, std::function<void()> dropConnection)
 {
     const bool seeking = alwaysFetch || (m_preferences && m_preferences->downloadSeeking());
-    auto probe = [resolve = std::move(resolve), seeking] {
-        UsenetStreamSource src = resolve(seeking);
-        // off: everything mapped counts as there (serveRange caps at the file's size);
+    auto probe = [resolve = std::move(resolve), seeking](qint64 offset) {
+        UsenetStreamSource src = resolve(seeking, offset);
+        // off: everything mapped counts as there (capped at the file's size);
         // only a source still without pieces waits
         if (!seeking && !src.pieces.isEmpty())
             src.availableEnd = std::numeric_limits<qint64>::max();
         return src;
     };
-    return serveWhenAvailable(std::move(probe), rangeHeader, waitMs, what);
+    serveWhenAvailable(std::move(responder), std::move(probe), rangeHeader, waitMs, what,
+                       std::move(dropConnection));
 }
 
-QFuture<QHttpServerResponse> WebServer::serveWhenAvailable(std::function<UsenetStreamSource()> probe,
-                                                           const QByteArray& rangeHeader, int waitMs,
-                                                           const QString& what)
+void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> responder,
+                                   std::function<UsenetStreamSource(qint64 offset)> probe,
+                                   const QByteArray& rangeHeader, int waitMs, const QString& what,
+                                   std::function<void()> dropConnection)
 {
     const qint64 wantStart = parseRangeStart(rangeHeader);
 
@@ -1186,264 +1481,297 @@ QFuture<QHttpServerResponse> WebServer::serveWhenAvailable(std::function<UsenetS
     // it went away, or the wait ran out. Only the first is a success, and
     // forgetting the middle two means a removed or solid release holds a player
     // for the whole timeout. A start at or past the end is answered at once
-    // too: serveRange turns it into the EOF 416 a player probes for.
-    auto answer = [this, rangeHeader, wantStart, what](const UsenetStreamSource& now, bool timedOut)
-        -> std::optional<QHttpServerResponse> {
+    // too: planRange turns it into the EOF 416 a player probes for.
+    // True: answered.
+    auto answer = [this, responder, probe, rangeHeader, wantStart, waitMs, what, dropConnection](
+                      const UsenetStreamSource& now, bool timedOut) -> bool {
         if (!now.found) {
             logDebug([&]() -> QString { return QStringLiteral("%1: 404 — file gone").arg(what); });
-            return jsonError(404, QStringLiteral("File not found"));
+            responder->sendResponse(jsonError(404, QStringLiteral("File not found")));
+            return true;
         }
         // A compressed, solid or encrypted archive will never be mappable. Waiting
         // out the poll would end in a 416 that reads like "not yet" — 406 with the
         // reason says "not ever", which is what the user needs to know.
         if (!now.notSeekableReason.isEmpty()) {
             logDebug([&]() -> QString { return QStringLiteral("%1: 406 — %2").arg(what, now.notSeekableReason); });
-            return jsonError(406, now.notSeekableReason);
+            responder->sendResponse(jsonError(406, now.notSeekableReason));
+            return true;
         }
         const bool pastEnd = now.totalSize > 0 && wantStart >= now.totalSize;
-        if (now.availableEnd > wantStart || pastEnd)
-            return serveRange(now.pieces, now.fileName, now.totalSize, now.availableEnd, rangeHeader);
+        if (now.availableEnd > wantStart || pastEnd) {
+            streamWindow(*responder, now, probe, rangeHeader, waitMs, what, dropConnection);
+            return true;
+        }
         if (!timedOut)
-            return std::nullopt;
+            return false;
         // The bytes at this offset were asked for and have not come back inside
         // the window — a slow source, or a hole nobody holds. A prompt 416 beats
         // a player hanging on a request that might take the rest of the download.
         logDebug([&]() -> QString { return QStringLiteral("%1: 416 — timed out waiting for byte %2 of \"%3\" (have %4)")
-                       .arg(what).arg(wantStart).arg(now.fileName).arg(now.availableEnd); });
-        return rangeNotSatisfiable(now.totalSize > 0 ? now.totalSize : now.availableEnd);
+                       .arg(argStr(what), argStr(wantStart), argStr(now.fileName), argStr(now.availableEnd)); });
+        responder->sendResponse(rangeNotSatisfiable(now.totalSize > 0 ? now.totalSize : now.availableEnd));
+        return true;
     };
 
-    if (auto resp = answer(probe(), false))
-        return finishedResponse(std::move(*resp));
+    if (answer(probe(wantStart), false))
+        return;
 
     // Playback has caught up with the write head, or a seek went past it. Hold
     // the request rather than answer it: a zero-byte 206 reads as end-of-stream
     // and every player stops.
     //
     // This runs on the daemon's event loop — the same thread as the downloads —
-    // so sleeping here would stall the very transfers being waited for. A
-    // deferred QFuture is the way out: the handler returns at once and the
-    // response goes when the promise is fulfilled.
-    auto promise = std::make_shared<QPromise<QHttpServerResponse>>();
-    promise->start();
-    QFuture<QHttpServerResponse> future = promise->future();
-
+    // so sleeping here would stall the very transfers being waited for. The
+    // responder is held instead and answered from the poll.
     auto* timer = new QTimer(this);
     timer->setInterval(kStreamPollMs);
     const QDeadlineTimer deadline(waitMs);
 
     connect(timer, &QTimer::timeout, this,
-            [timer, promise, probe = std::move(probe), answer = std::move(answer), deadline] {
-        auto resp = answer(probe(), deadline.hasExpired());
-        if (!resp)
+            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, deadline] {
+        if (!answer(probe(wantStart), deadline.hasExpired()))
             return;
         timer->stop();
         timer->deleteLater();
-        promise->addResult(std::move(*resp));
-        promise->finish();
     });
 
     timer->start();
-    return future;
 }
 
-QHttpServerResponse WebServer::serveRange(const QList<UsenetStreamPiece>& piecesIn,
-                                          const QString& fileName,
-                                          qint64 totalSize, qint64 availableEnd,
-                                          const QByteArray& rangeHeader)
+void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStreamSource& now,
+                             const std::function<UsenetStreamSource(qint64 offset)>& probe,
+                             const QByteArray& rangeHeader, int waitMs, const QString& what,
+                             std::function<void()> dropConnection)
+{
+    PreviewWindow w = planRange(now.pieces, now.fileName, now.totalSize, now.availableEnd, rangeHeader);
+    if (w.error) {
+        responder.sendResponse(std::move(*w.error));
+        return;
+    }
+    // No total yet (an extraction still writing): no Content-Length can be promised,
+    // so one in-memory window with `/*`
+    if (w.totalUnknown) {
+        responder.sendResponse(serveRange(now.pieces, now.fileName, now.totalSize, now.availableEnd,
+                                          rangeHeader));
+        return;
+    }
+
+    // The whole window asked for, streamed as it comes (PreviewStreamDevice). A range-less
+    // request gets 200 and the file's size: GStreamer takes Content-Length for the size of
+    // the file and never asks again, so a capped 206 played 4 MiB of it (#279).
+    UsenetStreamSource first = now;
+    first.pieces = w.pieces;
+    auto guarded = [self = QPointer<WebServer>(this), probe](qint64 offset) {
+        return self ? probe(offset) : UsenetStreamSource{};
+    };
+    const qint64 length = w.end - w.start + 1;
+    auto* device = new PreviewStreamDevice(std::move(guarded), std::move(first), w.start, length,
+                                           w.fileSize, waitMs, what, std::move(dropConnection));
+    device->open(QIODevice::ReadOnly);
+
+    QHttpHeaders headers;
+    headers.append(QHttpHeaders::WellKnownHeader::ContentType, QString::fromUtf8(w.mimeType));
+    headers.append(QByteArrayLiteral("Accept-Ranges"), QStringLiteral("bytes"));
+    if (w.hasRange) {
+        headers.append(QByteArrayLiteral("Content-Range"),
+                       QStringLiteral("bytes %1-%2/%3").arg(argStr(w.start), argStr(w.end), argStr(w.fileSize)));
+    }
+    headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
+                   QStringLiteral("inline; filename=\"%1\"").arg(now.fileName));
+
+    if (m_preferences && m_preferences->logWebServer())
+        logDebug([&]() -> QString { return QStringLiteral("%1: streaming [%2-%3/%4] (on disk to %5)  hasRange=%6")
+            .arg(argStr(what), argStr(w.start), argStr(w.end), argStr(w.fileSize), argStr(w.contentEnd),
+                 argStr(w.hasRange)); });
+
+    responder.write(device, headers,
+                    w.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
+                               : QHttpServerResponse::StatusCode::Ok);
+}
+
+WebServer::PreviewWindow WebServer::planRange(const QList<UsenetStreamPiece>& piecesIn,
+                                              const QString& fileName, qint64 totalSize,
+                                              qint64 availableEnd, const QByteArray& rangeHeader) const
 {
     const bool dbg = m_preferences && m_preferences->logWebServer();
+    PreviewWindow w;
 
     if (piecesIn.isEmpty()) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 404 — nothing to serve for %1").arg(fileName); });
-        return jsonError(404, QStringLiteral("File not available"));
+        w.error = jsonError(404, QStringLiteral("File not available"));
+        return w;
     }
 
     // A lone piece with no length means "whatever is on disk" — the ED2K route,
     // whose .part file is already preallocated to its final length.
-    QList<UsenetStreamPiece> pieces = piecesIn;
-    const bool lengthFromDisk = pieces.size() == 1 && pieces.first().length <= 0;
+    w.pieces = piecesIn;
+    const bool lengthFromDisk = w.pieces.size() == 1 && w.pieces.first().length <= 0;
     if (lengthFromDisk) {
-        const qint64 onDisk = QFileInfo(pieces.first().path).size();
-        pieces[0].length = qMax<qint64>(0, onDisk - pieces.first().fileOffset);
+        const qint64 onDisk = QFileInfo(w.pieces.first().path).size();
+        w.pieces[0].length = qMax<qint64>(0, onDisk - w.pieces.first().fileOffset);
     }
 
     // totalSize is what the *finished* file will be, and it is what Content-Range
     // must report: a player derives its duration and seek bar from it, and a
     // total that grows underneath makes both jump.
-    qint64 fileSize = totalSize;
-    if (fileSize <= 0) {
-        fileSize = 0;
-        for (const UsenetStreamPiece& p : std::as_const(pieces))
-            fileSize += p.length;
+    w.fileSize = totalSize;
+    if (w.fileSize <= 0) {
+        w.fileSize = 0;
+        for (const UsenetStreamPiece& p : std::as_const(w.pieces))
+            w.fileSize += p.length;
     }
-    if (fileSize <= 0) {
+    if (w.fileSize <= 0) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 404 — nothing readable yet: %1")
-                       .arg(pieces.first().path); });
-        return jsonError(404, QStringLiteral("File not available"));
+                       .arg(w.pieces.first().path); });
+        w.error = jsonError(404, QStringLiteral("File not available"));
+        return w;
     }
+
+    // Pieces of a stated length, and no total: whoever built them knows how far
+    // the file goes but not how far it will go — an extraction still writing it
+    // out. Its current length is not its length. A lone piece with no length is the
+    // opposite case: that length *came* from the preallocated file on disk.
+    w.totalUnknown = totalSize <= 0 && !lengthFromDisk;
 
     // Where the *content* stops. Zero means "the caller does not track holes",
     // which is the ED2K case: its .part file is preallocated and its gaps have
     // always read back as zeros.
-    const qint64 contentEnd = availableEnd > 0 ? qMin(availableEnd, fileSize) : fileSize;
+    w.contentEnd = availableEnd > 0 ? qMin(availableEnd, w.fileSize) : w.fileSize;
 
     // Derive MIME type from the original filename
     QMimeDatabase mimeDb;
-    const QMimeType mime = mimeDb.mimeTypeForFile(fileName, QMimeDatabase::MatchExtension);
-    const QByteArray mimeType = mime.name().toUtf8();
+    w.mimeType = mimeDb.mimeTypeForFile(fileName, QMimeDatabase::MatchExtension).name().toUtf8();
 
     if (dbg)
         logDebug([&]() -> QString { return QStringLiteral("Preview: file=%1  pieces=%2  size=%3  available=%4  mime=%5")
-            .arg(fileName).arg(pieces.size()).arg(fileSize).arg(contentEnd)
-            .arg(QString::fromUtf8(mimeType)); });
+            .arg(argStr(fileName), argStr(w.pieces.size()), argStr(w.fileSize), argStr(w.contentEnd),
+                 QString::fromUtf8(w.mimeType)); });
 
     // --- Range, for seeking support (required by VLC et al.) ---
-    qint64 rangeStart = 0;
-    qint64 rangeEnd   = fileSize - 1;
-    bool   hasRange   = false;
-
+    w.start = 0;
+    w.end = w.fileSize - 1;
     if (!rangeHeader.isEmpty()) {
         if (dbg)
             logDebug([&]() -> QString { return QStringLiteral("Preview: Range header: %1").arg(QString::fromLatin1(rangeHeader)); });
 
         qint64 parsedEnd = -1;
-        if (!parseRange(rangeHeader, rangeStart, parsedEnd)) {
+        if (!parseRange(rangeHeader, w.start, parsedEnd)) {
             logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — malformed Range header: %1")
                 .arg(QString::fromLatin1(rangeHeader)); });
-            return rangeNotSatisfiable(fileSize);
+            w.error = rangeNotSatisfiable(w.fileSize);
+            return w;
         }
-        rangeEnd = parsedEnd < 0 ? fileSize - 1 : parsedEnd;
+        w.end = parsedEnd < 0 ? w.fileSize - 1 : parsedEnd;
         // RFC 7233 §2.1: clamp last-byte-pos to file size
-        if (rangeEnd >= fileSize)
-            rangeEnd = fileSize - 1;
+        if (w.end >= w.fileSize)
+            w.end = w.fileSize - 1;
         // A player probing exactly at the end (VLC after the trailing moov) is
         // ordinary EOF, not worth a warning
-        if (rangeStart == fileSize) {
+        if (w.start == w.fileSize) {
             if (dbg)
-                logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — EOF probe at %1").arg(fileSize); });
-            return rangeNotSatisfiable(fileSize);
+                logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — EOF probe at %1").arg(w.fileSize); });
+            w.error = rangeNotSatisfiable(w.fileSize);
+            return w;
         }
-        if (rangeStart >= fileSize || rangeStart > rangeEnd) {
+        if (w.start >= w.fileSize || w.start > w.end) {
             logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — out of bounds: start=%1 end=%2 fileSize=%3")
-                .arg(rangeStart).arg(rangeEnd).arg(fileSize); });
-            return rangeNotSatisfiable(fileSize);
+                .arg(argStr(w.start), argStr(w.end), argStr(w.fileSize)); });
+            w.error = rangeNotSatisfiable(w.fileSize);
+            return w;
         }
-        hasRange = true;
-    } else {
-        if (dbg)
-            logDebug(QStringLiteral("Preview: no Range header — serving from byte 0"));
+        w.hasRange = true;
+    } else if (dbg) {
+        logDebug(QStringLiteral("Preview: no Range header — serving from byte 0"));
     }
 
     // Nothing at that offset yet. Whoever called has already waited as long as
     // it was willing to; a zero-byte 206 reads as end-of-stream and stops
     // playback, so say plainly that the range cannot be satisfied instead.
-    if (rangeStart >= contentEnd) {
+    if (w.start >= w.contentEnd) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — byte %1 is not downloaded yet (have %2)")
-            .arg(rangeStart).arg(contentEnd); });
-        return rangeNotSatisfiable(fileSize);
+            .arg(argStr(w.start), argStr(w.contentEnd)); });
+        w.error = rangeNotSatisfiable(w.fileSize);
     }
+    return w;
+}
+
+QHttpServerResponse WebServer::serveRange(const QList<UsenetStreamPiece>& pieces,
+                                          const QString& fileName,
+                                          qint64 totalSize, qint64 availableEnd,
+                                          const QByteArray& rangeHeader)
+{
+    PreviewWindow w = planRange(pieces, fileName, totalSize, availableEnd, rangeHeader);
+    if (w.error)
+        return std::move(*w.error);
 
     // Two ceilings, both load-bearing:
     //   - contentEnd, so the preallocated tail of a half-downloaded file is
     //     never handed over as content;
-    //   - kPreviewChunkBytes, because the body is assembled in memory. Without
-    //     it `Range: bytes=0-` on a 40 GB release asks the daemon to allocate
-    //     40 GB — and that is the request a player opens with.
-    // Answering with fewer bytes than were asked for is ordinary HTTP:
+    //   - kPreviewChunkBytes, because the body is assembled in memory.
     // Content-Range states what was actually sent and the client comes back for
     // the next window.
-    rangeEnd = qMin(rangeEnd, contentEnd - 1);
-    rangeEnd = qMin(rangeEnd, rangeStart + kPreviewChunkBytes - 1);
+    qint64 rangeEnd = qMin(w.end, w.contentEnd - 1);
+    rangeEnd = qMin(rangeEnd, w.start + kPreviewChunkBytes - 1);
 
-    const qint64 contentLength = rangeEnd - rangeStart + 1;
-
-    // Walk the pieces the window touches. Usually one — a 4 MiB window inside a
-    // volume of tens of megabytes — but a window landing on a volume boundary
-    // spans two files, and stitching them here is what makes a RAR set look like
-    // one continuous file to the player.
-    QByteArray data;
-    data.reserve(contentLength);
-    for (const UsenetStreamPiece& p : std::as_const(pieces)) {
-        const qint64 pos = rangeStart + data.size();
-        if (pos > rangeEnd)
-            break;
-        if (p.virtualOffset + p.length <= pos)
-            continue;
-        if (p.virtualOffset > pos)
-            break;                  // a gap in the map; serve what we have
-
-        QFile file(p.path);
-        if (!openReadShared(file)) {   // a moved .part can still go (#187)
-            logDebug([&]() -> QString { return QStringLiteral("Preview: cannot open %1").arg(p.path); });
-            break;
-        }
-        const qint64 into = pos - p.virtualOffset;
-        if (!file.seek(p.fileOffset + into))
-            break;
-
-        const qint64 want = qMin(rangeEnd - pos + 1, p.length - into);
-        const QByteArray chunk = file.read(want);
-        if (chunk.isEmpty())
-            break;
-        data.append(chunk);
-    }
-
+    // Usually one piece — but a window landing on a volume boundary spans two
+    // files, and stitching them is what makes a RAR set look like one file.
+    const QByteArray data = readPieces(w.pieces, w.start, rangeEnd - w.start + 1);
     if (data.isEmpty()) {
-        logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — byte %1 could not be read").arg(rangeStart); });
-        return rangeNotSatisfiable(fileSize);
+        logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — byte %1 could not be read").arg(w.start); });
+        return rangeNotSatisfiable(w.fileSize);
     }
-    rangeEnd = rangeStart + data.size() - 1;
-
-    if (dbg)
-        logDebug([&]() -> QString { return QStringLiteral("Preview: serving %1 bytes [%2-%3/%4]  hasRange=%5  pieces=%6")
-            .arg(data.size()).arg(rangeStart).arg(rangeEnd).arg(fileSize)
-            .arg(hasRange).arg(pieces.size()); });
-
-    // Pieces of a stated length, and no total: whoever built them knows how far
-    // the file goes but not how far it will go — an extraction still writing it
-    // out. Its current length is not its length, so say `/*` rather than invent
-    // a number the player will latch onto as the duration.
-    //
-    // A lone piece with no length is the opposite case: that length *came* from
-    // the file on disk, which the ED2K route preallocates to its final size, so
-    // there the size on disk is the answer.
-    const bool totalUnknown = totalSize <= 0 && !lengthFromDisk;
+    rangeEnd = w.start + data.size() - 1;
 
     // A capped answer to an uncapped request is still a *partial* one, so it has
     // to be 206 with a Content-Range even when the client sent no Range header.
-    // Replying 200 would claim the truncated body is the whole file.
-    const bool partial = hasRange || data.size() < fileSize || totalUnknown;
-
+    // Replying 200 would claim the truncated body is the whole file. No total:
+    // `/*` rather than a number the player latches onto as the duration.
+    const bool partial = w.hasRange || data.size() < w.fileSize || w.totalUnknown;
     const auto statusCode = partial
         ? static_cast<QHttpServerResponse::StatusCode>(206)
         : QHttpServerResponse::StatusCode::Ok;
 
-    QHttpServerResponse resp(mimeType, data, statusCode);
+    QHttpServerResponse resp(w.mimeType, data, statusCode);
     auto headers = resp.headers();
     headers.append(QByteArrayLiteral("Accept-Ranges"), QStringLiteral("bytes"));
     if (partial) {
         headers.append(QByteArrayLiteral("Content-Range"),
                        QStringLiteral("bytes %1-%2/%3")
-                           .arg(rangeStart).arg(rangeEnd)
-                           .arg(totalUnknown ? QStringLiteral("*") : QString::number(fileSize)));
+                           .arg(argStr(w.start), argStr(rangeEnd),
+                                w.totalUnknown ? QStringLiteral("*") : QString::number(w.fileSize)));
     }
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
                    QStringLiteral("inline; filename=\"%1\"").arg(fileName));
     resp.setHeaders(std::move(headers));
 
-    if (dbg) {
-        const auto respHeaders = resp.headers();
-        for (qsizetype i = 0; i < respHeaders.size(); ++i) {
-            logDebug([&]() -> QString { return QStringLiteral("Preview response header: %1: %2")
-                .arg(QString::fromLatin1(respHeaders.nameAt(i)),
-                     QString::fromLatin1(respHeaders.valueAt(i))); });
-        }
-        logDebug([&]() -> QString { return QStringLiteral("Preview: responding %1  body=%2 bytes")
-            .arg(static_cast<int>(statusCode)).arg(data.size()); });
-    }
+    if (m_preferences && m_preferences->logWebServer())
+        logDebug([&]() -> QString { return QStringLiteral("Preview: responding %1  body=%2 bytes [%3-%4]")
+            .arg(argStr(static_cast<int>(statusCode)), argStr(data.size()), argStr(w.start), argStr(rangeEnd)); });
 
     return resp;
+}
+
+std::function<void()> WebServer::connectionDropper(const QHttpServerRequest& req)
+{
+    // Queued: the transfer still has to send what it has. disconnectFromHost, not
+    // abort: abort would drop those bytes. No socket found (another Qt layout): the
+    // keep-alive timeout closes it.
+    return [self = QPointer<WebServer>(this), addr = req.remoteAddress(), port = req.remotePort()] {
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self.data(), [self, addr, port] {
+            if (!self || !self->m_server)
+                return;
+            const auto sockets = self->m_server->findChildren<QTcpSocket*>();
+            for (QTcpSocket* s : sockets) {
+                if (s->peerPort() == port && s->peerAddress().isEqual(addr)) {
+                    s->disconnectFromHost();
+                    break;
+                }
+            }
+        }, Qt::QueuedConnection);
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -2226,7 +2554,7 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
         const QString& name = entry.name;
         const QString rel = relPath.isEmpty() ? name
                                               : relPath + QLatin1Char('/') + name;
-        const QString modified = entry.modified.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        const QString modified = htmlText(webDateTime(entry.modified, {}, lang));
 
         if (entry.dir) {
             html += QStringLiteral("<tr><td><a href=\"%1\">%2/</a></td><td class=\"n\"></td>"
@@ -2407,67 +2735,6 @@ QByteArray WebServer::renderIncomingPlayer(const QString& relPath, const QString
 namespace {
 [[nodiscard]] QUrlQuery formBody(const QByteArray& body);   // defined with the Usenet handlers
 
-/// One part of a multipart/form-data body.
-struct FormPart {
-    QString name;
-    std::optional<QString> fileName;   ///< set: a file input
-    QByteArray data;
-};
-
-/// The parts of a multipart/form-data body (RFC 7578); empty when it is none.
-[[nodiscard]] QList<FormPart> multipartParts(const QByteArray& contentType, const QByteArray& body)
-{
-    QList<FormPart> parts;
-    const qsizetype at = contentType.indexOf("boundary=");
-    if (!contentType.trimmed().toLower().startsWith("multipart/form-data") || at < 0)
-        return parts;
-    QByteArray boundary = contentType.mid(at + 9);
-    if (const qsizetype semi = boundary.indexOf(';'); semi >= 0)
-        boundary.truncate(semi);
-    boundary = boundary.trimmed();
-    if (boundary.size() > 1 && boundary.startsWith('"') && boundary.endsWith('"'))
-        boundary = boundary.mid(1, boundary.size() - 2);
-    if (boundary.isEmpty())
-        return parts;
-    const QByteArray delimiter = "--" + boundary;
-    const QByteArray nextDelimiter = "\r\n" + delimiter;
-    qsizetype pos = body.indexOf(delimiter);
-    while (pos >= 0) {
-        pos += delimiter.size();
-        if (body.mid(pos, 2) == "--")
-            break;   // closing delimiter
-        if (body.mid(pos, 2) == "\r\n")
-            pos += 2;
-        const qsizetype headEnd = body.indexOf("\r\n\r\n", pos);
-        if (headEnd < 0)
-            break;
-        const qsizetype next = body.indexOf(nextDelimiter, headEnd + 4);
-        if (next < 0)
-            break;
-        FormPart part;
-        for (const QByteArray& line : body.mid(pos, headEnd - pos).split('\n')) {
-            if (!line.trimmed().toLower().startsWith("content-disposition:"))
-                continue;
-            // name="…"; filename="…" — quoted, as browsers send them
-            const auto param = [&line](QByteArrayView key) -> std::optional<QString> {
-                const QByteArray want = "; " + key.toByteArray() + "=\"";
-                const qsizetype a = line.indexOf(want);
-                if (a < 0)
-                    return std::nullopt;
-                const qsizetype b = line.indexOf('"', a + want.size());
-                return b < 0 ? std::nullopt
-                             : std::optional(QString::fromUtf8(line.mid(a + want.size(), b - a - want.size())));
-            };
-            part.name = param("name").value_or(QString());
-            part.fileName = param("filename");
-        }
-        part.data = body.mid(headEnd + 4, next - headEnd - 4);
-        if (!part.name.isEmpty())
-            parts.append(std::move(part));
-        pos = next + 2;
-    }
-    return parts;
-}
 }
 
 QHttpServerResponse WebServer::handlePost(const QHttpServerRequest& request)
@@ -2523,9 +2790,21 @@ QHttpServerResponse WebServer::handlePost(const QHttpServerRequest& request)
     const QString activePage = page.isEmpty() ? QStringLiteral("transfer") : page;
     if (ses.admin)
         dispatchActions(form, activePage, uploads);
+    else if (activePage == QStringLiteral("add") || activePage == QStringLiteral("speed")
+             || activePage == QStringLiteral("scheduler") || activePage == QStringLiteral("messages")) {
+        m_webUiFailed = true;
+        m_webUiNotice = tr("Guests cannot change anything.");
+    }
 
-    // Answer with a redirect, so a reload shows the page and repeats nothing.
-    return redirectTo(QStringLiteral("/?w=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(activePage))));
+    // Answer with a redirect, so a reload shows the page and repeats nothing. `ret`: the page
+    // the action came from (speed menu, drag and drop), plus at most one hex argument.
+    static const QRegularExpression retRe(QStringLiteral("^[a-z0-9]+(&[a-z]+=[0-9A-Za-z]{0,64})?$"));
+    if (const QString ret = form.queryItemValue(QStringLiteral("ret"), QUrl::FullyDecoded); retRe.match(ret).hasMatch())
+        return redirectTo(QStringLiteral("/?w=") + ret);
+    // pseudo pages that only act
+    const QString shown = activePage == QStringLiteral("speed") || activePage == QStringLiteral("add")
+        ? QStringLiteral("transfer") : activePage;
+    return redirectTo(QStringLiteral("/?w=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(shown))));
 }
 
 QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, const QUrlQuery& form)
@@ -2534,23 +2813,28 @@ QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, co
     const TranslationRouter::Scope language(m_translations, webLanguage({}));
 
     const QString password = form.queryItemValue(QStringLiteral("p"), QUrl::FullyDecoded);
+    // Where to go after the login: only the Add Link page, with its link percent-encoded.
+    static const QRegularExpression nextRe(QStringLiteral("^addlink&link=[A-Za-z0-9%._~-]{1,24000}$"));
+    QString next = form.queryItemValue(QStringLiteral("next"), QUrl::FullyDecoded);
+    if (!nextRe.match(next).hasMatch())
+        next.clear();
 
     // No admin password configured — deny login with clear message
     if (m_config.adminPasswordHash.isEmpty()
         && !(m_config.guestEnabled && !m_config.guestPasswordHash.isEmpty())) {
         return loginPage(QStringLiteral("<p class=\"failed\">%1</p>").arg(htmlText(
-            tr("Access denied — no password configured. Set a password in Options → Web Interface."))));
+            tr("Access denied — no password configured. Set a password in Options → Web Interface."))), next);
     }
 
     if (password.isEmpty())
-        return loginPage({});
+        return loginPage({}, next);
 
     // A client that keeps guessing waits, and its guess is not even looked at.
     const QString client = request.remoteAddress().toString();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (const int wait = m_sessionManager->loginWaitSeconds(client, now); wait > 0) {
         QHttpServerResponse resp = loginPage(QStringLiteral("<p class=\"failed\">%1</p>").arg(htmlText(
-            tr("Too many failed logins. Try again in %n second(s).", nullptr, wait))));
+            tr("Too many failed logins. Try again in %n second(s).", nullptr, wait))), next);
         QHttpHeaders hdrs = resp.headers();
         hdrs.append(QHttpHeaders::WellKnownHeader::RetryAfter, QByteArray::number(wait));
         resp.setHeaders(std::move(hdrs));
@@ -2571,13 +2855,13 @@ QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, co
         m_sessionManager->noteLoginFailure(client, now);
         logWarning(QStringLiteral("WebServer: failed login from %1").arg(client));
         return loginPage(
-            QStringLiteral("<p class=\"failed\">%1</p>").arg(htmlText(tr("Login failed"))));
+            QStringLiteral("<p class=\"failed\">%1</p>").arg(htmlText(tr("Login failed"))), next);
     }
     m_sessionManager->noteLoginSuccess(client);
 
     // The session travels in a cookie the page's scripts cannot read and other
     // sites cannot send; it never appears in a URL or in the page.
-    QHttpServerResponse resp = redirectTo(QStringLiteral("/?w=transfer"));
+    QHttpServerResponse resp = redirectTo(next.isEmpty() ? QStringLiteral("/?w=transfer") : QStringLiteral("/?w=") + next);
     QHttpHeaders hdrs = resp.headers();
     hdrs.append(QHttpHeaders::WellKnownHeader::SetCookie, sessionCookie(sessionId, isHttps()));
     resp.setHeaders(std::move(hdrs));
@@ -2601,8 +2885,14 @@ QHttpServerResponse WebServer::handlePage(const QHttpServerRequest& request)
 
     // The session comes from the cookie alone; an id in the URL is not one.
     const QString ses = webSession(request).id;
-    if (ses.isEmpty())
+    if (ses.isEmpty()) {
+        // A magnet the browser handed over: the SameSite cookie stays home on that hop, so
+        // the login carries the link on to the Add Link page.
+        if (page == QStringLiteral("addlink"))
+            return loginPage({}, QStringLiteral("addlink&link=") + QString::fromLatin1(QUrl::toPercentEncoding(
+                query.queryItemValue(QStringLiteral("link"), QUrl::FullyDecoded).left(8000))));
         return loginPage({});
+    }
 
     // The header's language menu, guests included. Idempotent, so a reload that
     // repeats it is harmless; empty follows the app again.
@@ -2648,9 +2938,12 @@ void WebServer::dispatchActions(const QUrlQuery& query, const QString& page, con
     // --- ED2K link addition (any page, param "ed2k") ---
     // First: the page branches below return early (MFC WebServer.cpp:1396 runs it unconditionally)
     // FullyDecoded: PrettyDecoded leaves the '|' separators as %7C
-    if (const QString ed2k = query.queryItemValue(QStringLiteral("ed2k"), QUrl::FullyDecoded);
-        !ed2k.isEmpty() && m_downloadQueue)
-        m_downloadQueue->addDownloadFromED2KLink(ed2k, DownloadQueue::defaultTempDir());
+    // several when links are dropped or pasted onto a page
+    if (m_downloadQueue) {
+        for (const QString& ed2k : query.allQueryItemValues(QStringLiteral("ed2k"), QUrl::FullyDecoded))
+            if (!ed2k.isEmpty())
+                m_downloadQueue->addDownloadFromED2KLink(ed2k, DownloadQueue::defaultTempDir());
+    }
 
     // --- Transfer actions (page=transfer, param "op") ---
     if (page == QStringLiteral("transfer")) {
@@ -2671,37 +2964,43 @@ void WebServer::dispatchActions(const QUrlQuery& query, const QString& page, con
             return;
         }
 
-        // All other transfer ops require a file hash
-        const QString hashStr = query.queryItemValue(QStringLiteral("file"));
-        if (hashStr.size() != 32 || !m_downloadQueue)
+        // All other transfer ops name one file, or several ticked in the list
+        if (!m_downloadQueue)
             return;
-        std::array<uint8, 16> hash{};
-        if (decodeBase16(hashStr, hash.data(), 16) != 16)
-            return;
-        auto* file = m_downloadQueue->fileByID(hash.data());
-        if (!file)
-            return;
+        for (const QString& hashStr : query.allQueryItemValues(QStringLiteral("file"))) {
+            std::array<uint8, 16> hash{};
+            if (hashStr.size() != 32 || decodeBase16(hashStr, hash.data(), 16) != 16)
+                continue;
+            auto* file = m_downloadQueue->fileByID(hash.data());
+            if (!file)
+                continue;
 
-        if (op == QStringLiteral("stop"))
-            file->stopFile();
-        else if (op == QStringLiteral("pause"))
-            file->pauseFile();
-        else if (op == QStringLiteral("resume"))
-            file->resumeFile();
-        else if (op == QStringLiteral("cancel"))
-            m_downloadQueue->cancelFile(file);   // frees the file
-        else if (op == QStringLiteral("priolow")) {
-            file->setAutoDownPriority(false);
-            file->setDownPriority(kPrLow);
-        } else if (op == QStringLiteral("prionormal")) {
-            file->setAutoDownPriority(false);
-            file->setDownPriority(kPrNormal);
-        } else if (op == QStringLiteral("priohigh")) {
-            file->setAutoDownPriority(false);
-            file->setDownPriority(kPrHigh);
-        } else if (op == QStringLiteral("prioauto")) {
-            file->setAutoDownPriority(true);
-            file->setDownPriority(kPrHigh);
+            if (op == QStringLiteral("stop"))
+                file->stopFile();
+            else if (op == QStringLiteral("pause"))
+                file->pauseFile();
+            else if (op == QStringLiteral("resume"))
+                file->resumeFile();
+            else if (op == QStringLiteral("cancel"))
+                m_downloadQueue->cancelFile(file);   // frees the file
+            else if (op == QStringLiteral("priolow")) {
+                file->setAutoDownPriority(false);
+                file->setDownPriority(kPrLow);
+            } else if (op == QStringLiteral("prionormal")) {
+                file->setAutoDownPriority(false);
+                file->setDownPriority(kPrNormal);
+            } else if (op == QStringLiteral("priohigh")) {
+                file->setAutoDownPriority(false);
+                file->setDownPriority(kPrHigh);
+            } else if (op == QStringLiteral("prioauto")) {
+                file->setAutoDownPriority(true);
+                file->setDownPriority(kPrHigh);
+            } else if (op == QStringLiteral("category")) {
+                bool ok = false;
+                const uint32 cat = query.queryItemValue(QStringLiteral("cat")).toUInt(&ok);
+                if (ok)
+                    (void)ops::setDownloadCategory(hashStr, cat);
+            }
         }
         return;
     }
@@ -2775,6 +3074,26 @@ void WebServer::dispatchActions(const QUrlQuery& query, const QString& page, con
     if (page == QStringLiteral("options")) {
         if (query.hasQueryItem(QStringLiteral("saveprefs")))
             webOptionsAction(query);
+        return;
+    }
+    if (page == QStringLiteral("ed3k")) {
+        webEd3kAction(query);
+        return;
+    }
+    if (page == QStringLiteral("messages")) {
+        webMessagesAction(query);
+        return;
+    }
+    if (page == QStringLiteral("scheduler")) {
+        webSchedulerAction(query);
+        return;
+    }
+    if (page == QStringLiteral("speed")) {
+        webSpeedAction(query);
+        return;
+    }
+    if (page == QStringLiteral("add")) {
+        webAddAction(query, uploads);
         return;
     }
 
@@ -2958,6 +3277,8 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
                                           const QUrlQuery& query)
 {
     const bool isAdmin = m_sessionManager->isAdmin(sessionId);
+    // A live poll hands back the page's stream token: reused while valid (mintPageStreamToken)
+    m_reuseStreamToken = query.queryItemValue(QStringLiteral("st")).left(64);
 
     // Build header vars
     QHash<QString, QString> headerVars;
@@ -2991,6 +3312,8 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
     if (m_downloadQueue)
         headerVars[QStringLiteral("TransferCount")] = QString::number(m_downloadQueue->fileCount());
 
+    addUiHeaderVars(headerVars);
+
     // Admin controls
     headerVars[QStringLiteral("IsAdmin")] = isAdmin ? QStringLiteral("1") : QStringLiteral("0");
     headerVars[QStringLiteral("AdminAllowHiLevFunc")] = (isAdmin && m_config.adminAllowHiLevFunc)
@@ -3002,7 +3325,9 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
         QStringLiteral("shared"), QStringLiteral("stats"), QStringLiteral("graphs"),
         QStringLiteral("options"), QStringLiteral("sinfo"), QStringLiteral("log"),
         QStringLiteral("debuglog"), QStringLiteral("kad"), QStringLiteral("myinfo"),
-        QStringLiteral("usenet"), QStringLiteral("torrents"), QStringLiteral("hoster")
+        QStringLiteral("usenet"), QStringLiteral("torrents"), QStringLiteral("hoster"),
+        QStringLiteral("ed3k"), QStringLiteral("messages"), QStringLiteral("scheduler"),
+        QStringLiteral("addlink")
     };
     for (const auto& p : pages) {
         headerVars[QStringLiteral("Page_") + p] = (p == page)
@@ -3040,9 +3365,18 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
     else if (page == QStringLiteral("torrents"))
         content = buildTorrentsPage(isAdmin, sessionId, query);
     else if (page == QStringLiteral("hoster"))
-        content = buildHosterPage(isAdmin);
+        content = buildHosterPage(isAdmin, query);
+    else if (page == QStringLiteral("ed3k"))
+        content = buildEd3kPage(isAdmin);
+    else if (page == QStringLiteral("messages"))
+        content = buildMessagesPage(isAdmin, query);
+    else if (page == QStringLiteral("scheduler"))
+        content = buildSchedulerPage(isAdmin);
+    else if (page == QStringLiteral("addlink"))
+        content = buildAddLinkPage(isAdmin, query);
     else
         content = buildTransferPage(isAdmin, sessionId);
+    m_reuseStreamToken.clear();
 
     // Inject stylesheet into header via [StyleSheet] variable, then assemble page
     headerVars[QStringLiteral("StyleSheet")] =
@@ -3131,7 +3465,7 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
             double progress = file->fileSize() > 0
                 ? static_cast<double>(file->completedSize()) * 100.0 / static_cast<double>(file->fileSize())
                 : 0.0;
-            lineVars[QStringLiteral("DownloadPercent")] = QString::number(progress, 'f', 1);
+            lineVars[QStringLiteral("DownloadPercent")] = formatPercent(progress);
 
             // Status key for context menu JS (simple string for state-aware menu)
             QString statusKey;
@@ -3169,6 +3503,9 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
                 }
             }
             lineVars[QStringLiteral("DownloadStatusKey")] = statusKey;
+            lineVars[QStringLiteral("DownloadStatusText")] = htmlText(downloadStatusText(statusKey));
+            lineVars[QStringLiteral("DownloadCat")] = QString::number(file->category());
+            lineVars[QStringLiteral("AdminHidden")] = isAdmin ? QString() : QStringLiteral("hidden");
             lineVars[QStringLiteral("DownloadIndex")] = QString::number(index++);
 
             downLines += WebTemplateEngine::substitute(lineTmpl, lineVars);
@@ -3234,13 +3571,25 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
     transferVars[QStringLiteral("TotalUpTransferred")] = formatByteSize(totalUpTransferred);
     transferVars[QStringLiteral("TotalUpSpeed")] = formatByteRate(totalUpSpeed);
     transferVars[QStringLiteral("StreamToken")] = mintPageStreamToken(sessionId);   // Preview menu item
+    transferVars[QStringLiteral("AdminHidden")] = isAdmin ? QString() : QStringLiteral("hidden");
+    // the toolbar's category menu
+    QString catOptions;
+    if (m_preferences) {
+        const QList<DownloadCategory> cats = m_preferences->categories();
+        for (qsizetype i = 0; i < cats.size(); ++i)
+            catOptions += QStringLiteral("<option value=\"%1\">%2</option>")
+                              .arg(QString::number(i), htmlText(i == 0 ? tr("All") : cats.at(i).displayName()));
+    }
+    transferVars[QStringLiteral("TransferCategoryOptions")] = catOptions;
 
     const QString downHeader = WebTemplateEngine::substitute(
         m_templateEngine->section(QStringLiteral("TRANSFER_DOWN_HEADER")), transferVars);
     const QString downFooter = m_templateEngine->section(QStringLiteral("TRANSFER_DOWN_FOOTER"));
     const QString upHeader = WebTemplateEngine::substitute(
         m_templateEngine->section(QStringLiteral("TRANSFER_UP_HEADER")), transferVars);
-    const QString upFooter = m_templateEngine->section(QStringLiteral("TRANSFER_UP_FOOTER"));
+    // its total row and {{Total}} need the engine too
+    const QString upFooter = WebTemplateEngine::substitute(
+        m_templateEngine->section(QStringLiteral("TRANSFER_UP_FOOTER")), transferVars);
 
     const QString transferList = WebTemplateEngine::substitute(
         m_templateEngine->section(QStringLiteral("TRANSFER_LIST")), transferVars);
@@ -3740,6 +4089,25 @@ QString hosterStatusName(int state)
     }
 }
 
+/// A proxy's state of GetHosterProxyBuy.
+QString proxyStateName(const QString& state, qint64 resumeAt)
+{
+    if (state == u"turn")
+        return WebServer::tr("Sending");
+    if (state == u"queued")
+        return WebServer::tr("Queued");
+    if (state == u"checking")
+        return WebServer::tr("Checking");
+    if (state == u"connected")
+        return WebServer::tr("Connected");
+    if (state == u"waiting")
+        return WebServer::tr("Waiting until %1")
+            .arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(resumeAt), QLocale::ShortFormat));
+    if (state == u"dropped")
+        return WebServer::tr("Dropped");
+    return WebServer::tr("Not connected");
+}
+
 [[nodiscard]] QString noticeHtml(QString& notice, bool failed)
 {
     return notice.isEmpty() ? QString()
@@ -3791,12 +4159,27 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
         v[QStringLiteral("TorrentSize")] = size > 0 ? formatByteSize(size) : QString();
         v[QStringLiteral("TorrentPercent")] = percentText(r.value(QStringLiteral("done")).toInteger(), size);
         v[QStringLiteral("TorrentStatus")] = htmlText(torrentStatusName(r));
+        // the filter's: one word per state, the error text left out
+        {
+            const bool err = !r.value(QStringLiteral("error")).toString().isEmpty();
+            const bool paused = r.value(QStringLiteral("paused")).toBool();
+            const auto state = r.value(QStringLiteral("state")).toInteger();
+            const QString key = err ? QStringLiteral("error")
+                : paused ? QStringLiteral("paused")
+                : state == 5 ? QStringLiteral("seeding")
+                : state == 4 ? QStringLiteral("complete")
+                : state == 2 || state == 3 ? QStringLiteral("downloading")
+                : state == 1 || state == 6 ? QStringLiteral("hashing")
+                : QStringLiteral("waiting");
+            v[QStringLiteral("TorrentStatusKey")] = key;
+            v[QStringLiteral("TorrentStatusName")] = htmlText(err ? tr("Error") : torrentStatusName(r));
+        }
         v[QStringLiteral("TorrentDown")] = speedText(r.value(QStringLiteral("rateDown")).toInteger());
         v[QStringLiteral("TorrentUp")] = speedText(r.value(QStringLiteral("rateUp")).toInteger());
-        v[QStringLiteral("TorrentSeeds")] = QStringLiteral("%1 (%2)").arg(r.value(QStringLiteral("seeds")).toInteger())
-                                                .arg(r.value(QStringLiteral("seedsTotal")).toInteger());
-        v[QStringLiteral("TorrentPeers")] = QStringLiteral("%1 (%2)").arg(r.value(QStringLiteral("peers")).toInteger())
-                                                .arg(r.value(QStringLiteral("peersTotal")).toInteger());
+        v[QStringLiteral("TorrentSeeds")] = QStringLiteral("%1 (%2)").arg(argStr(r.value(QStringLiteral("seeds")).toInteger()),
+                                                     argStr(r.value(QStringLiteral("seedsTotal")).toInteger()));
+        v[QStringLiteral("TorrentPeers")] = QStringLiteral("%1 (%2)").arg(argStr(r.value(QStringLiteral("peers")).toInteger()),
+                                                     argStr(r.value(QStringLiteral("peersTotal")).toInteger()));
         const double ratio = shareRatio(uploaded, downloaded, r.value(QStringLiteral("haveBytes")).toInteger());
         v[QStringLiteral("TorrentRatio")] = ratio == kShareRatioInfinite ? QStringLiteral("∞")
                                             : ratio < 0                  ? QString()
@@ -3811,13 +4194,14 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
         tr("%n torrent(s)", nullptr, int(rows.size())) + QStringLiteral(" — ")
         + tr("Down: %1, up: %2").arg(formatByteRate(double(down)), formatByteRate(double(up))));
     vars[QStringLiteral("TorrentLines")] = lines;
+    const QString token = mintPageStreamToken(sessionId);
+    vars[QStringLiteral("StreamToken")] = token;
     vars[QStringLiteral("TorrentFiles")] =
-        buildTorrentFiles(query.queryItemValue(QStringLiteral("id"), QUrl::FullyDecoded),
-                          mintPageStreamToken(sessionId));
+        buildTorrentFiles(query.queryItemValue(QStringLiteral("id"), QUrl::FullyDecoded), token);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("TORRENTS")), vars);
 }
 
-QString WebServer::buildHosterPage(bool isAdmin)
+QString WebServer::buildHosterPage(bool isAdmin, const QUrlQuery& query)
 {
     if (!m_hosterBackend || !m_hosterBackend->available())
         return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_UNAVAILABLE")));
@@ -3836,6 +4220,16 @@ QString WebServer::buildHosterPage(bool isAdmin)
         QHash<QString, QString> v;
         v[QStringLiteral("HosterId")] = QString::number(r.value(QStringLiteral("id")).toInteger());
         v[QStringLiteral("HosterName")] = htmlText(name);
+        // came through proxies: a link to their list
+        const bool hadProxy = r.value(QStringLiteral("hadProxy")).toBool();
+        const bool unverified = r.value(QStringLiteral("unverified")).toBool();
+        v[QStringLiteral("HosterProxyOff")] = hadProxy ? QString() : QStringLiteral("hidden");
+        v[QStringLiteral("HosterPrivate")] = linkLooksPrivate(r.value(QStringLiteral("url")).toString())
+            ? QStringLiteral("1") : QStringLiteral("0");
+        v[QStringLiteral("HosterMark")] = unverified ? htmlText(tr("Not verified"))
+            : r.value(QStringLiteral("viaProxy")).toBool() ? htmlText(tr("Via credit proxy")) : QString();
+        v[QStringLiteral("HosterMarkTitle")] = unverified
+            ? htmlText(tr("Nothing independent confirms the file yet, so it is not shared.")) : QString();
         v[QStringLiteral("HosterUrl")] = htmlText(r.value(QStringLiteral("url")).toString());
         v[QStringLiteral("HosterHost")] = htmlText(r.value(QStringLiteral("host")).toString());
         v[QStringLiteral("HosterPackage")] = htmlText(r.value(QStringLiteral("package")).toString());
@@ -3843,6 +4237,7 @@ QString WebServer::buildHosterPage(bool isAdmin)
         v[QStringLiteral("HosterPercent")] = percentText(r.value(QStringLiteral("done")).toInteger(), size);
         v[QStringLiteral("HosterSpeed")] = speedText(r.value(QStringLiteral("speed")).toInteger());
         v[QStringLiteral("HosterStatus")] = htmlText(hosterStatusName(int(r.value(QStringLiteral("state")).toInteger())));
+        v[QStringLiteral("HosterStatusKey")] = QStringLiteral("s%1").arg(r.value(QStringLiteral("state")).toInteger());
         // technical, not localized: what the GUI words from the reason
         v[QStringLiteral("HosterStatusTitle")] = htmlText(r.value(QStringLiteral("reasonArg")).toString());
         lines += WebTemplateEngine::substitute(lineTmpl, v);
@@ -3854,7 +4249,97 @@ QString WebServer::buildHosterPage(bool isAdmin)
     vars[QStringLiteral("HosterSummary")] = htmlText(
         tr("%n download(s)", nullptr, int(items.size())) + QStringLiteral(" — ") + formatByteRate(double(rate)));
     vars[QStringLiteral("HosterLines")] = lines;
+    vars[QStringLiteral("HosterProxies")] = buildHosterProxies(query.queryItemValue(QStringLiteral("id")), items);
+    vars[QStringLiteral("ProxyCache")] = buildProxyCache(isAdmin);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER")), vars);
+}
+
+QString WebServer::buildHosterProxies(const QString& id, const QCborArray& items)
+{
+    bool isNumber = false;
+    const quint32 itemId = id.toUInt(&isNumber);
+    if (!isNumber)
+        return {};
+    const auto info = m_hosterBackend->proxyBuy(itemId);
+    if (!info)
+        return {};
+    QString name;
+    for (const QCborValue& v : items)
+        if (v.toMap().value(QStringLiteral("id")).toInteger() == qint64(itemId))
+            name = v.toMap().value(QStringLiteral("name")).toString();
+    const auto credits = [](qint64 micro) { return tr("%1 credits").arg(creditsNumber(micro)); };
+    const QString lineTmpl = m_templateEngine->section(QStringLiteral("HOSTER_PROXY_LINE"));
+    QString lines;
+    for (const QCborValue& v : info->value(QStringLiteral("proxies")).toArray()) {
+        const QCborMap p = v.toMap();
+        const QString node = p.value(QStringLiteral("node")).toString();
+        const qint64 price = p.value(QStringLiteral("price")).toInteger();
+        QHash<QString, QString> h;
+        h[QStringLiteral("ProxyNode")] = htmlText(node.left(8));
+        const QString host = p.value(QStringLiteral("host")).toString();
+        h[QStringLiteral("ProxyNodeTitle")] = htmlText(host.isEmpty() ? node : node + QStringLiteral(" - ") + host);
+        h[QStringLiteral("ProxyState")] = htmlText(proxyStateName(p.value(QStringLiteral("state")).toString(),
+                                                                  p.value(QStringLiteral("resumeAt")).toInteger()));
+        h[QStringLiteral("ProxyNote")] = htmlText(p.value(QStringLiteral("note")).toString());
+        h[QStringLiteral("ProxyPieces")] = QString::number(p.value(QStringLiteral("pieces")).toInteger());
+        h[QStringLiteral("ProxyFloor")] = htmlText(credits(p.value(QStringLiteral("floor")).toInteger()));
+        h[QStringLiteral("ProxyPrice")] = price > 0 ? htmlText(credits(price)) : QString();
+        h[QStringLiteral("ProxyPaid")] = htmlText(credits(p.value(QStringLiteral("paid")).toInteger()));
+        h[QStringLiteral("ProxyCompared")] = htmlText(p.value(QStringLiteral("ownSampled")).toBool() ? tr("Own account")
+            : p.value(QStringLiteral("sampled")).toBool() ? tr("Yes") : tr("No"));
+        lines += WebTemplateEngine::substitute(lineTmpl, h);
+    }
+    QHash<QString, QString> vars;
+    vars[QStringLiteral("ProxyItemName")] = htmlText(name);
+    QString summary = tr("Paid for this file: %1. Paid to proxies today: %2.")
+                          .arg(credits(info->value(QStringLiteral("spent")).toInteger()),
+                               credits(info->value(QStringLiteral("spentToday")).toInteger()));
+    if (const qint64 n = info->value(QStringLiteral("ownChecked")).toInteger(); n > 0)
+        summary += QLatin1Char(' ') + tr("%n piece(s) checked with your own account.", nullptr, int(n));
+    if (info->value(QStringLiteral("kadOnly")).toBool())
+        summary += QLatin1Char(' ') + tr("Only Kad records say that its links are the same file.");
+    vars[QStringLiteral("ProxySummary")] = htmlText(summary);
+    vars[QStringLiteral("ProxyLines")] = lines;
+    return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PROXIES")), vars);
+}
+
+QString WebServer::buildProxyCache(bool isAdmin)
+{
+    const QCborMap cache = m_hosterBackend->proxyCache();
+    const QCborArray rows = cache.value(QStringLiteral("rows")).toArray();
+    if (rows.isEmpty() && !cache.value(QStringLiteral("running")).toBool())
+        return {};
+    const QString lineTmpl = m_templateEngine->section(QStringLiteral("PROXY_CACHE_LINE"));
+    const auto time = [](qint64 secs) {
+        return secs > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(secs), QLocale::ShortFormat) : QString();
+    };
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QString lines;
+    for (const QCborValue& v : rows) {
+        const QCborMap b = v.toMap();
+        const qint64 size = b.value(QStringLiteral("size")).toInteger();
+        const qint64 pinned = b.value(QStringLiteral("pinnedUntil")).toInteger();
+        QHash<QString, QString> h;
+        h[QStringLiteral("CacheId")] = htmlText(b.value(QStringLiteral("link")).toString() + QLatin1Char(':') + QString::number(size));
+        h[QStringLiteral("CacheName")] = htmlText(b.value(QStringLiteral("name")).toString());
+        h[QStringLiteral("CacheHost")] = htmlText(b.value(QStringLiteral("host")).toString());
+        h[QStringLiteral("CacheSize")] = formatByteSize(size);
+        h[QStringLiteral("CachePercent")] = percentText(b.value(QStringLiteral("have")).toInteger(),
+                                                        b.value(QStringLiteral("total")).toInteger());
+        h[QStringLiteral("CacheLastUse")] = htmlText(time(b.value(QStringLiteral("lastUse")).toInteger()));
+        h[QStringLiteral("CachePinned")] = pinned > now ? htmlText(time(pinned)) : QString();
+        h[QStringLiteral("CacheSeeded")] = b.value(QStringLiteral("seed")).toBool() && b.value(QStringLiteral("whole")).toBool()
+            ? htmlText(tr("Yes")) : htmlText(tr("No"));
+        lines += WebTemplateEngine::substitute(lineTmpl, h);
+    }
+    QHash<QString, QString> vars;
+    vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
+    vars[QStringLiteral("CacheSummary")] = htmlText(
+        tr("%n file(s)", nullptr, int(rows.size())) + QStringLiteral(" — ")
+        + formatByteSize(cache.value(QStringLiteral("used")).toInteger()) + QStringLiteral(" / ")
+        + formatByteSize(cache.value(QStringLiteral("cap")).toInteger()));
+    vars[QStringLiteral("CacheLines")] = lines;
+    return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("PROXY_CACHE")), vars);
 }
 
 void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& uploads)
@@ -3936,16 +4421,61 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
     }
 
     static const QStringList kOps = {QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
-                                     QStringLiteral("remove"), QStringLiteral("delete")};
+                                     QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("proxy"),
+                                     QStringLiteral("proxystop")};
+    if (op.startsWith(QLatin1StringView("cache"))) {
+        webProxyCacheAction(op, form);
+        return;
+    }
     if (!kOps.contains(op))
         return;
     const QStringList ids = form.allQueryItemValues(QStringLiteral("ids"));
+    if (op.startsWith(QLatin1StringView("proxy"))) {
+        const bool on = op == QLatin1StringView("proxy");
+        const bool privateOk = form.queryItemValue(QStringLiteral("allowprivate")) == QLatin1StringView("1");
+        QHash<QString, bool> privates;
+        for (const QCborValue& v : m_hosterBackend->items())
+            privates.insert(QString::number(v.toMap().value(QStringLiteral("id")).toInteger()),
+                            linkLooksPrivate(v.toMap().value(QStringLiteral("url")).toString()));
+        QStringList errors;
+        for (const QString& id : ids) {
+            if (on && !privateOk && privates.value(id))
+                errors << tr("The link may carry your login or session.");
+            else if (const QString why = m_hosterBackend->setViaProxy(id.toUInt(), on); !why.isEmpty())
+                errors << why;
+        }
+        if (!errors.isEmpty()) {
+            m_webHosterFailed = true;
+            m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(errors.size()).arg(ids.size())
+                + QLatin1Char(' ') + errors.constFirst();
+        }
+        return;
+    }
     int done = 0;
     for (const QString& id : ids)
         done += m_hosterBackend->action(id.toUInt(), op) ? 1 : 0;
     if (!ids.isEmpty() && done < ids.size()) {
         m_webHosterFailed = true;
         m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());
+    }
+}
+
+void WebServer::webProxyCacheAction(const QString& op, const QUrlQuery& form)
+{
+    using A = HosterWebBackend::CacheAction;
+    static const QHash<QString, A> kOps{{QStringLiteral("cacheremove"), A::Remove},
+                                        {QStringLiteral("cacheseed"), A::SeedOn},
+                                        {QStringLiteral("cacheunseed"), A::SeedOff}};
+    const auto action = kOps.constFind(op);
+    if (action == kOps.cend())
+        return;
+    for (const QString& id : form.allQueryItemValues(QStringLiteral("ids"), QUrl::FullyDecoded)) {
+        const QString why = m_hosterBackend->proxyCacheAction(*action, id.section(QLatin1Char(':'), 0, 0),
+                                                              id.section(QLatin1Char(':'), 1).toLongLong(), {});
+        if (!why.isEmpty()) {
+            m_webHosterFailed = true;
+            m_webHosterNotice = why;
+        }
     }
 }
 
@@ -4981,13 +5511,97 @@ QHttpServerResponse WebServer::handleWebUsenetEntries(const QHttpServerRequest& 
                                    query.queryItemValue(QStringLiteral("file")));
 }
 
+QFuture<QHttpServerResponse> WebServer::handleWebArchive(const QHttpServerRequest& req)
+{
+    const WebSessionCheck ses = webSession(req);
+    const TranslationRouter::Scope language(m_translations, webLanguage(ses.id));
+    if (!ses.valid)
+        return finishedResponse(jsonError(401, tr("Session expired — log in again")));
+    const QUrlQuery query(req.query());
+    // a guest looks, and does not change what is downloaded first
+    return listArchiveContents(query.queryItemValue(QStringLiteral("kind")),
+                               query.queryItemValue(QStringLiteral("id"), QUrl::FullyDecoded),
+                               query.queryItemValue(QStringLiteral("file")).toInt(), ses.admin)
+        .then(this, [](const api::Result& r) {
+            return QHttpServerResponse("application/json", QJsonDocument(r.body.toObject()).toJson(QJsonDocument::Compact),
+                                       QHttpServerResponse::StatusCode(r.status));
+        });
+}
+
+QFuture<api::Result> WebServer::listArchiveContents(const QString& kind, const QString& id, int fileIndex, bool fetch)
+{
+    if (!m_archiveLister)
+        return api::Registry::finished(api::error(503, QStringLiteral("Archive listing unavailable")));
+    auto promise = std::make_shared<QPromise<api::Result>>();
+    promise->start();
+    QFuture<api::Result> future = promise->future();
+    m_archiveLister(kind, id, fileIndex, fetch, [promise](const ArchiveListed& listed) {
+        using Status = ArchiveListing::Status;
+        if (!listed) {
+            promise->addResult(api::error(404, QStringLiteral("No such archive")));
+            promise->finish();
+            return;
+        }
+        const auto& [source, listing] = *listed;
+        QString status;
+        switch (listing.status) {
+        case Status::Unknown:          status = QStringLiteral("unknown"); break;
+        case Status::Scanned:          status = QStringLiteral("complete"); break;
+        case Status::Incomplete:       status = QStringLiteral("incomplete"); break;
+        case Status::HeadersEncrypted: status = QStringLiteral("encrypted"); break;
+        case Status::InsufficientData: status = QStringLiteral("insufficientData"); break;
+        case Status::NoContents:       status = QStringLiteral("noContents"); break;
+        }
+        // a page, not a dump: as many as one IPC reply carries
+        QJsonArray items;
+        for (const ArchiveListing::Row& r : listing.rows) {
+            if (items.size() >= ArchiveListing::kMaxRows)
+                break;
+            QJsonObject row{{QStringLiteral("name"), r.name},
+                            {QStringLiteral("directory"), r.directory},
+                            {QStringLiteral("size"), qint64(r.size)},
+                            {QStringLiteral("here"), r.complete}};
+            if (!r.crc.isEmpty())
+                row.insert(QStringLiteral("crc"), r.crc);
+            if (!r.attributes.isEmpty())
+                row.insert(QStringLiteral("attributes"), r.attributes);
+            if (r.modified.isValid())
+                row.insert(QStringLiteral("modified"), r.modified.toUTC().toString(Qt::ISODate));
+            if (!r.comment.isEmpty())
+                row.insert(QStringLiteral("comment"), r.comment);
+            items.append(row);
+        }
+        promise->addResult(api::ok(QJsonObject{
+            {QStringLiteral("name"), source.name},
+            {QStringLiteral("fileIndex"), source.index},
+            {QStringLiteral("size"), source.size},
+            {QStringLiteral("downloaded"), source.complete},
+            {QStringLiteral("skipped"), source.skipped},
+            {QStringLiteral("status"), status},
+            {QStringLiteral("waiting"), !source.skipped && listing.status != Status::Scanned
+                                            && (source.waiting || listing.needsData)},
+            {QStringLiteral("format"), listing.typeName},
+            {QStringLiteral("marks"), QJsonArray::fromStringList(listing.marks)},
+            {QStringLiteral("fileCount"), listing.fileCount},
+            {QStringLiteral("items"), items}}));
+        promise->finish();
+    });
+    return future;
+}
+
 // --- Page ------------------------------------------------------------------------
 
 QString WebServer::mintPageStreamToken(const QString& sessionId)
 {
     // Guests too: they may preview and browse Incoming.
-    return sessionId.isEmpty() ? QString()
-                               : m_streamTokens.mint(webTokenScope(sessionId), kPageTokenIdle);
+    if (sessionId.isEmpty())
+        return {};
+    // A live poll would mint one every few seconds and push the playing one out of the store
+    if (!m_reuseStreamToken.isEmpty()) {
+        if (const auto scope = m_streamTokens.check(m_reuseStreamToken); scope && *scope == webTokenScope(sessionId))
+            return m_reuseStreamToken;
+    }
+    return m_streamTokens.mint(webTokenScope(sessionId), kPageTokenIdle);
 }
 
 QString WebServer::buildUsenetPage(bool isAdmin, const QString& sessionId, const QUrlQuery& query)
@@ -5010,11 +5624,11 @@ QString WebServer::buildUsenetPage(bool isAdmin, const QString& sessionId, const
         const QString assign = i == 0 ? tr("No category") : title;
         tabs += QStringLiteral("<a class=\"un-cattab%1\" href=\"?w=usenet&amp;cat=%2\" "
                                "data-cat=\"%2\" title=\"%3\" style=\"%4\">%5</a>")
-                    .arg(i == currentCat ? QStringLiteral(" active") : QString())
-                    .arg(i)
-                    .arg(known ? htmlText(cats.at(i).comment) : QString(),
-                         known && i > 0 ? categoryCssColor(cats.at(i).color) : QString(),
-                         htmlText(title));
+                    .arg(argStr(i == currentCat ? QStringLiteral(" active") : QString()),
+                         argStr(i),
+                         argStr(known ? htmlText(cats.at(i).comment) : QString()),
+                         argStr(known && i > 0 ? categoryCssColor(cats.at(i).color) : QString()),
+                         argStr(htmlText(title)));
         catOptions += QStringLiteral("<option value=\"%1\">%2</option>").arg(i).arg(htmlText(assign));
         catNames << jsString(assign);
     }
@@ -5128,6 +5742,8 @@ QString WebServer::buildUsenetList(const QString& /*sessionId*/, const QUrlQuery
             v[QStringLiteral("UsenetFileTitle")] = htmlText(finalPath);
             v[QStringLiteral("UsenetFilePreview")] =
                 f.value(QStringLiteral("previewable")).toBool() ? QStringLiteral("1") : QStringLiteral("0");
+            v[QStringLiteral("UsenetFileArchive")] =
+                f.value(QStringLiteral("archive")).toBool() ? QStringLiteral("1") : QStringLiteral("0");
             v[QStringLiteral("UsenetFileNote")] = htmlText(f.value(QStringLiteral("previewNote")).toString());
             v[QStringLiteral("UsenetFileOpen")] =
                 htmlText(usenetPublishedFor(row, finalPath).value(QStringLiteral("relPath")).toString());
@@ -5231,7 +5847,7 @@ QString WebServer::buildUsenetList(const QString& /*sessionId*/, const QUrlQuery
                                          listVars);
 }
 
-QString WebServer::buildUsenetDetails(const QString& /*sessionId*/, const QString& id)
+QString WebServer::buildUsenetDetails(const QString& sessionId, const QString& id)
 {
     if (!usenetAvailable())
         return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("USENET_DETAILS_GONE")));
@@ -5304,7 +5920,7 @@ QString WebServer::buildUsenetDetails(const QString& /*sessionId*/, const QStrin
     vars[QStringLiteral("UsenetName")] = htmlText(d.value(QStringLiteral("name")).toString());
     vars[QStringLiteral("UsenetSize")] = formatByteSize(d.value(QStringLiteral("totalBytes")).toInteger());
     vars[QStringLiteral("UsenetDate")] = newest > 0
-        ? QDateTime::fromSecsSinceEpoch(newest).toString(QStringLiteral("yyyy-MM-dd HH:mm"))
+        ? htmlText(webDateTime(QDateTime::fromSecsSinceEpoch(newest), sessionId))
         : QString();
     vars[QStringLiteral("UsenetStatus")] = htmlText(usenetStatusText(d));
     vars[QStringLiteral("UsenetHealth")] = usenetHealthText(d);
@@ -5325,7 +5941,7 @@ QString WebServer::buildUsenetDetails(const QString& /*sessionId*/, const QStrin
 // Languages
 // ---------------------------------------------------------------------------
 
-QHttpServerResponse WebServer::loginPage(const QString& failedHtml)
+QHttpServerResponse WebServer::loginPage(const QString& failedHtml, const QString& next)
 {
     const QString tmpl =
         m_templateEngine ? m_templateEngine->section(QStringLiteral("LOGIN")) : QString();
@@ -5341,6 +5957,7 @@ QHttpServerResponse WebServer::loginPage(const QString& failedHtml)
     vars[QStringLiteral("WebControl")] = htmlText(tr("Web Control Panel"));
     vars[QStringLiteral("HtmlLang")] = htmlText(htmlLangCode(webLanguage({})));
     vars[QStringLiteral("FailedLogin")] = failedHtml;
+    vars[QStringLiteral("LoginNext")] = htmlText(next);
     return QHttpServerResponse(QByteArrayLiteral("text/html"),
                                WebTemplateEngine::substitute(tmpl, vars).toUtf8());
 }
@@ -5410,6 +6027,12 @@ QString WebServer::buildTorrentFiles(const QString& id, const QString& streamTok
             ? htmlText(previewBase + QString::number(index) + tokenQuery) : QString();
         v[QStringLiteral("TorrentFilePreviewOff")] = v.value(QStringLiteral("TorrentFilePreviewUrl")).isEmpty()
             ? QStringLiteral("hidden") : QString();
+        const bool archive = getED2KFileTypeID(path) == ED2KFileType::Archive
+            || getED2KFileTypeID(path) == ED2KFileType::CDImage;
+        v[QStringLiteral("TorrentFileContentsOff")] = archive && index >= 0 && priority > 0 ? QString()
+                                                                                           : QStringLiteral("hidden");
+        v[QStringLiteral("TorrentFileIndex")] = QString::number(index);
+        v[QStringLiteral("TorrentId")] = htmlText(id);
         v[QStringLiteral("TorrentFileName")] = htmlText(path.section(QLatin1Char('/'), -1));
         v[QStringLiteral("TorrentFileTitle")] = htmlText(path);
         v[QStringLiteral("TorrentFileType")] = webFileTypeToken(path);
@@ -5429,6 +6052,15 @@ QString WebServer::buildTorrentFiles(const QString& id, const QString& streamTok
     vars[QStringLiteral("TorrentFileLines")] = lines;
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("TORRENT_FILES")),
                                          vars);
+}
+
+QString WebServer::webDateTime(const QDateTime& dt, const QString& sessionId, const QString& requested) const
+{
+    const DateFormatMode mode = dateFormatModeFromInt(m_preferences ? m_preferences->dateFormat() : 0);
+    // webLanguage() is "" without translations: the OS locale then, as in the GUI
+    const QLocale lang = mode == DateFormatMode::Language ? localeForLanguage(webLanguage(sessionId, requested))
+                                                          : QLocale();
+    return formatDateTime(dt, mode, lang);
 }
 
 } // namespace eMule

@@ -17,6 +17,7 @@
 #include "utils/RatingIcons.h"
 #include "utils/SharedDirState.h"
 #include "utils/StringUtils.h"
+#include "utils/ArgStr.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -24,6 +25,7 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPixmap>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -137,7 +139,9 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColType:
             return fileTypeText(f.fileType, f.fileName);
         case ColPriority:
-            return uploadPriorityText(f.upPriority, f.isAutoUpPriority);
+            // "PS" in front, as MorphXT: behind, the column would cut it off
+            return f.powerShared ? QStringLiteral("PS ") + uploadPriorityText(f.upPriority, f.isAutoUpPriority)
+                                 : uploadPriorityText(f.upPriority, f.isAutoUpPriority);
         case ColRequests:
             return QStringLiteral("%1 (%2)").arg(f.requests).arg(f.allTimeRequests);
         case ColTransferred:
@@ -169,7 +173,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColSessionRatio: return formatShareRatio(f.transferred, f.fileSize);
         case ColLastRequest:
             return f.lastRequested > 0
-                ? QLocale().toString(QDateTime::fromSecsSinceEpoch(f.lastRequested), QLocale::ShortFormat)
+                ? toDisplayString(QDateTime::fromSecsSinceEpoch(f.lastRequested))
                 : QString();
         case ColEd3kKey:
             return ed3kKeyText(f.ed3kKey);
@@ -189,19 +193,31 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
             "Complete Sources:\t%11\n"
             "Shared eD2K|Kad:\t%12\n"
             "Folder:\t%13")
-            .arg(f.fileName, f.ed3kOnly ? QStringLiteral("-") : f.hash, fileTypeText(f.fileType, f.fileName),
-                 uploadPriorityText(f.upPriority, f.isAutoUpPriority))
-            .arg(f.requests).arg(f.allTimeRequests)
-            .arg(f.acceptedUploads).arg(f.allTimeAccepted)
-            .arg(formatByteSize(f.transferred), formatByteSize(f.allTimeTransferred))
-            .arg(completeSourcesText(f.completeSourcesLo, f.completeSourcesHi, false),
-                 networkText(f.publishedED2K, f.kadPublished), f.path);
+            .arg(argStr(f.fileName), argStr(f.ed3kOnly ? QStringLiteral("-") : f.hash), argStr(fileTypeText(f.fileType, f.fileName)),
+                 argStr(uploadPriorityText(f.upPriority, f.isAutoUpPriority)),
+                 argStr(f.requests), argStr(f.allTimeRequests),
+                 argStr(f.acceptedUploads), argStr(f.allTimeAccepted),
+                 argStr(formatByteSize(f.transferred)), argStr(formatByteSize(f.allTimeTransferred)),
+                 argStr(completeSourcesText(f.completeSourcesLo, f.completeSourcesHi, false)),
+                 argStr(networkText(f.publishedED2K, f.kadPublished)), argStr(f.path));
         // The marks in column 0 explain themselves here, worded exactly as they are
         // in the download list — same helper, same cell, same sentence.
         QString torrents;
         for (const auto& [id, name] : f.torrents)
             torrents += u'\n' + tr("Torrent:\t%1").arg(name);
-        return QString(tip + torrents
+        // PowerShare's lookups, only what answered
+        QString power;
+        if (f.powerShared)
+            power += u'\n' + tr("PowerShare:\tOn");
+        if (f.serverSources >= 0)
+            power += u'\n' + tr("Complete on the server:\t%1 of %2").arg(f.serverComplete).arg(f.serverSources);
+        if (f.kadSources >= 0)
+            power += u'\n' + tr("Sources in Kad:\t%1").arg(f.kadSources);
+        if (f.ed3kSources >= 0)
+            power += u'\n' + tr("Sources on ed3k:\t%1").arg(f.ed3kSources);
+        if (f.completeEstimate >= 0)
+            power += u'\n' + tr("Complete Sources (PowerShare):\t%1").arg(f.completeEstimate);
+        return QString(tip + power + torrents
                        + fileMarksTooltip(f.fileName, containerMark(f.containerSuspect, f.containerMislabelled),
                                           f.containerActual, f.hasComment, f.userRating));
     }
@@ -562,40 +578,72 @@ void SharedFilesSortProxy::setTextFilter(const QStringList& tokens, int column)
 #endif
 }
 
+void SharedFilesSortProxy::setNetworkFilter(NetworkFilter filter)
+{
+    if (filter == m_network)
+        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    m_network = filter;
+    endFilterChange();
+#else
+    m_network = filter;
+    invalidateFilter();
+#endif
+}
+
+QString SharedFilesSortProxy::networkFilterName(NetworkFilter filter)
+{
+    switch (filter) {
+    case TorrentFiles: return tr("Torrent");
+    case Ed2kFiles:    return tr("eD2K + ed3k");
+    case UsenetFiles:  return tr("Usenet");
+    case HosterFiles:  return tr("Hoster");
+    case AllNetworks:
+    case NetworkFilterCount:
+        break;
+    }
+    return tr("All");
+}
+
+bool SharedFilesSortProxy::matchesNetwork(const SharedFileRow& row, NetworkFilter filter)
+{
+    switch (filter) {
+    case TorrentFiles: return row.fromTorrent;
+    case UsenetFiles:  return row.fromUsenet;
+    case HosterFiles:  return row.fromHoster;
+    case Ed2kFiles:    // a browsed folder's unshared files are on no network
+        return row.shareChecked && !row.fromTorrent && !row.fromUsenet && !row.fromHoster;
+    case AllNetworks:
+    case NetworkFilterCount:
+        break;
+    }
+    return true;
+}
+
+std::array<int, SharedFilesSortProxy::NetworkFilterCount> SharedFilesSortProxy::networkCounts() const
+{
+    std::array<int, NetworkFilterCount> counts{};
+    const auto* model = qobject_cast<const SharedFilesModel*>(sourceModel());
+    if (!model)
+        return counts;
+    for (int i = 0; i < model->fileCount(); ++i) {
+        if (!acceptsFolderAndText(*model, i))
+            continue;
+        for (int f = 0; f < NetworkFilterCount; ++f)
+            if (matchesNetwork(*model->fileAt(i), static_cast<NetworkFilter>(f)))
+                ++counts[static_cast<std::size_t>(f)];
+    }
+    return counts;
+}
+
 bool SharedFilesSortProxy::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceParent*/) const
 {
-    auto* model = qobject_cast<SharedFilesModel*>(sourceModel());
+    const auto* model = qobject_cast<const SharedFilesModel*>(sourceModel());
     if (!model)
         return true;
     const auto* f = model->fileAt(sourceRow);
-    if (!f)
-        return false;
-
-    // The cell's text, as MFC matches GetItemDisplayText
-    if (!m_tokens.isEmpty()
-        && !FilterEdit::matches(m_tokens, model->index(sourceRow, m_tokenColumn).data().toString()))
-        return false;
-
-    switch (m_filterType) {
-    case SharedFilterType::AllShared:
-        return true;
-    // MFC CSharedFilesCtrl::AddFile (SharedFilesCtrl.cpp:386-398): "Incoming" is the
-    // main incoming dir only, "Shared Directories" every finished file outside it,
-    // category incoming dirs included. m_filterPath holds the main incoming dir.
-    case SharedFilterType::Incoming:
-        return !f->isPartFile && (m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                : sameDir(f->path, m_filterPath));
-    case SharedFilterType::Incomplete:
-        return f->isPartFile;
-    case SharedFilterType::SharedDirs:
-        return !f->isPartFile && !(m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                 : sameDir(f->path, m_filterPath));
-    case SharedFilterType::SpecificDir:
-        return sameDir(f->path, m_filterPath);
-    case SharedFilterType::IncompleteCategory:
-        return f->isPartFile && f->category == m_filterPath.toInt();
-    }
-    return true;
+    return f && matchesNetwork(*f, m_network) && acceptsFolderAndText(*model, sourceRow);
 }
 
 SharedCategoryNodes sharedCategoryNodes(const QList<std::pair<QString, QString>>& categories,
@@ -650,6 +698,39 @@ bool SharedFilesSortProxy::lessThan(const QModelIndex& left, const QModelIndex& 
     if (lv.typeId() == QMetaType::Double || lv.typeId() == QMetaType::Float)
         return lv.toDouble() < rv.toDouble();
     return lv.toLongLong() < rv.toLongLong();
+}
+
+bool SharedFilesSortProxy::acceptsFolderAndText(const SharedFilesModel& model, int sourceRow) const
+{
+    const auto* f = model.fileAt(sourceRow);
+    if (!f)
+        return false;
+
+    // The cell's text, as MFC matches GetItemDisplayText
+    if (!m_tokens.isEmpty()
+        && !FilterEdit::matches(m_tokens, model.index(sourceRow, m_tokenColumn).data().toString()))
+        return false;
+
+    switch (m_filterType) {
+    case SharedFilterType::AllShared:
+        return true;
+    // MFC CSharedFilesCtrl::AddFile (SharedFilesCtrl.cpp:386-398): "Incoming" is the
+    // main incoming dir only, "Shared Directories" every finished file outside it,
+    // category incoming dirs included. m_filterPath holds the main incoming dir.
+    case SharedFilterType::Incoming:
+        return !f->isPartFile && (m_withSubdirs ? atOrBelow(f->path, m_filterPath)
+                                                : sameDir(f->path, m_filterPath));
+    case SharedFilterType::Incomplete:
+        return f->isPartFile;
+    case SharedFilterType::SharedDirs:
+        return !f->isPartFile && !(m_withSubdirs ? atOrBelow(f->path, m_filterPath)
+                                                 : sameDir(f->path, m_filterPath));
+    case SharedFilterType::SpecificDir:
+        return sameDir(f->path, m_filterPath);
+    case SharedFilterType::IncompleteCategory:
+        return f->isPartFile && f->category == m_filterPath.toInt();
+    }
+    return true;
 }
 
 } // namespace eMule

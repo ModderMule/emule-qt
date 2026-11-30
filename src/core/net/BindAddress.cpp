@@ -8,7 +8,9 @@
 #include "net/LocalIPv6.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
+#include <QElapsedTimer>
 #include <QNetworkInterface>
 
 #include <mutex>
@@ -20,6 +22,8 @@ namespace {
 std::mutex s_lock;
 Resolution s_cache;
 bool s_resolved = false;
+bool s_foreign = false;
+QElapsedTimer s_resolvedAt;
 std::function<QList<LocalInterface>()> s_source;
 std::function<PinProbe(int, const QString&)> s_probe;
 
@@ -115,7 +119,7 @@ void probePin(Resolution& r)
         const bool v4 = r.literal.protocol() == QAbstractSocket::IPv4Protocol;
         if (!(v4 ? p.v4 : p.v6)) {
             const QString why = QStringLiteral("cannot pin a socket to interface %1 (error %2)")
-                                    .arg(r.name).arg(v4 ? p.v4Error : p.v6Error);
+                                    .arg(argStr(r.name), argStr(v4 ? p.v4Error : p.v6Error));
             r = Resolution{.selector = r.selector};
             block(r, why);
         }
@@ -123,7 +127,7 @@ void probePin(Resolution& r)
     }
     if (!p.v4 && !p.v6) {
         const QString why = QStringLiteral("cannot pin a socket to interface %1 (IPv4 error %2, "
-                                           "IPv6 error %3)").arg(r.name).arg(p.v4Error).arg(p.v6Error);
+                                           "IPv6 error %3)").arg(argStr(r.name), argStr(p.v4Error), argStr(p.v6Error));
         r = Resolution{.selector = r.selector};
         block(r, why);
         return;
@@ -148,22 +152,22 @@ void report(const Resolution& r)
         break;
     case State::Bound:
         if (r.literal.isNull())
-            logInfo(QStringLiteral("Network interface: bound to %1 (index %2)").arg(r.name).arg(r.index));
+            logInfo(QStringLiteral("Network interface: bound to %1 (index %2)").arg(argStr(r.name), argStr(r.index)));
         else
             logInfo(QStringLiteral("Network interface: bound to %1 on %2 (index %3)")
-                        .arg(r.literal.toString(), r.name).arg(r.index));
+                        .arg(argStr(r.literal.toString()), argStr(r.name), argStr(r.index)));
         if (r.literal.protocol() == QAbstractSocket::IPv6Protocol)
             logWarning(QStringLiteral("Bound to IPv6 address %1: IPv4-only servers and peers "
                                       "are unreachable").arg(r.literal.toString()));
         if (!r.pin.dual)
             logWarning(QStringLiteral("Network interface %1 refuses the IPv4 pin on dual-stack "
-                                      "sockets (error %2): IPv4 only").arg(r.name).arg(r.pin.dualError));
+                                      "sockets (error %2): IPv4 only").arg(argStr(r.name), argStr(r.pin.dualError)));
         else if (!r.pin.v6)
             logWarning(QStringLiteral("Network interface %1 refuses the IPv6 pin (error %2): "
-                                      "IPv4 only").arg(r.name).arg(r.pin.v6Error));
+                                      "IPv4 only").arg(argStr(r.name), argStr(r.pin.v6Error)));
         if (!r.pin.v4)
             logWarning(QStringLiteral("Network interface %1 refuses the IPv4 pin (error %2): "
-                                      "IPv6 only").arg(r.name).arg(r.pin.v4Error));
+                                      "IPv6 only").arg(argStr(r.name), argStr(r.pin.v4Error)));
         if (r.noInternetRoute)
             logWarning(QStringLiteral("Network interface %1 has no default route (split-tunnel "
                                       "VPN?): servers and peers outside its subnets are "
@@ -178,9 +182,16 @@ void report(const Resolution& r)
     }
 }
 
+// Caller holds s_lock.
+QString selectorLocked()
+{
+    return s_foreign ? QString() : thePrefs.bindAddress().trimmed();
+}
+
 // Caller holds s_lock. True when the resolution changed.
 bool resolveLocked(const QString& text)
 {
+    s_resolvedAt.start();
     Resolution next = resolve(text, s_source ? s_source() : systemInterfaces());
     probePin(next);
     // test interfaces: their indexes are not real
@@ -283,8 +294,8 @@ void setPinProbe(std::function<PinProbe(int index, const QString& name)> probe)
 Resolution current()
 {
     // The UDP sockets ask per datagram and from their own thread: resolve once per value.
-    const QString text = thePrefs.bindAddress().trimmed();
     std::lock_guard guard(s_lock);
+    const QString text = selectorLocked();
     if (!s_resolved || text != s_cache.selector)
         resolveLocked(text);
     return s_cache;
@@ -292,9 +303,22 @@ Resolution current()
 
 bool refresh()
 {
-    const QString text = thePrefs.bindAddress().trimmed();
     std::lock_guard guard(s_lock);
-    return resolveLocked(text);
+    return resolveLocked(selectorLocked());
+}
+
+void refreshIfOlder(int ms)
+{
+    std::lock_guard guard(s_lock);
+    const QString text = selectorLocked();
+    if (!text.isEmpty() && (!s_resolved || s_resolvedAt.hasExpired(ms)))
+        resolveLocked(text);
+}
+
+void setForeign(bool foreign)
+{
+    std::lock_guard guard(s_lock);
+    s_foreign = foreign;
 }
 
 bool outboundAllowed()

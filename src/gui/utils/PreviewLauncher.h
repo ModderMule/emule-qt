@@ -14,6 +14,11 @@ class IpcClient;
 
 class PreviewApps;
 
+/// The daemon's web server as it reports it with its stats: TLS or not, and the
+/// host a player on its machine reaches it at. Not @p known: guessed from the
+/// preferences. Every daemon*Url() builder below uses it.
+void setDaemonWebEndpoint(bool known, bool https = false, const QString& localHost = {});
+
 /// Launch the configured video player with the given streaming URL.
 /// If VLC is detected, reuses an existing instance instead of spawning a new one.
 /// @p title: the file name the player shows instead of the URL's last segment.
@@ -61,7 +66,7 @@ void playStreamUrl(QWidget* parent, const QString& url, const QString& name);
                                             int entry = -1);
 
 /// The same channel for file @p fileIndex of torrent @p torrentId (-1: the core plays
-/// its largest file). Empty on the same terms as daemonStreamUrl().
+/// its largest playable file). Empty on the same terms as daemonStreamUrl().
 [[nodiscard]] QString daemonTorrentStreamUrl(const IpcClient* ipc, const QString& torrentId,
                                              int fileIndex, const QString& streamToken);
 

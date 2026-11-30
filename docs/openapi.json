@@ -371,7 +371,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.7.37",
+        "version": "0.8.0",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -540,6 +540,110 @@
                 "tags": [
                     "App"
                 ]
+            }
+        },
+        "/api/v1/archives/{kind}/{id}": {
+            "get": {
+                "description": "ZIP, RAR, 7z, ISO and more, of a download as far as it is here. status: complete, incomplete, encrypted (its headers), insufficientData or noContents. waiting: ask again, more of its table of contents is on its way. items: name, directory, size, here (all its data is), crc, attributes, modified, comment; 20000 at most, fileCount counts all.",
+                "operationId": "archives.contents",
+                "parameters": [
+                    {
+                        "description": "ed2k: a download or shared file; ed3k: a download.",
+                        "in": "path",
+                        "name": "kind",
+                        "required": true,
+                        "schema": {
+                            "description": "ed2k: a download or shared file; ed3k: a download.",
+                            "enum": [
+                                "ed2k",
+                                "ed3k",
+                                "torrent",
+                                "usenet"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.",
+                        "in": "query",
+                        "name": "fileIndex",
+                        "required": false,
+                        "schema": {
+                            "default": -1,
+                            "description": "File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.",
+                            "minimum": -1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Fetch its table of contents first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                        "in": "query",
+                        "name": "fetch",
+                        "required": false,
+                        "schema": {
+                            "default": true,
+                            "description": "Fetch its table of contents first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "What an archive holds",
+                "tags": [
+                    "Archives"
+                ],
+                "x-mcp-tool": "archive_contents"
             }
         },
         "/api/v1/capabilities": {
@@ -3132,7 +3236,7 @@
         },
         "/api/v1/hoster": {
             "get": {
-                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package. \"needsUser\" waits for a captcha or password in the app.",
+                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package. \"needsUser\" waits for a captcha or password in the app. viaProxy: downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, so not shared; linkLooksPrivate: the link may carry a login or session.",
                 "operationId": "hoster.list",
                 "parameters": [
                     {
@@ -3273,6 +3377,330 @@
                     "Hoster"
                 ],
                 "x-mcp-tool": "hoster_add"
+            }
+        },
+        "/api/v1/hoster-proxy/cache": {
+            "get": {
+                "description": "Files this node's premium accounts fetched for others: running, cap and used (bytes), seed (the default), rows with link id (hex), size, name, host, have and total (pieces), lastUse, pinnedUntil (unix s), seed, whole, root, sold (bytes).",
+                "operationId": "hosterProxy.cache",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "The proxy cache",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_cache"
+            }
+        },
+        "/api/v1/hoster-proxy/cache/{link}/export": {
+            "post": {
+                "description": "Whole files only, under the name the hoster tells; in the background, a log line tells the end.",
+                "operationId": "hosterProxy.cacheExport",
+                "parameters": [
+                    {
+                        "description": "Link id from the cache list.",
+                        "in": "path",
+                        "name": "link",
+                        "required": true,
+                        "schema": {
+                            "description": "Link id from the cache list.",
+                            "maxLength": 64,
+                            "minLength": 64,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "folder": {
+                                        "description": "Existing, writable folder.",
+                                        "maxLength": 4096,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    },
+                                    "size": {
+                                        "description": "Size from the cache list.",
+                                        "minimum": 1,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "size",
+                                    "folder"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Write a decrypted copy of a cached file to a folder of the server",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_cache_export"
+            }
+        },
+        "/api/v1/hoster-proxy/cache/{link}/remove": {
+            "post": {
+                "description": "Destructive: needs `confirm: true`.",
+                "operationId": "hosterProxy.cacheRemove",
+                "parameters": [
+                    {
+                        "description": "Link id from the cache list.",
+                        "in": "path",
+                        "name": "link",
+                        "required": true,
+                        "schema": {
+                            "description": "Link id from the cache list.",
+                            "maxLength": 64,
+                            "minLength": 64,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "confirm": {
+                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "type": "boolean"
+                                    },
+                                    "size": {
+                                        "description": "Size from the cache list.",
+                                        "minimum": 1,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "size",
+                                    "confirm"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Remove a file from the proxy cache",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_cache_remove"
+            }
+        },
+        "/api/v1/hoster-proxy/cache/{link}/seed": {
+            "post": {
+                "description": "Only whole files are seeded over ed3k.",
+                "operationId": "hosterProxy.cacheSeed",
+                "parameters": [
+                    {
+                        "description": "Link id from the cache list.",
+                        "in": "path",
+                        "name": "link",
+                        "required": true,
+                        "schema": {
+                            "description": "Link id from the cache list.",
+                            "maxLength": 64,
+                            "minLength": 64,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "on": {
+                                        "description": "Seed it.",
+                                        "type": "boolean"
+                                    },
+                                    "size": {
+                                        "description": "Size from the cache list.",
+                                        "minimum": 1,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "size",
+                                    "on"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Seed a file of the proxy cache, or stop",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_cache_seed"
             }
         },
         "/api/v1/hoster/container": {
@@ -3449,6 +3877,247 @@
                     "Streams"
                 ],
                 "x-mcp-tool": "hoster_preview_link"
+            }
+        },
+        "/api/v1/hoster/{id}/proxy": {
+            "get": {
+                "description": "What came through hoster proxies: phase, spent and spentToday (µ credits), open samples, disputes, ownChecked (pieces fetched with the own account to compare), ownInconclusive (of them other, too late to count), and per proxy node, site, floor and price (µ credits per MiB), paid, pieces, state, note, resumeAt (unix s), sampled, ownSampled, host (the mirror it fetches). mirrors: other links of the file with host, state, by (root, checksum or kad), note, pieces; kadOnly: only Kad records say the links are one file.",
+                "operationId": "hoster.proxy",
+                "parameters": [
+                    {
+                        "description": "Hoster item id from GET /hoster.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "Hoster item id from GET /hoster.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Proxies of a hoster download",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy"
+            },
+            "post": {
+                "description": "Other users' premium accounts fetch it, paid with credits within the proxy preferences. The proxies learn the link and this node's address. Bytes fetched so far without a known root are thrown away. A link with linkLooksPrivate (GET /hoster) is refused with 409 unless allowPrivateLink is sent too.\n\nDestructive: needs `confirm: true`.",
+                "operationId": "hoster.proxyStart",
+                "parameters": [
+                    {
+                        "description": "Hoster item id from GET /hoster.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "Hoster item id from GET /hoster.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "allowPrivateLink": {
+                                        "default": false,
+                                        "description": "Send the link although it may carry a login or session.",
+                                        "type": "boolean"
+                                    },
+                                    "confirm": {
+                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "confirm"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Download a hoster link through proxies",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_start"
+            }
+        },
+        "/api/v1/hoster/{id}/proxy/stop": {
+            "post": {
+                "description": "Downloaded from the hoster again. What came through proxies and is not verified is thrown away.\n\nDestructive: needs `confirm: true`.",
+                "operationId": "hoster.proxyStop",
+                "parameters": [
+                    {
+                        "description": "Hoster item id from GET /hoster.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "Hoster item id from GET /hoster.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "confirm": {
+                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "confirm"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Stop using proxies for a hoster download",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_proxy_stop"
             }
         },
         "/api/v1/hoster/{id}/remove": {
@@ -7642,6 +8311,9 @@
         },
         {
             "name": "Diagnostics"
+        },
+        {
+            "name": "Archives"
         },
         {
             "name": "Uploads"

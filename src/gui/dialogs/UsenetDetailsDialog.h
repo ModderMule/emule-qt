@@ -21,12 +21,14 @@
 #include <QString>
 
 class QLabel;
+class QTabWidget;
 class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
 namespace eMule {
 
+class ArchivePreviewPage;
 class IpcClient;
 class UsenetFileCheckList;
 
@@ -41,6 +43,12 @@ public:
     /// this dialog worth testing without a daemon behind it — the same reason
     /// UsenetArchiveEntryDialog::applyListing() is.
     void applyDetails(const QCborMap& details);
+
+    [[nodiscard]] QString itemId() const { return m_itemId; }
+    /// Archive Preview of the archive whose first volume is file @p fileIndex.
+    void showArchivePreview(int fileIndex);
+    [[nodiscard]] QTabWidget* tabs() const { return m_tabs; }
+    [[nodiscard]] ArchivePreviewPage* previewPage() const { return m_preview; }
 
     enum Column {
         ColName = 0,
@@ -58,6 +66,7 @@ private slots:
 
 private:
     void buildUi();
+    void showPreviewTab();
     void openFolder();
 
     IpcClient* m_ipc = nullptr;
@@ -78,6 +87,10 @@ private:
 
     /// The Name column's boxes: which files download.
     UsenetFileCheckList* m_checks = nullptr;
+
+    /// Files, and Archive Preview once the release has an archive.
+    QTabWidget* m_tabs = nullptr;
+    ArchivePreviewPage* m_preview = nullptr;
 
     QTimer* m_poll = nullptr;
 };

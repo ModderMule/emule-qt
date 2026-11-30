@@ -29,7 +29,7 @@ private slots:
     void readFile_regeneratesOnTruncatedFile();
     void construction_clientHashFromUserHash();
     void persistRoundTrip();
-    void setIPAddress_twoStepVerification();
+    void reportIPAddress_needsTwoNodes();
     void firewalled_counterBehavior();
     void firewalled_recheckPreservesLastState();
     void firewalled_recheckAfterAFailedCycleStaysFirewalled();
@@ -88,7 +88,6 @@ void tst_KadPrefs::persistRoundTrip()
     {
         KadPrefs p1(tmp.path());
         p1.setIPAddress(0x0A000101);
-        p1.setIPAddress(0x0A000101); // second call to pass two-step
         savedId = p1.kadId();
     }
 
@@ -103,27 +102,39 @@ void tst_KadPrefs::persistRoundTrip()
 // IP two-step verification
 // ---------------------------------------------------------------------------
 
-void tst_KadPrefs::setIPAddress_twoStepVerification()
+void tst_KadPrefs::reportIPAddress_needsTwoNodes()
 {
     TempDir tmp;
     KadPrefs prefs(tmp.path());
 
-    // First call with a new IP — should NOT set m_ip yet (only m_ipLast)
-    prefs.setIPAddress(0x0A000001);
-    // Second call with same IP — should set m_ip
-    prefs.setIPAddress(0x0A000001);
-    QCOMPARE(prefs.ipAddress(), uint32{0x0A000001});
+    constexpr uint32 kIp = 0x50010203, kOther = 0x50040506;   // 80.x: public
+    constexpr uint32 kNodeA = 0x51000001, kNodeB = 0x52000001, kNodeC = 0x53000001;
 
-    // Now set a different IP — should only update m_ipLast, not m_ip
-    prefs.setIPAddress(0x0B000001);
-    // m_ip should still be the old value since the new IP hasn't been confirmed
-    // Actually, according to the logic: if ip != m_ipLast, m_ipLast = ip
-    // So m_ip stays 0x0A000001
-    QCOMPARE(prefs.ipAddress(), uint32{0x0A000001});
+    // Nothing from one node, however often it says so. MFC took the very first one.
+    QVERIFY(prefs.reportIPAddress(kIp, kNodeA));
+    QVERIFY(prefs.reportIPAddress(kIp, kNodeA));
+    QCOMPARE(prefs.ipAddress(), uint32{0});
+    QVERIFY(prefs.reportIPAddress(kIp, kNodeB));
+    QCOMPARE(prefs.ipAddress(), kIp);
 
-    // Confirm the new IP
-    prefs.setIPAddress(0x0B000001);
-    QCOMPARE(prefs.ipAddress(), uint32{0x0B000001});
+    // A lone other claim changes nothing, and an answer for ours drops it
+    QVERIFY(prefs.reportIPAddress(kOther, kNodeC));
+    QVERIFY(prefs.reportIPAddress(kOther, kNodeC));
+    QCOMPARE(prefs.ipAddress(), kIp);
+    QVERIFY(prefs.reportIPAddress(kIp, kNodeA));
+    QVERIFY(prefs.reportIPAddress(kOther, kNodeA));
+    QCOMPARE(prefs.ipAddress(), kIp);
+
+    // A real change: two nodes
+    QVERIFY(prefs.reportIPAddress(kOther, kNodeB));
+    QCOMPARE(prefs.ipAddress(), kOther);
+
+    // No address we could have: 0, loopback, LAN, multicast
+    for (const uint32 bad : {0u, 0x7F000001u, 0x0A000001u, 0xC0A80001u, 0xE0000001u}) {
+        QVERIFY(!prefs.reportIPAddress(bad, kNodeA));
+        QVERIFY(!prefs.reportIPAddress(bad, kNodeB));
+        QCOMPARE(prefs.ipAddress(), kOther);
+    }
 }
 
 // ---------------------------------------------------------------------------

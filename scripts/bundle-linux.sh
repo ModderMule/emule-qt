@@ -20,6 +20,7 @@
 #       emuleqt-mcp      MCP stdio bridge for AI clients
 #       emuleqt-updater  auto-update installer (no Qt, no launcher)
 #       lib/             Qt libraries (only with deploy-qt)
+#         fallback/      libdrm, used only where the system has none
 #       plugins/         Qt plugins  (only with deploy-qt)
 #       config/          default config data (nodes.dat, eMule.tmpl, …)
 #         webserver/     web server assets, REST playground
@@ -116,6 +117,8 @@ fi
 # The two EMULEQT_ variables let the binary hand the caller's path back to what it
 # starts itself (utils/BundleEnvironment.h): xdg-open, a file manager or a player
 # running on our glib and OpenSSL dies in the loader on a newer distribution.
+# lib/fallback joins only where the system has no libdrm: ours over a newer one breaks
+# Mesa and the VA drivers. In EMULEQT_BUNDLE_LIBS, so the binary's re-exec keeps it.
 wrap_launcher() {
     local name="$1"
     mv "$STAGE_DIR/$name" "$STAGE_DIR/$name.bin"
@@ -124,9 +127,14 @@ wrap_launcher() {
 # "sh -" and "readlink -f --": safe for paths starting with '-'; follows a symlink in PATH (#109)
 SELF="\$(readlink -f -- "\$0")"
 SCRIPT_DIR="\${SELF%/*}"
-export EMULEQT_BUNDLE_LIBS="\$SCRIPT_DIR/lib"
+EMULEQT_BUNDLE_LIBS="\$SCRIPT_DIR/lib"
+for d in /usr/lib/$ARCH-linux-gnu /lib/$ARCH-linux-gnu /usr/lib64 /lib64 /usr/lib /lib /usr/local/lib ""; do
+    [ -n "\$d" ] || { EMULEQT_BUNDLE_LIBS="\$EMULEQT_BUNDLE_LIBS:\$SCRIPT_DIR/lib/fallback"; break; }
+    [ -e "\$d/libdrm.so.2" ] && break
+done
+export EMULEQT_BUNDLE_LIBS
 export EMULEQT_ORIG_LD_LIBRARY_PATH="\${LD_LIBRARY_PATH-}"
-export LD_LIBRARY_PATH="\$SCRIPT_DIR/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="\$EMULEQT_BUNDLE_LIBS\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 exec "\$SCRIPT_DIR/$name.bin" "\$@"
 LAUNCHER
     chmod +x "$STAGE_DIR/$name"
@@ -435,6 +443,25 @@ for libname in libssl.so.3 libcrypto.so.3 libz.so.1; do
 done
 
 echo "  $BUNDLED_SYSLIBS system libraries bundled"
+
+# libdrm: Qt Multimedia -> libva-drm / libavutil needs it, linuxdeploy excludes it (the system's must
+# win, see wrap_launcher) and a headless host has none: v0.7.46 cores did not start there.
+DRM_USER=""   # probed below: the core itself may not pull libdrm in
+for elf in "$PROBE_BIN" "$STAGE_DIR"/lib/*.so*; do
+    # no grep -q: pipefail + SIGPIPE would lose a match
+    [ -n "$(readelf -d "$elf" 2>/dev/null | grep -F 'libdrm.so.2' || true)" ] && DRM_USER="$elf"
+done
+if [ -n "$DRM_USER" ]; then
+    drmpath=$(LD_LIBRARY_PATH="$STAGE_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        ldd "$DRM_USER" 2>/dev/null | awk '$1 == "libdrm.so.2" { print $3; exit }' || true)
+    if [ -z "$drmpath" ] || [ ! -f "$drmpath" ]; then
+        echo "Error: bundled libs need libdrm.so.2, not found on the build host" >&2
+        exit 1
+    fi
+    mkdir -p "$STAGE_DIR/lib/fallback"
+    cp -L "$drmpath" "$STAGE_DIR/lib/fallback/libdrm.so.2"
+    echo "  fallback/libdrm.so.2 <- $drmpath"
+fi
 
 # If deploy-qt was not used, create launcher scripts for LD_LIBRARY_PATH
 if [ "$DEPLOY_QT" = false ] && [ ! -f "$STAGE_DIR/emuleqt.bin" ]; then

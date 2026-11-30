@@ -2,8 +2,12 @@
 /// @brief Unit tests for IPC wire protocol framing.
 
 #include "IpcProtocol.h"
+#include "TestHelpers.h"
 
 #include <QCborValue>
+#include <QFile>
+#include <QHash>
+#include <QRegularExpression>
 #include <QtEndian>
 #include <QTest>
 
@@ -23,6 +27,7 @@ private slots:
     void tryDecodeFrame_nonArrayPayload();
     void tryDecodeFrame_multipleFrames();
     void msgTypeEnum_values();
+    void msgTypeEnum_isUnique();
 };
 
 void tst_IpcProtocol::encodeFrame_producesCorrectHeader()
@@ -147,6 +152,9 @@ void tst_IpcProtocol::tryDecodeFrame_multipleFrames()
 void tst_IpcProtocol::msgTypeEnum_values()
 {
     // Verify key enum values match the protocol spec
+    QCOMPARE(static_cast<int>(IpcMsgType::GetArchiveListing), 1236);
+    QCOMPARE(static_cast<int>(IpcMsgType::CreateArchivePreview), 1237);
+    QCOMPARE(static_cast<int>(IpcMsgType::DropArchiveCopy), 1238);
     QCOMPARE(static_cast<int>(IpcMsgType::Handshake), 100);
     QCOMPARE(static_cast<int>(IpcMsgType::GetDownloads), 110);
     QCOMPARE(static_cast<int>(IpcMsgType::RenameDownload), 118);
@@ -213,6 +221,26 @@ void tst_IpcProtocol::pushGroupOf_masksOnlyRowUpdates()
         QCOMPARE(pushGroupOf(type), 0);
     // Older clients subscribe with 0xFFFF: still everything
     QVERIFY((0xFFFF & PushGroupUsenet) && PushGroupAll == 0xFFFF);
+}
+
+// two names of one value: the first handler takes the other's requests (GetEd3kCreditFiles, 1028)
+void tst_IpcProtocol::msgTypeEnum_isUnique()
+{
+    QFile f(QStringLiteral(EMULE_STRINGIFY(EMULE_PROJECT_DATA_DIR) "/../src/ipc/IpcProtocol.h"));
+    if (!f.open(QIODevice::ReadOnly))
+        QSKIP("no source tree");
+    QString text = QString::fromUtf8(f.readAll());
+    text = text.mid(text.indexOf(QLatin1StringView("enum class IpcMsgType")));
+    text.truncate(text.indexOf(QLatin1StringView("\n};")));
+    static const QRegularExpression re(QStringLiteral("^\\s+(\\w+)\\s*=\\s*(\\d+)\\s*,"), QRegularExpression::MultilineOption);
+    QHash<int, QString> names;
+    for (auto it = re.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        const int value = m.captured(2).toInt();
+        QVERIFY2(!names.contains(value), qPrintable(QStringLiteral("%1 and %2 are both %3").arg(names.value(value), m.captured(1), m.captured(2))));
+        names.insert(value, m.captured(1));
+    }
+    QVERIFY(names.size() > 300);
 }
 
 QTEST_GUILESS_MAIN(tst_IpcProtocol)

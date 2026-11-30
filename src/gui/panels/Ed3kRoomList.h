@@ -32,6 +32,7 @@ public:
         NewGeneration,  ///< moderator of a closed room
         EditInfo,       ///< owner
         ChangeNick,
+        Recommend,      ///< a listed public room to friends, or no longer
         Paste,          ///< join the room link on the clipboard; the link goes as @p room
     };
 

@@ -9,6 +9,7 @@
 #include "app/SkinInstaller.h"
 #include "app/UiState.h"
 #include "app/VersionChecker.h"
+#include "net/GuardedNetworkAccessManager.h"   // src/core
 #include "net/HttpDefaults.h"   // src/core
 #include "utils/StringUtils.h"
 
@@ -17,13 +18,13 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSplitter>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -38,7 +39,7 @@ SkinBrowserDialog::SkinBrowserDialog(VersionChecker* checker, SkinInstaller* ins
     : RememberedSizeDialog(parent)
     , m_checker(checker)
     , m_installer(installer)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new GuardedNetworkAccessManager(this))
 {
     setWindowTitle(tr("Browse Skins"));
     setWindowIcon(skinIcon(QStringLiteral(":/icons/Display.ico")));
@@ -176,7 +177,7 @@ void SkinBrowserDialog::onSelectionChanged()
         html += QStringLiteral("<br>") + tr("by %1").arg(r->author.toHtmlEscaped());
     QStringList facts;
     if (r->date.isValid())
-        facts << QLocale().toString(r->date.toLocalTime().date(), QLocale::ShortFormat);
+        facts << toDisplayString(r->date.toLocalTime().date());
     facts << formatByteSize(r->file.size);
     if (const QString state = stateText(*r); !state.isEmpty())
         facts << state;

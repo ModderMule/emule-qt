@@ -21,6 +21,43 @@
 
 namespace eMule {
 
+namespace {
+
+SharedFileOriginSource& originSource()
+{
+    static SharedFileOriginSource source;
+    return source;
+}
+
+} // namespace
+
+void setSharedFileOriginSource(SharedFileOriginSource source)
+{
+    originSource() = std::move(source);
+}
+
+void insertSharedFileOrigin(QCborMap& row, const QString& filePath, const QByteArray& hash)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    // #212: torrents with this file, a folder torrent's member file too
+    if (const auto torrents = BtFileIndex::instance().torrentsOf(filePath); !torrents.isEmpty()) {
+        QCborArray list;
+        for (const auto& t : torrents)
+            list.append(QCborArray{t.id, t.name});
+        row.insert(QStringLiteral("torrents"), list);
+    }
+#endif
+    if (!originSource())
+        return;
+    const SharedFileOrigins::Origins origins = originSource()(filePath, hash);
+    if (origins & SharedFileOrigins::Torrent)
+        row.insert(QStringLiteral("torrent"), true);
+    if (origins & SharedFileOrigins::Usenet)
+        row.insert(QStringLiteral("usenet"), true);
+    if (origins & SharedFileOrigins::Hoster)
+        row.insert(QStringLiteral("hoster"), true);
+}
+
 std::unordered_map<MD4Key, SharedFileLoad> sharedFileLoads()
 {
     std::unordered_map<MD4Key, SharedFileLoad> loads;
@@ -49,6 +86,33 @@ SharedFileLoad sharedFileLoad(const uint8* fileHash)
             load.uploadDataRate += c->upDatarate();
     });
     return load;
+}
+
+QCborMap powerShareSourceCounts(const KnownFile& kf)
+{
+    QCborMap m;
+    if (kf.isPartFile())   // no PowerShare
+        return m;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const SourceAvailability& a = kf.sourceAvailability();
+    const SourceAvailability::LocalView local = kf.localSourceView();
+    if (const auto n = a.estimate(local, now))
+        m.insert(QStringLiteral("completeEstimate"), static_cast<qint64>(*n));
+    if (local.complete)
+        m.insert(QStringLiteral("localComplete"), static_cast<qint64>(*local.complete));
+    if (SourceAvailability::fresh(a.server, now)) {
+        m.insert(QStringLiteral("serverSources"), static_cast<qint64>(a.server.sources));
+        m.insert(QStringLiteral("serverComplete"), static_cast<qint64>(a.server.complete));
+    }
+    if (SourceAvailability::fresh(a.kad, now))
+        m.insert(QStringLiteral("kadSources"), static_cast<qint64>(a.kad.sources));
+    if (SourceAvailability::fresh(a.ed3k, now))
+        m.insert(QStringLiteral("ed3kSources"), static_cast<qint64>(a.ed3k.sources));
+    if (local.partialPeers > 0)
+        m.insert(QStringLiteral("partialPeers"), static_cast<qint64>(local.partialPeers));
+    if (local.ed3kPartialPeers > 0)
+        m.insert(QStringLiteral("ed3kPartialPeers"), static_cast<qint64>(local.ed3kPartialPeers));
+    return m;
 }
 
 QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
@@ -88,6 +152,24 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
     m.insert(QStringLiteral("containerActual"), cc.actual);
     m.insert(QStringLiteral("upPriority"), static_cast<int>(kf->upPriority()));
     m.insert(QStringLiteral("isAutoUpPriority"), kf->isAutoUpPriority());
+    // PowerShare; absent keys read as default / off / unknown
+    if (kf->powerShareOverride() != kPowerShareDefault)
+        m.insert(QStringLiteral("powerShareOverride"), kf->powerShareOverride());
+    if (kf->isPowerShared())
+        m.insert(QStringLiteral("powerShared"), true);
+    if (!kf->sourceAvailability().isEmpty()) {
+        const SourceAvailability& a = kf->sourceAvailability();
+        if (a.server.answeredAt != 0) {
+            m.insert(QStringLiteral("serverSources"), static_cast<qint64>(a.server.sources));
+            m.insert(QStringLiteral("serverComplete"), static_cast<qint64>(a.server.complete));
+        }
+        if (a.kad.answeredAt != 0)
+            m.insert(QStringLiteral("kadSources"), static_cast<qint64>(a.kad.sources));
+        if (a.ed3k.answeredAt != 0)
+            m.insert(QStringLiteral("ed3kSources"), static_cast<qint64>(a.ed3k.sources));
+        if (const auto n = a.estimate(kf->localSourceView(), QDateTime::currentSecsSinceEpoch()))
+            m.insert(QStringLiteral("completeEstimate"), static_cast<qint64>(*n));
+    }
     m.insert(QStringLiteral("requests"), static_cast<qint64>(kf->statistic.requests()));
     m.insert(QStringLiteral("acceptedUploads"), static_cast<qint64>(kf->statistic.accepts()));
     m.insert(QStringLiteral("transferred"), static_cast<qint64>(kf->statistic.transferred()));
@@ -118,15 +200,9 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
     if (const QString& v = kf->getStrTagValue(FT_MEDIA_CODEC); !v.isEmpty())
         m.insert(QStringLiteral("codec"), codecDisplayName(v));
     m.insert(QStringLiteral("filePath"), kf->filePath());
-#ifdef EMULE_HAVE_BITTORRENT
-    // #212: torrents with this file, a folder torrent's member file too: [[id, name], ...]
-    if (const auto torrents = BtFileIndex::instance().torrentsOf(kf->filePath()); !torrents.isEmpty()) {
-        QCborArray list;
-        for (const auto& t : torrents)
-            list.append(QCborArray{t.id, t.name});
-        m.insert(QStringLiteral("torrents"), list);
-    }
-#endif
+    // a part file's bytes are eD2K's own
+    insertSharedFileOrigin(m, kf->filePath(), kf->isPartFile()
+        ? QByteArray() : QByteArray(reinterpret_cast<const char*>(kf->fileHash()), 16));
     // Whether the user is allowed to unshare it — the incoming directory is not
     // unshareable by accident, it is unshareable by design (MFC ShouldBeShared with
     // bMustBeShared, srchybrid/SharedFilesCtrl.cpp:1598). The GUI greys the menu

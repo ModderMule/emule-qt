@@ -91,7 +91,7 @@ jobs:
       # - name: Install Qt 6
       #   uses: jurplel/install-qt-action@v4
       #   with:
-      #     version: "6.10.3"
+      #     version: "6.12.1"
       #     arch: win64_msvc2022_64
       #     modules: qthttpserver qtwebsockets qtmultimedia qtgrpc
 
@@ -101,21 +101,22 @@ jobs:
           pip install aqtinstall
           $qtDir = "D:\Qt"
 
-          Write-Host "=== Available modules for 6.10.3 win64_msvc2022_64 ==="
-          aqt list-qt windows desktop --modules 6.10.3 win64_msvc2022_64
+          Write-Host "=== Available modules for 6.12.1 win64_msvc2022_64 ==="
+          aqt list-qt windows desktop --modules 6.12.1 win64_msvc2022_64
 
           Write-Host "=== Installing Qt base + modules ==="
+          # scripts/aqt-win.py: aqt 3.3.0 misses Qt's per-arch Windows repo folders
           # py7zr's parallel workers race on the shared sbom/ dir ("Bad7zFile:
           # Specified path is bad") -> extract with 7z.exe, retry from scratch
-          $aqtArgs = @("install-qt", "windows", "desktop", "6.10.3", "win64_msvc2022_64",
+          $aqtArgs = @("install-qt", "windows", "desktop", "6.12.1", "win64_msvc2022_64",
                        "-m", "qthttpserver", "qtwebsockets", "qtmultimedia", "qtgrpc",
                        "-O", $qtDir, "--base", "https://ftp.fau.de/qtproject/")
           if (Get-Command 7z -ErrorAction SilentlyContinue) { $aqtArgs += @("--external", "7z") }
           for ($try = 1; $try -le 3; $try++) {
             # parallel 7z.exe runs race on creating the shared output dir
             # ("Cannot create output directory") -> create it up front
-            New-Item -ItemType Directory -Force "$qtDir\6.10.3\msvc2022_64" | Out-Null
-            aqt @aqtArgs
+            New-Item -ItemType Directory -Force "$qtDir\6.12.1\msvc2022_64" | Out-Null
+            python scripts/aqt-win.py @aqtArgs
             if ($LASTEXITCODE -eq 0) { break }
             if ($try -eq 3) { Write-Host "ERROR: aqt install-qt failed 3 times" -ForegroundColor Red; exit 1 }
             Write-Host "aqt failed (exit $LASTEXITCODE), retry $try/2"
@@ -123,7 +124,7 @@ jobs:
             Start-Sleep -Seconds 10
           }
 
-          $root = "$qtDir\6.10.3\msvc2022_64"
+          $root = "$qtDir\6.12.1\msvc2022_64"
           echo "QT_ROOT_DIR=$root" >> $env:GITHUB_ENV
           echo "CMAKE_PREFIX_PATH=$root" >> $env:GITHUB_ENV
           echo "$root\bin" >> $env:GITHUB_PATH
@@ -211,8 +212,25 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: vcpkg-${{ env.VCPKG_TARGET_TRIPLET }}-${{ hashFiles('src/vcpkg.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # protoc for qt_add_protobuf (enodemeta).  The official binary rather than
+      # Chocolatey's: its feed answers 503 at times and the step stayed green.
       - name: Install protoc
-        run: choco install protoc -y --no-progress   # for qt_add_protobuf (enodemeta)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '36.2'
+          $sha = 'F0C128DC0D8492ECEECE83BB459A4C0E316764B929FFBF1AA416357FD644EDD3'
+          $name = "protoc-$ver-win64.zip"
+          $zip = "$env:RUNNER_TEMP\$name"
+          $dir = "$env:RUNNER_TEMP\protoc"
+          curl -fsSL --retry 8 --retry-delay 15 --retry-all-errors -o $zip "https://github.com/protocolbuffers/protobuf/releases/download/v$ver/$name"
+          if ($LASTEXITCODE -ne 0) { throw "protoc download failed ($LASTEXITCODE)" }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "protoc $ver checksum mismatch" }
+          7z x -y "-o$dir" $zip | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)" }
+          echo "$dir\bin" >> $env:GITHUB_PATH
+          & "$dir\bin\protoc.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "protoc does not run ($LASTEXITCODE)" }
 
       # let Ninja use the MSVC compiler (also puts dumpbin on PATH for the
       # bundle verification step below)
@@ -223,6 +241,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1
         with:
           key: windows
+          # default 500M was 99.8% full; repo cache quota 10G shared by all jobs
+          max-size: 2G
 
       - name: Configure
         shell: pwsh

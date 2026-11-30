@@ -178,10 +178,19 @@
   <ItemGroup>
     <ClCompile Include="..\tst_ListKeys.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ListActivation.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\ContentScrollArea.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\DialogSizing.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FindInListDialog.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\ContentScrollArea.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
     <QtMoc Include="..\..\src\gui\app\SkinIcons.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>

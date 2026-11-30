@@ -13,6 +13,7 @@
 #include "utils/FileDate.h"
 #include "utils/OwnerOnly.h"
 #include "utils/SystemMemory.h"
+#include "utils/ArgStr.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -211,6 +212,7 @@ std::optional<SharedEntry> Ed3kShared::entryOf(const KnownFile& file)
     e.codec = clipUtf8(file.getStrTagValue(FT_MEDIA_CODEC), kCodecMax);
     e.ed3kOnly = file.isEd3kOnly();
     e.fileDate = file.utcFileDate();
+    e.powerShared = file.isPowerShared();
     return e;
 }
 
@@ -269,7 +271,7 @@ void Ed3kShared::start()
             return it == m_files.end() ? QString() : it->second.entry.path;
         });
     logInfo(QStringLiteral("%1 file(s) of the share list, %2 to hash on %3 disk(s)")
-                .arg(m_files.size()).arg(hashQueueSize()).arg(m_hashQueues.size()));
+                .arg(argStr(m_files.size()), argStr(hashQueueSize()), argStr(m_hashQueues.size())));
     m_sideOn->store(true);
     hashNext();
     m_hashRamSent.reset();
@@ -601,13 +603,19 @@ SideHasherFactory Ed3kShared::sideHasherFactory(quint64 pipeFrom)
 
 ffi::Bytes Ed3kShared::ed2kAlias(const QByteArray& md4, std::uint64_t size, const ffi::Root& root, const QString& name)
 {
-    // Alias (proto): scheme 1, id 2, rel 3 (SAME = 0, left out), root 4, size 5, name 6
     QByteArray id = md4;
     for (int i = 7; i >= 0; --i)
         id.append(char((size >> (8 * i)) & 0xff));
+    return sameAlias("ed2k", u8(id), size, root, name);
+}
+
+ffi::Bytes Ed3kShared::sameAlias(std::string_view scheme, std::span<const std::uint8_t> id, std::uint64_t size, const ffi::Root& root,
+                                 const QString& name)
+{
+    // Alias (proto): scheme 1, id 2, rel 3 (SAME = 0, left out), root 4, size 5, name 6
     ffi::Bytes out;
-    lenField(out, 0x0a, u8(QByteArrayLiteral("ed2k")));
-    lenField(out, 0x12, u8(id));
+    lenField(out, 0x0a, {reinterpret_cast<const std::uint8_t*>(scheme.data()), scheme.size()});
+    lenField(out, 0x12, id);
     lenField(out, 0x22, root.bytes);
     out.push_back(std::byte(0x28));
     varint(out, size);
@@ -671,7 +679,7 @@ void Ed3kShared::onListScanned(bool full)
     if (!m_started || !full || std::exchange(m_scanLogged, true))
         return;
     logInfo(QStringLiteral("%1 file(s) of the share list after its scan, %2 to hash")
-                .arg(m_files.size()).arg(hashQueueSize() + m_hashingVolumes.size()));
+                .arg(argStr(m_files.size()), argStr(hashQueueSize() + m_hashingVolumes.size())));
     // before it most entries are unlisted: nothing worth a check
     m_prunedAtMs = 0;
     pruneCacheLater();
@@ -764,6 +772,12 @@ std::optional<Ed3kJoinBase::FileRead> Ed3kShared::sharedRead(const Shared& s, st
 {
     const File* f = fileOfMember(s.member);
     return f ? f->entry.priority : ::ed3k::UploadPriority::Normal;
+}
+
+bool Ed3kShared::powerShared(const Shared& s) const
+{
+    const File* f = fileOfMember(s.member);
+    return f && f->entry.powerShared;
 }
 
 bool Ed3kShared::answerHashes(std::uint64_t id, const ffi::Root& root)
@@ -1139,7 +1153,7 @@ void Ed3kShared::hashNext()
                     m_runBytes += static_cast<qint64>(hashed->size);
                     if (lcEmuleSharedVerbose().isDebugEnabled())
                         logInfo(QStringLiteral("Hashed \"%1\" (%2 bytes) in %3 ms")
-                                    .arg(QDir::toNativeSeparators(path)).arg(hashed->size).arg(fileTimer.elapsed()));
+                                    .arg(argStr(QDir::toNativeSeparators(path)), argStr(hashed->size), argStr(fileTimer.elapsed())));
                 }
                 onHashed(md4, path, mtime, hashed);
                 hashNext();
@@ -1272,8 +1286,9 @@ void Ed3kShared::refreshPriorities()
         if (!e)
             continue;
         const auto c = m_cache.find(md4);
-        if (e->priority != f.entry.priority) {
+        if (e->priority != f.entry.priority || e->powerShared != f.entry.powerShared) {
             f.entry.priority = e->priority;
+            f.entry.powerShared = e->powerShared;
             if (c != m_cache.end())
                 updateUploadPriority(c->second.root);
         }
@@ -1413,7 +1428,7 @@ void Ed3kShared::loadCache()
         m_cache[md4] = std::move(h);
     }
     if (in.status() != QDataStream::Ok)
-        logWarning(QStringLiteral("%1 is cut short, %2 entries kept").arg(cachePath()).arg(m_cache.size()));
+        logWarning(QStringLiteral("%1 is cut short, %2 entries kept").arg(argStr(cachePath()), argStr(m_cache.size())));
     compactHashes();
 }
 
@@ -1658,7 +1673,7 @@ void Ed3kShared::endHashRun()
     const qint64 ms = m_runTimer.elapsed();
     m_runTimer.invalidate();
     logInfo(QStringLiteral("hashing done: %1 file(s), %2 MiB in %3 s")
-                .arg(m_runFiles).arg(m_runBytes >> 20).arg(static_cast<double>(ms) / 1000.0, 0, 'f', 1));
+                .arg(argStr(m_runFiles), argStr(m_runBytes >> 20), argFmt(static_cast<double>(ms) / 1000.0, 0, 'f', 1)));
     releaseRamHashes();
 }
 
@@ -1688,8 +1703,8 @@ void Ed3kShared::logHashProgress()
         return;
     const double secs = static_cast<double>(std::max<qint64>(1, m_runTimer.elapsed())) / 1000.0;
     logInfo(QStringLiteral("hashing: %1 file(s) done, %2 left, %3 MiB/s")
-                .arg(m_runFiles).arg(hashQueueSize() + m_hashingVolumes.size())
-                .arg(static_cast<double>(m_runBytes >> 20) / secs, 0, 'f', 1));
+                .arg(argStr(m_runFiles), argStr(hashQueueSize() + m_hashingVolumes.size()),
+                     argFmt(static_cast<double>(m_runBytes >> 20) / secs, 0, 'f', 1)));
 }
 
 Ed3kShared::Counts Ed3kShared::counts() const

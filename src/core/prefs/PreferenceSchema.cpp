@@ -106,6 +106,15 @@ using Kind = PrefSpec::Kind;
                 "Target rate per upload slot; fewer slots at a higher rate. 0 = automatic, else 12-256.");
     t << flag("uploadUnderfillSlots", "Open extra upload slots, up to twice the normal count, while the "
               "upload limit is not reached because the peers take too little.");
+    t << number("powerShareMode", 0, 2, "", "PowerShare for shared files without a mode of their own: their "
+                "requesters go ahead of the normal upload queue. 0 = off, 1 = on, 2 = automatic.");
+    t << number("powerShareOnSources", 1, 500, "", "Automatic PowerShare starts at this many complete sources or fewer.");
+    t << number("powerShareOffSources", 2, 1000, "", "Automatic PowerShare ends at this many complete sources or more.");
+    t << number("powerShareStopCopies", 0, 1000, "", "Automatic PowerShare ends after this many copies uploaded. 0 = never.");
+    t << text("powerShareKeywords", 2048, "Comma separated. Not empty: automatic PowerShare only for files with at least "
+              "one of them in the name.");
+    t << number("powerShareSlotPercent", 10, 100, "%", "Most upload slots PowerShare takes while others wait; one slot "
+                "always stays for them.");
 
     // --- Networks ---
     t << flag("networkED2K", "Use the eD2K server network. Gates the automatic connect at start only.");
@@ -146,9 +155,9 @@ using Kind = PrefSpec::Kind;
     t << flag("autoSharedFilesPriority", "New shared files get automatic upload priority.");
     t << flag("transferFullChunks", "Upload whole chunks to one client before switching.");
     t << flag("previewPrio", "Download the first and last part first so a preview is possible.");
-    t << flag("downloadSeeking", "Preview of an unfinished download (eD2K, ed3k, BitTorrent): a seek "
-        "in the player fetches the parts there first and waits for them. Usenet and hoster previews "
-        "always do.");
+    t << flag("downloadSeeking", "Preview of an unfinished download (eD2K, ed3k): a seek "
+        "in the player fetches the parts there first and waits for them. BitTorrent, Usenet and "
+        "hoster previews always do.");
     t << flag("startNextPausedFile", "Start the next paused download when one completes.");
     t << flag("startNextPausedFileSameCat", "Prefer the same category when starting the next "
               "paused download.");
@@ -190,6 +199,7 @@ using Kind = PrefSpec::Kind;
                 "1 = friends, 2 = everybody.");
     t << flag("enableSearchResultFilter", "Hide search results rated as spam.");
     t << flag("msgOnlyFriends", "Accept chat messages from friends only.");
+    t << flag("chatRoomPrivateMessages", "Members of ed3k rooms may invite you to a private chat.");
     t << flag("enableSpamFilter", "Filter chat spam.");
 
     // --- Upload ---
@@ -243,6 +253,8 @@ using Kind = PrefSpec::Kind;
                 "at this share ratio, in percent (100 = 1.0). 0 = no limit.");
     t << number("btSeedTimeLimitMinutes", 0, Preferences::kMaxBtSeedTimeLimitMinutes, "min",
                 "Stop seeding after this many minutes. 0 = no limit.");
+    t << number("btSeedMinSeeds", 0, Preferences::kMaxBtSeedMinSeeds, "",
+                "Stop seeding once the swarm has this many other seeds (tracker scrape). 0 = no limit.");
     t << number("btDownloadSharePercent", 1, 99, "%", "Share of the download limit BitTorrent "
                 "keeps while eD2K and Usenet download too. Idle bandwidth is borrowed in full.");
     t << number("btUploadSharePercent", 1, 99, "%", "Share of the upload limit BitTorrent keeps "
@@ -291,6 +303,8 @@ using Kind = PrefSpec::Kind;
     t << advanced(number("ed3kHashCacheLowRamPercent", 0, 100, "%",
                          "Free RAM below this share: only block hashes in use stay in RAM. 0 = off."));
     t << flag("ed3kJointDownloads", "eD2K downloads also fetch from ed3k peers (found by the ed2k hash); a source with a derived user hash is asked over ed3k first.");
+    t << flag("ed3kCandidates", "Downloads short of sources also take bytes from files of other networks with the same size and a like name "
+                                "(a guess, checked by the download's own hash; not while hiding). Shows the file name to the searched networks.");
     t << flag("ed3kShareUsenetPosts", "Share Usenet posts over ed3k too. Off: the files are still shared, but "
                                       "not their article lists, post sets or nzb records (usenet.md §6).");
     t << flag("ed3kArchiveContents", "Publish what archives unpacked here hold, so others can see and pick their files "
@@ -316,6 +330,7 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kHops", 0, 3, "", "Hops of every path while hiding (0 = deniable, not hidden; 1 = a relay that sees "
                                       "everything, not anonymity). Forwarding for others is always on while hiding.");
     t << number("ed3kHopShare", 1, 100, "%", "Share of the upload limit given to the paths of others.");
+    t << flag("ed3kForward", "Forward traffic for other hiding nodes also while this node is not hidden. Default on.");
     t << advanced(number("ed3kReportProxyType", 0, 5, "", "Proxy for share reports under the anonymous key (0 = off: "
                                                           "none sent; 3 = SOCKS5, 5 = HTTP). They never go directly."));
     t << advanced(text("ed3kReportProxyHost", 255, "Host of the proxy for share reports under the anonymous key."));
@@ -328,16 +343,13 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kNodeListMaxAgeDays", 0, 3650, "days", "Refuse fetched or opened ed3k node lists older than this; "
                                                           "0 = no limit. The shipped list has none.");
     t << flag("ed3kSeedFromEd2k", "Seed ed3k Kad from eD2K peers that also speak ed3k while it has few contacts.");
-    // credits (credit.md): off by default, no default chain or contract (§7.1, §9)
-    t << flag("ed3kCreditEnabled", "Use ed3k credits (credit.md). The ledger is public: it shows with whom this "
-                                   "node traded, how much and when (§9).");
+    // credits (credit.md): default = the public ledger; the uploader's side has no switch
     t << advanced(text("ed3kCreditChainId", 20, "Chain ID of the credit ledger of the network (decimal). 0 = none."));
     t << advanced(text("ed3kCreditContract", 42, "Address of the credit ledger contract (0x + 40 hex digits)."));
     t << advanced(number("ed3kCreditQuorum", 1, 16, "", "Ledger endpoints that must agree on a read they act on (§7.3)."));
     t << advanced(number("ed3kCreditBidMaxPrice", 0, 9.0e15, "", "Highest price (µ credits per MiB) bid for a priority slot per "
                                                                  "download. 0 = sign receipts only, never pay."));
-    t << advanced(flag("ed3kCreditSell", "Sell priority upload slots for credits (§5.1)."));
-    t << advanced(number("ed3kCreditSellFloor", 0, 9.0e15, "", "Lowest bid (µ credits per MiB) taken for a priority slot."));
+    t << advanced(number("ed3kCreditSellFloor", double(Ed3kCreditPrefs::kSellFloorMin), 9.0e15, "", "Lowest bid (µ credits per MiB) taken for a priority slot."));
     t << advanced(number("ed3kCreditSellSlots", 0, 1000, "", "Upload slots the priority lane counts. 0 = the upload queue's."));
     t << flag("ed3kCreditAutoBid", "Autostart highspeed download: bid the credit factor on every download once the "
                                    "balance reaches the threshold, until about 20 credits are left.");
@@ -357,7 +369,7 @@ using Kind = PrefSpec::Kind;
                                    "their timers, show their puzzles and use the accounts given (hoster.md §3).");
     t << flag("ed3kHosterSingleTransfer", "Single transfer mode (ed3k only): no Hoster window; hoster downloads "
                                           "show in Transfers.");
-    t << advanced(text("ed3kHosterJava", 1024, "Path of the java program the hoster resolver runs on. Empty = find one."));
+    t << readOnly(advanced(text("ed3kHosterJava", 1024, "Path of the java program the hoster resolver runs on. Empty = find one.")));
     t << advanced(flag("ed3kHosterAutoJava", "Download a Java runtime into the eMuleQt folder when none is found."));
     t << number("ed3kHosterMaxStreams", 1, 16, "", "Hoster downloads at once (one per hoster and account in any case).");
     t << flag("ed3kHosterSolversEnabled", "Send hoster puzzles to the captcha solver services given first.");
@@ -379,6 +391,25 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterClipboard", "The GUI watches the clipboard for http/https hoster links.");
     t << flag("ed3kHosterLinkGrabber", "Hoster links collect in the Link Grabber (crawled, checked, editable) before downloading.");
     t << flag("ed3kHosterGrabAll", "Click'n'Load, Add Links and DLC files go to the Link Grabber too; search results never do.");
+    // hoster proxy (proxy.md §10.1); per-account proxy fields ride in ed3kHosterAccounts
+    t << advanced(number("ed3kHosterProxyCache", 0, 9.0e15, "bytes", "Size cap of the hoster proxy's blob store. "
+                                                                      "0 = no cache: a blob goes once nothing pins it."));
+    t << flag("ed3kHosterProxyCacheSeed", "Seed whole blobs of the hoster proxy store as ordinary ed3k sources "
+                                          "(proxy.md §10.1): same liability as any shared file.");
+    t << advanced(number("ed3kHosterProxyFloor", double(Ed3kHosterPrefs::kProxyPriceMin), 9.0e15, "", "Lowest bid (µ credits per MiB) for a hoster proxy turn."));
+    t << advanced(number("ed3kHosterProxyMaxSize", 0, 9.0e15, "bytes", "Largest file fetched for others from a hoster "
+                                                                        "that can't resume. 0 = no limit."));
+    t << advanced(text("ed3kHosterProxyCacheDir", 1024, "Folder of the hoster proxy's blob store. Empty = HosterProxy in the first temp folder."));
+    t << number("ed3kHosterProxyBuy", 0, 2, "", "Proxy download: hoster files through other users' proxies (paid with credits): 0 off, "
+                "1 per download by hand, 2 by itself for hosters without a premium account of your own.");
+    t << advanced(number("ed3kHosterProxyBuyMaxPrice", double(Ed3kHosterPrefs::kProxyPriceMin), 9.0e15, "", "Highest bid (µ credits per MiB) for a hoster proxy turn."));
+    t << advanced(number("ed3kHosterProxyBuyRootlessCap", 0, 9.0e15, "bytes", "Largest file downloaded from a single hoster proxy "
+                         "with nothing to compare it with. 0 = no limit."));
+    t << advanced(number("ed3kHosterProxyBuyDayCap", 0, 9.0e15, "", "Most µ credits paid to hoster proxies per day. 0 = no limit."));
+    t << flag("ed3kHosterProxyBuySamples", "Compare a few pieces between hoster proxies of different networks. "
+                                          "Only for files without a known ed3k root.");
+    t << advanced(text("ed3kHosterProxyDeny", 4096, "Names and links the hoster proxy never fetches for others: wildcards "
+                                                    "separated by ;"));
     t << flag("ed3kHosterAutoUpdate", "Fetch newer hoster resolver plugins (resolver.zip) from the update manifest; swapped in while the resolver is idle.");
 
     // --- Logging ---
@@ -404,6 +435,15 @@ using Kind = PrefSpec::Kind;
     t << readOnly(number("webServerPort", 1, 65535, "", "Port of the web server."));
     t << readOnly(text("webServerListenAddress", 255, "Address the web server listens on. Empty = "
                        "all interfaces."));
+    t << readOnly(flag("arrApiEnabled", "Sonarr/Radarr bridge: qBittorrent API (/api/v2) and Torznab "
+                       "(/torznab/api) on the web server port, key = the REST API key."));
+    t << number("arrWantedPollMinutes", 0, 1440, "min", "Minutes between polls of the Sonarr/Radarr "
+                "Wanted lists for the synthetic Torznab RSS. 0 = no feed.");
+    t << number("arrSearchWaitSeconds", 5, 90, "s", "How long a Torznab search waits for eD2K/Kad results.");
+    t << advanced(flag("gluetunEnabled", "Take the VPN's forwarded port from the Gluetun control server."));
+    t << advanced(text("gluetunUrl", 2048, "Gluetun control server, e.g. http://127.0.0.1:8000."));
+    t << advanced(text("gluetunPortTarget", 4, "Which port follows Gluetun's forwarded port: "
+                       "ed2k (TCP and UDP) or bt."));
     return t;
 }
 

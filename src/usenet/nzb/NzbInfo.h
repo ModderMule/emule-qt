@@ -75,6 +75,11 @@ struct NzbFileInfo {
 
     [[nodiscard]] qint64 encodedBytes() const;
 
+    /// Largest end article @p number can have in the file, far above any real one: the
+    /// parts (listed, counted in the subject, or @p number when the NZB is incomplete) at
+    /// 16 MiB each. The NZB's bytes are too unreliable for it.
+    [[nodiscard]] qint64 maxFileEnd(int number) const;
+
     /// Whether the segment numbers form a complete 1..n run. Only meaningful
     /// when partsTotal is known; a false here means the NZB itself is short,
     /// which is different from an article being missing on a server.

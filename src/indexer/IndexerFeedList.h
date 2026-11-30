@@ -100,6 +100,7 @@ struct IndexerFeedStatus {
     QString lastError;
     int lastMatched = 0;
     int seenCount = 0;
+    int itemCount = 0;   ///< rows Show Feed lists
     bool polling = false;
 };
 
@@ -135,6 +136,13 @@ public:
     /// through one at a time rather than all at once.
     bool pollNow(const QString& name, QString& error);
 
+    /// What Show Feed lists, oldest first: rows that passed the filters, acted on
+    /// or not. Null when there is no such feed.
+    [[nodiscard]] const QList<IndexerResult>* items(const QString& name) const;
+
+    /// A listed row by its result id: what grabs a Show Feed row whose search is gone.
+    [[nodiscard]] const IndexerResult* itemById(const QString& resultId) const;
+
     /// How often the due check runs. A feed's own interval is a multiple of this
     /// in practice, never a divisor -- the floor is fifteen minutes.
     static constexpr int kTickMs = 60 * 1000;
@@ -150,6 +158,8 @@ public:
 
 signals:
     void feedStatusChanged(const eMule::indexer::IndexerFeedStatus& status);
+    /// A poll listed rows this feed did not hold yet.
+    void itemsAdded(const QString& feedKey, const QList<eMule::indexer::IndexerResult>& rows);
 
 private slots:
     void onTick();
@@ -159,6 +169,10 @@ private:
     struct Entry {
         IndexerFeed feed;
         FeedState state;
+
+        /// Oldest first, at most feed.historyLimit.
+        QList<IndexerResult> items;
+
         bool polling = false;
 
         /// Set by pollNow(), cleared when the poll starts. Survives the tick's
@@ -190,6 +204,9 @@ private:
     void startUrlFeed(Entry& entry);
     void collect(const QString& feedKey, const QString& account,
                  const IndexerSearchPage& page, bool ok, const QString& error);
+
+    /// Take the harvest's accepted rows into entry.items; emits what is new.
+    void listHarvest(Entry& entry, const CompiledFeedFilter& filter);
 
     /// Sort the harvest, record the seeds, and queue what matched.
     void beginActing(Entry& entry);

@@ -49,6 +49,14 @@ qint64 NzbFileInfo::encodedBytes() const
     return total;
 }
 
+qint64 NzbFileInfo::maxFileEnd(int number) const
+{
+    constexpr qint64 kMaxPart = 16 * 1024 * 1024;
+    constexpr qint64 kMaxParts = 1'000'000;
+    const qint64 parts = std::max({qint64(segments.size() + emptyIdSegments.size()), qint64(partsTotal), qint64(number)});
+    return std::clamp<qint64>(parts, 1, kMaxParts) * kMaxPart;
+}
+
 bool NzbFileInfo::hasAllSegments() const
 {
     if (partsTotal <= 0)

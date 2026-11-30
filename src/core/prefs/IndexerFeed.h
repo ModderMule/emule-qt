@@ -38,6 +38,16 @@ enum class IndexerFeedKind : quint8 {
 [[nodiscard]] QString indexerFeedKindToString(IndexerFeedKind kind);
 [[nodiscard]] IndexerFeedKind indexerFeedKindFromString(const QString& text);
 
+/// Where a URL feed's rows are queued. Auto reads each row's hints.
+enum class IndexerFeedNetwork : quint8 {
+    Auto = 0,
+    Usenet = 1,
+    BitTorrent = 2,
+};
+
+[[nodiscard]] QString indexerFeedNetworkToString(IndexerFeedNetwork network);
+[[nodiscard]] IndexerFeedNetwork indexerFeedNetworkFromString(const QString& text);
+
 /// A saved feed. Plain value type; `name` is the identity.
 struct IndexerFeed {
     /// Display name, and the identity: it keys the seen-set sidecar and is what
@@ -72,6 +82,10 @@ struct IndexerFeed {
     /// is a credential that happens to look like a URL. It is redacted before it
     /// reaches a log line or the GUI.
     QString url;
+
+    /// Overrides the per-row Usenet/torrent guess, for tracker feeds that give
+    /// no hint (no bittorrent enclosure type, no .torrent path, no magnet).
+    IndexerFeedNetwork network = IndexerFeedNetwork::Auto;
 
     // -- Filters ------------------------------------------------------------
     //
@@ -109,6 +123,14 @@ struct IndexerFeed {
     /// first poll that acts downloads the entire retention window for the query.
     bool grabExisting = false;
 
+    /// Only list what the feed finds (Show Feed), queue nothing. Every row is
+    /// recorded as seeded, so switching back to downloading does not queue the
+    /// backlog that was listed meanwhile.
+    bool listOnly = false;
+
+    /// Rows kept for Show Feed, oldest dropped first. Both modes.
+    int historyLimit = kDefaultHistory;
+
     // -- Destination ---------------------------------------------------------
 
     /// Index into `Preferences::categories()` for everything this feed queues,
@@ -131,6 +153,10 @@ struct IndexerFeed {
     /// Minutes. Public newznab terms commonly cap RSS at one request per quarter
     /// hour, and a feed is not a search — nothing is lost by being slow.
     static constexpr int kMinIntervalMinutes = 15;
+
+    /// Bounds of historyLimit. The whole list is rewritten when it changes.
+    static constexpr int kDefaultHistory = 1000;
+    static constexpr int kMaxHistory = 10000;
 
     /// Identity, case-insensitive so a rename that only changes case keeps the
     /// feed's history.

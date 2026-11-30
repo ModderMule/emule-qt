@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "dialogs/Ed3kFilterPage.h"
+#include "dialogs/FitDialog.h"
 #include "utils/Clipboard.h"
 #include "controls/AbstractListView.h"
 
@@ -336,7 +337,7 @@ void Ed3kFilterPage::addOwn()
 {
     if (!m_ipc)
         return;
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Own verdict"));
     auto* form = new QFormLayout;
     auto* subject = new QComboBox(&dlg);

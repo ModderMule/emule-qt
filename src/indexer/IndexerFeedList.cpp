@@ -24,6 +24,35 @@ namespace eMule::indexer {
 
 IndexerFeedList* theIndexerFeeds = nullptr;
 
+namespace {
+
+/// A URL feed's network override as a row payload kind. Saved searches keep
+/// the per-row guess: their accounts already say torznab or newznab.
+[[nodiscard]] IndexerPayload forcedPayload(const IndexerFeed& feed)
+{
+    if (feed.kind != IndexerFeedKind::Url)
+        return IndexerPayload::Unknown;
+    switch (feed.network) {
+    case IndexerFeedNetwork::Usenet:
+        return IndexerPayload::Usenet;
+    case IndexerFeedNetwork::BitTorrent:
+        return IndexerPayload::Torrent;
+    case IndexerFeedNetwork::Auto:
+        break;
+    }
+    return IndexerPayload::Unknown;
+}
+
+/// Row hints first; with none, what was fetched decides.
+[[nodiscard]] bool isTorrentPayload(const IndexerResult& row, const QByteArray& body)
+{
+    if (row.payload != IndexerPayload::Unknown || !row.isUsenet())
+        return !row.isUsenet();
+    return looksLikeTorrentFile(body) || body.startsWith("magnet:");
+}
+
+} // namespace
+
 IndexerFeedList::IndexerFeedList(QObject* parent)
     : QObject(parent)
     , m_client(new IndexerClient(this))
@@ -61,13 +90,25 @@ void IndexerFeedList::applyPreferences()
         Entry entry;
         if (auto it = m_entries.find(key); it != m_entries.end()) {
             entry = std::move(*it);
-        } else if (!IndexerFeedStore::load(feed, entry.state)) {
-            // No history: the feed seeds on its next poll rather than acting.
-            entry.state = FeedState{};
-            entry.state.name = feed.name;
+            m_entries.erase(it);
+        } else {
+            if (!IndexerFeedStore::load(feed, entry.state)) {
+                // No history: the feed seeds on its next poll rather than acting.
+                entry.state = FeedState{};
+                entry.state.name = feed.name;
+            }
+            entry.items = IndexerFeedStore::loadItems(feed);
         }
         entry.feed = feed;
         rebuilt.insert(key, std::move(entry));
+    }
+    // Deleted feeds. A rename can keep the slug, and then the file is the new feed's.
+    for (const auto& gone : std::as_const(m_entries)) {
+        const QString path = IndexerFeedStore::pathFor(gone.feed);
+        if (std::ranges::none_of(m_feeds, [&path](const IndexerFeed& f) {
+                return IndexerFeedStore::pathFor(f) == path;
+            }))
+            IndexerFeedStore::remove(gone.feed);
     }
     m_entries = std::move(rebuilt);
 
@@ -102,6 +143,7 @@ IndexerFeedStatus IndexerFeedList::statusFor(const QString& name) const
     status.lastError = it->state.lastError;
     status.lastMatched = it->state.lastMatched;
     status.seenCount = int(it->state.seen.size());
+    status.itemCount = int(it->items.size());
     status.polling = it->polling;
     return status;
 }
@@ -142,6 +184,23 @@ bool IndexerFeedList::pollNow(const QString& name, QString& error)
     // convention networkED2K and kadEnabled follow for manual connects.
     pollFeed(*entry);
     return true;
+}
+
+const QList<IndexerResult>* IndexerFeedList::items(const QString& name) const
+{
+    const auto it = m_entries.constFind(IndexerFeed{.name = name}.key());
+    return it == m_entries.constEnd() ? nullptr : &it->items;
+}
+
+const IndexerResult* IndexerFeedList::itemById(const QString& resultId) const
+{
+    for (const auto& entry : m_entries) {
+        for (const auto& row : entry.items) {
+            if (row.id == resultId)
+                return &row;
+        }
+    }
+    return nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,9 +350,12 @@ void IndexerFeedList::collect(const QString& feedKey, const QString& account,
                                      ? line
                                      : entry->state.lastError + QStringLiteral("; ") + line;
     } else {
-        for (const auto& row : page.results) {
+        const IndexerPayload forced = forcedPayload(entry->feed);
+        for (IndexerResult row : page.results) {
             if (row.guid.isEmpty())
                 continue;
+            if (forced != IndexerPayload::Unknown)
+                row.payload = forced;
             entry->harvested.append(row);
             entry->sourceOf.insert(row.guid, account);
         }
@@ -321,6 +383,8 @@ void IndexerFeedList::beginActing(Entry& entry)
                          return a.published < b.published;
                      });
 
+    listHarvest(entry, filter);
+
     QSet<QString> accountsThisPoll;
 
     for (const auto& row : entry.harvested) {
@@ -334,7 +398,8 @@ void IndexerFeedList::beginActing(Entry& entry)
         // Seeding is per account: an indexer added to a feed that has run for a
         // month brings its whole retention window with it, which is the same
         // flood a brand-new feed would cause.
-        if (!entry.feed.grabExisting && !entry.state.hasSeeded(account)) {
+        // A list-only feed seeds on every poll: it never acts.
+        if (entry.feed.listOnly || (!entry.feed.grabExisting && !entry.state.hasSeeded(account))) {
             // Recorded, not acted on. This is the whole of the first-poll rule:
             // the row is remembered so it is never new again, and nothing is
             // spent on it.
@@ -368,6 +433,50 @@ void IndexerFeedList::beginActing(Entry& entry)
     }
 
     grabNext(entry.feed.key());
+}
+
+void IndexerFeedList::listHarvest(Entry& entry, const CompiledFeedFilter& filter)
+{
+    // An invalid pattern stops the feed before it polls, but a save mid-poll can bring one.
+    if (!filter.valid)
+        return;
+
+    QList<IndexerResult> listed;
+    QSet<QString> listedIds;
+    for (const auto& row : std::as_const(entry.harvested)) {
+        if (!listedIds.contains(row.id) && feedAccepts(entry.feed, filter, row)) {
+            listedIds.insert(row.id);
+            listed.append(row);
+        }
+    }
+    if (listed.isEmpty())
+        return;
+    // the harvest is oldest first by date; an RSS without dates is newest first
+    if (std::ranges::none_of(listed, [](const IndexerResult& r) { return r.published.isValid(); }))
+        std::ranges::reverse(listed);
+
+    // Rows still listed move to the end, so trimming never drops one for an older
+    // one and then finds it new again on the next poll.
+    QSet<QString> before;
+    QList<IndexerResult> merged;
+    for (const auto& row : std::as_const(entry.items)) {
+        before.insert(row.id);
+        if (!listedIds.contains(row.id))
+            merged.append(row);
+    }
+    merged.append(listed);
+    if (const qsizetype over = merged.size() - entry.feed.historyLimit; over > 0)
+        merged.remove(0, over);
+
+    QList<IndexerResult> fresh;
+    for (const auto& row : std::as_const(merged)) {
+        if (!before.contains(row.id))
+            fresh.append(row);
+    }
+    entry.items = std::move(merged);
+    IndexerFeedStore::saveItems(entry.feed, entry.items);
+    if (!fresh.isEmpty())
+        emit itemsAdded(entry.feed.key(), fresh);
 }
 
 void IndexerFeedList::grabNext(const QString& feedKey)
@@ -474,7 +583,7 @@ void IndexerFeedList::deliver(Entry& entry, const IndexerResult& row, const QByt
     QString addError;
     const FeedAddOutcome outcome =
         m_sink({.feedName = entry.feed.name, .title = row.title, .payload = payload,
-                .torrent = !row.isUsenet(), .password = row.password,
+                .torrent = isTorrentPayload(row, payload), .password = row.password,
                 .downloadCategory = entry.feed.downloadCategory,
                 .indexerName = row.indexerName, .guid = row.guid, .downloadUrl = row.downloadUrl},
                addError);
@@ -549,6 +658,7 @@ void IndexerFeedList::publish(const Entry& entry)
     status.lastError = entry.state.lastError;
     status.lastMatched = entry.state.lastMatched;
     status.seenCount = int(entry.state.seen.size());
+    status.itemCount = int(entry.items.size());
     status.polling = entry.polling;
     emit feedStatusChanged(status);
 }

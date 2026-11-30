@@ -8,6 +8,7 @@
 #include "DetailDialog.h"
 
 #include <QCborMap>
+#include <QPointer>
 
 class QCheckBox;
 class QLabel;
@@ -19,6 +20,7 @@ class QTreeWidget;
 namespace eMule {
 
 class ArchiveContentsView;
+class ArchivePreviewLoader;
 class IpcClient;
 class FileDetailDialog;
 
@@ -127,6 +129,7 @@ private:
 
     // ed3k Archive tab
     IpcClient*           m_ipc = nullptr;
+    QPointer<ArchivePreviewLoader> m_archiveLoader;   ///< goes with its tab
     ArchiveContentsView* m_archive = nullptr;
     QCborMap             m_archivePayload;
     QString              m_archiveFolder;

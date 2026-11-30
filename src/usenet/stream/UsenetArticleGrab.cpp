@@ -240,6 +240,7 @@ void UsenetArticleGrab::runLane(Lane& lane)
     }
     lane.busy = true;
     const NzbFileInfo& file = m_nzb.files.at(lane.job.file);
+    lane.fetcher->setMaxFileEnd(file.maxFileEnd(file.segments.at(lane.job.segment).number));
     lane.fetcher->fetch(lane.socket, file.segments.at(lane.job.segment), lane.writer.get(), file.groups);
 }
 

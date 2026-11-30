@@ -203,6 +203,8 @@ protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
     /// #224: blocks of a local copy per background read
     static constexpr std::size_t kCopyBatch = 16;
+    /// Largest set manifest (file-set.md §2.1)
+    static constexpr std::uint64_t kManifestMax = 4ULL * 1024 * 1024;
     /// member index of a set's manifest fetched into memory (set searches, links)
     static constexpr int kSetManifest = -1;
     /// a complete member whose hash failed is hashed again after this long (and at the next start)
@@ -270,6 +272,9 @@ protected:
     virtual void onFileBlock(const Download& d, const ffi::event::Block& b) = 0;
     /// A blob (fetchBlob) is complete and verified block by block. The download is gone.
     virtual void onBlobFetched(const QString& owner, int member, const ffi::Root& root, const QByteArray& data) = 0;
+    /// The engine holds download @p d of @p root now, no source asked yet: the place for
+    /// block values kept of an earlier run (Engine::downloadHashes).
+    virtual void onDownloadOpen(const Download& d, const ffi::Root& root) { Q_UNUSED(d) Q_UNUSED(root) }
     /// The block values of a download arrived (event::Hashes).
     virtual void onDownloadHashes(const Download& d, const ffi::Bytes& blob) { Q_UNUSED(d) Q_UNUSED(blob) }
     /// #224: a block of download @p d read from a local copy (copyLocal): taken like a network
@@ -289,6 +294,8 @@ protected:
     {
         Q_UNUSED(s) return ffi::UploadPriority::Normal;
     }
+    /// PowerShare is on for a shared member: the engine's queue serves its requesters first.
+    [[nodiscard]] virtual bool powerShared(const Shared& s) const { Q_UNUSED(s) return false; }
     /// A shared member could not be read: whether its file is gone for good (not shared then).
     [[nodiscard]] virtual bool sharedGone(const Shared& s) const { Q_UNUSED(s) return false; }
     /// Engine events the base leaves alone (AliasFound of searches not startSetSearch's ...).
@@ -352,8 +359,10 @@ protected:
     /// Opens a download of @p root into the member's file and searches its sources.
     /// false: open already, or refused.
     bool openDownload(const ffi::Root& root, std::uint64_t size, const QString& owner, int member);
-    /// The same into memory: onBlobFetched() when every block is there.
-    bool fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member);
+    /// The same into memory: onBlobFetched() when every block is there. The size is a stranger's
+    /// claim: one above @p maxSize is refused, before anything is held (file-set.md §2.1).
+    bool fetchBlob(const ffi::Root& root, std::uint64_t size, const QString& owner, int member,
+                   std::uint64_t maxSize = kManifestMax);
     void stopDownload(const ffi::Root& root);
     /// Every download of @p owner.
     void stopDownloads(const QString& owner);
@@ -396,7 +405,7 @@ protected:
     void unshare(const ffi::Root& root);
     /// Forgets the share of @p root without closing it on the engine (another sharer took it).
     void forgetShare(const ffi::Root& root) { m_shared.erase(root); }
-    /// uploadPriority() of @p root again (changed by the user).
+    /// uploadPriority() and powerShared() of @p root again (changed by the user).
     void updateUploadPriority(const ffi::Root& root);
     /// Every root of @p owner.
     void unshareOwner(const QString& owner);
@@ -453,6 +462,13 @@ protected:
     /// only through a path): the node key; State (held under the anonymous key) on the
     /// anonymous node when anonCapable() and hiding. The count published; none: the last error.
     std::expected<std::uint32_t, ffi::Error> publishAliasRecords(std::span<const ffi::Bytes> records);
+    /// alias.md §3, §14.4: the `ed2k` ALIAS record of a file still downloaded, its bytes verified
+    /// under both hashes here, and its SOURCE record (packmule takes an ALIAS only for a shared
+    /// root). Taken back when the root is not shared any more. false: not shared yet, holding
+    /// back, declined, under the anonymous key, shared files off ed3k.
+    bool publishEarlyAlias(const ffi::Root& root, std::uint64_t size, const QString& name, const QByteArray& md4);
+    void withdrawEarlyAlias(const ffi::Root& root);
+    [[nodiscard]] bool earlyAliasOut(const ffi::Root& root) const { return m_earlyAliases.contains(root); }
     /// The set of manifest @p root taken back under either key.
     void unpublishSet(const ffi::Root& root);
     /// An anonCapable() join takes @p root (before it opens it): default, it shares or
@@ -467,6 +483,11 @@ protected:
 
     // -- hashing -----------------------------------------------------------
 
+    /// A worker's hash or copy: progress 0-1000, and a stop from this thread.
+    struct FileStep {
+        std::atomic<int> permille{0};
+        std::atomic<bool> stop{false};
+    };
     struct FileHash {
         ffi::Root root;
         std::uint64_t size = 0;
@@ -474,8 +495,9 @@ protected:
         QByteArray ed2k;   ///< eD2K MD4 (16 B) when asked for, in the same read; else empty
     };
     /// Hashes @p path on a worker; @p done on this thread (nullopt: unreadable), not at
-    /// all once stopped or destroyed. @p withEd2k: its eD2K hash too.
-    void hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k = false);
+    /// all once stopped or destroyed. @p withEd2k: its eD2K hash too. @p step: its progress.
+    void hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k = false,
+                          std::shared_ptr<FileStep> step = {});
     /// Runs @p work on the hash pool (disk load lowered); the step it returns runs on this
     /// thread, not at all once stopped or destroyed.
     void runHashJob(std::function<std::function<void()>(const std::atomic<bool>& cancel)> work);
@@ -497,6 +519,10 @@ protected:
     /// once stopped or destroyed. The caller writes its .met beside the new place.
     void relocateInBackground(const QString& src, const QString& dst, std::uint64_t dataSize,
                               std::function<void(QString error)> done);
+    /// Delivers @p src to @p dst across volumes on a worker (FileMoveThread::copyThenRename).
+    /// @p done on this thread, true = there and @p src gone; not at all once stopped or destroyed.
+    void copyInBackground(const QString& src, const QString& dst, std::shared_ptr<FileStep> step,
+                          std::function<void(bool ok)> done);
 
     // -- reads ---------------------------------------------------------------
 
@@ -652,6 +678,13 @@ private:
         std::deque<ReadBatch> batches;
         bool busy = false;
     };
+
+    /// publishEarlyAlias
+    struct EarlyAlias {
+        ffi::Bytes record;
+        bool source = false;   ///< the SOURCE record is ours too
+    };
+    std::map<ffi::Root, EarlyAlias> m_earlyAliases;
 
     // was: void onEventPolled(const ffi::Event& event, bool* handled);
     void onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool* handled);

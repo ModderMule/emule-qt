@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -84,6 +85,13 @@ final class SolverChain implements ChallengeResponseListener {
                 }
             }
             return;
+        }
+        // a login's check tells what it waits for
+        final Long check = PuzzleSolver.checkOf(c);
+        if (check != null) {
+            final Map<String, Object> m = Out.event(check, "status");
+            m.put("text", "puzzle");
+            Out.send(m);
         }
         final List<String> used = new ArrayList<String>();
         for (final ChallengeSolver<?> s : job.getSolverList()) {

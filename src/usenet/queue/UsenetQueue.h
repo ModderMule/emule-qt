@@ -152,6 +152,8 @@ public:
     void stop();
 
     [[nodiscard]] bool isRunning() const { return m_running; }
+    /// The items are in memory: running, or listed by an add while stopped.
+    [[nodiscard]] bool itemsRestored() const { return m_itemsRestored; }
 
     /// Block until every posted `.nzbstate` write is on disk. stop() does this;
     /// tests that read a sidecar mid-run call it first.
@@ -397,6 +399,7 @@ public:
     struct PreviewInfo {
         bool previewable = false;
         QString note;
+        bool archive = false;   ///< archiveFile() can list it
     };
     [[nodiscard]] PreviewInfo previewability(const QString& itemId, int fileIndex);
 
@@ -456,6 +459,34 @@ public:
     ///
     /// Daemon-thread only.
     [[nodiscard]] ArchiveListing listArchiveEntries(const QString& itemId, int fileIndex);
+
+    /// An archive or disc image of a release: a RAR set, a `.7z.001` split, a lone .zip.
+    struct ArchiveSetInfo {
+        QString name;         ///< without the split number
+        QList<int> volumes;   ///< NZB file indices, in volume order
+        bool joined = false;  ///< the volumes are one file cut in pieces (not RAR volumes)
+    };
+    [[nodiscard]] static QList<ArchiveSetInfo> archiveSets(const UsenetQueueItem& item);
+
+    /// What the Archive Preview scans: an archive's volumes on disk.
+    struct ArchiveFile {
+        struct Volume {
+            QString path;                         ///< empty: nothing of it on disk
+            qint64 size = 0;
+            QList<QPair<qint64, qint64>> gaps;    ///< missing, inclusive ends
+        };
+        int index = -1;        ///< first volume's NZB file index
+        QString name;
+        QList<Volume> volumes;
+        bool joined = false;
+        bool complete = false; ///< every byte is here
+        bool listed = false;   ///< every header of the set is here
+        bool waiting = false;  ///< headers are being fetched: ask again
+        bool skipped = false;  ///< not selected for download
+    };
+    /// The archive @p fileIndex belongs to (any volume); @p fetch: its table of contents
+    /// comes first (no cross-item boost, as listArchiveEntries()). Daemon thread.
+    [[nodiscard]] std::optional<ArchiveFile> archiveFile(const QString& itemId, int fileIndex, bool fetch);
 
     /// Bytes per second this engine may use in total. 0 is unlimited, as
     /// everywhere else in eMuleQt. Divided across workers by their live sockets,
@@ -859,6 +890,8 @@ private:
         QHash<quint64, QPair<qint64, qint64>> landed;
     };
 
+    /// Lists the saved items, once until stop(). start(), or an add while stopped.
+    void restoreItems();
     void startWorkers();
     void stopWorkers();
     void startPostProcessor();
@@ -1527,6 +1560,7 @@ private:
     bool m_networkHold = false;
 
     bool m_running = false;
+    bool m_itemsRestored = false;   ///< m_items holds what is on disk
 };
 
 } // namespace eMule::usenet

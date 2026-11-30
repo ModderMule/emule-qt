@@ -1,3 +1,4 @@
+#include <QProcess>
 #include <QStorageInfo>
 #include <QTest>
 
@@ -390,6 +391,89 @@ private slots:
         QVERIFY(eMule::removeDirTree(tmp.filePath(QStringLiteral("jd-1"))));
         QVERIFY(!QFileInfo::exists(tmp.filePath(QStringLiteral("jd-1"))));
         QVERIFY(QFileInfo(tmp.path()).isDir());
+    }
+
+    // QDir::removeRecursively() follows an NTFS junction and empties its target
+    void removeDirTree_neverFollowsALink()
+    {
+        QTemporaryDir tmp;
+        const QString outside = tmp.filePath(QStringLiteral("outside/sub"));
+        const QString tree = tmp.filePath(QStringLiteral("scratch/deep"));
+        QVERIFY(QDir().mkpath(outside) && QDir().mkpath(tree));
+        QFile kept(outside + QStringLiteral("/kept.txt"));
+        QVERIFY(kept.open(QIODevice::WriteOnly) && kept.write("x") == 1);
+        kept.close();
+        QFile readOnly(tree + QStringLiteral("/ro.txt"));
+        QVERIFY(readOnly.open(QIODevice::WriteOnly));
+        readOnly.close();
+        QVERIFY(readOnly.setPermissions(QFileDevice::ReadOwner | QFileDevice::ReadUser));
+        QVERIFY(linkDir(tmp.filePath(QStringLiteral("outside")), tree + QStringLiteral("/link")));
+        QVERIFY(QFileInfo::exists(tree + QStringLiteral("/link/sub/kept.txt")));
+        QVERIFY(eMule::removeDirTree(tmp.filePath(QStringLiteral("scratch"))));
+        QVERIFY(!QFileInfo::exists(tmp.filePath(QStringLiteral("scratch"))));
+        QVERIFY(kept.exists());
+        // the tree itself is one
+        const QString link = tmp.filePath(QStringLiteral("link"));
+        QVERIFY(linkDir(tmp.filePath(QStringLiteral("outside")), link));
+        QVERIFY(eMule::removeDirTree(link));
+        QVERIFY(!QFileInfo::exists(link));
+        QVERIFY(kept.exists());
+        // named with a trailing slash
+        QVERIFY(linkDir(tmp.filePath(QStringLiteral("outside")), link));
+        QVERIFY(eMule::removeDirTree(link + QLatin1Char('/')));
+        QVERIFY(!QFileInfo::exists(link));
+        QVERIFY(kept.exists());
+    }
+
+    // EMULE_TEST_OTHER_VOLUME: a writable folder on another volume than the temp dir
+    void renameOnVolume_neverCopies()
+    {
+        QTemporaryDir tmp;
+        const QString src = tmp.filePath(QStringLiteral("a.bin"));
+        QFile f(src);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("x") == 1);
+        f.close();
+        const QString same = tmp.filePath(QStringLiteral("b.bin"));
+        QVERIFY(eMule::renameOnVolume(src, same));
+        QVERIFY(!QFileInfo::exists(src) && QFileInfo::exists(same));
+        // a name that is no valid UTF-16: no exception
+        QString odd = tmp.filePath(QStringLiteral("c"));
+        odd += QChar(0xD800);
+        (void)eMule::renameOnVolume(same, odd);
+        if (QFile::exists(odd))
+            QVERIFY(eMule::renameOnVolume(odd, same));
+        // over MAX_PATH
+        QString deep = tmp.path();
+        for (int i = 0; i < 4; ++i)
+            deep += QLatin1Char('/') + QString(80, QLatin1Char('d'));
+        QVERIFY(QDir().mkpath(deep));
+        const QString longName = deep + QStringLiteral("/b.bin");
+        QVERIFY(eMule::renameOnVolume(same, longName));
+        QVERIFY(eMule::renameOnVolume(longName, same));
+        const QString other = qEnvironmentVariable("EMULE_TEST_OTHER_VOLUME");
+        if (other.isEmpty())
+            QSKIP("EMULE_TEST_OTHER_VOLUME not set");
+        QTemporaryDir distant(QDir(other).filePath(QStringLiteral("emule-rename-XXXXXX")));
+        QVERIFY(distant.isValid());
+        const QString dst = distant.filePath(QStringLiteral("a.bin"));
+        QVERIFY(!eMule::renameOnVolume(same, dst));
+        QVERIFY(QFileInfo::exists(same) && !QFileInfo::exists(dst));
+        bool renamed = true;
+        QCOMPARE(eMule::relocateFile(same, dst, 0, true, &renamed), QString());
+        QVERIFY(!renamed);
+        QVERIFY(!QFileInfo::exists(same) && QFileInfo::exists(dst));
+    }
+
+private:
+    /// A folder that points to another: a junction on Windows (needs no rights), else a symlink.
+    static bool linkDir(const QString& target, const QString& link)
+    {
+#ifdef Q_OS_WIN
+        return QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                                                             QDir::toNativeSeparators(link), QDir::toNativeSeparators(target)}) == 0;
+#else
+        return QFile::link(target, link);
+#endif
     }
 };
 

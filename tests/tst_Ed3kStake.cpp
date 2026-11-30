@@ -106,7 +106,7 @@ private:
                 const QByteArray to = claimPaid ? QByteArray(32, '\0') : addressWord(kTo);
                 result = hex0x(to + word(claimReadyAt) + word(2'000'000));
             } else if (data.startsWith(keccak("stakeRate()").left(4))) {
-                result = hex0x(word(1'000'000'000'000'000'000ULL));   // 1 E3S per credit
+                result = hex0x(word(1'000'000'000'000'000'000ULL));   // 1 ED3K per credit
             } else {
                 // any other view (balance, account, delay, token, …): zeros, long enough for
                 // a struct (a short or ill-typed answer marks the endpoint failed)
@@ -225,6 +225,7 @@ void tst_Ed3kStake::burnRecordsAClaimInTheFile()
     QVERIFY(l.methods.contains(QStringLiteral("eth_sendRawTransaction")));
 
     // kept: id, to, amount, readyAt, state
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonArray a = QJsonDocument::fromJson(f.readAll()).array();
@@ -360,6 +361,7 @@ void tst_Ed3kStake::aTypedIdIsReadThenClaimed()
     QTRY_VERIFY_WITH_TIMEOUT(c.claims().front().state == Ed3kCredit::ClaimState::Paid, 20000);
     QVERIFY(!c.claims().front().claimTx.isEmpty());
     QVERIFY(c.claims().front().burnTx.isEmpty());   // not our burn
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).array().at(0).toObject();
@@ -395,7 +397,7 @@ void tst_Ed3kStake::aClaimSentBeforeARestartIsSentAgain()
         QVERIFY(c.claims().front().state == Ed3kCredit::ClaimState::Claiming);
         s.stop();
     }
-    eMule::BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).array().at(0).toObject();
@@ -431,7 +433,6 @@ Ed3kSettings tst_Ed3kStake::loopback(const QString& dir)
 Ed3kCreditPrefs tst_Ed3kStake::testChain()
 {
     Ed3kCreditPrefs p;
-    p.enabled = true;
     p.chainId = 31337;
     p.contract = kLedger;
     p.quorum = 1;

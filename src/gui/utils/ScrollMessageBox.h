@@ -145,7 +145,8 @@ inline QDialog* build(QMessageBox::Icon icon, QWidget* parent, const QString& ti
 
     // Opens at the text's height; afterwards the user may shrink it, the text scrolls
     dlg->adjustSize();
-    area->setMinimumHeight(std::min(area->minimumHeight(), 120));
+    area->setMinimumHeight(std::min(area->minimumHeight(), 40));
+    area->setMinimumWidth(std::min(width, 120));
     return dlg;
 }
 

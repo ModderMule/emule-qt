@@ -13,9 +13,12 @@
 #include <QCborMap>
 #include <QDirIterator>
 #include <QHeaderView>
+#include <QIcon>
 #include <QStandardItemModel>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <climits>
 
 using namespace eMule;
 
@@ -225,7 +228,7 @@ void tst_CountryFlags::sharedListColumn_hiddenByDefaultAndExtOnly()
 
 // Uploading and On Queue append Uploaded, Downloaded, Ratio, Session Ratio after
 // Shared List, Uploading also Slot #; all are "Show more controls" columns. Software
-// (MorphXT) comes last and shows always.
+// (MorphXT), Networks (#261) and On Queue's Position follow and show always.
 void tst_CountryFlags::clientModel_transferAndRatioColumns()
 {
     for (const auto mode : {ClientListMode::Uploading, ClientListMode::OnQueue}) {
@@ -240,7 +243,7 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
 
         const int first = model.sharedListColumn() + 1;
         const bool uploading = mode == ClientListMode::Uploading;
-        QCOMPARE(model.columnCount(), first + (uploading ? 6 : 5) + 1);   // + Peer IP
+        QCOMPARE(model.columnCount(), first + 12 + 1);   // + Peer IP
         QCOMPARE(model.headerData(first, Qt::Horizontal).toString(), QStringLiteral("Uploaded"));
         QCOMPARE(model.headerData(first + 3, Qt::Horizontal).toString(), QStringLiteral("Session Ratio"));
         QCOMPARE(model.data(model.index(0, first)).toString(), QStringLiteral("3.00 MB"));
@@ -263,9 +266,40 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
             const auto hidden = model.defaultHiddenColumns();
             QVERIFY(std::ranges::find(hidden, first + 4) == hidden.end());
         }
+        // PowerShare's source counts of the requested file: ext-only, the estimate shown at first
+        const int counts = first + 7;
+        for (int i = 0; i < 5; ++i)
+            expected.push_back(counts + i);
+        {
+            QCOMPARE(model.headerData(counts, Qt::Horizontal).toString(), QStringLiteral("Complete Sources (PowerShare)"));
+            const auto hidden = model.defaultHiddenColumns();
+            QVERIFY(std::ranges::find(hidden, counts) == hidden.end());
+            QVERIFY(std::ranges::find(hidden, counts + 1) != hidden.end());
+            for (int i = 0; i < 5; ++i) {
+                QCOMPARE(model.data(model.index(0, counts + i)).toString(), QString());   // unknown
+                QCOMPARE(model.data(model.index(0, counts + i), Qt::UserRole).toInt(), -1);
+            }
+            ClientRow counted = row;
+            counted.completeEstimate = 3;
+            counted.localComplete = 1;
+            counted.serverComplete = 0;
+            counted.serverSources = 4;
+            counted.kadSources = 12;
+            counted.partialPeers = 9;
+            counted.ed3kSources = 2;
+            model.setClients({counted});
+            QStringList shown;
+            for (int i = 0; i < 5; ++i)
+                shown << model.data(model.index(0, counts + i)).toString();
+            QCOMPARE(shown, (QStringList{QStringLiteral("3"), QStringLiteral("1"), QStringLiteral("0 of 4"),
+                                         QStringLiteral("12"), QStringLiteral("2")}));
+            QVERIFY(model.data(model.index(0, counts + 3), Qt::ToolTipRole).toString().contains(u'9'));
+            QVERIFY(model.data(model.index(0, counts + 4), Qt::ToolTipRole).toString().isEmpty());
+            model.setClients({row});
+        }
         QCOMPARE(model.extColumns(), expected);
 
-        const int software = model.columnCount() - 2;   // Peer IP is last
+        const int software = uploading ? first + 5 : first + 4;
         QCOMPARE(model.headerData(software, Qt::Horizontal).toString(), QStringLiteral("Software"));
         QCOMPARE(model.data(model.index(0, software)).toString(), QStringLiteral("Unknown"));
         ClientRow named = row;
@@ -274,11 +308,39 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
         QCOMPARE(model.data(model.index(0, software)).toString(), QStringLiteral("eMule v0.50a"));
         const auto hidden = model.defaultHiddenColumns();
         QVERIFY(std::ranges::find(hidden, software) == hidden.end());
+
+        // Networks: the peer's network; an ed3k node also its file's join
+        const int networks = software + 1;
+        QCOMPARE(model.networksColumn(), networks);
+        QCOMPARE(model.headerData(networks, Qt::Horizontal).toString(), QStringLiteral("Networks"));
+        QCOMPARE(model.data(model.index(0, networks), Qt::UserRole).toString(), QStringLiteral("eD2K"));
+        ClientRow node = row;
+        node.network = ClientNetwork::Ed3k;
+        node.userName = QStringLiteral("peer");
+        model.setClients({node});
+        QCOMPARE(model.data(model.index(0, networks), Qt::UserRole).toString(), QStringLiteral("ed3k"));
+        QCOMPARE(model.data(model.index(0, 0)).toString(), QStringLiteral("peer"));   // no "(ed3k)" suffix
+        QVERIFY(!model.data(model.index(0, networks), Qt::DecorationRole).value<QIcon>().isNull());
+        if (!uploading) {
+            // Position: the estimated order; unknown sorts last
+            const int position = networks + 1;
+            QCOMPARE(model.headerData(position, Qt::Horizontal).toString(), QStringLiteral("Position"));
+            QCOMPARE(model.data(model.index(0, position)).toString(), QString());
+            QCOMPARE(model.data(model.index(0, position), Qt::UserRole).toInt(), INT_MAX);
+            node.nextPosition = 4;
+            model.setClients({node});
+            QCOMPARE(model.data(model.index(0, position)).toString(), QStringLiteral("4"));
+            QCOMPARE(model.data(model.index(0, position), Qt::UserRole).toInt(), 4);
+        }
     }
-    // The other two tabs append Peer IP immediately after Shared List.
+    // Downloading keeps Shared List before Peer IP, Known Clients adds its two score factors
+    ClientListModel downloading(ClientListMode::Downloading);
+    QCOMPARE(downloading.sharedListColumn(), downloading.columnCount() - 2);   // Peer IP is last
+    QCOMPARE(downloading.extColumns(), std::vector<int>{downloading.sharedListColumn()});
     ClientListModel known(ClientListMode::KnownClients);
-    QCOMPARE(known.sharedListColumn(), known.columnCount() - 2);
-    QCOMPARE(known.extColumns(), std::vector<int>{known.sharedListColumn()});
+    const int list = known.sharedListColumn();
+    QCOMPARE(known.columnCount(), list + 3 + 1);   // + Peer IP
+    QCOMPARE(known.extColumns(), (std::vector<int>{list, list + 1, list + 2}));
 }
 
 void tst_CountryFlags::clientModel_peerIp()

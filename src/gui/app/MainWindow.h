@@ -159,6 +159,9 @@ public:
     /// Usenet / Torrents / Hoster buttons follow usenetEnabled / btEnabled / hosterDownloadsOn;
     /// a hidden current tab falls back to Transfers. After a toolbar rebuild and a prefs change.
     void applyFeatureTabs();
+    /// applyFeatureTabs() plus what else follows a network switch. After Options and
+    /// once the core's values arrive.
+    void applyFeatureSwitches();
     /// A torrent or magnet arrived: true while btEnabled, else says so and offers Options
     [[nodiscard]] bool requireBitTorrent();
     /// An NZB (file, URL, drop) arrived: true while usenetEnabled, else says so and offers Options
@@ -221,6 +224,8 @@ public:
     /// Shown in place of "Disconnected", with @p reason as the tooltip. Call before
     /// setEd2kStatus(), which redraws the label.
     void setNetworkBlocked(bool blocked, const QString& reason);
+    /// The core's bindAddress holds for this process too, unless the core runs elsewhere.
+    void updateBindScope();
     /// Connection checker (#115): internet down, the daemon holds eD2K.
     void setConnectionOffline(bool offline, const QString& reason);
 
@@ -354,6 +359,8 @@ private slots:
     void onFirstTimeWizard();
     void maybeShowFirstStartWizard();
     void onIPFilter();
+    /// Tools › Backup Config (#268): the core copies its config folder to a folder picked
+    void onBackupConfig();
     void onPasteLinks();
     void onSchedulerToggle();
     void onToolbarContextMenu(const QPoint& pos);
@@ -402,6 +409,8 @@ private:
     /// SkinInstaller done: an updated active skin is applied again
     void onSkinInstalled(const QString& id, bool ok);
     void setupStatusBar();
+    /// A status bar pane: 16 px icon and @p label (made here)
+    QWidget* addStatusPane(const QString& icon, QLabel*& label);
     /// m_statusFreeSpace for the current page: torrent, Usenet, hoster or incoming folder
     void updateFreeSpaceLabel();
     /// m_statusSessionTotals from m_sessionTotals, hidden while the option is off
@@ -515,6 +524,8 @@ private:
     QLabel* m_statusVpn = nullptr;    ///< VpnPromo link while eD2K is connected
     bool m_vpnLogShown = false;       ///< VpnPromo line written to Server Info once
     QLabel* m_statusUss = nullptr;    ///< Upload SpeedSense ping, MFC SBarUSS
+    QWidget* m_statusFreeSpaceWidget = nullptr;       ///< icon + m_statusFreeSpace
+    QWidget* m_statusSessionTotalsWidget = nullptr;   ///< icon + m_statusSessionTotals
     QLabel* m_statusFreeSpace = nullptr;   ///< free space of the current window's save folder (#165)
     QCborMap m_saveFolderSpace;
     QLabel* m_statusSessionTotals = nullptr;   ///< session down/up of all networks (#223)
@@ -553,6 +564,10 @@ private:
 
     // System tray icon for popup notifications
     QSystemTrayIcon* m_trayIcon = nullptr;
+    // what applyFeatureTabs() last showed
+    bool m_torrentsShown = false;
+    bool m_hosterShown = false;
+    bool m_usenetShown = false;
     bool m_quitRequested = false;   ///< explicit quit: close must not go to the tray
     Qt::WindowStates m_stateBeforeMinimize = Qt::WindowNoState;   // maximized/fullscreen only
     QElapsedTimer m_restoreRequested; ///< restoreWindow() call; stale "minimized" may still arrive

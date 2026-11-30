@@ -55,6 +55,7 @@ SOURCE_DIRS=(
     "$PROJECT_DIR/src/core/search/SearchExprParser.cpp"
     "$PROJECT_DIR/src/core/webserver/WebServer.h"
     "$PROJECT_DIR/src/core/webserver/WebServer.cpp"
+    "$PROJECT_DIR/src/core/webserver/WebServerUi.cpp"
     "$PROJECT_DIR/src/core/webserver/WebTemplateStrings.h"
 )
 
@@ -77,7 +78,7 @@ find_qt_tool() {
     fi
 
     # 2) Known Qt installation path
-    local known="/Users/daniel/Qt/6.10.2/macos/bin/$tool"
+    local known="/Users/daniel/Qt/6.12.1/macos/bin/$tool"
     if [ -x "$known" ]; then
         echo "$known"
         return

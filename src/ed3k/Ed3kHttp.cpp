@@ -8,6 +8,7 @@
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QHostInfo>
 #include <QPointer>
@@ -25,6 +26,8 @@ namespace {
 
 // headers at most 64 of 8 KiB (host-io.md "Limits"); a bit of room for the status line
 constexpr qsizetype kMaxHeaderBytes = 64 * 8 * 1024 + 1024;
+/// One chunk size line; all trailers together
+constexpr qsizetype kMaxChunkLine = 8 * 1024;
 
 QByteArray methodName(std::uint32_t m)
 {
@@ -87,6 +90,7 @@ struct Ed3kHttp::Request {
     bool chunked = false;
     bool noBody = false;
     bool chunkTrailer = false;
+    qsizetype trailerBytes = 0;
 
     ~Request()
     {
@@ -132,7 +136,7 @@ void Ed3kHttp::start(const ::ed3k::event::HttpRequest& req)
         }
         r->reportProxy = m_reportProxy;
     } else if (req.via != ED3K_HTTP_VIA_NORMAL) {
-        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: unknown route %2").arg(id).arg(int(req.via)); });
+        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: unknown route %2").arg(argStr(id), argStr(int(req.via))); });
         m_answers.failed(id);
         return;
     }
@@ -349,13 +353,13 @@ void Ed3kHttp::onSocketError(std::uint64_t id)
             onDisconnected(id);
             return;
         }
-        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: %2").arg(id).arg(r.socket->errorString()); });
+        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: %2").arg(argStr(id), argStr(r.socket->errorString())); });
         fail(id);   // broken transfer
         return;
     }
     if (r.tcpUp || r.literal) {
         // TLS failure, or the one address of a literal URL: no other address (host-io.md)
-        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: %2").arg(id).arg(r.socket->errorString()); });
+        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: %2").arg(argStr(id), argStr(r.socket->errorString())); });
         fail(id);
         return;
     }
@@ -435,6 +439,11 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
             if (r.chunkTrailer) {
                 // trailers end with an empty line
                 const qsizetype end = r.in.indexOf("\r\n");
+                r.trailerBytes += end < 0 ? 0 : end + 2;
+                if (r.trailerBytes > kMaxChunkLine || (end < 0 && r.in.size() > kMaxChunkLine)) {
+                    fail(id);
+                    return false;
+                }
                 if (end < 0)
                     return true;
                 const bool last = end == 0;
@@ -446,6 +455,10 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
                 continue;
             }
             const qsizetype eol = r.in.indexOf("\r\n");
+            if (eol > kMaxChunkLine || (eol < 0 && r.in.size() > kMaxChunkLine)) {
+                fail(id);
+                return false;
+            }
             if (eol < 0)
                 return true;
             QByteArray sizeText = r.in.left(eol);
@@ -516,7 +529,7 @@ void Ed3kHttp::finish(std::uint64_t id)
         m_answers.rpcAnswer(id, r->body);
         return;
     }
-    logEd3kDebug([&]() -> QString { return QStringLiteral("rpc %1: status %2").arg(id).arg(r->status); });
+    logEd3kDebug([&]() -> QString { return QStringLiteral("rpc %1: status %2").arg(argStr(id), argStr(r->status)); });
     if (m_answers.rpcFailed)
         m_answers.rpcFailed(id);
 }

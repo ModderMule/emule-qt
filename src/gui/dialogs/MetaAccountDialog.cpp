@@ -22,6 +22,7 @@
 #include <QPushButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -43,7 +44,7 @@ MetaStatus statusOf(const QCborMap& m)
 } // namespace
 
 MetaAccountDialog::MetaAccountDialog(IpcClient* ipc, const QCborMap& meta, Purpose purpose, QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_ipc(ipc)
     , m_purpose(purpose)
 {
@@ -165,7 +166,7 @@ void MetaAccountDialog::applyMeta(const QCborMap& meta)
     } else if (loggedIn) {
         const qint64 expires = meta.value(QStringLiteral("expiresAt")).toInteger();
         const QString until = expires > 0
-            ? QLocale().toString(QDateTime::fromSecsSinceEpoch(expires), QLocale::ShortFormat)
+            ? toDisplayString(QDateTime::fromSecsSinceEpoch(expires))
             : tr("no expiry");
         info = tr("Logged in to <b>%1</b> as <b>%2</b>.<br>Access until: %3")
                    .arg(server.toHtmlEscaped(), username.toHtmlEscaped(), until);
@@ -206,7 +207,7 @@ void MetaAccountDialog::applyMeta(const QCborMap& meta)
     m_closeButton->setText(m_purpose == Purpose::Download && needLogin ? tr("Cancel") : tr("Close"));
     if (needLogin)
         (m_user->text().isEmpty() ? m_user : m_pass)->setFocus();
-    adjustSize();
+    refit();
 }
 
 void MetaAccountDialog::onLogin()

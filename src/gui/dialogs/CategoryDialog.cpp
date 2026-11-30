@@ -28,7 +28,7 @@ namespace eMule {
 
 CategoryDialog::CategoryDialog(const DownloadCategory& category,
                                const QString& defaultIncomingDir, QWidget* parent, IpcClient* ipc)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_category(category)
     , m_defaultIncomingDir(defaultIncomingDir)
     , m_ipc(ipc)
@@ -123,7 +123,7 @@ CategoryDialog::CategoryDialog(const DownloadCategory& category,
 
     // MFC's 230x221 dialog units at the default font. A floor, not a cap — the
     // labels here are long enough that a translation will need more.
-    DialogSizing::applyFixedSize(this, QSize(400, 340));
+    DialogSizing::applySize(this, QSize(400, 340), QSize(400, 340));
 }
 
 // ---------------------------------------------------------------------------

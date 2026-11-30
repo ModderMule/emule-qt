@@ -3,7 +3,13 @@
 
 #include "TestHelpers.h"
 #include "archive/ArchiveUnpack.h"
+#include "archive/ExternalUnpacker.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <zlib.h>
@@ -53,7 +59,47 @@ private slots:
     void truncatedGzip_doesNotYieldPartialData();
     void empty_staysEmpty();
     void sizeCap_rejectsOversizedExpansion();
+    void sizeCap_isForAllMembersTogether();
+    void harvest_leavesLinkedFoldersOut();
 };
+
+void tst_ArchiveUnpack::harvest_leavesLinkedFoldersOut()
+{
+    // an external tool may unpack a junction or symlink: what it points to is not the archive's
+    QTemporaryDir tmp;
+    const QString outside = tmp.filePath(QStringLiteral("outside"));
+    const QString staging = tmp.filePath(QStringLiteral("stage"));
+    const QString dest = tmp.filePath(QStringLiteral("dest"));
+    QVERIFY(QDir().mkpath(outside) && QDir().mkpath(staging + QStringLiteral("/sub")) && QDir().mkpath(dest));
+    for (const QString& path : {outside + QStringLiteral("/secret.txt"), staging + QStringLiteral("/sub/a.txt")}) {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("x") == 1);
+    }
+    const QString link = staging + QStringLiteral("/link");
+#ifdef Q_OS_WIN
+    QCOMPARE(QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                                                           QDir::toNativeSeparators(link), QDir::toNativeSeparators(outside)}), 0);
+#else
+    QVERIFY(QFile::link(outside, link));
+#endif
+    ExternalUnpacker::Result result;
+    ExternalUnpacker::harvest(staging, dest, result);
+    QCOMPARE(result.extractedFiles, QStringList{dest + QStringLiteral("/sub/a.txt")});
+    QVERIFY(QFileInfo::exists(outside + QStringLiteral("/secret.txt")));
+    QVERIFY(!QFileInfo::exists(dest + QStringLiteral("/link/secret.txt")));
+}
+
+void tst_ArchiveUnpack::sizeCap_isForAllMembersTogether()
+{
+    const QByteArray zip = buildMinimalZip({
+        ZipMember{"a.p2p", QByteArray(600, 'a')},
+        ZipMember{"b.p2p", QByteArray(600, 'b')},
+    });
+    QVERIFY(unwrapDownload(zip, {}, 1200).error.isEmpty());
+    const UnwrapResult r = unwrapDownload(zip, {}, 1000);
+    QVERIFY(!r.error.isEmpty());
+    QVERIFY(r.data.isEmpty());
+}
 
 // ---------------------------------------------------------------------------
 // Compressed payloads

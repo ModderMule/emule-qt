@@ -2,6 +2,7 @@
 
 #include "add/BtAddSource.h"
 #include "session/BtJoinDiskIo.h"
+#include "session/BtLocateFiles.h"
 #include "session/BtPeerGate.h"
 #include "session/BtSettingsMap.h"
 #include "torrent/BtTorrentView.h"
@@ -10,8 +11,10 @@
 #include "stats/NetworkCounters.h"
 #include "stats/Statistics.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/ShareRatio.h"
+#include "utils/ArgStr.h"
 
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/announce_entry.hpp>
@@ -34,12 +37,15 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSaveFile>
 #include <QSet>
 #include <QTcpServer>
+#include <QThreadPool>
 #include <QUdpSocket>
 
 #include <algorithm>
@@ -104,10 +110,15 @@ const QString kResumeSuffix = QStringLiteral(".fastresume");
 const QString kOptionsFile = QStringLiteral("torrent-options.json");
 /// the ed3k:file links torrents were added with (torrent.md §4.1)
 const QString kLinksFile = QStringLiteral("ed3k-links.json");
+/// #224: torrent files used where they were found
+const QString kLocatedFile = QStringLiteral("located-files.json");
+/// a partial moved off the torrent's path while its file is linked
+const QString kLocatedAside = QStringLiteral(".located-old");
 /// magnets to stop once their metadata is in (BtAddSource::applyStopAfterMetadata)
 const QString kStopsFile = QStringLiteral("stop-after-metadata.json");
 /// strict I2P only torrents: the clearnet trackers and web seeds set aside (BtSession::Impl::I2pOnly)
 const QString kI2pOnlyFile = QStringLiteral("i2p-only.json");
+const QString kI2pListWaitFile = QStringLiteral("i2p-list-wait.json");
 /// what a strict I2P only torrent switches off: peers it would find in the clear
 constexpr lt::torrent_flags_t kI2pOnlyOff = lt::torrent_flags::disable_dht | lt::torrent_flags::disable_pex
                                           | lt::torrent_flags::disable_lsd;
@@ -136,6 +147,22 @@ QByteArray readAll(const QString& path)
     return BackgroundFileWriter::readFile(path).value_or(QByteArray());
 }
 
+/// A state file there but damaged: its .bak (a missing one was deleted on purpose)
+QJsonDocument readJson(const QString& path)
+{
+    QJsonParseError err{};
+    const QByteArray data = readAll(path);
+    QJsonDocument doc = QJsonDocument::fromJson(data, &err);
+    if (err.error == QJsonParseError::NoError || !QFileInfo::exists(path))
+        return doc;
+    const QString bak = path + QStringLiteral(".bak");
+    QJsonDocument old = QJsonDocument::fromJson(readAll(bak), &err);
+    if (err.error != QJsonParseError::NoError)
+        return doc;
+    logWarning(QStringLiteral("BitTorrent: %1 damaged, read %2").arg(QFileInfo(path).fileName(), QFileInfo(bak).fileName()));
+    return old;
+}
+
 /// lt::read_resume_data, but the saved "i2p" key wins: libtorrent sets the flag again for
 /// any .i2p tracker, which turned "I2P and direct" into "I2P only" on every restart (#241)
 lt::add_torrent_params readResume(const QByteArray& data, lt::error_code& ec)
@@ -155,10 +182,30 @@ lt::add_torrent_params readResume(const QByteArray& data, lt::error_code& ec)
     return atp;
 }
 
+/// readResume of a resume file, its .bak when the file is damaged (#264)
+lt::add_torrent_params readResumeOrBak(const QString& path, lt::error_code& ec)
+{
+    lt::add_torrent_params atp = readResume(readAll(path), ec);
+    if (!ec)
+        return atp;
+    const QString bak = path + QStringLiteral(".bak");
+    if (!QFileInfo::exists(bak))
+        return atp;
+    lt::error_code bakEc;
+    lt::add_torrent_params old = readResume(readAll(bak), bakEc);
+    if (bakEc)
+        return atp;
+    logWarning(QStringLiteral("BitTorrent: resume data %1 damaged (%2), read its .bak")
+                   .arg(QFileInfo(path).fileName(), QString::fromStdString(ec.message())));
+    ec.clear();
+    return old;
+}
+
 /// Synced, now: for the stop only, every other save is writeQueued.
 bool writeAtomic(const QString& path, const std::vector<char>& data)
 {
     BackgroundFileWriter::instance().discard(path);   // an older queued copy must not land after this
+    BackgroundFileWriter::keepBak(path);   // #264: the torrent list had no second copy
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
         return false;
@@ -173,7 +220,7 @@ bool writeAtomic(const QString& path, const std::vector<char>& data)
 /// disk (report 43). The writer logs a failed write.
 void writeQueued(const QString& path, const QByteArray& json)
 {
-    BackgroundFileWriter::instance().write(path, json, {});
+    BackgroundFileWriter::instance().write(path, json, &BackgroundFileWriter::saveFileKeepBak);
 }
 
 /// Off the main thread: a commit syncs, seconds on a busy disk (report 23); the encode
@@ -187,7 +234,7 @@ void writeLater(const QString& path, lt::add_torrent_params params)
             const std::vector<char> buf = lt::write_resume_data_buf(*p);
             return QByteArray(buf.data(), qsizetype(buf.size()));
         },
-        &BackgroundFileWriter::saveFile);
+        &BackgroundFileWriter::saveFileKeepBak);
 }
 
 /// The file name of a torrent's resume data: its hash, no ':'.
@@ -336,6 +383,13 @@ lt::torrent_status addedStatus(const lt::add_torrent_params& p, const lt::torren
     return st;
 }
 
+/// seeds besides us: the scrape counts us once we announced as seed, a seed has no
+/// seed peers (libtorrent drops seed-to-seed links), so the scrape is the main source
+int otherSeeds(const BtTorrentRow& row)
+{
+    return std::max(row.seeds, row.seedsTotal - 1);
+}
+
 } // namespace
 
 struct BtSession::Impl {
@@ -389,6 +443,9 @@ struct BtSession::Impl {
     int redundantIdx = lt::find_metric_idx("net.recv_redundant_bytes");
     int peersIdx = lt::find_metric_idx("peer.num_peers_connected");
     bool listening = false;
+    /// TCP listen port from listen_succeeded_alert; session::listen_port() is a blocking
+    /// call into the network thread, which stalled the core's 1 s stats tick
+    quint16 listenPort = 0;
     /// listenPort 0 (random): the port picked at start, kept until stop
     mutable quint16 randomPort = 0;
     int dhtNodes = 0;
@@ -409,12 +466,34 @@ struct BtSession::Impl {
     /// strict = I2P only; flag on = I2P only, unless the session mixes; else any .i2p tracker = mixed
     BtI2pMode i2pModeOf(const QString& id)
     {
+        if (const auto mode = i2pModeByFlags(id))
+            return *mode;
+        return i2pModeByTrackers(ask(id, Ask::Trackers).trackers);
+    }
+    /// i2pModeOf from the cached tracker list, never an ask: every row, every poll
+    [[nodiscard]] BtI2pMode cachedI2pModeOf(const QString& id) const
+    {
+        if (const auto mode = i2pModeByFlags(id))
+            return *mode;
+        const auto dt = details.find(id);
+        return dt != details.end() ? i2pModeByTrackers(dt->second.trackers) : BtI2pMode::Direct;
+    }
+    /// what flags and lists decide; nullopt: the trackers do
+    [[nodiscard]] std::optional<BtI2pMode> i2pModeByFlags(const QString& id) const
+    {
         if (i2pOnly.contains(id))
             return BtI2pMode::I2pOnly;
         const auto r = rows.find(id);
         if (r != rows.end() && r->second.i2p)
             return settings.i2pMixed ? BtI2pMode::Mixed : BtI2pMode::I2pOnly;
-        const auto& trackers = ask(id, Ask::Trackers).trackers;
+        // list held until metadata: still mixed
+        if (settings.i2pEnabled && settings.i2pMixed && i2pListWait.contains(id))
+            return BtI2pMode::Mixed;
+        return std::nullopt;
+    }
+    /// any .i2p tracker on a normal torrent: mixed
+    [[nodiscard]] static BtI2pMode i2pModeByTrackers(const std::vector<lt::announce_entry>& trackers)
+    {
         const bool any = std::ranges::any_of(trackers, [](const lt::announce_entry& a) { return BtAddSource::isI2pTracker(a.url); });
         return any ? BtI2pMode::Mixed : BtI2pMode::Direct;
     }
@@ -430,7 +509,7 @@ struct BtSession::Impl {
     void loadLinks()
     {
         links.clear();
-        const QJsonObject root = QJsonDocument::fromJson(readAll(linksPath())).object();
+        const QJsonObject root = readJson(linksPath()).object();
         for (auto it = root.begin(); it != root.end(); ++it)
             links[it.key()] = it.value().toString();
     }
@@ -441,6 +520,180 @@ struct BtSession::Impl {
             root.insert(id, link);
         const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Compact);
         writeQueued(linksPath(), json);
+    }
+    /// #224: file index → path used in place (kLocatedFile)
+    std::map<QString, std::map<int, QString>> located;
+    /// a Locate Files run: scan on a worker, then pause, link, recheck
+    struct Locating {
+        quint64 run = 0;
+        std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
+        std::function<void(std::optional<BtLocateReport>)> done;
+        BtLocateReport report;
+        std::map<int, QString> links;   ///< renames asked, or still to ask
+        std::map<int, QString> aside;   ///< file → its partial, moved off the path
+        std::map<int, BtLocateCopy> copies;   ///< not proved whole: pieces still to copy
+        std::map<int, int> copyWait;          ///< piece given to add_piece → its file
+        std::set<int> copiedFiles;
+        quint64 copyBatch = 0;
+        bool waitingPause = false;
+        bool wasPaused = false;
+        bool wasAuto = false;
+    };
+    std::map<QString, Locating> locating;
+    quint64 locateRuns = 0;
+    /// removed with files, some linked: libtorrent deleted only the part file, these go after
+    struct DeleteAfter {
+        QString savePath;
+        QStringList paths;
+    };
+    std::map<QString, DeleteAfter> deleteAfter;
+    [[nodiscard]] QString locatedPath() const { return QDir(settings.stateDir).filePath(kLocatedFile); }
+    void loadLocated()
+    {
+        located.clear();
+        const QJsonObject root = readJson(locatedPath()).object();
+        for (auto it = root.begin(); it != root.end(); ++it) {
+            const QJsonObject files = it.value().toObject();
+            for (auto f = files.begin(); f != files.end(); ++f)
+                located[it.key()][f.key().toInt()] = f.value().toString();
+        }
+    }
+    void saveLocated() const
+    {
+        QJsonObject root;
+        for (const auto& [id, files] : located) {
+            QJsonObject o;
+            for (const auto& [f, path] : files)
+                o.insert(QString::number(f), path);
+            root.insert(id, o);
+        }
+        writeQueued(locatedPath(), QJsonDocument(root).toJson(QJsonDocument::Compact));
+    }
+    /// Where file @p f is: its found place, else under the save path.
+    [[nodiscard]] QString filePath(const QString& id, const lt::file_storage& fs, lt::file_index_t f, const QString& save) const
+    {
+        if (const auto it = located.find(id); it != located.end())
+            if (const auto l = it->second.find(int(f)); l != it->second.end())
+                return l->second;
+        return QString::fromStdString(fs.file_path(f, save.toStdString()));
+    }
+    /// Torrent stopped: partials off the path, libtorrent pointed at the found files.
+    void linkLocated(const QString& id)
+    {
+        const auto it = locating.find(id);
+        const auto h = handle(id);
+        const auto ti = torrentFile(id);
+        const auto row = rows.find(id);
+        if (it == locating.end())
+            return;
+        Locating& l = it->second;
+        l.waitingPause = false;
+        if (!h.is_valid() || !ti || row == rows.end()) {
+            l.report.failed += int(l.links.size());
+            l.links.clear();
+            finishLocate(id);
+            return;
+        }
+        const lt::file_storage& fs = ti->layout();
+        // was: rename_file straight on: refused (file_exists) while a partial is at the old path
+        for (auto link = l.links.begin(); link != l.links.end();) {
+            const QString old = filePath(id, fs, lt::file_index_t(link->first), row->second.savePath);
+            if (QFileInfo::exists(old)) {
+                const QString aside = old + kLocatedAside;
+                QFile::remove(aside);
+                if (!QFile::rename(old, aside)) {
+                    logWarning(QStringLiteral("BitTorrent: could not move \"%1\" aside").arg(old));
+                    ++l.report.failed;
+                    link = l.links.erase(link);
+                    continue;
+                }
+                l.aside[link->first] = aside;
+            }
+            ++link;
+        }
+        if (l.links.empty()) {
+            finishLocate(id);
+            return;
+        }
+        for (const auto& [f, path] : l.links)
+            h.rename_file(lt::file_index_t(f), path.toStdString());
+    }
+    void fileLinked(const QString& id, int file, bool ok)
+    {
+        const auto it = locating.find(id);
+        if (it == locating.end())
+            return;
+        Locating& l = it->second;
+        const auto link = l.links.find(file);
+        if (link == l.links.end())
+            return;
+        const auto aside = l.aside.find(file);
+        if (ok) {
+            located[id][file] = link->second;
+            ++l.report.linked;
+            if (aside != l.aside.end())
+                QFile::remove(aside->second);
+        } else {
+            ++l.report.failed;
+            if (aside != l.aside.end()) {
+                QString back = aside->second;
+                back.chop(kLocatedAside.size());
+                QFile::rename(aside->second, back);
+            }
+        }
+        if (aside != l.aside.end())
+            l.aside.erase(aside);
+        l.links.erase(link);
+        if (l.links.empty())
+            finishLocate(id);
+    }
+    void finishLocate(const QString& id)
+    {
+        auto node = locating.extract(id);
+        if (node.empty())
+            return;
+        Locating& l = node.mapped();
+        if (const auto h = handle(id); h.is_valid()) {
+            if (l.report.linked > 0) {
+                saveLocated();
+                h.clear_error();
+                h.force_recheck();
+                saveResume(h);
+            } else if (l.report.copied > 0) {
+                saveResume(h);
+            }
+            if (l.wasAuto)
+                h.set_flags(lt::torrent_flags::auto_managed);
+            if (!l.wasPaused)
+                h.resume();
+        }
+        if (l.done)
+            l.done(l.report);
+    }
+    /// A piece given to add_piece came back: the batch done, the next one.
+    void pieceCopied(BtSession* q, const QString& id, int piece, bool ok)
+    {
+        const auto it = locating.find(id);
+        if (it == locating.end())
+            return;
+        Locating& l = it->second;
+        const auto w = l.copyWait.find(piece);
+        if (w == l.copyWait.end())
+            return;
+        if (ok)
+            l.copiedFiles.insert(w->second);
+        l.copyWait.erase(w);
+        if (l.copyWait.empty())
+            QMetaObject::invokeMethod(q, [q, id] { q->locateCopyNext(id); }, Qt::QueuedConnection);
+    }
+    void cancelLocate(const QString& id)
+    {
+        auto node = locating.extract(id);
+        if (node.empty())
+            return;
+        node.mapped().cancel->store(true);
+        if (node.mapped().done)
+            node.mapped().done(std::nullopt);
     }
     /// ids stopped at metadata (kStopsFile); default_dont_download is not in the resume data
     QSet<QString> stopAtMeta;
@@ -466,8 +719,30 @@ struct BtSession::Impl {
     std::map<QString, QSet<int>> unflushed;
     /// pieces of the flush asks not answered yet
     std::map<QString, QSet<int>> flushingPieces;
-    /// streamFrom(): the first missing piece given deadlines; another one clears them
-    std::map<QString, int> streamFocus;
+    /// Previews: pieces given deadlines, when last asked for. Per piece, not one window: a
+    /// player reads head and tail over two connections at once
+    std::map<QString, std::map<int, std::chrono::steady_clock::time_point>> streamFocus;
+    /// A file a preview reads.
+    struct PreviewFile {
+        int index = -1;
+        QString path;
+        QString name;
+        qint64 size = 0;
+        qint64 base = 0;   ///< in the torrent
+        qint64 pieceLength = 0;
+        int firstPiece = 0;
+        int lastPiece = 0;
+        bool skipped = false;   ///< priority 0
+    };
+    /// @p fileIndex -1: the largest playable file, without one the largest.
+    [[nodiscard]] std::optional<PreviewFile> previewFile(const QString& id, int fileIndex);
+    /// Piece passed; may still be in the write cache.
+    [[nodiscard]] bool hasPiece(const QString& id, int piece) const;
+    /// A passed piece is on disk once a flush asked after it has come back.
+    [[nodiscard]] bool onDisk(const QString& id, int piece) const;
+    /// The missing pieces of @p first..@p last before all others; pieces no preview asks for
+    /// any more go back to their file's priority.
+    void fetchForPreview(const QString& id, int first, int last);
     /// "Download preview parts first": first + last pieces of each wanted previewable
     /// file at top priority. Again after each file priority change (it resets them)
     void applyPreviewPieces(const lt::torrent_handle& h, const QString& id);
@@ -475,6 +750,8 @@ struct BtSession::Impl {
     std::map<QString, QBitArray> have;
     /// checked, a join attached: torrentChecked waits for the status with the new pieces
     QSet<QString> checkWaited;
+    /// files checked since the last (re)check began: before that, nobody else writes (#264)
+    QSet<QString> checked;
     /// File priorities sent, not yet applied: libtorrent 2.x updates them only when the
     /// disk job returns (file_prio_alert), a poll in between read the old ones (report 21)
     struct PendingPriorities {
@@ -507,14 +784,13 @@ struct BtSession::Impl {
     void loadStops()
     {
         stopAtMeta.clear();
-        for (const QJsonValue& v : QJsonDocument::fromJson(readAll(stopsPath())).array())
+        for (const QJsonValue& v : readJson(stopsPath()).array())
             stopAtMeta.insert(v.toString());
     }
     void saveStops() const
     {
         if (stopAtMeta.isEmpty()) {
-            BackgroundFileWriter::instance().discard(stopsPath());
-            QFile::remove(stopsPath());
+            BackgroundFileWriter::instance().removeWithBak(stopsPath());
             return;
         }
         QJsonArray ids;
@@ -533,6 +809,8 @@ struct BtSession::Impl {
         std::vector<lt::download_priority_t> priorities;
         std::vector<lt::peer_info> peers;
         std::vector<lt::announce_entry> trackers;
+        int trackerAsks = 0;            ///< post_trackers without their alert yet
+        int staleTrackerAsks = 0;       ///< of those, asked before our last edit: ignored
         std::vector<int> availability;
         std::array<QElapsedTimer, 4> asked;
     };
@@ -596,7 +874,10 @@ struct BtSession::Impl {
             h.post_file_priorities();
             break;
         case Ask::Peers: h.post_peer_info(); break;
-        case Ask::Trackers: h.post_trackers(); break;
+        case Ask::Trackers:
+            ++dt.trackerAsks;
+            h.post_trackers();
+            break;
         case Ask::Availability:
             // piece_availability asserts without metadata
             if (const auto ti = h.torrent_file(); ti && ti->is_valid())
@@ -604,6 +885,13 @@ struct BtSession::Impl {
             break;
         }
         return dt;
+    }
+    /// our list after replace_trackers: answers still on their way show the old one
+    void setCachedTrackers(const QString& id, std::vector<lt::announce_entry> trackers)
+    {
+        Detail& dt = details[id];
+        dt.trackers = std::move(trackers);
+        dt.staleTrackerAsks = dt.trackerAsks;
     }
     /// what an add knows already: trackers and priorities before libtorrent's first answer
     void seedDetail(const QString& id, const lt::add_torrent_params& p)
@@ -649,9 +937,43 @@ struct BtSession::Impl {
         auto it = handles.find(id);
         return it == handles.end() || !it->second.is_valid() ? lt::torrent_handle{} : it->second;
     }
+    /// addCandidate(): hidden, not kept across a restart
+    QSet<QString> candidates;
+    QHash<QString, QList<int>> candidateWanted;   ///< setCandidatePieces()
+    QSet<QString> candidateFinished;   ///< all of them here: libtorrent left the seeds
+    QSet<QString> candidateI2p;        ///< has or had I2P peers: no endpoint to dial them by
+    QSet<QString> candidateRevive;     ///< asked for its resume data, to get its peers
+    /// seen connected, dialled by us; the resume data leaves a dropped one out
+    std::map<QString, std::set<lt::tcp::endpoint>> candidatePeers;
+    static constexpr std::size_t kMaxCandidatePeers = 200;
+    [[nodiscard]] bool candidateMisses(const QString& id) const
+    {
+        const auto hv = have.find(id);
+        return std::ranges::any_of(candidateWanted.value(id), [&](int p) { return hv == have.end() || p >= hv->second.size() || !hv->second.testBit(p); });
+    }
+    /// More is wanted of a finished candidate: libtorrent does not dial the seeds it left again
+    /// (its count of peers to dial is of when it was finished), so its peers go and come back.
+    void reviveCandidate(const lt::torrent_handle& h, const QString& id)
+    {
+        if (!h.is_valid() || candidateRevive.contains(id))
+            return;
+        candidateRevive.insert(id);
+        h.save_resume_data();
+        ++outstandingResume;
+    }
+    void forgetCandidate(const QString& id)
+    {
+        candidateWanted.remove(id);
+        candidateFinished.remove(id);
+        candidateI2p.remove(id);
+        candidateRevive.remove(id);
+        candidatePeers.erase(id);
+    }
     void saveResume(const lt::torrent_handle& h, lt::resume_data_flags_t flags = lt::torrent_handle::save_info_dict)
     {
         if (!h.is_valid())
+            return;
+        if (!candidates.isEmpty() && candidates.contains(BtTorrentView::idOf(h.info_hashes())))
             return;
         h.save_resume_data(flags);
         ++outstandingResume;
@@ -662,6 +984,63 @@ struct BtSession::Impl {
     [[nodiscard]] QString i2pOnlyPath() const { return QDir(settings.stateDir).filePath(kI2pOnlyFile); }
     void loadI2pOnly();
     void saveI2pOnly() const;
+    /// magnets without metadata: URLs of the I2P list added so far; empty = list held back
+    std::map<QString, QStringList> i2pListWait;
+    [[nodiscard]] QString i2pListWaitPath() const { return QDir(settings.stateDir).filePath(kI2pListWaitFile); }
+    void loadI2pListWait()
+    {
+        i2pListWait.clear();
+        const QJsonObject root = readJson(i2pListWaitPath()).object();
+        for (auto it = root.begin(); it != root.end(); ++it) {
+            QStringList urls;
+            for (const QJsonValue& v : it.value().toArray())
+                urls << v.toString();
+            i2pListWait[it.key()] = urls;
+        }
+    }
+    void saveI2pListWait() const
+    {
+        if (i2pListWait.empty()) {
+            BackgroundFileWriter::instance().removeWithBak(i2pListWaitPath());
+            return;
+        }
+        QJsonObject root;
+        for (const auto& [id, urls] : i2pListWait)
+            root.insert(id, QJsonArray::fromStringList(urls));
+        writeQueued(i2pListWaitPath(), QJsonDocument(root).toJson(QJsonDocument::Compact));
+    }
+    void forgetI2pListWait(const QString& id)
+    {
+        if (i2pListWait.erase(id) > 0)
+            saveI2pListWait();
+    }
+    /// resume data with metadata, the wait not settled before the core stopped
+    void settleI2pList(lt::add_torrent_params& atp, const QString& id)
+    {
+        const auto it = i2pListWait.find(id);
+        if (!atp.ti || it == i2pListWait.end())
+            return;
+        atp.tracker_tiers.resize(atp.trackers.size(), 0);
+        if (atp.ti->priv()) {
+            for (std::size_t i = atp.trackers.size(); i-- > 0;) {
+                if (!it->second.contains(QString::fromStdString(atp.trackers[i])))
+                    continue;
+                atp.trackers.erase(atp.trackers.begin() + static_cast<std::ptrdiff_t>(i));
+                atp.tracker_tiers.erase(atp.tracker_tiers.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+        } else if (it->second.isEmpty() && settings.i2pEnabled
+                   && (settings.i2pMixed || (atp.flags & lt::torrent_flags::i2p_torrent))) {
+            for (const QString& url : settings.i2pTrackers) {
+                const std::string u = url.trimmed().toStdString();
+                if (u.empty() || std::ranges::find(atp.trackers, u) != atp.trackers.end())
+                    continue;
+                atp.trackers.push_back(u);
+                atp.tracker_tiers.push_back(0);
+            }
+        }
+        i2pListWait.erase(it);
+        saveI2pListWait();
+    }
     /// a new torrent I2P only: clearnet trackers and web seeds out of @p atp into @p s
     static void stripForI2pOnly(lt::add_torrent_params& atp, I2pOnly& s);
     /// @p id (listed) becomes strict I2P only, or sets aside what came since. Sync calls
@@ -674,6 +1053,13 @@ struct BtSession::Impl {
     /// switch @p wanted files of a listed torrent on, the others as they are
     void wantFiles(const lt::torrent_handle& h, const QString& id, const QList<int>& wanted);
     void enforceSeedLimits(const lt::torrent_status& st, const BtTorrentRow& row);
+    struct SeedLimitHit {
+        bool ratio = false;
+        bool time = false;
+        bool seeds = false;
+        [[nodiscard]] bool any() const { return ratio || time || seeds; }
+    };
+    [[nodiscard]] SeedLimitHit seedLimitHit(const BtTorrentRow& row) const;
     /// tracker alerts of .i2p trackers: remember an INVALID_KEY, forget it on a reply
     void noteI2pName(const lt::alert* a);
     /// announce the remembered misses again, past libtorrent's backoff
@@ -792,7 +1178,9 @@ void BtSession::start(const BtSettings& settings)
 
     d->loadSeedLimits();
     d->loadI2pOnly();
+    d->loadI2pListWait();
     d->loadLinks();
+    d->loadLocated();
     d->loadStops();
     const qsizetype stopsAtLoad = d->stopAtMeta.size();
 
@@ -800,15 +1188,14 @@ void BtSession::start(const BtSettings& settings)
     const QDir resumeDir(QDir(settings.stateDir).filePath(kResumeDir));
     int loaded = 0;
     for (const QString& file : resumeDir.entryList({QStringLiteral("*") + kResumeSuffix}, QDir::Files)) {
-        const QByteArray data = readAll(resumeDir.filePath(file));
         lt::error_code ec;
-        lt::add_torrent_params atp = readResume(data, ec);
+        lt::add_torrent_params atp = readResumeOrBak(resumeDir.filePath(file), ec);
         if (ec) {
             logWarning(QStringLiteral("BitTorrent: resume data %1 unreadable: %2").arg(file, QString::fromStdString(ec.message())));
             continue;
         }
-        if (atp.save_path.empty())
-            atp.save_path = settings.downloadDir.toStdString();
+        // stored "//nas/share" from older builds gets native separators too
+        atp.save_path = toLtPath(atp.save_path.empty() ? settings.downloadDir : QString::fromStdString(atp.save_path));
         if (const QString id = BtTorrentView::idOf(atp.ti ? atp.ti->info_hashes() : atp.info_hashes);
             d->stopAtMeta.contains(id)) {
             if (!atp.ti) {
@@ -821,6 +1208,7 @@ void BtSession::start(const BtSettings& settings)
                 d->stopAtMeta.remove(id);
             }
         }
+        d->settleI2pList(atp, BtTorrentView::idOf(atp.ti ? atp.ti->info_hashes() : atp.info_hashes));
         // older runs put all I2P trackers in one tier: only the first one was asked
         BtAddSource::spreadI2pTiers(atp.trackers, atp.tracker_tiers);
         d->defaultConnections(atp);
@@ -846,6 +1234,8 @@ void BtSession::stop()
 {
     if (!d->ses)
         return;
+    while (!d->locating.empty())
+        d->cancelLocate(d->locating.begin()->first);
     d->timer->stop();
     d->ses->pause();
     // what alerts queued lands first: the writes below must not be overtaken
@@ -875,10 +1265,14 @@ void BtSession::stop()
                 }
                 if (pending.mapped().prioritiesChanged)
                     at->handle.prioritize_files(d->details[id].priorities);
+                d->handles[id] = at->handle;   // its resume data is kept
                 d->saveResume(at->handle);
             } else if (auto* rd = lt::alert_cast<lt::save_resume_data_alert>(a)) {
                 --d->outstandingResume;
-                writeAtomic(d->resumePath(BtTorrentView::idOf(rd->params.info_hashes)), lt::write_resume_data_buf(rd->params));
+                // a candidate's is for its peers only, also of one removed meanwhile
+                if (const QString id = BtTorrentView::idOf(rd->params.info_hashes);
+                    d->handles.contains(id) && !d->candidates.contains(id))
+                    writeAtomic(d->resumePath(id), lt::write_resume_data_buf(rd->params));
             } else if (lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
                 --d->outstandingResume;
             }
@@ -899,6 +1293,12 @@ void BtSession::stop()
     d->adding.clear();
     d->resuming.clear();
     d->rows.clear();
+    d->candidates.clear();
+    d->candidateWanted.clear();
+    d->candidateFinished.clear();
+    d->candidateI2p.clear();
+    d->candidateRevive.clear();
+    d->candidatePeers.clear();
     d->finishFlush.clear();
     d->flushing.clear();
     d->unflushed.clear();
@@ -906,9 +1306,11 @@ void BtSession::stop()
     d->streamFocus.clear();
     d->have.clear();
     d->checkWaited.clear();
+    d->checked.clear();
     d->i2pNameMisses.clear();
     d->outstandingResume = 0;
     d->listening = false;
+    d->listenPort = 0;
     d->randomPort = 0;
     d->dhtNodes = 0;
     d->dhtNodesBySocket.clear();
@@ -938,6 +1340,11 @@ void BtSession::applySettings(const BtSettings& settings)
     if (d->settings.i2pSamHost != settings.i2pSamHost || d->settings.i2pSamPort != settings.i2pSamPort
         || d->settings.i2pEnabled != settings.i2pEnabled)
         d->i2pError.clear();
+    // a new global limit is the user's word: it applies again
+    if (d->settings.seedRatioPercent != settings.seedRatioPercent
+        || d->settings.seedTimeLimitMinutes != settings.seedTimeLimitMinutes
+        || d->settings.seedMinSeeds != settings.seedMinSeeds)
+        d->limitOverride.clear();
     d->settings = settings;
     if (!d->ses)
         return;
@@ -949,7 +1356,7 @@ void BtSession::applySettings(const BtSettings& settings)
     // preview pieces off: the file priorities set the pieces anew
     if (wasPreviewFirst != settings.previewPiecesFirst)
         for (const auto& [id, h] : d->handles) {
-            if (!h.is_valid())
+            if (!h.is_valid() || d->candidates.contains(id))
                 continue;
             if (settings.previewPiecesFirst)
                 d->applyPreviewPieces(h, id);
@@ -1131,6 +1538,57 @@ BtAddResult BtSession::addMagnet(const QString& uri, const QString& savePath, bo
     return d->add(*this, std::move(*atp), savePath, paused, i2pOnly, stopAfterMetadata, BtAddSource::ed3kLinkOf(uri));
 }
 
+BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath)
+{
+    if (!d->ses)
+        return {BtAddOutcome::NotRunning, {}, QStringLiteral("BitTorrent is off")};
+    auto atp = torrentOrMagnet.startsWith("magnet:") ? BtAddSource::fromMagnet(QString::fromUtf8(torrentOrMagnet))
+                                                     : BtAddSource::fromTorrentFile(torrentOrMagnet);
+    if (!atp)
+        return {BtAddOutcome::Invalid, {}, atp.error()};
+    const QString id = BtTorrentView::idOf(atp->ti ? atp->ti->info_hashes() : atp->info_hashes);
+    if (id.isEmpty() || !d->listedId(atp->ti ? atp->ti->info_hashes() : atp->info_hashes).isEmpty())
+        return {BtAddOutcome::Duplicate, id, QStringLiteral("already in the list")};
+    // every file at the default priority (no part file), no piece until setCandidatePieces()
+    if (atp->ti)
+        atp->piece_priorities.assign(static_cast<std::size_t>(atp->ti->num_pieces()), lt::dont_download);
+    d->candidates.insert(id);
+    const BtAddResult r = d->add(*this, std::move(*atp), savePath, false, std::nullopt, false, {}, {});
+    if (r.outcome != BtAddOutcome::Added)
+        d->candidates.remove(id);
+    return r;
+}
+
+bool BtSession::isCandidate(const QString& id) const
+{
+    return d->candidates.contains(id);
+}
+
+bool BtSession::setCandidatePieces(const QString& id, const QList<int>& pieces, const QList<int>& first)
+{
+    const auto h = d->handle(id);
+    const auto ti = d->torrentFile(id);
+    if (!d->candidates.contains(id) || !h.is_valid() || !ti || !ti->is_valid())
+        return false;
+    std::vector<lt::download_priority_t> prio(static_cast<std::size_t>(ti->num_pieces()), lt::dont_download);
+    for (const int p : pieces)
+        if (p >= 0 && p < ti->num_pieces())
+            prio[static_cast<std::size_t>(p)] = lt::default_priority;
+    for (const int p : first)
+        if (p >= 0 && p < ti->num_pieces())
+            prio[static_cast<std::size_t>(p)] = lt::top_priority;
+    h.prioritize_pieces(prio);
+    // what is really asked of libtorrent: in range, @p first too
+    QList<int>& wanted = d->candidateWanted[id];
+    wanted.clear();
+    for (int p = 0; p < ti->num_pieces(); ++p)
+        if (prio[static_cast<std::size_t>(p)] != lt::dont_download)
+            wanted << p;
+    if (d->candidateMisses(id) && d->candidateFinished.remove(id))
+        d->reviveCandidate(h, id);
+    return true;
+}
+
 bool BtSession::remove(const QString& id, bool deleteFiles)
 {
     const auto h = d->handle(id);
@@ -1138,7 +1596,25 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     if (!d->ses || (!h.is_valid() && pending == d->adding.end()))
         return false;
     const lt::info_hash_t hashes = d->hashesOf(id);
-    const lt::remove_flags_t flags = deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{};
+    d->cancelLocate(id);
+    lt::remove_flags_t flags = deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{};
+    // libtorrent's delete_files follows renames to absolute paths: it would delete the user's
+    // originals. Only what lies under the save path goes (torrent_deleted_alert).
+    if (const auto linked = d->located.find(id); linked != d->located.end()) {
+        const auto ti = d->torrentFile(id);
+        const auto row = d->rows.find(id);
+        if (deleteFiles && ti && ti->is_valid() && row != d->rows.end()) {
+            flags = lt::session_handle::delete_partfile;
+            Impl::DeleteAfter after{row->second.savePath, {}};
+            const lt::file_storage& fs = ti->layout();
+            for (const lt::file_index_t f : fs.file_range())
+                if (!fs.pad_file_at(f) && !linked->second.contains(int(f)))
+                    after.paths << QString::fromStdString(fs.file_path(f, after.savePath.toStdString()));
+            d->deleteAfter[id] = std::move(after);
+        }
+        d->located.erase(linked);
+        d->saveLocated();
+    }
     if (h.is_valid())
         d->ses->remove_torrent(h, flags);
     else
@@ -1155,6 +1631,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->streamFocus.erase(id);
     d->have.erase(id);
     d->checkWaited.remove(id);
+    d->checked.remove(id);
     d->pendingPriorities.erase(id);
     d->details.erase(id);
     d->i2pNameMisses.erase(id);
@@ -1162,6 +1639,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         d->saveLinks();
     if (d->stopAtMeta.remove(id))
         d->saveStops();
+    d->forgetI2pListWait(id);
     if (auto* disk = d->io.load(); disk && d->joins.contains(id))
         disk->detach(hashes);
     d->joins.erase(id);
@@ -1172,8 +1650,12 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         d->peerGate.setStrict(hashes, false);
         d->saveI2pOnly();
     }
-    BackgroundFileWriter::instance().discard(d->resumePath(id));
-    QFile::remove(d->resumePath(id));
+    d->forgetCandidate(id);
+    if (d->candidates.remove(id)) {
+        emit candidateRemoved(id);
+        return true;
+    }
+    BackgroundFileWriter::instance().removeWithBak(d->resumePath(id));
     emit torrentRemoved(id);
     return true;
 }
@@ -1188,14 +1670,17 @@ bool BtSession::pause(const QString& id)
     return true;
 }
 
-bool BtSession::resume(const QString& id)
+bool BtSession::resume(const QString& id, bool byUser)
 {
     const auto h = d->handle(id);
     if (!h.is_valid())
         return false;
-    // a seed the user resumes keeps seeding past the limits
-    if (auto it = d->rows.find(id); it != d->rows.end() && it->second.paused && it->second.size > 0 && it->second.done >= it->second.size)
-        d->limitOverride.insert(id);
+    // only a seed the user resumes at its limit seeds past it
+    if (auto it = d->rows.find(id); byUser && it != d->rows.end() && it->second.paused
+        && it->second.wantedDone) {
+        if (d->seedLimitHit(it->second).any())
+            d->limitOverride.insert(id);
+    }
     d->metaStopped.remove(id);
     // a write error (disk full) is tried again
     h.clear_error();
@@ -1203,6 +1688,70 @@ bool BtSession::resume(const QString& id)
     h.set_flags(lt::torrent_flags::auto_managed);
     h.resume();
     return true;
+}
+
+void BtSession::locateFiles(const QString& id, const QStringList& folders, std::function<void(std::optional<BtLocateReport>)> done)
+{
+    const auto h = d->handle(id);
+    const auto ti = d->torrentFile(id);
+    const auto row = d->rows.find(id);
+    if (!h.is_valid() || !ti || !ti->is_valid() || row == d->rows.end() || d->locating.contains(id) || folders.isEmpty()) {
+        done(std::nullopt);
+        return;
+    }
+    const lt::file_storage& fs = ti->layout();
+    const QBitArray have = havePieces(id);
+    const auto linked = d->located.find(id);
+    std::vector<int> targets;
+    std::map<int, QString> current;
+    for (const lt::file_index_t f : fs.file_range()) {
+        if (fs.pad_file_at(f))
+            continue;
+        current[int(f)] = d->filePath(id, fs, f, row->second.savePath);
+        if (fs.file_size(f) <= 0 || (linked != d->located.end() && linked->second.contains(int(f))))
+            continue;
+        const int first = int(fs.map_file(f, 0, 0).piece);
+        const int last = int(fs.map_file(f, fs.file_size(f) - 1, 0).piece);
+        bool complete = have.size() > last;
+        for (int p = first; complete && p <= last; ++p)
+            complete = have.testBit(p);
+        if (!complete)
+            targets.push_back(int(f));
+    }
+    if (targets.empty()) {
+        done(BtLocateReport{});
+        return;
+    }
+    auto& l = d->locating[id];
+    l.run = ++d->locateRuns;
+    l.done = std::move(done);
+    const quint64 run = l.run;
+    const auto cancel = l.cancel;
+    QPointer<BtSession> self(this);
+    QThreadPool::globalInstance()->start([self, id, run, cancel, ti, folders, targets, current] {
+        BtLocateScan scan = locateTorrentFiles(*ti, folders, targets, current, cancel.get());
+        QMetaObject::invokeMethod(self.data(), [self, id, run, scan = std::move(scan)] {
+            if (!self)
+                return;
+            const auto it = self->d->locating.find(id);
+            if (it == self->d->locating.end() || it->second.run != run)
+                return;
+            auto& st = it->second;
+            st.report.files = scan.files;
+            st.report.candidates = scan.candidates;
+            st.report.hashed = scan.hashed;
+            st.report.partial = scan.partial;
+            st.links = scan.found;
+            st.copies = scan.copies;
+            self->locateCopyNext(id);
+        }, Qt::QueuedConnection);
+    });
+}
+
+std::map<int, QString> BtSession::locatedFiles(const QString& id) const
+{
+    const auto it = d->located.find(id);
+    return it == d->located.end() ? std::map<int, QString>{} : it->second;
 }
 
 bool BtSession::recheck(const QString& id)
@@ -1230,7 +1779,9 @@ QStringList BtSession::skipDeletedFile(const QString& path)
         if (!h.is_valid() || row == d->rows.end())
             continue;
         const QString savePath = QDir::cleanPath(QDir::fromNativeSeparators(row->second.savePath));
-        if (savePath.isEmpty() || !target.startsWith(savePath + u'/', kPathCase))
+        const auto linkedHere = d->located.find(id);
+        const bool hasLinks = linkedHere != d->located.end();
+        if (!hasLinks && (savePath.isEmpty() || !target.startsWith(savePath + u'/', kPathCase)))
             continue;
         const auto ti = d->torrentFile(id);
         if (!ti || !ti->is_valid())
@@ -1239,7 +1790,17 @@ QStringList BtSession::skipDeletedFile(const QString& path)
         const lt::file_storage& fs = ti->layout();
         std::optional<lt::file_index_t> hit;
         for (const lt::file_index_t f : fs.file_range()) {
-            if (!fs.pad_file_at(f)
+            // a file used in place is only at its found path
+            if (hasLinks) {
+                if (const auto l = linkedHere->second.find(int(f)); l != linkedHere->second.end()) {
+                    if (!fs.pad_file_at(f) && QDir::cleanPath(QDir::fromNativeSeparators(l->second)).compare(target, kPathCase) == 0) {
+                        hit = f;
+                        break;
+                    }
+                    continue;
+                }
+            }
+            if (!fs.pad_file_at(f) && target.startsWith(savePath + u'/', kPathCase)
                 && QDir::fromNativeSeparators(QString::fromStdString(fs.file_path(f))).compare(relative, kPathCase) == 0) {
                 hit = f;
                 break;
@@ -1300,7 +1861,7 @@ bool BtSession::moveStorage(const QString& id, const QString& dir)
     }
     d->moving.insert(id);
     // files already at the target are taken as they are, never overwritten
-    h.move_storage(QDir::toNativeSeparators(target).toStdString(), lt::move_flags_t::dont_replace);
+    h.move_storage(toLtPath(target), lt::move_flags_t::dont_replace);
     h.post_status();
     return true;
 }
@@ -1364,7 +1925,10 @@ bool BtSession::setOptions(const QString& id, const BtTorrentOptions& options)
     limits.ratioPercent = options.ratioPercent > 0 ? options.ratioPercent : 100;
     limits.seedTimeMode = options.seedTimeMode;
     limits.seedTimeMinutes = options.seedTimeMinutes > 0 ? options.seedTimeMinutes : 60;
-    const bool isDefault = limits.ratioMode == BtLimitMode::Global && limits.seedTimeMode == BtLimitMode::Global;
+    limits.minSeedsMode = options.minSeedsMode;
+    limits.minSeeds = options.minSeeds > 0 ? options.minSeeds : 2;
+    const bool isDefault = limits.ratioMode == BtLimitMode::Global && limits.seedTimeMode == BtLimitMode::Global
+                           && limits.minSeedsMode == BtLimitMode::Global;
     auto it = d->seedLimits.find(id);
     if (isDefault ? it != d->seedLimits.end() : (it == d->seedLimits.end() || !(it->second == limits))) {
         if (isDefault)
@@ -1397,11 +1961,30 @@ void BtSession::setI2pMode(const QString& id, BtI2pMode mode)
             if (BtAddSource::isI2pTracker(a.url))
                 i2pUrls << QString::fromStdString(a.url);
         removeTrackers(id, i2pUrls);
+        d->forgetI2pListWait(id);
         d->peerGate.drop(h.info_hashes(), BtPeerGate::Drop::I2p);
     } else {
         // private torrents keep their own trackers (as BtAddSource::applyI2p)
-        if (const auto ti = d->torrentFile(id); !ti || !ti->priv())
+        if (const auto ti = d->torrentFile(id); ti && !ti->priv()) {
             addTrackers(id, d->settings.i2pTrackers);
+        } else if (!ti) {
+            // no metadata: same rule as a new magnet
+            QStringList missing;
+            bool ownTracker = false;
+            const auto& current = d->ask(id, Impl::Ask::Trackers).trackers;
+            for (const auto& a : current)
+                ownTracker |= !d->settings.i2pTrackers.contains(QString::fromStdString(a.url));
+            for (const QString& url : d->settings.i2pTrackers)
+                if (std::ranges::find(current, url.toStdString(), &lt::announce_entry::url) == current.end())
+                    missing << url;
+            if (!flag && ownTracker) {
+                d->i2pListWait.try_emplace(id);
+            } else if (!missing.isEmpty()) {
+                addTrackers(id, missing);
+                d->i2pListWait[id] << missing;
+            }
+            d->saveI2pListWait();
+        }
         if (flag) {
             d->enterI2pOnly(id, h);
             d->peerGate.drop(h.info_hashes(), BtPeerGate::Drop::Direct);
@@ -1484,7 +2067,7 @@ std::optional<bool> BtSession::editTrackers(const QString& id, const BtTrackerEd
         added = true;
     }
     h.replace_trackers(next);
-    d->details[id].trackers = next;
+    d->setCachedTrackers(id, next);
     if (added)
         h.force_reannounce();
     d->saveResume(h);
@@ -1495,8 +2078,12 @@ QList<BtTorrentRow> BtSession::torrents() const
 {
     QList<BtTorrentRow> out;
     out.reserve(static_cast<qsizetype>(d->rows.size()));
-    for (const auto& [id, row] : d->rows)
+    for (const auto& [id, row] : d->rows) {
+        if (d->candidates.contains(id))
+            continue;
         out.append(row);
+        out.back().i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
+    }
     return out;
 }
 
@@ -1505,7 +2092,9 @@ std::optional<BtTorrentRow> BtSession::torrent(const QString& id) const
     auto it = d->rows.find(id);
     if (it == d->rows.end())
         return std::nullopt;
-    return it->second;
+    BtTorrentRow row = it->second;
+    row.i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
+    return row;
 }
 
 QList<BtFileRow> BtSession::files(const QString& id) const
@@ -1533,9 +2122,8 @@ QList<BtSavedTorrent> BtSession::savedTorrents(const QString& stateDir, const QS
     QList<BtSavedTorrent> out;
     const QDir resumeDir(QDir(stateDir).filePath(kResumeDir));
     for (const QString& file : resumeDir.entryList({QStringLiteral("*") + kResumeSuffix}, QDir::Files)) {
-        const QByteArray data = readAll(resumeDir.filePath(file));
         lt::error_code ec;
-        const lt::add_torrent_params atp = readResume(data, ec);
+        const lt::add_torrent_params atp = readResumeOrBak(resumeDir.filePath(file), ec);
         if (ec || !atp.ti || !atp.ti->is_valid())
             continue;
         const lt::torrent_info& ti = *atp.ti;
@@ -1611,7 +2199,7 @@ BtStatus BtSession::status() const
     s.running = d->ses != nullptr;
     if (!s.running)
         return s;
-    s.listenPort = d->ses->listen_port();
+    s.listenPort = d->listenPort;
     s.listening = d->listening;
     s.dhtNodes = d->dhtNodes;
     for (const auto& [ep, n] : d->dhtNodesBySocket)
@@ -1683,7 +2271,7 @@ std::optional<BtLayout> BtSession::layout(const QString& id) const
     out.pieces = ti->num_pieces();
     out.total = fs.total_size();
     for (const lt::file_index_t f : fs.file_range())
-        out.files.append({QString::fromStdString(fs.file_path(f, savePath)), fs.file_size(f), fs.file_offset(f), fs.pad_file_at(f)});
+        out.files.append({d->filePath(id, fs, f, row->second.savePath), fs.file_size(f), fs.file_offset(f), fs.pad_file_at(f)});
     return out;
 }
 
@@ -1709,92 +2297,84 @@ void BtSession::raisePieces(const QString& id, const QList<int>& pieces)
 
 std::optional<BtStreamSpan> BtSession::streamFrom(const QString& id, int fileIndex, qint64 offset, bool fetch)
 {
-    const auto ti = d->torrentFile(id);
-    const auto row = d->rows.find(id);
-    if (!ti || !ti->is_valid() || row == d->rows.end())
+    const auto file = d->previewFile(id, fileIndex);
+    if (!file)
         return std::nullopt;
-    const lt::file_storage& fs = ti->layout();
-    if (fileIndex < 0) {
-        for (const lt::file_index_t f : fs.file_range())
-            if (!fs.pad_file_at(f) && (fileIndex < 0 || fs.file_size(f) > fs.file_size(lt::file_index_t(fileIndex))))
-                fileIndex = static_cast<int>(f);
-    }
-    if (fileIndex < 0 || fileIndex >= fs.num_files() || fs.pad_file_at(lt::file_index_t(fileIndex)))
-        return std::nullopt;
-    const lt::file_index_t file(fileIndex);
 
     BtStreamSpan out;
-    out.path = QString::fromStdString(fs.file_path(file, row->second.savePath.toStdString()));
-    const auto name = fs.file_name(file);
-    out.name = QString::fromUtf8(name.data(), qsizetype(name.size()));
-    out.size = fs.file_size(file);
+    out.path = file->path;
+    out.name = file->name;
+    out.size = file->size;
     if (out.size <= 0) {
         out.complete = true;
         return out;
     }
-
-    // a passed piece is on disk once a flush asked after it has come back
-    static const QBitArray kNone;
-    const auto hv = d->have.find(id);
-    const QBitArray& have = hv == d->have.end() ? kNone : hv->second;
-    const auto un = d->unflushed.find(id);
-    const auto fl = d->flushingPieces.find(id);
-    auto hasPiece = [&](int p) { return p < have.size() && have.testBit(p); };
-    auto onDisk = [&](int p) {
-        return hasPiece(p) && (un == d->unflushed.end() || !un->second.contains(p))
-            && (fl == d->flushingPieces.end() || !fl->second.contains(p));
-    };
-
-    const qint64 base = fs.file_offset(file);
-    const qint64 pieceLen = ti->piece_length();
-    const int firstPiece = static_cast<int>(base / pieceLen);
-    const int lastPiece = static_cast<int>((base + out.size - 1) / pieceLen);
     out.complete = true;
-    for (int p = firstPiece; p <= lastPiece && out.complete; ++p)
-        out.complete = onDisk(p);
+    for (int p = file->firstPiece; p <= file->lastPiece && out.complete; ++p)
+        out.complete = d->onDisk(id, p);
     if (out.complete) {
         out.availableEnd = out.size;
         return out;
     }
     offset = std::clamp<qint64>(offset, 0, out.size);
+    if (file->skipped) {
+        out.skipped = true;
+        out.availableEnd = offset;
+        return out;
+    }
     if (offset >= out.size) {
         out.availableEnd = offset;
         return out;
     }
-    int p = static_cast<int>((base + offset) / pieceLen);
-    while (p <= lastPiece && onDisk(p))
+    int p = static_cast<int>((file->base + offset) / file->pieceLength);
+    while (p <= file->lastPiece && d->onDisk(id, p))
         ++p;
-    out.availableEnd = std::clamp<qint64>(p * pieceLen - base, offset, out.size);
+    out.availableEnd = std::clamp<qint64>(p * file->pieceLength - file->base, offset, out.size);
     if (!fetch)
         return out;
 
-    const auto h = d->handle(id);
-    if (!h.is_valid())
-        return out;
-    // passed but in the write cache: on disk with the next flush
-    if (p <= lastPiece && hasPiece(p) && !d->flushing.contains(id))
-        d->flush(h, id);
     // little left ahead of the player: the next pieces before all others
     constexpr qint64 kStreamLeadBytes = 32 * 1024 * 1024;
-    if (out.availableEnd - offset >= kStreamLeadBytes)
-        return out;
-    int missing = p;
-    while (missing <= lastPiece && hasPiece(missing))
-        ++missing;
-    if (missing > lastPiece)
-        return out;
-    auto& focus = d->streamFocus[id];
-    if (focus == missing)
-        return out;
-    focus = missing;
-    h.clear_piece_deadlines();
-    const int span = static_cast<int>(std::max<qint64>(2, (kStreamLeadBytes + pieceLen - 1) / pieceLen));
-    int deadline = 0;
-    for (int q = missing; q <= lastPiece && q < missing + span; ++q) {
-        if (!hasPiece(q)) {
-            h.set_piece_deadline(lt::piece_index_t(q), deadline);
-            deadline += 250;
-        }
+    const bool hungry = out.availableEnd - offset < kStreamLeadBytes;
+    const int span = static_cast<int>(
+        std::max<qint64>(2, (kStreamLeadBytes + file->pieceLength - 1) / file->pieceLength));
+    d->fetchForPreview(id, p, hungry ? std::min(file->lastPiece, p + span - 1) : p - 1);
+    return out;
+}
+
+std::optional<BtFilePreview> BtSession::filePreview(const QString& id, int fileIndex, bool fetch)
+{
+    const auto file = d->previewFile(id, fileIndex);
+    if (!file)
+        return std::nullopt;
+    BtFilePreview out;
+    out.index = file->index;
+    out.path = file->path;
+    out.name = file->name;
+    out.size = file->size;
+    for (int p = file->firstPiece; file->size > 0 && p <= file->lastPiece; ++p) {
+        if (d->onDisk(id, p))
+            continue;
+        const qint64 from = std::max<qint64>(0, p * file->pieceLength - file->base);
+        const qint64 to = std::min(file->size, (p + 1) * file->pieceLength - file->base) - 1;
+        if (!out.gaps.isEmpty() && out.gaps.last().second + 1 == from)
+            out.gaps.last().second = to;
+        else
+            out.gaps.append({from, to});
+    }
+    out.complete = out.gaps.isEmpty();
+    out.skipped = !out.complete && file->skipped;
+    if (fetch && !out.complete && !out.skipped) {
+        // a listing reads whatever is there: all of the cache to disk
+        if (const auto un = d->unflushed.find(id);
+            un != d->unflushed.end() && !un->second.isEmpty() && !d->flushing.contains(id))
+            if (const auto h = d->handle(id); h.is_valid())
+                d->flush(h, id);
+        // signatures at the start, ZIP and 7z directories at the end
+        constexpr qint64 kEndBytes = 1024 * 1024;
+        const auto pieceAt = [&](qint64 off) { return static_cast<int>((file->base + off) / file->pieceLength); };
+        d->fetchForPreview(id, file->firstPiece, pieceAt(std::min(file->size, kEndBytes) - 1));
+        d->fetchForPreview(id, pieceAt(std::max<qint64>(0, file->size - kEndBytes)), file->lastPiece);
     }
     return out;
 }
@@ -1813,6 +2393,11 @@ QBitArray BtSession::havePieces(const QString& id) const
     // was: status(query_pieces), a sync call into libtorrent's thread
     const auto it = d->have.find(id);
     return it == d->have.end() ? QBitArray() : it->second;
+}
+
+bool BtSession::filesChecked(const QString& id) const
+{
+    return d->checked.contains(id);
 }
 
 QString BtSession::ed3kLink(const QString& id) const
@@ -1867,6 +2452,9 @@ void BtSession::drainAlerts()
             for (const lt::torrent_status& st : su->status) {
                 BtTorrentRow row = d->row(st);
                 const QString id = row.id;
+                // queued for or in a (re)check: its pieces are unknown again
+                if (st.state == lt::torrent_status::checking_files || st.state == lt::torrent_status::checking_resume_data)
+                    d->checked.remove(id);
                 if (!d->handles.contains(id))
                     continue;
                 // file progress asked before this change is old now
@@ -1880,10 +2468,18 @@ void BtSession::drainAlerts()
                 bits.resize(st.pieces.size());
                 for (int i = 0; i < st.pieces.size(); ++i)
                     bits.setBit(i, st.pieces.get_bit(lt::piece_index_t(i)));
-                emit torrentChanged(id);
-                if (d->checkWaited.remove(id) && d->joins.contains(id))
-                    emit torrentChecked(id);
-                d->enforceSeedLimits(st, row);
+                if (!d->candidates.contains(id))
+                    emit torrentChanged(id);
+                if (d->checkWaited.remove(id)) {
+                    // with the checked pieces in have: a join sees both at once
+                    d->checked.insert(id);
+                    if (d->joins.contains(id))
+                        emit torrentChecked(id);
+                }
+                if (!d->candidates.contains(id))
+                    d->enforceSeedLimits(st, row);
+                else if (const auto h = d->handle(id); h.is_valid() && st.num_peers > 0)
+                    h.post_peer_info();   // candidatePeers
             }
         } else if (auto* at = lt::alert_cast<lt::add_torrent_alert>(a)) {
             const auto& p = at->params;
@@ -1902,12 +2498,16 @@ void BtSession::drainAlerts()
                         d->saveLinks();
                     if (d->stopAtMeta.remove(id))
                         d->saveStops();
+                    d->forgetI2pListWait(id);
                     d->i2pOnlySweep.remove(id);
                     if (d->i2pOnly.erase(id) > 0) {
                         d->peerGate.setStrict(pending.mapped().hashes, false);
                         d->saveI2pOnly();
                     }
-                    emit torrentRemoved(id);
+                    if (d->candidates.remove(id))
+                        emit candidateRemoved(id);
+                    else
+                        emit torrentRemoved(id);
                 }
                 continue;
             }
@@ -1932,19 +2532,44 @@ void BtSession::drainAlerts()
             // added by add(): kept across a restart from now on
             if (!pending.empty())
                 d->saveResume(at->handle);
-            emit torrentAdded(id);
+            if (!d->candidates.contains(id))
+                emit torrentAdded(id);
         } else if (auto* rd = lt::alert_cast<lt::save_resume_data_alert>(a)) {
             d->outstandingResume = std::max(0, d->outstandingResume - 1);
             const QString id = BtTorrentView::idOf(rd->params.info_hashes);
+            if (d->candidates.contains(id)) {   // never kept
+                if (d->candidateRevive.remove(id) && rd->handle.is_valid()) {
+                    lt::torrent_handle h = rd->handle;
+                    std::set<lt::tcp::endpoint> peers = d->candidatePeers[id];
+                    peers.insert(rd->params.peers.begin(), rd->params.peers.end());
+                    if (!peers.empty() && !d->candidateI2p.contains(id))
+                        h.clear_peers();
+                    for (const auto& ep : peers)
+                        h.connect_peer(ep);
+                    h.force_reannounce();
+                }
+                continue;
+            }
             d->noteMeta(id, rd->params);
             if (d->handles.contains(id))
                 writeLater(d->resumePath(id), std::move(rd->params));
         } else if (lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
             d->outstandingResume = std::max(0, d->outstandingResume - 1);
+            // the next ask tries again
+            if (const QString id = BtTorrentView::idOf(lt::alert_cast<lt::save_resume_data_failed_alert>(a)->handle.info_hashes());
+                d->candidateRevive.remove(id) && d->candidates.contains(id))
+                d->candidateFinished.insert(id);
         } else if (auto* tf = lt::alert_cast<lt::torrent_finished_alert>(a)) {
             const QString id = BtTorrentView::idOf(tf->handle.info_hashes());
             // stopped at metadata: nothing is wanted yet, not a finished download
-            const bool download = !d->metaStopped.contains(id);
+            const bool download = !d->metaStopped.contains(id) && !d->candidates.contains(id);
+            if (d->candidates.contains(id)) {
+                // more may have been asked for before this was seen
+                if (d->candidateMisses(id))
+                    d->reviveCandidate(tf->handle, id);
+                else
+                    d->candidateFinished.insert(id);
+            }
             // also posted for a seed loaded at start: only a download counts
             if (auto it = d->rows.find(id); download && it != d->rows.end()
                 && (it->second.state == BtState::Downloading
@@ -1975,9 +2600,26 @@ void BtSession::drainAlerts()
             }
         } else if (auto* md = lt::alert_cast<lt::metadata_received_alert>(a)) {
             const QString id = BtTorrentView::idOf(md->handle.info_hashes());
+            if (const auto wait = d->i2pListWait.find(id); wait != d->i2pListWait.end()) {
+                const QStringList added = wait->second;
+                d->i2pListWait.erase(wait);
+                d->saveI2pListWait();
+                const auto ti = md->handle.torrent_file();
+                const auto row = d->rows.find(id);
+                const bool wantsList = d->settings.i2pEnabled
+                                    && (d->settings.i2pMixed || (row != d->rows.end() && row->second.i2p));
+                if (ti && ti->priv())
+                    removeTrackers(id, added);
+                else if (added.isEmpty() && wantsList)
+                    addTrackers(id, d->settings.i2pTrackers);
+            }
             if (d->stopAtMeta.contains(id))
                 d->stopAtMetadata(md->handle, id);
             d->saveResume(md->handle);
+            if (d->candidates.contains(id)) {
+                emit candidateMetadata(id);   // sets its pieces at once
+                continue;
+            }
             d->applyPreviewPieces(md->handle, id);
             emit torrentChanged(id);
             emit metadataReceived(id);
@@ -1988,11 +2630,15 @@ void BtSession::drainAlerts()
             d->unflushed[id].insert(int(pf->piece_index));
             if (d->joins.contains(id))
                 emit pieceResult(id, static_cast<int>(pf->piece_index), true);
+            d->pieceCopied(this, id, int(pf->piece_index), true);
         } else if (auto* tc = lt::alert_cast<lt::torrent_checked_alert>(a)) {
             // torrentChecked once the pieces of the check are in (post_status asks all flags)
-            if (const QString id = BtTorrentView::idOf(tc->handle.info_hashes()); d->joins.contains(id)) {
+            const QString id = BtTorrentView::idOf(tc->handle.info_hashes());
+            if (d->joins.contains(id)) {
                 d->checkWaited.insert(id);
                 tc->handle.post_status();
+            } else {
+                d->checked.insert(id);
             }
         } else if (auto* fpr = lt::alert_cast<lt::file_progress_alert>(a)) {
             if (auto dt = d->details.find(BtTorrentView::idOf(fpr->handle.info_hashes())); dt != d->details.end()) {
@@ -2005,17 +2651,32 @@ void BtSession::drainAlerts()
             if (auto dt = d->details.find(BtTorrentView::idOf(fps->handle.info_hashes())); dt != d->details.end())
                 dt->second.priorities.assign(fps->priorities.begin(), fps->priorities.end());
         } else if (auto* pi = lt::alert_cast<lt::peer_info_alert>(a)) {
+            if (const QString id = BtTorrentView::idOf(pi->handle.info_hashes()); d->candidates.contains(id))
+                for (auto& known = d->candidatePeers[id]; const lt::peer_info& p : pi->peer_info) {
+                    if (p.flags & lt::peer_info::i2p_socket)
+                        d->candidateI2p.insert(id);
+                    else if ((p.flags & lt::peer_info::outgoing_connection) && known.size() < Impl::kMaxCandidatePeers)
+                        known.insert(p.remote_endpoint());
+                }
             if (auto dt = d->details.find(BtTorrentView::idOf(pi->handle.info_hashes())); dt != d->details.end())
                 dt->second.peers = pi->peer_info;
         } else if (auto* tl = lt::alert_cast<lt::tracker_list_alert>(a)) {
-            if (auto dt = d->details.find(BtTorrentView::idOf(tl->handle.info_hashes())); dt != d->details.end())
-                dt->second.trackers = tl->trackers;
+            if (auto dt = d->details.find(BtTorrentView::idOf(tl->handle.info_hashes())); dt != d->details.end()) {
+                Impl::Detail& detail = dt->second;
+                detail.trackerAsks = std::max(detail.trackerAsks - 1, 0);
+                if (detail.staleTrackerAsks > 0)
+                    --detail.staleTrackerAsks;
+                else
+                    detail.trackers = tl->trackers;
+            }
         } else if (auto* pa = lt::alert_cast<lt::piece_availability_alert>(a)) {
             if (auto dt = d->details.find(BtTorrentView::idOf(pa->handle.info_hashes())); dt != d->details.end())
                 dt->second.availability = pa->piece_availability;
-        } else if (lt::alert_cast<lt::listen_succeeded_alert>(a)) {
+        } else if (auto* ls = lt::alert_cast<lt::listen_succeeded_alert>(a)) {
             // one per interface and transport: the port is in the start line
             d->listening = true;
+            if (ls->socket_type == lt::socket_type_t::tcp)
+                d->listenPort = static_cast<quint16>(ls->port);
             emit statusChanged();
         } else if (auto* ex = lt::alert_cast<lt::external_ip_alert>(a)) {
             const lt::address addr = ex->external_address;
@@ -2033,7 +2694,7 @@ void BtSession::drainAlerts()
             const QString err = QString::fromStdString(ia->error.message());
             if (err != d->i2pError)
                 logWarning(QStringLiteral("BitTorrent: I2P SAM bridge %1:%2: %3")
-                               .arg(d->settings.i2pSamHost).arg(d->settings.i2pSamPort).arg(err));
+                               .arg(argStr(d->settings.i2pSamHost), argStr(d->settings.i2pSamPort), argStr(err)));
             d->i2pError = err;
             emit statusChanged();
         } else if (auto* pb = lt::alert_cast<lt::peer_blocked_alert>(a)) {
@@ -2078,6 +2739,31 @@ void BtSession::drainAlerts()
             d->saveResume(sm->handle);   // the new save_path survives a restart
             sm->handle.post_status();
             emit torrentChanged(id);
+        } else if (auto* tp = lt::alert_cast<lt::torrent_paused_alert>(a)) {
+            const QString id = BtTorrentView::idOf(tp->handle.info_hashes());
+            if (const auto l = d->locating.find(id); l != d->locating.end() && l->second.waitingPause)
+                d->linkLocated(id);
+        } else if (auto* fr = lt::alert_cast<lt::file_renamed_alert>(a)) {
+            d->fileLinked(BtTorrentView::idOf(fr->handle.info_hashes()), int(fr->index), true);
+        } else if (auto* ff = lt::alert_cast<lt::file_rename_failed_alert>(a)) {
+            logWarning(QStringLiteral("BitTorrent: %1").arg(message(a)));
+            d->fileLinked(BtTorrentView::idOf(ff->handle.info_hashes()), int(ff->index), false);
+        } else if (lt::alert_cast<lt::torrent_deleted_alert>(a) || lt::alert_cast<lt::torrent_delete_failed_alert>(a)) {
+            const auto* del = lt::alert_cast<lt::torrent_deleted_alert>(a);
+            const auto* bad = lt::alert_cast<lt::torrent_delete_failed_alert>(a);
+            auto after = d->deleteAfter.extract(BtTorrentView::idOf(del ? del->info_hashes : bad->info_hashes));
+            if (!after.empty()) {
+                // never the found files: only the torrent's own, then folders left empty
+                QThreadPool::globalInstance()->start([job = std::move(after.mapped())] {
+                    const QString base = QDir::cleanPath(job.savePath);
+                    for (const QString& path : job.paths) {
+                        QFile::remove(path);
+                        for (QString dir = QFileInfo(path).absolutePath();
+                             dir.startsWith(base + u'/') && QDir().rmdir(dir);
+                             dir = QFileInfo(dir).absolutePath()) {}
+                    }
+                });
+            }
         } else if (auto* mf = lt::alert_cast<lt::storage_moved_failed_alert>(a)) {
             d->moving.remove(BtTorrentView::idOf(mf->handle.info_hashes()));
             logError(QStringLiteral("BitTorrent: %1").arg(message(a)));
@@ -2098,6 +2784,7 @@ void BtSession::drainAlerts()
                     hf->handle.post_status();
                 if (d->joins.contains(id))
                     emit pieceResult(id, static_cast<int>(hf->piece_index), false);
+                d->pieceCopied(this, id, int(hf->piece_index), false);
             }
         }
     }
@@ -2131,6 +2818,9 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
 {
     const lt::info_hash_t hashes = atp.ti ? atp.ti->info_hashes() : atp.info_hashes;
     // was: find_torrent(), a sync call; the list here knows it as well
+    // the user adds a candidate's torrent: the candidate makes room
+    if (const QString id = listedId(hashes); candidates.contains(id))
+        (void)q.remove(id, true);
     if (const QString id = listedId(hashes); !id.isEmpty()) {
         // another file of a torrent already here: switch it on there
         if (!wanted.isEmpty())
@@ -2151,16 +2841,20 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         if (any)
             atp.file_priorities = std::move(prio);
     }
-    atp.save_path = (savePath.isEmpty() ? settings.downloadDir : savePath).toStdString();
+    atp.save_path = toLtPath(savePath.isEmpty() ? settings.downloadDir : savePath);
     if (paused) {
         atp.flags |= lt::torrent_flags::paused;
         atp.flags &= ~lt::torrent_flags::auto_managed;
+    } else if (candidates.contains(BtTorrentView::idOf(hashes))) {
+        // runs outside the queue: it must not take a user torrent's place
+        atp.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
     } else {
         atp.flags |= lt::torrent_flags::auto_managed;
         atp.flags &= ~lt::torrent_flags::paused;
     }
     defaultConnections(atp);
-    const bool i2p = BtAddSource::applyI2p(atp, settings, i2pOnly);
+    I2pListWait listWait;
+    const bool i2p = BtAddSource::applyI2p(atp, settings, i2pOnly, &listWait);
     // asked for I2P only (not just an .i2p tracker): strict, also while the session mixes
     const bool strict = i2p && i2pOnly.value_or(settings.i2pEnabled && settings.i2pOnlyNew);
     std::optional<I2pOnly> strictOf;
@@ -2196,6 +2890,13 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         stopAtMeta.insert(id);
         saveStops();
     }
+    if (listWait.held || !listWait.added.empty()) {
+        QStringList urls;
+        for (const std::string& u : listWait.added)
+            urls << QString::fromStdString(u);
+        i2pListWait[id] = urls;
+        saveI2pListWait();
+    }
     if (strictOf) {
         this->i2pOnly[id] = std::move(*strictOf);   // the member, not the parameter
         i2pOnlySweep.insert(id);
@@ -2204,6 +2905,8 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
     }
     ses->async_add_torrent(std::move(atp));
     // the flag alone means I2P only unless the session mixes (i2pModeOf)
+    if (candidates.contains(id))
+        return {BtAddOutcome::Added, id, {}};
     logInfo(QStringLiteral("BitTorrent: added %1%2").arg(rows[id].name, !i2p ? QString()
                                                          : strict || !settings.i2pMixed ? QStringLiteral(" (I2P only)")
                                                                                         : QStringLiteral(" (I2P and direct)")));
@@ -2245,8 +2948,124 @@ void BtSession::Impl::wantFiles(const lt::torrent_handle& h, const QString& id, 
     }
 }
 
+std::optional<BtSession::Impl::PreviewFile> BtSession::Impl::previewFile(const QString& id, int fileIndex)
+{
+    if (candidates.contains(id))
+        return std::nullopt;
+    const auto ti = torrentFile(id);
+    const auto row = rows.find(id);
+    if (!ti || !ti->is_valid() || row == rows.end())
+        return std::nullopt;
+    const lt::file_storage& fs = ti->layout();
+    const auto nameOf = [&fs](lt::file_index_t f) {
+        const auto name = fs.file_name(f);
+        return QString::fromUtf8(name.data(), qsizetype(name.size()));
+    };
+    if (fileIndex < 0) {
+        bool bestMedia = false;
+        for (const lt::file_index_t f : fs.file_range()) {
+            if (fs.pad_file_at(f))
+                continue;
+            const bool media = isPlayableMedia(nameOf(f));
+            if (fileIndex < 0 || (media && !bestMedia)
+                || (media == bestMedia && fs.file_size(f) > fs.file_size(lt::file_index_t(fileIndex)))) {
+                fileIndex = static_cast<int>(f);
+                bestMedia = media;
+            }
+        }
+    }
+    if (fileIndex < 0 || fileIndex >= fs.num_files() || fs.pad_file_at(lt::file_index_t(fileIndex)))
+        return std::nullopt;
+    const lt::file_index_t f(fileIndex);
+    PreviewFile out;
+    out.index = fileIndex;
+    out.path = filePath(id, fs, f, row->second.savePath);
+    out.name = nameOf(f);
+    out.size = fs.file_size(f);
+    out.base = fs.file_offset(f);
+    out.pieceLength = ti->piece_length();
+    out.firstPiece = static_cast<int>(out.base / out.pieceLength);
+    out.lastPiece = static_cast<int>((out.base + std::max<qint64>(out.size, 1) - 1) / out.pieceLength);
+    if (const auto dt = details.find(id); dt != details.end())
+        if (const auto& prio = dt->second.priorities; std::size_t(fileIndex) < prio.size())
+            out.skipped = prio[std::size_t(fileIndex)] == lt::dont_download;
+    return out;
+}
+
+bool BtSession::Impl::hasPiece(const QString& id, int piece) const
+{
+    const auto hv = have.find(id);
+    return hv != have.end() && piece < hv->second.size() && hv->second.testBit(piece);
+}
+
+bool BtSession::Impl::onDisk(const QString& id, int piece) const
+{
+    if (!hasPiece(id, piece))
+        return false;
+    const auto un = unflushed.find(id);
+    const auto fl = flushingPieces.find(id);
+    return (un == unflushed.end() || !un->second.contains(piece))
+        && (fl == flushingPieces.end() || !fl->second.contains(piece));
+}
+
+void BtSession::Impl::fetchForPreview(const QString& id, int first, int last)
+{
+    const auto h = handle(id);
+    if (!h.is_valid())
+        return;
+    // passed but in the write cache: on disk with the next flush
+    if (const auto un = unflushed.find(id); un != unflushed.end() && !flushing.contains(id))
+        for (int p = first; p <= std::max(first, last); ++p)
+            if (un->second.contains(p)) {
+                flush(h, id);
+                break;
+            }
+    constexpr int kDeadlineStepMs = 250;
+    constexpr std::chrono::seconds kForget{15};
+    const auto now = std::chrono::steady_clock::now();
+    auto& asked = streamFocus[id];
+    int deadline = 0;
+    for (int p = first; p <= last; ++p) {
+        if (hasPiece(id, p))
+            continue;
+        if (asked.insert_or_assign(p, now).second)
+            h.set_piece_deadline(lt::piece_index_t(p), deadline);
+        deadline += kDeadlineStepMs;
+    }
+    // a piece's own priority: the highest of its files
+    const auto ti = torrentFile(id);
+    const auto dt = details.find(id);
+    const auto priorityOf = [&](int piece) {
+        if (!ti || dt == details.end() || dt->second.priorities.empty())
+            return lt::default_priority;
+        lt::download_priority_t best = lt::dont_download;
+        for (const lt::file_slice& s : ti->layout().map_block(lt::piece_index_t(piece), 0, ti->piece_size(lt::piece_index_t(piece))))
+            if (const auto i = std::size_t(int(s.file_index)); i < dt->second.priorities.size())
+                best = std::max(best, dt->second.priorities[i]);
+        return best;
+    };
+    bool dropped = false;
+    for (auto it = asked.begin(); it != asked.end();) {
+        if (hasPiece(id, it->first)) {
+            it = asked.erase(it);
+        } else if (now - it->second > kForget) {
+            // a seek left it behind; libtorrent leaves it at low priority
+            h.reset_piece_deadline(lt::piece_index_t(it->first));
+            h.piece_priority(lt::piece_index_t(it->first), priorityOf(it->first));
+            it = asked.erase(it);
+            dropped = true;
+        } else {
+            ++it;
+        }
+    }
+    if (dropped)
+        applyPreviewPieces(h, id);
+}
+
 void BtSession::Impl::applyPreviewPieces(const lt::torrent_handle& h, const QString& id)
 {
+    if (candidates.contains(id))
+        return;
     if (!settings.previewPiecesFirst || !h.is_valid())
         return;
     const auto ti = torrentFile(id);
@@ -2340,7 +3159,7 @@ void BtSession::Impl::retryI2pNames()
 void BtSession::Impl::loadSeedLimits()
 {
     seedLimits.clear();
-    const QJsonObject root = QJsonDocument::fromJson(readAll(optionsPath())).object();
+    const QJsonObject root = readJson(optionsPath()).object();
     for (auto it = root.begin(); it != root.end(); ++it) {
         const QJsonObject o = it.value().toObject();
         BtTorrentOptions limits;
@@ -2348,6 +3167,8 @@ void BtSession::Impl::loadSeedLimits()
         limits.ratioPercent = std::max(1, o.value(QStringLiteral("ratioPercent")).toInt(100));
         limits.seedTimeMode = limitMode(o.value(QStringLiteral("seedTimeMode")).toInt());
         limits.seedTimeMinutes = std::max(1, o.value(QStringLiteral("seedTimeMinutes")).toInt(60));
+        limits.minSeedsMode = limitMode(o.value(QStringLiteral("minSeedsMode")).toInt());
+        limits.minSeeds = std::max(1, o.value(QStringLiteral("minSeeds")).toInt(2));
         seedLimits[it.key()] = limits;
     }
 }
@@ -2361,6 +3182,8 @@ void BtSession::Impl::saveSeedLimits() const
                             {QStringLiteral("ratioPercent"), o.ratioPercent},
                             {QStringLiteral("seedTimeMode"), static_cast<int>(o.seedTimeMode)},
                             {QStringLiteral("seedTimeMinutes"), o.seedTimeMinutes},
+                            {QStringLiteral("minSeedsMode"), static_cast<int>(o.minSeedsMode)},
+                            {QStringLiteral("minSeeds"), o.minSeeds},
                         });
     const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Indented);
     writeQueued(optionsPath(), json);
@@ -2369,7 +3192,7 @@ void BtSession::Impl::saveSeedLimits() const
 void BtSession::Impl::loadI2pOnly()
 {
     i2pOnly.clear();
-    const QJsonObject root = QJsonDocument::fromJson(readAll(i2pOnlyPath())).object();
+    const QJsonObject root = readJson(i2pOnlyPath()).object();
     for (auto it = root.begin(); it != root.end(); ++it) {
         const QJsonObject o = it.value().toObject();
         I2pOnly s;
@@ -2389,8 +3212,7 @@ void BtSession::Impl::loadI2pOnly()
 void BtSession::Impl::saveI2pOnly() const
 {
     if (i2pOnly.empty()) {
-        BackgroundFileWriter::instance().discard(i2pOnlyPath());
-        QFile::remove(i2pOnlyPath());
+        BackgroundFileWriter::instance().removeWithBak(i2pOnlyPath());
         return;
     }
     QJsonObject root;
@@ -2447,7 +3269,7 @@ void BtSession::Impl::enterI2pOnly(const QString& id, const lt::torrent_handle& 
     }
     if (moved) {
         h.replace_trackers(keep);
-        details[id].trackers = keep;
+        setCachedTrackers(id, keep);
     }
     for (const std::string& w : h.url_seeds()) {
         if (std::ranges::find(s.webSeeds, w) == s.webSeeds.end())
@@ -2484,7 +3306,7 @@ void BtSession::Impl::leaveI2pOnly(const QString& id, const lt::torrent_handle& 
     }
     std::ranges::stable_sort(trackers, {}, &lt::announce_entry::tier);
     h.replace_trackers(trackers);
-    details[id].trackers = trackers;
+    setCachedTrackers(id, trackers);
     for (const std::string& w : s.webSeeds)
         h.add_url_seed(w);
     h.force_reannounce();
@@ -2494,26 +3316,41 @@ void BtSession::Impl::leaveI2pOnly(const QString& id, const lt::torrent_handle& 
 
 void BtSession::Impl::enforceSeedLimits(const lt::torrent_status& st, const BtTorrentRow& row)
 {
-    if (!st.is_seeding || row.paused || limitOverride.contains(row.id))
+    // is_finished: a torrent with only some files wanted never is_seeding, yet uploads
+    const bool done = row.wantedDone
+                      && (st.state == lt::torrent_status::finished || st.state == lt::torrent_status::seeding);
+    if (!done || row.paused || limitOverride.contains(row.id))
         return;
+    const SeedLimitHit hit = seedLimitHit(row);
+    if (!hit.any())
+        return;
+    st.handle.unset_flags(lt::torrent_flags::auto_managed);
+    st.handle.pause();
+    const QString what = hit.ratio  ? QStringLiteral("ratio")
+                         : hit.time ? QStringLiteral("seed time")
+                                    : QStringLiteral("minimum seeds");
+    logInfo(QStringLiteral("BitTorrent: seeding of %1 stopped, %2 reached").arg(row.name, what));
+}
+
+BtSession::Impl::SeedLimitHit BtSession::Impl::seedLimitHit(const BtTorrentRow& row) const
+{
     int ratioPercent = settings.seedRatioPercent;
     int seedMinutes = settings.seedTimeLimitMinutes;
+    int minSeeds = settings.seedMinSeeds;
     if (auto it = seedLimits.find(row.id); it != seedLimits.end()) {
         if (it->second.ratioMode != BtLimitMode::Global)
             ratioPercent = it->second.ratioMode == BtLimitMode::Custom ? it->second.ratioPercent : 0;
         if (it->second.seedTimeMode != BtLimitMode::Global)
             seedMinutes = it->second.seedTimeMode == BtLimitMode::Custom ? it->second.seedTimeMinutes : 0;
+        if (it->second.minSeedsMode != BtLimitMode::Global)
+            minSeeds = it->second.minSeedsMode == BtLimitMode::Custom ? it->second.minSeeds : 0;
     }
     // same ratio as the Torrents list shows (#218), pad bytes left out
     const double ratio = shareRatio(row.uploaded, row.downloaded, row.haveBytes);
-    const bool ratioReached = ratioPercent > 0 && ratio != kShareRatioNone
-                              && (ratio == kShareRatioInfinite || ratio * 100.0 >= ratioPercent);
-    const bool timeReached = seedMinutes > 0 && st.seeding_duration.count() >= qint64(seedMinutes) * 60;
-    if (!ratioReached && !timeReached)
-        return;
-    st.handle.unset_flags(lt::torrent_flags::auto_managed);
-    st.handle.pause();
-    logInfo(QStringLiteral("BitTorrent: seeding of %1 stopped, %2 reached").arg(row.name, ratioReached ? QStringLiteral("ratio") : QStringLiteral("seed time")));
+    return {ratioPercent > 0 && ratio != kShareRatioNone
+                && (ratio == kShareRatioInfinite || ratio * 100.0 >= ratioPercent),
+            seedMinutes > 0 && row.finishedSeconds >= qint64(seedMinutes) * 60,
+            minSeeds > 0 && otherSeeds(row) >= minSeeds};
 }
 
 lt::settings_pack BtSession::Impl::pack(const BtSettings& s) const
@@ -2583,6 +3420,134 @@ void BtSession::Impl::countSample(const RateSample* prev, const RateSample& now,
     // over the demand() window: one 500 ms interval is too spiky for a record
     raiseCounter(c->maxDownRate, static_cast<uint64>(rate(&RateSample::recvPayload, kRateWindowMs)));
     raiseCounter(c->maxUpRate, static_cast<uint64>(rate(&RateSample::sentPayload, kRateWindowMs)));
+}
+
+void BtSession::locateCopyNext(const QString& id)
+{
+    const auto it = d->locating.find(id);
+    if (it == d->locating.end())
+        return;
+    auto& l = it->second;
+    const auto h = d->handle(id);
+    const auto ti = d->torrentFile(id);
+    const QBitArray have = havePieces(id);
+    // the next pieces still missing, a batch in memory at a time
+    constexpr qint64 kCopyBatch = 16 * 1024 * 1024;
+    struct Job {
+        int piece;
+        int file;
+        QString path;
+    };
+    std::vector<Job> jobs;
+    qint64 bytes = 0;
+    if (h.is_valid() && ti) {
+        for (auto c = l.copies.begin(); c != l.copies.end() && bytes < kCopyBatch;) {
+            auto& pieces = c->second.pieces;
+            std::size_t k = 0;
+            for (; k < pieces.size() && bytes < kCopyBatch; ++k) {
+                const int p = pieces.at(k);
+                if (p < have.size() && have.testBit(p))
+                    continue;
+                jobs.push_back({p, c->first, c->second.path});
+                bytes += ti->piece_size(lt::piece_index_t(p));
+            }
+            pieces.erase(pieces.begin(), pieces.begin() + std::ptrdiff_t(k));
+            c = pieces.empty() ? l.copies.erase(c) : std::next(c);
+        }
+    }
+    if (jobs.empty()) {
+        l.copies.clear();
+        l.report.copied = int(l.copiedFiles.size());
+        if (l.report.copied > 0)
+            logInfo(QStringLiteral("BitTorrent: %1: proved pieces of %2 located file(s) copied into the download").arg(argStr(id), argStr(l.report.copied)));
+        locateLink(id);
+        return;
+    }
+    const quint64 run = l.run;
+    const quint64 batch = ++l.copyBatch;
+    const auto cancel = l.cancel;
+    QPointer<BtSession> self(this);
+    QThreadPool::globalInstance()->start([self, id, run, batch, cancel, ti, jobs = std::move(jobs)] {
+        std::vector<std::tuple<int, int, std::vector<char>>> data;
+        for (const auto& j : jobs) {
+            if (cancel->load())
+                return;
+            auto piece = readLocatedPiece(*ti, j.piece, j.file, j.path);
+            if (!piece.empty())
+                data.emplace_back(j.piece, j.file, std::move(piece));
+        }
+        QMetaObject::invokeMethod(self.data(), [self, id, run, batch, data = std::move(data)]() mutable {
+            if (!self)
+                return;
+            const auto it = self->d->locating.find(id);
+            if (it == self->d->locating.end() || it->second.run != run || it->second.copyBatch != batch)
+                return;
+            const auto h = self->d->handle(id);
+            if (!h.is_valid() || data.empty()) {
+                self->locateCopyNext(id);
+                return;
+            }
+            // libtorrent hashes each piece again before it writes it
+            for (auto& [piece, file, bytes] : data) {
+                it->second.copyWait[piece] = file;
+                h.add_piece(lt::piece_index_t(piece), std::move(bytes));
+            }
+            // add_piece says nothing while checking, or for a piece a peer brought meanwhile
+            constexpr int kCopyWaitMs = 60000;
+            QTimer::singleShot(kCopyWaitMs, self.data(), [self, id, run, batch] {
+                const auto w = self->d->locating.find(id);
+                if (w == self->d->locating.end() || w->second.run != run || w->second.copyBatch != batch || w->second.copyWait.empty())
+                    return;
+                auto& l = w->second;
+                const QBitArray have = self->havePieces(id);
+                std::erase_if(l.copyWait, [&](const auto& p) { return p.first < have.size() && have.testBit(p.first); });
+                if (!l.copyWait.empty()) {
+                    logWarning(QStringLiteral("BitTorrent: %1: pieces of located files not written; copy stopped").arg(id));
+                    l.copyWait.clear();
+                    l.copies.clear();
+                }
+                self->locateCopyNext(id);
+            });
+        }, Qt::QueuedConnection);
+    });
+}
+
+void BtSession::locateLink(const QString& id)
+{
+    const auto it = d->locating.find(id);
+    if (it == d->locating.end())
+        return;
+    auto& l = it->second;
+    const auto handle = d->handle(id);
+    if (l.links.empty() || !handle.is_valid()) {
+        // nothing linked: no stop, no recheck
+        l.wasPaused = true;
+        d->finishLocate(id);
+        return;
+    }
+    // stopped first: no write may land in a file while it changes place
+    const auto flags = handle.flags();
+    l.wasAuto = bool(flags & lt::torrent_flags::auto_managed);
+    l.wasPaused = bool(flags & lt::torrent_flags::paused);
+    handle.unset_flags(lt::torrent_flags::auto_managed);
+    if (l.wasPaused) {
+        d->linkLocated(id);
+        return;
+    }
+    l.waitingPause = true;
+    handle.pause();
+    constexpr int kPauseWaitMs = 30000;
+    const quint64 run = l.run;
+    QPointer<BtSession> self(this);
+    QTimer::singleShot(kPauseWaitMs, this, [self, id, run] {
+        const auto w = self->d->locating.find(id);
+        if (w == self->d->locating.end() || w->second.run != run || !w->second.waitingPause)
+            return;
+        logWarning(QStringLiteral("BitTorrent: %1 did not stop; files not linked").arg(id));
+        w->second.report.failed += int(w->second.links.size());
+        w->second.links.clear();
+        self->d->finishLocate(id);
+    });
 }
 
 } // namespace eMule::bt

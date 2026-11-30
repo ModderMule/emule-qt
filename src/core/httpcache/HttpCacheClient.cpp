@@ -11,6 +11,7 @@
 #include "net/EMSocket.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QDateTime>
 #include <QTimer>
@@ -85,9 +86,9 @@ bool HttpCacheClient::beginFetch(const HttpCacheOffer& offer, PartFile* file,
     file->addSource(this);
 
     logDebug(QStringLiteral("HTTP Cache: fetching part %1 of %2 from %3")
-                .arg(m_offer.partIndex)
-                .arg(file->fileName())
-                .arg(QUrl(m_offer.url).host()));
+                .arg(argStr(m_offer.partIndex),
+                     argStr(file->fileName()),
+                     argStr(QUrl(m_offer.url).host())));
 
     return tryToConnect();
 }
@@ -486,11 +487,11 @@ bool HttpCacheClient::consumeStagedBlocks()
         // The sender recorded is the *peer that offered the chunk*, not this client,
         // whose address is the cache server's. The server is transparent here: it holds
         // an AES-256-CBC blob it has no key for, and verifyComplete() checks the
-        // ciphertext against the SHA-256 the peer pinned in the offer before any of this
-        // plaintext is trusted. Bytes that reach the part file are therefore provably
-        // what the peer published, so a part that later fails MD4 is the peer's doing and
-        // the server has no way to be at fault on its own — blaming it would take a
-        // working cache away from every download for someone else's bad data.
+        // ciphertext against the SHA-256 the peer pinned in the offer. That comes after
+        // the last byte, so these are not verified yet. Who vouched for the link answers
+        // for what it gave either way, as for bytes sent over eD2K: a digest mismatch in
+        // HttpCacheManager::onFetchFinished(), a later MD4 failure in PartFile. Never the
+        // server: blaming it would take a working cache away from every download.
         file->writeToBuffer(static_cast<uint64>(toWrite),
                             reinterpret_cast<const uint8*>(plain.constData()), start, end,
                             nullptr, m_peerAddress);

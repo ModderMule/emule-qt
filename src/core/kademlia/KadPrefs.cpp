@@ -14,6 +14,7 @@
 #include "crypto/MD5Hash.h"
 #include "prefs/Preferences.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/OtherFunctions.h"
 
 #include <QFile>
 #include <QByteArray>
@@ -81,22 +82,14 @@ uint32 KadPrefs::ipAddress() const
 
 void KadPrefs::setIPAddress(uint32 ip)
 {
-    // Two-step verification: IP must match twice before being set
     const uint32 previous = m_ip;
-
-    if (ip == 0 || m_ipLast == 0) {
-        m_ipLast = ip;
-    }
-    if (ip == m_ipLast) {
-        m_ip = ip;
-    } else {
-        m_ipLast = ip;
-    }
+    m_ip = ip;
+    m_ipLast = 0;
+    m_ipLastFrom = 0;
 
     // Kad outranks the ED2K-derived address in AppContext::publicIP(), so a new
     // value here changes our effective public IP and invalidates every server
-    // UDP key — and nothing calls AppContext::setPublicIP() to notice. Fired only
-    // once the two-step check above has actually committed a new address.
+    // UDP key — and nothing calls AppContext::setPublicIP() to notice.
     if (m_ip != previous && m_ip != 0) {
         theApp.onEffectivePublicIPChanged(m_ip);
         // a real change, not the first address: NAT mappings and peers' view of us moved
@@ -104,6 +97,23 @@ void KadPrefs::setIPAddress(uint32 ip)
             if (auto* kad = Kademlia::instance())
                 kad->onAddressChanged();
     }
+}
+
+bool KadPrefs::reportIPAddress(uint32 ip, uint32 reporter)
+{
+    if (!isGoodIP(htonl(ip)))
+        return false;
+    if (ip == m_ip) {
+        // still the same: a lone other claim before this was wrong
+        m_ipLast = 0;
+        m_ipLastFrom = 0;
+    } else if (ip != m_ipLast) {
+        m_ipLast = ip;
+        m_ipLastFrom = reporter;
+    } else if (reporter != m_ipLastFrom) {
+        setIPAddress(ip);
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -514,7 +524,6 @@ void KadPrefs::readFile()
     in >> tagCount;
 
     m_ip = ip;
-    m_ipLast = ip;
 }
 
 void KadPrefs::writeFile()

@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file Ed3kCreditBridge.h
-/// @brief ed3k credits over IPC (1020-1029, credit.md; stake 1023-1027 and pushes 1076-1078)
+/// @brief ed3k credits over IPC (1020-1027, 1222-1223, credit.md; stake 1023-1027 and pushes 1076-1078)
 /// and the "credit" map of GetEd3kStatus, for Ed3kBridge. Free of the ed3k module like Ed3kBridge.h: without it
 /// every request answers [false, {error}] and the status has no "credit".
 
@@ -25,7 +25,7 @@ void setCredit(ed3k::Ed3kCredit* credit);
 /// The chaintube chain (its status rides along, batch 13); null when absent.
 void setChain(ed3k::Ed3kChain* chain);
 
-/// Whether an opcode is one of 1020-1029.
+/// Whether an opcode is one of 1020-1027, 1222-1223.
 [[nodiscard]] bool isCreditRequest(Ipc::IpcMsgType type);
 /// Whether it carries the credit key (a secret): local IPC clients only.
 [[nodiscard]] bool carriesKey(Ipc::IpcMsgType type);

@@ -39,6 +39,9 @@ class HosterPuzzleDialog;
 class IpcClient;
 class LinkGrabberPanel;
 class PanelPoller;
+class FilterEdit;
+class ElidedLabel;
+class HighSpeedCreditsLabel;
 class StatusFilterBar;
 
 namespace Ipc {
@@ -63,6 +66,8 @@ public:
                   const QStringList& passwords = {});
     /// Asks for links, one per line; @p prefill lands in the box.
     void promptAddLinks(const QStringList& prefill = {});
+    /// GetEd3kStatus "credit": the HighSpeed Credits counter.
+    void setCreditStatus(const QCborMap& credit);
     [[nodiscard]] QAction* addLinksAction() const { return m_addAction; }
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
     void openContainerFiles(const QStringList& paths);
@@ -131,6 +136,13 @@ private:
     /// An OpenHosterContainer result (PushHosterLinks with item 0): which links to add, or why none.
     void onContainer(const QCborMap& container, const QCborArray& links);
     void applyStatus(const QCborMap& ed3kStatus);
+    /// Asks (price, who learns the link) and sends "proxy" for @p ids.
+    void proxyDownload(const QList<qint64>& ids);
+    /// Asks (unproven bytes are lost) and sends "proxyStop" for @p ids.
+    void stopProxy(const QList<qint64>& ids);
+    void sendAction(qint64 id, const QString& op, const QString& title = {});
+    /// Bottom bar: where the selected (else the last moved) proxy download stands.
+    void updateProxyFeedback();
     [[nodiscard]] QList<qint64> selectedIds() const;
     /// http(s) links on the clipboard, one per line
     [[nodiscard]] static QStringList clipboardLinks();
@@ -150,6 +162,9 @@ private:
     void setGrabberOn(bool on);
     /// Shows only the rows of filter @p filter (persisted in UiState).
     void setFilter(int filter);
+    void setTextFilter(const QStringList& tokens, int column);
+    /// Status filter row and filter box; packages follow via syncPackageVisibility().
+    void applyAllFilters();
     /// Hides item @p row unless it matches the filter; a hidden row is deselected.
     void applyFilter(QTreeWidgetItem* row);
     /// A package row shows while one of its items does.
@@ -166,6 +181,9 @@ private:
     QLabel* m_statusLabel = nullptr;
     StatusFilterBar* m_filterBar = nullptr;
     int m_filter = 0;
+    FilterEdit* m_textFilter = nullptr;   ///< #282: ext controls only
+    QStringList m_textTokens;             ///< filter box tokens, matched on m_textColumn
+    int m_textColumn = 0;
     PanelPoller* m_sourcePoller = nullptr;
     bool m_bulkFill = false;   ///< refresh() fills: counts once at the end
     QAction* m_addAction = nullptr;
@@ -184,6 +202,11 @@ private:
     bool m_grabAll = false;
     bool m_watchClipboard = false;
     QString m_streamToken;
+    HighSpeedCreditsLabel* m_creditsLabel = nullptr;
+    ElidedLabel* m_proxyLabel = nullptr;
+    qint64 m_proxyItem = 0;   ///< the proxy download that moved last
+    QString m_proxyNote;      ///< why a proxy action was refused
+    int m_proxyBuy = 1;                  ///< the core's ed3kHosterProxyBuy
 };
 
 } // namespace eMule

@@ -1,0 +1,287 @@
+#include "pch.h"
+
+/// @file ArchiveListingBridge.cpp
+/// @brief Archive Preview for every network — see ArchiveListingBridge.h.
+
+#include "ArchiveListingBridge.h"
+
+#include "ArchiveCopies.h"
+#include "ArchiveRecoveryJob.h"
+#include "BtBridge.h"
+#include "Ed3kDownloadsBridge.h"
+#include "UsenetBridge.h"
+
+#include "app/AppContext.h"
+#include "archive/ArchiveRecovery.h"
+#include "files/KnownFile.h"
+#include "files/PartFile.h"
+#include "files/SharedFileList.h"
+#include "prefs/Preferences.h"
+#include "transfer/DownloadQueue.h"
+#include "utils/OtherFunctions.h"
+
+#include <QCborArray>
+#include <QCborMap>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QPointer>
+#include <QThreadPool>
+
+#include <algorithm>
+#include <array>
+#include <vector>
+
+namespace eMule::ArchiveListingBridge {
+
+using Ipc::IpcMessage;
+using Ipc::IpcMsgType;
+
+namespace {
+
+/// one scan (a compressed tar is read to its end)
+constexpr int kScanMaxMs = 30'000;
+/// the least to fetch at one spot: headers are small
+constexpr qint64 kFetchLeast = 64 * 1024;
+
+[[nodiscard]] QThreadPool& scanPool()
+{
+    // own: a stalled drive must not hold up the global pool
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool(qApp);
+        p->setMaxThreadCount(2);
+        p->setObjectName(QStringLiteral("ArchiveScan"));
+        return p;
+    }();
+    return *pool;
+}
+
+[[nodiscard]] PartFile* downloadOf(const QString& hex)
+{
+    std::array<uint8, 16> hash{};
+    if (!theApp.downloadQueue || hex.size() != 32 || decodeBase16(hex, hash.data(), hash.size()) != hash.size())
+        return nullptr;
+    return theApp.downloadQueue->fileByID(hash.data());
+}
+
+[[nodiscard]] ArchiveSource plainFile(const QString& path, const QString& name, qint64 size)
+{
+    ArchiveSource s;
+    s.name = name;
+    s.size = size;
+    s.volumes = {ArchiveVolume{path, size, {}}};
+    s.complete = true;
+    return s;
+}
+
+/// What to fetch: the last scan's wishes, at least the start
+[[nodiscard]] ArchiveGaps fetchRanges(const ArchiveGaps& wanted, qint64 size)
+{
+    ArchiveGaps out;
+    const auto add = [&](qint64 from, qint64 to) {
+        if (from >= 0 && from < size)
+            out.append({from, std::min(std::max(to, from + kFetchLeast - 1), size - 1)});
+    };
+    if (wanted.isEmpty())
+        add(0, 0);
+    for (const auto& [from, to] : wanted)
+        add(from, to);
+    return out;
+}
+
+/// Seeking on: a listing of an eD2K / ed3k download has its headers fetched first
+void fetchFirst(const Subject& subject, const ArchiveGaps& wanted, qint64 size)
+{
+    if (!thePrefs.downloadSeeking())
+        return;
+    const ArchiveGaps ranges = fetchRanges(wanted, size);
+    if (subject.kind == QLatin1StringView("ed2k")) {
+        if (PartFile* pf = downloadOf(subject.id)) {
+            std::vector<Gap> list;
+            for (const auto& [from, to] : ranges)
+                list.push_back({static_cast<uint64>(from), static_cast<uint64>(to)});
+            (void)pf->fetchFirst(list);
+        }
+    } else if (subject.kind == QLatin1StringView("ed3k")) {
+        Ed3kDownloadsBridge::fetchFirst(subject.id, ranges);
+    }
+}
+
+[[nodiscard]] std::optional<ArchiveSource> ed2kSource(const QString& hex)
+{
+    if (PartFile* pf = downloadOf(hex)) {
+        const auto size = static_cast<qint64>(static_cast<uint64>(pf->fileSize()));
+        if (pf->status() == PartFileStatus::Complete && !pf->filePath().isEmpty())
+            return plainFile(pf->filePath(), pf->fileName(), size);
+        ArchiveSource s = plainFile(pf->partDataPath(), pf->fileName(), size);
+        // buffered bytes read as zeros: missing until they are on disk
+        pf->flushBufferAsync();
+        for (const Gap& gap : pf->missingOnDisk())
+            s.volumes.first().gapPairs << static_cast<qint64>(gap.start) << static_cast<qint64>(gap.end);
+        s.complete = s.volumes.first().gapPairs.isEmpty();
+        s.waiting = !s.complete && thePrefs.downloadSeeking() && !pf->isPaused() && !pf->isStopped()
+            && (pf->status() == PartFileStatus::Ready || pf->status() == PartFileStatus::Empty);
+        s.canRecover = pf->status() != PartFileStatus::Completing && pf->completedSize() > 0 && !pf->isRecoveringArchive();
+        return s;
+    }
+    std::array<uint8, 16> hash{};
+    if (hex.size() != 32 || decodeBase16(hex, hash.data(), hash.size()) != hash.size() || !theApp.sharedFileList)
+        return std::nullopt;
+    const KnownFile* kf = theApp.sharedFileList->getFileByID(hash.data());
+    if (!kf)
+        return std::nullopt;
+    return plainFile(kf->filePath(), kf->fileName(), static_cast<qint64>(static_cast<uint64>(kf->fileSize())));
+}
+
+[[nodiscard]] Subject subjectOf(const IpcMessage& msg)
+{
+    return {msg.fieldString(0), msg.fieldString(1), int(msg.fieldInt(2))};
+}
+
+void handleListing(const IpcMessage& msg, QObject* owner, const Reply& reply)
+{
+    const Subject subject = subjectOf(msg);
+    const bool fetch = msg.fieldBool(3);
+    const int seq = msg.seqId();
+    const auto notFound = [seq] { return IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")); };
+    if (!msg.fieldBool(4)) {   // the client reads the file itself
+        const QCborArray pairs = msg.fieldArray(5);
+        ArchiveGaps wanted;
+        for (qsizetype i = 0; i + 1 < pairs.size(); i += 2)
+            wanted.append({pairs.at(i).toInteger(), pairs.at(i + 1).toInteger()});
+        const auto source = sourceOf(subject, fetch, wanted);
+        reply(source ? IpcMessage::makeResult(seq, true, source->toCbor()) : notFound());
+        return;
+    }
+    list(subject, fetch, owner, [seq, reply, notFound](const Listed& listed) {
+        if (!listed) {
+            reply(notFound());
+            return;
+        }
+        QCborMap out = listed->first.toCbor();
+        for (const auto& key : {"path", "gaps", "volumes"})   // of no use elsewhere
+            out.remove(QLatin1StringView(key));
+        out.insert(QStringLiteral("listing"), listed->second.toCbor());
+        reply(IpcMessage::makeResult(seq, true, out));
+    });
+}
+
+/// A readable archive from what has arrived, into the temp folder; the download is only read.
+void handleCreate(const IpcMessage& msg, QObject* owner, const Reply& reply)
+{
+    const Subject subject = subjectOf(msg);
+    const bool transfer = msg.fieldBool(3);
+    const int seq = msg.seqId();
+    const auto source = sourceOf(subject, false);
+    if (!source || source->volumes.size() != 1 || source->volumes.first().path.isEmpty()
+        || subject.kind == QLatin1StringView("ed3k")) {
+        reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
+        return;
+    }
+    if (source->complete) {
+        reply(IpcMessage::makeError(seq, 409, QStringLiteral("The file is complete")));
+        return;
+    }
+    const QString busy = QCoreApplication::translate("BtBridge", "A preview file is already being created.");
+    PartFile* pf = subject.kind == QLatin1StringView("ed2k") ? downloadOf(subject.id) : nullptr;
+    if (pf && pf->isRecoveringArchive()) {
+        reply(IpcMessage::makeError(seq, 409, busy));
+        return;
+    }
+    const QString outDir = transfer ? ArchiveCopies::makeFolder() : thePrefs.tempDirs().value(0);
+    if (outDir.isEmpty()) {
+        reply(IpcMessage::makeError(seq, 500, QStringLiteral("No temp folder")));
+        return;
+    }
+    // main thread
+    const auto done = [seq, transfer, outDir, guard = QPointer(owner), reply, busy](const QString& path, bool running) {
+        if (path.isEmpty() || !guard) {
+            if (transfer)
+                ArchiveCopies::discard(outDir);
+            if (guard)
+                reply(running ? IpcMessage::makeError(seq, 409, busy)
+                              : IpcMessage::makeError(seq, 422, QCoreApplication::translate("BtBridge",
+                                    "No readable archive could be built from what has arrived so far.")));
+            return;
+        }
+        IpcMessage result = IpcMessage::makeResult(seq, true, QCborValue(path));
+        if (transfer) {
+            const QFileInfo fi(path);
+            result.append(QCborMap{{QStringLiteral("id"), ArchiveCopies::add(path, guard)},
+                                   {QStringLiteral("name"), fi.fileName()},
+                                   {QStringLiteral("size"), fi.size()}});
+        }
+        reply(result);
+    };
+    if (pf) {
+        pf->flushBuffer();   // what is only buffered is not in the .part yet
+        ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {
+            QMetaObject::invokeMethod(qApp, [done, path] { done(path, false); }, Qt::QueuedConnection);
+        });
+        return;
+    }
+    const ArchiveVolume& file = source->volumes.first();
+    ArchiveRecoveryJob::start({.key = QStringLiteral("%1/%2/%3").arg(subject.kind, subject.id).arg(source->index),
+                               .path = file.path, .name = source->name, .size = file.size, .gapPairs = file.gapPairs,
+                               .outDir = outDir},
+                              done);
+}
+
+} // namespace
+
+bool handleRequest(const IpcMessage& msg, QObject* owner, const Reply& reply)
+{
+    switch (msg.type()) {
+    case IpcMsgType::GetArchiveListing:
+        handleListing(msg, owner, reply);
+        return true;
+    case IpcMsgType::CreateArchivePreview:
+        handleCreate(msg, owner, reply);
+        return true;
+    case IpcMsgType::DropArchiveCopy:
+        reply(IpcMessage::makeResult(msg.seqId(), ArchiveCopies::drop(msg.fieldString(0), owner)));
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::optional<ArchiveSource> sourceOf(const Subject& subject, bool fetch, const ArchiveGaps& wanted)
+{
+    if (subject.kind == QLatin1StringView("torrent"))
+        return BtBridge::archiveSource(subject.id, subject.index, fetch);
+    if (subject.kind == QLatin1StringView("usenet"))
+        return UsenetBridge::archiveSource(subject.id, subject.index, fetch);
+    std::optional<ArchiveSource> source;
+    if (subject.kind == QLatin1StringView("ed2k"))
+        source = ed2kSource(subject.id);
+    else if (subject.kind == QLatin1StringView("ed3k"))
+        source = Ed3kDownloadsBridge::archiveSource(subject.id);
+    if (source && fetch && source->waiting)
+        fetchFirst(subject, wanted, source->size);
+    return source;
+}
+
+void list(const Subject& subject, bool fetch, QObject* owner, const std::function<void(const Listed&)>& done)
+{
+    const auto source = sourceOf(subject, fetch);
+    if (!source) {
+        done(std::nullopt);
+        return;
+    }
+    if (source->skipped) {
+        done(std::pair{*source, ArchiveListing{}});
+        return;
+    }
+    scanPool().start([subject, fetch, source = *source, guard = QPointer(owner), done] {
+        const ArchiveListing listing = listArchive(source, kScanMaxMs);
+        QMetaObject::invokeMethod(qApp, [subject, fetch, source, guard, done, listing] {
+            if (!guard)
+                return;
+            if (fetch && source.waiting && !listing.wanted.isEmpty())
+                fetchFirst(subject, listing.wanted, source.size);
+            done(std::pair{source, listing});
+        }, Qt::QueuedConnection);
+    });
+}
+
+} // namespace eMule::ArchiveListingBridge

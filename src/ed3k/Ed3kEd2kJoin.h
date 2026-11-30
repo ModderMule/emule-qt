@@ -12,6 +12,10 @@
 /// its MD4 hash. A part failing MD4 whose blocks pass under the root (aliasSearchPartFailed),
 /// or a FileStatus naming another ed2k hash, makes the pair false: the root is dropped (no
 /// peer blamed) and the next candidate tried.
+///
+/// A guessed root (Ed3kCandidates: same size, like name; no ALIAS): the same pair trust, but
+/// until it is trusted only kCandidateParts parts take its bytes, and the first one failing
+/// MD4 makes it false, whatever else the part held. The eD2K hash of the download always wins.
 
 #include "Ed3kJoinBase.h"
 
@@ -23,6 +27,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -74,10 +79,33 @@ public:
         std::uint64_t bytes = 0;
         int sources = 0;          ///< ed3k streams of the root
         int transferring = 0;     ///< of them holding a slot
+        int a4af = 0;             ///< peers serving another file first (§12.5)
         std::uint64_t size = 0;   ///< size of the ed2k alias (md4 ‖ size) looked up
     };
     /// nullopt: not tracked (paused, stopped, complete, join off).
     [[nodiscard]] std::optional<FileInfo> infoOf(const QByteArray& md4) const;
+    // -- guessed roots (Ed3kCandidates) ----------------------------------------
+
+    /// Parts a guessed root may fill before it is trusted.
+    static constexpr std::size_t kCandidateParts = 2;
+    /// No root, no alias search running: a guess may be tried (alias.md comes first).
+    [[nodiscard]] bool wantsCandidate(const QByteArray& md4) const;
+    /// Tries @p root for @p md4 (its size is the file's). false: not wanted, refused, taken.
+    bool offerCandidate(const QByteArray& md4, const ffi::Root& root);
+    /// The guess in use (trusted ones too); nullopt: none, or the root came from an ALIAS.
+    [[nodiscard]] std::optional<ffi::Root> candidateOf(const QByteArray& md4) const;
+    /// Gives the guess up without a verdict (nothing came); its bytes in open parts go.
+    void withdrawCandidate(const QByteArray& md4);
+    /// Every untrusted guess (pref off, hiding); trusted pairs stay.
+    void withdrawCandidates();
+    /// A trusted guess with this share of the file verified under both hashes: its `ed2k` ALIAS
+    /// record goes out, the file not complete yet (alias.md §3). 0 = not before it is complete.
+    void setCandidateAliasPercent(int percent) { m_aliasPercent = std::clamp(percent, 0, 100); }
+    /// Bytes of @p md4 verified under both hashes (trusted guesses only).
+    [[nodiscard]] std::uint64_t provenBytes(const QByteArray& md4) const;
+    /// That record is out.
+    [[nodiscard]] bool candidateAliasOut(const QByteArray& md4) const;
+
     /// Gap between alias searches of a file not found (tests shorten it).
     void setSearchGap(int ms) { m_searchGapMs = ms; }
     /// How long an eD2K dial waits for the ed3k answer of a hinted source.
@@ -89,6 +117,8 @@ public:
 
 signals:
     void pairChanged(const QByteArray& md4, eMule::ed3k::Ed3kEd2kJoin::Pair pair);
+    /// A guessed root is another file: dropped, never tried again.
+    void candidateFalse(const QByteArray& md4, const ::ed3k::Root& root);
 
 protected:
     [[nodiscard]] std::vector<std::uint64_t> wantedBlocks(const Download& d) const override;
@@ -129,6 +159,12 @@ private:
         std::uint64_t bytes = 0;
         ffi::Bytes hashes;
         bool shareDirty = false;
+        bool candidate = false;          ///< the root is a guess
+        std::set<std::uint32_t> candidateParts;   ///< parts an untrusted guess may fill
+        std::set<std::uint32_t> candidateWrote;   ///< parts with its bytes: a border block is not always in both
+        int candidateFails = 0;          ///< mixed parts failed after it was trusted
+        std::set<std::uint64_t> proven;  ///< guess: blocks verified under both hashes
+        bool proving = false;            ///< a worker checks blocks
         std::vector<Hint> hints;
     };
 
@@ -149,6 +185,17 @@ private:
     /// Stops using the root; @p falsePair: never again for this file.
     void dropRoot(File& f, bool falsePair, const QString& why);
     void setPair(File& f, Pair pair);
+    /// The parts an untrusted guess may fill: empty ones first.
+    void pickCandidateParts(File& f, const PartFile& pf);
+    /// The block at @p off has missing bytes in the parts of an untrusted guess.
+    [[nodiscard]] bool candidateMisses(const File& f, const PartFile& pf, std::uint64_t off) const;
+    /// Gaps again where an unproven guess wrote: parts that did not pass MD4.
+    void dropUnproven(const File& f);
+    /// onPartVerdict for a guess, its blocks of the part in @p whole.
+    void judgeCandidate(File& f, std::uint32_t part, bool pure);
+    /// A trusted guess: blocks of MD4 verified parts checked under the root (its block values),
+    /// for setCandidateAliasPercent. One that fails makes the pair false (§14.4).
+    void proveMore(File& f);
     /// The client may go on over eD2K (Untried: ed3k asked again later; Failed: never).
     void releaseHint(Hint& h, Ed3kRoute route);
     void releaseHints(File& f);
@@ -162,6 +209,7 @@ private:
     std::map<QByteArray, File> m_files;
     std::map<std::uint32_t, QByteArray> m_searches;
     QTimer m_tick;
+    int m_aliasPercent = 0;
     int m_searchGapMs = 60 * 60 * 1000;
     int m_hintTimeoutMs = 30 * 1000;
     static constexpr int kMaxSearches = 4;

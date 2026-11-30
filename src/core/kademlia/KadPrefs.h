@@ -40,7 +40,13 @@ public:
     // -- Network --------------------------------------------------------------
 
     [[nodiscard]] uint32 ipAddress() const;
+    /// Sets it at once, unchecked.
     void setIPAddress(uint32 ip);
+    /// @p reporter says our address is @p ip (both host order). Taken once two different
+    /// nodes say the same. MFC Prefs.cpp:140 counts two answers of one node too and takes
+    /// the very first unchecked; here Kad outranks the server (AppContext::publicIP).
+    /// false: no address we could have (0, LAN, multicast), ignored.
+    bool reportIPAddress(uint32 ip, uint32 reporter);
 
     // -- Recheck IP -----------------------------------------------------------
 
@@ -146,7 +152,8 @@ private:
     UInt128 m_clientId;
     UInt128 m_clientHash;
     uint32 m_ip = 0;
-    uint32 m_ipLast = 0;
+    uint32 m_ipLast = 0;       ///< reported once, not confirmed yet
+    uint32 m_ipLastFrom = 0;   ///< the node that reported it
     uint32 m_recheckIp = 0;
     uint32 m_firewallCounter = 0;
     time_t m_recheckDoneAt = 0;   ///< when m_recheckIp reached KADEMLIAFIREWALLCHECKS

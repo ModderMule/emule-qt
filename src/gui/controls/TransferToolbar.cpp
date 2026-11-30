@@ -118,11 +118,23 @@ void TransferToolbar::setButtonEnabled(int id, bool on)
         btn->setEnabled(on);
 }
 
+void TransferToolbar::setButtonShown(int id, bool on)
+{
+    auto* btn = m_group->button(id);
+    if (!btn)
+        return;
+    if (on)
+        m_hiddenButtons.remove(id);
+    else
+        m_hiddenButtons.insert(id);
+    btn->setVisible(m_buttonsVisible && on);
+}
+
 void TransferToolbar::setButtonsVisible(bool on)
 {
     m_buttonsVisible = on;
     for (auto* btn : m_group->buttons())
-        btn->setVisible(on);
+        btn->setVisible(on && !m_hiddenButtons.contains(m_group->id(btn)));
     updateHeaderHover();
     update();
 }

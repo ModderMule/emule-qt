@@ -43,6 +43,10 @@ const QString kPostsKeyFile = QStringLiteral("posts.key");   // master key of se
 constexpr int kNonceLen = 12;
 constexpr int kTagLen = 16;
 constexpr int kPostsWriteDelayMs = 5000;
+const QString kInvitesFile = QStringLiteral("invites.cbor");   // answered invites (§2.7), no secrets
+constexpr qint64 kInviteAge = 24 * 3600;       // §2.7 (initial)
+constexpr std::uint64_t kInvitePostsS = 30;     // a moderator's count of them is that old at most
+constexpr qsizetype kMaxDeclined = 256;
 constexpr std::uint64_t kBanMax = 30ull * 24 * 3600;   // §2.3 (initial)
 
 QByteArray bytesOf(std::span<const std::uint8_t> b)
@@ -164,8 +168,10 @@ Ed3kRooms::Ed3kRooms(Ed3kSession& session, QObject* parent)
             Qt::DirectConnection);
     connect(&m_session, &Ed3kSession::statusChanged, this, &Ed3kRooms::onSessionStatus);
     connect(&m_session.hide(), &Ed3kHide::started, this, [this] {
-        if (m_attached)
+        if (m_attached) {
+            pushInvitePref(ffi::KeyKind::Anon);
             rejoinSaved(ffi::KeyKind::Anon);
+        }
     });
     connect(&m_session.hide(), &Ed3kHide::stopped, this, &Ed3kRooms::hideStopped);
     m_postsTimer = new QTimer(this);
@@ -201,70 +207,8 @@ const Ed3kRooms::Room* Ed3kRooms::find(const ffi::Room& room) const
 
 ffi::Result<ffi::Room> Ed3kRooms::create(const QString& title, const QString& about, std::uint32_t flags, const QString& nick)
 {
-    auto* e = m_session.engine();
-    if (!e)
-        return std::unexpected(ffi::Error::State);
-    // closed needs a secret (§2.1): the link gets s
-    if (flags & ED3K_ROOM_CLOSED)
-        flags |= ED3K_ROOM_PRIVATE;
-    auto roomSeed = newSecret(QStringLiteral("new.key"));
-    auto memberSeed = newSecret(QStringLiteral("new.member"));
-    QFile::remove(QDir(roomsDir()).filePath(QStringLiteral("new.key")));
-    QFile::remove(QDir(roomsDir()).filePath(QStringLiteral("new.member")));
-    if (!roomSeed || !memberSeed)
-        return std::unexpected(ffi::Error::Io);
-    const Secret roomKey(*roomSeed);
-    const Secret member(*memberSeed);
-    wipe(std::span<std::uint8_t>{*roomSeed});
-    wipe(std::span<std::uint8_t>{*memberSeed});
-
-    const auto memberPub = ffi::roomMemberKey(member.expose());
-    const auto roomPub = ffi::roomMemberKey(roomKey.expose());   // the same Ed25519 derivation
-    if (!memberPub || !roomPub)
-        return std::unexpected(ffi::Error::Config);
-    // id: 8 random bytes, so one key could hold more rooms (§1.2)
-    std::array<quint32, 2> rnd{};
-    QRandomGenerator::system()->generate(rnd.begin(), rnd.end());
-    std::array<std::byte, 8> id{};
-    std::memcpy(id.data(), rnd.data(), id.size());
-    const QByteArray n = nick.toUtf8();
-    const QByteArray t = title.toUtf8();
-    const QByteArray a = about.toUtf8();
-    const std::array<ffi::Key32, 1> mods{*memberPub};
     // hops.md §1: under the anonymous key while hiding, and it stays there
-    const ffi::KeyKind key = m_session.hide().keyForUse();
-    // was: auto made = e->roomCreate(m_session.now(), roomKey.expose(), ...);
-    auto made = e->roomCreate(key, m_session.now(), roomKey.expose(), member.expose(), viewOf(n), id, flags, viewOf(t), viewOf(a), mods);
-    if (!made) {
-        m_session.pump();
-        return std::unexpected(made.error());
-    }
-    // tracked before the pump: the room's first events come with it
-    const auto linkText = made->link.text();
-    Room& r = track(made->room, QString::fromUtf8(linkText.data(), qsizetype(linkText.size())), nick, key);
-    r.owner = true;
-    r.memberKey = *memberPub;
-    r.title = title;
-    r.about = about;
-    r.closed = (flags & ED3K_ROOM_CLOSED) != 0;
-    r.moderated = (flags & ED3K_ROOM_MODERATED) != 0;
-    r.mods.assign(mods.begin(), mods.end());
-    QString err;
-    if (!replaceSecret(roomsDir(), ownerFile(*roomPub), roomKey.expose(), &err)
-        || !replaceSecret(roomsDir(), memberFile(made->room), member.expose(), &err)) {
-        // a room whose keys are lost cannot be joined again: leave it
-        logEd3kWarning(QStringLiteral("ed3k: room keys not stored (%1)").arg(err));
-        (void)e->roomLeave(key, m_session.now(), made->room);
-        m_rooms.erase(made->room);
-        m_saved.erase(made->room);
-        m_session.pump();
-        return std::unexpected(ffi::Error::Io);
-    }
-    m_session.pump();
-    save();
-    logEd3k(QStringLiteral("ed3k: room %1 made (%2 key)").arg(roomHex(made->room), Ed3kHide::keyName(key)));
-    emit roomsChanged();
-    return made->room;
+    return createAs(m_session.hide().keyForUse(), title, about, flags, nick);
 }
 
 ffi::Result<ffi::Room> Ed3kRooms::join(const QString& link, const QString& nick)
@@ -318,6 +262,7 @@ ffi::Result<> Ed3kRooms::leave(const ffi::Room& room, bool dropRoomKey)
     m_media->roomLeft(room);
     m_rooms.erase(room);
     m_saved.erase(room);
+    std::erase_if(m_invites, [&](const Invite& i) { return i.room == room; });
     m_dirtyPosts.erase(room);
     removePostsFile(room);
     save();
@@ -352,6 +297,24 @@ ffi::Result<std::vector<ffi::PostId>> Ed3kRooms::post(const ffi::Room& room, con
     auto ids = e->roomPost(*key, m_session.now(), room, viewOf(t), replyTo);
     m_session.pump();
     return ids;
+}
+
+bool Ed3kRooms::waitsInfo(const ffi::Room& room) const
+{
+    auto* e = m_session.engine();
+    const auto key = keyOf(room);
+    return e && key && e->roomWaitsInfo(*key, m_session.now(), room).value_or(false);
+}
+
+ffi::Result<> Ed3kRooms::postWithoutInfo(const ffi::Room& room)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const auto key = keyOf(room);
+    if (!key)
+        return std::unexpected(key.error());
+    return e->roomPostWithoutInfo(*key, m_session.now(), room);
 }
 
 ffi::Result<> Ed3kRooms::setNick(const ffi::Room& room, const QString& nick)
@@ -528,6 +491,20 @@ std::vector<ffi::Engine::RoomBan> Ed3kRooms::bans(const ffi::Room& room) const
     return e->roomBans(*key, m_session.now(), room).value_or(std::vector<ffi::Engine::RoomBan>{});
 }
 
+std::vector<ffi::Engine::RoomInvitePosts> Ed3kRooms::invitePosts(const ffi::Room& room) const
+{
+    auto* e = m_session.engine();
+    const auto key = keyOf(room);
+    if (!e || !key)
+        return {};
+    // the core opens every post of the history
+    const auto now = m_session.now();
+    auto& c = m_invitePosts[room];
+    if (c.first == 0 || now.unixS >= c.first + kInvitePostsS)
+        c = {now.unixS, e->roomInvitePosts(*key, now, room).value_or(std::vector<ffi::Engine::RoomInvitePosts>{})};
+    return c.second;
+}
+
 ffi::Result<> Ed3kRooms::lift(const ffi::Room& room, const ffi::Key32& member)
 {
     // until at or below now lifts (§2.3)
@@ -547,6 +524,66 @@ ffi::Result<std::uint64_t> Ed3kRooms::startGeneration(const ffi::Room& room)
     return g;
 }
 
+ffi::Result<> Ed3kRooms::setListed(const ffi::Room& room, bool on)
+{
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    Room& r = it->second;
+    if (!r.owner)
+        return std::unexpected(ffi::Error::Denied);
+    // §5.1: public, and not under the anonymous key (the file would be shared under it)
+    if (on && (r.isPrivate || r.key != ffi::KeyKind::Node))
+        return std::unexpected(ffi::Error::Config);
+    const bool was = r.listWanted;
+    r.listWanted = on;
+    if (auto ok = renewListed(room); !ok) {
+        r.listWanted = was;
+        return ok;
+    }
+    m_saved[room].listWanted = on;
+    // who lists a room also recommends it to friends; can be unticked after
+    if (on && !was) {
+        r.recommended = true;
+        m_saved[room].recommended = true;
+    }
+    save();
+    logEd3k(on ? QStringLiteral("ed3k: room %1 listed").arg(roomHex(room)) : QStringLiteral("ed3k: room %1 no longer listed").arg(roomHex(room)));
+    emit roomsChanged();
+    return {};
+}
+
+ffi::Result<> Ed3kRooms::renewListed(const ffi::Room& room)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    const std::uint64_t until =
+        it->second.listWanted ? std::uint64_t(QDateTime::currentSecsSinceEpoch()) + kListedS : 0;
+    auto ok = e->roomSetListed(m_session.now(), room, until);
+    m_session.pump();
+    if (const auto again = m_rooms.find(room); ok && again != m_rooms.end())
+        readLimits(again->second);
+    return ok;
+}
+
+ffi::Result<> Ed3kRooms::setRecommended(const ffi::Room& room, bool on)
+{
+    const auto it = m_rooms.find(room);
+    if (it == m_rooms.end())
+        return std::unexpected(ffi::Error::NotFound);
+    if (on && (it->second.isPrivate || it->second.key != ffi::KeyKind::Node))
+        return std::unexpected(ffi::Error::Config);
+    it->second.recommended = on;
+    m_saved[room].recommended = on;
+    save();
+    emit roomsChanged();
+    return {};
+}
+
 ffi::Result<> Ed3kRooms::setMuted(const ffi::Room& room, const std::array<std::uint8_t, 16>& memberId, bool on)
 {
     const auto it = m_rooms.find(room);
@@ -557,6 +594,7 @@ ffi::Result<> Ed3kRooms::setMuted(const ffi::Room& room, const std::array<std::u
     if (on) {
         it->second.muted.insert(memberId);
         s.muted.insert(memberId);
+        std::erase_if(m_invites, [&](const Invite& i) { return i.room == room && i.authorId == memberId; });   // §2.7
     } else {
         it->second.muted.erase(memberId);
         s.muted.erase(memberId);
@@ -623,6 +661,102 @@ std::optional<std::pair<ffi::Room, QByteArray>> Ed3kRooms::parseAdmitText(const 
     return std::pair{ffi::Room{*r}, *item};
 }
 
+ffi::Result<ffi::Room> Ed3kRooms::startPrivateChat(const ffi::Room& room, const ffi::Key32& member)
+{
+    auto* e = m_session.engine();
+    const Room* r = find(room);
+    if (!e || !r)
+        return std::unexpected(e ? ffi::Error::NotFound : ffi::Error::State);
+    const auto key = keyOf(room);
+    if (!key)
+        return std::unexpected(key.error());
+    const auto present = r->present.find(member);
+    if (member == r->memberKey || present == r->present.end() || !r->invitable.contains(member))
+        return std::unexpected(ffi::Error::Denied);
+    // a chat with this member exists: no second room
+    const QString from = roomHex(room);
+    const QString peer = keyText(member);
+    for (const auto& [chat, c] : m_rooms) {
+        if (c.chatPeer != peer || c.chatFrom != from)
+            continue;
+        // the other is not there (declined, lost, left): invited again; Busy within 10 min is fine
+        if (c.owner && c.present.size() < 2) {
+            const QByteArray l = c.link.toUtf8();
+            (void)e->roomInvite(*key, m_session.now(), room, member, viewOf(l));
+            m_session.pump();
+        }
+        return chat;
+    }
+    const QString nick = r->nick;
+    const QString other = present->second.isEmpty() ? peer.left(8) : present->second;
+    const auto chat = createAs(*key, QStringLiteral("%1 - %2").arg(nick.left(30), other.left(30)), {}, ED3K_ROOM_PRIVATE, nick);
+    if (!chat)
+        return chat;
+    const QByteArray l = find(*chat)->link.toUtf8();
+    const auto sent = e->roomInvite(*key, m_session.now(), room, member, viewOf(l));
+    if (!sent) {
+        (void)leave(*chat, true);
+        return std::unexpected(sent.error());
+    }
+    setChatPeer(*chat, room, member);
+    m_session.pump();
+    logEd3k(QStringLiteral("ed3k: room %1: a member was invited to the private chat %2").arg(from, roomHex(*chat)));
+    emit roomsChanged();
+    return chat;
+}
+
+ffi::Result<ffi::Room> Ed3kRooms::acceptInvite(const ffi::PostId& id, const QString& nick)
+{
+    const auto it = std::ranges::find_if(m_invites, [&](const Invite& i) { return i.id == id; });
+    if (it == m_invites.end())
+        return std::unexpected(ffi::Error::NotFound);
+    const Invite inv = *it;
+    const auto key = keyOf(inv.room);   // §2.7: the key of the shared room
+    if (!key)
+        return std::unexpected(key.error());
+    const Room* shared = find(inv.room);
+    const QString me = !nick.isEmpty() ? nick : shared ? shared->nick : QString();
+    auto chat = joinWith(linkWithName(inv.link, inv.nick), me, *key);
+    if (!chat)
+        return chat;
+    (void)postWithoutInfo(*chat);   // §2.1: joined by an invite, accepted
+    std::erase_if(m_invites, [&](const Invite& i) { return i.id == id; });
+    m_invitesSeen[QString::fromLatin1(bytesOf(id).toHex())] = qint64(inv.sent);
+    saveInvites();
+    setChatPeer(*chat, inv.room, inv.author);
+    logEd3k(QStringLiteral("ed3k: private chat %1 joined").arg(roomHex(*chat)));
+    emit roomsChanged();
+    return chat;
+}
+
+ffi::Result<> Ed3kRooms::declineInvite(const ffi::PostId& id)
+{
+    const auto it = std::ranges::find_if(m_invites, [&](const Invite& i) { return i.id == id; });
+    if (it == m_invites.end())
+        return std::unexpected(ffi::Error::NotFound);
+    m_invitesSeen[QString::fromLatin1(bytesOf(id).toHex())] = qint64(it->sent);
+    m_invitesDeclined.append(linkIdent(it->link));
+    while (m_invitesDeclined.size() > kMaxDeclined)
+        m_invitesDeclined.removeFirst();
+    m_invites.erase(it);
+    saveInvites();
+    emit roomsChanged();
+    return {};
+}
+
+void Ed3kRooms::applyInvitePref()
+{
+    if (!m_attached)
+        return;
+    pushInvitePref(ffi::KeyKind::Node);
+    if (m_session.hide().hiding())
+        pushInvitePref(ffi::KeyKind::Anon);
+    if (!thePrefs.chatRoomPrivateMessages() && !m_invites.empty()) {
+        m_invites.clear();
+        emit roomsChanged();
+    }
+}
+
 void Ed3kRooms::applyHistoryPrefs()
 {
     m_media->applyPrefs();
@@ -662,6 +796,73 @@ void Ed3kRooms::applyHistoryPrefs()
 // Private
 // ---------------------------------------------------------------------------
 
+ffi::Result<ffi::Room> Ed3kRooms::createAs(ffi::KeyKind key, const QString& title, const QString& about, std::uint32_t flags,
+                                           const QString& nick)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    // closed needs a secret (§2.1): the link gets s
+    if (flags & ED3K_ROOM_CLOSED)
+        flags |= ED3K_ROOM_PRIVATE;
+    auto roomSeed = newSecret(QStringLiteral("new.key"));
+    auto memberSeed = newSecret(QStringLiteral("new.member"));
+    QFile::remove(QDir(roomsDir()).filePath(QStringLiteral("new.key")));
+    QFile::remove(QDir(roomsDir()).filePath(QStringLiteral("new.member")));
+    if (!roomSeed || !memberSeed)
+        return std::unexpected(ffi::Error::Io);
+    const Secret roomKey(*roomSeed);
+    const Secret member(*memberSeed);
+    wipe(std::span<std::uint8_t>{*roomSeed});
+    wipe(std::span<std::uint8_t>{*memberSeed});
+
+    const auto memberPub = ffi::roomMemberKey(member.expose());
+    const auto roomPub = ffi::roomMemberKey(roomKey.expose());   // the same Ed25519 derivation
+    if (!memberPub || !roomPub)
+        return std::unexpected(ffi::Error::Config);
+    // id: 8 random bytes, so one key could hold more rooms (§1.2)
+    std::array<quint32, 2> rnd{};
+    QRandomGenerator::system()->generate(rnd.begin(), rnd.end());
+    std::array<std::byte, 8> id{};
+    std::memcpy(id.data(), rnd.data(), id.size());
+    const QByteArray n = nick.toUtf8();
+    const QByteArray t = title.toUtf8();
+    const QByteArray a = about.toUtf8();
+    const std::array<ffi::Key32, 1> mods{*memberPub};
+    // was: auto made = e->roomCreate(m_session.now(), roomKey.expose(), ...);
+    auto made = e->roomCreate(key, m_session.now(), roomKey.expose(), member.expose(), viewOf(n), id, flags, viewOf(t), viewOf(a), mods);
+    if (!made) {
+        m_session.pump();
+        return std::unexpected(made.error());
+    }
+    // tracked before the pump: the room's first events come with it
+    const auto linkText = made->link.text();
+    Room& r = track(made->room, QString::fromUtf8(linkText.data(), qsizetype(linkText.size())), nick, key);
+    r.owner = true;
+    r.memberKey = *memberPub;
+    r.title = title;
+    r.about = about;
+    r.closed = (flags & ED3K_ROOM_CLOSED) != 0;
+    r.moderated = (flags & ED3K_ROOM_MODERATED) != 0;
+    r.mods.assign(mods.begin(), mods.end());
+    QString err;
+    if (!replaceSecret(roomsDir(), ownerFile(*roomPub), roomKey.expose(), &err)
+        || !replaceSecret(roomsDir(), memberFile(made->room), member.expose(), &err)) {
+        // a room whose keys are lost cannot be joined again: leave it
+        logEd3kWarning(QStringLiteral("ed3k: room keys not stored (%1)").arg(err));
+        (void)e->roomLeave(key, m_session.now(), made->room);
+        m_rooms.erase(made->room);
+        m_saved.erase(made->room);
+        m_session.pump();
+        return std::unexpected(ffi::Error::Io);
+    }
+    m_session.pump();
+    save();
+    logEd3k(QStringLiteral("ed3k: room %1 made (%2 key)").arg(roomHex(made->room), Ed3kHide::keyName(key)));
+    emit roomsChanged();
+    return made->room;
+}
+
 void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* handled)
 {
     namespace e = ffi::event;
@@ -692,15 +893,25 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
         *handled = true;
         if (Room* r = roomOf(pr->room)) {
             const QString nick = fromStd(pr->nick);
+            const bool invites = pr->invites && !pr->left;
             if (pr->left)
                 r->present.erase(pr->member);
             else
                 r->present[pr->member] = nick;
-            emit presenceChanged(bytesOf(pr->room.bytes), bytesOf(pr->member), nick, pr->left);
+            if (invites)
+                r->invitable.insert(pr->member);
+            else
+                r->invitable.erase(pr->member);
+            emit presenceChanged(bytesOf(pr->room.bytes), bytesOf(pr->member), nick, pr->left, invites);
         }
+    } else if (const auto* iv = std::get_if<e::RoomInvite>(&ev)) {
+        *handled = true;
+        if (const Room* r = roomOf(iv->room))
+            onInvite(*iv, *r);
     } else if (const auto* in = std::get_if<e::RoomInfo>(&ev)) {
         *handled = true;
         if (Room* r = roomOf(in->room)) {
+            r->infoSeq = in->seq;
             r->title = fromStd(in->title);
             r->about = fromStd(in->about);
             r->closed = in->closed;
@@ -716,6 +927,8 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
         *handled = true;
         if (Room* r = roomOf(b->room)) {
             r->present.erase(b->member);
+            r->invitable.erase(b->member);
+            std::erase_if(m_invites, [&](const Invite& i) { return i.room == b->room && i.author == b->member; });
             // a ban drops every post of the key (§2.3). The core now reports RoomPostsRemoved
             // for an own ban too (batch 12); this stays as a cheap guard, a no-op then
             // was: the core's own ban gives no RoomPostsRemoved (take_own drops its notes),
@@ -774,6 +987,7 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
             r->joined = false;
             r->neighbours = 0;
             r->present.clear();
+            r->invitable.clear();
             noticeOf(l->room, Notice::Left, 0, false, {});
             emit roomsChanged();
         }
@@ -815,6 +1029,7 @@ void Ed3kRooms::onSessionStatus()
         writeDirtyPosts();
         m_media->detach();
         m_rooms.clear();
+        m_invites.clear();
         emit roomsChanged();
     }
 }
@@ -825,6 +1040,8 @@ void Ed3kRooms::attach()
     if (!m_session.stateDir().isEmpty())
         m_media->attach(roomsDir());
     loadSaved();
+    loadInvites();
+    applyInvitePref();   // before the joins: their first presences say it
     rejoinSaved(std::nullopt);
 }
 
@@ -856,6 +1073,10 @@ void Ed3kRooms::rejoinSaved(std::optional<ffi::KeyKind> only)
         }
         if (auto it = m_rooms.find(*joined); it != m_rooms.end()) {
             it->second.muted = s.muted;
+            it->second.listWanted = s.listWanted;
+            it->second.recommended = s.recommended;
+            it->second.chatPeer = s.chatPeer;
+            it->second.chatFrom = s.chatFrom;
             // the info of the last run until a neighbour sends a newer one
             applySavedInfo(it->second, s);
         }
@@ -875,6 +1096,7 @@ void Ed3kRooms::hideStopped()
         r.joined = false;
         r.neighbours = 0;
         r.present.clear();
+        r.invitable.clear();
         r.keyHeld = false;
         any = true;
     }
@@ -899,6 +1121,8 @@ void Ed3kRooms::trackWaiting(const ffi::Room& room, const Saved& s)
     Room& r = track(room, s.link, s.nick, s.key);
     r.waitingHide = true;
     r.muted = s.muted;
+    r.chatPeer = s.chatPeer;
+    r.chatFrom = s.chatFrom;
     if (const auto roomKey = linkKey(s.link))
         r.owner = QFile::exists(QDir(roomsDir()).filePath(ownerFile(*roomKey)));
     if (auto seed = loadSecret(roomsDir(), memberFile(room))) {
@@ -916,6 +1140,7 @@ void Ed3kRooms::applySavedInfo(Room& r, const Saved& s)
         return;
     r.title = s.info.value(QStringLiteral("title")).toString();
     r.about = s.info.value(QStringLiteral("about")).toString();
+    r.infoSeq = std::uint64_t(s.info.value(QStringLiteral("seq")).toInteger());
     r.closed = s.info.value(QStringLiteral("closed")).toBool();
     r.moderated = s.info.value(QStringLiteral("moderated")).toBool();
     r.mods.clear();
@@ -1005,6 +1230,97 @@ Ed3kRooms::Room& Ed3kRooms::track(const ffi::Room& room, const QString& link, co
     return r;
 }
 
+void Ed3kRooms::onInvite(const ffi::event::RoomInvite& i, const Room& r)
+{
+    const QString link = fromStd(i.link);
+    const QString ident = linkIdent(link);
+    const QString id = QString::fromLatin1(bytesOf(i.id).toHex());
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (!thePrefs.chatRoomPrivateMessages() || r.muted.contains(i.authorId) || qint64(i.sent) + kInviteAge < now
+        || m_invitesSeen.contains(id) || m_invitesDeclined.contains(ident))
+        return;
+    if (std::ranges::any_of(m_rooms, [&](const auto& x) { return sameRoomLink(x.second.link, link); }))
+        return;
+    // one open per author, the newer one
+    if (const auto it = std::ranges::find_if(m_invites, [&](const Invite& x) { return x.author == i.author && x.room == i.room; });
+        it != m_invites.end()) {
+        if (it->sent > i.sent || it->id == i.id)
+            return;
+        m_invites.erase(it);
+    }
+    if (m_invites.size() >= kMaxInvites)
+        return;
+    Invite inv;
+    inv.id = i.id;
+    inv.room = i.room;
+    inv.author = i.author;
+    inv.authorId = i.authorId;
+    inv.nick = fromStd(i.nick);
+    inv.sent = i.sent;
+    inv.link = link;
+    m_invites.push_back(std::move(inv));
+    logEd3k(QStringLiteral("ed3k: room %1: a member invites us to a private chat").arg(roomHex(i.room)));
+    emit roomsChanged();
+}
+
+void Ed3kRooms::pushInvitePref(ffi::KeyKind key)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return;
+    // Unsupported (rooms off), State (rooms not under the anonymous key): nothing to tell
+    (void)e->roomSetInvites(key, m_session.now(), thePrefs.chatRoomPrivateMessages());
+    m_session.pump();
+}
+
+void Ed3kRooms::setChatPeer(const ffi::Room& chat, const ffi::Room& from, const ffi::Key32& peer)
+{
+    const auto it = m_rooms.find(chat);
+    if (it == m_rooms.end())
+        return;
+    Saved& s = m_saved[chat];
+    s.chatPeer = it->second.chatPeer = keyText(peer);
+    s.chatFrom = it->second.chatFrom = roomHex(from);
+    save();
+}
+
+QString Ed3kRooms::linkIdent(const QString& link)
+{
+    const QUrlQuery q(link.mid(link.indexOf(QLatin1Char('?')) + 1));
+    return q.queryItemValue(QStringLiteral("key")).toLower() + QLatin1Char('/') + q.queryItemValue(QStringLiteral("id")).toLower();
+}
+
+void Ed3kRooms::loadInvites()
+{
+    m_invites.clear();
+    m_invitesSeen.clear();
+    m_invitesDeclined.clear();
+    if (m_session.stateDir().isEmpty())
+        return;
+    const QCborMap m = QCborValue::fromCbor(readBlob(QDir(roomsDir()).filePath(kInvitesFile))).toMap();
+    const QCborMap seen = m.value(QStringLiteral("seen")).toMap();
+    for (auto it = seen.cbegin(); it != seen.cend(); ++it)
+        m_invitesSeen[it.key().toString()] = it.value().toInteger();
+    for (const QCborValue& v : m.value(QStringLiteral("declined")).toArray())
+        m_invitesDeclined << v.toString();
+}
+
+void Ed3kRooms::saveInvites() const
+{
+    if (m_session.stateDir().isEmpty() || !QDir().mkpath(roomsDir()))
+        return;
+    // an older one is dropped for its age anyway (an hour of clock slack)
+    const qint64 oldest = QDateTime::currentSecsSinceEpoch() - kInviteAge - 3600;
+    QCborMap seen;
+    for (const auto& [id, sent] : m_invitesSeen)
+        if (sent > oldest)
+            seen.insert(id, sent);
+    const QByteArray blob = QCborValue(QCborMap{{QStringLiteral("seen"), seen},
+                                                {QStringLiteral("declined"), QCborArray::fromStringList(m_invitesDeclined)}}).toCbor();
+    if (!writeBlob(QDir(roomsDir()).filePath(kInvitesFile), std::as_bytes(std::span{blob.constData(), std::size_t(blob.size())})))
+        logEd3kWarning(QStringLiteral("ed3k: cannot write the answered room invites"));
+}
+
 void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
 {
     const auto it = m_rooms.find(p.room);
@@ -1012,8 +1328,19 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
         return;
     Room& r = it->second;
     // the network's history repeats stored and shown posts (room.md §4.3: since 0 at start)
-    if (!r.postIds.insert(p.id).second)
+    if (!r.postIds.insert(p.id).second) {
+        r.unconfirmed.erase(p.id);
+        // ToDo: remove once all clients use the new post id formula (see renamePost)
+        // stored with an answer to an old id the core resolves now
+        const auto post = p.replyTo && r.postIds.contains(*p.replyTo) ? std::ranges::find(r.posts, p.id, &Post::id) : r.posts.end();
+        if (post != r.posts.end() && post->replyTo != p.replyTo) {
+            post->replyTo = p.replyTo;
+            postsChanged(p.room);
+            emit postsRemoved(bytesOf(p.room.bytes), {bytesOf(p.id)});
+            emit postShown(bytesOf(p.room.bytes), bytesOf(p.id));
+        }
         return;
+    }
     Post post;
     post.id = p.id;
     post.author = p.author;
@@ -1023,6 +1350,9 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
     post.sent = p.sent;
     post.text = fromStd(p.text);
     post.replyTo = p.replyTo;
+    if (post.replyTo)
+        if (const auto now = r.renamed.find(*post.replyTo); now != r.renamed.end())
+            post.replyTo = now->second;   // an answer to a post stored under its old id
     if (p.media) {
         Ed3kRoomMedia::Media m;
         m.root = p.media->root;
@@ -1034,6 +1364,19 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
         m.height = p.media->height;
         post.media = m;
         m_media->onPost(p.room, r.key, m, p.sent);
+    }
+    // ToDo: remove once all clients use the new post id formula (see renamePost)
+    // a stored post under its old id: it takes the new one, no second line
+    if (const auto old = std::ranges::find_if(r.posts, [&](const Post& q) { return r.unconfirmed.contains(q.id) && samePost(q, post); });
+        old != r.posts.end()) {
+        const ffi::PostId oldId = old->id;
+        renamePost(r, *old, post.id);
+        if (old->nick.isEmpty())
+            old->nick = post.nick;
+        postsChanged(p.room);
+        emit postsRemoved(bytesOf(p.room.bytes), {bytesOf(oldId)});
+        emit postShown(bytesOf(p.room.bytes), bytesOf(p.id));
+        return;
     }
     r.posts.push_back(std::move(post));
     const std::size_t max = historyMax();
@@ -1056,6 +1399,10 @@ void Ed3kRooms::readLimits(Room& r)
         r.keepPosts = l->keepPosts;
         r.files = l->files;
     }
+    r.listedUntil = 0;
+    if (r.key == ffi::KeyKind::Node)
+        if (const auto f = e->roomListFile(m_session.now(), r.room))
+            r.listedUntil = f->until;
 }
 
 std::size_t Ed3kRooms::historyMax()
@@ -1068,7 +1415,7 @@ bool Ed3kRooms::historyStored()
     return thePrefs.ed3kRoomHistoryStore();
 }
 
-void Ed3kRooms::loadPosts(Room& r) const
+void Ed3kRooms::loadPosts(Room& r)
 {
     if (!historyStored() || m_session.stateDir().isEmpty())
         return;
@@ -1092,6 +1439,7 @@ void Ed3kRooms::loadPosts(Room& r) const
     wipe(blob);
     const std::size_t max = historyMax();
     const qsizetype from = std::max<qsizetype>(0, list.size() - qsizetype(max));
+    bool merged = false;
     for (qsizetype i = from; i < list.size(); ++i) {
         const QCborMap m = list.at(i).toMap();
         const auto id = arrayFrom<16>(m.value(QStringLiteral("id")).toByteArray());
@@ -1121,9 +1469,49 @@ void Ed3kRooms::loadPosts(Room& r) const
                 post.media = x;
                 m_media->onPost(r.room, r.key, x, post.sent);
             }
+        // ToDo: remove once all clients use the new post id formula (see renamePost)
+        // stored twice by the formula change: one line, the later (new) id, the nick known
+        if (const auto same = std::ranges::find_if(r.posts, [&](const Post& q) { return samePost(q, post); }); same != r.posts.end()) {
+            renamePost(r, *same, post.id);
+            if (same->nick.isEmpty())
+                same->nick = post.nick;
+            merged = true;
+            continue;
+        }
         r.posts.push_back(std::move(post));
     }
+    // answers read before or after the post they name
+    for (Post& q : r.posts) {
+        if (q.replyTo)
+            if (const auto now = r.renamed.find(*q.replyTo); now != r.renamed.end())
+                q.replyTo = now->second;
+        r.unconfirmed.insert(q.id);
+    }
+    if (merged)
+        postsChanged(r.room);
     logEd3kDebug([&] { return QStringLiteral("ed3k: room %1: %2 stored posts").arg(roomHex(r.room)).arg(r.posts.size()); });
+}
+
+bool Ed3kRooms::samePost(const Post& a, const Post& b)
+{
+    return a.author == b.author && a.sent == b.sent && a.text == b.text && a.media.has_value() == b.media.has_value()
+        && (!a.media || a.media->root == b.media->root);
+}
+
+void Ed3kRooms::renamePost(Room& r, Post& post, const ffi::PostId& id)
+{
+    const ffi::PostId old = post.id;
+    r.postIds.erase(old);
+    r.postIds.insert(id);
+    r.unconfirmed.erase(old);
+    post.id = id;
+    for (auto& [was, now] : r.renamed)
+        if (now == old)
+            now = id;
+    r.renamed[old] = id;
+    for (Post& q : r.posts)
+        if (q.replyTo == old)
+            q.replyTo = id;
 }
 
 void Ed3kRooms::postsChanged(const ffi::Room& room)
@@ -1255,6 +1643,10 @@ void Ed3kRooms::loadSaved()
             std::copy(raw.cbegin(), raw.cend(), reinterpret_cast<char*>(mid.data()));
             saved.muted.insert(mid);
         }
+        saved.listWanted = m.value(QStringLiteral("listed")).toBool();
+        saved.recommended = m.value(QStringLiteral("recommended")).toBool();
+        saved.chatPeer = m.value(QStringLiteral("chatPeer")).toString();
+        saved.chatFrom = m.value(QStringLiteral("chatFrom")).toString();
         m_saved[*room] = std::move(saved);
         // was: m_saved[*room] = Saved{link, nick, info};
     }
@@ -1271,7 +1663,7 @@ void Ed3kRooms::save() const
             QCborArray mods;
             for (const auto& k : r->mods)
                 mods.append(keyText(k));
-            info = QCborMap{{QStringLiteral("title"), r->title}, {QStringLiteral("about"), r->about},
+            info = QCborMap{{QStringLiteral("title"), r->title}, {QStringLiteral("about"), r->about}, {QStringLiteral("seq"), qint64(r->infoSeq)},
                             {QStringLiteral("closed"), r->closed}, {QStringLiteral("moderated"), r->moderated},
                             {QStringLiteral("mods"), mods}};
         }
@@ -1287,6 +1679,14 @@ void Ed3kRooms::save() const
         };
         if (s.key == ffi::KeyKind::Anon)
             m.insert(QStringLiteral("key"), QStringLiteral("anon"));
+        if (s.listWanted)
+            m.insert(QStringLiteral("listed"), true);
+        if (s.recommended)
+            m.insert(QStringLiteral("recommended"), true);
+        if (!s.chatPeer.isEmpty()) {
+            m.insert(QStringLiteral("chatPeer"), s.chatPeer);
+            m.insert(QStringLiteral("chatFrom"), s.chatFrom);
+        }
         list.append(m);
     }
     QByteArray blob = list.toCborValue().toCbor();

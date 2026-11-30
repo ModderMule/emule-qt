@@ -725,6 +725,9 @@ void tst_EnodeMeta::search_requestFromParams()
     QCOMPARE(torrent->minSeeders(), quint32{7});
     QCOMPARE(torrent->limit(), 200u);   // a release is many rows
 
+    p.completeSources = 9;   // a seeder is a complete source
+    QCOMPARE(buildMetaSearchRequest(p, SearchType::MetaTorrent)->minSeeders(), quint32{9});
+
     const auto usenet = buildMetaSearchRequest(p, SearchType::MetaUsenet);
     QVERIFY(usenet.has_value());
     QCOMPARE(usenet->limit(), 500u);

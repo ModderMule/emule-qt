@@ -61,6 +61,7 @@ class UploadBandwidthThrottler;
 class UploadDiskIOThread;
 class PartFileWriteThread;
 class PartFileSizeLookup;
+class PowerShare;
 class AICHSyncThread;
 class HttpCacheManager;
 class UploadQueue;
@@ -82,6 +83,8 @@ public:
     void stop();
 
     [[nodiscard]] kad::Kademlia* kademlia() const { return m_kademlia.get(); }
+    /// nullptr without an upload queue of its own.
+    [[nodiscard]] PowerShare* powerShare() const { return m_powerShare.get(); }
     [[nodiscard]] CollectionKeys* collectionKeys() const { return m_collectionKeys.get(); }
 
     /// Re-declare the desired port mappings. Call after anything that changes
@@ -293,6 +296,7 @@ private:
     std::unique_ptr<KnownFileList> m_knownFileList;
     std::unique_ptr<SharedFileList> m_sharedFileList;
     std::unique_ptr<UploadQueue> m_uploadQueue;
+    std::unique_ptr<PowerShare> m_powerShare;
     std::unique_ptr<HttpCacheManager> m_httpCache;
     std::unique_ptr<UploadBandwidthThrottler> m_uploadThrottler;
     std::unique_ptr<UploadDiskIOThread> m_uploadDiskIO;

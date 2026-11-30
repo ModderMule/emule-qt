@@ -66,6 +66,9 @@ public:
     /// or the network as about the blob, and other peers may be using it happily.
     static constexpr uint32 kMaxEntryFailures = 3;
 
+    /// Invalid links (no data to judge) a peer may send before it is banned.
+    static constexpr int kMaxBadLinks = 3;
+
     /// How long a finished fetch stays attributable, and how many at once. The MD4
     /// verdict arrives whenever the part file next flushes its buffer, which is a
     /// matter of seconds on a live download but unbounded on a stalled one.
@@ -395,6 +398,10 @@ private:
     /// Fetch keys that came from a Kad record rather than from a peer's offer. Needed
     /// before the ledger entry exists, because a *failed* fetch never creates one.
     QSet<QString> m_kadFetches;
+
+    /// @p peerHash gave a link that cannot be, or leads to something else.
+    void noteBadLink(const std::array<uint8, 16>& peerHash, const Address& address, const QString& why);
+    QHash<QByteArray, int> m_badLinks;   ///< userhash -> invalid links so far
 
     /// Last Kad chunk lookup per file, keyed by file-hash hex. Lookups are real DHT
     /// traffic, so they are spaced far wider than the tick.

@@ -78,7 +78,12 @@ final class CheckTask extends Task {
                 Out.send(id, "gone");
                 return;
             }
-            Out.send(found(id, link));
+            final Map<String, Object> m = found(id, link);
+            final Boolean resumable = Jd.resumable(plugin, link, typed(account, link.getHost()));
+            if (resumable != null) {
+                m.put("resumable", resumable);
+            }
+            Out.send(m);
         } finally {
             plugin.clean();
         }
@@ -92,6 +97,23 @@ final class CheckTask extends Task {
         }
         Out.error(id, "private", host);
         return true;
+    }
+
+    /** @p account for isResumeable: its type as the daemon knows it when no check of this run set one. */
+    private static jd.plugins.Account typed(final Account account, final String host) {
+        if (account == null) {
+            return null;
+        }
+        final jd.plugins.Account acc = account.toJd(host);
+        if (account.premium && acc.getType() != jd.plugins.Account.AccountType.PREMIUM
+                && acc.getType() != jd.plugins.Account.AccountType.LIFETIME) {
+            // a copy: the plugin sets the shared one's type at its login
+            final jd.plugins.Account copy = new jd.plugins.Account(acc.getUser(), "");
+            copy.setHoster(host);
+            copy.setType(jd.plugins.Account.AccountType.PREMIUM);
+            return copy;
+        }
+        return acc;
     }
 
     static Map<String, Object> found(final long id, final DownloadLink link) {

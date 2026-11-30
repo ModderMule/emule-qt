@@ -5,6 +5,7 @@
 #include "panels/LinkGrabberPanel.h"
 
 #include "app/IpcClient.h"
+#include "dialogs/FitDialog.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterLinkStatus.h"
@@ -12,6 +13,7 @@
 #include "utils/MenuUtils.h"
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
+#include "utils/ArgStr.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -179,7 +181,7 @@ void LinkGrabberPanel::setIpcClient(IpcClient* ipc)
 
 void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
 {
-    QDialog dlg(this);
+    FitDialog dlg(this);
     dlg.setWindowTitle(tr("Add links to the Link Grabber"));
     auto* layout = new QVBoxLayout(&dlg);
     layout->addWidget(new QLabel(tr("Links, or text with links in it:"), &dlg));
@@ -187,7 +189,6 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
     const QStringList links = prefill.isEmpty() ? Clipboard::httpLinksIn(Clipboard::text()) : prefill;
     auto* edit = new QPlainTextEdit(links.join(QLatin1Char('\n')), &dlg);
     edit->selectAll();
-    edit->setMinimumSize(520, 180);
     layout->addWidget(edit);
     auto* packageRow = new QHBoxLayout;
     packageRow->addWidget(new QLabel(tr("Package Name:"), &dlg));
@@ -209,6 +210,7 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);
+    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
     if (dlg.exec() != QDialog::Accepted)
         return;
     grab(edit->toPlainText(), tr("Add Links"), m_deep && deep->isChecked(), packageEdit->text(),
@@ -378,7 +380,7 @@ void LinkGrabberPanel::updatePackage(qint64 id)
     }
     const bool was = m_filling;
     m_filling = true;
-    row->setText(ColName, QStringLiteral("%1 (%2)").arg(p.value(QStringLiteral("name")).toString()).arg(row->childCount()));
+    row->setText(ColName, QStringLiteral("%1 (%2)").arg(argStr(p.value(QStringLiteral("name")).toString()), argStr(row->childCount())));
     const QStringList pw = p.value(QStringLiteral("passwords")).toVariant().toStringList();
     row->setToolTip(ColName, pw.isEmpty() ? QString() : tr("Archive passwords: %1").arg(pw.join(QStringLiteral(", "))));
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());

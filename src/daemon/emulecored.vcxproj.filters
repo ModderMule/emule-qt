@@ -105,6 +105,9 @@
     <ClCompile Include="LandedFiles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SharedFileOrigins.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Ed3kBridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -157,6 +160,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="IpcStreamBridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ArchiveListingBridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ArchiveCopies.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Ed3kTunnelBridge.cpp">
@@ -263,6 +272,9 @@
     <ClInclude Include="LandedFiles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="SharedFileOrigins.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Ed3kBridge.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -318,6 +330,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="IpcStreamBridge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ArchiveListingBridge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ArchiveCopies.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Ed3kTunnelBridge.h">

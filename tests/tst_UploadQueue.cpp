@@ -138,6 +138,10 @@ private slots:
     void ban_endsWithTheIPEntry();
     void score_oldEmuleHalved();
     void score_underServedFileGetsAFixedBonus();
+    void powerShare_goesAheadButShowsItsScore();
+    void powerShare_keepsItsSlotShare();
+    void powerShare_passesTheSoftLimit();
+    void powerShare_scoreKickStaysInItsLane();
     void score_unreachableLowIdZeroOnlyForSysValue();
 
     // Score-based slot reclaim — MFC srchybrid/UploadQueue.cpp:781-836
@@ -150,11 +154,14 @@ private slots:
     void upSlotActivity_busyWhileThePeerIsStillReceiving();
     void upSlotActivity_stalledWhenUnackedStopsMoving();
     void upSlotActivity_busyWhileOurDiskReadIsOut();
+    void uploadWait_requestAfterDebounceClearedByRequest();
     void deadSlot_goesToAWaitingClient();
     void deadSlot_staysWithoutSomeoneToTakeIt();
     void deadSlot_goesToALowIdWeCanCallBack();
     void deadSlot_keptWhileThePeerIsStillReceiving();
     void deadSlot_cooldownDoublesAndKeepsThePeerOutOfTheNextPick();
+    void deadSlot_keptWhileTheLineHasRoomForAnotherSlot();
+    void deadSlot_productiveSessionRestartsTheCooldown();
     void sessionLimit_waitsWhileTheSlotIsProductiveAndTheLineHasRoom();
 
     // A slot is never opened for a peer we could not dial
@@ -185,6 +192,7 @@ private slots:
 
     // Slot gating — extra slots while below the limit (uploadUnderfillSlots)
     void underfillSlots_upToTwiceTheLadderWhileBelowTheLimit();
+    void slotTargetRate_slowPeersDontHoldTheCountAtTheFloor();
 };
 
 namespace {
@@ -2845,6 +2853,134 @@ void tst_UploadQueue::score_bannedOrEvildoerScoresZero()
     QCOMPARE(evildoer->score(false), uint64{0});
 }
 
+void tst_UploadQueue::powerShare_goesAheadButShowsItsScore()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    KnownFile* power = env.addNamedFile(0xE1, QStringLiteral("power.bin"), 1000);
+    auto* longWait = env.makeClient(150, env.veryHigh());
+    auto* wanted = env.makeClient(151, power);
+    auto* banned = env.makeClient(152, power);
+    QVERIFY(queue.addClientToQueue(longWait));
+    QVERIFY(queue.addClientToQueue(wanted));
+    QVERIFY(env.connectSocket(longWait) != nullptr);
+    QVERIFY(env.connectSocket(wanted) != nullptr);
+    longWait->restoreWaitStartTime(5'000'000);
+    wanted->restoreWaitStartTime(60'000);
+    banned->restoreWaitStartTime(60'000);
+
+    QCOMPARE(queue.waitingPosition(wanted), 2);
+    QCOMPARE(wanted->queueScore(), wanted->score(false));
+    const uint64 plain = wanted->score(false);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    QVERIFY(wanted->inPowerShareLane());
+    QVERIFY2(wanted->score(false) < plain + 10'000, "the shown score is the plain one");
+    QVERIFY(wanted->queueScore() > longWait->queueScore());
+    QVERIFY(wanted->queueScore() < UpDownClient::kFriendSlotScore);
+    QCOMPARE(queue.waitingPosition(wanted), 1);
+
+    // bans win over it
+    banned->setGPLEvildoer(true);
+    QVERIFY(!banned->inPowerShareLane());
+    QCOMPARE(banned->queueScore(), uint64{0});
+
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.isDownloading(wanted));
+    QVERIFY(!queue.isDownloading(longWait));
+}
+
+void tst_UploadQueue::powerShare_keepsItsSlotShare()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const uint32 saved = thePrefs.powerShareSlotPercent();
+    const auto restore = qScopeGuard([&] { thePrefs.setPowerShareSlotPercent(saved); });
+    thePrefs.setPowerShareSlotPercent(50);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);   // two normal slots
+    KnownFile* power = env.addNamedFile(0xE2, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    std::vector<UpDownClient*> wanting;
+    for (int i = 0; i < 4; ++i) {
+        auto* c = env.makeClient(160 + i, power);
+        QVERIFY(queue.addClientToQueue(c));
+        QVERIFY(env.connectSocket(c) != nullptr);
+        c->restoreWaitStartTime(60'000);
+        wanting.push_back(c);
+    }
+    auto* normal = env.makeClient(170, env.veryLow());
+    QVERIFY(queue.addClientToQueue(normal));
+    QVERIFY(env.connectSocket(normal) != nullptr);
+    normal->restoreWaitStartTime(1'000);
+    const auto held = [&] {
+        return std::ranges::count_if(wanting, [&](UpDownClient* c) { return queue.isDownloading(c); });
+    };
+
+    // slots 3 and 4: one of three, two of four are PowerShare's
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.addUpNextClient());
+    QCOMPARE(held(), 2);
+    // slot 5: half of five is two, so it goes to the one who waits the shortest
+    QVERIFY(queue.powerShareCapped(getTickCount()));
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.isDownloading(normal));
+    QCOMPARE(held(), 2);
+    // nobody else waits: no slot stays empty
+    QVERIFY(!queue.powerShareCapped(getTickCount()));
+    QVERIFY(queue.addUpNextClient());
+    QCOMPARE(held(), 3);
+}
+
+void tst_UploadQueue::powerShare_passesTheSoftLimit()
+{
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    thePrefs.setQueueSize(5);
+    env.fillWaitingList(queue, 5, env.veryHigh());
+    auto* rejected = env.makeClient(180, env.veryLow());
+    QVERIFY(!queue.addClientToQueue(rejected));
+    env.veryLow()->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    auto* admitted = env.makeClient(181, env.veryLow());
+    QVERIFY(queue.addClientToQueue(admitted));
+}
+
+void tst_UploadQueue::powerShare_scoreKickStaysInItsLane()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const bool savedChunks = thePrefs.transferFullChunks();
+    const auto restore = qScopeGuard([&] { thePrefs.setTransferFullChunks(savedChunks); });
+    thePrefs.setTransferFullChunks(false);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    KnownFile* power = env.addNamedFile(0xE3, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    auto* waiting = env.makeClient(190, power);
+    QVERIFY(queue.addClientToQueue(waiting));
+    QVERIFY(env.connectSocket(waiting) != nullptr);
+    waiting->restoreWaitStartTime(10u * 60u * 1000u);
+    queue.updateMaxClientScore(true);
+
+    // A PowerShare waiter gets the next slot, it does not end a normal upload
+    std::vector<UpDownClient*> holders;
+    queue.forEachUploading([&](UpDownClient* c) { holders.push_back(c); });
+    QVERIFY(!holders.empty());
+    QVERIFY(holders.front()->score(true, true) < waiting->score(true, false));
+    QVERIFY(!queue.checkForTimeOver(holders.front()));
+
+    // The same waiter without PowerShare does
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::Off));
+    queue.updateMaxClientScore(true);
+    QVERIFY(queue.checkForTimeOver(holders.front()));
+}
+
 // A file we have uploaded less than half of once ranks its requesters 50 points up.
 void tst_UploadQueue::score_underServedFileGetsAFixedBonus()
 {
@@ -3308,11 +3444,48 @@ void tst_UploadQueue::upSlotActivity_stalledWhenUnackedStopsMoving()
     QCOMPARE(client->upSlotActivity(0), Activity::Busy);
     client->noteSendBacklog(t0 + UpDownClient::kUnackedStuckMs);
     QCOMPARE(client->upSlotActivity(0), Activity::Stalled);
-    QVERIFY(client->uploadStalled());
+    QCOMPARE(client->uploadWait(), UpDownClient::UpSlotWait::Ack);
 
     // a new slot starts clean
     client->flushSendBlocks();
     QCOMPARE(client->upSlotActivity(0), Activity::Busy);
+}
+
+// "Stalled! Waiting for block request." only once nothing was asked for kWaitRequestShowMs,
+// not between two blocks of a healthy slot (MFC's GetPayloadInBuffer() == 0 flickers)
+void tst_UploadQueue::uploadWait_requestAfterDebounceClearedByRequest()
+{
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    GlobalUploadQueue queueGuard(&queue);
+
+    KnownFile* file = env.addNamedFile(0xEB, QStringLiteral("movie.avi"), 10u * 1024 * 1024);
+    auto* client = env.makeClient(88, file);
+    QVERIFY(env.connectSocket(client));
+    QVERIFY(queue.addClientToQueue(client));
+    QCOMPARE(client->uploadState(), UploadState::Uploading);
+
+    using Wait = UpDownClient::UpSlotWait;
+    const uint64 t0 = 1'000'000;
+    client->noteSendBacklog(t0);
+    QCOMPARE(client->uploadWait(), Wait::None);
+    client->noteSendBacklog(t0 + UpDownClient::kWaitRequestShowMs - 1);
+    QCOMPARE(client->uploadWait(), Wait::None);
+    client->noteSendBacklog(t0 + UpDownClient::kWaitRequestShowMs);
+    QCOMPARE(client->uploadWait(), Wait::Request);
+    QCOMPARE(client->uploadWaitToken(), QStringLiteral("Request"));
+
+    // a request ends the wait at the next sample, and the debounce starts over after it
+    client->addReqBlock(uploadBlock(file, 0, EMBLOCKSIZE));
+    client->noteSendBacklog(t0 + 10'000);
+    QCOMPARE(client->uploadWait(), Wait::None);
+
+    client->flushSendBlocks();
+    client->noteSendBacklog(t0 + 20'000);
+    QCOMPARE(client->uploadWait(), Wait::None);
+    client->noteSendBacklog(t0 + 20'000 + UpDownClient::kWaitRequestShowMs);
+    QCOMPARE(client->uploadWait(), Wait::Request);
 }
 
 void tst_UploadQueue::deadSlot_goesToAWaitingClient()
@@ -3320,6 +3493,7 @@ void tst_UploadQueue::deadSlot_goesToAWaitingClient()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(100);   // a limit, and nothing going out: not full
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots, so no room for a third
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3404,6 +3578,7 @@ void tst_UploadQueue::sessionLimit_waitsWhileTheSlotIsProductiveAndTheLineHasRoo
 
     // No known limit: there is no telling whether the line has room.
     thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
     QVERIFY(queue.checkForTimeOver(busy));
     thePrefs.setMaxUpload(100);
     QVERIFY(!queue.checkForTimeOver(busy));
@@ -3419,6 +3594,7 @@ void tst_UploadQueue::deadSlot_keptWhileThePeerIsStillReceiving()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots, so no room for a third
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3467,6 +3643,7 @@ void tst_UploadQueue::deadSlot_staysWithoutSomeoneToTakeIt()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots, so no room for a third
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3477,6 +3654,10 @@ void tst_UploadQueue::deadSlot_staysWithoutSomeoneToTakeIt()
     auto* idle = env.makeClient(84, file);
     QVERIFY(env.connectSocket(idle));
     QVERIFY(queue.addClientToQueue(idle));
+    auto* working = env.makeClient(83, file);
+    QVERIFY(env.connectSocket(working));
+    QVERIFY(queue.addClientToQueue(working));
+    working->addReqBlock(uploadBlock(file, 0, EMBLOCKSIZE));
     QCOMPARE(queue.waitingUserCount(), 0);
 
     QSignalSpy ended(&queue, &UploadQueue::uploadEnded);
@@ -3508,6 +3689,7 @@ void tst_UploadQueue::deadSlot_goesToALowIdWeCanCallBack()
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots, so no room for a third
     const uint16 oldUdp = thePrefs.udpPort();
     const auto restoreUdp = qScopeGuard([&] { thePrefs.setUdpPort(oldUdp); });
     thePrefs.setUdpPort(4672);
@@ -3521,6 +3703,10 @@ void tst_UploadQueue::deadSlot_goesToALowIdWeCanCallBack()
     auto* idle = env.makeClient(88, file);
     QVERIFY(env.connectSocket(idle));
     QVERIFY(queue.addClientToQueue(idle));
+    auto* working = env.makeClient(87, file);
+    QVERIFY(env.connectSocket(working));
+    QVERIFY(queue.addClientToQueue(working));
+    working->addReqBlock(uploadBlock(file, 0, EMBLOCKSIZE));
 
     auto* lowId = env.makeClient(89, file);
     lowId->setUserIDHybrid(5);
@@ -3541,11 +3727,104 @@ void tst_UploadQueue::deadSlot_goesToALowIdWeCanCallBack()
     QCOMPARE(ended.at(0).at(0).value<eMule::UpDownClient*>(), idle);
 }
 
+// Fast line, few slots: the waiter gets a slot of its own, nobody is evicted for it.
+// A peer pausing between requests lost its slot for up to 16 min, leaving the line idle.
+void tst_UploadQueue::deadSlot_keptWhileTheLineHasRoomForAnotherSlot()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(62500);   // 500 Mbit
+
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    GlobalUploadQueue queueGuard(&queue);
+
+    KnownFile* file = env.addNamedFile(0xEB, QStringLiteral("movie.avi"), 10u * 1024 * 1024);
+    auto* working = env.makeClient(91, file);
+    auto* idle = env.makeClient(92, file);
+    for (auto* c : {working, idle}) {
+        QVERIFY(env.connectSocket(c));
+        QVERIFY(queue.addClientToQueue(c));
+        QCOMPARE(c->uploadState(), UploadState::Uploading);
+    }
+    working->addReqBlock(uploadBlock(file, 0, EMBLOCKSIZE));
+    auto* next = env.makeClient(93, file);
+    QVERIFY(env.connectSocket(next));
+    QVERIFY(queue.addClientToQueue(next));
+    QVERIFY(queue.slotRoomLeft());
+
+    QSignalSpy ended(&queue, &UploadQueue::uploadEnded);
+    const uint64 t0 = getTickCount();
+    queue.recycleDeadSlots(t0);
+    queue.recycleDeadSlots(t0 + 60'000);
+    QCOMPARE(ended.count(), 0);
+    QCOMPARE(idle->uploadState(), UploadState::Uploading);
+    QVERIFY(!queue.isSlotCoolingDown(idle, t0 + 60'000));
+
+    // same line, ed3k holds every other slot the ladder allows: now it goes
+    queue.setForeignSlots(static_cast<int>(queue.ladderSlotCount(0)));
+    QVERIFY(!queue.slotRoomLeft());
+    queue.recycleDeadSlots(t0 + 61'000);
+    QCOMPARE(ended.count(), 1);
+    QCOMPARE(ended.at(0).at(0).value<eMule::UpDownClient*>(), idle);
+}
+
+// A session that sent a part or more lost its slot to a pause, not to idling: the
+// cooldown starts over at kSlotCooldownMs instead of doubling.
+void tst_UploadQueue::deadSlot_productiveSessionRestartsTheCooldown()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(0);   // unlimited, nothing going out: no room for a third slot
+    thePrefs.setMaxGraphUploadRate(0);
+
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    GlobalUploadQueue queueGuard(&queue);
+
+    KnownFile* file = env.addNamedFile(0xEC, QStringLiteral("movie.avi"), 10u * 1024 * 1024);
+    auto* idle = env.makeClient(94, file);
+    auto* other = env.makeClient(95, file);
+    for (auto* c : {idle, other}) {
+        QVERIFY(env.connectSocket(c));
+        QVERIFY(queue.addClientToQueue(c));
+    }
+    other->addReqBlock(uploadBlock(file, 0, EMBLOCKSIZE));
+    auto* next = env.makeClient(96, file);
+    QVERIFY(env.connectSocket(next));
+    QVERIFY(queue.addClientToQueue(next));
+    QVERIFY(!queue.slotRoomLeft());
+
+    // first strike: base wait
+    uint64 t = getTickCount();
+    queue.recycleDeadSlots(t);
+    t += UploadQueue::kDeadSlotMs;
+    queue.recycleDeadSlots(t);
+    QCOMPARE(idle->uploadState(), UploadState::OnUploadQueue);
+    QVERIFY(!queue.isSlotCoolingDown(idle, t + UploadQueue::kSlotCooldownMs));
+
+    // back in a slot, sends a whole part, pauses: base wait again, not twice
+    QVERIFY(queue.removeFromWaitingQueue(idle));
+    QVERIFY(queue.addUpNextClient(idle));
+    QCOMPARE(idle->uploadState(), UploadState::Uploading);
+    idle->addQueueSessionPayloadUp(PARTSIZE);
+    t += UploadQueue::kSlotCooldownMs + 1000;
+    queue.recycleDeadSlots(t);
+    t += UploadQueue::kDeadSlotMs;
+    queue.recycleDeadSlots(t);
+    QCOMPARE(idle->uploadState(), UploadState::OnUploadQueue);
+    QVERIFY(queue.isSlotCoolingDown(idle, t + UploadQueue::kSlotCooldownMs - 1));
+    QVERIFY(!queue.isSlotCoolingDown(idle, t + UploadQueue::kSlotCooldownMs));
+}
+
 void tst_UploadQueue::deadSlot_cooldownDoublesAndKeepsThePeerOutOfTheNextPick()
 {
     SlotGateGuard gates;
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);   // unlimited: a dead slot always costs something
+    thePrefs.setMaxGraphUploadRate(0);
 
     QueueRankEnv env;
     UploadQueue queue;
@@ -3797,7 +4076,37 @@ void tst_UploadQueue::underfillSlots_upToTwiceTheLadderWhileBelowTheLimit()
     QVERIFY(!queue.underfillAllowsSlot(later));        // USS sizes the line itself
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
     QVERIFY(!queue.underfillAllowsSlot(later));        // no limit, nothing to fill
+}
+
+void tst_UploadQueue::slotTargetRate_slowPeersDontHoldTheCountAtTheFloor()
+{
+    SlotGateGuard gates;
+    const bool savedUnderfill = thePrefs.uploadUnderfillSlots();
+    const auto restore = qScopeGuard([&] { thePrefs.setUploadUnderfillSlots(savedUnderfill); });
+    thePrefs.setUploadUnderfillSlots(false);
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(3500);
+    thePrefs.setUploadSlotTargetRate(256);   // 13 slots
+    constexpr uint32 slow = 113 * 1024;
+
+    UploadQueue queue;
+    QVERIFY(!queue.acceptNewClient(4, slow));
+    queue.recycleDeadSlots(getTickCount());
+    QVERIFY(!queue.acceptNewClient(4, slow));          // not below the limit long enough
+
+    UploadQueue below;
+    below.recycleDeadSlots(getTickCount() - UploadQueue::kUnderfillSlotMs);
+    QVERIFY(below.acceptNewClient(4, slow));
+    QVERIFY(below.acceptNewClient(12, slow));
+    QVERIFY(!below.acceptNewClient(13, slow));         // the configured count stays the maximum
+
+    thePrefs.setUploadSlotTargetRate(0);               // automatic: as MFC
+    QVERIFY(!below.acceptNewClient(100, slow));
+    thePrefs.setUploadSlotTargetRate(256);
+    thePrefs.setDynUpEnabled(true);                    // USS sizes the line itself
+    QVERIFY(!below.acceptNewClient(4, slow));
 }
 
 QTEST_GUILESS_MAIN(tst_UploadQueue)

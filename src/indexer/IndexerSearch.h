@@ -60,6 +60,20 @@ public:
     void setTorrentsOnly(bool on) { m_torrentsOnly = on; }
     [[nodiscard]] bool torrentsOnly() const { return m_torrentsOnly; }
 
+    /// Show Feed: rows come from a feed's list, no account is asked. Already finished.
+    void setFeedKey(const QString& key)
+    {
+        m_feedKey = key;
+        m_emittedFinished = true;
+    }
+    [[nodiscard]] bool isFeed() const { return !m_feedKey.isEmpty(); }
+    [[nodiscard]] const QString& feedKey() const { return m_feedKey; }
+    /// Adds rows not here yet (by id: feeds repeat titles), pushed in batches.
+    void addFeedRows(const QList<IndexerResult>& rows);
+
+    /// A batch stays well below the IPC payload limit.
+    static constexpr qsizetype kFeedBatch = 500;
+
 signals:
     void resultsReady(quint32 searchId, const QList<eMule::indexer::IndexerResult>& rows);
     void progress(quint32 searchId, int done, int total);
@@ -90,6 +104,7 @@ private:
     QList<AccountState> m_accounts;
     int m_maxPages = 3;
     bool m_torrentsOnly = false;
+    QString m_feedKey;
 
     QList<IndexerResult> m_results;
 

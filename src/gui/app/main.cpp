@@ -15,6 +15,7 @@
 #include <QHostAddress>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QLoggingCategory>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
@@ -72,6 +73,7 @@ static void unixSignalHandler(int)
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ColumnTooltip.h"
 #include "utils/SafeRemove.h"
+#include "utils/PreviewLauncher.h"
 #include "utils/MessageBoxButtonOrder.h"
 #include "utils/CountryFlags.h"
 #include "utils/FileAssociation.h"
@@ -91,6 +93,7 @@ static void unixSignalHandler(int)
 #include "panels/TorrentPanel.h"
 #endif
 #include "panels/UsenetPanel.h"
+#include "media/FfmpegLog.h"
 #include "prefs/Preferences.h"
 #include "utils/BundleEnvironment.h"
 #include "utils/CrashHandler.h"
@@ -98,6 +101,8 @@ static void unixSignalHandler(int)
 #include "utils/ModalHost.h"
 
 #include "IpcMessage.h"
+#include "utils/ArgStr.h"
+#include "utils/DateTimeFormat.h"
 
 namespace {
 
@@ -273,7 +278,7 @@ void claimFreePorts(const QString& configDir, bool firstStart)
         const QString why = reserved ? QStringLiteral("reserved by the system")
                                      : QStringLiteral("taken by another program");
         if (const uint16_t freePort = Preferences::freeIpcPort(host, taken, ownPorts); freePort != 0) {
-            eMule::logInfo(QStringLiteral("IPC port %1 is %2, using %3").arg(taken).arg(why).arg(freePort));
+            eMule::logInfo(QStringLiteral("IPC port %1 is %2, using %3").arg(eMule::argStr(taken), eMule::argStr(why), eMule::argStr(freePort)));
             eMule::thePrefs.setIpcPort(freePort);
             changed = true;
         } else {
@@ -468,7 +473,7 @@ QString appImageCoreDir()
     const QByteArray key = QCryptographicHash::hash(eMule::AppConfig::configDir().toUtf8(),
                                                     QCryptographicHash::Md5).toHex().left(8);
     const QString base = QDir::tempPath() + QStringLiteral("/emuleqt-core-%1-%2")
-                                                .arg(::getuid()).arg(QLatin1StringView(key));
+                                                .arg(eMule::argStr(::getuid()), QLatin1StringView(key));
     const QByteArray native = QFile::encodeName(base);
     struct stat st{};
     if ((::mkdir(native.constData(), 0700) != 0 && errno != EEXIST)
@@ -677,6 +682,7 @@ int main(int argc, char* argv[])
     // emitted before the window exists. The sink stays closed until
     // LogWidget::applyLogFileSettings() below opens it.
     eMule::installLogFileMessageHandler();
+    QLoggingCategory::setFilterRules(QLatin1StringView(eMule::kQuietMediaLogRule));
 
 #ifdef Q_OS_LINUX
     // Shown as the tray item's name (StatusNotifierItem Id/Title, issue #38)
@@ -728,7 +734,8 @@ int main(int argc, char* argv[])
     // Load preferences early so language setting is available for translators
     if (!cli.configOverride().isEmpty()) {
         eMule::AppConfig::setConfigDirOverride(cli.configOverride());
-    } else if (const auto core = eMule::AppConfig::runningUserCore();
+    } else if (const auto core = eMule::AppConfig::isPortableProfile()
+                                     ? std::nullopt : eMule::AppConfig::runningUserCore();
                core && !eMule::AppConfig::sameDir(core->configDir,
                                                   eMule::AppConfig::defaultConfigDir())) {
         // The user's core runs from another install (setup vs portable copy): attach
@@ -737,8 +744,8 @@ int main(int argc, char* argv[])
         s_attachedCoreProgram = core->program;
         eMule::logInfo(QStringLiteral("Core of another install is running (pid %1), using its "
                                       "config at %2")
-                           .arg(core->pid)
-                           .arg(QDir::toNativeSeparators(core->configDir)));
+                           .arg(eMule::argStr(core->pid),
+                                eMule::argStr(QDir::toNativeSeparators(core->configDir))));
     }
     const QString configDir = eMule::AppConfig::configDir();
     eMule::CrashHandler::install(configDir + QStringLiteral("/crashes"));
@@ -766,6 +773,8 @@ int main(int argc, char* argv[])
     QLocale appLocale;
     if (const QString lang = eMule::theUiState.language(eMule::thePrefs.language()); !lang.isEmpty())
         appLocale = QLocale(lang);
+    eMule::setDateFormat(eMule::dateFormatModeFromInt(eMule::theUiState.dateFormat()),
+                         eMule::theUiState.language(eMule::thePrefs.language()));
 
     // Load Qt's own translations (dialogs, standard buttons, etc.)
     QTranslator qtTranslator;
@@ -785,8 +794,8 @@ int main(int argc, char* argv[])
     }
 
     // One GUI per user when it starts its own core (issue #29), whatever dir it was
-    // installed to, as there is one core per user. Another --config, a remote or
-    // "local" core, or --new-instance each get a window of their own.
+    // installed to, as there is one core per user. Another --config, a portable copy,
+    // a remote or "local" core, or --new-instance each get a window of their own.
     std::unique_ptr<eMule::SingleInstance> singleInstance;
     // --core-host (connect script) never owns a core: a window of its own
     const bool coreOverride = !cli.coreHost().isEmpty();
@@ -794,7 +803,8 @@ int main(int argc, char* argv[])
         && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())) {
         const QString ownedPath = resolveDaemonPath();
         if (!ownedPath.isEmpty() && ownedPath != QStringLiteral("local")) {
-            const bool profile = !cli.configOverride().isEmpty();
+            const bool profile = !cli.configOverride().isEmpty()
+                                 || eMule::AppConfig::isPortableProfile();
             singleInstance = std::make_unique<eMule::SingleInstance>(
                 profile ? QCoreApplication::applicationDirPath() : QString(),
                 profile ? configDir : QString());
@@ -959,12 +969,12 @@ int main(int argc, char* argv[])
                 port = cli.corePort();
             isRemote = true;
             eMule::logInfo(QStringLiteral("Core given on the command line: %1:%2")
-                               .arg(connectHost).arg(port));
+                               .arg(eMule::argStr(connectHost), eMule::argStr(port)));
         } else if (eMule::CoreAttachment::isRemoteAddress(connectHost)) {
             // FAST PATH: remote address configured — skip daemon discovery
             isRemote = true;
             eMule::logInfo(QStringLiteral("Remote core configured at %1:%2 — skipping local daemon discovery.")
-                               .arg(connectHost).arg(port));
+                               .arg(eMule::argStr(connectHost), eMule::argStr(port)));
         } else {
             // Local path — try to find the daemon binary
             daemonPath = resolveDaemonPath();
@@ -1010,7 +1020,7 @@ int main(int argc, char* argv[])
         }
 
         eMule::logInfo(QStringLiteral("Connecting to daemon at %1:%2...")
-                           .arg(connectHost).arg(port));
+                           .arg(eMule::argStr(connectHost), eMule::argStr(port)));
         eMule::CoreAttachment::instance().setTarget(connectHost, port, isRemote);
 
         // Wire IPC client to main window and panels
@@ -1208,6 +1218,7 @@ int main(int argc, char* argv[])
                 if (!resp.fieldBool(0))
                     return;
                 eMule::thePrefs.updateFromCbor(resp.fieldMap(1));
+                mainWindow.updateBindScope();
                 // Pushes only report changes, so the starting value comes from here.
                 const QCborMap prefMap = resp.fieldMap(1);
                 ipcClient.setUsenetEnginePaused(
@@ -1311,7 +1322,7 @@ int main(int argc, char* argv[])
                 QObject::connect(dlg, &eMule::CoreConnectDialog::retryLastCoreRequested,
                                  &mainWindow, [&ipcClient, lastCore, startLocalCoreIfDown] {
                     eMule::logInfo(QStringLiteral("Retrying last core at %1:%2...")
-                                       .arg(lastCore->host).arg(lastCore->port));
+                                       .arg(eMule::argStr(lastCore->host), eMule::argStr(lastCore->port)));
                     const bool remote = eMule::CoreAttachment::isRemoteAddress(lastCore->host);
                     eMule::CoreAttachment::instance().setTarget(lastCore->host, lastCore->port, remote);
                     ipcClient.setAuthToken(lastCore->token);
@@ -1554,6 +1565,11 @@ int main(int argc, char* argv[])
                 // Update stream token for preview streaming
                 if (auto st = stats.value(QStringLiteral("streamToken")); st.isString())
                     mainWindow.setStreamToken(st.toString());
+                if (const QCborValue https = stats.value(QStringLiteral("streamHttps")); https.isBool())
+                    eMule::setDaemonWebEndpoint(true, https.toBool(),
+                        stats.value(QStringLiteral("streamLocalHost")).toString());
+                else
+                    eMule::setDaemonWebEndpoint(false);
 
                 // Update MiniMule popup stats
                 const int completedDl = static_cast<int>(

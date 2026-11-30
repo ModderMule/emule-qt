@@ -109,6 +109,7 @@ SOURCES += \
     app/ClickNLoadServer.cpp \
     controls/AccordionSidebar.cpp \
     controls/ClientListModel.cpp \
+    controls/ForwardingListModel.cpp \
     controls/ContactsGraph.cpp \
     controls/ContentScrollArea.cpp \
     controls/CheckComboBox.cpp \
@@ -143,7 +144,11 @@ SOURCES += \
     controls/StatsGraph.cpp \
     controls/TransferToolbar.cpp \
     dialogs/AddFriendDialog.cpp \
+    dialogs/IntegrationsPage.cpp \
+    dialogs/UploadsPage.cpp \
     dialogs/CategoryDialog.cpp \
+    dialogs/ArchivePreviewPage.cpp \
+    dialogs/ArchivePreviewLoader.cpp \
     dialogs/ArchivePreviewPanel.cpp \
     dialogs/ClientDetailDialog.cpp \
     dialogs/CommentEditPanel.cpp \
@@ -153,8 +158,10 @@ SOURCES += \
     dialogs/PhonePairDialog.cpp \
     utils/qrcodegen/qrcodegen.cpp \
     utils/CoreConnectScript.cpp \
+    utils/ArchivePreviewFile.cpp \
     dialogs/DetailDialog.cpp \
     dialogs/RememberedSizeDialog.cpp \
+    dialogs/FitDialog.cpp \
     dialogs/FileDetailDialog.cpp \
     dialogs/FindInListDialog.cpp \
     dialogs/FirstStartWizard.cpp \
@@ -182,6 +189,7 @@ SOURCES += \
     utils/CountryFlags.cpp \
     utils/MassRenameAction.cpp \
     utils/MoveDownloadsAction.cpp \
+    utils/CreditDownloadMenu.cpp \
     utils/Ed3kLinkMenu.cpp \
     utils/FolderLister.cpp \
     utils/MetaResultActions.cpp \
@@ -211,8 +219,10 @@ SOURCES += \
     panels/IrcPanelEd3k.cpp \
     panels/ChatChannelView.cpp \
     panels/Ed3kOwnSetsView.cpp \
+    panels/Ed3kProxyCacheView.cpp \
     panels/Ed3kRoomMediaView.cpp \
     panels/Ed3kRoomTab.cpp \
+    panels/Ed3kRoomFinder.cpp \
     panels/Ed3kRoomList.cpp \
     panels/KadPanel.cpp \
     panels/KadPanelBase.cpp \
@@ -253,11 +263,16 @@ HEADERS += \
     app/ClickNLoadServer.h \
     controls/AccordionSidebar.h \
     controls/AbstractListView.h \
+    controls/ElidedLabel.h \
+    controls/LocalTextBrowser.h \
+    utils/PlainMessageBox.h \
+    controls/HighSpeedCreditsLabel.h \
     controls/SortableItems.h \
     controls/ListSortClick.h \
     dialogs/FileDetailsMerge.h \
     controls/SortArrowStyle.h \
     controls/ClientListModel.h \
+    controls/ForwardingListModel.h \
     controls/ContactsGraph.h \
     controls/ContentScrollArea.h \
     controls/CheckComboBox.h \
@@ -294,7 +309,11 @@ HEADERS += \
     controls/StatsGraph.h \
     controls/TransferToolbar.h \
     dialogs/AddFriendDialog.h \
+    dialogs/IntegrationsPage.h \
+    dialogs/UploadsPage.h \
     dialogs/CategoryDialog.h \
+    dialogs/ArchivePreviewPage.h \
+    dialogs/ArchivePreviewLoader.h \
     dialogs/ArchivePreviewPanel.h \
     dialogs/ClientDetailDialog.h \
     dialogs/CommentEditPanel.h \
@@ -304,8 +323,10 @@ HEADERS += \
     dialogs/PhonePairDialog.h \
     utils/qrcodegen/qrcodegen.hpp \
     utils/CoreConnectScript.h \
+    utils/ArchivePreviewFile.h \
     dialogs/DetailDialog.h \
     dialogs/RememberedSizeDialog.h \
+    dialogs/FitDialog.h \
     dialogs/FileDetailDialog.h \
     dialogs/FindInListDialog.h \
     dialogs/ConnectionPresets.h \
@@ -335,9 +356,11 @@ HEADERS += \
     utils/ClientIcons.h \
     utils/BadgeIcons.h \
     utils/CountryFlags.h \
+    utils/DateTimeFormat.h \
     utils/InputHistory.h \
     utils/MassRenameAction.h \
     utils/MoveDownloadsAction.h \
+    utils/CreditDownloadMenu.h \
     utils/Ed3kLinkMenu.h \
     utils/FolderLister.h \
     utils/MetaResultActions.h \
@@ -365,8 +388,10 @@ HEADERS += \
     panels/IrcPanel.h \
     panels/ChatChannelView.h \
     panels/Ed3kOwnSetsView.h \
+    panels/Ed3kProxyCacheView.h \
     panels/Ed3kRoomMediaView.h \
     panels/Ed3kRoomTab.h \
+    panels/Ed3kRoomFinder.h \
     panels/Ed3kRoomList.h \
     panels/KadPanel.h \
     panels/KadPanelBase.h \
@@ -383,6 +408,8 @@ HEADERS += \
 
 # VPN referral links: shown by default. `qmake CONFIG+=no_promotions` drops them
 no_promotions: DEFINES += NO_PROMOTIONS
+# Transfers menu "Highspeed Download (Credits)": off by default. `qmake CONFIG+=credit_download_menu` adds it
+credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
 
 # BitTorrent: on by default, as in CMake (EMULE_BITTORRENT). `qmake CONFIG+=no_emule_bittorrent` turns it off
 !no_emule_bittorrent {
@@ -422,6 +449,6 @@ no_promotions: DEFINES += NO_PROMOTIONS
 # Hoster resolver: on by default, as in CMake (EMULE_HOSTER_JD). `qmake CONFIG+=no_emule_hoster_jd` turns it off
 !no_emule_hoster_jd {
     DEFINES += EMULE_HAVE_HOSTER_JD=1
-    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/HosterPuzzleDialog.cpp
-    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/HosterPuzzleDialog.h
+    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/HosterPuzzleDialog.cpp dialogs/HosterProxyDialog.cpp
+    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/HosterPuzzleDialog.h dialogs/HosterProxyDialog.h
 }

@@ -180,9 +180,13 @@
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\AddFriendDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\AddSourceDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPage.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewLoader.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ArchivePreviewFile.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPanel.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BugReportDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FirstStartWizard.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\MetaAccountDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\OptionsDialog.cpp" />
@@ -202,6 +206,10 @@
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kHidingGroup.cpp" />
     <ClCompile Include="..\..\src\gui\app\Ed3kNameOpener.cpp" />
     <ClCompile Include="..\..\src\gui\app\Ed3kLinkActions.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\TorrentCreatorDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\CheckComboBox.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FolderPickerDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FolderLister.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ToolbarCustomizeDialog.cpp" />
     <ClCompile Include="..\..\src\gui\controls\AccordionSidebar.cpp" />
     <ClCompile Include="..\..\src\gui\controls\LogTextView.cpp" />
@@ -270,6 +278,12 @@
     <QtMoc Include="..\..\src\gui\dialogs\AddSourceDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPage.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewLoader.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\ArchivePreviewPanel.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
@@ -277,6 +291,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\RememberedSizeDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FitDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\FirstStartWizard.h">
@@ -325,6 +342,15 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\app\Ed3kNameOpener.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\TorrentCreatorDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\CheckComboBox.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FolderPickerDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\ToolbarCustomizeDialog.h">

@@ -41,6 +41,7 @@ private slots:
     void rowsWithoutAValueSortLastBothWays();
     void sizeSortsByMagnitudeNotByDigits();
     void textFilterMatchesTheCellText();
+    void networkFilterSplitsByOrigin();
     void categoryNodesFollowMfc();
     void incompleteCategoryFilterSplitsPartFiles();
     void incomingFilterIsMainDirOnly();
@@ -372,6 +373,55 @@ void tst_SharedFilesModel::sizeSortsByMagnitudeNotByDigits()
 }
 
 // MFC CSharedFilesCtrl::IsFilteredOut (SharedFilesCtrl.cpp:1450-1470)
+void tst_SharedFilesModel::networkFilterSplitsByOrigin()
+{
+    using P = SharedFilesSortProxy;
+    SharedFileRow own = row(1, "own.iso"), bt = row(2, "bt.iso"), usenet = row(3, "usenet.iso"),
+                  hoster = row(4, "hoster.iso"), both = row(5, "both.iso"), unshared = row(6, "unshared.iso");
+    bt.fromTorrent = both.fromTorrent = true;
+    usenet.fromUsenet = true;
+    hoster.fromHoster = both.fromHoster = true;
+    unshared.shareChecked = false;   // a browsed folder's
+    usenet.isPartFile = true;
+
+    SharedFilesModel model;
+    model.setFiles({own, bt, usenet, hoster, both, unshared});
+    P proxy;
+    proxy.setSourceModel(&model);
+    const auto listed = [&proxy] {
+        QStringList out;
+        for (int i = 0; i < proxy.rowCount(); ++i)
+            out << proxy.index(i, 0).data().toString();
+        out.sort();
+        return out.join(QLatin1Char(','));
+    };
+    using Counts = std::array<int, P::NetworkFilterCount>;
+    QCOMPARE(proxy.networkCounts(), (Counts{6, 2, 1, 1, 2}));
+    proxy.setNetworkFilter(P::TorrentFiles);
+    QCOMPARE(listed(), QStringLiteral("both.iso,bt.iso"));
+    proxy.setNetworkFilter(P::Ed2kFiles);
+    QCOMPARE(listed(), QStringLiteral("own.iso"));
+    proxy.setNetworkFilter(P::UsenetFiles);
+    QCOMPARE(listed(), QStringLiteral("usenet.iso"));
+    proxy.setNetworkFilter(P::HosterFiles);
+    QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso"));
+
+    // the counts follow the folder and text filters, not the network
+    proxy.setTextFilter({QStringLiteral("-own")}, SharedFilesModel::ColFileName);
+    QCOMPARE(proxy.networkCounts(), (Counts{5, 2, 0, 1, 2}));
+    proxy.setFolderFilter(SharedFilterType::Incomplete);
+    QCOMPARE(proxy.networkCounts(), (Counts{1, 0, 0, 1, 0}));
+    QCOMPARE(proxy.rowCount(), 0);
+
+    // a row that gains an origin moves
+    proxy.setFolderFilter(SharedFilterType::AllShared);
+    own.fromHoster = true;
+    model.upsertFiles({own});
+    QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso"));   // still text-filtered
+    proxy.setTextFilter({}, SharedFilesModel::ColFileName);
+    QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso,own.iso"));
+}
+
 void tst_SharedFilesModel::textFilterMatchesTheCellText()
 {
     SharedFilesModel model;

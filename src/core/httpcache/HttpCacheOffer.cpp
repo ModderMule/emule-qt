@@ -255,6 +255,7 @@ Parsed parse(const uint8* data, uint32 size)
 
             if (!out.offer.isWellFormed()) {
                 out.error = out.offer.malformedReason();
+                out.badOffer = true;
                 out.offer = {};
                 return out;
             }

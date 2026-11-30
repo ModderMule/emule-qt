@@ -15,6 +15,11 @@
 
 #include <QColor>
 
+#include <array>
+#include <climits>
+#include <span>
+#include <utility>
+
 namespace eMule {
 
 namespace {
@@ -72,6 +77,28 @@ constexpr int DownloadingColCount  = 10; // two Transfer columns
 constexpr int OnQueueColCount      = 12; // File Pri, Rating, Score, Asked, Last Seen, Entered Queue, Banned, Obtained Parts
 constexpr int KnownClientsColCount = 10; // +Connected
 
+// columns after Shared List, in saved-layout order (appended only)
+constexpr std::array kUploadingExtras{0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14};   // ... Slot, Software, Networks, source counts
+constexpr std::array kOnQueueExtras{0, 1, 2, 3, 5, 6, 7, 10, 11, 12, 13, 14};     // no Slot; + Position
+constexpr std::array kKnownClientsExtras{8, 9};               // DL/UP Modifier, Client Analyzer
+
+/// The networks of a client row's peer, as the Transfers Networks column draws them (#261):
+/// an ed3k node also shows the network its file is joined with.
+QList<TransferNet> clientNetworks(const ClientRow& c)
+{
+    switch (c.network) {
+    case ClientNetwork::Ed2k:   return {TransferNet::Ed2k};
+    case ClientNetwork::Bt:     return {TransferNet::Torrent};
+    case ClientNetwork::Usenet: return {TransferNet::Usenet};
+    case ClientNetwork::Hoster: return {TransferNet::Hoster};
+    case ClientNetwork::Ed3k:   break;
+    }
+    QList<TransferNet> nets{c.anonymous ? TransferNet::Ed3kAnon : TransferNet::Ed3k};
+    if (const auto joined = transferNetOf(ed3kJoinOf(c.ed3kJoin)))
+        nets << *joined;
+    return nets;
+}
+
 } // anonymous namespace
 
 ClientListModel::ClientListModel(ClientListMode mode, QObject* parent)
@@ -103,7 +130,8 @@ std::vector<int> ClientListModel::extColumns() const
 {
     std::vector<int> cols{sharedListColumn()};
     for (int i = 0; i < extraColumnCount(); ++i)
-        if (extraKind(i) != ExtraSoftware)   // shown always
+        if (const int kind = extraKind(i);   // Software, Networks, Position: always
+            kind < ExtraSoftware || kind >= ExtraModifier)
             cols.push_back(baseColumnCount() + i);
     return cols;
 }
@@ -111,10 +139,22 @@ std::vector<int> ClientListModel::extColumns() const
 std::vector<int> ClientListModel::defaultHiddenColumns() const
 {
     std::vector<int> cols = extColumns();
-    if (m_mode == ClientListMode::Uploading)
-        std::erase(cols, baseColumnCount() + ExtraSlot);   // Slot shows with ext controls
+    // Slot, DL/UP Modifier, Client Analyzer, Complete Sources (PowerShare) show with ext controls
+    std::erase_if(cols, [this](int col) {
+        const int kind = extraKind(col - baseColumnCount());
+        return kind == ExtraSlot || kind == ExtraModifier || kind == ExtraAnalyzer
+            || kind == ExtraCompleteEstimate;
+    });
     cols.push_back(countryColumn());
     return cols;
+}
+
+int ClientListModel::networksColumn() const
+{
+    for (int i = 0; i < extraColumnCount(); ++i)
+        if (extraKind(i) == ExtraNetworks)
+            return baseColumnCount() + i;
+    return -1;
 }
 
 int ClientListModel::columnCountValue() const
@@ -159,10 +199,11 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
 
     const bool isCountry = index.column() == countryColumn();
 
-    // ed3k upload queue rows: marked like the Messages panel's, the place instead of a score
+    // ed3k upload queue rows: the place instead of a score
     if (c.network == ClientNetwork::Ed3k && role == Qt::DisplayRole) {
+        // was: "name (ed3k)" / "anonymous (ed3k)"; now the Networks column (#261)
         if (index.column() == 0)
-            return c.anonymous ? tr("anonymous (ed3k)") : tr("%1 (ed3k)").arg(clientNameText(c.userName));
+            return c.anonymous ? tr("anonymous") : clientNameText(c.userName);
         if (m_mode == ClientListMode::OnQueue && index.column() == 4)
             return c.remoteQueueRank > 0 ? tr("place %1").arg(c.remoteQueueRank) : QString();
         // was: sourceFrom -1 → "?"; the network instead, as BT/Usenet/Hoster rows
@@ -218,14 +259,21 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
         return QVariant::fromValue(c.network == ClientNetwork::Ed3k ? qint64(0) : qint64(c.reqFileSize));
 
     if (role == Qt::DecorationRole && index.column() == 0)
-        return CountryFlags::withFlag(c.network == ClientNetwork::Ed3k
-                                          ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
-                                          : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend),
-                                      c.cc);
+        return CountryFlags::withFlag(
+            withBuddyIcon(c.network == ClientNetwork::Ed3k ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
+                                                           : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend),
+                          c.buddy),
+            c.cc);
 
     if (role == Qt::ToolTipRole && index.column() == 0 && c.network == ClientNetwork::Ed3k) {
-        const QString net = ed3kNetworkText(c.anonymous, ed3kJoinOf(c.ed3kJoin));
+        QString net = ed3kNetworkText(c.anonymous, ed3kJoinOf(c.ed3kJoin));
+        if (c.buddy != BuddyRole::None)
+            net += u'\n' + buddyText(c.buddy, true);
         return c.cc.isEmpty() ? net : net + u'\n' + CountryFlags::tooltip(c.cc);
+    }
+    if (role == Qt::ToolTipRole && index.column() == 0 && c.buddy != BuddyRole::None) {
+        const QString text = buddyText(c.buddy, false);
+        return c.cc.isEmpty() ? text : text + u'\n' + CountryFlags::tooltip(c.cc);
     }
     if (role == Qt::ToolTipRole && (index.column() == 0 || isCountry) && !c.cc.isEmpty())
         return CountryFlags::tooltip(c.cc);
@@ -242,6 +290,20 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
 
 QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
+    if (orientation == Qt::Horizontal && role == Qt::ToolTipRole && section >= baseColumnCount()) {
+        const int kind = extraKind(section - baseColumnCount());
+        switch (kind) {
+        case ExtraModifier:
+            return tr("Credit modifier (1 to 10) from what the client uploaded to us; it multiplies its queue score.");
+        case ExtraAnalyzer:
+            return tr("Client Analyzer factor from the client's behaviour; it multiplies its queue score. "
+                      "Empty while the Client Analyzer is off or has no record of the client.");
+        default:
+            if (const QString help = sourceCountHelp(kind); !help.isEmpty())
+                return help;
+            return {};
+        }
+    }
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
     if (section == peerIpColumn())
@@ -259,6 +321,15 @@ QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, i
     case ExtraSessionRatio: return tr("Session Ratio");
     case ExtraSlot:         return tr("Slot #");
     case ExtraSoftware:     return tr("Software");
+    case ExtraNetworks:     return tr("Networks");
+    case ExtraPosition:     return tr("Position");
+    case ExtraModifier:     return tr("DL/UP Modifier");    // as in Client Details
+    case ExtraAnalyzer:     return tr("Client Analyzer");
+    case ExtraCompleteEstimate: return tr("Complete Sources (PowerShare)");   // as in Shared Files' tooltip
+    case ExtraLocalComplete:    return tr("Complete by requesters");
+    case ExtraServerComplete:   return tr("Complete on the server");
+    case ExtraKadSources:       return tr("Sources in Kad");
+    case ExtraEd3kSources:      return tr("Sources on ed3k");
     default:                return {};
     }
 }
@@ -280,23 +351,52 @@ int ClientListModel::baseColumnCount() const
 
 int ClientListModel::extraColumnCount() const
 {
+    return int(extraKinds().size());
+}
+
+std::span<const int> ClientListModel::extraKinds() const
+{
     switch (m_mode) {
-    case ClientListMode::Uploading: return ExtraCount;
-    case ClientListMode::OnQueue:   return ExtraCount - 1;   // no slot while queued
-    default:                        return 0;
+    case ClientListMode::Uploading:    return kUploadingExtras;
+    case ClientListMode::OnQueue:      return kOnQueueExtras;
+    case ClientListMode::KnownClients: return kKnownClientsExtras;
+    case ClientListMode::Downloading:  break;
     }
+    return {};
 }
 
 int ClientListModel::extraKind(int extra) const
 {
-    return m_mode == ClientListMode::OnQueue && extra >= ExtraSlot ? extra + 1 : extra;
+    const std::span<const int> kinds = extraKinds();
+    return extra >= 0 && std::cmp_less(extra, kinds.size()) ? kinds[size_t(extra)] : -1;
 }
 
 QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role) const
 {
     const int extra = extraKind(extraIndex);
     if (role == Qt::TextAlignmentRole)
-        return static_cast<int>((extra == ExtraSoftware ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter);
+        return static_cast<int>((extra == ExtraSoftware || extra == ExtraNetworks ? Qt::AlignLeft : Qt::AlignRight)
+                                | Qt::AlignVCenter);
+
+    // #261: the peer's network as icons; names in tooltip and sort
+    if (extra == ExtraNetworks) {
+        switch (role) {
+        case Qt::DecorationRole: return transferNetsIcon(clientNetworks(c));
+        case Qt::ToolTipRole:
+        case Qt::UserRole:       return transferNetsText(clientNetworks(c));
+        default:                 return {};
+        }
+    }
+    // an estimate: each queue moves by the slots it holds (daemon mergedQueuePositions)
+    if (extra == ExtraPosition && role == Qt::ToolTipRole)
+        return tr("Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot");
+
+    if (extra == ExtraAnalyzer && role == Qt::ToolTipRole)
+        return c.analyzerReasons;   // why it is below 1
+    // taken off Kad's and ed3k's count
+    const int partial = extra == ExtraKadSources ? c.partialPeers : extra == ExtraEd3kSources ? c.ed3kPartialPeers : 0;
+    if (partial > 0 && role == Qt::ToolTipRole && sourceCountKey(c, extra) >= 0)
+        return tr("Requesters with only some parts: %1").arg(partial);
 
     // Uploaded / Downloaded: the peer's credit totals, kept across restarts in clients.met.
     // Ratio columns: the upload file's bytes sent to anyone, per file size (eMuleAI).
@@ -308,7 +408,10 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraSessionRatio: return formatShareRatio(c.uploadFileTransferred, c.uploadFileSize);
         case ExtraSlot:         return c.slotNumber > 0 ? QString::number(c.slotNumber) : QString{};
         case ExtraSoftware:     return c.software.isEmpty() ? tr("Unknown") : c.software;
-        default:                return {};
+        case ExtraPosition:     return c.nextPosition > 0 ? QString::number(c.nextPosition) : QString{};
+        case ExtraModifier:     return c.scoreRatio ? QString::number(*c.scoreRatio, 'f', 1) : QString{};
+        case ExtraAnalyzer:     return c.analyzerScore ? QString::number(*c.analyzerScore, 'f', 2) : QString{};
+        default:                return extra >= ExtraCompleteEstimate ? sourceCountText(c, extra) : QVariant{};
         }
     }
     if (role == Qt::UserRole) {
@@ -319,10 +422,55 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraSessionRatio: return shareRatio(c.uploadFileTransferred, c.uploadFileSize);
         case ExtraSlot:         return c.slotNumber;
         case ExtraSoftware:     return c.software;
-        default:                return {};
+        case ExtraPosition:     return c.nextPosition > 0 ? c.nextPosition : INT_MAX;   // unknown last
+        case ExtraModifier:     return c.scoreRatio.value_or(-1);
+        case ExtraAnalyzer:     return c.analyzerScore.value_or(-1);
+        default:                return extra >= ExtraCompleteEstimate ? sourceCountKey(c, extra) : QVariant{};
         }
     }
     return {};
+}
+
+QString ClientListModel::sourceCountText(const ClientRow& c, int extra)
+{
+    const int n = sourceCountKey(c, extra);
+    if (n < 0)
+        return {};
+    return extra == ExtraServerComplete ? tr("%1 of %2").arg(n).arg(c.serverSources) : QString::number(n);
+}
+
+int ClientListModel::sourceCountKey(const ClientRow& c, int extra)
+{
+    switch (extra) {
+    case ExtraCompleteEstimate: return c.completeEstimate;
+    case ExtraLocalComplete:    return c.localComplete;
+    case ExtraServerComplete:   return c.serverComplete;
+    case ExtraKadSources:       return c.kadSources;
+    case ExtraEd3kSources:      return c.ed3kSources;
+    default:                    return -1;
+    }
+}
+
+QString ClientListModel::sourceCountHelp(int extra)
+{
+    switch (extra) {
+    case ExtraCompleteEstimate:
+        return tr("What PowerShare goes by: the highest of the four counts beside, us included. The counts of "
+                  "Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.");
+    case ExtraLocalComplete:
+        return tr("Complete sources of the requested file, as its requesters report them.");
+    case ExtraServerComplete:
+        return tr("Complete sources of the requested file, of all its sources on the server. "
+                  "Looked up for files with automatic PowerShare only.");
+    case ExtraKadSources:
+        return tr("Sources of the requested file in Kad, partial ones included. "
+                  "Looked up for files with automatic PowerShare only.");
+    case ExtraEd3kSources:
+        return tr("Sources of the requested file on ed3k, partial ones included. "
+                  "Looked up for files with automatic PowerShare only.");
+    default:
+        return {};
+    }
 }
 
 QVariant ClientListModel::displayData(const ClientRow& c, int column) const
@@ -345,7 +493,7 @@ QVariant ClientListModel::displayData(const ClientRow& c, int column) const
                                    : QStringLiteral("%1 (%2)").arg(hmCell(c.waitStartTime), lowId);
         }
         case 5: return hmCell(c.uploadStartDelay);
-        case 6: return uploadStateText(c.uploadState, c.uploadStalled && thePrefs.showExtControls());
+        case 6: return uploadStateText(c.uploadState, thePrefs.showExtControls() ? c.uploadWait : QString{});
         case 7: return {};   // UploadStatusDelegate draws the bar
         default: return {};
         }
@@ -393,13 +541,13 @@ QVariant ClientListModel::displayData(const ClientRow& c, int column) const
         // (ClientListCtrl.cpp:166-200); the two byte columns are the credit totals.
         switch (column) {
         case 0: return clientNameText(c.userName);
-        case 1: return uploadStateText(c.uploadState, c.uploadStalled && thePrefs.showExtControls());
+        case 1: return uploadStateText(c.uploadState, thePrefs.showExtControls() ? c.uploadWait : QString{});
         case 2: return sizeCell(c.uploadedTotal);
         case 3: return downloadStateText(c.downloadState, c.remoteQueueFull);
         case 4: return sizeCell(c.downloadedTotal);
         case 5: return c.software.isEmpty() ? tr("Unknown") : c.software;
         case 6: return c.isConnected ? tr("Yes") : tr("No");
-        case 7: return c.userHash;
+        case 7: return c.network == ClientNetwork::Ed3k ? c.userHash.section(u':', -1) : c.userHash;   // node ID
         default: return {};
         }
     }

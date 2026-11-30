@@ -3,6 +3,7 @@
 /// TorrentCreator: natural file order, dot files skipped, tracker tiers by empty lines.
 
 #include "create/BtTorrentCreator.h"
+#include "BtTypes.h"
 
 #include <libtorrent/bencode.hpp>
 #include <libtorrent/create_torrent.hpp>
@@ -236,7 +237,7 @@ void BtTorrentCreator::run()
         const auto diskIo = [this](lt::io_context& ioc, lt::settings_interface const& sett, lt::counters& cnt) {
             return std::make_unique<CancellableDiskIo>(ioc, lt::default_disk_io_constructor(ioc, sett, cnt), m_cancel);
         };
-        lt::set_piece_hashes(t, r.savePath.toStdString(), lt::settings_pack{}, diskIo, [this, pieces, &shown](lt::piece_index_t n) {
+        lt::set_piece_hashes(t, toLtPath(r.savePath), lt::settings_pack{}, diskIo, [this, pieces, &shown](lt::piece_index_t n) {
             if (m_cancel.load(std::memory_order_relaxed))
                 return;   // CancellableDiskIo fails the next job
             // one signal per percent, not per piece

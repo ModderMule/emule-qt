@@ -61,6 +61,7 @@
 #include "stats/Statistics.h"
 #include "stats/StatsSnapshot.h"
 #include "transfer/DownloadQueue.h"
+#include "transfer/PowerShare.h"
 #include "transfer/Scheduler.h"
 #include "net/LastCommonRouteFinder.h"
 #include "transfer/UploadBandwidthThrottler.h"
@@ -74,6 +75,7 @@
 #include "transfer/UploadQueueStore.h"
 #include "portmap/PortMapper.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QHostAddress>
 
@@ -152,6 +154,7 @@ CoreSession::~CoreSession()
     // waiting clients point straight at those objects to compute their wait times. Saving
     // any later than this reads freed memory.
     saveUploadQueueStore();
+    m_powerShare.reset();   // its lookups use Kad and the search list
     stopWorkerThreads();
     shutdownScheduler();
     if (theApp.reachabilityWatch == m_reachWatch.get())
@@ -381,6 +384,7 @@ void CoreSession::initUploadPipeline()
         m_uploadQueue->setDiskIOThread(m_uploadDiskIO.get());
         m_uploadQueue->setThrottler(theApp.uploadBandwidthThrottler);
         m_uploadQueue->setSharedFileList(theApp.sharedFileList);
+        m_powerShare = std::make_unique<PowerShare>(m_uploadQueue.get(), theApp.sharedFileList);
     }
 
     // HTTP Cache needs the upload queue to scan and the download queue to write
@@ -499,6 +503,8 @@ void CoreSession::onTimer()
             // sharedFileList->process() because a restored waiter is dropped unless the file
             // it queued for is currently shared.
             theApp.uploadQueue->processStore(uploadQueuePath());
+            if (m_powerShare)
+                m_powerShare->process(getTickCount(), QDateTime::currentSecsSinceEpoch());
         }
         if (theApp.serverList) {
             const QString serverMetPath = QDir(thePrefs.configDir()).filePath(
@@ -666,8 +672,8 @@ void CoreSession::updateUSSParams()
     p.goingDownDivider = static_cast<uint32>(thePrefs.dynUpGoingDownDivider());
     p.numberOfPingsForAverage = static_cast<uint32>(thePrefs.dynUpNumberOfPings());
     p.minUpload = thePrefs.minUpload();  // KB/s — setPrefs() converts to bytes/s
-    // maxUploadLimit() already maps "no limit" (0) onto the UNLIMITED sentinel USSParams uses.
-    p.maxUpload = thePrefs.maxUploadLimit();
+    // the limit, else the capacity, else the UNLIMITED sentinel USSParams uses
+    p.maxUpload = thePrefs.uploadLineKB();
     p.curUpload = theApp.uploadQueue ? theApp.uploadQueue->datarate() : 0;
 
     // A raised limit is reached faster. MFC PPgConnection.cpp:244-246.
@@ -1837,11 +1843,11 @@ void CoreSession::initPortMapper()
                     && mapping.request.purpose == PortMapPurpose::Ed2kTcp && theApp.reachabilityWatch)
                     theApp.reachabilityWatch->onMappedPortChanged(mapping.externalPort);
                 const QString line = QStringLiteral("Port mapping: %1 port %2 -> external %3 (%4, %5s lease)")
-                                         .arg(portMapPurposeName(mapping.request.purpose))
-                                         .arg(mapping.request.internalPort)
-                                         .arg(mapping.externalPort)
-                                         .arg(portMapMethodName(mapping.method))
-                                         .arg(mapping.lifetimeSecs);
+                                         .arg(argStr(portMapPurposeName(mapping.request.purpose)),
+                                              argStr(mapping.request.internalPort),
+                                              argStr(mapping.externalPort),
+                                              argStr(portMapMethodName(mapping.method)),
+                                              argStr(mapping.lifetimeSecs));
                 // every renewal emits it again: only a new mapping is a main-log line
                 const QString key = QStringLiteral("%1/%2").arg(static_cast<int>(mapping.request.purpose))
                                         .arg(static_cast<int>(mapping.request.family));

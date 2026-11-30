@@ -13,6 +13,7 @@
 #include "Ed3kFriendsBridge.h"
 #include "Ed3kNamesBridge.h"
 #include "Ed3kOwnSetsBridge.h"
+#include "Ed3kProxyBridge.h"
 #include "Ed3kRoomsBridge.h"
 #include "Ed3kSetsBridge.h"
 #include "Ed3kUploadsBridge.h"
@@ -92,14 +93,11 @@ void handleFileLinks(const IpcMessage& msg, const std::function<void(const IpcMe
         const QByteArray raw = QByteArray::fromHex(m.value(QStringLiteral("h")).toString().toLatin1());
         std::optional<::ed3k::Root> root;
         std::optional<::ed3k::Ed2kHash> ed2k;
-        if (raw.size() == 32) {
+        if (const QByteArray r = rootOfFile(raw); r.size() == 32) {
             root.emplace();
-            std::copy_n(reinterpret_cast<const std::uint8_t*>(raw.constData()), 32, root->bytes.begin());
-        } else if (raw.size() == 16) {
-            // shared (hashed by Ed3kShared), else a running eD2K download's joint root
-            root = s_shared ? s_shared->rootOf(raw) : std::nullopt;
-            if (!root && s_ed2kJoin && s_ed2kJoin->isEnabled())
-                root = s_ed2kJoin->rootOf(raw);
+            std::copy_n(reinterpret_cast<const std::uint8_t*>(r.constData()), 32, root->bytes.begin());
+        }
+        if (raw.size() == 16) {
             // an ed3k-only file's key is no eD2K hash: no ed2k= in its link
             const KnownFile* kf = theApp.sharedFileList
                 ? theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(raw.constData())) : nullptr;
@@ -213,6 +211,23 @@ void appendDownloadInfo([[maybe_unused]] QCborMap& details, [[maybe_unused]] con
 #endif
 }
 
+QByteArray rootOfFile(const QByteArray& raw)
+{
+    if (raw.size() == 32)
+        return raw;
+#ifdef EMULE_HAVE_ED3K
+    if (raw.size() == 16) {
+        // shared (hashed by Ed3kShared), else a running eD2K download's joint root
+        std::optional<::ed3k::Root> root = s_shared ? s_shared->rootOf(raw) : std::nullopt;
+        if (!root && s_ed2kJoin && s_ed2kJoin->isEnabled())
+            root = s_ed2kJoin->rootOf(raw);
+        if (root)
+            return QByteArray(reinterpret_cast<const char*>(root->bytes.data()), qsizetype(root->bytes.size()));
+    }
+#endif
+    return {};
+}
+
 QByteArray jointRoot([[maybe_unused]] const QByteArray& md4)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -221,6 +236,24 @@ QByteArray jointRoot([[maybe_unused]] const QByteArray& md4)
             return QByteArray(reinterpret_cast<const char*>(root->bytes.data()), qsizetype(root->bytes.size()));
 #endif
     return {};
+}
+
+void appendJointCounts([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QByteArray& md4)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_ed2kJoin || !s_ed2kJoin->isEnabled())
+        return;
+    const auto info = s_ed2kJoin->infoOf(md4);
+    if (!info)
+        return;
+    // Networks column (#261): ed3k root found and not proven false
+    if (info->root && info->pair != ed3k::Ed3kEd2kJoin::Pair::False)
+        row.insert(QLatin1StringView("ed3kJoined"), true);
+    if (info->sources > 0)
+        row.insert(QLatin1StringView("ed3kSources"), info->sources);
+    if (info->a4af > 0)
+        row.insert(QLatin1StringView("ed3kA4af"), info->a4af);
+#endif
 }
 
 void appendSharedCounts([[maybe_unused]] QCborMap& shared)
@@ -318,14 +351,19 @@ bool isEd3kRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
-    // 1210-1218: the Link Grabber, 1219-1229: account dialogs (Ed3kHosterBridge), 1250-1259: room media
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259);
+    // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
+    // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259)
+           || (t >= 1242 && t <= 1249);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
 {
     if (!isEd3kRequest(msg.type()))
         return false;
+    // hoster proxy store: 1242-1243
+    if (Ed3kProxyBridge::handleRequest(msg, reply))
+        return true;
     // file links: 1149, inside the downloads' block, so first
     if (msg.type() == IpcMsgType::GetEd3kFileLinks) {
         handleFileLinks(msg, reply);
@@ -347,13 +385,13 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     // readable names and websites: 1010-1019
     if (Ed3kNamesBridge::handleRequest(msg, reply))
         return true;
-    // paid subscriptions: 1035-1038 (batch 13), 1028-1029 (batch 14: inside the credits' block, so first)
+    // paid subscriptions: 1035-1038 (batch 13), 1028-1029 (batch 14: next to the credits' block)
     if (Ed3kPaidBridge::handleRequest(msg, reply))
         return true;
     // selling: 1033, 1034, 1040, 1041 (batch 14)
     if (Ed3kPaidSellerBridge::handleRequest(msg, reply))
         return true;
-    // credits: 1020-1029
+    // credits: 1020-1027, 1222-1223
     if (Ed3kCreditBridge::handleRequest(msg, reply))
         return true;
     // filter lists: 1130-1139 (batch 12)
@@ -418,18 +456,23 @@ void sampleCounters()
 {
 #ifdef EMULE_HAVE_ED3K
     // last raw totals: the engine's own reset with each restart, a drop counts from 0
-    static std::array<std::uint64_t, 6> last{};
+    static std::array<std::uint64_t, 7> last{};
     Statistics* stats = theApp.statistics;
     if (!s_session || !stats)
         return;
     const ed3k::Ed3kStatus st = s_session->status();
     const ed3k::Ed3kTraffic t = s_session->traffic();
-    const std::array<std::uint64_t, 6> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
-                                           st.stats.sent_file, st.stats.sent_other};
+    std::uint64_t forwarded = 0;
+    if (auto* e = s_session->engine())
+        if (const auto sum = e->hopsTotals(s_session->now()))
+            forwarded = sum->bytes;
+    const std::array<std::uint64_t, 7> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
+                                           st.stats.sent_file, st.stats.sent_other, forwarded};
     Ed3kCounters& c = stats->ed3kSession();
     uint64 Ed3kCounters::* const fields[] = {&Ed3kCounters::wireRecv, &Ed3kCounters::wireSent,
                                              &Ed3kCounters::recvFile, &Ed3kCounters::recvOther,
-                                             &Ed3kCounters::sentFile, &Ed3kCounters::sentOther};
+                                             &Ed3kCounters::sentFile, &Ed3kCounters::sentOther,
+                                             &Ed3kCounters::forwarded};
     for (size_t i = 0; i < now.size(); ++i) {
         c.*fields[i] += now[i] >= last[i] ? now[i] - last[i] : now[i];
         last[i] = now[i];
@@ -518,10 +561,10 @@ QCborMap statusToCbor()
                               {QStringLiteral("rttMs"), qint64(l.rttMs)}, {QStringLiteral("agent"), l.agent},
                               {QStringLiteral("nick"), l.nick}});
     out.insert(QStringLiteral("indexNodes"), links);
-    // eMule's two Kad user estimates; files = users × 108, eMule's default files per user
+    // eMule's two Kad user estimates; files = users × local keyword targets (108..300, as Kad)
     out.insert(QStringLiteral("users"), qint64(st.usersByTable));
     out.insert(QStringLiteral("usersExperimental"), qint64(st.usersByLookups));
-    out.insert(QStringLiteral("files"), qint64(st.usersByTable * 108));
+    out.insert(QStringLiteral("files"), qint64(st.usersByTable * st.filesPerUser));
     out.insert(QStringLiteral("leafPct"), qint64(st.leafPct));
     out.insert(QStringLiteral("wireSent"), qint64(t.sent));
     out.insert(QStringLiteral("wireRecv"), qint64(t.recv));

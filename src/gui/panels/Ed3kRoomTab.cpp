@@ -9,6 +9,7 @@
 #include "prefs/Preferences.h"
 #include "utils/BadgeIcons.h"
 #include "utils/Clipboard.h"
+#include "utils/ArgStr.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -107,11 +108,14 @@ void Ed3kRoomTab::setRow(const QCborMap& row)
         m_mods << v.toString();
     m_members.clear();
     m_admitted.clear();
+    m_invitable.clear();
     for (const QCborValue& v : row.value(QStringLiteral("members")).toArray()) {
         const QCborMap m = v.toMap();
         m_members.insert(m.value(QStringLiteral("key")).toString(), m.value(QStringLiteral("nick")).toString());
         if (m.value(QStringLiteral("admitted")).toBool())
             m_admitted.insert(m.value(QStringLiteral("key")).toString());
+        if (m.value(QStringLiteral("invites")).toBool())
+            m_invitable.insert(m.value(QStringLiteral("key")).toString());
         rememberMemberId(m.value(QStringLiteral("key")).toString(), m.value(QStringLiteral("id")).toString());
     }
     rememberMemberId(memberKey(), row.value(QStringLiteral("memberId")).toString());
@@ -149,6 +153,8 @@ QString Ed3kRoomTab::topicText() const
     QStringList kind;
     if (m_row.value(QStringLiteral("closed")).toBool())
         kind << tr("closed");
+    else if (isPrivateChat())
+        kind << tr("private chat");
     else if (m_row.value(QStringLiteral("private")).toBool())
         kind << tr("private");
     else
@@ -162,8 +168,12 @@ QString Ed3kRoomTab::topicText() const
     return text;
 }
 
-void Ed3kRoomTab::setMember(const QString& key, const QString& nick, bool left)
+void Ed3kRoomTab::setMember(const QString& key, const QString& nick, bool left, bool invites)
 {
+    if (invites && !left)
+        m_invitable.insert(key);
+    else
+        m_invitable.remove(key);
     if (left)
         m_members.remove(key);
     else
@@ -197,7 +207,7 @@ QString Ed3kRoomTab::keyOfShown(const QString& shown) const
 QString Ed3kRoomTab::modMarkHtml()
 {
     return QStringLiteral("<img src=\"%1\" width=\"%2\" height=\"%2\" title=\"%3\"> ")
-        .arg(QString::fromLatin1(kModMarkUrl)).arg(kModMarkSize).arg(tr("Moderator"));
+        .arg(QString::fromLatin1(kModMarkUrl), argStr(kModMarkSize), tr("Moderator"));
 }
 
 QString Ed3kRoomTab::shownName(const QString& nick, const QString& key)

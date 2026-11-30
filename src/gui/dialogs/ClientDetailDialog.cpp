@@ -334,6 +334,9 @@ QWidget* ClientDetailDialog::buildContent(const QCborMap& d)
                       "Connected: the route the current connection took.\n"
                       "Supported: the routes the client offers (QUIC over a punched UDP hole, "
                       "or a direct IPv6 connection)."));
+        // its Kad buddy link, as in the client lists
+        if (const QString buddy = buddyText(buddyRoleOf(str(d, QLatin1StringView("buddy"))), false); !buddy.isEmpty())
+            addGridRow(grid, 6, 0, tr("Buddy"), buddy, {}, 3);
 
         mainLayout->addWidget(group);
     }
@@ -626,6 +629,9 @@ QWidget* ClientDetailDialog::buildEd3kContent(const QCborMap& d)
         if (thePrefs.showExtControls())
             addGridRow(grid, 4, 2, tr("LAN"), d.value(QLatin1StringView("lan")).toBool() ? tr("Yes") : tr("No"),
                        tr("The peer is on our local network."));
+        // its relay link (§9.4), as in the client lists
+        if (const QString buddy = buddyText(buddyRoleOf(str(d, QLatin1StringView("buddy"))), true); !buddy.isEmpty())
+            addGridRow(grid, 5, 0, tr("Buddy"), buddy, {}, 3);
 
         mainLayout->addWidget(group);
     }

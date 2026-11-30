@@ -46,6 +46,14 @@ void appendRows(QCborArray& uploading, QCborArray& waiting);
 /// GetDownloadClients rows of the ed3k sources holding a slot for us (every join).
 void appendDownloading(QCborArray& out);
 
+/// GetKnownClients: the ed3k relay partners (§9.4) as client maps without a file, `buddy`
+/// "served" (we relay for it) / "ours" (it relays for us). Every other ed3k row has `buddy` too.
+void appendBuddies(QCborArray& clients);
+
+/// GetEd3kForwarding: what this node forwards for others, and its own paths (hops.md §5). No
+/// destination, lookup or joiner, no guess at a path's owner (§6).
+[[nodiscard]] QCborMap forwarding();
+
 /// The node-key row whose derived eD2K user hash (§14.2) is @p userHash (16 bytes), as
 /// details() writes it: the same peer seen by eD2K too.
 [[nodiscard]] std::optional<QCborMap> detailsByEd2kHash(const QByteArray& userHash);
@@ -61,7 +69,8 @@ void appendDownloading(QCborArray& out);
 [[nodiscard]] QCborArray joinsOf(const QByteArray& root);
 
 /// GetDownloadClients: the BitTorrent peers, news servers and hosters that torrent, usenet
-/// and hoster jobs joined with ed3k get bytes from now (Ed3kJoinBase::networkJobsAt).
+/// and hoster jobs joined with ed3k get bytes from now (Ed3kJoinBase::networkJobsAt); in single
+/// transfer mode those of every job of that network fetching now, its window is hidden.
 void appendNetworkDownloading(QCborArray& out);
 /// GetUploads: the BitTorrent peers torrents joined with ed3k send bytes to now; in single
 /// transfer mode (btSingleTransferOn) those of every torrent, the Torrents window is hidden.
@@ -70,6 +79,10 @@ void appendNetworkUploading(QCborArray& uploading);
 /// downloadSources rows of the ed3k sources of job @p owner of the torrent/usenet/hoster
 /// join @p tag (Ed3kJoinBase::jobSourcesAt), plus `fileName`: the job's file it serves.
 [[nodiscard]] QCborArray jobSources(const QString& tag, const QString& owner);
+
+/// Whether job @p owner of the torrent/usenet/hoster join @p tag is joined with ed3k
+/// (Ed3kJoinBase::joinedAt); false while the join is not started or ed3k is off.
+[[nodiscard]] bool jobJoined(const QString& tag, const QString& owner);
 
 } // namespace Ed3kUploadsBridge
 } // namespace eMule

@@ -38,18 +38,28 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     row.ed3kPath = m.value(QStringLiteral("path")).toString();
     row.ed3kKey = m.value(QStringLiteral("key")).toString();   // batch 15, hops.md §1
     row.ed3kWebDropped = int(m.value(QStringLiteral("webDropped")).toInteger());
+    row.ed3kWaitingHashes = m.value(QStringLiteral("waitingHashes")).toBool();
     row.ed3kNetwork = m.value(QStringLiteral("network")).toString();   // single transfer mode
     row.ed3kJoined = m.value(QStringLiteral("joined")).toBool(true);
-    for (const auto& a : m.value(QStringLiteral("aliases")).toArray())
+    for (const auto& a : m.value(QStringLiteral("aliases")).toArray()) {
         if (const QString text = ed3kAliasText(a.toMap()); !text.isEmpty())
             row.ed3kAliases << text;
+        // Networks column (#261)
+        if (const QString net = a.toMap().value(QStringLiteral("network")).toString();
+            !net.isEmpty() && !row.ed3kAliasNets.contains(net))
+            row.ed3kAliasNets << net;
+    }
     row.previewPrio = m.value(QStringLiteral("previewPrio")).toBool();
     row.isPreviewPossible = m.value(QStringLiteral("isPreviewPossible")).toBool();
     row.fileType = getFileTypeByName(row.fileName);
     // the eD2K status tokens (statusText): verifying shows as "Completing (Hashing)"
     switch (m.value(QStringLiteral("state")).toInteger()) {
     case 1: row.status = QStringLiteral("paused"); row.isPaused = true; break;
-    case 2: row.status = QStringLiteral("completing"); row.fileOp = 1; break;
+    case 2:
+        row.status = QStringLiteral("completing");
+        row.fileOp = m.value(QStringLiteral("copying")).toBool() ? 2 : 1;
+        row.completionPermille = int(m.value(QStringLiteral("completionPermille")).toInteger(-1));
+        break;
     case 3: row.status = QStringLiteral("complete"); row.percentCompleted = 100.0; break;
     case 4: row.status = QStringLiteral("error"); break;
     default: row.status = row.transferringSrcCount > 0 ? QStringLiteral("ready") : QStringLiteral("empty"); break;

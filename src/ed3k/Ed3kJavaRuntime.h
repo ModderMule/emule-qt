@@ -21,7 +21,6 @@
 
 #include <QByteArray>
 #include <QLockFile>
-#include <QNetworkProxy>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -31,12 +30,14 @@
 #include <memory>
 #include <optional>
 
-class QNetworkAccessManager;
 class QNetworkReply;
 class QProcess;
 class QThread;
 
-namespace eMule { class HttpStreamDownload; }
+namespace eMule {
+class GuardedNetworkAccessManager;
+class HttpStreamDownload;
+}
 
 namespace eMule::ed3k {
 
@@ -73,7 +74,6 @@ public:
     /// Off: download() is refused and a running one is stopped (its files removed).
     void setAllowed(bool allowed);
     [[nodiscard]] bool allowed() const { return m_allowed; }
-    void setProxy(const QNetworkProxy& proxy) { m_proxy = proxy; }
     /// Tests: look again for another instance's fetch this often; default 10 s
     void setLockRetryMs(int ms) { m_lockRetry.setInterval(ms); }
 
@@ -149,8 +149,7 @@ private:
     int m_progress = 0;
     QStringList m_queue;
     QPointer<QProcess> m_probe;
-    QNetworkProxy m_proxy{QNetworkProxy::DefaultProxy};
-    std::unique_ptr<QNetworkAccessManager> m_nam;
+    std::unique_ptr<GuardedNetworkAccessManager> m_nam;
     QPointer<QNetworkReply> m_reply;
     std::unique_ptr<HttpStreamDownload> m_dl;
     Package m_package;

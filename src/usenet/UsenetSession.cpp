@@ -148,9 +148,9 @@ int UsenetSession::acceptExternalRange(const QString& itemId, int fileIndex, qin
 
 void UsenetSession::remapCategories(const QHash<uint32, uint32>& oldToNew)
 {
-    // Running: the live items are the truth and persist themselves. Not running:
+    // Listed: the live items are the truth and persist themselves. Otherwise
     // the queue is holding nothing, and the sidecars on disk are all there is.
-    if (m_queue && m_queue->isRunning()) {
+    if (m_queue && m_queue->itemsRestored()) {
         m_queue->remapCategories(oldToNew);
         return;
     }

@@ -9,6 +9,7 @@
 #include "app/UiState.h"
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
+#include "controls/FilterEdit.h"
 #include "controls/StatusFilterBar.h"
 #include "controls/TorrentFilterProxy.h"
 #include "controls/TorrentListModel.h"
@@ -17,14 +18,18 @@
 #include "controls/TorrentProgressDelegate.h"
 #include "dialogs/AddTorrentDialog.h"
 #include "dialogs/EditTrackersDialog.h"
+#include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/TorrentOptionsDialog.h"
 #include "dialogs/TorrentDetailsDialog.h"
+#include "media/PreviewApps.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
+#include "utils/CountryFlags.h"
 #include "utils/IpcFeedback.h"
 #include "utils/ListActivation.h"
 #include "utils/Log.h"
 #include "utils/MenuUtils.h"
+#include "utils/LocateFilesAction.h"
 #include "utils/MoveDownloadsAction.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/PanelPoller.h"
@@ -33,6 +38,7 @@
 #include "utils/TorrentAdd.h"
 #include "utils/TorrentLinks.h"
 #include "utils/ViewNavigation.h"
+#include "utils/ArgStr.h"
 
 #include <QAction>
 #include <QCborArray>
@@ -271,26 +277,29 @@ bool TorrentPanel::engineRunning() const
 void TorrentPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showTorrentStatusFilter());
+    m_textFilter->setShown(thePrefs.showExtControls());
     updateSummary();   // DHT v4/v6 split follows ext controls
 }
 
 void TorrentPanel::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (!gui::torrentDropFiles(event->mimeData()).isEmpty())
+    if (takesDrop(event->mimeData()))
         event->acceptProposedAction();
 }
 
 void TorrentPanel::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (!gui::torrentDropFiles(event->mimeData()).isEmpty())
+    if (takesDrop(event->mimeData()))
         event->acceptProposedAction();
 }
 
 void TorrentPanel::dropEvent(QDropEvent* event)
 {
-    if (acceptTorrentDrop(event->mimeData()))
+    // .torrent files are added; other files and folders open the Torrent Creator
+    if (acceptTorrentDrop(event->mimeData()) || TorrentCreatorDialog::runFromDrop(m_ipc, this, event->mimeData()))
         event->acceptProposedAction();
 }
+
 
 // ---------------------------------------------------------------------------
 // Private — construction
@@ -338,6 +347,15 @@ void TorrentPanel::setupUi()
     connect(m_optionsAction, &QAction::triggered, this, &TorrentPanel::onEditOptions);
     m_moveAction = new QAction(menuIcon("Folders.ico"), MoveDownloadsAction::menuText(), this);
     connect(m_moveAction, &QAction::triggered, this, &TorrentPanel::onMoveToFolder);
+    m_locateAction = new QAction(menuIcon("Folders.ico"), LocateFilesAction::menuText(), this);
+    connect(m_locateAction, &QAction::triggered, this, [this] {
+        const TorrentRow* first = currentRow();
+        QPointer<TorrentPanel> self(this);
+        LocateFilesAction::runTorrents(this, m_ipc, selectedIds(), first ? first->savePath : QString(), [self] {
+            if (self)
+                self->m_poller->refreshNow();
+        });
+    });
     m_openFolderAction = new QAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this);
     connect(m_openFolderAction, &QAction::triggered, this, &TorrentPanel::onOpenFolder);
     m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Preview"), this);
@@ -349,7 +367,16 @@ void TorrentPanel::setupUi()
     m_pasteMagnetAction = new QAction(menuIcon("eD2kLinkPaste.ico"), tr("Paste Magnet Links"), this);
     connect(m_pasteMagnetAction, &QAction::triggered, this, &TorrentPanel::onPasteMagnets);
 
-    layout->addWidget(toolbar);
+    // #282: filter box right of the toolbar, "Show more controls" only
+    auto* toolRow = new QHBoxLayout;
+    toolRow->setContentsMargins(0, 0, 0, 0);
+    toolRow->setSpacing(2);
+    toolRow->addWidget(toolbar, 1);
+    m_textFilter = new FilterEdit(this);
+    m_textFilter->setFixedWidth(200);
+    m_textFilter->setShown(thePrefs.showExtControls());
+    toolRow->addWidget(m_textFilter);
+    layout->addLayout(toolRow);
     layout->addWidget(createFilterBar());
 
     m_splitter = new QSplitter(Qt::Vertical, this);
@@ -367,8 +394,17 @@ void TorrentPanel::setupUi()
     m_proxy->setDynamicSortFilter(true);
 
     m_view->setModel(m_proxy);
+    m_textFilter->setIgnoredColumns({TorrentListModel::ColNetworks});   // icons only
+    m_textFilter->setHeader(m_view->header());
+    connect(m_textFilter, &FilterEdit::filterChanged, this, [this](const QStringList& tokens, int column) {
+        m_proxy->setTextFilter(tokens, column);
+        updateSummary();
+        onSelectionChanged();
+    });
     m_view->setItemDelegateForColumn(TorrentListModel::ColProgress,
                                      new TorrentProgressDelegate(m_view));
+    // #261: several network icons in one cell
+    m_view->setItemDelegateForColumn(TorrentListModel::ColNetworks, new FlagDecorationDelegate(m_view));
     m_view->setRootIsDecorated(true);   // multi-file torrents list their files
     m_view->setUniformRowHeights(true);
     m_view->setAlternatingRowColors(true);
@@ -384,11 +420,18 @@ void TorrentPanel::setupUi()
                               TorrentListModel::ColPeers, TorrentListModel::ColRatio,
                               TorrentListModel::ColAdded, TorrentListModel::ColUploaded,
                               TorrentListModel::ColSessionUploaded, TorrentListModel::ColDownloaded});
+    // #261: a layout saved before Networks existed (or none) gets it next to the name
+    const bool placeNetworks = theUiState.headerStateSectionCount(QStringLiteral("torrentList"))
+                               <= TorrentListModel::ColNetworks;
     // After setModel(): a header without sections cannot take a restore
     view->bindColumns(QStringLiteral("torrentList"),
-                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90},
+                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90, 60},
                       {TorrentListModel::ColUploaded, TorrentListModel::ColSessionUploaded,
                        TorrentListModel::ColDownloaded});
+    if (placeNetworks) {
+        auto* hdr = view->header();
+        hdr->moveSection(hdr->visualIndex(TorrentListModel::ColNetworks), hdr->visualIndex(TorrentListModel::ColName) + 1);
+    }
 
     connect(m_model, &TorrentListModel::filesWanted, this, &TorrentPanel::fetchFiles);
     connect(m_view, &QTreeView::expanded, this, [this](const QModelIndex& index) {
@@ -562,6 +605,7 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
         menu.addSeparator();
         if (thePrefs.showExtControls())
             menu.addAction(m_moveAction);   // #187
+        menu.addAction(m_locateAction);     // #224
         menu.addAction(m_openFolderAction);
         menu.addAction(m_previewAction);
         menu.addAction(m_copyMagnetAction);
@@ -663,25 +707,40 @@ void TorrentPanel::onPreview()
     if (ids.size() != 1)
         return;
     // a file row: that file; the torrent: the core picks its largest
-    int fileIndex = -1;
-    QString name;
     for (const QModelIndex& index : m_view->selectionModel()->selectedRows()) {
         if (const TorrentFileRow* file = m_model->fileAt(m_proxy->mapToSource(index))) {
-            fileIndex = file->index;
-            name = file->path.section(QLatin1Char('/'), -1);
-            break;
+            previewTorrentFile(ids.first(), file->index, file->path.section(QLatin1Char('/'), -1));
+            return;
         }
     }
-    if (name.isEmpty())
-        if (const TorrentRow* row = m_model->findById(ids.first()))
-            name = row->name;
-    previewTorrentFile(ids.first(), fileIndex, name);
+    // the torrent: the core picks the file
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    IpcMessage req(IpcMsgType::GetTorrentFilePreview);
+    req.append(ids.first());
+    req.append(qint64(-1));
+    req.append(false);
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), id = ids.first()](const IpcMessage& resp) {
+        if (!self || !IpcFeedback::checkOrWarn(resp, self, tr("Preview")))
+            return;
+        const QCborMap file = resp.fieldMap(1);
+        self->previewTorrentFile(id, int(file.value(QStringLiteral("index")).toInteger(-1)),
+                                 file.value(QStringLiteral("name")).toString());
+    });
 }
 
 void TorrentPanel::previewTorrentFile(const QString& id, int fileIndex, const QString& name)
 {
     if (id.isEmpty())
         return;
+    // an archive has nothing to play: what it holds, unless an application of
+    // PreviewApps.dat takes it (as eD2K and ed3k downloads)
+    if (fileIndex >= 0 && TorrentDetailsDialog::isArchive(name) && previewApps().appForFileName(name) < 0) {
+        showDetails(id);
+        if (m_detailsDialog)
+            m_detailsDialog->showArchivePreview(fileIndex);
+        return;
+    }
     const QString url = daemonTorrentStreamUrl(m_ipc, id, fileIndex, m_streamToken);
     if (url.isEmpty()) {
         logWarning(tr("Preview not available — web server is not running or stream token not received."));
@@ -1017,6 +1076,7 @@ void TorrentPanel::updateActions()
     m_editTrackersAction->setEnabled(running && any);
     m_optionsAction->setEnabled(running && any);
     m_moveAction->setEnabled(running && any);
+    m_locateAction->setEnabled(running && any);
     m_openFolderAction->setEnabled(any);
     const TorrentRow* one = ids.size() == 1 ? m_model->findById(ids.first()) : nullptr;
     m_previewAction->setEnabled(running && one && one->hasMetadata);
@@ -1062,8 +1122,8 @@ void TorrentPanel::updateSummary()
         // ext controls: v4 / v6 apart (one DHT per listen socket family)
         const QString dht = thePrefs.showExtControls()
             ? tr("%1 v4 / %2 v6")
-                  .arg(m_status.value(QStringLiteral("dhtNodesV4")).toInteger())
-                  .arg(m_status.value(QStringLiteral("dhtNodesV6")).toInteger())
+                  .arg(argStr(m_status.value(QStringLiteral("dhtNodesV4")).toInteger()),
+                       argStr(m_status.value(QStringLiteral("dhtNodesV6")).toInteger()))
             : QString::number(m_status.value(QStringLiteral("dhtNodes")).toInteger());
         m_summary->setText(
             tr("%n torrent(s), %1 active — Down: %2, Up: %3 — DHT: %4 nodes — Port %5 %6", nullptr,
@@ -1131,6 +1191,11 @@ void TorrentPanel::setFilePriority(int priority)
             m_poller->refreshNow();
         });
     }
+}
+
+bool TorrentPanel::takesDrop(const QMimeData* mime) const
+{
+    return !gui::torrentDropFiles(mime).isEmpty() || TorrentCreatorDialog::acceptsDrop(m_ipc, mime);
 }
 
 } // namespace eMule

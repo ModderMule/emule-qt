@@ -10,6 +10,7 @@
 #include "media/ContainerSniffer.h"
 #include "utils/Types.h"
 #include "webserver/ApiRegistry.h"
+#include "archive/ArchiveListing.h"
 #include "webserver/Ed3kWebBackend.h"
 #include "webserver/IndexerWebBackend.h"
 #include "webserver/HosterWebBackend.h"
@@ -46,6 +47,8 @@ class QUrlQuery;
 namespace eMule {
 
 class ApiBackend;
+class ArrSearchBridge;
+class PartFile;
 class ApiEventHub;
 class DownloadQueue;
 class FriendList;
@@ -73,6 +76,8 @@ struct WebServerConfig {
     bool restApiEnabled = false;  ///< Serve the JSON REST API (/api/v1/*). Independent of webUiEnabled.
     bool mcpEnabled = false;      ///< Serve the MCP endpoint (/mcp). Independent of restApiEnabled.
     bool mcpReadOnly = false;     ///< MCP: only tools that change nothing.
+    bool arrApiEnabled = false;   ///< Sonarr/Radarr: qBittorrent API (/api/v2) + Torznab (/torznab/api).
+    int arrSearchWaitSeconds = 30;
     bool gzipEnabled = true;
     QStringList corsAllowedOrigins;  ///< Origins that may call /api/v1/* from a browser. Empty = no CORS headers; "*" = any.
     QString templatePath;
@@ -213,8 +218,8 @@ public:
     void setEd3kStreamResolver(Ed3kStreamResolver resolver) { m_ed3kStreamResolver = std::move(resolver); }
 
     /// Torrent preview (/api/v1/torrents/<id>/<file>/preview): file @p fileIndex (-1: the
-    /// largest) of torrent @p id read from @p offset; @p fetch = seeking on, its next pieces
-    /// first. Unset: the route answers 503.
+    /// largest playable) of torrent @p id read from @p offset; @p fetch = its next pieces
+    /// first (a preview read always, seeking on or off). Unset: the route answers 503.
     using BtStreamResolver = std::function<UsenetStreamSource(const QString& id, int fileIndex,
                                                               qint64 offset, bool fetch)>;
     void setBtStreamResolver(BtStreamResolver resolver) { m_btStreamResolver = std::move(resolver); }
@@ -225,6 +230,14 @@ public:
     /// Unset: the route answers 503.
     using HosterStreamResolver = std::function<UsenetStreamSource(const QString& id, qint64 offset, bool fetch)>;
     void setHosterStreamResolver(HosterStreamResolver resolver) { m_hosterStreamResolver = std::move(resolver); }
+
+    /// Archive Preview: list an archive ("ed2k", "ed3k", "torrent", "usenet" + id + file index);
+    /// @p fetch: its table of contents first. @p done on the core thread, nullopt: none such.
+    /// Unset: the routes answer 503.
+    using ArchiveListed = std::optional<std::pair<ArchiveSource, ArchiveListing>>;
+    using ArchiveLister = std::function<void(const QString& kind, const QString& id, int fileIndex, bool fetch,
+                                             const std::function<void(const ArchiveListed&)>& done)>;
+    void setArchiveLister(ArchiveLister lister) { m_archiveLister = std::move(lister); }
 
     /// The Usenet page and the /api/v1/usenet routes. Optional and not owned:
     /// without it both answer "Usenet engine unavailable".
@@ -249,9 +262,17 @@ public:
     void setEd3kBackend(Ed3kWebBackend* backend) { m_ed3kBackend = backend; }
     /// The newznab/torznab searches behind /api/v1/indexer. Not owned; may be null.
     void setIndexerBackend(IndexerWebBackend* backend) { m_indexerBackend = backend; }
+    /// eD2K searches behind /torznab/api. Not owned; null: Torznab searches answer empty.
+    void setArrBridge(ArrSearchBridge* bridge) { m_arrBridge = bridge; }
 
     /// Source of GET /api/v1/events. Optional and not owned; outlives this server.
     void setEventHub(ApiEventHub* hub) { m_eventHub = hub; }
+
+    /// One chat line for the web UI's Messages page. The daemon calls it for every
+    /// message received, and for every one the GUI or the page sent. Ring of kChatLogMax.
+    void noteChatMessage(const QString& userHash, const QString& name, const QString& text, bool incoming);
+    /// Lines kept for the Messages page.
+    static constexpr qsizetype kChatLogMax = 500;
 
     /// Every REST operation: the table behind routing, OpenAPI and the MCP tools.
     [[nodiscard]] const api::Registry& api() const { return m_api; }
@@ -281,6 +302,9 @@ public:
     [[nodiscard]] uint16 port() const;
     /// Bound to TLS (HTTPS requested and the cert/key loaded).
     [[nodiscard]] bool isHttps() const;
+    /// Host a player on the core's machine reaches the server at: the bound
+    /// address, a loopback literal for a wildcard bind. Empty when stopped.
+    [[nodiscard]] QString localHost() const;
     /// Logged-in web UI sessions not yet expired; 0 when stopped.
     [[nodiscard]] int sessionCount() const;
 
@@ -322,11 +346,28 @@ private:
     void addTorrentOperations();   // WebServerTorrents.cpp; empty without BitTorrent
     void addEd3kOperations();      // WebServerEd3k.cpp: ed3k downloads
     void addHosterOperations();    // WebServerEd3k.cpp: hoster downloads
+    void addHosterProxyOperations();   // same file: hoster proxy, both sides
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
     void registerApiRoutes();
     void registerEventRoute();
     void registerDocsRoutes();
     void registerMcpRoute();
+
+    // Sonarr/Radarr (WebServerArr.cpp): qBittorrent Web API v2 and Torznab
+    void registerArrRoutes();
+    [[nodiscard]] QHttpServerResponse handleQBit(const QString& group, const QString& name,
+                                                 const QHttpServerRequest& req);
+    [[nodiscard]] QFuture<QHttpServerResponse> handleTorznab(const QHttpServerRequest& req);
+    [[nodiscard]] bool qbitAuthorized(const QHttpServerRequest& req);
+    [[nodiscard]] QHttpServerResponse qbitLogin(const QHttpServerRequest& req, const QUrlQuery& form);
+    [[nodiscard]] QHttpServerResponse qbitTorrents(const QString& name, const QUrlQuery& args,
+                                                   const QHttpServerRequest& req);
+    [[nodiscard]] QHttpServerResponse qbitAdd(const QUrlQuery& args, const QHttpServerRequest& req);
+    /// The category index named @p title; created when missing and @p create. -1: none.
+    [[nodiscard]] int qbitCategoryIndex(const QString& title, bool create);
+    [[nodiscard]] QJsonObject qbitTorrentJson(const PartFile& file) const;
+    [[nodiscard]] QList<PartFile*> qbitFiles(const QString& hashes) const;
+
     [[nodiscard]] QFuture<QHttpServerResponse> runOperation(const api::Operation& op,
                                                             const QStringList& pathValues,
                                                             const QHttpServerRequest& req);
@@ -376,62 +417,81 @@ private:
     [[nodiscard]] std::optional<QHttpServerResponse> streamTokenRefusal(
         const QHttpServerRequest& req, QStringView what);
 
-    // Endpoint handlers — preview
-    QFuture<QHttpServerResponse> handlePreviewStream(const QString& hash, const QHttpServerRequest& req);
-
-    // Endpoint handlers — torrent preview
-    QFuture<QHttpServerResponse> handleTorrentPreviewStream(const QString& id, const QString& fileIndex,
-                                                            const QHttpServerRequest& req);
-
-    // Endpoint handlers — hoster preview
-    QFuture<QHttpServerResponse> handleHosterPreviewStream(const QString& id, const QHttpServerRequest& req);
-
-    // Endpoint handlers — Usenet preview
-    QFuture<QHttpServerResponse> handleUsenetPreviewStream(const QString& itemId,
-                                                           const QString& fileIndex,
-                                                           const QHttpServerRequest& req);
+    // Endpoint handlers — preview. Answered through the responder: the body is
+    // streamed as it comes (#279), and a source still downloading may first be waited for.
+    void handlePreviewStream(const QString& hash, const QHttpServerRequest& req,
+                             QHttpServerResponder& responder);
+    void handleTorrentPreviewStream(const QString& id, const QString& fileIndex,
+                                    const QHttpServerRequest& req, QHttpServerResponder& responder);
+    void handleHosterPreviewStream(const QString& id, const QHttpServerRequest& req,
+                                   QHttpServerResponder& responder);
+    void handleUsenetPreviewStream(const QString& itemId, const QString& fileIndex,
+                                   const QHttpServerRequest& req, QHttpServerResponder& responder);
 
     /// Answers a preview Range request once @p probe reports the bytes at its
     /// start (availableEnd past it), polling until @p waitMs runs out (416).
-    /// @p probe runs on every poll: it may renew what makes the bytes come
-    /// (a Usenet stream boost, a download's stream focus). Not found: 404; a
-    /// notSeekableReason: 406. @p what prefixes the log lines.
-    QFuture<QHttpServerResponse> serveWhenAvailable(std::function<UsenetStreamSource()> probe,
-                                                    const QByteArray& rangeHeader, int waitMs,
-                                                    const QString& what);
+    /// @p probe(offset) runs on every poll and as the stream reads on: it may renew
+    /// what makes the bytes come (a Usenet stream boost, a download's stream focus).
+    /// Not found: 404; a notSeekableReason: 406. @p what prefixes the log lines.
+    /// @p dropConnection closes the connection of a stream that ends short.
+    void serveWhenAvailable(std::shared_ptr<QHttpServerResponder> responder,
+                            std::function<UsenetStreamSource(qint64 offset)> probe,
+                            const QByteArray& rangeHeader, int waitMs, const QString& what,
+                            std::function<void()> dropConnection);
 
-    /// Preview of an unfinished download: @p alwaysFetch (Usenet, hoster: a click is a request
-    /// for those bytes, both are fast) or "Enable seeking in downloads" (BitTorrent): @p
-    /// resolve(true) has the range fetched first and the answer waits for its bytes
-    /// (serveWhenAvailable); else @p resolve(false) and the file as it is on disk, gaps read
-    /// as zeros, a source with no pieces yet still waited for.
-    QFuture<QHttpServerResponse> serveDownloadPreview(std::function<UsenetStreamSource(bool fetch)> resolve,
-                                                      const QByteArray& rangeHeader, int waitMs,
-                                                      const QString& what, bool alwaysFetch);
+    /// Preview of an unfinished download: @p alwaysFetch (Usenet, hoster, BitTorrent: a click is a
+    /// request for those bytes) or "Enable seeking in downloads": @p
+    /// resolve(true, offset) has the range fetched first and the answer waits for its bytes
+    /// (serveWhenAvailable); else @p resolve(false, offset) and the file as it is on disk, gaps
+    /// read as zeros, a source with no pieces yet still waited for.
+    void serveDownloadPreview(std::shared_ptr<QHttpServerResponder> responder,
+                              std::function<UsenetStreamSource(bool fetch, qint64 offset)> resolve,
+                              const QByteArray& rangeHeader, int waitMs, const QString& what,
+                              bool alwaysFetch, std::function<void()> dropConnection);
 
-    /// Answer a Range request for @p path, serving nothing past @p availableEnd.
-    ///
-    /// Shared by both preview routes. Two properties matter and neither is
-    /// obvious from the signature:
-    ///
-    ///  - the body is capped at kPreviewChunkBytes, so an open-ended
-    ///    `Range: bytes=0-` cannot materialise a whole release in the daemon's
-    ///    address space. A short 206 is ordinary HTTP and every player asks for
-    ///    the next window;
-    ///  - @p availableEnd is where the *content* stops, which for a file still
-    ///    downloading is short of its size. Serving past it would hand a player
-    ///    the preallocated zeros.
-    ///
-    /// Takes the raw `Range` header rather than the request, because the Usenet
-    /// route can answer long after the QHttpServerRequest is gone.
-    /// The one implementation of HTTP Range in the daemon, shared by the ED2K
-    /// and Usenet preview routes. @p pieces are in ascending virtualOffset order
-    /// and may span several files; the ED2K route passes exactly one.
+    /// Answer with the whole window the Range asks for (none: 200, the whole file),
+    /// streamed off disk as @p now and later probes say it is there. Content-Length is
+    /// the window: a player that opened without a Range takes it for the file's size.
+    /// A source with no total yet gets one in-memory window instead (serveRange).
+    void streamWindow(QHttpServerResponder& responder, const UsenetStreamSource& now,
+                      const std::function<UsenetStreamSource(qint64 offset)>& probe,
+                      const QByteArray& rangeHeader, int waitMs, const QString& what,
+                      std::function<void()> dropConnection);
+
+    /// A Range request against what a source holds (planRange)
+    struct PreviewWindow {
+        QList<UsenetStreamPiece> pieces;     ///< a lone length-less piece sized from disk
+        qint64 fileSize = 0;                 ///< the total Content-Range reports
+        qint64 contentEnd = 0;               ///< where the content stops; the rest is zeros
+        qint64 start = 0;
+        qint64 end = 0;                      ///< last byte asked for, clamped to the file
+        bool hasRange = false;
+        bool totalUnknown = false;           ///< pieces with lengths but no total
+        QByteArray mimeType;
+        std::optional<QHttpServerResponse> error;   ///< set: answer this instead
+    };
+
+    /// The one parser of HTTP Range in the daemon's preview routes: 404 for nothing
+    /// to serve, 416 for a malformed, out-of-bounds or end probe, or a start
+    /// past @p availableEnd. @p pieces in ascending virtualOffset order; a lone
+    /// piece with no length is the ED2K part file, preallocated to its final size.
+    [[nodiscard]] PreviewWindow planRange(const QList<UsenetStreamPiece>& pieces,
+                                          const QString& fileName, qint64 totalSize,
+                                          qint64 availableEnd, const QByteArray& rangeHeader) const;
+
+    /// One in-memory answer, capped at kPreviewChunkBytes and at @p availableEnd:
+    /// for a source with no total yet, which cannot promise a Content-Length.
+    /// Takes the raw `Range` header rather than the request, because the answer
+    /// may come long after the QHttpServerRequest is gone.
     [[nodiscard]] QHttpServerResponse serveRange(const QList<UsenetStreamPiece>& pieces,
                                                  const QString& fileName,
                                                  qint64 totalSize,
                                                  qint64 availableEnd,
                                                  const QByteArray& rangeHeader);
+
+    /// Closes the connection of @p req once queued work is done: a streamed body that
+    /// ends short of its Content-Length would leave the player waiting on the rest.
+    [[nodiscard]] std::function<void()> connectionDropper(const QHttpServerRequest& req);
 
     // Endpoint handlers — Incoming folder browsing
     //
@@ -442,6 +502,11 @@ private:
     // like preview they must work with both of those surfaces switched off.
     /// The three read the folder on the pool and answer back on this thread (#84).
     QFuture<QHttpServerResponse> handleIncomingListing(const QHttpServerRequest& req);
+    /// GET /archive/contents of the web interface
+    QFuture<QHttpServerResponse> handleWebArchive(const QHttpServerRequest& req);
+    /// What is in an archive, as GET /api/v1/archives answers
+    [[nodiscard]] QFuture<api::Result> listArchiveContents(const QString& kind, const QString& id, int fileIndex,
+                                                           bool fetch);
     void handleIncomingStream(const QHttpServerRequest& req,
                               QHttpServerResponder& responder);
     void handleIncomingDownload(const QHttpServerRequest& req, QHttpServerResponder& responder);
@@ -661,7 +726,36 @@ private:
     [[nodiscard]] QString buildTorrentsPage(bool isAdmin, const QString& sessionId, const QUrlQuery& query);
     /// One torrent's files with availability; empty for no or an unknown @p id.
     [[nodiscard]] QString buildTorrentFiles(const QString& id, const QString& streamToken);
-    [[nodiscard]] QString buildHosterPage(bool isAdmin);
+    [[nodiscard]] QString buildHosterPage(bool isAdmin, const QUrlQuery& query);
+    /// The proxies of the hoster item in ?id= (Proxy Details); empty without.
+    [[nodiscard]] QString buildHosterProxies(const QString& id, const QCborArray& items);
+    /// The hoster proxy's blob store; empty while not running and nothing in it.
+    [[nodiscard]] QString buildProxyCache(bool isAdmin);
+    void webProxyCacheAction(const QString& op, const QUrlQuery& form);
+
+    // WebServerUi.cpp: ed3k, Messages, Scheduler, Add Link pages, speed menu, status poll
+    /// The ed3k page: node status and the plain ed3k downloads.
+    [[nodiscard]] QString buildEd3kPage(bool isAdmin);
+    /// Friends and the chat log; `peer=` opens that conversation.
+    [[nodiscard]] QString buildMessagesPage(bool isAdmin, const QUrlQuery& query);
+    [[nodiscard]] QString buildSchedulerPage(bool isAdmin);
+    /// What a magnet (protocol handler) or a pasted link would add; a GET only shows.
+    [[nodiscard]] QString buildAddLinkPage(bool isAdmin, const QUrlQuery& query);
+    void webEd3kAction(const QUrlQuery& form);
+    void webMessagesAction(const QUrlQuery& form);
+    void webSchedulerAction(const QUrlQuery& form);
+    /// The header's speed menu: new download/upload limits (KB/s, 0 = unlimited).
+    void webSpeedAction(const QUrlQuery& form);
+    /// Links and files from drag and drop, paste or the Add Link page, each to its network.
+    void webAddAction(const QUrlQuery& form, const QList<WebUpload>& uploads);
+    /// GET /ui/status: speeds, limits and the finished/failed downloads of every network.
+    QHttpServerResponse handleUiStatus(const QHttpServerRequest& request);
+    /// GET /manifest.webmanifest: install the web UI as an app; magnet links open Add Link.
+    [[nodiscard]] static QHttpServerResponse webManifest();
+    /// Header vars of the speed menu and the notices of the pages in WebServerUi.cpp.
+    void addUiHeaderVars(QHash<QString, QString>& vars);
+    /// The status name a transfer row's filter offers (translated).
+    [[nodiscard]] static QString downloadStatusText(const QString& statusKey);
 
     /// The Usenet page: toolbar, category tabs, the queue and the page script.
     [[nodiscard]] QString buildUsenetPage(bool isAdmin, const QString& sessionId,
@@ -674,12 +768,16 @@ private:
     [[nodiscard]] QString buildUsenetDetails(const QString& sessionId, const QString& id);
 
     /// The login page, with @p failedHtml (already markup) above the form.
-    [[nodiscard]] QHttpServerResponse loginPage(const QString& failedHtml);
+    /// @p next: the page after the login (`w=` and its arguments), carried in the form.
+    [[nodiscard]] QHttpServerResponse loginPage(const QString& failedHtml, const QString& next = {});
 
     /// The language a web-UI request renders in: the session's own choice, else
     /// @p requested (an incoming page's `lang=`), else the app language. Empty
     /// without a router, which renders English.
     [[nodiscard]] QString webLanguage(const QString& sessionId, const QString& requested = {}) const;
+    /// Date + time per Display › Date format; "Language" = the page's language (#250)
+    [[nodiscard]] QString webDateTime(const QDateTime& dt, const QString& sessionId,
+                                      const QString& requested = {}) const;
 
     /// The header's language menu: "App language", English and every installed
     /// translation, with the session's choice selected.
@@ -731,6 +829,20 @@ private:
     bool    m_webHosterFailed = false;
     QString m_webPrefsNotice;       ///< shown once on the options page
     bool    m_webPrefsFailed = false;
+    QString m_webUiNotice;          ///< shown once by the next page: add, chat, scheduler, speed
+    bool    m_webUiFailed = false;
+    /// A live poll's stream token (`st=`): reused while valid, so a playing preview keeps its link.
+    QString m_reuseStreamToken;
+
+    struct WebChatLine {
+        QString userHash;   ///< 32 hex, empty when the sender is unknown
+        QString name;
+        QString text;
+        QDateTime when;
+        bool incoming = true;
+    };
+    std::vector<WebChatLine> m_chatLog;   ///< oldest first, at most kChatLogMax
+    quint64 m_chatIncoming = 0;           ///< messages received so far: the unread badge
 
     // Log provider callback (injected by DaemonApp)
     std::function<QString()> m_logProvider;
@@ -741,6 +853,7 @@ private:
     Ed3kFileResolver m_ed3kFileResolver;
     Ed3kStreamResolver m_ed3kStreamResolver;
     BtStreamResolver m_btStreamResolver;
+    ArchiveLister m_archiveLister;
     HosterStreamResolver m_hosterStreamResolver;
 
     // Usenet queue (injected by DaemonApp; not owned)
@@ -754,6 +867,9 @@ private:
     MetaGrabWebBackend* m_metaGrabBackend = nullptr;
     Ed3kWebBackend* m_ed3kBackend = nullptr;
     IndexerWebBackend* m_indexerBackend = nullptr;
+    ArrSearchBridge* m_arrBridge = nullptr;
+    /// qBittorrent API logins: SID -> last use (ms); gone with the server
+    QHash<QByteArray, qint64> m_qbitSessions;
 
     // REST operation table, and its daemon-side half (not owned)
     api::Registry m_api;

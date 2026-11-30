@@ -100,7 +100,6 @@ private:
     void runInternal();
     bool removeFromStandardListNoLock(ThrottledFileSocket* socket);
     void removeFromAllQueuesNoLock(ThrottledControlSocket* socket);
-    static uint32 calculateChangeDelta(uint32 numberOfConsecutiveChanges);
 
     /// Publish "there is work to do" and wake the send loop. Producers must have
     /// pushed the work onto their queue *before* calling this — see the ordering

@@ -28,6 +28,7 @@
 
 #include "Ed3kHosterUnpack.h"
 #include "Ed3kJoinBase.h"
+#include "Ed3kProxyBuyer.h"
 #include "Ed3kResolver.h"
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
@@ -114,6 +115,24 @@ public:
         PrivateAddress,      ///< a generic link (or its redirect) points at a non-public address; arg: the host
         DebridFailed,        ///< Waiting: a multi-hoster could not download it, tried another way next; arg: its domain
         ViaDebrid,           ///< Downloading through a multi-hoster account; arg: its domain
+        // hoster proxies (proxy.md), downloaded through Ed3kProxyBuyer
+        ProxySearching,      ///< looking for nodes that offer fetches of the hoster
+        ProxyNone,           ///< none found; tried again at waitUntil
+        ProxyOverPrice,      ///< arg: the lowest price asked, µ per MiB
+        ProxyNoCredits,      ///< arg: "off", "unread", "balance"
+        ProxyHiding,         ///< not while hiding
+        ProxyChecking,       ///< the proxies check the link
+        ProxyQueued,         ///< arg: the best queue rank
+        ViaProxy,            ///< Downloading; arg: proxies at work
+        ProxyPaused,         ///< the proxies' daily budget is used up; until waitUntil
+        ProxySpendCap,       ///< the user's daily spending cap; until waitUntil
+        ProxyTooLarge,       ///< one proxy, nothing to compare with; arg: the cap in bytes
+        ProxyDisputed,       ///< two proxies sent other bytes, waits for a third
+        ProxyVerifying,      ///< whole: looks for proof of the file
+        ProxyChanged,        ///< the hoster replaced the file meanwhile
+        ProxyOff,            ///< downloading through proxies is off (Options)
+        ProxyLedgerDown,     ///< Waiting: no credit ledger node answers; goes on by itself
+        ProxyUnreachable,    ///< Waiting: the proxies went away; asked again at waitUntil
     };
 
     /// One download from a hoster link, as the GUI shows it.
@@ -152,6 +171,11 @@ public:
         /// removed from the list, its file left in incoming: kept out of every list, its
         /// links still published and rechecked until the file is gone (then dropped)
         bool retired = false;
+        /// bytes come from hoster proxies, paid with credits (proxy.md), not from the link
+        bool viaProxy = false;
+        /// Complete, got through proxies and not proven to be the hoster's file: never shared,
+        /// published or served (proxy.md §6.3)
+        bool unverified = false;
     };
 
     /// What a link check found. Values are sent over IPC: append only.
@@ -207,6 +231,17 @@ public:
     /// Called with files that landed in incoming (a download or what an archive held): the
     /// daemon shares them on eD2K (and so ed3k), also in a package's subfolder.
     void setPublishedHook(std::function<void(const QStringList&)> hook) { m_published = std::move(hook); }
+
+    /// Files got through proxies and not proven (proxy.md §6.3) are named here before they land in
+    /// incoming (held true): never shared; false once proven.
+    void setHoldHook(std::function<void(const QStringList&, bool held)> hook) { m_hold = std::move(hook); }
+    /// Downloads through hoster proxies; null: none. Its signals are the join's.
+    void setProxyBuyer(Ed3kProxyBuyer* buyer);
+    /// Downloads @p id through hoster proxies, or no longer. Off: what was downloaded and not verified
+    /// is thrown away. Empty: done; else why not.
+    QString setViaProxy(quint32 id, bool on);
+    /// The proxies of @p id and what was paid; nullopt: never downloaded through any.
+    [[nodiscard]] std::optional<Ed3kProxyBuyer::Info> proxyInfo(quint32 id) const;
 
     void start() override;
     void stop() override;
@@ -278,6 +313,35 @@ public:
     /// 2: an account at @p host that is premium with traffic left, or a multi-hoster that
     /// downloads it now; 1: any other account; 0: none.
     [[nodiscard]] int accountTier(const QString& host) const;
+    /// The hoster's own stored login (no multi-hoster) and what its last check found: the
+    /// hoster proxy's view of premium and traffic (proxy.md §2, §3).
+    struct OwnAccount {
+        Ed3kHosterAccount login;   ///< with its proxy fields; password: never logged or sent
+        bool known = false;        ///< checked (false: not yet, or the check failed)
+        bool valid = false;
+        bool premium = false;      ///< premium, not expired
+        bool unlimited = false;
+        qint64 trafficLeft = -1;   ///< bytes; -1 = unlimited or unknown
+        qint64 trafficMax = -1;
+        bool noRefill = false;     ///< bought traffic, never refilled by itself
+        qint64 at = 0;             ///< ms since the epoch of the check
+    };
+    [[nodiscard]] std::optional<OwnAccount> ownAccount(const QString& host) const;
+    /// The resolver login for @p host (the hoster's own), with its plugin session.
+    [[nodiscard]] std::optional<ResolverAccount> loginFor(const QString& host) const { return accountFor(host); }
+    /// The hoster's main domain of @p host (its plugin's aliases as one).
+    [[nodiscard]] QString hosterSite(const QString& host) const { return siteOf(host); }
+    /// Every host name known to be @p site's (its main domain first).
+    [[nodiscard]] QStringList hostsOf(const QString& site) const;
+    /// Opens running here at @p site (hoster stream limits hold over these and the proxy's).
+    [[nodiscard]] int runningOpens(const QString& site) const;
+    /// The hoster an open of the user's own runs at with the hoster's own login; empty: none such.
+    [[nodiscard]] QString siteOfOpen(Ed3kResolver::TaskId task) const;
+    /// Resolver tasks @p foreign names are someone else's (the hoster proxy): never taken here,
+    /// so their puzzles and codes never reach the user.
+    void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { m_foreignTask = std::move(foreign); }
+    /// Opens the hoster proxy runs at a site (they count against the hoster's streams).
+    void setForeignOpens(std::function<int(const QString& site)> opens) { m_foreignOpens = std::move(opens); }
     /// What the last check of a multi-hoster login found (Options status).
     struct DebridSummary {
         QString host;
@@ -323,9 +387,13 @@ public:
 signals:
     void itemChanged(quint32 id);
     void itemRemoved(quint32 id);
-    /// An image puzzle for @p id (0: a check no item started). Answer with answerPuzzle().
+    /// A puzzle for @p id (0: a check no item started). Answer with answerPuzzle(). No image but
+    /// @p page: a captcha page that shows the response to paste. @p user: the login an account
+    /// check needs it for.
     void puzzleAsked(quint32 id, quint64 puzzle, const QByteArray& image, const QString& host,
-                     const QString& explain, int timeoutS);
+                     const QString& explain, int timeoutS, const QString& page, const QString& user);
+    /// @p puzzle needs no answer any more: its window closes.
+    void puzzleEnded(quint64 puzzle);
     /// The link of @p id names a folder: these are its links (the GUI asks which to add).
     void linksExpanded(quint32 id, const QList<eMule::ed3k::ResolverLink>& links);
     void accountChecked(const QString& host, const QString& user, const eMule::ed3k::ResolverEvent& result);
@@ -427,6 +495,7 @@ private:
         qint64 trafficLeft = -1;
         qint64 trafficMax = -1;
         bool unlimited = false;
+        bool noRefill = false;       ///< ResolverEvent::noRefill
         QString unusable;
         int maxDownloads = 0;        ///< JD's downloads at once; -1 unlimited, 0 unknown
         qint64 at = 0;
@@ -594,6 +663,72 @@ private:
     /// Extraction switched off: archives waiting in Temp go to incoming as they are.
     void releaseArchives();
     void published(const QStringList& files);
+    /// The steps of an item bought through proxies: the hoster's checksum, an ALIAS root, the buy.
+    void beginProxy(Entry& e);
+    void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
+                    const std::vector<::ed3k::Key32>& publishers, std::uint32_t sites = 0);
+    /// A Hoster log line when a proxy download gets to another phase.
+    void logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until);
+    void onProxyPhase(quint32 id, int phase, const QString& arg, qint64 until);
+    void onProxyBlock(quint32 id, quint64 offset, const QByteArray& data, bool rooted);
+    void onProxyLost(quint32 id, const QList<quint32>& pieces);
+    void onProxyWhole(quint32 id);
+    void onProxyVerified(quint32 id, const QByteArray& root);
+    void onProxyUnverified(quint32 id);
+    /// The own account fetches one piece of a bought file to compare (proxy.md §7), Ed3kProxyOwn.
+    class OwnFetcher;
+    /// A running one: a resolver open of @p url from the piece's offset, held at its end.
+    struct OwnSample {
+        quint32 id = 0;
+        std::uint32_t piece = 0;
+        std::uint64_t size = 0;
+        std::uint64_t from = 0;
+        std::uint64_t to = 0;
+        QString url;
+        QString dir;
+        QString path;
+        std::uint64_t onDisk = 0;
+        std::uint32_t day = 0;
+        bool opened = false;
+        bool reading = false;
+        bool proves = false;
+        bool link = false;
+        int readFailures = 0;
+    };
+    /// A link the own account can fetch @p e's file from.
+    struct OwnLink {
+        QString url;
+        bool proves = false;   ///< the link itself, or a mirror with the same checksum
+        bool link = false;
+    };
+    [[nodiscard]] std::optional<OwnLink> ownLink(const Entry& e) const;
+    /// A premium login of @p host's own with traffic for one piece beyond the user's reserve.
+    [[nodiscard]] bool ownTraffic(const QString& host) const;
+    [[nodiscard]] bool ownCan(quint32 id) const;
+    bool ownFetch(quint32 id, std::uint32_t piece, std::uint64_t size);
+    void ownCancel(quint32 id);
+    void onOwnEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
+    void readOwn(Ed3kResolver::TaskId task);
+    /// Its task cancelled, its files gone; @p failed: the buyer is told.
+    void endOwn(Ed3kResolver::TaskId task, bool failed, const QString& why = {});
+    /// The own Checks of links that may serve own samples: whether they resume, the mirrors' files.
+    void onProxyCheck(quint32 id, const QString& url, const ResolverEvent& ev);
+    /// Bought through no proxy so far and none sells it: its next mirror may be sold.
+    [[nodiscard]] bool proxyMirrorDue(const Entry& e) const;
+    /// Its other links a proxy may be told (§7.1, §12).
+    [[nodiscard]] QStringList proxyMirrors(const Entry& e) const;
+    /// The own Checks of its link and mirrors: checksums, whether they resume.
+    void checkProxyLinks(Entry& e);
+    /// §6.3: @p e's own link is vouched for and published with the complete file.
+    void shareOwnLink(Entry& e);
+    /// The same of any link of it.
+    void shareLink(Entry& e, const QString& url);
+    /// hoster.md §4.1: looks for a record of the checksum told; false: none to look for.
+    bool lookUpHash(Entry& e);
+    /// Whole and @p proven (own checksum) or not: to incoming, held out of sharing when not.
+    void finishProxy(Entry& e, bool proven);
+    /// A link to proxies of the user's own making: never sent to one by itself.
+    [[nodiscard]] bool autoProxy(const Entry& e) const;
     /// Drops the link, the ed3k download and the resolver task of @p e.
     void release(Entry& e, bool keepFile);
     void retryLater(Entry& e, int seconds, Reason why, const QString& arg = {});
@@ -618,6 +753,18 @@ private:
 
     QPointer<Ed3kResolver> m_resolver;
     Ed3kHosterUnpack m_unpack;
+    std::function<void(const QStringList&, bool)> m_hold;
+    quint32 m_sideDirs = 0;   ///< tail and sample folders: never one name twice, the last may still be held
+    QPointer<Ed3kProxyBuyer> m_buyer;
+    /// proxied items' own Checks, for the hoster's checksum
+    struct ProxyCheck {
+        quint32 id = 0;
+        QString url;   ///< the item's link or a mirror
+    };
+    std::map<Ed3kResolver::TaskId, ProxyCheck> m_proxyChecks;
+    std::unique_ptr<OwnFetcher> m_ownFetcher;
+    std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
+    std::function<int(const QString&)> m_foreignOpens;
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
@@ -634,6 +781,8 @@ private:
         QString host;
         QString user;
         QString password;   ///< checked; the stored login's when it is the same, its session is saved
+        bool asked = false;     ///< the user's Check (askLogin)
+        bool captcha = false;   ///< its captcha is being solved
         bool operator==(const AccountCheck& o) const { return host == o.host && user == o.user; }
     };
     std::map<Ed3kResolver::TaskId, AccountCheck> m_accountChecks;
@@ -701,6 +850,7 @@ private:
     QSet<QString> m_skipSites;
     QTimer m_tick;
     HosterCounters* m_counters = nullptr;
+    std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;   ///< setForeignTasks
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
 };
 

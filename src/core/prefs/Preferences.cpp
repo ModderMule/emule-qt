@@ -63,7 +63,8 @@ namespace {
 ///   6 — NZB search file row downloads that file only
 ///   7 — hoster downloads at once: old default 2 raised to 8 (JD's default)
 ///   8 — ed3k LAN peers outside the speed limits: old default off
-constexpr uint32 kCurrentPrefsVersion = 8;
+///   9 — ed3k credits: the public ledger and our chain node, where none was set
+constexpr uint32 kCurrentPrefsVersion = 9;
 
 /// See Preferences::usenetSubjectPatternsRevision().
 ///
@@ -380,6 +381,12 @@ struct Preferences::Data {
     int extractMetaData = 1;         // 0=never, 1=MediaInfo library
     uint32 queueSize = 5000;         // Upload queue size (2000-50000)
     uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12-256), 0 = automatic
+    uint32 powerShareMode = 0;        // PowerShareMode of files without their own: off
+    uint32 powerShareOnSources = 2;   // automatic: on at this many complete sources or fewer
+    uint32 powerShareOffSources = 5;  // automatic: off at this many or more
+    uint32 powerShareStopCopies = 3;  // automatic: off after this many copies uploaded, 0 = never
+    QString powerShareKeywords;       // automatic: only files with one of these in the name
+    uint32 powerShareSlotPercent = 75; // most upload slots PowerShare takes while others wait
     bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached
 
     // Upload SpeedSense (USS)
@@ -588,6 +595,16 @@ struct Preferences::Data {
     bool webServerGuestEnabled = false;
     QString webServerGuestPassword;     // pbkdf2$… of the SHA-256 hex
 
+    // Sonarr/Radarr bridge, Gluetun
+    bool arrApiEnabled = false;
+    QList<ArrInstance> arrInstances;
+    int arrWantedPollMinutes = 60;      // 0 = no synthetic feed
+    int arrSearchWaitSeconds = 30;
+    bool gluetunEnabled = false;
+    QString gluetunUrl = QStringLiteral("http://127.0.0.1:8000");
+    QString gluetunApiKey;
+    QString gluetunPortTarget = QStringLiteral("ed2k");   // ed2k | bt
+
     // Scheduler
     bool schedulerEnabled = false;
 
@@ -645,6 +662,7 @@ struct Preferences::Data {
     bool chatUnreadBadge = true;    // red "!" on the toolbar buttons + status bar icon
     bool chatWebLinks = true;     // chats: web links clickable too (off: ed2k/ed3k/magnet only)
     bool chatModStar = false;       // room moderators: gold star, else "@"
+    bool chatRoomPrivateMessages = false;   // ed3k room members may invite us to a private chat
     bool chatRoomMedia = true;      // room images shown (fetched by themselves)
     bool chatRoomVideos = false;    // room videos fetched by themselves too
 
@@ -691,6 +709,7 @@ struct Preferences::Data {
     bool transferDoubleClick = true;
     bool showDwlPercentage = false;
     int downloadBarMode = 0;                // DownloadBarMode, 0 = MFC
+    int dateFormat = 0;                     // DateFormatMode, 0 = OS locale
     bool showActiveDownloadsBold = false;   // MFC ShowActiveDownloadsBold, INI only, off; MorphXT on
     bool showRatesInTitle = false;
     bool showStatusBarFreeSpace = false;   // #165, as qBittorrent: off
@@ -840,6 +859,7 @@ struct Preferences::Data {
     int btMaxActiveSeeds = 5;
     int btSeedRatioPercent = 100;      // 0 = no limit
     int btSeedTimeLimitMinutes = 0;    // 0 = no limit
+    int btSeedMinSeeds = 0;            // 0 = no limit
     int btDownloadSharePercent = Preferences::kDefaultBtSharePercent;
     int btUploadSharePercent = Preferences::kDefaultBtSharePercent;
     int btMaxConnections = Preferences::kDefaultBtMaxConnections;
@@ -878,6 +898,9 @@ struct Preferences::Data {
     int ed3kRoomMediaCacheMiB = 200;      // room media disk cache
     int ed3kRoomMediaPerHour = 60;        // media fetched by itself per room and hour
     bool ed3kJointDownloads = true;    // eD2K downloads from ed3k too (§14.4)
+    bool ed3kCandidates = false;       // bytes of same-size files of other networks (Ed3kCandidates)
+    int ed3kCandidateSources = 100;    // only downloads with fewer sources look for candidates
+    int ed3kCandidateAliasPercent = 50;  // of the file proven under both hashes: ed2k ALIAS published; 0 = only when complete
     bool ed3kShareUsenetPosts = true;  // off = hold back, usenet.md §6
     bool ed3kArchiveContents = true;   // hoster.md §6.1 contents records
     // was: false (limits held for LAN peers too); packmule's default again
@@ -887,7 +910,7 @@ struct Preferences::Data {
     bool ed3kAnonTorrent = false;      // torrent joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonUsenet = true;        // usenet joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonHoster = true;        // hoster joins under the anonymous key while hiding (hops.md §1)
-    QStringList ed3kCreditRpc;         // JSON-RPC endpoints; empty = off
+    QStringList ed3kCreditRpc{Ed3kCreditPrefs::kPublicRpc};   // JSON-RPC endpoints; empty = off
     QStringList ed3kDeclineUrls;       // decline lists fetched from URLs; empty = none
     QStringList ed3kChaintubeRpc;
     QStringList ed3kExtOff;            // extension names off at start
@@ -898,6 +921,7 @@ struct Preferences::Data {
     bool ed3kAnonHttp = false;         // HTTP sources of anonymous downloads through the report proxy
     int ed3kHops = 1;                  // 0 to 3, every use (0: deniable, hops.md §2.6)
     int ed3kHopShare = 25;             // % of the upload limit for others' paths (§5)
+    bool ed3kForward = true;           // forward for others also while not hiding (§5)
     // share reports under the anonymous key (subscription.md §5.3): only through this proxy
     int ed3kReportProxyType = 0;       // 0 off, PROXYTYPE_SOCKS5, PROXYTYPE_HTTP11
     QString ed3kReportProxyHost;
@@ -910,7 +934,7 @@ struct Preferences::Data {
     bool ed3kSeedFromEd2k = true;      // eD2K peers with a derived hash as seeds (§1 source 4)
     QStringList ed3kCacheServers;      // ed3k:cache links (http-source.md §4.1): credentials, encrypted in YAML
     uint16 ed3kSitePort = 0;           // website server (name.md §6.2); 0 = random, resolved at load
-    Ed3kCreditPrefs ed3kCredit;        // credit.md; off by default (§9)
+    Ed3kCreditPrefs ed3kCredit = Ed3kCreditPrefs::publicLedger();   // credit.md
     Ed3kChainPrefs ed3kChain;          // chaintube.md §4.2; none set by default
     Ed3kHosterPrefs ed3kHoster;        // hoster.md; on by default
 
@@ -1203,6 +1227,20 @@ uint32 Preferences::maxUploadLimit() const
 {
     const uint32 val = maxUpload();
     return val ? val : UNLIMITED;
+}
+
+uint32 Preferences::uploadLineKB() const
+{
+    if (const uint32 limit = maxUploadLimit(); limit != UNLIMITED)
+        return limit;
+    const uint32 capacity = maxGraphUploadRate();
+    return capacity && capacity != kDefaultMaxGraphUploadRate ? capacity : UNLIMITED;
+}
+
+uint32 Preferences::downloadSplitCapacity() const
+{
+    const uint32 capacity = maxGraphDownloadRate();
+    return capacity == kDefaultMaxGraphDownloadRate ? 0 : capacity;
 }
 
 uint32 Preferences::maxDownload() const
@@ -1692,6 +1730,19 @@ void Preferences::setUploadSlotTargetRate(uint32 val)
 {
     set(&Data::uploadSlotTargetRate, val ? std::clamp<uint32>(val, 12, 256) : 0);
 }
+
+uint32 Preferences::powerShareMode() const { return get(&Data::powerShareMode); }
+void Preferences::setPowerShareMode(uint32 val) { set(&Data::powerShareMode, val <= 2 ? val : 0); }
+uint32 Preferences::powerShareOnSources() const { return get(&Data::powerShareOnSources); }
+void Preferences::setPowerShareOnSources(uint32 val) { set(&Data::powerShareOnSources, std::clamp<uint32>(val, 1, 500)); }
+uint32 Preferences::powerShareOffSources() const { return get(&Data::powerShareOffSources); }
+void Preferences::setPowerShareOffSources(uint32 val) { set(&Data::powerShareOffSources, std::clamp<uint32>(val, 2, 1000)); }
+uint32 Preferences::powerShareStopCopies() const { return get(&Data::powerShareStopCopies); }
+void Preferences::setPowerShareStopCopies(uint32 val) { set(&Data::powerShareStopCopies, std::min<uint32>(val, 1000)); }
+QString Preferences::powerShareKeywords() const { return get(&Data::powerShareKeywords); }
+void Preferences::setPowerShareKeywords(const QString& val) { set(&Data::powerShareKeywords, val.trimmed()); }
+uint32 Preferences::powerShareSlotPercent() const { return get(&Data::powerShareSlotPercent); }
+void Preferences::setPowerShareSlotPercent(uint32 val) { set(&Data::powerShareSlotPercent, std::clamp<uint32>(val, 10, 100)); }
 
 bool Preferences::uploadUnderfillSlots() const { return get(&Data::uploadUnderfillSlots); }
 
@@ -2559,6 +2610,7 @@ QList<IndexerFeed> Preferences::sanitizeFeeds(const QList<IndexerFeed>& feeds)
             entry.maxSize = 0;
         if (entry.maxAgeDays < 0)
             entry.maxAgeDays = 0;
+        entry.historyLimit = std::clamp(entry.historyLimit, 1, IndexerFeed::kMaxHistory);
 
         clean.append(entry);
         if (clean.size() >= kMaxFeeds)
@@ -2698,6 +2750,12 @@ void Preferences::setBtSeedTimeLimitMinutes(int val)
     set(&Data::btSeedTimeLimitMinutes, std::clamp(val, 0, kMaxBtSeedTimeLimitMinutes));
 }
 
+int Preferences::btSeedMinSeeds() const { return get(&Data::btSeedMinSeeds); }
+void Preferences::setBtSeedMinSeeds(int val)
+{
+    set(&Data::btSeedMinSeeds, std::clamp(val, 0, kMaxBtSeedMinSeeds));
+}
+
 int Preferences::btDownloadSharePercent() const { return get(&Data::btDownloadSharePercent); }
 void Preferences::setBtDownloadSharePercent(int val)
 {
@@ -2827,10 +2885,13 @@ QStringList Preferences::defaultBtPublicTrackers()
     };
 }
 
-QStringList Preferences::defaultBtI2pTrackers()
+namespace {
+
+/// Default list v0.7.8-v0.7.40, written to every profile: unchanged = never edited.
+/// Newer defaults aren't saved, so no further lists belong here.
+[[nodiscard]] bool isSavedOldI2pDefault(const QStringList& urls)
 {
-    // ngosang/trackerslist trackers_all_i2p.txt as of 2026-11; udp:// ones left out
-    return {
+    static const QStringList old{
         QStringLiteral("http://btrackrqkjp6kgelov5a3uxisis77ofxqt5nvy5hvvtoybjpmq4q.b32.i2p/announce"),
         QStringLiteral("http://qimlze77z7w32lx2ntnwkuqslrzlsqy7774v3urueuarafyqik5a.b32.i2p:80/a"),
         QStringLiteral("http://opentracker.dg2.i2p:80/a"),
@@ -2845,6 +2906,26 @@ QStringList Preferences::defaultBtI2pTrackers()
         QStringLiteral("http://tracker.insulaocculta.i2p/a"),
         QStringLiteral("http://tracker.nyaa2p.i2p:80/announce"),
         QStringLiteral("http://yet-another-public-tracker.i2p/announce"),
+    };
+    return urls == old;
+}
+
+} // namespace
+
+QStringList Preferences::defaultBtI2pTrackers()
+{
+    // ngosang/trackerslist trackers_all_i2p.txt as of 2026-11; udp:// ones left out
+    return {
+        QStringLiteral("http://btrackrqkjp6kgelov5a3uxisis77ofxqt5nvy5hvvtoybjpmq4q.b32.i2p:80/announce"),
+        QStringLiteral("http://freetracker.i2p:7331/announce"),
+        QStringLiteral("http://kyu.i2p:80/a"),
+        QStringLiteral("http://opentracker.dg2.i2p:80/a"),
+        QStringLiteral("http://opentracker.fattydove.i2p:80/a"),
+        QStringLiteral("http://opentracker.r4sas.i2p:80/a"),
+        QStringLiteral("http://opentracker.skank.i2p:80/a"),
+        QStringLiteral("http://tracker.insulaocculta.i2p:80/a"),
+        QStringLiteral("http://trackergjmjgh6jfqjf5db6wagbgmfh3gp2msej7z4tpdjo5cuya.b32.i2p:80/announce"),
+        QStringLiteral("http://yet-another-public-tracker.i2p:80/announce"),
     };
 }
 
@@ -2880,6 +2961,12 @@ int Preferences::ed3kRoomMediaPerHour() const { return get(&Data::ed3kRoomMediaP
 void Preferences::setEd3kRoomMediaPerHour(int val) { set(&Data::ed3kRoomMediaPerHour, std::clamp(val, 0, 100000)); }
 bool Preferences::ed3kJointDownloads() const { return get(&Data::ed3kJointDownloads); }
 void Preferences::setEd3kJointDownloads(bool val) { set(&Data::ed3kJointDownloads, val); }
+bool Preferences::ed3kCandidates() const { return get(&Data::ed3kCandidates); }
+void Preferences::setEd3kCandidates(bool val) { set(&Data::ed3kCandidates, val); }
+int Preferences::ed3kCandidateSources() const { return get(&Data::ed3kCandidateSources); }
+void Preferences::setEd3kCandidateSources(int val) { set(&Data::ed3kCandidateSources, std::clamp(val, 1, kMaxEd3kCandidateSources)); }
+int Preferences::ed3kCandidateAliasPercent() const { return get(&Data::ed3kCandidateAliasPercent); }
+void Preferences::setEd3kCandidateAliasPercent(int val) { set(&Data::ed3kCandidateAliasPercent, std::clamp(val, 0, 100)); }
 bool Preferences::ed3kShareUsenetPosts() const { return get(&Data::ed3kShareUsenetPosts); }
 void Preferences::setEd3kShareUsenetPosts(bool val) { set(&Data::ed3kShareUsenetPosts, val); }
 bool Preferences::ed3kArchiveContents() const { return get(&Data::ed3kArchiveContents); }
@@ -2919,6 +3006,8 @@ int Preferences::ed3kHops() const { return get(&Data::ed3kHops); }
 void Preferences::setEd3kHops(int val) { set(&Data::ed3kHops, std::clamp(val, 0, 3)); }
 int Preferences::ed3kHopShare() const { return get(&Data::ed3kHopShare); }
 void Preferences::setEd3kHopShare(int val) { set(&Data::ed3kHopShare, std::clamp(val, 1, 100)); }
+bool Preferences::ed3kForward() const { return get(&Data::ed3kForward); }
+void Preferences::setEd3kForward(bool val) { set(&Data::ed3kForward, val); }
 int Preferences::ed3kReportProxyType() const { return get(&Data::ed3kReportProxyType); }
 void Preferences::setEd3kReportProxyType(int val) { set(&Data::ed3kReportProxyType, reportProxyType(val)); }
 QString Preferences::ed3kReportProxyHost() const { return get(&Data::ed3kReportProxyHost); }
@@ -2973,9 +3062,7 @@ bool Preferences::applyEd3kCreditKey(Ed3kCreditPrefs& c, const QString& key, con
         const uint64 v = val.toString().trimmed().toULongLong(&ok);
         return ok ? v : old;
     };
-    if (key == QLatin1StringView("ed3kCreditEnabled"))
-        c.enabled = val.toBool(c.enabled);
-    else if (key == QLatin1StringView("ed3kCreditChainId"))
+    if (key == QLatin1StringView("ed3kCreditChainId"))
         c.chainId = u64(c.chainId);
     else if (key == QLatin1StringView("ed3kCreditContract"))
         c.contract = val.toString().trimmed();
@@ -2983,10 +3070,8 @@ bool Preferences::applyEd3kCreditKey(Ed3kCreditPrefs& c, const QString& key, con
         c.quorum = static_cast<uint32>(std::clamp<uint64>(u64(c.quorum), 1, 16));
     else if (key == QLatin1StringView("ed3kCreditBidMaxPrice"))
         c.bidMaxPrice = u64(c.bidMaxPrice);
-    else if (key == QLatin1StringView("ed3kCreditSell"))
-        c.sell = val.toBool(c.sell);
     else if (key == QLatin1StringView("ed3kCreditSellFloor"))
-        c.sellFloor = u64(c.sellFloor);
+        c.sellFloor = std::max(u64(c.sellFloor), Ed3kCreditPrefs::kSellFloorMin);
     else if (key == QLatin1StringView("ed3kCreditSellSlots"))
         c.sellSlots = static_cast<uint32>(std::min<uint64>(u64(c.sellSlots), 1000));
     else if (key == QLatin1StringView("ed3kCreditAutoBid"))
@@ -3055,17 +3140,37 @@ QList<Ed3kHosterAccount> hosterAccountsFromCbor(const QCborArray& rows, const QL
         // the session stays with an unchanged login
         if (o != old.end() && o->password == a.password)
             a.session = o->session;
+        // proxy fields (proxy.md §2, §3): missing ones keep the stored value
+        if (o != old.end()) {
+            a.proxy = o->proxy;
+            a.proxyShare = o->proxyShare;
+            a.proxyReserve = o->proxyReserve;
+            a.proxyFallbackCap = o->proxyFallbackCap;
+        }
+        a.proxy = m.value(QStringLiteral("proxy")).toBool(a.proxy);
+        a.proxyShare = int(std::clamp<qint64>(m.value(QStringLiteral("proxyShare")).toInteger(a.proxyShare), 0, 100));
+        a.proxyReserve = quint64(std::max<qint64>(m.value(QStringLiteral("proxyReserve")).toInteger(qint64(a.proxyReserve)), 0));
+        a.proxyFallbackCap =
+            quint64(std::max<qint64>(m.value(QStringLiteral("proxyFallbackCap")).toInteger(qint64(a.proxyFallbackCap)), 0));
         list.append(a);
     }
     return list;
 }
 
 /// host and user only: passwords stay in the daemon (hoster.md §3)
-QCborArray hosterAccountsToCbor(const QList<Ed3kHosterAccount>& list)
+QCborArray hosterAccountsToCbor(const QList<Ed3kHosterAccount>& list, bool proxy = false)
 {
     QCborArray out;
-    for (const Ed3kHosterAccount& a : list)
-        out.append(QCborMap{{QStringLiteral("host"), a.host}, {QStringLiteral("user"), a.user}});
+    for (const Ed3kHosterAccount& a : list) {
+        QCborMap m{{QStringLiteral("host"), a.host}, {QStringLiteral("user"), a.user}};
+        if (proxy) {
+            m.insert(QStringLiteral("proxy"), a.proxy);
+            m.insert(QStringLiteral("proxyShare"), a.proxyShare);
+            m.insert(QStringLiteral("proxyReserve"), qint64(a.proxyReserve));
+            m.insert(QStringLiteral("proxyFallbackCap"), qint64(a.proxyFallbackCap));
+        }
+        out.append(m);
+    }
     return out;
 }
 
@@ -3111,6 +3216,28 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.debridEnabled = val.toBool(h.debridEnabled);
     else if (key == QLatin1StringView("ed3kHosterAutoUpdate"))
         h.autoUpdate = val.toBool(h.autoUpdate);
+    else if (key == QLatin1StringView("ed3kHosterProxyCache"))
+        h.proxyCache = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyCache)), 0));
+    else if (key == QLatin1StringView("ed3kHosterProxyCacheSeed"))
+        h.proxyCacheSeed = val.toBool(h.proxyCacheSeed);
+    else if (key == QLatin1StringView("ed3kHosterProxyFloor"))
+        h.proxyFloor = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyFloor)), qint64(Ed3kHosterPrefs::kProxyPriceMin)));
+    else if (key == QLatin1StringView("ed3kHosterProxyMaxSize"))
+        h.proxyMaxSize = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyMaxSize)), 0));
+    else if (key == QLatin1StringView("ed3kHosterProxyCacheDir"))
+        h.proxyCacheDir = val.toString().trimmed();
+    else if (key == QLatin1StringView("ed3kHosterProxyDeny"))
+        h.proxyDeny = val.toString().trimmed();
+    else if (key == QLatin1StringView("ed3kHosterProxyBuy"))
+        h.proxyBuy = int(std::clamp<qint64>(val.toInteger(h.proxyBuy), 0, 2));
+    else if (key == QLatin1StringView("ed3kHosterProxyBuyMaxPrice"))
+        h.proxyBuyMaxPrice = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyBuyMaxPrice)), qint64(Ed3kHosterPrefs::kProxyPriceMin)));
+    else if (key == QLatin1StringView("ed3kHosterProxyBuyRootlessCap"))
+        h.proxyBuyRootlessCap = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyBuyRootlessCap)), 0));
+    else if (key == QLatin1StringView("ed3kHosterProxyBuyDayCap"))
+        h.proxyBuyDayCap = quint64(std::max<qint64>(val.toInteger(qint64(h.proxyBuyDayCap)), 0));
+    else if (key == QLatin1StringView("ed3kHosterProxyBuySamples"))
+        h.proxyBuySamples = val.toBool(h.proxyBuySamples);
     else if (key == QLatin1StringView("ed3kHosterAccounts")) {
         if (val.isArray())
             h.accounts = hosterAccountsFromCbor(val.toArray(), h.accounts, true);
@@ -3128,15 +3255,15 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
 QStringList Preferences::ed3kExtensionNames()
 {
     // the documents of extensions/*.md that a node may turn off (ED3K_EXT_*, Ed3kPlumbing);
-    // ip-diversity is required, kad-datagram, key-puzzle and keyword-load are drafts
+    // credit has no switch (uploads always earn); ip-diversity is required, kad-datagram, key-puzzle and keyword-load are drafts
     return {QStringLiteral("alias"), QStringLiteral("bootstrap"), QStringLiteral("browse"),
-            QStringLiteral("chaintube"), QStringLiteral("chat"), QStringLiteral("credit"),
+            QStringLiteral("chaintube"), QStringLiteral("chat"),
             QStringLiteral("file-set"), QStringLiteral("filter-list"), QStringLiteral("flood-protection"),
             QStringLiteral("friend"), QStringLiteral("hidden-set"), QStringLiteral("hops"),
             QStringLiteral("hoster"), QStringLiteral("http-source"), QStringLiteral("lan-discovery"),
             QStringLiteral("live"), QStringLiteral("multi-author-set"), QStringLiteral("pubsub"),
             QStringLiteral("subscription"), QStringLiteral("torrent"), QStringLiteral("usenet"),
-            QStringLiteral("room"), QStringLiteral("name")};
+            QStringLiteral("room"), QStringLiteral("name"), QStringLiteral("proxy")};
 }
 
 QStringList Preferences::rpcUrlList(const QCborValue& value)
@@ -3180,6 +3307,14 @@ QString Preferences::usenetTempDir() const
     if (dirs.isEmpty() || dirs.first().isEmpty())
         return {};
     return QDir(dirs.first()).filePath(QStringLiteral("Usenet"));
+}
+
+QString Preferences::hosterProxyTempDir() const
+{
+    const QStringList dirs = tempDirs();
+    if (dirs.isEmpty() || dirs.first().isEmpty())
+        return {};
+    return QDir(dirs.first()).filePath(QStringLiteral("HosterProxy"));
 }
 
 bool Preferences::isUsenetTempPath(const QString& path) const
@@ -3615,6 +3750,26 @@ bool Preferences::webServerGzipEnabled() const { return get(&Data::webServerGzip
 
 void Preferences::setWebServerGzipEnabled(bool val) { set(&Data::webServerGzipEnabled, val); }
 
+bool Preferences::arrApiEnabled() const { return get(&Data::arrApiEnabled); }
+void Preferences::setArrApiEnabled(bool val) { set(&Data::arrApiEnabled, val); }
+QList<ArrInstance> Preferences::arrInstances() const { return get(&Data::arrInstances); }
+void Preferences::setArrInstances(const QList<ArrInstance>& val) { set(&Data::arrInstances, val); }
+int Preferences::arrWantedPollMinutes() const { return get(&Data::arrWantedPollMinutes); }
+void Preferences::setArrWantedPollMinutes(int val) { set(&Data::arrWantedPollMinutes, std::clamp(val, 0, 1440)); }
+int Preferences::arrSearchWaitSeconds() const { return get(&Data::arrSearchWaitSeconds); }
+void Preferences::setArrSearchWaitSeconds(int val) { set(&Data::arrSearchWaitSeconds, std::clamp(val, 5, 90)); }
+bool Preferences::gluetunEnabled() const { return get(&Data::gluetunEnabled); }
+void Preferences::setGluetunEnabled(bool val) { set(&Data::gluetunEnabled, val); }
+QString Preferences::gluetunUrl() const { return get(&Data::gluetunUrl); }
+void Preferences::setGluetunUrl(const QString& val) { set(&Data::gluetunUrl, val.trimmed()); }
+QString Preferences::gluetunApiKey() const { return get(&Data::gluetunApiKey); }
+void Preferences::setGluetunApiKey(const QString& val) { set(&Data::gluetunApiKey, val.trimmed()); }
+QString Preferences::gluetunPortTarget() const { return get(&Data::gluetunPortTarget); }
+void Preferences::setGluetunPortTarget(const QString& val)
+{
+    set(&Data::gluetunPortTarget, val == QLatin1StringView("bt") ? QStringLiteral("bt") : QStringLiteral("ed2k"));
+}
+
 QStringList Preferences::webServerCorsAllowedOrigins() const { return get(&Data::webServerCorsAllowedOrigins); }
 
 void Preferences::setWebServerCorsAllowedOrigins(const QStringList& val) { set(&Data::webServerCorsAllowedOrigins, val); }
@@ -3837,6 +3992,8 @@ bool Preferences::chatWebLinks() const { return get(&Data::chatWebLinks); }
 void Preferences::setChatWebLinks(bool val) { set(&Data::chatWebLinks, val); }
 bool Preferences::chatModStar() const { return get(&Data::chatModStar); }
 void Preferences::setChatModStar(bool val) { set(&Data::chatModStar, val); }
+bool Preferences::chatRoomPrivateMessages() const { return get(&Data::chatRoomPrivateMessages); }
+void Preferences::setChatRoomPrivateMessages(bool val) { set(&Data::chatRoomPrivateMessages, val); }
 bool Preferences::chatRoomMedia() const { return get(&Data::chatRoomMedia); }
 void Preferences::setChatRoomMedia(bool val) { set(&Data::chatRoomMedia, val); }
 bool Preferences::chatRoomVideos() const { return get(&Data::chatRoomVideos); }
@@ -4092,6 +4249,10 @@ void Preferences::setShowDwlPercentage(bool val) { set(&Data::showDwlPercentage,
 int Preferences::downloadBarMode() const { return get(&Data::downloadBarMode); }
 
 void Preferences::setDownloadBarMode(int val) { set(&Data::downloadBarMode, std::clamp(val, 0, 2)); }
+
+int Preferences::dateFormat() const { return get(&Data::dateFormat); }
+
+void Preferences::setDateFormat(int val) { set(&Data::dateFormat, std::clamp(val, 0, 2)); }
 
 bool Preferences::showActiveDownloadsBold() const { return get(&Data::showActiveDownloadsBold); }
 
@@ -4525,6 +4686,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("btSeedRatioPercent"), static_cast<qint64>(btSeedRatioPercent()));
     prefs.insert(QStringLiteral("btSeedTimeLimitMinutes"),
                  static_cast<qint64>(btSeedTimeLimitMinutes()));
+    prefs.insert(QStringLiteral("btSeedMinSeeds"), static_cast<qint64>(btSeedMinSeeds()));
     prefs.insert(QStringLiteral("btDownloadSharePercent"),
                  static_cast<qint64>(btDownloadSharePercent()));
     prefs.insert(QStringLiteral("btUploadSharePercent"),
@@ -4559,8 +4721,10 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kHashRamMiB"), static_cast<qint64>(ed3kHashRamMiB()));
     prefs.insert(QStringLiteral("ed3kKadStoreMiB"), static_cast<qint64>(ed3kKadStoreMiB()));
     prefs.insert(QStringLiteral("ed3kRoomHistoryStore"), ed3kRoomHistoryStore());
+    prefs.insert(QStringLiteral("chatRoomPrivateMessages"), chatRoomPrivateMessages());
     prefs.insert(QStringLiteral("ed3kRoomHistoryMax"), static_cast<qint64>(ed3kRoomHistoryMax()));
     prefs.insert(QStringLiteral("ed3kJointDownloads"), ed3kJointDownloads());
+    prefs.insert(QStringLiteral("ed3kCandidates"), ed3kCandidates());
     prefs.insert(QStringLiteral("ed3kShareUsenetPosts"), ed3kShareUsenetPosts());
     prefs.insert(QStringLiteral("ed3kArchiveContents"), ed3kArchiveContents());
     prefs.insert(QStringLiteral("ed3kLanUnlimited"), ed3kLanUnlimited());
@@ -4579,6 +4743,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kAnonHttp"), ed3kAnonHttp());
     prefs.insert(QStringLiteral("ed3kHops"), static_cast<qint64>(ed3kHops()));
     prefs.insert(QStringLiteral("ed3kHopShare"), static_cast<qint64>(ed3kHopShare()));
+    prefs.insert(QStringLiteral("ed3kForward"), ed3kForward());
     prefs.insert(QStringLiteral("ed3kReportProxyType"), static_cast<qint64>(ed3kReportProxyType()));
     prefs.insert(QStringLiteral("ed3kReportProxyHost"), ed3kReportProxyHost());
     prefs.insert(QStringLiteral("ed3kReportProxyPort"), static_cast<qint64>(ed3kReportProxyPort()));
@@ -4591,13 +4756,11 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kSitePort"), static_cast<qint64>(ed3kSitePort()));
     {
         const Ed3kCreditPrefs c = ed3kCredit();
-        prefs.insert(QStringLiteral("ed3kCreditEnabled"), c.enabled);
         // u64 as a string: a chain ID may not fit a CBOR signed int
         prefs.insert(QStringLiteral("ed3kCreditChainId"), QString::number(c.chainId));
         prefs.insert(QStringLiteral("ed3kCreditContract"), c.contract);
         prefs.insert(QStringLiteral("ed3kCreditQuorum"), static_cast<qint64>(c.quorum));
         prefs.insert(QStringLiteral("ed3kCreditBidMaxPrice"), static_cast<qint64>(std::min<uint64>(c.bidMaxPrice, INT64_MAX)));
-        prefs.insert(QStringLiteral("ed3kCreditSell"), c.sell);
         prefs.insert(QStringLiteral("ed3kCreditSellFloor"), static_cast<qint64>(std::min<uint64>(c.sellFloor, INT64_MAX)));
         prefs.insert(QStringLiteral("ed3kCreditSellSlots"), static_cast<qint64>(c.sellSlots));
         prefs.insert(QStringLiteral("ed3kCreditAutoBid"), c.autoBid);
@@ -4631,7 +4794,18 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterLinkGrabber"), h.linkGrabber);
         prefs.insert(QStringLiteral("ed3kHosterGrabAll"), h.grabAll);
         prefs.insert(QStringLiteral("ed3kHosterAutoUpdate"), h.autoUpdate);
-        prefs.insert(QStringLiteral("ed3kHosterAccounts"), hosterAccountsToCbor(h.accounts));
+        prefs.insert(QStringLiteral("ed3kHosterAccounts"), hosterAccountsToCbor(h.accounts, true));
+        prefs.insert(QStringLiteral("ed3kHosterProxyCache"), qint64(h.proxyCache));
+        prefs.insert(QStringLiteral("ed3kHosterProxyCacheSeed"), h.proxyCacheSeed);
+        prefs.insert(QStringLiteral("ed3kHosterProxyFloor"), qint64(h.proxyFloor));
+        prefs.insert(QStringLiteral("ed3kHosterProxyMaxSize"), qint64(h.proxyMaxSize));
+        prefs.insert(QStringLiteral("ed3kHosterProxyCacheDir"), h.proxyCacheDir);
+        prefs.insert(QStringLiteral("ed3kHosterProxyBuy"), h.proxyBuy);
+        prefs.insert(QStringLiteral("ed3kHosterProxyBuyMaxPrice"), qint64(h.proxyBuyMaxPrice));
+        prefs.insert(QStringLiteral("ed3kHosterProxyBuyRootlessCap"), qint64(h.proxyBuyRootlessCap));
+        prefs.insert(QStringLiteral("ed3kHosterProxyBuyDayCap"), qint64(h.proxyBuyDayCap));
+        prefs.insert(QStringLiteral("ed3kHosterProxyBuySamples"), h.proxyBuySamples);
+        prefs.insert(QStringLiteral("ed3kHosterProxyDeny"), h.proxyDeny);
         prefs.insert(QStringLiteral("ed3kHosterSolversEnabled"), h.solversEnabled);
         prefs.insert(QStringLiteral("ed3kHosterSolvers"), hosterAccountsToCbor(h.solvers));
         prefs.insert(QStringLiteral("ed3kHosterDebridEnabled"), h.debridEnabled);
@@ -4696,6 +4870,12 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("queueSize"), static_cast<qint64>(queueSize()));
     prefs.insert(QStringLiteral("uploadSlotTargetRate"), static_cast<qint64>(uploadSlotTargetRate()));
     prefs.insert(QStringLiteral("uploadUnderfillSlots"), uploadUnderfillSlots());
+    prefs.insert(QStringLiteral("powerShareMode"), static_cast<qint64>(powerShareMode()));
+    prefs.insert(QStringLiteral("powerShareOnSources"), static_cast<qint64>(powerShareOnSources()));
+    prefs.insert(QStringLiteral("powerShareOffSources"), static_cast<qint64>(powerShareOffSources()));
+    prefs.insert(QStringLiteral("powerShareStopCopies"), static_cast<qint64>(powerShareStopCopies()));
+    prefs.insert(QStringLiteral("powerShareKeywords"), powerShareKeywords());
+    prefs.insert(QStringLiteral("powerShareSlotPercent"), static_cast<qint64>(powerShareSlotPercent()));
     prefs.insert(QStringLiteral("rememberUploadQueue"), rememberUploadQueue());
     // USS
     prefs.insert(QStringLiteral("dynUpEnabled"), dynUpEnabled());
@@ -4746,6 +4926,21 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("webServerAdminAllowHiLevFunc"), webServerAdminAllowHiLevFunc());
     prefs.insert(QStringLiteral("webServerGuestEnabled"), webServerGuestEnabled());
     prefs.insert(QStringLiteral("webServerGuestPasswordSet"), !webServerGuestPassword().isEmpty());
+    // Sonarr/Radarr bridge, Gluetun
+    prefs.insert(QStringLiteral("arrApiEnabled"), arrApiEnabled());
+    QCborArray arrList;
+    for (const ArrInstance& a : arrInstances()) {
+        arrList.append(QCborMap{{QStringLiteral("name"), a.name}, {QStringLiteral("kind"), a.kind},
+                                {QStringLiteral("url"), a.url}, {QStringLiteral("apiKey"), a.apiKey},
+                                {QStringLiteral("enabled"), a.enabled}});
+    }
+    prefs.insert(QStringLiteral("arrInstances"), arrList);
+    prefs.insert(QStringLiteral("arrWantedPollMinutes"), static_cast<qint64>(arrWantedPollMinutes()));
+    prefs.insert(QStringLiteral("arrSearchWaitSeconds"), static_cast<qint64>(arrSearchWaitSeconds()));
+    prefs.insert(QStringLiteral("gluetunEnabled"), gluetunEnabled());
+    prefs.insert(QStringLiteral("gluetunUrl"), gluetunUrl());
+    prefs.insert(QStringLiteral("gluetunApiKey"), gluetunApiKey());
+    prefs.insert(QStringLiteral("gluetunPortTarget"), gluetunPortTarget());
     return prefs;
 }
 
@@ -4944,6 +5139,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
             int(num("btSeedRatioPercent", 100, 0, kMaxBtSeedRatioPercent));
         m_data->btSeedTimeLimitMinutes =
             int(num("btSeedTimeLimitMinutes", 0, 0, kMaxBtSeedTimeLimitMinutes));
+        m_data->btSeedMinSeeds = int(num("btSeedMinSeeds", 0, 0, kMaxBtSeedMinSeeds));
         m_data->btDownloadSharePercent =
             int(num("btDownloadSharePercent", kDefaultBtSharePercent, 1, 99));
         m_data->btUploadSharePercent =
@@ -4988,9 +5184,11 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kKadStoreMiB =
         static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kKadStoreMiB")).toInteger(0), 0, kMaxEd3kKadStoreMiB));
     m_data->ed3kRoomHistoryStore = p.value(QStringLiteral("ed3kRoomHistoryStore")).toBool(true);
+    m_data->chatRoomPrivateMessages = p.value(QStringLiteral("chatRoomPrivateMessages")).toBool(false);
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
         p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000), kMinEd3kRoomHistoryMax, kMaxEd3kRoomHistoryMax));
     m_data->ed3kJointDownloads = p.value(QStringLiteral("ed3kJointDownloads")).toBool(true);
+    m_data->ed3kCandidates = p.value(QStringLiteral("ed3kCandidates")).toBool(false);
     m_data->ed3kShareUsenetPosts = p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true);
     m_data->ed3kArchiveContents = p.value(QStringLiteral("ed3kArchiveContents")).toBool(true);
     m_data->ed3kLanUnlimited = p.value(QStringLiteral("ed3kLanUnlimited")).toBool(m_data->ed3kLanUnlimited);
@@ -5009,6 +5207,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kAnonHttp = p.value(QStringLiteral("ed3kAnonHttp")).toBool(false);
     m_data->ed3kHops = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHops")).toInteger(1), 0, 3));
     m_data->ed3kHopShare = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHopShare")).toInteger(25), 1, 100));
+    m_data->ed3kForward = p.value(QStringLiteral("ed3kForward")).toBool(true);
     m_data->ed3kReportProxyType = reportProxyType(static_cast<int>(p.value(QStringLiteral("ed3kReportProxyType")).toInteger(0)));
     m_data->ed3kReportProxyHost = p.value(QStringLiteral("ed3kReportProxyHost")).toString().trimmed();
     m_data->ed3kReportProxyPort = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kReportProxyPort")).toInteger(0), 0, 65535));
@@ -5024,6 +5223,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     {
         // defaults for a key an older daemon does not send
         Ed3kCreditPrefs c;
+        c.useCredits = m_data->ed3kCredit.useCredits;   // YAML only
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kCreditKey(c, it.key().toString(), it.value());
         m_data->ed3kCredit = c;
@@ -5091,6 +5291,12 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->queueSize                   = static_cast<uint32>(p.value(QStringLiteral("queueSize")).toInteger());
     m_data->uploadSlotTargetRate        = static_cast<uint32>(p.value(QStringLiteral("uploadSlotTargetRate")).toInteger());
     m_data->uploadUnderfillSlots        = p.value(QStringLiteral("uploadUnderfillSlots")).toBool(false);
+    m_data->powerShareMode = static_cast<uint32>(p.value(QStringLiteral("powerShareMode")).toInteger(0));
+    m_data->powerShareOnSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOnSources")).toInteger(2));
+    m_data->powerShareOffSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOffSources")).toInteger(5));
+    m_data->powerShareStopCopies = static_cast<uint32>(p.value(QStringLiteral("powerShareStopCopies")).toInteger(3));
+    m_data->powerShareKeywords = p.value(QStringLiteral("powerShareKeywords")).toString();
+    m_data->powerShareSlotPercent = static_cast<uint32>(p.value(QStringLiteral("powerShareSlotPercent")).toInteger(75));
 
     // USS
     m_data->dynUpEnabled                       = p.value(QStringLiteral("dynUpEnabled")).toBool();
@@ -5152,6 +5358,44 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->webServerGuestEnabled         = p.value(QStringLiteral("webServerGuestEnabled")).toBool();
     if (const QCborValue v = p.value(QStringLiteral("webServerGuestPassword")); v.isString())
         m_data->webServerGuestPassword = upgradeWebPasswordHash(v.toString());
+
+    // Sonarr/Radarr bridge, Gluetun
+    m_data->arrApiEnabled = p.value(QStringLiteral("arrApiEnabled")).toBool();
+    m_data->arrInstances = arrInstancesFromCbor(p.value(QStringLiteral("arrInstances")).toArray());
+    if (const QCborValue v = p.value(QStringLiteral("arrWantedPollMinutes")); v.isInteger())
+        m_data->arrWantedPollMinutes = std::clamp(static_cast<int>(v.toInteger()), 0, 1440);
+    if (const QCborValue v = p.value(QStringLiteral("arrSearchWaitSeconds")); v.isInteger())
+        m_data->arrSearchWaitSeconds = std::clamp(static_cast<int>(v.toInteger()), 5, 90);
+    m_data->gluetunEnabled = p.value(QStringLiteral("gluetunEnabled")).toBool();
+    if (const QCborValue v = p.value(QStringLiteral("gluetunUrl")); v.isString())
+        m_data->gluetunUrl = v.toString();
+    m_data->gluetunApiKey = p.value(QStringLiteral("gluetunApiKey")).toString();
+    if (const QCborValue v = p.value(QStringLiteral("gluetunPortTarget")); v.isString())
+        m_data->gluetunPortTarget = v.toString() == QLatin1StringView("bt") ? QStringLiteral("bt")
+                                                                            : QStringLiteral("ed2k");
+}
+
+QList<ArrInstance> arrInstancesFromCbor(const QCborArray& list)
+{
+    QList<ArrInstance> out;
+    for (const QCborValue& v : list) {
+        const QCborMap m = v.toMap();
+        ArrInstance a;
+        a.name = m.value(QStringLiteral("name")).toString().trimmed();
+        a.kind = m.value(QStringLiteral("kind")).toString() == QLatin1StringView("radarr")
+            ? QStringLiteral("radarr") : QStringLiteral("sonarr");
+        a.url = m.value(QStringLiteral("url")).toString().trimmed();
+        a.apiKey = m.value(QStringLiteral("apiKey")).toString().trimmed();
+        a.enabled = m.value(QStringLiteral("enabled")).toBool(true);
+        if (a.url.isEmpty())
+            continue;
+        if (a.name.isEmpty())
+            a.name = a.isRadarr() ? QStringLiteral("Radarr") : QStringLiteral("Sonarr");
+        out.append(a);
+        if (out.size() >= 16)
+            break;
+    }
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -5223,6 +5467,14 @@ void Preferences::validate()
     // uploadSlotTargetRate: 0 = automatic, else 12–256 KiB/s (the Options slider)
     if (m_data->uploadSlotTargetRate != 0)
         m_data->uploadSlotTargetRate = std::clamp<uint32>(m_data->uploadSlotTargetRate, 12, 256);
+
+    // PowerShare: as the setters
+    if (m_data->powerShareMode > 2)
+        m_data->powerShareMode = 0;
+    m_data->powerShareOnSources = std::clamp<uint32>(m_data->powerShareOnSources, 1, 500);
+    m_data->powerShareOffSources = std::clamp<uint32>(m_data->powerShareOffSources, 2, 1000);
+    m_data->powerShareStopCopies = std::min<uint32>(m_data->powerShareStopCopies, 1000);
+    m_data->powerShareSlotPercent = std::clamp<uint32>(m_data->powerShareSlotPercent, 10, 100);
 
     // deadServerRetries: max 99 (the Options spin box); 0 = never disable, left alone
     m_data->deadServerRetries = std::min<uint32>(m_data->deadServerRetries, 99);
@@ -5503,6 +5755,12 @@ bool Preferences::load(const QString& filePath)
             m_data->maxGraphUploadRate = b["maxGraphUploadRate"].as<uint32>(m_data->maxGraphUploadRate);
             m_data->uploadSlotTargetRate = b["uploadSlotTargetRate"].as<uint32>(m_data->uploadSlotTargetRate);
             m_data->uploadUnderfillSlots = b["uploadUnderfillSlots"].as<bool>(m_data->uploadUnderfillSlots);
+            m_data->powerShareMode = b["powerShareMode"].as<uint32>(m_data->powerShareMode);
+            m_data->powerShareOnSources = b["powerShareOnSources"].as<uint32>(m_data->powerShareOnSources);
+            m_data->powerShareOffSources = b["powerShareOffSources"].as<uint32>(m_data->powerShareOffSources);
+            m_data->powerShareStopCopies = b["powerShareStopCopies"].as<uint32>(m_data->powerShareStopCopies);
+            m_data->powerShareKeywords = QString::fromStdString(b["powerShareKeywords"].as<std::string>(m_data->powerShareKeywords.toStdString()));
+            m_data->powerShareSlotPercent = b["powerShareSlotPercent"].as<uint32>(m_data->powerShareSlotPercent);
             m_data->maxGraphDownloadRate = b["maxGraphDownloadRate"].as<uint32>(m_data->maxGraphDownloadRate);
             m_data->dynUpEnabled = b["dynUpEnabled"].as<bool>(m_data->dynUpEnabled);
             m_data->dynUpPingTolerance = b["dynUpPingTolerance"].as<int>(m_data->dynUpPingTolerance);
@@ -5913,6 +6171,7 @@ bool Preferences::load(const QString& filePath)
             m_data->chatUnreadBadge = ch["chatUnreadBadge"].as<bool>(m_data->chatUnreadBadge);
             m_data->chatWebLinks = ch["chatWebLinks"].as<bool>(m_data->chatWebLinks);
             m_data->chatModStar = ch["chatModStar"].as<bool>(m_data->chatModStar);
+            m_data->chatRoomPrivateMessages = ch["chatRoomPrivateMessages"].as<bool>(m_data->chatRoomPrivateMessages);
             m_data->chatRoomMedia = ch["chatRoomMedia"].as<bool>(m_data->chatRoomMedia);
             m_data->chatRoomVideos = ch["chatRoomVideos"].as<bool>(m_data->chatRoomVideos);
         }
@@ -6003,6 +6262,7 @@ bool Preferences::load(const QString& filePath)
                 m_data->downloadBarMode = std::clamp(mode.as<int>(m_data->downloadBarMode), 0, 2);
             else if (d["showPartProgressDetail"].as<bool>(false)) // was: bool before the 3-way mode
                 m_data->downloadBarMode = 1;
+            m_data->dateFormat = std::clamp(d["dateFormat"].as<int>(m_data->dateFormat), 0, 2);
             m_data->showActiveDownloadsBold = d["showActiveDownloadsBold"].as<bool>(m_data->showActiveDownloadsBold);
             m_data->showRatesInTitle = d["showRatesInTitle"].as<bool>(m_data->showRatesInTitle);
             m_data->showStatusBarFreeSpace = d["showStatusBarFreeSpace"].as<bool>(m_data->showStatusBarFreeSpace);
@@ -6375,6 +6635,8 @@ bool Preferences::load(const QString& filePath)
             m_data->btSeedTimeLimitMinutes = std::clamp(
                 bt["seedTimeLimitMinutes"].as<int>(m_data->btSeedTimeLimitMinutes),
                 0, kMaxBtSeedTimeLimitMinutes);
+            m_data->btSeedMinSeeds = std::clamp(
+                bt["seedMinSeeds"].as<int>(m_data->btSeedMinSeeds), 0, kMaxBtSeedMinSeeds);
             m_data->btDownloadSharePercent = std::clamp(
                 bt["downloadSharePercent"].as<int>(m_data->btDownloadSharePercent), 1, 99);
             m_data->btUploadSharePercent = std::clamp(
@@ -6408,7 +6670,10 @@ bool Preferences::load(const QString& filePath)
                     for (const auto& item : list)
                         if (const QString u = QString::fromStdString(item.as<std::string>("")).trimmed(); !u.isEmpty())
                             urls << u;
-                    m_data->btI2pTrackers = urls;
+                    m_data->btI2pTrackers = isSavedOldI2pDefault(urls) ? defaultBtI2pTrackers() : urls;
+                } else {
+                    // not saved = follows the defaults of this version
+                    m_data->btI2pTrackers = defaultBtI2pTrackers();
                 }
                 const int routerPort = i2p["routerPort"].as<int>(m_data->btI2pRouterPort);
                 m_data->btI2pRouterPort = (routerPort >= 0 && routerPort <= 65535) ? static_cast<uint16>(routerPort) : 0;
@@ -6452,6 +6717,9 @@ bool Preferences::load(const QString& filePath)
                                                        kMinEd3kRoomMediaCacheMiB, kMaxEd3kRoomMediaCacheMiB);
             m_data->ed3kRoomMediaPerHour = std::clamp(e3["roomMediaPerHour"].as<int>(m_data->ed3kRoomMediaPerHour), 0, 100000);
             m_data->ed3kJointDownloads = e3["jointDownloads"].as<bool>(m_data->ed3kJointDownloads);
+            m_data->ed3kCandidates = e3["candidates"].as<bool>(m_data->ed3kCandidates);
+            m_data->ed3kCandidateSources = std::clamp(e3["candidateSources"].as<int>(m_data->ed3kCandidateSources), 1, kMaxEd3kCandidateSources);
+            m_data->ed3kCandidateAliasPercent = std::clamp(e3["candidateAliasPercent"].as<int>(m_data->ed3kCandidateAliasPercent), 0, 100);
             m_data->ed3kShareUsenetPosts = e3["shareUsenetPosts"].as<bool>(m_data->ed3kShareUsenetPosts);
             m_data->ed3kArchiveContents = e3["archiveContents"].as<bool>(m_data->ed3kArchiveContents);
             m_data->ed3kLanUnlimited = e3["lanUnlimited"].as<bool>(m_data->ed3kLanUnlimited);
@@ -6468,7 +6736,8 @@ bool Preferences::load(const QString& filePath)
                             out << u;
                 return out;
             };
-            m_data->ed3kCreditRpc = urls(e3["creditRpc"]);
+            if (e3["creditRpc"])
+                m_data->ed3kCreditRpc = urls(e3["creditRpc"]);
             m_data->ed3kChaintubeRpc = urls(e3["chaintubeRpc"]);
             m_data->ed3kExtOff = urls(e3["extOff"]);
             m_data->ed3kDeclineUrls = urls(e3["declineUrls"]);
@@ -6479,6 +6748,7 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kAnonHttp = e3["anonHttp"].as<bool>(m_data->ed3kAnonHttp);
             m_data->ed3kHops = std::clamp(e3["hops"].as<int>(m_data->ed3kHops), 0, 3);
             m_data->ed3kHopShare = std::clamp(e3["hopShare"].as<int>(m_data->ed3kHopShare), 1, 100);
+            m_data->ed3kForward = e3["forward"].as<bool>(m_data->ed3kForward);
             if (auto rp = e3["reportProxy"]) {
                 m_data->ed3kReportProxyType = reportProxyType(rp["type"].as<int>(m_data->ed3kReportProxyType));
                 m_data->ed3kReportProxyHost = QString::fromStdString(rp["host"].as<std::string>(m_data->ed3kReportProxyHost.toStdString())).trimmed();
@@ -6501,13 +6771,12 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kSitePort = (sitePort >= 0 && sitePort <= 65535) ? static_cast<uint16>(sitePort) : 0;
             if (auto cr = e3["credit"]) {
                 Ed3kCreditPrefs& c = m_data->ed3kCredit;
-                c.enabled = cr["enabled"].as<bool>(c.enabled);
+                c.useCredits = cr["useCredits"].as<bool>(c.useCredits);
                 c.chainId = cr["chainId"].as<uint64>(c.chainId);
                 c.contract = QString::fromStdString(cr["contract"].as<std::string>(c.contract.toStdString())).trimmed();
                 c.quorum = std::clamp<uint32>(cr["quorum"].as<uint32>(c.quorum), 1, 16);
                 c.bidMaxPrice = cr["bidMaxPrice"].as<uint64>(c.bidMaxPrice);
-                c.sell = cr["sell"].as<bool>(c.sell);
-                c.sellFloor = cr["sellFloor"].as<uint64>(c.sellFloor);
+                c.sellFloor = std::max(cr["sellFloor"].as<uint64>(c.sellFloor), Ed3kCreditPrefs::kSellFloorMin);
                 c.sellSlots = std::min<uint32>(cr["sellSlots"].as<uint32>(c.sellSlots), 1000);
                 c.autoBid = cr["autoBid"].as<bool>(c.autoBid);
                 c.autoFactor = Ed3kCreditPrefs::autoFactorOf(cr["autoFactor"].as<double>(c.autoFactor / 10.0));
@@ -6562,6 +6831,12 @@ bool Preferences::load(const QString& filePath)
                                 entry.session = aesDecryptFromBase64(
                                     QString::fromStdString(a["sessionEncrypted"].as<std::string>("")), m_data->notifyEmailEncKey)
                                                     .toUtf8();
+                            if (auto px = a["proxy"]; px && px.IsMap()) {
+                                entry.proxy = px["on"].as<bool>(entry.proxy);
+                                entry.proxyShare = std::clamp(px["share"].as<int>(entry.proxyShare), 0, 100);
+                                entry.proxyReserve = px["reserve"].as<quint64>(entry.proxyReserve);
+                                entry.proxyFallbackCap = px["fallbackCap"].as<quint64>(entry.proxyFallbackCap);
+                            }
                             if (!entry.host.isEmpty() && (!needUser || !entry.user.isEmpty()))
                                 list.append(entry);
                         }
@@ -6573,7 +6848,63 @@ bool Preferences::load(const QString& filePath)
                 h.solvers = readAccounts("solvers", false);
                 h.debridEnabled = ho["debridEnabled"].as<bool>(h.debridEnabled);
                 h.debrid = readAccounts("debrid", false);
+                if (auto px = ho["proxy"]; px && px.IsMap()) {
+                    h.proxyCache = px["cache"].as<quint64>(h.proxyCache);
+                    h.proxyCacheSeed = px["seed"].as<bool>(h.proxyCacheSeed);
+                    h.proxyFloor = std::max(px["floor"].as<quint64>(h.proxyFloor), Ed3kHosterPrefs::kProxyPriceMin);
+                    h.proxyMaxSize = px["maxSize"].as<quint64>(h.proxyMaxSize);
+                    h.proxyCacheDir = QString::fromStdString(px["cacheDir"].as<std::string>(h.proxyCacheDir.toStdString())).trimmed();
+                    h.proxyDeny = QString::fromStdString(px["deny"].as<std::string>(h.proxyDeny.toStdString())).trimmed();
+                }
+                if (auto pb = ho["proxyBuy"]; pb && pb.IsMap()) {
+                    h.proxyBuy = std::clamp(pb["mode"].as<int>(h.proxyBuy), 0, 2);
+                    h.proxyBuyMaxPrice = std::max(pb["maxPrice"].as<quint64>(h.proxyBuyMaxPrice), Ed3kHosterPrefs::kProxyPriceMin);
+                    h.proxyBuyRootlessCap = pb["rootlessCap"].as<quint64>(h.proxyBuyRootlessCap);
+                    h.proxyBuyDayCap = pb["dayCap"].as<quint64>(h.proxyBuyDayCap);
+                    h.proxyBuySamples = pb["samples"].as<bool>(h.proxyBuySamples);
+                }
             }
+        }
+
+        // Sonarr/Radarr bridge
+        if (auto arr = root["arr"]) {
+            m_data->arrApiEnabled = arr["apiEnabled"].as<bool>(m_data->arrApiEnabled);
+            m_data->arrWantedPollMinutes = std::clamp(
+                arr["wantedPollMinutes"].as<int>(m_data->arrWantedPollMinutes), 0, 1440);
+            m_data->arrSearchWaitSeconds = std::clamp(
+                arr["searchWaitSeconds"].as<int>(m_data->arrSearchWaitSeconds), 5, 90);
+            if (const auto list = arr["instances"]; list && list.IsSequence()) {
+                QCborArray entries;
+                for (const auto& node : list) {
+                    if (!node.IsMap())
+                        continue;
+                    QString key;
+                    if (node["apiKeyEnc"] && !m_data->notifyEmailEncKey.isEmpty())
+                        key = aesDecryptFromBase64(QString::fromStdString(node["apiKeyEnc"].as<std::string>("")),
+                                                   m_data->notifyEmailEncKey);
+                    else if (node["apiKey"])   // hand-edited; encrypted on the next save
+                        key = QString::fromStdString(node["apiKey"].as<std::string>(""));
+                    entries.append(QCborMap{
+                        {QStringLiteral("name"), QString::fromStdString(node["name"].as<std::string>(""))},
+                        {QStringLiteral("kind"), QString::fromStdString(node["kind"].as<std::string>("sonarr"))},
+                        {QStringLiteral("url"), QString::fromStdString(node["url"].as<std::string>(""))},
+                        {QStringLiteral("apiKey"), key},
+                        {QStringLiteral("enabled"), node["enabled"].as<bool>(true)}});
+                }
+                m_data->arrInstances = arrInstancesFromCbor(entries);
+            }
+        }
+        if (auto gt = root["gluetun"]) {
+            m_data->gluetunEnabled = gt["enabled"].as<bool>(m_data->gluetunEnabled);
+            m_data->gluetunUrl = QString::fromStdString(gt["url"].as<std::string>(m_data->gluetunUrl.toStdString())).trimmed();
+            if (gt["apiKeyEnc"] && !m_data->notifyEmailEncKey.isEmpty())
+                m_data->gluetunApiKey = aesDecryptFromBase64(
+                    QString::fromStdString(gt["apiKeyEnc"].as<std::string>("")), m_data->notifyEmailEncKey);
+            else if (gt["apiKey"])
+                m_data->gluetunApiKey = QString::fromStdString(gt["apiKey"].as<std::string>(""));
+            m_data->gluetunPortTarget =
+                QString::fromStdString(gt["portTarget"].as<std::string>("ed2k")) == QLatin1StringView("bt")
+                    ? QStringLiteral("bt") : QStringLiteral("ed2k");
         }
 
         if (auto ix = root["indexers"]) {
@@ -6664,6 +6995,10 @@ bool Preferences::load(const QString& filePath)
                     entry.maxAgeDays = node["maxAgeDays"].as<int>(0);
                     entry.intervalMinutes = node["intervalMinutes"].as<int>(30);
                     entry.grabExisting = node["grabExisting"].as<bool>(false);
+                    entry.listOnly = node["listOnly"].as<bool>(false);
+                    entry.historyLimit = node["historyLimit"].as<int>(IndexerFeed::kDefaultHistory);
+                    entry.network = indexerFeedNetworkFromString(
+                        QString::fromStdString(node["network"].as<std::string>("auto")));
                     // Not clamped against categoryCount() here: that would make
                     // a feed's destination depend on the order this function
                     // reads its blocks in. SetCategories is what keeps it right.
@@ -6823,6 +7158,17 @@ bool Preferences::load(const QString& filePath)
         // v8: ed3k LAN peers unlimited by default; the old default was off
         if (m_data->startVersion < 8)
             m_data->ed3kLanUnlimited = true;
+
+        // v9: the public ledger; a ledger or endpoint of the user's stays
+        if (m_data->startVersion < 9) {
+            Ed3kCreditPrefs& c = m_data->ed3kCredit;
+            if (c.chainId == 0 && c.contract.isEmpty()) {
+                c.chainId = Ed3kCreditPrefs::kPublicChainId;
+                c.contract = Ed3kCreditPrefs::kPublicContract;
+            }
+            if (c.isPublicLedger() && m_data->ed3kCreditRpc.isEmpty())
+                m_data->ed3kCreditRpc = {Ed3kCreditPrefs::kPublicRpc};
+        }
 
         m_data->startVersion = kCurrentPrefsVersion;
         saveImpl(m_filePath);
@@ -7186,6 +7532,12 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "maxGraphUploadRate" << YAML::Value << m_data->maxGraphUploadRate;
     out << YAML::Key << "uploadSlotTargetRate" << YAML::Value << m_data->uploadSlotTargetRate;
     out << YAML::Key << "uploadUnderfillSlots" << YAML::Value << m_data->uploadUnderfillSlots;
+    out << YAML::Key << "powerShareMode" << YAML::Value << m_data->powerShareMode;
+    out << YAML::Key << "powerShareOnSources" << YAML::Value << m_data->powerShareOnSources;
+    out << YAML::Key << "powerShareOffSources" << YAML::Value << m_data->powerShareOffSources;
+    out << YAML::Key << "powerShareStopCopies" << YAML::Value << m_data->powerShareStopCopies;
+    out << YAML::Key << "powerShareKeywords" << YAML::Value << m_data->powerShareKeywords.toStdString();
+    out << YAML::Key << "powerShareSlotPercent" << YAML::Value << m_data->powerShareSlotPercent;
     out << YAML::Key << "maxGraphDownloadRate" << YAML::Value << m_data->maxGraphDownloadRate;
     out << YAML::Key << "dynUpEnabled" << YAML::Value << m_data->dynUpEnabled;
     out << YAML::Key << "dynUpPingTolerance" << YAML::Value << m_data->dynUpPingTolerance;
@@ -7580,6 +7932,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "chatUnreadBadge" << YAML::Value << m_data->chatUnreadBadge;
     out << YAML::Key << "chatWebLinks" << YAML::Value << m_data->chatWebLinks;
     out << YAML::Key << "chatModStar" << YAML::Value << m_data->chatModStar;
+    out << YAML::Key << "chatRoomPrivateMessages" << YAML::Value << m_data->chatRoomPrivateMessages;
     out << YAML::Key << "chatRoomMedia" << YAML::Value << m_data->chatRoomMedia;
     out << YAML::Key << "chatRoomVideos" << YAML::Value << m_data->chatRoomVideos;
     out << YAML::EndMap;
@@ -7660,6 +8013,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "transferDoubleClick" << YAML::Value << m_data->transferDoubleClick;
     out << YAML::Key << "showDwlPercentage" << YAML::Value << m_data->showDwlPercentage;
     out << YAML::Key << "downloadBarMode" << YAML::Value << m_data->downloadBarMode;
+    out << YAML::Key << "dateFormat" << YAML::Value << m_data->dateFormat;
     out << YAML::Key << "showActiveDownloadsBold" << YAML::Value << m_data->showActiveDownloadsBold;
     out << YAML::Key << "showRatesInTitle" << YAML::Value << m_data->showRatesInTitle;
     out << YAML::Key << "showStatusBarFreeSpace" << YAML::Value << m_data->showStatusBarFreeSpace;
@@ -7754,9 +8108,11 @@ QByteArray Preferences::encode() const
                                     || std::ranges::any_of(m_data->ed3kHoster.debrid, hasPassword);
     // ed3k:cache links carry an upload key (http-source.md §4.1)
     const bool haveEd3kCacheLink = !m_data->ed3kCacheServers.isEmpty();
+    const bool haveArrKey = !m_data->gluetunApiKey.isEmpty()
+        || std::ranges::any_of(m_data->arrInstances, [](const ArrInstance& a) { return !a.apiKey.isEmpty(); });
     if (encKey.isEmpty() && (!m_data->notifyEmailSmtpPassword.isEmpty() || haveCacheKey
                              || haveUsenetPassword || haveIndexerKey || haveFeedUrl
-                             || haveHosterPassword || haveEd3kCacheLink)) {
+                             || haveHosterPassword || haveEd3kCacheLink || haveArrKey)) {
         encKey = aesRandomKey();
         m_data->notifyEmailEncKey = encKey;
     }
@@ -7942,6 +8298,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "maxActiveSeeds" << YAML::Value << m_data->btMaxActiveSeeds;
     out << YAML::Key << "seedRatioPercent" << YAML::Value << m_data->btSeedRatioPercent;
     out << YAML::Key << "seedTimeLimitMinutes" << YAML::Value << m_data->btSeedTimeLimitMinutes;
+    out << YAML::Key << "seedMinSeeds" << YAML::Value << m_data->btSeedMinSeeds;
     out << YAML::Key << "downloadSharePercent" << YAML::Value << m_data->btDownloadSharePercent;
     out << YAML::Key << "uploadSharePercent" << YAML::Value << m_data->btUploadSharePercent;
     out << YAML::Key << "maxConnections" << YAML::Value << m_data->btMaxConnections;
@@ -7960,10 +8317,13 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "ed3kJoin" << YAML::Value << m_data->btI2pEd3kJoin;
     out << YAML::Key << "tunnelLength" << YAML::Value << m_data->btI2pTunnelLength;
     out << YAML::Key << "tunnelQuantity" << YAML::Value << m_data->btI2pTunnelQuantity;
-    out << YAML::Key << "trackers" << YAML::Value << YAML::BeginSeq;
-    for (const QString& u : m_data->btI2pTrackers)
-        out << u.toStdString();
-    out << YAML::EndSeq;
+    // defaults stay unsaved so unedited profiles get the next version's list; empty is saved
+    if (m_data->btI2pTrackers != defaultBtI2pTrackers()) {
+        out << YAML::Key << "trackers" << YAML::Value << YAML::BeginSeq;
+        for (const QString& u : m_data->btI2pTrackers)
+            out << u.toStdString();
+        out << YAML::EndSeq;
+    }
     out << YAML::Key << "routerPort" << YAML::Value << static_cast<int>(m_data->btI2pRouterPort);
     out << YAML::Key << "share" << YAML::Value << m_data->btI2pShare;
     out << YAML::Key << "browserProxy" << YAML::Value << m_data->btI2pBrowserProxy;
@@ -7988,6 +8348,9 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "roomMediaCacheMiB" << YAML::Value << m_data->ed3kRoomMediaCacheMiB;
     out << YAML::Key << "roomMediaPerHour" << YAML::Value << m_data->ed3kRoomMediaPerHour;
     out << YAML::Key << "jointDownloads" << YAML::Value << m_data->ed3kJointDownloads;
+    out << YAML::Key << "candidates" << YAML::Value << m_data->ed3kCandidates;
+    out << YAML::Key << "candidateSources" << YAML::Value << m_data->ed3kCandidateSources;
+    out << YAML::Key << "candidateAliasPercent" << YAML::Value << m_data->ed3kCandidateAliasPercent;
     out << YAML::Key << "shareUsenetPosts" << YAML::Value << m_data->ed3kShareUsenetPosts;
     out << YAML::Key << "archiveContents" << YAML::Value << m_data->ed3kArchiveContents;
     out << YAML::Key << "lanUnlimited" << YAML::Value << m_data->ed3kLanUnlimited;
@@ -8004,6 +8367,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "anonHttp" << YAML::Value << m_data->ed3kAnonHttp;
     out << YAML::Key << "hops" << YAML::Value << m_data->ed3kHops;
     out << YAML::Key << "hopShare" << YAML::Value << m_data->ed3kHopShare;
+    out << YAML::Key << "forward" << YAML::Value << m_data->ed3kForward;
     out << YAML::Key << "reportProxy" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "type" << YAML::Value << m_data->ed3kReportProxyType;
     out << YAML::Key << "host" << YAML::Value << m_data->ed3kReportProxyHost.toStdString();
@@ -8035,12 +8399,11 @@ QByteArray Preferences::encode() const
     {
         const Ed3kCreditPrefs& c = m_data->ed3kCredit;
         out << YAML::Key << "credit" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "enabled" << YAML::Value << c.enabled;
+        out << YAML::Key << "useCredits" << YAML::Value << c.useCredits;
         out << YAML::Key << "chainId" << YAML::Value << c.chainId;
         out << YAML::Key << "contract" << YAML::Value << c.contract.toStdString();
         out << YAML::Key << "quorum" << YAML::Value << c.quorum;
         out << YAML::Key << "bidMaxPrice" << YAML::Value << c.bidMaxPrice;
-        out << YAML::Key << "sell" << YAML::Value << c.sell;
         out << YAML::Key << "sellFloor" << YAML::Value << c.sellFloor;
         out << YAML::Key << "sellSlots" << YAML::Value << c.sellSlots;
         out << YAML::Key << "autoBid" << YAML::Value << c.autoBid;
@@ -8097,6 +8460,14 @@ QByteArray Preferences::encode() const
                 if (!a.session.isEmpty() && !a.password.isEmpty() && !encKey.isEmpty())
                     out << YAML::Key << "sessionEncrypted" << YAML::Value
                         << aesEncryptToBase64(QString::fromUtf8(a.session), encKey).toStdString();
+                if (std::strcmp(name, "accounts") == 0) {
+                    out << YAML::Key << "proxy" << YAML::Value << YAML::BeginMap;
+                    out << YAML::Key << "on" << YAML::Value << a.proxy;
+                    out << YAML::Key << "share" << YAML::Value << a.proxyShare;
+                    out << YAML::Key << "reserve" << YAML::Value << a.proxyReserve;
+                    out << YAML::Key << "fallbackCap" << YAML::Value << a.proxyFallbackCap;
+                    out << YAML::EndMap;
+                }
                 out << YAML::EndMap;
             }
             out << YAML::EndSeq;
@@ -8106,6 +8477,21 @@ QByteArray Preferences::encode() const
         writeAccounts("solvers", h.solvers);
         out << YAML::Key << "debridEnabled" << YAML::Value << h.debridEnabled;
         writeAccounts("debrid", h.debrid);
+        out << YAML::Key << "proxy" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "cache" << YAML::Value << h.proxyCache;
+        out << YAML::Key << "seed" << YAML::Value << h.proxyCacheSeed;
+        out << YAML::Key << "floor" << YAML::Value << h.proxyFloor;
+        out << YAML::Key << "maxSize" << YAML::Value << h.proxyMaxSize;
+        out << YAML::Key << "cacheDir" << YAML::Value << h.proxyCacheDir.toStdString();
+        out << YAML::Key << "deny" << YAML::Value << h.proxyDeny.toStdString();
+        out << YAML::EndMap;
+        out << YAML::Key << "proxyBuy" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "mode" << YAML::Value << h.proxyBuy;
+        out << YAML::Key << "maxPrice" << YAML::Value << h.proxyBuyMaxPrice;
+        out << YAML::Key << "rootlessCap" << YAML::Value << h.proxyBuyRootlessCap;
+        out << YAML::Key << "dayCap" << YAML::Value << h.proxyBuyDayCap;
+        out << YAML::Key << "samples" << YAML::Value << h.proxyBuySamples;
+        out << YAML::EndMap;
         out << YAML::EndMap;
     }
     out << YAML::EndMap;
@@ -8154,6 +8540,10 @@ QByteArray Preferences::encode() const
                     out << YAML::Key << "urlEnc" << YAML::Value
                         << aesEncryptToBase64(feed.url, encKey).toStdString();
                 }
+                if (feed.network != IndexerFeedNetwork::Auto) {
+                    out << YAML::Key << "network" << YAML::Value
+                        << indexerFeedNetworkToString(feed.network).toStdString();
+                }
             } else {
                 if (!feed.query.isEmpty())
                     out << YAML::Key << "query" << YAML::Value << feed.query.toStdString();
@@ -8185,6 +8575,10 @@ QByteArray Preferences::encode() const
             out << YAML::Key << "intervalMinutes" << YAML::Value << feed.intervalMinutes;
             if (feed.grabExisting)
                 out << YAML::Key << "grabExisting" << YAML::Value << feed.grabExisting;
+            if (feed.listOnly)
+                out << YAML::Key << "listOnly" << YAML::Value << feed.listOnly;
+            if (feed.historyLimit != IndexerFeed::kDefaultHistory)
+                out << YAML::Key << "historyLimit" << YAML::Value << feed.historyLimit;
             if (feed.downloadCategory > 0)
                 out << YAML::Key << "downloadCategory" << YAML::Value << feed.downloadCategory;
             out << YAML::Key << "enabled" << YAML::Value << feed.enabled;
@@ -8193,6 +8587,35 @@ QByteArray Preferences::encode() const
         out << YAML::EndSeq;
     }
 
+    out << YAML::EndMap;
+
+    // Sonarr/Radarr bridge; API keys encrypted like the indexer keys (no key: dropped)
+    out << YAML::Key << "arr" << YAML::Value << YAML::BeginMap;
+    out << YAML::Key << "apiEnabled" << YAML::Value << m_data->arrApiEnabled;
+    out << YAML::Key << "wantedPollMinutes" << YAML::Value << m_data->arrWantedPollMinutes;
+    out << YAML::Key << "searchWaitSeconds" << YAML::Value << m_data->arrSearchWaitSeconds;
+    out << YAML::Key << "instances" << YAML::Value << YAML::BeginSeq;
+    for (const ArrInstance& a : m_data->arrInstances) {
+        out << YAML::BeginMap;
+        out << YAML::Key << "name" << YAML::Value << a.name.toStdString();
+        out << YAML::Key << "kind" << YAML::Value << a.kind.toStdString();
+        out << YAML::Key << "url" << YAML::Value << a.url.toStdString();
+        if (!a.apiKey.isEmpty() && !encKey.isEmpty())
+            out << YAML::Key << "apiKeyEnc" << YAML::Value << aesEncryptToBase64(a.apiKey, encKey).toStdString();
+        out << YAML::Key << "enabled" << YAML::Value << a.enabled;
+        out << YAML::EndMap;
+    }
+    out << YAML::EndSeq;
+    out << YAML::EndMap;
+
+    // Gluetun control server
+    out << YAML::Key << "gluetun" << YAML::Value << YAML::BeginMap;
+    out << YAML::Key << "enabled" << YAML::Value << m_data->gluetunEnabled;
+    out << YAML::Key << "url" << YAML::Value << m_data->gluetunUrl.toStdString();
+    if (!m_data->gluetunApiKey.isEmpty() && !encKey.isEmpty())
+        out << YAML::Key << "apiKeyEnc" << YAML::Value
+            << aesEncryptToBase64(m_data->gluetunApiKey, encKey).toStdString();
+    out << YAML::Key << "portTarget" << YAML::Value << m_data->gluetunPortTarget.toStdString();
     out << YAML::EndMap;
 
     // UI State is now in its own uistate.yml (managed by UiState class)

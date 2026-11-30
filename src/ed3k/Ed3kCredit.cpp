@@ -9,6 +9,7 @@
 #include "utils/BackgroundFileWriter.h"
 
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -30,6 +31,9 @@ namespace {
 const QString kKeyFile = QStringLiteral("credit.key");
 /// the claims of own burns (§6.7): ids, to, amounts; public on the chain, not a secret
 const QString kClaimsFile = QStringLiteral("stake-claims.json");
+/// highspeed downloads the user enabled per file
+const QString kFilesFile = QStringLiteral("credit-files.json");
+constexpr std::size_t kFilesMax = 5000;
 /// §9.1: the anonymous credit key (a secret) and the anonymous node ID it belongs to (hex)
 const QString kAnonKeyFile = QStringLiteral("credit-anon.key");
 const QString kAnonNodeFile = QStringLiteral("credit-anon.node");
@@ -64,14 +68,14 @@ Ed3kCredit::Ed3kCredit(Ed3kSession& session, const QString& configDir, QObject* 
     readAddress();
     readAnonAddress(false);
     loadClaims();
+    loadFiles();
 }
 
 Ed3kCredit::~Ed3kCredit() = default;
 
 void Ed3kCredit::setConfig(const Ed3kCreditPrefs& prefs, int endpoints)
 {
-    const bool market = prefs.bidMaxPrice != m_prefs.bidMaxPrice || prefs.sell != m_prefs.sell
-                        || prefs.sellFloor != m_prefs.sellFloor || prefs.sellSlots != m_prefs.sellSlots
+    const bool market = prefs.bidMaxPrice != m_prefs.bidMaxPrice || prefs.sellFloor != m_prefs.sellFloor || prefs.sellSlots != m_prefs.sellSlots
                         || (m_auto.active && prefs.autoFactor != m_prefs.autoFactor);
     m_prefs = prefs;
     m_endpoints = std::max(endpoints, 0);
@@ -87,15 +91,84 @@ void Ed3kCredit::setConfig(const Ed3kCreditPrefs& prefs, int endpoints)
 Ed3kCredit::Status Ed3kCredit::status() const
 {
     Status st = m_status;
-    st.enabled = m_prefs.enabled;
     st.configured = m_configured;
     st.endpoints = m_configured ? m_endpoints : 0;
     st.address = m_address;
     st.anonAddress = m_anonRaw ? addressText(*m_anonRaw) : QString();
     st.anonSet = m_anonSet;
     st.problem = m_problem;
+    st.ledgerDown = m_configured && m_status.ledgerDown;
     st.autoActive = m_auto.active;
     return st;
+}
+
+void Ed3kCredit::setOwnBid(const ffi::Root& root, bool on)
+{
+    if (on) {
+        m_ownBids.insert(root);
+        m_roots.erase(root);
+    } else if (m_ownBids.erase(root) > 0 && m_configured) {
+        if (auto* engine = m_session.engine())
+            (void)engine->creditBid(m_session.now(), root, 0);
+        if (m_files.contains(root))
+            bid(root);
+    }
+}
+
+Ed3kCredit::FileModeResult Ed3kCredit::setFileMode(const ffi::Root& root, FileMode mode, std::uint32_t factor)
+{
+    if (mode == FileMode::Off) {
+        if (m_auto.active)
+            return FileModeResult::AutoRunning;
+        if (m_files.erase(root) == 0)
+            return FileModeResult::Ok;
+    } else {
+        factor = mode == FileMode::Manual ? std::clamp(factor, Ed3kCreditPrefs::kAutoFactorMin, Ed3kCreditPrefs::kAutoFactorMax) : 0;
+        if (const auto can = canEnableFile(mode, factor); can != FileModeResult::Ok)
+            return can;
+        if (!m_files.contains(root) && m_files.size() >= kFilesMax)
+            m_files.erase(m_files.begin());
+        FileBid& f = m_files[root];
+        f = {mode, factor, f.paying};
+    }
+    logEd3k(QStringLiteral("ed3k: credits: highspeed download of %1 %2")
+                .arg(hexOf(root.bytes).left(8), mode == FileMode::Off ? QStringLiteral("disabled")
+                         : QStringLiteral("enabled, up to %1 credits/MiB").arg(double(filePrice(mode, factor)) / double(AutoBid::kMicro), 0, 'f', 1)));
+    saveFiles();
+    updateFiles();
+    bid(root);
+    m_session.pump();
+    return FileModeResult::Ok;
+}
+
+Ed3kCredit::FileModeResult Ed3kCredit::canEnableFile(FileMode mode, std::uint32_t factor) const
+{
+    if (!m_configured)
+        return FileModeResult::NotInUse;
+    if (m_status.overdrawn)
+        return FileModeResult::Overdrawn;
+    if (m_auto.estimated() < AutoBid::fileNeeds(filePrice(mode, factor)))
+        return FileModeResult::NotEnough;
+    return FileModeResult::Ok;
+}
+
+Ed3kCredit::FileBid Ed3kCredit::fileMode(const ffi::Root& root) const
+{
+    const auto it = m_files.find(root);
+    return it == m_files.end() ? FileBid{} : it->second;
+}
+
+std::uint64_t Ed3kCredit::filePrice(FileMode mode, std::uint32_t factor) const
+{
+    switch (mode) {
+    case FileMode::On:
+        return m_prefs.autoPrice();
+    case FileMode::Manual:
+        return std::uint64_t(factor) * 100'000;
+    case FileMode::Off:
+        break;
+    }
+    return 0;
 }
 
 std::optional<QString> Ed3kCredit::newKey(QString* error)
@@ -178,6 +251,11 @@ std::optional<ffi::event::CreditAddress> Ed3kCredit::parseAddress(const QString&
 QString Ed3kCredit::keyFileName()
 {
     return kKeyFile;
+}
+
+QString Ed3kCredit::filesFileName()
+{
+    return kFilesFile;
 }
 
 QString Ed3kCredit::claimsFileName()
@@ -295,7 +373,7 @@ ffi::Result<> Ed3kCredit::claimStake(std::uint64_t id)
         emit stakeChanged();
         changed(true);
     } else {
-        logEd3kWarning(QStringLiteral("ed3k: stake: claim %1 refused (error %2)").arg(id).arg(int(ok.error())));
+        logEd3kWarning(QStringLiteral("ed3k: stake: claim %1 refused (error %2)").arg(argStr(id), argStr(int(ok.error()))));
     }
     m_session.pump();
     return ok;
@@ -331,7 +409,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
     namespace e = ffi::event;
     if (const auto* fs = std::get_if<e::FileStatus>(&ev)) {
         // not handled here: the joins answer it; only the root is noted for the bid
-        if (m_configured && m_roots.insert(fs->root).second)
+        if (m_configured && !m_ownBids.contains(fs->root) && m_roots.insert(fs->root).second)
             bid(fs->root);
         return;
     }
@@ -356,7 +434,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
         m_status.lastTxRevert = t->revert;
         m_status.lastTx = t->tx ? hexOf(*t->tx) : QString();
         logEd3k(QStringLiteral("ed3k: credit transaction %1: state %2 (revert %3) %4")
-                    .arg(t->what).arg(t->state).arg(t->revert).arg(m_status.lastTx));
+                    .arg(argStr(t->what), argStr(t->state), argStr(t->revert), argStr(m_status.lastTx)));
         if (t->what == ED3K_CREDIT_TX_BURN_FOR_STAKE || t->what == ED3K_CREDIT_TX_CLAIM_STAKE) {
             // // a claim that did not go through can be sent again (the tx names no claim id)
             // if (CLAIM_STAKE && (REVERTED || FAILED)) { every Claiming → Waiting; save; stakeChanged }
@@ -372,9 +450,17 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
         changed(true);
     } else if (const auto* w = std::get_if<e::CreditWrongChain>(&ev)) {
         logEd3kWarning(QStringLiteral("ed3k: credit ledger endpoint %1 is on chain %2, not %3; not used again")
-                           .arg(w->endpoint).arg(w->chainId).arg(m_prefs.chainId));
+                           .arg(argStr(w->endpoint), argStr(w->chainId), argStr(m_prefs.chainId)));
         if (std::ranges::find(m_status.wrongChain, w->endpoint) == m_status.wrongChain.end())
             m_status.wrongChain.push_back(w->endpoint);
+        changed(true);
+    } else if (const auto* lr = std::get_if<e::CreditLedgerReach>(&ev)) {
+        m_status.ledgerDown = !lr->up;
+        if (lr->up)
+            logEd3k(QStringLiteral("ed3k: the credit ledger answers again"));
+        else
+            logEd3kWarning(QStringLiteral("ed3k: no credit ledger node answers: uploads and downloads go on without "
+                                          "priority, receipts are kept, proxy downloads are paused"));
         changed(true);
     } else if (std::holds_alternative<e::CreditOverdrawn>(ev)) {
         // §6.4: for good; a new credit address is the way on
@@ -420,6 +506,7 @@ void Ed3kCredit::onSessionStatus()
             m_lookups.clear();
             m_looked.clear();
             m_auto.active = false;
+            updateFiles();
             changed(true);
         }
         return;
@@ -432,14 +519,14 @@ void Ed3kCredit::apply()
 {
     auto* engine = m_session.engine();
     if (!engine) {
-        m_problem = m_prefs.enabled ? QStringLiteral("the ed3k node is not running") : QString();
+        m_problem = QStringLiteral("the ed3k node is not running");
         return;
     }
-    if (!m_prefs.enabled) {
-        unconfigure({});
+    if (!m_prefs.useCredits) {
+        unconfigure(QStringLiteral("turned off in the preferences (useCredits)"));
         return;
     }
-    // §7.1: both parameters from the network, no defaults
+    // §7.1: both parameters from the network
     const auto contract = parseAddress(m_prefs.contract);
     if (m_prefs.chainId == 0 || !contract) {
         unconfigure(QStringLiteral("no chain ID or ledger contract set"));
@@ -455,8 +542,8 @@ void Ed3kCredit::apply()
     const auto endpoints = std::uint32_t(m_endpoints);
     // §7.3: quorum of different operators; never above what there is
     const std::uint32_t quorum = endpoints == 0 ? 0 : std::clamp<std::uint32_t>(m_prefs.quorum, 1, endpoints);
-    const QString as = QStringLiteral("%1/%2/%3/%4/%5").arg(m_prefs.chainId).arg(m_prefs.contract.toLower())
-                           .arg(endpoints).arg(quorum).arg(m_address);
+    const QString as = QStringLiteral("%1/%2/%3/%4/%5").arg(argStr(m_prefs.chainId), argStr(m_prefs.contract.toLower()),
+                                argStr(endpoints), argStr(quorum), argStr(m_address));
     if (m_configured && as == m_configuredAs) {
         wipe(std::span<std::uint8_t>{*key});
         return;
@@ -474,11 +561,12 @@ void Ed3kCredit::apply()
     }
     m_configured = true;
     m_configuredAs = as;
-    m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is sold or settled")
+    m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is offered or settled")
                                : QString();
     m_status.wrongChain.clear();
+    m_status.ledgerDown = false;   // the core looks anew and tells
     logEd3k(QStringLiteral("ed3k: credits on (chain %1, %2 ledger endpoint(s), quorum %3)")
-                .arg(m_prefs.chainId).arg(endpoints).arg(quorum));
+                .arg(argStr(m_prefs.chainId), argStr(endpoints), argStr(quorum)));
     applyMarket();
     if (endpoints > 0)
         (void)engine->creditStakeParams(m_session.now());
@@ -497,11 +585,15 @@ void Ed3kCredit::applyMarket()
     if (!engine || !m_configured)
         return;
     // §5.1: the lowest bid taken; slot count 0 follows the queue policy's slots
-    const std::optional<std::uint64_t> floor = m_prefs.sell ? std::optional(m_prefs.sellFloor) : std::nullopt;
-    if (auto ok = engine->creditSell(m_session.now(), floor, m_prefs.sellSlots); !ok && m_prefs.sell)
-        logEd3kWarning(QStringLiteral("ed3k: credits: no priority sold (error %1)").arg(int(ok.error())));
+    const bool sell = m_endpoints > 0;   // a floor needs ledger reads (§7.3)
+    const std::optional<std::uint64_t> floor = sell ? std::optional(std::max(m_prefs.sellFloor, Ed3kCreditPrefs::kSellFloorMin)) : std::nullopt;
+    if (auto ok = engine->creditSell(m_session.now(), floor, m_prefs.sellSlots); !ok && sell)
+        logEd3kWarning(QStringLiteral("ed3k: credits: no priority offered (error %1)").arg(int(ok.error())));
     for (const auto& root : m_roots)
         bid(root);
+    for (const auto& [root, f] : m_files)
+        if (!m_roots.contains(root))
+            bid(root);
     m_session.pump();
 }
 
@@ -510,9 +602,14 @@ void Ed3kCredit::bid(const ffi::Root& root)
     auto* engine = m_session.engine();
     if (!engine)
         return;
+    if (m_ownBids.contains(root))
+        return;
+    std::uint64_t price = m_auto.price(m_prefs);
+    if (const FileBid f = fileMode(root); f.paying)
+        price = std::max(price, filePrice(f.mode, f.factor));
     // 0 takes a bid away (receipts only, §5.4)
     // if (auto ok = engine->creditBid(m_session.now(), root, m_prefs.bidMaxPrice); !ok)
-    if (auto ok = engine->creditBid(m_session.now(), root, m_auto.price(m_prefs)); !ok)
+    if (auto ok = engine->creditBid(m_session.now(), root, price); !ok)
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: credits: no bid for %1 (error %2)").arg(hexOf(root.bytes).left(8)).arg(int(ok.error())); });
 }
 
@@ -526,6 +623,7 @@ void Ed3kCredit::unconfigure(const QString& why)
     m_configured = false;
     m_configuredAs.clear();
     m_auto.active = false;
+    updateFiles();
     m_anonSet = false;   // credits off takes it away in the core
     logEd3k(why.isEmpty() ? QStringLiteral("ed3k: credits off") : QStringLiteral("ed3k: credits off: %1").arg(why));
     m_session.pump();
@@ -614,7 +712,7 @@ void Ed3kCredit::onStakeEvent(const ffi::Event& ev)
     namespace e = ffi::event;
     if (const auto* sb = std::get_if<e::CreditStakeBurned>(&ev)) {
         logEd3k(QStringLiteral("ed3k: stake: burn mined, claim %1 for %2 ready at %3")
-                    .arg(sb->id).arg(addressText(sb->to)).arg(sb->readyAt));
+                    .arg(argStr(sb->id), argStr(addressText(sb->to)), argStr(sb->readyAt)));
         // the burn's hash (batch 12 #10): in the event, else the one its CreditTx named before
         m_fresh.insert(sb->id);   // an own burn of this run: claimable at once
         const QString burnTx = std::ranges::any_of(sb->tx, [](std::uint8_t b) { return b != 0; }) ? hexOf(sb->tx) : m_burnTx;
@@ -624,7 +722,7 @@ void Ed3kCredit::onStakeEvent(const ffi::Event& ev)
             m_status.claims.push_back(StakeClaim{sb->id, sb->to, sb->amount, sb->readyAt, ClaimState::Waiting, burnTx, {}, false});
         m_burnTx.clear();
     } else if (const auto* sc = std::get_if<e::CreditStakeClaimed>(&ev)) {
-        logEd3k(QStringLiteral("ed3k: stake: claim %1 paid to %2").arg(sc->id).arg(addressText(sc->to)));
+        logEd3k(QStringLiteral("ed3k: stake: claim %1 paid to %2").arg(argStr(sc->id), argStr(addressText(sc->to))));
         if (StakeClaim* c = claim(sc->id)) {
             c->state = ClaimState::Paid;
             c->amount = sc->amount;
@@ -662,7 +760,7 @@ void Ed3kCredit::onStakeEvent(const ffi::Event& ev)
                 c->reclaim = false;
                 QTimer::singleShot(0, this, [this, id = r->id] {
                     if (auto ok = claimStake(id); !ok)
-                        logEd3kWarning(QStringLiteral("ed3k: stake: claim %1 not sent again (error %2)").arg(id).arg(int(ok.error())));
+                        logEd3kWarning(QStringLiteral("ed3k: stake: claim %1 not sent again (error %2)").arg(argStr(id), argStr(int(ok.error()))));
                     else
                         logEd3k(QStringLiteral("ed3k: stake: claim %1 sent again (unpaid after a restart)").arg(id));
                 });
@@ -817,6 +915,31 @@ std::uint64_t Ed3kCredit::AutoBid::rate(std::int64_t nowMs) const
     return sum / std::uint64_t(kRateWindowMs / 1000);
 }
 
+bool Ed3kCredit::AutoBid::canPay(std::uint64_t price, std::int64_t nowMs) const
+{
+    if (!balance)
+        return false;
+    // what is still coming: the recent rate for a while, and one tranche paid ahead
+    const std::uint64_t coming = rate(nowMs) * kLookaheadS + price * kTrancheMib;
+    // packmule pays no more than 80 % of the read balance open (§5.4): a bid it can't pay
+    // would be void (§5.2), so stop before that too
+    const std::uint64_t openMax = *balance / 100 * kOpenPct;
+    return estimated() > kStopAt + coming && open() + coming < openMax;
+}
+
+std::uint64_t Ed3kCredit::AutoBid::fileNeeds(std::uint64_t price)
+{
+    // 10 credits above where it stops, so it does not flap
+    return std::max(kFileMin, kStopAt + price * kTrancheMib + 10 * kMicro);
+}
+
+bool Ed3kCredit::AutoBid::filePays(std::uint64_t price, bool was, bool running, bool overdrawn, std::int64_t nowMs) const
+{
+    if (price == 0 || !running || overdrawn)
+        return false;
+    return canPay(price, nowMs) && (was || estimated() >= fileNeeds(price));
+}
+
 bool Ed3kCredit::AutoBid::update(const Ed3kCreditPrefs& prefs, bool running, bool overdrawn, std::int64_t nowMs)
 {
     const bool was = active;
@@ -827,12 +950,7 @@ bool Ed3kCredit::AutoBid::update(const Ed3kCreditPrefs& prefs, bool running, boo
         const std::uint64_t threshold = std::max(prefs.autoThreshold, Ed3kCreditPrefs::kAutoThresholdMin);
         active = estimated() >= threshold * kMicro;
     } else {
-        // what is still coming: the recent rate for a while, and one tranche paid ahead
-        const std::uint64_t coming = rate(nowMs) * kLookaheadS + prefs.autoPrice() * kTrancheMib;
-        // packmule pays no more than 80 % of the read balance open (§5.4): a bid it can't pay
-        // would be void (§5.2), so stop before that too
-        const std::uint64_t openMax = *balance / 100 * kOpenPct;
-        active = estimated() > kStopAt + coming && open() + coming < openMax;
+        active = canPay(prefs.autoPrice(), nowMs);
     }
     return active != was;
 }
@@ -845,14 +963,68 @@ std::uint64_t Ed3kCredit::AutoBid::price(const Ed3kCreditPrefs& prefs) const
 void Ed3kCredit::updateAuto()
 {
     const bool running = m_session.engine() != nullptr && m_configured;
+    updateFiles();
     if (!m_auto.update(m_prefs, running, m_status.overdrawn, QDateTime::currentMSecsSinceEpoch()))
         return;
     logEd3k(QStringLiteral("ed3k: credits: highspeed download %1, about %2 credits left")
-                .arg(m_auto.active ? QStringLiteral("started") : QStringLiteral("stopped"))
-                .arg(QString::number(double(m_auto.estimated()) / double(AutoBid::kMicro), 'f', 1)));
+                .arg(argStr(m_auto.active ? QStringLiteral("started") : QStringLiteral("stopped")),
+                     QString::number(double(m_auto.estimated()) / double(AutoBid::kMicro), 'f', 1)));
     // a lower bid goes at once (§4.1); a raise at most once per 10 min per uploader
     applyMarket();
     changed(true);
+}
+
+void Ed3kCredit::updateFiles()
+{
+    const bool running = m_session.engine() != nullptr && m_configured;
+    const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
+    for (auto& [root, f] : m_files) {
+        const bool pays = m_auto.filePays(filePrice(f.mode, f.factor), f.paying, running, m_status.overdrawn, now);
+        if (pays == f.paying)
+            continue;
+        f.paying = pays;
+        if (!running)
+            continue;
+        logEd3k(QStringLiteral("ed3k: credits: highspeed download of %1 %2")
+                    .arg(hexOf(root.bytes).left(8), pays ? QStringLiteral("started") : QStringLiteral("paused: not enough credits")));
+        bid(root);
+    }
+}
+
+void Ed3kCredit::loadFiles()
+{
+    m_files.clear();
+    const auto raw = BackgroundFileWriter::readFile(QDir(m_dir).filePath(kFilesFile));
+    if (!raw)
+        return;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw->left(4 * 1024 * 1024));
+    if (!doc.isArray()) {
+        logEd3kWarning(QStringLiteral("ed3k: %1 does not parse, ignored").arg(kFilesFile));
+        return;
+    }
+    for (const QJsonValue& v : doc.array()) {
+        const QJsonObject o = v.toObject();
+        const QByteArray hex = QByteArray::fromHex(o.value(QStringLiteral("root")).toString().toLatin1());
+        const int mode = o.value(QStringLiteral("mode")).toInt(0);
+        ffi::Root root{};
+        if (hex.size() != qsizetype(root.bytes.size()) || mode < int(FileMode::On) || mode > int(FileMode::Manual) || m_files.size() >= kFilesMax)
+            continue;
+        std::copy(hex.cbegin(), hex.cend(), reinterpret_cast<char*>(root.bytes.data()));
+        const std::uint32_t factor = mode == int(FileMode::Manual)
+            ? std::uint32_t(std::clamp(o.value(QStringLiteral("factor")).toInt(0), int(Ed3kCreditPrefs::kAutoFactorMin), int(Ed3kCreditPrefs::kAutoFactorMax)))
+            : 0;
+        m_files[root] = FileBid{FileMode(mode), factor, false};
+    }
+}
+
+void Ed3kCredit::saveFiles() const
+{
+    QJsonArray out;
+    for (const auto& [root, f] : m_files)
+        out.append(QJsonObject{{QStringLiteral("root"), hexOf(root.bytes)}, {QStringLiteral("mode"), int(f.mode)}, {QStringLiteral("factor"), int(f.factor)}});
+    const QByteArray data = QJsonDocument(out).toJson(QJsonDocument::Indented);
+    QDir().mkpath(m_dir);
+    writeBlobLater(QDir(m_dir).filePath(kFilesFile), std::as_bytes(std::span{data.constData(), std::size_t(data.size())}));
 }
 
 } // namespace eMule::ed3k

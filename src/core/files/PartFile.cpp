@@ -43,6 +43,7 @@
 #include "kademlia/KadSearch.h"
 #include "server/ServerConnect.h"
 #include "server/Server.h"
+#include "utils/ArgStr.h"
 
 
 #include <QBuffer>
@@ -228,7 +229,8 @@ void PartFile::addToSharedFiles()
         return;
 
     setStatus(PartFileStatus::Ready);
-    theApp.sharedFileList->safeAddKFile(this);
+    if (!m_candidate)
+        theApp.sharedFileList->safeAddKFile(this);
 }
 
 // ===========================================================================
@@ -390,9 +392,55 @@ uint64 PartFile::playFrom(uint64 offset)
 
     if (filledEnd < fs && filledEnd - offset < kStreamLead) {
         m_streamFocus = filledEnd;
+        m_streamFocusLength = kStreamLead;
+        m_streamFocusPlayer = true;
         m_streamFocusUntil.setRemainingTime(kStreamFocusMs);
     }
     return diskEnd;
+}
+
+bool PartFile::fetchFirst(const std::vector<Gap>& ranges)
+{
+    const uint64 fs = static_cast<uint64>(fileSize());
+    if (m_status == PartFileStatus::Complete)
+        return false;
+    for (const Gap& range : ranges) {
+        if (range.start > range.end || range.start >= fs)
+            continue;
+        const uint64 end = std::min(range.end, fs - 1);
+        if (isCompleteBDSafe(range.start, end))
+            continue;
+        const auto gap = std::ranges::find_if(m_gapList, [&](const Gap& g) { return g.end >= range.start; });
+        if (gap == m_gapList.end() || gap->start > end) {
+            flushBufferAsync();   // all here, some of it only buffered
+            return true;
+        }
+        if (m_streamFocusPlayer && !m_streamFocusUntil.hasExpired())
+            return true;   // the player's bytes first
+        m_streamFocus = std::max(gap->start, range.start);
+        m_streamFocusLength = end - m_streamFocus + 1;
+        m_streamFocusPlayer = false;
+        m_streamFocusUntil.setRemainingTime(kStreamFocusMs);
+        return true;
+    }
+    return false;
+}
+
+std::vector<Gap> PartFile::missingOnDisk() const
+{
+    std::vector<Gap> all(m_gapList.begin(), m_gapList.end());
+    const auto add = [&all](const BufferedData& bd) { all.push_back({bd.start, bd.end}); };
+    std::ranges::for_each(m_bufferedData, add);
+    std::ranges::for_each(m_flushingData, add);
+    std::ranges::sort(all, {}, &Gap::start);
+    std::vector<Gap> merged;
+    for (const Gap& g : all) {
+        if (!merged.empty() && g.start <= merged.back().end + 1)
+            merged.back().end = std::max(merged.back().end, g.end);
+        else
+            merged.push_back(g);
+    }
+    return merged;
 }
 
 std::optional<uint64> PartFile::streamFocus() const
@@ -414,6 +462,45 @@ bool PartFile::isComplete(uint32 part) const
         partEnd = fs - 1;
 
     return isComplete(partStart, partEnd);
+}
+
+bool PartFile::isPartVerified(uint32 part) const
+{
+    if (part >= partCount() || !isComplete(part) || isCorruptedPart(part))
+        return false;
+    if (part < m_changedParts.size() && m_changedParts[part])
+        return false;
+    if ((part < m_partsAwaitingHashset.size() && m_partsAwaitingHashset[part])
+        || !fileIdentifier().hasExpectedMD4HashCount())
+        return false;
+    const uint64 start = uint64(part) * PARTSIZE;
+    return isCompleteBDSafe(start, std::min<uint64>(start + PARTSIZE, uint64(fileSize())) - 1);
+}
+
+uint64 PartFile::reopenUnverified(const std::vector<Gap>& ranges)
+{
+    const auto done = [this] { return m_status == PartFileStatus::Complete || m_status == PartFileStatus::Completing; };
+    if (ranges.empty() || done() || m_destroying)
+        return 0;
+    // buffered bytes would be written over what eD2K sends for the new gaps
+    flushBuffer();
+    if (done())
+        return 0;
+    uint64 reopened = 0;
+    for (const Gap& r : ranges) {
+        for (auto p = static_cast<uint32>(r.start / PARTSIZE); p <= static_cast<uint32>(r.end / PARTSIZE); ++p) {
+            if (isPartVerified(p))
+                continue;
+            const uint64 from = std::max<uint64>(r.start, uint64(p) * PARTSIZE);
+            const uint64 to = std::min<uint64>(r.end, uint64(p + 1) * PARTSIZE - 1);
+            const uint64 filled = to - from + 1 - totalGapSizeInRange(from, to);
+            if (filled == 0)
+                continue;
+            reopened += filled;
+            addGap(from, to);
+        }
+    }
+    return reopened;
 }
 
 bool PartFile::isPureGap(uint64 start, uint64 end) const
@@ -495,6 +582,15 @@ void PartFile::updateCompletedInfos()
         static_cast<double>(m_completedSize) * 100.0 / static_cast<double>(fs));
 
     emit m_partNotifier.progressUpdated(m_percentCompleted);
+}
+
+void PartFile::blameCorruptSender(uint32 part, uint64 length, const Address& sender)
+{
+    if (sender.isNull() || length == 0 || part >= partCount())
+        return;
+    const uint64 start = static_cast<uint64>(part) * PARTSIZE;
+    m_corruptionBlackBox.corruptedBy(start, start + std::min<uint64>(length, PARTSIZE) - 1, sender);
+    punishCorruptionSenders(static_cast<uint16>(part));
 }
 
 // ===========================================================================
@@ -827,7 +923,7 @@ bool PartFile::checkSizeAgainstHashset()
     const auto size = static_cast<uint64>(fileSize());
     logWarning(QStringLiteral("Wrong size for \"%1\": %2 bytes, but its hashset is for a file "
                               "of %3 to %4 bytes — looking the real size up")
-                   .arg(fileName()).arg(size).arg(size + 1).arg(size + PARTSIZE - 1));
+                   .arg(argStr(fileName()), argStr(size), argStr(size + 1), argStr(size + PARTSIZE - 1)));
 
     // Hold: frees the Kad target for the size probe, and nothing carries the bad size
     if (kadFileSearchID()) {
@@ -887,7 +983,7 @@ void PartFile::applyCorrectedSize(uint64 realSize, const QString& from)
     emit m_partNotifier.statusChanged(status());
 
     logStatusInfo(QStringLiteral("Size of \"%1\" corrected from %2 to %3 bytes (from %4)")
-                      .arg(fileName()).arg(oldSize).arg(realSize).arg(from));
+                      .arg(argStr(fileName()), argStr(oldSize), argStr(realSize), argStr(from)));
 }
 
 void PartFile::failSizeLookup(const QString& serverReason, const QString& kadReason)
@@ -938,7 +1034,7 @@ bool PartFile::getNextRequestedBlock(UpDownClient* sender,
     const EndPhase phase = endPhase();
 
     auto senderHasPart = [&](uint32 p) {
-        return sender->completeSource() || (p < partStatus.size() && partStatus[p] != 0);
+        return isPartAllowed(p) && (sender->completeSource() || (p < partStatus.size() && partStatus[p] != 0));
     };
 
     // Next block of a part not yet requested by anyone, shrunk around requested
@@ -988,7 +1084,7 @@ bool PartFile::getNextRequestedBlock(UpDownClient* sender,
     const std::optional<uint64> focus = streamFocus();
     const uint32 focusPart = focus ? static_cast<uint32>(*focus / PARTSIZE) : 0;
     const uint32 focusLast = focus
-        ? static_cast<uint32>((std::min(*focus + kStreamLead, fs) - 1) / PARTSIZE) : 0;
+        ? static_cast<uint32>((std::min(*focus + m_streamFocusLength, fs) - 1) / PARTSIZE) : 0;
     auto isStreamPart = [&](uint32 p) { return focus && p >= focusPart && p <= focusLast; };
 
     auto allocateFromPart = [&](uint32 partNum) {
@@ -1191,7 +1287,8 @@ uint64 PartFile::getNextHttpRange(UpDownClient* sender, uint64 maxBytes,
 {
     // BEP 19: rarity means nothing to a server that has it all; what costs is the
     // number of requests. So take the biggest hole and fill it in long ranges.
-    if (!sender || maxBytes == 0 || m_gapList.empty())
+    // a candidate takes eD2K peers only
+    if (!sender || maxBytes == 0 || m_gapList.empty() || m_candidate)
         return 0;
 
     struct Span { uint64 start; uint64 end; const UpDownClient* holder; };
@@ -1243,7 +1340,7 @@ uint64 PartFile::getNextHttpRange(UpDownClient* sender, uint64 maxBytes,
     // there), then the preview parts, then the largest stretch
     bool picked = false;
     if (const std::optional<uint64> focus = streamFocus())
-        picked = firstFreeIn(*focus, std::min(*focus + kStreamLead, fs) - 1);
+        picked = firstFreeIn(*focus, std::min(*focus + m_streamFocusLength, fs) - 1);
     if (!picked && previewPartsFirst()) {
         const uint32 pc = partCount();
         for (const uint32 p : {0u, pc - 2u, pc - 1u}) {
@@ -1427,7 +1524,7 @@ uint64 PartFile::reservePartForExternalTransfer(uint32 partNumber,
 {
     out.clear();
 
-    if (partNumber >= partCount() || isComplete(partNumber))
+    if (partNumber >= partCount() || isComplete(partNumber) || !isPartAllowed(partNumber))
         return 0;
 
     uint64 covered = 0;
@@ -1522,7 +1619,7 @@ void PartFile::applyRehashResult(const QByteArray& partOk)
     m_fileOp = PartFileOp::None;
 
     logInfo(QStringLiteral("Rehash finished: %1 — %2/%3 parts intact")
-                .arg(fileName()).arg(good).arg(parts));
+                .arg(argStr(fileName()), argStr(good), argStr(parts)));
 
     // Stamps m_tLastModified from the .part we just read, so the next load agrees
     // with it and does not rehash again.
@@ -1581,7 +1678,7 @@ QByteArray PartFile::verifyPartData(
             data = file.read(static_cast<qint64>(len));
         }
         if (static_cast<uint64>(data.size()) != len) {
-            logWarning(QStringLiteral("Rehash: short read in %1 at part %2").arg(partPath).arg(part));
+            logWarning(QStringLiteral("Rehash: short read in %1 at part %2").arg(argStr(partPath), argStr(part)));
             break;   // the rest stays unread
         }
         readOnce.readUpTo(static_cast<qint64>(start + len));
@@ -1757,9 +1854,9 @@ void PartFile::resumeFile(bool quiet)
 
     if (!quiet)
         logInfo(QStringLiteral("Download resumed: %1 — status=%2 gaps=%3")
-                    .arg(fileName())
-                    .arg(static_cast<int>(status()))
-                    .arg(m_gapList.size()));
+                    .arg(argStr(fileName()),
+                         argStr(static_cast<int>(status())),
+                         argStr(m_gapList.size())));
 
     // If we had a completion error but no gaps, retry completion
     if (m_completionError && m_gapList.empty()) {
@@ -1785,8 +1882,8 @@ void PartFile::stopFile(bool cancel)
     removeAllSources(true);
 
     logInfo(QStringLiteral("Download %1: %2")
-                .arg(cancel ? QStringLiteral("cancelled") : QStringLiteral("stopped"))
-                .arg(fileName()));
+                .arg(argStr(cancel ? QStringLiteral("cancelled") : QStringLiteral("stopped")),
+                     argStr(fileName())));
 
     // Flush any buffered data
     if (!m_bufferedData.empty())
@@ -2799,7 +2896,7 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
         const uint64 fs = static_cast<uint64>(fileSize());
         if (fs > 0 && partFileLen < fs && !isPureGap(partFileLen, fs - 1)) {
             logWarning(QStringLiteral("PartFile::loadPartFile: .part file truncated (%1 < %2), adding gap for tail")
-                           .arg(partFileLen).arg(fs));
+                           .arg(argStr(partFileLen), argStr(fs)));
             addGap(partFileLen, fs - 1);
         }
     }
@@ -2954,7 +3051,7 @@ bool PartFile::savePartFile()
 void PartFile::completeFile(bool alreadyVerified)
 {
     // The flush below can land here again, and so can a late caller.
-    if (m_completionRunning)
+    if (m_completionRunning || m_candidate)
         return;
     m_completionRunning = true;
 
@@ -3580,7 +3677,7 @@ void PartFile::checkMajorityName()
     renameTo(name);
     m_fakeVerdictAt = 0;   // judged by the new name next time
     logStatusInfo(QStringLiteral("Download renamed: \"%1\" to \"%2\" (the name %3 of %4 sources use)")
-                      .arg(oldName, name).arg(top->second).arg(named));
+                      .arg(argStr(oldName), argStr(name), argStr(top->second), argStr(named)));
 }
 
 std::map<QString, int> PartFile::sourceNameCounts(bool withKadNotes) const
@@ -3660,7 +3757,10 @@ void FileMoveThread::run()
     if (m_verify) {
         const QByteArray partOk = PartFile::verifyPartData(
             m_srcPath, m_verify->fileSize, m_verify->fileHash, m_verify->partHashes,
-            [this](uint32, uint32) { return !isInterruptionRequested(); },
+            [this](uint32 done, uint32 total) {
+                reportProgress(done, total);
+                return !isInterruptionRequested();
+            },
             wantAICH ? &aich : nullptr);
         if (isInterruptionRequested())
             return;
@@ -3676,7 +3776,8 @@ void FileMoveThread::run()
         }
     } else if (wantAICH) {
         // Already verified by a rehash, which builds no tree
-        haveAICH = KnownFile::buildAICHHashSet(m_srcPath, m_aichFileSize, aich);
+        haveAICH = KnownFile::buildAICHHashSet(m_srcPath, m_aichFileSize, aich, nullptr,
+                                               [this](uint64 done, uint64 total) { reportProgress(done, total); });
     }
     if (isInterruptionRequested())
         return;
@@ -3699,8 +3800,8 @@ void FileMoveThread::run()
         logInfo(QStringLiteral("A file named %1 exists already: saved as %2")
                     .arg(QFileInfo(m_destPath).fileName(), QFileInfo(finalDest).fileName()));
 
-    // Try rename first (instant on same filesystem)
-    if (QFile::rename(m_srcPath, finalDest)) {
+    // Same volume: instant. was: QFile::rename, which copies across volumes without progress
+    if (renameOnVolume(m_srcPath, finalDest)) {
         m_destPath = finalDest;
         readDelivered(finalDest);
         emit moveFinished(true, finalDest, static_cast<int>(CompletionFailure::None));
@@ -3709,8 +3810,12 @@ void FileMoveThread::run()
 
     // Rename failed (cross-filesystem)
     const qint64 bytes = QFileInfo(m_srcPath).size();
+    m_progress.store(0, std::memory_order_relaxed);   // the copy starts over from the hash's 100 %
     const bool ok = copyThenRename(m_srcPath, finalDest,
-                                   [this] { return !isInterruptionRequested(); });
+                                   [this] { return !isInterruptionRequested(); },
+                                   [this](qint64 done, qint64 total) {
+                                       reportProgress(uint64(done), uint64(total));
+                                   });
     if (!ok && isInterruptionRequested())
         return;
     if (ok) {
@@ -3730,6 +3835,12 @@ void FileMoveThread::readDelivered(const QString& path)
         m_delivered->mtime = mtime;
     if (m_delivered->wantMeta)
         m_delivered->meta = KnownFile::readMetaData(path);
+}
+
+void FileMoveThread::reportProgress(uint64 done, uint64 total)
+{
+    if (total > 0)
+        m_progress.store(int(std::min(done, total) * 1000 / total), std::memory_order_relaxed);
 }
 
 CompletionFailure FileMoveThread::classifyFailure(const QString& destPath, qint64 bytes)
@@ -3785,13 +3896,14 @@ QString FileMoveThread::uniqueDestination(const QString& path,
 
     QString candidate;
     do {
-        candidate = QStringLiteral("%1%2(%3)%4").arg(dir, stem).arg(++count).arg(ext);
+        candidate = QStringLiteral("%1%2(%3)%4").arg(argStr(dir), argStr(stem), argStr(++count), argStr(ext));
     } while (exists(candidate));
     return candidate;
 }
 
 bool FileMoveThread::copyThenRename(const QString& srcPath, const QString& finalDest,
-                                    const std::function<bool()>& keepGoing)
+                                    const std::function<bool()>& keepGoing,
+                                    const std::function<void(qint64, qint64)>& onProgress)
 {
     // Never a half-written file under the final name: a crash leaves only the staged
     // sibling, which the next attempt replaces.
@@ -3818,10 +3930,14 @@ bool FileMoveThread::copyThenRename(const QString& srcPath, const QString& final
         // A read error is not the end of the file
         if (got <= 0 || destFile.write(buf.data(), got) != got)
             ok = false;
-        else
+        else {
             copied += got;
+            if (onProgress)
+                onProgress(copied, total);
+        }
     }
-    ok = ok && copied == total && flushToDisk(destFile);
+    // the flush can take long: stopped meanwhile, the source stays
+    ok = ok && copied == total && flushToDisk(destFile) && (!keepGoing || keepGoing());
     destFile.close();
     srcFile.close();
 
@@ -3859,7 +3975,10 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
 
     QObject::connect(thread, &FileMoveThread::aichHashSetStored, &m_partNotifier,
                      [this](const QByteArray& masterHash) { m_completedAICHMaster = masterHash; });
-    m_fileOp = verify ? PartFileOp::Hashing : PartFileOp::Copying;
+    // A verified file still has its AICH read ahead of the move: that is hashing too
+    // was: verify ? Hashing : Copying
+    const bool hashesFirst = verify || (fileSize() > 0 && AICHRecoveryHashSet::hasKnown2MetPath());
+    m_fileOp = hashesFirst ? PartFileOp::Hashing : PartFileOp::Copying;
 
     QObject::connect(thread, &FileMoveThread::moveStarted, &m_partNotifier, [this] {
         m_fileOp = PartFileOp::Copying;
@@ -4397,8 +4516,8 @@ void PartFile::addClientSources(SafeMemFile& data, uint8 clientSXVersion, bool i
     const qint64 dataSize = data.length() - data.position();
     if (thePrefs.wantsSourceExchangeLog())
         logDebug([&]() -> QString { return QStringLiteral("SXRecv: Client source response; SX2=%1, Ver=%2, Count=%3, File=\"%4\"")
-                     .arg(isSX2 ? QStringLiteral("Yes") : QStringLiteral("No"))
-                     .arg(clientSXVersion).arg(srcCount).arg(fileName()); });
+                     .arg(argStr(isSX2 ? QStringLiteral("Yes") : QStringLiteral("No")),
+                          argStr(clientSXVersion), argStr(srcCount), argStr(fileName())); });
 
     // Byte size of one source record for a given SX version.
     const auto recordSize = [](uint8 v) -> qint64 {
@@ -4578,7 +4697,7 @@ void PartFile::addClientSources(SafeMemFile& data, uint8 clientSXVersion, bool i
                                     && userId == sender->connectAddress().toNetworkUint32();
             if (fromSender && thePrefs.wantsSourceExchangeLog())
                 logDebug([&]() -> QString { return QStringLiteral("SXRecv: buddy offer from %1, Kad port %2")
-                             .arg(sender->userName()).arg(buddyOfferPort); });
+                             .arg(argStr(sender->userName()), argStr(buddyOfferPort)); });
             // Claimed over this link (OP_BUDDYCLAIM); see docs/protocol/extxs-buddy-route.md
             if (fromSender && theApp.clientList)
                 buddyClaimStarted |= theApp.clientList->takeBuddyOffer(*sender, buddyOfferPort);
@@ -4787,10 +4906,10 @@ void PartFile::logKadSourceSearchSkipped(uint64 curTick, const QString& reason)
     m_lastKadSkipLogTime = curTick;
 
     kad::logKad(QStringLiteral("Kad: no source search for %1 — %2 (sources=%3 searchId=%4)")
-                    .arg(fileName())
-                    .arg(reason)
-                    .arg(sourceCount())
-                    .arg(kadFileSearchID()));
+                    .arg(argStr(fileName()),
+                         argStr(reason),
+                         argStr(sourceCount()),
+                         argStr(kadFileSearchID())));
 }
 
 // ===========================================================================
@@ -4999,7 +5118,8 @@ PartDigestRequest PartFile::digestRequest(uint32 partNumber)
 void PartFile::completeIfVerified()
 {
     // Wrong size: finishing would deliver a truncated file
-    if (!m_gapList.empty() || m_destroying || m_sizeContradicted)
+    // A candidate only feeds an ed3k download
+    if (!m_gapList.empty() || m_destroying || m_sizeContradicted || m_candidate)
         return;
 
     if (std::ranges::find(m_changedParts, true) != m_changedParts.end()) {

@@ -125,6 +125,7 @@ class tst_Ed3kHide : public QObject {
 private slots:
     void cleanup();
     void prefStartsAndStopsTheAnonymousNode();
+    void forwardingWithoutHiding();
     void oneHopCountForEveryUse();
     void zeroHops();
     void newUsesFollowTheSwitch();
@@ -189,6 +190,30 @@ void tst_Ed3kHide::prefStartsAndStopsTheAnonymousNode()
     s.stop();
     QVERIFY(!s.hide().hiding());
     QCOMPARE(stopped.count(), 2);
+}
+
+void tst_Ed3kHide::forwardingWithoutHiding()
+{
+    QTemporaryDir dir;
+    Ed3kSession s;
+    Ed3kHideSettings h;
+    h.forward = true;
+    s.setHideSettings(h);
+    QVERIFY(!s.hide().forwarding());   // not started
+    QVERIFY(s.start(loopback(dir.path())));
+    QVERIFY(s.hide().forwarding());
+    QVERIFY(!s.hide().hiding());
+    h.forward = false;   // live
+    s.setHideSettings(h);
+    QVERIFY(!s.hide().forwarding());
+    s.setHideSettings(hidden());   // always on while hiding
+    QVERIFY(s.hide().forwarding());
+    h.forward = true;
+    s.setHideSettings(h);          // hiding off, forwarding stays
+    QVERIFY(!s.hide().hiding());
+    QVERIFY(s.hide().forwarding());
+    s.stop();
+    QVERIFY(!s.hide().forwarding());
 }
 
 void tst_Ed3kHide::oneHopCountForEveryUse()
@@ -717,7 +742,6 @@ void tst_Ed3kHide::anonymousCreditKeyAfterEachStart()
     Ed3kCredit c(s, dir.path());
     QVERIFY(s.start(loopback(dir.path())));
     Ed3kCreditPrefs p;
-    p.enabled = true;
     p.chainId = 31337;
     p.contract = QStringLiteral("0x") + QString(40, QLatin1Char('1'));
     p.quorum = 1;

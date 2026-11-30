@@ -23,21 +23,24 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QMessageBox>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -80,19 +83,58 @@ QCborArray linesOf(const QString& text, bool keepEmpty)
     return out;
 }
 
-/// @p grow: takes the dialog's spare height; else @p lines high
+/// Opens @p lines high (QPlainTextEdit's own size hint is 192 px) and shrinks to one line
+/// on a small screen.
+class LinesEdit final : public QPlainTextEdit {
+public:
+    LinesEdit(QWidget* parent, int lines) : QPlainTextEdit(parent), m_lines(lines) {}
+
+    [[nodiscard]] QSize sizeHint() const override { return {QPlainTextEdit::sizeHint().width(), heightOf(m_lines)}; }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {80, heightOf(1)}; }
+
+private:
+    [[nodiscard]] int heightOf(int lines) const { return fontMetrics().lineSpacing() * lines + 2 * frameWidth() + 12; }
+
+    int m_lines;
+};
+
+/// @p grow: takes the dialog's spare height; else at most @p lines high
 QPlainTextEdit* textBox(QWidget* parent, int lines, bool grow)
 {
-    auto* e = new QPlainTextEdit(parent);
+    auto* e = new LinesEdit(parent, lines);
     e->setTabChangesFocus(true);
     e->setLineWrapMode(QPlainTextEdit::NoWrap);
-    const int h = e->fontMetrics().lineSpacing() * lines + 2 * e->frameWidth() + 8;
-    e->setMinimumHeight(h);
-    if (!grow)
-        e->setMaximumHeight(h);
-    // QPlainTextEdit's size hint is 256 px high: the content fit would make a tall dialog
-    e->setSizePolicy(QSizePolicy::Expanding, grow ? QSizePolicy::Expanding : QSizePolicy::Fixed);
+    e->setSizePolicy(QSizePolicy::Expanding, grow ? QSizePolicy::Expanding : QSizePolicy::Maximum);
     return e;
+}
+
+struct DropSource {
+    QString path;
+    QStringList onlyFiles;
+};
+
+/// One file or folder, or several files of one folder; else nothing.
+std::optional<DropSource> dropSource(const QMimeData* mime)
+{
+    if (!mime || !mime->hasUrls() || mime->urls().isEmpty())
+        return std::nullopt;
+    QStringList paths;
+    for (const QUrl& url : mime->urls()) {
+        if (!url.isLocalFile())
+            return std::nullopt;
+        paths.append(QDir::cleanPath(url.toLocalFile()));   // a folder URL ends in /
+    }
+    if (paths.size() == 1)
+        return QFileInfo::exists(paths.first()) ? std::optional(DropSource{paths.first(), {}}) : std::nullopt;
+    const QString folder = QFileInfo(paths.first()).absolutePath();
+    DropSource out{folder, {}};
+    for (const QString& p : paths) {
+        const QFileInfo fi(p);
+        if (!fi.isFile() || fi.absolutePath() != folder)
+            return std::nullopt;
+        out.onlyFiles.append(fi.fileName());
+    }
+    return out;
 }
 
 } // namespace
@@ -114,14 +156,9 @@ TorrentCreatorDialog::TorrentCreatorDialog(IpcClient* ipc, const QString& path, 
     m_pathEdit = new QLineEdit(sourceBox);
     m_pathEdit->setToolTip(tr("File or folder to make the torrent of, as a path on the core's disk. "
                               "A folder becomes one torrent with all its files."));
+    m_pathEdit->setPlaceholderText(tr("Drop a file or folder here"));
     connect(m_pathEdit, &QLineEdit::textEdited, this, [this] { m_onlyFiles.clear(); m_selectionLabel->hide(); });
     pathRow->addWidget(m_pathEdit, 1);
-    sourceLayout->addLayout(pathRow);
-    m_selectionLabel = new QLabel(sourceBox);
-    m_selectionLabel->setWordWrap(true);
-    sourceLayout->addWidget(m_selectionLabel);
-    auto* buttonRow = new QHBoxLayout;
-    buttonRow->addStretch(1);
     m_fileButton = new QPushButton(tr("Select file"), sourceBox);
     // a file dialog shows this machine's disk; the core's is only browsable by folder
     m_fileButton->setEnabled(m_ipc && m_ipc->isLocalConnection());
@@ -132,30 +169,37 @@ TorrentCreatorDialog::TorrentCreatorDialog(IpcClient* ipc, const QString& path, 
     m_folderButton = new QPushButton(tr("Select folder"), sourceBox);
     m_folderButton->setToolTip(tr("Pick a folder; every file below it goes into the torrent."));
     connect(m_folderButton, &QPushButton::clicked, this, &TorrentCreatorDialog::selectFolder);
-    buttonRow->addWidget(m_fileButton);
-    buttonRow->addWidget(m_folderButton);
-    sourceLayout->addLayout(buttonRow);
+    // beside the path, not below as in qBittorrent: the window has to fit 720 lines (#271)
+    pathRow->addWidget(m_fileButton);
+    pathRow->addWidget(m_folderButton);
+    sourceLayout->addLayout(pathRow);
+    m_selectionLabel = new QLabel(sourceBox);
+    m_selectionLabel->setWordWrap(true);
+    sourceLayout->addWidget(m_selectionLabel);
     layout->addWidget(sourceBox);
 
     // -- settings ------------------------------------------------------------
     auto* settingsBox = new QGroupBox(tr("Settings"), this);
     auto* settingsLayout = new QVBoxLayout(settingsBox);
-    auto* form = new QFormLayout;
-    form->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+    auto* form = new QHBoxLayout;
     m_format = new QComboBox(settingsBox);
     // BitTorrent has these hashes and no other: v1 SHA-1 pieces, v2 SHA-256 merkle trees
     m_format->addItem(tr("Hybrid (v1 + v2)"), 2);
     m_format->addItem(tr("v2 (SHA-256)"), 1);
     m_format->addItem(tr("v1 (SHA-1)"), 0);
     m_format->setToolTip(tr("Hybrid torrents work with every client. v2 is not understood by older clients."));
-    form->addRow(tr("Torrent format:"), m_format);
+    form->addWidget(new QLabel(tr("Torrent format:"), settingsBox));
+    form->addWidget(m_format);
+    form->addSpacing(12);
     m_pieceSize = new QComboBox(settingsBox);
     m_pieceSize->addItem(tr("Auto"), 0);
     for (int i = 4; i <= 17; ++i)   // 16 KiB .. 128 MiB, as qBittorrent
         m_pieceSize->addItem(pieceLabel(1024 << i), 1024 << i);
     m_pieceSize->setToolTip(tr("Size of the blocks the content is hashed and traded in. Auto picks one "
                                "by total size; larger pieces make a smaller .torrent file."));
-    form->addRow(tr("Piece size:"), m_pieceSize);
+    form->addWidget(new QLabel(tr("Piece size:"), settingsBox));
+    form->addWidget(m_pieceSize);
+    form->addStretch(1);
     settingsLayout->addLayout(form);
     m_ignoreDotfiles = new QCheckBox(tr("Ignore dotfiles"), settingsBox);
     m_ignoreDotfiles->setToolTip(tr("Files and folders whose name starts with a period are left out."));
@@ -241,9 +285,19 @@ TorrentCreatorDialog::TorrentCreatorDialog(IpcClient* ipc, const QString& path, 
         connect(m_ipc, &IpcClient::torrentCreated, this, &TorrentCreatorDialog::onCreated);
     }
 
+    connect(m_private, &QCheckBox::toggled, this, &TorrentCreatorDialog::updatePublicTrackers);
+
+    // text boxes would paste a dropped file's URL: the dialog takes it first
+    setAcceptDrops(true);
+    installEventFilter(this);
+    for (QWidget* w : std::initializer_list<QWidget*>{m_pathEdit, m_source, m_trackers->viewport(), m_webSeeds->viewport(),
+                                                      m_comment->viewport()})
+        w->installEventFilter(this);
+
     loadSettings();
     setPath(path, onlyFiles);
     updateEd3kNote();
+    updatePublicTrackers();
     DialogSizing::applySize(this, QSize(480, 0), QSize(560, 600));
 }
 
@@ -261,6 +315,21 @@ void TorrentCreatorDialog::run(IpcClient* ipc, QWidget* parent, const QString& p
     dlg->show();
 }
 
+bool TorrentCreatorDialog::acceptsDrop(IpcClient* ipc, const QMimeData* mime)
+{
+    return ipc && ipc->isLocalConnection() && dropSource(mime).has_value();
+}
+
+bool TorrentCreatorDialog::runFromDrop(IpcClient* ipc, QWidget* parent, const QMimeData* mime)
+{
+    const auto source = acceptsDrop(ipc, mime) ? dropSource(mime) : std::nullopt;
+    if (!source)
+        return false;
+    // not modal inside the drop: the drag source waits for it
+    QTimer::singleShot(0, parent, [ipc, parent, s = *source] { run(ipc, parent, s.path, s.onlyFiles); });
+    return true;
+}
+
 void TorrentCreatorDialog::reject()
 {
     // Cancel stops the hashing first; a second Cancel closes
@@ -274,6 +343,22 @@ void TorrentCreatorDialog::reject()
         return;
     }
     RememberedSizeDialog::reject();
+}
+
+bool TorrentCreatorDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    const QEvent::Type type = event->type();
+    if (type == QEvent::DragEnter || type == QEvent::DragMove || type == QEvent::Drop) {
+        auto* drop = static_cast<QDropEvent*>(event);
+        if (const auto source = takesDrops() ? dropSource(drop->mimeData()) : std::nullopt) {
+            drop->setDropAction(Qt::CopyAction);
+            drop->accept();
+            if (type == QEvent::Drop)
+                setPath(source->path, source->onlyFiles);
+            return true;
+        }
+    }
+    return RememberedSizeDialog::eventFilter(watched, event);
 }
 
 void TorrentCreatorDialog::onCreate()
@@ -411,12 +496,25 @@ void TorrentCreatorDialog::updateEd3kNote()
     m_ed3kNote->setVisible(!text.isEmpty());
 }
 
+/// Private: the remembered picks stay, but off; they come back when unticked.
+void TorrentCreatorDialog::updatePublicTrackers()
+{
+    m_publicTrackers->setEnabled(m_createButton->isEnabled() && !m_private->isChecked());
+}
+
+/// A dropped path is on this machine: a remote core can't read it.
+bool TorrentCreatorDialog::takesDrops() const
+{
+    return m_createButton->isEnabled() && (!m_ipc || m_ipc->isLocalConnection());
+}
+
 void TorrentCreatorDialog::setBusy(bool busy)
 {
     for (QWidget* w : std::initializer_list<QWidget*>{m_pathEdit, m_folderButton, m_format, m_pieceSize, m_private,
-                                                      m_ignoreDotfiles, m_startSeeding, m_publicTrackers, m_trackers, m_webSeeds,
+                                                      m_ignoreDotfiles, m_startSeeding, m_trackers, m_webSeeds,
                                                       m_comment, m_source, m_createButton})
         w->setEnabled(!busy);
+    updatePublicTrackers();
     m_fileButton->setEnabled(!busy && m_ipc && m_ipc->isLocalConnection());
     setCursor(busy ? Qt::BusyCursor : Qt::ArrowCursor);
 }
@@ -488,7 +586,8 @@ QCborMap TorrentCreatorDialog::params() const
 /// Checked public trackers, one tier each, then the custom box (its own tiers kept).
 QString TorrentCreatorDialog::trackerText() const
 {
-    const QStringList picked = m_publicTrackers->checkedValues();
+    // never a public tracker in a private torrent
+    const QStringList picked = m_private->isChecked() ? QStringList{} : m_publicTrackers->checkedValues();
     QStringList custom;
     for (const QString& raw : m_trackers->toPlainText().split(u'\n')) {
         const QString line = raw.trimmed();

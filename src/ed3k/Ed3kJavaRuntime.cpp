@@ -3,6 +3,7 @@
 #ifdef EMULE_HAVE_HOSTER_JD
 
 #include "archive/ArchiveReader.h"
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/HttpDefaults.h"
 #include "net/HttpStreamDownload.h"
 #include "utils/Log.h"
@@ -16,7 +17,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -277,8 +277,7 @@ bool Ed3kJavaRuntime::download()
     if (!takeInstallLock())
         return true;
     if (!m_nam)
-        m_nam = std::make_unique<QNetworkAccessManager>();
-    m_nam->setProxy(m_proxy);
+        m_nam = std::make_unique<GuardedNetworkAccessManager>();
     setState(State::Downloading);
     logHoster(QStringLiteral("hoster: no Java %1+ found, downloading Temurin %2").arg(kMinFeature).arg(kDownloadFeature));
     m_reply = m_nam->get(Http::makeRequest(QUrl(adoptiumUrl())));

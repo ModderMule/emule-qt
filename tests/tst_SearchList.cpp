@@ -102,6 +102,7 @@ private slots:
     void addToList_relayedCountsAreNotSummed_data();
     void addToList_relayedCountsAreNotSummed();
     void addToList_fileTypeFilter();
+    void addToList_sourceLimits();
     void addToList_capsDistinctFilesPerSearch();
     void removeResults_clearsSearch();
     void processSearchAnswer_tcp();
@@ -733,6 +734,79 @@ void tst_SearchList::addToList_capsDistinctFilesPerSearch()
     // The cap is per search
     answer(other, 4, 1);
     QCOMPARE(list.resultCount(other), uint32{1});
+}
+
+void tst_SearchList::addToList_sourceLimits()
+{
+    SearchList list;
+    SearchParams params;
+    params.type = SearchType::Ed2kServer;
+    params.availability = 5;
+    params.completeSources = 1;
+    const uint32 id = list.newSearch({}, params);
+    const auto add = [&](int n, uint32 sources, uint32 complete) {
+        auto* f = new SearchFile;
+        uint8 hash[16]{};
+        hash[0] = static_cast<uint8>(n);
+        f->setFileHash(hash);
+        f->setFileName(QStringLiteral("f%1.bin").arg(n));
+        f->setFileSize(EMFileSize(1000));
+        f->setSourceCount(sources);
+        f->setCompleteSourceCount(complete);
+        f->setSearchID(id);
+        list.addToList(f);
+        return list.foundFiles(id);
+    };
+    QCOMPARE(add(1, 4, 4), 0u);   // too few sources
+    QCOMPARE(add(2, 9, 0), 0u);   // nobody has it whole
+    QCOMPARE(add(3, 5, 1), 1u);
+    QCOMPARE(add(3, 2, 0), 1u);   // a listed file takes every answer
+    uint8 hash[16]{3};
+    QCOMPARE(list.searchFileByHash(hash, id)->sourceCount(), 7u);
+
+    // Kad counts are the complete ones; a web page's file states none
+    SearchFile kad;
+    kad.setKadResult(true);
+    kad.setSourceCount(1);
+    QVERIFY(SearchList::meetsSourceLimits(kad, 0, 1));
+    QVERIFY(!SearchList::meetsSourceLimits(kad, 0, 2));
+    SearchFile byServer;
+    byServer.setKadOrigin(true);
+    QVERIFY(!SearchList::meetsSourceLimits(byServer, 0, 1));
+    SafeMemFile rec;
+    rec.write(hash, 16);
+    rec.writeUInt32(0);
+    rec.writeUInt16(0);
+    rec.writeUInt32(3);
+    Tag(FT_FILENAME, QStringLiteral("page.bin")).writeNewEd2kTag(rec, UTF8Mode::Raw);
+    Tag(FT_FILESIZE, uint32{1000}).writeNewEd2kTag(rec);
+    Tag(FT_META_NETWORK, uint32{FT_META_NETWORK_WEB}).writeNewEd2kTag(rec);
+    rec.seek(0, SEEK_SET);
+    const SearchFile web(rec, true, 0, 0);
+    QVERIFY(web.isWebOrigin());
+    QVERIFY(SearchList::meetsSourceLimits(web, 5, 1));
+    // ed3k: one row a publisher, each with the counts of all of them
+    const uint32 ed3kId = list.newSearch({}, SearchParams{});
+    for (int publisher = 0; publisher < 3; ++publisher) {
+        auto* f = new SearchFile;
+        f->setFileHash(hash);
+        f->setFileName(publisher == 2 ? QStringLiteral("other.bin") : QStringLiteral("one.bin"));
+        f->setFileSize(EMFileSize(1000));
+        f->setEd3k(QByteArray(32, 'x'), {});
+        f->setSourceCount(3);
+        f->setCompleteSourceCount(3);
+        f->setSearchID(ed3kId);
+        list.addToList(f);
+    }
+    QCOMPARE(list.searchFileByHash(hash, ed3kId)->sourceCount(), 3u);
+    QCOMPARE(list.searchFileByHash(hash, ed3kId)->completeSourceCount(), 3u);
+
+    SearchFile meta;
+    meta.setEd3k(QByteArray(32, 'x'), {});   // ed3k: plain counts
+    meta.setSourceCount(6);
+    meta.setCompleteSourceCount(2);
+    QVERIFY(SearchList::meetsSourceLimits(meta, 6, 2));
+    QVERIFY(!SearchList::meetsSourceLimits(meta, 6, 3));
 }
 
 void tst_SearchList::addToList_fileTypeFilter()

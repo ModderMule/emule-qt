@@ -82,7 +82,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <ObjectFileName>release\</ObjectFileName>
       <Optimization>MaxSpeed</Optimization>
-      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;ED3K_HPP_EXTERN_EVENTS;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessToFile>false</PreprocessToFile>
       <ProgramDataBaseFileName>
       </ProgramDataBaseFileName>
@@ -108,7 +108,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
       <WarningLevel>0</WarningLevel>
     </Midl>
     <ResourceCompile>
-      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;ED3K_HPP_EXTERN_EVENTS;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <QtMoc>
       <CompilerFlavor>msvc</CompilerFlavor>
@@ -131,7 +131,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <ObjectFileName>debug\</ObjectFileName>
       <Optimization>Disabled</Optimization>
-      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;ED3K_HPP_EXTERN_EVENTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessToFile>false</PreprocessToFile>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <SuppressStartupBanner>true</SuppressStartupBanner>
@@ -155,7 +155,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
       <WarningLevel>0</WarningLevel>
     </Midl>
     <ResourceCompile>
-      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_WINDOWS;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;$(EmuleBtDefines)$(EmuleHosterJdDefines)EMULE_HAVE_ED3K=1;ED3K_HPP_EXTERN_EVENTS;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
     <QtMoc>
       <CompilerFlavor>msvc</CompilerFlavor>
@@ -175,7 +175,9 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kChain.cpp" />
     <ClCompile Include="Ed3kDecline.cpp" />
     <ClCompile Include="Ed3kDeclineUrls.cpp" />
+    <ClCompile Include="Ed3kFfiImpl.cpp" />
     <ClCompile Include="Ed3kFilters.cpp" />
+    <ClCompile Include="Ed3kPowerShare.cpp" />
     <ClCompile Include="Ed3kUploads.cpp" />
     <ClCompile Include="Ed3kJdResolver.cpp" />
     <ClCompile Include="Ed3kFfmpegTool.cpp" />
@@ -197,9 +199,18 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kSetManifest.cpp" />
     <ClCompile Include="Ed3kLive.cpp" />
     <ClCompile Include="Ed3kLiveBroadcast.cpp" />
+    <ClCompile Include="Ed3kBlobFiles.cpp" />
     <ClCompile Include="Ed3kLiveFiles.cpp" />
+    <ClCompile Include="Ed3kRoomDirectory.cpp" />
+    <ClCompile Include="Ed3kRoomFiles.cpp" />
     <ClCompile Include="Ed3kPaid.cpp" />
     <ClCompile Include="Ed3kPaidSeller.cpp" />
+    <ClCompile Include="Ed3kProxy.cpp" />
+    <ClCompile Include="Ed3kProxyBudget.cpp" />
+    <ClCompile Include="Ed3kProxyBuyer.cpp" />
+    <ClCompile Include="Ed3kProxyLinkFilter.cpp" />
+    <ClCompile Include="Ed3kProxyPlan.cpp" />
+    <ClCompile Include="Ed3kProxyStore.cpp" />
     <ClCompile Include="Ed3kHttp.cpp" />
     <ClCompile Include="Ed3kHide.cpp" />
     <ClCompile Include="Ed3kJoinBase.cpp" />
@@ -212,15 +223,22 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kSiteCache.cpp" />
     <ClCompile Include="Ed3kSiteServer.cpp" />
     <ClCompile Include="Ed3kStore.cpp" />
+    <ClCompile Include="Ed3kCandidateFeeds.cpp" />
+    <ClCompile Include="Ed3kCandidateSearch.cpp" />
+    <ClCompile Include="Ed3kCandidates.cpp" />
     <ClCompile Include="Ed3kEd2kJoin.cpp" />
     <ClCompile Include="Ed3kTorrentJoin.cpp" />
     <ClCompile Include="Ed3kUsenetJoin.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Ed3kFfi.h" />
+    <ClInclude Include="Ed3kCandidateSearch.h" />
     <ClInclude Include="Ed3kDecline.h" />
     <ClInclude Include="Ed3kPlumbing.h" />
     <ClInclude Include="Ed3kStore.h" />
+    <ClInclude Include="Ed3kProxyBudget.h" />
+    <ClInclude Include="Ed3kProxyLinkFilter.h" />
+    <ClInclude Include="Ed3kProxyPlan.h" />
     <ClInclude Include="Ed3kKeyFile.h" />
     <ClInclude Include="Ed3kSetManifest.h" />
     <ClInclude Include="Ed3kSiteCache.h" />
@@ -234,6 +252,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kChain.h" />
     <QtMoc Include="Ed3kDeclineUrls.h" />
     <QtMoc Include="Ed3kFilters.h" />
+    <QtMoc Include="Ed3kPowerShare.h" />
     <QtMoc Include="Ed3kUploads.h" />
     <QtMoc Include="Ed3kResolver.h" />
     <QtMoc Include="Ed3kJdResolver.h" />
@@ -255,9 +274,15 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kSealedOpener.h" />
     <QtMoc Include="Ed3kLive.h" />
     <QtMoc Include="Ed3kLiveBroadcast.h" />
+    <QtMoc Include="Ed3kBlobFiles.h" />
     <QtMoc Include="Ed3kLiveFiles.h" />
+    <QtMoc Include="Ed3kRoomDirectory.h" />
+    <QtMoc Include="Ed3kRoomFiles.h" />
     <QtMoc Include="Ed3kPaid.h" />
     <QtMoc Include="Ed3kPaidSeller.h" />
+    <QtMoc Include="Ed3kProxy.h" />
+    <QtMoc Include="Ed3kProxyBuyer.h" />
+    <QtMoc Include="Ed3kProxyStore.h" />
     <QtMoc Include="Ed3kHttp.h" />
     <QtMoc Include="Ed3kHide.h" />
     <QtMoc Include="Ed3kJoinBase.h" />
@@ -266,6 +291,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kSession.h" />
     <QtMoc Include="Ed3kShared.h" />
     <QtMoc Include="Ed3kSiteServer.h" />
+    <QtMoc Include="Ed3kCandidateFeeds.h" />
+    <QtMoc Include="Ed3kCandidates.h" />
     <QtMoc Include="Ed3kEd2kJoin.h" />
     <QtMoc Include="Ed3kTorrentJoin.h" />
     <QtMoc Include="Ed3kUsenetJoin.h" />

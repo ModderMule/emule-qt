@@ -94,6 +94,12 @@ enum class AppDir {
 /// resized file claims every cluster at once, elsewhere it has holes by default.
 /// @return false when the file system cannot, and on every other platform.
 [[nodiscard]] bool markFileSparse(QFile& file);
+/// Gives the disk space of [offset, offset + len) of the open, writable @p file back (reads as
+/// zeros, size kept). False: the file system can't (data unchanged or zeroed, never moved).
+[[nodiscard]] bool punchFileHole(QFile& file, qint64 offset, qint64 len);
+
+/// @p path for the Win32 API: native, absolute, "\\\\?\\" when over MAX_PATH. Elsewhere as it is.
+[[nodiscard]] QString nativeLongPath(const QString& path);
 
 /// Open @p file read-only without locking it against deletion or renaming: on Windows
 /// QFile leaves FILE_SHARE_DELETE out, so a reader would keep a moved .part from going.

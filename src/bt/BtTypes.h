@@ -4,14 +4,23 @@
 /// @brief What eMule::Bt hands out: plain Qt values, no libtorrent type (research doc §4).
 
 #include <QByteArray>
+#include <QDir>
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 #include <array>
 #include <optional>
+#include <string>
 
 namespace eMule::bt {
+
+/// A folder as libtorrent wants it. Windows: libtorrent knows UNC only by leading backslashes;
+/// Qt's "//nas/share" got a long-path prefix, became invalid, no write on a share worked.
+[[nodiscard]] inline std::string toLtPath(const QString& dir)
+{
+    return QDir::toNativeSeparators(dir).toStdString();
+}
 
 /// The session's settings, resolved by the daemon from Preferences.
 struct BtSettings {
@@ -46,6 +55,8 @@ struct BtSettings {
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit
     int seedTimeLimitMinutes = 0;
+    /// stop seeding once the swarm has this many other seeds (tracker scrape); 0 = no limit
+    int seedMinSeeds = 0;
     /// "eMuleQt/0.6.26", and its numbers for the peer ID
     QString userAgent;
     int versionMajor = 0;
@@ -89,6 +100,17 @@ struct BtSettings {
     [[nodiscard]] bool hasSam() const { return i2pEnabled && i2pSamPort != 0 && !i2pSamHost.isEmpty(); }
 };
 
+/// What a Locate Files run did (BtSession::locateFiles).
+struct BtLocateReport {
+    int files = 0;        ///< files looked at
+    int candidates = 0;   ///< of a wanted size
+    int hashed = 0;       ///< candidates hashed
+    int linked = 0;       ///< torrent files now pointing at a found file
+    int partial = 0;      ///< found by size, nothing proved: left alone
+    int copied = 0;       ///< not proved whole: its proved pieces copied into the download
+    int failed = 0;       ///< proved, but the link failed
+};
+
 /// One file of a torrent as a player reads it (BtSession::streamFrom).
 struct BtStreamSpan {
     QString path;   ///< on disk
@@ -97,6 +119,20 @@ struct BtStreamSpan {
     /// end of the bytes on disk from the asked offset on; == offset: none
     qint64 availableEnd = 0;
     bool complete = false;
+    /// incomplete and priority 0: nothing more of it comes (its bytes are in libtorrent's
+    /// part file, not at path)
+    bool skipped = false;
+};
+
+/// One file of a torrent as the archive preview reads it (BtSession::filePreview).
+struct BtFilePreview {
+    int index = -1;
+    QString path;   ///< on disk
+    QString name;
+    qint64 size = 0;
+    QList<std::pair<qint64, qint64>> gaps;   ///< not on disk, inclusive ends
+    bool complete = false;
+    bool skipped = false;   ///< as BtStreamSpan::skipped
 };
 
 /// State of a torrent as the GUI shows it. Values are IPC: append only.
@@ -147,6 +183,8 @@ struct BtTorrentRow {
     qint64 addedAt = 0;      ///< Unix seconds
     qint64 completedAt = 0;  ///< Unix seconds, 0 = not yet
     qint64 seedingSeconds = 0;
+    qint64 finishedSeconds = 0;   // all wanted files done, partial torrents too
+    bool wantedDone = false;      // every wanted piece here; true while paused too
     int queuePosition = -1;
     /// part map: up to 256 buckets, each 0..255 = share of its pieces done
     QByteArray pieceMap;
@@ -171,6 +209,8 @@ struct BtTorrentRow {
     double availability = -1;
     /// I2P torrent (torrent_flags::i2p_torrent): I2P peers only unless mixed
     bool i2p = false;
+    /// BtI2pMode the torrent runs in (Networks column, #261); set by BtSession::torrents()/torrent()
+    int i2pMode = 0;
 };
 
 struct BtFileRow {
@@ -258,6 +298,8 @@ struct BtTorrentOptions {
     int ratioPercent = 100;
     BtLimitMode seedTimeMode = BtLimitMode::Global;
     int seedTimeMinutes = 0;
+    BtLimitMode minSeedsMode = BtLimitMode::Global;
+    int minSeeds = 0;
     /// nullopt = leave as is (a client that does not know the key)
     std::optional<BtI2pMode> i2pMode;
 

@@ -1,5 +1,6 @@
 #include "IpcStreamBridge.h"
 
+#include "ArchiveCopies.h"
 #include "DaemonApp.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kTunnelBridge.h"
@@ -118,8 +119,12 @@ Source ed2kSource(const QString& hex, qint64 offset, bool seeking)
     return {};
 }
 
-Source resolve(const QString& id, qint64 offset)
+Source resolve(const QString& id, qint64 offset, const QObject* owner)
 {
+    if (ArchiveCopies::isId(id)) {
+        const auto path = ArchiveCopies::find(id, owner);
+        return path ? fromFile(*path, QFileInfo(*path).fileName(), true) : Source{};
+    }
     const bool seeking = thePrefs.downloadSeeking();
     if (id.size() == 64)
         return ed3kSource(id, offset, seeking);
@@ -133,9 +138,9 @@ IpcMessage failure(int seqId, const QString& error)
     return IpcMessage::makeResult(seqId, false, QCborMap{{QStringLiteral("error"), error}});
 }
 
-void handleStat(const IpcMessage& msg, const Reply& reply)
+void handleStat(const IpcMessage& msg, const QObject* owner, const Reply& reply)
 {
-    const Source s = resolve(msg.fieldString(0), 0);
+    const Source s = resolve(msg.fieldString(0), 0, owner);
     if (!s.found) {
         reply(failure(msg.seqId(), QStringLiteral("File not found")));
         return;
@@ -189,7 +194,7 @@ struct Wait {
 
 void tryRead(const std::shared_ptr<Wait>& w, QObject* owner, const Reply& reply)
 {
-    const Source s = resolve(w->id, w->offset);
+    const Source s = resolve(w->id, w->offset, owner);
     if (!s.found) {
         reply(failure(w->seqId, QStringLiteral("File not found")));
         return;
@@ -254,7 +259,7 @@ void handleIdentity(const IpcMessage& msg, const Reply& reply)
 bool handleRequest(const IpcMessage& msg, QObject* owner, const Reply& reply)
 {
     switch (msg.type()) {
-    case IpcMsgType::StatStream:     handleStat(msg, reply); return true;
+    case IpcMsgType::StatStream:     handleStat(msg, owner, reply); return true;
     case IpcMsgType::ReadStream:     handleRead(msg, owner, reply); return true;
     case IpcMsgType::GetIpcIdentity: handleIdentity(msg, reply); return true;
     default:                         return false;

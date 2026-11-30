@@ -4,6 +4,7 @@
 /// file, verifies, moves and shares it; pause/resume; a part file taken up after a restart.
 
 #include "utils/BackgroundFileWriter.h"
+#include "prefs/Preferences.h"
 #include "Ed3kDownloads.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kSession.h"
@@ -21,9 +22,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDateTime>
+#include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -143,13 +147,19 @@ class tst_Ed3kDownloads : public QObject {
 private slots:
     void aFileIsDownloadedVerifiedAndShared();
     void pauseAndResume();
+    void aCopyToAnotherVolumeRunsOnAWorker();
     void aPartFileIsTakenUpAfterARestart();
+    void blockValuesOutliveTwoRestarts_data();
+    void blockValuesOutliveTwoRestarts();
     void uncheckedHttpBytesAreCheckedByPeerValues();
     void aCopiedPartFileGoesOnElsewhere();
     void aMovedPartFileGoesOnInItsNewFolder();
     void anOldStateFileMovesToMetFiles();
     void theIpcListsAndControls();
     void cancelDeletesACompleteFile();
+    void autoClearDropsTheRowKeepsTheFile();
+    void aLostSourceHoldsNoSlotAndIsSearchedAgain();
+    void aListingsRangesComeFirst();
     void downloadsOfOneSourceTakeTurns();
     void aHigherPriorityGetsMoreBlocks();
     void aRaisedPriorityTakesTheSource();
@@ -206,6 +216,55 @@ void tst_Ed3kDownloads::aFileIsDownloadedVerifiedAndShared()
     QVERIFY(hooked && hooked->path == info->path);
     // shared and kept for a restart
     QVERIFY(d.sharesRoot(a.root));
+    d.stop();
+    a.shared->stop();
+}
+
+// EMULE_TEST_OTHER_VOLUME: a writable folder on another volume than the temp dir
+void tst_Ed3kDownloads::aCopyToAnotherVolumeRunsOnAWorker()
+{
+    const QString other = qEnvironmentVariable("EMULE_TEST_OTHER_VOLUME");
+    if (other.isEmpty())
+        QSKIP("EMULE_TEST_OTHER_VOLUME not set");
+    QTemporaryDir incoming(QDir(other).filePath(QStringLiteral("ed3k-copy-XXXXXX")));
+    QVERIFY(incoming.isValid());
+    const QByteArray data = payload(int(40 * kBlock + 5), 9);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("c.bin")));
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), incoming.path());
+    d.start();
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+
+    Ed3kDownloadSpec spec;
+    spec.root = a.root;
+    spec.size = std::uint64_t(data.size());
+    spec.name = QStringLiteral("c.bin");
+    QVERIFY(d.add(spec).has_value());
+    d.addSourceTo(a.root, sourceOf(a.session));
+    bool sawCopying = false;
+    QTimer poll;
+    poll.setInterval(0);
+    QObject::connect(&poll, &QTimer::timeout, &d, [&] {
+        if (const auto i = d.info(a.root); i && i->copying)
+            sawCopying = true;
+    });
+    poll.start();
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+    poll.stop();
+
+    QVERIFY(sawCopying);
+    const auto info = d.info(a.root);
+    QVERIFY(info);
+    QCOMPARE(info->state, Ed3kDownloadInfo::State::Complete);
+    QCOMPARE(info->completionPermille, -1);
+    QVERIFY(readFile(info->path) == data);
+    QVERIFY(!QFile::exists(info->partPath));
+    QVERIFY(!QFile::exists(info->path + QStringLiteral(".completing")));
     d.stop();
     a.shared->stop();
 }
@@ -290,6 +349,72 @@ void tst_Ed3kDownloads::aPartFileIsTakenUpAfterARestart()
     QVERIFY(std::uint64_t(progress.count()) < (std::uint64_t(data.size()) + kBlock - 1) / kBlock);
     QVERIFY(readFile(d.info(a.root)->path) == data);
     QCOMPARE(d.info(a.root)->transferred, std::uint64_t(data.size()));   // both runs
+    d.stop();
+}
+
+void tst_Ed3kDownloads::blockValuesOutliveTwoRestarts_data()
+{
+    QTest::addColumn<bool>("kept");
+    QTest::newRow("kept beside the part file") << true;
+    QTest::newRow("lost: the only source gives them twice a day") << false;
+}
+
+// Protocol.md §12.4: an uploader answers 2 n block values per node and file in 24 h. One source,
+// the download taken up twice: the 3rd run must not need them from it
+void tst_Ed3kDownloads::blockValuesOutliveTwoRestarts()
+{
+    QFETCH(bool, kept);
+    const QByteArray data = payload(int(12 * kBlock + 99), 4);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("h.bin")));
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = QDir(db.path()).filePath(QStringLiteral("temp"));
+    const QString in = QDir(db.path()).filePath(QStringLiteral("in"));
+    const QString mask = QStringLiteral("*.ed3k.part.hashes");
+    QString hashesPath;
+    for (int run = 0; run < 2; ++run) {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        // paused at its first block
+        connect(&d, &Ed3kDownloads::progress, &d, [&d](const ::ed3k::Root& root, std::uint64_t) { d.pause(root); });
+        if (run == 0)
+            QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("h.bin"), {}, {}, 0, false, 1}).has_value());
+        else
+            QVERIFY(d.resume(a.root));
+        d.addSourceTo(a.root, sourceOf(a.session));
+        QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->state == Ed3kDownloadInfo::State::Paused, 60000);
+        hashesPath = d.info(a.root)->partPath + QStringLiteral(".hashes");
+        d.stop();
+        flushBlobWrites();
+        QCOMPARE(QDir(temp).entryList({mask}, QDir::Files).size(), 1);
+        if (!kept)
+            QVERIFY(QFile::remove(hashesPath));
+    }
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(temp, in);
+    d.start();
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+    QVERIFY(d.resume(a.root));
+    const std::uint64_t held = d.info(a.root)->done;
+    d.addSourceTo(a.root, sourceOf(a.session));
+    if (kept) {
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+        QVERIFY(readFile(d.info(a.root)->path) == data);
+        QVERIFY(!d.info(a.root)->waitingHashes);
+        QCOMPARE(QDir(temp).entryList({mask}, QDir::Files).size(), 0);   // gone with the .met
+    } else {
+        // shown as what it is, not as a running download
+        QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->waitingHashes, 60000);
+        QCOMPARE(d.info(a.root)->done, held);
+        QVERIFY(d.pause(a.root));
+        QTRY_VERIFY(!d.info(a.root)->waitingHashes);
+        QVERIFY(d.cancel(a.root));
+    }
     d.stop();
 }
 
@@ -614,6 +739,131 @@ void tst_Ed3kDownloads::cancelDeletesACompleteFile()
     QVERIFY(!d.contains(other));
     QVERIFY(QFile::exists(kept));
     Ed3kDownloadsBridge::setDownloads(nullptr);
+    d.stop();
+    a.shared->stop();
+}
+
+// "Auto clear completed downloads": the row goes, the file stays (as eD2K)
+void tst_Ed3kDownloads::autoClearDropsTheRowKeepsTheFile()
+{
+    const QByteArray data = payload(int(kBlock + 77), 9);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("cleared.bin")));
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    QString path;
+    d.setCompletedHook([&](const Ed3kDownloadInfo& i) { path = i.path; });
+    d.start();
+    const bool was = thePrefs.autoRemoveFinishedDownloads();
+    thePrefs.setAutoRemoveFinishedDownloads(true);
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+    QSignalSpy removed(&d, &Ed3kDownloads::removed);
+    QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("cleared.bin")}).has_value());
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+    QTRY_COMPARE(removed.count(), 1);
+    thePrefs.setAutoRemoveFinishedDownloads(was);
+    QVERIFY(!d.contains(a.root));
+    QVERIFY(readFile(path) == data);
+    d.stop();
+    a.shared->stop();
+}
+
+// The only source goes away in its turn: its stream (the core comes back to it) holds no slot
+// meanwhile, and sources are searched at once and by the timer (Kad has no contact here: the
+// searches are asked for all the same).
+void tst_Ed3kDownloads::aLostSourceHoldsNoSlotAndIsSearchedAgain()
+{
+    // random: zstd would shrink payload() under the rate limit
+    QByteArray data(int(32 * kBlock + 8), Qt::Uninitialized);
+    QRandomGenerator(12).fillRange(reinterpret_cast<quint32*>(data.data()), data.size() / 4);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("lost.bin")));
+    a.session.setLimits(512 * 1024, 0);   // still sending when it goes
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSourceResearch(2000, 0);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+
+    QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("lost.bin"), {}, {}, 0, false, 1}).has_value());
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->done > 0, 30000);
+    QCOMPARE(d.info(a.root)->transferring, 1);
+    // nothing is searched while it sends
+    const std::size_t before = d.sourceSearches();
+    QTest::qWait(2500);
+    QVERIFY(d.info(a.root)->done < std::uint64_t(data.size()));
+    QCOMPARE(d.info(a.root)->transferring, 1);
+    QCOMPARE(d.sourceSearches(), before);
+
+    a.shared->stop();
+    a.session.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(a.root)->transferring, 0, 90000);   // its connection times out
+    QCOMPARE(d.info(a.root)->sources, 1);   // the core comes back to it
+    QVERIFY(std::ranges::none_of(d.info(a.root)->pending, std::identity{}));
+    QVERIFY(d.sourceSearches() > before);
+    const std::size_t once = d.sourceSearches();
+    QTRY_VERIFY_WITH_TIMEOUT(d.sourceSearches() > once, 10000);
+    d.stop();
+}
+
+// Archive Preview: the range it lacks is fetched before the rest; a player keeps its place
+void tst_Ed3kDownloads::aListingsRangesComeFirst()
+{
+    QByteArray data(int(32 * kBlock), Qt::Uninitialized);
+    QRandomGenerator(13).fillRange(reinterpret_cast<quint32*>(data.data()), data.size() / 4);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("a.zip")));
+    a.session.setLimits(512 * 1024, 0);
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    Ed3kDownloadsBridge::setDownloads(&d);
+    const auto bridgeOff = qScopeGuard([] { Ed3kDownloadsBridge::setDownloads(nullptr); });
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("a.zip"), {}, {}, 0, false, 1}).has_value());
+    const std::uint64_t size = std::uint64_t(data.size());
+    // what is asked for
+    const std::vector<std::pair<std::uint64_t, std::uint64_t>> tail{{size - 1000, size - 1}};
+    QVERIFY(d.fetchFirst(a.root, tail));
+    QVERIFY(!d.fetchFirst(a.root, {}));
+    QVERIFY(!d.fetchFirst(a.root, {{size, size + 5}}));
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->blocks.back(), 30000);
+    QVERIFY2(d.info(a.root)->done < size / 2, "the end came in its turn only");
+    QVERIFY(!d.fetchFirst(a.root, tail));   // here
+
+    // the bridge: what the preview reads, and the gaps as pairs
+    const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(a.root.bytes.data()),
+                                                       qsizetype(a.root.bytes.size())).toHex());
+    const auto src = Ed3kDownloadsBridge::archiveSource(hex);
+    QVERIFY(src && !src->complete && !src->canRecover);
+    QCOMPARE(src->size, qint64(size));
+    const QList<qint64> gaps = src->volumes.first().gapPairs;
+    QVERIFY(!gaps.isEmpty() && gaps.size() % 2 == 0);
+    QVERIFY(gaps.last() < qint64(size - kBlock));
+    QVERIFY(!Ed3kDownloadsBridge::archiveSource(QString(64, u'0')));
+
+    // a player's place is not taken
+    const auto blocks = d.info(a.root)->blocks;
+    std::uint64_t missing = 0;
+    for (std::size_t i = blocks.size(); i-- > 0 && missing == 0;)
+        if (!blocks[i])
+            missing = i * kBlock;
+    if (missing > 0) {
+        QCOMPARE(d.playFrom(a.root, missing).value_or(0), missing);
+        (void)d.fetchFirst(a.root, {{0, size - 1}});
+        QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->blocks[std::size_t(missing / kBlock)], 30000);
+    }
     d.stop();
     a.shared->stop();
 }

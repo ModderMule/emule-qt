@@ -9,6 +9,7 @@
 /// ProxySettings) used by already-ported modules.
 
 #include "net/HttpValidators.h"
+#include "prefs/ArrInstance.h"
 #include "prefs/DownloadCategory.h"
 #include "prefs/IndexerConfig.h"
 #include "prefs/IndexerFeed.h"
@@ -19,6 +20,7 @@
 
 #include <functional>
 #include <QByteArray>
+#include <QCborArray>
 #include <QCborMap>
 #include <QHostAddress>
 #include <QList>
@@ -63,16 +65,22 @@ enum class HttpCacheServerAction : uint8 {
 };
 
 /// Credits of the ed3k node (credit.md), YAML `ed3k: credit:`, IPC keys `ed3kCredit*`.
-/// Off by default (§9); no default chain or contract (§7.1). The key is not a preference:
-/// Config/ed3k/credit.key (Ed3kCredit).
+/// A config starts with the public network's ledger (publicLedger()); a named network never
+/// uses it (§7.1). The key is not a preference: Config/ed3k/credit.key (Ed3kCredit).
 struct Ed3kCreditPrefs {
-    bool enabled = false;          ///< ed3kCreditEnabled
+    // public network: Avalanche L1, our node
+    static constexpr uint64 kPublicChainId = 4662;
+    static constexpr QLatin1StringView kPublicContract{"0x7dB47ff66ED4827F340C422dE2C13429DA50dB10"};
+    static constexpr QLatin1StringView kPublicRpc{
+        "https://chain.emule-qt.org:2096/ext/bc/2Z5DuiCiPPdcsJYcGs6LYYTbzr3zLbxkq2EqWikdviMUwmmzc6/rpc"};
+    // both sides are on once the network's ledger is known
+    bool useCredits = true;        ///< YAML only (read at start): false = nothing earned, sold, signed or bid
     uint64 chainId = 0;            ///< ed3kCreditChainId; 0 = none set
     QString contract;              ///< ed3kCreditContract: 0x + 40 hex; empty = none set
     uint32 quorum = 2;             ///< ed3kCreditQuorum: endpoints that must agree (§7.3), held to 1..endpoints
     uint64 bidMaxPrice = 0;        ///< ed3kCreditBidMaxPrice: µ per MiB at most per download; 0 = receipts only
-    bool sell = false;             ///< ed3kCreditSell: sell priority slots (§5.1)
-    uint64 sellFloor = 0;          ///< ed3kCreditSellFloor: µ per MiB, the lowest bid taken
+    static constexpr uint64 kSellFloorMin = 2'000'000;   ///< regular priority: at least 2 credits per MiB
+    uint64 sellFloor = kSellFloorMin;          ///< ed3kCreditSellFloor: µ per MiB, the lowest bid taken
     uint32 sellSlots = 0;          ///< ed3kCreditSellSlots: 0 = the upload queue's slots
     // autostart highspeed download: bid autoFactor from autoThreshold credits down to ~20 credits
     bool autoBid = false;          ///< ed3kCreditAutoBid
@@ -90,6 +98,18 @@ struct Ed3kCreditPrefs {
     }
     /// the bid of the autostart in µ per MiB
     [[nodiscard]] uint64 autoPrice() const { return uint64(autoFactor) * 100'000; }
+    /// defaults of a config: the ledger of the public network
+    [[nodiscard]] static Ed3kCreditPrefs publicLedger()
+    {
+        Ed3kCreditPrefs c;
+        c.chainId = kPublicChainId;
+        c.contract = kPublicContract;
+        return c;
+    }
+    [[nodiscard]] bool isPublicLedger() const
+    {
+        return chainId == kPublicChainId && contract.compare(kPublicContract, Qt::CaseInsensitive) == 0;
+    }
     bool operator==(const Ed3kCreditPrefs&) const = default;
 };
 
@@ -114,6 +134,11 @@ struct Ed3kHosterAccount {
     /// the plugin's session (JSON: an OAuth token, cookies) of this login, so a browser login
     /// is not asked again after a restart; encrypted like the password, never sent over IPC
     QByteArray session{};
+    // proxy for others (proxy.md §2, §3): accounts list only; effective while the resolver says premium
+    bool proxy = true;                       ///< offer fetches of this hoster to ed3k downloaders
+    int proxyShare = 50;                     ///< percent of trafficMax offered per budget day
+    quint64 proxyReserve = 0;                ///< bytes of trafficLeft kept for own downloads
+    quint64 proxyFallbackCap = 40ULL << 30;  ///< bytes per day when trafficMax is unlimited or unknown
     bool operator==(const Ed3kHosterAccount&) const = default;
     /// host, user and password alike (the session aside)
     [[nodiscard]] bool sameLogin(const Ed3kHosterAccount& o) const
@@ -157,6 +182,20 @@ struct Ed3kHosterPrefs {
     bool debridEnabled = true;
     /// ed3kHosterDebrid: multi-hoster logins (real-debrid.com, ...); user empty when the password is an API key
     QList<Ed3kHosterAccount> debrid;
+    // hoster proxy (proxy.md §10.1), YAML `ed3k: hoster: proxy:`
+    quint64 proxyCache = 50ULL << 30;      ///< ed3kHosterProxyCache: blob store cap in bytes; 0 = no cache
+    bool proxyCacheSeed = true;            ///< ed3kHosterProxyCacheSeed: whole blobs seeded under their root
+    static constexpr quint64 kProxyPriceMin = 3'000'000;   ///< proxy downloads: at least 3 credits per MiB, both sides
+    quint64 proxyFloor = kProxyPriceMin;   ///< ed3kHosterProxyFloor: µ credits per MiB
+    quint64 proxyMaxSize = 8ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size; 0 = no limit
+    QString proxyDeny;                     ///< ed3kHosterProxyDeny: names and links never fetched for others, wildcards by ';'
+    QString proxyCacheDir;                 ///< ed3kHosterProxyCacheDir: empty = hosterProxyTempDir()
+    // proxy download (through others' proxies), YAML `ed3k: hoster: proxyBuy:`
+    int proxyBuy = 1;                      ///< ed3kHosterProxyBuy: 0 off, 1 per download by hand, 2 by itself without premium
+    quint64 proxyBuyMaxPrice = kProxyPriceMin;  ///< ed3kHosterProxyBuyMaxPrice: highest bid, µ credits per MiB
+    quint64 proxyBuyRootlessCap = 8ULL << 30;   ///< ed3kHosterProxyBuyRootlessCap: bytes from a single proxy with nothing to compare with; 0 = no cap
+    quint64 proxyBuyDayCap = 0;            ///< ed3kHosterProxyBuyDayCap: YAML/IPC only: µ credits per local day; 0 = no cap
+    bool proxyBuySamples = true;           ///< ed3kHosterProxyBuySamples: pieces compared between proxies (proxy.md §7)
     bool operator==(const Ed3kHosterPrefs&) const = default;
 };
 
@@ -366,6 +405,16 @@ public:
     /// must read this, not maxUpload() — with the raw 0 they silently degrade to a
     /// zero-byte budget (throttler) or a zero slot cap (upload queue).
     [[nodiscard]] uint32 maxUploadLimit() const;
+
+    /// KB/s the upload may use: the limit, without one the line capacity, UNLIMITED when
+    /// that is unknown too (0, or the shipped default nobody entered). What the sending side works with; maxUploadLimit() is for
+    /// rules about the user's own limit (UL:DL ratio, display).
+    [[nodiscard]] uint32 uploadLineKB() const;
+
+    /// Download capacity in KB/s for sharing an unlimited line between engines, 0 = unknown.
+    /// The shipped default counts as unknown: nobody entered it, and it would slow a
+    /// faster line.
+    [[nodiscard]] uint32 downloadSplitCapacity() const;
 
     [[nodiscard]] uint32 maxDownload() const;
     void setMaxDownload(uint32 val);
@@ -792,6 +841,22 @@ public:
     [[nodiscard]] uint32 uploadSlotTargetRate() const;
     void setUploadSlotTargetRate(uint32 val);
 
+    /// PowerShare (transfer/PowerShare.h): requesters of chosen files go first. The mode
+    /// is a PowerShareMode and applies to files without one of their own.
+    [[nodiscard]] uint32 powerShareMode() const;
+    void setPowerShareMode(uint32 val);
+    [[nodiscard]] uint32 powerShareOnSources() const;
+    void setPowerShareOnSources(uint32 val);
+    [[nodiscard]] uint32 powerShareOffSources() const;
+    void setPowerShareOffSources(uint32 val);
+    [[nodiscard]] uint32 powerShareStopCopies() const;
+    void setPowerShareStopCopies(uint32 val);
+    /// Comma separated; not empty: automatic only for files with one of them in the name.
+    [[nodiscard]] QString powerShareKeywords() const;
+    void setPowerShareKeywords(const QString& val);
+    [[nodiscard]] uint32 powerShareSlotPercent() const;
+    void setPowerShareSlotPercent(uint32 val);
+
     /// Open extra upload slots (up to twice the normal count) while the upload limit
     /// is not reached because the peers take too little. Off by default.
     [[nodiscard]] bool uploadUnderfillSlots() const;
@@ -1204,6 +1269,10 @@ public:
     /// NewsServer. Empty when no temp dir is configured.
     [[nodiscard]] QString usenetTempDir() const;
 
+    /// The hoster proxy's blob store when no cache folder is set: "HosterProxy" in the first
+    /// temp dir (usually the bigger partition). Empty when no temp dir is configured.
+    [[nodiscard]] QString hosterProxyTempDir() const;
+
     /// Whether @p path is inside usenetTempDir(). The one question SharedFileList
     /// asks, so the path comparison lives here rather than being re-spelled at
     /// each call site.
@@ -1543,6 +1612,10 @@ public:
     [[nodiscard]] int btSeedTimeLimitMinutes() const;
     void setBtSeedTimeLimitMinutes(int val);
 
+    /// Stop seeding once the swarm has this many other seeds. 0 = no limit.
+    [[nodiscard]] int btSeedMinSeeds() const;
+    void setBtSeedMinSeeds(int val);
+
     /// Share of the global limits BitTorrent keeps while eD2K and Usenet are busy,
     /// percent 1–99. Below them in priority; idle bandwidth is borrowed in full.
     [[nodiscard]] int btDownloadSharePercent() const;
@@ -1639,6 +1712,7 @@ public:
     static constexpr int kMaxBtConnections = 5000;
     static constexpr int kMaxBtSeedRatioPercent = 10000;
     static constexpr int kMaxBtSeedTimeLimitMinutes = 525600;   // one year
+    static constexpr int kMaxBtSeedMinSeeds = 1000;
 
     // -- ed3k (packmule) -------------------------------------------------------
     //
@@ -1701,6 +1775,16 @@ public:
     /// eD2K downloads also fetch from ed3k peers, dual peers over ed3k (Protocol.md §14.4)
     [[nodiscard]] bool ed3kJointDownloads() const;
     void setEd3kJointDownloads(bool val);
+    [[nodiscard]] bool ed3kCandidates() const;
+    void setEd3kCandidates(bool val);
+    /// Downloads with fewer sources look for candidates. YAML only (`candidateSources`).
+    [[nodiscard]] int ed3kCandidateSources() const;
+    void setEd3kCandidateSources(int val);
+    static constexpr int kMaxEd3kCandidateSources = 100000;
+    /// Share of a file proven under both hashes from which a candidate's `ed2k` ALIAS goes out
+    /// before the download is complete; 0 = never before. YAML only (`candidateAliasPercent`).
+    [[nodiscard]] int ed3kCandidateAliasPercent() const;
+    void setEd3kCandidateAliasPercent(int val);
 
     /// Share Usenet posts over ed3k. Off holds them back (usenet.md §6): no article list,
     /// post set or nzb/nzb-file ALIAS records go out; the members are shared all the same. Default on.
@@ -1780,6 +1864,10 @@ public:
     /// Share of the upload limit for others' paths, 1 to 100 %. Default 25. `ed3kHopShare`.
     [[nodiscard]] int ed3kHopShare() const;
     void setEd3kHopShare(int val);
+    /// Forward for others' paths also while not hiding (hops.md §5; HOP needs ROUTER or a cone
+    /// leaf). Default on; live. IPC/REST `ed3kForward`.
+    [[nodiscard]] bool ed3kForward() const;
+    void setEd3kForward(bool val);
     /// The proxy share reports under the anonymous key go through (subscription.md §5.3,
     /// ED3K_HTTP_VIA_ANON_REPORT_PROXY), never directly; type 0 = off (no reports there).
     /// Types: PROXYTYPE_SOCKS5, PROXYTYPE_HTTP11.
@@ -2098,6 +2186,31 @@ public:
     [[nodiscard]] bool webServerGzipEnabled() const;
     void setWebServerGzipEnabled(bool val);
 
+    /// Sonarr/Radarr bridge: qBittorrent API (/api/v2) and Torznab (/torznab/api) on
+    /// the web server port, password / apikey = webServerApiKey.
+    [[nodiscard]] bool arrApiEnabled() const;
+    void setArrApiEnabled(bool val);
+    /// Arr instances polled for Wanted > Missing (synthetic Torznab RSS).
+    [[nodiscard]] QList<ArrInstance> arrInstances() const;
+    void setArrInstances(const QList<ArrInstance>& val);
+    /// Minutes between Wanted polls; 0 = no synthetic feed.
+    [[nodiscard]] int arrWantedPollMinutes() const;
+    void setArrWantedPollMinutes(int val);
+    /// How long a Torznab search waits for eD2K/Kad results.
+    [[nodiscard]] int arrSearchWaitSeconds() const;
+    void setArrSearchWaitSeconds(int val);
+
+    /// Gluetun control server: forwarded VPN port -> eD2K or BitTorrent port.
+    [[nodiscard]] bool gluetunEnabled() const;
+    void setGluetunEnabled(bool val);
+    [[nodiscard]] QString gluetunUrl() const;
+    void setGluetunUrl(const QString& val);
+    [[nodiscard]] QString gluetunApiKey() const;
+    void setGluetunApiKey(const QString& val);
+    /// "ed2k" (TCP + UDP) or "bt"
+    [[nodiscard]] QString gluetunPortTarget() const;
+    void setGluetunPortTarget(const QString& val);
+
     /// Origins allowed to call the REST API from a browser. Empty = no CORS.
     [[nodiscard]] QStringList webServerCorsAllowedOrigins() const;
     void setWebServerCorsAllowedOrigins(const QStringList& val);
@@ -2274,6 +2387,9 @@ public:
     /// ed3k room moderators marked by a gold star; off: the IRC "@"
     [[nodiscard]] bool chatModStar() const;
     void setChatModStar(bool val);
+    /// ed3k room members may invite us to a private chat (room.md §2.7); default off
+    [[nodiscard]] bool chatRoomPrivateMessages() const;
+    void setChatRoomPrivateMessages(bool val);
     /// ed3k room images (and videos, chatRoomVideos) fetched and shown in the chat; off: a
     /// file line, a click fetches
     [[nodiscard]] bool chatRoomMedia() const;
@@ -2415,6 +2531,10 @@ public:
     /// (unfinished part data, boundary dots), 2 simple linear bar (GUI enum DownloadBarMode).
     [[nodiscard]] int downloadBarMode() const;
     void setDownloadBarMode(int val);
+    /// Display > date format (DateFormatMode): 0 OS locale, 1 language, 2 ISO. The GUI
+    /// keeps its own copy in uistate.yml and sends it here for the web interface (#250).
+    [[nodiscard]] int dateFormat() const;
+    void setDateFormat(int val);
     /// Downloads with a transferring source, and those sources (A4AF rows too), in bold.
     [[nodiscard]] bool showActiveDownloadsBold() const;
     void setShowActiveDownloadsBold(bool val);
@@ -2720,5 +2840,8 @@ private:
 
 /// Global preferences instance.
 extern Preferences thePrefs;
+
+/// The "arrInstances" IPC list: entries without a URL dropped, at most 16.
+[[nodiscard]] QList<ArrInstance> arrInstancesFromCbor(const QCborArray& list);
 
 } // namespace eMule

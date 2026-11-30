@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QObject>
 #include <QStringList>
+#include <QTimer>
 
 #include <memory>
 
@@ -167,6 +168,7 @@ private:
     void handleGetKnownTypes(const Ipc::IpcMessage& msg);
     void handleGetSharedFiles(const Ipc::IpcMessage& msg);
     void handleSetSharedFilePriority(const Ipc::IpcMessage& msg);
+    void handleSetPowerShareMode(const Ipc::IpcMessage& msg);
     void handleReloadSharedFiles(const Ipc::IpcMessage& msg);
     void handleRehashAllSharedFiles(const Ipc::IpcMessage& msg);
     void handleMigrateEd2kCompat(const Ipc::IpcMessage& msg);
@@ -222,6 +224,7 @@ private:
     void handleGetConvertJobs(const Ipc::IpcMessage& msg);
     void handleFindLegacyProfiles(const Ipc::IpcMessage& msg);
     void handleImportLegacyProfile(const Ipc::IpcMessage& msg);
+    void handleBackupConfig(const Ipc::IpcMessage& msg);
     void handleRemoveConvertJob(const Ipc::IpcMessage& msg);
     void handleRetryConvertJob(const Ipc::IpcMessage& msg);
     void handleStopDownload(const Ipc::IpcMessage& msg);
@@ -265,6 +268,7 @@ private:
     void handleGetIndexerFeeds(const Ipc::IpcMessage& msg);
     void handleSetIndexerFeeds(const Ipc::IpcMessage& msg);
     void handlePollIndexerFeedNow(const Ipc::IpcMessage& msg);
+    void handleShowIndexerFeed(const Ipc::IpcMessage& msg);
     void handleInspectIndexerResult(const Ipc::IpcMessage& msg);
 
     // Usenet (720-799)
@@ -330,7 +334,6 @@ private:
     void handleGetCollectionInfo(const Ipc::IpcMessage& msg);
     void handleSaveCollection(const Ipc::IpcMessage& msg);
     void handleGetKnownFiles(const Ipc::IpcMessage& msg);
-    void handleRecoverArchivePreview(const Ipc::IpcMessage& msg);
 
     /// Reject @p msg when Kad cannot serve it, using the same wording as the Kad branch of
     /// handleStartSearch so every rejection reads alike in the GUI.
@@ -377,6 +380,9 @@ private:
     bool m_isGui = false;
     qint64 m_guiPid = 0;
     QStringList m_guiRelaunch;
+    static constexpr qint64 kPreHandshakeInput = 256 * 1024;
+    static constexpr int kHandshakeTimeoutMs = 30'000;
+    QTimer m_handshakeTimer;
     /// Requests that arrived while theApp.loading and need the file lists.
     Ipc::DeferredRequests m_deferred;
     /// Replayed read seqId -> older identical reads that get a copy of its reply

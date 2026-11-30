@@ -47,6 +47,7 @@
 #include "utils/ContainerDrop.h"
 
 #include "IpcMessage.h"
+#include "net/BindAddress.h"
 #include "prefs/Preferences.h"
 #include "utils/MediaSniff.h"
 #include "utils/WebServices.h"
@@ -65,12 +66,14 @@
 #include "utils/StatusBarNotifier.h"
 #include "utils/AppActivation.h"
 #include "utils/StringUtils.h"
+#include "dialogs/FolderPickerDialog.h"
 #include "utils/TaskbarProgress.h"
 
 #include "dialogs/PasteLinksDialog.h"
 #include "dialogs/ToolbarCustomizeDialog.h"
 #include "app/SkinIcons.h"
 #include "utils/ModalHost.h"
+#include "utils/ArgStr.h"
 
 #include <QAction>
 #include <QMimeData>
@@ -118,6 +121,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -338,7 +342,7 @@ MainWindow::MainWindow(QWidget* parent)
 
         const QString released = info.date.isValid()
             ? tr("Version %1 of eMule Qt was released on %2.")
-                  .arg(info.latest, QLocale().toString(info.date, QLocale::LongFormat))
+                  .arg(info.latest, toDisplayString(info.date, QLocale::LongFormat))
             : tr("Version %1 of eMule Qt is available.").arg(info.latest);
 
         // Optional manifest "description" + "changelog" bullets; both empty = old plain text
@@ -459,6 +463,33 @@ void MainWindow::applyFeatureTabs()
         log->setHosterTabVisible(thePrefs.hosterDownloadsOn(), thePrefs.hosterVerboseLog());
         log->setEd3kTabsVisible(thePrefs.ed3kEnabled(), thePrefs.ed3kVerboseLog());
     }
+    // the hoster proxy's store node follows the hoster switch
+    if (m_sharedFilesPanel)
+        m_sharedFilesPanel->setProxyCacheVisible(thePrefs.hosterDownloadsOn());
+
+    m_torrentsShown = !isTabHidden(TabTorrents);
+    m_hosterShown = !isTabHidden(TabHoster);
+    m_usenetShown = !isTabHidden(TabUsenet);
+}
+
+void MainWindow::applyFeatureSwitches()
+{
+    // a feature switched on brings its button back, even one removed from a customized toolbar
+    bool toolbarChanged = false;
+    if (!m_torrentsShown && !isTabHidden(TabTorrents))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Torrents);
+    if (!m_hosterShown && !isTabHidden(TabHoster))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Hoster);
+    if (!m_usenetShown && !isTabHidden(TabUsenet))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Usenet);
+
+    m_serverPanel->logWidget()->setLeecherTabVisible(thePrefs.antiLeecher() || thePrefs.clientAnalyzer());
+    m_searchPanel->setEd3kMethodVisible(thePrefs.ed3kEnabled());
+    m_searchPanel->setTorrentSearchVisible(thePrefs.btEnabled());
+    if (toolbarChanged)
+        rebuildToolbar();   // applies the tabs too
+    else
+        applyFeatureTabs();
 }
 
 void MainWindow::onToolbarAction(QAction* action)
@@ -550,6 +581,11 @@ void MainWindow::setIpcClient(IpcClient* ipc)
         connect(ipc, &IpcClient::clientSharedFilesReceived, this,
                 &MainWindow::onClientSharedFilesReceived, Qt::UniqueConnection);
 
+    // network switches are the core's: the GUI copy lands after Options closed
+    if (ipc)
+        connect(ipc, &IpcClient::preferencesMirrored, this, &MainWindow::applyFeatureSwitches,
+                Qt::UniqueConnection);
+
     // ed3k node label: asked once per connection, then pushed
     if (ipc) {
         connect(ipc, &IpcClient::connected, this, &MainWindow::requestEd3kStatus, Qt::UniqueConnection);
@@ -604,14 +640,14 @@ void MainWindow::showOptionsDialog(int page)
                          tr("eMule Version %1 ready").arg(QCoreApplication::applicationVersion()),
                          soundFile);
     });
+    QString showFeed;   // "Show Feed" closed the dialog
+    connect(&dlg, &OptionsDialog::showFeedRequested, this, [&showFeed](const QString& name) { showFeed = name; });
     const bool hadSpeedGraph = (m_speedGraph != nullptr);
     const bool hadDwlPercentage = thePrefs.showDwlPercentage();
     const int hadBarMode = thePrefs.downloadBarMode();
     const bool hadActiveBold = thePrefs.showActiveDownloadsBold();
     const int hadDepth3D = thePrefs.depth3D();
-    const bool hadTorrents = !isTabHidden(TabTorrents);
-    const bool hadHoster = !isTabHidden(TabHoster);
-    const bool hadUsenet = !isTabHidden(TabUsenet);
+    const int hadDateFormat = theUiState.dateFormat();
 
     dlg.exec();
     updateSpeedLimitTip();
@@ -619,24 +655,16 @@ void MainWindow::showOptionsDialog(int page)
     applyToolbarBadges();
     m_ircPanel->applyChatPrefs();
 
-    // a feature switched on brings its button back, even one removed from a customized toolbar
-    bool toolbarChanged = false;
-    if (!hadTorrents && !isTabHidden(TabTorrents))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Torrents);
-    if (!hadHoster && !isTabHidden(TabHoster))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Hoster);
-    if (!hadUsenet && !isTabHidden(TabUsenet))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Usenet);
-
-    // Progress bars read the prefs at paint; paused rows get no push to repaint them
+    // Progress bars and date columns read the prefs at paint; paused rows get no push to repaint them
     if (thePrefs.showDwlPercentage() != hadDwlPercentage
         || thePrefs.downloadBarMode() != hadBarMode
         || thePrefs.showActiveDownloadsBold() != hadActiveBold
-        || thePrefs.depth3D() != hadDepth3D)
+        || thePrefs.depth3D() != hadDepth3D
+        || theUiState.dateFormat() != hadDateFormat)
         update();
 
-    // Rebuild toolbar if speed graph visibility or the button order changed
-    if (toolbarChanged || thePrefs.showSpeedGraph() != hadSpeedGraph)
+    // Rebuild toolbar if speed graph visibility changed
+    if (thePrefs.showSpeedGraph() != hadSpeedGraph)
         rebuildToolbar();
     else if (m_speedGraph)
         m_speedGraph->setTimeRangeMinutes(
@@ -664,16 +692,18 @@ void MainWindow::showOptionsDialog(int page)
     updateWindowTitle();
 
     m_serverPanel->logWidget()->setIpcTabVisible(thePrefs.enableIpcLog());
-    m_serverPanel->logWidget()->setLeecherTabVisible(thePrefs.antiLeecher() || thePrefs.clientAnalyzer());
-    m_searchPanel->setEd3kMethodVisible(thePrefs.ed3kEnabled());
-    m_searchPanel->setTorrentSearchVisible(thePrefs.btEnabled());
-    applyFeatureTabs();
+    applyFeatureSwitches();   // again on preferencesMirrored: the core's values land later
     m_serverPanel->refreshUpdateUrl();   // Options "List..." edits the same URL
     updateFreeSpaceLabel();
     updateSessionTotalsLabel();
 
     // The daemon reacts to logToDiskCore over IPC; logToDiskGui is ours to act on.
     LogWidget::applyLogFileSettings();
+
+    if (!showFeed.isEmpty()) {
+        switchToTab(TabSearch);
+        m_searchPanel->showIndexerFeed(showFeed);
+    }
 
     m_taskbarProgress->setEnabled(theUiState.showTaskbarProgress());
 
@@ -812,6 +842,18 @@ void MainWindow::setNetworkBlocked(bool blocked, const QString& reason)
                                    "is available").arg(reason));
     m_netBlocked = blocked;
     m_netBlockReason = reason;
+    updateBindScope();
+}
+
+void MainWindow::updateBindScope()
+{
+    using namespace BindAddress;
+    const QString selector = thePrefs.bindAddress().trimmed();
+    // a container's core is on loopback, yet its interface is not here: it is up, we do not see it
+    const bool foreign = !selector.isEmpty() && m_ipc
+        && (!m_ipc->isLocalConnection()
+            || (!m_netBlocked && resolve(selector, localInterfaces()).state == State::Blocked));
+    setForeign(foreign);
 }
 
 void MainWindow::setConnectionOffline(bool offline, const QString& reason)
@@ -859,6 +901,11 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
                                 status.value(QStringLiteral("hide")).toMap().value(QStringLiteral("running")).toBool()};
     if (m_transferPanel)
         m_transferPanel->setEd3kKeyState(keyState);
+    const QCborMap credit = status.value(QStringLiteral("credit")).toMap();
+    if (m_transferPanel)
+        m_transferPanel->setCreditStatus(credit);
+    if (m_hosterPanel)
+        m_hosterPanel->setCreditStatus(credit);
     if (m_sharedFilesPanel)
         m_sharedFilesPanel->setEd3kKeyState(keyState);
     const bool running = status.value(QStringLiteral("running")).toBool();
@@ -914,10 +961,10 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
     const QString nodeId = status.value(QStringLiteral("nodeId")).toString();
     // was: m_statusEd3k->setToolTip(tr("ed3k node %1\nUDP port: ...").arg(...));
     QString tip = tr("ed3k node %1\nUDP port: %2\nContacts: %3\nIPv4: %4\nIPv6: %5\nRouter: %6")
-                      .arg(nodeId.left(8).toUpper())
-                      .arg(status.value(QStringLiteral("udpPort")).toInteger())
-                      .arg(contacts)
-                      .arg(className(class4), className(class6), router ? tr("yes") : tr("no"));
+                      .arg(argStr(nodeId.left(8).toUpper()),
+                           argStr(status.value(QStringLiteral("udpPort")).toInteger()),
+                           argStr(contacts),
+                           argStr(className(class4)), argStr(className(class6)), argStr(router ? tr("yes") : tr("no")));
     // firewalled by class only: no ed3k node probed the port (tiny network), vs. a probe failed
     const qint64 untested = status.value(QStringLiteral("natUntested")).toInteger();
     if (firewalled)
@@ -938,8 +985,8 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
     const QCborMap hide = status.value(QStringLiteral("hide")).toMap();
     if (hide.value(QStringLiteral("running")).toBool())
         tip += QLatin1Char('\n') + tr("hidden (%1/%2 paths)")
-                                       .arg(hide.value(QStringLiteral("built")).toInteger())
-                                       .arg(hide.value(QStringLiteral("paths")).toInteger());
+                                       .arg(argStr(hide.value(QStringLiteral("built")).toInteger()),
+                                            argStr(hide.value(QStringLiteral("paths")).toInteger()));
     m_statusEd3k->setToolTip(tip);
     m_statusEd3kIcon->setToolTip(tip);
     m_statusEd3kIcon->show();
@@ -1211,7 +1258,7 @@ void MainWindow::showCoreStartProblem(CoreStartWatch::Problem problem)
     if (problem == Problem::None || !m_ipc)
         return;
 
-    const QString where = QStringLiteral("%1:%2").arg(m_ipc->daemonHost()).arg(m_ipc->daemonPort());
+    const QString where = QStringLiteral("%1:%2").arg(argStr(m_ipc->daemonHost()), argStr(m_ipc->daemonPort()));
     QString text;
     switch (problem) {
     case Problem::CoreExited: {
@@ -1616,6 +1663,13 @@ void MainWindow::buildToolsMenu()
         tr("Import Downloads (eM,eD,ON)..."),
         this, &MainWindow::onImportDownloads);
 
+    // #268, extended controls only (declutter switch)
+    if (thePrefs.showExtControls())
+        m_toolsMenu->addAction(
+            skinIcon(QStringLiteral(":/icons/Incoming.ico")),
+            tr("Backup Config..."),
+            this, &MainWindow::onBackupConfig);
+
     m_toolsMenu->addAction(
         skinIcon(QStringLiteral(":/icons/IPFilter.ico")),
         tr("IP Filter..."),
@@ -1827,6 +1881,41 @@ void MainWindow::onIPFilter()
     // MFC MP_HM_IPFILTER opens CIPFilterDlg, not the options page
     IPFilterDialog dlg(m_ipc, this);
     dlg.exec();
+}
+
+void MainWindow::onBackupConfig()
+{
+    if (!m_ipc || !m_ipc->isConnected()) {
+        QMessageBox::warning(this, tr("Backup Config"), tr("Not connected to the core."));
+        return;
+    }
+    // on the core's disk: a remote core gets its folder tree
+    const QString dir = FolderPickerDialog::getExistingDirectory(
+        this, m_ipc, tr("Backup Config: folder for the backup"), QDir::homePath());
+    if (dir.isEmpty())
+        return;
+    Ipc::IpcMessage req(Ipc::IpcMsgType::BackupConfig);
+    req.append(dir);
+    m_ipc->sendRequest(std::move(req), [self = QPointer<MainWindow>(this)](const Ipc::IpcMessage& resp) {
+        if (!self)
+            return;
+        if (!resp.fieldBool(0)) {
+            QMessageBox::warning(self, tr("Backup Config"),
+                                 tr("The backup failed: %1").arg(resp.fieldString(1)));
+            return;
+        }
+        const QCborMap m = resp.fieldMap(1);
+        const QString folder = QDir::toNativeSeparators(m.value(QStringLiteral("folder")).toString());
+        QString text = tr("Config backed up to\n%1\n\n%2 files, %3.")
+                           .arg(argStr(folder),
+                                argStr(m.value(QStringLiteral("files")).toInteger()),
+                                argStr(formatByteSize(m.value(QStringLiteral("bytes")).toInteger())));
+        if (const auto failed = m.value(QStringLiteral("failed")).toInteger(); failed > 0)
+            text += u'\n' + tr("%1 files could not be copied, see the log.").arg(failed);
+        text += QStringLiteral("\n\n") + tr("To restore: quit eMule Qt and its core, then copy the "
+                                              "folder's contents over the config folder.");
+        QMessageBox::information(self, tr("Backup Config"), text);
+    });
 }
 
 void MainWindow::onPasteLinks()
@@ -2094,7 +2183,7 @@ void MainWindow::loadToolbarSkin(const QString& path)
         return;
     if (!m_toolbarSkin.loadStrip(path)) {
         logWarning(QStringLiteral("Toolbar bitmap %1 is not a strip of %2 or more square tiles, "
-                                  "using the default icons").arg(path).arg(kOfficialToolbarTiles));
+                                  "using the default icons").arg(argStr(path), argStr(kOfficialToolbarTiles)));
     }
 }
 
@@ -2467,33 +2556,18 @@ void MainWindow::setupStatusBar()
     sb->addWidget(m_statusMsg, 1);
 
     // Free space of the current window's save folder (#165, as qBittorrent's)
-    m_statusFreeSpace = new QLabel(this);
-    m_statusFreeSpace->hide();
-    sb->addPermanentWidget(m_statusFreeSpace);
+    m_statusFreeSpaceWidget = addStatusPane(QStringLiteral(":/icons/HardDisk.ico"), m_statusFreeSpace);
+    m_statusFreeSpaceWidget->hide();
     connect(m_pages, &QStackedWidget::currentChanged, this, &MainWindow::updateFreeSpaceLabel);
 
     // Session totals of all networks (#223, as qBittorrent's status bar)
-    m_statusSessionTotals = new QLabel(this);
-    m_statusSessionTotals->hide();
-    sb->addPermanentWidget(m_statusSessionTotals);
+    m_statusSessionTotalsWidget = addStatusPane(QStringLiteral(":/icons/TransferUpDown.ico"), m_statusSessionTotals);
+    m_statusSessionTotalsWidget->hide();
 
     // Users/Files indicator with green person icon (matching MFC status bar)
-    m_statusUsersWidget = new QWidget(this);
-    auto* usersLayout = new QHBoxLayout(m_statusUsersWidget);
-    usersLayout->setContentsMargins(0, 0, 0, 0);
-    usersLayout->setSpacing(2);
-
-    auto* usersIcon = new QLabel;
-    usersIcon->setFixedSize(16, 16);
-    usersIcon->setScaledContents(true);
-    setSkinPixmap(usersIcon, QStringLiteral(":/icons/User.ico"));
-    usersLayout->addWidget(usersIcon);
-
-    m_statusUsersLabel = new QLabel(tr("Users: 0 | Files: 0"));
-    usersLayout->addWidget(m_statusUsersLabel);
-
+    m_statusUsersWidget = addStatusPane(QStringLiteral(":/icons/User.ico"), m_statusUsersLabel);
+    m_statusUsersLabel->setText(tr("Users: 0 | Files: 0"));
     m_statusUsersWidget->installEventFilter(this);
-    sb->addPermanentWidget(m_statusUsersWidget);
 
     // Up/Down speed indicator: one combined arrow icon, red = idle, green = active
     // (MFC SBarUpDown + ShowTransferStateIcon)
@@ -2603,6 +2677,12 @@ void MainWindow::setupStatusBar()
     });
     connect(m_ircPanel, &IrcPanel::unreadChanged, this, [this](bool unread) { setChatUnread(TabIRC, unread); });
     connect(m_ircPanel, &IrcPanel::messageArrived, this, [this](bool mention) { chatAttention(mention); });
+
+    // The texts clip in a narrow window instead of setting its minimum width (#271)
+    for (auto* label : sb->findChildren<QLabel*>()) {
+        if (label->minimumWidth() == 0)
+            label->setMinimumWidth(1);
+    }
 }
 
 void MainWindow::requestEd3kStatus()
@@ -2620,8 +2700,7 @@ void MainWindow::setupPages()
     m_pages = new QStackedWidget(this);
     // Each page sits in a scroll area (addPage()), so the pages' size hints no
     // longer set the window minimum: with large fonts that outgrew small screens
-    // (bug report #7). A floor instead, MFC's dialog has none at all.
-    m_pages->setMinimumSize(400, 240);
+    // (bug report #7). No floor either, as MFC's dialog (#271).
     setCentralWidget(m_pages);
 
     // Tab 0: Kad
@@ -2643,6 +2722,8 @@ void MainWindow::setupPages()
     addPage(m_searchPanel);
     connect(m_searchPanel, &SearchPanel::indexerOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageIndexers); });
+    connect(m_searchPanel, &SearchPanel::feedOptionsRequested, this,
+            [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
 
     // Wire "Search Related Files" from TransferPanel → SearchPanel
     connect(m_transferPanel, &TransferPanel::searchRequested,
@@ -3543,6 +3624,23 @@ void MainWindow::chatAttention(bool mention, bool soundDone)
     }
 }
 
+QWidget* MainWindow::addStatusPane(const QString& icon, QLabel*& label)
+{
+    auto* pane = new QWidget(this);
+    auto* layout = new QHBoxLayout(pane);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto* iconLabel = new QLabel(pane);
+    iconLabel->setFixedSize(16, 16);
+    iconLabel->setScaledContents(true);
+    setSkinPixmap(iconLabel, icon);
+    layout->addWidget(iconLabel);
+    label = new QLabel(pane);
+    layout->addWidget(label);
+    statusBar()->addPermanentWidget(pane);
+    return pane;
+}
+
 void MainWindow::updateFreeSpaceLabel()
 {
     if (!m_statusFreeSpace)
@@ -3559,14 +3657,14 @@ void MainWindow::updateFreeSpaceLabel()
     if (folder.isEmpty())
         folder = m_saveFolderSpace.value(QStringLiteral("incoming")).toMap();
     if (!thePrefs.showStatusBarFreeSpace() || folder.isEmpty()) {
-        m_statusFreeSpace->hide();
+        m_statusFreeSpaceWidget->hide();
         return;
     }
     const QCborValue free = folder.value(QStringLiteral("free"));
     m_statusFreeSpace->setText(tr("Free space: %1")
                                    .arg(free.isInteger() ? formatByteSize(free.toInteger()) : tr("N/A")));
-    m_statusFreeSpace->setToolTip(QDir::toNativeSeparators(folder.value(QStringLiteral("path")).toString()));
-    m_statusFreeSpace->show();
+    m_statusFreeSpaceWidget->setToolTip(QDir::toNativeSeparators(folder.value(QStringLiteral("path")).toString()));
+    m_statusFreeSpaceWidget->show();
 }
 
 void MainWindow::updateSessionTotalsLabel()
@@ -3574,7 +3672,7 @@ void MainWindow::updateSessionTotalsLabel()
     if (!m_statusSessionTotals)
         return;
     if (!thePrefs.showStatusBarSessionTotals() || m_sessionTotals.isEmpty()) {
-        m_statusSessionTotals->hide();
+        m_statusSessionTotalsWidget->hide();
         return;
     }
     static constexpr std::pair<QLatin1StringView, const char*> kNetworks[] = {
@@ -3598,9 +3696,9 @@ void MainWindow::updateSessionTotalsLabel()
     }
     m_statusSessionTotals->setText(tr("Session: Down %1 / Up %2")
                                        .arg(formatByteSize(down), formatByteSize(up)));
-    m_statusSessionTotals->setToolTip(lines.isEmpty() ? tr("Nothing transferred since the core started")
+    m_statusSessionTotalsWidget->setToolTip(lines.isEmpty() ? tr("Nothing transferred since the core started")
                                                       : lines.join(QLatin1Char('\n')));
-    m_statusSessionTotals->show();
+    m_statusSessionTotalsWidget->show();
 }
 
 // MFC CemuleDlg::ShowUserCount: "Users:ed2k(kad)|Files:ed2k(kad)" when both are up

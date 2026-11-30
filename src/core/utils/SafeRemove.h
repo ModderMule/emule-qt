@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file SafeRemove.h
-/// @brief The one way to delete a folder tree: QDir(path).removeRecursively() with a guard.
+/// @brief The one way to delete a folder tree: guarded, and never through a link or junction.
 ///
 /// QDir("") is the working directory, and a relative path is resolved against it: an unset
 /// scratch-folder field once wiped the daemon's working directory on shutdown. Every
@@ -11,6 +11,7 @@
 #include "utils/Log.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
@@ -49,14 +50,48 @@ namespace eMule {
     return {};
 }
 
-/// QDir(@p path).removeRecursively(), refused (false, logged) for an unsafe path.
+/// A link or junction itself, never what it points to.
+[[nodiscard]] inline bool isDirLink(const QFileInfo& fi)
+{
+    return fi.isJunction() || fi.isSymLink();
+}
+
+/// QDir::removeRecursively() follows NTFS junctions and empties their target: not this.
+inline bool removeDirTreeUnchecked(const QString& path)
+{
+    const QFileInfo top(path);
+    if (isDirLink(top))
+        return QDir().rmdir(path) || QFile::remove(path);
+    if (!top.exists())
+        return true;
+    bool ok = true;
+    // listed whole first: entries go while we walk
+    const QFileInfoList entries = QDir(path).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    for (const QFileInfo& fi : entries) {
+        const QString p = fi.filePath();
+        if (isDirLink(fi)) {
+            ok = (QDir().rmdir(p) || QFile::remove(p)) && ok;
+        } else if (fi.isDir()) {
+            ok = removeDirTreeUnchecked(p) && ok;
+        } else if (!QFile::remove(p)) {
+            // read-only (Windows), as removeRecursively()
+            const bool gone = QFile::setPermissions(p, fi.permissions() | QFileDevice::WriteUser) && QFile::remove(p);
+            ok = (gone || !QFileInfo::exists(p)) && ok;
+        }
+    }
+    return QDir().rmdir(path) && ok;
+}
+
+/// Deletes the tree @p path, refused (false, logged) for an unsafe path. Links and junctions
+/// in it go, what they point to stays.
 inline bool removeDirTree(const QString& path)
 {
     if (const QString why = unsafeDirTreeReason(path); !why.isEmpty()) {
         logWarning(QStringLiteral("Refused to delete folder tree \"%1\": %2").arg(path, why));
         return false;
     }
-    return QDir(path).removeRecursively();
+    // cleaned: "link/" would be what the link points to
+    return removeDirTreeUnchecked(QDir::cleanPath(path));
 }
 
 } // namespace eMule

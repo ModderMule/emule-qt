@@ -274,7 +274,14 @@ private:
     void releaseOrphan(const ::ed3k::Root& root);
     /// The files of a version, inner sets and mounts flattened (depth-limited).
     [[nodiscard]] std::vector<Ed3kSetEntry> flatten(const Set& s, const QByteArray& file) const;
-    void flattenInto(const Set& s, const QByteArray& file, const QString& prefix, int depth, std::vector<Ed3kSetEntry>& out) const;
+    /// What one flatten() may still open (file-set.md §2.5: the rest stays unopened). A set
+    /// named in many places is listed at each: without it the list grows by a power per level.
+    struct FlattenBudget {
+        std::size_t entries = 1'000'000;
+        std::size_t bytes = 256U << 20;   ///< manifests parsed
+    };
+    void flattenInto(const Set& s, const QByteArray& file, const QString& prefix, int depth, FlattenBudget& budget,
+                     std::vector<Ed3kSetEntry>& out) const;
     [[nodiscard]] Info infoOf(const Set& s) const;
     [[nodiscard]] QString setDir(const Set& s) const;
     [[nodiscard]] static std::optional<Link> parseLink(const QString& link);

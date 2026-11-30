@@ -1,4 +1,6 @@
 #include "Ed3kHosterJoin.h"
+#include "Ed3kProxyLinkFilter.h"
+#include "Ed3kShared.h"
 
 #include "Ed3kHide.h"
 #include "Ed3kSession.h"
@@ -10,7 +12,10 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/PathUtils.h"
+#include "utils/FileRelocate.h"
 #include "utils/SafeRemove.h"
+#include "utils/ArgStr.h"
+#include "utils/HosterLinkPrivacy.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -66,6 +71,8 @@ constexpr int kMaxReadFailures = 50;
 constexpr qint64 kLookupMs = 45 * 1000;
 /// a hoster wait longer than this lets a peer's link stand in
 constexpr qint64 kLongWaitMs = 5 * 60 * 1000;
+constexpr int kOwnTimeoutMs = 10 * 60 * 1000;            ///< a piece fetched with the own account
+constexpr std::uint64_t kOwnSlack = 768ULL << 10;        ///< JD's write buffer must reach the disk
 /// resume only past this many bytes; below it, starting over costs less than the copy
 constexpr std::uint64_t kMinResume = 1024 * 1024;
 /// rootless: how far the bytes on disk go is saved in steps of this (less is lost on a restart)
@@ -100,7 +107,12 @@ constexpr std::size_t kReportsUntilCheck = 3;
 constexpr qint64 kAliasWaitMs = 2 * 3600 * 1000;
 /// ALIAS records of a root per scheme the core keeps (alias.md §3); links linkShare takes
 constexpr int kMaxAliasLinks = 4;
+/// a bought file not proven: an ALIAS record is looked for this often, this long (proxy.md §8 keep)
+constexpr qint64 kProofEveryMs = 6 * 3600 * 1000;
+constexpr qint64 kProofKeepMs = 7LL * 24 * 3600 * 1000;
 constexpr int kMaxShareLinks = 8;
+/// other links of a file proxies may fetch too (proxy.md §7.1)
+constexpr int kMaxProxyMirrors = 4;
 /// an unfinished item in Temp: <key>.hoster.part and its state <key>.hoster.part.met (JSON)
 const QString kPartSuffix = QStringLiteral(".hoster.part");
 const QString kMetSuffix = QStringLiteral(".hoster.part.met");
@@ -181,6 +193,45 @@ struct Ed3kHosterJoin::Entry {
     std::uint64_t tailAt = 0;
     Ed3kResolver::TaskId tailTask = 0;   ///< the tail fetch running
     bool tailFailed = false;             ///< the hoster cannot do one: not tried again this run
+    /// what was bought through proxies (Ed3kProxyPlan), while the buyer does not run it
+    QJsonObject proxy;
+    bool proxyAuto = false;              ///< the switch chose the proxies, not the user
+    bool proxyAutoTried = false;         ///< none of use: the link itself (this run)
+    int proxyLogged = -1;   ///< the proxy phase logged last
+    qint64 proofUntil = 0;               ///< unverified: proof looked for until then (ms)
+    qint64 proofAt = 0;                  ///< next try (not saved)
+    QStringList heldFiles;               ///< unverified: what its archive held, kept out of sharing
+    /// own samples (not saved): does the own account resume the link; mirrors the own Check found
+    std::optional<bool> ownResumable;
+    struct OwnMirror {
+        QString url;
+        QString name;
+        std::uint64_t size = 0;
+        QString hashType;
+        QString hash;
+    };
+    QList<OwnMirror> ownMirrors;
+    /// the own Checks of its links (proxy.md §7.1; not saved)
+    QList<OwnMirror> linkChecks;
+    // the told checksum as a name of the file (hoster.md §4.1)
+    QString hashName;                    ///< "md5:…" the complete file matched
+    bool hashOut = false;                ///< the core keeps its ALIAS record (not saved)
+    bool hashTried = false;              ///< its record was looked for (this run)
+    bool hashLookup = false;             ///< `search` is that one
+    bool hashClaim = false;              ///< the root came from it: the whole file's hash judges it
+    std::vector<ffi::Key32> hashPublishers;
+};
+
+/// Ed3kProxyOwn of the join.
+class Ed3kHosterJoin::OwnFetcher final : public Ed3kProxyOwn {
+public:
+    explicit OwnFetcher(Ed3kHosterJoin& join) : m_join(join) {}
+    [[nodiscard]] bool can(quint32 id) const override { return m_join.ownCan(id); }
+    bool fetch(quint32 id, std::uint32_t piece, std::uint64_t size) override { return m_join.ownFetch(id, piece, size); }
+    void cancel(quint32 id) override { m_join.ownCancel(id); }
+
+private:
+    Ed3kHosterJoin& m_join;
 };
 
 Ed3kHosterJoin::Ed3kHosterJoin(Ed3kSession& session, const QString& configDir, QObject* parent)
@@ -214,10 +265,14 @@ Ed3kHosterJoin::~Ed3kHosterJoin()
 {
     if (m_started)
         stop();
+    if (m_buyer)
+        m_buyer->setOwn(nullptr);
 }
 
 void Ed3kHosterJoin::setResolver(Ed3kResolver* resolver)
 {
+    while (!m_ownSamples.empty())
+        endOwn(m_ownSamples.begin()->first, true, QStringLiteral("no resolver"));
     if (m_resolver)
         m_resolver->disconnect(this);
     m_resolver = resolver;
@@ -229,8 +284,127 @@ void Ed3kHosterJoin::setResolver(Ed3kResolver* resolver)
     }
 }
 
+void Ed3kHosterJoin::setProxyBuyer(Ed3kProxyBuyer* buyer)
+{
+    if (m_buyer) {
+        disconnect(m_buyer, nullptr, this, nullptr);
+        m_buyer->setOwn(nullptr);
+    }
+    while (!m_ownSamples.empty())
+        endOwn(m_ownSamples.begin()->first, false);
+    m_buyer = buyer;
+    if (!buyer)
+        return;
+    using B = Ed3kProxyBuyer;
+    if (!m_ownFetcher)
+        m_ownFetcher = std::make_unique<OwnFetcher>(*this);
+    buyer->setOwn(m_ownFetcher.get());
+    buyer->setElsewhere([this](quint32 id, std::uint32_t piece) {
+        const Entry* e = find(id);
+        if (!e || !e->root)
+            return false;
+        const std::uint64_t from = std::uint64_t(piece) * Ed3kProxyPlan::kPiece;
+        const std::uint64_t to = std::min(from + Ed3kProxyPlan::kPiece, e->item.size);
+        for (std::uint64_t off = from; off < to; off += kBlock)
+            if (!e->have.contains(off))
+                return false;
+        return from < to;
+    });
+    buyer->setRecheck([this](quint32 id) {
+        if (Entry* e = find(id); e && e->item.viaProxy)
+            checkProxyLinks(*e);
+    });
+    connect(buyer, &B::phaseChanged, this, &Ed3kHosterJoin::onProxyPhase);
+    connect(buyer, &B::blockReady, this, &Ed3kHosterJoin::onProxyBlock);
+    connect(buyer, &B::piecesLost, this, &Ed3kHosterJoin::onProxyLost);
+    // these end in finish(), which stops the buy: never inside the buyer's own call
+    connect(buyer, &B::whole, this, &Ed3kHosterJoin::onProxyWhole, Qt::QueuedConnection);
+    connect(buyer, &B::verified, this, &Ed3kHosterJoin::onProxyVerified, Qt::QueuedConnection);
+    connect(buyer, &B::unverified, this, &Ed3kHosterJoin::onProxyUnverified, Qt::QueuedConnection);
+    connect(buyer, &B::sized, this, [this](quint32 id, quint64 size, const QString& name) {
+        if (Entry* e = find(id); e && e->item.state != State::Complete) {
+            e->item.size = size;
+            if (!name.isEmpty() && (e->item.name == kNoName || e->item.name == QUrl(e->item.url).fileName()))
+                e->item.name = safeName(name, kNoName);
+            touch(*e);
+            changed(*e);
+        }
+    });
+    connect(buyer, &B::progressed, this, [this](quint32 id) {
+        if (Entry* e = find(id); e && e->item.state != State::Complete) {
+            touch(*e);
+            changed(*e);
+        }
+    });
+}
+
+QString Ed3kHosterJoin::setViaProxy(quint32 id, bool on)
+{
+    Entry* e = find(id);
+    if (!e || e->item.retired)
+        return QStringLiteral("no such item");
+    if (e->item.state == State::Complete)
+        return QStringLiteral("already complete");
+    if (e->moving)
+        return QStringLiteral("being moved");
+    if (on && (!m_buyer || m_prefs.proxyBuy == 0))
+        return QStringLiteral("downloading through proxies is off");
+    if (on && Ed3kProxyBuyer::publicLink(e->item.url).isEmpty())
+        return QStringLiteral("not a web link");
+    if (on == e->item.viaProxy)
+        return {};
+    const bool paused = e->item.state == State::Paused;
+    release(*e, true);
+    // verified blocks of a known root stay; other bytes are the link's or the proxies' alone
+    if (!e->root) {
+        QFile::remove(e->item.file);
+        e->wholeAt = 0;
+        e->item.done = 0;
+        e->proxy = Ed3kProxyBuyer::withoutPieces(e->proxy);
+    }
+    e->item.viaProxy = on;
+    e->proxyAuto = false;
+    e->proxyAutoTried = !on;   // the user said no
+    e->tries = 0;
+    e->proxyLogged = -1;
+    logInfo(on ? QStringLiteral("%1 is downloaded through hoster proxies%2")
+                     .arg(e->item.name, paused ? QStringLiteral(" (paused: starts on Resume)") : QString())
+               : QStringLiteral("%1 is no longer downloaded through hoster proxies").arg(e->item.name));
+    touch(*e);
+    if (m_started && !paused)
+        begin(*e);
+    changed(*e);
+    save();
+    pumpSession();
+    return {};
+}
+
+std::optional<Ed3kProxyBuyer::Info> Ed3kHosterJoin::proxyInfo(quint32 id) const
+{
+    const Entry* e = find(id);
+    if (!e)
+        return std::nullopt;
+    if (m_buyer && m_buyer->active(id))
+        return m_buyer->info(id);
+    if (e->proxy.isEmpty())
+        return std::nullopt;
+    auto info = Ed3kProxyBuyer::infoOf(e->proxy);
+    if (m_buyer)
+        info.spentToday = m_buyer->spentToday();
+    return info;
+}
+
 void Ed3kHosterJoin::setConfig(const Ed3kHosterPrefs& prefs, const QStringList& tempDirs, const QString& incomingDir)
 {
+    const bool buyChanged = prefs.proxyBuy != m_prefs.proxyBuy;
+    if (m_buyer) {
+        Ed3kProxyBuyer::Config c;
+        c.maxPrice = prefs.proxyBuyMaxPrice;
+        c.rootlessCap = prefs.proxyBuyRootlessCap;
+        c.dayCap = prefs.proxyBuyDayCap;
+        c.samples = prefs.proxyBuySamples;
+        m_buyer->setConfig(c);
+    }
     const bool allowed = prefs.enabled != m_prefs.enabled;
     const bool publishChanged = prefs.publishLinks != m_prefs.publishLinks || prefs.recheckHours != m_prefs.recheckHours
                              || prefs.reportRecheckHours != m_prefs.reportRecheckHours;
@@ -270,6 +444,11 @@ void Ed3kHosterJoin::setConfig(const Ed3kHosterPrefs& prefs, const QStringList& 
         refreshAccounts();
     if (extractOff)
         releaseArchives();
+    // the switch off stops every buy; on again: they go on
+    if (buyChanged && m_started)
+        for (auto& [id, e] : m_items)
+            if (e->item.viaProxy && e->item.state != State::Complete && e->item.state != State::Paused)
+                begin(*e);
 }
 
 void Ed3kHosterJoin::start()
@@ -321,6 +500,7 @@ void Ed3kHosterJoin::stop()
             l.checking = false;
         }
         e->sharedOut.clear();
+        e->hashOut = false;
     }
     m_aliasPending.clear();
     m_rootlessDone.clear();
@@ -753,6 +933,29 @@ void Ed3kHosterJoin::checkAccount(const QString& host, const QString& user, cons
             emit accountChecked(host, user, ask.ev);
             return;
         }
+    // the user wants this login: its puzzles show again
+    m_skipSites.remove(siteOf(host));
+    // one check per login: a second one parks on JD's account lock, and asks for a captcha again
+    for (auto it = m_accountChecks.begin(); it != m_accountChecks.end();) {
+        AccountCheck& c = it->second;
+        if (c.host != host || c.user != user) {
+            ++it;
+            continue;
+        }
+        if (c.password == pass && (c.asked || c.captcha)) {
+            if (c.captcha) {
+                ResolverEvent r;
+                r.kind = ResolverEvent::Kind::Status;
+                r.text = QStringLiteral("puzzle");
+                emit accountChecked(host, user, r);
+            }
+            return;
+        }
+        // another password, or a background check that can't ask for a browser login
+        const Ed3kResolver::TaskId task = it->first;
+        it = m_accountChecks.erase(it);
+        m_resolver->cancel(task);
+    }
     // key-only solver services: the user is free text, the key goes as password
     ResolverAccount login{user.isEmpty() ? QStringLiteral("apikey") : user, pass};
     // the user asked: a browser login (OAuth) is shown to them
@@ -761,7 +964,7 @@ void Ed3kHosterJoin::checkAccount(const QString& host, const QString& user, cons
         login.state = sessionOf(*stored);
     else if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end())
         login.state = it->second.state;   // a login typed again before it was stored
-    m_accountChecks[m_resolver->accountCheck(host, login)] = {host, user, pass};
+    m_accountChecks[m_resolver->accountCheck(host, login)] = {host, user, pass, true};
 }
 
 bool Ed3kHosterJoin::answerAccountCode(const QString& host, const QString& user, const QString& code)
@@ -854,9 +1057,9 @@ quint64 Ed3kHosterJoin::openClickNLoad(const ClickNLoad& post)
         return 0;
     ask.token = m_nextContainer++;
     logInfo(QStringLiteral("Click'n'Load from %1: %2 link(s)%3")
-                .arg(ask.source.isEmpty() ? QStringLiteral("?") : ask.source)
-                .arg(ask.plain.size())
-                .arg(dummy.isEmpty() ? QString() : QStringLiteral(" and an encrypted list")));
+                .arg(argStr(ask.source.isEmpty() ? QStringLiteral("?") : ask.source),
+                     argStr(ask.plain.size()),
+                     argStr(dummy.isEmpty() ? QString() : QStringLiteral(" and an encrypted list"))));
     const quint64 token = ask.token;
     if (dummy.isEmpty()) {
         // nothing to decrypt: the answer still comes after the caller has the token
@@ -931,6 +1134,27 @@ int Ed3kHosterJoin::accountTier(const QString& host) const
     return debridFor(host, 0).first ? 2 : own;
 }
 
+std::optional<Ed3kHosterJoin::OwnAccount> Ed3kHosterJoin::ownAccount(const QString& host) const
+{
+    const Ed3kHosterAccount* a = accountEntry(host);
+    if (!a)
+        return std::nullopt;
+    OwnAccount out;
+    out.login = *a;
+    if (const auto it = m_accountStatus.find(keyOf(*a)); it != m_accountStatus.end() && it->second.known) {
+        const AccountStatus& st = it->second;
+        out.known = true;
+        out.valid = st.valid;
+        out.premium = st.valid && st.premium && !(st.expires > 0 && st.expires * 1000 < nowMs());
+        out.unlimited = st.unlimited;
+        out.trafficLeft = st.trafficLeft;
+        out.trafficMax = st.trafficMax;
+        out.noRefill = st.noRefill;
+        out.at = st.at;
+    }
+    return out;
+}
+
 int Ed3kHosterJoin::ownTier(const QString& host) const
 {
     const Ed3kHosterAccount* a = accountEntry(host);
@@ -944,6 +1168,35 @@ int Ed3kHosterJoin::ownTier(const QString& host) const
         return 0;
     const bool expired = st.expires > 0 && st.expires * 1000 < nowMs();
     return st.premium && !expired && st.trafficLeft != 0 ? 2 : 1;
+}
+
+QStringList Ed3kHosterJoin::hostsOf(const QString& site) const
+{
+    QStringList out{site};
+    for (auto it = m_siteOf.cbegin(); it != m_siteOf.cend(); ++it)
+        if (it.value() == site && !out.contains(it.key()))
+            out.append(it.key());
+    return out;
+}
+
+int Ed3kHosterJoin::runningOpens(const QString& site) const
+{
+    return int(std::ranges::count_if(m_asks, [&](const auto& a) {
+        return a.second.kind == ED3K_LINK_OPEN && !a.second.ended && siteOf(QUrl(a.second.url).host().toLower()) == site;
+    }) + std::ranges::count_if(m_ownSamples, [&](const auto& s) {
+        return siteOf(QUrl(s.second.url).host().toLower()) == site;
+    }));
+}
+
+QString Ed3kHosterJoin::siteOfOpen(Ed3kResolver::TaskId task) const
+{
+    const auto site = [this](const QString& url) { return siteOf(QUrl(url).host().toLower()); };
+    if (const auto it = m_ownSamples.find(task); it != m_ownSamples.end())
+        return site(it->second.url);
+    for (const auto* list : {&m_asks, &m_tails})
+        if (const auto it = list->find(task); it != list->end())
+            return it->second.via.isEmpty() && it->second.kind == ED3K_LINK_OPEN ? site(it->second.url) : QString();
+    return {};
 }
 
 int Ed3kHosterJoin::streamsAt(const QString& host) const
@@ -1019,6 +1272,12 @@ std::optional<std::uint64_t> Ed3kHosterJoin::playFrom(quint32 id, std::uint64_t 
         return offset;
     // rootless: written in file order, hashed as it comes; a tail fetch may hold bytes near
     // the end ahead of it
+    if (!e->root && e->item.viaProxy) {
+        if (!m_buyer)
+            return offset;
+        m_buyer->focus(id, offset);
+        return m_buyer->heldFrom(id, offset);
+    }
     if (!e->root)
         return tailHeld(*e, offset).value_or(std::max(offset, e->item.done));
     std::uint64_t held = offset;
@@ -1061,7 +1320,9 @@ std::vector<std::uint64_t> Ed3kHosterJoin::wantedBlocks(const Download& d) const
     if (!e)
         return out;
     for (std::uint64_t off = 0; off < d.size; off += kBlock)
-        if (!e->have.contains(off) && !d.outstanding.contains(off))
+        // paid for at a proxy right now: not asked of peers too
+        if (!e->have.contains(off) && !d.outstanding.contains(off)
+            && !(e->item.viaProxy && m_buyer && m_buyer->fetching(e->item.id, std::uint32_t(off / Ed3kProxyPlan::kPiece))))
             out.push_back(off);
     // a player streams: the blocks from its first missing one before all else (playFrom)
     if (e->focus && !e->focusUntil.hasExpired()) {
@@ -1106,7 +1367,9 @@ void Ed3kHosterJoin::onLocalCopyDone(const Download& d, int blocks)
     Entry* e = find(idOf(d.owner));
     if (!e || e->item.retired || e->item.state == State::Complete || !e->root)
         return;
-    logInfo(QStringLiteral("%1: %2 block(s) from a local copy, the rest from peers and the link").arg(e->item.host).arg(blocks));
+    logInfo(QStringLiteral("%1: %2 block(s) from a local copy, the rest from peers and the link").arg(argStr(e->item.host), argStr(blocks)));
+    if (e->item.viaProxy)
+        return;
     askOpen(*e);
 }
 
@@ -1132,7 +1395,9 @@ void Ed3kHosterJoin::onOtherEvent(const ffi::Event& event)
                 e->item.name = safeName(QString::fromStdString(ck->name), kNoName);
             if (ck->size)
                 e->item.size = *ck->size;
-            askOpen(*e);
+            // hoster.md §4.1: no record of the link: one of the checksum told
+            if (!lookUpHash(*e))
+                askOpen(*e);
         }
     } else if (const auto* b = std::get_if<ev::LinkBlock>(&event))
         onLinkBlock(b->link, b->root, b->offset, b->data);
@@ -1379,9 +1644,9 @@ bool Ed3kHosterJoin::debridFailed(const Ask& a, const ResolverEvent& ev)
             it->second.at = 0;   // asked again on the next refresh
     const QString via = a.via.section(QLatin1Char('|'), 0, 0);
     logWarning(QStringLiteral("hoster: %1 could not download from %2 (%3), skipped %4 for %5 min")
-                   .arg(via, a.viaSite, ev.code.isEmpty() ? ev.text : ev.code,
-                        whole ? QStringLiteral("for all hosters") : QStringLiteral("for it"))
-                   .arg(blockMs / 60000));
+                   .arg(argStr(via), argStr(a.viaSite), argStr(ev.code.isEmpty() ? ev.text : ev.code),
+                        argStr(whole ? QStringLiteral("for all hosters") : QStringLiteral("for it")),
+                        argStr(blockMs / 60000)));
     return true;
 }
 
@@ -1455,7 +1720,9 @@ void Ed3kHosterJoin::begin(Entry& e)
     e.peerTried.clear();
     e.hashType.clear();
     e.hash.clear();
+    e.hashLookup = false;
     if (!keep) {
+        e.hashClaim = false;
         e.have.clear();
         if (!keepWhole)
             e.wholeAt = 0;
@@ -1463,6 +1730,10 @@ void Ed3kHosterJoin::begin(Entry& e)
         e.item.verified = false;
         e.item.rootHex.clear();
         e.root.reset();
+    }
+    if (e.item.viaProxy) {
+        beginProxy(e);
+        return;
     }
     if (!m_resolver) {
         setState(e, State::NoResolver, Reason::NoResolverBuilt);
@@ -1529,6 +1800,12 @@ void Ed3kHosterJoin::onMatched(Entry& e, const ResolverEvent& ev)
         setState(e, State::NeedsUser, Reason::HostersOff);
         return;
     }
+    if (autoProxy(e)) {
+        e.item.viaProxy = true;
+        e.proxyAuto = true;
+        beginProxy(e);
+        return;
+    }
     // blocks held under a root: no lookup, the item goes on under it
     if (e.root && !e.have.empty()) {
         startRooted(e, *e.root, e.item.size, {}, std::nullopt);
@@ -1563,6 +1840,27 @@ void Ed3kHosterJoin::lookUp(Entry& e)
     setState(e, State::Looking);
 }
 
+bool Ed3kHosterJoin::lookUpHash(Entry& e)
+{
+    // bytes held already go on with the link
+    if (e.hashTried || e.item.generic || e.item.viaProxy || e.wholeAt > 0 || e.hash.isEmpty() || m_session.contactCount() == 0)
+        return false;
+    auto* eng = m_session.engine();
+    const auto id = Ed3kProxyLinkFilter::checksumId(e.hashType + QLatin1Char(':') + e.hash.trimmed().toLower());
+    if (!eng || !id)
+        return false;
+    e.hashTried = true;
+    const auto search = eng->aliasSearchStart(m_session.now(), id->first, std::span<const std::uint8_t>{id->second}, ED3K_REL_SAME);
+    if (!search)
+        return false;
+    e.search = *search;
+    e.hashLookup = true;
+    m_searches[*search] = e.item.id;
+    e.nextAskAt = nowMs() + kLookupMs;
+    setState(e, State::Looking);
+    return true;
+}
+
 void Ed3kHosterJoin::onAliasFound(const ev::AliasFound& found)
 {
     const quint32 id = m_searches[found.search];
@@ -1580,8 +1878,28 @@ void Ed3kHosterJoin::onAliasFound(const ev::AliasFound& found)
         if (auto next = eng->aliasSearchNext(found.search); next && *next)
             cand = **next;
     (void)eng->aliasSearchEnd(found.search);
+    if (std::exchange(e->hashLookup, false)) {
+        e->nextAskAt = 0;
+        // the size is known: another one is another file
+        if (!cand || (e->item.size > 0 && cand->size != e->item.size)) {
+            askOpen(*e);
+            return;
+        }
+        if (e->link)
+            (void)eng->linkRemove(e->link);
+        e->link = 0;
+        e->hashClaim = true;
+        e->hashPublishers = cand->publishers;
+        logInfo(QStringLiteral("%1: the hoster's checksum names a file known in ed3k").arg(e->item.host));
+        startRooted(*e, cand->root, cand->size, {}, cand->publishers.empty() ? std::nullopt : std::optional(cand->publishers.front()));
+        return;
+    }
     if (!cand) {
         startRootless(*e);
+        return;
+    }
+    if (e->item.viaProxy) {
+        startProxy(*e, cand->root, cand->size, cand->publishers, cand->sites);
         return;
     }
     std::optional<ffi::Key32> publisher;
@@ -1636,6 +1954,10 @@ void Ed3kHosterJoin::startRooted(Entry& e, const ffi::Root& root, std::uint64_t 
 
 void Ed3kHosterJoin::startRootless(Entry& e)
 {
+    if (e.item.viaProxy) {
+        startProxy(e, std::nullopt, 0, {});
+        return;
+    }
     auto* eng = m_session.engine();
     if (!eng)
         return;
@@ -1795,18 +2117,38 @@ void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
 void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev)
 {
     using K = ResolverEvent::Kind;
+    // the hoster proxy's tasks: its own handler answers them
+    if (m_foreignTask && m_foreignTask(task))
+        return;
+    if (ev.kind == K::PuzzleEnd) {
+        if (const auto it = m_puzzles.find(ev.puzzle); it != m_puzzles.end()) {
+            if (Entry* e = find(it->second.item); e && e->item.state == State::Puzzle)
+                setState(*e, State::Downloading);
+            m_puzzles.erase(it);
+        }
+        emit puzzleEnded(ev.puzzle);
+        return;
+    }
     // first: a tail fetch never asks the user (a code, a puzzle)
     if (m_tails.contains(task)) {
         onTailEvent(task, ev);
         return;
     }
+    if (m_ownSamples.contains(task)) {
+        onOwnEvent(task, ev);
+        return;
+    }
     if (ev.isFinal())
         m_codeAsks.erase(task);
+    if (ev.kind == K::Code && m_proxyChecks.contains(task)) {
+        m_resolver->answerCode(task, {});
+        return;
+    }
     if (ev.kind == K::Code) {
         onCodeAsked(task, ev);
         return;
     }
-    if (ev.kind == K::Puzzle && m_directChecks.contains(task)) {
+    if (ev.kind == K::Puzzle && (m_directChecks.contains(task) || m_proxyChecks.contains(task))) {
         // a links dialog's check never asks the user: skipped, it ends as unknown
         m_resolver->answerPuzzle(ev.puzzle, {});
         return;
@@ -1834,7 +2176,10 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
             setState(*e, State::Puzzle);
         m_puzzles[ev.puzzle] = {id, site};
         count(&HosterCounters::puzzlesAsked);
-        emit puzzleAsked(id, ev.puzzle, ev.image, ev.host, ev.text, ev.timeoutS);
+        QString user;
+        if (const auto c = m_accountChecks.find(task); c != m_accountChecks.end())
+            user = c->second.user;
+        emit puzzleAsked(id, ev.puzzle, ev.image, ev.host, ev.text, ev.timeoutS, ev.page, user);
         return;
     }
     if (ev.kind == K::Matched)
@@ -1846,6 +2191,14 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
             learnSites(ev.sites);
         else if (ev.kind == K::Sites || ev.code != QLatin1String("unavailable"))
             m_siteOf.insert(host, host);   // no hoster plugin (or an old resolver): not asked again
+        return;
+    }
+    if (const auto it = m_proxyChecks.find(task); it != m_proxyChecks.end()) {
+        const ProxyCheck c = it->second;
+        if (ev.isFinal())
+            m_proxyChecks.erase(it);
+        if (ev.kind == K::Found)
+            onProxyCheck(c.id, c.url, ev);
         return;
     }
     if (m_directChecks.contains(task)) {
@@ -1884,7 +2237,7 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         m_containerAsks.erase(it);
         QFile::remove(c.path);
         if (ev.kind == K::Links && !ev.links.isEmpty()) {
-            logInfo(QStringLiteral("container %1: %2 link(s)").arg(c.fileName).arg(ev.links.size()));
+            logInfo(QStringLiteral("container %1: %2 link(s)").arg(argStr(c.fileName), argStr(ev.links.size())));
             emit containerOpened(c.token, c.fileName, ev.links, {}, {});
         } else {
             const QString code = ev.kind == K::Links ? QStringLiteral("invalid")
@@ -1933,6 +2286,14 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
             emit accountChecked(host, user, ev);
             return;
         }
+        // its captcha is being solved, may take minutes
+        if (!ev.isFinal()) {
+            if (ev.kind == K::Status && ev.text == QLatin1StringView("puzzle")) {
+                it->second.captcha = true;
+                emit accountChecked(host, user, ev);
+            }
+            return;
+        }
         m_accountChecks.erase(it);
         AccountStatus& st = m_accountStatus[host + QLatin1Char('|') + user];
         const QByteArray state = st.state;   // a failed check keeps the session it had
@@ -1948,6 +2309,7 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
             st.expires = ev.expires;
             st.trafficLeft = ev.trafficLeft;
             st.trafficMax = ev.trafficMax;
+            st.noRefill = ev.noRefill;
             st.unlimited = ev.unlimited;
             st.unusable = ev.unusable;
             st.maxDownloads = ev.maxDownloads;
@@ -1958,7 +2320,7 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
                 st.password = password;
             }
             if (st.multi)
-                logInfo(QStringLiteral("%1 downloads %2 hosters").arg(host).arg(st.hosts.size()));
+                logInfo(QStringLiteral("%1 downloads %2 hosters").arg(argStr(host), argStr(st.hosts.size())));
         }
         emit accountChecked(host, user, ev);
         // a stored login's new session survives a restart (no browser login again);
@@ -2267,7 +2629,7 @@ void Ed3kHosterJoin::resumeRootless(Entry& e)
             if (auto r = eng->linkResume(link, std::as_bytes(std::span{cp->blob.constData(), std::size_t(cp->blob.size())})))
                 at = *r;
         if (at) {
-            logInfo(QStringLiteral("%1: goes on at %2 of the bytes kept").arg(e->item.host).arg(*at));
+            logInfo(QStringLiteral("%1: goes on at %2 of the bytes kept").arg(argStr(e->item.host), argStr(*at)));
             e->wholeAt = *at;
             e->item.done = *at;
         } else {
@@ -2429,7 +2791,7 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
             e->peerLink = 0;
         if (code != ED3K_HTTP_OK)
             e->peerTried.insert(link);
-        logDebug([&]() -> QString { return QStringLiteral("%1: a peer's link ended, code %2, %3 bytes").arg(e->item.host).arg(code).arg(bytes); });
+        logDebug([&]() -> QString { return QStringLiteral("%1: a peer's link ended, code %2, %3 bytes").arg(argStr(e->item.host), argStr(code), argStr(bytes)); });
         if (tryPeerLink(*e))
             return;
         if (e->link)
@@ -2442,7 +2804,7 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
     // complete, or whole and its checksum checked (checkHash)
     if (!e || e->item.state == State::Complete || e->hashing)
         return;
-    logDebug([&]() -> QString { return QStringLiteral("%1: link ended, code %2, %3 bytes").arg(e->item.host).arg(code).arg(bytes); });
+    logDebug([&]() -> QString { return QStringLiteral("%1: link ended, code %2, %3 bytes").arg(argStr(e->item.host), argStr(code), argStr(bytes)); });
     switch (code) {
     case ED3K_HTTP_OK:
         // the stream ended before the file was complete: open it again
@@ -2565,7 +2927,7 @@ void Ed3kHosterJoin::onPeerLinks(const ev::Links& links)
         return;
     for (const auto& [id, src] : links.links)
         m_peerLinks[id] = PeerLink{e->item.id, src.offset, QString::fromStdString(src.url)};
-    logDebug([&]() -> QString { return QStringLiteral("%1 hoster link(s) from peers for %2").arg(links.links.size()).arg(e->item.name); });
+    logDebug([&]() -> QString { return QStringLiteral("%1 hoster link(s) from peers for %2").arg(argStr(links.links.size()), argStr(e->item.name)); });
     if (ownLinkStuck(*e))
         tryPeerLink(*e);
 }
@@ -2587,6 +2949,8 @@ bool Ed3kHosterJoin::ownLinkStuck(const Entry& e)
 
 bool Ed3kHosterJoin::mirrorDue(const Item& it)
 {
+    if (it.viaProxy)
+        return false;   // its own retries; see proxyMirrorDue()
     switch (it.state) {
     case State::Gone:
         return true;
@@ -2616,6 +2980,8 @@ void Ed3kHosterJoin::nextMirror(Entry& e)
     e.tries = 0;
     e.nextAskAt = 0;
     e.wholeAt = 0;   // another link: its bytes are not hashed on top of these
+    if (e.item.viaProxy)
+        e.proxy = {};   // nothing was bought for the last link (proxyMirrorDue)
     logInfo(QStringLiteral("trying mirror %1 at %2").arg(e.item.mirrorNo + 1).arg(e.item.host));
     begin(e);
     touch(e);
@@ -2667,7 +3033,10 @@ void Ed3kHosterJoin::checkComplete(Entry& e)
     if (!e.root || e.item.size == 0)
         return;
     const std::uint64_t blocks = (e.item.size + kBlock - 1) / kBlock;
-    if (e.have.size() >= blocks)
+    // alias.md §4.1: a root a checksum named is judged by it
+    if (e.have.size() >= blocks && e.hashClaim && !e.hashing && checkHash(e))
+        return;
+    if (e.have.size() >= blocks && !e.hashing)
         finish(e);
     else
         changed(e);
@@ -2678,6 +3047,9 @@ void Ed3kHosterJoin::finish(Entry& e)
     if (e.item.state == State::Complete)
         return;
     const QString from = e.item.file;
+    // proxy.md §6.3: an own fetch from the link agreed with the root
+    const bool vouched = e.item.viaProxy && m_buyer && m_buyer->ownVouched(e.item.id);
+    const QStringList mirrors = e.item.viaProxy && m_buyer ? m_buyer->ownVouchedMirrors(e.item.id) : QStringList();
     release(e, true);
     // the incoming folder (a package's own folder in it), with a name that is free; an
     // archive to be unpacked waits in Temp instead: only what it holds goes to incoming
@@ -2685,7 +3057,13 @@ void Ed3kHosterJoin::finish(Entry& e)
     const QString dir = archive ? archiveDirOf(e.item) : destDirOf(e.item);
     QDir().mkpath(dir);
     const QString to = freePath(dir, e.item.name);
+    // proxy.md §6.3: not proven, so never shared; told before a folder scan can see it
+    if (e.item.unverified && m_hold)
+        m_hold({to}, true);
     if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from))) {
+        // a copy that was made stays held
+        if (e.item.unverified && m_hold && !QFileInfo::exists(to))
+            m_hold({to}, false);
         setState(e, State::Failed, Reason::MoveFailed, dir);
         return;
     }
@@ -2696,10 +3074,14 @@ void Ed3kHosterJoin::finish(Entry& e)
     e.item.done = e.item.size;
     logInfo(QStringLiteral("completed %1 from %2").arg(QFileInfo(to).fileName(), e.item.host));
     setState(e, State::Complete, archive ? Reason::UnpackWaiting : Reason::None);
+    if (vouched)
+        shareOwnLink(e);
+    for (const QString& url : mirrors)
+        shareLink(e, url);
     save();
     if (archive)
         queueUnpacks();
-    else
+    else if (!e.item.unverified)
         published({to});
 }
 
@@ -2747,15 +3129,55 @@ void Ed3kHosterJoin::hashChecked(quint32 id, std::uint64_t link, const QString& 
         return;
     } else {
         logInfo(QStringLiteral("%1: %2 matches the hoster's %3").arg(e->item.host, e->item.name, e->hashType));
+        e->hashClaim = false;
+        // hoster.md §4.1: a told checksum is a name too
+        const QString name = e->hashType + QLatin1Char(':') + e->hash.trimmed().toLower();
+        if (Ed3kProxyLinkFilter::checksumId(name))
+            e->hashName = name;
+    }
+    if (e->item.viaProxy) {
+        // proxy.md §6.3: garbage can be made to fit a CRC, it proves nothing
+        if (digest.isEmpty() || Ed3kProxyPlan::strongHash(e->hashType, e->hash))
+            finishProxy(*e, !digest.isEmpty());
+        else if (m_buyer)
+            m_buyer->verify(id);
+        return;
     }
     finish(*e);
+    if (e->item.state == State::Complete && !e->shared.isEmpty())
+        publishShared(*e);
     if (held && e->item.state == State::Complete)
         vouch(*e, held->first, held->second);
 }
 
 void Ed3kHosterJoin::dropBadFile(Entry& e, const QString& type)
 {
+    // proxy.md §7.1: the links were not one file, it goes on with one of them
+    if (e.item.viaProxy && m_buyer && m_buyer->mismatch(e.item.id)) {
+        logWarning(QStringLiteral("%1: %2 does not match the hoster's %3, its mirrors differ").arg(e.item.host, e.item.name, type));
+        touch(e);
+        changed(e);
+        return;
+    }
     logWarning(QStringLiteral("%1: %2 does not match the hoster's %3, dropped").arg(e.item.host, e.item.name, type));
+    // alias.md §4.1: another file was found under the checksum: its publisher is ignored, the link goes on
+    if (e.hashClaim) {
+        if (auto* eng = m_session.engine(); eng && !e.hashPublishers.empty())
+            (void)eng->aliasBan(m_session.now(), e.hashPublishers);
+        e.hashPublishers.clear();
+        e.hashClaim = false;
+        if (e.root)
+            stopDownload(*e.root);
+        release(e, false);
+        QFile::remove(e.item.file);
+        e.root.reset();
+        e.have.clear();
+        e.wholeAt = 0;
+        e.item.done = 0;
+        begin(e);
+        touch(e);
+        return;
+    }
     std::erase_if(m_rootlessDone, [&e](const auto& d) { return d.second == e.item.id; });
     release(e, false);
     e.root.reset();
@@ -2772,6 +3194,20 @@ void Ed3kHosterJoin::dropBadFile(Entry& e, const QString& type)
 void Ed3kHosterJoin::release(Entry& e, bool keepFile)
 {
     auto* eng = m_session.engine();
+    if (m_buyer && m_buyer->active(e.item.id)) {
+        e.proxy = m_buyer->json(e.item.id);
+        m_buyer->stop(e.item.id);
+    }
+    if (!keepFile && e.item.state != State::Complete)
+        e.proxy = Ed3kProxyBuyer::withoutPieces(e.proxy);
+    std::erase_if(m_proxyChecks, [this, &e](const auto& c) {
+        if (c.second.id != e.item.id)
+            return false;
+        if (m_resolver)
+            m_resolver->cancel(c.first);
+        return true;
+    });
+    ownCancel(e.item.id);
     if (e.search) {
         if (eng)
             (void)eng->aliasSearchEnd(*e.search);
@@ -2862,7 +3298,7 @@ void Ed3kHosterJoin::onTick()
         }
         e.lastDone = e.item.done;
         // one place for every way a link fails or sticks, restarts included
-        if (!e.item.mirrors.isEmpty() && mirrorDue(e.item)) {
+        if (!e.item.mirrors.isEmpty() && (mirrorDue(e.item) || proxyMirrorDue(e))) {
             nextMirror(e);
             continue;
         }
@@ -2873,7 +3309,10 @@ void Ed3kHosterJoin::onTick()
             m_searches.erase(*e.search);
             e.search.reset();
             e.nextAskAt = 0;
-            startRootless(e);
+            if (std::exchange(e.hashLookup, false))
+                askOpen(e);
+            else
+                startRootless(e);
             continue;
         }
         if ((e.item.state == State::Queued || e.item.state == State::Waiting) && e.nextAskAt && e.nextAskAt <= now) {
@@ -2892,6 +3331,14 @@ void Ed3kHosterJoin::onTick()
         raiseCounter(m_counters->maxDownRate, totalSpeed);
     }
     expireProbes(now);
+    // §6.2/§6.3: proof of a bought file may come within the proxies' keep
+    if (m_buyer && m_session.engine())
+        for (auto& [id, ep] : m_items)
+            if (ep->item.unverified && ep->item.state == State::Complete && !ep->item.retired && ep->proofUntil > now
+                && ep->proofAt <= now && !m_buyer->active(id)) {
+                ep->proofAt = now + kProofEveryMs;
+                (void)m_buyer->start(id, ep->item.url, ep->item.size, ep->proxy, {}, {}, true);
+            }
     if (now - m_retiredCheckedAt >= kRetiredCheckMs) {
         m_retiredCheckedAt = now;
         dropGoneRetired();
@@ -3291,6 +3738,23 @@ void Ed3kHosterJoin::publishShared(Entry& e)
             logInfo(QStringLiteral("%1: link withdrawn (ALIAS url)").arg(host));
         }
     }
+    // hoster.md §4.1: the told checksum too, unless every link is held back
+    const bool wantHash = m_prefs.publishLinks && !anonFile && !deleted && !e.hashName.isEmpty() && aliases > 0;
+    if (wantHash != e.hashOut)
+        if (const auto id = Ed3kProxyLinkFilter::checksumId(e.hashName)) {
+            const std::vector<ffi::Bytes> list{Ed3kShared::sameAlias(id->first, id->second, e.item.size, *e.root, e.item.name)};
+            if (!wantHash) {
+                (void)eng->unpublishAlias(t, list);
+                e.hashOut = false;
+            } else if (auto ok = eng->publishAlias(t, list); ok) {
+                e.hashOut = true;
+                logInfo(QStringLiteral("%1: checksum published (ALIAS %2)").arg(e.item.host, QLatin1StringView(id->first.data(), qsizetype(id->first.size()))));
+            } else if (ok.error() == ffi::Error::State) {
+                waiting = true;
+            } else {
+                logDebug([&]() -> QString { return QStringLiteral("%1: checksum not published (error %2)").arg(e.item.host, errorName(ok.error())); });
+            }
+        }
     if (waiting)
         m_aliasPending.try_emplace(e.item.id, now);
     else
@@ -3306,7 +3770,7 @@ void Ed3kHosterJoin::publishShared(Entry& e)
     }
     e.sharedOut = urls;
     if (!urls.isEmpty())
-        logInfo(QStringLiteral("%1: %2 link(s) handed out with the file (SOURCE record, downloaders)").arg(e.item.host).arg(urls.size()));
+        logInfo(QStringLiteral("%1: %2 link(s) handed out with the file (SOURCE record, downloaders)").arg(argStr(e.item.host), argStr(urls.size())));
     else
         logInfo(QStringLiteral("%1: links no longer handed out with the file").arg(e.item.host));
 }
@@ -3361,7 +3825,7 @@ void Ed3kHosterJoin::queueRechecks(qint64 now)
             l.reportCheck = reported;
             const QString host = l.url == e.item.url ? e.item.host : QUrl(l.url).host();
             if (reported)
-                logInfo(QStringLiteral("%1: downloaders in %2 sites reported a published link dead, checking it").arg(host).arg(kReportsUntilCheck));
+                logInfo(QStringLiteral("%1: downloaders in %2 sites reported a published link dead, checking it").arg(argStr(host), argStr(kReportsUntilCheck)));
             else
                 logDebug([&]() -> QString { return QStringLiteral("%1: rechecking a published link").arg(host); });
             m_probeQueue.append({l.url, host, now, e.item.id});
@@ -3472,7 +3936,7 @@ void Ed3kHosterJoin::onHttpResults(const ev::HttpResults& r)
             if (std::ranges::find(l.reporters, r.site) == l.reporters.end() && l.reporters.size() < 16)
                 l.reporters.push_back(r.site);
             logDebug([&]() -> QString { return QStringLiteral("%1: a downloader reported a published link dead (%2)")
-                         .arg(QUrl(l.url).host()).arg(l.reporters.size()); });
+                         .arg(argStr(QUrl(l.url).host()), argStr(l.reporters.size())); });
             due = due || reportDue(l, now);
         }
     }
@@ -3619,7 +4083,7 @@ void Ed3kHosterJoin::scanTempDirs()
         Entry& ref = *e;
         m_items.emplace(it.id, std::move(e));
         logInfo(QStringLiteral("%1 taken up from %2 (%3 of %4 B)")
-                    .arg(ref.item.name, metPath).arg(ref.item.done).arg(ref.item.size));
+                    .arg(argStr(ref.item.name), argStr(metPath), argStr(ref.item.done), argStr(ref.item.size)));
         changed(ref);
         switch (ref.item.state) {
         case State::Paused:
@@ -3671,6 +4135,18 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
                   {QStringLiteral("mirrors"), QJsonArray::fromStringList(it.mirrors)},
                   {QStringLiteral("mirrorNo"), it.mirrorNo},
                   {QStringLiteral("tried"), QJsonArray::fromStringList(it.tried)}};
+    if (it.viaProxy)
+        o.insert(QStringLiteral("viaProxy"), e.proxyAuto ? 2 : 1);
+    if (it.unverified) {
+        o.insert(QStringLiteral("unverified"), true);
+        o.insert(QStringLiteral("proofUntil"), e.proofUntil);
+        if (!e.heldFiles.isEmpty())
+            o.insert(QStringLiteral("heldFiles"), QJsonArray::fromStringList(e.heldFiles));
+    }
+    if (const QJsonObject bought = m_buyer && m_buyer->active(it.id) ? m_buyer->json(it.id) : e.proxy; !bought.isEmpty())
+        o.insert(QStringLiteral("proxy"), bought);
+    if (!e.hashName.isEmpty())
+        o.insert(QStringLiteral("hashName"), e.hashName);
     if (it.generic)
         o.insert(QStringLiteral("generic"), true);
     if (it.retired)
@@ -3700,13 +4176,21 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e) const
     it.added = o.value(QStringLiteral("added")).toInteger();
     it.rootHex = o.value(QStringLiteral("root")).toString();
     it.state = State(std::clamp<qint64>(o.value(QStringLiteral("state")).toInteger(), 0, int(State::Failed)));
-    it.reason = Reason(std::clamp<qint64>(o.value(QStringLiteral("reason")).toInteger(), 0, int(Reason::UnpackPassword)));
+    it.reason = Reason(std::clamp<qint64>(o.value(QStringLiteral("reason")).toInteger(), 0, int(Reason::ProxyUnreachable)));
     it.reasonArg = o.value(QStringLiteral("reasonArg")).toString();
     for (const QJsonValue& m : o.value(QStringLiteral("mirrors")).toArray())
         if (const QString url = m.toString(); !url.isEmpty())
             it.mirrors << url;
     it.mirrorNo = int(o.value(QStringLiteral("mirrorNo")).toInteger());
     it.generic = o.value(QStringLiteral("generic")).toBool();
+    it.viaProxy = o.value(QStringLiteral("viaProxy")).toInt() > 0;
+    e.proxyAuto = o.value(QStringLiteral("viaProxy")).toInt() == 2;
+    it.unverified = o.value(QStringLiteral("unverified")).toBool();
+    e.proofUntil = o.value(QStringLiteral("proofUntil")).toInteger();
+    e.hashName = o.value(QStringLiteral("hashName")).toString();
+    e.proxy = o.value(QStringLiteral("proxy")).toObject();
+    for (const QJsonValue& f : o.value(QStringLiteral("heldFiles")).toArray())
+        e.heldFiles << f.toString();
     it.retired = o.value(QStringLiteral("retired")).toBool();
     e.wholeAt = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("wholeAt")).toInteger()));
     for (const QJsonValue& m : o.value(QStringLiteral("tried")).toArray())
@@ -3772,6 +4256,12 @@ std::unique_ptr<Ed3kHosterJoin::Entry> Ed3kHosterJoin::readMet(const QString& me
         if (e->wholeAt > 0 && QFileInfo(it.file).size() < qint64(e->wholeAt))
             e->wholeAt = 0;
         it.done = e->wholeAt;
+        if (it.viaProxy) {
+            if (QFileInfo(it.file).isFile())
+                it.done = Ed3kProxyPlan::fromJson(e->proxy).bytesHere();
+            else
+                e->proxy = Ed3kProxyBuyer::withoutPieces(e->proxy);
+        }
     }
     return e;
 }
@@ -3828,8 +4318,8 @@ QString Ed3kHosterJoin::freePath(const QString& dir, const QString& name)
     QString to = QDir(dir).filePath(name);
     for (int n = 1; QFileInfo::exists(to) && n < 1000; ++n)
         to = QDir(dir).filePath(base.completeSuffix().isEmpty()
-                                    ? QStringLiteral("%1 (%2)").arg(base.baseName()).arg(n)
-                                    : QStringLiteral("%1 (%2).%3").arg(base.baseName()).arg(n).arg(base.completeSuffix()));
+                                    ? QStringLiteral("%1 (%2)").arg(argStr(base.baseName()), argStr(n))
+                                    : QStringLiteral("%1 (%2).%3").arg(argStr(base.baseName()), argStr(n), argStr(base.completeSuffix())));
     return to;
 }
 
@@ -3994,6 +4484,7 @@ void Ed3kHosterJoin::onUnpacked(const HosterUnpackResult& r)
     const QString dir = QFileInfo(r.firstVolume).absolutePath();
     const QString key = Ed3kHosterUnpack::setKey(QFileInfo(r.firstVolume).fileName());
     const bool drop = r.ok && m_prefs.deleteArchives;
+    bool held = false;   // a volume bought through proxies and not proven (proxy.md §6.3)
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.item.state != State::Complete || e.item.reason != Reason::Unpacking
@@ -4007,10 +4498,16 @@ void Ed3kHosterJoin::onUnpacked(const HosterUnpackResult& r)
             e.item.reason = r.passwordRequired ? Reason::UnpackPassword : Reason::UnpackFailed;
             e.item.reasonArg = r.error;
         }
+        if (e.item.unverified) {
+            held = true;
+            e.heldFiles = r.files;
+        }
         changed(e);
     }
+    if (held && m_hold)
+        m_hold(r.files, true);
     if (r.ok) {
-        logInfo(QStringLiteral("unpacked %1: %2 file(s)").arg(QFileInfo(r.firstVolume).fileName()).arg(r.files.size()));
+        logInfo(QStringLiteral("unpacked %1: %2 file(s)").arg(argStr(QFileInfo(r.firstVolume).fileName()), argStr(r.files.size())));
         if (drop) {
             for (const QString& v : r.volumes)
                 QFile::remove(v);
@@ -4021,7 +4518,8 @@ void Ed3kHosterJoin::onUnpacked(const HosterUnpackResult& r)
         logWarning(QStringLiteral("cannot unpack %1: %2").arg(QFileInfo(r.firstVolume).fileName(), r.error));
     }
     save();
-    published(r.files);
+    if (!held)
+        published(r.files);
     queueUnpacks();
 }
 
@@ -4038,7 +4536,7 @@ void Ed3kHosterJoin::keepDeletedVolumes(const QStringList& volumes)
             links << l.url;
         if (keepDeleted({*e.root, QString::number(id), -1, e.item.size, e.item.name, now, 0, links}))
             logInfo(QStringLiteral("%1: volume deleted after unpacking, its links stay published (%2 day(s) at most, rechecked)")
-                        .arg(e.item.host).arg(deletedDays()));
+                        .arg(argStr(e.item.host), argStr(deletedDays())));
     }
 }
 
@@ -4079,6 +4577,7 @@ void Ed3kHosterJoin::onDeletedEnded(const DeletedFile& f)
     // the engine dropped its records (aliasEndDeleted): out of date here
     for (SharedLink& l : e->shared)
         l.aliasOut = false;
+    e->hashOut = false;
     m_aliasPending.erase(id);
     if (e->item.retired) {
         release(*e, true);
@@ -4099,14 +4598,20 @@ void Ed3kHosterJoin::releaseArchives()
         QDir().mkpath(dir);
         const QString from = e.item.file;
         const QString to = freePath(dir, QFileInfo(from).fileName());
-        if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from)))
+        if (e.item.unverified && m_hold)
+            m_hold({to}, true);
+        if (!QFile::rename(from, to) && !(QFile::copy(from, to) && QFile::remove(from))) {
+            if (e.item.unverified && m_hold && !QFileInfo::exists(to))
+                m_hold({to}, false);
             continue;
+        }
         QDir().rmdir(QFileInfo(from).absolutePath());
         e.item.file = to;
         e.item.reason = Reason::None;
         e.item.reasonArg.clear();
         changed(e);
-        published({to});
+        if (!e.item.unverified)
+            published({to});
     }
     save();
 }
@@ -4160,7 +4665,7 @@ void Ed3kHosterJoin::startTail(Entry& e, std::uint64_t offset)
     a.kind = ED3K_LINK_OPEN;
     a.url = e.item.url;
     a.have = offset;
-    a.dir = QDir(workDir(e.item.id)).filePath(QStringLiteral("tail"));
+    a.dir = QDir(workDir(e.item.id)).filePath(QStringLiteral("tail-%1").arg(++m_sideDirs));
     removeDirTree(a.dir);
     QDir().mkpath(a.dir);
     // JD resumes from where its part file ends: a sparse one that long, nothing copied
@@ -4175,7 +4680,7 @@ void Ed3kHosterJoin::startTail(Entry& e, std::uint64_t offset)
     const auto account = openAccount(e, a.url, a);
     const auto task = m_resolver->open(a.url, account, a.dir, offset);
     logInfo(QStringLiteral("%1: a player reads %2 at %3 of %4, its end is fetched ahead of the stream")
-                .arg(e.item.host, e.item.name).arg(offset).arg(e.item.size));
+                .arg(argStr(e.item.host), argStr(e.item.name), argStr(offset), argStr(e.item.size)));
     e.tailTask = task;
     e.tailFrom = offset;
     e.tailAt = offset;
@@ -4321,9 +4826,613 @@ void Ed3kHosterJoin::endTail(Ed3kResolver::TaskId task, bool cancel)
     if (!a.via.isEmpty() && a.fed > a.have)
         chargeDebrid(a, a.fed - a.have);
     if (!a.dir.isEmpty())   // QDir("") is the cwd
-        removeDirTree(a.dir);
+        removeDirTreeWhenFree(a.dir);   // JD may still write
     if (Entry* e = find(a.item); e && e->tailTask == task)
         e->tailTask = 0;
+}
+
+bool Ed3kHosterJoin::autoProxy(const Entry& e) const
+{
+    // the user's switch, a hoster without a premium login, nothing had from the link yet; a link
+    // that may carry the user's login or session only goes out when the user says so (§12)
+    return m_buyer && m_prefs.proxyBuy == 2 && !e.proxyAutoTried && !e.item.generic && !e.item.viaProxy
+        && e.wholeAt == 0 && e.have.empty() && accountTier(e.item.host) < 2 && !linkLooksPrivate(e.item.url);
+}
+
+void Ed3kHosterJoin::beginProxy(Entry& e)
+{
+    e.nextAskAt = 0;
+    if (!m_buyer || m_prefs.proxyBuy == 0) {
+        setState(e, State::NeedsUser, Reason::ProxyOff);
+        return;
+    }
+    if (!m_session.engine()) {
+        setState(e, State::Queued, Reason::WaitingForNode);
+        return;
+    }
+    // the hoster's checksum by our own Check: what proves the file at the end (§6.3)
+    e.ownResumable.reset();
+    e.ownMirrors.clear();
+    e.linkChecks.clear();
+    checkProxyLinks(e);
+    if (e.root && !e.have.empty())
+        startProxy(e, e.root, e.item.size, {});
+    else
+        lookUp(e);
+}
+
+QStringList Ed3kHosterJoin::proxyMirrors(const Entry& e) const
+{
+    // a link that may carry the user's login or session is never sent unasked (§12)
+    QStringList out;
+    for (const QString& url : e.item.mirrors + e.item.tried)
+        if (out.size() < kMaxProxyMirrors && url != e.item.url && !out.contains(url) && !linkLooksPrivate(url)
+            && !Ed3kProxyBuyer::publicLink(url).isEmpty())
+            out << url;
+    return out;
+}
+
+void Ed3kHosterJoin::checkProxyLinks(Entry& e)
+{
+    if (!m_resolver || !m_resolver->available())
+        return;
+    const auto check = [this, &e](const QString& url) {
+        const QString host = QUrl(url).host().toLower();
+        auto account = accountFor(host);
+        if (account)
+            account->premium = ownTraffic(host);   // what its plugin then resumes
+        m_proxyChecks[m_resolver->check(url, account)] = {e.item.id, url};
+    };
+    check(e.item.url);
+    // §7.1: their checksums show whether they are the same file
+    // was: only mirrors at a hoster with an own account, for samples
+    for (const QString& url : proxyMirrors(e))
+        check(url);
+}
+
+void Ed3kHosterJoin::startProxy(Entry& e, const std::optional<ffi::Root>& root, std::uint64_t size,
+                                const std::vector<ffi::Key32>& publishers, std::uint32_t sites)
+{
+    e.nextAskAt = 0;
+    if (e.item.file.isEmpty())
+        e.item.file = partPathFor(e.key);
+    QDir().mkpath(QFileInfo(e.item.file).path());
+    if (!QFileInfo(e.item.file).isFile())
+        e.proxy = Ed3kProxyBuyer::withoutPieces(e.proxy);
+    if (!e.root)
+        e.item.done = Ed3kProxyPlan::fromJson(e.proxy).bytesHere();
+    std::vector<ffi::NodeId> nodes;
+    for (const ffi::Key32& k : publishers)
+        nodes.push_back(ffi::nodeIdOfKey(k));
+    setState(e, State::Queued, Reason::ProxySearching);
+    const quint32 id = e.item.id;
+    (void)m_buyer->start(id, e.item.url, root ? size : 0, e.proxy, root, nodes, false, sites);
+    if (m_buyer->active(id)) {
+        m_buyer->setMirrors(id, proxyMirrors(e));
+        const auto checks = e.linkChecks;
+        for (const auto& c : checks)
+            m_buyer->ownCheck(id, c.url, c.size, c.hashType, c.hash);
+    }
+    touch(e);
+}
+
+void Ed3kHosterJoin::onProxyPhase(quint32 id, int phase, const QString& arg, qint64 until)
+{
+    using P = Ed3kProxyBuyer::Phase;
+    Entry* e = find(id);
+    if (!e || !e->item.viaProxy || e->item.state == State::Complete || e->item.state == State::Paused || e->hashing)
+        return;
+    const auto p = P(phase);
+    // chosen by the switch, of no use here: the link itself instead
+    if (e->proxyAuto && m_buyer && m_buyer->bytesHere(id) == 0
+        && (p == P::NoProxies || p == P::OverPrice || p == P::NoCredits || p == P::Hiding || p == P::BadLink
+            || p == P::TooLarge || p == P::Gone)) {
+        QMetaObject::invokeMethod(this, [this, id] {
+            Entry* x = find(id);
+            if (!x || !x->item.viaProxy || !x->proxyAuto)
+                return;
+            logInfo(QStringLiteral("%1: no hoster proxy of use, downloading from the link").arg(x->item.host));
+            release(*x, true);
+            x->item.viaProxy = false;
+            x->proxyAuto = false;
+            x->proxyAutoTried = true;
+            begin(*x);
+            save();
+            pumpSession();
+        }, Qt::QueuedConnection);
+        return;
+    }
+    const auto wait = [this, e, until](Reason r, const QString& a = {}) {
+        setState(*e, State::Waiting, r, a);
+        e->item.waitUntil = until * 1000;
+        changed(*e);
+    };
+    logProxyPhase(*e, phase, arg, until);
+    switch (p) {
+    case P::Idle: break;
+    case P::Searching: setState(*e, State::Queued, Reason::ProxySearching); break;
+    case P::NoProxies: wait(Reason::ProxyNone); break;
+    case P::OverPrice: wait(Reason::ProxyOverPrice, arg); break;
+    case P::NoCredits: wait(Reason::ProxyNoCredits, arg); break;
+    case P::LedgerDown: wait(Reason::ProxyLedgerDown); break;
+    case P::Unreachable: wait(Reason::ProxyUnreachable); break;
+    case P::Hiding: setState(*e, State::NeedsUser, Reason::ProxyHiding); break;
+    case P::Checking: setState(*e, State::Checking, Reason::ProxyChecking); break;
+    case P::Queued: setState(*e, State::Queued, Reason::ProxyQueued, arg); break;
+    case P::Downloading: setState(*e, State::Downloading, Reason::ViaProxy, arg); break;
+    case P::Paused: wait(Reason::ProxyPaused); break;
+    case P::SpendCap: wait(Reason::ProxySpendCap); break;
+    case P::TooLarge: setState(*e, State::Failed, Reason::ProxyTooLarge, arg); break;
+    case P::Disputed: wait(Reason::ProxyDisputed); break;
+    case P::Verifying: setState(*e, State::Downloading, Reason::ProxyVerifying); break;
+    case P::Changed: setState(*e, State::Failed, Reason::ProxyChanged); break;
+    case P::Gone: setState(*e, State::Gone, Reason::Removed); break;
+    case P::BadLink: setState(*e, State::Failed, Reason::LinkRefused, QStringLiteral("invalid")); break;
+    }
+}
+
+void Ed3kHosterJoin::logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until)
+{
+    using P = Ed3kProxyBuyer::Phase;
+    if (std::exchange(e.proxyLogged, phase) == phase)
+        return;
+    const auto credits = [](const QString& micro) { return QString::number(micro.toDouble() / 1e6); };
+    QString text;
+    switch (P(phase)) {
+    case P::Searching: text = QStringLiteral("looking for premium uploaders of %1").arg(e.item.host); break;
+    case P::NoProxies: text = QStringLiteral("no premium uploader found for %1").arg(e.item.host); break;
+    case P::OverPrice: text = QStringLiteral("premium uploaders ask more than your limit (from %1 credits per MiB)").arg(credits(arg)); break;
+    case P::NoCredits:
+        text = arg == u"balance" ? QStringLiteral("not enough credits")
+             : arg == u"unread"  ? QStringLiteral("waiting for the credit balance")
+                                 : QStringLiteral("credits are off");
+        break;
+    case P::Hiding: text = QStringLiteral("not through proxies while hiding"); break;
+    case P::Checking: text = QStringLiteral("proxies check the link"); break;
+    case P::Queued: text = QStringLiteral("queued at a proxy, position %1").arg(arg); break;
+    case P::Downloading: text = QStringLiteral("downloading through %1 proxy(s)").arg(arg); break;
+    case P::Paused: text = QStringLiteral("the proxies are busy or their budget is used up"); break;
+    case P::SpendCap: text = QStringLiteral("your daily limit for proxies is reached"); break;
+    case P::TooLarge: text = QStringLiteral("only one proxy and nothing to compare it with, the file is too large for that"); break;
+    case P::Disputed: text = QStringLiteral("two proxies sent different bytes, waiting for a third"); break;
+    case P::Verifying: text = QStringLiteral("whole, looking for proof of the file"); break;
+    case P::Changed: text = QStringLiteral("the hoster replaced the file"); break;
+    case P::Gone: text = QStringLiteral("the hoster says the file was removed"); break;
+    case P::BadLink: text = QStringLiteral("the link was refused"); break;
+    case P::LedgerDown: text = QStringLiteral("paused, the credit ledger cannot be reached"); break;
+    case P::Unreachable: text = QStringLiteral("the proxies can't be reached"); break;
+    case P::Idle: return;
+    }
+    if (until > 0)
+        text += QStringLiteral(", next try at %1").arg(QDateTime::fromSecsSinceEpoch(until).toString(QStringLiteral("HH:mm")));
+    logInfo(QStringLiteral("proxy download of %1: %2").arg(e.item.name, text));
+}
+
+void Ed3kHosterJoin::onProxyBlock(quint32 id, quint64 offset, const QByteArray& data, bool rooted)
+{
+    Entry* e = find(id);
+    if (!e || e->item.state == State::Complete || (rooted && e->have.contains(offset)))
+        return;
+    const auto bytes = std::as_bytes(std::span{data.constData(), std::size_t(data.size())});
+    if (!writeAt(*e, offset, bytes))
+        return;
+    e->item.done += std::uint64_t(data.size());
+    count(&HosterCounters::peerBytes, uint64(data.size()));
+    touch(*e);
+    if (rooted && e->root) {
+        e->have.insert(offset);
+        checkComplete(*e);
+    }
+}
+
+void Ed3kHosterJoin::onProxyLost(quint32 id, const QList<quint32>& pieces)
+{
+    Entry* e = find(id);
+    if (!e || e->item.state == State::Complete)
+        return;
+    for (const quint32 i : pieces)
+        for (std::uint64_t k = 0; k < Ed3kProxyPlan::kPiece / kBlock; ++k)
+            e->have.erase(std::uint64_t(i) * Ed3kProxyPlan::kPiece + k * kBlock);
+    if (e->root) {
+        e->item.done = 0;
+        for (const std::uint64_t off : e->have)
+            e->item.done += std::min<std::uint64_t>(kBlock, e->item.size - off);
+    } else if (m_buyer) {
+        e->item.done = m_buyer->bytesHere(id);
+    }
+    logWarning(QStringLiteral("%1: %2 piece(s) from a proxy thrown away").arg(argStr(e->item.name), argStr(pieces.size())));
+    touch(*e);
+    changed(*e);
+}
+
+void Ed3kHosterJoin::onProxyWhole(quint32 id)
+{
+    Entry* e = find(id);
+    if (!e || !m_buyer || !m_buyer->active(id))
+        return;
+    if (e->item.state == State::Complete) {   // a later look for proof
+        m_buyer->verify(id);
+        return;
+    }
+    if (e->root) {
+        checkComplete(*e);
+        return;
+    }
+    // §6.3: any link's own checksum, a CRC only without a better one
+    if (!Ed3kProxyPlan::strongHash(e->hashType, e->hash) || !digestKnown(e->hashType))
+        for (const auto& [type, value] : m_buyer->checksums(id))
+            if (digestKnown(type)) {
+                e->hashType = type;
+                e->hash = value;
+                break;
+            }
+    if (m_buyer->info(id).kadOnly)
+        logWarning(QStringLiteral("%1: only Kad records say that its links are one file").arg(e->item.name));
+    // a hash of the own Check is the stronger proof; without one an ALIAS record may
+    if (!checkHash(*e))
+        m_buyer->verify(id);
+}
+
+void Ed3kHosterJoin::onProxyVerified(quint32 id, const QByteArray& root)
+{
+    Entry* e = find(id);
+    if (!e || !m_buyer || root.size() != 32)
+        return;
+    ffi::Root r;
+    std::copy_n(reinterpret_cast<const std::uint8_t*>(root.constData()), 32, r.bytes.begin());
+    if (e->item.state == State::Complete) {
+        if (!e->item.unverified)
+            return;
+        const bool vouched = m_buyer->ownVouched(id);
+        const QStringList mirrors = m_buyer->ownVouchedMirrors(id);
+        e->proxy = m_buyer->json(id);
+        m_buyer->stop(id);
+        e->item.unverified = false;
+        e->root = r;
+        e->item.rootHex = hexOf(r.bytes);
+        e->item.verified = true;
+        logInfo(QStringLiteral("%1 is proven now (ed3k root), shared from here on").arg(e->item.name));
+        QStringList files = std::exchange(e->heldFiles, {});
+        // its archives of one set are proven one by one: shared once the last is
+        const bool others = std::ranges::any_of(m_items, [&](const auto& p) {
+            return p.first != id && p.second->item.unverified && p.second->heldFiles == files && !files.isEmpty();
+        });
+        if (e->item.reason == Reason::None)
+            files << e->item.file;
+        if (!others && !files.isEmpty()) {
+            if (m_hold)
+                m_hold(files, false);
+            published(files);
+        }
+        if (vouched)
+            shareOwnLink(*e);
+        for (const QString& url : mirrors)
+            shareLink(*e, url);
+        changed(*e);
+        save();
+        return;
+    }
+    if (!m_buyer->active(id) || e->hashing)
+        return;
+    const bool whole = m_buyer->info(id).phase == Ed3kProxyBuyer::Phase::Verifying;
+    e->root = r;
+    e->item.rootHex = hexOf(r.bytes);
+    e->item.verified = true;
+    for (const std::uint32_t i : m_buyer->piecesHere(id)) {
+        const std::uint64_t from = std::uint64_t(i) * Ed3kProxyPlan::kPiece;
+        for (std::uint64_t off = from; off < std::min(from + Ed3kProxyPlan::kPiece, e->item.size); off += kBlock)
+            e->have.insert(off);
+    }
+    e->item.done = 0;
+    for (const std::uint64_t off : e->have)
+        e->item.done += std::min<std::uint64_t>(kBlock, e->item.size - off);
+    touch(*e);
+    if (!whole) {
+        openDownload(r, e->item.size, ownerOf(id), 0);   // peers help, for nothing
+        pumpSession();
+    }
+    checkComplete(*e);
+}
+
+void Ed3kHosterJoin::onProxyUnverified(quint32 id)
+{
+    Entry* e = find(id);
+    if (!e || !m_buyer || !m_buyer->active(id))
+        return;
+    if (e->item.state == State::Complete) {
+        e->proxy = m_buyer->json(id);
+        m_buyer->stop(id);
+        return;
+    }
+    if (!e->root && !e->hashing && m_buyer->info(id).phase == Ed3kProxyBuyer::Phase::Verifying)
+        finishProxy(*e, false);
+}
+
+void Ed3kHosterJoin::finishProxy(Entry& e, bool proven)
+{
+    const auto root = m_buyer ? m_buyer->computedRoot(e.item.id) : std::nullopt;
+    if (proven && root) {
+        e.root = root;
+        e.item.rootHex = hexOf(root->bytes);
+        e.item.verified = true;
+        m_buyer->independent(e.item.id);
+        finish(e);
+        // §6.3: the own Check's checksum of the whole file: the link may be published
+        if (e.item.state == State::Complete) {
+            // each link whose own Check told that checksum
+            for (const auto& c : std::as_const(e.linkChecks))
+                if (c.hashType == e.hashType && c.hash.compare(e.hash, Qt::CaseInsensitive) == 0)
+                    shareLink(e, c.url);
+            save();
+        }
+        return;
+    }
+    e.item.unverified = true;
+    e.proofUntil = nowMs() + kProofKeepMs;
+    e.proofAt = nowMs() + kProofEveryMs;
+    logWarning(QStringLiteral("%1: downloaded through proxies, nothing proves it is the hoster's file; not shared").arg(e.item.name));
+    finish(e);
+}
+
+void Ed3kHosterJoin::shareOwnLink(Entry& e)
+{
+    shareLink(e, e.item.url);
+}
+
+void Ed3kHosterJoin::shareLink(Entry& e, const QString& url)
+{
+    if (linkLooksPrivate(url) || std::ranges::any_of(e.shared, [&url](const SharedLink& l) { return l.url == url; }))
+        return;
+    SharedLink l;
+    l.url = url;
+    l.checkedAt = nowMs();
+    if (url == e.item.url)
+        e.shared.prepend(l);
+    else
+        e.shared.append(l);
+    publishShared(e);
+}
+
+bool Ed3kHosterJoin::proxyMirrorDue(const Entry& e) const
+{
+    // another link is another purchase, so only while nothing was bought for this one
+    if (!e.item.viaProxy || e.proxyAuto || !m_buyer || e.root || m_buyer->bytesHere(e.item.id) > 0
+        || Ed3kProxyPlan::fromJson(e.proxy).bytesHere() > 0)
+        return false;
+    const QString& next = e.item.mirrors.first();
+    if (linkLooksPrivate(next) || Ed3kProxyBuyer::publicLink(next).isEmpty())
+        return false;   // never sent to a proxy unasked (§12)
+    return e.item.state == State::Gone
+        || (e.item.state == State::Waiting && (e.item.reason == Reason::ProxyNone || e.item.reason == Reason::ProxyOverPrice));
+}
+
+bool Ed3kHosterJoin::ownTraffic(const QString& host) const
+{
+    const auto a = ownAccount(host);
+    if (!a || !a->known || !a->premium)
+        return false;
+    return a->unlimited || a->trafficLeft < 0 || a->trafficLeft >= qint64(a->login.proxyReserve + Ed3kProxyPlan::kPiece);
+}
+
+std::optional<Ed3kHosterJoin::OwnLink> Ed3kHosterJoin::ownLink(const Entry& e) const
+{
+    // unknown resume support: tried, the transfer shows it at its first byte
+    if (!e.item.generic && e.ownResumable.value_or(true) && ownTraffic(e.item.host))
+        return OwnLink{e.item.url, true, true};
+    for (const auto& m : e.ownMirrors) {
+        if (m.size == 0 || m.size != e.item.size || !ownTraffic(QUrl(m.url).host().toLower()))
+            continue;
+        // a CRC shows nothing (§6.3), only that a file is another one
+        const bool both = !m.hash.isEmpty() && m.hashType == e.hashType && !e.hash.isEmpty();
+        const bool same = both && Ed3kProxyPlan::strongHash(m.hashType, m.hash) && m.hash.compare(e.hash, Qt::CaseInsensitive) == 0;
+        // a checksum shows the same file; the name alone only makes a match worth something
+        if (same || (!both && m.name.compare(e.item.name, Qt::CaseInsensitive) == 0))
+            return OwnLink{m.url, same, false};
+    }
+    return std::nullopt;
+}
+
+bool Ed3kHosterJoin::ownCan(quint32 id) const
+{
+    const Entry* e = find(id);
+    if (!e || !m_prefs.enabled || !m_resolver || !m_resolver->available()
+        || std::ranges::any_of(m_ownSamples, [id](const auto& s) { return s.second.id == id; }))
+        return false;
+    const auto l = ownLink(*e);
+    if (!l)
+        return false;
+    // hoster.md §3: the user's own downloads and the proxy's buyers come first
+    const QString host = QUrl(l->url).host().toLower();
+    const QString site = siteOf(host);
+    return runningOpens(site) + (m_foreignOpens ? m_foreignOpens(site) : 0) < streamsAt(host)
+        && activeStreams() + int(m_ownSamples.size()) < int(m_prefs.maxStreams);
+}
+
+bool Ed3kHosterJoin::ownFetch(quint32 id, std::uint32_t piece, std::uint64_t size)
+{
+    Entry* e = find(id);
+    const auto l = e && ownCan(id) ? ownLink(*e) : std::nullopt;
+    OwnSample s;
+    s.from = std::uint64_t(piece) * Ed3kProxyPlan::kPiece;
+    if (!l || s.from >= size)
+        return false;
+    s.id = id;
+    s.piece = piece;
+    s.size = size;
+    s.to = std::min(size, s.from + Ed3kProxyPlan::kPiece);
+    s.url = l->url;
+    s.proves = l->proves;
+    s.link = l->link;
+    s.day = std::uint32_t(nowMs() / 86'400'000);
+    s.dir = QDir(workDir(id)).filePath(QStringLiteral("sample-%1").arg(++m_sideDirs));
+    removeDirTree(s.dir);
+    QDir().mkpath(s.dir);
+    // JD resumes from where its part file ends: a sparse one that long
+    QFile part(QDir(s.dir).filePath(QStringLiteral("data.part")));
+    if (!part.open(QIODevice::WriteOnly) || ((void)markFileSparse(part), !part.resize(qint64(s.from)))) {
+        logWarning(QStringLiteral("cannot prepare a sample fetch in %1: %2").arg(s.dir, part.errorString()));
+        removeDirTree(s.dir);
+        return false;
+    }
+    part.close();
+    const auto task = m_resolver->open(s.url, accountFor(QUrl(s.url).host().toLower()), s.dir, s.from);
+    m_resolver->setLimit(task, s.to + kOwnSlack);
+    logInfo(QStringLiteral("%1: a piece of %2 is fetched with the own account to check the proxies")
+                .arg(QUrl(s.url).host(), e->item.name));
+    m_ownSamples[task] = std::move(s);
+    QTimer::singleShot(kOwnTimeoutMs, this, [this, task] { endOwn(task, true, QStringLiteral("timed out")); });
+    return true;
+}
+
+void Ed3kHosterJoin::ownCancel(quint32 id)
+{
+    std::vector<Ed3kResolver::TaskId> mine;
+    for (const auto& [task, s] : m_ownSamples)
+        if (s.id == id)
+            mine.push_back(task);
+    for (const auto task : mine)
+        endOwn(task, false);
+}
+
+void Ed3kHosterJoin::onOwnEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev)
+{
+    using K = ResolverEvent::Kind;
+    OwnSample& s = m_ownSamples.at(task);
+    switch (ev.kind) {
+    case K::Status:
+        return;
+    case K::Progress:
+    case K::Done: {
+        if (ev.muxed)
+            return endOwn(task, true, QStringLiteral("muxed"));
+        if (!ev.path.isEmpty())
+            s.path = ev.path;
+        s.onDisk = std::max(s.onDisk, ev.kind == K::Done ? ev.size : ev.bytes);
+        if (!s.opened) {
+            // told once: did the hoster start at the offset
+            if (s.from > 0 && !ev.from) {
+                if (ev.kind == K::Done)
+                    endOwn(task, true, QStringLiteral("the resolver tells no start"));
+                return;
+            }
+            if (s.from > 0 && *ev.from < s.from) {
+                if (Entry* e = find(s.id); e && s.link)
+                    e->ownResumable = false;
+                return endOwn(task, true, QStringLiteral("the hoster cannot resume"));
+            }
+            // another size is another file: nothing to compare (the hoster's, not the proxies' doing)
+            if ((ev.kind == K::Done && ev.size != s.size) || (ev.total > 0 && ev.total != s.size))
+                return endOwn(task, true, QStringLiteral("another size at the hoster"));
+            s.opened = true;
+        }
+        readOwn(task);
+        return;
+    }
+    case K::Puzzle:
+        if (m_resolver)
+            m_resolver->answerPuzzle(ev.puzzle, {});
+        return endOwn(task, true, QStringLiteral("puzzle"));
+    case K::Code:
+        if (m_resolver)
+            m_resolver->answerCode(task, {});
+        return endOwn(task, true, QStringLiteral("login code"));
+    case K::Failed:
+        // the sparse front fails a whole-file checksum JD checks at the end: the bytes are in
+        if (s.opened && ev.code == QLatin1StringView("hash")) {
+            s.onDisk = s.size;
+            readOwn(task);
+            return;
+        }
+        return endOwn(task, true, ev.code);
+    default:
+        return endOwn(task, true, ev.code.isEmpty() ? ev.text : ev.code);
+    }
+}
+
+void Ed3kHosterJoin::readOwn(Ed3kResolver::TaskId task)
+{
+    const auto it = m_ownSamples.find(task);
+    if (it == m_ownSamples.end() || it->second.reading || !it->second.opened || it->second.onDisk < it->second.to)
+        return;
+    OwnSample& s = it->second;
+    s.reading = true;
+    readInBackground(ownerOf(s.id) + QStringLiteral("-sample"), {FileRead{s.path, s.from, std::uint32_t(s.to - s.from)}},
+                     [this, task](ReadResults r) {
+        const auto at = m_ownSamples.find(task);
+        if (at == m_ownSamples.end())
+            return;
+        OwnSample& o = at->second;
+        o.reading = false;
+        if (r.empty() || !r.front()) {
+            // JD may have renamed data.part to data, or its write buffer is not out yet
+            const QString done = o.path.endsWith(QLatin1StringView(".part")) ? o.path.chopped(5) : QString();
+            if (!done.isEmpty() && QFileInfo(done).isFile())
+                o.path = done;
+            if (++o.readFailures > kMaxReadFailures)
+                return endOwn(task, true, QStringLiteral("cannot read its file"));
+            QTimer::singleShot(kReadRetryMs, this, [this, task] { readOwn(task); });
+            return;
+        }
+        const QByteArray data = std::move(*r.front());
+        const OwnSample got = o;
+        count(&HosterCounters::hosterBytes, std::uint64_t(data.size()));
+        // until the next account check
+        if (const Ed3kHosterAccount* a = accountEntry(QUrl(got.url).host().toLower()))
+            if (const auto st = m_accountStatus.find(keyOf(*a)); st != m_accountStatus.end() && st->second.trafficLeft > 0)
+                st->second.trafficLeft = std::max<qint64>(0, st->second.trafficLeft - data.size());
+        const auto cv = ffi::proxyPieceCv(got.size, got.piece, std::as_bytes(std::span{data.constData(), std::size_t(data.size())}));
+        endOwn(task, !cv, QStringLiteral("not a whole piece"));
+        if (cv && m_buyer)
+            m_buyer->ownFetched(got.id, got.piece, *cv, got.day, got.proves, got.link, got.link ? QString() : got.url);
+    });
+}
+
+void Ed3kHosterJoin::endOwn(Ed3kResolver::TaskId task, bool failed, const QString& why)
+{
+    auto node = m_ownSamples.extract(task);
+    if (node.empty())
+        return;
+    const OwnSample& s = node.mapped();
+    if (m_resolver)
+        m_resolver->cancel(task);
+    removeDirTreeWhenFree(s.dir);   // JD still writes till it took the cancel
+    QDir().rmdir(workDir(s.id));   // only when empty
+    if (!failed)
+        return;
+    logInfo(QStringLiteral("%1: no own piece to compare: %2").arg(QUrl(s.url).host(), why));
+    if (m_buyer)
+        m_buyer->ownFailed(s.id);
+}
+
+void Ed3kHosterJoin::onProxyCheck(quint32 id, const QString& url, const ResolverEvent& ev)
+{
+    Entry* e = find(id);
+    if (!e || !e->item.viaProxy || e->item.state == State::Complete)
+        return;
+    const auto old = std::ranges::find(e->linkChecks, url, &Entry::OwnMirror::url);
+    if (old != e->linkChecks.end())
+        e->linkChecks.erase(old);
+    e->linkChecks.append({url, ev.name, ev.size, ev.hashType, ev.hash});
+    const auto tell = [this, id, &url, &ev] {
+        if (m_buyer && m_buyer->active(id))
+            m_buyer->ownCheck(id, url, ev.size, ev.hashType, ev.hash);
+    };
+    if (url != e->item.url) {
+        // not resumable: no use as a sample source
+        e->ownMirrors.removeIf([&url](const auto& m) { return m.url == url; });
+        if (ev.resumable.value_or(true) && ownTraffic(QUrl(url).host().toLower()))
+            e->ownMirrors.append({url, ev.name, ev.size, ev.hashType, ev.hash});
+        tell();
+        return;
+    }
+    // §6.3: the checksum of the buyer's own Check proves the file at the end
+    e->hashType = ev.hashType;
+    e->hash = ev.hash;
+    e->ownResumable = ev.resumable;
+    if (!ev.name.isEmpty())
+        e->item.name = safeName(ev.name, kNoName);
+    changed(*e);
+    tell();
 }
 
 } // namespace eMule::ed3k

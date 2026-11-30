@@ -11,7 +11,9 @@
 /// Header stays free of the Usenet module, like IpcClientHandler.h: the enums are
 /// forward-declared with their fixed underlying type.
 
+#include "IpcMessage.h"
 #include "SingleTransfer.h"
+#include "archive/ArchiveListing.h"
 #include "webserver/UsenetWebBackend.h"
 
 #include <QCborArray>
@@ -66,6 +68,10 @@ bool transferControl(const QString& itemId, int action, qint64 value);
 
 /// ListUsenetArchiveEntries. Asks for the header bytes it is missing.
 [[nodiscard]] QCborMap archiveEntriesToCbor(const QString& itemId, int fileIndex);
+
+/// The archive of file @p fileIndex (any volume; -1: the largest) as the Archive Preview reads
+/// it; @p fetch: its table of contents comes first.
+[[nodiscard]] std::optional<ArchiveSource> archiveSource(const QString& itemId, int fileIndex, bool fetch);
 
 /// The split of the global limits (BandwidthCoordinator) into @p stats, KB/s, 0 = unlimited:
 /// `maxDownloadKb`, `ed2kBudgetKb`, `usenetLimitKb`, `btDownLimitKb`, `uploadLineKb`,

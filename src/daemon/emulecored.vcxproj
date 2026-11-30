@@ -205,6 +205,7 @@
     <ClCompile Include="BtCreateBridge.cpp" />
     <ClCompile Include="BtFileIndex.cpp" />
     <ClCompile Include="LandedFiles.cpp" />
+    <ClCompile Include="SharedFileOrigins.cpp" />
     <ClCompile Include="Ed3kBridge.cpp" />
     <ClCompile Include="Ed3kFriendsBridge.cpp" />
     <ClCompile Include="Ed3kRoomsBridge.cpp" />
@@ -216,6 +217,7 @@
     <ClCompile Include="Ed3kPaidBridge.cpp" />
     <ClCompile Include="Ed3kPaidSellerBridge.cpp" />
     <ClCompile Include="Ed3kOwnSetsBridge.cpp" />
+    <ClCompile Include="Ed3kProxyBridge.cpp" />
     <ClCompile Include="Ed3kFiltersBridge.cpp" />
     <ClCompile Include="Ed3kUploadsBridge.cpp" />
     <ClCompile Include="SingleTransfer.cpp" />
@@ -225,6 +227,9 @@
     <ClCompile Include="Ed3kHosterBridge.cpp" />
     <ClCompile Include="ArchiveContentsBridge.cpp" />
     <ClCompile Include="ArchiveFill.cpp" />
+    <ClCompile Include="ArchiveRecoveryJob.cpp" />
+    <ClCompile Include="ArchiveListingBridge.cpp" />
+    <ClCompile Include="ArchiveCopies.cpp" />
     <ClCompile Include="Ed3kKadBridge.cpp" />
     <ClCompile Include="Ed3kLinksBridge.cpp" />
     <ClCompile Include="UsenetBridge.cpp" />
@@ -251,6 +256,9 @@
     <ClInclude Include="DaemonApiBackend.h" />
     <ClInclude Include="Ed3kHosterBridge.h" />
     <ClInclude Include="ArchiveContentsBridge.h" />
+    <ClInclude Include="ArchiveRecoveryJob.h" />
+    <ClInclude Include="ArchiveListingBridge.h" />
+    <ClInclude Include="ArchiveCopies.h" />
     <ClInclude Include="Ed3kKadBridge.h" />
     <ClInclude Include="Ed3kLinksBridge.h" />
     <ClInclude Include="DaemonHosterWebBackend.h" />
@@ -269,6 +277,7 @@
     <ClInclude Include="BtCreateBridge.h" />
     <ClInclude Include="BtFileIndex.h" />
     <ClInclude Include="LandedFiles.h" />
+    <ClInclude Include="SharedFileOrigins.h" />
     <ClInclude Include="Ed3kBridge.h" />
     <ClInclude Include="Ed3kOffGate.h" />
     <ClInclude Include="Ed3kFriendsBridge.h" />
@@ -281,6 +290,7 @@
     <ClInclude Include="Ed3kPaidBridge.h" />
     <ClInclude Include="Ed3kPaidSellerBridge.h" />
     <ClInclude Include="Ed3kOwnSetsBridge.h" />
+    <ClInclude Include="Ed3kProxyBridge.h" />
     <ClInclude Include="Ed3kFiltersBridge.h" />
     <ClInclude Include="Ed3kUploadsBridge.h" />
     <ClInclude Include="SingleTransfer.h" />

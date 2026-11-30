@@ -12,8 +12,11 @@
 
 #include "AbstractTableModel.h"
 #include "utils/HostnameResolver.h"
+#include "utils/ClientIcons.h"
 
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -47,7 +50,7 @@ struct ClientRow {
     QString software;
     QString fileName;
     QString uploadState;        ///< token, see uploadStateText()
-    bool uploadStalled = false;
+    QString uploadWait;         ///< UpDownClient::uploadWaitToken(): "", "Request", "Ack"
     QString downloadState;
     QString userHash;
     int64_t transferredUp = 0;
@@ -59,6 +62,7 @@ struct ClientRow {
     int partCount = 0;
     int availPartCount = 0;
     int remoteQueueRank = 0;
+    int nextPosition = 0;       ///< On Queue: estimated order over eD2K + ed3k (GetUploads nextPos), 0 = none
     int sourceFrom = 0;
     int softwareId = -1;
     uint32_t ip = 0;     ///< eD2K byte order; 0 for an IPv6 peer — prefer addr.
@@ -73,6 +77,7 @@ struct ClientRow {
     /// Bt, Usenet, Hoster: not a peer of eD2K or ed3k, no actions but Find
     [[nodiscard]] bool isOtherNetwork() const { return network >= ClientNetwork::Bt; }
     bool anonymous = false;     ///< ed3k: the anonymous node's queue (hops.md §1), no address
+    BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
     bool noViewShared = false;     ///< peer refuses "View Shared Files"
     int64_t upDatarate = 0;       // bytes/sec upload rate
@@ -89,6 +94,17 @@ struct ClientRow {
     bool isConnected = false;      // has active socket connection
     int64_t queueRating = 0;       // MFC GetScore(false, false, true)
     int64_t queueScore = 0;        // MFC GetScore(false)
+    std::optional<double> scoreRatio;     ///< Known Clients: credit modifier; unset = no credits
+    std::optional<double> analyzerScore;  ///< Known Clients: Client Analyzer factor; unset = off or no record
+    QString analyzerReasons;              ///< why it is low
+    int completeEstimate = -1;       ///< PowerShare's source counts of the requested file; -1 = unknown
+    int localComplete = -1;
+    int serverSources = -1;
+    int serverComplete = -1;
+    int kadSources = -1;
+    int ed3kSources = -1;
+    int partialPeers = 0;            ///< its requesters with only some parts
+    int ed3kPartialPeers = 0;
     int64_t lastUpRequestDelay = 0;  // ms since the last upload request
     bool hasLowID = false;
     QString natRoute;              // "quic" | "ipv6" when the live link goes around the LowID
@@ -147,6 +163,8 @@ public:
     [[nodiscard]] std::vector<int> extColumns() const;
     /// Columns hidden on a fresh layout.
     [[nodiscard]] std::vector<int> defaultHiddenColumns() const;
+    /// Networks column (Uploading, On Queue), -1 in the other modes.
+    [[nodiscard]] int networksColumn() const;
     [[nodiscard]] const ClientRow* clientAt(int row) const { return rowAt(row); }
 
 protected:
@@ -156,15 +174,27 @@ private:
     /// Uploading and On Queue append Uploaded, Downloaded, Ratio, Session Ratio
     /// after Shared List, so saved layouts keep their indices. Uploading adds Slot.
     /// Then Software (MorphXT's client software column), shown without ext controls.
-    enum ExtraColumn { ExtraUploaded = 0, ExtraDownloaded, ExtraRatio, ExtraSessionRatio, ExtraSlot, ExtraSoftware, ExtraCount };
+    /// Then Networks (#261 icons), and On Queue's Position: the estimated order over both
+    /// networks' queues, and PowerShare's source counts of the requested file. Known Clients has only the two score factors of Client Details.
+    enum ExtraColumn { ExtraUploaded = 0, ExtraDownloaded, ExtraRatio, ExtraSessionRatio, ExtraSlot, ExtraSoftware,
+                       ExtraNetworks, ExtraPosition, ExtraModifier, ExtraAnalyzer,
+                       ExtraCompleteEstimate, ExtraLocalComplete, ExtraServerComplete, ExtraKadSources,
+                       ExtraEd3kSources };
 
     /// Columns up to and including Shared List.
     [[nodiscard]] int baseColumnCount() const;
     /// Columns after Shared List in this mode.
     [[nodiscard]] int extraColumnCount() const;
-    /// The ExtraColumn at offset @p extra after Shared List (On Queue has no Slot).
+    /// The ExtraColumns of this mode, in column order.
+    [[nodiscard]] std::span<const int> extraKinds() const;
+    /// The ExtraColumn at offset @p extra after Shared List (On Queue has no Slot,
+    /// Uploading no Position).
     [[nodiscard]] int extraKind(int extra) const;
     [[nodiscard]] QVariant extraData(const ClientRow& c, int extra, int role) const;
+    /// PowerShare's source counts; one tooltip per column, unknown is blank.
+    [[nodiscard]] static QString sourceCountText(const ClientRow& c, int extra);
+    [[nodiscard]] static int sourceCountKey(const ClientRow& c, int extra);
+    [[nodiscard]] static QString sourceCountHelp(int extra);
     [[nodiscard]] QVariant displayData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant sortData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant headerLabel(int column) const;

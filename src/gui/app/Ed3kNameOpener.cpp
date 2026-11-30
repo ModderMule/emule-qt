@@ -8,6 +8,7 @@
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
 #include "utils/ModalHost.h"
+#include "utils/ArgStr.h"
 
 #include <QCborArray>
 #include <QDateTime>
@@ -15,6 +16,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QUrl>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -61,8 +63,8 @@ void Ed3kNameOpener::open(const QString& text)
         const QCborMap data = reply.field(1).toMap();
         if (!reply.fieldBool(0)) {
             logWarning(QStringLiteral("ed3k name not resolved (error %1): %2")
-                           .arg(data.value(QStringLiteral("error")).toInteger())
-                           .arg(text));
+                           .arg(argStr(data.value(QStringLiteral("error")).toInteger()),
+                                argStr(text)));
             return;
         }
         self->m_waiting.insert(data.value(QStringLiteral("id")).toInteger());
@@ -78,7 +80,7 @@ QString Ed3kNameOpener::howText(const QCborMap& r)
     case HowPetname:
         return tr("yours");
     case HowPinned:
-        return tr("pinned on %1").arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(a).date(), QLocale::ShortFormat));
+        return tr("pinned on %1").arg(toDisplayString(QDateTime::fromSecsSinceEpoch(a).date()));
     case HowList: {
         const QString title = r.value(QStringLiteral("howTitle")).toString();
         return title.isEmpty() ? tr("a name list") : tr("the list \"%1\"").arg(title);

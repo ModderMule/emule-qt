@@ -8,6 +8,7 @@
 
 #include "IpcMessage.h"
 #include "SingleTransfer.h"
+#include "archive/ArchiveListing.h"
 #include "stats/StatsHistory.h"
 
 #include <QCborArray>
@@ -42,6 +43,8 @@ void setSession(bt::BtSession* session);
 /// (-1: the largest) read from @p offset. @p fetch (seeking on): its next pieces first
 /// (BtSession::streamFrom). found = false: no such torrent/file, or no BitTorrent.
 [[nodiscard]] UsenetStreamSource streamFrom(const QString& id, int fileIndex, qint64 offset, bool fetch);
+/// One file as the Archive Preview reads it (BtSession::filePreview; -1: the core picks).
+[[nodiscard]] std::optional<ArchiveSource> archiveSource(const QString& id, int fileIndex, bool fetch);
 
 /// Shared file @p path was deleted: torrents holding it skip it (no download again); one
 /// left with no wanted file is removed when btRemoveEmptiedTorrent is on.

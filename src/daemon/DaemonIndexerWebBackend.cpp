@@ -58,7 +58,7 @@ QCborArray DaemonIndexerWebBackend::searches() const
     if (!indexer::theIndexerSearchList)
         return out;
     for (quint32 id : indexer::theIndexerSearchList->searchIds())
-        if (const auto* s = indexer::theIndexerSearchList->search(id))
+        if (const auto* s = indexer::theIndexerSearchList->search(id); s && !s->isFeed())   // a GUI's Show Feed
             out.append(summaryOf(*s));
     return out;
 }

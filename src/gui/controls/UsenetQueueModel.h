@@ -119,6 +119,9 @@ struct UsenetFileRow {
     /// menu entry with no explanation is the failure mode phase 6b set out to
     /// avoid. Empty when the answer is simply "not yet".
     QString previewNote;
+
+    /// An archive or disc image the Archive Preview can list.
+    bool archive = false;
 };
 
 /// One file the release actually put on disk, as the daemon resolved it.

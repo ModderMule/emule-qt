@@ -3,6 +3,7 @@
 #include "utils/Appearance.h"
 
 #include "app/IpcClient.h"
+#include "controls/LocalTextBrowser.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
 #include "utils/MetaResultActions.h"
@@ -30,6 +31,7 @@
 
 #include "protocol/ED2KLink.h"
 #include "app/SkinIcons.h"
+#include "utils/ArgStr.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -305,7 +307,7 @@ void ServerPanel::updateServerMetFromUrl(const QString& urlStr)
                 entryName.isEmpty()
                     ? tr("Downloaded server.met (%1 bytes). Parsing...").arg(data.size())
                     : tr("Downloaded server.met, unpacked \"%1\" (%2 bytes). Parsing...")
-                          .arg(entryName).arg(data.size()));
+                          .arg(argStr(entryName), argStr(data.size())));
 
             parseAndAddServersFromMet(data);
         });
@@ -871,7 +873,7 @@ QWidget* ServerPanel::createControlsPanel()
     // A text browser, not a wrapped label in a scroll area: the label kept a wrap width
     // wider than the viewport at large text sizes, clipping the right edge.
     // Scrolls like MFC's My Info box and doesn't pin the window's minimum height.
-    m_infoView = new QTextBrowser;
+    m_infoView = new LocalTextBrowser;
     m_infoView->setOpenExternalLinks(true);
     m_infoView->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
     m_infoView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -983,13 +985,13 @@ void ServerPanel::refreshMyInfo()
         const bool      obfuscated = m_ed2kObfuscated;
         if (!srvName.isEmpty()) {
             html += QStringLiteral("<br>") + sp + QStringLiteral("<b>") + tr("eD2K Server") + QStringLiteral("</b><br>");
-            html += sp + tr("Name:") + QStringLiteral("\t") + srvName + QStringLiteral("<br>");
+            html += sp + tr("Name:") + QStringLiteral("\t") + srvName.toHtmlEscaped() + QStringLiteral("<br>");
             if (!srvDesc.isEmpty())
-                html += sp + tr("Description:") + QStringLiteral("\t") + srvDesc + QStringLiteral("<br>");
-            html += sp + tr("IP:Port:") + QStringLiteral("\t%1:%2<br>").arg(srvAddr).arg(srvPort);
+                html += sp + tr("Description:") + QStringLiteral("\t") + srvDesc.toHtmlEscaped() + QStringLiteral("<br>");
+            html += sp + tr("IP:Port:") + QStringLiteral("\t%1:%2<br>").arg(srvAddr.toHtmlEscaped()).arg(srvPort);
             addHostname(srvAddr);
             if (!srvVersion.isEmpty())
-                html += sp + tr("Version:") + QStringLiteral("\t") + srvVersion + QStringLiteral("<br>");
+                html += sp + tr("Version:") + QStringLiteral("\t") + srvVersion.toHtmlEscaped() + QStringLiteral("<br>");
             html += sp + tr("Users:") + QStringLiteral("\t") + fmtNum(srvUsers) + QStringLiteral("<br>");
             html += sp + tr("Files:") + QStringLiteral("\t") + fmtNum(srvFiles) + QStringLiteral("<br>");
             html += sp + tr("Connection:") + QStringLiteral("\t")
@@ -1295,8 +1297,14 @@ void ServerPanel::requestNetworkInfo()
         const QCborMap info = resp.fieldMap(1);
         QCborMap ed3k = info.value(QStringLiteral("ed3k")).toMap();
         QCborMap shared = info.value(QStringLiteral("shared")).toMap();
-        if (ed3k == m_ed3kInfo && shared == m_sharedInfo)
+        // Kad can learn a new public IP after login; no server-state push follows (#294)
+        const QCborMap ed2k = info.value(QStringLiteral("ed2k")).toMap();
+        const auto publicIP = ed2k.contains(QStringLiteral("publicIP"))
+            ? static_cast<uint32_t>(ed2k.value(QStringLiteral("publicIP")).toInteger())
+            : m_ed2kPublicIP;
+        if (ed3k == m_ed3kInfo && shared == m_sharedInfo && publicIP == m_ed2kPublicIP)
             return;
+        m_ed2kPublicIP = publicIP;
         m_ed3kInfo = std::move(ed3k);
         m_sharedInfo = std::move(shared);
         // a server naming a connected index node is emphasised like the eD2K one

@@ -3,6 +3,7 @@
 /// @brief Shared "Find..." dialog — see FindInListDialog.h.
 
 #include "FindInListDialog.h"
+#include "dialogs/FitDialog.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -117,7 +118,7 @@ void showFindInListDialog(QWidget* parent, QAbstractItemView* view)
     if (!model)
         return;
 
-    QDialog dlg(parent);
+    FitDialog dlg(parent);
     dlg.setWindowTitle(QCoreApplication::translate("eMule::FindInListDialog", "Search"));
 
     auto* layout = new QFormLayout(&dlg);

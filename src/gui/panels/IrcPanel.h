@@ -15,6 +15,9 @@
 
 #include <QFont>
 #include <QMap>
+#include <QCborArray>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -38,6 +41,7 @@ class QTreeWidget;
 namespace eMule {
 
 class ChatChannelView;
+class Ed3kRoomFinder;
 class Ed3kRoomList;
 class Ed3kRoomTab;
 class IpcClient;
@@ -68,8 +72,9 @@ struct MircFormat {
 
 /// Per-channel state for the IRC panel.
 struct IrcChannel {
-    /// Ed3kRoomList: the "Rooms (ed3k)" tab; Ed3kRoom: an ed3k room (room.md), not IRC.
-    enum Type { Status, ChannelList, Normal, Private, Ed3kRoomList, Ed3kRoom };
+    /// Ed3kRoomList: the "Rooms (ed3k)" tab; Ed3kRoomFinder: "Find rooms (ed3k)"; Ed3kRoom: an
+    /// ed3k room (room.md), not IRC.
+    enum Type { Status, ChannelList, Normal, Private, Ed3kRoomList, Ed3kRoomFinder, Ed3kRoom };
 
     QString name;
     IrcNickList nicks;
@@ -87,7 +92,7 @@ struct IrcChannel {
     Ed3kRoomTab* room = nullptr;   ///< the room of an Ed3kRoom tab (its widget)
 
     /// An ed3k tab: none of IRC's events touch it.
-    [[nodiscard]] bool isEd3k() const { return type == Ed3kRoomList || type == Ed3kRoom; }
+    [[nodiscard]] bool isEd3k() const { return type == Ed3kRoomList || type == Ed3kRoomFinder || type == Ed3kRoom; }
 };
 
 class IrcPanel : public QWidget {
@@ -280,11 +285,16 @@ private:
     void rememberRoomRead(const QString& key);
     /// Posts @p text in the active room tab.
     void postToRoom(Ed3kRoomTab* tab, const QString& text);
+    void postToRoom(Ed3kRoomTab* tab, const QString& text, const QString& replyTo, bool withoutInfo);
+    /// A room with a secret whose room info isn't here yet (room.md §2.1): post anyway?
+    void askWithoutInfo(const QString& room, const QString& text, const QString& replyTo);
     void ed3kNickMenu(Ed3kRoomTab* tab, const QString& shown, const QPoint& globalPos);
     void fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& shown);
     void dumpEd3kNickMenus();
     void selfTestRoomFiles(const QString& dir);
     void createEd3kRoom();
+    /// Owner: the room listed for everyone (room.md §5.1), or no longer.
+    void setEd3kRoomListed(const QString& room, bool on);
     void joinEd3kRoom(const QString& link);
     void editEd3kRoomInfo(Ed3kRoomTab* tab);
     void admitEd3kMember(const QString& room, const QString& memberKey);
@@ -292,6 +302,9 @@ private:
     void setEd3kModerator(Ed3kRoomTab* tab, const QString& memberKey, bool on);
     /// The keys banned now, to lift (room.md §2.3).
     void showEd3kBans(Ed3kRoomTab* tab);
+    /// §2.7: hidden invite posts per author, for a moderator.
+    void showEd3kInvitePosts(Ed3kRoomTab* tab);
+    void openEd3kInvitePosts(Ed3kRoomTab* tab);
     /// §2.6: the attach button shows in a room tab that takes media.
     void updateAttachButton();
     /// A picked file posted with the input line as caption (room.md §2.6).
@@ -301,6 +314,14 @@ private:
     void onEd3kRoomMedia(const Ipc::IpcMessage& msg);
     /// §2.5: the next post of @p tab answers @p postId.
     void replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId);
+    /// §2.7: a private room with @p memberKey of @p tab's room, after a question.
+    void startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey);
+    /// §2.7: asks about open invites, each once per GUI run; closes answered ones.
+    void showEd3kInvites(const QCborArray& invites);
+    /// Opens the tab of a room a request made or joined.
+    void showEd3kRoom(const QString& room);
+    /// §2.7: a line when a third member shows up in a private chat.
+    void checkEd3kPrivateChat(Ed3kRoomTab* tab);
     /// §6: a member ID muted (or unmuted) here alone; kept by the daemon.
     void muteEd3kMember(const QString& room, const QString& memberId, bool on);
     /// A failed room request: "error" of the reply as a line in Status.
@@ -353,8 +374,11 @@ private:
 
     // ed3k rooms: the "Rooms (ed3k)" tab while the node runs
     Ed3kRoomList* m_roomList = nullptr;
+    Ed3kRoomFinder* m_roomFinder = nullptr;   ///< "Find rooms (ed3k)", next to it
     QStringList m_pendingRoomLinks;     ///< room links opened before the first room list
     bool m_roomListShownOnce = false;   ///< first "Rooms (ed3k)" tab of this GUI run gets the focus
+    QHash<QString, QPointer<QWidget>> m_inviteBoxes;   ///< invite id -> its question (§2.7); null: closed
+    QSet<QString> m_chatsNotAlone;   ///< private chats whose third member was told
     QStringList m_roomTabsClosed;   ///< rooms whose tab the user closed: a post opens it again
 
     // CTCP SOUND playback, created on first use

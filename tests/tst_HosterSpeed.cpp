@@ -27,6 +27,7 @@
 #include <QTest>
 #include <QTimer>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -213,6 +214,49 @@ private slots:
               m_lastDoneMs - startMs);
         QCOMPARE(fileMd5(item.file), m_md5);
         QVERIFY2(speed >= m_minMibs, qPrintable(QStringLiteral("%1 MiB/s < %2").arg(speed, 0, 'f', 1).arg(m_minMibs)));
+    }
+
+    /// The hoster proxy's opens (proxy.md §5): the transfer waits at the limit with its connection
+    /// kept, goes on when it is raised, and a stopped one resumes mid-file.
+    void limitHoldsTheTransfer()
+    {
+        const QString dir = m_tmp.filePath(QStringLiteral("limit"));
+        QVERIFY(QDir().mkpath(dir));
+        constexpr std::uint64_t kLimit = 16ULL << 20;
+        const QString url = m_server->url(QStringLiteral("limit.bin"));
+        const auto bytes = [this](Ed3kResolver::TaskId t) {
+            std::uint64_t n = 0;
+            for (const ResolverEvent& e : m_events[t])
+                n = std::max(n, e.bytes);
+            return n;
+        };
+        auto t = m_resolver->open(url, std::nullopt, dir, 0);
+        m_resolver->setLimit(t, kLimit);
+        QVERIFY(runUntil([&] { return bytes(t) + (1 << 20) >= kLimit || final(t); }, 60000));
+        QVERIFY(!final(t));
+        // held: nothing but what its write buffer and the last poll let through
+        runUntil([] { return false; }, 3000);
+        const std::uint64_t at = bytes(t);
+        qInfo("limit %llu, held at %llu", (unsigned long long)kLimit, (unsigned long long)at);
+        QVERIFY2(at <= kLimit + (4ULL << 20), qPrintable(QString::number(at)));
+        runUntil([] { return false; }, 1500);
+        QVERIFY(bytes(t) <= at + (1 << 20));
+        // what the transfer showed: range answers
+        const auto& seen = m_events[t];
+        QVERIFY(std::ranges::any_of(seen, [](const ResolverEvent& e) { return e.resumable == true; }));
+        // raised: on with the same transfer
+        m_resolver->setLimit(t, 2 * kLimit);
+        QVERIFY(runUntil([&] { return bytes(t) + (1 << 20) >= 2 * kLimit || final(t); }, 60000));
+        // stopped; a new open goes on from the bytes there
+        m_resolver->cancel(t);
+        QVERIFY(runUntil([&] { return final(t) != nullptr; }, 30000));
+        const std::uint64_t have = bytes(t);
+        QVERIFY(QFileInfo(QDir(dir).filePath(QStringLiteral("data.part"))).size() >= qint64(have));
+        t = m_resolver->open(url, std::nullopt, dir, have);
+        QVERIFY(runUntil([&] { return final(t) != nullptr; }, 600000));
+        QCOMPARE(final(t)->kind, ResolverEvent::Kind::Done);
+        QCOMPARE(final(t)->from, std::optional<std::uint64_t>(have));
+        QCOMPARE(fileMd5(final(t)->path), m_md5);
     }
 
     void cleanupTestCase()

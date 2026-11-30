@@ -6,7 +6,8 @@
 /// The Qt counterpart of MFC's PreviewDlg: one frame at a time, Prior / Next
 /// wrapping around, "Image n of m" underneath.
 
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 #include <QImage>
 
 #include <vector>
@@ -16,7 +17,7 @@ class QPushButton;
 
 namespace eMule {
 
-class PeerPreviewDialog : public QDialog {
+class PeerPreviewDialog : public FitDialog {
     Q_OBJECT
 
 public:

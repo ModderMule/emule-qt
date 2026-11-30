@@ -1,4 +1,5 @@
 #include "Ed3kFfmpegTool.h"
+#include "utils/ArgStr.h"
 
 #ifdef EMULE_HAVE_HOSTER_JD
 
@@ -212,7 +213,6 @@ void Ed3kFfmpegTool::onManifest(const QByteArray& json)
     }
     if (!m_nam)
         m_nam = std::make_unique<GuardedNetworkAccessManager>();
-    m_nam->setProxy(m_proxy);
     m_dl = std::make_unique<HttpStreamDownload>(m_nam.get());
     connect(m_dl.get(), &HttpStreamDownload::progress, this, [this, total = d.size](qint64 got, qint64) {
         const int pct = total > 0 ? int(std::min<qint64>(100, got * 100 / total)) : 0;
@@ -224,8 +224,8 @@ void Ed3kFfmpegTool::onManifest(const QByteArray& json)
     connect(m_dl.get(), &HttpStreamDownload::finished, this, &Ed3kFfmpegTool::onZipDone);
     m_zip = QDir(m_baseDir).filePath(QStringLiteral("ffmpeg-download.zip"));
     logHoster(QStringLiteral("hoster: downloading ffmpeg %1 (%2 MB)")
-                  .arg(m_version.isEmpty() ? QStringLiteral("?") : m_version)
-                  .arg(d.size / (1024 * 1024)));
+                  .arg(argStr(m_version.isEmpty() ? QStringLiteral("?") : m_version),
+                       argStr(d.size / (1024 * 1024))));
     if (!m_dl->start(QUrl(d.url), m_zip, {kMaxZipBytes, d.sha256, d.size})) {
         const QString err = m_dl->errorString();
         m_dl.reset();

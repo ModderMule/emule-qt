@@ -43,7 +43,7 @@ namespace eMule::ed3k {
 
 class Ed3kSession;
 
-/// The prefs of hiding (ed3kHide, ed3kHops, ed3kHopShare, ed3kReportProxy*).
+/// The prefs of hiding (ed3kHide, ed3kHops, ed3kHopShare, ed3kForward, ed3kReportProxy*).
 struct Ed3kHideSettings {
     bool on = false;
     int hops = 1;             ///< 0 to 3, every use; 0 = deniable (§2.6)
@@ -54,6 +54,8 @@ struct Ed3kHideSettings {
     /// HTTP sources (ws=/wh=) of anonymous downloads through reportProxy alone (never direct);
     /// off or no proxy: they are not used (hops.md §1)
     bool anonHttp = false;
+    /// forward for others' paths also while not hiding (§5; on = always)
+    bool forward = false;
 
     friend bool operator==(const Ed3kHideSettings&, const Ed3kHideSettings&) = default;
 };
@@ -99,6 +101,8 @@ public:
 
     /// The anonymous node runs.
     [[nodiscard]] bool hiding() const;
+    /// The node forwards for others' paths (§5): while hiding, or the forward pref.
+    [[nodiscard]] bool forwarding() const;
     /// Hiding is wanted (the pref) or runs: what is new goes under the anonymous key, also
     /// before its node started (no auto-connect, a link at start-up).
     [[nodiscard]] bool hidingWanted() const;

@@ -18,11 +18,13 @@
 
 #include "app/UiState.h"
 #include "controls/AccordionSidebar.h"
+#include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/OptionsSearch.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
+#include "dialogs/UploadsPage.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
 
@@ -34,12 +36,14 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QScrollArea>
 #include <QFontMetrics>
+#include <QFormLayout>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -55,6 +59,12 @@
 #include <QTreeView>
 #include <QTreeWidget>
 #ifdef Q_OS_WIN
+#include "controls/FolderTreeModel.h"
+#include "utils/SharedDirState.h"
+
+#include <QSignalSpy>
+
+#include <algorithm>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -70,17 +80,19 @@ namespace {
 constexpr int kPageBudget = 460;
 
 /// The stack has every Page; without EMULE_HAVE_BITTORRENT the two BitTorrent slots are
-/// empty and not in the sidebar. ed3k Credits is built but hidden for now (OptionsDialog hasPage)
+/// empty and not in the sidebar. ed3k Credits/Selling are built but hidden for now, Feeds
+/// is a slot only (a tab of Indexers/RSS) -- OptionsDialog hasPage
 constexpr int kBuiltPages = int(OptionsDialog::PageCount);
 #ifdef EMULE_HAVE_BITTORRENT
-constexpr int kSidebarPages = kBuiltPages - 2;   // ed3k Credits + Selling hidden
+constexpr int kSidebarPages = kBuiltPages - 3;   // ed3k Credits + Selling, Feeds
 #else
-constexpr int kSidebarPages = kBuiltPages - 4;
+constexpr int kSidebarPages = kBuiltPages - 5;
 #endif
 /// A page the sidebar lists in this build.
 constexpr bool listed(int page)
 {
-    if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling)
+    if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling
+        || page == OptionsDialog::PageFeeds)
         return false;
 #ifdef EMULE_HAVE_BITTORRENT
     return true;
@@ -97,13 +109,31 @@ constexpr int kDialogBudget = 700;
 /// uistate.yml key of the options dialog size (RememberedSizeDialog)
 const QString kSizeKey = QStringLiteral("OptionsDialog");
 
+#ifdef Q_OS_WIN
+/// @p path's row once @p folders has loaded down to it; invalid on timeout or when only
+/// a folder above it was found.
+QPersistentModelIndex revealFolder(FolderTreeModel& folders, const QString& path)
+{
+    QSignalSpy revealed(&folders, &FolderTreeModel::revealed);
+    folders.reveal(path);
+    if (revealed.isEmpty() && !revealed.wait(30'000))
+        return {};
+    const QModelIndex idx = revealed.first().first().value<QModelIndex>();
+    if (SharedDirState::dirKey(folders.filePath(idx)) != SharedDirState::dirKey(path))
+        return {};
+    return idx;
+}
+#endif
+
 const char* pageName(int page)
 {
     static const char* names[] = {
         "General", "Display", "Connection", "Proxy", "Server", "Directories", "Files",
         "Notifications", "Statistics", "IRC", "Messages", "Security", "Scheduler",
         "WebInterface", "Usenet", "Indexers", "Feeds", "Extended", "BitTorrent", "BtConnection",
-        "Ed3k", "Ed3kConnection", "Ed3kCredits", "Ed3kHoster", "Ed3kNames", "Ed3kFilters"};
+        "Ed3k", "Ed3kConnection", "Ed3kCredits", "Ed3kHoster", "Ed3kNames", "Ed3kFilters",
+        "Ed3kAutoCredits", "Ed3kSelling", "BtI2p", "Ed3kExtended", "Integrations", "UsenetExtended",
+        "Uploads"};
     return (page >= 0 && page < int(std::size(names))) ? names[page] : "?";
 }
 
@@ -134,11 +164,13 @@ private slots:
     void searchFindsSettingsTreeRows();
     void searchWithoutMatchKeepsEveryPage();
     void searchEnterStepsPagesNotOk();
+    void searchTooltipOnlyAsFallback();
     void usenetPageHasAccountAndAdvancedTabs();
 
     // --- values loaded into the pages (offline: IpcClient nullptr) ---------
     void anUnlimitedLimitParksAtTheCapacity();
     void theIpcLogBoxShowsTheStoredValue();
+    void anEmptiedLedgerUrlTakesTheDefault();
     void aLargeQueueSizeSurvivesTheSlider();
     void theSlotTargetRateSurvivesTheSlider();
     void aLargeConnectionLimitSurvivesTheSpin();
@@ -169,6 +201,7 @@ private slots:
     void windowsDoesNotForceTheContentHeight();
     void theSharedDirTreeStartsAtTheMachineRoot();
     void ctrlClickSharesTheSubdirectories();
+    void uploadsPageIsLeftAlignedAndMirrored();
 };
 
 /// The regression this file exists for. Named per page, because "the dialog is too tall"
@@ -259,9 +292,20 @@ void TestOptionsDialogSizing::everyPageAppearsOnceInTheSidebar()
 /// reordering the enum would repoint it — this fails the moment somebody does.
 void TestOptionsDialogSizing::storedPageIsRestored()
 {
+    theUiState.setOptionsLastPage(OptionsDialog::PageExtended);
+    {
+        OptionsDialog dlg(nullptr, nullptr);
+        QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageExtended));
+    }
+
+    // the old Feeds page: Indexers/RSS on its RSS tab
     theUiState.setOptionsLastPage(OptionsDialog::PageFeeds);
     OptionsDialog dlg(nullptr, nullptr);
-    QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageFeeds));
+    QCOMPARE(stackOf(dlg)->currentIndex(), int(OptionsDialog::PageIndexers));
+    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageIndexers)->findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    QCOMPARE(tabs->currentIndex(), 1);
+    theUiState.setOptionsLastPage(OptionsDialog::PageGeneral);
 }
 
 void TestOptionsDialogSizing::outOfRangeStoredPageFallsBackToGeneral()
@@ -297,7 +341,7 @@ void TestOptionsDialogSizing::storedSizeIsRestored()
         QSKIP("offscreen platform without real fonts");
 
     OptionsDialog probe(nullptr, nullptr);
-    const QSize wanted = probe.minimumSize() + QSize(8, 12);
+    const QSize wanted = probe.minimumSize() + QSize(8, 40);
     QVERIFY2(wanted.width() < probe.screen()->availableGeometry().width() - 40
                  && wanted.height() < probe.screen()->availableGeometry().height() - 60,
              "test screen too small to tell a restored size from a clamped one");
@@ -327,7 +371,10 @@ void TestOptionsDialogSizing::undersizedStoredSizeGrowsToTheMinimum()
     theUiState.setDialogSize(kSizeKey, QSize(100, 100));
     OptionsDialog dlg(nullptr, nullptr);
     dlg.show();
-    QCOMPARE(dlg.size(), dlg.minimumSize());
+    // large enough for its content, though the window itself may go smaller (#271)
+    OptionsDialog probe(nullptr, nullptr);
+    QVERIFY(dlg.width() >= probe.minimumWidth() && dlg.height() >= probe.minimumHeight());
+    QVERIFY(dlg.minimumWidth() < probe.minimumWidth() && dlg.minimumHeight() < probe.minimumHeight());
     theUiState.setDialogSize(kSizeKey, {});
 }
 
@@ -357,40 +404,32 @@ void TestOptionsDialogSizing::breadcrumbNamesGroupAndPage()
              qPrintable(dlg.windowTitle()));
 }
 
-/// The tabs split the page by scope, not by difficulty: the Account tab owns the server
-/// table and *every* field belonging to the selected server, the Advanced tab owns only
-/// settings that apply to the whole engine. Put a per-account field on the Advanced tab
-/// and it sits on a tab with no account chooser, where it reads as global — which is a
-/// wrong answer to "what does this apply to", not a layout nit.
+/// Usenet and Usenet > Extended split by scope, not by difficulty: the Usenet page owns
+/// the server table and *every* field belonging to the selected server, Extended owns
+/// only settings that apply to the whole engine. Put a per-account field on Extended and
+/// it sits on a page with no account chooser, where it reads as global.
 void TestOptionsDialogSizing::usenetPageHasAccountAndAdvancedTabs()
 {
     OptionsDialog dlg(nullptr, nullptr);
     dlg.selectPage(OptionsDialog::PageUsenet);
 
-    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageUsenet)->findChild<QTabWidget*>();
-    QVERIFY(tabs);
-    QCOMPARE(tabs->count(), 2);
-
     // By object name, because the titles are tr()'d and a translated build would
     // otherwise pass this test by finding nothing at all.
-    const auto perAccountGroups = [](QWidget* tab) {
+    const auto perAccountGroups = [](QWidget* page) {
         int found = 0;
-        for (const QWidget* w : tab->findChildren<QWidget*>())
+        for (const QWidget* w : page->findChildren<QWidget*>())
             found += w->objectName().startsWith(QStringLiteral("usenetAccount")) ? 1 : 0;
         return found;
     };
-    QCOMPARE(perAccountGroups(tabs->widget(0)), 2);
-    QCOMPARE(perAccountGroups(tabs->widget(1)), 0);
+    QWidget* account = stackOf(dlg)->widget(OptionsDialog::PageUsenet);
+    QWidget* extended = stackOf(dlg)->widget(OptionsDialog::PageUsenetExtended);
+    QCOMPARE(perAccountGroups(account), 2);
+    QCOMPARE(perAccountGroups(extended), 0);
+    QVERIFY(!account->findChild<QTabWidget*>());
 
-    // Both tabs are built up front, so a widget that lives on the hidden one is findable
-    // and enabled-able from the moment the page exists. Building the Advanced tab lazily
-    // would make the first commit write defaults over half the global settings.
-    tabs->setCurrentIndex(0);
-    QVERIFY(tabs->widget(1)->findChildren<QWidget*>().size() > 5);
-
-    // Each tab scrolls on its own; an outer wrapper as well would mean two scrollbars.
-    QVERIFY(qobject_cast<QScrollArea*>(tabs->widget(0)));
-    QVERIFY(qobject_cast<QScrollArea*>(tabs->widget(1)));
+    // Both pages are built up front: the first commit must not write defaults over the
+    // global settings just because Extended was never opened.
+    QVERIFY(extended->findChildren<QWidget*>().size() > 5);
 }
 
 /// An unlimited limit left the slider at its floor of 1, so ticking the box and pressing
@@ -428,6 +467,33 @@ void TestOptionsDialogSizing::theIpcLogBoxShowsTheStoredValue()
     QVERIFY(box);
     QVERIFY(box->isChecked());
     thePrefs.setEnableIpcLog(false);
+}
+
+/// OK/Apply (validate) with no ledger URL: the built-in one again, not with another ledger.
+void TestOptionsDialogSizing::anEmptiedLedgerUrlTakesTheDefault()
+{
+    QWidget host;
+    Ed3kOptionsPages pages(nullptr, &host);
+    auto* rpc = host.findChild<QPlainTextEdit*>(QStringLiteral("ed3kCreditRpc"));
+    QVERIFY(rpc);
+    const auto after = [&](const QString& chain, const QString& contract, const QString& url) {
+        QCborMap p;
+        p.insert(QStringLiteral("ed3kCreditChainId"), chain);
+        p.insert(QStringLiteral("ed3kCreditContract"), contract);
+        pages.load(p);
+        rpc->setPlainText(url);
+        return pages.validate() ? rpc->toPlainText() : QStringLiteral("invalid");
+    };
+    const QString ours = Ed3kCreditPrefs::kPublicRpc;
+    const QString chain = QString::number(Ed3kCreditPrefs::kPublicChainId);
+    const QString contract = Ed3kCreditPrefs::kPublicContract;
+    const QString other = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
+    const QString own = QStringLiteral("https://example.org/rpc");
+    QCOMPARE(after(chain, contract, {}), ours);
+    QCOMPARE(after(chain, contract, QStringLiteral(" \n ")), ours);
+    QCOMPARE(after(chain, contract, own), own);
+    QCOMPARE(after({}, {}, {}), ours);
+    QCOMPARE(after(QStringLiteral("31337"), other, {}), QString());
 }
 
 /// The slider stopped at 30 000, so a larger stored queue was cut down by the next OK.
@@ -1369,6 +1435,31 @@ void TestOptionsDialogSizing::theSharedDirTreeStartsAtTheMachineRoot()
     OptionsDialog dlg(nullptr, nullptr);
     auto* tree = stackOf(dlg)->widget(OptionsDialog::PageDirectories)->findChild<QTreeView*>();
     QVERIFY(tree);
+#ifdef Q_OS_WIN
+    // UNC shares join the drives as roots: FolderTreeModel, no QFileSystemModel + proxy
+    auto* folders = qobject_cast<FolderTreeModel*>(tree->model());
+    QVERIFY(folders);
+    QVERIFY(!tree->rootIndex().isValid());
+
+    // Home is still where the tree opens, now below a drive root.
+    // Asked again: the dialog's own reveal may be over before a spy could see it
+    QTRY_VERIFY(!folders->homePath().isEmpty());
+    QCOMPARE(SharedDirState::dirKey(folders->homePath()), SharedDirState::dirKey(QDir::homePath()));
+    const QPersistentModelIndex home = revealFolder(*folders, folders->homePath());
+    QVERIFY(home.isValid());
+    QTRY_VERIFY(tree->isExpanded(home));   // the dialog expands what is revealed
+    QModelIndex top = home;
+    while (top.parent().isValid())
+        top = top.parent();
+    QVERIFY(QDir(folders->filePath(top)).isRoot());
+
+    // Hidden folders (the attribute) are not listed
+    const QPersistentModelIndex dir = revealFolder(*folders, scratch.path());
+    QVERIFY(dir.isValid());
+    folders->fetchMore(dir);
+    QTRY_COMPARE(folders->rowCount(dir), 1);
+    QCOMPARE(folders->index(0, 0, dir).data().toString(), QStringLiteral("shown"));
+#else
     auto* proxy = qobject_cast<QAbstractProxyModel*>(tree->model());
     QVERIFY(proxy);
     auto* fsModel = qobject_cast<QFileSystemModel*>(proxy->sourceModel());
@@ -1401,6 +1492,7 @@ void TestOptionsDialogSizing::theSharedDirTreeStartsAtTheMachineRoot()
         QCOMPARE(proxy->mapFromSource(fsModel->index(volume.absoluteFilePath())).isValid(),
                  !volume.isSymLink());
 #endif
+#endif // Q_OS_WIN
 }
 
 /// Report #9: Ctrl+click (MFC OnLButtonDown, DirectoryTreeCtrl.cpp:136) checked only the
@@ -1419,17 +1511,32 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
     QVERIFY(QTest::qWaitForWindowExposed(&dlg));
     auto* tree = stackOf(dlg)->widget(OptionsDialog::PageDirectories)->findChild<QTreeView*>();
     QVERIFY(tree);
+#ifdef Q_OS_WIN
+    auto* folders = qobject_cast<FolderTreeModel*>(tree->model());
+    QVERIFY(folders);
+    QTRY_VERIFY(!folders->homePath().isEmpty());   // the dialog's home reveal would replace ours
+    const QPersistentModelIndex dir = revealFolder(*folders, root);
+    // checks below dir live as paths: its subfolders need not be loaded
+    const auto checkOf = [&](const QString& rel) {
+        const QString key = SharedDirState::dirKey(rel.isEmpty() ? root : root + u'/' + rel);
+        return std::ranges::any_of(folders->checkedPaths(),
+                                   [&key](const QString& p) { return SharedDirState::dirKey(p) == key; })
+                   ? int(Qt::Checked) : int(Qt::Unchecked);
+    };
+#else
     auto* proxy = qobject_cast<QAbstractProxyModel*>(tree->model());
+    QVERIFY(proxy);
     auto* fsModel = qobject_cast<QFileSystemModel*>(proxy->sourceModel());
+    QVERIFY(fsModel);
     const QPersistentModelIndex dir = proxy->mapFromSource(fsModel->index(root));
-    QVERIFY(dir.isValid());
-    tree->scrollTo(dir);
-    QTRY_VERIFY(tree->visualRect(dir).isValid());
-
     const auto checkOf = [&](const QString& rel) {
         const QModelIndex i = fsModel->index(rel.isEmpty() ? root : root + u'/' + rel);
         return fsModel->data(i, Qt::CheckStateRole).toInt();
     };
+#endif
+    QVERIFY(dir.isValid());
+    tree->scrollTo(dir);
+    QTRY_VERIFY(tree->visualRect(dir).isValid());
     const auto clickBox = [&](Qt::KeyboardModifiers mods) {
         QStyleOptionViewItem opt;
         opt.initFrom(tree);
@@ -1440,15 +1547,16 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
         QTest::mouseClick(tree->viewport(), Qt::LeftButton, mods, box.center());
     };
 
+    // the subtree may follow later: FolderTreeModel walks it off-thread
     clickBox(Qt::ControlModifier);
     QTRY_COMPARE(checkOf(QString()), int(Qt::Checked));
-    QCOMPARE(checkOf(QStringLiteral("a")), int(Qt::Checked));
-    QCOMPARE(checkOf(QStringLiteral("a/a1")), int(Qt::Checked));
-    QCOMPARE(checkOf(QStringLiteral("b")), int(Qt::Checked));
+    QTRY_COMPARE(checkOf(QStringLiteral("a")), int(Qt::Checked));
+    QTRY_COMPARE(checkOf(QStringLiteral("a/a1")), int(Qt::Checked));
+    QTRY_COMPARE(checkOf(QStringLiteral("b")), int(Qt::Checked));
 
     clickBox(Qt::ControlModifier);
     QTRY_COMPARE(checkOf(QString()), int(Qt::Unchecked));
-    QCOMPARE(checkOf(QStringLiteral("a/a1")), int(Qt::Unchecked));
+    QTRY_COMPARE(checkOf(QStringLiteral("a/a1")), int(Qt::Unchecked));
 
     // A plain click still toggles the one folder
     clickBox(Qt::NoModifier);
@@ -1457,7 +1565,7 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
 }
 
 /// Issue #193: typing hides pages without a match, highlights the control and opens
-/// its tab (the SFV box sits on Usenet's second tab).
+/// its page (the SFV box sits on Usenet > Extended).
 void TestOptionsDialogSizing::searchFiltersPagesAndHighlights()
 {
     OptionsDialog dlg(nullptr, nullptr);
@@ -1466,25 +1574,24 @@ void TestOptionsDialogSizing::searchFiltersPagesAndHighlights()
     QVERIFY(search && sidebar);
 
     search->search(QStringLiteral("verify SFV"));
-    QCOMPARE(search->matchingPages(), QList<int>{OptionsDialog::PageUsenet});
-    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenet));
-    QVERIFY(!sidebar->isItemHidden(OptionsDialog::PageUsenet));
+    QCOMPARE(search->matchingPages(), QList<int>{OptionsDialog::PageUsenetExtended});
+    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenetExtended));
+    QVERIFY(!sidebar->isItemHidden(OptionsDialog::PageUsenetExtended));
     QVERIFY(sidebar->isItemHidden(OptionsDialog::PageGeneral));
 
-    const QList<QWidget*> hits = search->highlightedWidgets(OptionsDialog::PageUsenet);
+    const QList<QWidget*> hits = search->highlightedWidgets(OptionsDialog::PageUsenetExtended);
     QCOMPARE(hits.size(), 1);
     auto* box = qobject_cast<QCheckBox*>(hits.first());
     QVERIFY(box);
     QVERIFY(box->text().contains(QStringLiteral("SFV")));
-    auto* tabs = stackOf(dlg)->widget(OptionsDialog::PageUsenet)->findChild<QTabWidget*>();
-    QVERIFY(tabs && tabs->currentWidget()->isAncestorOf(box));
+    QVERIFY(stackOf(dlg)->widget(OptionsDialog::PageUsenetExtended)->isAncestorOf(box));
 
     // cleared: every page back, the page stays
     search->search(QString());
     QVERIFY(search->matchingPages().isEmpty());
     for (int id : sidebar->itemIds())
         QVERIFY2(!sidebar->isItemHidden(id), pageName(id));
-    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenet));
+    QCOMPARE(sidebar->currentItemId(), int(OptionsDialog::PageUsenetExtended));
 }
 
 /// Rows of a settings tree are searched; rows of data tables are not.
@@ -1545,6 +1652,69 @@ void TestOptionsDialogSizing::searchEnterStepsPagesNotOk()
     QVERIFY(dlg.isVisible());
     QVERIFY(edit->text().isEmpty());
     dlg.reject();
+}
+
+/// Issue #284: "enabled" in a tooltip's prose must not light up a control while visible
+/// text matches elsewhere; a word found only in tooltips still finds the control.
+void TestOptionsDialogSizing::searchTooltipOnlyAsFallback()
+{
+    OptionsDialog dlg(nullptr, nullptr);
+    auto* search = dlg.findChild<OptionsSearch*>();
+    const auto randomPorts = [&] {
+        for (auto* box : stackOf(dlg)->widget(OptionsDialog::PageConnection)->findChildren<QCheckBox*>())
+            if (box->text().startsWith(QStringLiteral("Randomize ports")))
+                return box;
+        return static_cast<QCheckBox*>(nullptr);
+    };
+    QCheckBox* box = randomPorts();
+    QVERIFY(box && box->toolTip().contains(QStringLiteral("enabled")));
+
+    search->search(QStringLiteral("enabled"));
+    QVERIFY(!search->matchingPages().isEmpty());
+    QVERIFY(!search->highlightedWidgets(OptionsDialog::PageConnection).contains(box));
+
+    search->search(QStringLiteral("forward the whole range"));
+    QVERIFY(search->highlightedWidgets(OptionsDialog::PageConnection).contains(box));
+}
+
+/// The Uploads page's rows sit at the leading edge, the keyword list takes the full width;
+/// a right-to-left language mirrors both.
+void TestOptionsDialogSizing::uploadsPageIsLeftAlignedAndMirrored()
+{
+    OptionsDialog dlg(nullptr, nullptr);
+    dlg.selectPage(OptionsDialog::PageUploads);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto* page = stackOf(dlg)->widget(OptionsDialog::PageUploads)->findChild<UploadsPage*>();
+    if (!page)
+        page = qobject_cast<UploadsPage*>(stackOf(dlg)->widget(OptionsDialog::PageUploads));
+    QVERIFY(page);
+
+    for (const bool rtl : {false, true}) {
+        dlg.setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+        QTest::qWait(50);
+        // distance to the leading/trailing edge of the group
+        const auto lead = [rtl](const QWidget* w) {
+            return rtl ? w->parentWidget()->width() - 1 - w->geometry().right() : w->x();
+        };
+        const auto trail = [rtl](const QWidget* w) {
+            return rtl ? w->x() : w->parentWidget()->width() - 1 - w->geometry().right();
+        };
+        const auto forms = page->findChildren<QFormLayout*>();
+        QCOMPARE(forms.size(), 2);
+        for (const QFormLayout* form : forms)
+            for (int row = 0; row < form->rowCount(); ++row) {
+                const QWidget* label = form->itemAt(row, QFormLayout::LabelRole)->widget();
+                const QWidget* field = form->itemAt(row, QFormLayout::FieldRole)->widget();
+                QVERIFY2(lead(label) < 40, qPrintable(QString::number(lead(label))));
+                if (qobject_cast<const QLineEdit*>(field))
+                    QVERIFY2(trail(field) < 40, qPrintable(QString::number(trail(field))));
+                else
+                    QVERIFY2(trail(field) > 100, qPrintable(QString::number(trail(field))));
+            }
+        if (const QString dir = qEnvironmentVariable("EMULE_TEST_GRABS"); !dir.isEmpty())
+            dlg.grab().save(dir + (rtl ? QStringLiteral("/uploads-rtl.png") : QStringLiteral("/uploads.png")));
+    }
 }
 
 QTEST_MAIN(TestOptionsDialogSizing)

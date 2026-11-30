@@ -10,19 +10,25 @@
 #include "net/BindAddress.h"
 #include "net/ClientReqSocket.h"
 #include "net/ClientUDPSocket.h"
+#include "net/GuardedNetworkAccessManager.h"
+#include "net/HostResolver.h"
 #include "net/InterfacePin.h"
 #include "net/ListenSocket.h"
 #include "net/LocalIPv6.h"
+#include "net/PinnedRelay.h"
 #include "net/UdpSocketSet.h"
 #include "prefs/Preferences.h"
 
+#include <QElapsedTimer>
 #include <QNetworkInterface>
+#include <QNetworkReply>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
 #include <QUdpSocket>
+#include <QVersionNumber>
 
 #ifdef Q_OS_LINUX
 #include <sys/socket.h>
@@ -65,6 +71,16 @@ private slots:
     void udpSet_sendsFromTheFamilySocket();
     void udpSet_followsAddressChanges();
     void addressWatch_foldsBurst();
+    void http_takesTheRelay();
+    void http_relayCarriesLargeBodies();
+    void relay_slowReaderGetsTheTail();
+    void http_publicTargetIsPinned();
+    void http_blockedSendsNothing();
+    void http_ownServiceKeepsLanWhileBlocked();
+    void relay_newBindingNewCredentials();
+    void relay_refusesStrangers();
+    void foreign_selectsNothing();
+    void http_liveLeavesByTheInterface();
 
 private:
     QNetworkInterface m_loopback;
@@ -753,6 +769,266 @@ void tst_BindInterface::addressWatch_foldsBurst()
     QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 2000);
     QTest::qWait(400);
     QCOMPARE(changed.count(), 1);
+}
+
+namespace {
+
+const QString kName = QStringLiteral("relay-test.example");
+
+// Answers each request with `body`, keep-alive off.
+struct HttpStub : QTcpServer {
+    QByteArray body = "hello";
+    QByteArray received;
+    int requests = 0;
+
+    HttpStub()
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            QTcpSocket* s = nextPendingConnection();
+            connect(s, &QTcpSocket::readyRead, s, [this, s] {
+                received += s->readAll();
+                const qsizetype end = received.indexOf("\r\n\r\n");
+                if (end < 0)
+                    return;
+                const qsizetype at = received.indexOf("Content-Length: ");
+                const qint64 want = at < 0 || at > end ? 0
+                    : received.mid(at + 16, received.indexOf('\r', at) - at - 16).toLongLong();
+                if (received.size() - end - 4 < want)
+                    return;
+                ++requests;
+                s->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                         + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                s->disconnectFromHost();
+            });
+        });
+    }
+};
+
+QUrl urlOf(const QString& host, quint16 port)
+{
+    return QUrl(QStringLiteral("http://%1:%2/").arg(host).arg(port));
+}
+
+// Binds the loopback interface under its real index, resolvable as kName.
+struct RelayRig {
+    explicit RelayRig(const QNetworkInterface& nif, const QString& address = QStringLiteral("127.0.0.1"))
+    {
+        HostResolver::setTestHost(kName, {Address::fromString(address)});
+        thePrefs.setBindAddress(nif.name());
+        BindAddress::refresh();
+    }
+    ~RelayRig() { HostResolver::setTestHost(kName, {}); }
+};
+
+// First Qt whose SOCKS engine keeps the rest after a partial read when the proxy closes.
+constexpr auto kRelayMinQt = "6.12.1";
+
+bool qtLosesProxyTail()
+{
+    return QVersionNumber::fromString(QLatin1String(qVersion()))
+        < QVersionNumber::fromString(QLatin1String(kRelayMinQt));
+}
+
+QByteArray relayQtSkip()
+{
+    return QByteArray("needs Qt ") + kRelayMinQt + " or newer, running on " + qVersion()
+        + ": older Qt loses the end of a large body behind a proxy";
+}
+
+void waitFor(QNetworkReply* reply, int ms = 15000)
+{
+    QSignalSpy done(reply, &QNetworkReply::finished);
+    if (!reply->isFinished())
+        done.wait(ms);
+}
+
+} // namespace
+
+// The name exists in HostResolver only: an answer proves the relay was the route.
+void tst_BindInterface::http_takesTheRelay()
+{
+    HttpStub server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    RelayRig rig(m_loopback);
+    GuardedNetworkAccessManager nam;
+    QCOMPARE(nam.routeFor(kName).type(), QNetworkProxy::Socks5Proxy);
+    QCOMPARE(nam.routeFor(QStringLiteral("127.0.0.1")).type(), QNetworkProxy::NoProxy);
+    QCOMPARE(nam.routeFor(QStringLiteral("192.168.1.5")).type(), QNetworkProxy::NoProxy);
+
+    QScopedPointer<QNetworkReply> reply(nam.get(QNetworkRequest(urlOf(kName, server.serverPort()))));
+    waitFor(reply.get());
+    QVERIFY2(reply->error() == QNetworkReply::NoError, qPrintable(reply->errorString()));
+    QCOMPARE(reply->readAll(), QByteArray("hello"));
+
+    // nothing selected: no relay
+    thePrefs.setBindAddress(QString());
+    QCOMPARE(nam.routeFor(kName).type(), QNetworkProxy::NoProxy);
+}
+
+// Needs Qt 6.12.1 (kRelayMinQt), skipped on older.
+void tst_BindInterface::http_relayCarriesLargeBodies()
+{
+    if (qtLosesProxyTail())
+        QSKIP(relayQtSkip().constData());
+    HttpStub server;
+    server.body = QByteArray(8 * 1024 * 1024, 'd');
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    RelayRig rig(m_loopback);
+    GuardedNetworkAccessManager nam;
+    QNetworkRequest req(urlOf(kName, server.serverPort()));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/octet-stream"));
+    const QByteArray up(5 * 1024 * 1024, 'u');
+    QScopedPointer<QNetworkReply> reply(nam.post(req, up));
+    waitFor(reply.get(), 30000);
+    QVERIFY2(reply->error() == QNetworkReply::NoError, qPrintable(reply->errorString()));
+    QCOMPARE(reply->readAll(), server.body);
+    QVERIFY(server.received.endsWith(up));
+}
+
+// Bounded like Qt's HTTP socket: the server's close must not cost what was not read yet.
+// Needs Qt 6.12.1 (kRelayMinQt), skipped on older.
+void tst_BindInterface::relay_slowReaderGetsTheTail()
+{
+    if (qtLosesProxyTail())
+        QSKIP(relayQtSkip().constData());
+    QTcpServer server;
+    const QByteArray body(300 * 1024, 't');
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket* s = server.nextPendingConnection();
+        s->write(body);
+        s->disconnectFromHost();
+    });
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    RelayRig rig(m_loopback);
+    PinnedRelay relay;
+    QTcpSocket client;
+    client.setProxy(relay.proxy());
+    client.setReadBufferSize(64 * 1024);
+    client.connectToHost(kName, server.serverPort());
+    QTRY_VERIFY(client.bytesAvailable() > 0);
+    QByteArray got;
+    QElapsedTimer t;
+    t.start();
+    while (got.size() < body.size() && t.elapsed() < 10000) {
+        QTest::qWait(1);
+        got += client.read(16 * 1024);
+    }
+    QCOMPARE(got.size(), body.size());
+}
+
+// Pinned to loopback a documentation address is unreachable, not a timeout.
+void tst_BindInterface::http_publicTargetIsPinned()
+{
+    if (!m_loopback.isValid())
+        QSKIP("no loopback interface");
+    RelayRig rig(m_loopback, QStringLiteral("192.0.2.1"));
+    GuardedNetworkAccessManager nam;
+    QScopedPointer<QNetworkReply> reply(nam.get(QNetworkRequest(urlOf(kName, 9))));
+    waitFor(reply.get(), 3000);
+#ifdef Q_OS_LINUX
+    QVERIFY(reply->error() != QNetworkReply::NoError || !reply->isFinished());   // SYN dies on lo
+#else
+    QVERIFY(reply->isFinished());
+    QVERIFY(reply->error() != QNetworkReply::NoError);
+#endif
+}
+
+void tst_BindInterface::http_blockedSendsNothing()
+{
+    HttpStub server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    HostResolver::setTestHost(kName, {Address::fromString(QStringLiteral("127.0.0.1"))});
+    thePrefs.setBindAddress(QStringLiteral("no-such-if0"));
+    GuardedNetworkAccessManager nam;
+    QScopedPointer<QNetworkReply> reply(nam.get(QNetworkRequest(urlOf(kName, server.serverPort()))));
+    waitFor(reply.get(), 3000);
+    HostResolver::setTestHost(kName, {});
+    QCOMPARE(reply->error(), QNetworkReply::NetworkSessionFailedError);
+    QCOMPARE(server.requests, 0);
+}
+
+void tst_BindInterface::http_ownServiceKeepsLanWhileBlocked()
+{
+    HttpStub server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    HostResolver::setTestHost(kName, {Address::fromString(QStringLiteral("127.0.0.1"))});
+    thePrefs.setBindAddress(QStringLiteral("no-such-if0"));
+    GuardedNetworkAccessManager nam(nullptr, GuardedNetworkAccessManager::Route::OwnService);
+    QScopedPointer<QNetworkReply> lan(nam.get(QNetworkRequest(urlOf(kName, server.serverPort()))));
+    waitFor(lan.get());
+    QVERIFY2(lan->error() == QNetworkReply::NoError, qPrintable(lan->errorString()));
+
+    // a name that is public after all: refused
+    HostResolver::setTestHost(kName, {Address::fromString(QStringLiteral("192.0.2.1"))});
+    QScopedPointer<QNetworkReply> out(nam.get(QNetworkRequest(urlOf(kName, 9))));
+    waitFor(out.get(), 3000);
+    HostResolver::setTestHost(kName, {});
+    QVERIFY(out->isFinished());
+    QVERIFY(out->error() != QNetworkReply::NoError);
+}
+
+void tst_BindInterface::relay_newBindingNewCredentials()
+{
+    BindAddress::setInterfaceSource(sample);
+    thePrefs.setBindAddress(QStringLiteral("en0"));
+    PinnedRelay relay;
+    const QNetworkProxy first = relay.proxy();
+    QCOMPARE(relay.proxy(), first);
+    thePrefs.setBindAddress(QStringLiteral("utun4"));
+    const QNetworkProxy second = relay.proxy();
+    QVERIFY(first.user() != second.user());
+    QCOMPARE(first.port(), second.port());
+}
+
+void tst_BindInterface::relay_refusesStrangers()
+{
+    RelayRig rig(m_loopback);
+    PinnedRelay relay;
+    const QNetworkProxy p = relay.proxy();
+
+    QTcpSocket plain;   // offers "no authentication" only
+    plain.connectToHost(QHostAddress(QHostAddress::LocalHost), p.port());
+    plain.write(QByteArray("\x05\x01\x00", 3));
+    QByteArray got;
+    QTRY_VERIFY((got += plain.readAll()).size() >= 2);
+    QCOMPARE(got, QByteArray("\x05\xFF", 2));
+
+    QTcpSocket wrong;
+    wrong.connectToHost(QHostAddress(QHostAddress::LocalHost), p.port());
+    wrong.write(QByteArray("\x05\x01\x02\x01\x01x\x01y", 8));
+    got.clear();
+    QTRY_VERIFY((got += wrong.readAll()).size() >= 4);
+    QCOMPARE(got, QByteArray("\x05\x02\x01\x01", 4));
+    QTRY_COMPARE(wrong.state(), QAbstractSocket::UnconnectedState);
+}
+
+void tst_BindInterface::foreign_selectsNothing()
+{
+    thePrefs.setBindAddress(QStringLiteral("no-such-if0"));
+    QVERIFY(!BindAddress::outboundAllowed());
+    BindAddress::setForeign(true);
+    QVERIFY(BindAddress::outboundAllowed());
+    QVERIFY(!BindAddress::isConfigured());
+    BindAddress::setForeign(false);
+    QVERIFY(!BindAddress::outboundAllowed());
+}
+
+// Live: EMULE_TEST_BIND_LIVE="en0,utun4" prints the public IP an HTTPS echo sees per interface.
+void tst_BindInterface::http_liveLeavesByTheInterface()
+{
+    const QString list = qEnvironmentVariable("EMULE_TEST_BIND_LIVE");
+    if (list.isEmpty())
+        QSKIP("set EMULE_TEST_BIND_LIVE to interface names");
+    for (const QString& name : list.split(u',')) {
+        thePrefs.setBindAddress(name);
+        BindAddress::refresh();
+        GuardedNetworkAccessManager nam;
+        QScopedPointer<QNetworkReply> reply(
+            nam.get(QNetworkRequest(QUrl(QStringLiteral("https://api.ipify.org")))));
+        waitFor(reply.get(), 30000);
+        qInfo().noquote() << name << reply->error() << reply->errorString() << reply->readAll();
+        QVERIFY(reply->error() == QNetworkReply::NoError);
+    }
 }
 
 QTEST_MAIN(tst_BindInterface)

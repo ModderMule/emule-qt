@@ -40,6 +40,7 @@
 #include "app/Ed3kLiveWatch.h"
 #include "app/SkinIcons.h"
 #include "utils/ScrollMessageBox.h"
+#include "utils/ArgStr.h"
 
 #include <set>
 #include <QMouseEvent>
@@ -266,6 +267,7 @@ void SearchPanel::setDownloadModel(DownloadListModel* model)
 void SearchPanel::applyDisplayOptions()
 {
     m_resultView->applyExtColumns(thePrefs.showExtControls());
+    m_feedsBtn->setVisible(thePrefs.showExtControls());
 }
 
 void SearchPanel::setEd3kMethodVisible(bool visible)
@@ -314,6 +316,12 @@ void SearchPanel::startSearchFromExternal(const QString& expression,
     req.method     = method >= 0 ? method : m_methodCombo->currentData().toInt();
     req.tabTitle   = tabTitle;
     sendSearchRequest(req);
+}
+
+void SearchPanel::selectMethod(int searchType)
+{
+    if (const int idx = m_methodCombo->findData(searchType); idx >= 0)
+        m_methodCombo->setCurrentIndex(idx);
 }
 
 void SearchPanel::startRelatedSearch(const QStringList& hashes, const QStringList& names)
@@ -403,7 +411,7 @@ void SearchPanel::setupUi()
     // :1465), Ctrl+F/F3 find. The tab-level Ctrl+W lives in setupUi's shortcut.
     ListKeyHandlers keys;
     keys.activate = [this](const QModelIndex& index) {
-        const auto rows = m_resultView->selectionModel()->selectedRows();
+        const auto rows = selectedResultRows();
         downloadResults(rows.isEmpty() ? QModelIndexList{index} : rows);
     };
     keys.details = [this](const QModelIndex& index) { showResultDetails(index); };
@@ -429,9 +437,7 @@ void SearchPanel::setupUi()
     m_downloadBtn = new QPushButton(tr("Download"), this);
     m_downloadBtn->setEnabled(false);
     connect(m_downloadBtn, &QPushButton::clicked, this, [this] {
-        downloadResults(m_resultView->selectionModel()
-                            ? m_resultView->selectionModel()->selectedRows()
-                            : QModelIndexList{});
+        downloadResults(selectedResultRows());
     });
     bottomLayout->addWidget(m_downloadBtn);
     // The category a download goes to (MFC IDC_STATIC_DLTOof + IDC_CATTAB2, emule.rc:130-132),
@@ -479,7 +485,7 @@ QWidget* SearchPanel::createSearchBar()
     nameRow->addWidget(m_nameEdit, 1);
     grid->addLayout(nameRow, 0, 0);
 
-    // Row 1: Type + Method + Reset
+    // Row 1: Type + Method + Reset + Feeds
     auto* typeRow = new QHBoxLayout;
     typeRow->setSpacing(4);
     typeRow->addWidget(new QLabel(tr("Type:"), container));
@@ -521,9 +527,15 @@ QWidget* SearchPanel::createSearchBar()
         m_showKadCheck->setChecked(true);
         m_showTorrentCheck->setChecked(true);
         m_showWebCheck->setChecked(true);
-        m_hideRelatedCheck->setChecked(false);
+        m_completeOnlyCheck->setChecked(false);
+        m_hideRelatedCheck->setChecked(true);
     });
     typeRow->addWidget(m_resetBtn);
+    m_feedsBtn = new QPushButton(tr("Feeds"), container);
+    m_feedsBtn->setToolTip(tr("Open the RSS feed options"));
+    m_feedsBtn->setVisible(thePrefs.showExtControls());   // advanced mode only
+    connect(m_feedsBtn, &QPushButton::clicked, this, &SearchPanel::feedOptionsRequested);
+    typeRow->addWidget(m_feedsBtn);
 
     typeRow->addStretch();
     grid->addLayout(typeRow, 1, 0);
@@ -555,11 +567,19 @@ QWidget* SearchPanel::createSearchBar()
     m_showWebCheck = addNetworkCheck(tr("Web results"), QStringLiteral(":/icons/Web.ico"),
                                      theUiState.searchShowWeb(), true);
     setTorrentSearchVisible(thePrefs.btEnabled());
+    m_completeOnlyCheck = new QCheckBox(tr("Complete files only"), container);
+    m_completeOnlyCheck->setChecked(theUiState.searchCompleteOnly());
+    m_completeOnlyCheck->setToolTip(tr("Hide files that nobody shares completely: no complete source, or a "
+                                       "torrent without seeders. On Kad the count is what publishers last "
+                                       "reported. Usenet and web results have no sources and stay."));
+    networkRow->addWidget(m_completeOnlyCheck);
+    connect(m_completeOnlyCheck, &QCheckBox::toggled, this, &SearchPanel::onNetworkFilterChanged);
     // A torrent, NZB or web page comes with every file in it, matching or not
     m_hideRelatedCheck = new QCheckBox(tr("Hide related folder content"), container);
     m_hideRelatedCheck->setChecked(theUiState.searchHideRelatedContent());
     m_hideRelatedCheck->setToolTip(tr("Hide the files of a torrent, Usenet or web release whose name "
-                                      "lacks a search keyword. The release itself stays."));
+                                      "lacks a search keyword. The release itself stays. Shown anyway "
+                                      "when nothing else would be left."));
     networkRow->addWidget(m_hideRelatedCheck);
     connect(m_hideRelatedCheck, &QCheckBox::toggled, this, &SearchPanel::onNetworkFilterChanged);
     networkRow->addStretch();
@@ -955,6 +975,45 @@ int SearchTab::resultCount() const
     return model ? model->resultCount() : 0;
 }
 
+void SearchPanel::showIndexerFeed(const QString& name)
+{
+    if (!m_ipc || !m_ipc->isConnected() || name.isEmpty())
+        return;
+
+    IpcMessage msg(IpcMsgType::ShowIndexerFeed);
+    msg.append(name);
+    m_ipc->sendRequest(std::move(msg), [this, name](const IpcMessage& resp) {
+        if (!resp.isValid())
+            return;
+        if (!resp.fieldBool(0)) {
+            AsyncMessageBox::warning(this, tr("Feeds"), resp.fieldString(1).isEmpty()
+                                         ? tr("\"%1\" could not be shown.").arg(name) : resp.fieldString(1));
+            return;
+        }
+        const auto old = std::ranges::find_if(m_tabs, [&name](const SearchTab& t) {
+            return t.isIndexer() && t.request.feedName.compare(name, Qt::CaseInsensitive) == 0;
+        });
+        if (old != m_tabs.end())
+            closeSearch(static_cast<int>(old - m_tabs.begin()));
+
+        SearchTab tab;
+        tab.searchID = static_cast<uint32_t>(resp.fieldInt(1));
+        tab.title = name;
+        tab.method = static_cast<int>(resp.fieldBool(2) ? SearchType::TorrentIndexer
+                                                        : SearchType::UsenetIndexer);
+        tab.request.method = tab.method;
+        tab.request.feedName = name;
+        tab.indexerModel = new IndexerResultsModel(this);
+        m_tabBar->setCurrentIndex(addResultTab(std::move(tab)));
+
+        if (resp.fieldInt(3) == 0) {
+            const QString error = resp.fieldString(4);
+            StatusBarNotifier::post(error.isEmpty() ? tr("Checking \"%1\"…").arg(name)
+                                                    : argStr(error), 5000);
+        }
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Indexer search — the shared newznab client
 //
@@ -1123,10 +1182,24 @@ void SearchPanel::onIndexerResultsPush(const IpcMessage& msg)
 
     // Append rather than reset: rows arrive per indexer, and a reset on every
     // batch would throw away the user's selection each time another one replied.
+    const bool firstRows = tab->indexerModel->resultCount() == 0 && !rows.empty();
     tab->indexerModel->addResults(rows);
     scheduleSaveSearches();
 
     const int tabIndex = int(tab - m_tabs.data());
+    // A feed shown while empty did not know yet what it lists: columns and icon follow the rows
+    if (firstRows && !tab->request.feedName.isEmpty()) {
+        const auto usenet = std::ranges::count_if(rows, &IndexerResultRow::isUsenet);
+        const auto method = static_cast<int>(usenet * 2 < static_cast<qsizetype>(rows.size())
+                                                 ? SearchType::TorrentIndexer : SearchType::UsenetIndexer);
+        if (tab->method != method) {
+            tab->method = method;
+            tab->request.method = method;
+            m_tabBar->setTabIcon(tabIndex, tabIcon(*tab));
+            if (tabIndex == m_tabBar->currentIndex())
+                switchToTab(tabIndex);
+        }
+    }
     m_tabBar->setTabText(tabIndex, tabLabel(*tab));
     if (tabIndex == m_tabBar->currentIndex()) {
         m_statusLabel->setText(QStringLiteral("%1 results")
@@ -1159,6 +1232,8 @@ void SearchPanel::onIndexerFinishedPush(const IpcMessage& msg)
 
     tab->finished = true;
     m_cancelBtn->setEnabled(false);
+    if (!tab->request.feedName.isEmpty())
+        refreshUsenetKnownTypes();   // rows kept for days: mark what came meanwhile
 
     // An error here is per-indexer and rarely fatal — with three configured, one
     // being down still leaves two thirds of the results — so it goes to the
@@ -1381,6 +1456,7 @@ void SearchPanel::onNetworkFilterChanged()
 {
     theUiState.setSearchShowNetworks(m_showUsenetCheck->isChecked(), m_showKadCheck->isChecked(),
                                      m_showTorrentCheck->isChecked(), m_showWebCheck->isChecked());
+    theUiState.setSearchCompleteOnly(m_completeOnlyCheck->isChecked());
     theUiState.setSearchHideRelatedContent(m_hideRelatedCheck->isChecked());
     for (SearchTab& tab : m_tabs)
         applyNetworkFilter(tab);
@@ -1420,8 +1496,8 @@ void SearchPanel::onTabDoubleClicked(int index)
     if (index < 0 || index >= static_cast<int>(m_tabs.size()))
         return;
     const SearchTab& tab = m_tabs[static_cast<size_t>(index)];
-    // a peer's file list was not a search: MFC leaves the form wiped
-    if (tab.clientSharedFiles) {
+    // a peer's file list was not a search: MFC leaves the form wiped. Nor is a feed
+    if (tab.clientSharedFiles || !tab.request.feedName.isEmpty()) {
         applyRequestToUi(SearchRequest{});
         return;
     }
@@ -1489,8 +1565,8 @@ QString SearchPanel::tabLabel(const SearchTab& tab) const
     // (SearchListCtrl.cpp:421-424).
     const int total = tab.resultCount();
     if (!m_filterTokens.isEmpty() && tab.proxy && tab.proxy->rowCount() != total)
-        return QStringLiteral("%1 (%2/%3)").arg(tab.title).arg(tab.proxy->rowCount()).arg(total);
-    return QStringLiteral("%1 (%2)").arg(tab.title).arg(total);
+        return QStringLiteral("%1 (%2/%3)").arg(argStr(tab.title), argStr(tab.proxy->rowCount()), argStr(total));
+    return QStringLiteral("%1 (%2)").arg(argStr(tab.title), argStr(total));
 }
 
 void SearchPanel::applyTextFilter()
@@ -1541,9 +1617,7 @@ void SearchPanel::onSearchResultPush(const IpcMessage& msg)
 
 void SearchPanel::onResultContextMenu(const QPoint& pos)
 {
-    const auto selection = m_resultView->selectionModel()
-                               ? m_resultView->selectionModel()->selectedRows()
-                               : QModelIndexList{};
+    const auto selection = selectedResultRows();
     const bool hasSelection = !selection.isEmpty();
     const bool singleSel    = (selection.size() == 1);
     m_contextMenu->clear();
@@ -1556,7 +1630,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         grab->setEnabled(hasSelection);
         // read at trigger time: a result push may reset the model while the menu is up
         connect(grab, &QAction::triggered, this,
-                [this] { downloadResults(m_resultView->selectionModel()->selectedRows()); });
+                [this] { downloadResults(selectedResultRows()); });
 
         // One click for "just download it", one submenu for "and file it there".
         // Priority and paused are not offered here: the queue's own menu covers
@@ -1567,7 +1641,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             for (int i = 1; i < m_categoryTitles.size(); ++i) {
                 const QString title = m_categoryTitles.at(i);
                 connect(toMenu->addAction(title), &QAction::triggered, this,
-                        [this, i] { downloadResults(m_resultView->selectionModel()->selectedRows(), i); });
+                        [this, i] { downloadResults(selectedResultRows(), i); });
             }
         }
 
@@ -1586,7 +1660,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             if (!tab || !tab->isIndexer())
                 return;
             QList<MetaResultActions::IndexerFile> rows;
-            for (const auto& idx : m_resultView->selectionModel()->selectedRows()) {
+            for (const auto& idx : selectedResultRows()) {
                 const auto* r = tab->indexerModel->resultAt(tab->proxy->mapToSource(idx).row());
                 if (!r)
                     continue;
@@ -1622,7 +1696,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             // a magnet-only Torznab row has no file to show
             details->setEnabled(singleSel && hasFile);
             connect(details, &QAction::triggered, this, [this] {
-                const auto rows = m_resultView->selectionModel()->selectedRows();
+                const auto rows = selectedResultRows();
                 if (rows.size() == 1)
                     showResultDetails(rows.first());
             });
@@ -1632,7 +1706,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         copyName->setEnabled(singleSel);
         connect(copyName, &QAction::triggered, this, [this] {
             auto* tab = currentTab();
-            const auto selection = m_resultView->selectionModel()->selectedRows();
+            const auto selection = selectedResultRows();
             if (!tab || !tab->isIndexer() || selection.isEmpty())
                 return;
             const auto src = tab->proxy->mapToSource(selection.first());
@@ -1721,7 +1795,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     // (MFC SearchListCtrl.cpp:727, :791-796, :907-911).
     const bool ext = thePrefs.showExtControls();
     connect(downloadAction, &QAction::triggered, this, [this, ext] {
-        downloadResults(m_resultView->selectionModel()->selectedRows(), -1,
+        downloadResults(selectedResultRows(), -1,
                         ext ? std::optional<bool>(false) : std::nullopt);
     });
     QAction* defaultAction = downloadAction->isEnabled() ? downloadAction : nullptr;
@@ -1730,7 +1804,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         auto* watchAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Ed3k.ico")), tr("Watch"));
         watchAction->setEnabled(hasSelection);
         connect(watchAction, &QAction::triggered, this,
-                [this] { watchEd3kLiveResults(m_resultView->selectionModel()->selectedRows()); });
+                [this] { watchEd3kLiveResults(selectedResultRows()); });
         defaultAction = watchAction;
     }
     if (ext && (anyEd2k || anyEd3k)) {
@@ -1738,7 +1812,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             menuIcon("Download.ico"), tr("%1 (%2)").arg(tr("Download"), tr("Paused")));
         pausedAction->setEnabled(downloadAction->isEnabled());
         connect(pausedAction, &QAction::triggered, this, [this] {
-            downloadResults(m_resultView->selectionModel()->selectedRows(), -1, true);
+            downloadResults(selectedResultRows(), -1, true);
         });
         if (pausedAction->isEnabled() && thePrefs.addNewFilesPaused())
             defaultAction = pausedAction;
@@ -1763,7 +1837,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                                                     tr("Copy Magnet Link"));
         connect(copyAction, &QAction::triggered, this, [this] {
             QList<MetaResultActions::Row> rows;
-            for (const auto& idx : m_resultView->selectionModel()->selectedRows())
+            for (const auto& idx : selectedResultRows())
                 if (const auto* r = refAt(idx).row; r && r->isMagnetOnly())
                     rows.append(metaRow(*r));
             MetaResultActions::copyMagnets(rows);
@@ -1787,7 +1861,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         detailsAction->setEnabled(tab && ((singleSel && singleHasDetails) || allWeb));
         connect(detailsAction, &QAction::triggered, this, [this] {
             auto* tab = currentTab();
-            const auto rows = m_resultView->selectionModel()->selectedRows();
+            const auto rows = selectedResultRows();
             if (!tab || rows.isEmpty())
                 return;
             if (rows.size() == 1) {
@@ -1827,7 +1901,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     copyHtmlAction->setVisible(thePrefs.showExtControls());   // advanced mode only
     connect(copyHtmlAction, &QAction::triggered, this, [this] {
         QStringList links;
-        for (const auto& i : m_resultView->selectionModel()->selectedRows()) {
+        for (const auto& i : selectedResultRows()) {
             const QString link = buildEd2kLink(i);
             if (link.isEmpty()) continue;
             if (const SearchResultRef ref = refAt(i))
@@ -1842,7 +1916,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     copyMagnetAction->setEnabled(hasSelection && anyMagnet);
     connect(copyMagnetAction, &QAction::triggered, this, [this] {
         QStringList links;
-        for (const auto& i : m_resultView->selectionModel()->selectedRows())
+        for (const auto& i : selectedResultRows())
             if (const QString link = buildMagnetLink(i); !link.isEmpty())
                 links << link;
         if (!links.isEmpty())
@@ -1878,7 +1952,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         connect(spamAction, &QAction::triggered, this, [this, markAsSpam] {
             auto* tab = currentTab();
             if (!tab || !m_ipc) return;
-            for (const auto& i : m_resultView->selectionModel()->selectedRows()) {
+            for (const auto& i : selectedResultRows()) {
                 const auto srcIdx = tab->proxy->mapToSource(i);
                 const auto* result = tab->model->resultAt(srcIdx).row;
                 if (!result) continue;
@@ -1978,7 +2052,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         }
         QStringList hashes;
         QStringList names;
-        for (const auto& i : m_resultView->selectionModel()->selectedRows()) {
+        for (const auto& i : selectedResultRows()) {
             const SearchResultRef ref = refAt(i);
             if (ref && !ref.row->isMeta() && !hashes.contains(ref.row->hash)) {
                 hashes << ref.row->hash;
@@ -2441,7 +2515,7 @@ void SearchPanel::saveMetaFiles(int kind)
     if (!tab || tab->isIndexer() || !tab->model)
         return;
     QList<MetaResultActions::Row> rows;
-    for (const auto& idx : m_resultView->selectionModel()->selectedRows()) {
+    for (const auto& idx : selectedResultRows()) {
         const auto* r = refAt(idx).row;
         // a magnet-only torrent has no .torrent to fetch
         const bool match = r && (kind == 1 ? r->isTorrent() && !r->isMagnetOnly() : r->metaKind == kind);
@@ -2995,6 +3069,8 @@ void SearchPanel::saveSearches()
     // cache by id.
     QJsonArray searchesArr;
     for (const auto& tab : m_tabs) {
+        if (!tab.request.feedName.isEmpty())
+            continue;   // the core keeps the rows: Show Feed lists them again
         QJsonObject searchObj;
         searchObj[QStringLiteral("title")] = tab.title;
         searchObj[QStringLiteral("method")] = tab.method;
@@ -3590,7 +3666,7 @@ void SearchPanel::removeSelectedResults()
     // Last row first, so the indexes still to go stay valid
     std::set<int, std::greater<>> fileRows;
     std::set<std::pair<int, int>, std::greater<>> nameRows;
-    for (const auto& i : m_resultView->selectionModel()->selectedRows()) {
+    for (const auto& i : selectedResultRows()) {
         const QModelIndex src = tab->proxy->mapToSource(i);
         if (src.parent().isValid())
             nameRows.insert({src.parent().row(), src.row()});
@@ -3631,7 +3707,7 @@ void SearchPanel::copySelectedEd2kLinks()
     if (!m_resultView->selectionModel())
         return;
     // selectedRows() is click order; the clipboard wants view order.
-    QModelIndexList rows = m_resultView->selectionModel()->selectedRows();
+    QModelIndexList rows = selectedResultRows();
     std::ranges::sort(rows, {}, &QModelIndex::row);
     QStringList links;
     for (const auto& i : rows)
@@ -3649,7 +3725,17 @@ int SearchPanel::addResultTab(SearchTab tab)
 {
     if (tab.model)
         tab.model->setPausedLookup(pausedLookup());
-    tab.proxy = new SearchResultsProxy(this);
+    auto* resultsProxy = new SearchResultsProxy(this);
+    tab.proxy = resultsProxy;
+    // hiding the related folder content would leave nothing: say why it shows
+    connect(resultsProxy, &SearchResultsProxy::relatedFallbackChanged, this, [this, resultsProxy](bool on) {
+        if (!on)
+            return;
+        const auto it = std::ranges::find(m_tabs, static_cast<QSortFilterProxyModel*>(resultsProxy), &SearchTab::proxy);
+        const QString title = it != m_tabs.end() ? it->title : QString();
+        StatusBarNotifier::post(tr("Search \"%1\": no file matches every keyword - showing related folder content.")
+                                    .arg(title), 6000);
+    });
     if (tab.isIndexer())
         tab.proxy->setSourceModel(tab.indexerModel);
     else
@@ -3732,6 +3818,10 @@ void SearchPanel::updateNetworkChecks()
     const bool blends = uses(canBlendMetaSearch);
     for (QCheckBox* c : {m_showUsenetCheck, m_showKadCheck, m_showTorrentCheck, m_showWebCheck})
         c->setEnabled(blends);
+    // a Usenet release has no sources
+    m_completeOnlyCheck->setEnabled(uses([](SearchType t) {
+        return t != SearchType::UsenetIndexer && t != SearchType::MetaUsenet;
+    }));
     // release files come from server catalogues only
     m_hideRelatedCheck->setEnabled(blends || uses(isMetaSearchType));
 }
@@ -3761,6 +3851,7 @@ void SearchPanel::applyNetworkFilter(SearchTab& tab)
         filter.web = m_showWebCheck->isChecked();
     }
     filter.ed3kHidden = tab.showEd3kHidden;
+    filter.completeOnly = m_completeOnlyCheck && m_completeOnlyCheck->isChecked();
     filter.hideRelatedContent = m_hideRelatedCheck && m_hideRelatedCheck->isChecked();
     proxy->setKeywords(SearchResultsProxy::keywordsOf(tab.request.expression));
     proxy->setNetworkFilter(filter);
@@ -3808,7 +3899,7 @@ void SearchPanel::addEd3kFilterMenu(SearchTab& tab)
     bool anyHidden = false;
     bool anyShown = false;
     bool anyAuthor = false;
-    for (const auto& idx : m_resultView->selectionModel()->selectedRows())
+    for (const auto& idx : selectedResultRows())
         if (const auto* r = refAt(idx).row; r && r->isEd3k() && r->ed3kRoot.size() == 64) {
             rows.push_back(r);
             anyHidden |= r->ed3kHidden;
@@ -4010,7 +4101,7 @@ void SearchPanel::dumpEd3kMenus()
                     cat > 0 && cat < m_categoryTabs->count())
                     m_categoryTabs->setCurrentIndex(cat);
                 logInfo(QStringLiteral("ed3k menu Search: %1 %2 (category %3)")
-                            .arg(label, ref.row->fileName).arg(downloadCategory()));
+                            .arg(argStr(label), argStr(ref.row->fileName), argStr(downloadCategory())));
                 (*it)->trigger();
             }
         }
@@ -4034,6 +4125,12 @@ QString SearchPanel::resultFileName(const QString& hash) const
         }
     }
     return {};
+}
+
+QModelIndexList SearchPanel::selectedResultRows() const
+{
+    const auto* sm = m_resultView->selectionModel();
+    return sm ? sm->selectedRows() : QModelIndexList{};
 }
 
 } // namespace eMule

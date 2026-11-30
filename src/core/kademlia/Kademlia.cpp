@@ -19,11 +19,15 @@
 #include "app/AppContext.h"
 #include "kademlia/KadStats.h"
 #include "client/ClientList.h"
+#include "client/UpDownClient.h"
 #include "prefs/Preferences.h"
 #include "ipfilter/IPFilter.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
+#include "utils/TimeUtils.h"
 
 #include <QDir>
+#include <QtEndian>
 
 #include <algorithm>
 #include <vector>
@@ -136,6 +140,9 @@ void Kademlia::start(KadPrefs* prefs)
     m_nextSearchJumpStart = now;
     m_nextSelfLookup = now + MIN2S(3);
     m_nextFirewallCheck = now + HR2S(1);
+    m_firstFwCheck = true;
+    m_tcpRecheckStart = 0;
+    m_fwProbeRounds = 0;
     m_nextFindBuddy = now + MIN2S(5);   // MFC Kademlia.cpp:125
     m_statusUpdate = now + SEC(60);
     m_bigTimer = now;  // MFC: m_tBigTimer = tNow (per-zone timers gate first fire)
@@ -277,46 +284,7 @@ bool Kademlia::isFirewalledVerified() const
 
 RecheckFirewallResult Kademlia::recheckFirewalled()
 {
-    if (!m_running || !m_prefs)
-        return RecheckFirewallResult::NotRunning;
-    // LAN mode only blocks the check when the user asked to skip it
-    if (shouldSkipFirewallChecks())
-        return RecheckFirewallResult::LanMode;
-
-    // Only one NodeFwCheckUDP lookup at a time — each one queries 11 contacts,
-    // so an unguarded "Recheck Firewall" button stacks them up. The guard clears
-    // itself: jumpStart() reaps the lookup after kSearchNodeLifetime.
-    // The TCP part below still runs: it has no lookup to stack.
-    const bool udpRunning = SearchManager::isNodeFWCheckUDPSearchActive();
-    if (udpRunning)
-        logKad(QStringLiteral("Kad: UDP firewall check already running — not restarted"));
-
-    // Stop any pending buddy search and force a firewall re-check.
-    // Matches MFC Kademlia.cpp:409-426.
-    const auto now = static_cast<time_t>(time(nullptr));
-    m_prefs->setFindBuddy(false);
-    // Not MFC: a TCP recheck still collecting answers keeps its counts. A second
-    // click reset them and threw away the TCP ACKs already in (report 35).
-    if (!m_prefs->recheckIP() || m_tcpRecheckStart == 0
-        || now - m_tcpRecheckStart >= static_cast<time_t>(kFwRecheckHold))
-    {
-        m_prefs->setRecheckIP();
-        m_tcpRecheckStart = now;
-    } else {
-        logKad(QStringLiteral("Kad: TCP firewall recheck still running — kept, asking more nodes"));
-    }
-    if (!udpRunning)
-        UDPFirewallTester::reCheckFirewallUDP(false);
-    m_fwProbeRounds = kFwProbeRounds;
-    probeFirewall(now);
-
-    // Delay the next buddy search to at least 5 min so the firewall recheck has
-    // time to complete and we don't start a buddy search based on stale
-    // firewalled status. MFC Kademlia.cpp:422-423.
-    if (m_nextFindBuddy < now + MIN2S(5))
-        m_nextFindBuddy = now + MIN2S(5);
-    m_nextFirewallCheck = now + HR2S(1);
-    return udpRunning ? RecheckFirewallResult::AlreadyRunning : RecheckFirewallResult::Started;
+    return runFirewallCheck(false);
 }
 
 uint32 Kademlia::getKademliaUsers(bool newMethod) const
@@ -656,12 +624,20 @@ void Kademlia::process()
     //    Also triggers UDPFirewallTester::connected() which starts the
     //    NodeFwCheckUDP search if needed.  connected() has its own guard
     //    (!s_nodeSearchStarted && isFWCheckUDPRunning()).
+    // Not MFC: open until now and a recheck got too few acks. Four nodes that could not
+    // dial back (NAT, busy, crypto) are no proof: ask others once, not in an hour.
+    // The reset makes lastFirewallState() firewalled, so this cannot repeat.
+    if (isFirewalledVerified() && !m_prefs->lastFirewallState()) {
+        logKad(QStringLiteral("Kad: TCP recheck lost the open verdict — checking once more"));
+        m_nextFirewallCheck = now;
+    }
     if (now >= m_nextFirewallCheck) {
         // Back off here rather than relying on recheckFirewalled() to advance
         // the timer: it only does so on the success path, so a rejected check
         // (LAN mode, or one already running) would re-fire on every tick.
         m_nextFirewallCheck = now + HR2S(1);
-        (void)recheckFirewalled();
+        // The HELLOs since start already ran a TCP check: keep it if it found us open
+        (void)runFirewallCheck(m_firstFwCheck);
         UDPFirewallTester::connected();
     }
 
@@ -811,6 +787,7 @@ void Kademlia::process()
             // to restart it, so keep running and only report the loss.
             logKad(QStringLiteral("Kad: no contact for %1 minutes — connection lost")
                        .arg(KADEMLIADISCONNECTDELAY / 60));
+            m_firstFwCheck = false;   // a verdict from before the loss is stale
             emit disconnected();
         }
     }
@@ -834,6 +811,58 @@ void Kademlia::enterOffline(time_t now)
     emit networkOfflineChanged(true);
 }
 
+RecheckFirewallResult Kademlia::runFirewallCheck(bool keepOpen)
+{
+    if (!m_running || !m_prefs)
+        return RecheckFirewallResult::NotRunning;
+    // LAN mode only blocks the check when the user asked to skip it
+    if (shouldSkipFirewallChecks())
+        return RecheckFirewallResult::LanMode;
+
+    // Only one NodeFwCheckUDP lookup at a time — each one queries 11 contacts,
+    // so an unguarded "Recheck Firewall" button stacks them up. The guard clears
+    // itself: jumpStart() reaps the lookup after kSearchNodeLifetime.
+    // The TCP part below still runs: it has no lookup to stack.
+    const bool udpRunning = SearchManager::isNodeFWCheckUDPSearchActive();
+    if (udpRunning)
+        logKad(QStringLiteral("Kad: UDP firewall check already running — not restarted"));
+
+    // Stop any pending buddy search and force a firewall re-check.
+    // Matches MFC Kademlia.cpp:409-426.
+    const auto now = static_cast<time_t>(time(nullptr));
+    m_prefs->setFindBuddy(false);
+    m_firstFwCheck = false;
+    // Not MFC: a TCP recheck still collecting answers keeps its counts. A second
+    // click reset them and threw away the TCP ACKs already in (report 35).
+    const bool restart = !m_prefs->recheckIP() || m_tcpRecheckStart == 0
+        || now - m_tcpRecheckStart >= static_cast<time_t>(kFwRecheckHold);
+    if (keepOpen && !m_prefs->firewalled()) {
+        logKad(QStringLiteral("Kad: TCP already confirmed open — kept"));
+    } else if (restart) {
+        m_prefs->setRecheckIP();
+        // else the nodes asked again within 180 s are refused and the new count stays 0
+        if (theApp.clientList)
+            theApp.clientList->resetKadFirewallAcks();
+        m_tcpRecheckStart = now;
+    } else {
+        logKad(QStringLiteral("Kad: TCP firewall recheck still running — kept, asking more nodes"));
+    }
+    if (!udpRunning)
+        UDPFirewallTester::reCheckFirewallUDP(false);
+    // Nothing to ask while the answers are in: HELLO_RES sends no FIREWALLED_REQ then
+    m_fwProbeRounds = m_prefs->recheckIP() ? kFwProbeRounds : 0;
+    if (m_fwProbeRounds > 0)
+        probeFirewall(now);
+
+    // Delay the next buddy search to at least 5 min so the firewall recheck has
+    // time to complete and we don't start a buddy search based on stale
+    // firewalled status. MFC Kademlia.cpp:422-423.
+    if (m_nextFindBuddy < now + MIN2S(5))
+        m_nextFindBuddy = now + MIN2S(5);
+    m_nextFirewallCheck = now + HR2S(1);
+    return udpRunning ? RecheckFirewallResult::AlreadyRunning : RecheckFirewallResult::Started;
+}
+
 void Kademlia::scheduleFirewallRecheck(time_t now)
 {
     const time_t at = now + static_cast<time_t>(kFwRecheckAfterWake);
@@ -841,6 +870,7 @@ void Kademlia::scheduleFirewallRecheck(time_t now)
         m_nextFirewallCheck = at;
     // a recheck from before the pause is stale: let the new one reset it
     m_tcpRecheckStart = 0;
+    m_firstFwCheck = false;
 }
 
 void Kademlia::probeFirewall(time_t now)
@@ -859,8 +889,13 @@ void Kademlia::probeFirewall(time_t now)
         if (!c)
             break;
         const uint32 ip = c->address().toUint32();
-        if (ip == 0 || !asked.insert(ip).second)
+        if (ip == 0 || asked.contains(ip))
             continue;
+        // Fresh witnesses first: not the ones just asked, unless the table has no others
+        if (tries < kFwProbeHellos * 2 && theApp.clientList
+            && theApp.clientList->isKadFirewallCheckIP(qToBigEndian(ip)))
+            continue;
+        asked.insert(ip);
         const UInt128 contactID = c->getClientID();
         m_udpListener->sendMyDetails(KADEMLIA2_HELLO_REQ, ip, c->getUDPPort(),
                                      c->getVersion(), c->getUDPKey(), &contactID, false);
@@ -872,7 +907,7 @@ void Kademlia::probeFirewall(time_t now)
 void Kademlia::startCatchUp(time_t now, const QString& why)
 {
     logKad(QStringLiteral("Kad: %1 — rechecking all contacts within %2 min")
-               .arg(why).arg(kCatchUpSpread / 60));
+               .arg(argStr(why), argStr(kCatchUpSpread / 60)));
     m_catchUpUntil = now + kCatchUpSpread;
     const auto zones = static_cast<uint32>(m_zoneEvents.size());
     uint32 i = 0;
@@ -964,6 +999,46 @@ void Kademlia::askRememberedBuddies(time_t now, bool ignoreReask)
         logKad(QStringLiteral("Kad: FINDBUDDY_REQ → %1:%2 (remembered)")
                    .arg(ipToString(e.ip)).arg(e.udpPort));
     }
+}
+
+void Kademlia::sendBuddyRefresh(const UpDownClient& buddy, bool onDemand)
+{
+    if (!m_running || !m_udpListener || !isConnected())
+        return;
+    const Address& addr = buddy.connectAddress();
+    const uint16 port = buddy.kadPort() != 0 ? buddy.kadPort() : buddy.udpPort();
+    if (!addr.isIPv4() || port == 0)
+        return;
+    const uint32 ip = addr.toUint32();
+    // Counts the FINDBUDDY_REQ that found the buddy, and the ping's refresh too
+    if (const uint64 last = m_udpListener->lastFindBuddyReqTick(ip);
+        last != 0 && getTickCount() - last < kBuddyRefreshGapMs)
+        return;
+    // The buddy takes it as a refresh only with a valid receiver key. Its FINDBUDDY_RES
+    // key first, the routing table contact's else.
+    const Contact* contact = m_routingZone ? m_routingZone->getContact(ip, port, false) : nullptr;
+    KadUDPKey key = m_udpListener->buddyOfferKey(ip, port);
+    if (key.isEmpty() && contact)
+        key = contact->getUDPKey();
+    UInt128 kadId = contact ? contact->getClientID() : UInt128();
+    if (kadId == 0) {
+        const auto& entries = m_buddyStore.entries();
+        const auto it = std::ranges::find_if(entries, [&](const BuddyStore::Entry& e) {
+            return e.ip == ip && e.udpPort == port;
+        });
+        if (it != entries.end())
+            kadId = it->kadId;
+    }
+    if (kadId == 0 || key.isEmpty()) {
+        logKad(QStringLiteral("Kad: buddy refresh → %1:%2 skipped, %3 unknown")
+                   .arg(argStr(ipToString(ip)), argStr(port),
+                        argStr(kadId == 0 ? QStringLiteral("Kad ID") : QStringLiteral("receiver key"))));
+        return;
+    }
+    m_udpListener->sendFindBuddyReq(ip, port, key, &kadId);
+    logKad(QStringLiteral("Kad: buddy refresh → %1:%2%3")
+               .arg(argStr(ipToString(ip)), argStr(port),
+                    argStr(onDemand ? QStringLiteral(" (rendezvous)") : QString())));
 }
 
 void Kademlia::updateSessionVerdict()

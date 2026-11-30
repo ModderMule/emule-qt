@@ -170,6 +170,9 @@ public:
     /// `fileName()` is the only place an obfuscated post's real name appears.
     [[nodiscard]] const YencDecoder& decoder() const { return m_decoder; }
 
+    /// See YencDecoder::setMaxEnd()
+    void setMaxEnd(qint64 end) { m_decoder.setMaxEnd(end); }
+
     [[nodiscard]] const QString& messageId() const { return m_messageId; }
 
 private:

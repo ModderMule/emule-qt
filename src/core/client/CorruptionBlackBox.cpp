@@ -225,6 +225,19 @@ void CorruptionBlackBox::corruptedData(uint64 startPos, uint64 endPos)
     }
 }
 
+void CorruptionBlackBox::corruptedBy(uint64 startPos, uint64 endPos, const Address& sender)
+{
+    const auto part = static_cast<std::size_t>(startPos / PARTSIZE);
+    const uint64 relStart = startPos - part * PARTSIZE;
+    const uint64 relEnd = endPos - part * PARTSIZE;
+    if (startPos > endPos || relEnd >= PARTSIZE || part >= m_records.size())
+        return;
+    // records are whole writes: one only partly inside belongs to another transfer
+    for (auto& rec : m_records[part])
+        if (rec.status == BlockRecordStatus::None && rec.sender == sender && rec.startPos >= relStart && rec.endPos <= relEnd)
+            rec.status = BlockRecordStatus::Corrupted;
+}
+
 std::vector<EvaluationResult> CorruptionBlackBox::evaluateData(uint16 part) const
 {
     if (static_cast<std::size_t>(part) >= m_records.size())

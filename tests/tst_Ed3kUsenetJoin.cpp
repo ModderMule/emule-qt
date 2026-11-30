@@ -701,6 +701,9 @@ void tst_Ed3kUsenetJoin::fetchPostSet(bool byLink)
     QVERIFY(join.hasJoin(id));
     if (!byLink) {
         const ::ed3k::PublisherKey publisher{5};
+        // file-set.md §2.1: a claimed manifest above 4 MiB is never fetched
+        QVERIFY(!join.trySet(id, manifest.root, (4ULL << 20) + 1, std::span{&publisher, 1}));
+        QVERIFY(!join.trySet(id, manifest.root, ~0ULL, std::span{&publisher, 1}));
         QVERIFY(join.trySet(id, manifest.root, manifest.size, std::span{&publisher, 1}));
     }
     join.addBlobSource(manifest.root, sourceOf(m));

@@ -127,3 +127,61 @@ covered here; it stays English and returns JSON.
 - `WebTemplateStrings.h` is stale.
 - A marker contains markup.
 - The shipped German catalogue does not translate the web context.
+
+## Pages and features beyond MFC (template version 10)
+
+- **Live updates.** Elements marked `data-live="name"` are fetched again every 3 s
+  (same URL, plus `st=<stream token>`) and swapped by name. Ticked boxes, scroll
+  positions and `data-stick-end` (log, chat) survive. No poll while the tab is
+  hidden, a menu is open, a drag is on, or the user types inside a live part.
+  - `st=` makes `mintPageStreamToken` reuse the page's token while it is valid
+    for that session, so a playing preview keeps its link.
+  - The header polls `GET /ui/status` (session only) every 5 s: speeds, limits,
+    server, `chatIn`, and `done`/`failed` `[key, name]` lists of every network.
+- **Actions without reload.** `<form class="ajax">` and `ajaxPost()` POST to `/`
+  with `ret=<page>`; the redirect target is swapped in like a poll. `ret` must
+  match `^[a-z0-9]+(&[a-z]+=[0-9A-Za-z]{0,64})?$`, otherwise the old redirect.
+  - One-shot notices: `m_webUiNotice` → `[UiNotice]` (`#ui-notice`). An ajax
+    answer shows it, and any `[data-notice] p`, as a toast.
+- **Filters.** Every `table[data-filter=key]` gets a text box and a status menu
+  built from the rows' `data-status` / `data-status-text`. Values are kept per tab
+  (sessionStorage).
+- **Bulk actions.** Transfer rows tick `name="file"`; the transfer ops take
+  several `file=` values, plus `op=category&cat=N`. ed3k, Torrents and Hoster
+  tick `ids`.
+- **Add anywhere.** Drop files or links on any page, or paste links (asks
+  first). `POST w=add` routes each one:
+  - `ed2k://` → download queue, `ed3k://` → ed3k, `magnet:` → BitTorrent;
+  - `http(s)` → Usenet when the path ends in `.nzb`, else Hoster;
+  - files: `.torrent`, `.nzb`, `.dlc/.rsdf/.ccf`, `.emulecollection` (each
+    entry queued like a search result).
+- **Add Link page** (`?w=addlink&link=`): only shows, the form adds. The manifest
+  and "Open magnet links here" register it as the `magnet:` handler. Without a
+  session the login form carries `next=addlink&link=…` (the SameSite cookie is not
+  sent on that hop); `next` is accepted only in that shape.
+- **ed3k page** (`w=ed3k`): node status (`Ed3kWebBackend::status()`), the plain
+  ed3k downloads (64-hex roots only), add links, pause/resume/cancel/priority. The
+  nav tab is hidden while ed3k is off.
+- **Hoster proxy** (`w=hoster`): Enable / Disable Credit Proxy Download on ticked rows (a link that may
+  carry a login is refused without `allowprivate=1`, set by the page after it asked), "Not verified" /
+  "Via credit proxy" mark, `&id=N` lists the proxies of one item, and the proxy cache with seeding and remove.
+- **Messages page** (`w=messages&peer=HASH`): friends plus anyone in the chat log.
+  The log is a 500-line ring in `WebServer` (`noteChatMessage`), fed by the daemon
+  for received messages and for messages the GUI sends. Sending uses
+  `ops::sendChatMessage`, the one IPC `SendChatMessage` uses. Add/remove friends.
+- **Scheduler page** (`w=scheduler`): list, master switch, enable/remove per
+  rule, add a rule with one action. Changes stop, save and re-check the scheduler
+  like IPC `SaveSchedules`.
+- **Speed menu** (header "Limits"): presets of the line capacity
+  (`maxGraph*Rate`), own values, alternative speed. `POST w=speed` goes through
+  `ApiBackend::applyPreferences`.
+- **Themes.** `html[data-theme]` = `classic` (the rules), `dark` or `light`
+  (overrides at the end of the stylesheet). Auto follows `prefers-color-scheme`.
+  The choice is kept per browser (localStorage).
+- **Phones.** Viewport meta, `@media (max-width: 760px)`: scrolling nav, columns
+  marked `opt` hidden, tables scroll inside their live part, 16 px inputs, long
+  press opens row menus.
+- **App and notifications.** `GET /manifest.webmanifest` (no session needed) with
+  `app-icon-*.png`. Browser notifications for finished/failed downloads and new
+  messages need HTTPS or localhost; in-page toasts always show. The first poll of a
+  tab only learns what is already finished.

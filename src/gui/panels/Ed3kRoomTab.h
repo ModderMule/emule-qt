@@ -86,7 +86,12 @@ public:
     }
 
     /// A presence: @p left drops the member.
-    void setMember(const QString& key, const QString& nick, bool left);
+    /// @p invites: takes private chat invites (§2.7).
+    void setMember(const QString& key, const QString& nick, bool left, bool invites = false);
+    [[nodiscard]] bool takesInvites(const QString& key) const { return m_invitable.contains(key); }
+    /// A private chat made by an invite (§2.7).
+    [[nodiscard]] bool isPrivateChat() const { return m_row.value(QStringLiteral("privateChat")).toBool(); }
+    [[nodiscard]] qsizetype memberCount() const { return m_members.size() + (m_members.contains(memberKey()) ? 0 : 1); }
     [[nodiscard]] bool hasMember(const QString& key) const { return m_members.contains(key); }
     [[nodiscard]] QString memberNick(const QString& key) const { return m_members.value(key); }
     /// The members as IRC nicks ("@" for a moderator), ourselves included.
@@ -109,6 +114,8 @@ public:
     [[nodiscard]] const Post* post(const QString& id) const;
     /// The newest post of a member key; null: none.
     [[nodiscard]] const Post* lastPostOf(const QString& key) const;
+    /// The nick a listed member shows; "?" of another.
+    [[nodiscard]] QString nickOf(const QString& key) const { return m_members.value(key, QStringLiteral("?")); }
     /// The post drawn at @p pos of the log's viewport; empty: none there.
     [[nodiscard]] QString postIdAt(const QPoint& pos) const;
     /// The post the next one answers (§2.5); empty: none.
@@ -171,6 +178,7 @@ private:
     QCborMap m_row;
     QStringList m_mods;
     QSet<QString> m_admitted;   ///< member keys admitted (row "admitted")
+    QSet<QString> m_invitable;  ///< member keys taking private chat invites
     QMap<QString, QString> m_members;   ///< member key -> nick
     QVector<Post> m_posts;              ///< by sent
     QString m_replyTo;

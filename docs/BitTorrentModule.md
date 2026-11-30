@@ -48,7 +48,7 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
 - Download: BitTorrent against eD2K and Usenet *together*, by `btDownloadSharePercent`
   (default 25). What the two get is then split between them by `usenetDownloadSharePercent`.
 - Upload: eD2K against BitTorrent by `btUploadSharePercent` (default 25). The line is
-  `UploadQueue::lineCapKB()`: USS's live limit when on, else `maxUpload`. Unlimited = no split.
+  `UploadQueue::lineCapKB()`: USS's live limit when on, else `uploadLineKB()`: `maxUpload`, without one the upload capacity. Unlimited (capacity 0 too) = no split. Download without a limit: the download capacity is divided, only while two engines are active and the capacity is not the shipped default.
 - A share is a floor while the others are busy, never a cap: an idle engine lends its whole
   share, and one pressing its cap is back at its share within ~2 s.
 - BitTorrent's demand: active = a torrent downloading (or fetching metadata) / a torrent with
@@ -132,7 +132,8 @@ metadata while the ed3k node runs. What BtSession gives it, without libtorrent t
 
 Shared Files › right-click › **Create Torrent...**: one complete file, several complete files of
 one folder (a torrent named after the folder holding just those), or a folder from the directory
-tree. Dialog after qBittorrent's (`TorrentCreatorDialog`): format, piece size (Auto, 16 KiB–128 MiB),
+tree. Files or a folder dropped on the Torrents tab open it too (`.torrent` files are added
+instead; local core only, as the dialog's own drop). Dialog after qBittorrent's (`TorrentCreatorDialog`): format, piece size (Auto, 16 KiB–128 MiB),
 private, ignore dotfiles, start seeding, tracker tiers (empty line = next tier), web seeds,
 comment, `source`. Fields kept in `uistate.yml` `torrentCreator`.
 
@@ -174,7 +175,7 @@ Transmission's layout, split between the tab and one inspector window:
 | filter bar | All / Downloading / Seeding / Paused / Active / Error with counts (`controls/TorrentFilterProxy`); the choice is in `uistate.yml` |
 | list | `controls/TorrentListModel`, one row per torrent |
 | bottom pane | `controls/TorrentListsPane`: Peers (Transmission's status letters, tooltip per letter), Trackers (status, next announce, scrape counts; Add/Remove/Reannounce, backup tiers toggle), Files (folder tree with sums, Download check box, priority menu). Follows the current row; polls `GetTorrentDetails` every 2 s while shown |
-| inspector | `dialogs/TorrentDetailsDialog` (double click / Details): Info (size, location, hashes, privacy, origin, magnet, comment), Activity (transfer, piece grid with Progress/Available, dates, times), Options (speed limits, seed ratio and seed time, max peers). Only what the tab does not list. Prev/Next walk the list |
+| inspector | `dialogs/TorrentDetailsDialog` (double click / Details): Info (size, location, hashes, privacy, origin, magnet, comment), Activity (transfer, piece grid with Progress/Available, dates, times), Options (speed limits, seed ratio, seed time and minimum seeds, max peers). Only what the tab does not list. Prev/Next walk the list |
 
 Context menu "Paste Magnet Links" (and Ctrl+V) adds every magnet in the clipboard to the default
 folder, started, without the Add dialog, like "Paste eD2K Links".
@@ -201,7 +202,10 @@ Half-open connection attempts are not listed.
 
 Per-torrent options (IPC 810): speed limits and max peers are libtorrent's (in the resume data,
 speed limits clamped to the global limits, max peers 0 = `btMaxConnectionsPerTorrent`);
-seed ratio and seed time override the global ones from `<config>/BT/torrent-options.json`. libtorrent
+seed ratio, seed time and minimum seeds override the global ones from `<config>/BT/torrent-options.json`.
+Minimum seeds (`btSeedMinSeeds`, 0 = off): a finished torrent stops once the swarm has that many
+seeds besides us, `max(connected seeds, scrape complete - 1)`. A seed has no seed peers (libtorrent
+drops seed-to-seed links), so it needs a tracker scrape; DHT-only torrents never hit it. libtorrent
 does not rate-limit peers on the local network. Trackers: 811 add (last tier, no duplicates),
 812 remove.
 
@@ -219,6 +223,7 @@ Torrent options › I2P: Direct only / I2P only / I2P and direct.
 - Switching to Direct or I2P-and-direct puts it all back: trackers (by tier), web seeds, only the disable flags strict switched on, DHT re-announce.
 - Add dialog "I2P only" (or the I2P-only-for-new default) = strict from the start: stripped in the add params, web seeds of the loaded torrent swept at `add_torrent_alert`. A torrent flagged only because of an `.i2p` tracker stays non-strict.
 - Older flagged torrents without a strict record: I2P only while mixed mode is off, shown as "I2P and direct" while it is on, as before.
+- Trackers are only added by the user, except the editable I2P list. A magnet's private flag is unknown until metadata: with own trackers the list waits, public = added then, private = never. Asked-for I2P only can't wait (clearnet trackers are set aside), so the list goes in at once and comes out again if metadata says private. Pending state: `BT/i2p-list-wait.json`.
 
 ## Logging
 
@@ -272,7 +277,7 @@ GUI and REST share one implementation. `docs/openapi.json` is the default build'
 | `GET /api/v1/torrents[?filter=all\|downloading\|seeding\|paused\|active\|error]` | paged rows, state by name, no piece map; empty while switched off | `200 {items, total, offset, limit}` |
 | `POST /api/v1/torrents` | `{magnet, paused}` as JSON, or the `.torrent` as the body (`?paused=`); saved to the BT download folder | `200 {id, outcome}` · `400` · `409` duplicate · `503` |
 | `GET /api/v1/torrents/<id>` | row + `options`, `pieceMap`, `availabilityMap` (base64url; empty while seeding) | `200` · `404` |
-| `PATCH /api/v1/torrents/<id>` | options, only the fields sent: `downloadLimitKb`, `uploadLimitKb`, `maxPeers`, `ratioMode`/`seedTimeMode` (`global`\|`unlimited`\|`custom`), `ratio`, `seedTimeMinutes` | `200 options` |
+| `PATCH /api/v1/torrents/<id>` | options, only the fields sent: `downloadLimitKb`, `uploadLimitKb`, `maxPeers`, `ratioMode`/`seedTimeMode`/`minSeedsMode` (`global`\|`unlimited`\|`custom`), `ratio`, `seedTimeMinutes`, `minSeeds` | `200 options` |
 | `DELETE /api/v1/torrents/<id>?confirm=true[&deleteFiles=true]` | remove | `200` · `400` |
 | `GET /api/v1/torrents/<id>/files` · `peers` · `trackers` | the bottom pane's lists | `200 {items}` |
 | `PATCH /api/v1/torrents/<id>/files` | `{files: [index…], priority: 0-7}` (0 = skip) | `200 {items}` |
@@ -288,8 +293,8 @@ MCP tools: `torrents_list`, `torrents_get`, `torrents_add_magnet`, `torrents_set
 
 - On in every build (`EMULE_BITTORRENT` defaults to ON; CI, Docker and the scripts pass it
   explicitly). `-DEMULE_BITTORRENT=OFF` builds without it.
-- `find_package(LibtorrentRasterbar 2.1 CONFIG)` first (vcpkg `libtorrent` ≥ 2.1.2, Homebrew),
-  else FetchContent v2.1.2 **static**, ABI 100, without WebTorrent. Headers are system
+- `find_package(LibtorrentRasterbar 2.1 CONFIG)` first (vcpkg `libtorrent` ≥ 2.1.3, Homebrew),
+  else FetchContent v2.1.3 **static**, ABI 100, without WebTorrent. Headers are system
   includes. Link the exported target: it carries `TORRENT_ABI_VERSION`.
 - FetchContent needs Boost ≥ 1.74 headers (a CMake config, or a bare tree under `BOOST_ROOT`
   / the prefix path). Missing → configure stops (`FATAL_ERROR`); it no longer drops to OFF
@@ -348,3 +353,13 @@ MCP tools: `torrents_list`, `torrents_get`, `torrents_add_magnet`, `torrents_set
 
 - ToDo: Visual Studio projects for `tst_TorrentDetailsGui` (and the other BitTorrent GUI tests)
 - ToDo: a Torrents page in the web UI (the REST routes exist)
+
+## Locate Files (#224)
+
+Torrents list › context menu › **Locate Files...**: a folder on the core's disk is searched for the torrent's unfinished files, so data you already have is not downloaded again. No blake3 record is needed.
+
+- Match: size, then the torrent's own hashes (`session/BtLocateFiles`). v2/hybrid: the file's merkle root. v1: every piece touching the file. A piece shared with a neighbour needs that neighbour too (found, or on disk); otherwise the file is not linked, because libtorrent would later write that piece into the original. Its proved whole pieces are copied into the download instead (`add_piece`, 16 MiB batches read on a worker, libtorrent hashes again); the original is only read. Reply field `copied`.
+- Link: files stay where they are (`rename_file` to the absolute path). Sequence: pause, partial moved to `<name>.located-old`, rename, partial deleted, recheck, previous state restored. `rename_file` refuses while a file is at the old path.
+- Persisted: `located-files.json` and the resume data.
+- **Remove with files keeps found files.** libtorrent's `delete_files` follows absolute renames, so such a torrent is removed with `delete_partfile` and only files under the save path are deleted (`torrent_deleted_alert`).
+- `move_storage` leaves found files where they are. IPC `LocateTorrentFiles` = 823. Test: `tst_BtLocateFiles`.

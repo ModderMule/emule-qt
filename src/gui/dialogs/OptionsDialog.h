@@ -20,6 +20,7 @@
 #include <vector>
 
 class QLabel;
+class QTabWidget;
 class QLineEdit;
 class QCheckBox;
 class QComboBox;
@@ -45,6 +46,8 @@ class OptionsSearch;
 class FolderTreeModel;
 class Ed3kOptionsPages;
 class BtI2pPage;
+class IntegrationsPage;
+class UploadsPage;
 class IpcClient;
 class StatisticsPanel;
 
@@ -102,7 +105,10 @@ public:
         PageEd3kAutoCredits, // "Credits" in the sidebar: autostart highspeed download
         PageEd3kSelling,    // selling paid subscriptions (Ed3kSellPage), not in the sidebar for now (hasPage)
         PageBtI2p,          // BitTorrent over I2P (BtI2pPage); empty slot without EMULE_HAVE_BITTORRENT
-        PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage); last: stored indices stay put
+        PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage)
+        PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
+        PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab)
+        PageUploads,        // PowerShare (UploadsPage); last: stored indices stay put
         PageCount
     };
 
@@ -116,6 +122,8 @@ signals:
     void testNotificationRequested(const QString& soundFile);
     /// "Change Skin..." on the Display page: open the Browse Skins window.
     void changeSkinRequested();
+    /// "Show Feed" on the RSS page: the dialog closes, the Search page lists it.
+    void showFeedRequested(const QString& name);
 
 protected:
     /// Capture the active sidebar page on every close path (OK, Cancel, Esc,
@@ -161,6 +169,7 @@ private:
 
     QWidget* createGeneralPage();
     QWidget* createDisplayPage();
+    void refreshDateFormatSamples();   // combo texts show the current time per mode
     QWidget* createConnectionPage();
     QWidget* createProxyPage();
     QWidget* createServerPage();
@@ -174,6 +183,7 @@ private:
     QWidget* createSchedulerPage();
     QWidget* createWebInterfacePage();
     QWidget* createUsenetPage();
+    QWidget* createIndexersRssPage();   ///< Indexers + RSS feeds tabs
     QWidget* createIndexersPage();
     QWidget* createFeedsPage();
     QWidget* createExtendedPage();
@@ -266,6 +276,10 @@ private:
     void addFeed();
     void removeFeed();
     void checkFeedNow();
+    /// Applies pending edits, closes the dialog and lists the feed in a search tab.
+    void showFeed();
+    /// A list-only feed queues nothing: grey out what only concerns queueing.
+    void updateFeedModeControls();
 
     /// Apply one PushIndexerFeedStatus report to the table, so a feed that polls
     /// while the dialog is open updates in place.
@@ -336,6 +350,9 @@ private:
     bool m_linkingLimits = false;        // one limit slider is moving the other
     bool m_daemonSettingsLoaded = false;  // true after IPC GetPreferences callback
     Ed3kOptionsPages* m_ed3kPages = nullptr;   ///< the ed3k group's pages
+    QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds
+    IntegrationsPage* m_integrationsPage = nullptr;   ///< Advanced > Integrations
+    UploadsPage* m_uploadsPage = nullptr;             ///< Advanced > Uploads
 
     // General page controls
     QLineEdit* m_nickEdit = nullptr;
@@ -374,6 +391,7 @@ private:
     QCheckBox* m_transferDoubleClickCheck = nullptr;
     QCheckBox* m_showDwlPercentageCheck = nullptr;
     QComboBox* m_downloadBarModeCombo = nullptr;
+    QComboBox* m_dateFormatCombo = nullptr;   // index = DateFormatMode
     QCheckBox* m_showActiveDownloadsBoldCheck = nullptr;
     QCheckBox* m_showRatesInTitleCheck = nullptr;
     QCheckBox* m_showStatusBarFreeSpaceCheck = nullptr;
@@ -571,6 +589,7 @@ private:
     QCheckBox* m_chatUnreadBadgeCheck = nullptr;
     QCheckBox* m_chatWebLinksCheck = nullptr;
     QCheckBox* m_chatModStarCheck = nullptr;
+    QCheckBox* m_chatRoomPrivateCheck = nullptr;   ///< chatRoomPrivateMessages
     QCheckBox* m_chatRoomMediaCheck = nullptr;
     QCheckBox* m_chatRoomVideosCheck = nullptr;
 
@@ -595,6 +614,7 @@ private:
 
     // Scheduler page controls
     // -- Usenet page --------------------------------------------------------
+    QWidget*      m_usenetExtendedPage = nullptr;   ///< Usenet > Extended, built by createUsenetPage()
     QCheckBox*    m_usenetEnabledCheck = nullptr;
     QCheckBox*    m_usenetSingleCheck = nullptr;   ///< usenetSingleTransfer
     QSpinBox*     m_usenetRetrySpin = nullptr;
@@ -672,6 +692,7 @@ private:
     QSpinBox*       m_btMaxActiveSeedSpin = nullptr;
     QDoubleSpinBox* m_btSeedRatioSpin = nullptr;
     QSpinBox*       m_btSeedTimeSpin = nullptr;
+    QSpinBox*       m_btSeedMinSeedsSpin = nullptr;
     QPushButton*    m_btRandomPortBtn = nullptr;
     QCheckBox*      m_btPortMappingCheck = nullptr;
     QSpinBox*       m_btMaxConnSpin = nullptr;
@@ -713,6 +734,9 @@ private:
     QPushButton* m_feedAddBtn = nullptr;
     QPushButton* m_feedRemoveBtn = nullptr;
     QPushButton* m_feedCheckBtn = nullptr;
+    QPushButton* m_feedShowBtn = nullptr;
+    QComboBox* m_feedActionCombo = nullptr;   ///< 0 download, 1 list only
+    QSpinBox* m_feedHistorySpin = nullptr;
     QLabel* m_feedStatusLabel = nullptr;
     QCheckBox* m_feedEnabledCheck = nullptr;
     QLineEdit* m_feedNameEdit = nullptr;
@@ -721,6 +745,7 @@ private:
     QLineEdit* m_feedCategoriesEdit = nullptr;
     QLineEdit* m_feedIndexersEdit = nullptr;
     QLineEdit* m_feedUrlEdit = nullptr;
+    QComboBox* m_feedNetworkCombo = nullptr;
     QLineEdit* m_feedAcceptEdit = nullptr;
     QLineEdit* m_feedRejectEdit = nullptr;
     QSpinBox* m_feedMinSizeSpin = nullptr;

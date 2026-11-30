@@ -9,7 +9,8 @@
 /// The daemon keeps the session token; the password is sent once, never stored.
 
 #include <QCborMap>
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 
 class QLabel;
 class QLineEdit;
@@ -20,7 +21,7 @@ namespace eMule {
 
 class IpcClient;
 
-class MetaAccountDialog : public QDialog {
+class MetaAccountDialog : public FitDialog {
     Q_OBJECT
 
 public:

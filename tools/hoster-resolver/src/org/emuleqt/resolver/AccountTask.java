@@ -60,6 +60,7 @@ final class AccountTask extends Task {
         }
         // a confirmation code (2FA, a "new sign in" mail) always: the GUI shows it like a puzzle
         CodeAsker.checking(id, host, acc.getUser());
+        PuzzleSolver.checking(plugin, id);
         try {
             final AccountInfo ai = plugin.fetchAccountInfo(acc);
             final boolean expired = ai != null && ai.isExpired();
@@ -75,6 +76,11 @@ final class AccountTask extends Task {
                 m.put("unlimited", true);
             }
             m.put("premium", type == jd.plugins.Account.AccountType.PREMIUM || type == jd.plugins.Account.AccountType.LIFETIME);
+            // whether this login resumes at an offset, when the plugin says so without a link
+            final Boolean resumable = Jd.resumable(plugin, null, acc);
+            if (resumable != null) {
+                m.put("resumable", resumable);
+            }
             // JD's downloads at once for this account (what fetchAccountInfo set, else the plugin's)
             final Integer max = maxDownloads(plugin, acc);
             if (max != null) {
@@ -87,6 +93,10 @@ final class AccountTask extends Task {
                 m.put("trafficLeft", ai.getTrafficLeft());
                 if (ai.getTrafficMax() > 0) {
                     m.put("trafficMax", ai.getTrafficMax());
+                }
+                // bought traffic that never refills by itself
+                if (!ai.isTrafficRefill()) {
+                    m.put("noRefill", true);
                 }
             }
             // a multi-hoster: the hosts it downloads, with their quotas
@@ -103,6 +113,15 @@ final class AccountTask extends Task {
                 }
             }
         } catch (final jd.plugins.PluginException e) {
+            if (e instanceof jd.plugins.CaptchaException || e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_CAPTCHA) {
+                // the login's captcha stayed unsolved: says nothing about the login
+                if (cancelled.get()) {
+                    Out.send(id, "cancelled");
+                } else {
+                    Out.error(id, "captcha", PuzzleSolver.outcome(id));
+                }
+                return;
+            }
             m.put("valid", false);
             // the plugin's reason ("OAuth Failed", "Your login informations are incorrect", ...)
             final String why = e.getMessage();
@@ -115,6 +134,7 @@ final class AccountTask extends Task {
         } finally {
             LoginSolver.done(plugin);
             CodeAsker.done();
+            PuzzleSolver.done(plugin);
             plugin.clean();
         }
         Out.send(m);

@@ -37,8 +37,11 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+class ArchivePreviewLoader;
 class ArchivePreviewPanel;
+struct FolderEntry;
 class Ed3kOwnSetsView;
+class Ed3kProxyCacheView;
 class FilterEdit;
 class IpcClient;
 class PanelPoller;
@@ -46,6 +49,7 @@ struct SharedFileRow;
 class MediaInfoPanel;
 class SharedFilesModel;
 class SharedFilesSortProxy;
+class StatusFilterBar;
 
 /// Full Shared Files tab page matching the MFC eMule Shared Files window.
 class SharedFilesPanel : public QWidget {
@@ -72,6 +76,9 @@ public:
     /// Ratio columns follow "Show more controls".
     void applyDisplayOptions();
 
+    /// The "Proxy cache" node (hoster proxy, proxy.md §10.1): shown while ed3k and hosters are on.
+    void setProxyCacheVisible(bool visible);
+
 signals:
     /// Ask MainWindow to run this search in the Search panel and switch to it.
     /// Emitted by "Search Author's Collections…", which needs an explicit method and
@@ -95,6 +102,7 @@ private slots:
     void onRefreshTimer();
     void onFolderSelectionChanged();
     void onFileSelectionChanged();
+    void onNetworkFilterChanged(int filter);
     void onFileContextMenu(const QPoint& pos);
     void dumpEd3kMenus();   ///< dev aid, utils/MenuDump.h
     void onFolderContextMenu(const QPoint& pos);
@@ -113,11 +121,15 @@ private:
     void onSharedFileRemovedPush(const Ipc::IpcMessage& msg);
     /// Totals, header and the detail tabs, after the listed rows changed.
     void afterSharedRowsChanged();
+    /// Counts on the network filter buttons, for the selected folder and text filter.
+    void updateNetworkCounts();
     /// "Shared Files (N)" or "Shared Files (N, Hashing M)" — MFC ShowFilesCount().
     void showFilesCount(int files);
     /// Ask the daemon to share or unshare one file, then refetch.
     void sendSetFileShared(const QString& filePath, bool shared);
     void sendSetPriorityBatch(const QStringList& hashes, int priority, bool isAuto);
+    /// @p mode a PowerShareMode or kPowerShareDefault
+    void sendPowerShareBatch(const QStringList& hashes, int mode);
     void sendDeleteFilesBatch(const QStringList& hashes);   ///< confirms once, deletes; cancels part files
     void sendUnshareBatch(const QStringList& hashes);       ///< confirms once, then unshares
     void updateStatsTab();
@@ -185,6 +197,8 @@ private:
     // Header
     QLabel* m_headerLabel = nullptr;
     QPushButton* m_reloadButton = nullptr;
+    StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
+    QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()
 
     // Bottom tabs
     QTabWidget* m_bottomTabs = nullptr;
@@ -226,6 +240,7 @@ private:
     // Content tab (archive preview / media info)
     QStackedWidget* m_contentStack = nullptr;
     ArchivePreviewPanel* m_archivePreview = nullptr;
+    ArchivePreviewLoader* m_archiveLoader = nullptr;
     MediaInfoPanel* m_mediaInfoPanel = nullptr;
 
     // eD2K Links tab
@@ -256,6 +271,9 @@ private:
     /// My ed3k Sets (batch 15): the node, its rows, the stack that shows them for the files
     QTreeWidgetItem* m_ownSetsItem = nullptr;
     Ed3kOwnSetsView* m_ownSetsView = nullptr;
+    /// Proxy cache: the hoster proxy's blobs (shown in the stack like the own sets)
+    QTreeWidgetItem* m_proxyCacheItem = nullptr;
+    Ed3kProxyCacheView* m_proxyCacheView = nullptr;
     QStackedWidget* m_listStack = nullptr;
 
     // IPC
@@ -313,7 +331,10 @@ private:
     /// UNC share roots of the shared list under "All Directories", once the drives are in
     void syncUncRoots();
     void addFilesystemChild(QTreeWidgetItem* parent, const QString& path,
-                            const QString& displayName, bool hasSubfolders);
+                            const QString& displayName, bool hasSubfolders, int index = -1);
+    /// Folders below @p parent become @p rows: gone ones drop, new ones slot in,
+    /// kept ones keep their loaded subtree and expansion
+    void mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& rows);
     /// The loaded "All Directories" item of @p path ("" = that node itself)
     [[nodiscard]] QTreeWidgetItem* findFilesystemItem(const QString& path) const;
     /// Another core: its disk replaces the loaded folders

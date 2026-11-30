@@ -2,6 +2,7 @@
 
 #include "queue/UsenetQueueStore.h"
 #include "utils/Log.h"
+#include "utils/ArgStr.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -65,6 +66,10 @@ QString UsenetUsageTracker::usagePath()
 
 void UsenetUsageTracker::load()
 {
+    // Once: flush() wrote base + session, so reading that back as the base
+    // would add the session a second time.
+    if (m_loaded)
+        return;
     m_loaded = true;
 
     const QString path = usagePath();
@@ -79,9 +84,9 @@ void UsenetUsageTracker::load()
         // Only a *newer* file is refused, so a key added later needs no bump.
         if (root["version"] && root["version"].as<int>(0) > kUsageVersion) {
             logUsenetWarning(QStringLiteral("Usenet: %1 is version %2, newer than %3 — ignoring")
-                           .arg(path)
-                           .arg(root["version"].as<int>(0))
-                           .arg(kUsageVersion));
+                           .arg(argStr(path),
+                                argStr(root["version"].as<int>(0)),
+                                argStr(kUsageVersion)));
             return;
         }
 
@@ -110,8 +115,6 @@ void UsenetUsageTracker::load()
             if (!start.isEmpty())
                 row.periodStart = QDate::fromString(start, Qt::ISODate);
 
-            // Reload keeps whatever this session has already spent: the base is
-            // replaced, the session is not, so base + session stays honest.
             Entry& e = m_entries[row.accountId];
             e.stored = row;
         }

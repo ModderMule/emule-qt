@@ -26,6 +26,7 @@ namespace eMule {
 
 class IpcClient;
 class PanelPoller;
+class FilterEdit;
 class StatusFilterBar;
 class TorrentDetailsDialog;
 class TorrentFilterProxy;
@@ -98,6 +99,8 @@ protected:
 
 private:
     void setupUi();
+    /// .torrent files, or files / a folder for the Torrent Creator
+    [[nodiscard]] bool takesDrop(const QMimeData* mime) const;
     QWidget* createFilterBar();
     void setFilter(int filter);
     void updateFilterCounts();
@@ -115,9 +118,9 @@ private:
     void sendForSelection(Ipc::IpcMsgType type);
     void onRemove();
     void onOpenFolder();
-    /// Preview: the selected file, or the torrent's largest, streamed by the core.
+    /// Preview: the selected file, or the torrent's largest playable one (else its largest).
     void onPreview();
-    /// Stream one file (-1 = largest) to PreviewApps.dat's player or the default one.
+    /// Stream one file to PreviewApps.dat's player or the default one; an archive: its contents.
     void previewTorrentFile(const QString& id, int fileIndex, const QString& name);
     void onCopyMagnet();
     /// Edit Trackers… for the whole selection (#143).
@@ -148,6 +151,7 @@ private:
     TorrentListModel* m_model = nullptr;
     TorrentFilterProxy* m_proxy = nullptr;
     StatusFilterBar* m_filterBar = nullptr;
+    FilterEdit* m_textFilter = nullptr;   ///< #282: beside the toolbar, ext controls only
     QSplitter* m_splitter = nullptr;
     TorrentListsPane* m_pane = nullptr;
 
@@ -164,6 +168,7 @@ private:
     QAction* m_editTrackersAction = nullptr;
     QAction* m_optionsAction = nullptr;
     QAction* m_moveAction = nullptr;
+    QAction* m_locateAction = nullptr;   // #224
     QAction* m_openFolderAction = nullptr;
     QAction* m_previewAction = nullptr;
     QAction* m_copyMagnetAction = nullptr;

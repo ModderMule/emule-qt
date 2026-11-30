@@ -139,6 +139,9 @@ private slots:
     void anUnattributedWriteBlamesNobody();
     void aPartOnlyHalfAttributedBlamesNobody();
     void httpCacheChunkBlamesThePeerAndNotTheServer();
+    void aChunkThatIsNotTheOfferedOneBlamesThePeer();
+    void invalidLinksBanAfterAFew();
+    void onlyTheOfferingPeerCanWithdraw();
 
 private:
     std::unique_ptr<PartFile> makeFile(const QString& name);
@@ -391,6 +394,132 @@ void tst_HttpCacheCorruptBan::httpCacheChunkBlamesThePeerAndNotTheServer()
 
     m_clientList->removeClient(&peer);
     peer.setReqFile(nullptr);
+}
+
+namespace {
+
+/// A peer that is a source of @p file and its offer of part 0.
+void makeOfferingPeer(UpDownClient& peer, PartFile* file, uint8 hashByte, const Address& address)
+{
+    peer.setConnectAddress(address);
+    std::array<uint8, 16> hash{};
+    hash.fill(hashByte);
+    peer.setUserHash(hash.data());
+    peer.setReqFile(file);
+    theApp.clientList->addClient(&peer);
+}
+
+HttpCacheOffer makeOffer(const PartFile* file, const QString& url, const QByteArray& cipher, const QByteArray& key, const QByteArray& iv)
+{
+    HttpCacheOffer offer;
+    std::memcpy(offer.fileHash.data(), file->fileHash(), offer.fileHash.size());
+    offer.partIndex = 0;
+    offer.plainLength = PARTSIZE;
+    offer.cipherLength = static_cast<uint64>(cipher.size());
+    offer.url = url;
+    offer.key = key;
+    offer.iv = iv;
+    offer.cipherSha256 = QCryptographicHash::hash(cipher, QCryptographicHash::Sha256);
+    return offer;
+}
+
+void deliver(HttpCacheManager& cache, UpDownClient& from, const std::unique_ptr<Packet>& packet)
+{
+    cache.handlePacket(&from, reinterpret_cast<const uint8*>(packet->pBuffer), packet->size);
+}
+
+} // namespace
+
+void tst_HttpCacheCorruptBan::aChunkThatIsNotTheOfferedOneBlamesThePeer()
+{
+    // The bytes are not what the digest in the link says, MD4 not asked yet.
+    const QByteArray key = aesRandomKey();
+    const QByteArray iv = aesRandomIv();
+    const QByteArray cipher = aesEncrypt(m_badPart, key, iv);
+    GetOnlyServer server(cipher);
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    DownloadQueue queue;
+    theApp.downloadQueue = &queue;
+    PartFile* file = makeFile(QStringLiteral("wrong-digest")).release();
+    queue.addDownload(file);
+    HttpCacheManager cache;
+    theApp.httpCache = &cache;
+    UpDownClient peer;
+    makeOfferingPeer(peer, file, 0x5B, kPeerAddress);
+
+    HttpCacheOffer offer = makeOffer(file, server.url(), cipher, key, iv);
+    offer.cipherSha256 = QByteArray(32, 'x');
+    deliver(cache, peer, HttpCacheCodec::buildOffer(offer));
+    QCOMPARE(cache.activeFetchCount(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(cache.activeFetchCount(), 0, 120'000);
+    QCOMPARE(cache.sessionChunksFetched(), 0U);
+    QVERIFY(m_clientList->isBannedClient(kPeerAddress));
+    QVERIFY(!m_clientList->isBannedClient(Address::fromString(QStringLiteral("127.0.0.1"))));
+
+    m_clientList->removeClient(&peer);
+    peer.setReqFile(nullptr);
+}
+
+void tst_HttpCacheCorruptBan::invalidLinksBanAfterAFew()
+{
+    const QByteArray key = aesRandomKey();
+    const QByteArray iv = aesRandomIv();
+    const QByteArray cipher(qsizetype(PARTSIZE) + 16, 'c');
+    GetOnlyServer server(QByteArray(1000, 'c'));   // not the offered length: nothing is written
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    DownloadQueue queue;
+    theApp.downloadQueue = &queue;
+    PartFile* file = makeFile(QStringLiteral("bad-links")).release();
+    queue.addDownload(file);
+    HttpCacheManager cache;
+    theApp.httpCache = &cache;
+    UpDownClient peer;
+    makeOfferingPeer(peer, file, 0x5C, kPeerAddress);
+
+    const auto packet = [&] { return HttpCacheCodec::buildOffer(makeOffer(file, server.url(), cipher, key, iv)); };
+    for (int i = 1; i <= HttpCacheManager::kMaxBadLinks; ++i) {
+        QVERIFY(!m_clientList->isBannedClient(kPeerAddress));
+        deliver(cache, peer, packet());
+        QCOMPARE(cache.activeFetchCount(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(cache.activeFetchCount(), 0, 30'000);
+    }
+    QVERIFY(m_clientList->isBannedClient(kPeerAddress));
+
+    m_clientList->removeClient(&peer);
+    peer.setReqFile(nullptr);
+}
+
+void tst_HttpCacheCorruptBan::onlyTheOfferingPeerCanWithdraw()
+{
+    const QByteArray key = aesRandomKey();
+    const QByteArray iv = aesRandomIv();
+    const QByteArray cipher(qsizetype(PARTSIZE) + 16, 'c');
+    QTcpServer silent;   // takes the request, answers nothing
+    QVERIFY(silent.listen(QHostAddress::LocalHost));
+    DownloadQueue queue;
+    theApp.downloadQueue = &queue;
+    PartFile* file = makeFile(QStringLiteral("cancel")).release();
+    queue.addDownload(file);
+    HttpCacheManager cache;
+    theApp.httpCache = &cache;
+    UpDownClient peer;
+    makeOfferingPeer(peer, file, 0x5D, kPeerAddress);
+    UpDownClient stranger;
+    makeOfferingPeer(stranger, file, 0x5E, Address::fromString(QStringLiteral("192.168.77.88")));
+
+    const HttpCacheOffer offer = makeOffer(file, QStringLiteral("http://127.0.0.1:%1/c").arg(silent.serverPort()), cipher, key, iv);
+    deliver(cache, peer, HttpCacheCodec::buildOffer(offer));
+    QCOMPARE(cache.activeFetchCount(), 1);
+    deliver(cache, stranger, HttpCacheCodec::buildCancel(offer.fileHash, 0));
+    QCOMPARE(cache.activeFetchCount(), 1);
+    deliver(cache, peer, HttpCacheCodec::buildCancel(offer.fileHash, 0));
+    QCOMPARE(cache.activeFetchCount(), 0);
+    QVERIFY(!m_clientList->isBannedClient(kPeerAddress));   // withdrawn is not invalid
+
+    for (UpDownClient* c : {&peer, &stranger}) {
+        m_clientList->removeClient(c);
+        c->setReqFile(nullptr);
+    }
 }
 
 // ---------------------------------------------------------------------------

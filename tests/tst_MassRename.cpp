@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <cstring>
@@ -253,7 +254,10 @@ void tst_MassRename::renameSharedFile_onDisk()
     QVERIFY(QFile::exists(dir.filePath(u"old.bin"_s)));
 
     // Plain rename
+    QSignalSpy relocated(&shared, &SharedFileList::fileRelocated);
     QVERIFY(ops::renameSharedFile(hex, u" new.bin "_s).ok());
+    QCOMPARE(relocated.count(), 1);
+    QCOMPARE(relocated.at(0).at(1).toString(), dir.filePath(u"old.bin"_s));
     QCOMPARE(file->fileName(), u"new.bin"_s);
     QCOMPARE(file->filePath(), dir.filePath(u"new.bin"_s));
     QVERIFY(QFile::exists(dir.filePath(u"new.bin"_s)));

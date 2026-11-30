@@ -10,10 +10,13 @@
 #include "files/PartFile.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/Opcodes.h"
+#include "utils/ArgStr.h"
 
 #include <QDateTime>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstring>
 
 namespace eMule::ed3k {
@@ -21,6 +24,11 @@ namespace eMule::ed3k {
 namespace {
 
 constexpr int kTickMs = 2000;
+/// hash blob (Ed3kDownloads::offerBlock): head, then a value per block
+constexpr std::size_t kHashHead = 45;
+constexpr std::size_t kHashLen = 32;
+/// blocks read and checked per round (proveMore): 16 MiB
+constexpr std::size_t kProveBlocks = 64;
 
 qint64 nowMs()
 {
@@ -180,22 +188,35 @@ void Ed3kEd2kJoin::onPartVerdict(const QByteArray& md4, std::uint32_t part, bool
     const std::uint64_t from = std::uint64_t(part) * PARTSIZE;
     const std::uint64_t to = std::min<std::uint64_t>(from + PARTSIZE, f.size);   // exclusive
     const auto first = f.blocks.lower_bound(from >= kBlock ? from - (from % kBlock) : 0);
-    const bool ours = first != f.blocks.end() && *first < to;
+    // a guess is judged only by parts its own bytes are in
+    const bool ours = first != f.blocks.end() && *first < to && (!f.candidate || f.candidateWrote.contains(part));
     if (ok) {
         if (ours && f.pair == Pair::Unknown) {
-            logInfo(QStringLiteral("\"%1\": ed3k data passed eD2K part %2, pair trusted").arg(f.name).arg(part));
+            logInfo(QStringLiteral("\"%1\": ed3k data passed eD2K part %2, pair trusted").arg(argStr(f.name), argStr(part)));
             setPair(f, Pair::Trusted);
         }
         f.shareDirty = true;
         return;
     }
+    // every block of the part came whole from ed3k: nobody else's bytes to suspect
+    bool pure = true;
+    for (std::uint64_t off = from - (from % kBlock); pure && off < to; off += kBlock)
+        pure = f.whole.contains(off) || ((off < from || off + kBlock > to) && f.blocks.contains(off));
+    // before the blocks are forgotten: a wrong guess's border block is also in the next part
+    if (f.candidate) {
+        if (ours)
+            judgeCandidate(f, part, pure);
+        if (!f.root)
+            return;
+    }
+    f.candidateWrote.erase(part);
     // the part is downloaded again: what came from ed3k there is not servable any more
     for (auto b = f.blocks.lower_bound(from - (from % kBlock)); b != f.blocks.end() && *b < to;)
         b = f.blocks.erase(b);
     for (auto b = f.whole.lower_bound(from - (from % kBlock)); b != f.whole.end() && *b < to;)
         b = f.whole.erase(b);
     f.shareDirty = true;
-    if (!ours || !f.search)
+    if (!ours || !f.search || f.candidate)
         return;
     auto* e = m_session.engine();
     PartFile* pf = partFile(md4);
@@ -208,7 +229,7 @@ void Ed3kEd2kJoin::onPartVerdict(const QByteArray& md4, std::uint32_t part, bool
     const auto verdict = e->aliasSearchPartFailed(m_session.now(), *f.search, *f.root, part, spanOf(*data));
     if (!verdict) {
         logDebug([&]() -> QString { return QStringLiteral("\"%1\": part %2 not checked under the root (error %3)")
-                     .arg(f.name).arg(part).arg(errorName(verdict.error())); });
+                     .arg(argStr(f.name), argStr(part), argStr(errorName(verdict.error()))); });
         return;
     }
     if (*verdict == ED3K_PART_CLAIM_FALSE) {
@@ -246,12 +267,78 @@ std::optional<Ed3kEd2kJoin::FileInfo> Ed3kEd2kJoin::infoOf(const QByteArray& md4
     // was: FileInfo i{.root = f.root, .pair = f.pair, .searching = f.searching && !f.root, .bytes = f.bytes};
     FileInfo i{.root = f.root, .pair = f.pair, .searching = f.searching && !f.root, .bytes = f.bytes, .size = f.size};
     if (f.root) {
+        i.a4af = waitingFor(*f.root);
         if (const Download* d = downloadOf(*f.root)) {
             i.sources = int(d->streams.size());
             i.transferring = int(std::ranges::count_if(d->streams, [](const auto& s) { return s.second; }));
         }
     }
     return i;
+}
+
+bool Ed3kEd2kJoin::wantsCandidate(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return m_started && it != m_files.end() && !it->second.root && !it->second.searching;
+}
+
+bool Ed3kEd2kJoin::offerCandidate(const QByteArray& md4, const ffi::Root& root)
+{
+    if (!wantsCandidate(md4))
+        return false;
+    File& f = m_files.find(md4)->second;
+    const PartFile* pf = partFile(md4);
+    if (!pf || !eligible(pf) || f.refused.contains(root) || fileOfRoot(root) || (m_rootTaken && m_rootTaken(root)))
+        return false;
+    f.root = root;
+    f.pair = Pair::Unknown;
+    f.candidate = true;
+    pickCandidateParts(f, *pf);
+    if (!openDownload(root, f.size, ownerOf(md4), 0) && !downloading(root)) {
+        f.root.reset();
+        f.candidate = false;
+        f.candidateParts.clear();
+        return false;
+    }
+    logInfo(QStringLiteral("\"%1\": root %2 tried as a candidate (same size, like name)").arg(argStr(f.name), argStr(hexOf(root.bytes))));
+    pumpSession();
+    return true;
+}
+
+std::optional<ffi::Root> Ed3kEd2kJoin::candidateOf(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return it != m_files.end() && it->second.candidate ? it->second.root : std::nullopt;
+}
+
+void Ed3kEd2kJoin::withdrawCandidate(const QByteArray& md4)
+{
+    const auto it = m_files.find(md4);
+    if (it != m_files.end() && it->second.candidate)
+        dropRoot(it->second, false, QStringLiteral("candidate given up"));
+}
+
+void Ed3kEd2kJoin::withdrawCandidates()
+{
+    for (auto& [md4, f] : m_files)
+        if (f.candidate && f.pair != Pair::Trusted)
+            dropRoot(f, false, QStringLiteral("candidates off"));
+}
+
+std::uint64_t Ed3kEd2kJoin::provenBytes(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    std::uint64_t bytes = 0;
+    if (it != m_files.end())
+        for (const std::uint64_t off : it->second.proven)
+            bytes += blockEnd(it->second, off) - off + 1;
+    return bytes;
+}
+
+bool Ed3kEd2kJoin::candidateAliasOut(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return it != m_files.end() && it->second.root && earlyAliasOut(*it->second.root);
 }
 
 void Ed3kEd2kJoin::sync()
@@ -288,6 +375,14 @@ void Ed3kEd2kJoin::sync()
         std::erase_if(f.hints, [](const Hint& h) { return h.told && !h.answered && h.stream == 0; });
         if (f.shareDirty)
             shareVerified(f);
+        proveMore(f);
+        // eD2K finished the parts of an untrusted guess without its bytes: others
+        if (const PartFile* pf = f.candidate && f.pair == Pair::Unknown ? partFile(md4) : nullptr;
+            pf && std::ranges::all_of(f.candidateParts, [pf](std::uint32_t p) { return pf->isPartVerified(p); })) {
+            pickCandidateParts(f, *pf);
+            if (f.root)
+                requestBlocks(*f.root);
+        }
     }
     pumpSession();
 }
@@ -310,6 +405,7 @@ std::vector<std::uint64_t> Ed3kEd2kJoin::wantedBlocks(const Download& d) const
     const PartFile* pf = f ? partFile(f->md4) : nullptr;
     if (!pf || !eligible(pf))
         return out;
+    const bool capped = f->candidate && f->pair != Pair::Trusted;
     // blocks over the gaps, rarest work first: parts closest to done (verified sooner)
     std::map<std::uint64_t, std::vector<std::uint64_t>> byPartLeft;
     std::set<std::uint64_t> seen;   // gaps sharing a block
@@ -318,6 +414,8 @@ std::vector<std::uint64_t> Ed3kEd2kJoin::wantedBlocks(const Download& d) const
             if (!seen.insert(off).second)
                 continue;
             const std::uint64_t end = blockEnd(*f, off);
+            if (capped && !candidateMisses(*f, *pf, off))
+                continue;
             // eD2K asks for it now: not twice
             if (pf->isAlreadyRequested(off, end))
                 continue;
@@ -348,10 +446,24 @@ void Ed3kEd2kJoin::onFileBlock(const Download& d, const ffi::event::Block& b)
     for (const Gap& g : pf->gapList())
         if (g.end >= start && g.start <= end)
             spans.emplace_back(std::max(g.start, start), std::min(g.end, end));
+    // an untrusted guess: nothing outside its parts (a block may cross their border)
+    if (f->candidate && f->pair != Pair::Trusted) {
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> inside;
+        for (const auto& [s, e] : spans)
+            for (const std::uint32_t p : f->candidateParts)
+                if (const std::uint64_t from = std::max(s, std::uint64_t(p) * PARTSIZE), to = std::min(e, std::uint64_t(p + 1) * PARTSIZE - 1);
+                    from <= to)
+                    inside.emplace_back(from, to);
+        spans = std::move(inside);
+    }
     std::uint64_t written = 0;
     const auto* base = reinterpret_cast<const uint8*>(b.data.data());
-    for (const auto& [s, e] : spans)
-        written += pf->writeToBuffer(e - s + 1, base + (s - start), s, e, nullptr, Address{});
+    for (const auto& [s, e] : spans) {
+        const std::uint64_t n = pf->writeToBuffer(e - s + 1, base + (s - start), s, e, nullptr, Address{});
+        written += n;
+        for (auto p = std::uint32_t(s / PARTSIZE); f->candidate && n > 0 && p <= std::uint32_t(e / PARTSIZE); ++p)
+            f->candidateWrote.insert(p);
+    }
     if (written == 0)
         return;
     f->blocks.insert(start);
@@ -483,7 +595,7 @@ bool Ed3kEd2kJoin::eligible(const PartFile* f)
 {
     // a size in doubt (wrong-download-size.md): no md4 ‖ size to look up until corrected
     // was: if (!f || f->isStopped() || f->isPaused() || uint64(f->fileSize()) == 0)
-    if (!f || f->isStopped() || f->isPaused() || uint64(f->fileSize()) == 0 || f->isSizeContradicted())
+    if (!f || f->isCandidate() || f->isStopped() || f->isPaused() || uint64(f->fileSize()) == 0 || f->isSizeContradicted())
         return false;
     const auto st = f->status();
     return st != PartFileStatus::Complete && st != PartFileStatus::Completing && st != PartFileStatus::Error;
@@ -518,7 +630,7 @@ Ed3kEd2kJoin::File* Ed3kEd2kJoin::ensureFile(PartFile& pf)
     // old size, so start over under the new md4 ‖ size
     if (const auto old = m_files.find(md4); old != m_files.end() && old->second.size != uint64(pf.fileSize())) {
         logInfo(QStringLiteral("\"%1\": size changed from %2 to %3 bytes, ed3k looked up again")
-                    .arg(old->second.name).arg(old->second.size).arg(uint64(pf.fileSize())));
+                    .arg(argStr(old->second.name), argStr(old->second.size), argStr(uint64(pf.fileSize()))));
         forget(md4);
     }
     auto [it, added] = m_files.try_emplace(md4);
@@ -539,11 +651,13 @@ void Ed3kEd2kJoin::forget(const QByteArray& md4)
     File& f = it->second;
     releaseHints(f);
     if (f.bytes > 0)
-        logInfo(QStringLiteral("\"%1\": %2 bytes came over ed3k").arg(f.name).arg(f.bytes));
+        logInfo(QStringLiteral("\"%1\": %2 bytes came over ed3k").arg(argStr(f.name), argStr(f.bytes)));
     if (f.root) {
         stopDownload(*f.root);
         if (isShared(*f.root))
             unshare(*f.root);
+        if (f.candidate && f.pair != Pair::Trusted)
+            dropUnproven(f);
     }
     if (f.search) {
         if (auto* e = m_session.engine())
@@ -591,7 +705,7 @@ void Ed3kEd2kJoin::onAliasFound(const ffi::event::AliasFound& found)
     // a later AliasFound of the search in use: its candidates wait for a false pair
     if (f.root)
         return;
-    logDebug([&]() -> QString { return QStringLiteral("\"%1\": %2 ed3k root(s) claimed for its ed2k hash").arg(f.name).arg(found.roots); });
+    logDebug([&]() -> QString { return QStringLiteral("\"%1\": %2 ed3k root(s) claimed for its ed2k hash").arg(argStr(f.name), argStr(found.roots)); });
     takeNextCandidate(f);
 }
 
@@ -657,6 +771,13 @@ void Ed3kEd2kJoin::dropRoot(File& f, bool falsePair, const QString& why)
     stopDownload(root);
     if (isShared(root))
         unshare(root);
+    const bool guess = std::exchange(f.candidate, false);
+    if (guess)
+        dropUnproven(f);
+    f.candidateParts.clear();
+    f.candidateWrote.clear();
+    f.candidateFails = 0;
+    const QByteArray md4 = f.md4;
     if (falsePair) {
         f.refused.insert(root);
         setPair(f, Pair::False);
@@ -665,7 +786,11 @@ void Ed3kEd2kJoin::dropRoot(File& f, bool falsePair, const QString& why)
     f.blocks.clear();
     f.whole.clear();
     f.hashes.clear();
+    f.proven.clear();
+    f.proving = false;
     releaseHints(f);
+    if (guess && falsePair)
+        emit candidateFalse(md4, root);
 }
 
 void Ed3kEd2kJoin::setPair(File& f, Pair pair)
@@ -703,6 +828,9 @@ void Ed3kEd2kJoin::shareVerified(File& f)
 {
     f.shareDirty = false;
     const PartFile* pf = partFile(f.md4);
+    // an unproven guess: the share would name an eD2K hash nobody vouches for (§7.4)
+    if (f.candidate && f.pair != Pair::Trusted)
+        return;
     // values needed to serve more than one block (§7.2)
     if (!m_started || !f.root || !pf || (f.hashes.empty() && f.size > kBlock))
         return;
@@ -744,6 +872,120 @@ bool Ed3kEd2kJoin::blockServable(const File& f, const PartFile& pf, std::uint64_
 std::uint64_t Ed3kEd2kJoin::blockEnd(const File& f, std::uint64_t off) const
 {
     return std::min<std::uint64_t>(off + kBlock, f.size) - 1;
+}
+
+void Ed3kEd2kJoin::pickCandidateParts(File& f, const PartFile& pf)
+{
+    f.candidateParts.clear();
+    // a whole block needs both parts it touches: neighbours. Parts without eD2K bytes: a wrong
+    // guess costs none of them
+    const std::uint32_t parts = pf.partCount();
+    std::uint32_t best = 0;
+    std::uint64_t bestGap = 0;
+    const auto gapAt = [&](std::uint32_t p) { return pf.totalGapSizeInPart(p); };
+    for (std::uint32_t p = 0; p < parts; ++p) {
+        const std::uint64_t gap = gapAt(p) + (p + 1 < parts ? gapAt(p + 1) : 0);
+        if (gap > bestGap) {
+            bestGap = gap;
+            best = p;
+        }
+    }
+    for (std::uint32_t p = best; p < parts && f.candidateParts.size() < kCandidateParts; ++p)
+        f.candidateParts.insert(p);
+}
+
+bool Ed3kEd2kJoin::candidateMisses(const File& f, const PartFile& pf, std::uint64_t off) const
+{
+    const std::uint64_t end = blockEnd(f, off);
+    return std::ranges::any_of(f.candidateParts, [&](std::uint32_t p) {
+        const std::uint64_t from = std::max(off, std::uint64_t(p) * PARTSIZE);
+        const std::uint64_t to = std::min(end, std::uint64_t(p + 1) * PARTSIZE - 1);
+        return from <= to && pf.totalGapSizeInRange(from, to) > 0;
+    });
+}
+
+void Ed3kEd2kJoin::dropUnproven(const File& f)
+{
+    PartFile* pf = partFile(f.md4);
+    if (!pf || f.blocks.empty())
+        return;
+    std::vector<Gap> ranges;
+    for (const std::uint64_t off : f.blocks)
+        ranges.push_back(Gap{off, blockEnd(f, off)});
+    if (const auto dropped = pf->reopenUnverified(ranges); dropped > 0)
+        logInfo(QStringLiteral("\"%1\": %2 unproven bytes of the candidate dropped").arg(argStr(f.name), argStr(dropped)));
+}
+
+void Ed3kEd2kJoin::judgeCandidate(File& f, std::uint32_t part, bool pure)
+{
+    // untrusted: the guess is the suspect, whoever else wrote to the part. Trusted: only a part
+    // all its own proves it; bad eD2K bytes in a mixed one may do this once
+    if (f.pair == Pair::Trusted && !pure && ++f.candidateFails < 2)
+        return;
+    dropRoot(f, true, QStringLiteral("eD2K part %1 failed: the candidate is another file").arg(part));
+}
+
+void Ed3kEd2kJoin::proveMore(File& f)
+{
+    if (m_aliasPercent <= 0 || !f.candidate || !f.root || f.pair != Pair::Trusted || f.proving || f.hashes.empty()
+        || earlyAliasOut(*f.root))
+        return;
+    const PartFile* pf = partFile(f.md4);
+    if (!pf)
+        return;
+    const std::uint64_t proven = provenBytes(f.md4);
+    if (proven >= f.size / 100 * std::uint64_t(m_aliasPercent)) {
+        // not shared yet (no whole piece): the next tick
+        (void)publishEarlyAlias(*f.root, f.size, f.name, f.md4);
+        return;
+    }
+    struct Check {
+        FileRead read;
+        std::array<std::uint8_t, kHashLen> value{};
+    };
+    std::vector<Check> checks;
+    for (std::uint64_t off = 0; off < f.size && checks.size() < kProveBlocks; off += kBlock) {
+        const std::uint64_t end = blockEnd(f, off);
+        const std::size_t at = kHashHead + std::size_t(off / kBlock) * kHashLen;
+        if (f.proven.contains(off) || f.hashes.size() < at + kHashLen || !pf->isPartVerified(std::uint32_t(off / PARTSIZE))
+            || !pf->isPartVerified(std::uint32_t(end / PARTSIZE)))
+            continue;
+        Check c{FileRead{pf->dataFilePath(), off, std::uint32_t(end - off + 1)}, {}};
+        std::memcpy(c.value.data(), f.hashes.data() + at, kHashLen);
+        checks.push_back(std::move(c));
+    }
+    if (checks.empty())
+        return;
+    f.proving = true;
+    runHashJob([this, md4 = f.md4, root = *f.root, checks = std::move(checks)](const std::atomic<bool>& cancel) -> std::function<void()> {
+        std::vector<std::uint64_t> good;
+        std::optional<std::uint64_t> bad;
+        for (const Check& c : checks) {
+            if (cancel || bad)
+                break;
+            const auto data = readFile(c.read);
+            if (!data)
+                continue;   // read again later
+            const auto cv = ffi::blockValue(c.read.offset, spanOf(*data));
+            if (cv && std::memcmp(cv->data(), c.value.data(), kHashLen) == 0)
+                good.push_back(c.read.offset);
+            else if (cv)
+                bad = c.read.offset;
+        }
+        return [this, md4, root, good = std::move(good), bad] {
+            const auto it = m_files.find(md4);
+            if (it == m_files.end() || it->second.root != root)
+                return;
+            File& f = it->second;
+            f.proving = false;
+            // §14.4: the part passed MD4, its block fails under the root
+            if (bad) {
+                dropRoot(f, true, QStringLiteral("the block at %1 of a verified eD2K part fails under the root").arg(*bad));
+                return;
+            }
+            f.proven.insert(good.begin(), good.end());
+        };
+    });
 }
 
 } // namespace eMule::ed3k

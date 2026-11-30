@@ -20,6 +20,7 @@
 #include "IpcMessage.h"
 
 #include "prefs/Preferences.h"
+#include "utils/ArgStr.h"
 
 #include <QButtonGroup>
 #include <QCborArray>
@@ -234,12 +235,14 @@ void Ed3kKadPanel::requestLookupHistory()
 void Ed3kKadPanel::autoPickLookup()
 {
     // as the eD2K page: keep a shown lookup while it runs, else the newest running one,
-    // searches and stores before node lookups
+    // searches and stores before node lookups; a clicked one stays while listed (ended too)
     if (!theUiState.kadAutoShowLookups() || !m_running)
         return;
     if (const int row = m_lookupsModel->rowOf(m_graphSearchId);
-        m_graphSearchId != 0 && row >= 0 && !m_lookupsModel->row(row).value(QStringLiteral("ended")).toBool())
+        m_graphSearchId != 0 && row >= 0
+        && (m_lookupPicked || !m_lookupsModel->row(row).value(QStringLiteral("ended")).toBool()))
         return;
+    m_lookupPicked = false;
     std::uint64_t interesting = 0, other = 0;
     for (int r = 0; r < m_lookupsModel->count() && interesting == 0; ++r) {
         const QCborMap& l = m_lookupsModel->row(r);
@@ -525,11 +528,11 @@ void Ed3kKadPanel::applyStatus(const QCborMap& status)
         m_nodeLabel->setText(tr("Node %1").arg(shortHex(id)));
         m_nodeLabel->setToolTip(id);
         m_stateLabel->setText(tr("UDP %1 · %2 contacts\nIPv4: %3 · IPv6: %4\nRouter: %5")
-                                  .arg(status.value(QStringLiteral("udpPort")).toInteger())
-                                  .arg(m_contacts)
-                                  .arg(className(status.value(QStringLiteral("class4")).toInteger(), 1),
-                                       className(status.value(QStringLiteral("class6")).toInteger(), 2),
-                                       status.value(QStringLiteral("router")).toBool() ? tr("yes") : tr("no")));
+                                  .arg(argStr(status.value(QStringLiteral("udpPort")).toInteger()),
+                                       argStr(m_contacts),
+                                       argStr(className(status.value(QStringLiteral("class4")).toInteger(), 1)),
+                                       argStr(className(status.value(QStringLiteral("class6")).toInteger(), 2)),
+                                       argStr(status.value(QStringLiteral("router")).toBool() ? tr("yes") : tr("no"))));
         m_stateLabel->setToolTip(tr("NAT class per address family: open, cone NAT, symmetric NAT or ? (not known yet).\n"
                                     "Untested: no ed3k node could test the port yet, so it is not proven open. "
                                     "Without the word, a port test failed."));

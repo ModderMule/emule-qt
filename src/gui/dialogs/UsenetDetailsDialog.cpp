@@ -13,6 +13,7 @@
 #include "controls/UsenetQueueModel.h"
 #include "utils/DialogSizing.h"
 #include "utils/FileTypeIcons.h"
+#include "utils/MenuUtils.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/StatusBarNotifier.h"
 
@@ -27,6 +28,7 @@
 #include <QDialogButtonBox>
 
 #include "dialogs/ArchiveContentsDialog.h"
+#include "dialogs/ArchivePreviewPage.h"
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -35,10 +37,12 @@
 #include <QLocale>
 #include <QPointer>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "utils/DateTimeFormat.h"
 
 namespace eMule {
 
@@ -147,8 +151,7 @@ void UsenetDetailsDialog::applyDetails(const QCborMap& details)
     m_poster->setText(aggregate(posters));
     m_groups->setText(aggregate(groups));
     m_date->setText(newest > 0
-                        ? QLocale::system().toString(
-                              QDateTime::fromSecsSinceEpoch(newest), QLocale::ShortFormat)
+                        ? toDisplayString(QDateTime::fromSecsSinceEpoch(newest))
                         : QString());
 
     // Rebuild rather than patch: a release's file list never changes shape once
@@ -251,6 +254,23 @@ void UsenetDetailsDialog::applyDetails(const QCborMap& details)
         if (!matches.isEmpty())
             m_tree->setCurrentItem(matches.first());
     }
+
+    QList<std::pair<QString, int>> archives;
+    for (const QCborValue& v : details.value(QStringLiteral("archives")).toArray()) {
+        const QCborMap a = v.toMap();
+        archives.append({a.value(QStringLiteral("name")).toString(),
+                         int(a.value(QStringLiteral("index")).toInteger())});
+    }
+    m_preview->setFiles(archives);
+    if (!archives.isEmpty())
+        showPreviewTab();
+}
+
+void UsenetDetailsDialog::showArchivePreview(int fileIndex)
+{
+    showPreviewTab();
+    m_preview->showFile(fileIndex);
+    m_tabs->setCurrentWidget(m_preview);
 }
 
 void UsenetDetailsDialog::poll()
@@ -352,7 +372,10 @@ void UsenetDetailsDialog::buildUi()
 
     header->addLayout(left, 1);
     header->addLayout(right, 1);
-    layout->addLayout(header);
+    auto* filesPage = new QWidget(this);
+    auto* filesLayout = new QVBoxLayout(filesPage);
+    filesLayout->setContentsMargins(0, 0, 0, 0);
+    filesLayout->addLayout(header);
 
     auto* tree = new ListTreeWidget(this);
     m_tree = tree;
@@ -374,8 +397,21 @@ void UsenetDetailsDialog::buildUi()
             [this](const QList<int>& fileIndices, bool skipped) {
         UsenetFileCheckList::sendSkip(m_ipc, this, m_itemId, fileIndices, skipped);
     });
-    layout->addWidget(m_checks->createButtonRow(this));
-    layout->addWidget(tree, 1);
+    filesLayout->addWidget(m_checks->createButtonRow(this));
+    filesLayout->addWidget(tree, 1);
+
+    m_preview = new ArchivePreviewPage(m_ipc, QStringLiteral("usenet"), this);
+    m_preview->setSubject(m_itemId);
+    m_preview->hide();   // until the release has an archive
+    m_tabs = new QTabWidget(this);
+    m_tabs->setDocumentMode(true);
+    m_tabs->setTabBarAutoHide(true);
+    m_tabs->addTab(filesPage, tr("Files"));
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
+        if (m_tabs->currentWidget() == m_preview)
+            m_preview->activate();
+    });
+    layout->addWidget(m_tabs, 1);
 
     connect(tree, &QTreeWidget::itemDoubleClicked,
             this, &UsenetDetailsDialog::onRowActivated);
@@ -400,6 +436,12 @@ void UsenetDetailsDialog::openFolder()
     // repeat it. The release's own folder would be better than the root, but a
     // Usenet release publishes flat into Incoming — there is no subfolder.
     openIncomingFolder(m_ipc, m_streamToken);
+}
+
+void UsenetDetailsDialog::showPreviewTab()
+{
+    if (m_tabs->indexOf(m_preview) < 0)
+        m_tabs->addTab(m_preview, menuIcon("ArchivePreview.ico"), tr("Archive Preview"));
 }
 
 } // namespace eMule

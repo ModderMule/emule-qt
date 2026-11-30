@@ -38,6 +38,7 @@
 #include "utils/StringUtils.h"
 #include "utils/SafeFile.h"
 #include "utils/TimeUtils.h"
+#include "utils/ArgStr.h"
 
 #include <algorithm>
 
@@ -143,14 +144,15 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
 
     if (result != PartFileLoadResult::LoadSuccess) {
         logWarning(QStringLiteral("Failed to load part file: %1 (result=%2)")
-                       .arg(filename)
-                       .arg(static_cast<int>(result)));
+                       .arg(argStr(filename),
+                            argStr(static_cast<int>(result))));
         delete partFile;
         return;
     }
 
     connectPartFileSignals(partFile);
     m_items.push_back(partFile);
+    m_visibleDirty = true;
     // "part files are always shared files" — srchybrid/DownloadQueue.cpp:109,127.
     // loadPartFile() has already latched Ready if a part verified, so this
     // is MFC's own test: GetStatus(true) == PS_READY, ignoring pause, because
@@ -166,12 +168,12 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
     // Record the state the file came back in — a download that silently
     // loads paused is skipped by process() and will never ask for sources.
     logDebug(QStringLiteral("Loaded part file: %1 — status=%2 paused=%3 gaps=%4 completed=%5/%6")
-                 .arg(partFile->fileName())
-                 .arg(static_cast<int>(partFile->status()))
-                 .arg(partFile->isPaused() ? 1 : 0)
-                 .arg(partFile->gapList().size())
-                 .arg(static_cast<uint64>(partFile->completedSize()))
-                 .arg(static_cast<uint64>(partFile->fileSize())));
+                 .arg(argStr(partFile->fileName()),
+                      argStr(static_cast<int>(partFile->status())),
+                      argStr(partFile->isPaused() ? 1 : 0),
+                      argStr(partFile->gapList().size()),
+                      argStr(static_cast<uint64>(partFile->completedSize())),
+                      argStr(static_cast<uint64>(partFile->fileSize()))));
 }
 
 // ===========================================================================
@@ -201,6 +203,7 @@ void DownloadQueue::addDownload(PartFile* file, bool paused)
     if (!file)
         return;
 
+    dropCandidate(file->fileHash());
     // Queue-only guard, as in MFC AddDownload. Already-shared files are refused at
     // the user entry points (isFileExisting), not here.
     if (fileByID(file->fileHash()))
@@ -283,6 +286,8 @@ void DownloadQueue::deleteAll()
         delete file;
     }
     m_items.clear();
+    m_candidates = 0;
+    m_visibleDirty = true;
     m_localServerReqQueue.clear();
 }
 
@@ -345,6 +350,44 @@ PartFile* DownloadQueue::fileByID(const uint8* hash) const
             return file;
     }
     return nullptr;
+}
+
+const std::vector<PartFile*>& DownloadQueue::files() const
+{
+    if (m_candidates == 0)
+        return m_items;
+    if (std::exchange(m_visibleDirty, false)) {
+        m_visible.clear();
+        std::ranges::copy_if(m_items, std::back_inserter(m_visible), [](const PartFile* f) { return !f->isCandidate(); });
+    }
+    return m_visible;
+}
+
+PartFile* DownloadQueue::userFileByID(const uint8* hash) const
+{
+    PartFile* file = fileByID(hash);
+    return file && !file->isCandidate() ? file : nullptr;
+}
+
+bool DownloadQueue::addCandidate(PartFile* file)
+{
+    if (!file || !file->isCandidate() || fileByID(file->fileHash()))
+        return false;
+    // the user's downloads come first at a source both want
+    file->setAutoDownPriority(false);
+    file->setDownPriority(kPrVeryLow);
+    connectPartFileSignals(file);
+    addEntity(file, /*skipDupCheck=*/true);
+    return true;
+}
+
+void DownloadQueue::removeCandidate(PartFile* file)
+{
+    if (!file || !file->isCandidate() || !contains(file))
+        return;
+    file->stopFile(true);
+    removeEntity(file);
+    delete file;
 }
 
 UpDownClient* DownloadQueue::downloadClientByIP_UDP(const Address& addr, uint16 udpPort,
@@ -410,7 +453,7 @@ bool DownloadQueue::isFileExisting(const uint8* hash, bool logWarnings) const
         }
         return true;
     }
-    const PartFile* part = fileByID(hash);
+    const PartFile* part = userFileByID(hash);
     if (part && logWarnings)
         logWarning(QStringLiteral("You are already trying to download the file %1").arg(part->fileName()));
     return part != nullptr;
@@ -526,14 +569,14 @@ UpDownClient* DownloadQueue::checkAndAddSource(PartFile* file, UpDownClient* sou
             }
         }
         logDebug([&]() -> QString { return QStringLiteral("Source rejected — already a source of %1: %2:%3")
-                     .arg(curFile->fileName(), ipstr(cur->connectAddress()))
-                     .arg(cur->userPort()); });
+                     .arg(argStr(curFile->fileName()), argStr(ipstr(cur->connectAddress())),
+                          argStr(cur->userPort())); });
         return true;
     };
     // `file` first: it need not be in files() (tests), and a same-file hit is the common case.
     if (scan(file))
         return nullptr;
-    for (auto* curFile : files()) {
+    for (auto* curFile : m_items) {
         if (curFile && curFile != file && scan(curFile))
             return nullptr;
     }
@@ -541,7 +584,7 @@ UpDownClient* DownloadQueue::checkAndAddSource(PartFile* file, UpDownClient* sou
     // Check max sources per file
     if (file->sourceCount() >= static_cast<int>(file->maxSources())) {
         logDebug([&]() -> QString { return QStringLiteral("Source rejected — max sources reached (%1/%2) for %3")
-                     .arg(file->sourceCount()).arg(file->maxSources()).arg(file->fileName()); });
+                     .arg(argStr(file->sourceCount()), argStr(file->maxSources()), argStr(file->fileName())); });
         return nullptr;
     }
 
@@ -573,7 +616,7 @@ bool DownloadQueue::checkAndAddKnownSource(PartFile* file, UpDownClient* source,
     // Unlike checkAndAddSource() the client is already ours — it is connected and asking
     // us for a file. So a match in another file's source list is not a duplicate to
     // reject but an A4AF relationship to record. MFC DownloadQueue.cpp:578-590.
-    for (auto* cur : files()) {
+    for (auto* cur : m_items) {
         if (!cur)
             continue;
         if (!cur->hasSource(source))
@@ -641,6 +684,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
     const uint16  udpPort    = result.udpPort;
     const uint8*  sourceIPv6 = result.sourceIPv6;
     const uint8*  buddyIPv6  = result.buddyIPv6;
+    // QUIC NAT-T: connect options bit 0x40 (eMuleQt, eMuleAI, aMule) or our TAG_NATT
+    const bool    nattQuic   = (buddyCrypt & CONNECT_OPT_NATT_QUIC) || (result.natt & KADNATT_QUIC);
 
     Q_UNUSED(searchID);
 
@@ -676,7 +721,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
             client->setBuddyIPv6(Address::fromIPv6Bytes(buddyIPv6));
         if (addSourceAndConnect(file, client)) {
             logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: source ADDED type=%1 file=%2 totalSources=%3")
-                         .arg(sourceType).arg(file->fileName()).arg(file->sourceCount()); });
+                         .arg(argStr(sourceType), argStr(file->fileName()), argStr(file->sourceCount())); });
         } else {
             logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: source REJECTED type=%1 IP=%2:%3")
                          .arg(sourceType).arg(ip).arg(tcpPort); });
@@ -703,8 +748,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // that is not firewalled never sets bit 3 in the first place.
         client->setConnectOptions(buddyCrypt, true, false);
         logDebug([&]() -> QString { return QStringLiteral("Kad HighID source for %1: type=%2 IP=%3:%4 crypt=0x%5")
-                     .arg(file->fileName()).arg(sourceType).arg(ip).arg(tcpPort)
-                     .arg(buddyCrypt, 2, 16, QLatin1Char('0')); });
+                     .arg(argStr(file->fileName()), argStr(sourceType), argStr(ip), argStr(tcpPort),
+                          argFmt(buddyCrypt, 2, 16, QLatin1Char('0'))); });
         finalizeSource(client);
         break;
     }
@@ -760,14 +805,14 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // unless an IPv6 dial reaches the source (tryToConnect).
         if (ip != 0)
             client->setConnectAddress(Address::fromHostOrder(ip));
-        if (result.natt & KADNATT_QUIC)
+        if (nattQuic)
             client->setSupportsNatTQuic(true);
         // bpv: a failed buddy callback asks the pointer for the current buddy (§5.6.1)
         if (result.pointerVersion == KAD_POINTER_VERSION && ip != 0)
             client->setKadPointerSource(ip);
         client->setConnectOptions(buddyCrypt, true, true);
         logDebug([&]() -> QString { return QStringLiteral("Kad FW source for %1: type=%2 buddy=%3:%4")
-                     .arg(file->fileName()).arg(sourceType).arg(buddyIP).arg(buddyPort); });
+                     .arg(argStr(file->fileName()), argStr(sourceType), argStr(buddyIP), argStr(buddyPort)); });
         finalizeSource(client);
         break;
     }
@@ -779,7 +824,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
                          .arg(buddyCrypt, 2, 16, QLatin1Char('0')); });
             return;
         }
-        // Not MFC: kept while we are firewalled when the source speaks QUIC NAT-T (TAG_NATT);
+        // Not MFC: kept while we are firewalled when the source speaks QUIC NAT-T (0x40 or TAG_NATT);
         // its UDP is open, so we dial it over QUIC (natt::DirectUdpNatPath).
         if (theApp.isFirewalled()) {
             natt::PeerInfo natPeer;
@@ -789,7 +834,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
             }
             if (ip != 0 && udpPort != 0)
                 natPeer.kadEndpoint = Endpoint(Address::fromHostOrder(ip), udpPort);
-            natPeer.directUdp = (result.natt & KADNATT_QUIC) != 0;
+            natPeer.directUdp = nattQuic;
             if (!natPeer.directUdp || !natt::NatRendezvous::keepLowIdSource(natPeer)) {
                 logDebug(QStringLiteral("addKadSourceResult: skipping type 6 — we are firewalled"));
                 return;
@@ -801,7 +846,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         client->setConnectAddress(Address::fromHostOrder(ip));  // IP for UDP, not TCP (MFC:1596)
         if (clientHash)
             client->setUserHash(clientHash);
-        if (result.natt & KADNATT_QUIC)
+        if (nattQuic)
             client->setSupportsNatTQuic(true);
         // callback=true, or setConnectOptions ANDs bit 3 away again and this source is
         // left with no route at all — the check six lines up admitted it precisely
@@ -810,7 +855,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // still needs the user hash and the Kad port set above, so all three are here.
         client->setConnectOptions(buddyCrypt, true, true);
         logDebug([&]() -> QString { return QStringLiteral("Kad UDP callback source for %1: type=6 IP=%2:%3")
-                     .arg(file->fileName()).arg(ip).arg(tcpPort); });
+                     .arg(argStr(file->fileName()), argStr(ip), argStr(tcpPort)); });
         finalizeSource(client);
         break;
     }
@@ -844,7 +889,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // callback=false: bit 3 must not turn this into a type-6 source
         client->setConnectOptions(buddyCrypt, true, false);
         logDebug([&]() -> QString { return QStringLiteral("Kad IPv6 route source for %1: type=7 [%2]:%3")
-                     .arg(file->fileName(), v6.toString()).arg(tcpPort); });
+                     .arg(argStr(file->fileName()), argStr(v6.toString()), argStr(tcpPort)); });
         finalizeSource(client);
         break;
     }
@@ -933,6 +978,7 @@ bool DownloadQueue::addDownloadFromED2KLink(const QString& link, const QString& 
         return false;
     }
 
+    dropCandidate(fileLink->hash.data());
     // Check for duplicate
     if (isFileExisting(fileLink->hash.data(), /*logWarnings=*/true)) {
         // The download is already here, but the link may still carry sources and an
@@ -1551,6 +1597,7 @@ void DownloadQueue::sortByPriority()
         // We want higher-prio files first, so swap the arguments.
         return PartFile::rightFileHasHigherPrio(b, a);
     });
+    m_visibleDirty = true;
 }
 
 /// How often the volume is re-measured. MFC uses DISKSPACERECHECKTIME (15 min,
@@ -2066,11 +2113,11 @@ bool DownloadQueue::sendGlobGetSourcesUDPPacket(SafeMemFile& data, bool ext2Pack
         theApp.statistics->addUpDataOverheadServer(pktSize);
 
     logDebug([&]() -> QString { return QStringLiteral("DownloadQueue: sending %1 to server %2 (%3 files, %4 large)")
-                 .arg(ext2Packet ? QStringLiteral("OP_GlobGetSources2")
-                                 : QStringLiteral("OP_GlobGetSources"),
-                      m_curUdpServer->addressWithPort())
-                 .arg(nFiles)
-                 .arg(nIncludedLargeFiles); });
+                 .arg(argStr(ext2Packet ? QStringLiteral("OP_GlobGetSources2")
+                                 : QStringLiteral("OP_GlobGetSources")),
+                      argStr(m_curUdpServer->addressWithPort()),
+                      argStr(nFiles),
+                      argStr(nIncludedLargeFiles)); });
 
     m_serverConnect->sendUDPPacket(std::move(pkt), *m_curUdpServer,
                                    static_cast<uint16>(m_curUdpServer->port() + 4));
@@ -2131,7 +2178,11 @@ void DownloadQueue::connectPartFileSignals(PartFile* file)
 
 void DownloadQueue::onEntityAdded(PartFile* file)
 {
+    if (file->isCandidate())
+        ++m_candidates;
     sortByPriority();
+    if (file->isCandidate())
+        return;
     logInfo(QStringLiteral("Download started: %1").arg(file->fileName()));
     emit fileAdded(file);
 }
@@ -2282,10 +2333,16 @@ void DownloadQueue::onEntityRemoved(PartFile* file)
     // file owned by KnownFileList, and "Clear Completed" routes through here too.
     // MFC removes at srchybrid/PartFile.cpp:3083. Marking the hash unshared is
     // harmless — it is not a re-add gate, and safeAddKFile() clears it.
-    if (m_sharedFileList && file->isPartFile())
+    if (m_sharedFileList && file->isPartFile() && !file->isCandidate())
         m_sharedFileList->removeFile(file);
 
+    if (file->isCandidate())
+        --m_candidates;
     sortByPriority();
+    if (file->isCandidate()) {
+        emit candidateRemoved(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16));
+        return;
+    }
     emit fileRemoved(file);
 }
 
@@ -2671,6 +2728,12 @@ bool DownloadQueue::addSourceAndConnect(PartFile* file, UpDownClient* client)
     if (added == client && (!client->isUrlClient() || theApp.isConnectedAnyNetwork()))
         client->tryToConnect();
     return added != nullptr;
+}
+
+void DownloadQueue::dropCandidate(const uint8* hash)
+{
+    if (PartFile* file = m_candidates > 0 ? fileByID(hash) : nullptr; file && file->isCandidate())
+        removeCandidate(file);
 }
 
 } // namespace eMule

@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "dialogs/PeerPreviewDialog.h"
 
+#include "utils/DialogSizing.h"
+
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
@@ -11,7 +13,7 @@ namespace eMule {
 
 PeerPreviewDialog::PeerPreviewDialog(const QString& fileName, std::vector<QImage> frames,
                                      QWidget* parent)
-    : QDialog(parent)
+    : FitDialog(parent)
     , m_frames(std::move(frames))
 {
     setWindowTitle(tr("Preview: %1").arg(fileName));
@@ -25,7 +27,8 @@ PeerPreviewDialog::PeerPreviewDialog(const QString& fileName, std::vector<QImage
     QSize largest(200, 150);
     for (const QImage& frame : m_frames)
         largest = largest.expandedTo(frame.size());
-    m_image->setMinimumSize(largest.boundedTo(QSize(1024, 768)));
+    m_image->setMinimumSize(largest.boundedTo(QSize(1024, 768))
+                               .boundedTo(DialogSizing::screenBudget(this) - QSize(40, 80)));
     layout->addWidget(m_image, 1);
 
     auto* row = new QHBoxLayout;

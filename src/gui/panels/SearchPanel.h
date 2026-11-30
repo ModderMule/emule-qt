@@ -5,7 +5,7 @@
 ///
 /// Layout (matching MFC Search screenshots):
 ///   - Row 1: "Name:" text field
-///   - Row 2: Type dropdown + Method dropdown + Reset button
+///   - Row 2: Type dropdown + Method dropdown + Reset button + Feeds button (ext controls)
 ///   - Right column: Start button, scrollable filter area, Cancel button
 ///   - Tab bar for multiple concurrent searches
 ///   - Results tree view with sortable columns
@@ -75,6 +75,7 @@ struct SearchRequest {
     int season = 0;          ///< TV: 0 = none
     int episode = 0;
     QString imdbId;          ///< Movies
+    QString feedName;        ///< Show Feed: a saved feed's rows, no search behind the tab
 };
 
 /// Per-search tab state.
@@ -153,6 +154,9 @@ public:
                                  int method = -1,
                                  const QString& tabTitle = {});
 
+    /// Pick a method in the combo by SearchType value; no-op when hidden or unknown
+    void selectMethod(int searchType);
+
     /// "Search Related Files": ask the connected server what else the sharers of these
     /// files have — MFC CSearchResultsWnd::SearchRelatedFiles.
     void startRelatedSearch(const QStringList& hashes, const QStringList& names);
@@ -172,6 +176,9 @@ public:
     /// selecting it. MFC CSearchList::ProcessSearchAnswer(…, sender, …).
     void showClientSharedFiles(uint32_t searchID, const QString& userName);
 
+    /// List a saved feed's rows in its own tab (Show Feed), replacing an older one.
+    void showIndexerFeed(const QString& name);
+
     /// Set the stream token for preview streaming (received from daemon GetStats).
     void setStreamToken(const QString& token) { m_streamToken = token; }
 
@@ -186,6 +193,8 @@ public:
 signals:
     /// "Open Indexer Options" in the no-indexer message.
     void indexerOptionsRequested();
+    /// The Feeds button.
+    void feedOptionsRequested();
 
 private slots:
     void onStartSearch();
@@ -276,6 +285,9 @@ private:
 
     /// The eD2K result behind a row of the view; on a name row also that name.
     [[nodiscard]] SearchResultRef refAt(const QModelIndex& proxyIndex) const;
+
+    /// Selected rows of the view; none before the first search (no selection model yet).
+    [[nodiscard]] QModelIndexList selectedResultRows() const;
 
     /// Send one ED2K download request for a row of the view. A name row downloads
     /// the file under that name (MFC SearchResultsWnd.cpp:516-548).
@@ -411,6 +423,7 @@ private:
     QComboBox* m_typeCombo = nullptr;
     QComboBox* m_methodCombo = nullptr;
     QPushButton* m_resetBtn = nullptr;
+    QPushButton* m_feedsBtn = nullptr;    ///< ext controls only
     QProgressBar* m_sweepProgress = nullptr;
 
     // Live ED2K global (UDP) sweep, as reported by PushGlobalSearchProgress.
@@ -445,6 +458,7 @@ private:
     QCheckBox* m_showKadCheck = nullptr;
     QCheckBox* m_showTorrentCheck = nullptr;
     QCheckBox* m_showWebCheck = nullptr;
+    QCheckBox* m_completeOnlyCheck = nullptr;  ///< hides files nobody has whole
     QCheckBox* m_hideRelatedCheck = nullptr;   ///< a release's files only when they match
 
     // Tab bar + results

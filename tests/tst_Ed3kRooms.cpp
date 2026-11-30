@@ -3,6 +3,8 @@
 /// loopback; an open room joined by its link with posts both ways, a closed room with the
 /// out-of-band admit, a ban that drops the member's posts, the rooms across a restart.
 
+#include "Ed3kFriends.h"
+#include "Ed3kRoomDirectory.h"
 #include "Ed3kRooms.h"
 #include "Ed3kRoomsBridge.h"
 #include "Ed3kSession.h"
@@ -12,6 +14,8 @@
 #include "panels/Ed3kRoomTab.h"
 
 #include <QCborArray>
+#include <QDateTime>
+#include <QDeadlineTimer>
 #include <QBuffer>
 #include <QCborMap>
 #include <QImage>
@@ -29,6 +33,8 @@
 
 using namespace eMule;
 using eMule::ed3k::Ed3kHideSettings;
+using eMule::ed3k::Ed3kFriends;
+using eMule::ed3k::Ed3kRoomDirectory;
 using eMule::ed3k::Ed3kRooms;
 using eMule::ed3k::Ed3kSession;
 using eMule::ed3k::Ed3kSettings;
@@ -145,6 +151,32 @@ QVector<eMule::Ed3kRoomTab::Post> postsOf(Ed3kRooms& rooms, const ::ed3k::Room& 
     return out;
 }
 
+IpcMessage privateChat(Ed3kRooms& rooms, int action, const QString& a, const QString& b = {})
+{
+    IpcMessage m(IpcMsgType::Ed3kRoomPrivateChat, 30);
+    m.append(qint64(action));
+    m.append(a);
+    m.append(b);
+    return ask(&rooms, m);
+}
+
+QCborArray invitesOf(Ed3kRooms& rooms)
+{
+    return ask(&rooms, IpcMessage(IpcMsgType::GetEd3kRooms, 31)).fieldMap(1).value(QStringLiteral("invites")).toArray();
+}
+
+/// Whether the row of @p room lists member @p key as taking invites; its tab agrees.
+bool listedInvitable(Ed3kRooms& rooms, const ::ed3k::Room& room, const QString& key)
+{
+    const QCborMap row = rowOf(rooms, room);
+    auto tab = tabOf(room);
+    tab->setRow(row);
+    for (const QCborValue& v : row.value(QStringLiteral("members")).toArray())
+        if (v.toMap().value(QStringLiteral("key")).toString() == key)
+            return v.toMap().value(QStringLiteral("invites")).toBool() && tab->takesInvites(key);
+    return false;
+}
+
 } // namespace
 
 class tst_Ed3kRooms : public QObject {
@@ -168,13 +200,20 @@ private slots:
     void anonymousRoomKeepsItsKey();
     void leaveKeepsOrDropsTheRoomKey();
     void postsStoredAcrossRestart();
+    void postsOfOldIdFormulaMerged();
+    void storedAnswerToOldIdRepaired();
     void postsOfPrivateRoomSealed();
     void mediaFetchedFromNeighbour_data();
     void mediaFetchedFromNeighbour();
+    void listedRoomIsFoundAndRecommended();
+    void privateChatByInvite();
+    void privateChatDeclined();
+    void postWithoutRoomInfo();
 };
 
 void tst_Ed3kRooms::cleanup()
 {
+    thePrefs.setChatRoomPrivateMessages(false);
     Ed3kRoomsBridge::setRooms(nullptr);
     QTest::qWait(10);
 }
@@ -884,8 +923,400 @@ void tst_Ed3kRooms::postsStoredAcrossRestart()
     ra.applyHistoryPrefs();
 }
 
+// §2.5: the post id formula changed: posts stored under old ids take the new ones, pairs
+// already stored twice become one line
+// ToDo: remove with Ed3kRooms::renamePost once all clients use the new post id formula
+void tst_Ed3kRooms::postsOfOldIdFormulaMerged()
+{
+    thePrefs.setEd3kRoomHistoryStore(true);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    const std::uint16_t aPort = a.udpPort();
+    Ed3kRooms ra(a);
+    const IpcMessage made = create(ra, QStringLiteral("Alone"), 0, QStringLiteral("solo"));
+    QVERIFY(made.fieldBool(0));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room.has_value());
+    const QStringList all{QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("third")};
+    for (const QString& t : all)
+        QVERIFY(post(ra, *room, t).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room), all, 10000);
+    a.stop();
+    eMule::ed3k::flushBlobWrites();
+
+    const QString file = QDir(QDir(a.stateDir()).filePath(QStringLiteral("rooms"))).filePath(hexOf(*room) + QStringLiteral(".posts"));
+    const auto read = [&] {
+        QFile f(file);
+        return f.open(QIODevice::ReadOnly) ? QCborValue::fromCbor(f.readAll()).toArray() : QCborArray{};
+    };
+    const QCborArray now = read();
+    QCOMPARE(now.size(), 3);
+    const auto idOf = [](const QCborArray& l, qsizetype i) { return l.at(i).toMap().value(QStringLiteral("id")).toByteArray(); };
+    // first: old id alone; second: old id, and again under the new one without a nick; third
+    // answers the first by its old id
+    QCborArray old;
+    const QByteArray oldFirst(16, '\x11');
+    QCborMap m = now.at(0).toMap();
+    m[QStringLiteral("id")] = oldFirst;
+    m[QStringLiteral("nick")] = QStringLiteral("solo");
+    old.append(m);
+    m = now.at(1).toMap();
+    m[QStringLiteral("id")] = QByteArray(16, '\x22');
+    m[QStringLiteral("nick")] = QStringLiteral("solo");
+    old.append(m);
+    m = now.at(2).toMap();
+    m[QStringLiteral("replyTo")] = oldFirst;
+    old.append(m);
+    m = now.at(1).toMap();
+    m[QStringLiteral("nick")] = QString();
+    old.append(m);
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(old.toCborValue().toCbor());
+    }
+    QVERIFY(a.start(loopback(da.path(), aPort)));
+    QCOMPARE(texts(ra, *room), all);
+    a.stop();
+    eMule::ed3k::flushBlobWrites();
+    const QCborArray got = read();
+    QCOMPARE(got.size(), 3);
+    for (qsizetype i = 0; i < 3; ++i)
+        QCOMPARE(idOf(got, i), idOf(now, i));
+    QCOMPARE(got.at(0).toMap().value(QStringLiteral("nick")).toString(), QStringLiteral("solo"));
+    QCOMPARE(got.at(1).toMap().value(QStringLiteral("nick")).toString(), QStringLiteral("solo"));
+    QCOMPARE(got.at(2).toMap().value(QStringLiteral("replyTo")).toByteArray(), idOf(now, 0));
+
+    // the same text again this run is a post of its own
+    QVERIFY(a.start(loopback(da.path(), aPort)));
+    QTest::qWait(1100);   // the same second and text would be the same post
+    QVERIFY(post(ra, *room, QStringLiteral("first")).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 4, 10000);
+}
+
+// an answer stored with a post id not held takes the one the core resolved (older nodes name
+// posts by the old id formula)
+// ToDo: remove with Ed3kRooms::renamePost once all clients use the new post id formula
+void tst_Ed3kRooms::storedAnswerToOldIdRepaired()
+{
+    thePrefs.setEd3kRoomHistoryStore(true);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    const std::uint16_t aPort = a.udpPort();
+    Ed3kRooms ra(a);
+    const IpcMessage made = create(ra, QStringLiteral("Alone"), 0, QStringLiteral("solo"));
+    QVERIFY(made.fieldBool(0));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room.has_value());
+    QVERIFY(post(ra, *room, QStringLiteral("asked")).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 1, 10000);
+    const auto asked = ra.find(*room)->posts.front().id;
+    QVERIFY(ra.post(*room, QStringLiteral("answer"), asked).has_value());
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 2, 10000);
+    a.stop();
+    eMule::ed3k::flushBlobWrites();
+
+    const QString file = QDir(QDir(a.stateDir()).filePath(QStringLiteral("rooms"))).filePath(hexOf(*room) + QStringLiteral(".posts"));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCborArray list = QCborValue::fromCbor(f.readAll()).toArray();
+    f.close();
+    QCOMPARE(list.size(), 2);
+    QCborMap m = list.at(1).toMap();
+    m[QStringLiteral("replyTo")] = QByteArray(16, '\x33');
+    list[1] = m;
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(list.toCborValue().toCbor());
+    f.close();
+
+    QVERIFY(a.start(loopback(da.path(), aPort)));
+    QTRY_VERIFY_WITH_TIMEOUT(ra.find(*room) && ra.find(*room)->posts.size() == 2 && ra.find(*room)->posts.back().replyTo == asked, 10000);
+}
+
+// room.md §5.1, §5.2: the owner lists a public room; another node finds it by a word of its
+// title (the file fetched and checked), and as a friend's recommendation
+void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
+{
+    QTemporaryDir da, db, dc;
+    QVERIFY(da.isValid() && db.isValid() && dc.isValid());
+    Ed3kSession a, b, c;
+    const auto start = [](Ed3kSession& s, const QString& dir) {
+        auto set = loopback(dir);
+        set.smallNetS = 1;
+        return s.start(set);
+    };
+    QVERIFY(start(c, dc.path()));
+    QVERIFY(start(a, da.path()));
+    QVERIFY(start(b, db.path()));
+    const ::ed3k::Node cNode{*c.nodeId(), ::ed3k::Address::v4(127, 0, 0, 1, c.udpPort())};
+    for (Ed3kSession* s : {&a, &b}) {
+        s->post([&](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&cNode, 1}); });
+        QTRY_VERIFY_WITH_TIMEOUT(s->contactCount() > 0, 15000);
+    }
+    Ed3kRooms ra(a), rb(b);
+    Ed3kFriends fa(a), fb(b);
+    Ed3kRoomDirectory ad(a, ra, da.path()), bd(b, rb, db.path());
+
+    const auto set = [&](IpcMsgType type, const QString& room, bool on) {
+        IpcMessage m(type, 5);
+        m.append(room);
+        m.append(on);
+        return ask(&ra, m);
+    };
+    // a room with a secret is neither listed nor recommended
+    const auto priv = create(ra, QStringLiteral("hidden club"), ED3K_ROOM_PRIVATE, QStringLiteral("owner"));
+    QVERIFY(priv.fieldBool(0));
+    const QString privRoom = priv.fieldMap(1).value(QStringLiteral("room")).toString();
+    QVERIFY(!set(IpcMsgType::SetEd3kRoomListed, privRoom, true).fieldBool(0));
+    QVERIFY(!set(IpcMsgType::SetEd3kRoomRecommended, privRoom, true).fieldBool(0));
+
+    const auto made = create(ra, QStringLiteral("Marmalade fans"), 0, QStringLiteral("owner"));
+    QVERIFY(made.fieldBool(0));
+    const QString link = made.fieldMap(1).value(QStringLiteral("link")).toString();
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room);
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
+    QVERIFY(set(IpcMsgType::SetEd3kRoomListed, hexOf(*room), true).fieldBool(0));
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());   // with the listing
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    // a new room info keeps it listed
+    QVERIFY(ra.setInfo(*room, QStringLiteral("Marmalade fans"), QStringLiteral("orange"), 0, {}));
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+
+    // by a word, over IPC
+    Ed3kRoomsBridge::setDirectory(&bd, [](const QByteArray&) { return QStringLiteral("Alice"); });
+    const auto directory = [&] { return ask(&rb, IpcMessage(IpcMsgType::GetEd3kRoomDirectory, 6)).fieldMap(1); };
+    const auto rowsFound = [&] { return directory().value(QStringLiteral("rooms")).toArray(); };
+    QDeadlineTimer deadline(60000);
+    // the last push of a search says it ended: the GUI asks only on a push
+    bool pushedSearching = false;
+    connect(&bd, &Ed3kRoomDirectory::changed, &bd, [&] { pushedSearching = bd.searching(); });
+    while (rowsFound().isEmpty() && !deadline.hasExpired()) {
+        IpcMessage find(IpcMsgType::FindEd3kRooms, 7);
+        find.append(QStringLiteral("marma"));   // the beginning of a title word
+        QVERIFY(ask(&rb, find).fieldBool(0));
+        QVERIFY(pushedSearching);
+        QTRY_VERIFY_WITH_TIMEOUT(!bd.searching(), 40000);
+        QVERIFY(!pushedSearching);
+        QTest::qWait(500);
+    }
+    // the own room at once, by a part of its title
+    QVERIFY(ad.search(QStringLiteral("MALADE")));
+    QCOMPARE(ad.found().size(), std::size_t(1));
+    QVERIFY(ad.found().front().own);
+    QTRY_VERIFY_WITH_TIMEOUT(!ad.searching(), 40000);
+    // file names
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QStringLiteral("eMuleQt Chat")), QStringLiteral("eMuleQt Chat emul emule emuleq.ed3kroom"));
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QStringLiteral("a/b")), QStringLiteral("a_b.ed3kroom"));
+    QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QString()), QStringLiteral("room.ed3kroom"));
+    QCOMPARE(rowsFound().size(), 1);
+    QCborMap row = rowsFound().first().toMap();
+    QCOMPARE(row.value(QStringLiteral("title")).toString(), QStringLiteral("Marmalade fans"));
+    QCOMPARE(row.value(QStringLiteral("about")).toString(), QStringLiteral("orange"));
+    QVERIFY(row.value(QStringLiteral("kad")).toBool());
+    QVERIFY(row.value(QStringLiteral("friends")).toArray().isEmpty());
+    QVERIFY(Ed3kRooms::sameRoomLink(row.value(QStringLiteral("link")).toString(), link));
+
+    // no friends yet: told so, and not counted as a search
+    const auto askFriends = [&] { return ask(&rb, IpcMessage(IpcMsgType::AskEd3kFriendRooms, 8)); };
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::NotFound));
+    QCOMPARE(directory().value(QStringLiteral("friendsNext")).toInteger(), 0);
+    // both add each other; the records go through Kad
+    const auto la = fa.myLink(false, QStringLiteral("Alice")), lb = fb.myLink(false, QStringLiteral("Bob"));
+    QVERIFY(la && lb);
+    QVERIFY(fa.add(*lb, {}));
+    QVERIFY(fb.add(*la, {}));
+    QTest::qWait(4000);   // A's record for B is stored
+    // friends left out (paired phones) are none to ask
+    bd.setSkip([](const ::ed3k::NodeId&) { return true; });
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::NotFound));
+    QCOMPARE(directory().value(QStringLiteral("friendsNext")).toInteger(), 0);
+    QCOMPARE(directory().value(QStringLiteral("friendsAsked")).toInteger(), 0);
+    bd.setSkip({});
+    QVERIFY(askFriends().fieldBool(0));
+    QCOMPARE(directory().value(QStringLiteral("friendsAsked")).toInteger(), 1);
+    QCOMPARE(directory().value(QStringLiteral("friendsAnswered")).toInteger(), 0);
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::Busy));
+    QTRY_VERIFY_WITH_TIMEOUT(!bd.askingFriends(), 60000);
+    QCOMPARE(directory().value(QStringLiteral("friendsAnswered")).toInteger(), 1);
+    QCOMPARE(rowsFound().size(), 1);
+    row = rowsFound().first().toMap();
+    QCOMPARE(row.value(QStringLiteral("friends")).toArray(), QCborArray{QStringLiteral("Alice")});
+    // not again within 5 min
+    QVERIFY(directory().value(QStringLiteral("friendsNext")).toInteger() > QDateTime::currentSecsSinceEpoch());
+    QCOMPARE(askFriends().fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::Busy));
+
+    // joined by what was found
+    QVERIFY(join(rb, row.value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(rb.find(*room));
+    QVERIFY(connectTo(rb, *room, a));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room)->infoSeq > 0, 10000);
+    QCOMPARE(rowsFound().size(), 1);
+    // both marks are kept; no longer listed
+    QVERIFY(set(IpcMsgType::SetEd3kRoomListed, hexOf(*room), false).fieldBool(0));
+    QVERIFY(!rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
+    QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
+    // §5.1: the room info held, unlisted now, beats the entry found
+    QTRY_COMPARE_WITH_TIMEOUT(rowsFound().size(), 0, 10000);
+    Ed3kRoomsBridge::setDirectory(nullptr);
+    ad.stop();
+    bd.stop();
+}
+
+// room.md §2.7: off by default; on: A invites B, B accepts, both talk in a room of two
+void tst_Ed3kRooms::privateChatByInvite()
+{
+    QTemporaryDir da, db;
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Lobby"), 0, QStringLiteral("alice"));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room);
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(connectTo(rb, *room, a));
+    const QString bobKey = rb.memberKeyText(*room);
+    const QString aliceKey = ra.memberKeyText(*room);
+    QTRY_VERIFY_WITH_TIMEOUT(ra.find(*room)->present.size() == 2 || ra.find(*room)->present.contains(rb.find(*room)->memberKey), 30000);
+
+    // default off: not listed as invitable, refused
+    QVERIFY(!listedInvitable(ra, *room, bobKey));
+    IpcMessage r = privateChat(ra, 0, hexOf(*room), bobKey);
+    QVERIFY(!r.fieldBool(0));
+    QCOMPARE(r.fieldMap(1).value(QStringLiteral("error")).toInteger(), -17);
+    QCOMPARE(ra.rooms().size(), 1);
+    QCOMPARE(ask(&ra, IpcMessage(IpcMsgType::GetEd3kRooms, 32)).fieldMap(1).value(QStringLiteral("privateMessages")).toBool(), false);
+
+    // B allows it: told in its next presence, 60 s after the last one at the latest
+    QSignalSpy told(&ra, &Ed3kRooms::presenceChanged);
+    thePrefs.setChatRoomPrivateMessages(true);
+    rb.applyInvitePref();
+    QTRY_VERIFY_WITH_TIMEOUT(listedInvitable(ra, *room, bobKey), 90000);
+    QVERIFY(std::ranges::any_of(told, [](const auto& args) { return args.at(4).toBool(); }));
+    QVERIFY(!listedInvitable(ra, *room, aliceKey));   // A's own presence does not say so
+
+    r = privateChat(ra, 0, hexOf(*room), bobKey);
+    QVERIFY2(r.fieldBool(0), qPrintable(QString::number(r.fieldMap(1).value(QStringLiteral("error")).toInteger())));
+    const auto chat = Ed3kRooms::roomFrom(r.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(chat && *chat != *room);
+    QVERIFY(ra.find(*chat)->isPrivate && ra.find(*chat)->owner);
+    QVERIFY(rowOf(ra, *chat).value(QStringLiteral("privateChat")).toBool());
+    QVERIFY(rowOf(ra, *chat).value(QStringLiteral("private")).toBool());
+    // the same member again: the same room
+    QCOMPARE(privateChat(ra, 0, hexOf(*room), bobKey).fieldMap(1).value(QStringLiteral("room")).toString(), hexOf(*chat));
+    QCOMPARE(ra.rooms().size(), 2);
+
+    // B is asked: no post shows, no link in the list
+    QTRY_COMPARE_WITH_TIMEOUT(invitesOf(rb).size(), 1, 30000);
+    const QCborMap inv = invitesOf(rb).at(0).toMap();
+    QCOMPARE(inv.value(QStringLiteral("author")).toString(), aliceKey);
+    QCOMPARE(inv.value(QStringLiteral("nick")).toString(), QStringLiteral("alice"));
+    QCOMPARE(inv.value(QStringLiteral("room")).toString(), hexOf(*room));
+    QCOMPARE(inv.value(QStringLiteral("title")).toString(), QStringLiteral("Lobby"));
+    QVERIFY(!inv.contains(QStringLiteral("link")));
+    QVERIFY(texts(rb, *room).isEmpty() && texts(ra, *room).isEmpty());
+    QCOMPARE(rb.rooms().size(), 1);   // never joined by itself
+
+    // written before B accepts: kept for it
+    QVERIFY(post(ra, *chat, QStringLiteral("psst")).fieldBool(0));
+    QVERIFY(!privateChat(rb, 1, QStringLiteral("00")).fieldBool(0));
+    r = privateChat(rb, 1, inv.value(QStringLiteral("id")).toString());
+    QVERIFY(r.fieldBool(0));
+    QCOMPARE(r.fieldMap(1).value(QStringLiteral("room")).toString(), hexOf(*chat));
+    QVERIFY(invitesOf(rb).isEmpty());
+    QCOMPARE(rb.find(*chat)->nick, QStringLiteral("bob"));
+    QVERIFY(rowOf(rb, *chat).value(QStringLiteral("privateChat")).toBool());
+    QVERIFY(rb.find(*chat)->memberKey != rb.find(*room)->memberKey);
+    QVERIFY(connectTo(rb, *chat, a));
+    QTRY_VERIFY_WITH_TIMEOUT(texts(rb, *chat).contains(QStringLiteral("psst")), 30000);
+    QVERIFY(post(rb, *chat, QStringLiteral("hi")).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(texts(ra, *chat).contains(QStringLiteral("hi")), 30000);
+    QTRY_COMPARE_WITH_TIMEOUT(rb.find(*chat)->title, QStringLiteral("alice - bob"), 30000);
+
+    // kept across a restart of B; not asked about again
+    b.stop();
+    QVERIFY(b.start(loopback(db.path())));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*chat) != nullptr, 30000);
+    QVERIFY(rowOf(rb, *chat).value(QStringLiteral("privateChat")).toBool());
+    QTest::qWait(500);
+    QVERIFY(invitesOf(rb).isEmpty());
+}
+
+// declined: nothing joined, not asked again, also after a restart; off drops open ones
+void tst_Ed3kRooms::privateChatDeclined()
+{
+    QTemporaryDir da, db;
+    Ed3kSession a, b;
+    thePrefs.setChatRoomPrivateMessages(true);   // on before the first presence
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Lobby"), 0, QStringLiteral("alice"));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(connectTo(rb, *room, a));
+    const QString bobKey = rb.memberKeyText(*room);
+    QTRY_VERIFY_WITH_TIMEOUT(listedInvitable(ra, *room, bobKey), 30000);
+    QVERIFY(privateChat(ra, 0, hexOf(*room), bobKey).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(invitesOf(rb).size(), 1, 30000);
+    const QString id = invitesOf(rb).at(0).toMap().value(QStringLiteral("id")).toString();
+
+    // an open one comes back after a restart (from the kept history) ...
+    b.stop();
+    QVERIFY(invitesOf(rb).isEmpty());
+    QVERIFY(b.start(loopback(db.path())));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room) != nullptr, 30000);
+    QVERIFY(connectTo(rb, *room, a));
+    QTRY_COMPARE_WITH_TIMEOUT(invitesOf(rb).size(), 1, 30000);
+    QCOMPARE(invitesOf(rb).at(0).toMap().value(QStringLiteral("id")).toString(), id);
+    // ... a declined one does not
+    QVERIFY(privateChat(rb, 2, id).fieldBool(0));
+    QVERIFY(invitesOf(rb).isEmpty());
+    QVERIFY(!privateChat(rb, 2, id).fieldBool(0));
+    QCOMPARE(rb.rooms().size(), 1);
+    b.stop();
+    QVERIFY(b.start(loopback(db.path())));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room) != nullptr, 30000);
+    QVERIFY(connectTo(rb, *room, a));
+    QTest::qWait(2000);
+    QVERIFY(invitesOf(rb).isEmpty());
+}
+
 QTEST_MAIN(tst_Ed3kRooms)   // the room tab is a widget
 // private room: posts file sealed (no plain text), posts.key owner-only; a lost key loses them
+// §2.1: a private room joined by its link, no room info yet: refused until the user, told so, wants to
+void tst_Ed3kRooms::postWithoutRoomInfo()
+{
+    QTemporaryDir da, db;
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Secret"), ED3K_ROOM_PRIVATE, QStringLiteral("alice"));
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room);
+    QVERIFY(post(ra, *room, QStringLiteral("mine")).fieldBool(0));   // its own room info
+    const IpcMessage r = post(rb, *room, QStringLiteral("early"));
+    QVERIFY(!r.fieldBool(0));
+    QVERIFY(r.fieldMap(1).value(QStringLiteral("waitsInfo")).toBool());
+    QVERIFY(texts(rb, *room).isEmpty());
+    IpcMessage m(IpcMsgType::PostEd3kRoom, 3);
+    m.append(hexOf(*room));
+    m.append(QStringLiteral("anyway"));
+    m.append(QString());
+    m.append(true);
+    QVERIFY(ask(&rb, m).fieldBool(0));
+    QVERIFY(post(rb, *room, QStringLiteral("again")).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(rb, *room).size(), 2, 10000);
+}
+
 void tst_Ed3kRooms::postsOfPrivateRoomSealed()
 {
     thePrefs.setEd3kRoomHistoryStore(true);

@@ -4,6 +4,7 @@
 #include "TestHelpers.h"
 
 #include "app/AppContext.h"
+#include "client/ClientList.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadDefines.h"
 #include "kademlia/KadBuddyStore.h"
@@ -15,6 +16,7 @@
 #include "utils/Opcodes.h"
 
 #include <QFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -42,6 +44,9 @@ private slots:
     void process_refreshesTheStoreCountersEveryTick();
     void process_reportsALostConnection();
     void recheckFirewalled_secondClickKeepsTcpCounts();
+    void recheckFirewalled_sameNodesCountAgain();
+    void firstCheck_keepsOpenVerdict();
+    void lostOpenVerdict_isCheckedOnceMore();
     void isFirewalled_waitsForTrailingAcks();
     void buddySearchTarget_randomAfterTheFirstSearch();
     void buddyStore_roundTrip();
@@ -158,8 +163,8 @@ void tst_Kademlia::appContextIsConnected_satisfiedByKadAlone()
 // ---------------------------------------------------------------------------
 // theApp.publicIP() priority: Kad -> ED2K server -> peer.
 //
-// Kad wins because KadPrefs::setIPAddress() only commits an address two
-// independent nodes agreed on, while a server's claim is one unverified
+// Kad wins because KadPrefs::reportIPAddress() only commits an address two
+// different nodes agreed on, while a server's claim is one unverified
 // assertion. This deliberately inverts MFC (Emule.cpp:1542), where the stored
 // ED2K value wins and Kad is only consulted when it is 0 — so these cases are
 // what stops a future "restore MFC parity" pass from silently flipping it back.
@@ -199,8 +204,6 @@ void tst_Kademlia::publicIP_kadOutranksServer()
     kad.getPrefs()->setLastContact();
     QVERIFY(kad.isConnected());
 
-    // setIPAddress needs the same value twice before it commits (KadPrefs.cpp:80).
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
     QCOMPARE(kad.getIPAddress(), kKadOrderIP);
 
@@ -221,8 +224,7 @@ void tst_Kademlia::publicIP_usesServerWhenKadHasNone()
 
     // Explicit, not assumed: KadPrefs persists to preferencesKad.dat and reloads
     // it on start(), so an address committed by an earlier case survives into
-    // this one. Setting 0 commits immediately (the ip == 0 branch of the two-step
-    // check in KadPrefs.cpp:80).
+    // this one.
     kad.getPrefs()->setIPAddress(0);
     QCOMPARE(kad.getIPAddress(), uint32{0});  // connected, but no external IP
 
@@ -239,7 +241,6 @@ void tst_Kademlia::publicIP_kadValueIsConvertedToED2KOrder()
     Kademlia kad;
     kad.start();
     kad.getPrefs()->setLastContact();
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
 
     // The whole point: assert the exact value, not merely non-zero. A missing
@@ -259,7 +260,6 @@ void tst_Kademlia::publicIP_ignoreKadIPReadsServerValue()
     kad.start();
     kad.getPrefs()->setLastContact();
     kad.getPrefs()->setIPAddress(kKadOrderIP);
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
 
     // The escape hatch for callers that must agree with what a specific server
     // sees — notably server UDP key stamping, if Kad and the server ever differ.
@@ -274,7 +274,6 @@ void tst_Kademlia::publicIP_kadIgnoredUntilConnected()
 
     Kademlia kad;
     kad.start();
-    kad.getPrefs()->setIPAddress(kKadOrderIP);
     kad.getPrefs()->setIPAddress(kKadOrderIP);
     QCOMPARE(kad.getIPAddress(), kKadOrderIP);  // Kad *has* an address...
     QVERIFY(!kad.isConnected());                // ...but no contact yet
@@ -368,6 +367,86 @@ void tst_Kademlia::recheckFirewalled_secondClickKeepsTcpCounts()
     QVERIFY(prefs->recheckIP());
     prefs->incFirewalled();   // second ACK: open only if the first was kept
     QVERIFY(!prefs->firewalled());
+
+    kad.stop();
+}
+
+// Live run: the recheck right after connect asked the same nodes; their ACKs were
+// refused as repeated and an open node showed firewalled for an hour.
+void tst_Kademlia::recheckFirewalled_sameNodesCountAgain()
+{
+    ClientList clients;
+    theApp.clientList = &clients;
+    const auto guard = qScopeGuard([] { theApp.clientList = nullptr; });
+    Kademlia kad;
+    kad.start();
+    auto* prefs = kad.getPrefs();
+
+    const auto cycle = [&] {
+        for (uint32 ip : {0x0100054Du, 0x0200064Du}) {
+            clients.addKadFirewallRequest(ip);
+            if (clients.takeKadFirewallAck(ip))
+                prefs->incFirewalled();
+        }
+        for (uint32 i = 0; i < KADEMLIAFIREWALLCHECKS; ++i)
+            prefs->incRecheckIP();
+    };
+    cycle();
+    QVERIFY(!prefs->firewalled());
+    QVERIFY(kad.recheckFirewalled() != RecheckFirewallResult::NotRunning);
+    QVERIFY(prefs->recheckIP());
+    cycle();
+    QVERIFY(!prefs->firewalled());
+
+    kad.stop();
+}
+
+// The HELLOs at start already check TCP; the check 10 s later must not drop the result.
+void tst_Kademlia::firstCheck_keepsOpenVerdict()
+{
+    Kademlia kad;
+    kad.start();
+    if (Kademlia::shouldSkipFirewallChecks())
+        QSKIP("firewall checks skipped in this environment");
+    auto* prefs = kad.getPrefs();
+    prefs->incFirewalled();
+    prefs->incFirewalled();
+    for (uint32 i = 0; i < KADEMLIAFIREWALLCHECKS; ++i)
+        prefs->incRecheckIP();
+
+    QVERIFY(kad.runFirewallCheck(true) == RecheckFirewallResult::Started);
+    QVERIFY(!prefs->recheckIP());
+    QVERIFY(!prefs->firewalled());
+
+    // the user's recheck does start over
+    (void)kad.recheckFirewalled();
+    QVERIFY(prefs->recheckIP());
+
+    kad.stop();
+}
+
+void tst_Kademlia::lostOpenVerdict_isCheckedOnceMore()
+{
+    Kademlia kad;
+    kad.start();
+    if (Kademlia::shouldSkipFirewallChecks())
+        QSKIP("firewall checks skipped in this environment");
+    auto* prefs = kad.getPrefs();
+    prefs->incFirewalled();
+    prefs->incFirewalled();
+    prefs->setRecheckIP();          // last cycle open
+    const auto noAcks = [&] {
+        for (uint32 i = 0; i < KADEMLIAFIREWALLCHECKS; ++i)
+            prefs->incRecheckIP(time(nullptr) - 100);
+    };
+    noAcks();
+    QVERIFY(kad.isFirewalledVerified());
+    kad.process();
+    QVERIFY(prefs->recheckIP());    // asked again at once
+    noAcks();
+    QVERIFY(kad.isFirewalledVerified());
+    kad.process();
+    QVERIFY(!prefs->recheckIP());   // second time it stands
 
     kad.stop();
 }

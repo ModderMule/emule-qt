@@ -3,7 +3,8 @@
 /// @file AddSourceDialog.h
 /// @brief "Add Sources" for one download — port of MFC CAddSourceDlg.
 
-#include <QDialog>
+#include "dialogs/FitDialog.h"
+
 
 class QLineEdit;
 class QRadioButton;
@@ -13,7 +14,7 @@ namespace eMule {
 /// Lets the user name a source by address and port, or by URL. "Add" hands the
 /// entry over and keeps the dialog open for the next one; "OK" adds and closes
 /// (srchybrid/AddSourceDlg.cpp).
-class AddSourceDialog : public QDialog {
+class AddSourceDialog : public FitDialog {
     Q_OBJECT
 
 public:

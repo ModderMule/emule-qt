@@ -38,6 +38,10 @@ SOURCES += \
     Ed3kDecline.cpp \
     Ed3kDeclineUrls.cpp \
     Ed3kFilters.cpp \
+    Ed3kPowerShare.cpp \
+    Ed3kCandidateFeeds.cpp \
+    Ed3kCandidateSearch.cpp \
+    Ed3kCandidates.cpp \
     Ed3kUploads.cpp \
     Ed3kFriends.cpp \
     Ed3kRoomMedia.cpp \
@@ -49,9 +53,18 @@ SOURCES += \
     Ed3kSetManifest.cpp \
     Ed3kLive.cpp \
     Ed3kLiveBroadcast.cpp \
+    Ed3kBlobFiles.cpp \
     Ed3kLiveFiles.cpp \
+    Ed3kRoomDirectory.cpp \
+    Ed3kRoomFiles.cpp \
     Ed3kPaid.cpp \
     Ed3kPaidSeller.cpp \
+    Ed3kProxy.cpp \
+    Ed3kProxyBudget.cpp \
+    Ed3kProxyBuyer.cpp \
+    Ed3kProxyLinkFilter.cpp \
+    Ed3kProxyPlan.cpp \
+    Ed3kProxyStore.cpp \
     Ed3kHosterJoin.cpp \
     Ed3kHosterCatalog.cpp \
     Ed3kLinkGrabber.cpp \
@@ -81,6 +94,10 @@ HEADERS += \
     Ed3kDecline.h \
     Ed3kDeclineUrls.h \
     Ed3kFilters.h \
+    Ed3kPowerShare.h \
+    Ed3kCandidateFeeds.h \
+    Ed3kCandidateSearch.h \
+    Ed3kCandidates.h \
     Ed3kUploads.h \
     Ed3kFfi.h \
     Ed3kFriends.h \
@@ -93,9 +110,18 @@ HEADERS += \
     Ed3kSetManifest.h \
     Ed3kLive.h \
     Ed3kLiveBroadcast.h \
+    Ed3kBlobFiles.h \
     Ed3kLiveFiles.h \
+    Ed3kRoomDirectory.h \
+    Ed3kRoomFiles.h \
     Ed3kPaid.h \
     Ed3kPaidSeller.h \
+    Ed3kProxy.h \
+    Ed3kProxyBudget.h \
+    Ed3kProxyBuyer.h \
+    Ed3kProxyLinkFilter.h \
+    Ed3kProxyPlan.h \
+    Ed3kProxyStore.h \
     Ed3kProto.h \
     Ed3kHosterJoin.h \
     Ed3kHosterCatalog.h \

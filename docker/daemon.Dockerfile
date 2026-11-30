@@ -35,6 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-dev \
         libdbus-1-dev \
         libpulse-dev \
+        libva-dev \
         libfontconfig1-dev \
         libfreetype6-dev \
         libegl-dev \
@@ -42,24 +43,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxkbcommon-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Qt 6.10.2 via aqtinstall (qtgrpc ships QtProtobuf; protoc comes from apt)
+# Install Qt 6.12.1 via aqtinstall (qtgrpc ships QtProtobuf; protoc comes from apt)
 RUN python3 -m venv /opt/aqt-venv \
     && /opt/aqt-venv/bin/pip install aqtinstall \
-    && /opt/aqt-venv/bin/aqt install-qt linux desktop 6.10.2 linux_gcc_64 \
+    && /opt/aqt-venv/bin/aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
         -m qtmultimedia qthttpserver qtwebsockets qtgrpc \
         --base https://ftp.fau.de/qtproject/ \
         --outputdir /opt/Qt \
     && rm -rf /opt/aqt-venv
 
-ENV CMAKE_PREFIX_PATH=/opt/Qt/6.10.2/gcc_64
-ENV PATH="/opt/Qt/6.10.2/gcc_64/bin:${PATH}"
-ENV LD_LIBRARY_PATH=/opt/Qt/6.10.2/gcc_64/lib
+ENV CMAKE_PREFIX_PATH=/opt/Qt/6.12.1/gcc_64
+ENV PATH="/opt/Qt/6.12.1/gcc_64/bin:${PATH}"
+ENV LD_LIBRARY_PATH=/opt/Qt/6.12.1/gcc_64/lib
 
 # Copy source and build only the daemon target
 WORKDIR /src
 COPY . .
 
-# BitTorrent: libtorrent 2.1.2 built static (trixie's 2.0 is too old), Boost headers from apt
+# BitTorrent: libtorrent 2.1.3 built static (trixie's 2.0 is too old), Boost headers from apt
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DEMULE_BITTORRENT=ON \
         -DEMULE_BUILD_TESTS=OFF -DEMULE_SEED_FROM_SOURCE_TREE=OFF \
     && cmake --build build --target emulecored --parallel "$(nproc)"
@@ -77,6 +78,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-0t64 \
         libdbus-1-3 \
         libpulse0 \
+        libva2 \
+        libva-drm2 \
         libfontconfig1 \
         libfreetype6 \
         libicu76 \
@@ -95,11 +98,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Qt shared libs from builder
-COPY --from=builder /opt/Qt/6.10.2/gcc_64/lib /opt/qt/lib
+COPY --from=builder /opt/Qt/6.12.1/gcc_64/lib /opt/qt/lib
 ENV LD_LIBRARY_PATH=/opt/qt/lib
 
 # TLS backend only — the rest of the plugin tree is GUI/multimedia
-COPY --from=builder /opt/Qt/6.10.2/gcc_64/plugins/tls /opt/qt/plugins/tls
+COPY --from=builder /opt/Qt/6.12.1/gcc_64/plugins/tls /opt/qt/plugins/tls
 ENV QT_PLUGIN_PATH=/opt/qt/plugins
 
 # Copy daemon binary

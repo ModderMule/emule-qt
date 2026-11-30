@@ -514,7 +514,7 @@ Replace MFC custom controls with Qt equivalents.
 - [x] Remove Windows-only dependencies — no afxwin.h/atlcoll.h; winsock2.h properly `#ifdef Q_OS_WIN` guarded with arpa/inet.h fallback
 - [x] Integrate **OpenSSL** (optional) — `find_package(OpenSSL)`, used in EncryptedStreamSocket for RC4 obfuscation
 - [x] Integrate **yaml-cpp** 0.8.0 via FetchContent — used for Preferences YAML persistence
-- [x] Integrate **libarchive** 3.7.7 via FetchContent — ArchiveReader supports 30+ formats (ZIP, RAR, 7z, etc.)
+- [x] Integrate **libarchive** (3.8.11) via FetchContent — ArchiveReader supports 30+ formats (ZIP, RAR, 7z, etc.)
 
 ---
 

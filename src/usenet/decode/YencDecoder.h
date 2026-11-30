@@ -104,6 +104,14 @@ public:
     /// Zero-based offset of this part in the file — already `begin - 1`.
     [[nodiscard]] qint64 offset() const { return m_offset; }
 
+    /// =ypart ends above @p end (bytes of the file): refused like a bad one. 0 = no limit.
+    /// Kept over reset().
+    void setMaxEnd(qint64 end) { m_maxEnd = end; }
+
+    /// false: a =ypart without usable begin/end. Its payload belongs nowhere, the
+    /// article ends as SizeMismatch.
+    [[nodiscard]] bool partValid() const { return m_partValid; }
+
     /// Bytes this part contributes.
     [[nodiscard]] qint64 partSize() const { return m_decodedBytes; }
 
@@ -138,7 +146,8 @@ private:
 
     bool m_sawBegin = false;
     bool m_sawPart = false;
-    bool m_partValid = true;        ///< =ypart had decimal begin/end, 1 <= begin <= end
+    bool m_partValid = true;        ///< =ypart had decimal begin/end, 1 <= begin <= end <= m_maxEnd
+    qint64 m_maxEnd = 0;            ///< see setMaxEnd()
     bool m_escape = false;          ///< an '=' ended the previous line
 
     QString m_fileName;
