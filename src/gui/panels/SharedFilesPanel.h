@@ -127,6 +127,8 @@ private:
     /// Ask the daemon to share or unshare one file, then refetch.
     void sendSetFileShared(const QString& filePath, bool shared);
     void sendSetPriorityBatch(const QStringList& hashes, int priority, bool isAuto);
+    /// @p mode a PowerShareMode or kPowerShareDefault
+    void sendPowerShareBatch(const QStringList& hashes, int mode);
     void sendDeleteFilesBatch(const QStringList& hashes);   ///< confirms once, deletes; cancels part files
     void sendUnshareBatch(const QStringList& hashes);       ///< confirms once, then unshares
     void updateStatsTab();

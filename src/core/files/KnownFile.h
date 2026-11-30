@@ -9,7 +9,9 @@
 /// a FileNotifier QObject member, so the GUI layer can react without coupling.
 
 #include "files/ShareableFile.h"
+#include "files/SourceAvailability.h"
 #include "files/StatisticFile.h"
+#include "transfer/PowerShareMode.h"
 #include "utils/Opcodes.h"
 
 #include <QByteArray>
@@ -148,6 +150,24 @@ public:
 
     // Auto-priority (adjusts priority based on uploading client count)
     void updateAutoUpPriority();
+
+    // PowerShare (transfer/PowerShare.h)
+    /// PowerShareMode of this file, or kPowerShareDefault: as in the options.
+    [[nodiscard]] int powerShareOverride() const { return m_powerShareOverride; }
+    void setPowerShareOverride(int mode);
+    [[nodiscard]] PowerShareMode powerShareMode() const;
+    /// Its requesters get the PowerShare lane now. Complete files only.
+    [[nodiscard]] bool isPowerShared() const;
+    /// Automatic mode's state and when it last changed (tick, 0 = not yet).
+    [[nodiscard]] bool powerShareAutoOn() const { return m_powerShareAutoOn; }
+    [[nodiscard]] uint64 powerShareAutoSince() const { return m_powerShareAutoSince; }
+    /// @p guessed: without a source count, so the first one may change it at once.
+    void setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed = false);
+    [[nodiscard]] bool powerShareGuessed() const { return m_powerShareGuessed; }
+    [[nodiscard]] const SourceAvailability& sourceAvailability() const { return m_sourceAvailability; }
+    void setSourceAvailability(const SourceAvailability& a);
+    /// What our own requesters say about the file's sources.
+    [[nodiscard]] SourceAvailability::LocalView localSourceView() const;
 
     // ED2K publishing
     [[nodiscard]] bool publishedED2K() const { return m_publishedED2K; }
@@ -430,6 +450,8 @@ private:
     time_t m_lastPublishTimeKadNotes = 0;
     time_t m_completeSourcesTime = 0;
 
+    SourceAvailability m_sourceAvailability;
+    uint64 m_powerShareAutoSince = 0;
     uint32 m_kadFileSearchID = 0;
     uint32 m_lastBuddyIP = 0;
     uint16 m_lastBuddyPort = 0;
@@ -442,6 +464,9 @@ private:
     uint16 m_completeSourcesCountLo = 1;
     uint16 m_completeSourcesCountHi = 1;
 
+    int8 m_powerShareOverride = kPowerShareDefault;
+    bool m_powerShareAutoOn = false;
+    bool m_powerShareGuessed = false;
     uint8 m_upPriority = kPrNormal;
     bool m_autoUpPriority = true;
     bool m_publishedED2K = false;

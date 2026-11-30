@@ -110,6 +110,7 @@ enum class IpcMsgType : int {
                                 ///<                 sourceHintAvailable: bool]]
                                 ///<   links[i] pairs with hashes[i]; a hash that no longer
                                 ///<   resolves yields an empty string, never an error.
+    SetPowerShareMode    = 164, ///< [hash: string, mode: int] — PowerShareMode 0-2, -1 = as in the options
     GetFriends           = 170,
     AddFriend            = 171,  ///< [hash, name, ip, port, addr: string] — addr wins if set
     RemoveFriend         = 172,  ///< [hash, addr: string, port] — addr+port when hash empty
@@ -1197,8 +1198,8 @@ enum class IpcMsgType : int {
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
     // GUI words it), reasonArg (technical, not localized), waitUntil (ms), verified, file, root,
-    // packageId (0: none), package (its name), viaProxy (bought through hoster proxies), unverified
-    // (Complete, bought and not proven: not shared), hadProxy (details to ask: GetHosterProxyBuy)}
+    // packageId (0: none), package (its name), viaProxy (downloaded through hoster proxies), unverified
+    // (Complete, downloaded and not proven: not shared), hadProxy (details to ask: GetHosterProxyBuy)}
     /// [] -> [ok, {items: [item], status: {...GetEd3kStatus "hoster"...}}]
     /// [true] -> [ok, {sources: {id: [GetDownloadSources ed3k row + fileName]}}]: the ed3k
     /// sources of the items joined with ed3k
@@ -1215,7 +1216,7 @@ enum class IpcMsgType : int {
     /// delete also removes a complete file; retry starts over from the first link and asks the
     /// puzzles of its hosters again; password: an archive password for its encrypted set, kept
     /// with its package and tried first, the extraction runs again (failure: none is wanted);
-    /// proxy: bought through hoster proxies from now on (credits), proxyStop: no longer
+    /// proxy: downloaded through hoster proxies from now on (credits), proxyStop: no longer
     HosterAction            = 1102,
     /// [puzzle: int, text: string, skipHoster?: bool] -> [ok]; empty text skips the puzzle;
     /// skipHoster: also every later puzzle of that hoster, until a retry
@@ -1295,8 +1296,9 @@ enum class IpcMsgType : int {
     // never logged. Failure: [false, {error: ed3k::Error}] (0: no node).
     /// [] -> [ok, {running, rooms: [{room, link, title, about, nick, owner, moderator, private,
     ///   closed, moderated, joined, neighbours, generation, keyHeld, keyMissing, memberKey,
-    ///   mods: [key], members: [{key, nick, moderator}], batch 13: muted: [member ID hex],
-    ///   notAdmitted (a member answered ROOM_MEMBER since the last join)}]}]
+    ///   mods: [key], members: [{key, nick, moderator, invites}], privateChat, batch 13: muted: [member ID hex],
+    ///   notAdmitted (a member answered ROOM_MEMBER since the last join)}], invites: [{id, room,
+    ///   title, author, authorId, nick, sent, key}] (open private chat invites), privateMessages}]
     GetEd3kRooms            = 1120,
     /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo}]]
     GetEd3kRoomPosts        = 1121,
@@ -1331,7 +1333,7 @@ enum class IpcMsgType : int {
     /// [room, root] -> [ok] — fetch now (a click), whatever the hourly limit says
     FetchEd3kRoomMedia      = 1253,
     // rooms found (room.md §5.1, §5.2): Ed3kRoomDirectory
-    /// [] -> [ok, {running, searching, asking, friendsNext (Unix s, 0 now), rooms: [{link, title, about,
+    /// [] -> [ok, {running, searching, asking, friendsNext (Unix s, 0 now), friendsAsked, friendsAnswered (last round), rooms: [{link, title, about,
     ///   moderated, media, until, kad, marked, friends: [name]}]}]
     GetEd3kRoomDirectory    = 1254,
     /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come
@@ -1343,6 +1345,10 @@ enum class IpcMsgType : int {
     SetEd3kRoomListed       = 1257,
     /// [room, on] -> [ok] — recommended to friends (rows: recommended)
     SetEd3kRoomRecommended  = 1258,
+    /// Private chats (room.md §2.7). [0, room, member key] -> [ok, {room}] — start: a private room made,
+    ///   the member (members: invites true) invited; -17 it takes none, -16 asked again within 10 min.
+    ///   [1, invite id, nick ("" the shared room's)] -> [ok, {room}] — accept; [2, invite id] -> [ok] — decline
+    Ed3kRoomPrivateChat     = 1259,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as
     // their blocks above.
@@ -1723,7 +1729,7 @@ enum class IpcMsgType : int {
     PushEd3kRoomPost       = 1161,
     /// [room, ids: array] — posts dropped by a ban
     PushEd3kRoomPostsRemoved = 1162,
-    /// [room, member key, nick, left: bool, member id: hex]
+    /// [room, member key, nick, left: bool, member id: hex, invites: bool (§2.7)]
     PushEd3kRoomPresence   = 1163,
     /// [room, kind (Ed3kRooms::Notice), value, flag: bool, who (node hex, member key base32, "")]
     PushEd3kRoomNotice     = 1164,

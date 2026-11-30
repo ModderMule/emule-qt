@@ -2660,6 +2660,7 @@ void SharedFileList::replaceSharedRecord(KnownFile* old, KnownFile* fresh)
 {
     // The user's settings follow the file, whatever its content is now
     fresh->setUpPriorityFromTag(old->upPriorityTagValue());
+    fresh->setPowerShareOverride(old->powerShareOverride());
     if (fresh->isAutoUpPriority())
         fresh->updateAutoUpPriority();
     if (!md4equ(fresh->fileHash(), old->fileHash())) {

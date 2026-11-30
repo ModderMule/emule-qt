@@ -101,7 +101,8 @@ public:
     };
     /// Resumable: at the committed piece right before @p index when held (re-fetched and compared,
     /// counted in sold), else at @p index. Not resumable: from 0.
-    [[nodiscard]] static Open openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable);
+    /// @p spare: sell_today has room for that piece too (§8: ≥ 2 pieces).
+    [[nodiscard]] static Open openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool spare = true);
     /// §8: a re-Check of a held link telling another file: another size (pieces held), or
     /// another checksum (both known). Then CHANGED and the blob goes.
     [[nodiscard]] static bool changedAtHoster(const Ed3kProxyStore::Blob& held, std::uint64_t size, const QString& checksum);
@@ -159,6 +160,8 @@ private:
         qint64 startedAt = 0;         ///< ms
         qint64 lastAsk = 0;           ///< ms of the last ProxyFetch for it
         qint64 accountAt = 0;         ///< ms of the last account re-read (§3: every 10 min)
+        int fails = 0;                ///< §5: opens that failed without a byte between
+        qint64 failedAt = 0;          ///< ms of the first of them
     };
     using FetchId = std::uint64_t;
     /// Info kept from asks for fetches of the same blob (name, host).
@@ -170,8 +173,8 @@ private:
         QString checksum;
         bool resumable = false;
     };
-    /// §3: a non-resumable link's remaining size, counted in sold at accept; what is fetched
-    /// comes off it. Held while an ask or its fetch lives; then the rest is released.
+    /// §3: a non-resumable link's remaining size, promised at accept; what is fetched comes off it
+    /// (and into sold). Held while an ask or its fetch lives, over a budget day too.
     struct Reserve {
         Key linkId{};
         std::uint64_t size = 0;
@@ -213,6 +216,11 @@ private:
     /// Pieces that waited for a stream, again.
     void drainWaiting();
     void onFetchEvent(FetchId id, const ResolverEvent& ev);
+    /// §5: the open of @p id failed: again in kRetryMs, ≤ kTries in kTriesMs; a non-resumable stream
+    /// that broke isn't. False: failed for good.
+    bool tryAgain(FetchId id);
+    /// Progress of the user's own opens at hosters proxied here: into fetched (§3).
+    void countUser(Ed3kResolver::TaskId task, const ResolverEvent& ev);
     /// The transfer stops at the last piece asked (§5); parked once the resolver confirmed.
     void park(FetchId id);
     void applyLimit(Fetch& f);
@@ -220,14 +228,17 @@ private:
     void pump(FetchId id);
     void pieceCopied(FetchId id, std::uint32_t index, std::optional<QByteArray> plain);
     void givePiece(const Key& linkId, std::uint64_t size, std::uint32_t index, const QByteArray& plain);
-    void failPiece(const Key& linkId, std::uint64_t size, std::uint32_t index, std::uint32_t state, std::uint64_t value);
+    void failPiece(const Key& linkId, std::uint64_t size, std::uint32_t index, std::uint32_t state, std::uint64_t value,
+                   std::uint64_t resumeAt = 0);
     void endFetch(FetchId id);
     /// §3: what the reserves besides @p id would free; nullopt: one is being fetched.
     [[nodiscard]] std::optional<std::uint64_t> reservesFreed(const QString& id) const;
     /// §3: what @p ask (blob @p id) frees by taking the place of the queued reserves; nullopt: it doesn't.
     [[nodiscard]] std::optional<std::uint64_t> displacedBy(std::uint64_t ask, const QString& id) const;
-    /// §3: bytes in an open due, or paid and not held, at @p site.
+    /// §3: bytes in an open due, or paid and not held, at @p site; reserves are apart.
     [[nodiscard]] std::uint64_t promisedAt(const QString& site) const;
+    /// §3: what the reserves of non-resumable links at @p site still promise.
+    [[nodiscard]] std::uint64_t reservedAt(const QString& site) const;
     /// The engine's budget of @p site, as bytes arrive (before their piece goes to it).
     void tellQuota(const QString& site);
     /// A reserve nobody asks for and nothing fetches: released; a blob not whole goes (§8).
@@ -284,6 +295,11 @@ private:
     std::function<bool()> m_canSell;               ///< setCanSell
     std::function<bool(const Key&)> m_refuses;     ///< setFilter
     std::unique_ptr<Ed3kProxyLinkFilter> m_linkFilter;   ///< lists on a link not fetched yet
+    struct UserOpen {
+        QString site;
+        std::uint64_t bytes = 0;
+    };
+    std::map<Ed3kResolver::TaskId, UserOpen> m_userOpens;   ///< the user's own opens, what was counted
     QHash<QString, bool> m_toldResume;             ///< site → what its plugin says of the account
     QHash<QString, qint64> m_accountReadAt;        ///< site → ms of the last rereadAccount()
     std::map<std::uint64_t, int> m_lookups;        ///< ask → DNS token of its link check

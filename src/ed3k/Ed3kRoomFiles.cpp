@@ -19,9 +19,11 @@ Ed3kRoomFiles::Ed3kRoomFiles(Ed3kSession& session, const QString& configDir, QOb
 
 QString Ed3kRoomFiles::fileNameOf(const QString& title)
 {
-    // no path: a slash parts words, nothing is cut off
+    // §5.1: no path, nothing is cut off
     QString clean = title;
-    clean.replace(QLatin1Char('/'), QLatin1Char(' ')).replace(QLatin1Char('\\'), QLatin1Char(' '));
+    for (QChar& c : clean)
+        if (c == QLatin1Char('/') || c == QLatin1Char('\\') || c.category() == QChar::Other_Control)
+            c = QLatin1Char('_');
     QString name = safeName(clean.simplified(), QStringLiteral("room"));
     // alphabets only: scripts without spaces are split into pairs already (Protocol.md §10.1)
     static const QRegularExpression wordRx(QStringLiteral("[\\p{Latin}\\p{Cyrillic}\\p{Greek}]+"));

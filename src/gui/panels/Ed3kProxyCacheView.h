@@ -2,7 +2,7 @@
 
 /// @file Ed3kProxyCacheView.h
 /// @brief "Proxy cache" in the Shared Files window (proxy.md §10.1, IPC 1242-1243, push 1167):
-/// the blobs the hoster proxy fetched for ed3k buyers, in place of the file list while the tree
+/// the blobs the hoster proxy fetched for ed3k downloaders, in place of the file list while the tree
 /// node is selected. Columns Name, Size, Host, Have, Last use, Pinned, Seeded. Row menu: Remove,
 /// Seeding on/off, Export Copy... (a decrypted copy into a folder the user picks). No preview,
 /// open or thumbnail: the store is never opened in place.

@@ -849,7 +849,7 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     m_creditRpcEdit->setPlaceholderText(QStringLiteral("https://<host>/ext/bc/<blockchain ID>/rpc"));
     m_creditRpcEdit->setToolTip(tr("JSON-RPC endpoints of the ledger, one URL per line, best of different operators. "
                                    "They go through the proxy you configured. Without one, receipts are signed and kept, "
-                                   "nothing is sold or settled."));
+                                   "nothing is offered or settled."));
     m_creditRpcEdit->setFixedHeight(m_creditRpcEdit->fontMetrics().lineSpacing() * 4 + 12);
     ledgerForm->addRow(tr("RPC endpoints:"), m_creditRpcEdit);
     m_quorumSpin = new QSpinBox(m_ledgerGroup);
@@ -1983,7 +1983,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         shareSpin->setRange(0, 100);
         shareSpin->setSuffix(QStringLiteral(" %"));
         shareSpin->setValue(a.proxyShare);
-        shareSpin->setToolTip(tr("Part of the account's daily traffic sold to others."));
+        shareSpin->setToolTip(tr("Part of the account's daily traffic offered to others."));
         reserveSpin = new QSpinBox(proxyGroup);
         reserveSpin->setRange(0, 100000);
         reserveSpin->setSuffix(tr(" GiB"));
@@ -1993,7 +1993,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         capSpin->setRange(0, 100000);
         capSpin->setSuffix(tr(" GiB per day"));
         capSpin->setValue(int(a.proxyFallbackCap >> 30));
-        capSpin->setToolTip(tr("Sold per day when the hoster shows no traffic limit."));
+        capSpin->setToolTip(tr("Offered per day when the hoster shows no traffic limit."));
         pl->addRow(tr("Share of daily traffic:"), shareSpin);
         pl->addRow(tr("Keep for own downloads:"), reserveSpin);
         pl->addRow(tr("Limit without traffic info:"), capSpin);
@@ -2157,7 +2157,7 @@ void Ed3kOptionsPages::buildProxy(QVBoxLayout* layout, QWidget* parent)
                                     "liability as any file you share. The hoster link itself stays private."));
     form->addRow(m_proxySeedCheck);
     layout->addWidget(cacheGroup);
-    auto* sellGroup = new QGroupBox(tr("Selling"), parent);
+    auto* sellGroup = new QGroupBox(tr("Offer"), parent);
     auto* sellForm = new QFormLayout(sellGroup);
     m_proxyFloorSpin = new QDoubleSpinBox(sellGroup);
     m_proxyFloorSpin->setRange(double(Ed3kHosterPrefs::kProxyPriceMin) / 1e6, 1.0e9);

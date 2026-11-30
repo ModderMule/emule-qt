@@ -44,6 +44,10 @@ constexpr qint64 kAccountRereadMs = 10 * 60'000;   ///< §3: traffic re-read eve
 constexpr qint64 kIdleFetchMs = 120'000;           ///< a fetch nobody asks for: its connection ends (parked)
 constexpr qint64 kParkedMs = 10 * 60'000;          ///< a parked work file goes
 constexpr qint64 kWaitStreamMs = 5 * 60'000;       ///< a piece waits this long for a free hoster stream
+constexpr int kTries = 3;                          ///< §5: a fetch is tried that often,
+constexpr qint64 kTriesMs = 120'000;               ///< within that
+constexpr int kRetryMs = 15'000;
+constexpr std::uint64_t kFailedS = 600;            ///< §5: asked again after this without a better hint
 constexpr qint64 kRereadMinMs = 60'000;            ///< account reads at most this often
 constexpr std::uint64_t kLimitSlack = 768ULL << 10;   ///< JD's write buffer (500 KiB) must reach the disk
 constexpr std::uint64_t kOvershoot = 64ULL << 20;  ///< a resolver without limits: stopped beyond
@@ -62,6 +66,7 @@ constexpr std::uint32_t kTooLarge = 4;
 constexpr std::uint32_t kFiltered = 5;
 constexpr std::uint32_t kNotResumable = 6;
 constexpr std::uint32_t kBusy = 7;
+constexpr std::uint32_t kFetchFailed = 9;
 
 #ifdef EMULE_PROXY_ENGINE
 Ed3kProxyStore::Key keyOf(const ffi::Key32& k)
@@ -312,7 +317,8 @@ std::uint64_t Ed3kProxy::quotaOf(const QString& host) const
     const QString site = m_hoster->hosterSite(host);
     Ed3kProxyBudget::Traffic t;
     const auto limits = limitsOf(site, &t);
-    return limits ? m_budget.quota(site, *limits, t, QDateTime::currentDateTime()) : 0;
+    // the engine takes off what it promised itself (open dues, paid pieces); reserves are here
+    return limits ? m_budget.quota(site, *limits, t, QDateTime::currentDateTime(), reservedAt(site)) : 0;
 }
 
 bool Ed3kProxy::linkTargetAllowed(const QHostAddress& ip, bool namedNetwork)
@@ -341,11 +347,11 @@ bool Ed3kProxy::linkTargetAllowed(const QHostAddress& ip, bool namedNetwork)
     return namedNetwork && addr.isLan();
 }
 
-Ed3kProxy::Open Ed3kProxy::openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable)
+Ed3kProxy::Open Ed3kProxy::openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool spare)
 {
     if (!resumable)
         return {};
-    if (index > 0 && blob.pieces.contains(index - 1))
+    if (spare && index > 0 && blob.pieces.contains(index - 1))
         return {std::uint64_t(index - 1) * kPiece, index - 1};
     return {std::uint64_t(index) * kPiece, std::nullopt};
 }
@@ -487,7 +493,8 @@ void Ed3kProxy::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& 
         return;
     }
     if (fetch != 0)
-        onFetchEvent(fetch, ev);
+        return onFetchEvent(fetch, ev);
+    countUser(task, ev);
 }
 
 void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link, const QString& host, std::optional<std::uint64_t> size)
@@ -511,7 +518,7 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         m_store->otherSizes(linkId, 0).isEmpty() && disk.isValid() && std::uint64_t(disk.bytesAvailable()) < kDiskFloor)
         return refuse(ask, kBusy);
     const QDateTime now = QDateTime::currentDateTime();
-    if (m_budget.quota(site, *limits, traffic, now) == 0)
+    if (m_budget.quota(site, *limits, traffic, now, reservedAt(site)) == 0)
         return pause(ask, std::uint64_t(m_budget.nextDay(site, now)));
     if (size && !m_store->makeRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
         return refuse(ask, kBusy);
@@ -644,7 +651,8 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     const auto limits = limitsOf(a.site, &traffic);
     if (!limits)
         return refuse(a.ask, kNoAccount);
-    std::uint64_t quota = m_budget.quota(a.site, *limits, traffic, now);
+    const std::uint64_t reserved = reservedAt(a.site);
+    std::uint64_t quota = m_budget.quota(a.site, *limits, traffic, now, reserved);
     // a whole blob is served without hoster traffic (§10.1), a reserved one within its reserve
     if (quota == 0 && !whole && !m_reserves.contains(id) && *freed == 0)
         return pause(a.ask, std::uint64_t(m_budget.nextDay(a.site, now)));
@@ -652,11 +660,11 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     if (!resumable) {
         if (!m_reserves.contains(id)) {
             const std::uint64_t today = m_budget.sellToday(a.site, *limits, traffic, now) + *freed;
-            // pieces in an open due, or paid and not held, are sold too (§3)
-            const std::uint64_t promised = promisedAt(a.site);
+            // promised: pieces in an open due, or paid and not held, and the reserves (§3)
+            const std::uint64_t promised = promisedAt(a.site) + reserved;
             if (today < promised || today - promised < need)
                 return refuse(a.ask, kNotResumable);
-            m_budget.addSold(a.site, need, now);
+            // was: counted in sold at once
             m_reserves[id] = Reserve{a.linkId, size, a.site, need, {}};
         }
         m_reserves[id].asks.insert(a.ask);
@@ -786,9 +794,8 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
     if (!limits)
         return failPiece(linkId, size, index, kRefused, kNoAccount);
     const QDateTime now = QDateTime::currentDateTime();
-    // §3: never a piece the budget won't cover; a reserved link is covered
-    if (!m_reserves.contains(id) && m_budget.sellToday(k.site, *limits, traffic, now) < pieceLen)
-        return failPiece(linkId, size, index, kPaused, std::uint64_t(m_budget.nextDay(k.site, now)));
+    // was: PAUSED when sell_today is short; the engine asks only for what is promised, which is
+    // fetched also once sell_today ≤ 0, and one ahead within its budget (§3)
     const std::uint64_t at = std::uint64_t(index) * kPiece;
     QList<FetchId> idle;
     for (auto& [fid, f] : m_fetches) {
@@ -840,7 +847,11 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
     f.site = k.site;
     f.toEnd = !k.resumable;
     // §8 resume: at the committed piece before, re-fetched and its cv compared (in sold), then on
-    const Open open = openFor(blob, index, k.resumable);
+    // only with room for both (its own piece is promised already), else it goes into the one before
+    // every day
+    const std::uint64_t today = m_budget.sellToday(k.site, *limits, traffic, now) + pieceLen;
+    const std::uint64_t promised = promisedAt(k.site) + reservedAt(k.site);
+    const Open open = openFor(blob, index, k.resumable, today >= promised + 2 * kPiece);
     f.from = open.from;
     f.wanted.insert(index);
     f.high = index;
@@ -919,7 +930,7 @@ void Ed3kProxy::drainWaiting()
     const QList<Waiting> all = std::exchange(m_waiting, {});
     for (const Waiting& w : all) {
         if (now - w.since >= kWaitStreamMs) {
-            failPiece(w.linkId, w.size, w.index, kPaused, std::uint64_t(nowS()) + 900);
+            failPiece(w.linkId, w.size, w.index, kRefused, kFetchFailed, std::uint64_t(nowS()) + 900);
             continue;
         }
         onFetch(w.linkId, w.size, w.index, w.link);
@@ -933,7 +944,7 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
 {
     using K = ResolverEvent::Kind;
     Fetch& f = m_fetches[id];
-    const auto failAll = [&](std::uint32_t state, std::uint64_t value) {
+    const auto failAll = [&](std::uint32_t state, std::uint64_t value, std::uint64_t resumeAt = 0) {
         const Key linkId = f.linkId;
         const std::uint64_t size = f.size;
         const std::set<std::uint32_t> pieces = f.wanted;
@@ -941,7 +952,7 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
             f.task = 0;
         endFetch(id);
         for (std::uint32_t i : pieces)
-            failPiece(linkId, size, i, state, value);
+            failPiece(linkId, size, i, state, value, resumeAt);
         settleReserve(Ed3kProxyStore::fileName(linkId, size));
     };
     // stopped for nobody asking: parked, or on again when somebody asked meanwhile
@@ -996,6 +1007,8 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
         }
         if (ev.resumable && *ev.resumable)
             m_budget.setResume(f.site, true, QDateTime::currentDateTime());
+        if (bytes > f.onDisk)
+            f.fails = 0;
         f.onDisk = std::max(f.onDisk, bytes);
         if (ev.kind == K::Done) {
             f.done = true;
@@ -1023,7 +1036,13 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
     case K::Wait:
         if (ev.text == QLatin1StringView("timer"))
             return;
-        return failAll(kPaused, std::uint64_t(nowS()) + std::max<std::uint64_t>(ev.seconds, 60));
+        // the hoster's limit: the traffic is used up, or it asks to wait (§5)
+        {
+            const std::uint64_t again = std::uint64_t(nowS()) + std::max<std::uint64_t>(ev.seconds, 60);
+            const auto acc = m_hoster ? m_hoster->ownAccount(f.site) : std::nullopt;
+            const bool out = acc && acc->known && !acc->unlimited && acc->trafficLeft >= 0 && std::uint64_t(acc->trafficLeft) < kPiece;
+            return out ? failAll(kPaused, again) : failAll(kRefused, kFetchFailed, again);
+        }
     case K::Gone:
         logHoster(QStringLiteral("proxy: %1 is gone at the hoster").arg(f.link));
         return failAll(kRefused, kGone);
@@ -1047,14 +1066,71 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
             return failAll(kRefused, kNoResolver);
         if (ev.code == QLatin1String("private"))
             return failAll(kRefused, kFiltered);
-        return failAll(kPaused, std::uint64_t(nowS()) + 900);
+        // was: PAUSED for 15 min, the budget's state
+        return tryAgain(id) ? void() : failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + kFailedS);
     case K::Cancelled:
-        return failAll(kPaused, std::uint64_t(nowS()) + 60);
+        return tryAgain(id) ? void() : failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + 60);
     default:
         if (ev.isFinal())
-            return failAll(kRefused, kBusy);
+            return failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + kFailedS);
         return;
     }
+}
+
+bool Ed3kProxy::tryAgain(FetchId id)
+{
+    Fetch& f = m_fetches[id];
+    // §5: a non-resumable stream that broke isn't tried again
+    if (f.toEnd && f.onDisk > f.from)
+        return false;
+    const qint64 now = nowMs();
+    if (f.fails++ == 0)
+        f.failedAt = now;
+    if (f.fails >= kTries || now + kRetryMs - f.failedAt > kTriesMs)
+        return false;
+    f.task = 0;
+    f.stopping = false;
+    // nobody waits for it: parked
+    if (f.wanted.empty())
+        return true;
+    QTimer::singleShot(kRetryMs, this, [this, id] {
+        const auto it = m_fetches.find(id);
+        if (it == m_fetches.end() || it->second.task != 0 || it->second.done || it->second.wanted.empty())
+            return;
+        if (openFetch(id))
+            return;
+        // no stream free: once one is
+        Fetch& f = it->second;
+        for (const std::uint32_t i : std::exchange(f.wanted, {}))
+            m_waiting.append({f.linkId, f.size, i, f.link, nowMs()});
+    });
+    return true;
+}
+
+void Ed3kProxy::countUser(Ed3kResolver::TaskId task, const ResolverEvent& ev)
+{
+    using K = ResolverEvent::Kind;
+    if (!m_on || !m_hoster)
+        return;
+    auto it = m_userOpens.find(task);
+    if (ev.kind == K::Progress || ev.kind == K::Done) {
+        if (it == m_userOpens.end()) {
+            const QString site = m_hoster->siteOfOpen(task);
+            if (site.isEmpty() || !limitsOf(site, nullptr))
+                return;
+            // resumed: not what it had; not told yet: from here
+            it = m_userOpens.emplace(task, UserOpen{site, ev.from.value_or(ev.bytes)}).first;
+        }
+        UserOpen& u = it->second;
+        const std::uint64_t bytes = ev.kind == K::Done ? ev.size : ev.bytes;
+        if (bytes > u.bytes) {
+            m_budget.addFetched(u.site, bytes - u.bytes);
+            u.bytes = bytes;
+            tellQuota(u.site);
+        }
+    }
+    if (ev.isFinal() && it != m_userOpens.end())
+        m_userOpens.erase(it);
 }
 
 void Ed3kProxy::park(FetchId id)
@@ -1175,11 +1251,12 @@ void Ed3kProxy::givePiece(const Key& linkId, std::uint64_t size, std::uint32_t i
 #endif
 }
 
-void Ed3kProxy::failPiece(const Key& linkId, std::uint64_t size, std::uint32_t index, std::uint32_t state, std::uint64_t value)
+void Ed3kProxy::failPiece(const Key& linkId, std::uint64_t size, std::uint32_t index, std::uint32_t state, std::uint64_t value,
+                          std::uint64_t resumeAt)
 {
 #ifdef EMULE_PROXY_ENGINE
     if (auto* e = engine()) {
-        (void)e->proxyPieceFailed(m_session.now(), ffiKey(linkId), size, index, state, value);
+        (void)e->proxyPieceFailed(m_session.now(), ffiKey(linkId), size, index, state, value, resumeAt);
         m_session.pump();
     }
 #else
@@ -1188,6 +1265,7 @@ void Ed3kProxy::failPiece(const Key& linkId, std::uint64_t size, std::uint32_t i
     (void)index;
     (void)state;
     (void)value;
+    (void)resumeAt;
 #endif
     // §8: CHANGED drops the blob
     if (state == kChanged)
@@ -1226,10 +1304,10 @@ void Ed3kProxy::settleReserve(const QString& blobId)
     if (!whole
         && std::ranges::any_of(m_fetches, [&](const auto& f) { return f.second.linkId == linkId && f.second.size == size && f.second.toEnd; }))
         return;
-    // §3: the unfetched rest goes back
-    const Reserve res = it->second;
+    // §3: the unfetched rest is promised no more
+    const QString site = it->second.site;
     m_reserves.erase(it);
-    m_budget.release(res.site, res.left, QDateTime::currentDateTime());
+    tellQuota(site);
     if (b && !whole) {
         logHoster(QStringLiteral("proxy: a non-resumable fetch of %1 ended early, its partial copy goes").arg(b->link));
         (void)removeBlob(linkId, size);
@@ -1259,6 +1337,7 @@ void Ed3kProxy::onAccount(const QString& host, const ResolverEvent& ev)
 {
     if (ev.kind == ResolverEvent::Kind::Account && ev.valid && m_hoster) {
         const QString site = m_hoster->hosterSite(host);
+        m_budget.trafficRead(site);
         if (ev.resumable)
             m_toldResume[site] = *ev.resumable;
         // §3: a refill seen starts a budget day
@@ -1684,6 +1763,15 @@ std::uint64_t Ed3kProxy::promisedAt(const QString& site) const
     return 0;
 }
 
+std::uint64_t Ed3kProxy::reservedAt(const QString& site) const
+{
+    std::uint64_t n = 0;
+    for (const auto& [id, r] : m_reserves)
+        if (r.site == site)
+            n += r.left;
+    return n;
+}
+
 void Ed3kProxy::tellQuota(const QString& site)
 {
 #ifdef EMULE_PROXY_ENGINE
@@ -1723,17 +1811,16 @@ void Ed3kProxy::onEnded(std::uint64_t ask)
 void Ed3kProxy::countSold(const Fetch& f, std::uint64_t delta)
 {
     std::uint64_t left = delta;
-    for (auto& [ask, r] : m_reserves) {
+    for (auto& [id, r] : m_reserves) {
         if (r.linkId != f.linkId || r.size != f.size)
             continue;
         const std::uint64_t take = std::min(left, r.left);
         r.left -= take;
         left -= take;
     }
-    if (left > 0) {
-        m_budget.addSold(f.site, left, QDateTime::currentDateTime());
-        tellQuota(f.site);
-    }
+    // was: what a reserve covered was in sold already
+    m_budget.addSold(f.site, delta, QDateTime::currentDateTime());
+    tellQuota(f.site);
     if (m_store)
         m_store->addSold(f.linkId, f.size, delta);
 }

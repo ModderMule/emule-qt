@@ -21,15 +21,19 @@ std::uint64_t Ed3kProxyBudget::sellToday(const QString& site, const Limits& l, c
     std::uint64_t out = max > done ? max - done : 0;
     // trafficLeft known: the user's reserve stays
     if (!t.unlimited && t.left >= 0) {
-        const std::uint64_t left = std::uint64_t(t.left) > l.reserve ? std::uint64_t(t.left) - l.reserve : 0;
-        out = std::min(out, left);
+        // and what was fetched since it was read is gone from it
+        const auto it = m_sites.constFind(site);
+        const std::uint64_t off = l.reserve + (it == m_sites.cend() ? 0 : it->fetched);
+        out = std::min(out, std::uint64_t(t.left) > off ? std::uint64_t(t.left) - off : 0);
     }
     return out;
 }
 
-std::uint64_t Ed3kProxyBudget::quota(const QString& site, const Limits& l, const Traffic& t, const QDateTime& now) const
+std::uint64_t Ed3kProxyBudget::quota(const QString& site, const Limits& l, const Traffic& t, const QDateTime& now,
+                                     std::uint64_t promised) const
 {
-    return sellToday(site, l, t, now) / kPiece * kPiece;
+    const std::uint64_t today = sellToday(site, l, t, now);
+    return today > promised ? (today - promised) / kPiece * kPiece : 0;
 }
 
 std::uint64_t Ed3kProxyBudget::sold(const QString& site, const QDateTime& now) const
@@ -47,14 +51,18 @@ void Ed3kProxyBudget::addSold(const QString& site, std::uint64_t bytes, const QD
         d.sold = 0;
     }
     d.sold += bytes;
+    d.fetched += bytes;
 }
 
-void Ed3kProxyBudget::release(const QString& site, std::uint64_t bytes, const QDateTime& now)
+void Ed3kProxyBudget::addFetched(const QString& site, std::uint64_t bytes)
 {
-    const auto it = m_sites.find(site);
-    if (it == m_sites.end() || it->day != dayOf(site, now))
-        return;
-    it->sold -= std::min(it->sold, bytes);
+    m_sites[site].fetched += bytes;
+}
+
+void Ed3kProxyBudget::trafficRead(const QString& site)
+{
+    if (const auto it = m_sites.find(site); it != m_sites.end())
+        it->fetched = 0;
 }
 
 qint64 Ed3kProxyBudget::nextDay(const QString& site, const QDateTime& now) const

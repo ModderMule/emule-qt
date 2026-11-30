@@ -52,14 +52,19 @@ Ed3kHidingGroup::Ed3kHidingGroup(IpcClient* ipc, QWidget* parent)
     hopsRow->addWidget(m_zeroHint);
     hopsRow->addStretch();
     layout->addLayout(hopsRow);
+    m_forwardCheck = new QCheckBox(tr("Forward for hiding nodes"), this);
+    m_forwardCheck->setToolTip(tr("Your node carries encrypted traffic of other nodes that hide. Nodes at the end of "
+                                  "a path see your address. It works only while your node is reachable enough "
+                                  "(a router, or a suitable NAT). While \"Hide my node\" is on, forwarding is always on."));
+    layout->addWidget(m_forwardCheck);
     auto* shareRow = new QHBoxLayout;
     shareRow->addWidget(new QLabel(tr("Share of the upload limit:"), this));
     m_shareSpin = new QSpinBox(this);
     m_shareSpin->setRange(1, 100);
     m_shareSpin->setSuffix(QStringLiteral(" %"));
     // hops.md §1, §5: always a hop for others while hiding
-    m_shareSpin->setToolTip(tr("While hiding you forward traffic for other hiding nodes: their traffic covers "
-                               "your own. This share of the upload limit goes to their paths."));
+    m_shareSpin->setToolTip(tr("Forwarding carries traffic for other hiding nodes; while hiding, their traffic "
+                               "covers your own. This share of the upload limit goes to their paths."));
     shareRow->addWidget(m_shareSpin);
     shareRow->addStretch();
     layout->addLayout(shareRow);
@@ -121,6 +126,11 @@ Ed3kHidingGroup::Ed3kHidingGroup(IpcClient* ipc, QWidget* parent)
         if (!m_loading)
             emit changed();
     });
+    connect(m_forwardCheck, &QCheckBox::toggled, this, [this] {
+        updateEnabled();
+        if (!m_loading)
+            emit changed();
+    });
     connect(m_anonHttpCheck, &QCheckBox::toggled, this, [this] {
         if (!m_loading)
             emit changed();
@@ -152,6 +162,7 @@ void Ed3kHidingGroup::load(const QCborMap& p)
     m_loading = true;
     m_hideCheck->setChecked(p.value(QStringLiteral("ed3kHide")).toBool(false));
     m_hopsSpin->setValue(int(p.value(QStringLiteral("ed3kHops")).toInteger(1)));
+    m_forwardCheck->setChecked(p.value(QStringLiteral("ed3kForward")).toBool(true));
     m_shareSpin->setValue(int(p.value(QStringLiteral("ed3kHopShare")).toInteger(25)));
     const int type = Preferences::reportProxyType(int(p.value(QStringLiteral("ed3kReportProxyType")).toInteger(0)));
     m_reportProxyType->setCurrentIndex(std::max(0, m_reportProxyType->findData(type)));
@@ -172,6 +183,8 @@ void Ed3kHidingGroup::appendTo(IpcMessage& req) const
     req.append(qint64(m_hopsSpin->value()));
     req.append(QStringLiteral("ed3kHopShare"));
     req.append(qint64(m_shareSpin->value()));
+    req.append(QStringLiteral("ed3kForward"));
+    req.append(m_forwardCheck->isChecked());
     req.append(QStringLiteral("ed3kReportProxyType"));
     req.append(qint64(m_reportProxyType->currentData().toInt()));
     req.append(QStringLiteral("ed3kReportProxyHost"));
@@ -191,6 +204,7 @@ void Ed3kHidingGroup::saveLocal() const
     thePrefs.setEd3kHide(m_hideCheck->isChecked());
     thePrefs.setEd3kHops(m_hopsSpin->value());
     thePrefs.setEd3kHopShare(m_shareSpin->value());
+    thePrefs.setEd3kForward(m_forwardCheck->isChecked());
     thePrefs.setEd3kReportProxyType(m_reportProxyType->currentData().toInt());
     thePrefs.setEd3kReportProxyHost(m_reportProxyHost->text());
     thePrefs.setEd3kReportProxyPort(m_reportProxyPort->value());
@@ -275,7 +289,7 @@ void Ed3kHidingGroup::updateEnabled()
 {
     const bool on = m_hideCheck->isChecked();
     m_hopsSpin->setEnabled(on);
-    m_shareSpin->setEnabled(on);
+    m_shareSpin->setEnabled(on || m_forwardCheck->isChecked());
     const bool proxy = m_reportProxyType->currentData().toInt() != PROXYTYPE_NOPROXY;
     for (QWidget* w : std::initializer_list<QWidget*>{m_reportProxyHost, m_reportProxyPort, m_reportProxyUser, m_reportProxyPass})
         w->setEnabled(proxy);

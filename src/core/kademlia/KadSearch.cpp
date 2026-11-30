@@ -80,6 +80,12 @@ Search::~Search()
         }
         finishSizeProbe(best);
     }
+    if (m_sourceCountDone) {
+        // Moved out first: the callback may start searches
+        SourceCountDone done = std::move(m_sourceCountDone);
+        m_sourceCountDone = nullptr;
+        done(m_countedSources);
+    }
     // Pointer lookup over: end of candidates
     if (m_pointerDone)
         finishPointerLookup(std::nullopt);
@@ -884,6 +890,10 @@ void Search::processResultFile(const UInt128& answer, TagList& info)
         processSizeProbeResult(answer, info);
         return;
     }
+    if (isSourceCount()) {
+        processSourceCountResult(answer, info);
+        return;
+    }
     if (isPointerLookup()) {
         processPointerResult(answer, info);
         return;
@@ -1678,12 +1688,15 @@ void Search::storePacket(bool flushRemaining)
             m_target.toByteArray(hash);
             auto* partFile = theApp.downloadQueue
                 ? theApp.downloadQueue->fileByID(hash) : nullptr;
-            if (!partFile && !isSizeProbe() && !isPointerLookup())
+            if (!partFile && !isSizeProbe() && !isPointerLookup() && !isSourceCount())
                 break;
             packet.writeUInt16(0); // start position
             // Size 0: storing nodes serve every record, whatever size it was published with
-            packet.writeUInt64(partFile && !isSizeProbe() ? static_cast<uint64>(partFile->fileSize())
-                                                          : uint64{0});
+            if (isSourceCount())
+                packet.writeUInt64(m_sourceCountSize);
+            else
+                packet.writeUInt64(partFile && !isSizeProbe() ? static_cast<uint64>(partFile->fileSize())
+                                                              : uint64{0});
             {
                 UInt128 clientID = contact->getClientID();
                 udpListener->sendPacket(packet, KADEMLIA2_SEARCH_SOURCE_REQ,
@@ -2080,6 +2093,28 @@ void Search::processSizeProbeResult(const UInt128& answer, const TagList& info)
         finishSizeProbe(size);
         prepareToStop();
     }
+}
+
+void Search::setSourceCount(uint64 fileSize, SourceCountDone done)
+{
+    m_sourceCountSize = fileSize;
+    m_sourceCountDone = std::move(done);
+    m_sourceCount = true;
+}
+
+void Search::processSourceCountResult(const UInt128& answer, const TagList& info)
+{
+    // Source types processResultFile() takes as a source; anything else is no holder
+    uint32 type = 0;
+    for (const auto& tag : info) {
+        if (tag.nameId() == FT_SOURCETYPE && tag.isInt())
+            type = tag.intValue();
+    }
+    if (type == 0 || type == 2 || type > 7)
+        return;
+    // Once per source, however many nodes store its record
+    if (m_countedSources.insert(answer).second)
+        ++m_answers;
 }
 
 void Search::setPointerLookup(const UInt128& sourceID, uint32 sourceIP, PointerDone done)

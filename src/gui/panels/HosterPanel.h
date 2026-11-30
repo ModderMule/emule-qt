@@ -40,6 +40,7 @@ class IpcClient;
 class LinkGrabberPanel;
 class PanelPoller;
 class FilterEdit;
+class ElidedLabel;
 class HighSpeedCreditsLabel;
 class StatusFilterBar;
 
@@ -140,6 +141,8 @@ private:
     /// Asks (unproven bytes are lost) and sends "proxyStop" for @p ids.
     void stopProxy(const QList<qint64>& ids);
     void sendAction(qint64 id, const QString& op, const QString& title = {});
+    /// Bottom bar: where the selected (else the last moved) proxy download stands.
+    void updateProxyFeedback();
     [[nodiscard]] QList<qint64> selectedIds() const;
     /// http(s) links on the clipboard, one per line
     [[nodiscard]] static QStringList clipboardLinks();
@@ -200,6 +203,9 @@ private:
     bool m_watchClipboard = false;
     QString m_streamToken;
     HighSpeedCreditsLabel* m_creditsLabel = nullptr;
+    ElidedLabel* m_proxyLabel = nullptr;
+    qint64 m_proxyItem = 0;   ///< the proxy download that moved last
+    QString m_proxyNote;      ///< why a proxy action was refused
     int m_proxyBuy = 1;                  ///< the core's ed3kHosterProxyBuy
 };
 

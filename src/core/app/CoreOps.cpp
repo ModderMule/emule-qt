@@ -803,6 +803,24 @@ Status setSharedFilePriority(const QString& hashHex, uint8 priority, bool isAuto
     return {};
 }
 
+Status setPowerShareMode(const QString& hashHex, int mode)
+{
+    uint8 hash[16]{};
+    if (!hexToHash(hashHex, hash))
+        return Status::fail(400, QStringLiteral("Invalid hash"));
+    if (mode < kPowerShareDefault || mode > static_cast<int>(PowerShareMode::Auto))
+        return Status::fail(400, QStringLiteral("Invalid mode"));
+    KnownFile* file = theApp.sharedFileList ? theApp.sharedFileList->getFileByID(hash) : nullptr;
+    if (!file)
+        return Status::fail(404, QStringLiteral("File not found"));
+    if (file->isPartFile())
+        return Status::fail(400, QStringLiteral("PowerShare is for complete files"));
+    file->setPowerShareOverride(mode);
+    if (theApp.knownFileList)
+        theApp.knownFileList->markDirty();
+    return {};
+}
+
 Status setFileComments(const QStringList& hashHexes, const QString& commentIn, qint64 rating,
                        bool keepEmpty, int* applied)
 {

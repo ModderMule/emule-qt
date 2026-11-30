@@ -203,6 +203,7 @@
     </ClCompile>
     <ClCompile Include="dialogs\AddFriendDialog.cpp" />
     <ClCompile Include="dialogs\IntegrationsPage.cpp" />
+    <ClCompile Include="dialogs\UploadsPage.cpp" />
     <ClCompile Include="dialogs\CategoryDialog.cpp" />
     <ClCompile Include="dialogs\AddSourceDialog.cpp" />
     <ClCompile Include="dialogs\ArchivePreviewPanel.cpp" />
@@ -415,6 +416,7 @@
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="controls\AbstractListView.h" />
+    <ClInclude Include="controls\ElidedLabel.h" />
     <ClInclude Include="controls\HighSpeedCreditsLabel.h" />
     <ClInclude Include="controls\NoNeighbourSelect.h" />
     <ClInclude Include="panels\ChatNetwork.h" />
@@ -513,6 +515,7 @@
     <ClInclude Include="app\ToolbarSkin.h" />
     <QtMoc Include="dialogs\AddFriendDialog.h" />
     <QtMoc Include="dialogs\IntegrationsPage.h" />
+    <QtMoc Include="dialogs\UploadsPage.h" />
     <QtMoc Include="dialogs\RememberedSizeDialog.h" />
     <QtMoc Include="dialogs\FitDialog.h" />
     <QtMoc Include="dialogs\CategoryDialog.h" />

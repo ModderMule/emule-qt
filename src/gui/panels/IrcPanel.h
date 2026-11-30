@@ -15,6 +15,9 @@
 
 #include <QFont>
 #include <QMap>
+#include <QCborArray>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -305,6 +308,14 @@ private:
     void onEd3kRoomMedia(const Ipc::IpcMessage& msg);
     /// §2.5: the next post of @p tab answers @p postId.
     void replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId);
+    /// §2.7: a private room with @p memberKey of @p tab's room, after a question.
+    void startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey);
+    /// §2.7: asks about open invites, each once per GUI run; closes answered ones.
+    void showEd3kInvites(const QCborArray& invites);
+    /// Opens the tab of a room a request made or joined.
+    void showEd3kRoom(const QString& room);
+    /// §2.7: a line when a third member shows up in a private chat.
+    void checkEd3kPrivateChat(Ed3kRoomTab* tab);
     /// §6: a member ID muted (or unmuted) here alone; kept by the daemon.
     void muteEd3kMember(const QString& room, const QString& memberId, bool on);
     /// A failed room request: "error" of the reply as a line in Status.
@@ -360,6 +371,8 @@ private:
     Ed3kRoomFinder* m_roomFinder = nullptr;   ///< "Find rooms (ed3k)", next to it
     QStringList m_pendingRoomLinks;     ///< room links opened before the first room list
     bool m_roomListShownOnce = false;   ///< first "Rooms (ed3k)" tab of this GUI run gets the focus
+    QHash<QString, QPointer<QWidget>> m_inviteBoxes;   ///< invite id -> its question (§2.7); null: closed
+    QSet<QString> m_chatsNotAlone;   ///< private chats whose third member was told
     QStringList m_roomTabsClosed;   ///< rooms whose tab the user closed: a post opens it again
 
     // CTCP SOUND playback, created on first use

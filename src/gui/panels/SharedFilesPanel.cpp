@@ -610,6 +610,27 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
         }
     }
 
+    // PowerShare submenu — advanced mode only; complete eD2K files
+    if (thePrefs.showExtControls()) {
+        auto* powerMenu = m_contextMenu->addMenu(menuIcon("Upload.ico"), tr("PowerShare"));
+        powerMenu->menuAction()->setProperty("ed2kOnly", true);
+        powerMenu->setEnabled(!completeHashes.isEmpty());
+        const auto addMode = [&](const QString& text, int mode) {
+            auto* act = powerMenu->addAction(text, this, [this, completeHashes, mode] {
+                sendPowerShareBatch(completeHashes, mode);
+            });
+            // A mixed selection gets no check mark, as the priorities above
+            act->setCheckable(true);
+            act->setChecked(hasSel && std::ranges::all_of(sel, [mode](const SharedFileRow* f) {
+                return f->powerShareOverride == mode;
+            }));
+        };
+        addMode(tr("Default (as in the options)"), kPowerShareDefault);
+        addMode(tr("Off"), static_cast<int>(PowerShareMode::Off));
+        addMode(tr("On"), static_cast<int>(PowerShareMode::On));
+        addMode(tr("Automatic"), static_cast<int>(PowerShareMode::Auto));
+    }
+
     // Collection submenu — advanced mode only
     if (thePrefs.showExtControls()) {
         const bool isColl = singleSel && single && single->isCollection;
@@ -1444,6 +1465,12 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     row.containerActual   = m.value(QStringLiteral("containerActual")).toString();
     row.upPriority        = static_cast<int>(m.value(QStringLiteral("upPriority")).toInteger());
     row.isAutoUpPriority  = m.value(QStringLiteral("isAutoUpPriority")).toBool();
+    row.powerShareOverride = static_cast<int>(m.value(QStringLiteral("powerShareOverride")).toInteger(kPowerShareDefault));
+    row.powerShared       = m.value(QStringLiteral("powerShared")).toBool();
+    row.serverSources     = static_cast<int>(m.value(QStringLiteral("serverSources")).toInteger(-1));
+    row.serverComplete    = static_cast<int>(m.value(QStringLiteral("serverComplete")).toInteger(-1));
+    row.kadSources        = static_cast<int>(m.value(QStringLiteral("kadSources")).toInteger(-1));
+    row.completeEstimate  = static_cast<int>(m.value(QStringLiteral("completeEstimate")).toInteger(-1));
     row.requests          = m.value(QStringLiteral("requests")).toInteger();
     row.acceptedUploads   = m.value(QStringLiteral("acceptedUploads")).toInteger();
     row.transferred       = m.value(QStringLiteral("transferred")).toInteger();
@@ -1697,6 +1724,19 @@ void SharedFilesPanel::sendSetPriorityBatch(const QStringList& hashes, int prior
         msg.append(hash);
         msg.append(static_cast<qint64>(priority));
         msg.append(isAuto);
+        return msg;
+    }, this, [this]() { requestSharedFiles(); });
+}
+
+void SharedFilesPanel::sendPowerShareBatch(const QStringList& hashes, int mode)
+{
+    if (!m_ipc)
+        return;
+
+    m_ipc->sendBatchRequest(hashes, [mode](const QString& hash) {
+        IpcMessage msg(IpcMsgType::SetPowerShareMode);
+        msg.append(hash);
+        msg.append(static_cast<qint64>(mode));
         return msg;
     }, this, [this]() { requestSharedFiles(); });
 }

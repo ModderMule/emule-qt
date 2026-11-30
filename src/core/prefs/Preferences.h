@@ -117,8 +117,8 @@ struct Ed3kHosterAccount {
     /// is not asked again after a restart; encrypted like the password, never sent over IPC
     QByteArray session{};
     // proxy for others (proxy.md §2, §3): accounts list only; effective while the resolver says premium
-    bool proxy = true;                       ///< sell fetches of this hoster to ed3k buyers
-    int proxyShare = 50;                     ///< percent of trafficMax sold per budget day
+    bool proxy = true;                       ///< offer fetches of this hoster to ed3k downloaders
+    int proxyShare = 50;                     ///< percent of trafficMax offered per budget day
     quint64 proxyReserve = 0;                ///< bytes of trafficLeft kept for own downloads
     quint64 proxyFallbackCap = 40ULL << 30;  ///< bytes per day when trafficMax is unlimited or unknown
     bool operator==(const Ed3kHosterAccount&) const = default;
@@ -822,6 +822,19 @@ public:
     /// Target rate per upload slot in KiB/s; 0 = automatic (grows with the slot count).
     [[nodiscard]] uint32 uploadSlotTargetRate() const;
     void setUploadSlotTargetRate(uint32 val);
+
+    /// PowerShare (transfer/PowerShare.h): requesters of chosen files go first. The mode
+    /// is a PowerShareMode and applies to files without one of their own.
+    [[nodiscard]] uint32 powerShareMode() const;
+    void setPowerShareMode(uint32 val);
+    [[nodiscard]] uint32 powerShareOnSources() const;
+    void setPowerShareOnSources(uint32 val);
+    [[nodiscard]] uint32 powerShareOffSources() const;
+    void setPowerShareOffSources(uint32 val);
+    [[nodiscard]] uint32 powerShareStopCopies() const;
+    void setPowerShareStopCopies(uint32 val);
+    [[nodiscard]] uint32 powerShareSlotPercent() const;
+    void setPowerShareSlotPercent(uint32 val);
 
     /// Open extra upload slots (up to twice the normal count) while the upload limit
     /// is not reached because the peers take too little. Off by default.
@@ -1820,6 +1833,10 @@ public:
     /// Share of the upload limit for others' paths, 1 to 100 %. Default 25. `ed3kHopShare`.
     [[nodiscard]] int ed3kHopShare() const;
     void setEd3kHopShare(int val);
+    /// Forward for others' paths also while not hiding (hops.md §5; HOP needs ROUTER or a cone
+    /// leaf). Default on; live. IPC/REST `ed3kForward`.
+    [[nodiscard]] bool ed3kForward() const;
+    void setEd3kForward(bool val);
     /// The proxy share reports under the anonymous key go through (subscription.md §5.3,
     /// ED3K_HTTP_VIA_ANON_REPORT_PROXY), never directly; type 0 = off (no reports there).
     /// Types: PROXYTYPE_SOCKS5, PROXYTYPE_HTTP11.
@@ -2339,6 +2356,9 @@ public:
     /// ed3k room moderators marked by a gold star; off: the IRC "@"
     [[nodiscard]] bool chatModStar() const;
     void setChatModStar(bool val);
+    /// ed3k room members may invite us to a private chat (room.md §2.7); default off
+    [[nodiscard]] bool chatRoomPrivateMessages() const;
+    void setChatRoomPrivateMessages(bool val);
     /// ed3k room images (and videos, chatRoomVideos) fetched and shown in the chat; off: a
     /// file line, a click fetches
     [[nodiscard]] bool chatRoomMedia() const;

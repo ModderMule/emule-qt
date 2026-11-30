@@ -492,7 +492,8 @@ void Ed3kProxyPlan::planSamples(const std::function<std::uint32_t(std::uint32_t)
                     can.push_back(i);
             std::vector<std::uint32_t> fresh;
             for (const std::uint32_t i : can)
-                if (p.commits.at(i).day + 1 >= today)
+                // one just got can be decided whatever its day (§6.3)
+                if (std::max(std::int64_t(p.commits.at(i).day), p.commits.at(i).at / 86'400) + 1 >= today)
                     fresh.push_back(i);
             const auto& from = fresh.empty() ? can : fresh;
             if (from.empty())
@@ -747,6 +748,8 @@ QJsonObject Ed3kProxyPlan::toJson() const
                            {QStringLiteral("day"), qint64(c.day)},
                            {QStringLiteral("cv"), hexOf(c.cv)},
                            {QStringLiteral("sig"), QString::fromLatin1(c.sig.toBase64())}};
+            if (c.at > 0)
+                co.insert(QStringLiteral("at"), qint64(c.at));
             if (!c.blocks.empty()) {
                 QByteArray raw;
                 for (const Key& b : c.blocks)
@@ -787,6 +790,7 @@ QJsonObject Ed3kProxyPlan::toJson() const
         QJsonArray own;
         for (const auto& [i, o] : m_own)
             own.append(QJsonObject{{QStringLiteral("i"), qint64(i)},
+                                   {QStringLiteral("time"), qint64(o.time)},
                                    {QStringLiteral("day"), qint64(o.day)},
                                    {QStringLiteral("cv"), hexOf(o.cv)},
                                    {QStringLiteral("proves"), o.proves},
@@ -867,6 +871,7 @@ Ed3kProxyPlan Ed3kProxyPlan::fromJson(const QJsonObject& o)
             c.index = std::uint32_t(i);
             c.day = std::uint32_t(co.value(QStringLiteral("day")).toInteger());
             c.cv = *key;
+            c.at = co.value(QStringLiteral("at")).toInteger();
             c.sig = QByteArray::fromBase64(co.value(QStringLiteral("sig")).toString().toLatin1());
             const QByteArray raw = QByteArray::fromBase64(co.value(QStringLiteral("b")).toString().toLatin1());
             for (qsizetype at = 0; at + 32 <= raw.size(); at += 32) {
@@ -896,7 +901,8 @@ Ed3kProxyPlan Ed3kProxyPlan::fromJson(const QJsonObject& o)
         if (cv && i >= 0 && i < qint64(count))
             plan.m_own[std::uint32_t(i)] = {*cv, std::uint32_t(oo.value(QStringLiteral("day")).toInteger()),
                                             oo.value(QStringLiteral("proves")).toBool(), oo.value(QStringLiteral("link")).toBool(),
-                                            std::uint32_t(std::max<qint64>(0, oo.value(QStringLiteral("at")).toInteger()))};
+                                            std::uint32_t(std::max<qint64>(0, oo.value(QStringLiteral("at")).toInteger())),
+                                            oo.value(QStringLiteral("time")).toInteger()};
     }
     // disputes follow from the commitments
     Outcome none;
@@ -1159,8 +1165,15 @@ bool Ed3kProxyPlan::proves(const Own& o, std::uint32_t link) const
 
 bool Ed3kProxyPlan::refutes(const Own& o, std::uint32_t link, const Commit& c) const
 {
+    if (!proves(o, link) || o.cv == c.cv)
+        return false;
     // §6.3: a fetch on the commitment's day or the next counts; a later one is inconclusive
-    return proves(o, link) && o.cv != c.cv && o.day >= c.day && o.day <= c.day + 1;
+    if (o.day >= c.day && o.day <= c.day + 1)
+        return true;
+    // a store piece's day is the proxy's claim: for this node its own fetch within 24 h of the piece
+    // decides, unless the proxy told the file was replaced
+    return o.time > 0 && c.at > 0 && o.time >= c.at && o.time - c.at <= kOwnDecidesS
+        && (link >= m_links.size() || m_links[link].state == LinkState::Active);
 }
 
 bool Ed3kProxyPlan::otherSite(const Proxy& a, const Proxy& b) const

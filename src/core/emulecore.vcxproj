@@ -315,6 +315,10 @@
     <ClCompile Include="files\PartFile.cpp" />
     <ClCompile Include="files\PartFileConvert.cpp" />
     <ClCompile Include="files\PartFileSizeLookup.cpp" />
+    <ClCompile Include="files\SourceAvailability.cpp" />
+    <ClCompile Include="files\AvailabilityLookup.cpp" />
+    <ClCompile Include="transfer\PowerShare.cpp" />
+    <ClCompile Include="search\ServerHashSearch.cpp" />
     <ClCompile Include="files\PartFileWriteThread.cpp" />
     <ClCompile Include="files\SourceIndex.cpp" />
     <ClCompile Include="utils\AtomicFile.cpp" />
@@ -650,6 +654,11 @@
     <QtMoc Include="files\PartFile.h" />
     <QtMoc Include="files\PartFileConvert.h" />
     <QtMoc Include="files\PartFileSizeLookup.h" />
+    <ClInclude Include="files\SourceAvailability.h" />
+    <QtMoc Include="files\AvailabilityLookup.h" />
+    <QtMoc Include="transfer\PowerShare.h" />
+    <ClInclude Include="search\ServerHashSearch.h" />
+    <ClInclude Include="transfer\PowerShareMode.h" />
     <QtMoc Include="files\PartFileWriteThread.h" />
     <ClInclude Include="utils\AtomicFile.h" />
     <ClInclude Include="utils\MediaSniff.h" />

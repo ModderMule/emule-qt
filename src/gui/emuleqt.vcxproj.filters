@@ -31,6 +31,9 @@
     <ClCompile Include="dialogs\IntegrationsPage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\UploadsPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\CategoryDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -615,6 +618,9 @@
     <QtMoc Include="dialogs\IntegrationsPage.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="dialogs\UploadsPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="dialogs\CategoryDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -697,6 +703,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PriorityText.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="controls\ElidedLabel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="controls\HighSpeedCreditsLabel.h">

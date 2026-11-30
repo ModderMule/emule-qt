@@ -465,7 +465,7 @@ std::vector<QueuedClientRecord> UploadQueueStore::collectRecords(const UploadQue
         if (!makeRecord(client, rec))
             return;
 
-        scored.push_back({std::move(rec), client->score(false)});
+        scored.push_back({std::move(rec), client->queueScore()});
     });
 
     // Best first, so a truncated list keeps the peers that waited longest / earned most,

@@ -598,6 +598,19 @@ void tst_Ed3kProxyBuyer::aLateOwnFetchBlamesNobody()
         QVERIFY(!p.ownNext());
         QCOMPARE(p.samples().size(), 1U);
     }
+    // §6.3: a store piece dated long ago; for this node its own fetch within 24 h of getting it decides
+    for (const std::int64_t after : {3600LL, 25 * 3600LL}) {
+        auto c = commit(0, 1);
+        c.day = 19'000;
+        c.at = 1'728'000'000;
+        Plan q;
+        q.setSize(kPiece);
+        addProxy(q, 1, QStringLiteral("4:a"));
+        (void)q.commit(node(1), c);
+        q.got(node(1), 0, true);
+        const std::vector<Plan::Own> own{{key(2, 0), 20'000, true, true, 0, c.at + after}};
+        QCOMPARE(q.own(0, own[0]).dropped.size(), after <= 24 * 3600 ? 1U : 0U);
+    }
 }
 
 void tst_Ed3kProxyBuyer::aSecondCommitmentDropsTheProxy()

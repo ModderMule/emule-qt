@@ -147,6 +147,8 @@ void Ed3kRoomFinder::refresh()
         self->m_searching = d.value(QStringLiteral("searching")).toBool();
         self->m_asking = d.value(QStringLiteral("asking")).toBool();
         self->m_friendsNext = d.value(QStringLiteral("friendsNext")).toInteger();
+        self->m_friendsAsked = int(d.value(QStringLiteral("friendsAsked")).toInteger());
+        self->m_friendsAnswered = int(d.value(QStringLiteral("friendsAnswered")).toInteger());
         self->setFound(d.value(QStringLiteral("rooms")).toArray());
         self->updateButtons();
     });
@@ -206,6 +208,8 @@ void Ed3kRoomFinder::search()
         return;
     m_searched = true;
     m_searching = true;
+    m_askedLast = false;
+    m_noFriends = false;
     updateButtons();
     m_ipc->findEd3kRooms(words, [self = QPointer(this)](const IpcMessage& r) {
         if (!self)
@@ -225,6 +229,7 @@ void Ed3kRoomFinder::askFriends()
     if (!m_ipc || !m_ipc->isConnected())
         return;
     m_asking = true;
+    m_askedLast = true;
     m_noFriends = false;
     updateButtons();
     m_ipc->askEd3kFriendRooms([self = QPointer(this)](const IpcMessage& r) {
@@ -252,21 +257,27 @@ void Ed3kRoomFinder::updateButtons()
         why = tr("Friends' rooms were searched less than 5 minutes ago. Available again at %1")
                   .arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(m_friendsNext).time(), QLocale::ShortFormat));
     m_friends->setEnabled(why.isEmpty());
-    m_friends->setToolTip(why.isEmpty() ? tr("Ask your ed3k friends which public rooms they recommend") : why);
+    m_friends->setToolTip(why.isEmpty() ? tr("Ask your ed3k friends which public rooms they recommend. Paired phones are not asked") : why);
     if (wait > 0)
         m_again.start(int(std::min<qint64>(wait, 3600) * 1000) + 500);
 
+    const QString answered = m_askedLast && !m_noFriends && m_friendsAsked > 0
+        ? tr("%1 of %n friend(s) answered", nullptr, m_friendsAsked).arg(m_friendsAnswered)
+        : QString();
     const int count = m_tree->topLevelItemCount();
     if (m_searching)
         m_status->setText(tr("Searching Kad..."));
     else if (m_asking)
         m_status->setText(tr("Asking friends..."));
     else if (count > 0)
-        m_status->setText(tr("%n room(s)", nullptr, count));
-    else if (m_searched)
-        m_status->setText(tr("No rooms found"));
+        m_status->setText(answered.isEmpty() ? tr("%n room(s)", nullptr, count)
+                                             : tr("%n room(s)", nullptr, count) + QStringLiteral(", ") + answered);
     else if (m_noFriends)
         m_status->setText(tr("You have no ed3k friends yet. Search for a word instead"));
+    else if (!answered.isEmpty())
+        m_status->setText(tr("No rooms found") + QStringLiteral(", ") + answered);
+    else if (m_searched)
+        m_status->setText(tr("No rooms found"));
     else
         m_status->clear();
 }

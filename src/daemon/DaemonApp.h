@@ -259,7 +259,7 @@ private:
 #ifdef EMULE_HAVE_ED3K
     /// hoster downloads in incoming: kept out of the share while ed3kHosterShareFiles is off
     LandedFiles m_hosterLanded;
-    LandedFiles m_hosterHeld;   ///< bought through proxies, not proven (proxy.md §6.3): never shared
+    LandedFiles m_hosterHeld;   ///< downloaded through proxies, not proven (proxy.md §6.3): never shared
     /// The ed3k node (packmule); started after Usenet, stopped before it
     std::unique_ptr<ed3k::Ed3kSession> m_ed3kSession;
     /// the interface selection the node's own socket was pinned under (an adapter switch restarts it)
@@ -308,8 +308,8 @@ private:
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
-    std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< buys hoster files through others' proxies
-    std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k buyers (proxy.md)
+    std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
+    std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)
     /// archive contents records (hoster.md §6.1, ArchiveContentsBridge); readers of the
     /// unpack hook stop on m_archiveCancel
     std::unique_ptr<ed3k::Ed3kArchiveContents> m_archiveContents;

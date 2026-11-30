@@ -138,6 +138,10 @@ private slots:
     void ban_endsWithTheIPEntry();
     void score_oldEmuleHalved();
     void score_underServedFileGetsAFixedBonus();
+    void powerShare_goesAheadButShowsItsScore();
+    void powerShare_keepsItsSlotShare();
+    void powerShare_passesTheSoftLimit();
+    void powerShare_scoreKickStaysInItsLane();
     void score_unreachableLowIdZeroOnlyForSysValue();
 
     // Score-based slot reclaim — MFC srchybrid/UploadQueue.cpp:781-836
@@ -2846,6 +2850,134 @@ void tst_UploadQueue::score_bannedOrEvildoerScoresZero()
     QVERIFY(evildoer->score(false) > 0);
     evildoer->setGPLEvildoer(true);
     QCOMPARE(evildoer->score(false), uint64{0});
+}
+
+void tst_UploadQueue::powerShare_goesAheadButShowsItsScore()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    KnownFile* power = env.addNamedFile(0xE1, QStringLiteral("power.bin"), 1000);
+    auto* longWait = env.makeClient(150, env.veryHigh());
+    auto* wanted = env.makeClient(151, power);
+    auto* banned = env.makeClient(152, power);
+    QVERIFY(queue.addClientToQueue(longWait));
+    QVERIFY(queue.addClientToQueue(wanted));
+    QVERIFY(env.connectSocket(longWait) != nullptr);
+    QVERIFY(env.connectSocket(wanted) != nullptr);
+    longWait->restoreWaitStartTime(5'000'000);
+    wanted->restoreWaitStartTime(60'000);
+    banned->restoreWaitStartTime(60'000);
+
+    QCOMPARE(queue.waitingPosition(wanted), 2);
+    QCOMPARE(wanted->queueScore(), wanted->score(false));
+    const uint64 plain = wanted->score(false);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    QVERIFY(wanted->inPowerShareLane());
+    QVERIFY2(wanted->score(false) < plain + 10'000, "the shown score is the plain one");
+    QVERIFY(wanted->queueScore() > longWait->queueScore());
+    QVERIFY(wanted->queueScore() < UpDownClient::kFriendSlotScore);
+    QCOMPARE(queue.waitingPosition(wanted), 1);
+
+    // bans win over it
+    banned->setGPLEvildoer(true);
+    QVERIFY(!banned->inPowerShareLane());
+    QCOMPARE(banned->queueScore(), uint64{0});
+
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.isDownloading(wanted));
+    QVERIFY(!queue.isDownloading(longWait));
+}
+
+void tst_UploadQueue::powerShare_keepsItsSlotShare()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const uint32 saved = thePrefs.powerShareSlotPercent();
+    const auto restore = qScopeGuard([&] { thePrefs.setPowerShareSlotPercent(saved); });
+    thePrefs.setPowerShareSlotPercent(50);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);   // two normal slots
+    KnownFile* power = env.addNamedFile(0xE2, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    std::vector<UpDownClient*> wanting;
+    for (int i = 0; i < 4; ++i) {
+        auto* c = env.makeClient(160 + i, power);
+        QVERIFY(queue.addClientToQueue(c));
+        QVERIFY(env.connectSocket(c) != nullptr);
+        c->restoreWaitStartTime(60'000);
+        wanting.push_back(c);
+    }
+    auto* normal = env.makeClient(170, env.veryLow());
+    QVERIFY(queue.addClientToQueue(normal));
+    QVERIFY(env.connectSocket(normal) != nullptr);
+    normal->restoreWaitStartTime(1'000);
+    const auto held = [&] {
+        return std::ranges::count_if(wanting, [&](UpDownClient* c) { return queue.isDownloading(c); });
+    };
+
+    // slots 3 and 4: one of three, two of four are PowerShare's
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.addUpNextClient());
+    QCOMPARE(held(), 2);
+    // slot 5: half of five is two, so it goes to the one who waits the shortest
+    QVERIFY(queue.powerShareCapped(getTickCount()));
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.isDownloading(normal));
+    QCOMPARE(held(), 2);
+    // nobody else waits: no slot stays empty
+    QVERIFY(!queue.powerShareCapped(getTickCount()));
+    QVERIFY(queue.addUpNextClient());
+    QCOMPARE(held(), 3);
+}
+
+void tst_UploadQueue::powerShare_passesTheSoftLimit()
+{
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    thePrefs.setQueueSize(5);
+    env.fillWaitingList(queue, 5, env.veryHigh());
+    auto* rejected = env.makeClient(180, env.veryLow());
+    QVERIFY(!queue.addClientToQueue(rejected));
+    env.veryLow()->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    auto* admitted = env.makeClient(181, env.veryLow());
+    QVERIFY(queue.addClientToQueue(admitted));
+}
+
+void tst_UploadQueue::powerShare_scoreKickStaysInItsLane()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const bool savedChunks = thePrefs.transferFullChunks();
+    const auto restore = qScopeGuard([&] { thePrefs.setTransferFullChunks(savedChunks); });
+    thePrefs.setTransferFullChunks(false);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    KnownFile* power = env.addNamedFile(0xE3, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    auto* waiting = env.makeClient(190, power);
+    QVERIFY(queue.addClientToQueue(waiting));
+    QVERIFY(env.connectSocket(waiting) != nullptr);
+    waiting->restoreWaitStartTime(10u * 60u * 1000u);
+    queue.updateMaxClientScore(true);
+
+    // A PowerShare waiter gets the next slot, it does not end a normal upload
+    std::vector<UpDownClient*> holders;
+    queue.forEachUploading([&](UpDownClient* c) { holders.push_back(c); });
+    QVERIFY(!holders.empty());
+    QVERIFY(holders.front()->score(true, true) < waiting->score(true, false));
+    QVERIFY(!queue.checkForTimeOver(holders.front()));
+
+    // The same waiter without PowerShare does
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::Off));
+    queue.updateMaxClientScore(true);
+    QVERIFY(queue.checkForTimeOver(holders.front()));
 }
 
 // A file we have uploaded less than half of once ranks its requesters 50 points up.

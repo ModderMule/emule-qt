@@ -550,7 +550,7 @@ void Ed3kCredit::apply()
     }
     m_configured = true;
     m_configuredAs = as;
-    m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is sold or settled")
+    m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is offered or settled")
                                : QString();
     m_status.wrongChain.clear();
     m_status.ledgerDown = false;   // the core looks anew and tells
@@ -577,7 +577,7 @@ void Ed3kCredit::applyMarket()
     const bool sell = m_endpoints > 0;   // a floor needs ledger reads (§7.3)
     const std::optional<std::uint64_t> floor = sell ? std::optional(std::max(m_prefs.sellFloor, Ed3kCreditPrefs::kSellFloorMin)) : std::nullopt;
     if (auto ok = engine->creditSell(m_session.now(), floor, m_prefs.sellSlots); !ok && sell)
-        logEd3kWarning(QStringLiteral("ed3k: credits: no priority sold (error %1)").arg(int(ok.error())));
+        logEd3kWarning(QStringLiteral("ed3k: credits: no priority offered (error %1)").arg(int(ok.error())));
     for (const auto& root : m_roots)
         bid(root);
     for (const auto& [root, f] : m_files)

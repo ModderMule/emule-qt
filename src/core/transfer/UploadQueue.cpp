@@ -281,10 +281,10 @@ int UploadQueue::waitingPosition(const UpDownClient* client) const
     if (!isOnUploadQueue(client))
         return 0;
 
-    uint64 myScore = client->score(false);
+    uint64 myScore = client->queueScore();
     int rank = 1;
     for (const auto* other : m_waitingList) {
-        if (other->score(false) > myScore)
+        if (other->queueScore() > myScore)
             ++rank;
     }
     return rank;
@@ -391,6 +391,7 @@ UpDownClient* UploadQueue::findBestClientInQueue()
     int callbackable = 0;
 
     purgeStaleWaiters(curTick);
+    const bool powerCapped = powerShareCapped(curTick);
 
     for (auto it = m_waitingList.begin(); it != m_waitingList.end(); ) {
         UpDownClient* cur = *it;
@@ -399,15 +400,7 @@ UpDownClient* UploadQueue::findBestClientInQueue()
         // anyway, so telling it our new IPv6 costs no extra wakeup.
         cur->flushPendingIPChange();
 
-        // Just lost a slot for taking nothing from it: not its turn again yet.
-        if (isSlotCoolingDown(cur, curTick)) {
-            ++it;
-            continue;
-        }
-
-        // ClientAnalyzer: our last uploads to it failed in a row; a slot only while it is
-        // connected, so the next session has a chance (eMuleFuture UploadQueue.cpp:274).
-        if (cur->analyzerWantsLiveSocket() && !(cur->socket() && cur->socket()->isConnected())) {
+        if (!mayTakeSlot(cur, curTick) || (powerCapped && cur->inPowerShareLane())) {
             ++it;
             continue;
         }
@@ -417,7 +410,7 @@ UpDownClient* UploadQueue::findBestClientInQueue()
         // tryToConnect() will dial a v6-reachable peer whose IPv4 side is Low-ID, so the
         // bare hasLowID() test used to hold exactly those peers back from a slot they could
         // have taken.
-        const uint64 curScore = cur->score(false);
+        const uint64 curScore = cur->queueScore();
         const bool connectable = cur->isReachableForSlot();
 
         if (connectable) {
@@ -476,10 +469,39 @@ UpDownClient* UploadQueue::findBestClientInQueue()
 
     // Alternate only when both families actually have a candidate — otherwise fall
     // through to the plain best, so a slot is never held back for an absent family.
-    if (thePrefs.separateIPv6Queue() && bestV4 && bestV6)
+    // Within one lane only: PowerShare goes first whatever the family.
+    if (thePrefs.separateIPv6Queue() && bestV4 && bestV6
+        && bestV4->inPowerShareLane() == bestV6->inPowerShareLane())
         return m_lastSlotWasIPv6 ? bestV4 : bestV6;
 
     return newClient;
+}
+
+bool UploadQueue::mayTakeSlot(const UpDownClient* client, uint64 curTick) const
+{
+    // Just lost a slot for taking nothing from it: not its turn again yet.
+    if (isSlotCoolingDown(client, curTick))
+        return false;
+    // ClientAnalyzer: our last uploads to it failed in a row; a slot only while it is
+    // connected, so the next session has a chance (eMuleFuture UploadQueue.cpp:274).
+    return !client->analyzerWantsLiveSocket() || (client->socket() && client->socket()->isConnected());
+}
+
+bool UploadQueue::powerShareCapped(uint64 curTick) const
+{
+    const auto held = std::ranges::count_if(m_uploadingList,
+                                            [](const UpDownClient* c) { return c->inPowerShareLane(); });
+    if (held == 0)
+        return false;
+    const auto total = static_cast<std::ptrdiff_t>(m_uploadingList.size()) + 1;   // with the slot to give
+    const auto allowed = std::clamp<std::ptrdiff_t>(
+        total * static_cast<std::ptrdiff_t>(thePrefs.powerShareSlotPercent()) / 100, 1, total - 1);
+    if (held < allowed)
+        return false;
+    // Only for someone: no slot stays empty over it
+    return std::ranges::any_of(m_waitingList, [&](const UpDownClient* c) {
+        return !c->inPowerShareLane() && mayTakeSlot(c, curTick) && c->isReachableForSlot() && c->score(false) > 0;
+    });
 }
 
 // ===========================================================================
@@ -909,6 +931,8 @@ bool UploadQueue::queueLimitRejects(const UpDownClient* client)
     // is m_Friend != NULL, which is friendPtr() here.
     if (client->friendPtr() && client->friendSlot())
         return false;
+    if (client->inPowerShareLane())
+        return false;
 
     // ...and so does anyone wanting a higher-priority file, or carrying better credits,
     // than the average client already waiting.
@@ -1245,7 +1269,10 @@ bool UploadQueue::checkForTimeOver(const UpDownClient* client)
     // GetScore(sysvalue, isdownloading): the system value zeroes a peer we cannot reach, and
     // the downloading flag freezes this client's base at the moment its slot went live, so a
     // long-running upload cannot outgrow the queue behind it.
-    if (client->score(true, true) < m_maxScore) {
+    //
+    // Within its lane: raw scores across lanes would have PowerShare waiters kick every
+    // normal upload, and normal waiters kick PowerShare ones that get the slot right back.
+    if (client->score(true, true) < (client->inPowerShareLane() ? m_maxPowerShareScore : m_maxScore)) {
         const uint64 curTick = getTickCount();
         if (curTick >= m_removedClientByScore) {
             if (thePrefs.logUlDlEvents()) {
@@ -1282,10 +1309,10 @@ void UploadQueue::updateMaxClientScore(bool force)
     m_lastCalculatedMaxScore = curTick;
 
     m_maxScore = 0;
+    m_maxPowerShareScore = 0;
     for (const auto* cur : m_waitingList) {
-        const uint64 score = cur->score(true, false);
-        if (score > m_maxScore)
-            m_maxScore = score;
+        uint64& best = cur->inPowerShareLane() ? m_maxPowerShareScore : m_maxScore;
+        best = std::max(best, cur->score(true, false));
     }
 }
 

@@ -355,6 +355,15 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             if (tag.isBlob())
                 deserializeKadNotes(tag.blobValue());
             break;
+        case FT_POWERSHAREMODE:
+            if (tag.isInt())
+                m_powerShareOverride = tag.intValue() <= static_cast<uint32>(PowerShareMode::Auto)
+                    ? static_cast<int8>(tag.intValue()) : int8{kPowerShareDefault};
+            break;
+        case FT_SOURCEAVAILABILITY:
+            if (tag.isBlob())
+                m_sourceAvailability.deserialize(tag.blobValue());
+            break;
         case FT_CONTAINERCHECK:
             // Unpacked after the loop: it needs the file name
             if (tag.isBlob())
@@ -451,6 +460,11 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     if (writeContainerCheck)
         ++tagCount;
 
+    if (m_powerShareOverride != kPowerShareDefault)
+        ++tagCount;    // FT_POWERSHAREMODE
+    if (!m_sourceAvailability.isEmpty())
+        ++tagCount;    // FT_SOURCEAVAILABILITY
+
     // Extra tags
     tagCount += static_cast<uint32>(tags().size());
 
@@ -541,6 +555,14 @@ bool KnownFile::writeToFile(FileDataIO& file) const
 
     if (writeContainerCheck)
         Tag(FT_CONTAINERCHECK, packContainerCheck(*m_containerCheck)).writeNewEd2kTag(file);
+
+    if (m_powerShareOverride != kPowerShareDefault)
+        Tag(FT_POWERSHAREMODE, static_cast<uint32>(m_powerShareOverride)).writeNewEd2kTag(file);
+    if (!m_sourceAvailability.isEmpty()) {
+        QByteArray blob;
+        m_sourceAvailability.serialize(blob);
+        Tag(FT_SOURCEAVAILABILITY, blob).writeNewEd2kTag(file);
+    }
 
     // Extra tags
     for (const auto& tag : tags())
@@ -819,6 +841,71 @@ void KnownFile::updateAutoUpPriority()
         emit m_notifier.priorityChanged(m_upPriority);
         noteChanged();
     }
+}
+
+// ---------------------------------------------------------------------------
+// PowerShare
+// ---------------------------------------------------------------------------
+
+void KnownFile::setPowerShareOverride(int mode)
+{
+    const auto value = static_cast<int8>(
+        mode >= 0 && mode <= static_cast<int>(PowerShareMode::Auto) ? mode : kPowerShareDefault);
+    if (value == m_powerShareOverride)
+        return;
+    m_powerShareOverride = value;
+    // A new choice starts over, without the hold time of the old one
+    m_powerShareAutoOn = false;
+    m_powerShareAutoSince = 0;
+    m_powerShareGuessed = false;
+    noteChanged();
+}
+
+PowerShareMode KnownFile::powerShareMode() const
+{
+    return m_powerShareOverride >= 0 ? static_cast<PowerShareMode>(m_powerShareOverride)
+                                     : static_cast<PowerShareMode>(thePrefs.powerShareMode());
+}
+
+bool KnownFile::isPowerShared() const
+{
+    if (isPartFile())
+        return false;
+    const PowerShareMode mode = powerShareMode();
+    return mode == PowerShareMode::On || (mode == PowerShareMode::Auto && m_powerShareAutoOn);
+}
+
+void KnownFile::setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed)
+{
+    m_powerShareGuessed = guessed;
+    m_powerShareAutoOn = on;
+    m_powerShareAutoSince = nowMs;
+    noteChanged();
+}
+
+void KnownFile::setSourceAvailability(const SourceAvailability& a)
+{
+    m_sourceAvailability = a;
+    noteChanged();
+}
+
+SourceAvailability::LocalView KnownFile::localSourceView() const
+{
+    SourceAvailability::LocalView view;
+    bool reported = false;
+    for (const auto* client : m_uploadingClients) {
+        const auto& status = client->upPartStatus();
+        if (client->upPartCount() != m_partCount || status.size() < m_partCount)
+            continue;
+        reported = reported || client->upCompleteSourcesCount() > 0;
+        const auto held = std::ranges::count_if(status, [](auto s) { return s != 0; });
+        if (held > 0 && held < m_partCount)
+            ++view.partialPeers;
+    }
+    // Nobody reported: the count below is just us, by default
+    if (reported)
+        view.complete = m_completeSourcesCount;
+    return view;
 }
 
 // ---------------------------------------------------------------------------

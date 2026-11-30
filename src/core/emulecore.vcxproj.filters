@@ -441,6 +441,18 @@
     <ClCompile Include="files\PartFileSizeLookup.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\SourceAvailability.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="files\AvailabilityLookup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="transfer\PowerShare.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="search\ServerHashSearch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\PartFileWriteThread.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1313,6 +1325,21 @@
     <QtMoc Include="files\PartFileSizeLookup.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="files\SourceAvailability.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <QtMoc Include="files\AvailabilityLookup.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="transfer\PowerShare.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <ClInclude Include="search\ServerHashSearch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="transfer\PowerShareMode.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <QtMoc Include="files\PartFileWriteThread.h">
       <Filter>Header Files</Filter>
     </QtMoc>

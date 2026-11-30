@@ -373,6 +373,10 @@ void tst_Ed3kProxy::resumeOpensAtTheCommittedPieceBefore()
     o = Ed3kProxy::openFor(b, 0, true);
     QCOMPARE(o.from, std::uint64_t(0));
     QVERIFY(!o.verify);
+    // §8: no room for that piece too: at the piece itself
+    o = Ed3kProxy::openFor(b, 2, true, false);
+    QCOMPARE(o.from, 2 * piece);
+    QVERIFY(!o.verify);
     // not resumable: from 0, every held piece comes again (and is compared)
     o = Ed3kProxy::openFor(b, 2, false);
     QCOMPARE(o.from, std::uint64_t(0));
@@ -555,7 +559,6 @@ void tst_Ed3kProxy::notResumableIsFetchedToTheEnd()
     const QString id = Ed3kProxyStore::fileName(r.linkId, r.size);
     const QString site = QStringLiteral("hoster.example");
     const auto sold = [&] { return r.proxy->budget().sold(site, QDateTime::currentDateTime()); };
-    r.proxy->m_budget.addSold(site, r.size, QDateTime::currentDateTime());
     r.proxy->m_reserves[id] = {r.linkId, r.size, site, r.size, {7}};
     // queued, not fetched: the buyer gone gives it back
     // the first piece: everything comes, in order, whatever is paid
@@ -578,7 +581,6 @@ void tst_Ed3kProxy::notResumableCutShortIsDropped()
     know(r, false);
     const QString id = Ed3kProxyStore::fileName(r.linkId, r.size);
     const QString site = QStringLiteral("hoster.example");
-    r.proxy->m_budget.addSold(site, r.size, QDateTime::currentDateTime());
     r.proxy->m_reserves[id] = {r.linkId, r.size, site, r.size, {7}};
     r.hoster.stall = true;
     r.proxy->onFetch(r.linkId, r.size, 0, kLink);
@@ -589,7 +591,15 @@ void tst_Ed3kProxy::notResumableCutShortIsDropped()
     e.kind = ResolverEvent::Kind::Failed;
     e.code = QStringLiteral("io");
     emit r.hoster.taskEvent(task, e);
-    // nothing to go on with: the partial copy goes, the reserve comes back
+    // §5: it never sent a byte: tried again, then nothing to go on with: the partial copy goes, the reserve
+    // comes back
+    QVERIFY(r.blob());
+    QCOMPARE(r.proxy->reservedAt(site), r.size);
+    for (int i = 1; i < 3; ++i) {
+        const auto id = r.proxy->m_fetches.begin()->first;
+        QVERIFY(r.proxy->openFetch(id));
+        emit r.hoster.taskEvent(r.proxy->m_fetches.at(id).task, e);
+    }
     QVERIFY(!r.blob());
     QVERIFY(r.proxy->m_reserves.empty());
     QCOMPARE(r.proxy->budget().sold(site, QDateTime::currentDateTime()), 0u);

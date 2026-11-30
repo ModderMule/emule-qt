@@ -4,7 +4,11 @@
 /// @brief Daily budget per hoster of the hoster proxy (proxy.md §3). Engine free.
 ///
 ///   sell_max   = share × trafficMax      (unlimited/unknown trafficMax: the fallback cap)
-///   sell_today = min(sell_max − sold, trafficLeft − reserve)
+///   sell_today = min(sell_max − sold, trafficLeft − fetched − reserve) − promised
+///
+/// promised (the caller's: open dues, paid pieces not held, reserves of non-resumable links) is
+/// taken off by it; sellToday() is before that. fetched = hoster bytes fetched, for buyers or the
+/// user, since trafficLeft was read.
 ///
 /// sold = hoster bytes fetched for buyers this budget day (paid, prefetched, refetched,
 /// failed). Budget day = from one hoster refill to the next when known, else local midnight to
@@ -45,15 +49,19 @@ public:
 
     /// sell_max of §3.
     [[nodiscard]] static std::uint64_t sellMax(const Limits& l, const Traffic& t);
-    /// sell_today of §3 for @p site at @p now; 0 when spent.
+    /// sell_today of §3 without `promised` for @p site at @p now; 0 when spent.
     [[nodiscard]] std::uint64_t sellToday(const QString& site, const Limits& l, const Traffic& t, const QDateTime& now) const;
-    /// sellToday rounded down to whole pieces: `quota` of ProxyState / ProxyAd.
-    [[nodiscard]] std::uint64_t quota(const QString& site, const Limits& l, const Traffic& t, const QDateTime& now) const;
+    /// sellToday less @p promised, rounded down to whole pieces: `quota` of ProxyState / ProxyAd.
+    [[nodiscard]] std::uint64_t quota(const QString& site, const Limits& l, const Traffic& t, const QDateTime& now,
+                                      std::uint64_t promised = 0) const;
     /// sold today at @p site.
     [[nodiscard]] std::uint64_t sold(const QString& site, const QDateTime& now) const;
+    /// Hoster bytes fetched for buyers: into sold and fetched.
     void addSold(const QString& site, std::uint64_t bytes, const QDateTime& now);
-    /// A non-resumable reserve given back unfetched (§3): sold goes down, not below 0.
-    void release(const QString& site, std::uint64_t bytes, const QDateTime& now);
+    /// Hoster bytes the user's own downloads fetched.
+    void addFetched(const QString& site, std::uint64_t bytes);
+    /// trafficLeft was read: fetched counts from here.
+    void trafficRead(const QString& site);
     /// unix s of @p site's next budget day (PAUSED resume_at).
     [[nodiscard]] qint64 nextDay(const QString& site, const QDateTime& now) const;
     /// An account read of @p site: a refill seen starts a new budget day. True: it did.
@@ -75,6 +83,8 @@ private:
         qint64 refillAt = 0;       ///< unix s of the last refill seen; 0: none
         std::optional<bool> resume;
         qint64 resumeAt = 0;       ///< unix s of resume
+        // not saved: bytes since trafficLeft was read (the first read after a start tells anew)
+        std::uint64_t fetched = 0;
         // not saved: the last account read
         qint64 readAt = 0;
         qint64 readLeft = -1;

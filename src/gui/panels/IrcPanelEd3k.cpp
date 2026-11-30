@@ -15,6 +15,7 @@
 #include "panels/Ed3kRoomList.h"
 #include "panels/Ed3kRoomTab.h"
 #include "utils/MediaSniff.h"
+#include "utils/ModalHost.h"
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "app/SkinIcons.h"
@@ -414,6 +415,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         it->name = tab->tabText();
         it->topic = tab->topicText();
         tab->fillNicks(it->nicks);
+        checkEd3kPrivateChat(tab);
         if (const int idx = findTab(key); idx >= 0)
             m_tabWidget->setTabText(idx, it->name);
     }
@@ -428,6 +430,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         removeChannelTab(k);
     m_roomTabsClosed.removeIf([&](const QString& r) { return !present.contains(r); });
     updateNickList();
+    showEd3kInvites(data.value(QStringLiteral("invites")).toArray());
 
     // links that came before the list: a member's tab just shows, the rest are asked now
     for (const QString& link : std::exchange(m_pendingRoomLinks, {})) {
@@ -496,7 +499,7 @@ void IrcPanel::onEd3kRoomPresence(const IpcMessage& msg)
     // a presence comes every 5 min (§2.4): a line only for a change
     const bool known = tab->hasMember(member);
     const QString oldNick = tab->memberNick(member);
-    tab->setMember(member, nick, left);
+    tab->setMember(member, nick, left, msg.fieldBool(5));
     tab->fillNicks(it->nicks);
     const QString shown = Ed3kRoomTab::shownName(nick, member);
     if (left) {
@@ -508,6 +511,7 @@ void IrcPanel::onEd3kRoomPresence(const IpcMessage& msg)
     } else if (oldNick != nick && !thePrefs.ircIgnoreMiscInfoMessages()) {
         appendInfo(key, tr("* %1 is now known as %2").arg(Ed3kRoomTab::shownName(oldNick, member), shown));
     }
+    checkEd3kPrivateChat(tab);
     if (activeChannelName() == key)
         updateNickList();
 }
@@ -1022,6 +1026,12 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
     })->setEnabled(last != nullptr);
     if (const QString memberId = Ed3kRoomTab::memberIdOf(member); !self && !memberId.isEmpty()) {
         const bool muted = tab->isMuted(memberId);
+        // §2.7: only for a member that takes invites (its option, off by default)
+        if (tab->takesInvites(member) && !muted)
+            menu.addAction(skinIcon(QStringLiteral(":/icons/Chat.ico")), tr("Start private chat..."), this, [this, tab = QPointer<Ed3kRoomTab>(tab), member] {
+                if (tab)
+                    startEd3kPrivateChat(tab, member);
+            });
         menu.addAction(skinIcon(QStringLiteral(":/icons/Spam.ico")), muted ? tr("Unmute") : tr("Mute"), this,
                        [this, room, memberId, muted] { muteEd3kMember(room, memberId, !muted); });
     }
@@ -1062,6 +1072,129 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
         menu.addAction(skinIcon(QStringLiteral(":/icons/Restore.ico")), tr("Banned members..."), this,
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kBans(tab); })
             ->setEnabled(!tab->row().value(QStringLiteral("bans")).toArray().isEmpty());
+    }
+}
+
+void IrcPanel::startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey)
+{
+    if (!m_ipc || !tab)
+        return;
+    const QString shown = Ed3kRoomTab::shownName(tab->memberNick(memberKey), memberKey);
+    const bool anon = tab->row().value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
+    const QString cost = anon ? tr("Your anonymous key is used, as in this room.")
+                              : tr("When the other member accepts, both of you learn each other's node and IP address.");
+    const auto answer = QMessageBox::question(this, tr("Private chat"),
+        tr("Invite %1 to a private chat? A private room is made for the two of you. "
+           "Nobody else in this room can read the invitation.\n\n%2").arg(shown, cost));
+    if (answer != QMessageBox::Yes || !m_ipc)
+        return;
+    m_ipc->startEd3kPrivateChat(tab->room(), memberKey, [self = QPointer<IrcPanel>(this), shown](const IpcMessage& r) {
+        if (!self)
+            return;
+        if (!r.isValid() || !r.fieldBool(0)) {
+            // -17: the member's option went off meanwhile
+            if (r.isValid() && r.fieldMap(1).value(QStringLiteral("error")).toInteger() == -17)
+                self->appendInfo(self->activeChannelName(), tr("* %1 takes no private messages").arg(shown), IrcRouting::LineColor::Notice);
+            else
+                self->ed3kRoomFailed(tr("The private chat was not started"), r);
+            return;
+        }
+        const QString room = r.fieldMap(1).value(QStringLiteral("room")).toString();
+        self->m_ipc->requestEd3kRooms(self, [self, room, shown](const IpcMessage& list) {
+            if (!self)
+                return;
+            self->onEd3kRooms(list);
+            self->showEd3kRoom(room);
+            self->appendInfo(Ed3kRoomTab::keyOf(room), tr("* %1 was invited. What you write is kept until the invitation is accepted, "
+                                                          "as long as one of you stays online").arg(shown));
+        });
+    });
+}
+
+void IrcPanel::showEd3kInvites(const QCborArray& invites)
+{
+    QSet<QString> open;
+    for (const QCborValue& v : invites) {
+        const QCborMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        open.insert(id);
+        if (m_inviteBoxes.contains(id))
+            continue;
+        const QString author = m.value(QStringLiteral("author")).toString();
+        Ed3kRoomTab::rememberMemberId(author, m.value(QStringLiteral("authorId")).toString());
+        const QString shown = Ed3kRoomTab::shownName(m.value(QStringLiteral("nick")).toString(), author);
+        const bool anon = m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Private chat"),
+            tr("%1 of the room \"%2\" invites you to a private chat. Accept?").arg(shown, m.value(QStringLiteral("title")).toString()),
+            QMessageBox::NoButton, this);
+        box->setTextFormat(Qt::PlainText);
+        box->setInformativeText(anon ? tr("Your anonymous key is used, as in that room.")
+                                     : tr("The other member then learns your node and IP address. Declining sends nothing."));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setModal(false);
+        auto* accept = box->addButton(tr("Accept"), QMessageBox::AcceptRole);
+        auto* decline = box->addButton(tr("Decline"), QMessageBox::DestructiveRole);
+        // closed: asked again at the next start
+        box->setDefaultButton(decline);
+        box->setEscapeButton(box->addButton(tr("Later"), QMessageBox::RejectRole));
+        connect(accept, &QPushButton::clicked, this, [this, id] {
+            if (!m_ipc)
+                return;
+            m_ipc->acceptEd3kRoomInvite(id, {}, [self = QPointer<IrcPanel>(this)](const IpcMessage& r) {
+                if (!self)
+                    return;
+                if (!r.isValid() || !r.fieldBool(0)) {
+                    self->ed3kRoomFailed(tr("The private chat was not joined"), r);
+                    return;
+                }
+                const QString room = r.fieldMap(1).value(QStringLiteral("room")).toString();
+                self->m_ipc->requestEd3kRooms(self, [self, room](const IpcMessage& list) {
+                    if (!self)
+                        return;
+                    self->onEd3kRooms(list);
+                    self->showEd3kRoom(room);
+                });
+            });
+        });
+        connect(decline, &QPushButton::clicked, this, [this, id] {
+            if (m_ipc)
+                m_ipc->declineEd3kRoomInvite(id);
+        });
+        m_inviteBoxes.insert(id, box);
+        if (const QString room = m.value(QStringLiteral("room")).toString(); roomTab(room))
+            noteMessage(Ed3kRoomTab::keyOf(room), true);
+        else
+            emit messageArrived(true);
+        ModalHost::show(box, this);
+    }
+    // answered elsewhere, the option turned off, or the author banned
+    for (auto it = m_inviteBoxes.begin(); it != m_inviteBoxes.end();) {
+        if (open.contains(it.key())) {
+            ++it;
+            continue;
+        }
+        if (it.value())
+            it.value()->close();
+        it = m_inviteBoxes.erase(it);
+    }
+}
+
+void IrcPanel::showEd3kRoom(const QString& room)
+{
+    m_roomTabsClosed.removeAll(room);
+    ensureRoomTab(room, true);
+}
+
+void IrcPanel::checkEd3kPrivateChat(Ed3kRoomTab* tab)
+{
+    if (!tab->isPrivateChat())
+        return;
+    if (tab->memberCount() <= 2)
+        m_chatsNotAlone.remove(tab->room());
+    else if (!m_chatsNotAlone.contains(tab->room())) {
+        m_chatsNotAlone.insert(tab->room());
+        appendInfo(Ed3kRoomTab::keyOf(tab->room()), tr("* This private chat has more than two members: someone passed its link on"),
+                   IrcRouting::LineColor::Notice);
     }
 }
 

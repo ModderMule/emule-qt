@@ -39,7 +39,7 @@ QString countCell(qint64 n)
 void ForwardingListModel::setForwarding(const QCborMap& m)
 {
     m_running = m.value(QStringLiteral("running")).toBool();
-    m_hiding = m.value(QStringLiteral("hiding")).toBool();
+    m_forwarding = m.value(QStringLiteral("forwarding")).toBool();
     m_totals = m.value(QStringLiteral("totals")).toMap();
 
     std::vector<ForwardRow> rows;
@@ -144,8 +144,8 @@ int ForwardingListModel::neighbourCount() const
 
 QString ForwardingListModel::summary() const
 {
-    if (!m_running || !m_hiding)
-        return tr("Forwarding: off (on while \"Hide my node\" is)");
+    if (!m_running || !m_forwarding)
+        return tr("Forwarding: off (turn it on in Options > ed3k > General > Hiding)");
     const auto total = [this](QLatin1StringView key) { return m_totals.value(key).toInteger(); };
     return tr("Forwarding: %1 path(s), %2, total %3, refused %4")
         .arg(QString::number(total(QLatin1StringView("paths"))), formatByteRate(total(QLatin1StringView("speed"))),

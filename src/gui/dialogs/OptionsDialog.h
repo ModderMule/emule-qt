@@ -47,6 +47,7 @@ class FolderTreeModel;
 class Ed3kOptionsPages;
 class BtI2pPage;
 class IntegrationsPage;
+class UploadsPage;
 class IpcClient;
 class StatisticsPanel;
 
@@ -106,7 +107,8 @@ public:
         PageBtI2p,          // BitTorrent over I2P (BtI2pPage); empty slot without EMULE_HAVE_BITTORRENT
         PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage)
         PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
-        PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab); last: stored indices stay put
+        PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab)
+        PageUploads,        // PowerShare (UploadsPage); last: stored indices stay put
         PageCount
     };
 
@@ -349,6 +351,7 @@ private:
     Ed3kOptionsPages* m_ed3kPages = nullptr;   ///< the ed3k group's pages
     QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds
     IntegrationsPage* m_integrationsPage = nullptr;   ///< Advanced > Integrations
+    UploadsPage* m_uploadsPage = nullptr;             ///< Advanced > Uploads
 
     // General page controls
     QLineEdit* m_nickEdit = nullptr;
@@ -584,6 +587,7 @@ private:
     QCheckBox* m_chatUnreadBadgeCheck = nullptr;
     QCheckBox* m_chatWebLinksCheck = nullptr;
     QCheckBox* m_chatModStarCheck = nullptr;
+    QCheckBox* m_chatRoomPrivateCheck = nullptr;   ///< chatRoomPrivateMessages
     QCheckBox* m_chatRoomMediaCheck = nullptr;
     QCheckBox* m_chatRoomVideosCheck = nullptr;
 

@@ -232,9 +232,12 @@ void tst_IpcStream::tunnelPeers()
     QCOMPARE(r->fieldArray(1).last().toMap().value(QStringLiteral("nodeId")).toString(), node);
     IpcMessage rm(IpcMsgType::RemoveTunnelPeer);
     rm.append(node);
+    QVERIFY(Ed3kTunnelBridge::isPeer(QByteArray::fromHex(node.toLatin1())));
+    QVERIFY(!Ed3kTunnelBridge::isPeer(QByteArray(16, 'x')));
     QVERIFY(run(rm)->fieldBool(0));
     QVERIFY(!run(rm)->fieldBool(0));
     QCOMPARE(thePrefs.ipcTunnelPeers(), before);
+    QVERIFY(!Ed3kTunnelBridge::isPeer(QByteArray::fromHex(node.toLatin1())));
     // the proof: HMAC-SHA256(secret, "qdonkey-pair" || node ID), RFC 4231-style check of the shape
     const QByteArray proof = Ed3kTunnelBridge::pairProof(QByteArray(16, 'k'), QByteArray::fromHex(node.toLatin1()));
     QCOMPARE(proof.size(), 32);

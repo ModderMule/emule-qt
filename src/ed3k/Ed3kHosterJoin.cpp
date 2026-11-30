@@ -196,6 +196,7 @@ struct Ed3kHosterJoin::Entry {
     QJsonObject proxy;
     bool proxyAuto = false;              ///< the switch chose the proxies, not the user
     bool proxyAutoTried = false;         ///< none of use: the link itself (this run)
+    int proxyLogged = -1;   ///< the proxy phase logged last
     qint64 proofUntil = 0;               ///< unverified: proof looked for until then (ms)
     qint64 proofAt = 0;                  ///< next try (not saved)
     QStringList heldFiles;               ///< unverified: what its archive held, kept out of sharing
@@ -346,7 +347,7 @@ QString Ed3kHosterJoin::setViaProxy(quint32 id, bool on)
     if (e->moving)
         return QStringLiteral("being moved");
     if (on && (!m_buyer || m_prefs.proxyBuy == 0))
-        return QStringLiteral("buying through proxies is off");
+        return QStringLiteral("downloading through proxies is off");
     if (on && Ed3kProxyBuyer::publicLink(e->item.url).isEmpty())
         return QStringLiteral("not a web link");
     if (on == e->item.viaProxy)
@@ -364,7 +365,9 @@ QString Ed3kHosterJoin::setViaProxy(quint32 id, bool on)
     e->proxyAuto = false;
     e->proxyAutoTried = !on;   // the user said no
     e->tries = 0;
-    logInfo(on ? QStringLiteral("%1 is downloaded through hoster proxies").arg(e->item.name)
+    e->proxyLogged = -1;
+    logInfo(on ? QStringLiteral("%1 is downloaded through hoster proxies%2")
+                     .arg(e->item.name, paused ? QStringLiteral(" (paused: starts on Resume)") : QString())
                : QStringLiteral("%1 is no longer downloaded through hoster proxies").arg(e->item.name));
     touch(*e);
     if (m_started && !paused)
@@ -1182,6 +1185,17 @@ int Ed3kHosterJoin::runningOpens(const QString& site) const
     }) + std::ranges::count_if(m_ownSamples, [&](const auto& s) {
         return siteOf(QUrl(s.second.url).host().toLower()) == site;
     }));
+}
+
+QString Ed3kHosterJoin::siteOfOpen(Ed3kResolver::TaskId task) const
+{
+    const auto site = [this](const QString& url) { return siteOf(QUrl(url).host().toLower()); };
+    if (const auto it = m_ownSamples.find(task); it != m_ownSamples.end())
+        return site(it->second.url);
+    for (const auto* list : {&m_asks, &m_tails})
+        if (const auto it = list->find(task); it != list->end())
+            return it->second.via.isEmpty() && it->second.kind == ED3K_LINK_OPEN ? site(it->second.url) : QString();
+    return {};
 }
 
 int Ed3kHosterJoin::streamsAt(const QString& host) const
@@ -4926,6 +4940,7 @@ void Ed3kHosterJoin::onProxyPhase(quint32 id, int phase, const QString& arg, qin
         e->item.waitUntil = until * 1000;
         changed(*e);
     };
+    logProxyPhase(*e, phase, arg, until);
     switch (p) {
     case P::Idle: break;
     case P::Searching: setState(*e, State::Queued, Reason::ProxySearching); break;
@@ -4946,6 +4961,42 @@ void Ed3kHosterJoin::onProxyPhase(quint32 id, int phase, const QString& arg, qin
     case P::Gone: setState(*e, State::Gone, Reason::Removed); break;
     case P::BadLink: setState(*e, State::Failed, Reason::LinkRefused, QStringLiteral("invalid")); break;
     }
+}
+
+void Ed3kHosterJoin::logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until)
+{
+    using P = Ed3kProxyBuyer::Phase;
+    if (std::exchange(e.proxyLogged, phase) == phase)
+        return;
+    const auto credits = [](const QString& micro) { return QString::number(micro.toDouble() / 1e6); };
+    QString text;
+    switch (P(phase)) {
+    case P::Searching: text = QStringLiteral("looking for premium uploaders of %1").arg(e.item.host); break;
+    case P::NoProxies: text = QStringLiteral("no premium uploader found for %1").arg(e.item.host); break;
+    case P::OverPrice: text = QStringLiteral("premium uploaders ask more than your limit (from %1 credits per MiB)").arg(credits(arg)); break;
+    case P::NoCredits:
+        text = arg == u"balance" ? QStringLiteral("not enough credits")
+             : arg == u"unread"  ? QStringLiteral("waiting for the credit balance")
+                                 : QStringLiteral("credits are off");
+        break;
+    case P::Hiding: text = QStringLiteral("not through proxies while hiding"); break;
+    case P::Checking: text = QStringLiteral("proxies check the link"); break;
+    case P::Queued: text = QStringLiteral("queued at a proxy, position %1").arg(arg); break;
+    case P::Downloading: text = QStringLiteral("downloading through %1 proxy(s)").arg(arg); break;
+    case P::Paused: text = QStringLiteral("the proxies are busy or their budget is used up"); break;
+    case P::SpendCap: text = QStringLiteral("your daily limit for proxies is reached"); break;
+    case P::TooLarge: text = QStringLiteral("only one proxy and nothing to compare it with, the file is too large for that"); break;
+    case P::Disputed: text = QStringLiteral("two proxies sent different bytes, waiting for a third"); break;
+    case P::Verifying: text = QStringLiteral("whole, looking for proof of the file"); break;
+    case P::Changed: text = QStringLiteral("the hoster replaced the file"); break;
+    case P::Gone: text = QStringLiteral("the hoster says the file was removed"); break;
+    case P::BadLink: text = QStringLiteral("the link was refused"); break;
+    case P::LedgerDown: text = QStringLiteral("paused, the credit ledger cannot be reached"); break;
+    case P::Idle: return;
+    }
+    if (until > 0)
+        text += QStringLiteral(", next try at %1").arg(QDateTime::fromSecsSinceEpoch(until).toString(QStringLiteral("HH:mm")));
+    logInfo(QStringLiteral("proxy download of %1: %2").arg(e.item.name, text));
 }
 
 void Ed3kHosterJoin::onProxyBlock(quint32 id, quint64 offset, const QByteArray& data, bool rooted)

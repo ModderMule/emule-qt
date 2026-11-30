@@ -380,6 +380,11 @@ struct Preferences::Data {
     int extractMetaData = 1;         // 0=never, 1=MediaInfo library
     uint32 queueSize = 5000;         // Upload queue size (2000-50000)
     uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12-256), 0 = automatic
+    uint32 powerShareMode = 0;        // PowerShareMode of files without their own: off
+    uint32 powerShareOnSources = 2;   // automatic: on at this many complete sources or fewer
+    uint32 powerShareOffSources = 5;  // automatic: off at this many or more
+    uint32 powerShareStopCopies = 3;  // automatic: off after this many copies uploaded, 0 = never
+    uint32 powerShareSlotPercent = 75; // most upload slots PowerShare takes while others wait
     bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached
 
     // Upload SpeedSense (USS)
@@ -655,6 +660,7 @@ struct Preferences::Data {
     bool chatUnreadBadge = true;    // red "!" on the toolbar buttons + status bar icon
     bool chatWebLinks = true;     // chats: web links clickable too (off: ed2k/ed3k/magnet only)
     bool chatModStar = false;       // room moderators: gold star, else "@"
+    bool chatRoomPrivateMessages = false;   // ed3k room members may invite us to a private chat
     bool chatRoomMedia = true;      // room images shown (fetched by themselves)
     bool chatRoomVideos = false;    // room videos fetched by themselves too
 
@@ -910,6 +916,7 @@ struct Preferences::Data {
     bool ed3kAnonHttp = false;         // HTTP sources of anonymous downloads through the report proxy
     int ed3kHops = 1;                  // 0 to 3, every use (0: deniable, hops.md §2.6)
     int ed3kHopShare = 25;             // % of the upload limit for others' paths (§5)
+    bool ed3kForward = true;           // forward for others also while not hiding (§5)
     // share reports under the anonymous key (subscription.md §5.3): only through this proxy
     int ed3kReportProxyType = 0;       // 0 off, PROXYTYPE_SOCKS5, PROXYTYPE_HTTP11
     QString ed3kReportProxyHost;
@@ -1718,6 +1725,17 @@ void Preferences::setUploadSlotTargetRate(uint32 val)
 {
     set(&Data::uploadSlotTargetRate, val ? std::clamp<uint32>(val, 12, 256) : 0);
 }
+
+uint32 Preferences::powerShareMode() const { return get(&Data::powerShareMode); }
+void Preferences::setPowerShareMode(uint32 val) { set(&Data::powerShareMode, val <= 2 ? val : 0); }
+uint32 Preferences::powerShareOnSources() const { return get(&Data::powerShareOnSources); }
+void Preferences::setPowerShareOnSources(uint32 val) { set(&Data::powerShareOnSources, std::clamp<uint32>(val, 1, 500)); }
+uint32 Preferences::powerShareOffSources() const { return get(&Data::powerShareOffSources); }
+void Preferences::setPowerShareOffSources(uint32 val) { set(&Data::powerShareOffSources, std::clamp<uint32>(val, 2, 1000)); }
+uint32 Preferences::powerShareStopCopies() const { return get(&Data::powerShareStopCopies); }
+void Preferences::setPowerShareStopCopies(uint32 val) { set(&Data::powerShareStopCopies, std::min<uint32>(val, 1000)); }
+uint32 Preferences::powerShareSlotPercent() const { return get(&Data::powerShareSlotPercent); }
+void Preferences::setPowerShareSlotPercent(uint32 val) { set(&Data::powerShareSlotPercent, std::clamp<uint32>(val, 10, 100)); }
 
 bool Preferences::uploadUnderfillSlots() const { return get(&Data::uploadUnderfillSlots); }
 
@@ -2975,6 +2993,8 @@ int Preferences::ed3kHops() const { return get(&Data::ed3kHops); }
 void Preferences::setEd3kHops(int val) { set(&Data::ed3kHops, std::clamp(val, 0, 3)); }
 int Preferences::ed3kHopShare() const { return get(&Data::ed3kHopShare); }
 void Preferences::setEd3kHopShare(int val) { set(&Data::ed3kHopShare, std::clamp(val, 1, 100)); }
+bool Preferences::ed3kForward() const { return get(&Data::ed3kForward); }
+void Preferences::setEd3kForward(bool val) { set(&Data::ed3kForward, val); }
 int Preferences::ed3kReportProxyType() const { return get(&Data::ed3kReportProxyType); }
 void Preferences::setEd3kReportProxyType(int val) { set(&Data::ed3kReportProxyType, reportProxyType(val)); }
 QString Preferences::ed3kReportProxyHost() const { return get(&Data::ed3kReportProxyHost); }
@@ -3959,6 +3979,8 @@ bool Preferences::chatWebLinks() const { return get(&Data::chatWebLinks); }
 void Preferences::setChatWebLinks(bool val) { set(&Data::chatWebLinks, val); }
 bool Preferences::chatModStar() const { return get(&Data::chatModStar); }
 void Preferences::setChatModStar(bool val) { set(&Data::chatModStar, val); }
+bool Preferences::chatRoomPrivateMessages() const { return get(&Data::chatRoomPrivateMessages); }
+void Preferences::setChatRoomPrivateMessages(bool val) { set(&Data::chatRoomPrivateMessages, val); }
 bool Preferences::chatRoomMedia() const { return get(&Data::chatRoomMedia); }
 void Preferences::setChatRoomMedia(bool val) { set(&Data::chatRoomMedia, val); }
 bool Preferences::chatRoomVideos() const { return get(&Data::chatRoomVideos); }
@@ -4686,6 +4708,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kHashRamMiB"), static_cast<qint64>(ed3kHashRamMiB()));
     prefs.insert(QStringLiteral("ed3kKadStoreMiB"), static_cast<qint64>(ed3kKadStoreMiB()));
     prefs.insert(QStringLiteral("ed3kRoomHistoryStore"), ed3kRoomHistoryStore());
+    prefs.insert(QStringLiteral("chatRoomPrivateMessages"), chatRoomPrivateMessages());
     prefs.insert(QStringLiteral("ed3kRoomHistoryMax"), static_cast<qint64>(ed3kRoomHistoryMax()));
     prefs.insert(QStringLiteral("ed3kJointDownloads"), ed3kJointDownloads());
     prefs.insert(QStringLiteral("ed3kShareUsenetPosts"), ed3kShareUsenetPosts());
@@ -4706,6 +4729,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kAnonHttp"), ed3kAnonHttp());
     prefs.insert(QStringLiteral("ed3kHops"), static_cast<qint64>(ed3kHops()));
     prefs.insert(QStringLiteral("ed3kHopShare"), static_cast<qint64>(ed3kHopShare()));
+    prefs.insert(QStringLiteral("ed3kForward"), ed3kForward());
     prefs.insert(QStringLiteral("ed3kReportProxyType"), static_cast<qint64>(ed3kReportProxyType()));
     prefs.insert(QStringLiteral("ed3kReportProxyHost"), ed3kReportProxyHost());
     prefs.insert(QStringLiteral("ed3kReportProxyPort"), static_cast<qint64>(ed3kReportProxyPort()));
@@ -4832,6 +4856,11 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("queueSize"), static_cast<qint64>(queueSize()));
     prefs.insert(QStringLiteral("uploadSlotTargetRate"), static_cast<qint64>(uploadSlotTargetRate()));
     prefs.insert(QStringLiteral("uploadUnderfillSlots"), uploadUnderfillSlots());
+    prefs.insert(QStringLiteral("powerShareMode"), static_cast<qint64>(powerShareMode()));
+    prefs.insert(QStringLiteral("powerShareOnSources"), static_cast<qint64>(powerShareOnSources()));
+    prefs.insert(QStringLiteral("powerShareOffSources"), static_cast<qint64>(powerShareOffSources()));
+    prefs.insert(QStringLiteral("powerShareStopCopies"), static_cast<qint64>(powerShareStopCopies()));
+    prefs.insert(QStringLiteral("powerShareSlotPercent"), static_cast<qint64>(powerShareSlotPercent()));
     prefs.insert(QStringLiteral("rememberUploadQueue"), rememberUploadQueue());
     // USS
     prefs.insert(QStringLiteral("dynUpEnabled"), dynUpEnabled());
@@ -5140,6 +5169,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kKadStoreMiB =
         static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kKadStoreMiB")).toInteger(0), 0, kMaxEd3kKadStoreMiB));
     m_data->ed3kRoomHistoryStore = p.value(QStringLiteral("ed3kRoomHistoryStore")).toBool(true);
+    m_data->chatRoomPrivateMessages = p.value(QStringLiteral("chatRoomPrivateMessages")).toBool(false);
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
         p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000), kMinEd3kRoomHistoryMax, kMaxEd3kRoomHistoryMax));
     m_data->ed3kJointDownloads = p.value(QStringLiteral("ed3kJointDownloads")).toBool(true);
@@ -5161,6 +5191,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kAnonHttp = p.value(QStringLiteral("ed3kAnonHttp")).toBool(false);
     m_data->ed3kHops = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHops")).toInteger(1), 0, 3));
     m_data->ed3kHopShare = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHopShare")).toInteger(25), 1, 100));
+    m_data->ed3kForward = p.value(QStringLiteral("ed3kForward")).toBool(true);
     m_data->ed3kReportProxyType = reportProxyType(static_cast<int>(p.value(QStringLiteral("ed3kReportProxyType")).toInteger(0)));
     m_data->ed3kReportProxyHost = p.value(QStringLiteral("ed3kReportProxyHost")).toString().trimmed();
     m_data->ed3kReportProxyPort = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kReportProxyPort")).toInteger(0), 0, 65535));
@@ -5243,6 +5274,11 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->queueSize                   = static_cast<uint32>(p.value(QStringLiteral("queueSize")).toInteger());
     m_data->uploadSlotTargetRate        = static_cast<uint32>(p.value(QStringLiteral("uploadSlotTargetRate")).toInteger());
     m_data->uploadUnderfillSlots        = p.value(QStringLiteral("uploadUnderfillSlots")).toBool(false);
+    m_data->powerShareMode = static_cast<uint32>(p.value(QStringLiteral("powerShareMode")).toInteger(0));
+    m_data->powerShareOnSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOnSources")).toInteger(2));
+    m_data->powerShareOffSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOffSources")).toInteger(5));
+    m_data->powerShareStopCopies = static_cast<uint32>(p.value(QStringLiteral("powerShareStopCopies")).toInteger(3));
+    m_data->powerShareSlotPercent = static_cast<uint32>(p.value(QStringLiteral("powerShareSlotPercent")).toInteger(75));
 
     // USS
     m_data->dynUpEnabled                       = p.value(QStringLiteral("dynUpEnabled")).toBool();
@@ -5413,6 +5449,14 @@ void Preferences::validate()
     // uploadSlotTargetRate: 0 = automatic, else 12–256 KiB/s (the Options slider)
     if (m_data->uploadSlotTargetRate != 0)
         m_data->uploadSlotTargetRate = std::clamp<uint32>(m_data->uploadSlotTargetRate, 12, 256);
+
+    // PowerShare: as the setters
+    if (m_data->powerShareMode > 2)
+        m_data->powerShareMode = 0;
+    m_data->powerShareOnSources = std::clamp<uint32>(m_data->powerShareOnSources, 1, 500);
+    m_data->powerShareOffSources = std::clamp<uint32>(m_data->powerShareOffSources, 2, 1000);
+    m_data->powerShareStopCopies = std::min<uint32>(m_data->powerShareStopCopies, 1000);
+    m_data->powerShareSlotPercent = std::clamp<uint32>(m_data->powerShareSlotPercent, 10, 100);
 
     // deadServerRetries: max 99 (the Options spin box); 0 = never disable, left alone
     m_data->deadServerRetries = std::min<uint32>(m_data->deadServerRetries, 99);
@@ -5693,6 +5737,11 @@ bool Preferences::load(const QString& filePath)
             m_data->maxGraphUploadRate = b["maxGraphUploadRate"].as<uint32>(m_data->maxGraphUploadRate);
             m_data->uploadSlotTargetRate = b["uploadSlotTargetRate"].as<uint32>(m_data->uploadSlotTargetRate);
             m_data->uploadUnderfillSlots = b["uploadUnderfillSlots"].as<bool>(m_data->uploadUnderfillSlots);
+            m_data->powerShareMode = b["powerShareMode"].as<uint32>(m_data->powerShareMode);
+            m_data->powerShareOnSources = b["powerShareOnSources"].as<uint32>(m_data->powerShareOnSources);
+            m_data->powerShareOffSources = b["powerShareOffSources"].as<uint32>(m_data->powerShareOffSources);
+            m_data->powerShareStopCopies = b["powerShareStopCopies"].as<uint32>(m_data->powerShareStopCopies);
+            m_data->powerShareSlotPercent = b["powerShareSlotPercent"].as<uint32>(m_data->powerShareSlotPercent);
             m_data->maxGraphDownloadRate = b["maxGraphDownloadRate"].as<uint32>(m_data->maxGraphDownloadRate);
             m_data->dynUpEnabled = b["dynUpEnabled"].as<bool>(m_data->dynUpEnabled);
             m_data->dynUpPingTolerance = b["dynUpPingTolerance"].as<int>(m_data->dynUpPingTolerance);
@@ -6103,6 +6152,7 @@ bool Preferences::load(const QString& filePath)
             m_data->chatUnreadBadge = ch["chatUnreadBadge"].as<bool>(m_data->chatUnreadBadge);
             m_data->chatWebLinks = ch["chatWebLinks"].as<bool>(m_data->chatWebLinks);
             m_data->chatModStar = ch["chatModStar"].as<bool>(m_data->chatModStar);
+            m_data->chatRoomPrivateMessages = ch["chatRoomPrivateMessages"].as<bool>(m_data->chatRoomPrivateMessages);
             m_data->chatRoomMedia = ch["chatRoomMedia"].as<bool>(m_data->chatRoomMedia);
             m_data->chatRoomVideos = ch["chatRoomVideos"].as<bool>(m_data->chatRoomVideos);
         }
@@ -6675,6 +6725,7 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kAnonHttp = e3["anonHttp"].as<bool>(m_data->ed3kAnonHttp);
             m_data->ed3kHops = std::clamp(e3["hops"].as<int>(m_data->ed3kHops), 0, 3);
             m_data->ed3kHopShare = std::clamp(e3["hopShare"].as<int>(m_data->ed3kHopShare), 1, 100);
+            m_data->ed3kForward = e3["forward"].as<bool>(m_data->ed3kForward);
             if (auto rp = e3["reportProxy"]) {
                 m_data->ed3kReportProxyType = reportProxyType(rp["type"].as<int>(m_data->ed3kReportProxyType));
                 m_data->ed3kReportProxyHost = QString::fromStdString(rp["host"].as<std::string>(m_data->ed3kReportProxyHost.toStdString())).trimmed();
@@ -7446,6 +7497,11 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "maxGraphUploadRate" << YAML::Value << m_data->maxGraphUploadRate;
     out << YAML::Key << "uploadSlotTargetRate" << YAML::Value << m_data->uploadSlotTargetRate;
     out << YAML::Key << "uploadUnderfillSlots" << YAML::Value << m_data->uploadUnderfillSlots;
+    out << YAML::Key << "powerShareMode" << YAML::Value << m_data->powerShareMode;
+    out << YAML::Key << "powerShareOnSources" << YAML::Value << m_data->powerShareOnSources;
+    out << YAML::Key << "powerShareOffSources" << YAML::Value << m_data->powerShareOffSources;
+    out << YAML::Key << "powerShareStopCopies" << YAML::Value << m_data->powerShareStopCopies;
+    out << YAML::Key << "powerShareSlotPercent" << YAML::Value << m_data->powerShareSlotPercent;
     out << YAML::Key << "maxGraphDownloadRate" << YAML::Value << m_data->maxGraphDownloadRate;
     out << YAML::Key << "dynUpEnabled" << YAML::Value << m_data->dynUpEnabled;
     out << YAML::Key << "dynUpPingTolerance" << YAML::Value << m_data->dynUpPingTolerance;
@@ -7840,6 +7896,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "chatUnreadBadge" << YAML::Value << m_data->chatUnreadBadge;
     out << YAML::Key << "chatWebLinks" << YAML::Value << m_data->chatWebLinks;
     out << YAML::Key << "chatModStar" << YAML::Value << m_data->chatModStar;
+    out << YAML::Key << "chatRoomPrivateMessages" << YAML::Value << m_data->chatRoomPrivateMessages;
     out << YAML::Key << "chatRoomMedia" << YAML::Value << m_data->chatRoomMedia;
     out << YAML::Key << "chatRoomVideos" << YAML::Value << m_data->chatRoomVideos;
     out << YAML::EndMap;
@@ -8271,6 +8328,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "anonHttp" << YAML::Value << m_data->ed3kAnonHttp;
     out << YAML::Key << "hops" << YAML::Value << m_data->ed3kHops;
     out << YAML::Key << "hopShare" << YAML::Value << m_data->ed3kHopShare;
+    out << YAML::Key << "forward" << YAML::Value << m_data->ed3kForward;
     out << YAML::Key << "reportProxy" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "type" << YAML::Value << m_data->ed3kReportProxyType;
     out << YAML::Key << "host" << YAML::Value << m_data->ed3kReportProxyHost.toStdString();

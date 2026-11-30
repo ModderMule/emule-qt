@@ -22,6 +22,7 @@
 #include <QTimer>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -74,11 +75,18 @@ public:
     /// no word of 3 characters).
     bool search(const QString& words);
     [[nodiscard]] bool searching() const { return m_searching; }
-    /// Asks every friend; State: one runs, Busy: too soon, NotFound: no friend.
+    /// Asks every friend but those setSkip() leaves out; State: no node, Busy: one runs or too
+    /// soon, NotFound: no friend to ask.
     ::ed3k::Result<> askFriends();
     [[nodiscard]] bool askingFriends() const { return !m_asked.empty(); }
     /// Unix time from which askFriends() is taken again; 0: now.
     [[nodiscard]] qint64 friendsNext() const;
+    /// Friends of the last round, and those of them that gave a list. 0: none this run.
+    [[nodiscard]] int friendsAsked() const { return int(m_round.size()); }
+    [[nodiscard]] int friendsAnswered() const { return int(m_answered.size()); }
+    /// Friends not asked: the own paired phones, they recommend nothing.
+    using Skip = std::function<bool(const ::ed3k::NodeId& node)>;
+    void setSkip(Skip skip) { m_skip = std::move(skip); }
 
     using Judge = std::function<Ed3kSearch::Verdict(const ::ed3k::FoundFile& found)>;
     /// Filter lists: Hide leaves a found file out, Mark shows its rooms marked.
@@ -111,6 +119,7 @@ private:
     Ed3kRooms& m_rooms;
     Ed3kRoomFiles m_files;
     Judge m_judge;
+    Skip m_skip;
     std::map<QString, Found> m_found;   ///< by Found::key
     // own listings: room → the file published
     struct Own {
@@ -130,6 +139,8 @@ private:
     QTimer m_searchTimer;
     // friends
     std::set<::ed3k::NodeId> m_asked;   ///< friends whose answer is awaited
+    std::set<::ed3k::NodeId> m_round;      ///< all asked in the last round
+    std::set<::ed3k::NodeId> m_answered;   ///< those of m_round that gave a list
     qint64 m_friendsAt = 0;             ///< the last round began or ended (Unix)
     QTimer m_friendsTimer;
 };

@@ -241,13 +241,18 @@ public:
     /// Fetch a post's file now (a click).
     int fetchEd3kRoomMedia(const QString& room, const QString& root, ResponseCallback callback = nullptr);
     // rooms found (room.md §5.1, §5.2)
-    /// -> {running, searching, asking, friendsNext, rooms: [{link, title, about, ...}]}
+    /// -> {running, searching, asking, friendsNext, friendsAsked, friendsAnswered, rooms: [{link, title, about, ...}]}
     void requestEd3kRoomDirectory(const QObject* owner, ResponseCallback callback);
     int findEd3kRooms(const QString& words, ResponseCallback callback = nullptr);
     /// -16: one runs or ran within 5 min; -18: no friends
     int askEd3kFriendRooms(ResponseCallback callback = nullptr);
     int setEd3kRoomListed(const QString& room, bool on, ResponseCallback callback = nullptr);
     int setEd3kRoomRecommended(const QString& room, bool on, ResponseCallback callback = nullptr);
+    // private chats (room.md §2.7) -> {room}
+    int startEd3kPrivateChat(const QString& room, const QString& member, ResponseCallback callback = nullptr);
+    /// @p nick "": the shared room's
+    int acceptEd3kRoomInvite(const QString& id, const QString& nick, ResponseCallback callback = nullptr);
+    int declineEd3kRoomInvite(const QString& id, ResponseCallback callback = nullptr);
 
     // -- My ed3k Sets (the user's own sets, IPC 1145-1148, batch 15) -------------
     // Ids: FileSet.id as 32 hex digits; kinds 1 open, 2 hidden, 3 paid. Failure: [false, {error}].

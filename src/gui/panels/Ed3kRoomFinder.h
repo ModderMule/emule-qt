@@ -61,7 +61,10 @@ private:
     bool m_searching = false;
     bool m_asking = false;
     qint64 m_friendsNext = 0;      ///< Unix s, 0 = now
+    int m_friendsAsked = 0;        ///< of the last round
+    int m_friendsAnswered = 0;
     bool m_noFriends = false;
+    bool m_askedLast = false;      ///< friends, not Kad: the status tells how many answered
     bool m_shownOnce = false;
     bool m_searched = false;       ///< a search was started here
 };

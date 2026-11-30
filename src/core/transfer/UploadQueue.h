@@ -216,6 +216,10 @@ public:
 
     [[nodiscard]] uint64 maxClientScore() const { return m_maxScore; }
 
+    /// PowerShare holds its share of the slots (thePrefs.powerShareSlotPercent(), always
+    /// at least one, one kept for the rest) and a normal client could take the next one.
+    [[nodiscard]] bool powerShareCapped(uint64 curTick) const;
+
     /// Upload slots of another network on the same line (ed3k, set by the daemon): counted
     /// with ours by acceptNewClient() and the slot ladder, not by the minimum. 0 = none.
     void setForeignSlots(int count) { m_foreignSlots = std::max(0, count); }
@@ -340,6 +344,8 @@ private:
     [[nodiscard]] bool queueLimitRejects(const UpDownClient* client);
 
     // Slot management
+    /// Not passed over for this slot round: no cooldown, no failing sessions.
+    [[nodiscard]] bool mayTakeSlot(const UpDownClient* client, uint64 curTick) const;
     UpDownClient* findBestClientInQueue();
     bool forceNewClient(bool allowEmptyWaitingQueue = false);
 
@@ -381,6 +387,7 @@ private:
     /// checkForTimeOver()'s score kick. Both are inert while thePrefs.transferFullChunks()
     /// is on, which is the default — MFC gates them the same way.
     uint64 m_maxScore = 0;
+    uint64 m_maxPowerShareScore = 0;   // same, of the PowerShare lane
     int m_foreignSlots = 0;
     uint64 m_lastCalculatedMaxScore = 0;
 

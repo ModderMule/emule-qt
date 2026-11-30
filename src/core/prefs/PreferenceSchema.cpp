@@ -106,6 +106,13 @@ using Kind = PrefSpec::Kind;
                 "Target rate per upload slot; fewer slots at a higher rate. 0 = automatic, else 12-256.");
     t << flag("uploadUnderfillSlots", "Open extra upload slots, up to twice the normal count, while the "
               "upload limit is not reached because the peers take too little.");
+    t << number("powerShareMode", 0, 2, "", "PowerShare for shared files without a mode of their own: their "
+                "requesters go ahead of the normal upload queue. 0 = off, 1 = on, 2 = automatic.");
+    t << number("powerShareOnSources", 1, 500, "", "Automatic PowerShare starts at this many complete sources or fewer.");
+    t << number("powerShareOffSources", 2, 1000, "", "Automatic PowerShare ends at this many complete sources or more.");
+    t << number("powerShareStopCopies", 0, 1000, "", "Automatic PowerShare ends after this many copies uploaded. 0 = never.");
+    t << number("powerShareSlotPercent", 10, 100, "%", "Most upload slots PowerShare takes while others wait; one slot "
+                "always stays for them.");
 
     // --- Networks ---
     t << flag("networkED2K", "Use the eD2K server network. Gates the automatic connect at start only.");
@@ -190,6 +197,7 @@ using Kind = PrefSpec::Kind;
                 "1 = friends, 2 = everybody.");
     t << flag("enableSearchResultFilter", "Hide search results rated as spam.");
     t << flag("msgOnlyFriends", "Accept chat messages from friends only.");
+    t << flag("chatRoomPrivateMessages", "Members of ed3k rooms may invite you to a private chat.");
     t << flag("enableSpamFilter", "Filter chat spam.");
 
     // --- Upload ---
@@ -318,6 +326,7 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kHops", 0, 3, "", "Hops of every path while hiding (0 = deniable, not hidden; 1 = a relay that sees "
                                       "everything, not anonymity). Forwarding for others is always on while hiding.");
     t << number("ed3kHopShare", 1, 100, "%", "Share of the upload limit given to the paths of others.");
+    t << flag("ed3kForward", "Forward traffic for other hiding nodes also while this node is not hidden. Default on.");
     t << advanced(number("ed3kReportProxyType", 0, 5, "", "Proxy for share reports under the anonymous key (0 = off: "
                                                           "none sent; 3 = SOCKS5, 5 = HTTP). They never go directly."));
     t << advanced(text("ed3kReportProxyHost", 255, "Host of the proxy for share reports under the anonymous key."));

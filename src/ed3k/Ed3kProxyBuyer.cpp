@@ -33,6 +33,7 @@ constexpr int kTickMs = 5'000;
 constexpr std::int64_t kSearchEveryS = 10 * 60;     ///< while too few proxies are known
 constexpr std::int64_t kRetryS = 60;                ///< a stream lost
 constexpr std::int64_t kBusyS = 30 * 60;            ///< REFUSED{BUSY} without a hint
+constexpr std::int64_t kFetchFailedS = 10 * 60;     ///< REFUSED{FETCH_FAILED} without a hint (§5)
 constexpr std::int64_t kLimitS = 3600;              ///< REFUSED{LIMIT}: the Check rate's hour
 constexpr std::int64_t kRefusedS = 24 * 3600;       ///< the other refusals
 constexpr std::int64_t kVerifyS = 90;               ///< an ALIAS proof takes this long at most
@@ -64,6 +65,7 @@ constexpr std::uint32_t kChanged = 6;
 constexpr std::uint32_t kReasonGone = 3;
 constexpr std::uint32_t kReasonBusy = 7;
 constexpr std::uint32_t kReasonLimit = 8;
+constexpr std::uint32_t kReasonFetchFailed = 9;
 
 QString endpointText(const std::optional<ffi::Address>& a)
 {
@@ -655,7 +657,7 @@ void Ed3kProxyBuyer::ownFetched(quint32 id, std::uint32_t piece, const Key& cv, 
     b->ownFails = 0;
     // a mirror of the download: it tells about that link
     const auto at = url.isEmpty() ? std::nullopt : linkAt(*b, url);
-    const auto o = b->plan.own(piece, {cv, day, proves || at, fromLink || at, at.value_or(0)});
+    const auto o = b->plan.own(piece, {cv, day, proves || at, fromLink || at, at.value_or(0), now()});
     if (const int n = b->plan.ownInconclusive(); n > 0)
         logHosterDebug([n]() -> QString {
             return QStringLiteral("proxy download: %1 piece(s) differ from a later own fetch, the hoster may have replaced the file").arg(n);
@@ -761,6 +763,7 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         k.sig = QByteArray(reinterpret_cast<const char*>(c->commit.sig.data()), qsizetype(c->commit.sig.size()));
         const From from{it->second.node, it->second.link};
         const bool known = b->plan.compared(from.link);
+        k.at = now();
         apply(*b, b->plan.commit(from, k));
         // its first piece fits the proven root: verified from here on
         if (b->root && !known && m_streams.contains(c->stream) && b->plan.compared(from.link))
@@ -1530,6 +1533,8 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         p.resumeAt = t + kRefusedS;
         if (s.reason == kReasonBusy)
             p.resumeAt = s.resumeAt > std::uint64_t(t) ? std::int64_t(s.resumeAt) : t + kBusyS;
+        else if (s.reason == kReasonFetchFailed)
+            p.resumeAt = s.resumeAt > std::uint64_t(t) ? std::int64_t(s.resumeAt) : t + kFetchFailedS;
         else if (s.reason == kReasonLimit)
             p.resumeAt = t + kLimitS;
         logHosterDebug([&]() -> QString { return QStringLiteral("proxy download: a proxy refused (reason %1)").arg(s.reason); });

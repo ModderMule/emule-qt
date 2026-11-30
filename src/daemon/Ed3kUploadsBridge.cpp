@@ -562,7 +562,7 @@ QCborMap forwarding()
         return out;
     const auto now = s_uploads->session().now();
     out.insert(QStringLiteral("running"), true);
-    out.insert(QStringLiteral("hiding"), s_uploads->session().hide().hiding());
+    out.insert(QStringLiteral("forwarding"), s_uploads->session().hide().forwarding());
     if (const auto t = eng->hopsTotals(now))
         out.insert(QStringLiteral("totals"),
                    QCborMap{{QStringLiteral("paths"), qint64(t->paths)},

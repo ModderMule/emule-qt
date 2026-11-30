@@ -9,9 +9,7 @@
 #include "prefs/Preferences.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
-#include "search/SearchParams.h"
-#include "search/SearchQueue.h"
-#include "search/SearchStarter.h"
+#include "search/ServerHashSearch.h"
 #include "server/Server.h"
 #include "server/ServerConnect.h"
 #include "transfer/DownloadQueue.h"
@@ -22,81 +20,6 @@
 #include <QPointer>
 
 namespace eMule {
-
-namespace {
-
-// One `ed2k::<hash>` search on the connected server. Internal: the GUI never sees it.
-class ServerSizeSearch : public QObject {
-public:
-    ServerSizeSearch(SearchList& list, uint32 searchID, QByteArray hash, uint64 low,
-                     uint64 high, PartFileSizeLookup::Done done)
-        : m_list(list), m_searchID(searchID), m_hash(std::move(hash)), m_low(low), m_high(high)
-        , m_done(std::move(done))
-    {
-        connect(&list, &SearchList::tabHeaderUpdated, this, [this](uint32 id) {
-            if (id == m_searchID)
-                evaluate(false);
-        });
-        connect(&list, &SearchList::searchStateChanged, this, [this](const SearchStatus& s) {
-            if (s.searchID == m_searchID
-                && (s.state == SearchRunState::Finished || s.state == SearchRunState::Failed))
-                evaluate(true);
-        });
-    }
-
-    void cancel()
-    {
-        m_done = nullptr;
-        close();
-    }
-
-private:
-    void evaluate(bool over)
-    {
-        if (!m_done)
-            return;
-        const auto* hash = reinterpret_cast<const uint8*>(m_hash.constData());
-        const SearchFile* found = m_list.searchFileByHash(hash, m_searchID);
-        const uint64 size = found ? static_cast<uint64>(found->fileSize()) : 0;
-        const bool inRange = size > m_low && size < m_high;
-        if (!inRange && !over)
-            return;   // more answers may come
-
-        QString reason;
-        if (!inRange) {
-            const Server* server = theApp.serverConnect ? theApp.serverConnect->currentServer()
-                                                        : nullptr;
-            const QString name = server ? server->name() : QStringLiteral("?");
-            reason = found
-                ? QStringLiteral("server %1 reported %2, not a size this hashset allows")
-                      .arg(argStr(name), argStr(size))
-                : QStringLiteral("server %1 returned no size (it may not support ed2k:: hash "
-                                 "searches)").arg(name);
-        }
-        auto done = std::move(m_done);
-        m_done = nullptr;
-        close();
-        done(inRange ? size : 0, reason);
-    }
-
-    void close()
-    {
-        // Deferred: this runs inside the list's own signal
-        QTimer::singleShot(0, this, [this] {
-            removeSearch(m_list, m_searchID);
-            deleteLater();
-        });
-    }
-
-    SearchList& m_list;
-    uint32 m_searchID;
-    QByteArray m_hash;
-    uint64 m_low;
-    uint64 m_high;
-    PartFileSizeLookup::Done m_done;
-};
-
-} // namespace
 
 PartFileSizeLookup::PartFileSizeLookup(QObject* parent)
     : PartFileSizeLookup(realBackend(), parent)
@@ -166,26 +89,29 @@ PartFileSizeLookup::Backend PartFileSizeLookup::realBackend()
     };
     b.startServer = [](const QByteArray& hash, uint64 low, uint64 high,
                        Done done) -> std::function<void()> {
-        // A link, not a bare "ed2k::<hex>": the parser turns it into that keyword
-        const QString hex = md4str(reinterpret_cast<const uint8*>(hash.constData()));
-        SearchParams params;
-        params.type = SearchType::Ed2kServer;
-        params.expression = QStringLiteral("ed2k://|file|%1|%2|%1|/").arg(hex).arg(low);
-        params.searchTitle = hex;
-        params.internal = true;
-        // Queued behind the user's server search, never cancelling it. Sending it does
-        // drop that search's pending "more results" page (SearchQueue::pump).
-        const SearchStartResult started = startSearch(*theApp.searchList, params);
-        if (!started.ok) {
-            done(0, QStringLiteral("hash search refused: %1").arg(started.error));
-            return nullptr;
-        }
-        QPointer search = new ServerSizeSearch(*theApp.searchList, started.searchID, hash, low,
-                                               high, std::move(done));
-        return [search] {
-            if (search)
-                search->cancel();
+        auto verdict = [done, low, high](const SearchFile* found, bool over) {
+            const uint64 size = found ? static_cast<uint64>(found->fileSize()) : 0;
+            if (size > low && size < high) {
+                done(size, {});
+                return true;
+            }
+            if (over) {
+                const Server* server = theApp.serverConnect ? theApp.serverConnect->currentServer()
+                                                            : nullptr;
+                const QString name = server ? server->name() : QStringLiteral("?");
+                done(0, found
+                    ? QStringLiteral("server %1 reported %2, not a size this hashset allows")
+                          .arg(argStr(name), argStr(size))
+                    : QStringLiteral("server %1 returned no size (it may not support ed2k:: hash "
+                                     "searches)").arg(name));
+            }
+            return false;
         };
+        QString error;
+        auto cancel = startServerHashSearch(*theApp.searchList, hash, low, std::move(verdict), &error);
+        if (!cancel)
+            done(0, QStringLiteral("hash search refused: %1").arg(error));
+        return cancel;
     };
     b.startKad = [](const QByteArray& hash, uint64 low, uint64 high,
                     Done done) -> std::function<void()> {

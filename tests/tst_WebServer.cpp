@@ -382,7 +382,7 @@ public:
     QString setViaProxy(quint32 id, bool on) override
     {
         calls << QStringLiteral("proxy:%1:%2").arg(id).arg(int(on));
-        return id == 8 ? QStringLiteral("buying through proxies is off") : QString();
+        return id == 8 ? QStringLiteral("downloading through proxies is off") : QString();
     }
     std::optional<QCborMap> proxyBuy(quint32 id) const override
     {

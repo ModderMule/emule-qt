@@ -555,6 +555,8 @@
 #define FT_NAMELOCKED               0x93  // .part.met only: uint8 1 = no auto-rename (user or auto renamed it)
 #define FT_CONTAINERCHECK           0x94  // known.met only: blob, fake-file header verdict (packContainerCheck)
 #define FT_WEBSEED                  0x95  // .part.met only: string, one s= web seed URL per tag (as linked, before redirects)
+#define FT_POWERSHAREMODE           0x97  // known.met only: uint8 PowerShareMode override (0x96 is MorphXT's FT_ATSHARED)
+#define FT_SOURCEAVAILABILITY       0x98  // known.met only: blob, SourceAvailability::serialize
 
 // eNode meta search rows (torrent/Usenet/web/container in eD2K results) — enodemeta/tags/tags.go.
 // 0x60-0x6F is unused under FT_ in stock, MorphXT and eMuleAI.

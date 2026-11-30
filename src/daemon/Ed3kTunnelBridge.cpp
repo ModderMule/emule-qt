@@ -553,6 +553,12 @@ void reapply()
 #endif
 }
 
+bool isPeer(const QByteArray& node)
+{
+    const auto list = peers();
+    return std::ranges::any_of(list, [&](const Peer& p) { return p.id == node; });
+}
+
 QByteArray pairProof(const QByteArray& secret, const QByteArray& phoneNode)
 {
     const QByteArray message = QByteArrayLiteral("qdonkey-pair") + phoneNode;

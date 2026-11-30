@@ -89,7 +89,7 @@ private:
     std::vector<ForwardRow> m_rows;
     QCborMap m_totals;
     bool m_running = false;
-    bool m_hiding = false;
+    bool m_forwarding = false;
 };
 
 } // namespace eMule

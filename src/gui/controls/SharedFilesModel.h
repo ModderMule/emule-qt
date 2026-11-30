@@ -3,6 +3,8 @@
 /// @file SharedFilesModel.h
 /// @brief Table model for the Shared Files list.
 
+#include "transfer/PowerShareMode.h"
+
 #include <QHash>
 #include <QSet>
 #include <QSortFilterProxyModel>
@@ -38,6 +40,12 @@ struct SharedFileRow {
     QString containerActual;    // what it really is; empty when unrecognised
     int     upPriority = 1;     // kPrNormal
     bool    isAutoUpPriority = true;
+    int     powerShareOverride = kPowerShareDefault;   ///< PowerShareMode, or as in the options
+    bool    powerShared = false;    ///< its requesters go first now
+    int     serverSources = -1;     ///< PowerShare's lookups: -1 = no answer
+    int     serverComplete = -1;
+    int     kadSources = -1;
+    int     completeEstimate = -1;
     int64_t requests = 0;
     int64_t acceptedUploads = 0;
     int64_t transferred = 0;

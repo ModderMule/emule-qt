@@ -62,6 +62,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::DownloadSearchFile:   return QStringLiteral("DownloadSearchFile");
     case T::GetSharedFiles:       return QStringLiteral("GetSharedFiles");
     case T::SetSharedFilePriority: return QStringLiteral("SetSharedFilePriority");
+    case T::SetPowerShareMode:    return QStringLiteral("SetPowerShareMode");
     case T::ReloadSharedFiles:    return QStringLiteral("ReloadSharedFiles");
     case T::GetEd2kLink:          return QStringLiteral("GetEd2kLink");
     case T::GetFriends:           return QStringLiteral("GetFriends");
@@ -292,6 +293,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::AskEd3kFriendRooms:   return QStringLiteral("AskEd3kFriendRooms");
     case T::SetEd3kRoomListed:    return QStringLiteral("SetEd3kRoomListed");
     case T::SetEd3kRoomRecommended: return QStringLiteral("SetEd3kRoomRecommended");
+    case T::Ed3kRoomPrivateChat:  return QStringLiteral("Ed3kRoomPrivateChat");
     case T::SetEd3kRoomLimits:    return QStringLiteral("SetEd3kRoomLimits");
     case T::PostEd3kRoomMedia:    return QStringLiteral("PostEd3kRoomMedia");
     case T::GetEd3kRoomMedia:     return QStringLiteral("GetEd3kRoomMedia");
@@ -1253,6 +1255,32 @@ int IpcClient::setEd3kRoomRecommended(const QString& room, bool on, ResponseCall
     IpcMessage msg(IpcMsgType::SetEd3kRoomRecommended);
     msg.append(room);
     msg.append(on);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::startEd3kPrivateChat(const QString& room, const QString& member, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::Ed3kRoomPrivateChat);
+    msg.append(qint64(0));
+    msg.append(room);
+    msg.append(member);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::acceptEd3kRoomInvite(const QString& id, const QString& nick, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::Ed3kRoomPrivateChat);
+    msg.append(qint64(1));
+    msg.append(id);
+    msg.append(nick);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::declineEd3kRoomInvite(const QString& id, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::Ed3kRoomPrivateChat);
+    msg.append(qint64(2));
+    msg.append(id);
     return sendRequest(std::move(msg), std::move(callback));
 }
 

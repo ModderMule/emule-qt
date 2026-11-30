@@ -115,8 +115,8 @@ public:
         PrivateAddress,      ///< a generic link (or its redirect) points at a non-public address; arg: the host
         DebridFailed,        ///< Waiting: a multi-hoster could not download it, tried another way next; arg: its domain
         ViaDebrid,           ///< Downloading through a multi-hoster account; arg: its domain
-        // hoster proxies (proxy.md), bought through Ed3kProxyBuyer
-        ProxySearching,      ///< looking for nodes that sell fetches of the hoster
+        // hoster proxies (proxy.md), downloaded through Ed3kProxyBuyer
+        ProxySearching,      ///< looking for nodes that offer fetches of the hoster
         ProxyNone,           ///< none found; tried again at waitUntil
         ProxyOverPrice,      ///< arg: the lowest price asked, µ per MiB
         ProxyNoCredits,      ///< arg: "off", "unread", "balance"
@@ -130,7 +130,7 @@ public:
         ProxyDisputed,       ///< two proxies sent other bytes, waits for a third
         ProxyVerifying,      ///< whole: looks for proof of the file
         ProxyChanged,        ///< the hoster replaced the file meanwhile
-        ProxyOff,            ///< buying through proxies is off (Options)
+        ProxyOff,            ///< downloading through proxies is off (Options)
         ProxyLedgerDown,     ///< Waiting: no credit ledger node answers; goes on by itself
     };
 
@@ -234,12 +234,12 @@ public:
     /// Files got through proxies and not proven (proxy.md §6.3) are named here before they land in
     /// incoming (held true): never shared; false once proven.
     void setHoldHook(std::function<void(const QStringList&, bool held)> hook) { m_hold = std::move(hook); }
-    /// Buys through hoster proxies; null: none. Its signals are the join's.
+    /// Downloads through hoster proxies; null: none. Its signals are the join's.
     void setProxyBuyer(Ed3kProxyBuyer* buyer);
-    /// Downloads @p id through hoster proxies, or no longer. Off: what was bought and not verified
+    /// Downloads @p id through hoster proxies, or no longer. Off: what was downloaded and not verified
     /// is thrown away. Empty: done; else why not.
     QString setViaProxy(quint32 id, bool on);
-    /// The proxies of @p id and what was paid; nullopt: never bought.
+    /// The proxies of @p id and what was paid; nullopt: never downloaded through any.
     [[nodiscard]] std::optional<Ed3kProxyBuyer::Info> proxyInfo(quint32 id) const;
 
     void start() override;
@@ -334,6 +334,8 @@ public:
     [[nodiscard]] QStringList hostsOf(const QString& site) const;
     /// Opens running here at @p site (hoster stream limits hold over these and the proxy's).
     [[nodiscard]] int runningOpens(const QString& site) const;
+    /// The hoster an open of the user's own runs at with the hoster's own login; empty: none such.
+    [[nodiscard]] QString siteOfOpen(Ed3kResolver::TaskId task) const;
     /// Resolver tasks @p foreign names are someone else's (the hoster proxy): never taken here,
     /// so their puzzles and codes never reach the user.
     void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { m_foreignTask = std::move(foreign); }
@@ -664,6 +666,8 @@ private:
     void beginProxy(Entry& e);
     void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
                     const std::vector<::ed3k::Key32>& publishers, std::uint32_t sites = 0);
+    /// A Hoster log line when a proxy download gets to another phase.
+    void logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until);
     void onProxyPhase(quint32 id, int phase, const QString& arg, qint64 until);
     void onProxyBlock(quint32 id, quint64 offset, const QByteArray& data, bool rooted);
     void onProxyLost(quint32 id, const QList<quint32>& pieces);

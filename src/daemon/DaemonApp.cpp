@@ -596,6 +596,9 @@ bool DaemonApp::start()
         const auto id = ed3k::Ed3kFriends::nodeFrom(node);
         return id ? f->nameOf(*id) : QString();
     });
+    m_ed3kRoomDirectory->setSkip([](const ::ed3k::NodeId& node) {
+        return Ed3kTunnelBridge::isPeer(QByteArray(reinterpret_cast<const char*>(node.bytes.data()), qsizetype(node.bytes.size())));
+    });
     Ed3kRoomsBridge::connectPushes(*m_ed3kRoomDirectory, [this](const IpcMessage& msg) {
         if (m_ipcServer)
             m_ipcServer->broadcast(msg);
@@ -945,7 +948,7 @@ bool DaemonApp::start()
     // done files and unpacked ones: eD2K shares them (Ed3kShared serves them on ed3k); a
     // package's subfolder of incoming is in the share tree, else
     // those are single shared files
-    // bought through proxies and not proven (proxy.md §6.3): out of every share until it is
+    // downloaded through proxies and not proven (proxy.md §6.3): out of every share until it is
     m_hosterJoin->setHoldHook([this](const QStringList& files, bool held) {
         if (held)
             m_hosterHeld.add(files);
@@ -1075,10 +1078,10 @@ bool DaemonApp::start()
                 });
         m_hosterJoin->setCounters(theApp.statistics ? &theApp.statistics->hosterSession() : nullptr);
         Ed3kHosterBridge::setHoster(m_hosterJoin.get(), resolver, java);
-        // the hoster proxy (proxy.md): sells fetches with premium accounts, its blob store
+        // the hoster proxy (proxy.md): offers fetches with premium accounts, its blob store
         m_hosterProxy = std::make_unique<ed3k::Ed3kProxy>(*m_ed3kSession, *m_hosterJoin, thePrefs.configDir());
         Ed3kProxyBridge::setProxy(m_hosterProxy.get());
-        // §10.2: files a followed filter list (or the own one) refuses or hides are not sold or seeded
+        // §10.2: files a followed filter list (or the own one) refuses or hides are not offered or seeded
         m_hosterProxy->setFilter([this](const ed3k::Ed3kProxy::Key& root) {
             if (!m_ed3kFilters)
                 return false;
@@ -1945,7 +1948,7 @@ void DaemonApp::applyEd3kConfig()
     if (!m_ed3kSession)
         return;
     // hiding (hops.md §1): live, no restart; applied at start too
-    // forwarding for others is always on while hiding (§1, §5): no pref
+    // forwarding for others: always on while hiding (§1, §5), else the pref
     ed3k::Ed3kHideSettings hide{thePrefs.ed3kHide(), thePrefs.ed3kHops(), thePrefs.ed3kHopShare()};
     // subscription.md §5.3: anonymous share reports only through the report proxy (off: none)
     if (const ProxySettings rp = thePrefs.ed3kReportProxy(); rp.useProxy)
@@ -1953,6 +1956,7 @@ void DaemonApp::applyEd3kConfig()
             hide.reportProxy = p;
     // hops.md §1: anonymous downloads' HTTP sources only through that proxy
     hide.anonHttp = thePrefs.ed3kAnonHttp();
+    hide.forward = thePrefs.ed3kForward();
     m_ed3kSession->setHideSettings(hide);
     // a server's index node: on is live; off keeps a connection made (no restart)
     m_ed3kSession->setAutoIndexNodes(thePrefs.ed3kAutoIndexNode());
@@ -2044,8 +2048,10 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kBootstrap->setSeedFromEd2k(thePrefs.ed3kSeedFromEd2k());
     }
     // ed3kRoomHistoryStore / ed3kRoomHistoryMax: no restart
-    if (m_ed3kRooms)
+    if (m_ed3kRooms) {
         m_ed3kRooms->applyHistoryPrefs();
+        m_ed3kRooms->applyInvitePref();   // chatRoomPrivateMessages
+    }
     // ed3kShareFiles: on/off while the node runs (starts with it otherwise)
     if (m_ed3kShared) {
         m_ed3kShared->setLowRamPercent(thePrefs.ed3kHashCacheLowRamPercent());

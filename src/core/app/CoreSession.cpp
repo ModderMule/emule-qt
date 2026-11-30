@@ -61,6 +61,7 @@
 #include "stats/Statistics.h"
 #include "stats/StatsSnapshot.h"
 #include "transfer/DownloadQueue.h"
+#include "transfer/PowerShare.h"
 #include "transfer/Scheduler.h"
 #include "net/LastCommonRouteFinder.h"
 #include "transfer/UploadBandwidthThrottler.h"
@@ -153,6 +154,7 @@ CoreSession::~CoreSession()
     // waiting clients point straight at those objects to compute their wait times. Saving
     // any later than this reads freed memory.
     saveUploadQueueStore();
+    m_powerShare.reset();   // its lookups use Kad and the search list
     stopWorkerThreads();
     shutdownScheduler();
     if (theApp.reachabilityWatch == m_reachWatch.get())
@@ -382,6 +384,7 @@ void CoreSession::initUploadPipeline()
         m_uploadQueue->setDiskIOThread(m_uploadDiskIO.get());
         m_uploadQueue->setThrottler(theApp.uploadBandwidthThrottler);
         m_uploadQueue->setSharedFileList(theApp.sharedFileList);
+        m_powerShare = std::make_unique<PowerShare>(m_uploadQueue.get(), theApp.sharedFileList);
     }
 
     // HTTP Cache needs the upload queue to scan and the download queue to write
@@ -500,6 +503,8 @@ void CoreSession::onTimer()
             // sharedFileList->process() because a restored waiter is dropped unless the file
             // it queued for is currently shared.
             theApp.uploadQueue->processStore(uploadQueuePath());
+            if (m_powerShare)
+                m_powerShare->process(getTickCount(), QDateTime::currentSecsSinceEpoch());
         }
         if (theApp.serverList) {
             const QString serverMetPath = QDir(thePrefs.configDir()).filePath(

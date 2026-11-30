@@ -145,6 +145,7 @@ SOURCES += \
     controls/TransferToolbar.cpp \
     dialogs/AddFriendDialog.cpp \
     dialogs/IntegrationsPage.cpp \
+    dialogs/UploadsPage.cpp \
     dialogs/CategoryDialog.cpp \
     dialogs/ArchivePreviewPanel.cpp \
     dialogs/ClientDetailDialog.cpp \
@@ -259,6 +260,7 @@ HEADERS += \
     app/ClickNLoadServer.h \
     controls/AccordionSidebar.h \
     controls/AbstractListView.h \
+    controls/ElidedLabel.h \
     controls/HighSpeedCreditsLabel.h \
     controls/SortableItems.h \
     controls/ListSortClick.h \
@@ -303,6 +305,7 @@ HEADERS += \
     controls/TransferToolbar.h \
     dialogs/AddFriendDialog.h \
     dialogs/IntegrationsPage.h \
+    dialogs/UploadsPage.h \
     dialogs/CategoryDialog.h \
     dialogs/ArchivePreviewPanel.h \
     dialogs/ClientDetailDialog.h \

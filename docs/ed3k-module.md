@@ -159,6 +159,7 @@ The port is mapped as `PortMapPurpose::Ed3kUdp` while `ed3kEnabled`.
 | `friend-names.dat` | `keyhex<TAB>name` lines: `dn` of the added links (`Ed3kFriends`); not a credential | when a named link is added or a friend removed |
 | `friend-slot.dat` | key hex of the friend holding the friend slot (`Ed3kFriends`), set again at every start; empty: none | when the slot is set, ended or its friend removed |
 | `rooms/joined.cbor` | the joined rooms: room, link (a credential with `s`), nick, last info, muted member IDs (`Ed3kRooms`); 0600 | on create, join, leave, nick, mute |
+| `rooms/invites.cbor` | answered private chat invites (room.md §2.7): post ids, `key/id` of declined rooms; no secrets | on accept, decline |
 | `rooms/<room>.member`, `rooms/owner-<room key>.key` | 32-byte seeds: the member key of a room, the room key of an owned room (kept on leave); 0600, never logged | on create or join |
 | `rooms/<room>.posts` | last `ed3k.roomHistoryMax` (5000) posts of a room, CBOR; private (`s`) and closed rooms sealed: nonce 12 ‖ ChaCha20-Poly1305 ‖ tag 16, key HKDF-SHA256(`rooms/posts.key`, "ed3k room posts v1" ‖ room id), AAD = room id; not readable (key lost, damaged, old plain file): forgotten, next write overwrites; 0600; shown at start before neighbours' 24 h history (since 0); off (`ed3k.roomHistoryStore`) deletes them and `posts.key`; removed on leave | 5 s after a post, at stop |
 | `usenet/<item>.join` | a usenet join | debounced, and at stop |
@@ -838,8 +839,8 @@ ToDo (credits):
   `Ed3kHide::hideCfg(hops)`: out, in and every per-use count (lookup, download, share, publish,
   room, paid) set to it, `nodeKeyUses` 0, gates at the core default. Off = hiding off, no
   `anonStart` (`ED3K_HOPS_OFF` is never sent). `ed3kHopShare` 25 %.
-- **Forwarding for others** (§1, §5): always on while hiding (`hopsSetHopping(on)`), no pref
-  and no GUI switch; packmule keeps its own `hopsSetHopping` for other clients.
+- **Forwarding for others** (§1, §5): always on while hiding; while not, `ed3k.forward` (IPC/REST
+  `ed3kForward`, default on, live; switch in the Hiding group). `hopsSetHopping(hide || forward)`.
 - **Forwarding list** (Transfers, the last client list, "Show more controls" only;
   `ForwardingListModel`): GetEd3kForwarding (124, `Ed3kUploadsBridge::forwarding`) over packmule's
   `hopsNeighbours` / `hopsForwarded` / `hopsTotals` / `hopsPaths`. A row per neighbour of the give
@@ -1251,6 +1252,10 @@ ToDo (sets and live):
 `Ed3kRooms` (DaemonApp, after `Ed3kFriends`) takes the `Room*` events (room.md) and answers
 the IPC of `Ed3kRoomsBridge`:
 
+- **Private chats** (room.md §2.7, `Ed3kRoomPrivateChat` 1259, pref `chatRoomPrivateMessages`, off by
+  default): the pref is told in our presences (`roomSetInvites`), members' rows carry `invites`, so the
+  nick menu offers "Start private chat..." only then. Start makes a private room under the shared room's
+  key and posts its link sealed to the member key; the invitee's GUI asks, nothing joins by itself.
 - **Requests** (1120-1129): `GetEd3kRooms` (rooms with link, title, about, nick, role, kind,
   state, own member key, mods, members), `GetEd3kRoomPosts` (the last 200 of a room),
   `CreateEd3kRoom` (a new room key and member key; the owner's member key is a moderator),

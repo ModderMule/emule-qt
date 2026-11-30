@@ -168,6 +168,7 @@ private:
     void handleGetKnownTypes(const Ipc::IpcMessage& msg);
     void handleGetSharedFiles(const Ipc::IpcMessage& msg);
     void handleSetSharedFilePriority(const Ipc::IpcMessage& msg);
+    void handleSetPowerShareMode(const Ipc::IpcMessage& msg);
     void handleReloadSharedFiles(const Ipc::IpcMessage& msg);
     void handleRehashAllSharedFiles(const Ipc::IpcMessage& msg);
     void handleMigrateEd2kCompat(const Ipc::IpcMessage& msg);

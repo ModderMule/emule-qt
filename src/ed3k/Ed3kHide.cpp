@@ -108,6 +108,11 @@ bool Ed3kHide::hiding() const
     return anonId().has_value();
 }
 
+bool Ed3kHide::forwarding() const
+{
+    return m_appliedHopping.value_or(false);
+}
+
 bool Ed3kHide::hidingWanted() const
 {
     // was: hiding() alone: a download added before the anonymous node ran took the node key for good
@@ -300,7 +305,7 @@ void Ed3kHide::applyNode()
         return;
     const auto t = m_session.now();
     // §5: forwarding for others always on while hiding (others' traffic covers its own, §1)
-    const bool hopping = m_settings.on;
+    const bool hopping = m_settings.on || m_settings.forward;
     if (m_appliedHopping != hopping) {
         if (auto ok = e->hopsSetHopping(t, hopping); ok)
             m_appliedHopping = hopping;

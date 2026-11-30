@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file HosterProxyDialog.h
-/// @brief Hoster › Proxy Details: the hoster proxies a download is bought through (proxy.md), what
+/// @brief Hoster › Proxy Details: the hoster proxies a file is downloaded through (proxy.md), what
 /// each one delivered and got paid. Read again every 2 s while open.
 
 #include "dialogs/RememberedSizeDialog.h"

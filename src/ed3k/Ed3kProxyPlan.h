@@ -38,6 +38,7 @@ public:
     static constexpr std::uint64_t kBlock = 256ULL << 10;
     static constexpr std::uint32_t kSampleEvery = 64;   ///< §7: 1 sample per 64 pieces, at least 1
     static constexpr std::uint32_t kAliasSites = 3;     ///< §6.3, §7.1: publisher sites of an ALIAS record
+    static constexpr std::int64_t kOwnDecidesS = 24 * 3600;    ///< §6.3: an own fetch that soon after the piece
     static constexpr std::int64_t kChecksApartS = 24 * 3600;   ///< §7.1: own Checks of two links
 
     /// A proxy and the link it fetches.
@@ -75,6 +76,7 @@ public:
         Key cv{};
         std::vector<Key> blocks;
         QByteArray sig;
+        std::int64_t at = 0;   ///< unix s it came; 0: not known
     };
     /// A piece fetched by this node itself, with the user's own account.
     struct Own {
@@ -83,6 +85,7 @@ public:
         bool proves = false;     ///< from the link itself, or a mirror its checksum shows to be the same file
         bool link = false;       ///< from a link of the download
         std::uint32_t at = 0;    ///< that link; else the link it proves
+        std::int64_t time = 0;   ///< unix s of the fetch; 0: not known
     };
     struct Proxy {
         Node node{};

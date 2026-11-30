@@ -7,6 +7,7 @@
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
 #include "dialogs/IntegrationsPage.h"
+#include "dialogs/UploadsPage.h"
 #include "utils/ClientIcons.h"
 #include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
@@ -430,6 +431,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_chatUnreadBadgeCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_chatWebLinksCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_chatModStarCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_chatRoomPrivateCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_chatRoomMediaCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_chatRoomVideosCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
 
@@ -783,6 +785,8 @@ void OptionsDialog::setupSidebar()
         {PageProxy,         QT_TR_NOOP("Proxy"),               QStyle::SP_BrowserReload,          "Proxy.ico"},
         {PageIRC,           QT_TR_NOOP("IRC"),                 QStyle::SP_DialogApplyButton,      "IRC.ico"},
         {PageStatistics,    QT_TR_NOOP("Statistics"),          QStyle::SP_DialogHelpButton,       "Statistics.ico"},
+        // no MFC original: PowerShare (MorphXT)
+        {PageUploads,       QT_TR_NOOP("Uploads"),             QStyle::SP_ArrowUp,                "Upload.ico"},
         {PageScheduler,     QT_TR_NOOP("Scheduler"),           QStyle::SP_DialogResetButton,      "Scheduler.ico"},
         {PageWebInterface,  QT_TR_NOOP("Web Interface"),       QStyle::SP_DriveNetIcon,           "Web.ico"},
         // indexers and feeds serve Usenet and BitTorrent alike: one page, two tabs
@@ -953,6 +957,9 @@ void OptionsDialog::setupPages()
     connect(m_integrationsPage, &IntegrationsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageIntegrations,   m_integrationsPage);
     addPage(PageUsenetExtended, m_usenetExtendedPage);   // built by createUsenetPage()
+    m_uploadsPage = new UploadsPage(this);
+    connect(m_uploadsPage, &UploadsPage::changed, this, &OptionsDialog::markDirty);
+    addPage(PageUploads,        m_uploadsPage);
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -3215,6 +3222,11 @@ QWidget* OptionsDialog::createMessagesPage()
         chatLayout->addLayout(row);
     }
     connect(m_chatRoomMediaCheck, &QCheckBox::toggled, m_chatRoomVideosCheck, &QWidget::setEnabled);
+    // room.md §2.7: told in our presences, so members see "Start private chat" for us
+    m_chatRoomPrivateCheck = new QCheckBox(tr("Allow room members to send me private messages (ed3k)"), chatGroup);
+    m_chatRoomPrivateCheck->setToolTip(tr("Members of your ed3k rooms can invite you to a private chat. You are asked each time. "
+                                          "In a chat you accept, the other member learns your node and IP address, unless you hide"));
+    chatLayout->addWidget(m_chatRoomPrivateCheck);
     layout->addWidget(chatGroup);
 
     // --- Comments group ---
@@ -8167,6 +8179,7 @@ void OptionsDialog::saveSettings()
     thePrefs.setChatUnreadBadge(m_chatUnreadBadgeCheck->isChecked());
     thePrefs.setChatWebLinks(m_chatWebLinksCheck->isChecked());
     thePrefs.setChatModStar(m_chatModStarCheck->isChecked());
+    thePrefs.setChatRoomPrivateMessages(m_chatRoomPrivateCheck->isChecked());
     thePrefs.setChatRoomMedia(m_chatRoomMediaCheck->isChecked());
     thePrefs.setChatRoomVideos(m_chatRoomVideosCheck->isChecked());
 
@@ -8549,6 +8562,7 @@ void OptionsDialog::saveSettings()
 #endif
 
         m_integrationsPage->appendTo(req);
+        m_uploadsPage->appendTo(req);
 
         // Web Interface page
         req.append(QStringLiteral("webServerEnabled"));
@@ -8890,6 +8904,8 @@ void OptionsDialog::saveSettings()
         req.append(m_chatWebLinksCheck->isChecked());
         req.append(QStringLiteral("chatModStar"));
         req.append(m_chatModStarCheck->isChecked());
+        req.append(QStringLiteral("chatRoomPrivateMessages"));
+        req.append(m_chatRoomPrivateCheck->isChecked());
         req.append(QStringLiteral("chatRoomMedia"));
         req.append(m_chatRoomMediaCheck->isChecked());
         req.append(QStringLiteral("chatRoomVideos"));
@@ -9386,6 +9402,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
 
     // Messages and Comments page (daemon-side)
     m_msgFriendsOnlyCheck->setChecked(prefs.value(QStringLiteral("msgOnlyFriends")).toBool());
+    m_chatRoomPrivateCheck->setChecked(prefs.value(QStringLiteral("chatRoomPrivateMessages")).toBool());
     bool spamOn = prefs.value(QStringLiteral("enableSpamFilter")).toBool();
     m_advancedSpamFilterCheck->setChecked(spamOn);
     m_requireCaptchaCheck->setChecked(prefs.value(QStringLiteral("useChatCaptchas")).toBool());
@@ -9573,6 +9590,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_btI2pPage->load(prefs);
 #endif
     m_integrationsPage->load(prefs);
+    m_uploadsPage->load(prefs);
 #ifdef EMULE_HAVE_BITTORRENT
     m_btMaxConnSpin->setValue(int(prefs.value(QStringLiteral("btMaxConnections"))
                                       .toInteger(Preferences::kDefaultBtMaxConnections)));

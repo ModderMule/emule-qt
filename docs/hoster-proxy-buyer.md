@@ -1,7 +1,7 @@
 # Proxy download (hoster proxy, downloader side)
 
 Spec: `docs/ed3k-spec/extensions/proxy.md` §4-§9, §12. Contract with packmule: `libs/packmule/docs/proxy.md`
-(Contract 2). Selling side: `docs/hoster-proxy.md`.
+(Contract 2). Offering side: `docs/hoster-proxy.md`.
 
 A hoster download is fetched by other ed3k users' premium accounts, paid in credits per 4 MiB piece.
 
@@ -36,13 +36,13 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
   from piece 0. `have` sent to a proxy = pieces from it alone.
 - **Samples** (only without a root): 1 per 64 pieces and proxy, at least 1, chosen after the proxy committed the piece. Source:
   - own premium account first (`Ed3kProxyOwn`, join's `OwnFetcher`): premium, traffic ≥ 1 piece beyond `proxyReserve`, plugin
-    doesn't say "not resumable", a stream free (own downloads and proxy buyers first). One piece by `Open` at its offset, 10 min,
+    doesn't say "not resumable", a stream free (own downloads and proxy downloaders first). One piece by `Open` at its offset, 10 min,
     in `<work dir>/sample`, never a puzzle or code to the user. 3 failures → off for that file (30 min apart)
   - else a mirror (at most 2 checked, hoster with such an account, same size and checksum, or same name): a difference counts
     only with equal checksums, and no link is published from it
   - else a proxy of another site (/24, /48). Other cv = dispute; own fetch or a third proxy decides
-  - own piece differs on the commitment's day or the next → proxy dropped for good, its pieces fetched again; later →
-    inconclusive, shown, a proxy sample instead
+  - own piece differs on the commitment's day or the next, or within 24 h of the piece coming here (a store piece's day is the
+    proxy's claim) → proxy dropped for good, its pieces fetched again; later → inconclusive, shown, a proxy sample instead
   - own samples are no independent root: no late receipt, no sharing
 - **Cap**: over 4 GiB (setting) only with a second site to compare with, or a root, or once an own sample of
   every proxy with pieces agreed (a proxy may send one piece for that first).
@@ -57,8 +57,9 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 - **No proof**: the file goes to incoming but is listed in `Config/ed3k/hoster/unproven.txt`, which
   `SharedFileList`/`Ed3kShared` never share (also what its archive held). By path: a file the user moves
   elsewhere is the user's.
-- **PAUSED / BUSY / refusals**: the stream is closed, the proxy asked again at its `resume_at` (30 min, 1 h, 24 h).
-  **CHANGED**: pieces thrown away, item Failed; only Retry buys again.
+- **PAUSED / BUSY / refusals**: the stream is closed, the proxy asked again at its `resume_at` (30 min, 1 h, 24 h;
+  `FETCH_FAILED` 10 min).
+  **CHANGED**: pieces thrown away, item Failed; only Retry downloads again.
 - **Mirrors together** (proxy.md §7.1, `setMirrors`): the item's other links (≤ 4, none that looks private) may be
   fetched too once shown to be the same file, size equal: own Checks of both, ≤ 24 h apart, same strong checksum; or Kad
   records of both naming one root by 3 sites each; or a proven root (one piece tries the link). A checksum of one type that
@@ -71,7 +72,7 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
     link's pieces stand (another source of that link sent one too), else as without mirrors
   - one late receipt per proxy over all links; a link is published only for its own checksum or own piece
   - Proxies dialog: links used, why (tooltip), and a note if Kad alone says so
-- **Mirrors in turn**: nothing bought yet and no proxy, too expensive, or gone → the next mirror through proxies (not one that
+- **Mirrors in turn**: nothing downloaded yet and no proxy, too expensive, or gone → the next mirror through proxies (not one that
   looks private). The last one stays and retries.
 - **Finding proxies**: Kad only (user ruling). A proxy advertises premium per hoster domain there; connected peers are not asked.
 - **Stop Using Proxy**: what came through proxies and is not verified is thrown away.
@@ -81,7 +82,7 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 - `<key>.hoster.part.met`: `viaProxy`, `proxy` {size, proxies [{node, ep4, ep6, commits, pieces, paid, …}], owners, counted}
 - `Config/ed3k/hoster/items.json`: the same for complete, unproven items (+ `unverified`, `proofUntil`, `heldFiles`)
 - `Config/ed3k/hoster/proxy-buy.json` (owner-only, made on first need): day, spent, receipts seen,
-  proxies (pieces bought, dropped + evidence), late receipts
+  proxies (pieces downloaded, dropped + evidence), late receipts
 
 ## Settings (`ed3k: hoster: proxyBuy:`)
 
@@ -94,7 +95,8 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 | `ed3kHosterProxyBuySamples` | on | own account first, else other proxies; no effect once a root is known |
 
 GUI: Options › Hoster › Proxy download; Hoster tab menu Proxy Download / Stop Using Proxy /
-Proxy Details. IPC: `HosterAction` ops `proxy`, `proxyStop`; `GetHosterProxyBuy` = 1244.
+Proxy Details. The bottom bar of the Hoster tab (not of Transfers) and the Hoster log tell where a proxy download stands
+(selected, else last moved; a paused one says it starts on Resume). IPC: `HosterAction` ops `proxy`, `proxyStop`; `GetHosterProxyBuy` = 1244.
 
 Web: Hoster page buttons and `&id=` details; REST `/hoster/{id}/proxy` (`docs/rest-api.md`). Transfers lists no hoster items, so there is no menu there.
 

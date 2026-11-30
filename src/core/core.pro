@@ -108,6 +108,10 @@ SOURCES += \
     files/PartFile.cpp \
     files/PartFileConvert.cpp \
     files/PartFileSizeLookup.cpp \
+    files/SourceAvailability.cpp \
+    files/AvailabilityLookup.cpp \
+    transfer/PowerShare.cpp \
+    search/ServerHashSearch.cpp \
     files/PartFileWriteThread.cpp \
     files/PublishKeywordList.cpp \
     files/ShareableFile.cpp \
@@ -306,6 +310,11 @@ HEADERS += \
     files/PartFile.h \
     files/PartFileConvert.h \
     files/PartFileSizeLookup.h \
+    files/SourceAvailability.h \
+    files/AvailabilityLookup.h \
+    transfer/PowerShare.h \
+    search/ServerHashSearch.h \
+    transfer/PowerShareMode.h \
     files/PartFileWriteThread.h \
     files/PublishKeywordList.h \
     files/ShareableFile.h \

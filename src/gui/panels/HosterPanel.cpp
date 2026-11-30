@@ -10,6 +10,7 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "controls/FilterEdit.h"
+#include "controls/ElidedLabel.h"
 #include "controls/HighSpeedCreditsLabel.h"
 #include "controls/StatusFilterBar.h"
 #include "controls/TorrentListModel.h"
@@ -56,6 +57,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
@@ -237,7 +239,7 @@ QString reasonText(int reason, const QString& arg)
     case 39: return HosterPanel::tr("via %1").arg(arg);
     // hoster proxies (proxy.md)
     case 40: return HosterPanel::tr("Looking for proxies of this hoster");
-    case 41: return HosterPanel::tr("No proxy sells this hoster now, tried again");
+    case 41: return HosterPanel::tr("No premium uploader found for this hoster, tried again");
     case 42: return HosterPanel::tr("Proxies ask more than your limit (from %1 per MiB)").arg(HosterProxyDialog::creditsText(arg.toLongLong()));
     case 43:
         return arg == u"balance" ? HosterPanel::tr("Not enough credits for a proxy")
@@ -399,8 +401,16 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
     outer->addWidget(m_tabs);
+    // bottom bar: where proxy downloads stand | credits
+    auto* bottom = new QHBoxLayout;
+    bottom->setContentsMargins(0, 0, 0, 0);
+    m_proxyLabel = new ElidedLabel(this);
+    m_proxyLabel->setObjectName(QStringLiteral("proxyFeedback"));
+    m_proxyLabel->setContentsMargins(4, 2, 4, 2);
+    bottom->addWidget(m_proxyLabel, 1);
     m_creditsLabel = new HighSpeedCreditsLabel(this);
-    outer->addWidget(m_creditsLabel);
+    bottom->addWidget(m_creditsLabel);
+    outer->addLayout(bottom);
     auto* page = new QWidget(m_tabs);
     m_tabs->addTab(page, menuIcon("Hoster.ico"), tr("Downloads"));
     m_tabs->tabBar()->setVisible(false);
@@ -481,6 +491,10 @@ HosterPanel::HosterPanel(QWidget* parent)
     connect(dlcBtn, &QPushButton::clicked, this, &HosterPanel::promptOpenContainer);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &HosterPanel::showContextMenu);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, &HosterPanel::openRow);
+    connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
+        m_proxyNote.clear();
+        updateProxyFeedback();
+    });
 
     // the Transfer list's keys
     ListKeyHandlers keys;
@@ -820,6 +834,7 @@ void HosterPanel::refresh()
         for (const QCborValue& v : res.value(QStringLiteral("items")).toArray())
             upsert(v.toMap());
         m_bulkFill = false;
+        updateProxyFeedback();
         updateFilterCounts();
         applyStatus(QCborMap{{QStringLiteral("hoster"), res.value(QStringLiteral("status"))}});
     });
@@ -881,6 +896,14 @@ void HosterPanel::upsert(const QCborMap& item)
         && m_items.value(id).value(QStringLiteral("reason")).toInteger() != kReasonUnpackPassword
         && item.value(QStringLiteral("state")).toInteger() == kStateComplete
         && item.value(QStringLiteral("reason")).toInteger() == kReasonUnpackPassword;
+    // the proxy download that moved last is the one the bottom bar tells about
+    if (const QCborMap old = m_items.value(id); item.value(QStringLiteral("viaProxy")).toBool() && !m_bulkFill
+        && (!old.value(QStringLiteral("viaProxy")).toBool()
+            || old.value(QStringLiteral("state")) != item.value(QStringLiteral("state"))
+            || old.value(QStringLiteral("reason")) != item.value(QStringLiteral("reason")))) {
+        m_proxyItem = id;
+        m_proxyNote.clear();
+    }
     m_items[id] = item;
     const qint64 pkg = item.value(QStringLiteral("packageId")).toInteger();
     QTreeWidgetItem* parent = pkg != 0 ? packageRow(pkg, item.value(QStringLiteral("package")).toString())
@@ -908,8 +931,10 @@ void HosterPanel::upsert(const QCborMap& item)
         updatePackage(oldPackage);
     if (pkg != 0)
         updatePackage(pkg);
-    if (!m_bulkFill)
+    if (!m_bulkFill) {
         updateFilterCounts();
+        updateProxyFeedback();
+    }
     if (askPassword)
         QMetaObject::invokeMethod(this, [this, id] { promptArchivePassword({id}); }, Qt::QueuedConnection);
 }
@@ -921,6 +946,7 @@ void HosterPanel::removeRow(qint64 id)
     if (pkg != 0)
         updatePackage(pkg);
     updateFilterCounts();
+    updateProxyFeedback();
 }
 
 QTreeWidgetItem* HosterPanel::packageRow(qint64 id, const QString& name)
@@ -1274,9 +1300,10 @@ void HosterPanel::proxyDownload(const QList<qint64>& ids)
         text += QStringLiteral("\n\n") + tr("The link may carry your login or session.");
     QMessageBox box(hasPrivate ? QMessageBox::Warning : QMessageBox::Question, tr("Proxy Download"), text,
                     QMessageBox::Yes | QMessageBox::No, this);
-    box.setDefaultButton(QMessageBox::No);
+    box.setDefaultButton(QMessageBox::Yes);
     if (box.exec() != QMessageBox::Yes)
         return;
+    m_proxyNote.clear();
     for (const qint64 id : ids)
         sendAction(id, QStringLiteral("proxy"), tr("Proxy Download"));
 }
@@ -1304,9 +1331,46 @@ void HosterPanel::sendAction(qint64 id, const QString& op, const QString& title)
     req.append(id);
     req.append(op);
     m_ipc->sendRequest(std::move(req), [self = QPointer<HosterPanel>(this), title](const IpcMessage& msg) {
-        if (self && !title.isEmpty() && !msg.fieldBool(0))
-            logWarning(QStringLiteral("%1: %2").arg(title, msg.fieldMap(1).value(QStringLiteral("error")).toString()));
+        if (!self || title.isEmpty() || msg.fieldBool(0))
+            return;
+        // the proxy actions: why not, also in the bottom bar
+        self->m_proxyNote = QStringLiteral("%1: %2").arg(title, msg.fieldMap(1).value(QStringLiteral("error")).toString());
+        logWarning(self->m_proxyNote);
+        self->updateProxyFeedback();
     });
+}
+
+void HosterPanel::updateProxyFeedback()
+{
+    const auto live = [this](qint64 id) {
+        const QCborMap it = m_items.value(id);
+        return it.value(QStringLiteral("viaProxy")).toBool() && it.value(QStringLiteral("state")).toInteger() != kStateComplete;
+    };
+    // the selected one, else the one that moved last, else any
+    qint64 id = 0;
+    if (const QList<QTreeWidgetItem*> selected = m_tree->selectedItems(); selected.size() == 1)
+        if (const qint64 s = selected.first()->data(ColName, kItemIdRole).toLongLong(); live(s))
+            id = s;
+    if (id == 0 && live(m_proxyItem))
+        id = m_proxyItem;
+    if (id == 0)
+        for (auto it = m_items.cbegin(); it != m_items.cend() && id == 0; ++it)
+            if (live(it.key()))
+                id = it.key();
+    QString text = m_proxyNote;
+    if (text.isEmpty() && id != 0) {
+        const QCborMap it = m_items.value(id);
+        const auto state = int(it.value(QStringLiteral("state")).toInteger());
+        QString status = state == kStatePaused ? tr("Paused, Resume starts the proxy download")
+                                               : reasonText(int(it.value(QStringLiteral("reason")).toInteger()),
+                                                            it.value(QStringLiteral("reasonArg")).toString());
+        if (status.isEmpty())
+            status = stateText(state);
+        if (const qint64 until = it.value(QStringLiteral("waitUntil")).toInteger(); until > QDateTime::currentMSecsSinceEpoch())
+            status += QStringLiteral(" (%1)").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(until).time(), QLocale::ShortFormat));
+        text = QStringLiteral("%1: %2").arg(it.value(QStringLiteral("name")).toString(), status);
+    }
+    m_proxyLabel->setFullText(text);
 }
 
 void HosterPanel::onPuzzle(const IpcMessage& msg)

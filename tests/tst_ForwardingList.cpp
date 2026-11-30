@@ -47,7 +47,7 @@ QCborMap tst_ForwardingList::reply(qint64 speed, int paths)
                              {u"waiting"_s, false}, {u"buddy"_s, u"served"_s}, {u"forwarded"_s, through}};
     const QCborMap own{{u"path"_s, 9}, {u"hops"_s, QCborArray{u"aaaaaaaa"_s, u"bbbbbbbb"_s}}, {u"answered"_s, 1},
                        {u"built"_s, false}, {u"gate"_s, false}, {u"streams"_s, 0}, {u"speed"_s, 0}};
-    return {{u"running"_s, true}, {u"hiding"_s, true},
+    return {{u"running"_s, true}, {u"forwarding"_s, true},
             {u"totals"_s, QCborMap{{u"paths"_s, paths}, {u"bytes"_s, 5120}, {u"speed"_s, speed}, {u"refused"_s, 3}}},
             {u"own"_s, QCborArray{own}}, {u"neighbours"_s, QCborArray{neighbour}}};
 }

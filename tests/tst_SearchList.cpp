@@ -785,6 +785,22 @@ void tst_SearchList::addToList_sourceLimits()
     const SearchFile web(rec, true, 0, 0);
     QVERIFY(web.isWebOrigin());
     QVERIFY(SearchList::meetsSourceLimits(web, 5, 1));
+    // ed3k: one row a publisher, each with the counts of all of them
+    const uint32 ed3kId = list.newSearch({}, SearchParams{});
+    for (int publisher = 0; publisher < 3; ++publisher) {
+        auto* f = new SearchFile;
+        f->setFileHash(hash);
+        f->setFileName(publisher == 2 ? QStringLiteral("other.bin") : QStringLiteral("one.bin"));
+        f->setFileSize(EMFileSize(1000));
+        f->setEd3k(QByteArray(32, 'x'), {});
+        f->setSourceCount(3);
+        f->setCompleteSourceCount(3);
+        f->setSearchID(ed3kId);
+        list.addToList(f);
+    }
+    QCOMPARE(list.searchFileByHash(hash, ed3kId)->sourceCount(), 3u);
+    QCOMPARE(list.searchFileByHash(hash, ed3kId)->completeSourceCount(), 3u);
+
     SearchFile meta;
     meta.setEd3k(QByteArray(32, 'x'), {});   // ed3k: plain counts
     meta.setSourceCount(6);

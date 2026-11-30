@@ -1,8 +1,8 @@
 #pragma once
 
 /// @file Ed3kProxyBuyer.h
-/// @brief Hoster proxy, buyer side (proxy.md §4-§9; contract libs/packmule/docs/proxy.md): a hoster
-/// file bought piece by piece, paid with credits, from nodes that sell fetches of its hoster.
+/// @brief Hoster proxy, downloader side (proxy.md §4-§9; contract libs/packmule/docs/proxy.md): a hoster
+/// file downloaded piece by piece, paid with credits, from nodes that offer fetches of its hoster.
 ///
 /// - finds proxies (PROXY records of the link's host, proxies known from earlier), ranks them, opens
 ///   one stream each (at most Config::maxProxies), asks whole pieces, keeps their commitments
@@ -15,7 +15,7 @@
 ///   that fits, is an independent root; the host's own hoster checksum is the other (independent()).
 ///   Then late receipts, sent again for keepDays. Without sites or piece it is a hint only
 /// - §7.1 mirrors (setMirrors): other links of the file, shown to be it by own Checks, Kad records or a
-///   proven root, bought from too; one piece of each is compared first
+///   proven root, downloaded from too; one piece of each is compared first
 /// - money: nothing without Wallet::ready; never above maxPrice per MiB or dayCap per local day
 /// - kept in <config>/ed3k/hoster/proxy-buy.json (owner-only, made on the first need): spending of the
 ///   day, proxies dropped with their evidence, late receipts to send
@@ -107,11 +107,11 @@ public:
     using Key = Ed3kProxyPlan::Key;
     using From = Ed3kProxyPlan::From;
 
-    /// Where a buy stands; the join words it as an item state and reason.
+    /// Where a download stands; the join words it as an item state and reason.
     enum class Phase : int {
         Idle = 0,
         Searching,
-        NoProxies,     ///< none sells this hoster now; tried again
+        NoProxies,     ///< none offers this hoster now; tried again
         OverPrice,     ///< arg: the lowest floor, µ per MiB
         NoCredits,     ///< arg: "off", "unread", "balance"
         Hiding,        ///< refused while hiding (the link would be tied to the node)
@@ -215,9 +215,9 @@ public:
     /// Checksums (type, value) that prove the file: of its own link, then of mirrors pieces came from.
     [[nodiscard]] QList<std::pair<QString, QString>> checksums(quint32 id) const;
 
-    /// Buys @p link for item @p id; goes on from @p saved (json()). @p size 0: unknown. @p claimed:
+    /// Downloads @p link for item @p id; goes on from @p saved (json()). @p size 0: unknown. @p claimed:
     /// an ALIAS root to prove first; its publishers.
-    /// @p proofOnly: the file is done, only a proof of it is looked for; nothing is bought.
+    /// @p proofOnly: the file is done, only a proof of it is looked for; nothing is downloaded.
     bool start(quint32 id, const QString& link, std::uint64_t size, const QJsonObject& saved,
                const std::optional<ffi::Root>& claimed = {}, const std::vector<ffi::NodeId>& publishers = {}, bool proofOnly = false, std::uint32_t claimSites = 0);
     /// Closes the streams, keeps nothing; json() first.
@@ -409,7 +409,7 @@ private:
     void sendLate();
     /// §6.3: over the cap with nothing to compare with: no piece is asked.
     [[nodiscard]] bool capped(const Buy& b) const;
-    /// The ledger is down: what is paid for or under way still comes, nothing new is bought.
+    /// The ledger is down: what is paid for or under way still comes, nothing new is downloaded.
     void pauseForLedger(Buy& b);
     /// A not resumable proxy at work: ending its turn would throw the file away (§8); it goes on
     /// as far as the hold made before covers.

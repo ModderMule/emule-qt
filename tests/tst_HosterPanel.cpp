@@ -146,6 +146,39 @@ private slots:
             QVERIFY2(rows.first()->text(5).contains(QLatin1String(": ")), qPrintable(QString::number(reason)));
         }
     }
+    /// The bottom bar says where a proxy download stands, also a paused one
+    void proxyFeedbackInBottomBar()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* label = panel.findChild<QLabel*>(QStringLiteral("proxyFeedback"));
+        QVERIFY(label);
+        push(ipc, item(1, QStringLiteral("a.mkv"), 0, {}, 7));
+        QVERIFY(label->text().isEmpty());
+        QCborMap it = item(1, QStringLiteral("a.mkv"), 0, {}, 7);
+        it.insert(QStringLiteral("viaProxy"), true);
+        push(ipc, it);
+        QVERIFY(label->text().contains(QStringLiteral("a.mkv: Paused")));
+        it.insert(QStringLiteral("state"), 4);
+        it.insert(QStringLiteral("reason"), 41);   // ProxyNone
+        push(ipc, it);
+        QVERIFY(label->text().contains(QStringLiteral("No premium uploader")));
+        // another one moves: it is told about; the selected one wins
+        QCborMap b = item(2, QStringLiteral("b.mkv"), 0, {}, 4);
+        b.insert(QStringLiteral("viaProxy"), true);
+        b.insert(QStringLiteral("reason"), 40);
+        push(ipc, b);
+        QVERIFY(label->text().startsWith(QStringLiteral("b.mkv")));
+        auto* tree = panel.findChild<QTreeWidget*>();
+        tree->findItems(QStringLiteral("a.mkv"), Qt::MatchExactly).first()->setSelected(true);
+        QVERIFY(label->text().startsWith(QStringLiteral("a.mkv")));
+        panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(1'000'000)}});
+        shoot(&panel, QStringLiteral("hoster-proxy-feedback.png"));
+        pushRemoved(ipc, 1);
+        pushRemoved(ipc, 2);
+        QVERIFY(label->text().isEmpty());
+    }
     void highSpeedCreditsCounter()
     {
         HosterPanel panel;

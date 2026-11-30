@@ -201,15 +201,23 @@ ffi::Result<> Ed3kRoomDirectory::askFriends()
     const auto list = e->friends();
     if (!list)
         return std::unexpected(list.error());
-    if (list->empty())
-        return std::unexpected(ffi::Error::NotFound);
+    bool any = false;
+    std::set<ffi::NodeId> asked;
     for (const auto& f : *list) {
+        if (m_skip && m_skip(f.node))
+            continue;
+        any = true;
         // a Kad look for the friend's record, then the dial (friend.md §4)
         if (e->friendFind(m_session.now(), f.key))
-            m_asked.insert(f.node);
+            asked.insert(f.node);
     }
-    if (m_asked.empty())
+    if (!any)
+        return std::unexpected(ffi::Error::NotFound);
+    if (asked.empty())
         return std::unexpected(ffi::Error::Busy);
+    m_asked = asked;
+    m_round = std::move(asked);
+    m_answered.clear();
     m_friendsAt = QDateTime::currentSecsSinceEpoch();
     m_friendsTimer.start(kFriendsTimeoutMs);
     logEd3kDebug([&]() -> QString { return QStringLiteral(">>> ed3k: asking %1 friend(s) for rooms").arg(m_asked.size()); });
@@ -251,7 +259,12 @@ void Ed3kRoomDirectory::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bo
     } else if (const auto* l = std::get_if<e::RoomList>(&ev)) {
         *handled = true;
         merge(readList({reinterpret_cast<const char*>(l->list.data()), qsizetype(l->list.size())}), l->node, false);
-        friendDone(l->node);
+        if (m_round.contains(l->node))
+            m_answered.insert(l->node);   // a late one too
+        if (m_asked.contains(l->node))
+            friendDone(l->node);
+        else
+            emit changed();
     } else if (const auto* lf = std::get_if<e::RoomListFailed>(&ev)) {
         *handled = true;
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a friend gave no room list (%1)").arg(int(lf->failure.why)); });
@@ -288,6 +301,8 @@ void Ed3kRoomDirectory::onSessionStatus()
     endSearch();
     m_friendsTimer.stop();
     m_asked.clear();
+    m_round.clear();
+    m_answered.clear();
     emit changed();
 }
 

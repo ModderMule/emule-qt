@@ -972,6 +972,8 @@ public:
     /// this back as MFC's exact number in Client Details. (Spelled out rather than via
     /// SEC2MS, which would drag utils/Opcodes.h into this very widely included header.)
     static constexpr uint64 kFriendSlotScore = 0x0FFFFFFFull * 1000ull;
+    /// Lane offset of queueScore(): above any normal score, below the friend slot.
+    static constexpr uint64 kPowerShareLane = kFriendSlotScore / 2;
     /// Score bonus for a file whose all-time upload is below this share of its size.
     static constexpr double kUnderServedRatio = 0.5;
     static constexpr double kUnderServedBonus = 50'000.0;   // 50 points as displayed
@@ -998,6 +1000,12 @@ public:
     ///                       MFC's "Rating" figure as opposed to its "Score".
     virtual uint64 score(bool sysValue = false, bool isDownloading = false,
                          bool onlyBaseValue = false) const;
+    /// score(), with requesters of PowerShare files ranked ahead of all others. What slots
+    /// are handed out by; score() is what is shown and what ends sessions.
+    [[nodiscard]] uint64 queueScore(bool sysValue = false) const;
+    /// It asks for a PowerShare file and is not punished as a leecher. A friend slot is a
+    /// lane of its own.
+    [[nodiscard]] bool inPowerShareLane() const;
     [[nodiscard]] float getCombinedFilePrioAndCredit() const;
     bool processExtendedInfo(SafeMemFile& data, KnownFile* file);
     void setUploadFileID(KnownFile* newReqFile);

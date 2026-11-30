@@ -13,6 +13,7 @@
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
 #include "stats/Statistics.h"
+#include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "webserver/WebServer.h"
 
@@ -784,6 +785,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         }
         if (op == QLatin1StringView("proxy") || op == QLatin1StringView("proxyStop")) {
             if (const QString why = s_join->setViaProxy(id, op == QLatin1StringView("proxy")); !why.isEmpty()) {
+                logHosterWarning(QStringLiteral("hoster: proxy download of %1 not changed: %2").arg(s_join->item(id)->name, why));
                 reply(failure(seq, why));
                 break;
             }

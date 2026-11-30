@@ -128,7 +128,8 @@ const char* pageName(int page)
         "Notifications", "Statistics", "IRC", "Messages", "Security", "Scheduler",
         "WebInterface", "Usenet", "Indexers", "Feeds", "Extended", "BitTorrent", "BtConnection",
         "Ed3k", "Ed3kConnection", "Ed3kCredits", "Ed3kHoster", "Ed3kNames", "Ed3kFilters",
-        "Ed3kAutoCredits", "Ed3kSelling", "BtI2p", "Ed3kExtended", "Integrations", "UsenetExtended"};
+        "Ed3kAutoCredits", "Ed3kSelling", "BtI2p", "Ed3kExtended", "Integrations", "UsenetExtended",
+        "Uploads"};
     return (page >= 0 && page < int(std::size(names))) ? names[page] : "?";
 }
 

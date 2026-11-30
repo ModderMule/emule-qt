@@ -173,6 +173,27 @@ uint64 UpDownClient::score(bool sysValue, bool isDownloading, bool onlyBaseValue
 }
 
 // ===========================================================================
+// queueScore — PowerShare lane on top of score()
+// ===========================================================================
+
+uint64 UpDownClient::queueScore(bool sysValue) const
+{
+    // 0 (banned, identity mismatch, unreachable) stays 0
+    const uint64 s = score(sysValue);
+    if (s == 0 || s >= kFriendSlotScore || !inPowerShareLane())
+        return s;
+    return std::min(s + kPowerShareLane, kFriendSlotScore - 1);
+}
+
+bool UpDownClient::inPowerShareLane() const
+{
+    return m_uploadFile && m_uploadFile->isPowerShared()
+        && !(m_leecherCategory != LeecherCategory::None && thePrefs.antiLeecher())
+        && !m_gplEvildoer && !isBanned()
+        && !(friendPtr() && friendSlot() && !hasLowID());
+}
+
+// ===========================================================================
 // getCombinedFilePrioAndCredit
 // ===========================================================================
 

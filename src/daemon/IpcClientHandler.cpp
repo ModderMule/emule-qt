@@ -546,6 +546,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetKnownTypes:        handleGetKnownTypes(msg); break;
     case IpcMsgType::GetSharedFiles:       handleGetSharedFiles(msg); break;
     case IpcMsgType::SetSharedFilePriority: handleSetSharedFilePriority(msg); break;
+    case IpcMsgType::SetPowerShareMode: handleSetPowerShareMode(msg); break;
     case IpcMsgType::ReloadSharedFiles: handleReloadSharedFiles(msg); break;
     case IpcMsgType::RehashAllSharedFiles: handleRehashAllSharedFiles(msg); break;
     case IpcMsgType::MigrateEd2kCompat:    handleMigrateEd2kCompat(msg); break;
@@ -855,7 +856,7 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
         });
         theApp.uploadQueue->forEachWaiting([&](UpDownClient* c) {
             waiting.append(toCbor(*c));
-            ed2kScores.push_back(c->score(false));
+            ed2kScores.push_back(c->queueScore());
         });
     }
     // the ed3k upload queue next to eD2K's (network "ed3k")
@@ -1734,6 +1735,13 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
     result.insert(QStringLiteral("more"), count < remaining);
     result.insert(QStringLiteral("total"), static_cast<qint64>(all.size()));
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(result)));
+}
+
+void IpcClientHandler::handleSetPowerShareMode(const IpcMessage& msg)
+{
+    const ops::Status st = ops::setPowerShareMode(msg.fieldString(0), static_cast<int>(msg.fieldInt(1)));
+    sendMessage(st.ok() ? IpcMessage::makeResult(msg.seqId(), true)
+                        : IpcMessage::makeError(msg.seqId(), st.code, st.message));
 }
 
 void IpcClientHandler::handleSetSharedFilePriority(const IpcMessage& msg)
@@ -5191,6 +5199,16 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         thePrefs.setQueueSize(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("uploadSlotTargetRate"))
         thePrefs.setUploadSlotTargetRate(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareMode"))
+        thePrefs.setPowerShareMode(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareOnSources"))
+        thePrefs.setPowerShareOnSources(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareOffSources"))
+        thePrefs.setPowerShareOffSources(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareStopCopies"))
+        thePrefs.setPowerShareStopCopies(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareSlotPercent"))
+        thePrefs.setPowerShareSlotPercent(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("uploadUnderfillSlots"))
         thePrefs.setUploadUnderfillSlots(val.toBool());
     else if (key == QStringLiteral("rememberUploadQueue"))
@@ -5509,6 +5527,8 @@ bool IpcClientHandler::applyPreferenceC(const QString& key, const QCborValue& va
         thePrefs.setChatWebLinks(val.toBool());
     else if (key == QStringLiteral("chatModStar"))
         thePrefs.setChatModStar(val.toBool());
+    else if (key == QStringLiteral("chatRoomPrivateMessages"))
+        thePrefs.setChatRoomPrivateMessages(val.toBool());
     else if (key == QStringLiteral("chatRoomMedia"))
         thePrefs.setChatRoomMedia(val.toBool());
     else if (key == QStringLiteral("chatRoomVideos"))
@@ -5669,6 +5689,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kHops(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 3)));
     else if (key == QStringLiteral("ed3kHopShare"))
         thePrefs.setEd3kHopShare(static_cast<int>(std::clamp<qint64>(val.toInteger(), 1, 100)));
+    else if (key == QStringLiteral("ed3kForward"))
+        thePrefs.setEd3kForward(val.toBool());
     else if (key == QStringLiteral("ed3kReportProxyType"))
         thePrefs.setEd3kReportProxyType(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("ed3kReportProxyHost"))

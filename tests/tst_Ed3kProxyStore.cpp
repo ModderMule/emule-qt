@@ -271,6 +271,8 @@ void tst_Ed3kProxyStore::budgetFollowsShareReserveAndDay()
     // min(sell_max − sold, trafficLeft − reserve)
     QCOMPARE(b.sellToday(QStringLiteral("x.com"), l, t, noon), 29ULL << 30);
     b.addSold(QStringLiteral("x.com"), 45ULL << 30, noon);
+    QCOMPARE(b.sellToday(QStringLiteral("x.com"), l, t, noon), 0u);   // trafficLeft read before
+    b.trafficRead(QStringLiteral("x.com"));
     QCOMPARE(b.sellToday(QStringLiteral("x.com"), l, t, noon), 5ULL << 30);
     // quota: whole pieces only
     b.addSold(QStringLiteral("x.com"), 1000, noon);
@@ -278,9 +280,18 @@ void tst_Ed3kProxyStore::budgetFollowsShareReserveAndDay()
     QCOMPARE(b.quota(QStringLiteral("x.com"), l, t, noon), (5ULL << 30) - kPiece);
     // other hosters count apart
     QCOMPARE(b.sold(QStringLiteral("y.com"), noon), 0u);
-    // a non-resumable reserve given back
-    b.release(QStringLiteral("x.com"), 1000, noon);
-    QCOMPARE(b.sold(QStringLiteral("x.com"), noon), 45ULL << 30);
+    // what is promised comes off, a reserve of a non-resumable link too
+    QCOMPARE(b.quota(QStringLiteral("x.com"), l, t, noon, 1ULL << 30), (4ULL << 30) - kPiece);
+    QCOMPARE(b.quota(QStringLiteral("x.com"), l, t, noon, 6ULL << 30), 0u);
+    // fetched since trafficLeft was read, for buyers or the user, is gone from it
+    Ed3kProxyBudget f;
+    f.addSold(QStringLiteral("x.com"), 5ULL << 30, noon);
+    QCOMPARE(f.sellToday(QStringLiteral("x.com"), l, t, noon), 24ULL << 30);
+    f.addFetched(QStringLiteral("x.com"), 10ULL << 30);
+    QCOMPARE(f.sellToday(QStringLiteral("x.com"), l, t, noon), 14ULL << 30);
+    QCOMPARE(f.sold(QStringLiteral("x.com"), noon), 5ULL << 30);
+    f.trafficRead(QStringLiteral("x.com"));
+    QCOMPARE(f.sellToday(QStringLiteral("x.com"), l, t, noon), 29ULL << 30);
     // next local day: a fresh cap, nothing carried
     const QDateTime tomorrow = noon.addDays(1);
     QCOMPARE(b.sold(QStringLiteral("x.com"), tomorrow), 0u);
@@ -291,7 +302,7 @@ void tst_Ed3kProxyStore::budgetFollowsShareReserveAndDay()
     // persisted
     Ed3kProxyBudget c;
     c.fromJson(b.toJson());
-    QCOMPARE(c.sold(QStringLiteral("x.com"), noon), 45ULL << 30);
+    QCOMPARE(c.sold(QStringLiteral("x.com"), noon), (45ULL << 30) + 1000);
 }
 
 void tst_Ed3kProxyStore::budgetDayFollowsTheRefill()
@@ -320,6 +331,7 @@ void tst_Ed3kProxyStore::budgetDayFollowsTheRefill()
     QCOMPARE(b.nextDay(x, r.addSecs(600)), r.toSecsSinceEpoch() + 86400);
     b.addSold(x, 50ULL << 30, r.addSecs(600));
     QCOMPARE(b.sellToday(x, l, traffic(90), r.addSecs(23 * 3600)), 0u);   // over local midnight: still spent
+    b.trafficRead(x);
     QCOMPARE(b.sellToday(x, l, traffic(90), r.addSecs(25 * 3600)), 50ULL << 30);
     QCOMPARE(b.nextDay(x, r.addSecs(25 * 3600)), r.toSecsSinceEpoch() + 2 * 86400);
     Ed3kProxyBudget c;

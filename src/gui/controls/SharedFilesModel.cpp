@@ -139,7 +139,9 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColType:
             return fileTypeText(f.fileType, f.fileName);
         case ColPriority:
-            return uploadPriorityText(f.upPriority, f.isAutoUpPriority);
+            // "PS" in front, as MorphXT: behind, the column would cut it off
+            return f.powerShared ? QStringLiteral("PS ") + uploadPriorityText(f.upPriority, f.isAutoUpPriority)
+                                 : uploadPriorityText(f.upPriority, f.isAutoUpPriority);
         case ColRequests:
             return QStringLiteral("%1 (%2)").arg(f.requests).arg(f.allTimeRequests);
         case ColTransferred:
@@ -203,7 +205,17 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         QString torrents;
         for (const auto& [id, name] : f.torrents)
             torrents += u'\n' + tr("Torrent:\t%1").arg(name);
-        return QString(tip + torrents
+        // PowerShare's lookups, only what answered
+        QString power;
+        if (f.powerShared)
+            power += u'\n' + tr("PowerShare:\tOn");
+        if (f.serverSources >= 0)
+            power += u'\n' + tr("Complete on the server:\t%1 of %2").arg(f.serverComplete).arg(f.serverSources);
+        if (f.kadSources >= 0)
+            power += u'\n' + tr("Sources in Kad:\t%1").arg(f.kadSources);
+        if (f.completeEstimate >= 0)
+            power += u'\n' + tr("Complete Sources (PowerShare):\t%1").arg(f.completeEstimate);
+        return QString(tip + power + torrents
                        + fileMarksTooltip(f.fileName, containerMark(f.containerSuspect, f.containerMislabelled),
                                           f.containerActual, f.hasComment, f.userRating));
     }

@@ -261,8 +261,8 @@ public:
     [[nodiscard]] bool isWebOrigin() const { return m_webOrigin; }
 
     /// Every answer reports the same network-wide count (Kad search, torrent swarm,
-    /// Kad-origin row): answers are maxed, never summed.
-    [[nodiscard]] bool hasNetworkWideSources() const { return m_kadResult || m_kadOrigin || isMetaResult(); }
+    /// Kad-origin row, ed3k row with the counts of all publishers): answers are maxed, never summed.
+    [[nodiscard]] bool hasNetworkWideSources() const { return m_kadResult || m_kadOrigin || isMetaResult() || isEd3kResult(); }
 
     // --- GUI parent/child hierarchy ---
 

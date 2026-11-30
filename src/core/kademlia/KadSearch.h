@@ -33,6 +33,7 @@ class KnownFile;
 
 class tst_KadSearch;
 class tst_SizeContradiction;
+class tst_PowerShare;
 
 namespace eMule::kad {
 
@@ -45,6 +46,7 @@ class Search {
     friend class SearchManager;
     friend class ::tst_KadSearch;   // drives the walk without the 3 s jump-start clock
     friend class ::tst_SizeContradiction;   // feeds size-probe results
+    friend class ::tst_PowerShare;          // feeds source-count results
 
 public:
     Search();
@@ -163,6 +165,13 @@ public:
     void setSizeProbe(uint64 low, uint64 high, SizeProbeDone done);
     [[nodiscard]] bool isSizeProbe() const { return m_sizeProbeLow != 0; }
 
+    /// Source count of a shared file (files/SourceAvailability.h): a File lookup that counts
+    /// the distinct sources published for it instead of adding them. @p done gets their ids
+    /// once, when the lookup ends. Set before the first action packet.
+    using SourceCountDone = std::function<void(const std::set<UInt128>& sources)>;
+    void setSourceCount(uint64 fileSize, SourceCountDone done);
+    [[nodiscard]] bool isSourceCount() const { return m_sourceCount; }
+
     /// Pointer lookup (ipv6-spec §5.6.1): a File lookup at ~sourceID, size 0. @p done gets
     /// each distinct accepted pointer, up to kMaxPointerCandidates, then nullopt once the
     /// lookup ends.
@@ -210,6 +219,7 @@ private:
     void processResultNotes(const UInt128& answer, TagList& info);
     void processSizeProbeResult(const UInt128& answer, const TagList& info);
     void finishSizeProbe(uint64 size);
+    void processSourceCountResult(const UInt128& answer, const TagList& info);
     void processPointerResult(const UInt128& answer, const TagList& info);
     void finishPointerLookup(std::optional<PointerHit> hit);
     void jumpStart();
@@ -265,6 +275,11 @@ private:
     SizeProbeDone m_sizeProbeDone;
     std::map<uint64, uint32> m_sizeVotes;
     std::set<UInt128> m_sizeVoters;
+    // Source count
+    uint64 m_sourceCountSize = 0;
+    SourceCountDone m_sourceCountDone;
+    std::set<UInt128> m_countedSources;
+    bool m_sourceCount = false;
     // Pointer lookup / publish (ipv6-spec §5.6.1)
     UInt128 m_pointerSource;
     uint32 m_pointerSourceIP = 0;

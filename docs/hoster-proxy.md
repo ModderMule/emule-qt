@@ -1,7 +1,7 @@
 # Hoster proxy (host side)
 
 Spec: `docs/ed3k-spec/extensions/proxy.md` draft 0.3. Contract with packmule: `libs/packmule/docs/proxy.md`.
-Premium hoster accounts fetch links for ed3k buyers, paid in credits per 4 MiB piece. packmule
+Premium hoster accounts fetch links for ed3k downloaders, paid in credits per 4 MiB piece. packmule
 runs wire, payment, commitments and `PROXY` records; the daemon runs resolver, budget, blob store.
 
 ## Code
@@ -25,7 +25,7 @@ fields of `ed3kHosterAccounts` rows `proxy`, `proxyShare`, `proxyReserve`, `prox
 
 | Field | Default | Meaning |
 |---|---|---|
-| `proxy` | on | sell fetches; effective only while the resolver says premium |
+| `proxy` | on | offer fetches; effective only while the resolver says premium |
 | `proxyShare` | 50 % | of `trafficMax` per day |
 | `proxyReserve` | 0 | bytes of `trafficLeft` kept |
 | `proxyFallbackCap` | 40 GiB/day | when `trafficMax` unlimited/unknown |
@@ -63,7 +63,7 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 
 ## Ask and fetch (0.3)
 
-- **ads** only while credits are configured with a ledger endpoint (`setCanSell`): without reads no hold is seen, nothing is sold
+- **ads** only while credits are configured with a ledger endpoint (`setCanSell`): without reads no hold is seen, nothing is offered
 - link checks before Check (§4 → http-source.md §5): `http(s)`, a host, no user info, every
   resolved address global unicast (IPv4-mapped/NAT64/6to4 by their IPv4; a named network allows
   private) → else `REFUSED{FILTERED}`; host not resolvable → `NO_RESOLVER`. `Ed3kProxy::linkTargetAllowed`
@@ -71,7 +71,7 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 - the link comes from packmule without user info (§12); the resolver Checks and Opens that
 - re-Check (§8): a held blob of another size (pieces held) or another checksum (both known,
   kept in the store) → `proxyPieceFailed(CHANGED)`: packmule ends the entries that hold pieces of it,
-  the blob goes (`Ed3kProxy::changedAtHoster`); the new buyer goes on with the new file
+  the blob goes (`Ed3kProxy::changedAtHoster`); the new downloader goes on with the new file
 - **resumable** (§8): plugin's `isResumeable` for link + login (Check, account check; only when the plugin says it
   itself), and what transfers showed (range answer; a resume that started over from 0 → not resumable for 7 days,
   per site). Seen not to wins; unknown = not resumable (`resumableOf`). Also in the ad; `max_size` in the ad only
@@ -80,10 +80,12 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
   buffer); the sidecar holds the transfer there (`limit` op, connection kept at 1 B/s). Nobody asks for 2 min:
   stopped and parked; the next piece within 10 min goes on from the work file, mid-piece, nothing twice
 - **streams**: `streamsAt(site)` less the user's running opens (own samples too) there and the proxy's own; else the piece waits
-  (5 min, then `PAUSED`). A seek opens a second transfer of the same blob within that
+  (5 min, then `REFUSED{FETCH_FAILED}`).
+- **failed fetch** (§5): tried 3 times within 2 min, then `REFUSED{FETCH_FAILED}` with a hint when to come back; a
+  non-resumable stream that broke isn't tried again. File gone: `GONE`; traffic used up: `PAUSED`. A seek opens a second transfer of the same blob within that
 - **size unknown at Check**: an open held at its first byte tells it (counted in sold), else `BUSY`
 - **filters** (§10.2): deny list on the link before Check, on the name after it; a file whose root a followed
-  filter list (or the own one) refuses or hides is neither sold nor seeded (`setFilter`). Filter lists name roots, eD2K hashes and authors, no links; so for a
+  filter list (or the own one) refuses or hides is neither offered nor seeded (`setFilter`). Filter lists name roots, eD2K hashes and authors, no links; so for a
   link never fetched here `Ed3kProxyLinkFilter` asks Kad, beside the Check, for `ALIAS SAME` records of the link id
   and of the hoster's checksum (md5, sha1, sha256): **one** record naming a judged file of that size (or telling no
   size) → `FILTERED`. Lists are opt-in and only mark until set to hide or refuse; without such a list nothing is
@@ -97,15 +99,17 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 - **queued reserve** (§3): another non-resumable link takes its place when `proxyDisplaces` says so (higher
   eligible bid), nothing of it is fetched yet, and sell_today + its reserve covers the new one; the engine ends
   the old entry (`ProxyEnded` → reserve released). Lost with eligibility: the engine, same way
-- **promised pieces** (§3): `proxyQuota` tells the engine sell_today per site as bytes arrive (`tellQuota`) and with
-  the ads; `proxyPromised` comes off the ad's quota and what a non-resumable accept may reserve
-- resume (§8): a new open for piece k starts at piece k−1 when it is committed; it is re-fetched,
+- **promised pieces** (§3): sell_today = min(sell_max − sold, trafficLeft − fetched − reserve) − promised. `fetched`: bytes since
+  trafficLeft was read, for buyers or the user's own downloads with that login (`countUser`). Promised: reserves (no longer in
+  sold; over a budget day too) and the engine's open dues. What is promised is fetched also at sell_today ≤ 0. `proxyQuota` tells
+  the engine sell_today less the reserves per site as bytes arrive (`tellQuota`) and with the ads; `proxyPromised` comes off the ad's quota and what a non-resumable accept may reserve
+- resume (§8): a new open for piece k starts at piece k−1 when it is committed and sell_today ≥ 2 pieces; it is re-fetched,
   handed to `proxyPiece` again (packmule compares its `cv`; another → `CHANGED`, blob dropped)
   and counted in sold (`Ed3kProxy::openFor`). Not resumable: from 0
 - non-resumable (§2, §3, §8): remaining size must fit `sell_today`, else `NOT_RESUMABLE`; reserved at accept,
   held while queued; another reserved → `BUSY` with the estimated end as `resume_at`, unless
   its bid is higher than the queued one's (same link too, §3). Fetched to the end at
-  once, pieces handed in in order. Buyer gone: the fetch finishes and the whole blob stays; cut short → partial
+  once, pieces handed in in order. Downloader gone: the fetch finishes and the whole blob stays; cut short → partial
   blob dropped, unfetched reserve released
 
 ## IPC
@@ -127,4 +131,4 @@ export, budget, checksum kept), `tst_Ed3kProxy` (no files without premium; link 
 addresses; resume open; re-Check `CHANGED`; fetch limit, parking, seek, stream limit,
 non-resumable, size probe, folder change with a fake hoster), `tst_HosterSpeed::limitHoldsTheTransfer` (real sidecar) and `tst_Ed3kProxyCacheView` (rows, menu → `ProxyCacheAction`).
 
-Buyer side: [hoster-proxy-buyer.md](hoster-proxy-buyer.md).
+Downloader side: [hoster-proxy-buyer.md](hoster-proxy-buyer.md).
