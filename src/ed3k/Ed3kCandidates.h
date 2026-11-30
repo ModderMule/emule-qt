@@ -40,6 +40,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -164,19 +165,21 @@ private:
         std::set<QString> tried;         ///< this lookup
         std::optional<CandidateHit> current;
         std::unique_ptr<Ed3kCandidateFeed> feed;   ///< null: an ed3k root (Ed3kEd2kJoin)
+        QString feedDir;                 ///< its folder, used once
         bool isConfirmed = false;
         qint64 openedAt = 0;
         qint64 progressAt = 0;
         std::uint64_t lastReceived = 0;
         std::uint64_t bytes = 0;         ///< taken
         std::uint64_t both = 0;          ///< ed3k target: of the candidate in use, passed MD4 and the root
-        std::set<std::uint64_t> offered; ///< eD2K target: blocks written from the feed
+        std::set<std::uint64_t> offered; ///< eD2K target: blocks written from the feed, cut at part borders
         std::set<std::uint32_t> parts;   ///< eD2K target: parts it may write to
         std::vector<std::uint64_t> units;   ///< ed3k target: the unproven units
         int lateFails = 0;
         int wrong[3] = {};
         bool reading = false;
         bool hashing = false;
+        std::shared_ptr<std::atomic<bool>> hashCancel;
         bool rootProven = false;         ///< the whole candidate hashed to the root
     };
     struct Chunk {
@@ -211,7 +214,8 @@ private:
     /// Drops the candidate in use. @p unproven: its bytes in unproven parts go too.
     void dropCurrent(Job& job, bool unproven);
     void endJob(const QByteArray& target);
-    void load();
+    /// false: there but not readable (Windows: a virus scanner has it)
+    bool load(int tries);
     void save();
     [[nodiscard]] QJsonObject stateOf(const QByteArray& target) const;
     void changeState(const QByteArray& target, const std::function<void(QJsonObject&)>& change);
@@ -228,6 +232,8 @@ private:
     QTimer m_tick;
     std::map<QByteArray, Job> m_jobs;
     QJsonObject m_state;                 ///< target hex → searched, refused, confirmed
+    bool m_stateLoaded = false;          ///< else never written: it would lose what is there
+    std::uint64_t m_feedSerial = 0;
     std::uint64_t m_generation = 0;
     int m_enoughSources = kEnoughSources;
     int m_aliasPercent = 50;

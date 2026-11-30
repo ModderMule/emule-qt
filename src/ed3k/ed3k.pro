@@ -39,6 +39,9 @@ SOURCES += \
     Ed3kDeclineUrls.cpp \
     Ed3kFilters.cpp \
     Ed3kPowerShare.cpp \
+    Ed3kCandidateFeeds.cpp \
+    Ed3kCandidateSearch.cpp \
+    Ed3kCandidates.cpp \
     Ed3kUploads.cpp \
     Ed3kFriends.cpp \
     Ed3kRoomMedia.cpp \
@@ -92,6 +95,9 @@ HEADERS += \
     Ed3kDeclineUrls.h \
     Ed3kFilters.h \
     Ed3kPowerShare.h \
+    Ed3kCandidateFeeds.h \
+    Ed3kCandidateSearch.h \
+    Ed3kCandidates.h \
     Ed3kUploads.h \
     Ed3kFfi.h \
     Ed3kFriends.h \

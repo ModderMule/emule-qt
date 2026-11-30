@@ -188,7 +188,8 @@ void Ed3kEd2kJoin::onPartVerdict(const QByteArray& md4, std::uint32_t part, bool
     const std::uint64_t from = std::uint64_t(part) * PARTSIZE;
     const std::uint64_t to = std::min<std::uint64_t>(from + PARTSIZE, f.size);   // exclusive
     const auto first = f.blocks.lower_bound(from >= kBlock ? from - (from % kBlock) : 0);
-    const bool ours = first != f.blocks.end() && *first < to;
+    // a guess is judged only by parts its own bytes are in
+    const bool ours = first != f.blocks.end() && *first < to && (!f.candidate || f.candidateWrote.contains(part));
     if (ok) {
         if (ours && f.pair == Pair::Unknown) {
             logInfo(QStringLiteral("\"%1\": ed3k data passed eD2K part %2, pair trusted").arg(argStr(f.name), argStr(part)));
@@ -208,6 +209,7 @@ void Ed3kEd2kJoin::onPartVerdict(const QByteArray& md4, std::uint32_t part, bool
         if (!f.root)
             return;
     }
+    f.candidateWrote.erase(part);
     // the part is downloaded again: what came from ed3k there is not servable any more
     for (auto b = f.blocks.lower_bound(from - (from % kBlock)); b != f.blocks.end() && *b < to;)
         b = f.blocks.erase(b);
@@ -456,8 +458,12 @@ void Ed3kEd2kJoin::onFileBlock(const Download& d, const ffi::event::Block& b)
     }
     std::uint64_t written = 0;
     const auto* base = reinterpret_cast<const uint8*>(b.data.data());
-    for (const auto& [s, e] : spans)
-        written += pf->writeToBuffer(e - s + 1, base + (s - start), s, e, nullptr, Address{});
+    for (const auto& [s, e] : spans) {
+        const std::uint64_t n = pf->writeToBuffer(e - s + 1, base + (s - start), s, e, nullptr, Address{});
+        written += n;
+        for (auto p = std::uint32_t(s / PARTSIZE); f->candidate && n > 0 && p <= std::uint32_t(e / PARTSIZE); ++p)
+            f->candidateWrote.insert(p);
+    }
     if (written == 0)
         return;
     f->blocks.insert(start);
@@ -769,6 +775,7 @@ void Ed3kEd2kJoin::dropRoot(File& f, bool falsePair, const QString& why)
     if (guess)
         dropUnproven(f);
     f.candidateParts.clear();
+    f.candidateWrote.clear();
     f.candidateFails = 0;
     const QByteArray md4 = f.md4;
     if (falsePair) {

@@ -18,8 +18,15 @@
 #include <algorithm>
 #include <optional>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <qt_windows.h>
+#else
 #include <filesystem>
 #include <system_error>
+#endif
 
 namespace eMule {
 
@@ -116,9 +123,15 @@ bool renameOnVolume(const QString& src, const QString& dst)
 {
     if (QFile::exists(dst))
         return false;   // std::filesystem::rename would replace it
+#ifdef Q_OS_WIN
+    // std::filesystem::rename copies across volumes here (MOVEFILE_COPY_ALLOWED), on the caller's thread
+    const auto native = [](const QString& p) { return QDir::toNativeSeparators(p).toStdWString(); };
+    return MoveFileExW(native(src).c_str(), native(dst).c_str(), 0) != 0;
+#else
     std::error_code ec;
     std::filesystem::rename(std::filesystem::path(src.toStdU16String()), std::filesystem::path(dst.toStdU16String()), ec);
     return !ec;
+#endif
 }
 
 QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor, bool removeSource, bool* renamed,
@@ -130,7 +143,8 @@ QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor
         return QStringLiteral("%1 is missing").arg(src);
     QDir().mkpath(QFileInfo(dst).absolutePath());
     QFile::remove(dst);
-    if (QFile::rename(src, dst)) {
+    // was: QFile::rename, which copies across volumes itself: no room check, holes filled
+    if (renameOnVolume(src, dst)) {
         if (renamed)
             *renamed = true;
         return {};
