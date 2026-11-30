@@ -774,8 +774,8 @@ private slots:
     void previewEndProbeIsNotWaitedOut();
     void ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn();
     void ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff();
-    void torrentPreviewWaitsAndFetchesWhenSeekingIsOn();
-    void torrentPreviewServesTheFileAsIsWhenSeekingIsOff();
+    void torrentPreviewWaitsAndFetches();
+    void torrentPreviewOfASkippedFileIsRefused();
     void previewLinksCarryAWorkingToken();
 
     // Graphs page data
@@ -2369,6 +2369,7 @@ void tst_WebServer::previewWithoutARangeIsTheWholeFile()
         src.fileName = QStringLiteral("movie.mkv");
         src.totalSize = kSize;
         src.pieces = {{path, 0, 0, kSize}};
+        src.availableEnd = kSize;
         return src;
     });
     QVERIFY(!m_preferences->downloadSeeking());
@@ -2709,7 +2710,7 @@ void tst_WebServer::ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff()
     QVERIFY(!asked);
 }
 
-void tst_WebServer::torrentPreviewWaitsAndFetchesWhenSeekingIsOn()
+void tst_WebServer::torrentPreviewWaitsAndFetches()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -2737,14 +2738,14 @@ void tst_WebServer::torrentPreviewWaitsAndFetchesWhenSeekingIsOn()
         src.availableEnd = since.elapsed() > 400 ? kSize : offset;
         return src;
     });
-    m_preferences->setDownloadSeeking(true);
+    // the switch is for eD2K and ed3k: a torrent preview always fetches
+    QVERIFY(!m_preferences->downloadSeeking());
 
     const auto resp = sendRanged(
         QStringLiteral("/api/v1/torrents/bt:v1:%1/2/preview?token=%2")
             .arg(QString(40, QLatin1Char('c')), m_webServer->streamToken()),
         QByteArrayLiteral("bytes=%1-").replace("%1", QByteArray::number(kSeek)));
 
-    m_preferences->setDownloadSeeking(false);
     m_webServer->setBtStreamResolver({});
 
     QCOMPARE(resp.statusCode, 206);
@@ -2757,38 +2758,23 @@ void tst_WebServer::torrentPreviewWaitsAndFetchesWhenSeekingIsOn()
     QVERIFY(fetchedAlways);
 }
 
-void tst_WebServer::torrentPreviewServesTheFileAsIsWhenSeekingIsOff()
+void tst_WebServer::torrentPreviewOfASkippedFileIsRefused()
 {
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    constexpr qint64 kSize = 64 * 1024;
-    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
-    QVERIFY(!path.isEmpty());
-
-    // off: asked once without fetching, then the whole file, holes and all
-    int calls = 0;
-    bool fetched = false;
-    m_webServer->setBtStreamResolver([&](const QString&, int, qint64, bool fetch) {
-        ++calls;
-        fetched = fetched || fetch;
+    // not selected for download: said at once, not waited for
+    m_webServer->setBtStreamResolver([](const QString&, int, qint64, bool) {
         UsenetStreamSource src;
         src.found = true;
         src.fileName = QStringLiteral("movie.mkv");
-        src.totalSize = kSize;
-        src.pieces = {{path, 0, 0, kSize}};
-        return src;   // availableEnd 0: nothing on disk
+        src.totalSize = 1000;
+        src.notSeekableReason = QStringLiteral("not selected");
+        return src;
     });
-    QVERIFY(!m_preferences->downloadSeeking());
     const auto resp = sendRanged(
         QStringLiteral("/api/v1/torrents/bt:v1:%1/-1/preview?token=%2")
             .arg(QString(40, QLatin1Char('d')), m_webServer->streamToken()),
         QByteArrayLiteral("bytes=0-"));
     m_webServer->setBtStreamResolver({});
-
-    QCOMPARE(resp.statusCode, 206);
-    QCOMPARE(qint64(resp.rawBody.size()), kSize);
-    QCOMPARE(calls, 1);
-    QVERIFY(!fetched);
+    QCOMPARE(resp.statusCode, 406);
 }
 
 void tst_WebServer::previewLinksCarryAWorkingToken()

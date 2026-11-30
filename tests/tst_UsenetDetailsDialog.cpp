@@ -7,11 +7,20 @@
 /// unassessed health reading as 100% and a per-release fact quietly taken from
 /// one file when the files disagree.
 
+#include "RarFixtures.h"
+
+#include "dialogs/ArchivePreviewPage.h"
+#include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/UsenetDetailsDialog.h"
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QComboBox>
+#include <QFile>
 #include <QLabel>
+#include <QSignalSpy>
+#include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTreeWidget>
 
@@ -81,6 +90,9 @@ private slots:
     void theNameColumnStillSortsAsAName();
     void recoveryVolumesAreListedButGreyed();
     void aSkippedFileIsUncheckedAndPar2HasNoBoxToClear();
+    void aRarSetIsListedVolumeByVolume();
+    void aSplitArchiveIsListedAcrossItsMissingPieces();
+    void theArchivePreviewTabFollowsTheRelease();
 };
 
 void tst_UsenetDetailsDialog::everyNzbFileBecomesARow()
@@ -286,6 +298,108 @@ void tst_UsenetDetailsDialog::aSkippedFileIsUncheckedAndPar2HasNoBoxToClear()
     complete.insert(QStringLiteral("status"), 3);
     dlg.applyDetails(complete);
     QVERIFY(!(row(QStringLiteral("rel.part01.rar"))->flags() & Qt::ItemIsUserCheckable));
+}
+
+void tst_UsenetDetailsDialog::aRarSetIsListedVolumeByVolume()
+{
+    QTemporaryDir dir;
+    const QList<QByteArray> data = eMule::testing::rar::makeStoredRarSet(
+        {{"intro.nfo", QByteArray(500, 'N')}, {"feature.mkv", QByteArray(9000, 'x')}, {"end.txt", QByteArray(50, 'e')}},
+        3000);
+    QVERIFY(data.size() >= 3);
+    QList<ArchivePreviewPanel::Volume> volumes;
+    for (qsizetype i = 0; i < data.size(); ++i) {
+        const QString path = dir.filePath(QStringLiteral("r.part%1.rar").arg(i + 1));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data.at(i)) == data.at(i).size());
+        volumes.append({path, data.at(i).size(), {}});
+    }
+    auto out = ArchivePreviewPanel::scanVolumes(volumes, false, true);
+    QCOMPARE(out.typeName, QStringLiteral("RAR"));
+    QCOMPARE(out.rows.size(), 3);   // one row for the file that spans the volumes
+    QCOMPARE(out.rows.at(1).name, QStringLiteral("feature.mkv"));
+    QCOMPARE(out.rows.at(1).size, quint64(9000));
+    QVERIFY(out.rows.at(1).complete);
+    QVERIFY(!out.rows.at(1).attributes.contains(u'>'));
+    QVERIFY(!out.needsData);
+
+    // a volume in the middle not here: still listed, and marked
+    volumes[1] = {QString(), data.at(1).size(), {}};
+    out = ArchivePreviewPanel::scanVolumes(volumes, false, true);
+    QCOMPARE(out.rows.size(), 3);
+    QVERIFY(out.rows.at(0).complete);
+    QVERIFY(!out.rows.at(1).complete);
+    QVERIFY(out.rows.at(2).complete);
+
+    // nothing here yet
+    for (auto& v : volumes)
+        v.path.clear();
+    out = ArchivePreviewPanel::scanVolumes(volumes, false, false);
+    QVERIFY(out.rows.isEmpty());
+    QVERIFY(out.needsData);
+}
+
+void tst_UsenetDetailsDialog::aSplitArchiveIsListedAcrossItsMissingPieces()
+{
+    // a.txt and b.bin, the list in a packed header at the end
+    const QByteArray seven = QByteArray::fromHex(
+        "377abcaf271c0003e39c5989b80000000000000021000000000000002386064d00341949ee8de91188c6d4879dadaefba4493ca88e5e456e"
+        "b71e32d754f720d8e9b69c8c08509f3cb1773f1537a7516429092e4338592d0d5796528824248f56d7bffff8bf00000000813307ae0fd24d"
+        "4ebd40c090d343c4e1f9e8b20059293683f054b42ce28e24724ec20ea1a0afa5cd133cb497ce483a9d6039f75176314e9e5a313a2e0f0d09"
+        "427ef09af0f1e22dd923aa7b83c57b5968184e1e49685722cf0a2c650e35cd1d61f78b4a43f0b644219ef3fffa3380001706470109710007"
+        "0b01000123030101055d000080000c80920a019be078b30000");
+    QCOMPARE(seven.size(), 249);
+    QTemporaryDir dir;
+    QList<ArchivePreviewPanel::Volume> volumes;
+    const qint64 cuts[] = {0, 40, 90, seven.size()};
+    for (int i = 0; i < 3; ++i) {
+        const QByteArray piece = seven.mid(cuts[i], cuts[i + 1] - cuts[i]);
+        const QString path = dir.filePath(QStringLiteral("s.7z.00%1").arg(i + 1));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(piece) == piece.size());
+        volumes.append({path, piece.size(), {}});
+    }
+    auto out = ArchivePreviewPanel::scanVolumes(volumes, true, false);
+    QCOMPARE(out.rows.size(), 2);
+    QCOMPARE(out.rows.at(0).name, QStringLiteral("a.txt"));
+
+    volumes[1].path.clear();   // packed data only
+    out = ArchivePreviewPanel::scanVolumes(volumes, true, false);
+    QCOMPARE(out.rows.size(), 2);
+    QVERIFY(!out.needsData);
+
+    volumes[2].gapPairs = {0, volumes.at(2).size - 1};   // the list itself
+    volumes[2].path.clear();
+    out = ArchivePreviewPanel::scanVolumes(volumes, true, false);
+    QVERIFY(out.rows.isEmpty());
+    QVERIFY(out.needsData);
+}
+
+void tst_UsenetDetailsDialog::theArchivePreviewTabFollowsTheRelease()
+{
+    UsenetDetailsDialog dlg(nullptr, QStringLiteral("item"), QString());
+    QCborMap d = details({file(QStringLiteral("a.mkv"), 10, 0, 0, 1, 0, false, QStringLiteral("p"), {})}, -1);
+    dlg.applyDetails(d);
+    QCOMPARE(dlg.tabs()->count(), 1);
+    d.insert(QStringLiteral("archives"),
+             QCborArray{QCborMap{{QStringLiteral("index"), 4}, {QStringLiteral("name"), QStringLiteral("x.rar")}},
+                        QCborMap{{QStringLiteral("index"), 9}, {QStringLiteral("name"), QStringLiteral("y.7z")}}});
+    dlg.applyDetails(d);
+    QCOMPARE(dlg.tabs()->count(), 2);
+    dlg.showArchivePreview(9);
+    QCOMPARE(dlg.tabs()->currentWidget(), dlg.previewPage());
+    dlg.applyDetails(d);   // a poll keeps the choice
+    QCOMPARE(dlg.previewPage()->files()->currentData().toInt(), 9);
+
+    QSignalSpy scanned(dlg.previewPage()->panel(), &ArchivePreviewPanel::scanFinished);
+    dlg.previewPage()->setPreview({{QStringLiteral("index"), 9},
+                                   {QStringLiteral("name"), QStringLiteral("y.7z")},
+                                   {QStringLiteral("joined"), true},
+                                   {QStringLiteral("waiting"), true},
+                                   {QStringLiteral("volumes"),
+                                    QCborArray{QCborMap{{QStringLiteral("path"), QString()}, {QStringLiteral("size"), 0}}}}});
+    QTRY_COMPARE(scanned.count(), 1);
+    QVERIFY(dlg.previewPage()->panel()->needsData());
 }
 
 QTEST_MAIN(tst_UsenetDetailsDialog)

@@ -206,6 +206,7 @@
     <ClCompile Include="dialogs\UploadsPage.cpp" />
     <ClCompile Include="dialogs\CategoryDialog.cpp" />
     <ClCompile Include="dialogs\AddSourceDialog.cpp" />
+    <ClCompile Include="dialogs\ArchivePreviewPage.cpp" />
     <ClCompile Include="dialogs\ArchivePreviewPanel.cpp" />
     <ClCompile Include="dialogs\MediaInfoPanel.cpp" />
     <ClCompile Include="dialogs\BugReportDialog.cpp" />
@@ -522,6 +523,7 @@
     <QtMoc Include="dialogs\FitDialog.h" />
     <QtMoc Include="dialogs\CategoryDialog.h" />
     <QtMoc Include="dialogs\AddSourceDialog.h" />
+    <QtMoc Include="dialogs\ArchivePreviewPage.h" />
     <QtMoc Include="dialogs\ArchivePreviewPanel.h" />
     <QtMoc Include="dialogs\MediaInfoPanel.h" />
     <QtMoc Include="dialogs\BugReportDialog.h" />

@@ -2565,9 +2565,9 @@ QWidget* OptionsDialog::createFilesPage()
 
     m_downloadSeekingCheck = new QCheckBox(tr("Enable seeking in downloads"), miscGroup);
     m_downloadSeekingCheck->setToolTip(
-        tr("Preview of an unfinished download (eD2K, ed3k, web sources, BitTorrent): when the player "
+        tr("Preview of an unfinished download (eD2K, ed3k, web sources): when the player "
            "seeks, the parts there are downloaded first and the player waits for them. Off: the file "
-           "is played as it is on disk. Usenet and hoster previews always fetch what the player reads."));
+           "is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads."));
     m_downloadSeekingCheck->setVisible(thePrefs.showExtControls());
     miscLayout->addWidget(m_downloadSeekingCheck);
 

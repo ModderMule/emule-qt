@@ -4,7 +4,6 @@
 
 #include "dialogs/ArchivePreviewPanel.h"
 #include "archive/ArchiveReader.h"
-#include "archive/ArchiveScan.h"
 #include "controls/AbstractListView.h"
 #include "utils/ListActivation.h"
 #include "controls/SortableItems.h"
@@ -24,6 +23,8 @@
 
 #include <QtConcurrent/QtConcurrent>
 
+#include <algorithm>
+
 namespace eMule {
 
 // Column indices
@@ -36,6 +37,68 @@ enum Column {
     ColComment,
     ColCount
 };
+
+namespace {
+
+[[nodiscard]] ArchiveGaps gapsOf(const QList<qint64>& pairs)
+{
+    ArchiveGaps gaps;
+    for (qsizetype i = 0; i + 1 < pairs.size(); i += 2)
+        gaps.append({pairs.at(i), pairs.at(i + 1)});
+    return gaps;
+}
+
+/// One file cut in pieces, read as a whole; what is not on disk reads as zeros.
+class JoinedDevice : public QIODevice {
+public:
+    explicit JoinedDevice(const QList<ArchivePreviewPanel::Volume>& volumes)
+        : m_volumes(volumes)
+    {
+        for (const auto& v : m_volumes) {
+            m_starts.append(m_size);
+            m_size += v.size;
+        }
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+    }
+    [[nodiscard]] qint64 size() const override { return m_size; }
+
+protected:
+    qint64 readData(char* data, qint64 maxSize) override
+    {
+        qint64 done = 0;
+        while (done < maxSize && pos() + done < m_size) {
+            const qint64 at = pos() + done;
+            const qsizetype v = std::upper_bound(m_starts.cbegin(), m_starts.cend(), at) - m_starts.cbegin() - 1;
+            const qint64 offset = at - m_starts.at(v);
+            const qint64 want = std::min(maxSize - done, m_volumes.at(v).size - offset);
+            if (want <= 0)
+                break;
+            if (v != m_current) {
+                m_file.close();
+                m_file.setFileName(m_volumes.at(v).path);
+                m_current = v;
+                if (!m_volumes.at(v).path.isEmpty())
+                    (void)m_file.open(QIODevice::ReadOnly);
+            }
+            qint64 got = 0;
+            if (m_file.isOpen() && m_file.seek(offset))
+                got = std::max<qint64>(0, m_file.read(data + done, want));
+            std::fill(data + done + got, data + done + want, '\0');
+            done += want;
+        }
+        return done;
+    }
+    qint64 writeData(const char*, qint64) override { return -1; }
+
+private:
+    QList<ArchivePreviewPanel::Volume> m_volumes;
+    QList<qint64> m_starts;
+    qint64 m_size = 0;
+    QFile m_file;
+    qsizetype m_current = -1;
+};
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -56,6 +119,7 @@ void ArchivePreviewPanel::setFile(const QString& filePath, uint64_t fileSize)
     m_filePath = filePath;
     m_fileSize = fileSize;
     m_gapPairs.clear();
+    m_volumes.clear();
     m_previewCopyBtn->setVisible(false);
     clear();
 }
@@ -64,6 +128,19 @@ void ArchivePreviewPanel::setPartFile(const QList<qint64>& gapPairs, bool canCre
 {
     m_gapPairs = gapPairs;
     m_previewCopyBtn->setVisible(canCreatePreviewFile);
+}
+
+void ArchivePreviewPanel::setVolumes(const QList<Volume>& volumes, bool joined, bool listed)
+{
+    m_volumes = volumes;
+    m_joined = joined;
+    m_listed = listed;
+}
+
+void ArchivePreviewPanel::setUpdateHandler(std::function<void()> update)
+{
+    m_update = std::move(update);
+    m_updateBtn->setEnabled(!m_scanning);
 }
 
 void ArchivePreviewPanel::setAutoScan(bool autoScan)
@@ -85,28 +162,137 @@ void ArchivePreviewPanel::startScan()
 
     // Run archive reading on a background thread
     auto* watcher = new QFutureWatcher<ScanOutput>(this);
-    connect(watcher, &QFutureWatcher<ScanOutput>::finished, this, [this, watcher]() {
-        applyScan(watcher->result());
+    connect(watcher, &QFutureWatcher<ScanOutput>::finished, this, [this, watcher, path = m_filePath]() {
         watcher->deleteLater();
+        if (path != m_filePath) {   // another file meanwhile: its own scan
+            m_scanning = false;
+            m_filePath.isEmpty() ? clear() : startScan();
+            return;
+        }
+        applyScan(watcher->result());
     });
-    watcher->setFuture(QtConcurrent::run(&ArchivePreviewPanel::scanFile, m_filePath, m_gapPairs));
+    watcher->setFuture(m_volumes.isEmpty()
+                           ? QtConcurrent::run(&ArchivePreviewPanel::scanFile, m_filePath, m_gapPairs)
+                           : QtConcurrent::run(&ArchivePreviewPanel::scanVolumes, m_volumes, m_joined, m_listed));
 }
 
 ArchivePreviewPanel::ScanOutput ArchivePreviewPanel::scanFile(const QString& filePath,
                                                               const QList<qint64>& gapPairs)
 {
-    ScanOutput out;
-    ArchiveGaps gaps;
-    for (qsizetype i = 0; i + 1 < gapPairs.size(); i += 2)
-        gaps.append({gapPairs.at(i), gapPairs.at(i + 1)});
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        ScanOutput out;
+        out.status = tr("Table of contents not found.");
+        out.noContents = true;
+        out.needsData = !gapPairs.isEmpty();
+        return out;
+    }
+    return scanDevice(file, filePath, gapsOf(gapPairs));
+}
 
+ArchivePreviewPanel::ScanOutput ArchivePreviewPanel::scanVolumes(const QList<Volume>& volumes, bool joined,
+                                                                 bool listed)
+{
+    if (volumes.isEmpty())
+        return {};
+    if (joined) {
+        JoinedDevice device(volumes);
+        ArchiveGaps gaps;
+        qint64 start = 0;
+        for (const Volume& v : volumes) {
+            if (v.path.isEmpty()) {
+                if (v.size > 0)
+                    gaps.append({start, start + v.size - 1});
+            } else {
+                for (const auto& [from, to] : gapsOf(v.gapPairs))
+                    gaps.append({start + from, start + to});
+            }
+            start += v.size;
+        }
+        // an end of unknown size is missing too
+        if (volumes.last().size <= 0)
+            gaps.append({start, start});
+        return scanDevice(device, volumes.first().path, gaps);
+    }
+
+    // RAR volumes: each has its own headers; a file that goes on in the next one is one row
+    ScanOutput out;
+    QList<ArchiveScanEntry> entries;
+    ArchiveScanResult marks;
+    qsizetype open = -1;   // the entry that goes on in the next volume
+    bool partial = false;
+    bool anyRar = false;
+    bool encrypted = false;
+    for (const Volume& v : volumes) {
+        QFile file(v.path);
+        ArchiveScanResult scan;
+        if (!v.path.isEmpty() && file.open(QIODevice::ReadOnly))
+            scan = scanArchive(file, v.size > 0 ? v.size : file.size(), gapsOf(v.gapPairs));
+        encrypted = encrypted || scan.status == ArchiveScanResult::Status::HeadersEncrypted;
+        partial = partial || scan.status != ArchiveScanResult::Status::Ok;
+        if (scan.type != ArchiveScanType::Rar) {
+            if (open >= 0)
+                entries[open].complete = false;
+            continue;
+        }
+        anyRar = true;
+        marks.passwordProtected = marks.passwordProtected || scan.passwordProtected;
+        marks.solid = marks.solid || scan.solid;
+        marks.locked = marks.locked || scan.locked;
+        marks.recoveryRecord = marks.recoveryRecord || scan.recoveryRecord;
+        marks.hasComment = marks.hasComment || scan.hasComment;
+        if (open >= 0 && (scan.entries.isEmpty() || !scan.entries.first().fromPrevVolume))
+            entries[open].complete = false;   // its rest is not here
+        for (ArchiveScanEntry e : std::as_const(scan.entries)) {
+            const bool toNext = e.toNextVolume;
+            if (e.fromPrevVolume && open >= 0 && entries.at(open).name == e.name) {
+                ArchiveScanEntry& first = entries[open];
+                first.complete = first.complete && e.complete;
+                if (!toNext) {   // the last part has the whole file's CRC
+                    first.crc = e.crc;
+                    first.hasCrc = e.hasCrc;
+                }
+            } else {
+                if (e.fromPrevVolume)
+                    e.complete = false;   // it started in a volume that is not here
+                e.fromPrevVolume = e.toNextVolume = false;
+                entries.append(e);
+                open = entries.size() - 1;
+            }
+            if (!toNext)
+                open = -1;
+        }
+    }
+    if (open >= 0)
+        entries[open].complete = false;
+
+    marks.entries = entries;
+    marks.type = ArchiveScanType::Rar;
+    if (anyRar) {
+        out.typeName = QStringLiteral("RAR");
+        out.hasCrcAndComment = true;
+        out.fileCount = marks.fileCount();
+        out.info = marks.infoLine(tr("Password protection"), tr("Comment"));
+        for (const ArchiveScanEntry& e : std::as_const(entries))
+            out.rows.append(rowOf(e));
+    }
+    if (entries.isEmpty() && encrypted)
+        out.status = tr("Headers encrypted - unable to read archive.");
+    else if (entries.isEmpty() && !anyRar)
+        out.status = tr("Insufficient data available.");
+    else
+        out.status = partial && !listed ? tr("File list may be incomplete.") : tr("Archive scanned.");
+    out.needsData = entries.isEmpty() && !encrypted && partial;
+    return out;
+}
+
+ArchivePreviewPanel::ScanOutput ArchivePreviewPanel::scanDevice(QIODevice& device, const QString& name,
+                                                                const ArchiveGaps& gaps)
+{
+    ScanOutput out;
     // ZIP, RAR, ACE and ISO from their own headers: that is where the CRC, the comments
     // and the position of each entry's data are — and it works on a file with holes.
-    QFile file(filePath);
-    ArchiveScanResult scan;
-    if (file.open(QIODevice::ReadOnly))
-        scan = scanArchive(file, file.size(), gaps);
-    file.close();
+    const ArchiveScanResult scan = scanArchive(device, device.size(), gaps);
 
     using Status = ArchiveScanResult::Status;
     if (scan.type != ArchiveScanType::Unknown) {
@@ -118,42 +304,35 @@ ArchivePreviewPanel::ScanOutput ArchivePreviewPanel::scanFile(const QString& fil
         out.fileCount = scan.fileCount();
         out.info = image ? scan.imageInfoLine(tr("bootable"))
                          : scan.infoLine(tr("Password protection"), tr("Comment"));
-        for (const ArchiveScanEntry& e : std::as_const(scan.entries)) {
-            Row row;
-            row.name = e.name;
-            row.directory = e.directory;
-            row.size = e.size;
-            if (e.hasCrc && !e.directory)
-                row.crc = QStringLiteral("%1").arg(e.crc, 8, 16, QLatin1Char('0')).toUpper();
-            row.attributes = e.attributes();
-            row.modified = e.modified;
-            row.comment = e.comment;
-            row.complete = e.complete;
-            out.rows.append(row);
-        }
+        for (const ArchiveScanEntry& e : scan.entries)
+            out.rows.append(rowOf(e));
         switch (scan.status) {
         case Status::Ok:                out.status = tr("Archive scanned."); break;
         case Status::ListIncomplete:    out.status = tr("File list may be incomplete."); break;
         case Status::HeadersEncrypted:  out.status = tr("Headers encrypted - unable to read archive."); break;
-        case Status::InsufficientData:  out.status = tr("Insufficient data available."); break;
+        case Status::InsufficientData:  out.status = tr("Insufficient data available."); out.needsData = true; break;
         case Status::NoTableOfContents: out.status = tr("Table of contents not found."); out.noContents = true; break;
         }
+        out.needsData = !gaps.isEmpty() && (out.needsData || out.noContents
+                                            || (out.rows.isEmpty() && scan.status == Status::ListIncomplete));
         return out;
     }
     if (scan.status == Status::InsufficientData) {
         out.status = tr("Insufficient data available.");
+        out.needsData = !gaps.isEmpty();
         return out;
     }
 
     // Everything else (7z, tar, UDF, ...) through libarchive, which needs the whole
     // file and knows neither CRC nor comments.
     ArchiveReader reader;
-    if (!reader.open(filePath)) {
+    if (!reader.open(device, name)) {
         out.status = reader.encryptionBlocked() ? tr("Headers encrypted - unable to read archive.")
                                                 : tr("Table of contents not found.");
         if (reader.encryptionBlocked())
             out.info = tr("Password protection");
         out.noContents = !reader.encryptionBlocked();
+        out.needsData = out.noContents && !gaps.isEmpty();
         return out;
     }
     out.typeName = reader.formatName();
@@ -175,6 +354,21 @@ ArchivePreviewPanel::ScanOutput ArchivePreviewPanel::scanFile(const QString& fil
     return out;
 }
 
+ArchivePreviewPanel::Row ArchivePreviewPanel::rowOf(const ArchiveScanEntry& e)
+{
+    Row row;
+    row.name = e.name;
+    row.directory = e.directory;
+    row.size = e.size;
+    if (e.hasCrc && !e.directory)
+        row.crc = QStringLiteral("%1").arg(e.crc, 8, 16, QLatin1Char('0')).toUpper();
+    row.attributes = e.attributes();
+    row.modified = e.modified;
+    row.comment = e.comment;
+    row.complete = e.complete;
+    return row;
+}
+
 void ArchivePreviewPanel::clear()
 {
     m_model->removeRows(0, m_model->rowCount());
@@ -183,7 +377,8 @@ void ArchivePreviewPanel::clear()
     m_progressBar->setVisible(false);
     m_fileCountLabel->setText({});
     m_infoLabel->setText({});
-    m_updateBtn->setEnabled(!m_filePath.isEmpty());
+    m_needsData = false;
+    m_updateBtn->setEnabled(m_update || !m_filePath.isEmpty());
 }
 
 void ArchivePreviewPanel::applyScan(const ScanOutput& output)
@@ -239,6 +434,7 @@ void ArchivePreviewPanel::applyScan(const ScanOutput& output)
     m_infoLabel->setText(output.info);
     // Files only: a folder is not a file (MFC uArchiveFileEntries)
     m_fileCountLabel->setText(tr("Files: %1").arg(output.fileCount));
+    m_needsData = output.needsData;
     emit scanFinished(output.fileCount);
     if (output.noContents)
         emit contentsNotFound();
@@ -276,7 +472,7 @@ void ArchivePreviewPanel::buildUi()
 
     m_updateBtn = new QPushButton(tr("Update"), this);
     m_updateBtn->setEnabled(false);
-    connect(m_updateBtn, &QPushButton::clicked, this, &ArchivePreviewPanel::startScan);
+    connect(m_updateBtn, &QPushButton::clicked, this, [this] { m_update ? m_update() : startScan(); });
     topRow->addWidget(m_updateBtn);
 
     mainLayout->addLayout(topRow);

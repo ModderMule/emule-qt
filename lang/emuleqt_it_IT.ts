@@ -1411,7 +1411,7 @@ Considerare attendibile il nuovo certificato?</translation>
         <translation type="vanished">Molto bassa</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+208"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+209"/>
         <source>Skipped</source>
         <translation>Ignorato</translation>
     </message>
@@ -1948,7 +1948,7 @@ Scaricarlo di nuovo?</translation>
 <context>
     <name>UsenetDetailsDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+69"/>
+        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+72"/>
         <source>%1 (and %n other(s))</source>
         <translation>
             <numerusform>%1 (e %n altro)</numerusform>
@@ -2778,25 +2778,53 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
     </message>
 </context>
 <context>
+    <name>eMule::ArchivePreviewPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/ArchivePreviewPage.cpp" line="+69"/>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation>In attesa dell&apos;indice dell&apos;archivio...</translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>This file is not selected for download.</source>
+        <translation>Questo file non è selezionato per il download.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation>Un archivio può essere elencato solo se il core è in esecuzione su questo computer.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>The file is not available yet.</source>
+        <translation>Il file non è ancora disponibile.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Archive Preview</source>
+        <translation>Anteprima archivio</translation>
+    </message>
+</context>
+<context>
     <name>eMule::ArchivePreviewPanel</name>
     <message>
         <source>Scanning...</source>
         <translation type="vanished">Scansione...</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+181"/>
-        <location line="+82"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+375"/>
+        <location line="+84"/>
         <source>Archive type: --</source>
         <translation>Tipo archivio: --</translation>
     </message>
     <message>
-        <location line="-81"/>
-        <location line="+85"/>
+        <location line="-83"/>
+        <location line="+87"/>
         <source>Ready</source>
         <translation>Pronto</translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="-31"/>
         <source>Archive type: %1</source>
         <translation>Tipo archivio: %1</translation>
     </message>
@@ -2814,59 +2842,65 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
         <translation type="vanished">Crea copia di anteprima</translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-278"/>
         <source>Scanning archive...</source>
         <translation>Scansione dell&apos;archivio...</translation>
     </message>
     <message>
-        <location line="+39"/>
-        <location line="+35"/>
-        <location line="+18"/>
+        <location line="+117"/>
+        <location line="+31"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>Password protection</source>
         <translation>Protezione con password</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-47"/>
         <source>bootable</source>
         <translation>avviabile</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+39"/>
+        <location line="-21"/>
+        <location line="+26"/>
+        <location line="+43"/>
         <source>Archive scanned.</source>
         <translation>Archivio analizzato.</translation>
     </message>
     <message>
-        <location line="-38"/>
-        <location line="+38"/>
+        <location line="-69"/>
+        <location line="+27"/>
+        <location line="+42"/>
         <source>File list may be incomplete.</source>
         <translation>L&apos;elenco dei file potrebbe essere incompleto.</translation>
     </message>
     <message>
-        <location line="-37"/>
-        <location line="+15"/>
+        <location line="-73"/>
+        <location line="+32"/>
+        <location line="+18"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation>Intestazioni cifrate - impossibile leggere l&apos;archivio.</translation>
     </message>
     <message>
-        <location line="-14"/>
-        <location line="+6"/>
+        <location line="-48"/>
+        <location line="+31"/>
+        <location line="+8"/>
         <source>Insufficient data available.</source>
         <translation>Dati disponibili insufficienti.</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <location line="+14"/>
+        <location line="-136"/>
+        <location line="+129"/>
+        <location line="+17"/>
         <source>Table of contents not found.</source>
         <translation>Indice dei contenuti non trovato.</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+102"/>
         <source>(unknown/unsupported)</source>
         <translation>(sconosciuto/non supportato)</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Create preview file</source>
         <translation>Crea file di anteprima</translation>
     </message>
@@ -2934,8 +2968,9 @@ M	i dati compressi non sono ancora stati scaricati del tutto
 </translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+168"/>
+        <location line="-250"/>
+        <location line="+31"/>
+        <location line="+178"/>
         <source>Comment</source>
         <translation>Commento</translation>
     </message>
@@ -7859,7 +7894,7 @@ I suoi nomi verranno poi risolti dopo le liste che segui già.</translation>
         <translation type="vanished">Il nodo ed3k usa il nickname della pagina Generale: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -16497,7 +16532,7 @@ Indicizzatore: Torznab, URL http://&lt;host&gt;:%1/torznab, chiave API = la stes
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Il certificato del core è cambiato</translation>
     </message>
@@ -16895,12 +16930,12 @@ Scegli un altro:</translation>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+691"/>
+        <location line="+692"/>
         <source>ed3k room</source>
         <translation>Stanza ed3k</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1276"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -17474,7 +17509,7 @@ Inviare comunque?</translation>
         <translation>Messaggi di invito</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>* Your next post answers %1: %2</source>
         <translation>* Il tuo prossimo messaggio risponde a %1: %2</translation>
     </message>
@@ -23627,7 +23662,12 @@ Ogni connessione Usenet passa quindi dal proxy, perciò la sua velocità limita 
         <translation>Connessione</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-356"/>
+        <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
+        <translation>Anteprima di un download incompleto (eD2K, ed3k, fonti web): quando il lettore salta, le parti in quel punto vengono scaricate per prime e il lettore le attende. Disattivato: il file viene riprodotto così com&apos;è sul disco. Le anteprime BitTorrent, Usenet e hoster scaricano sempre ciò che il lettore legge.</translation>
+    </message>
+    <message>
+        <location line="+372"/>
         <source>Security:</source>
         <translation>Sicurezza:</translation>
     </message>
@@ -27114,12 +27154,11 @@ Le connessioni ai news server passano subito al nuovo proxy.</translation>
         <translation>Rimuovi %1</translation>
     </message>
     <message>
-        <location line="+124"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources, BitTorrent): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. Usenet and hoster previews always fetch what the player reads.</source>
-        <translation>Anteprima di un download incompleto (eD2K, ed3k, fonti web, BitTorrent): quando il lettore salta, le parti in quel punto vengono scaricate per prime e il lettore le attende. Disattivato: il file viene riprodotto così com&apos;è sul disco. Le anteprime Usenet e hoster scaricano sempre ciò che il lettore legge.</translation>
+        <translation type="vanished">Anteprima di un download incompleto (eD2K, ed3k, fonti web, BitTorrent): quando il lettore salta, le parti in quel punto vengono scaricate per prime e il lettore le attende. Disattivato: il file viene riprodotto così com&apos;è sul disco. Le anteprime Usenet e hoster scaricano sempre ciò che il lettore legge.</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+380"/>
         <source>New eMule Qt version detected</source>
         <translation>Rilevata una nuova versione di eMule Qt</translation>
     </message>
@@ -34009,7 +34048,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation type="vanished">File</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+53"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+57"/>
         <source>N/A</source>
         <translation>N/D</translation>
     </message>
@@ -34046,13 +34085,22 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation>Archivio</translation>
     </message>
     <message>
+        <location line="+6"/>
+        <source>Archive Preview</source>
+        <translation>Anteprima archivio</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <location line="+2"/>
         <source>%1 — Torrent Inspector</source>
         <translation>%1 — Ispettore torrent</translation>
     </message>
+    <message>
+        <source>This file is not selected for download.</source>
+        <translation type="vanished">Questo file non è selezionato per il download.</translation>
+    </message>
     <message numerus="yes">
-        <location line="+61"/>
+        <location line="+91"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n file, %1</numerusform>
@@ -34261,6 +34309,18 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <location line="+1"/>
         <source>Remaining</source>
         <translation>Rimanente</translation>
+    </message>
+    <message>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation type="vanished">In attesa dell&apos;indice dell&apos;archivio...</translation>
+    </message>
+    <message>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation type="vanished">Un archivio può essere elencato solo se il core è in esecuzione su questo computer.</translation>
+    </message>
+    <message>
+        <source>The file is not available yet.</source>
+        <translation type="vanished">Il file non è ancora disponibile.</translation>
     </message>
     <message>
         <location line="+68"/>
@@ -35176,7 +35236,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+138"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
         <source>Torrent download completed: %1</source>
         <translation>Download torrent completato: %1</translation>
     </message>
@@ -35195,12 +35255,12 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <location line="+15"/>
         <location line="+11"/>
         <location line="+16"/>
-        <location line="+855"/>
+        <location line="+870"/>
         <source>Not connected to the eMule core.</source>
         <translation>Non connesso al core di eMule.</translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-937"/>
         <location line="+77"/>
         <source>Cannot read %1.</source>
         <translation>Impossibile leggere %1.</translation>
@@ -35280,11 +35340,12 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
     </message>
     <message>
         <location line="+2"/>
+        <location line="+363"/>
         <source>Preview</source>
         <translation>Anteprima</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-361"/>
         <source>Copy Magnet Link</source>
         <translation>Copia link magnet</translation>
     </message>
@@ -35342,7 +35403,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation>Salvato sulla macchina del core: %1</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+51"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Anteprima non disponibile — il server web non è in esecuzione o il token di streaming non è stato ricevuto.</translation>
     </message>
@@ -36447,7 +36508,7 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         </translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+75"/>
         <source>&quot;%1&quot; has not been published on its own.</source>
         <translation>&quot;%1&quot; non è stato pubblicato singolarmente.</translation>
     </message>
@@ -36497,7 +36558,7 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>File:</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Name</source>
         <translation>Nome</translation>
     </message>
@@ -36527,7 +36588,12 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>Stato</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+26"/>
+        <source>Files</source>
+        <translation>File</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Open Folder</source>
         <translation>Apri cartella</translation>
     </message>
@@ -36535,6 +36601,11 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <location line="+3"/>
         <source>Archive Contents...</source>
         <translation>Contenuto dell&apos;archivio...</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Archive Preview</source>
+        <translation>Anteprima archivio</translation>
     </message>
 </context>
 <context>
@@ -36563,13 +36634,13 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <location filename="../src/gui/panels/UsenetPanel.cpp" line="+173"/>
         <location line="+7"/>
         <location line="+44"/>
-        <location line="+549"/>
+        <location line="+553"/>
         <location line="+15"/>
         <source>Add NZB</source>
         <translation>Aggiungi NZB</translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-618"/>
         <location line="+50"/>
         <location line="+62"/>
         <source>Not connected to the eMule core.</source>
@@ -36577,12 +36648,12 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
     </message>
     <message>
         <location line="-105"/>
-        <location line="+607"/>
+        <location line="+611"/>
         <source>Cannot read %1.</source>
         <translation>Impossibile leggere %1.</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-507"/>
         <source>Add NZB from URL</source>
         <translation>Aggiungi NZB da URL</translation>
     </message>
@@ -36593,18 +36664,18 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1039"/>
+        <location line="+1089"/>
         <source>Pause</source>
         <translation>Pausa</translation>
     </message>
     <message>
-        <location line="-1035"/>
-        <location line="+1038"/>
+        <location line="-1085"/>
+        <location line="+1088"/>
         <source>Resume</source>
         <translation>Riprendi</translation>
     </message>
     <message>
-        <location line="-1036"/>
+        <location line="-1086"/>
         <source>Remove</source>
         <translation>Rimuovi</translation>
     </message>
@@ -36615,12 +36686,12 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
     </message>
     <message>
         <location line="+6"/>
-        <location line="+987"/>
+        <location line="+1037"/>
         <source>Pause All</source>
         <translation>Metti tutto in pausa</translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-1030"/>
         <source>Add NZB from URL…</source>
         <translation>Aggiungi NZB da URL…</translation>
     </message>
@@ -36630,7 +36701,7 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>Anteprima</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Check Availability</source>
         <translation>Verifica disponibilità</translation>
     </message>
@@ -36667,7 +36738,7 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>Imposta password…</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Download Selected Files</source>
         <translation>Scarica i file selezionati</translation>
     </message>
@@ -36728,13 +36799,18 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>Impossibile impostare la password.</translation>
     </message>
     <message>
-        <location line="-393"/>
-        <location line="+437"/>
+        <location line="-395"/>
+        <location line="+439"/>
         <source>Remove Downloads</source>
         <translation>Rimuovi i download</translation>
     </message>
+    <message>
+        <location line="-557"/>
+        <source>Archive Preview</source>
+        <translation>Anteprima archivio</translation>
+    </message>
     <message numerus="yes">
-        <location line="-437"/>
+        <location line="+118"/>
         <source>Remove %n download(s) from the list?</source>
         <translation>
             <numerusform>Rimuovere %n download dall&apos;elenco?</numerusform>
@@ -36742,7 +36818,7 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+365"/>
+        <location line="+367"/>
         <source>Archive password for %n selected download(s):</source>
         <translation>
             <numerusform>Password dell&apos;archivio per %n download selezionato:</numerusform>
@@ -36772,7 +36848,8 @@ Le fonti vedranno l&apos;indirizzo di questo nodo; le posizioni in coda vanno pe
         <translation>Nulla è ancora completato per «%1».</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+105"/>
+        <location line="+41"/>
         <source>Nothing here can be previewed yet.</source>
         <translation>Non c&apos;è ancora nulla da visualizzare in anteprima.</translation>
     </message>

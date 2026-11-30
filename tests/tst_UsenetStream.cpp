@@ -30,6 +30,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -137,6 +138,9 @@ private slots:
     void aSeekIntoAStoredRarSetSkipsTheVolumesBetween();
     void aCompressedRarSetSaysWhyItCannotBeStreamed();
     void aNumberedSplitSetResolvesToOneLogicalFile();
+    void archiveSetsAreGroupedByTheirNames();
+    void anArchivePreviewFetchesBothEndsFirst();
+    void aRarSetsHeadersAreFetchedForItsPreview();
 
     // Preview from the extraction, for sets no map can describe
     void aSolidSetIsRefusedWhenNothingIsExtractingIt();
@@ -919,6 +923,110 @@ void tst_UsenetStream::aNumberedSplitSetResolvesToOneLogicalFile()
     QCOMPARE(info.pieces.size(), 3);
     QCOMPARE(readThroughPieces(info.pieces, 0, whole.size()), whole);
 
+    queue.stop();
+}
+
+void tst_UsenetStream::archiveSetsAreGroupedByTheirNames()
+{
+    UsenetQueueItem item;
+    for (const char* name : {"movie.part02.rar", "movie.part01.rar", "set.7z.002", "set.7z.001", "x.rar", "x.r00",
+                             "x.zip", "disc.iso.001", "disc.iso.002", "lone.iso", "movie.nfo", "clip.mkv",
+                             "movie.par2", "movie.vol0+1.par2"}) {
+        NzbFileInfo info;
+        info.fileName = QString::fromLatin1(name);
+        info.subject = info.fileName;
+        item.nzb.files.append(info);
+        item.files.append(UsenetFileState{});
+    }
+    QMap<QString, QPair<QList<int>, bool>> found;
+    for (const auto& set : UsenetQueue::archiveSets(item))
+        found.insert(set.name, {set.volumes, set.joined});
+    const QMap<QString, QPair<QList<int>, bool>> expected{
+        {QStringLiteral("movie.part01.rar"), {{1, 0}, false}}, {QStringLiteral("set.7z"), {{3, 2}, true}},
+        {QStringLiteral("x.rar"), {{4, 5}, false}},            {QStringLiteral("x.zip"), {{6}, true}},
+        {QStringLiteral("disc.iso"), {{7, 8}, true}},          {QStringLiteral("lone.iso"), {{9}, true}}};
+    QCOMPARE(found, expected);
+}
+
+void tst_UsenetStream::anArchivePreviewFetchesBothEndsFirst()
+{
+    eMule::testing::TempDir tmp;
+    useTempPrefs(tmp);
+    FakeNntpServer server;
+    QVERIFY(server.listen());
+    server.addGroup(QStringLiteral("alt.binaries.test"), 1, 1, 1);
+
+    constexpr int kVolume = 3 * 1024 * 1024;
+    constexpr int kPart = 64 * 1024;
+    QList<PostedFile> files;
+    for (int i = 1; i <= 3; ++i)
+        files.append({QStringLiteral("set.7z.%1").arg(i, 3, 10, QLatin1Char('0')), payload(kVolume)});
+    const QByteArray nzb = postFiles(server, files, kPart);
+
+    UsenetQueue queue;
+    queue.applyServers({serverConfig(server.serverPort(), 1)}, 60);
+    queue.setPostProcessingOptions({.par2 = false, .rename = false, .unpack = false,
+                                   .cleanup = false, .directUnpack = false});
+    queue.start();
+    QString error;
+    const QString id = queue.addNzb(nzb, QStringLiteral("release"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    QVERIFY(queue.previewability(id, 1).archive);
+
+    std::optional<UsenetQueue::ArchiveFile> file;
+    for (int tick = 0; tick < 1000; ++tick) {
+        file = queue.archiveFile(id, 1, true);   // any volume
+        QVERIFY(file);
+        if (!file->waiting && file->volumes.last().size > 0)   // not while the item is checked
+            break;
+        QTest::qWait(5);
+    }
+    QVERIFY(!file->waiting);
+    QCOMPARE(file->index, 0);
+    QVERIFY(file->joined);
+    QCOMPARE(file->volumes.size(), 3);
+    QCOMPARE(file->volumes.at(1).size, qint64(kVolume));   // known or the first volume's
+    QVERIFY(!file->complete);
+
+    // the tail is here, the middle was not waited for
+    const QStringList asked = bodyOrder(server).replaceInStrings(QRegularExpression(QStringLiteral("[<>]")), QString());
+    QVERIFY(asked.contains(multiId(2, kVolume / kPart)));
+    QVERIFY2(!asked.contains(multiId(1, 24)), qPrintable(QString::number(asked.size())));
+    QVERIFY(!file->volumes.at(1).gaps.isEmpty());
+    queue.stop();
+}
+
+void tst_UsenetStream::aRarSetsHeadersAreFetchedForItsPreview()
+{
+    eMule::testing::TempDir tmp;
+    useTempPrefs(tmp);
+    FakeNntpServer server;
+    QVERIFY(server.listen());
+    server.addGroup(QStringLiteral("alt.binaries.test"), 1, 1, 1);
+    QByteArray nfo, feature;
+    QList<QByteArray> volumes;
+    const QByteArray nzb = postMultiFileRarSet(server, nfo, feature, volumes);
+
+    UsenetQueue queue;
+    queue.applyServers({serverConfig(server.serverPort(), 1)}, 60);
+    queue.setPostProcessingOptions({.par2 = false, .rename = false, .unpack = false,
+                                   .cleanup = false, .directUnpack = false});
+    queue.start();
+    QString error;
+    const QString id = queue.addNzb(nzb, QStringLiteral("release"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+
+    std::optional<UsenetQueue::ArchiveFile> file;
+    QTRY_VERIFY_WITH_TIMEOUT((file = queue.archiveFile(id, 3, true)) && file->listed, 20000);
+    QVERIFY(!file->joined);
+    QCOMPARE(file->index, 0);
+    QCOMPARE(file->volumes.size(), volumes.size());
+    QCOMPARE(file->name, QStringLiteral("Some.Release.part01.rar"));
+    // what it names is on disk
+    QFile first(file->volumes.first().path);
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    QCOMPARE(first.read(64), volumes.first().left(64));
+    QVERIFY(!queue.archiveFile(id, 99, true));
     queue.stop();
 }
 

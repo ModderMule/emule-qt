@@ -30,6 +30,10 @@
 #include <QTabWidget>
 
 #include "controls/ArchiveContentsView.h"
+#include "dialogs/ArchivePreviewPage.h"
+#include "utils/OtherFunctions.h"
+#include <QCborArray>
+#include <QPointer>
 #include "utils/ArchiveContentsIpc.h"
 #include <QTextBrowser>
 #include <QTimer>
@@ -129,14 +133,20 @@ TorrentDetailsDialog::TorrentDetailsDialog(IpcClient* ipc, const TorrentListMode
     ArchiveContentsIpc::attach(m_archive, m_ipc, [this] {
         return std::pair{QStringLiteral("torrent"), QCborMap{{QStringLiteral("torrentId"), m_id}}};
     }, QString());
-    m_tabs->setCurrentIndex(s_lastTab);
+    m_preview = new ArchivePreviewPage(m_ipc, Ipc::IpcMsgType::GetTorrentFilePreview,
+                                       Ipc::IpcMsgType::RecoverTorrentArchive, this);
+    m_tabs->insertTab(TabArchivePreview, m_preview, menuIcon("ArchivePreview.ico"), tr("Archive Preview"));
+    m_tabs->setTabVisible(TabArchivePreview, false);   // until the torrent has an archive
+    m_tabs->setCurrentIndex(s_lastTab == TabArchivePreview ? int(TabInfo) : s_lastTab);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int tab) {
         s_lastTab = tab;
         if (tab == TabArchive)
             m_archive->ensureLookup();
+        else if (tab == TabArchivePreview)
+            m_preview->activate();
         setWindowTitle(tr("%1 — Torrent Inspector").arg(m_tabs->tabText(tab)));
     });
-    setWindowTitle(tr("%1 — Torrent Inspector").arg(m_tabs->tabText(s_lastTab)));
+    setWindowTitle(tr("%1 — Torrent Inspector").arg(m_tabs->tabText(m_tabs->currentIndex())));
     contentLayout()->addWidget(m_tabs, 1);
 
     m_pollTimer = new QTimer(this);
@@ -169,6 +179,12 @@ void TorrentDetailsDialog::setTorrentId(const QString& id)
         if (m_tabs->currentIndex() == TabArchive)
             QTimer::singleShot(0, m_archive, &ArchiveContentsView::ensureLookup);
     }
+    if (id != m_id) {
+        m_preview->setSubject(id);
+        if (m_tabs->currentIndex() == TabArchivePreview)
+            m_tabs->setCurrentIndex(TabInfo);
+        m_tabs->setTabVisible(TabArchivePreview, false);
+    }
     m_id = id;
     setSubjectKey(id);
     m_grid->setAvailabilityMap({});
@@ -188,6 +204,30 @@ void TorrentDetailsDialog::setDetails(const QCborMap& details)
     const QCborMap options = details.value(QStringLiteral("options")).toMap();
     if (!options.isEmpty())
         applyOptions(options);
+
+    QList<std::pair<QString, int>> archives;
+    for (const QCborValue& v : details.value(QStringLiteral("files")).toArray()) {
+        const QCborMap f = v.toMap();
+        const QString path = f.value(QStringLiteral("path")).toString();
+        if (!f.value(QStringLiteral("pad")).toBool() && isArchive(path))
+            archives.append({path, int(f.value(QStringLiteral("index")).toInteger())});
+    }
+    m_preview->setFiles(archives);
+    m_tabs->setTabVisible(TabArchivePreview, m_preview->hasFiles());
+}
+
+bool TorrentDetailsDialog::isArchive(const QString& fileName)
+{
+    const QString type = getFileTypeByName(fileName);
+    return type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
+        || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0;
+}
+
+void TorrentDetailsDialog::showArchivePreview(int fileIndex)
+{
+    m_tabs->setTabVisible(TabArchivePreview, true);
+    m_preview->showFile(fileIndex);
+    m_tabs->setCurrentIndex(TabArchivePreview);
 }
 
 void TorrentDetailsDialog::setRow(const TorrentRow& row)

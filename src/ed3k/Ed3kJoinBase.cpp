@@ -33,6 +33,7 @@
 #include <iterator>
 #include <chrono>
 #include <cstring>
+#include <limits>
 
 namespace eMule::ed3k {
 
@@ -2213,6 +2214,13 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (turnEnded && q->recheck == 0)
                 (void)switchTurn(root, q->stream);
             requestBlocks(root);
+            // no position: its connection was lost. Other sources are searched while the core
+            // comes back, unless another one sends
+            if (q->rank == std::numeric_limits<std::uint32_t>::max()) {
+                if (const auto d = m_downloads.find(root); d != m_downloads.end()
+                    && std::ranges::none_of(d->second->streams, [](const auto& s) { return s.second; }))
+                    searchSourcesAgain(root, false);
+            }
         }
     } else if (const auto* h = std::get_if<ev::Hashes>(&event)) {
         if (const auto d = m_downloads.find(h->root); d != m_downloads.end()) {
@@ -2232,6 +2240,8 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (const auto d = m_downloads.find(root); d != m_downloads.end())
                 for (const auto off : rv->offsets)
                     d->second->outstanding.erase(off);
+            // the streams left take them over
+            requestBlocks(root);
         }
     } else if (const auto* fs = std::get_if<ev::FileStatus>(&event)) {
         if (const auto it = m_streams.find(fs->stream); it != m_streams.end() && fs->have)

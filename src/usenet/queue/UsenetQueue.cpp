@@ -133,6 +133,32 @@ const QString kArticleCheckPrefix = QStringLiteral("\x01check:");
     return true;
 }
 
+/// `x.rar`, `x.part01.rar`, `x.r00`: volumes with headers of their own.
+[[nodiscard]] bool isRarVolumeName(const QString& name)
+{
+    const QString ext = name.mid(name.lastIndexOf(u'.') + 1).toLower();
+    if (ext == u"rar")
+        return true;
+    return ext.size() > 2 && ext.startsWith(u'r')
+        && std::all_of(ext.cbegin() + 1, ext.cend(), [](QChar c) { return c.isDigit(); });
+}
+
+/// File @p fileIndex, called @p name, is an archive or a disc image, or a piece of one.
+[[nodiscard]] bool isArchiveName(const UsenetQueueItem& item, int fileIndex, const QString& name)
+{
+    if (name.isEmpty() || item.nzb.files.at(fileIndex).isPar2())
+        return false;
+    if (UsenetUnpacker::isArchiveVolume(name))
+        return true;
+    QString base = name;
+    const qsizetype dot = name.lastIndexOf(u'.');
+    if (const QString ext = name.mid(dot + 1); dot > 0 && ext.size() >= 3
+        && std::ranges::all_of(ext, [](QChar c) { return c.isDigit(); }))
+        base = name.left(dot);   // x.iso.001
+    const ED2KFileType type = getED2KFileTypeID(base);
+    return type == ED2KFileType::Archive || type == ED2KFileType::CDImage;
+}
+
 } // namespace
 
 UsenetQueue::UsenetQueue(QObject* parent)
@@ -1251,6 +1277,8 @@ UsenetQueue::PreviewInfo UsenetQueue::previewability(const QString& itemId, int 
     }
 
     const QString name = item.bestFileName(fileIndex);
+    out.archive = isArchiveName(item, fileIndex, name)
+        && (item.status != UsenetItemStatus::Complete || !st.finalPath.isEmpty());
     if (name.isEmpty() || !UsenetUnpacker::isArchiveVolume(name))
         return out;
 
@@ -1474,6 +1502,136 @@ UsenetQueue::ArchiveListing UsenetQueue::listArchiveEntries(const QString& itemI
     if (found.isArchive && !found.complete)
         listing.status = ArchiveListing::Status::Scanning;
     return listing;
+}
+
+QList<UsenetQueue::ArchiveSetInfo> UsenetQueue::archiveSets(const UsenetQueueItem& item)
+{
+    QList<ArchiveSetInfo> sets;
+    QHash<QString, qsizetype> byKey;
+    QHash<QString, QList<QPair<int, int>>> order;   // (volume number, file index)
+    QSet<int> taken;
+    for (int i = 0; i < item.files.size() && i < item.nzb.files.size(); ++i) {
+        const QString name = item.bestFileName(i);
+        if (taken.contains(i) || !isArchiveName(item, i, name))
+            continue;
+        const auto pos = UsenetUnpacker::volumePositionOf(name);
+        if (pos.index < 0) {
+            const QList<int> pieces = UsenetStreamIndex::splitMembersOf(item, i);
+            if (pieces.size() > 1) {
+                sets.append({name.left(name.lastIndexOf(u'.')), pieces, true});
+                taken.unite(QSet<int>(pieces.cbegin(), pieces.cend()));
+            } else {
+                sets.append({name, {i}, true});
+            }
+            continue;
+        }
+        const bool rar = isRarVolumeName(name);
+        // "x.rar" and "x.zip" share a base name, not a set
+        const bool lone = !rar && pos.first == 0;
+        const QString key = rar ? QStringLiteral("rar:") + pos.baseName : lone ? name.toLower() : pos.baseName;
+        if (!byKey.contains(key)) {
+            byKey.insert(key, sets.size());
+            sets.append({rar || lone ? name : name.left(name.lastIndexOf(u'.')), {}, !rar});
+        }
+        order[key].append({pos.index, i});
+    }
+    for (auto it = order.begin(); it != order.end(); ++it) {
+        std::sort(it->begin(), it->end());
+        ArchiveSetInfo& set = sets[byKey.value(it.key())];
+        for (const auto& v : std::as_const(*it))
+            set.volumes.append(v.second);
+        if (!set.joined)
+            set.name = item.bestFileName(set.volumes.first());
+    }
+    return sets;
+}
+
+std::optional<UsenetQueue::ArchiveFile> UsenetQueue::archiveFile(const QString& itemId, int fileIndex, bool fetch)
+{
+    ItemRuntime* rt = runtimeFor(itemId);
+    if (!rt)
+        return std::nullopt;
+    const UsenetQueueItem& item = *rt->item;
+    const QList<ArchiveSetInfo> sets = archiveSets(item);
+    const auto set = std::find_if(sets.cbegin(), sets.cend(),
+                                  [&](const ArchiveSetInfo& s) { return s.volumes.contains(fileIndex); });
+    if (set == sets.cend())
+        return std::nullopt;
+
+    ArchiveFile out;
+    out.index = set->volumes.first();
+    out.name = set->name;
+    out.joined = set->joined;
+    out.skipped = std::ranges::all_of(set->volumes, [&](int v) { return item.files.at(v).isSkipped(); });
+    if (out.skipped)
+        return out;
+
+    const auto want = [&](int volume, qint64 offset, qint64 length) {
+        const UsenetFileState& st = item.files.at(volume);
+        // never a range that is here, nor a file the user left out
+        if (st.isSkipped() || st.finalized || (st.declaredSize > 0 && st.availableFrom(offset) >= qMin(offset + length, st.declaredSize)))
+            return;
+        out.waiting = item.isActive();
+        if (fetch && item.isActive())
+            promoteRange(*rt, volume, offset, length);
+    };
+    constexpr qint64 kEnds = 1024 * 1024;
+
+    if (!set->joined) {
+        // RAR: a header in front of each file inside; the stream index walks them
+        const StreamListing found = rt->streamIndex.list(item, out.index);
+        out.listed = found.isArchive && found.complete;
+        if (found.plan == StreamPlan::NeedBytes) {
+            want(found.needFileIndex, found.needOffset, found.needLength);
+            out.waiting = item.isActive();
+        } else if (found.plan == StreamPlan::NotSeekable) {
+            // solid, encrypted headers: the start of each volume, the rest as it comes
+            for (const int v : set->volumes)
+                want(v, 0, kRarHeaderProbeBytes);
+        }
+    } else {
+        // 7z and ZIP: the list is at the end, the pointer to it or the type at the start
+        want(set->volumes.first(), 0, kEnds);
+        const int last = set->volumes.last();
+        const qint64 lastSize = item.files.at(last).declaredSize;
+        if (lastSize <= 0) {
+            want(last, 0, kRarHeaderProbeBytes);   // its size comes with its first article
+        } else {
+            want(last, qMax<qint64>(0, lastSize - kEnds), qMin(lastSize, kEnds));
+            if (const qsizetype n = set->volumes.size(); lastSize < kEnds && n > 1) {
+                const int before = set->volumes.at(n - 2);
+                const qint64 size = qMax(item.files.at(before).declaredSize, item.files.at(out.index).declaredSize);
+                if (size > 0)
+                    want(before, qMax<qint64>(0, size - kEnds), qMin(size, kEnds));
+            }
+        }
+    }
+    if (fetch && out.waiting)
+        dispatch();
+
+    out.complete = true;
+    const qint64 fullVolume = item.files.at(out.index).declaredSize;
+    for (const int v : set->volumes) {
+        const UsenetFileState& st = item.files.at(v);
+        ArchiveFile::Volume vol;
+        // pieces are cut to one size, the last one excepted
+        vol.size = st.declaredSize > 0 || v == set->volumes.last() ? st.declaredSize : fullVolume;
+        if (!st.written.isEmpty() || st.finalized)
+            vol.path = !st.finalPath.isEmpty() ? st.finalPath : st.tempPath;
+        qint64 at = 0;
+        for (const auto& [from, to] : st.written) {
+            if (from > at)
+                vol.gaps.append({at, from - 1});
+            at = qMax(at, to);
+        }
+        if (at < vol.size)
+            vol.gaps.append({at, vol.size - 1});
+        out.complete = out.complete && st.finalized && vol.gaps.isEmpty() && vol.size > 0;
+        out.volumes.append(std::move(vol));
+    }
+    if (out.complete)
+        out.waiting = false;
+    return out;
 }
 
 QList<int> UsenetQueue::segmentsCovering(const UsenetQueueItem& item, int fileIndex,

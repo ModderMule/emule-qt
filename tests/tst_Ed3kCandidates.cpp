@@ -459,6 +459,7 @@ private slots:
     void aTorrentFeedsADownloadWhoseAliasHasNoSource();
     void aTorrentFeedsAnEd3kDownload();
     void aHiddenTorrentShowsNowhere();
+    void aRevivedCandidateIsNotKept();
     void aFeedOutlivesItsTorrentSession();
 
     void anEd2kPartNextToACandidateBlockProvesNothing();
@@ -1195,6 +1196,38 @@ void tst_Ed3kCandidates::aHiddenTorrentShowsNowhere()
     bt::BtSession again;
     QCOMPARE(QDir(dir + QStringLiteral("/BT")).exists(), true);
     QCOMPARE(bt::BtSession::savedTorrents(dir + QStringLiteral("/BT"), dir).size(), qsizetype(1));   // the user's
+    seeder.stop();
+}
+
+// the resume data a revive asks for is not written, whether stopped or removed first
+void tst_Ed3kCandidates::aRevivedCandidateIsNotKept()
+{
+    const QByteArray data = payload(kOnePart, 1);
+    bt::BtSession seeder;
+    quint16 port = 0;
+    const QByteArray torrent = seed(seeder, data, QStringLiteral("revived"), port);
+    QVERIFY(!torrent.isEmpty());
+    for (const bool removedFirst : {false, true}) {
+        const QString dir = m_dir.filePath(QStringLiteral("revived-leech-%1").arg(int(removedFirst)));
+        bt::BtSession leech;
+        leech.start(btSettings(dir));
+        const auto r = leech.addCandidate(torrent, dir + QStringLiteral("/c"));
+        QCOMPARE(r.outcome, bt::BtAddOutcome::Added);
+        QTRY_VERIFY_WITH_TIMEOUT(leech.setCandidatePieces(r.id, {}), 10000);
+        QTest::qWait(3000);   // nothing wanted: finished, and seen as such
+        QVERIFY(leech.setCandidatePieces(r.id, {-1, 0, 1, 1 << 20}));   // out of range is ignored
+        if (removedFirst)
+            QVERIFY(leech.remove(r.id, true));
+        leech.stop();
+        QVERIFY(QDir(dir + QStringLiteral("/BT/resume")).entryList(QDir::Files).isEmpty());
+    }
+    // a user's torrent still being added at the stop is kept
+    const QString dir = m_dir.filePath(QStringLiteral("revived-user"));
+    bt::BtSession user;
+    user.start(btSettings(dir));
+    QCOMPARE(user.addTorrentFile(torrent, dir + QStringLiteral("/u")).outcome, bt::BtAddOutcome::Added);
+    user.stop();
+    QCOMPARE(bt::BtSession::savedTorrents(dir + QStringLiteral("/BT"), dir).size(), qsizetype(1));
     seeder.stop();
 }
 

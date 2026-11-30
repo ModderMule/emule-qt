@@ -3035,7 +3035,7 @@ void StatisticsPanel::updateKadVersions(const QCborArray& versions, qint64 conta
         const QString name = release ? tr("Version %1 (eMule %2)").arg(version)
                                            .arg(QLatin1StringView(release))
                                      : tr("Version %1").arg(version);
-        rows.append({QString::number(version),
+        rows.append(KeyedRow{QString::number(version),
                      tr("%1: %2 %3").arg(argStr(name), argStr(count), argStr(formatPercent(count, contacts))), {}});
     }
     syncKeyedChildren(m_itemKadVersions, rows);

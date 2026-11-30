@@ -705,6 +705,8 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::MetaLogout:          handleMetaLogout(msg); break;
     case IpcMsgType::SetUsenetItemPassword: handleSetUsenetItemPassword(msg); break;
     case IpcMsgType::ListUsenetArchiveEntries: handleListUsenetArchiveEntries(msg); break;
+    case IpcMsgType::GetUsenetArchivePreview:
+    case IpcMsgType::RecoverUsenetArchive: handleUsenetArchivePreview(msg); break;
     case IpcMsgType::GetUsenetItemDetails:     handleGetUsenetItemDetails(msg);     break;
     case IpcMsgType::SetDownloadCategory:  handleSetDownloadCategory(msg); break;
     case IpcMsgType::GetDownloadDetails:   handleGetDownloadDetails(msg); break;
@@ -7244,6 +7246,29 @@ void IpcClientHandler::handleListUsenetArchiveEntries(const IpcMessage& msg)
 
     sendMessage(IpcMessage::makeResult(
         msg.seqId(), true, QCborValue(UsenetBridge::archiveEntriesToCbor(itemId, fileIndex))));
+}
+
+void IpcClientHandler::handleUsenetArchivePreview(const IpcMessage& msg)
+{
+    if (!usenet::theUsenetSession || !usenet::theUsenetSession->queue()) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 503,
+                                          QStringLiteral("Usenet engine unavailable")));
+        return;
+    }
+    const QString itemId = msg.fieldString(0);
+    const int fileIndex = int(msg.fieldInt(1));
+    if (msg.type() == IpcMsgType::RecoverUsenetArchive) {
+        UsenetBridge::recoverArchive(itemId, fileIndex, msg.seqId(),
+                                     [self = QPointer(this)](const IpcMessage& reply) {
+                                         if (self)
+                                             self->sendMessage(reply);
+                                     });
+        return;
+    }
+    const QCborMap preview = UsenetBridge::archivePreviewToCbor(itemId, fileIndex, msg.fieldBool(2));
+    sendMessage(preview.isEmpty()
+                    ? IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No such archive"))
+                    : IpcMessage::makeResult(msg.seqId(), true, QCborValue(preview)));
 }
 
 void IpcClientHandler::handleAddNzb(const IpcMessage& msg)

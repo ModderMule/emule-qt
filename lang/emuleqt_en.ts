@@ -1365,7 +1365,7 @@ Has comments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+208"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+209"/>
         <source>Skipped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1792,7 +1792,7 @@ Download it again?</source>
 <context>
     <name>UsenetDetailsDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+69"/>
+        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+72"/>
         <source>%1 (and %n other(s))</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2535,21 +2535,49 @@ There is already a friend with same IP address and port available.</source>
     </message>
 </context>
 <context>
+    <name>eMule::ArchivePreviewPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/ArchivePreviewPage.cpp" line="+69"/>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>This file is not selected for download.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>The file is not available yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Archive Preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>eMule::ArchivePreviewPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+181"/>
-        <location line="+82"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+375"/>
+        <location line="+84"/>
         <source>Archive type: --</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-81"/>
-        <location line="+85"/>
+        <location line="-83"/>
+        <location line="+87"/>
         <source>Ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="-31"/>
         <source>Archive type: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2559,59 +2587,65 @@ There is already a friend with same IP address and port available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-278"/>
         <source>Scanning archive...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
-        <location line="+35"/>
-        <location line="+18"/>
+        <location line="+117"/>
+        <location line="+31"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>Password protection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-47"/>
         <source>bootable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+39"/>
+        <location line="-21"/>
+        <location line="+26"/>
+        <location line="+43"/>
         <source>Archive scanned.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-38"/>
-        <location line="+38"/>
+        <location line="-69"/>
+        <location line="+27"/>
+        <location line="+42"/>
         <source>File list may be incomplete.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-37"/>
-        <location line="+15"/>
+        <location line="-73"/>
+        <location line="+32"/>
+        <location line="+18"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-14"/>
-        <location line="+6"/>
+        <location line="-48"/>
+        <location line="+31"/>
+        <location line="+8"/>
         <source>Insufficient data available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5"/>
-        <location line="+14"/>
+        <location line="-136"/>
+        <location line="+129"/>
+        <location line="+17"/>
         <source>Table of contents not found.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+102"/>
         <source>(unknown/unsupported)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Create preview file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2670,8 +2704,9 @@ M	compressed data not completely downloaded yet
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+168"/>
+        <location line="-250"/>
+        <location line="+31"/>
+        <location line="+178"/>
         <source>Comment</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7202,7 +7237,7 @@ Its names are then resolved after the lists you already follow.</source>
 <context>
     <name>eMule::Ed3kOptionsPages</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -15080,7 +15115,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
         <source>The core&apos;s certificate changed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15496,12 +15531,12 @@ Please choose another:</source>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+691"/>
+        <location line="+692"/>
         <source>ed3k room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1276"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -16013,7 +16048,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>* Your next post answers %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22684,7 +22719,12 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+6"/>
+        <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Rename downloads to the name most sources use</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23868,12 +23908,7 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+124"/>
-        <source>Preview of an unfinished download (eD2K, ed3k, web sources, BitTorrent): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. Usenet and hoster previews always fetch what the player reads.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+283"/>
+        <location line="+407"/>
         <source>Draw attention to the window:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31416,7 +31451,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
 <context>
     <name>eMule::TorrentDetailsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+53"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+57"/>
         <source>N/A</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31441,13 +31476,18 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+6"/>
+        <source>Archive Preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+9"/>
         <location line="+2"/>
         <source>%1 — Torrent Inspector</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+61"/>
+        <location line="+91"/>
         <source>%n file(s), %1</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -32423,7 +32463,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+138"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
         <source>Torrent download completed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32442,12 +32482,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <location line="+15"/>
         <location line="+11"/>
         <location line="+16"/>
-        <location line="+855"/>
+        <location line="+870"/>
         <source>Not connected to the eMule core.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-937"/>
         <location line="+77"/>
         <source>Cannot read %1.</source>
         <translation type="unfinished"></translation>
@@ -32527,11 +32567,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+2"/>
+        <location line="+363"/>
         <source>Preview</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-361"/>
         <source>Copy Magnet Link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32589,7 +32630,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+51"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33621,7 +33662,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         </translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+75"/>
         <source>&quot;%1&quot; has not been published on its own.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33671,7 +33712,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Name</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33701,13 +33742,23 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+26"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Open Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Archive Contents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Archive Preview</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -33725,13 +33776,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location filename="../src/gui/panels/UsenetPanel.cpp" line="+173"/>
         <location line="+7"/>
         <location line="+44"/>
-        <location line="+549"/>
+        <location line="+553"/>
         <location line="+15"/>
         <source>Add NZB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-618"/>
         <location line="+50"/>
         <location line="+62"/>
         <source>Not connected to the eMule core.</source>
@@ -33739,12 +33790,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="-105"/>
-        <location line="+607"/>
+        <location line="+611"/>
         <source>Cannot read %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-507"/>
         <source>Add NZB from URL</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33755,18 +33806,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1039"/>
+        <location line="+1089"/>
         <source>Pause</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1035"/>
-        <location line="+1038"/>
+        <location line="-1085"/>
+        <location line="+1088"/>
         <source>Resume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1036"/>
+        <location line="-1086"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33777,18 +33828,23 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+987"/>
+        <location line="+1037"/>
         <source>Pause All</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-1030"/>
         <source>Add NZB from URL…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Preview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Archive Preview</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -33825,7 +33881,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Download Selected Files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33902,8 +33958,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-393"/>
-        <location line="+437"/>
+        <location line="-395"/>
+        <location line="+439"/>
         <source>Remove Downloads</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33922,7 +33978,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+105"/>
+        <location line="+41"/>
         <source>Nothing here can be previewed yet.</source>
         <translation type="unfinished"></translation>
     </message>

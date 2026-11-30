@@ -22,6 +22,7 @@
 
 #include "FakeNntpServer.h"
 #include "FakeProxyServer.h"
+#include "TestTlsCert.h"
 
 #include "net/BindAddress.h"
 #include "nntp/NntpCommand.h"
@@ -1092,7 +1093,8 @@ void tst_NntpSocket::readRateLimit_boundsTheSocketBuffer()
         many.append(QStringLiteral("CAP-%1 with some padding to make the line longer").arg(i));
 
     FakeNntpServer server;
-    server.setImplicitTls(tls);
+    if (tls)
+        server.setImplicitTls(eMule::testing::localhostCertificate(), eMule::testing::localhostKey());
     server.setCapabilities(many);
     const quint16 port = server.start();
     QVERIFY(port != 0);
@@ -1145,7 +1147,8 @@ void tst_NntpSocket::pipelinedCommandsFinishInOrder()
     // Sent back to back while the first is unanswered; each must get its own
     // response, a multi-line one in the middle included.
     FakeNntpServer server;
-    server.setImplicitTls(tls);
+    if (tls)
+        server.setImplicitTls(eMule::testing::localhostCertificate(), eMule::testing::localhostKey());
     server.setResponseDelay(50);
     server.addArticle(QStringLiteral("a@x"), QByteArrayLiteral("payload"));
     const quint16 port = server.start();

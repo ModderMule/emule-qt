@@ -182,6 +182,11 @@ private:
     /// the sample. Returns index -1 when nothing in the selection can be played.
     [[nodiscard]] QPair<QString, int> previewTarget() const;
 
+    /// The archive an Archive Preview lists, as previewTarget(): the file row's, else the
+    /// release's (index -1 in the item's place: the core picks the largest). Empty id: none.
+    [[nodiscard]] QPair<QString, int> archiveTarget() const;
+    void onArchivePreview();
+
     /// Build the preview URL for one inner file and hand it to the player.
     void launchEntry(const QString& itemId, int fileIndex, int entry, const QString& entryName);
 
@@ -223,6 +228,7 @@ private:
     QAction* m_removeAction = nullptr;
     QAction* m_clearCompletedAction = nullptr;
     QAction* m_previewAction = nullptr;
+    QAction* m_archiveAction = nullptr;
     QAction* m_checkAction = nullptr;
     QAction* m_pauseAllAction = nullptr;
 

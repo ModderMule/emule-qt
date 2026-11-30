@@ -1394,7 +1394,7 @@ Trust the new certificate?</source>
         <translation type="vanished">非常低</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+208"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+209"/>
         <source>Skipped</source>
         <translation>已跳过</translation>
     </message>
@@ -1930,7 +1930,7 @@ Download it again?</source>
 <context>
     <name>UsenetDetailsDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+69"/>
+        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+72"/>
         <source>%1 (and %n other(s))</source>
         <translation>
             <numerusform>%1（另有 %n 个）</numerusform>
@@ -2742,25 +2742,53 @@ There is already a friend with same IP address and port available.</source>
     </message>
 </context>
 <context>
+    <name>eMule::ArchivePreviewPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/ArchivePreviewPage.cpp" line="+69"/>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation>正在等待压缩包的目录...</translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>This file is not selected for download.</source>
+        <translation>未选择下载此文件。</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation>仅当核心在此计算机上运行时才能列出压缩包内容。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>The file is not available yet.</source>
+        <translation>文件尚不可用。</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Archive Preview</source>
+        <translation>压缩包预览</translation>
+    </message>
+</context>
+<context>
     <name>eMule::ArchivePreviewPanel</name>
     <message>
         <source>Scanning...</source>
         <translation type="vanished">正在扫描...</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+181"/>
-        <location line="+82"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+375"/>
+        <location line="+84"/>
         <source>Archive type: --</source>
         <translation>压缩包类型：--</translation>
     </message>
     <message>
-        <location line="-81"/>
-        <location line="+85"/>
+        <location line="-83"/>
+        <location line="+87"/>
         <source>Ready</source>
         <translation>就绪</translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="-31"/>
         <source>Archive type: %1</source>
         <translation>压缩包类型：%1</translation>
     </message>
@@ -2778,59 +2806,65 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">创建预览副本</translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-278"/>
         <source>Scanning archive...</source>
         <translation>正在扫描压缩包...</translation>
     </message>
     <message>
-        <location line="+39"/>
-        <location line="+35"/>
-        <location line="+18"/>
+        <location line="+117"/>
+        <location line="+31"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>Password protection</source>
         <translation>密码保护</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-47"/>
         <source>bootable</source>
         <translation>可启动的</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+39"/>
+        <location line="-21"/>
+        <location line="+26"/>
+        <location line="+43"/>
         <source>Archive scanned.</source>
         <translation>压缩包扫描完成。</translation>
     </message>
     <message>
-        <location line="-38"/>
-        <location line="+38"/>
+        <location line="-69"/>
+        <location line="+27"/>
+        <location line="+42"/>
         <source>File list may be incomplete.</source>
         <translation>文件列表可能不完整。</translation>
     </message>
     <message>
-        <location line="-37"/>
-        <location line="+15"/>
+        <location line="-73"/>
+        <location line="+32"/>
+        <location line="+18"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation>文件头已加密 - 无法读取压缩包。</translation>
     </message>
     <message>
-        <location line="-14"/>
-        <location line="+6"/>
+        <location line="-48"/>
+        <location line="+31"/>
+        <location line="+8"/>
         <source>Insufficient data available.</source>
         <translation>可用数据不足。</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <location line="+14"/>
+        <location line="-136"/>
+        <location line="+129"/>
+        <location line="+17"/>
         <source>Table of contents not found.</source>
         <translation>未找到目录。</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+102"/>
         <source>(unknown/unsupported)</source>
         <translation>(未知/不支持)</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Create preview file</source>
         <translation>创建预览文件</translation>
     </message>
@@ -2898,8 +2932,9 @@ M	压缩数据尚未完全下载
 </translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+168"/>
+        <location line="-250"/>
+        <location line="+31"/>
+        <location line="+178"/>
         <source>Comment</source>
         <translation>评论</translation>
     </message>
@@ -7818,7 +7853,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 节点使用“常规”页面中的昵称：%1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -16420,7 +16455,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
         <source>The core&apos;s certificate changed</source>
         <translation>核心的证书已更改</translation>
     </message>
@@ -16818,12 +16853,12 @@ Please choose another:</source>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+691"/>
+        <location line="+692"/>
         <source>ed3k room</source>
         <translation>ed3k 房间</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1276"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -17397,7 +17432,7 @@ Post anyway?</source>
         <translation>邀请消息</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>* Your next post answers %1: %2</source>
         <translation>* 你的下一条帖子将回复 %1：%2</translation>
     </message>
@@ -23531,7 +23566,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>连接</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-356"/>
+        <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
+        <translation>未完成下载的预览 (eD2K、ed3k、网络来源)：播放器跳转时，先下载该位置的部分，播放器等待其完成。关闭：按磁盘上的现状播放文件。BitTorrent、Usenet 和网盘预览始终获取播放器读取的内容。</translation>
+    </message>
+    <message>
+        <location line="+372"/>
         <source>Security:</source>
         <translation>安全:</translation>
     </message>
@@ -27015,12 +27055,11 @@ News server connections switch over immediately.</source>
         <translation>移除 %1</translation>
     </message>
     <message>
-        <location line="+124"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources, BitTorrent): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. Usenet and hoster previews always fetch what the player reads.</source>
-        <translation>未完成下载的预览 (eD2K、ed3k、网络来源、BitTorrent)：播放器跳转时，先下载该位置的部分，播放器等待其完成。关闭：按磁盘上的现状播放文件。Usenet 和网盘预览始终获取播放器读取的内容。</translation>
+        <translation type="vanished">未完成下载的预览 (eD2K、ed3k、网络来源、BitTorrent)：播放器跳转时，先下载该位置的部分，播放器等待其完成。关闭：按磁盘上的现状播放文件。Usenet 和网盘预览始终获取播放器读取的内容。</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+380"/>
         <source>New eMule Qt version detected</source>
         <translation>检测到新的 eMule Qt 版本</translation>
     </message>
@@ -33889,7 +33928,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">文件</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+53"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+57"/>
         <source>N/A</source>
         <translation>N/A</translation>
     </message>
@@ -33926,13 +33965,22 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>压缩包</translation>
     </message>
     <message>
+        <location line="+6"/>
+        <source>Archive Preview</source>
+        <translation>压缩包预览</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <location line="+2"/>
         <source>%1 — Torrent Inspector</source>
         <translation>%1 — Torrent 检查器</translation>
     </message>
+    <message>
+        <source>This file is not selected for download.</source>
+        <translation type="vanished">未选择下载此文件。</translation>
+    </message>
     <message numerus="yes">
-        <location line="+61"/>
+        <location line="+91"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n 个文件，%1</numerusform>
@@ -34139,6 +34187,18 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+1"/>
         <source>Remaining</source>
         <translation>剩余</translation>
+    </message>
+    <message>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation type="vanished">正在等待压缩包的目录...</translation>
+    </message>
+    <message>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation type="vanished">仅当核心在此计算机上运行时才能列出压缩包内容。</translation>
+    </message>
+    <message>
+        <source>The file is not available yet.</source>
+        <translation type="vanished">文件尚不可用。</translation>
     </message>
     <message>
         <location line="+68"/>
@@ -35052,7 +35112,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+138"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
         <source>Torrent download completed: %1</source>
         <translation>种子下载完成：%1</translation>
     </message>
@@ -35071,12 +35131,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+15"/>
         <location line="+11"/>
         <location line="+16"/>
-        <location line="+855"/>
+        <location line="+870"/>
         <source>Not connected to the eMule core.</source>
         <translation>未连接到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-937"/>
         <location line="+77"/>
         <source>Cannot read %1.</source>
         <translation>无法读取 %1。</translation>
@@ -35156,11 +35216,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+2"/>
+        <location line="+363"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-361"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
     </message>
@@ -35217,7 +35278,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>保存在核心所在的计算机上：%1</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+51"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
@@ -36308,7 +36369,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         </translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+75"/>
         <source>&quot;%1&quot; has not been published on its own.</source>
         <translation>“%1”尚未单独发布。</translation>
     </message>
@@ -36358,7 +36419,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>文件数：</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
@@ -36388,7 +36449,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+26"/>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
@@ -36396,6 +36462,11 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location line="+3"/>
         <source>Archive Contents...</source>
         <translation>压缩包内容...</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Archive Preview</source>
+        <translation>压缩包预览</translation>
     </message>
 </context>
 <context>
@@ -36424,13 +36495,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location filename="../src/gui/panels/UsenetPanel.cpp" line="+173"/>
         <location line="+7"/>
         <location line="+44"/>
-        <location line="+549"/>
+        <location line="+553"/>
         <location line="+15"/>
         <source>Add NZB</source>
         <translation>添加 NZB</translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-618"/>
         <location line="+50"/>
         <location line="+62"/>
         <source>Not connected to the eMule core.</source>
@@ -36438,12 +36509,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="-105"/>
-        <location line="+607"/>
+        <location line="+611"/>
         <source>Cannot read %1.</source>
         <translation>无法读取 %1。</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-507"/>
         <source>Add NZB from URL</source>
         <translation>从 URL 添加 NZB</translation>
     </message>
@@ -36454,18 +36525,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1039"/>
+        <location line="+1089"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location line="-1035"/>
-        <location line="+1038"/>
+        <location line="-1085"/>
+        <location line="+1088"/>
         <source>Resume</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location line="-1036"/>
+        <location line="-1086"/>
         <source>Remove</source>
         <translation>删除</translation>
     </message>
@@ -36476,12 +36547,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+987"/>
+        <location line="+1037"/>
         <source>Pause All</source>
         <translation>全部暂停</translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-1030"/>
         <source>Add NZB from URL…</source>
         <translation>从 URL 添加 NZB…</translation>
     </message>
@@ -36491,7 +36562,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>Check Availability</source>
         <translation>检查可用性</translation>
     </message>
@@ -36528,7 +36599,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>设置密码…</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Download Selected Files</source>
         <translation>下载所选文件</translation>
     </message>
@@ -36589,20 +36660,25 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>无法设置密码。</translation>
     </message>
     <message>
-        <location line="-393"/>
-        <location line="+437"/>
+        <location line="-395"/>
+        <location line="+439"/>
         <source>Remove Downloads</source>
         <translation>移除下载</translation>
     </message>
+    <message>
+        <location line="-557"/>
+        <source>Archive Preview</source>
+        <translation>压缩包预览</translation>
+    </message>
     <message numerus="yes">
-        <location line="-437"/>
+        <location line="+118"/>
         <source>Remove %n download(s) from the list?</source>
         <translation>
             <numerusform>要从列表中移除 %n 个下载吗?</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+365"/>
+        <location line="+367"/>
         <source>Archive password for %n selected download(s):</source>
         <translation>
             <numerusform>所选 %n 个下载的压缩包密码：</numerusform>
@@ -36629,7 +36705,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>“%1”尚无已完成的内容。</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+105"/>
+        <location line="+41"/>
         <source>Nothing here can be previewed yet.</source>
         <translation>这里还没有可以预览的内容。</translation>
     </message>

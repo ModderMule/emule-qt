@@ -659,7 +659,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
                 QList<MassRenameDialog::Item> items;
                 for (const QString& hash : allHashes) {
                     if (const DownloadRow* d = m_downloadModel->findByHash(hash))
-                        items.append({d->hash, d->fileName, {}});
+                        items.append(MassRenameDialog::Item{d->hash, d->fileName, {}});
                 }
                 QPointer<TransferPanel> self(this);
                 MassRenameAction::run(this, m_ipc, std::move(items), [self] {

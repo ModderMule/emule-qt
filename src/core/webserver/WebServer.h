@@ -217,8 +217,8 @@ public:
     void setEd3kStreamResolver(Ed3kStreamResolver resolver) { m_ed3kStreamResolver = std::move(resolver); }
 
     /// Torrent preview (/api/v1/torrents/<id>/<file>/preview): file @p fileIndex (-1: the
-    /// largest) of torrent @p id read from @p offset; @p fetch = seeking on, its next pieces
-    /// first. Unset: the route answers 503.
+    /// largest playable) of torrent @p id read from @p offset; @p fetch = its next pieces
+    /// first (a preview read always, seeking on or off). Unset: the route answers 503.
     using BtStreamResolver = std::function<UsenetStreamSource(const QString& id, int fileIndex,
                                                               qint64 offset, bool fetch)>;
     void setBtStreamResolver(BtStreamResolver resolver) { m_btStreamResolver = std::move(resolver); }
@@ -430,8 +430,8 @@ private:
                             const QByteArray& rangeHeader, int waitMs, const QString& what,
                             std::function<void()> dropConnection);
 
-    /// Preview of an unfinished download: @p alwaysFetch (Usenet, hoster: a click is a request
-    /// for those bytes, both are fast) or "Enable seeking in downloads" (BitTorrent): @p
+    /// Preview of an unfinished download: @p alwaysFetch (Usenet, hoster, BitTorrent: a click is a
+    /// request for those bytes) or "Enable seeking in downloads": @p
     /// resolve(true, offset) has the range fetched first and the answer waits for its bytes
     /// (serveWhenAvailable); else @p resolve(false, offset) and the file as it is on disk, gaps
     /// read as zeros, a source with no pieces yet still waited for.

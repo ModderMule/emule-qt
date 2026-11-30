@@ -186,6 +186,8 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetUsenetItemPriority: return QStringLiteral("SetUsenetItemPriority");
     case T::SetUsenetItemPassword: return QStringLiteral("SetUsenetItemPassword");
     case T::CheckUsenetItem:      return QStringLiteral("CheckUsenetItem");
+    case T::GetUsenetArchivePreview: return QStringLiteral("GetUsenetArchivePreview");
+    case T::RecoverUsenetArchive: return QStringLiteral("RecoverUsenetArchive");
     case T::ListUsenetArchiveEntries: return QStringLiteral("ListUsenetArchiveEntries");
     case T::PushUsenetQueueItem:  return QStringLiteral("PushUsenetQueueItem");
     case T::PushUsenetItemRemoved: return QStringLiteral("PushUsenetItemRemoved");
@@ -221,6 +223,8 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetTorrentOptionsMany: return QStringLiteral("GetTorrentOptionsMany");
     case T::ExportTorrent:        return QStringLiteral("ExportTorrent");
     case T::GetBtStatus:          return QStringLiteral("GetBtStatus");
+    case T::GetTorrentFilePreview: return QStringLiteral("GetTorrentFilePreview");
+    case T::RecoverTorrentArchive: return QStringLiteral("RecoverTorrentArchive");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");

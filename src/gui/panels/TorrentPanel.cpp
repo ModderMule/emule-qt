@@ -21,6 +21,7 @@
 #include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/TorrentOptionsDialog.h"
 #include "dialogs/TorrentDetailsDialog.h"
+#include "media/PreviewApps.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
@@ -706,25 +707,40 @@ void TorrentPanel::onPreview()
     if (ids.size() != 1)
         return;
     // a file row: that file; the torrent: the core picks its largest
-    int fileIndex = -1;
-    QString name;
     for (const QModelIndex& index : m_view->selectionModel()->selectedRows()) {
         if (const TorrentFileRow* file = m_model->fileAt(m_proxy->mapToSource(index))) {
-            fileIndex = file->index;
-            name = file->path.section(QLatin1Char('/'), -1);
-            break;
+            previewTorrentFile(ids.first(), file->index, file->path.section(QLatin1Char('/'), -1));
+            return;
         }
     }
-    if (name.isEmpty())
-        if (const TorrentRow* row = m_model->findById(ids.first()))
-            name = row->name;
-    previewTorrentFile(ids.first(), fileIndex, name);
+    // the torrent: the core picks the file
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    IpcMessage req(IpcMsgType::GetTorrentFilePreview);
+    req.append(ids.first());
+    req.append(qint64(-1));
+    req.append(false);
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), id = ids.first()](const IpcMessage& resp) {
+        if (!self || !IpcFeedback::checkOrWarn(resp, self, tr("Preview")))
+            return;
+        const QCborMap file = resp.fieldMap(1);
+        self->previewTorrentFile(id, int(file.value(QStringLiteral("index")).toInteger(-1)),
+                                 file.value(QStringLiteral("name")).toString());
+    });
 }
 
 void TorrentPanel::previewTorrentFile(const QString& id, int fileIndex, const QString& name)
 {
     if (id.isEmpty())
         return;
+    // an archive has nothing to play: what it holds, unless an application of
+    // PreviewApps.dat takes it (as eD2K and ed3k downloads)
+    if (fileIndex >= 0 && TorrentDetailsDialog::isArchive(name) && previewApps().appForFileName(name) < 0) {
+        showDetails(id);
+        if (m_detailsDialog)
+            m_detailsDialog->showArchivePreview(fileIndex);
+        return;
+    }
     const QString url = daemonTorrentStreamUrl(m_ipc, id, fileIndex, m_streamToken);
     if (url.isEmpty()) {
         logWarning(tr("Preview not available — web server is not running or stream token not received."));

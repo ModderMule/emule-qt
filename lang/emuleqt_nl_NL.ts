@@ -1432,7 +1432,7 @@ Het nieuwe certificaat vertrouwen?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+216"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+217"/>
         <source>Downloading</source>
         <translation>Downloaden</translation>
     </message>
@@ -1876,7 +1876,7 @@ Heeft commentaren</translation>
 <context>
     <name>UsenetDetailsDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+69"/>
+        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+72"/>
         <source>%1 (and %n other(s))</source>
         <translation>
             <numerusform>%1 (en %n andere)</numerusform>
@@ -2648,74 +2648,109 @@ Er is al een vriend met hetzelfde IP-adres en dezelfde poort.</translation>
     </message>
 </context>
 <context>
+    <name>eMule::ArchivePreviewPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/ArchivePreviewPage.cpp" line="+69"/>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation>Wachten op de inhoudsopgave van het archief...</translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>This file is not selected for download.</source>
+        <translation>Dit bestand is niet geselecteerd om te downloaden.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation>Een archief kan alleen worden getoond als de core op deze computer draait.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>The file is not available yet.</source>
+        <translation>Het bestand is nog niet beschikbaar.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Archive Preview</source>
+        <translation>Archiefvoorbeeld</translation>
+    </message>
+</context>
+<context>
     <name>eMule::ArchivePreviewPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+81"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+158"/>
         <source>Scanning archive...</source>
         <translation>Archief wordt gescand...</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+147"/>
         <source>bootable</source>
         <translation>opstartbaar</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+35"/>
-        <location line="+18"/>
+        <location line="-30"/>
+        <location line="+31"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>Password protection</source>
         <translation>Wachtwoordbeveiliging</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+168"/>
+        <location line="-77"/>
+        <location line="+31"/>
+        <location line="+178"/>
         <source>Comment</source>
         <translation>Commentaar</translation>
     </message>
     <message>
-        <location line="-153"/>
-        <location line="+39"/>
+        <location line="-200"/>
+        <location line="+26"/>
+        <location line="+43"/>
         <source>Archive scanned.</source>
         <translation>Archief gescand.</translation>
     </message>
     <message>
-        <location line="-38"/>
-        <location line="+38"/>
+        <location line="-69"/>
+        <location line="+27"/>
+        <location line="+42"/>
         <source>File list may be incomplete.</source>
         <translation>Bestandslijst is mogelijk onvolledig.</translation>
     </message>
     <message>
-        <location line="-37"/>
-        <location line="+15"/>
+        <location line="-73"/>
+        <location line="+32"/>
+        <location line="+18"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation>Headers versleuteld - kan archief niet lezen.</translation>
     </message>
     <message>
-        <location line="-14"/>
-        <location line="+6"/>
+        <location line="-48"/>
+        <location line="+31"/>
+        <location line="+8"/>
         <source>Insufficient data available.</source>
         <translation>Onvoldoende gegevens beschikbaar.</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <location line="+14"/>
+        <location line="-136"/>
+        <location line="+129"/>
+        <location line="+17"/>
         <source>Table of contents not found.</source>
         <translation>Inhoudsopgave niet gevonden.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <location line="+82"/>
+        <location line="+44"/>
+        <location line="+84"/>
         <source>Archive type: --</source>
         <translation>Archieftype: --</translation>
     </message>
     <message>
-        <location line="-81"/>
-        <location line="+85"/>
+        <location line="-83"/>
+        <location line="+87"/>
         <source>Ready</source>
         <translation>Gereed</translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="-31"/>
         <source>Archive type: %1</source>
         <translation>Archieftype: %1</translation>
     </message>
@@ -2730,7 +2765,7 @@ Er is al een vriend met hetzelfde IP-adres en dezelfde poort.</translation>
         <translation>Bestanden: %1</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+31"/>
         <source>Create preview file</source>
         <translation>Voorbeeldbestand aanmaken</translation>
     </message>
@@ -7582,7 +7617,7 @@ De namen ervan worden dan omgezet na de lijsten die u al volgt.</translation>
         <translation type="vanished">De ed3k-node gebruikt de gebruikersnaam van de pagina Algemeen: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -16124,7 +16159,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Het certificaat van de core is gewijzigd</translation>
     </message>
@@ -16522,12 +16557,12 @@ Kies een andere:</translation>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+691"/>
+        <location line="+692"/>
         <source>ed3k room</source>
         <translation>ed3k-ruimte</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1276"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -17101,7 +17136,7 @@ Toch versturen?</translation>
         <translation>Uitnodigingsberichten</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>* Your next post answers %1: %2</source>
         <translation>* Uw volgende bericht antwoordt op %1: %2</translation>
     </message>
@@ -22924,12 +22959,11 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <translation>%1 verwijderen</translation>
     </message>
     <message>
-        <location line="+124"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources, BitTorrent): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. Usenet and hoster previews always fetch what the player reads.</source>
-        <translation>Voorbeeld van een onvoltooide download (eD2K, ed3k, webbronnen, BitTorrent): als de speler verspringt, worden de delen daar eerst gedownload en wacht de speler erop. Uit: het bestand wordt afgespeeld zoals het op schijf staat. Usenet- en hostervoorbeelden halen altijd op wat de speler leest.</translation>
+        <translation type="vanished">Voorbeeld van een onvoltooide download (eD2K, ed3k, webbronnen, BitTorrent): als de speler verspringt, worden de delen daar eerst gedownload en wacht de speler erop. Uit: het bestand wordt afgespeeld zoals het op schijf staat. Usenet- en hostervoorbeelden halen altijd op wat de speler leest.</translation>
     </message>
     <message>
-        <location line="+361"/>
+        <location line="+485"/>
         <source>Server:</source>
         <translation>Server:</translation>
     </message>
@@ -23810,7 +23844,12 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <translation>Verwijderen</translation>
     </message>
     <message>
-        <location line="-6097"/>
+        <location line="-7680"/>
+        <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
+        <translation>Voorbeeld van een onvoltooide download (eD2K, ed3k, webbronnen): als de speler verspringt, worden de delen daar eerst gedownload en wacht de speler erop. Uit: het bestand wordt afgespeeld zoals het op schijf staat. BitTorrent-, Usenet- en hostervoorbeelden halen altijd op wat de speler leest.</translation>
+    </message>
+    <message>
+        <location line="+1583"/>
         <source>Display name (optional)</source>
         <translation>Weergavenaam (optioneel)</translation>
     </message>
@@ -33224,7 +33263,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation type="vanished">Bestand</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+53"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+57"/>
         <source>N/A</source>
         <translation>n.v.t.</translation>
     </message>
@@ -33261,13 +33300,22 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Archief</translation>
     </message>
     <message>
+        <location line="+6"/>
+        <source>Archive Preview</source>
+        <translation>Archiefvoorbeeld</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <location line="+2"/>
         <source>%1 — Torrent Inspector</source>
         <translation>%1 — Torrent-inspector</translation>
     </message>
+    <message>
+        <source>This file is not selected for download.</source>
+        <translation type="vanished">Dit bestand is niet geselecteerd om te downloaden.</translation>
+    </message>
     <message numerus="yes">
-        <location line="+61"/>
+        <location line="+91"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n bestand, %1</numerusform>
@@ -33476,6 +33524,18 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <location line="+1"/>
         <source>Remaining</source>
         <translation>Resterend</translation>
+    </message>
+    <message>
+        <source>Waiting for the archive&apos;s table of contents...</source>
+        <translation type="vanished">Wachten op de inhoudsopgave van het archief...</translation>
+    </message>
+    <message>
+        <source>An archive can only be listed when the core runs on this computer.</source>
+        <translation type="vanished">Een archief kan alleen worden getoond als de core op deze computer draait.</translation>
+    </message>
+    <message>
+        <source>The file is not available yet.</source>
+        <translation type="vanished">Het bestand is nog niet beschikbaar.</translation>
     </message>
     <message>
         <location line="+68"/>
@@ -34391,7 +34451,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+138"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
         <source>Torrent download completed: %1</source>
         <translation>Torrentdownload voltooid: %1</translation>
     </message>
@@ -34410,12 +34470,12 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <location line="+15"/>
         <location line="+11"/>
         <location line="+16"/>
-        <location line="+855"/>
+        <location line="+870"/>
         <source>Not connected to the eMule core.</source>
         <translation>Niet verbonden met de eMule-core.</translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-937"/>
         <location line="+77"/>
         <source>Cannot read %1.</source>
         <translation>%1 kan niet worden gelezen.</translation>
@@ -34495,11 +34555,12 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
     </message>
     <message>
         <location line="+2"/>
+        <location line="+363"/>
         <source>Preview</source>
         <translation>Voorvertoning</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-361"/>
         <source>Copy Magnet Link</source>
         <translation>Magnet-link kopiëren</translation>
     </message>
@@ -34557,7 +34618,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Opgeslagen op de machine van de core: %1</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+51"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Voorvertoning niet beschikbaar — webserver draait niet of streamtoken niet ontvangen.</translation>
     </message>
@@ -35634,7 +35695,7 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         </translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+75"/>
         <source>&quot;%1&quot; has not been published on its own.</source>
         <translation>&quot;%1&quot; is niet afzonderlijk gepubliceerd.</translation>
     </message>
@@ -35684,7 +35745,7 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <translation>Bestanden:</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Name</source>
         <translation>Naam</translation>
     </message>
@@ -35714,7 +35775,12 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+26"/>
+        <source>Files</source>
+        <translation>Bestanden</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Open Folder</source>
         <translation>Map openen</translation>
     </message>
@@ -35722,6 +35788,11 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <location line="+3"/>
         <source>Archive Contents...</source>
         <translation>Archiefinhoud...</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Archive Preview</source>
+        <translation>Archiefvoorbeeld</translation>
     </message>
 </context>
 <context>
@@ -35750,13 +35821,13 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <location filename="../src/gui/panels/UsenetPanel.cpp" line="+173"/>
         <location line="+7"/>
         <location line="+44"/>
-        <location line="+549"/>
+        <location line="+553"/>
         <location line="+15"/>
         <source>Add NZB</source>
         <translation>NZB toevoegen</translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-618"/>
         <location line="+50"/>
         <location line="+62"/>
         <source>Not connected to the eMule core.</source>
@@ -35764,12 +35835,12 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
     </message>
     <message>
         <location line="-105"/>
-        <location line="+607"/>
+        <location line="+611"/>
         <source>Cannot read %1.</source>
         <translation>%1 kan niet worden gelezen.</translation>
     </message>
     <message>
-        <location line="-503"/>
+        <location line="-507"/>
         <source>Add NZB from URL</source>
         <translation>NZB toevoegen vanaf URL</translation>
     </message>
@@ -35780,18 +35851,18 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1039"/>
+        <location line="+1089"/>
         <source>Pause</source>
         <translation>Pauzeren</translation>
     </message>
     <message>
-        <location line="-1035"/>
-        <location line="+1038"/>
+        <location line="-1085"/>
+        <location line="+1088"/>
         <source>Resume</source>
         <translation>Hervatten</translation>
     </message>
     <message>
-        <location line="-1036"/>
+        <location line="-1086"/>
         <source>Remove</source>
         <translation>Verwijderen</translation>
     </message>
@@ -35802,12 +35873,12 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
     </message>
     <message>
         <location line="+6"/>
-        <location line="+987"/>
+        <location line="+1037"/>
         <source>Pause All</source>
         <translation>Alles pauzeren</translation>
     </message>
     <message>
-        <location line="-980"/>
+        <location line="-1030"/>
         <source>Add NZB from URL…</source>
         <translation>NZB toevoegen via URL…</translation>
     </message>
@@ -35815,6 +35886,11 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <location line="+9"/>
         <source>Preview</source>
         <translation>Voorvertoning</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Archive Preview</source>
+        <translation>Archiefvoorbeeld</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -35850,7 +35926,7 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <translation>Wachtwoord instellen…</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Download Selected Files</source>
         <translation>Geselecteerde bestanden downloaden</translation>
     </message>
@@ -35927,8 +36003,8 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <translation>Kon het wachtwoord niet instellen.</translation>
     </message>
     <message>
-        <location line="-393"/>
-        <location line="+437"/>
+        <location line="-395"/>
+        <location line="+439"/>
         <source>Remove Downloads</source>
         <translation>Downloads verwijderen</translation>
     </message>
@@ -35947,7 +36023,8 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <translation>Er is nog niets voltooid voor &quot;%1&quot;.</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+105"/>
+        <location line="+41"/>
         <source>Nothing here can be previewed yet.</source>
         <translation>Hier kan nog niets worden voorvertoond.</translation>
     </message>

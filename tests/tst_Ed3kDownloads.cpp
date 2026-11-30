@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDateTime>
+#include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -156,6 +157,7 @@ private slots:
     void theIpcListsAndControls();
     void cancelDeletesACompleteFile();
     void autoClearDropsTheRowKeepsTheFile();
+    void aLostSourceHoldsNoSlotAndIsSearchedAgain();
     void downloadsOfOneSourceTakeTurns();
     void aHigherPriorityGetsMoreBlocks();
     void aRaisedPriorityTakesTheSource();
@@ -767,6 +769,47 @@ void tst_Ed3kDownloads::autoClearDropsTheRowKeepsTheFile()
     QVERIFY(readFile(path) == data);
     d.stop();
     a.shared->stop();
+}
+
+// The only source goes away in its turn: its stream (the core comes back to it) holds no slot
+// meanwhile, and sources are searched at once and by the timer (Kad has no contact here: the
+// searches are asked for all the same).
+void tst_Ed3kDownloads::aLostSourceHoldsNoSlotAndIsSearchedAgain()
+{
+    // random: zstd would shrink payload() under the rate limit
+    QByteArray data(int(32 * kBlock + 8), Qt::Uninitialized);
+    QRandomGenerator(12).fillRange(reinterpret_cast<quint32*>(data.data()), data.size() / 4);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("lost.bin")));
+    a.session.setLimits(512 * 1024, 0);   // still sending when it goes
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSourceResearch(2000, 0);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+
+    QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("lost.bin"), {}, {}, 0, false, 1}).has_value());
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->done > 0, 30000);
+    QCOMPARE(d.info(a.root)->transferring, 1);
+    // nothing is searched while it sends
+    const std::size_t before = d.sourceSearches();
+    QTest::qWait(2500);
+    QVERIFY(d.info(a.root)->done < std::uint64_t(data.size()));
+    QCOMPARE(d.info(a.root)->transferring, 1);
+    QCOMPARE(d.sourceSearches(), before);
+
+    a.shared->stop();
+    a.session.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(a.root)->transferring, 0, 90000);   // its connection times out
+    QCOMPARE(d.info(a.root)->sources, 1);   // the core comes back to it
+    QVERIFY(std::ranges::none_of(d.info(a.root)->pending, std::identity{}));
+    QVERIFY(d.sourceSearches() > before);
+    const std::size_t once = d.sourceSearches();
+    QTRY_VERIFY_WITH_TIMEOUT(d.sourceSearches() > once, 10000);
+    d.stop();
 }
 
 // Protocol.md §12.5: one file stream per uploader (a second FileRequest replaces the first).

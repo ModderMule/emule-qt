@@ -78,7 +78,7 @@ the link with its key:
 |---|---|
 | `GET /downloads/{hash}/preview-link` | `/downloads/{hash}/preview` — eD2K hash (32 hex) or ed3k root (64), download or shared file |
 | `GET /usenet/{id}/{fileIndex}/preview-link` | `/usenet/{id}/{fileIndex}/preview` |
-| `GET /torrents/{id}/{fileIndex}/preview-link` | `/torrents/{id}/{fileIndex}/preview` — `fileIndex` -1 = largest file |
+| `GET /torrents/{id}/{fileIndex}/preview-link` | `/torrents/{id}/{fileIndex}/preview` — `fileIndex` -1 = largest video or audio file, else the largest; a file not selected for download: 406 |
 | `GET /hoster/{id}/preview-link` | `/hoster/{id}/preview` — video/audio items only; archive or other file: 406 |
 
 The answer is `{url, path, token}`: `url` is absolute, built from the request's scheme and
@@ -88,9 +88,9 @@ unused, and only the 16 newest stay valid. The MCP tools (`download_preview_link
 
 Unfinished files: with *Enable seeking in downloads* (`downloadSeeking`, off by default) a
 range that is not on disk yet waits while the core fetches those bytes first: 60 seconds for
-eD2K/ed3k parts, web-seed ranges and torrent piece deadlines. Usenet and hoster previews always
-do this, with the switch on or off (both are fast, a preview is a request for those bytes): 60
-seconds for hoster items, 15 seconds for Usenet articles (the item is boosted too). A hoster's own HTTP stream stays in file order; only
+eD2K/ed3k parts and web-seed ranges. Torrent, Usenet and hoster previews always
+do this, with the switch on or off (a preview is a request for those bytes): 60
+seconds for torrent pieces and hoster items, 15 seconds for Usenet articles (the item is boosted too). A hoster's own HTTP stream stays in file order; only
 ed3k peers of an item with a known root fetch the seek point first, so a seek ahead of a
 rootless hoster item waits for the stream to get there. Near the end (the last 64 MiB, where an
 MP4 keeps its index `moov` when it is not "faststart") a direct web link or a premium login
@@ -99,7 +99,7 @@ point, so the player starts at once; the stream fetches those bytes again later,
 bytes are hashed. Only a preview read starts it. A free hoster would ask another puzzle or wait, so such an MP4 opens only
 once the item is nearly complete. A stream the resolver muxes
 (HLS, DASH through ffmpeg) has no bytes before it ends: 406 until complete, unless ed3k peers
-deliver blocks. Off, eD2K/ed3k and torrent files are served as they are on disk, gaps
+deliver blocks. Off, eD2K/ed3k files are served as they are on disk, gaps
 included.
 
 The web UI links the same routes with a page token (30 minutes idle, kept alive by the

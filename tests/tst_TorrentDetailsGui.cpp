@@ -11,6 +11,8 @@
 #include "dialogs/EditTrackersDialog.h"
 #include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/TorrentOptionsDialog.h"
+#include "dialogs/ArchivePreviewPage.h"
+#include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/TorrentDetailsDialog.h"
 #include "prefs/Preferences.h"
 
@@ -35,6 +37,7 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTest>
+#include <QTreeView>
 #include <QTreeWidget>
 #include <QUrl>
 
@@ -145,6 +148,7 @@ private slots:
     void inspectorOptions();
     void optionsForMany();
     void pieceGridColours();
+    void archivePreview();
 };
 
 void tst_TorrentDetailsGui::filterBuckets()
@@ -366,6 +370,80 @@ void tst_TorrentDetailsGui::editTrackersForMany()
     QVERIFY(many.edit().remove.isEmpty());
 }
 
+void tst_TorrentDetailsGui::archivePreview()
+{
+    QVERIFY(TorrentDetailsDialog::isArchive(QStringLiteral("a/b.zip")));
+    QVERIFY(TorrentDetailsDialog::isArchive(QStringLiteral("b.iso")));
+    QVERIFY(!TorrentDetailsDialog::isArchive(QStringLiteral("b.mkv")));
+
+    // a stored one-file ZIP "a.txt" = "hi"
+    const QByteArray zip = QByteArray::fromHex(
+        "504b030414000000000000002100ac2a93d8020000000200000005000000612e7478746869"
+        "504b0102140314000000000000002100ac2a93d80200000002000000050000000000000000000000800100000000612e747874"
+        "504b0506000000000100010033000000250000000000");
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("set.zip"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly) && f.write(zip) == zip.size());
+    f.close();
+
+    TorrentListModel model;
+    TorrentRow r = makeRow(QStringLiteral("bt:v1:AA"), TorrentState::Downloading);
+    TorrentRow other = makeRow(QStringLiteral("bt:v1:BB"), TorrentState::Downloading);
+    model.setRows({r, other});
+    TorrentDetailsDialog dlg(nullptr, &model, r.id);
+    QTabWidget* tabs = dlg.tabs();
+    QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabArchivePreview));
+    dlg.setDetails(details());   // no archive in it
+    QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabArchivePreview));
+
+    QCborMap d = details();
+    d.insert(QStringLiteral("files"), QCborArray{file(0, QStringLiteral("S/e.mkv"), 300, 0, 4),
+                                                 file(3, QStringLiteral("S/set.zip"), zip.size(), 0, 4),
+                                                 file(5, QStringLiteral("S/image.iso"), 10, 0, 4)});
+    dlg.setDetails(d);
+    QVERIFY(tabs->isTabVisible(TorrentDetailsDialog::TabArchivePreview));
+    QCOMPARE(dlg.previewPage()->files()->count(), 2);
+    dlg.showArchivePreview(5);
+    QCOMPARE(dlg.previewPage()->files()->currentData().toInt(), 5);
+    dlg.showArchivePreview(3);
+    dlg.setDetails(d);   // a poll keeps the choice
+    QCOMPARE(dlg.previewPage()->files()->currentData().toInt(), 3);
+    QCOMPARE(tabs->currentIndex(), int(TorrentDetailsDialog::TabArchivePreview));
+
+    const QCborMap preview{{QStringLiteral("index"), 3}, {QStringLiteral("path"), path},
+                           {QStringLiteral("size"), qint64(zip.size())}, {QStringLiteral("complete"), true}};
+    auto* view = dlg.previewPage()->panel()->findChild<QTreeView*>();
+    QVERIFY(view);
+    QSignalSpy scanned(dlg.previewPage()->panel(), &ArchivePreviewPanel::scanFinished);
+
+    // nothing here yet: waits for the table of contents
+    QCborMap empty = preview;
+    empty.insert(QStringLiteral("complete"), false);
+    empty.insert(QStringLiteral("gaps"), QCborArray{qint64(0), qint64(zip.size() - 1)});
+    dlg.previewPage()->setPreview(empty);
+    QTRY_COMPARE(scanned.count(), 1);
+    QVERIFY(dlg.previewPage()->panel()->needsData());
+
+    dlg.previewPage()->setPreview(preview);
+    QTRY_COMPARE(scanned.count(), 2);
+    QVERIFY(!dlg.previewPage()->panel()->needsData());
+    QCOMPARE(view->model()->rowCount(), 1);
+    QCOMPARE(view->model()->index(0, 0).data().toString(), QStringLiteral("a.txt"));
+
+    // not selected for download: said so, nothing listed
+    QCborMap skipped = empty;
+    skipped.insert(QStringLiteral("skipped"), true);
+    dlg.previewPage()->setPreview(skipped);
+    QCOMPARE(view->model()->rowCount(), 0);
+    QCOMPARE(scanned.count(), 2);
+
+    // another torrent: nothing of this one left
+    dlg.setTorrentId(other.id);
+    QCOMPARE(dlg.previewPage()->files()->count(), 0);
+    QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabArchivePreview));
+}
+
 void tst_TorrentDetailsGui::inspectorInfoAndActivity()
 {
     TorrentListModel model;
@@ -387,7 +465,7 @@ void tst_TorrentDetailsGui::inspectorInfoAndActivity()
 
     TorrentDetailsDialog dialog(nullptr, &model, r.id);
     QCOMPARE(dialog.torrentId(), r.id);
-    QCOMPARE(dialog.tabs()->count(), 4);   // Info, Activity, Options, Archive
+    QCOMPARE(dialog.tabs()->count(), 5);   // Info, Activity, Options, Archive
     QVERIFY(anyLabel(&dialog, QStringLiteral("Tampopo")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("Created by mktorrent 1.1")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("25.0% (1.0% selected)")));

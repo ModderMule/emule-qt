@@ -155,9 +155,9 @@ using Kind = PrefSpec::Kind;
     t << flag("autoSharedFilesPriority", "New shared files get automatic upload priority.");
     t << flag("transferFullChunks", "Upload whole chunks to one client before switching.");
     t << flag("previewPrio", "Download the first and last part first so a preview is possible.");
-    t << flag("downloadSeeking", "Preview of an unfinished download (eD2K, ed3k, BitTorrent): a seek "
-        "in the player fetches the parts there first and waits for them. Usenet and hoster previews "
-        "always do.");
+    t << flag("downloadSeeking", "Preview of an unfinished download (eD2K, ed3k): a seek "
+        "in the player fetches the parts there first and waits for them. BitTorrent, Usenet and "
+        "hoster previews always do.");
     t << flag("startNextPausedFile", "Start the next paused download when one completes.");
     t << flag("startNextPausedFileSameCat", "Prefer the same category when starting the next "
               "paused download.");

@@ -159,6 +159,7 @@ private slots:
     void stopAfterMetadata();
     void magnetI2pListWaitsForMetadata();
     void addWithWantedFiles();
+    void previewFetchesWhatIsRead();
     void seedLimitStopsPartialTorrent();
     void moveStorageTakesTheFiles();
     void moveStorageClearsAWriteError();
@@ -670,6 +671,83 @@ void tst_BtLocalSwarm::addWithWantedFiles()
     QCOMPARE(priorityOf(QStringLiteral("b.bin")), 4);
     QCOMPARE(priorityOf(QStringLiteral("c.bin")), 4);
     session.stop();
+}
+
+void tst_BtLocalSwarm::previewFetchesWhatIsRead()
+{
+    // a video, and a larger archive with a skipped file beside it
+    const QString root = m_dir.filePath(QStringLiteral("preview"));
+    const QString folder = root + QStringLiteral("/set");
+    QVERIFY(QDir().mkpath(folder));
+    const auto write = [&folder](const char* name, qint64 size) {
+        QByteArray data(size, Qt::Uninitialized);
+        QRandomGenerator rng{quint32(size)};
+        for (auto& b : data)
+            b = static_cast<char>(rng.generate() & 0xff);
+        QFile f(folder + u'/' + QLatin1StringView(name));
+        return f.open(QIODevice::WriteOnly) && f.write(data) == size;
+    };
+    QVERIFY(write("a.zip", 6 * 1024 * 1024));
+    QVERIFY(write("b.mkv", 2 * 1024 * 1024));
+    QVERIFY(write("c.zip", 1024 * 1024));
+    const Torrent torrent = makeTorrent(folder, root, lt::create_torrent::v1_only);
+
+    BtSession seeder;
+    seeder.start(settingsIn(m_dir, QStringLiteral("previewSeed")));
+    const BtAddResult seed = seeder.addTorrentFile(torrent.bytes, root);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.torrent(seed.id) && seeder.torrent(seed.id)->state == BtState::Seeding, kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.status().listenPort != 0, 5000);
+
+    // slow enough to see the order
+    BtTorrentOptions slow;
+    slow.uploadLimitKb = 512;
+    QVERIFY(seeder.setOptions(seed.id, slow));
+
+    BtSession leecher;
+    leecher.start(settingsIn(m_dir, QStringLiteral("previewLeech")));
+    const BtAddResult added = leecher.addMagnet(magnet(torrent, seeder.status().listenPort));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(leecher.filePreview(added.id, -1, false).has_value(), kTimeoutMs);
+    int zip = -1;
+    int skipped = -1;
+    for (const auto& f : leecher.files(added.id)) {
+        if (f.path.endsWith(QLatin1String("a.zip")))
+            zip = f.index;
+        if (f.path.endsWith(QLatin1String("c.zip")))
+            skipped = f.index;
+    }
+    QVERIFY(zip >= 0 && skipped >= 0);
+    QCOMPARE(leecher.filePreview(added.id, -1, false)->name, QStringLiteral("b.mkv"));   // not the larger zip
+    QVERIFY(!leecher.filePreview(added.id, 99, false));
+
+    // no more of it comes: told, not waited for
+    QList<int> prio(leecher.files(added.id).size(), 4);
+    prio[skipped] = 0;
+    QVERIFY(leecher.setFilePriorities(added.id, prio));
+    QTRY_VERIFY_WITH_TIMEOUT(leecher.filePreview(added.id, skipped, false)->skipped
+                                 || leecher.filePreview(added.id, skipped, false)->complete, kTimeoutMs);
+
+    // the archive's two ends, polled by two readers at once, before its middle
+    const qint64 size = 6 * 1024 * 1024;
+    const auto endsHere = [&] {
+        const auto p = leecher.filePreview(added.id, zip, true);
+        return p && (p->gaps.isEmpty() || (p->gaps.first().first > 0 && p->gaps.last().second < size - 1));
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(endsHere(), kTimeoutMs);
+    const auto p = leecher.filePreview(added.id, zip, false);
+    QVERIFY(!p->complete && !p->gaps.isEmpty());
+    for (const auto& [from, to] : p->gaps)
+        QVERIFY(from <= to);
+
+    // a player at the start and one at the end: both served, then the whole file
+    const auto playersDone = [&] {
+        const auto tail = leecher.streamFrom(added.id, zip, size - 1024, true);
+        const auto head = leecher.streamFrom(added.id, zip, 0, true);
+        return tail && head && head->complete;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(playersDone(), kTimeoutMs);
+    leecher.stop();
+    seeder.stop();
 }
 
 void tst_BtLocalSwarm::seedLimitStopsPartialTorrent()

@@ -9,7 +9,7 @@
 /// simply stops answering. None of those can be provoked against a real provider
 /// on demand, and all of them route differently in the client.
 ///
-/// Cleartext by default. setImplicitTls() serves implicit TLS with a fixed
+/// Cleartext by default. setImplicitTls() serves implicit TLS with a
 /// self-signed loopback certificate (client must use CertVerification::None),
 /// for what only QSslSocket does — e.g. its two-layer read buffer. STARTTLS is
 /// covered by the live test.
@@ -57,8 +57,14 @@ public:
 
     // -- Scripting ----------------------------------------------------------
 
-    /// Serve implicit TLS (like port 563). Set before start().
-    void setImplicitTls(bool on) { m_tls = on; }
+    /// Serve implicit TLS (like port 563). Set before start(). RSA only: Qt's
+    /// Secure Transport / Schannel backends can't serve an EC key.
+    void setImplicitTls(const QSslCertificate& cert, const QSslKey& key)
+    {
+        m_tls = true;
+        m_tlsCert = cert;
+        m_tlsKey = key;
+    }
 
     /// The greeting. Default is "posting allowed".
     void setGreeting(QByteArray line) { m_greeting = std::move(line); }
@@ -209,32 +215,13 @@ protected:
             QTcpServer::incomingConnection(descriptor);
             return;
         }
-        // Self-signed P-256, CN/SAN localhost + 127.0.0.1, valid to 2126. Test only.
-        static const QByteArray kCert =
-            "-----BEGIN CERTIFICATE-----\n"
-            "MIIBmzCCAUGgAwIBAgIUC1WEbmC0BI0mr3SmG+qtxthmhD8wCgYIKoZIzj0EAwIw\n"
-            "FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MDkyODA4NTYyMVoYDzIxMjYwOTA0\n"
-            "MDg1NjIxWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO\n"
-            "PQMBBwNCAAS+0ZhPfvISF3TX3kZb50KtMWbMx0RukvMYI4yYnVFLRTe7BZMyEH7L\n"
-            "FzfLStKioL1VfnsgdNgLr7xQTyqJ6oRpo28wbTAdBgNVHQ4EFgQUig9YSzddLaJj\n"
-            "zdew3pUxWY4wDBcwHwYDVR0jBBgwFoAUig9YSzddLaJjzdew3pUxWY4wDBcwDwYD\n"
-            "VR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwCgYIKoZI\n"
-            "zj0EAwIDSAAwRQIge22a6b/s91ZSU0HlXE0NQcrH4b/HYZORBBsvPDFeDiwCIQCB\n"
-            "KcSh/M2KsR1IzfGpTO7zO4owqG9roUPpLG4d4DAdag==\n"
-            "-----END CERTIFICATE-----\n";
-        static const QByteArray kKey =
-            "-----BEGIN PRIVATE KEY-----\n"
-            "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg3pgHfe3BTofo+Hi1\n"
-            "zc2QutXqGASCltKC+oaLXZWoVXShRANCAAS+0ZhPfvISF3TX3kZb50KtMWbMx0Ru\n"
-            "kvMYI4yYnVFLRTe7BZMyEH7LFzfLStKioL1VfnsgdNgLr7xQTyqJ6oRp\n"
-            "-----END PRIVATE KEY-----\n";
         auto* sock = new QSslSocket(this);
         if (!sock->setSocketDescriptor(descriptor)) {
             delete sock;
             return;
         }
-        sock->setLocalCertificate(QSslCertificate(kCert));
-        sock->setPrivateKey(QSslKey(kKey, QSsl::Ec));
+        sock->setLocalCertificate(m_tlsCert);
+        sock->setPrivateKey(m_tlsKey);
         addPendingConnection(sock);   // writes queue until the handshake is done
         sock->startServerEncryption();
     }
@@ -504,6 +491,8 @@ private:
     QByteArray m_greeting = QByteArrayLiteral("200 eMuleQt fake NNTP service ready");
     bool m_mute = false;
     bool m_tls = false;
+    QSslCertificate m_tlsCert;
+    QSslKey m_tlsKey;
     bool m_rejectAuth = false;
     bool m_requireAuth = false;
     bool m_authNeverSticks = false;

@@ -540,15 +540,15 @@ void WebServer::addTorrentOperations()
 
     // Stream: token in the query, routed outside the table (WebServer.cpp)
     const auto fileIndexParam = [] {
-        return pathInt(s("fileIndex"), s("Index of the file in the torrent; -1 = its largest file.")).atLeast(-1);
+        return pathInt(s("fileIndex"), s("Index of the file in the torrent; -1 = its largest video or audio file, else its largest.")).atLeast(-1);
     };
     {
         Operation op = make("torrents.preview", Method::Get, "/api/v1/torrents/{id}/{fileIndex}/preview",
                             "Byte-range stream of a torrent file",
                             "For media players. Authenticated by ?token=, a stream token (from "
-                            "GET .../preview-link), not by the API key. With \"Enable seeking in "
-                            "downloads\" on, a range not yet on disk waits up to 60 seconds and its "
-                            "pieces get download deadlines; off, the file is served as it is.");
+                            "GET .../preview-link), not by the API key. A range not yet on disk waits "
+                            "up to 60 seconds and its pieces are fetched first, \"Enable seeking in "
+                            "downloads\" on or off. A file not selected for download: 406.");
         op.tag = s("Streams");
         op.flags = ReadOnly | RawStream;
         op.params = {idParam(), fileIndexParam(), queryStr(s("token"), s("Stream token.")).req()};

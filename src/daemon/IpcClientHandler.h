@@ -319,6 +319,7 @@ private:
     void handleMetaLogout(const Ipc::IpcMessage& msg);
     void handleSetUsenetItemPassword(const Ipc::IpcMessage& msg);
     void handleListUsenetArchiveEntries(const Ipc::IpcMessage& msg);
+    void handleUsenetArchivePreview(const Ipc::IpcMessage& msg);
     void handleSetDownloadCategory(const Ipc::IpcMessage& msg);
     void handleGetDownloadDetails(const Ipc::IpcMessage& msg);
     void handlePreviewDownload(const Ipc::IpcMessage& msg);

@@ -28,6 +28,7 @@
 #include <QTcpSocket>
 #include <QTest>
 #include <QUdpSocket>
+#include <QVersionNumber>
 
 #ifdef Q_OS_LINUX
 #include <sys/socket.h>
@@ -72,6 +73,7 @@ private slots:
     void addressWatch_foldsBurst();
     void http_takesTheRelay();
     void http_relayCarriesLargeBodies();
+    void relay_slowReaderGetsTheTail();
     void http_publicTargetIsPinned();
     void http_blockedSendsNothing();
     void http_ownServiceKeepsLanWhileBlocked();
@@ -818,6 +820,21 @@ struct RelayRig {
     ~RelayRig() { HostResolver::setTestHost(kName, {}); }
 };
 
+// First Qt whose SOCKS engine keeps the rest after a partial read when the proxy closes.
+constexpr auto kRelayMinQt = "6.12.1";
+
+bool qtLosesProxyTail()
+{
+    return QVersionNumber::fromString(QLatin1String(qVersion()))
+        < QVersionNumber::fromString(QLatin1String(kRelayMinQt));
+}
+
+QByteArray relayQtSkip()
+{
+    return QByteArray("needs Qt ") + kRelayMinQt + " or newer, running on " + qVersion()
+        + ": older Qt loses the end of a large body behind a proxy";
+}
+
 void waitFor(QNetworkReply* reply, int ms = 15000)
 {
     QSignalSpy done(reply, &QNetworkReply::finished);
@@ -848,8 +865,11 @@ void tst_BindInterface::http_takesTheRelay()
     QCOMPARE(nam.routeFor(kName).type(), QNetworkProxy::NoProxy);
 }
 
+// Needs Qt 6.12.1 (kRelayMinQt), skipped on older.
 void tst_BindInterface::http_relayCarriesLargeBodies()
 {
+    if (qtLosesProxyTail())
+        QSKIP(relayQtSkip().constData());
     HttpStub server;
     server.body = QByteArray(8 * 1024 * 1024, 'd');
     QVERIFY(server.listen(QHostAddress::LocalHost, 0));
@@ -863,6 +883,37 @@ void tst_BindInterface::http_relayCarriesLargeBodies()
     QVERIFY2(reply->error() == QNetworkReply::NoError, qPrintable(reply->errorString()));
     QCOMPARE(reply->readAll(), server.body);
     QVERIFY(server.received.endsWith(up));
+}
+
+// Bounded like Qt's HTTP socket: the server's close must not cost what was not read yet.
+// Needs Qt 6.12.1 (kRelayMinQt), skipped on older.
+void tst_BindInterface::relay_slowReaderGetsTheTail()
+{
+    if (qtLosesProxyTail())
+        QSKIP(relayQtSkip().constData());
+    QTcpServer server;
+    const QByteArray body(300 * 1024, 't');
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket* s = server.nextPendingConnection();
+        s->write(body);
+        s->disconnectFromHost();
+    });
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    RelayRig rig(m_loopback);
+    PinnedRelay relay;
+    QTcpSocket client;
+    client.setProxy(relay.proxy());
+    client.setReadBufferSize(64 * 1024);
+    client.connectToHost(kName, server.serverPort());
+    QTRY_VERIFY(client.bytesAvailable() > 0);
+    QByteArray got;
+    QElapsedTimer t;
+    t.start();
+    while (got.size() < body.size() && t.elapsed() < 10000) {
+        QTest::qWait(1);
+        got += client.read(16 * 1024);
+    }
+    QCOMPARE(got.size(), body.size());
 }
 
 // Pinned to loopback a documentation address is unreachable, not a timeout.

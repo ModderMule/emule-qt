@@ -3,6 +3,7 @@
 
 #include "UsenetBridge.h"
 
+#include "ArchiveRecoveryJob.h"
 #include "BandwidthCoordinator.h"
 #include "Ed3kUploadsBridge.h"
 #include "IndexerQuery.h"
@@ -38,6 +39,8 @@
 
 namespace eMule::UsenetBridge {
 
+using Ipc::IpcMessage;
+
 namespace {
 
 /// These sentences used to be tr() calls in IpcClientHandler; keeping the context
@@ -45,6 +48,28 @@ namespace {
 QString trIpc(const char* text)
 {
     return QCoreApplication::translate("eMule::IpcClientHandler", text);
+}
+
+/// The archive @p fileIndex is of; -1: the release's largest.
+std::optional<usenet::UsenetQueue::ArchiveFile> archiveFileOf(const QString& itemId, int fileIndex, bool fetch)
+{
+    auto* q = queue();
+    const auto* item = q ? q->findItem(itemId) : nullptr;
+    if (!item)
+        return std::nullopt;
+    if (fileIndex < 0) {
+        qint64 best = -1;
+        for (const auto& set : usenet::UsenetQueue::archiveSets(*item)) {
+            qint64 size = 0;
+            for (const int v : set.volumes)
+                size += item->nzb.files.at(v).encodedBytes();
+            if (size > best && !item->files.at(set.volumes.first()).isSkipped()) {
+                best = size;
+                fileIndex = set.volumes.first();
+            }
+        }
+    }
+    return q->archiveFile(itemId, fileIndex, fetch);
 }
 
 } // namespace
@@ -193,7 +218,7 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
         const auto preview =
             q ? q->previewability(item.id, i)
               : usenet::UsenetQueue::PreviewInfo{
-                    item.isFilePreviewable(i) && st.availableEnd() > 0, {}};
+                    item.isFilePreviewable(i) && st.availableEnd() > 0, {}, false};
 
         // PAR2's name, then the article's own =ybegin, then the subject: for an
         // obfuscated post the subject carries nothing readable, and for a fully
@@ -234,6 +259,8 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
             // encrypted one never will, and the GUI shows this instead of
             // leaving the user with an unexplained greyed-out entry.
             {QStringLiteral("previewNote"), preview.note},
+            // The Archive Preview lists it (GetUsenetArchivePreview).
+            {QStringLiteral("archive"), preview.archive},
         };
 
         // What the file is doing and where its articles stand. The map rides
@@ -391,6 +418,14 @@ QCborMap itemDetailsToCbor(const usenet::UsenetQueueItem& item)
         files.append(f);
     }
     out.insert(QStringLiteral("files"), files);
+
+    QCborArray archives;
+    for (const auto& set : usenet::UsenetQueue::archiveSets(item)) {
+        const int first = set.volumes.first();
+        if (base.at(first).toMap().value(QStringLiteral("archive")).toBool())
+            archives.append(QCborMap{{QStringLiteral("index"), first}, {QStringLiteral("name"), set.name}});
+    }
+    out.insert(QStringLiteral("archives"), archives);
     return out;
 }
 
@@ -418,6 +453,49 @@ QCborMap archiveEntriesToCbor(const QString& itemId, int fileIndex)
         {QStringLiteral("note"),    listing.note},
         {QStringLiteral("entries"), entries},
     };
+}
+
+QCborMap archivePreviewToCbor(const QString& itemId, int fileIndex, bool fetch)
+{
+    const auto archive = archiveFileOf(itemId, fileIndex, fetch);
+    if (!archive)
+        return {};
+    QCborArray volumes;
+    qint64 size = 0;
+    for (const auto& v : archive->volumes) {
+        QCborArray gaps;
+        for (const auto& [from, to] : v.gaps)
+            gaps << from << to;
+        volumes.append(QCborMap{{QStringLiteral("path"), v.path},
+                                {QStringLiteral("size"), v.size},
+                                {QStringLiteral("gaps"), gaps}});
+        size += v.size;
+    }
+    return QCborMap{{QStringLiteral("index"), archive->index},
+                    {QStringLiteral("name"), archive->name},
+                    {QStringLiteral("size"), size},
+                    {QStringLiteral("volumes"), volumes},
+                    {QStringLiteral("joined"), archive->joined},
+                    {QStringLiteral("complete"), archive->complete},
+                    {QStringLiteral("listed"), archive->listed},
+                    {QStringLiteral("waiting"), archive->waiting},
+                    {QStringLiteral("skipped"), archive->skipped},
+                    {QStringLiteral("canRecover"), !archive->complete && archive->volumes.size() == 1
+                                                       && !archive->volumes.first().path.isEmpty()}};
+}
+
+void recoverArchive(const QString& itemId, int fileIndex, int seq,
+                    const std::function<void(const IpcMessage&)>& reply)
+{
+    const auto archive = archiveFileOf(itemId, fileIndex, false);
+    if (!archive || archive->volumes.size() != 1 || archive->volumes.first().path.isEmpty()) {
+        reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
+        return;
+    }
+    const auto& volume = archive->volumes.first();
+    ArchiveRecoveryJob::start({.key = QStringLiteral("usenet/%1/%2").arg(itemId).arg(archive->index),
+                               .path = volume.path, .name = archive->name, .size = volume.size, .gaps = volume.gaps},
+                              seq, reply);
 }
 
 void insertDownloadSplit(QCborMap& stats)

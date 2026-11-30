@@ -66,7 +66,7 @@ void playStreamUrl(QWidget* parent, const QString& url, const QString& name);
                                             int entry = -1);
 
 /// The same channel for file @p fileIndex of torrent @p torrentId (-1: the core plays
-/// its largest file). Empty on the same terms as daemonStreamUrl().
+/// its largest playable file). Empty on the same terms as daemonStreamUrl().
 [[nodiscard]] QString daemonTorrentStreamUrl(const IpcClient* ipc, const QString& torrentId,
                                              int fileIndex, const QString& streamToken);
 

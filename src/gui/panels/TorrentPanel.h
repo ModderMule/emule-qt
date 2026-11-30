@@ -118,9 +118,9 @@ private:
     void sendForSelection(Ipc::IpcMsgType type);
     void onRemove();
     void onOpenFolder();
-    /// Preview: the selected file, or the torrent's largest, streamed by the core.
+    /// Preview: the selected file, or the torrent's largest playable one (else its largest).
     void onPreview();
-    /// Stream one file (-1 = largest) to PreviewApps.dat's player or the default one.
+    /// Stream one file to PreviewApps.dat's player or the default one; an archive: its contents.
     void previewTorrentFile(const QString& id, int fileIndex, const QString& name);
     void onCopyMagnet();
     /// Edit Trackers… for the whole selection (#143).

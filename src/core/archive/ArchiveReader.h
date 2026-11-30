@@ -32,6 +32,7 @@
 /// eMule::archive and every libarchive call would stop matching.
 struct archive;
 
+class QIODevice;
 namespace eMule { class ArchiveContentsTap; }
 
 namespace eMule {
@@ -67,6 +68,9 @@ public:
     /// Open a multi-volume set. Volumes must be in volume order — the stream is
     /// their concatenation, so a wrong order is a corrupt archive.
     bool open(const QStringList& volumes);
+
+    /// List @p device (random access, open); it must outlive this reader. @p name is for messages.
+    bool open(QIODevice& device, const QString& name);
 
     void close();
 

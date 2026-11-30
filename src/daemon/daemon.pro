@@ -121,6 +121,7 @@ SOURCES += \
     Ed3kTunnelBridge.cpp \
     Ed3kHosterBridge.cpp \
     ArchiveContentsBridge.cpp \
+    ArchiveRecoveryJob.cpp \
     DaemonApiBackend.cpp \
     DaemonHosterWebBackend.cpp \
     DaemonEd3kWebBackend.cpp \

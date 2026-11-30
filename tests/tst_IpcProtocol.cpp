@@ -166,6 +166,8 @@ void tst_IpcProtocol::msgTypeEnum_values()
     // older daemon, which is exactly the failure an enum makes invisible.
     QCOMPARE(static_cast<int>(IpcMsgType::GetUsenetQueue), 723);
     QCOMPARE(static_cast<int>(IpcMsgType::ListUsenetArchiveEntries), 729);
+    QCOMPARE(static_cast<int>(IpcMsgType::GetUsenetArchivePreview), 755);
+    QCOMPARE(static_cast<int>(IpcMsgType::RecoverUsenetArchive), 756);
     // The BitTorrent block (800-899) and its pushes (950-999).
     QCOMPARE(static_cast<int>(IpcMsgType::GetTorrents), 800);
     QCOMPARE(static_cast<int>(IpcMsgType::AddTorrentFile), 801);

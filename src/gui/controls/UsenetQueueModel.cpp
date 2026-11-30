@@ -96,6 +96,7 @@ UsenetItemRow usenetRowFromCbor(const QCborMap& m)
         f.index = int(fm.value(QStringLiteral("index")).toInteger(-1));
         f.previewable = fm.value(QStringLiteral("previewable")).toBool();
         f.previewNote = fm.value(QStringLiteral("previewNote")).toString();
+        f.archive = fm.value(QStringLiteral("archive")).toBool();
         f.skipped = fm.value(QStringLiteral("skipped")).toBool();
         f.segmentMap = fm.value(QStringLiteral("segmentMap")).toByteArray();
         if (const QCborValue state = fm.value(QStringLiteral("state")); state.isInteger()) {

@@ -225,6 +225,7 @@ void tst_Ed3kStake::burnRecordsAClaimInTheFile()
     QVERIFY(l.methods.contains(QStringLiteral("eth_sendRawTransaction")));
 
     // kept: id, to, amount, readyAt, state
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonArray a = QJsonDocument::fromJson(f.readAll()).array();
@@ -360,6 +361,7 @@ void tst_Ed3kStake::aTypedIdIsReadThenClaimed()
     QTRY_VERIFY_WITH_TIMEOUT(c.claims().front().state == Ed3kCredit::ClaimState::Paid, 20000);
     QVERIFY(!c.claims().front().claimTx.isEmpty());
     QVERIFY(c.claims().front().burnTx.isEmpty());   // not our burn
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).array().at(0).toObject();
@@ -395,7 +397,7 @@ void tst_Ed3kStake::aClaimSentBeforeARestartIsSentAgain()
         QVERIFY(c.claims().front().state == Ed3kCredit::ClaimState::Claiming);
         s.stop();
     }
-    eMule::BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
+    BackgroundFileWriter::instance().flush();   // saves are queued (report 43)
     QFile f(claimsPath(dir.path()));
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).array().at(0).toObject();

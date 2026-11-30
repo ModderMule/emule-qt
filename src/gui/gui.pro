@@ -147,6 +147,7 @@ SOURCES += \
     dialogs/IntegrationsPage.cpp \
     dialogs/UploadsPage.cpp \
     dialogs/CategoryDialog.cpp \
+    dialogs/ArchivePreviewPage.cpp \
     dialogs/ArchivePreviewPanel.cpp \
     dialogs/ClientDetailDialog.cpp \
     dialogs/CommentEditPanel.cpp \
@@ -309,6 +310,7 @@ HEADERS += \
     dialogs/IntegrationsPage.h \
     dialogs/UploadsPage.h \
     dialogs/CategoryDialog.h \
+    dialogs/ArchivePreviewPage.h \
     dialogs/ArchivePreviewPanel.h \
     dialogs/ClientDetailDialog.h \
     dialogs/CommentEditPanel.h \

@@ -243,6 +243,33 @@ int tapClose(struct archive*, void* clientData)
     return ARCHIVE_OK;
 }
 
+/// open(QIODevice&)
+struct DeviceClient {
+    QIODevice* device = nullptr;
+    QByteArray buffer;
+};
+
+la_ssize_t deviceRead(struct archive*, void* clientData, const void** buffer)
+{
+    auto* c = static_cast<DeviceClient*>(clientData);
+    *buffer = c->buffer.constData();
+    return la_ssize_t(c->device->read(c->buffer.data(), c->buffer.size()));
+}
+
+la_int64_t deviceSeek(struct archive*, void* clientData, la_int64_t offset, int whence)
+{
+    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
+    const qint64 to = whence == SEEK_CUR ? d.pos() + offset : whence == SEEK_END ? d.size() + offset : qint64(offset);
+    return to >= 0 && d.seek(std::min(to, d.size())) ? la_int64_t(d.pos()) : la_int64_t(ARCHIVE_FATAL);
+}
+
+la_int64_t deviceSkip(struct archive*, void* clientData, la_int64_t request)
+{
+    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
+    const qint64 step = std::min<qint64>(request, d.size() - d.pos());
+    return d.seek(d.pos() + step) ? step : 0;
+}
+
 /// Where a live set's stream stood when a read failed, for the warning.
 ///
 /// libarchive's own text ("Unpacker has written too many bytes") names neither
@@ -276,6 +303,7 @@ struct ArchiveReader::Impl {
     QStringList extracted;        ///< what the last extractAll*() wrote
     ProgressSink sink;            ///< optional; see setProgressSink()
     std::unique_ptr<LiveClient> live;
+    std::unique_ptr<DeviceClient> device; ///< open(QIODevice&)
     std::unique_ptr<TapClient> tapped;   ///< the stream of a tapped read
     ArchiveContentsTap* tap = nullptr;
     bool tapping = false;                ///< this open feeds the tap (not the scan)
@@ -349,6 +377,16 @@ bool ArchiveReader::open(const QStringList& volumes)
     return scanEntries();
 }
 
+bool ArchiveReader::open(QIODevice& device, const QString& name)
+{
+    close();
+    m_impl->device = std::make_unique<DeviceClient>();
+    m_impl->device->device = &device;
+    m_impl->device->buffer.resize(qsizetype(64 * 1024));
+    m_impl->filePath = name;
+    return scanEntries();
+}
+
 // ---------------------------------------------------------------------------
 // close
 // ---------------------------------------------------------------------------
@@ -359,6 +397,7 @@ void ArchiveReader::close()
     m_impl->extracted.clear();
     m_impl->live.reset();
     m_impl->tapped.reset();
+    m_impl->device.reset();
     m_impl->volumes.clear();
     m_impl->source = nullptr;
     m_impl->filePath.clear();
@@ -873,6 +912,13 @@ void ArchiveReader::finishTap(bool ok)
         archive_read_set_skip_callback(ar, tapSkip);
         archive_read_set_close_callback(ar, tapClose);
         archive_read_set_callback_data(ar, m_impl->tapped.get());
+        result = archive_read_open1(ar);
+    } else if (m_impl->device) {
+        m_impl->device->device->seek(0);
+        archive_read_set_read_callback(ar, deviceRead);
+        archive_read_set_seek_callback(ar, deviceSeek);
+        archive_read_set_skip_callback(ar, deviceSkip);
+        archive_read_set_callback_data(ar, m_impl->device.get());
         result = archive_read_open1(ar);
     } else {
         std::vector<QByteArray> utf8;

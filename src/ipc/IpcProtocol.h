@@ -847,6 +847,17 @@ enum class IpcMsgType : int {
     /// [serverAddr] -> [ok, error]. AccountApi.Logout, then forget the token.
     MetaLogout              = 754,
 
+    // -- Usenet, continued (755-799) -------------------------------------------
+
+    /// [itemId, fileIndex: int (any volume; -1: the largest archive), fetch: bool] -> [ok,
+    /// {index, name, size, volumes: [{path (core's disk), size, gaps: [start, end, ...]}],
+    /// joined (the volumes are one file cut in pieces), complete, listed, waiting (its headers
+    /// are being fetched), skipped, canRecover}] or error. What the Archive Preview of a Usenet
+    /// release scans; fetch: the table of contents comes first.
+    GetUsenetArchivePreview = 755,
+    /// [itemId, fileIndex: int] -> [ok, path]. RecoverArchivePreview for a lone archive.
+    RecoverUsenetArchive    = 756,
+
     // -- BitTorrent (800-899) -------------------------------------------------
     //
     // The block of research doc §5.1. A torrent is named by its id, minted by the
@@ -944,6 +955,13 @@ enum class IpcMsgType : int {
     /// proved by the torrent's hashes, used in place, then rechecked; v1 files with an
     /// unprovable edge piece: their proved pieces copied in. The reply when it ends.
     LocateTorrentFiles      = 823,
+    /// [id: string, fileIndex: int (-1: the core picks, the largest playable file first),
+    /// fetch: bool] -> [ok, {index, name, size, path (core's disk), gaps: [start, end, ...]
+    /// (inclusive), complete, skipped (not selected for download), canRecover}] or error.
+    /// What Preview of a torrent file opens; fetch: its first and last pieces come first.
+    GetTorrentFilePreview   = 824,
+    /// [id: string, fileIndex: int] -> [ok, path]. RecoverArchivePreview for a torrent's file.
+    RecoverTorrentArchive   = 825,
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //

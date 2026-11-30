@@ -10,6 +10,8 @@
 ///
 /// Fails closed: a blocked selection refuses the CONNECT. Loopback / LAN targets
 /// (bypassesProxy()) go unpinned, as their literals do without the relay.
+/// Needs Qt 6.12.1: older SOCKS engines can lose the end of a large body at the server's close
+/// ("Connection closed"); closing late or HTTP CONNECT does not help there.
 /// One per manager, in its thread. Random credentials keep other local processes out.
 
 #include "net/BindAddress.h"

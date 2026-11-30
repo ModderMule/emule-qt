@@ -2599,6 +2599,7 @@ Requests `720–799`, pushes `910–949`.
 | `GetUsenetKnownTypes = 733` | `[titles]` → `[ok, types]`. What we already know about each indexer search row. The Usenet counterpart of `GetKnownTypes = 156`, and it reuses that enumeration's **numbering** so one colour helper serves both result models: 0 unknown, 2 in the queue now, 3 downloaded, 4 cancelled (1 `Shared` is never emitted — a release is not a shared file). **Titles only, no sizes**: an indexer's reported size is its own arithmetic over the NZB and disagrees with `totalEncodedBytes()` often enough that matching on it produces *false negatives* — no warning at all, which is the wrong way to be wrong. A false positive costs one dismissible question |
 | `RemoveUsenetItem = 725` … `SetUsenetItemPriority = 728` | per-item actions |
 | `ListUsenetArchiveEntries = 729` | the files inside an archive set; **this one fetches** |
+| `GetUsenetArchivePreview = 755` / `RecoverUsenetArchive = 756` | the Archive Preview tab: an archive's volumes on disk with their gaps (local core scans them in the GUI), and a readable copy of a lone archive. With `fetch` its headers come first — RAR: what the stream index needs; split or lone 7z/ZIP/ISO: the first and last MiB. See "Looking inside an archive" |
 | `GetUsenetStats = 738` | `[]` → `[ok, map]`. The Statistics window's Usenet branch: session and cumulative counter blocks, live figures, the queue summary and one row per account (the `GetNewsServers` row plus its session figures). Its own request because `GetStats` is polled every second for the status bar; this one only while the panel is on screen. See "Statistics" |
 | `SetUsenetFilesSkipped = 739` | `[itemId, [fileIndex…], skipped]` → `[ok]` or `409 why`. Widened to whole archive sets; refuses PAR2 files, every payload file at once, and a release post-processing or complete. See "A skipped file is fetched only when a repair needs it" |
 | `SetUsenetPaused = 740` | `[paused]` → `[ok]`. The engine-wide pause; persisted as `usenet.paused` and **not** settable through `SetPreferences`. Needs no running engine |
@@ -2973,6 +2974,17 @@ appears. Unplayable entries are listed greyed out and unselectable — both
 `ItemIsSelectable` and `ItemIsEnabled` are withheld, or the row still takes
 arrow-key focus — with the reason in a Status column, because a greyed row with
 no explanation is the failure `previewNote` exists to prevent.
+
+### Looking inside an archive
+
+Release Details has an **Archive Preview** tab (also in the context menu, and where Preview
+goes when nothing in the selection plays): `ArchivePreviewPage`, shared with torrents.
+`UsenetQueue::archiveSets()` groups the files by name — RAR sets, `.7z.001`/`.zip.001`/
+`.iso.001` splits, lone archives and images. `archiveFile()` hands out the volumes and their
+gaps and promotes the headers, with no cross-item boost. RAR volumes are scanned one by one
+and a file spanning several is one row; pieces of one file are read as a whole, missing ones
+as zeros. Solid and header-encrypted sets have no map: the start of each volume is fetched,
+the rest lists as it arrives.
 
 **Only volume slots are ever predicted, never byte addresses.** Placing a
 member's run works from one interior part size, `ceil(R / p)` volumes long —

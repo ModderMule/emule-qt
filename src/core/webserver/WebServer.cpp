@@ -1124,7 +1124,7 @@ void WebServer::registerRoutes()
             handleHosterPreviewStream(id, req, responder);
         });
 
-    // Torrent preview: one file of a torrent by its id and file index (-1: the largest)
+    // Torrent preview: one file of a torrent by its id and file index (-1: the largest playable)
     m_server->route(QStringLiteral("/api/v1/torrents/<arg>/<arg>/preview"),
         QHttpServerRequest::Method::Get,
         [this](const QString& id, const QString& fileIndex, const QHttpServerRequest& req,
@@ -1360,7 +1360,7 @@ void WebServer::handleTorrentPreviewStream(const QString& id, const QString& fil
         return m_btStreamResolver ? m_btStreamResolver(id, fileIndex, offset, fetch) : UsenetStreamSource{};
     };
     serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
-                         rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Torrent preview"), false,
+                         rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Torrent preview"), true,
                          connectionDropper(req));
 }
 
