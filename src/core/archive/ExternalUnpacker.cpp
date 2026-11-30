@@ -11,7 +11,6 @@
 #include "utils/ArgStr.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -638,10 +637,21 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
 void ExternalUnpacker::harvest(const QString& staging, const QString& destDir, Result& result)
 {
     const QDir stagingDir(staging);
-    // no symlinks: one could point outside and the file there would be shared
-    QDirIterator it(staging, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString from = it.next();
+    // no symlinks, no junctions (QDirIterator follows those): one could point outside and the
+    // file there would be shared
+    QStringList members;
+    for (QStringList dirs{staging}; !dirs.isEmpty();) {
+        const QFileInfoList entries = QDir(dirs.takeLast()).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+        for (const QFileInfo& fi : entries) {
+            if (isDirLink(fi))
+                logWarning(QStringLiteral("ExternalUnpacker: refusing link '%1'").arg(fi.filePath()));
+            else if (fi.isDir())
+                dirs << fi.filePath();
+            else
+                members << fi.filePath();
+        }
+    }
+    for (const QString& from : std::as_const(members)) {
         const QString relative = stagingDir.relativeFilePath(from);
 
         const QString to = ArchiveReader::safeEntryPath(destDir, relative);

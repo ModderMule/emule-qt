@@ -13,9 +13,12 @@
 #include "transfer/DownloadQueue.h"
 #include "utils/ArgStr.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
+#include "utils/OwnerOnly.h"
 #include "utils/PathUtils.h"
+#include "utils/SafeRemove.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -32,6 +35,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <utility>
 
 namespace eMule::ed3k {
 
@@ -76,6 +80,12 @@ std::optional<::ed3k::Root> rootOf(const QByteArray& b)
 bool covered(const std::vector<CandidateRange>& ranges, std::uint64_t from, std::uint64_t to)
 {
     return std::ranges::any_of(ranges, [&](const CandidateRange& r) { return r.first <= from && r.second >= to; });
+}
+
+/// Where a block of Job::offered ends (exclusive): the block, its part or the file.
+std::uint64_t offeredEnd(std::uint64_t off, std::uint64_t size)
+{
+    return std::min({(off / kBlock + 1) * kBlock, (off / std::uint64_t(PARTSIZE) + 1) * std::uint64_t(PARTSIZE), size});
 }
 
 QString networkOf(CandidateHit::Kind kind)
@@ -126,9 +136,10 @@ Ed3kCandidates::Ed3kCandidates(Ed3kSession& session, DownloadQueue* queue, Ed3kE
     , m_statePath(QDir(stateDir(configDir)).filePath(kStateFile))
     , m_dir(dir)
 {
-    load();
+    m_stateLoaded = load(10);
     // what a run left: proven bytes are in the downloads, the rest is worth nothing
-    QDir(m_dir).removeRecursively();
+    if (QFileInfo::exists(m_dir))
+        (void)removeDirTree(m_dir);
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kCandidates::tick);
     if (m_join) {
@@ -187,12 +198,13 @@ void Ed3kCandidates::onPartVerdict(const QByteArray& md4, std::uint32_t part, bo
     Job& job = it->second;
     const std::uint64_t from = std::uint64_t(part) * PARTSIZE;
     const std::uint64_t to = std::min<std::uint64_t>(from + PARTSIZE, job.size);
-    const auto first = job.offered.lower_bound(from - (from % kBlock));
+    // a block crossing a part border counts only for the part it was written to
+    const auto first = job.offered.lower_bound(from);
     if (first == job.offered.end() || *first >= to)
         return;   // none of its bytes in there
     // judged: what is written there from now on counts anew
     const auto judged = [&] {
-        for (auto b = job.offered.lower_bound(from); b != job.offered.end() && *b + kBlock <= to;)
+        for (auto b = job.offered.lower_bound(from); b != job.offered.end() && *b < to;)
             b = job.offered.erase(b);
     };
     if (ok) {
@@ -499,12 +511,15 @@ bool Ed3kCandidates::openNext(Job& job, qint64 now)
             const auto free = tryFreeDiskSpace(m_dir);
             if (!m_openFeed || (free && *free < job.size + thePrefs.minFreeDiskSpace()))
                 continue;
-            const QString dir = QDir(m_dir).filePath(hexOf(job.target.left(16)));
+            // one of its own: the files of the last one may still be held (Windows)
+            const QString dir = QDir(m_dir).filePath(QStringLiteral("%1-%2").arg(hexOf(job.target.left(16))).arg(++m_feedSerial));
             job.feed = m_openFeed(hit, Query{job.name, {}, job.size, job.ed3kTarget}, dir);
             if (!job.feed || !job.feed->alive()) {
                 job.feed.reset();
+                (void)removeDirTreeWhenFree(dir);
                 continue;
             }
+            job.feedDir = dir;
             logEd3k(QStringLiteral("\"%1\": %2 file \"%3\" tried as a candidate (same size, like name)")
                         .arg(argStr(job.name), argStr(networkOf(hit.kind)), argStr(hit.name)));
         }
@@ -717,11 +732,13 @@ void Ed3kCandidates::onRead(const QByteArray& target, const QString& key, std::v
 void Ed3kCandidates::hashWhole(Job& job)
 {
     job.hashing = true;
+    job.hashCancel = std::make_shared<std::atomic<bool>>(false);
     logEd3k(QStringLiteral("\"%1\": candidate complete, checked against the root").arg(job.name));
     QThreadPool::globalInstance()->start([self = QPointer(this), target = job.target, key = job.current->key(), path = job.feed->path(),
-                                          size = job.size] {
-        const std::atomic<bool> cancel{false};
-        const auto hashed = Ed3kJoinBase::hashFileRoot(path, cancel);
+                                          size = job.size, cancel = job.hashCancel] {
+        const auto hashed = Ed3kJoinBase::hashFileRoot(path, *cancel);
+        if (*cancel)
+            return;
         QMetaObject::invokeMethod(qApp, [self, target, key, hashed, size] {
             if (!self)
                 return;
@@ -758,14 +775,14 @@ void Ed3kCandidates::writeToPartFile(Job& job, const Chunk& chunk)
             if (s <= e)
                 spans.push_back(Gap{s, e});
         }
-    std::uint64_t written = 0;
     const auto* base = reinterpret_cast<const uint8*>(chunk.data.constData());
-    for (const Gap& s : spans)
-        written += pf->writeToBuffer(s.end - s.start + 1, base + (s.start - start), s.start, s.end, nullptr, Address{});
-    if (written == 0)
-        return;
-    job.bytes += written;
-    job.offered.insert(start - (start % kBlock));
+    for (const Gap& s : spans) {
+        const std::uint64_t written = pf->writeToBuffer(s.end - s.start + 1, base + (s.start - start), s.start, s.end, nullptr, Address{});
+        if (written == 0)
+            continue;
+        job.bytes += written;
+        job.offered.insert(std::max<std::uint64_t>(s.start - (s.start % kBlock), s.start - (s.start % PARTSIZE)));
+    }
 }
 
 void Ed3kCandidates::confirm(Job& job)
@@ -814,7 +831,12 @@ void Ed3kCandidates::wrong(Job& job, const QString& why)
 void Ed3kCandidates::dropCurrent(Job& job, bool unproven)
 {
     const bool hadFeed = bool(job.feed);
+    // a reader keeps the file on Windows
+    if (job.hashCancel)
+        *std::exchange(job.hashCancel, nullptr) = true;
     job.feed.reset();
+    if (!job.feedDir.isEmpty())
+        (void)removeDirTreeWhenFree(std::exchange(job.feedDir, {}));
     job.current.reset();
     job.isConfirmed = false;
     job.reading = false;
@@ -829,7 +851,7 @@ void Ed3kCandidates::dropCurrent(Job& job, bool unproven)
         if (PartFile* pf = partFile(job)) {
             std::vector<Gap> ranges;
             for (const auto off : job.offered)
-                ranges.push_back(Gap{off, std::min<std::uint64_t>(off + kBlock, job.size) - 1});
+                ranges.push_back(Gap{off, offeredEnd(off, job.size) - 1});
             (void)pf->reopenUnverified(ranges);
         }
     job.offered.clear();
@@ -847,15 +869,23 @@ void Ed3kCandidates::endJob(const QByteArray& target)
     m_jobs.erase(it);
 }
 
-void Ed3kCandidates::load()
+bool Ed3kCandidates::load(int tries)
 {
-    QFile f(m_statePath);
-    if (f.open(QIODevice::ReadOnly))
-        m_state = QJsonDocument::fromJson(f.readAll()).object();
+    QByteArray raw;
+    if (readStateFile(m_statePath, raw, tries) == StateFile::Locked)
+        return false;
+    // what came up while it could not be read is newer
+    QJsonObject read = QJsonDocument::fromJson(raw).object();
+    for (auto it = m_state.constBegin(); it != m_state.constEnd(); ++it)
+        read[it.key()] = it.value();
+    m_state = read;
+    return true;
 }
 
 void Ed3kCandidates::save()
 {
+    if (!m_stateLoaded && !(m_stateLoaded = load(1)))
+        return;   // again with the next change
     QDir().mkpath(QFileInfo(m_statePath).absolutePath());
     BackgroundFileWriter::instance().write(m_statePath, QJsonDocument(m_state).toJson(QJsonDocument::Compact), &BackgroundFileWriter::saveFile);
 }

@@ -261,6 +261,8 @@ HEADERS += \
     controls/AccordionSidebar.h \
     controls/AbstractListView.h \
     controls/ElidedLabel.h \
+    controls/LocalTextBrowser.h \
+    utils/PlainMessageBox.h \
     controls/HighSpeedCreditsLabel.h \
     controls/SortableItems.h \
     controls/ListSortClick.h \

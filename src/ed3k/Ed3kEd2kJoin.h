@@ -161,6 +161,7 @@ private:
         bool shareDirty = false;
         bool candidate = false;          ///< the root is a guess
         std::set<std::uint32_t> candidateParts;   ///< parts an untrusted guess may fill
+        std::set<std::uint32_t> candidateWrote;   ///< parts with its bytes: a border block is not always in both
         int candidateFails = 0;          ///< mixed parts failed after it was trusted
         std::set<std::uint64_t> proven;  ///< guess: blocks verified under both hashes
         bool proving = false;            ///< a worker checks blocks

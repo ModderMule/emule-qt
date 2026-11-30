@@ -1523,9 +1523,10 @@ void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
     layout->addWidget(list);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
     auto* ban = buttons->addButton(tr("Ban (30 days)"), QDialogButtonBox::ActionRole);
-    const auto may = [tab](const QTreeWidgetItem* item) {
+    // the room may be left while the dialog is open
+    const auto may = [tab = QPointer<Ed3kRoomTab>(tab)](const QTreeWidgetItem* item) {
         const QString key = item->data(0, Qt::UserRole).toString();
-        return key != tab->memberKey() && (!tab->isModerator(key) || tab->isOwner());
+        return tab && key != tab->memberKey() && (!tab->isModerator(key) || tab->isOwner());
     };
     ban->setEnabled(false);
     connect(list, &QTreeWidget::itemSelectionChanged, ban, [list, ban, may] { ban->setEnabled(std::ranges::any_of(list->selectedItems(), may)); });

@@ -396,6 +396,28 @@ CandidateHit ed2kHit(const QByteArray& hash, std::uint64_t size)
     return h;
 }
 
+/// A candidate file made by hand: @p ready of it is there.
+class FakeFeed final : public Ed3kCandidateFeed {
+public:
+    FakeFeed(const QString& dir, const QByteArray& data, std::vector<CandidateRange> ready)
+        : m_path(QDir(dir).filePath(QStringLiteral("f.bin"))), m_ready(std::move(ready)), m_size(data.size())
+    {
+        m_ok = QDir().mkpath(dir) && writeFile(m_path, data);
+    }
+    std::uint64_t unit() const override { return PARTSIZE; }
+    void allow(const std::vector<CandidateRange>&) override {}
+    std::vector<CandidateRange> ready() override { return m_ready; }
+    QString path() const override { return m_path; }
+    std::uint64_t received() const override { return std::uint64_t(m_size); }
+    bool alive() const override { return m_ok; }
+
+private:
+    QString m_path;
+    std::vector<CandidateRange> m_ready;
+    qsizetype m_size;
+    bool m_ok = false;
+};
+
 } // namespace
 
 class tst_Ed3kCandidates : public QObject {
@@ -435,6 +457,9 @@ private slots:
     void aTorrentFeedsAnEd3kDownload();
     void aHiddenTorrentShowsNowhere();
     void aFeedOutlivesItsTorrentSession();
+
+    void anEd2kPartNextToACandidateBlockProvesNothing();
+    void aHeldFileOfACandidateGoesLater();
 
     void aRefusedCandidateStaysRefusedAfterARestart();
     void theUserMayAddTheCandidateItself();
@@ -709,6 +734,7 @@ void tst_Ed3kCandidates::anEd2kPartHeldByOthersIsNotLostToAWrongRoot()
     give(pf, data, 0, PARTSIZE + 2 * kBlock);
     QVERIFY(flushUntil([&] { return pf->isPartVerified(0); }, 10000));
     const QByteArray hash = ed2kOf(data).hash;
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(roots[0], kThreeParts)};
     QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
     QVERIFY(flushUntil([&] { w.cand->tick(); return !refused.isEmpty(); }));
@@ -734,6 +760,7 @@ void tst_Ed3kCandidates::halfProvenTheAliasGoesOutBeforeTheEnd()
     give(pf, data, 2 * PARTSIZE, kThreeParts);
     QVERIFY(flushUntil([&] { return pf->isPartVerified(2); }, 10000));
     QVERIFY(!w.aliasSeen(hash, kThreeParts, 1000));
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
     QVERIFY(flushUntil([&] { w.cand->tick(); return w.join->candidateAliasOut(hash); }));
     QVERIFY(pf->totalGapSize() > 0);
@@ -813,6 +840,7 @@ void tst_Ed3kCandidates::anEd2kPartFailingUnderTheRootEndsTheCandidate()
     give(pf, data, PARTSIZE, 2 * PARTSIZE);
     QVERIFY(flushUntil([&] { return pf->isPartVerified(1); }, 10000));
     const auto hit = ed3kHit(root, kThreeParts);
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed3kKad] = {hit};
     QSignalSpy pairs(w.join.get(), &Ed3kEd2kJoin::pairChanged);
     QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
@@ -861,6 +889,7 @@ void tst_Ed3kCandidates::aRightEd2kFileFeedsAnEd3kDownload()
     const QByteArray target = bytesOf(roots[0]);
     const Ed2k ed2k = ed2kOf(data);
     const auto hit = ed2kHit(ed2k.hash, kThreeParts);
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed2kKad] = {hit};
     QSignalSpy added(m_queue.get(), &DownloadQueue::fileAdded);
     QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
@@ -908,6 +937,7 @@ void tst_Ed3kCandidates::anEd3kDownloadPublishesTheAliasToo()
     w.downloads->addSourceTo(root, sourceOf(w.a));
     QTRY_VERIFY_WITH_TIMEOUT(w.downloads->hasBlockValues(root), 30000);
     const Ed2k ed2k = ed2kOf(data);
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed2kKad] = {ed2kHit(ed2k.hash, kThreeParts)};
     QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(bytesOf(root)).has_value()), 30000);
     PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
@@ -943,6 +973,7 @@ void tst_Ed3kCandidates::aWrongEd2kFileFailsAtItsFirstBlock()
     const QByteArray target = bytesOf(roots[0]);
     const Ed2k ed2k = ed2kOf(other);
     const auto hit = ed2kHit(ed2k.hash, kThreeParts);
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Ed2kKad] = {hit};
     QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
     PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
@@ -1086,6 +1117,7 @@ void tst_Ed3kCandidates::aTorrentFeedsAnEd3kDownload()
     auto first = torrentHit(wrong, QByteArray(16, char(3)), kThreeParts, port);
     first.sources = 50;
     const auto second = torrentHit(right, QByteArray(16, char(4)), kThreeParts, port);
+    w.cand->setSearchGap(0);   // the timer may have looked before
     w.finds[Ed3kCandidates::Step::Torrents] = {second, first};
     QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
     QSignalSpy done(w.downloads.get(), &Ed3kDownloads::completed);
@@ -1155,6 +1187,68 @@ void tst_Ed3kCandidates::aFeedOutlivesItsTorrentSession()
 }
 
 // -- the rest --------------------------------------------------------------------
+
+void tst_Ed3kCandidates::anEd2kPartNextToACandidateBlockProvesNothing()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    // the block over the border of parts 1 and 2; unproven it may fill only 0 and 1
+    const std::uint64_t border = 2 * PARTSIZE;
+    const std::uint64_t block = border - border % kBlock;
+    w.cand->setOpenFeed([&](const CandidateHit&, const Ed3kCandidates::Query&, const QString& dir) {
+        return std::make_unique<FakeFeed>(dir, payload(kThreeParts, 2), std::vector<CandidateRange>{{block, block + kBlock}});
+    });
+    CandidateHit hit = ed3kHit({}, kThreeParts);
+    hit.kind = CandidateHit::Kind::Torrent;
+    hit.id = QByteArray(16, char(7));
+    hit.fetch = [](const auto&) {};
+    w.finds[Ed3kCandidates::Step::Torrents] = {hit};
+    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.cand->bytesOf(hash) > 0; }));
+    QCOMPARE(w.cand->bytesOf(hash), border - block);
+    QVERIFY(pf->totalGapSizeInPart(2) == kThreeParts - border);
+    give(pf, data, border, kThreeParts);
+    QVERIFY(flushUntil([&] { return pf->isPartVerified(2); }));
+    QTest::qWait(200);
+    QCOMPARE(confirmed.count(), 0);
+    QVERIFY(!w.cand->isConfirmed(hash));
+    QVERIFY(w.cand->current(hash));
+    // given up: its bytes go, those of part 2 stay
+    w.cand->setEnabled(false);
+    QCOMPARE(pf->totalGapSize(), border);
+    QVERIFY(pf->isPartVerified(2));
+}
+
+void tst_Ed3kCandidates::aHeldFileOfACandidateGoesLater()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kOnePart, 1);
+    QVERIFY(addPartFile(data));
+    const QByteArray hash = ed2kOf(data).hash;
+    QString dir;
+    w.cand->setOpenFeed([&](const CandidateHit&, const Ed3kCandidates::Query&, const QString& d) {
+        dir = d;
+        return std::make_unique<FakeFeed>(d, payload(kOnePart, 2), std::vector<CandidateRange>{});
+    });
+    CandidateHit hit = ed3kHit({}, kOnePart);
+    hit.kind = CandidateHit::Kind::Torrent;
+    hit.id = QByteArray(16, char(8));
+    hit.fetch = [](const auto&) {};
+    w.finds[Ed3kCandidates::Step::Torrents] = {hit};
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(hash).has_value()), 30000);
+    QVERIFY(QFileInfo::exists(dir));
+    QFile reader(QDir(dir).filePath(QStringLiteral("f.bin")));   // Windows: no shared delete
+    QVERIFY(reader.open(QIODevice::ReadOnly));
+    w.cand->setEnabled(false);
+    QTest::qWait(200);
+    reader.close();
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(dir), 15000);
+}
 
 void tst_Ed3kCandidates::aRefusedCandidateStaysRefusedAfterARestart()
 {

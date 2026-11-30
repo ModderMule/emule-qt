@@ -470,6 +470,8 @@ HEADERS += \
     utils/OtherFunctions.h \
     utils/SidecarProcess.h \
     utils/FileRelocate.h \
+    utils/CreditsText.h \
+    utils/HosterLinkPrivacy.h \
     utils/FolderList.h \
     utils/PathUtils.h \
     utils/SafeRemove.h \

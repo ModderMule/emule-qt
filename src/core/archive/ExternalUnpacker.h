@@ -141,6 +141,10 @@ public:
     /// shorten it rather than wait out the real ceiling.
     void setTimeoutMs(qint64 ms);
 
+    /// Move everything under @p staging into @p destDir through safeEntryPath(); links and
+    /// junctions are left there. Public for the tests.
+    static void harvest(const QString& staging, const QString& destDir, Result& result);
+
 private:
     /// Run @p args, capturing stdout to @p stdoutPath when it is non-empty
     /// (streaming) or into @p captured when it is (listing). @p redactedArgs is
@@ -148,9 +152,6 @@ private:
     int run(const QStringList& args, const QStringList& redactedArgs,
             const QString& stdoutPath, QByteArray* captured, QString& error,
             const QString& outputDir = {});
-
-    /// Move everything under @p staging into @p destDir through safeEntryPath().
-    static void harvest(const QString& staging, const QString& destDir, Result& result);
 
     /// `-p<password>`, or the form that stops the tool prompting for one.
     [[nodiscard]] QString passwordArg(const QString& password) const;
