@@ -185,6 +185,7 @@ SOURCES += \
     net/Pinger.cpp \
     net/ServerSocket.cpp \
     net/SmtpClient.cpp \
+    net/PinnedRelay.cpp \
     net/TlsRelay.cpp \
     net/UDPSocket.cpp \
     net/quic/QuicNatConnection.cpp \
@@ -397,6 +398,7 @@ HEADERS += \
     net/Pinger.h \
     net/ServerSocket.h \
     net/SmtpClient.h \
+    net/PinnedRelay.h \
     net/TlsRelay.h \
     net/ThrottledSocket.h \
     net/UDPSocket.h \

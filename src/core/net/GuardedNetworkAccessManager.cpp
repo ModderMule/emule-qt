@@ -1,9 +1,10 @@
 #include "pch.h"
 /// @file GuardedNetworkAccessManager.cpp
-/// @brief A QNetworkAccessManager that starts nothing while the bound interface is missing.
+/// @brief The parent of every QNetworkAccessManager here: proxy, bound interface, kill switch.
 
 #include "net/GuardedNetworkAccessManager.h"
 #include "net/BindAddress.h"
+#include "net/PinnedRelay.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
 
@@ -13,27 +14,52 @@ namespace eMule {
 
 namespace {
 
-/// The Proxy page's proxy, read at each request: a change applies to the next one.
-class PrefsProxyFactory : public QNetworkProxyFactory {
+// the GUI has no watchdog that follows the interfaces
+constexpr int kMaxBindAgeMs = 5'000;
+
+/// Asked at each request and redirect hop: a changed setting applies to the next one.
+class RouteFactory : public QNetworkProxyFactory {
 public:
+    explicit RouteFactory(GuardedNetworkAccessManager& nam) : m_nam(nam) {}
     QList<QNetworkProxy> queryProxy(const QNetworkProxyQuery& query) override
     {
-        return {toNetworkProxy(thePrefs.proxySettings(), query.peerHostName())};
+        return {m_nam.routeFor(query.peerHostName())};
     }
+
+private:
+    GuardedNetworkAccessManager& m_nam;
 };
 
 } // namespace
 
-GuardedNetworkAccessManager::GuardedNetworkAccessManager(QObject* parent)
+GuardedNetworkAccessManager::GuardedNetworkAccessManager(QObject* parent, Route route)
     : QNetworkAccessManager(parent)
+    , m_route(route)
 {
-    setProxyFactory(new PrefsProxyFactory);   // owned by the manager
+    setProxyFactory(new RouteFactory(*this));   // owned by the manager
+}
+
+QNetworkProxy GuardedNetworkAccessManager::routeFor(const QString& host)
+{
+    if (bypassesProxy(host))
+        return QNetworkProxy(QNetworkProxy::NoProxy);
+    if (m_route == Route::Prefs) {
+        if (const QNetworkProxy p = toNetworkProxy(thePrefs.proxySettings()); p.type() != QNetworkProxy::NoProxy)
+            return p;
+    }
+    // blocked too: the relay refuses what would leave (a redirect, a LAN name that is none)
+    if (!BindAddress::isConfigured())
+        return QNetworkProxy(QNetworkProxy::NoProxy);
+    if (!m_relay)
+        m_relay = new PinnedRelay(this);
+    return m_relay->proxy();
 }
 
 QNetworkReply* GuardedNetworkAccessManager::createRequest(Operation op, const QNetworkRequest& request,
                                                           QIODevice* outgoingData)
 {
-    if (!BindAddress::outboundAllowed()) {
+    BindAddress::refreshIfOlder(kMaxBindAgeMs);
+    if (m_route == Route::Prefs && !BindAddress::outboundAllowed()) {
         return new HeldNetworkReply(op, request,
                                     QStringLiteral("Not sent: %1").arg(BindAddress::current().reason),
                                     this);

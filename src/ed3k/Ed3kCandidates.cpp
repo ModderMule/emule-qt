@@ -355,8 +355,13 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
     }
     if (job.searching)
         return;
+    const auto info = !job.ed3kTarget && m_join ? m_join->infoOf(job.target) : std::nullopt;
+    if (!info || !info->root || info->sources > 0 || m_join->candidateOf(job.target))
+        job.aliasIdle = 0;
+    else if (job.aliasIdle == 0)
+        job.aliasIdle = now;
     // an ALIAS (or its search) comes first
-    if (!job.ed3kTarget && (!m_join || !m_join->wantsCandidate(job.target)))
+    if (!mayTry(job))
         return;
     if (!job.hits.empty() && openNext(job, now))
         return;
@@ -388,13 +393,25 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
     // one lookup at a time
     if (std::ranges::any_of(m_jobs, [this](const auto& j) {
             const Job& o = j.second;
-            return o.searching || (o.step != Step::Done && !o.current && (o.ed3kTarget || (m_join && m_join->wantsCandidate(o.target))));
+            return o.searching || (o.step != Step::Done && !o.current && mayTry(o));
         }))
         return;
     changeState(job.target, [now](QJsonObject& s) { s[QLatin1String("searched")] = now; });
     job.tried.clear();
     job.step = Step::Memory;
     runStep(job, now);
+}
+
+bool Ed3kCandidates::mayTry(const Job& job) const
+{
+    if (job.ed3kTarget)
+        return true;
+    if (!m_join)
+        return false;
+    if (m_join->wantsCandidate(job.target))
+        return true;
+    // an ALIAS whose publishers are gone gives nothing
+    return job.aliasIdle > 0 && nowMs() - job.aliasIdle >= m_warmupMs;
 }
 
 void Ed3kCandidates::runStep(Job& job, qint64 now)
@@ -417,6 +434,9 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
         job.step = Step(int(step) + 1);
         // an eD2K download's other MD4 is another file, an ed3k one's other root too
         if ((step == Step::Ed3kKad && job.ed3kTarget) || (step == Step::Ed2kKad && !job.ed3kTarget))
+            continue;
+        // an ALIAS root without sources: no second root beside it, only torrents
+        if (step == Step::Ed3kKad && !m_join->wantsCandidate(job.target))
             continue;
         if (step != Step::Memory && q.words.isEmpty())
             continue;

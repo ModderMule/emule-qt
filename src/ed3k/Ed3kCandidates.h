@@ -157,6 +157,7 @@ private:
         QString name;
         std::uint64_t size = 0;
         qint64 since = 0;                ///< short of sources since
+        qint64 aliasIdle = 0;            ///< its ALIAS root has no source since
         Step step = Step::Done;          ///< the step to run next
         bool searching = false;
         std::uint64_t generation = 0;    ///< of the search
@@ -192,6 +193,8 @@ private:
     void collect(qint64 now);
     [[nodiscard]] int sourcesOf(const Job& job) const;
     void advance(Job& job, qint64 now);
+    /// No ALIAS (search) to wait for: none found, or its root has no source.
+    [[nodiscard]] bool mayTry(const Job& job) const;
     void runStep(Job& job, qint64 now);
     void onFound(const QByteArray& target, std::uint64_t generation, Hits hits);
     /// The next hit opened; false: none left.

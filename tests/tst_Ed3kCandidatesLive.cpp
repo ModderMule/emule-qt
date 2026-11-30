@@ -29,6 +29,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -326,6 +327,7 @@ void tst_Ed3kCandidatesLive::live_aCoreLooksForCandidates()
     QVERIFY(prefs.open(QIODevice::WriteOnly));
     prefs.write(QStringLiteral("general:\n  nick: test\n  autoConnect: true\n  reconnect: true\n"
                                "network:\n  port: %1\n  udpPort: %2\n  networkED2K: true\n"
+                               "bandwidth:\n  maxDownload: 80\n  maxUpload: 40\n"   // not complete before the lookup
                                "directories:\n  incomingDir: %3/incoming\n  tempDirs: [%3/temp]\n"
                                "logging:\n  verbose: true\n  ed3kVerboseLog: true\n"
                                "webserver:\n  enabled: true\n  port: %4\n  apiKey: %5\n  restApiEnabled: true\n  listenAddress: 127.0.0.1\n"
@@ -375,18 +377,23 @@ void tst_Ed3kCandidatesLive::live_aCoreLooksForCandidates()
                 out << QString::fromUtf8(l).trimmed();
         return out;
     };
+    QElapsedTimer lastStep;
+    lastStep.start();
     while (!until.hasExpired() && core.state() == QProcess::Running) {
         QTest::qWait(2000);
         if (!lines("is the same file, its bytes are used").isEmpty() || !lines("): discarded").isEmpty())
             break;
-        // the last step (the connected server) answered and nothing is tried
-        if (expect.isEmpty() && !lines("candidates, step 4").isEmpty() && lines("as a candidate").isEmpty())
+        // the last step (the connected server) answered a while ago and nothing is tried
+        if (lines("candidates, step 4").isEmpty())
+            lastStep.restart();
+        else if (expect.isEmpty() && lastStep.hasExpired(15'000) && lines("as a candidate").isEmpty())
             break;
     }
     const QStringList steps = lines("candidates, step");
     for (const auto* what : {"candidates, step", "as a candidate", "is the same file", "): discarded", "given up"})
         for (const QString& l : lines(what))
             qInfo().noquote() << l;
+    QVERIFY2(lines("Download completed").isEmpty(), "complete before the verdict: take a larger file");
     QVERIFY2(core.state() == QProcess::Running, log.right(4000).constData());
     // step 0 is the open searches: a network must have answered too
     QVERIFY2(std::ranges::any_of(steps, [](const QString& l) { return !l.contains(QLatin1String("step 0")); }), log.right(4000).constData());

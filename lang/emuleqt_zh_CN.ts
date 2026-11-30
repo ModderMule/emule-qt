@@ -251,18 +251,18 @@
         <translation>信用未启用。</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+68"/>
+        <location line="+8"/>
+        <location line="+86"/>
         <source>Highspeed Download</source>
         <translation>高速下载</translation>
     </message>
     <message>
-        <location line="-45"/>
+        <location line="-64"/>
         <source>Highspeed Download (Credits)</source>
         <translation>高速下载（信用）</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+11"/>
         <source>Disable</source>
         <translation>禁用</translation>
     </message>
@@ -277,7 +277,7 @@
         <translation>启用（手动）...</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+32"/>
         <source>Enable (%1)</source>
         <translation>启用（%1）</translation>
     </message>
@@ -287,7 +287,7 @@
         <translation>启用（手动，%1）...</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+19"/>
         <source>Credits per MiB paid at most:</source>
         <translation>每 MiB 最多支付的信用：</translation>
     </message>
@@ -1369,7 +1369,7 @@ Trust the new certificate?</source>
         <translation type="vanished">已添加新的下载。</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+401"/>
         <source>Message from %1</source>
         <translation>来自 %1 的消息</translation>
     </message>
@@ -5873,7 +5873,7 @@ Listen on all addresses?</source>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+914"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+917"/>
         <source>Downloading</source>
         <translation>正在下载</translation>
     </message>
@@ -5882,7 +5882,7 @@ Listen on all addresses?</source>
         <translation type="vanished">自动 [%1]</translation>
     </message>
     <message>
-        <location line="-583"/>
+        <location line="-586"/>
         <source>Queue Full</source>
         <translation>队列已满</translation>
     </message>
@@ -6185,7 +6185,12 @@ Uploaded:	%9</source>
         <translation>无法完成</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
+        <source>Waiting for hashes</source>
+        <translation>正在等待哈希值</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Waiting</source>
         <translation>等待中</translation>
     </message>
@@ -6195,13 +6200,13 @@ Uploaded:	%9</source>
         <translation>HTTP 缓存</translation>
     </message>
     <message>
-        <location line="-783"/>
-        <location line="+785"/>
+        <location line="-786"/>
+        <location line="+788"/>
         <source>Asked for another file</source>
         <translation>已请求其他文件</translation>
     </message>
     <message>
-        <location line="-811"/>
+        <location line="-814"/>
         <source>Available parts: %1</source>
         <translation>可用分块:%1</translation>
     </message>
@@ -6273,7 +6278,7 @@ Uploaded:	%9</source>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+779"/>
+        <location line="+782"/>
         <source>Swap blocked</source>
         <translation>切换被阻止</translation>
     </message>
@@ -7813,9 +7818,9 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 节点使用“常规”页面中的昵称：%1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+545"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+562"/>
         <location line="+11"/>
-        <location line="+571"/>
+        <location line="+576"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -7825,7 +7830,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>ed3k 信用</translation>
     </message>
     <message>
-        <location line="-671"/>
+        <location line="-676"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation>账本合约是一个地址：0x 加 40 位十六进制数字。</translation>
     </message>
@@ -7835,7 +7840,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>chain ID 是一个整数。</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Enable the ed3k node</source>
         <translation>启用 ed3k 节点</translation>
     </message>
@@ -7879,7 +7884,7 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+23"/>
+        <location line="+27"/>
         <source>Random</source>
         <translation>随机</translation>
     </message>
@@ -7888,7 +7893,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 节点的 UDP 端口，不是 eD2K 的 UDP 端口。更改会重启节点。</translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="-16"/>
         <source>Test Ports</source>
         <translation>测试端口</translation>
     </message>
@@ -7903,7 +7908,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>UDP 端口：</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>TCP port of the local website server (this computer only). It is part of every site&apos;s address: a change loses what sites stored in the browser.</source>
         <translation>本地网站服务器的 TCP 端口（仅限本机）。它是每个站点地址的一部分：更改后会丢失站点在浏览器中存储的内容。</translation>
     </message>
@@ -7918,12 +7923,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>查找节点</translation>
     </message>
     <message>
-        <location line="+1705"/>
+        <location line="+1715"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>在局域网中查找 ed3k 节点（会重启节点）</translation>
     </message>
     <message>
-        <location line="-1703"/>
+        <location line="-1713"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>首次联系用的节点列表，每行一个 ed3k:nodes 链接：</translation>
     </message>
@@ -7966,12 +7971,12 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+909"/>
         <location line="+553"/>
-        <location line="+341"/>
+        <location line="+351"/>
         <source>Not valid</source>
         <translation>无效</translation>
     </message>
     <message>
-        <location line="-669"/>
+        <location line="-679"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>账户每日流量中提供给他人的比例。</translation>
     </message>
@@ -8008,7 +8013,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 少量分块会再下载一次：您自己的高级账户还有流量时从网盘下载，否则从其他网络的代理下载。发送了不同字节的代理将永不再使用。</translation>
     </message>
     <message>
-        <location line="+443"/>
+        <location line="+453"/>
         <source>Premium until %1</source>
         <translation>高级会员至 %1</translation>
     </message>
@@ -8064,7 +8069,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">转发器：</translation>
     </message>
     <message>
-        <location line="-2089"/>
+        <location line="-2103"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>同时通过 ed3k 共享 Usenet 帖子</translation>
     </message>
@@ -8114,7 +8119,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation>&lt;p&gt;来源不足的 eD2K 和 ed3k 下载也会尝试其他网络（ed3k、eD2K、种子）中大小完全相同且名称相似的文件。&lt;/p&gt;&lt;p&gt;这比 ALIAS 记录弱。ALIAS 由拥有完整文件或用两个哈希验证过其数据的人签名，通过精确哈希查找，即使文件被重命名也能找到。候选只是猜测：没有人说它是同一个文件，重命名的副本找不到，而且搜索会向被查询的网络显示文件名。因此会先尝试 ALIAS 记录。&lt;/p&gt;&lt;p&gt;您添加的哈希始终优先：在数据通过该哈希之前，候选最多只能获取两个分块。如果它其实是另一个文件，就会被丢弃，下载在没有它的情况下继续。期间需要第二份副本的空间。隐藏时不使用。eD2K 下载还需要启用上面的选项。&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+103"/>
         <source> days</source>
         <translation> 天</translation>
     </message>
@@ -8193,12 +8198,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1623"/>
+        <location line="+1633"/>
         <source> credits/MiB</source>
         <translation> 信用/MiB</translation>
     </message>
     <message>
-        <location line="-1630"/>
+        <location line="-1640"/>
         <source>Never pay (receipts only)</source>
         <translation>从不支付（仅收据）</translation>
     </message>
@@ -8443,12 +8448,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1496"/>
+        <location line="+1506"/>
         <source>not read yet</source>
         <translation>尚未读取</translation>
     </message>
     <message>
-        <location line="-1492"/>
+        <location line="-1502"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>账户已透支：唯一的出路是新的信用密钥。</translation>
     </message>
@@ -8974,7 +8979,7 @@ A few pieces are downloaded a second time from a proxy in another network. One t
         <translation>正在等待确认码...</translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+139"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>本地网络中的 ed3k 节点不限速</translation>
     </message>
@@ -9096,7 +9101,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-587"/>
+        <location line="-597"/>
         <source>Download through these multi-hosters</source>
         <translation>通过这些多网盘服务下载</translation>
     </message>
@@ -9415,7 +9420,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>登录验证码未解决：请再次检查，或添加验证码识别服务</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+141"/>
         <source>Kad publishing</source>
         <translation>Kad 发布</translation>
     </message>
@@ -9507,8 +9512,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>空闲内存低于此值时只保留使用中的哈希</translation>
     </message>
     <message>
-        <location line="-213"/>
-        <location line="+213"/>
+        <location line="-223"/>
+        <location line="+223"/>
         <source>Never</source>
         <translation>从不</translation>
     </message>
@@ -9677,12 +9682,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>高速下载未运行。余额：%1</translation>
     </message>
     <message>
-        <location line="-1155"/>
+        <location line="-1165"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-840"/>
+        <location line="-844"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation>在核心中运行 ed3k 节点（packmule），使用 eD2K UDP 端口或独立端口。它通过 Kad 查找其他节点并提供共享文件。</translation>
     </message>
@@ -9692,7 +9697,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+45"/>
-        <location line="+720"/>
+        <location line="+724"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -9702,7 +9707,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>eD2K 兼容</translation>
     </message>
     <message>
-        <location line="-756"/>
+        <location line="-760"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation>eD2K 与 ed3k 共用一个端口，并使用让 eD2K 节点得知本客户端也支持 ed3k 的用户哈希。</translation>
     </message>
@@ -9737,7 +9742,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>ed3k 与 eD2K 共用 TCP/UDP 端口；请在“连接”页面更改。</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+13"/>
         <source>Open Router</source>
         <translation>打开路由器</translation>
     </message>
@@ -9747,7 +9752,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>打开此计算机路由器的网页，可在其中设置端口转发</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>Fetch node lists automatically when few nodes answer</source>
         <translation>应答节点较少时自动获取节点列表</translation>
     </message>
@@ -13087,42 +13092,42 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <location line="+59"/>
         <location line="+7"/>
         <location line="+169"/>
-        <location line="+542"/>
+        <location line="+543"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location line="-717"/>
+        <location line="-718"/>
         <location line="+7"/>
-        <location line="+711"/>
+        <location line="+712"/>
         <source>File Names</source>
         <translation>文件名</translation>
     </message>
     <message>
-        <location line="-777"/>
+        <location line="-778"/>
         <location line="+60"/>
         <location line="+7"/>
-        <location line="+713"/>
+        <location line="+714"/>
         <source>Comments</source>
         <translation>评论</translation>
     </message>
     <message>
-        <location line="-779"/>
+        <location line="-780"/>
         <location line="+60"/>
         <location line="+7"/>
-        <location line="+713"/>
+        <location line="+714"/>
         <source>Media Info</source>
         <translation>媒体信息</translation>
     </message>
     <message>
-        <location line="-719"/>
+        <location line="-720"/>
         <location line="+7"/>
-        <location line="+717"/>
+        <location line="+718"/>
         <source>Metadata</source>
         <translation>元数据</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-785"/>
         <location line="+61"/>
         <location line="+7"/>
         <source>ED2K Link</source>
@@ -13131,19 +13136,19 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+724"/>
+        <location line="+725"/>
         <source>Archive Preview</source>
         <translation>压缩包预览</translation>
     </message>
     <message>
-        <location line="-684"/>
+        <location line="-685"/>
         <location line="+20"/>
-        <location line="+271"/>
+        <location line="+272"/>
         <source>File Name</source>
         <translation>文件名</translation>
     </message>
     <message>
-        <location line="-290"/>
+        <location line="-291"/>
         <location line="+32"/>
         <source>Hash (MD4)</source>
         <translation>哈希 (MD4)</translation>
@@ -13174,37 +13179,37 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="-55"/>
         <location line="+60"/>
-        <location line="+154"/>
+        <location line="+155"/>
         <location line="+6"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location line="-216"/>
+        <location line="-217"/>
         <location line="+62"/>
-        <location line="+128"/>
+        <location line="+129"/>
         <location line="+2"/>
         <source>Status</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="-191"/>
+        <location line="-192"/>
         <location line="+62"/>
-        <location line="+142"/>
+        <location line="+143"/>
         <source>Priority</source>
         <translation>优先级</translation>
     </message>
     <message>
-        <location line="-203"/>
+        <location line="-204"/>
         <location line="+66"/>
-        <location line="+130"/>
+        <location line="+131"/>
         <location line="+63"/>
         <location line="+23"/>
         <source>Sources</source>
         <translation>来源</translation>
     </message>
     <message>
-        <location line="-262"/>
+        <location line="-263"/>
         <location line="+89"/>
         <source>File Path</source>
         <translation>文件路径</translation>
@@ -13225,14 +13230,14 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="+143"/>
         <location line="+62"/>
-        <location line="+147"/>
+        <location line="+148"/>
         <location line="+7"/>
         <location line="+48"/>
         <source>Transferred</source>
         <translation>已传输</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-257"/>
         <location line="+65"/>
         <source>Last Seen Complete</source>
         <translation>最后一次见到完整文件</translation>
@@ -13260,14 +13265,14 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="+3"/>
         <location line="+27"/>
-        <location line="+78"/>
+        <location line="+79"/>
         <location line="+2"/>
         <location line="+35"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="-140"/>
+        <location line="-141"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
@@ -13291,12 +13296,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="-1"/>
         <location line="+5"/>
-        <location line="+109"/>
+        <location line="+110"/>
         <source>%1 (Unverified)</source>
         <translation>%1 (未经验证的)</translation>
     </message>
     <message>
-        <location line="-105"/>
+        <location line="-106"/>
         <source>Type</source>
         <translation>类型</translation>
     </message>
@@ -13311,32 +13316,32 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>%1; 可用: %2 (%3%)</translation>
     </message>
     <message numerus="yes">
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Downloading (from %n source(s))</source>
         <translation>
             <numerusform>下载中(从%n个来源)</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-124"/>
-        <location line="+134"/>
+        <location line="-125"/>
+        <location line="+135"/>
         <location line="+13"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-163"/>
         <source>None (hashed while eD2K was disabled)</source>
         <translation>无（在 eD2K 禁用时计算哈希）</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+225"/>
+        <location line="+226"/>
         <source>BLAKE3 Hash</source>
         <translation>BLAKE3 哈希</translation>
     </message>
     <message>
-        <location line="-225"/>
+        <location line="-226"/>
         <source>Not hashed yet</source>
         <translation>尚未计算哈希</translation>
     </message>
@@ -13356,7 +13361,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>已在 ed3k 发布</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+123"/>
+        <source>Waiting for hashes</source>
+        <translation>正在等待哈希值</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <location line="+5"/>
         <location line="+2"/>
         <location line="+2"/>
@@ -13449,14 +13459,14 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-206"/>
-        <location line="+194"/>
+        <location line="-207"/>
+        <location line="+195"/>
         <source>Key</source>
         <translation>键</translation>
     </message>
     <message>
-        <location line="-191"/>
-        <location line="+198"/>
+        <location line="-192"/>
+        <location line="+199"/>
         <location line="+24"/>
         <source>Joins</source>
         <translation>关联</translation>
@@ -14228,7 +14238,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 <context>
     <name>eMule::ForwardingListModel</name>
     <message>
-        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/ForwardingListModel.cpp" line="+51"/>
         <source>My paths</source>
         <translation>我的路径</translation>
     </message>
@@ -14382,7 +14392,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
         <translation>我们自己的匿名流量所走的路径：第一跳在前</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
@@ -14774,22 +14784,19 @@ Towards it: %2</source>
         <translation>网盘下载</translation>
     </message>
     <message>
-        <location line="+640"/>
         <source>Downloaded through hoster proxies and not proven to be the hoster&apos;s file: not shared</source>
-        <translation>通过网盘代理下载且未证明是网盘的文件：不共享</translation>
+        <translation type="vanished">通过网盘代理下载且未证明是网盘的文件：不共享</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Downloaded through hoster proxies: checked against what they signed, not against the hoster</source>
-        <translation>通过网盘代理下载：与代理签名的内容核对，而非与网盘核对</translation>
+        <translation type="vanished">通过网盘代理下载：与代理签名的内容核对，而非与网盘核对</translation>
     </message>
     <message>
-        <location line="+86"/>
         <source>Proxy Download...</source>
-        <translation>代理下载...</translation>
+        <translation type="vanished">代理下载...</translation>
     </message>
     <message>
-        <location line="+139"/>
+        <location line="+870"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>代理会得知该链接和您的地址。继续？</translation>
     </message>
@@ -14804,13 +14811,11 @@ Towards it: %2</source>
         <translation>该链接可能包含您的登录信息或会话。</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+7"/>
         <source>Proxy Download</source>
-        <translation>代理下载</translation>
+        <translation type="vanished">代理下载</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+19"/>
         <source>The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away.
 
 Continue?</source>
@@ -14819,12 +14824,11 @@ Continue?</source>
 继续？</translation>
     </message>
     <message>
-        <location line="+45"/>
         <source>Paused, Resume starts the proxy download</source>
-        <translation>已暂停，点击“恢复”开始代理下载</translation>
+        <translation type="vanished">已暂停，点击“恢复”开始代理下载</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+345"/>
         <source>Clipboard</source>
         <translation>剪贴板</translation>
     </message>
@@ -14887,32 +14891,56 @@ Continue?</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-1515"/>
+        <location line="-1518"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>未找到此网盘的高级账户上传者，将重试</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Only one proxy and nothing to compare it with: files over %1 are not downloaded</source>
-        <translation>只有一个代理且无从比较：不下载超过 %1 的文件</translation>
+        <translation type="vanished">只有一个代理且无从比较：不下载超过 %1 的文件</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Proxy download is off (Options, ed3k, Hoster)</source>
-        <translation>代理下载已关闭（选项、ed3k、网盘）</translation>
+        <translation type="vanished">代理下载已关闭（选项、ed3k、网盘）</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy download paused: the credit ledger cannot be reached</source>
-        <translation>代理下载已暂停：无法连接信用账本</translation>
+        <translation type="vanished">代理下载已暂停：无法连接信用账本</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>The proxy can&apos;t be reached, tried again</source>
-        <translation>无法连接代理，将重试</translation>
+        <translation type="vanished">无法连接代理，将重试</translation>
     </message>
     <message>
-        <location line="+1514"/>
+        <location line="+918"/>
+        <source>Enable Credit Proxy Download...</source>
+        <translation>启用积分代理下载...</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+157"/>
+        <location line="+5"/>
+        <source>Disable Credit Proxy Download</source>
+        <translation>禁用积分代理下载</translation>
+    </message>
+    <message>
+        <location line="-161"/>
+        <source>Credit Proxy Details...</source>
+        <translation>积分代理详情...</translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <location line="+7"/>
+        <source>Enable Credit Proxy Download</source>
+        <translation>启用积分代理下载</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Paused, Resume starts the credit proxy download</source>
+        <translation>已暂停，点击“恢复”开始积分代理下载</translation>
+    </message>
+    <message>
+        <location line="+409"/>
         <source>Links of %1</source>
         <translation>%1 中的链接</translation>
     </message>
@@ -14957,12 +14985,12 @@ Continue?</source>
         <translation type="vanished">添加链接...</translation>
     </message>
     <message>
-        <location line="-671"/>
+        <location line="-674"/>
         <source>Retry</source>
         <translation>重试</translation>
     </message>
     <message>
-        <location line="+460"/>
+        <location line="+463"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -14971,7 +14999,7 @@ Continue?</source>
         <translation type="vanished">选项...</translation>
     </message>
     <message>
-        <location line="-1141"/>
+        <location line="-1144"/>
         <source>File Name</source>
         <translation>文件名</translation>
     </message>
@@ -15035,23 +15063,23 @@ Continue?</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1154"/>
+        <location line="+1157"/>
         <source>Package Name:</source>
         <translation>包名称：</translation>
     </message>
     <message>
-        <location line="-1152"/>
+        <location line="-1155"/>
         <source>optional</source>
         <translation>可选</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1154"/>
+        <location line="+1157"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>这些链接作为一个条目下载到以此命名的文件夹中</translation>
     </message>
     <message>
-        <location line="-1138"/>
+        <location line="-1141"/>
         <location line="+11"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
@@ -15064,12 +15092,12 @@ Continue?</source>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+979"/>
+        <location line="+982"/>
         <source>Open DLC</source>
         <translation>打开 DLC</translation>
     </message>
     <message>
-        <location line="-1044"/>
+        <location line="-1047"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>无法读取 %1。</translation>
@@ -15135,7 +15163,104 @@ Continue?</source>
         <translation>ed3k 已知:每个块均经校验,有节点协助</translation>
     </message>
     <message>
+        <location line="-834"/>
+        <source>Looking for credit proxies of this hoster</source>
+        <translation>正在查找此网盘的积分代理</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Credit proxies ask more than your limit (from %1 per MiB)</source>
+        <translation>积分代理要价高于您的限额（每 MiB %1 起）</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Not enough credits for a credit proxy</source>
+        <translation>积分不足，无法使用积分代理</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Credit proxies are paid with credits, which are off (Options, ed3k, Credits)</source>
+        <translation>积分代理以积分付费，而积分已关闭(选项 &gt; ed3k &gt; 积分)</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>Not through credit proxies while hiding</source>
+        <translation>隐匿时不通过积分代理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit proxies check the link</source>
+        <translation>积分代理正在检查链接</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Queued at a credit proxy, position %1</source>
+        <translation>在积分代理处排队，位置 %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>via %n credit proxies</source>
+        <translation>
+            <numerusform>经由 %n 个积分代理</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The credit proxies&apos; budget of the day is used up</source>
+        <translation>积分代理的当日预算已用完</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Your daily limit for credit proxies is reached</source>
+        <translation>已达到您的积分代理每日限额</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Only one credit proxy and nothing to compare it with: files over %1 are not downloaded</source>
+        <translation>只有一个积分代理且无从比较：不下载超过 %1 的文件</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Two credit proxies sent different bytes, waiting for a third</source>
+        <translation>两个积分代理发送了不同的字节，正在等待第三个</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Credit proxy download is off (Options, ed3k, Hoster)</source>
+        <translation>积分代理下载已关闭（选项、ed3k、网盘）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit proxy download paused: the credit ledger cannot be reached</source>
+        <translation>积分代理下载已暂停：无法连接信用账本</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The credit proxy can&apos;t be reached, tried again</source>
+        <translation>无法连接积分代理，将重试</translation>
+    </message>
+    <message>
+        <location line="+808"/>
+        <source>ed3k + credit proxy</source>
+        <translation>ed3k + 积分代理</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>credit proxy</source>
+        <translation>积分代理</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Downloaded through credit proxies and not proven to be the hoster&apos;s file: not shared</source>
+        <translation>通过积分代理下载且未证明是网盘的文件：不共享</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Downloaded through credit proxies: checked against what they signed, not against the hoster</source>
+        <translation>通过积分代理下载：与积分代理签名的内容核对，而非与网盘核对</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Unknown in ed3k: checked as a whole when complete</source>
         <translation>ed3k 未知:完成后整体校验</translation>
     </message>
@@ -15151,12 +15276,12 @@ Continue?</source>
     </message>
     <message>
         <location line="-633"/>
-        <location line="+661"/>
+        <location line="+664"/>
         <source>Remove</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location line="-933"/>
+        <location line="-936"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>压缩包需要密码（设置密码…）</translation>
     </message>
@@ -15186,77 +15311,66 @@ Continue?</source>
         <translation>经由 %1</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Looking for proxies of this hoster</source>
-        <translation>正在查找此网盘的代理</translation>
+        <translation type="vanished">正在查找此网盘的代理</translation>
     </message>
     <message>
         <source>No proxy sells this hoster now, tried again</source>
         <translation type="vanished">目前没有代理出售此网盘，将重试</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Proxies ask more than your limit (from %1 per MiB)</source>
-        <translation>代理要价高于您的限额（每 MiB %1 起）</translation>
+        <translation type="vanished">代理要价高于您的限额（每 MiB %1 起）</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Not enough credits for a proxy</source>
-        <translation>积分不足，无法使用代理</translation>
+        <translation type="vanished">积分不足，无法使用代理</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+7"/>
         <source>Waiting for the credit balance</source>
         <translation>正在等待积分余额</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies are paid with credits, which are off (Options, ed3k, Credits)</source>
-        <translation>代理以积分付费，而积分已关闭(选项 &gt; ed3k &gt; 积分)</translation>
+        <translation type="vanished">代理以积分付费，而积分已关闭(选项 &gt; ed3k &gt; 积分)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Not through proxies while hiding</source>
-        <translation>隐匿时不通过代理</translation>
+        <translation type="vanished">隐匿时不通过代理</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies check the link</source>
-        <translation>代理正在检查链接</translation>
+        <translation type="vanished">代理正在检查链接</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Queued at a proxy, position %1</source>
-        <translation>在代理处排队，位置 %1</translation>
+        <translation type="vanished">在代理处排队，位置 %1</translation>
     </message>
     <message numerus="yes">
-        <location line="+1"/>
         <source>via %n hoster proxies</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>经由 %n 个网盘代理</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>The proxies&apos; budget of the day is used up</source>
-        <translation>代理的当日预算已用完</translation>
+        <translation type="vanished">代理的当日预算已用完</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Your daily limit for proxies is reached</source>
-        <translation>已达到您的代理每日限额</translation>
+        <translation type="vanished">已达到您的代理每日限额</translation>
     </message>
     <message>
         <source>Only one proxy and nothing to compare it with: files over %1 are not bought</source>
         <translation type="vanished">只有一个代理且无从比对：不购买超过 %1 的文件</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Two proxies sent different bytes, waiting for a third</source>
-        <translation>两个代理发送了不同的字节，正在等待第三个</translation>
+        <translation type="vanished">两个代理发送了不同的字节，正在等待第三个</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+10"/>
         <source>Looking for proof that this is the hoster&apos;s file</source>
         <translation>正在查找这是网盘原文件的证明</translation>
     </message>
@@ -15281,29 +15395,29 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1254"/>
+        <location line="+1257"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1240"/>
-        <location line="+747"/>
+        <location line="-1243"/>
+        <location line="+750"/>
         <source>Add Links...</source>
         <translation>添加链接...</translation>
     </message>
     <message>
-        <location line="-746"/>
+        <location line="-749"/>
         <source>Links to files at hosters, one per line</source>
         <translation>网盘上文件的链接，每行一个</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+745"/>
+        <location line="+748"/>
         <source>Open DLC...</source>
         <translation>打开 DLC...</translation>
     </message>
     <message>
-        <location line="-744"/>
+        <location line="-747"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>添加链接容器（.dlc、.rsdf、.ccf）中的链接；也可以将其拖放到此处</translation>
     </message>
@@ -15314,14 +15428,12 @@ Continue?</source>
         <translation>未验证</translation>
     </message>
     <message>
-        <location line="-23"/>
         <source>ed3k + proxy</source>
-        <translation>ed3k + 代理</translation>
+        <translation type="vanished">ed3k + 代理</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>proxy</source>
-        <translation>代理</translation>
+        <translation type="vanished">代理</translation>
     </message>
     <message>
         <source>Bought through hoster proxies and not proven to be the hoster&apos;s file: not shared</source>
@@ -15332,7 +15444,7 @@ Continue?</source>
         <translation type="vanished">通过网盘代理购买：已按代理的签名内容校验，未与网盘校验</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-7"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
@@ -15351,24 +15463,20 @@ Continue?</source>
         <translation type="vanished">通过代理下载...</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+19"/>
         <source>Others with a premium account fetch the file for you, paid with credits</source>
         <translation>拥有高级会员账户的其他人为您获取文件，以积分付费</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+158"/>
-        <location line="+5"/>
         <source>Stop Using Proxy</source>
-        <translation>停止使用代理</translation>
+        <translation type="vanished">停止使用代理</translation>
     </message>
     <message>
-        <location line="-161"/>
         <source>Proxy Details...</source>
-        <translation>代理详情...</translation>
+        <translation type="vanished">代理详情...</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <location line="+79"/>
         <source>Remove and delete file</source>
         <translation>移除并删除文件</translation>
@@ -18680,13 +18788,13 @@ Post anyway?</source>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+149"/>
-        <location line="+903"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
+        <location line="+915"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-713"/>
+        <location line="-725"/>
         <location line="+31"/>
         <source>New Version Available</source>
         <translation>有新版本可用</translation>
@@ -18708,7 +18816,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1822"/>
+        <location line="+1834"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已断开</translation>
     </message>
@@ -18837,14 +18945,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>功能</translation>
     </message>
     <message>
-        <location line="-1305"/>
+        <location line="-1317"/>
         <location line="+7"/>
-        <location line="+1301"/>
+        <location line="+1313"/>
         <source>Version Check</source>
         <translation>版本检查</translation>
     </message>
     <message>
-        <location line="-1413"/>
+        <location line="-1425"/>
         <source>Quit eMule Qt</source>
         <translation>退出 eMule Qt</translation>
     </message>
@@ -18979,7 +19087,7 @@ Double-click to change</source>
         <translation>网络接口：%1 — 在其可用之前不会打开任何连接</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+97"/>
         <source>ed3k: Connected</source>
         <translation>ed3k：已连接</translation>
     </message>
@@ -35256,97 +35364,97 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+855"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+863"/>
         <source>Downloads</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-502"/>
-        <location line="+379"/>
-        <location line="+26"/>
+        <location line="-510"/>
+        <location line="+384"/>
+        <location line="+29"/>
         <source>Priority (Download)</source>
         <translation>优先级（下载）</translation>
     </message>
     <message>
-        <location line="-376"/>
-        <location line="+2455"/>
+        <location line="-384"/>
+        <location line="+2463"/>
         <location line="+201"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2655"/>
-        <location line="+2454"/>
+        <location line="-2663"/>
+        <location line="+2462"/>
         <location line="+202"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2655"/>
-        <location line="+2453"/>
+        <location line="-2663"/>
+        <location line="+2461"/>
         <location line="+203"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-2652"/>
-        <location line="+2656"/>
+        <location line="-2660"/>
+        <location line="+2664"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2654"/>
-        <location line="+2656"/>
+        <location line="-2662"/>
+        <location line="+2664"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-2654"/>
-        <location line="+2657"/>
+        <location line="-2662"/>
+        <location line="+2665"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="-2636"/>
+        <location line="-2639"/>
         <location line="+319"/>
-        <location line="+568"/>
+        <location line="+571"/>
         <location line="+1551"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location line="-2429"/>
+        <location line="-2432"/>
         <location line="+310"/>
-        <location line="+574"/>
+        <location line="+577"/>
         <location line="+1547"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="-2422"/>
+        <location line="-2425"/>
         <location line="+301"/>
-        <location line="+580"/>
+        <location line="+583"/>
         <location line="+1543"/>
         <source>Resume</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location line="-2123"/>
-        <location line="+586"/>
+        <location line="-2126"/>
+        <location line="+589"/>
         <location line="+1539"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-2384"/>
+        <location line="-2387"/>
         <location line="+257"/>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>Preview with</source>
         <translation>预览方式</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-268"/>
         <source>Pause when preview is possible</source>
         <translation>可预览时暂停</translation>
     </message>
@@ -35362,46 +35470,46 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1763"/>
+        <location line="+1766"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>向文件导入分块...</translation>
     </message>
     <message>
-        <location line="-1769"/>
+        <location line="-1772"/>
         <location line="+193"/>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Mass Rename...</source>
         <translation>批量重命名...</translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-163"/>
         <location line="+144"/>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>Source Handling</source>
         <translation>来源处理</translation>
     </message>
     <message>
-        <location line="-159"/>
+        <location line="-162"/>
         <source>Add Sources...</source>
         <translation>添加来源...</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1653"/>
+        <location line="+1656"/>
         <location line="+1446"/>
         <source>Source Limit...</source>
         <translation>来源限制...</translation>
     </message>
     <message>
-        <location line="-3096"/>
-        <location line="+3092"/>
+        <location line="-3099"/>
+        <location line="+3095"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>将所有 A4AF 来源切换到此文件</translation>
     </message>
     <message>
-        <location line="-3090"/>
+        <location line="-3093"/>
         <source>cannot swap sources.</source>
         <translation>无法切换来源。</translation>
     </message>
@@ -35438,7 +35546,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>删除</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+45"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>移至匿名 ed3k 密钥...</translation>
     </message>
@@ -35654,27 +35762,27 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">文件名：</translation>
     </message>
     <message>
-        <location line="-3118"/>
+        <location line="-3121"/>
         <location line="+274"/>
-        <location line="+591"/>
+        <location line="+594"/>
         <location line="+816"/>
         <source>Open File</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location line="-1672"/>
+        <location line="-1675"/>
         <location line="+2"/>
         <location line="+263"/>
-        <location line="+20"/>
+        <location line="+23"/>
         <location line="+585"/>
         <location line="+860"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-1689"/>
+        <location line="-1692"/>
         <location line="+223"/>
-        <location line="+21"/>
+        <location line="+24"/>
         <location line="+778"/>
         <location line="+1568"/>
         <location line="+18"/>
@@ -35684,33 +35792,33 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>详情...</translation>
     </message>
     <message>
-        <location line="-2741"/>
+        <location line="-2744"/>
         <location line="+214"/>
-        <location line="+21"/>
+        <location line="+24"/>
         <source>Comments...</source>
         <translation>评论...</translation>
     </message>
     <message>
-        <location line="-167"/>
+        <location line="-170"/>
         <location line="+147"/>
-        <location line="+656"/>
+        <location line="+659"/>
         <source>Clear Completed</source>
         <translation>清除已完成</translation>
     </message>
     <message>
-        <location line="-758"/>
+        <location line="-761"/>
         <source>eD2K Links...</source>
         <translation>eD2K 链接...</translation>
     </message>
     <message>
-        <location line="+3018"/>
+        <location line="+3021"/>
         <source>Paste eD2K Links</source>
         <translation>粘贴 eD2K 链接</translation>
     </message>
     <message>
-        <location line="-2983"/>
+        <location line="-2986"/>
         <location line="+69"/>
-        <location line="+804"/>
+        <location line="+807"/>
         <location line="+1550"/>
         <location line="+17"/>
         <location line="+116"/>
@@ -35719,24 +35827,24 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>查找...</translation>
     </message>
     <message>
-        <location line="-2641"/>
+        <location line="-2644"/>
         <location line="+64"/>
-        <location line="+7"/>
+        <location line="+10"/>
         <location line="+10"/>
         <source>Search Related Files</source>
         <translation>搜索相关文件</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-75"/>
         <location line="+55"/>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Web Services</source>
         <translation>Web 服务</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-62"/>
         <location line="+38"/>
-        <location line="+23"/>
+        <location line="+26"/>
         <location line="+613"/>
         <source>Assign To Category</source>
         <translation>分配到分类</translation>
@@ -35775,8 +35883,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>排队客户端：   0</translation>
     </message>
     <message>
-        <location line="-542"/>
-        <location line="+672"/>
+        <location line="-545"/>
+        <location line="+675"/>
         <source>(Unassign)</source>
         <translation>（取消分配）</translation>
     </message>
@@ -37017,7 +37125,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="-4437"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+71"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+77"/>
         <source>Guests cannot add downloads</source>
         <translation>访客无法添加下载</translation>
     </message>
@@ -37054,7 +37162,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+40"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-20"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-21"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
@@ -37218,7 +37326,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+187"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+182"/>
         <source>Time</source>
         <translation>时间</translation>
     </message>
@@ -37487,12 +37595,11 @@ A password is set for this release.</source>
         <translation>未验证</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Via proxy</source>
-        <translation>经由代理</translation>
+        <translation type="vanished">经由代理</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Nothing independent confirms the file yet, so it is not shared.</source>
         <translation>尚无独立来源确认该文件，因此不会共享。</translation>
     </message>
@@ -37703,7 +37810,7 @@ A password is set for this release.</source>
         <location line="-887"/>
         <location line="+888"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-564"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-150"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-144"/>
         <source>High</source>
         <translation>高</translation>
     </message>
@@ -37782,12 +37889,17 @@ A password is set for this release.</source>
     <message>
         <location line="-1902"/>
         <location line="+1964"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-117"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-123"/>
         <source>All</source>
         <translation>全部</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1315"/>
+        <source>Via credit proxy</source>
+        <translation>经由积分代理</translation>
+    </message>
+    <message>
+        <location line="+1316"/>
         <source>No category</source>
         <translation>无分类</translation>
     </message>
@@ -37990,6 +38102,26 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Credit Proxies</source>
+        <translation>积分代理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxies:</source>
+        <translation>积分代理：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxy</source>
+        <translation>积分代理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Credit Proxy Details</source>
+        <translation>积分代理详情</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Date:</source>
         <translation>日期：</translation>
     </message>
@@ -38015,6 +38147,11 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Disable Credit Proxy Download</source>
+        <translation>禁用积分代理下载</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Disconnect</source>
         <translation>断开连接</translation>
     </message>
@@ -38035,7 +38172,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+5"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+6"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
@@ -38202,7 +38339,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-108"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-114"/>
         <source>Also ask</source>
         <translation>同时搜索</translation>
     </message>
@@ -38469,18 +38606,18 @@ Whichever network is idle lends its share to the other.</source>
         <translation>合集</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+24"/>
         <source>Down</source>
         <translation>下载</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServer.cpp" line="+1241"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+26"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+27"/>
         <source>Hoster</source>
         <translation>网盘</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-94"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-100"/>
         <source>%1 of %2 shown</source>
         <translation>显示 %1 / %2</translation>
     </message>
@@ -38574,12 +38711,12 @@ Whichever network is idle lends its share to the other.</source>
         <translation>联系人</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Days</source>
         <translation>天</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Download completed</source>
         <translation>下载完成</translation>
     </message>
@@ -38597,6 +38734,11 @@ Whichever network is idle lends its share to the other.</source>
         <location line="+1"/>
         <source>Empty end: no end time</source>
         <translation>结束为空：无结束时间</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Enable Credit Proxy Download</source>
+        <translation>启用积分代理下载</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -38942,29 +39084,24 @@ Whichever network is idle lends its share to the other.</source>
         <translation>进度</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies</source>
-        <translation>代理</translation>
+        <translation type="vanished">代理</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxies:</source>
-        <translation>代理：</translation>
+        <translation type="vanished">代理：</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy</source>
-        <translation>代理</translation>
+        <translation type="vanished">代理</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy Details</source>
-        <translation>代理详情</translation>
+        <translation type="vanished">代理详情</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Proxy Download</source>
-        <translation>代理下载</translation>
+        <translation type="vanished">代理下载</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -39017,12 +39154,11 @@ Whichever network is idle lends its share to the other.</source>
         <translation>做种</translation>
     </message>
     <message>
-        <location line="+23"/>
         <source>Stop Using Proxy</source>
-        <translation>停止使用代理</translation>
+        <translation type="vanished">停止使用代理</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+23"/>
         <source>Stop seeding</source>
         <translation>停止做种</translation>
     </message>
@@ -39046,7 +39182,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="vanished">刷新</translation>
     </message>
     <message>
-        <location line="-83"/>
+        <location line="-82"/>
         <source>Remaining</source>
         <translation>剩余</translation>
     </message>
@@ -39252,7 +39388,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>TCP Port</source>
         <translation>TCP 端口</translation>
     </message>

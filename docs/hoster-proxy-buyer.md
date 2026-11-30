@@ -80,7 +80,7 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 - **Mirrors in turn**: nothing downloaded yet and no proxy, too expensive, or gone → the next mirror through proxies (not one that
   looks private). The last one stays and retries.
 - **Finding proxies**: Kad only (user ruling). A proxy advertises premium per hoster domain there; connected peers are not asked.
-- **Stop Using Proxy**: what came through proxies and is not verified is thrown away.
+- **Disable Credit Proxy Download**: what came through proxies and is not verified is thrown away.
 
 ## Kept
 
@@ -99,8 +99,8 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
 | `ed3kHosterProxyBuyRootlessCap` | 8 GiB | 0 = no limit |
 | `ed3kHosterProxyBuySamples` | on | own account first, else other proxies; no effect once a root is known |
 
-GUI: Options › Hoster › Proxy download; Hoster tab menu Proxy Download / Stop Using Proxy /
-Proxy Details. The bottom bar of the Hoster tab (not of Transfers) and the Hoster log tell where a proxy download stands
+GUI: Options › Hoster › Proxy download; Hoster tab menu Enable / Disable Credit Proxy Download (one
+entry that toggles, both for a mixed selection), Credit Proxy Details. The bottom bar of the Hoster tab (not of Transfers) and the Hoster log tell where a proxy download stands
 (selected, else last moved; a paused one says it starts on Resume). IPC: `HosterAction` ops `proxy`, `proxyStop`; `GetHosterProxyBuy` = 1244.
 
 Web: Hoster page buttons and `&id=` details; REST `/hoster/{id}/proxy` (`docs/rest-api.md`). Transfers lists no hoster items, so there is no menu there.

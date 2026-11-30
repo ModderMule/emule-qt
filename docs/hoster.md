@@ -429,7 +429,8 @@ Network interface (Connection › bind address): core-side hoster HTTP (`Ed3kHtt
 eD2K. The sidecar cannot pin: op `setBind {address}` (hello `bind: true`) makes JD connect direct from
 `BindAddress::sourceAddress()` (literal, else the interface's IPv4, else its IPv6; `127.0.0.1` while
 blocked). Sent at start and on every interface change. A proxy wins over it. Older sidecars answer
-"unknown op" and stay on the default route.
+"unknown op" and stay on the default route. Tool downloads (Java, ffmpeg, plugins) go through
+`GuardedNetworkAccessManager`: the proxy, else the bound interface, else direct.
 
 ## Captcha solvers
 

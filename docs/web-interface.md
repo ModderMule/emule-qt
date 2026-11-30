@@ -162,9 +162,9 @@ covered here; it stays English and returns JSON.
 - **ed3k page** (`w=ed3k`): node status (`Ed3kWebBackend::status()`), the plain
   ed3k downloads (64-hex roots only), add links, pause/resume/cancel/priority. The
   nav tab is hidden while ed3k is off.
-- **Hoster proxy** (`w=hoster`): Proxy Download / Stop Using Proxy on ticked rows (a link that may
+- **Hoster proxy** (`w=hoster`): Enable / Disable Credit Proxy Download on ticked rows (a link that may
   carry a login is refused without `allowprivate=1`, set by the page after it asked), "Not verified" /
-  "Via proxy" mark, `&id=N` lists the proxies of one item, and the proxy cache with seeding and remove.
+  "Via credit proxy" mark, `&id=N` lists the proxies of one item, and the proxy cache with seeding and remove.
 - **Messages page** (`w=messages&peer=HASH`): friends plus anyone in the chat log.
   The log is a 500-line ring in `WebServer` (`noteChatMessage`), fed by the daemon
   for received messages and for messages the GUI sends. Sending uses

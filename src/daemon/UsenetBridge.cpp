@@ -16,6 +16,7 @@
 #include "stream/UsenetImagePreview.h"
 #include "stream/UsenetNfoPreview.h"
 
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/HttpDefaults.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
@@ -25,7 +26,6 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QHash>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
 #include <QCoreApplication>
@@ -759,7 +759,7 @@ void fetchPreviewImages(const QString& token, const QUrl& coverUrl,
         runArticles();
         return;
     }
-    auto* nam = new QNetworkAccessManager(app);
+    auto* nam = new GuardedNetworkAccessManager(app);
     QNetworkRequest request = Http::makeRequest(coverUrl);
     request.setTransferTimeout(20'000);
     QNetworkReply* reply = nam->get(request);

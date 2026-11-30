@@ -238,26 +238,26 @@ QString reasonText(int reason, const QString& arg)
     case 38: return HosterPanel::tr("%1 could not download it, trying another way").arg(arg);
     case 39: return HosterPanel::tr("via %1").arg(arg);
     // hoster proxies (proxy.md)
-    case 40: return HosterPanel::tr("Looking for proxies of this hoster");
+    case 40: return HosterPanel::tr("Looking for credit proxies of this hoster");
     case 41: return HosterPanel::tr("No premium uploader found for this hoster, tried again");
-    case 42: return HosterPanel::tr("Proxies ask more than your limit (from %1 per MiB)").arg(HosterProxyDialog::creditsText(arg.toLongLong()));
+    case 42: return HosterPanel::tr("Credit proxies ask more than your limit (from %1 per MiB)").arg(HosterProxyDialog::creditsText(arg.toLongLong()));
     case 43:
-        return arg == u"balance" ? HosterPanel::tr("Not enough credits for a proxy")
+        return arg == u"balance" ? HosterPanel::tr("Not enough credits for a credit proxy")
              : arg == u"unread"  ? HosterPanel::tr("Waiting for the credit balance")
-                                 : HosterPanel::tr("Proxies are paid with credits, which are off (Options, ed3k, Credits)");
-    case 44: return HosterPanel::tr("Not through proxies while hiding");
-    case 45: return HosterPanel::tr("Proxies check the link");
-    case 46: return HosterPanel::tr("Queued at a proxy, position %1").arg(arg);
-    case 47: return HosterPanel::tr("via %n hoster proxies", nullptr, arg.toInt());
-    case 48: return HosterPanel::tr("The proxies' budget of the day is used up");
-    case 49: return HosterPanel::tr("Your daily limit for proxies is reached");
-    case 50: return HosterPanel::tr("Only one proxy and nothing to compare it with: files over %1 are not downloaded").arg(formatByteSize(arg.toLongLong()));
-    case 51: return HosterPanel::tr("Two proxies sent different bytes, waiting for a third");
+                                 : HosterPanel::tr("Credit proxies are paid with credits, which are off (Options, ed3k, Credits)");
+    case 44: return HosterPanel::tr("Not through credit proxies while hiding");
+    case 45: return HosterPanel::tr("Credit proxies check the link");
+    case 46: return HosterPanel::tr("Queued at a credit proxy, position %1").arg(arg);
+    case 47: return HosterPanel::tr("via %n credit proxies", nullptr, arg.toInt());
+    case 48: return HosterPanel::tr("The credit proxies' budget of the day is used up");
+    case 49: return HosterPanel::tr("Your daily limit for credit proxies is reached");
+    case 50: return HosterPanel::tr("Only one credit proxy and nothing to compare it with: files over %1 are not downloaded").arg(formatByteSize(arg.toLongLong()));
+    case 51: return HosterPanel::tr("Two credit proxies sent different bytes, waiting for a third");
     case 52: return HosterPanel::tr("Looking for proof that this is the hoster's file");
     case 53: return HosterPanel::tr("The hoster replaced the file meanwhile (Retry starts over and pays again)");
-    case 54: return HosterPanel::tr("Proxy download is off (Options, ed3k, Hoster)");
-    case 55: return HosterPanel::tr("Proxy download paused: the credit ledger cannot be reached");
-    case 56: return HosterPanel::tr("The proxy can't be reached, tried again");
+    case 54: return HosterPanel::tr("Credit proxy download is off (Options, ed3k, Hoster)");
+    case 55: return HosterPanel::tr("Credit proxy download paused: the credit ledger cannot be reached");
+    case 56: return HosterPanel::tr("The credit proxy can't be reached, tried again");
     default: return {};
     }
 }
@@ -1065,11 +1065,11 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setToolTip(ColStatus, status);
     const bool known = it.value(QStringLiteral("verified")).toBool();
     if (it.value(QStringLiteral("viaProxy")).toBool()) {
-        row->setText(ColSource, known ? tr("ed3k + proxy") : tr("proxy"));
+        row->setText(ColSource, known ? tr("ed3k + credit proxy") : tr("credit proxy"));
         row->setToolTip(ColSource, it.value(QStringLiteral("unverified")).toBool()
-                                       ? tr("Downloaded through hoster proxies and not proven to be the hoster's file: not shared")
+                                       ? tr("Downloaded through credit proxies and not proven to be the hoster's file: not shared")
                                    : known ? tr("Known in ed3k: every block is verified, peers help")
-                                           : tr("Downloaded through hoster proxies: checked against what they signed, not against the hoster"));
+                                           : tr("Downloaded through credit proxies: checked against what they signed, not against the hoster"));
     } else {
         row->setText(ColSource, known ? tr("ed3k + link") : tr("link"));
         row->setToolTip(ColSource, known ? tr("Known in ed3k: every block is verified, peers help")
@@ -1155,12 +1155,15 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     QAction* proxyDetails = nullptr;
     if (m_proxyBuy > 0 || !proxyStopIds.isEmpty() || hadProxy) {
         menu.addSeparator();
-        proxy = menu.addAction(menuIcon("Hoster.ico"), tr("Proxy Download..."));
-        proxy->setToolTip(tr("Others with a premium account fetch the file for you, paid with credits"));
-        proxy->setEnabled(m_proxyBuy > 0 && !proxyIds.isEmpty());
-        proxyStop = menu.addAction(menuIcon("Stop.ico"), tr("Stop Using Proxy"));
-        proxyStop->setEnabled(!proxyStopIds.isEmpty());
-        proxyDetails = menu.addAction(menuIcon("FileInfo.ico"), tr("Proxy Details..."));
+        // one entry that toggles; both only for a mixed selection
+        if (proxyStopIds.isEmpty() || (m_proxyBuy > 0 && !proxyIds.isEmpty())) {
+            proxy = menu.addAction(menuIcon("Hoster.ico"), tr("Enable Credit Proxy Download..."));
+            proxy->setToolTip(tr("Others with a premium account fetch the file for you, paid with credits"));
+            proxy->setEnabled(m_proxyBuy > 0 && !proxyIds.isEmpty());
+        }
+        if (!proxyStopIds.isEmpty())
+            proxyStop = menu.addAction(menuIcon("Stop.ico"), tr("Disable Credit Proxy Download"));
+        proxyDetails = menu.addAction(menuIcon("FileInfo.ico"), tr("Credit Proxy Details..."));
         proxyDetails->setEnabled(hadProxy);
     }
     menu.addSeparator();
@@ -1299,14 +1302,14 @@ void HosterPanel::proxyDownload(const QList<qint64>& ids)
         text += QStringLiteral("\n\n") + tr("What was downloaded so far is thrown away.");
     if (hasPrivate)
         text += QStringLiteral("\n\n") + tr("The link may carry your login or session.");
-    QMessageBox box(hasPrivate ? QMessageBox::Warning : QMessageBox::Question, tr("Proxy Download"), text,
+    QMessageBox box(hasPrivate ? QMessageBox::Warning : QMessageBox::Question, tr("Enable Credit Proxy Download"), text,
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setDefaultButton(QMessageBox::Yes);
     if (box.exec() != QMessageBox::Yes)
         return;
     m_proxyNote.clear();
     for (const qint64 id : ids)
-        sendAction(id, QStringLiteral("proxy"), tr("Proxy Download"));
+        sendAction(id, QStringLiteral("proxy"), tr("Enable Credit Proxy Download"));
 }
 
 void HosterPanel::stopProxy(const QList<qint64>& ids)
@@ -1316,12 +1319,12 @@ void HosterPanel::stopProxy(const QList<qint64>& ids)
         return it.value(QStringLiteral("done")).toInteger() > 0 && !it.value(QStringLiteral("verified")).toBool();
     });
     if (lost
-        && QMessageBox::question(this, tr("Stop Using Proxy"),
+        && QMessageBox::question(this, tr("Disable Credit Proxy Download"),
                                  tr("The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away.\n\nContinue?"))
                != QMessageBox::Yes)
         return;
     for (const qint64 id : ids)
-        sendAction(id, QStringLiteral("proxyStop"), tr("Stop Using Proxy"));
+        sendAction(id, QStringLiteral("proxyStop"), tr("Disable Credit Proxy Download"));
 }
 
 void HosterPanel::sendAction(qint64 id, const QString& op, const QString& title)
@@ -1362,7 +1365,7 @@ void HosterPanel::updateProxyFeedback()
     if (text.isEmpty() && id != 0) {
         const QCborMap it = m_items.value(id);
         const auto state = int(it.value(QStringLiteral("state")).toInteger());
-        QString status = state == kStatePaused ? tr("Paused, Resume starts the proxy download")
+        QString status = state == kStatePaused ? tr("Paused, Resume starts the credit proxy download")
                                                : reasonText(int(it.value(QStringLiteral("reason")).toInteger()),
                                                             it.value(QStringLiteral("reasonArg")).toString());
         if (status.isEmpty())

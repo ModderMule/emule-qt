@@ -4224,7 +4224,7 @@ QString WebServer::buildHosterPage(bool isAdmin, const QUrlQuery& query)
         v[QStringLiteral("HosterPrivate")] = linkLooksPrivate(r.value(QStringLiteral("url")).toString())
             ? QStringLiteral("1") : QStringLiteral("0");
         v[QStringLiteral("HosterMark")] = unverified ? htmlText(tr("Not verified"))
-            : r.value(QStringLiteral("viaProxy")).toBool() ? htmlText(tr("Via proxy")) : QString();
+            : r.value(QStringLiteral("viaProxy")).toBool() ? htmlText(tr("Via credit proxy")) : QString();
         v[QStringLiteral("HosterMarkTitle")] = unverified
             ? htmlText(tr("Nothing independent confirms the file yet, so it is not shared.")) : QString();
         v[QStringLiteral("HosterUrl")] = htmlText(r.value(QStringLiteral("url")).toString());

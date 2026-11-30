@@ -2315,15 +2315,6 @@ void DaemonApp::applyHosterConfig()
                                        + QString::fromLatin1(QUrl::toPercentEncoding(p.password)) + QLatin1Char('@')
                                  : QString();
         proxy = QStringLiteral("%1://%2%3:%4").arg(argStr(scheme), argStr(auth), argStr(p.host), argStr(p.port));
-        m_javaRuntime->setProxy(toNetworkProxy(p));
-        m_ffmpegTool->setProxy(toNetworkProxy(p));
-        if (m_resolverUpdater)
-            m_resolverUpdater->setProxy(toNetworkProxy(p));
-    } else {
-        m_javaRuntime->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
-        m_ffmpegTool->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
-        if (m_resolverUpdater)
-            m_resolverUpdater->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
     }
     ed3k::JdResolverConfig cfg;
     if (const auto rt = m_javaRuntime->runtime())

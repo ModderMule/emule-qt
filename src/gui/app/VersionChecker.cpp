@@ -3,6 +3,7 @@
 /// @brief HTTP-based version checker implementation.
 
 #include "app/VersionChecker.h"
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/HttpDefaults.h"   // src/core/net
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
@@ -33,7 +34,7 @@ constexpr int64_t kDisabledIntervalSecs = 7 * 86400;
 
 VersionChecker::VersionChecker(QObject* parent)
     : QObject(parent)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new GuardedNetworkAccessManager(this))
 {
     connect(m_nam, &QNetworkAccessManager::finished,
             this, &VersionChecker::onReplyFinished);

@@ -8,6 +8,7 @@
 #include "prefs/Preferences.h"
 #include "utils/Appearance.h"
 #include "app/AppConfig.h"
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/HttpDefaults.h"
 
 #include "utils/CrashHandler.h"
@@ -34,7 +35,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProgressBar>
@@ -56,7 +56,7 @@ BugReportDialog::BugReportDialog(LogWidget* logWidget, const QString& coreVersio
                                  std::function<QString()> statsText, QWidget* parent)
     : RememberedSizeDialog(parent)
     , m_statsText(std::move(statsText))
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new GuardedNetworkAccessManager(this))
     , m_logWidget(logWidget)
 {
     m_coreVersion = coreVersion;

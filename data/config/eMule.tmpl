@@ -1873,8 +1873,8 @@ unRestore();
  <button type="submit" name="op" value="delete" [FormOff] onclick="return confirm('{{js:Remove the ticked downloads and delete their files?}}')">{{Remove and delete files}}</button>
  &nbsp;
  <input type="hidden" name="allowprivate" value="0">
- <button type="submit" name="op" value="proxy" [FormOff] title="{{Others with a premium account fetch the file for you, paid with credits}}" onclick="return hosterProxy(this.form)">{{Proxy Download}}</button>
- <button type="submit" name="op" value="proxystop" [FormOff] onclick="return confirm('{{js:The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away. Continue?}}')">{{Stop Using Proxy}}</button>
+ <button type="submit" name="op" value="proxy" [FormOff] title="{{Others with a premium account fetch the file for you, paid with credits}}" onclick="return hosterProxy(this.form)">{{Enable Credit Proxy Download}}</button>
+ <button type="submit" name="op" value="proxystop" [FormOff] onclick="return confirm('{{js:The link is downloaded from the hoster again. What came through the proxies and is not verified is thrown away. Continue?}}')">{{Disable Credit Proxy Download}}</button>
 </form>
 <div data-live="hoster-proxies">[HosterProxies]</div>
 <div data-live="proxy-cache">[ProxyCache]</div>
@@ -1895,12 +1895,12 @@ function hosterProxy(f){
 
 <--TMPL_HOSTER_PROXIES-->
 <br>
-<p><b>{{Proxies:}}</b> [ProxyItemName] &nbsp; <a href="?w=hoster">{{Close}}</a></p>
+<p><b>{{Credit Proxies:}}</b> [ProxyItemName] &nbsp; <a href="?w=hoster">{{Close}}</a></p>
 <p>[ProxySummary]</p>
 <table class="data-table">
  <thead>
   <tr>
-   <th class="left">{{Proxy}}</th>
+   <th class="left">{{Credit Proxy}}</th>
    <th class="left">{{Status}}</th>
    <th>{{Pieces}}</th>
    <th class="opt">{{Lowest price}}</th>
@@ -1978,7 +1978,7 @@ function hosterProxy(f){
 <--TMPL_HOSTER_LINE-->
 <tr data-status="[HosterStatusKey]" data-status-text="[HosterStatus]" data-private="[HosterPrivate]">
  <td class="center"><input type="checkbox" name="ids" value="[HosterId]"></td>
- <td class="left" title="[HosterUrl]">[HosterName] <a href="?w=hoster&amp;id=[HosterId]" title="{{Proxy Details}}" [HosterProxyOff]>({{Proxies}})</a></td>
+ <td class="left" title="[HosterUrl]">[HosterName] <a href="?w=hoster&amp;id=[HosterId]" title="{{Credit Proxy Details}}" [HosterProxyOff]>({{Credit Proxies}})</a></td>
  <td class="left opt">[HosterHost]</td>
  <td class="left opt">[HosterPackage]</td>
  <td class="right opt">[HosterSize]</td>

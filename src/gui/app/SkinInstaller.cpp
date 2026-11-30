@@ -5,6 +5,7 @@
 #include "app/SkinInstaller.h"
 
 #include "archive/ArchiveReader.h"   // src/core
+#include "net/GuardedNetworkAccessManager.h"   // src/core
 #include "net/HttpDefaults.h"        // src/core
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
@@ -16,7 +17,6 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QSaveFile>
 #include <QUrl>
@@ -44,7 +44,7 @@ QStringList stripFilter()
 
 SkinInstaller::SkinInstaller(QObject* parent)
     : QObject(parent)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new GuardedNetworkAccessManager(this))
 {
 }
 

@@ -39,6 +39,7 @@ enum class TargetKind : quint8 { None = 0, Incoming = 1, Absolute = 2 };
 /// a piece of the Have bitmap (Protocol.md §12.5): 4 MiB = 16 blocks
 constexpr std::size_t kPieceBlocks = 16;
 constexpr int kTickMs = 1000;
+constexpr int kHashWaitTicks = 5;         // without block values this long: shown as such
 constexpr std::size_t kRateSamples = 10;   // rate = average of the last 10 ticks
 const QString kStateFile = QStringLiteral("downloads.dat");
 
@@ -210,8 +211,7 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
     e.metDirty = true;
     // an earlier part file of this root (cancelled, list lost) is not trusted
     QFile::remove(e.info.partPath);
-    forgetBlobWrites(metPathOf(e));   // a queued save lands after the remove otherwise
-    QFile::remove(metPathOf(e));
+    removeState(e);
     auto [it, inserted] = m_entries.emplace(spec.root, std::move(e));
     logInfo(QStringLiteral("download of \"%1\" (%2 B) added as %3").arg(argStr(name), argStr(spec.size), argStr(hexOf(spec.root.bytes))));
     if (it->second.info.state == Ed3kDownloadInfo::State::Downloading)
@@ -362,8 +362,7 @@ bool Ed3kDownloads::cancel(const ffi::Root& root)
             (void)removeWhenFree(e.info.partPath);   // the worker still reads it (Windows)
         else
             QFile::remove(e.info.partPath);
-        forgetBlobWrites(metPathOf(e));   // a queued save lands after the remove otherwise
-        QFile::remove(metPathOf(e));
+        removeState(e);
         logInfo(QStringLiteral("download of \"%1\" cancelled").arg(e.info.name));
     } else if (isShared(root)) {
         // a complete file leaves the own share (its reads name the row); the share list
@@ -697,6 +696,9 @@ void Ed3kDownloads::saveNow()
     for (auto& [root, e] : m_entries)
         if ((e.metDirty || blobWriteFailed(metPathOf(e))) && e.info.state != Ed3kDownloadInfo::State::Complete)
             writeMet(e);   // a failed background write: again
+    for (const auto& [root, e] : m_entries)
+        if (!e.hashes.empty() && e.info.state != Ed3kDownloadInfo::State::Complete && blobWriteFailed(hashesPathOf(e)))
+            writeHashes(e);
 }
 
 // ---------------------------------------------------------------------------
@@ -767,12 +769,32 @@ void Ed3kDownloads::onBlobFetched(const QString& owner, int member, const ffi::R
     Q_UNUSED(owner) Q_UNUSED(member) Q_UNUSED(root) Q_UNUSED(data)
 }
 
+void Ed3kDownloads::onDownloadOpen(const Download& d, const ffi::Root& root)
+{
+    Entry* e = entryOfId(d.member);
+    if (!e || !m_session.engine())
+        return;
+    loadHashes(*e);
+    if (e->hashes.empty())
+        return;
+    const auto ok = m_session.engine()->downloadHashes(m_session.now(), root, std::span{e->hashes});
+    if (!ok && ok.error() != ffi::Error::NotFound) {
+        logWarning(QStringLiteral("kept block values of \"%1\" are damaged: asked of sources again").arg(e->info.name));
+        e->hashes.clear();
+        forgetBlobWrites(hashesPathOf(*e));
+        QFile::remove(hashesPathOf(*e));
+    }
+}
+
 void Ed3kDownloads::onDownloadHashes(const Download& d, const ffi::Bytes& blob)
 {
     Entry* e = entryOfId(d.member);
-    if (!e || !e->hashes.empty())
+    if (!e)
         return;
-    e->hashes = blob;
+    if (e->hashes.empty()) {
+        e->hashes = blob;
+        writeHashes(*e);
+    }
     sharePieces(*e);
     webCheckPrefix(*e);   // bytes of a whole read: checked now, not at its end
 }
@@ -963,8 +985,7 @@ void Ed3kDownloads::delivered(Entry& e, const QString& path, std::span<const std
     e.info.path = path;
     e.info.state = Ed3kDownloadInfo::State::Complete;
     e.info.completedOn = QDateTime::currentSecsSinceEpoch();
-    forgetBlobWrites(metPathOf(e));   // a queued save lands after the remove otherwise
-    QFile::remove(metPathOf(e));
+    removeState(e);
     shareComplete(e, hashes);
     saveNow();
     logInfo(QStringLiteral("\"%1\" complete: %2").arg(e.info.name, path));
@@ -1035,6 +1056,7 @@ void Ed3kDownloads::shareComplete(Entry& e, std::span<const std::byte> hashes)
 void Ed3kDownloads::sharePieces(Entry& e)
 {
     // values needed to serve more than one block (§7.2)
+    loadHashes(e);
     if (!m_started || (e.hashes.empty() && e.have.size() > 1))
         return;
     const std::size_t pieces = (e.have.size() + kPieceBlocks - 1) / kPieceBlocks;
@@ -1136,6 +1158,12 @@ void Ed3kDownloads::onTick()
             rate = sum * 1000 / (std::uint64_t(e.rateSamples.size()) * kTickMs);
         } else {
             e.rateSamples.clear();
+        }
+        // a moment without them is normal (HashRequest under way)
+        e.hashWaitTicks = lacksHashes(e) ? std::min(e.hashWaitTicks + 1, kHashWaitTicks) : 0;
+        if (const bool waiting = e.hashWaitTicks >= kHashWaitTicks; waiting != e.info.waitingHashes) {
+            e.info.waitingHashes = waiting;
+            m_changed = true;
         }
         if (rate != e.info.rate) {
             e.info.rate = rate;
@@ -1353,7 +1381,13 @@ std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPat
 void Ed3kDownloads::relocated(Entry& e, const QString& from, const QString& to, const QString& dir)
 {
     e.moving = false;
+    const QString oldHashes = hashesPathOf(e);
+    loadHashes(e);
     e.info.partPath = to;
+    if (!e.hashes.empty())
+        writeHashes(e);
+    forgetBlobWrites(oldHashes);
+    QFile::remove(oldHashes);
     writeMet(e);   // now, before the old one goes: never a part file without its .met
     const QString oldMet = from + QStringLiteral(".met");
     forgetBlobWrites(oldMet);   // a queued save lands after the remove otherwise
@@ -1399,6 +1433,40 @@ void Ed3kDownloads::writeMet(Entry& e)
     QDir().mkpath(QFileInfo(path).absolutePath());
     writeBlobLater(path, spanOf(raw));   // the writer logs a failed write
     e.metDirty = false;
+}
+
+void Ed3kDownloads::loadHashes(Entry& e)
+{
+    if (e.hashesRead || !e.hashes.empty() || e.have.size() < 2 || e.info.state == Ed3kDownloadInfo::State::Complete)
+        return;
+    e.hashesRead = true;
+    const QByteArray raw = readBlob(hashesPathOf(e));   // checked by the engine (onDownloadOpen)
+    const auto bytes = spanOf(raw);
+    e.hashes.assign(bytes.begin(), bytes.end());
+}
+
+void Ed3kDownloads::writeHashes(const Entry& e)
+{
+    if (e.have.size() < 2)
+        return;
+    QDir().mkpath(QFileInfo(e.info.partPath).absolutePath());
+    writeBlobLater(hashesPathOf(e), std::span{e.hashes});
+}
+
+void Ed3kDownloads::removeState(const Entry& e)
+{
+    for (const QString& path : {metPathOf(e), hashesPathOf(e)}) {
+        forgetBlobWrites(path);   // a queued save lands after the remove otherwise
+        QFile::remove(path);
+    }
+}
+
+bool Ed3kDownloads::lacksHashes(const Entry& e) const
+{
+    if (e.info.state != Ed3kDownloadInfo::State::Downloading || e.have.size() < 2 || e.web.fetch)
+        return false;
+    const Download* d = downloadOf(e.info.root);
+    return d && !d->hashes && d->outstanding.empty() && !d->copying && !d->sourceHave.empty();
 }
 
 QString Ed3kDownloads::partPathOf(const ffi::Root& root) const

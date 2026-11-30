@@ -9,7 +9,6 @@
 #include "utils/Log.h"
 
 #include <QJsonDocument>
-#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrlQuery>
@@ -38,9 +37,9 @@ constexpr int kRequestTimeoutMs = 30 * 1000;
 ArrWanted::ArrWanted(ArrSearchBridge* bridge, QObject* parent)
     : QObject(parent)
     , m_bridge(bridge)
-{
     // Sonarr/Radarr sit on the LAN: never through the P2P proxy
-    m_nam.setProxy(QNetworkProxy::NoProxy);
+    , m_nam(nullptr, GuardedNetworkAccessManager::Route::OwnService)
+{
     connect(&m_timer, &QTimer::timeout, this, &ArrWanted::poll);
 }
 

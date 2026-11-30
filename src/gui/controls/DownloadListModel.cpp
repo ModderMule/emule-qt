@@ -688,7 +688,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         else if (d.status == QLatin1String("paused") || d.isStopped)
             facts.state = CategoryRowFacts::Paused;
         else if (running)
-            facts.state = d.transferringSrcCount > 0 ? CategoryRowFacts::Transferring
+            facts.state = d.transferringSrcCount > 0 && !d.ed3kWaitingHashes ? CategoryRowFacts::Transferring
                                                      : CategoryRowFacts::Waiting;
         return QVariant::fromValue(facts);
     }
@@ -998,6 +998,9 @@ QString DownloadListModel::statusText(const DownloadRow& d) const
         default: return tr("Error (%1)").arg(tr("could not complete"));
         }
 
+    if (d.ed3kWaitingHashes)
+        return tr("Waiting for hashes");
+
     // Ready and Empty both land here: what the user cares about is not which of the
     // two the core latched, but whether anything is actually arriving.
     return d.transferringSrcCount > 0 ? tr("Downloading") : tr("Waiting");
@@ -1017,7 +1020,7 @@ int DownloadListModel::statusRank(const DownloadRow& d)
         return 4;
     if (d.status == QLatin1String("error"))
         return 8;
-    return d.transferringSrcCount > 0 ? 2 : 3;
+    return d.transferringSrcCount > 0 && !d.ed3kWaitingHashes ? 2 : 3;
 }
 
 QString DownloadListModel::sourceStatusText(const SourceRow& s) const

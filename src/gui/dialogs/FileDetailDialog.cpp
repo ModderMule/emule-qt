@@ -492,7 +492,8 @@ QWidget* FileDetailDialog::createDownloadGeneralTab(const QCborMap& d)
     }
 
     const qint64 transferring = count("transferringSrcCount");
-    const QString status = transferring > 0
+    const QString status = flag("ed3kWaitingHashes") ? tr("Waiting for hashes")
+        : transferring > 0
         ? tr("Downloading (from %n source(s))", nullptr, static_cast<int>(transferring))
         : str(d, QLatin1StringView("status"));
     if (ext && !ed3kRow) {
