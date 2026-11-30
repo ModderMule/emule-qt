@@ -916,6 +916,34 @@ struct BtSession::Impl {
     }
     /// addCandidate(): hidden, not kept across a restart
     QSet<QString> candidates;
+    QHash<QString, QList<int>> candidateWanted;   ///< setCandidatePieces()
+    QSet<QString> candidateFinished;   ///< all of them here: libtorrent left the seeds
+    QSet<QString> candidateRevive;     ///< asked for its resume data, to get its peers
+    /// seen connected, dialled by us; the resume data leaves a dropped one out
+    std::map<QString, std::set<lt::tcp::endpoint>> candidatePeers;
+    static constexpr std::size_t kMaxCandidatePeers = 200;
+    [[nodiscard]] bool candidateMisses(const QString& id) const
+    {
+        const auto hv = have.find(id);
+        return std::ranges::any_of(candidateWanted.value(id), [&](int p) { return hv == have.end() || p >= hv->second.size() || !hv->second.testBit(p); });
+    }
+    /// More is wanted of a finished candidate: libtorrent does not dial the seeds it left again
+    /// (its count of peers to dial is of when it was finished), so its peers go and come back.
+    void reviveCandidate(const lt::torrent_handle& h, const QString& id)
+    {
+        if (!h.is_valid() || candidateRevive.contains(id))
+            return;
+        candidateRevive.insert(id);
+        h.save_resume_data();
+        ++outstandingResume;
+    }
+    void forgetCandidate(const QString& id)
+    {
+        candidateWanted.remove(id);
+        candidateFinished.remove(id);
+        candidateRevive.remove(id);
+        candidatePeers.erase(id);
+    }
     void saveResume(const lt::torrent_handle& h, lt::resume_data_flags_t flags = lt::torrent_handle::save_info_dict)
     {
         if (!h.is_valid())
@@ -1237,6 +1265,10 @@ void BtSession::stop()
     d->resuming.clear();
     d->rows.clear();
     d->candidates.clear();
+    d->candidateWanted.clear();
+    d->candidateFinished.clear();
+    d->candidateRevive.clear();
+    d->candidatePeers.clear();
     d->finishFlush.clear();
     d->flushing.clear();
     d->unflushed.clear();
@@ -1516,6 +1548,9 @@ bool BtSession::setCandidatePieces(const QString& id, const QList<int>& pieces, 
         if (p >= 0 && p < ti->num_pieces())
             prio[static_cast<std::size_t>(p)] = lt::top_priority;
     h.prioritize_pieces(prio);
+    d->candidateWanted[id] = pieces;
+    if (d->candidateMisses(id) && d->candidateFinished.remove(id))
+        d->reviveCandidate(h, id);
     return true;
 }
 
@@ -1580,6 +1615,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         d->peerGate.setStrict(hashes, false);
         d->saveI2pOnly();
     }
+    d->forgetCandidate(id);
     if (d->candidates.remove(id)) {
         emit candidateRemoved(id);
         return true;
@@ -2415,6 +2451,8 @@ void BtSession::drainAlerts()
                 }
                 if (!d->candidates.contains(id))
                     d->enforceSeedLimits(st, row);
+                else if (const auto h = d->handle(id); h.is_valid() && st.num_peers > 0)
+                    h.post_peer_info();   // candidatePeers
             }
         } else if (auto* at = lt::alert_cast<lt::add_torrent_alert>(a)) {
             const auto& p = at->params;
@@ -2472,15 +2510,36 @@ void BtSession::drainAlerts()
         } else if (auto* rd = lt::alert_cast<lt::save_resume_data_alert>(a)) {
             d->outstandingResume = std::max(0, d->outstandingResume - 1);
             const QString id = BtTorrentView::idOf(rd->params.info_hashes);
+            if (d->candidates.contains(id)) {   // never kept
+                if (d->candidateRevive.remove(id) && rd->handle.is_valid()) {
+                    lt::torrent_handle h = rd->handle;
+                    std::set<lt::tcp::endpoint> peers = d->candidatePeers[id];
+                    peers.insert(rd->params.peers.begin(), rd->params.peers.end());
+                    if (!peers.empty())
+                        h.clear_peers();
+                    for (const auto& ep : peers)
+                        h.connect_peer(ep);
+                    h.force_reannounce();
+                }
+                continue;
+            }
             d->noteMeta(id, rd->params);
             if (d->handles.contains(id))
                 writeLater(d->resumePath(id), std::move(rd->params));
         } else if (lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
             d->outstandingResume = std::max(0, d->outstandingResume - 1);
+            d->candidateRevive.remove(BtTorrentView::idOf(lt::alert_cast<lt::save_resume_data_failed_alert>(a)->handle.info_hashes()));
         } else if (auto* tf = lt::alert_cast<lt::torrent_finished_alert>(a)) {
             const QString id = BtTorrentView::idOf(tf->handle.info_hashes());
             // stopped at metadata: nothing is wanted yet, not a finished download
             const bool download = !d->metaStopped.contains(id) && !d->candidates.contains(id);
+            if (d->candidates.contains(id)) {
+                // more may have been asked for before this was seen
+                if (d->candidateMisses(id))
+                    d->reviveCandidate(tf->handle, id);
+                else
+                    d->candidateFinished.insert(id);
+            }
             // also posted for a seed loaded at start: only a download counts
             if (auto it = d->rows.find(id); download && it != d->rows.end()
                 && (it->second.state == BtState::Downloading
@@ -2562,6 +2621,10 @@ void BtSession::drainAlerts()
             if (auto dt = d->details.find(BtTorrentView::idOf(fps->handle.info_hashes())); dt != d->details.end())
                 dt->second.priorities.assign(fps->priorities.begin(), fps->priorities.end());
         } else if (auto* pi = lt::alert_cast<lt::peer_info_alert>(a)) {
+            if (const QString id = BtTorrentView::idOf(pi->handle.info_hashes()); d->candidates.contains(id))
+                for (auto& known = d->candidatePeers[id]; const lt::peer_info& p : pi->peer_info)
+                    if ((p.flags & lt::peer_info::outgoing_connection) && known.size() < Impl::kMaxCandidatePeers)
+                        known.insert(p.remote_endpoint());
             if (auto dt = d->details.find(BtTorrentView::idOf(pi->handle.info_hashes())); dt != d->details.end())
                 dt->second.peers = pi->peer_info;
         } else if (auto* tl = lt::alert_cast<lt::tracker_list_alert>(a)) {

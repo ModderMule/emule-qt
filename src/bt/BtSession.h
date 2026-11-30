@@ -100,7 +100,7 @@ public:
     BtAddResult addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath);
     [[nodiscard]] bool isCandidate(const QString& id) const;
     /// The only pieces fetched of a candidate, @p first before the others. Once all are here
-    /// libtorrent calls it finished and leaves the seeds for a minute: ask for more before.
+    /// libtorrent calls it finished and leaves the seeds: they are dialled again when more is asked.
     bool setCandidatePieces(const QString& id, const QList<int>& pieces, const QList<int>& first = {});
 
     bool remove(const QString& id, bool deleteFiles);
