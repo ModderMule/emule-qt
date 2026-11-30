@@ -9,6 +9,7 @@
 /// destination or owner: a hop does not know them or keeps them to itself (§6).
 
 #include "utils/ClientIcons.h"
+#include "utils/HostnameResolver.h"
 
 #include <QAbstractItemModel>
 #include <QCborMap>
@@ -40,6 +41,7 @@ struct ForwardRow {
     QString name;
     QString software;
     QString addr;
+    int port = 0;
     QString cc;
     BuddyRole buddy = BuddyRole::None;
     bool connected = false;
@@ -58,9 +60,14 @@ class ForwardingListModel : public QAbstractItemModel {
 
 public:
     enum Column { ColName = 0, ColStatus, ColPaths, ColStreams, ColSpeed, ColForwarded, ColForUs, ColLimit, ColAge,
-                  ColSoftware, ColCountry, ColNodeId, ColumnCount };
+                  ColSoftware, ColCountry, ColNodeId,
+                  ColPeerIp,   ///< appended: keeps saved layouts
+                  ColumnCount };
 
-    using QAbstractItemModel::QAbstractItemModel;
+    explicit ForwardingListModel(QObject* parent = nullptr);
+
+    /// "Resolve downloaders' hostnames" for the Peer IP column.
+    void setResolveHostnames(bool enabled);
 
     /// A GetEd3kForwarding map. Rows that stay are updated in place; else the model resets.
     void setForwarding(const QCborMap& m);
@@ -85,11 +92,15 @@ private:
     [[nodiscard]] bool sameRows(const std::vector<ForwardRow>& rows) const;
     [[nodiscard]] QVariant rowData(const ForwardRow& r, int column, int role) const;
     [[nodiscard]] QVariant pathData(const ForwardRow& r, const ForwardPathRow& p, int column, int role) const;
+    [[nodiscard]] QVariant peerIpData(const ForwardRow& r, int role) const;
+    void refreshHostnames();
+    void hostnameChanged(const QString& address);
 
     std::vector<ForwardRow> m_rows;
     QCborMap m_totals;
     bool m_running = false;
     bool m_forwarding = false;
+    HostnameResolver m_resolver;
 };
 
 } // namespace eMule
