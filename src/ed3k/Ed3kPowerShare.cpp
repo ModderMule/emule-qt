@@ -58,6 +58,7 @@ PowerShareEd3k Ed3kPowerShare::side()
     PowerShareEd3k s;
     s.requesters = [self] { return self ? self->requesters() : std::vector<PowerShareEd3k::Requester>{}; };
     s.ready = [self](const QByteArray& hash) { return self && self->ready(hash); };
+    s.hashOfRoot = [self](const QByteArray& root) { return self ? self->hashOfRoot(root) : QByteArray(); };
     s.ask = [self](const QByteArray& hash, uint64, Done done) -> std::function<void()> {
         return self ? self->ask(hash, std::move(done)) : nullptr;
     };
@@ -83,6 +84,16 @@ std::vector<PowerShareEd3k::Requester> Ed3kPowerShare::requesters()
 bool Ed3kPowerShare::ready(const QByteArray& hash) const
 {
     return m_session.isRunning() && theApp.ed3kConnected && theApp.ed3kConnected() && m_shared.rootOf(hash);
+}
+
+QByteArray Ed3kPowerShare::hashOfRoot(const QByteArray& root) const
+{
+    ffi::Root r;
+    if (std::size_t(root.size()) != r.bytes.size())
+        return {};
+    std::ranges::copy(root, r.bytes.begin());
+    const QByteArray* hash = hashOf(r);
+    return hash ? *hash : QByteArray();
 }
 
 // ---------------------------------------------------------------------------

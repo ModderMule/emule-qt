@@ -27,6 +27,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -97,6 +98,13 @@ public:
     void withdrawCandidate(const QByteArray& md4);
     /// Every untrusted guess (pref off, hiding); trusted pairs stay.
     void withdrawCandidates();
+    /// A trusted guess with this share of the file verified under both hashes: its `ed2k` ALIAS
+    /// record goes out, the file not complete yet (alias.md §3). 0 = not before it is complete.
+    void setCandidateAliasPercent(int percent) { m_aliasPercent = std::clamp(percent, 0, 100); }
+    /// Bytes of @p md4 verified under both hashes (trusted guesses only).
+    [[nodiscard]] std::uint64_t provenBytes(const QByteArray& md4) const;
+    /// That record is out.
+    [[nodiscard]] bool candidateAliasOut(const QByteArray& md4) const;
 
     /// Gap between alias searches of a file not found (tests shorten it).
     void setSearchGap(int ms) { m_searchGapMs = ms; }
@@ -154,6 +162,8 @@ private:
         bool candidate = false;          ///< the root is a guess
         std::set<std::uint32_t> candidateParts;   ///< parts an untrusted guess may fill
         int candidateFails = 0;          ///< mixed parts failed after it was trusted
+        std::set<std::uint64_t> proven;  ///< guess: blocks verified under both hashes
+        bool proving = false;            ///< a worker checks blocks
         std::vector<Hint> hints;
     };
 
@@ -182,6 +192,9 @@ private:
     void dropUnproven(const File& f);
     /// onPartVerdict for a guess, its blocks of the part in @p whole.
     void judgeCandidate(File& f, std::uint32_t part, bool pure);
+    /// A trusted guess: blocks of MD4 verified parts checked under the root (its block values),
+    /// for setCandidateAliasPercent. One that fails makes the pair false (§14.4).
+    void proveMore(File& f);
     /// The client may go on over eD2K (Untried: ed3k asked again later; Failed: never).
     void releaseHint(Hint& h, Ed3kRoute route);
     void releaseHints(File& f);
@@ -195,6 +208,7 @@ private:
     std::map<QByteArray, File> m_files;
     std::map<std::uint32_t, QByteArray> m_searches;
     QTimer m_tick;
+    int m_aliasPercent = 0;
     int m_searchGapMs = 60 * 60 * 1000;
     int m_hintTimeoutMs = 30 * 1000;
     static constexpr int kMaxSearches = 4;

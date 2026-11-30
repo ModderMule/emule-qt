@@ -246,6 +246,7 @@ private slots:
     void persistedStateResumesInsteadOfRefetching();
     void moveItemTakesTheWorkFolderAndGoesOn();
     void queuedItemChangesItsExtraction();
+    void addingWhileStoppedNeverDuplicates();
     void awkwardSidecarStringsSurviveTheRoundTrip();
     void anUnchangedSettingsSaveKeepsTheConnections();
     void connectionBudgetIsDividedNotReplicated();
@@ -535,6 +536,51 @@ void tst_UsenetQueue::queuedItemChangesItsExtraction()
     QCOMPARE(again.findItem(id)->keptEntries, kept);
     QVERIFY(again.setItemKeptEntries(id, {}));
     QVERIFY(again.findItem(id)->keptEntries.isEmpty());
+    again.stop();
+}
+
+// #292: the stopped queue knows what is on disk, and start() lists nothing twice
+void tst_UsenetQueue::addingWhileStoppedNeverDuplicates()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    const QByteArray first = makeNzb(QStringLiteral("first.bin"), 2);
+    const QByteArray second = makeNzb(QStringLiteral("second.bin"), 3);
+    QString error;
+
+    UsenetQueue queue;
+    const QString id = queue.addNzb(first, QStringLiteral("first"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    queue.start();
+    QCOMPARE(queue.items().size(), 1);
+    QCOMPARE(queue.items().constFirst()->id, id);
+
+    // off: "first" is on disk only, still a duplicate
+    queue.stop();
+    QVERIFY(queue.items().isEmpty());
+    auto outcome = UsenetAddOutcome::Failed;
+    QVERIFY(queue.addNzb(first, QStringLiteral("first"), error, {}, &outcome).isEmpty());
+    QCOMPARE(outcome, UsenetAddOutcome::Duplicate);
+
+    // removing while off acts on the listed items
+    const QString id2 = queue.addNzb(second, QStringLiteral("second"), error);
+    QVERIFY2(!id2.isEmpty(), qPrintable(error));
+    QVERIFY(queue.itemsRestored());
+    QVERIFY(queue.removeItem(id, true));
+
+    queue.start();
+    QCOMPARE(queue.items().size(), 1);
+    QCOMPARE(queue.items().constFirst()->id, id2);
+    queue.stop();
+
+    UsenetQueue again;
+    again.start();
+    QCOMPARE(again.items().size(), 1);
+    QCOMPARE(again.items().constFirst()->id, id2);
     again.stop();
 }
 

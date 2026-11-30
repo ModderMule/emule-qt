@@ -343,7 +343,7 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kNodeListMaxAgeDays", 0, 3650, "days", "Refuse fetched or opened ed3k node lists older than this; "
                                                           "0 = no limit. The shipped list has none.");
     t << flag("ed3kSeedFromEd2k", "Seed ed3k Kad from eD2K peers that also speak ed3k while it has few contacts.");
-    // credits (credit.md): no default chain or contract (§7.1); the uploader's side has no switch
+    // credits (credit.md): default = the public ledger; the uploader's side has no switch
     t << advanced(text("ed3kCreditChainId", 20, "Chain ID of the credit ledger of the network (decimal). 0 = none."));
     t << advanced(text("ed3kCreditContract", 42, "Address of the credit ledger contract (0x + 40 hex digits)."));
     t << advanced(number("ed3kCreditQuorum", 1, 16, "", "Ledger endpoints that must agree on a read they act on (§7.3)."));

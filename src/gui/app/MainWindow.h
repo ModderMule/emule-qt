@@ -159,6 +159,9 @@ public:
     /// Usenet / Torrents / Hoster buttons follow usenetEnabled / btEnabled / hosterDownloadsOn;
     /// a hidden current tab falls back to Transfers. After a toolbar rebuild and a prefs change.
     void applyFeatureTabs();
+    /// applyFeatureTabs() plus what else follows a network switch. After Options and
+    /// once the core's values arrive.
+    void applyFeatureSwitches();
     /// A torrent or magnet arrived: true while btEnabled, else says so and offers Options
     [[nodiscard]] bool requireBitTorrent();
     /// An NZB (file, URL, drop) arrived: true while usenetEnabled, else says so and offers Options
@@ -559,6 +562,10 @@ private:
 
     // System tray icon for popup notifications
     QSystemTrayIcon* m_trayIcon = nullptr;
+    // what applyFeatureTabs() last showed
+    bool m_torrentsShown = false;
+    bool m_hosterShown = false;
+    bool m_usenetShown = false;
     bool m_quitRequested = false;   ///< explicit quit: close must not go to the tray
     Qt::WindowStates m_stateBeforeMinimize = Qt::WindowNoState;   // maximized/fullscreen only
     QElapsedTimer m_restoreRequested; ///< restoreWindow() call; stale "minimized" may still arrive

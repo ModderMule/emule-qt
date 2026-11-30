@@ -11,19 +11,15 @@
 
 namespace eMule {
 
-namespace {
-
-bool fresh(const SourceAvailability::Answer& a, int64 now)
-{
-    return a.answeredAt != 0 && now - int64(a.answeredAt) < SourceAvailability::kAnswerValidS;
-}
-
-} // namespace
-
 bool SourceAvailability::due(const Answer& a, int64 now)
 {
     // askedAt in the future: the clock was set back
     return a.askedAt == 0 || int64(a.askedAt) > now || now - int64(a.askedAt) >= kAskIntervalS;
+}
+
+bool SourceAvailability::fresh(const Answer& a, int64 now)
+{
+    return a.answeredAt != 0 && now - int64(a.answeredAt) < kAnswerValidS;
 }
 
 std::optional<uint32> SourceAvailability::estimate(const LocalView& local, int64 now) const

@@ -82,6 +82,12 @@ void PowerShare::setEd3k(PowerShareEd3k side)
     m_lookup->setEd3k(m_ed3k.ready, m_ed3k.ask);
 }
 
+const KnownFile* PowerShare::ed3kFile(const QByteArray& root) const
+{
+    const QByteArray hash = m_ed3k.hashOfRoot ? m_ed3k.hashOfRoot(root) : QByteArray();
+    return hash.size() == 16 ? fileFor(hash) : nullptr;
+}
+
 void PowerShare::process(uint64 nowMs, int64 nowUtc)
 {
     if (nowMs < m_nextEvaluate)

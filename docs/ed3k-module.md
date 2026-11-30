@@ -119,11 +119,13 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 |---|---|---|
 | `enabled` | `false` | opt-in |
 | `udpPort` | `0` | 0 = not picked yet: at load the eD2K TCP port number (§14.1) when free, else a random one (never the eD2K UDP or BT port); saved. Equal to the eD2K UDP port: one shared socket (see "The socket"). A new config has TCP = UDP = ed3k; random listen ports keep them together |
-| `creditRpc` | `[]` | IPC/REST `ed3kCreditRpc` (URLs separated by spaces): JSON-RPC endpoints of the credit ledger; empty = calls answered failed |
+| `creditRpc` | our chain node | IPC/REST `ed3kCreditRpc` (URLs separated by spaces): JSON-RPC endpoints of the credit ledger; empty = calls answered failed. Apart from `chaintubeRpc`: another chain, and a chain node serves only the chains it follows. GUI: Options → ed3k → Connection → Credits ledger; emptied there, the default returns on OK/Apply (unless another ledger is set) |
 | `chaintubeRpc` | `[]` | IPC/REST `ed3kChaintubeRpc`: the same for chaintube's chain reads and writes |
 | `chain:` | | chaintube.md §4.2, no defaults: `chainId` (0 = none), `content`, `comment`, `vote` (0x + 40 hex; empty = none), `forwarder` (empty = none); IPC/REST `ed3kChainId` (decimal text), `ed3kChainContent`, `ed3kChainComment`, `ed3kChainVote`, `ed3kChainForwarder` (`Preferences::applyEd3kChainKey`). `Ed3kChain` calls `chainConfigure` at each node start and when they or `chaintubeRpc` change (no restart): only with a chain ID and the three contracts; providers per read 0 without endpoints, 1 when every endpoint is a local node, else 2 (held to the endpoints there are). One remote endpoint only (`Ed3kChain::singleRemote`): the §4.3 SHOULD of two agreeing providers can't be met, said once in the log and as a note under the endpoints (batch 12 #8). GUI: Options → ed3k → Connection → Chaintube |
 | `jointDownloads` | `true` | IPC `ed3kJointDownloads`: eD2K downloads also fetch from ed3k, dual peers over ed3k (`Ed3kEd2kJoin`) |
 | `candidates` | `false` | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"). GUI: Options → ed3k, "Enable candidate files download" |
+| `candidateSources` | `100` | YAML only: downloads with fewer sources look for candidates (1–100000) |
+| `candidateAliasPercent` | `50` | YAML only: share of the file proven under both hashes from which the `ed2k` ALIAS goes out before the download is complete; 0 = only when complete |
 | `shareFiles` | `true` | YAML only (no GUI/IPC): serve the shared files over ed3k (`Ed3kShared`); only while the node runs |
 | `sitePort` | `0` | IPC/REST `ed3kSitePort`: TCP port of the website server (name.md §6.2); 0 = a random free port, picked once at load and saved (it is part of every site's origin) |
 | `extOff` | `[]` | IPC/REST `ed3kExtOff` (names separated by spaces): optional extensions turned off (`Preferences::ed3kExtensionNames()`: the names of `extensions/*.md`, `lan` = `lan-discovery`) → `Config::extOff`; unknown names are logged and ignored. A change restarts the node |
@@ -136,7 +138,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `nodeListAuto` | `true` | IPC/REST `ed3kNodeListAuto`: node lists fetched automatically when < 10 nodes answer (bootstrap.md §1). No restart |
 | `nodeListMaxAgeDays` | `30` | IPC/REST `ed3kNodeListMaxAgeDays`: fetched or opened lists older than this are refused (§2 "MAY"); 0 = no limit; the shipped list has none. No restart |
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
-| `credit:` | | `chainId` (0 = none), `contract` (empty = none; no defaults, §7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
+| `credit:` | | `chainId` (0 = none), `contract` (empty = none); default the public ledger (`Ed3kCreditPrefs::publicLedger`, filled in once for older configs), never used with `EMULE_ED3K_NETWORK` (§7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
 | `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my sets when their folders change": `Ed3kOwnSets::setWatchFolders`. No restart |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
@@ -149,7 +151,7 @@ The port is mapped as `PortMapPurpose::Ed3kUdp` while `ed3kEnabled`.
 | File | Slot | Written |
 |---|---|---|
 | `node.key` | 32-byte seed | once; 0600 on Unix, owner-only DACL on Windows (`Ed3kKeyFile` `ownerOnly`, batch 14); never logged |
-| `credit-files.json` | files with highspeed download switched on by the user: root, mode, factor (`Ed3kCredit::setFileMode`, Transfers menu `CreditDownloadMenu`, IPC 1028/1029; CMake `EMULE_CREDIT_DOWNLOAD_MENU`, default on) | when changed |
+| `credit-files.json` | files with highspeed download switched on by the user: root, mode, factor (`Ed3kCredit::setFileMode`, Transfers menu `CreditDownloadMenu`, IPC 1222/1223; CMake `EMULE_CREDIT_DOWNLOAD_MENU`, default off: only the menu goes) | when changed |
 | `credit.key` | 32-byte secp256k1 key (credit.md §2) | when credits are first configured, or by a new key / an import (replaced atomically, 0600); never logged |
 | `kad.dat` | `ED3K_STATE_KAD` | on `StateChanged` and at stop (only with contacts) |
 | `bad.dat` | `ED3K_STATE_BAD` | at most once a minute after `StateChanged`, and at stop |
@@ -1439,7 +1441,7 @@ on ed3k search rows (done: batch 13, "Publishing", "Search rows" above).
 
 ## Candidate files (`Ed3kCandidates`)
 
-Pref `ed3kCandidates`, default off. A running eD2K or ed3k download with fewer than 3 sources for 5 min
+Pref `ed3kCandidates`, default off. A running eD2K or ed3k download with fewer than `candidateSources` (100) sources for 5 min
 also takes bytes of a file of another network: same size (≥ 1 MiB), same extension, ≥ 60 % of the
 shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
 
@@ -1453,7 +1455,8 @@ shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Ho
 Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup) →
 open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k ones) → Meta API torrents → connected
 server, when its lane is free. Query: the two longest words, exact size (not for torrents: the Meta API
-bounds the release's total; row sizes are checked here). One lookup at a time, 24 h apart per file.
+bounds the release's total; row sizes are checked here). One lookup at a time, 24 h apart per file,
+the download with the fewest sources first.
 No global sweep, no indexers.
 
 - **Cap:** unproven it gets 2 eD2K parts (or pieces, if larger). The first unit that passes proves it.
@@ -1469,7 +1472,19 @@ No global sweep, no indexers.
   `BtSession::addCandidate` (in no list, no resume data; pieces by `setCandidatePieces`). The user adding
   the same hash takes its place. Proven ones are opened again after a restart without a search.
 - Off while hiding, for files under the anonymous key and for private torrents. Needs free space for a
-  2nd copy. No ALIAS is published for a candidate; the finished file gets one as always (alias.md §3).
+  2nd copy.
+- **Early ALIAS:** from `candidateAliasPercent` (50) of the file verified under both hashes the `ed2k` ALIAS
+  goes out with a SOURCE record of the partial file (packmule takes an ALIAS only for a shared root), so the
+  next downloader finds the root by its eD2K hash: a checked fact then (alias.md §3, Protocol.md §14.4).
+  eD2K download + ed3k root: blocks of MD4-verified parts, also those eD2K peers sent, are read and compared
+  with the root's block values (`Ed3kEd2kJoin::proveMore`); one that fails ends the pair. ed3k download +
+  eD2K file: blocks taken from it (this run's; a whole one hashed to the root = 100 %). Torrents: none, an
+  eD2K download has no root then and `btih` needs the complete torrent. Withdrawn with the pair, a pause or
+  cancel; the finished file gets its own. Not while holding back, declined, anonymous, `shareFiles` off.
+- An unproven root is not shared on: its FileStatus would name an eD2K hash nobody vouches for (§7.4).
+- **Torrents as the download:** not a target. `Ed3kTorrentJoin` finds ed3k peers of a torrent by its `btih` /
+  `btmh` ALIAS; nothing looks for eD2K peers of a torrent.
+- **Live test:** `tst_Ed3kCandidatesLive` (`EMULE_CANDIDATE_*` in `.env`, see `.env.example`).
 - libtorrent calls a torrent whose asked pieces are all here finished and meets its seeds again a minute
   later: the first unproven unit has top priority, so the proof comes while the second still runs.
 

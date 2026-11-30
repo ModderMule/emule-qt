@@ -152,6 +152,8 @@ public:
     void stop();
 
     [[nodiscard]] bool isRunning() const { return m_running; }
+    /// The items are in memory: running, or listed by an add while stopped.
+    [[nodiscard]] bool itemsRestored() const { return m_itemsRestored; }
 
     /// Block until every posted `.nzbstate` write is on disk. stop() does this;
     /// tests that read a sidecar mid-run call it first.
@@ -859,6 +861,8 @@ private:
         QHash<quint64, QPair<qint64, qint64>> landed;
     };
 
+    /// Lists the saved items, once until stop(). start(), or an add while stopped.
+    void restoreItems();
     void startWorkers();
     void stopWorkers();
     void startPostProcessor();
@@ -1527,6 +1531,7 @@ private:
     bool m_networkHold = false;
 
     bool m_running = false;
+    bool m_itemsRestored = false;   ///< m_items holds what is on disk
 };
 
 } // namespace eMule::usenet

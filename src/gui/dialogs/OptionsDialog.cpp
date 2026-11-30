@@ -8933,10 +8933,12 @@ void OptionsDialog::saveSettings()
             if (!ipc || !resp.isValid() || !resp.fieldBool(0))
                 return;
             Ipc::IpcMessage get(Ipc::IpcMsgType::GetPreferences);
-            ipc->sendRequest(std::move(get), [](const Ipc::IpcMessage& prefs) {
+            ipc->sendRequest(std::move(get), [ipc](const Ipc::IpcMessage& prefs) {
                 if (!prefs.isValid() || !prefs.fieldBool(0))
                     return;
                 thePrefs.updateFromCbor(prefs.fieldMap(1));
+                if (ipc)
+                    emit ipc->preferencesMirrored();
                 // a network switched on or off claims or drops its file types (#121)
                 if (theUiState.firstStartWizardDone())
                     applyDesktopIntegration();
@@ -10694,10 +10696,12 @@ void OptionsDialog::reloadPreferencesFile()
         if (!ipc)
             return;
         ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetPreferences),
-                         [self](const Ipc::IpcMessage& prefs) {
+                         [self, ipc](const Ipc::IpcMessage& prefs) {
             if (!prefs.isValid() || !prefs.fieldBool(0))
                 return;
             thePrefs.updateFromCbor(prefs.fieldMap(1));
+            if (ipc)
+                emit ipc->preferencesMirrored();
             if (!self)
                 return;
             self->m_loading = true;

@@ -151,6 +151,8 @@ private:
     [[nodiscard]] static QString creditsText(qint64 micro);
     /// A solver service's balance as an account status; @p balance -1: none given.
     [[nodiscard]] static QString creditText(double balance, const QString& currency);
+    /// An emptied endpoint list takes its built-in default again (OK / Apply).
+    void restoreChainUrls();
     /// m_chainSingleNote shown for the endpoints typed.
     void updateChainNote();
     /// The "hoster" map of the ed3k status: Java runtime and resolver.
@@ -253,6 +255,7 @@ private:
     QCheckBox* m_nodeListAutoCheck = nullptr;
     QSpinBox* m_nodeListAgeSpin = nullptr;
     QCheckBox* m_seedEd2kCheck = nullptr;
+    QPlainTextEdit* m_creditRpcEdit = nullptr;   ///< ed3kCreditRpc
     QPlainTextEdit* m_chaintubeRpcEdit = nullptr;
     /// one remote endpoint: no second provider (chaintube.md §4.3, batch 12 #8)
     QLabel* m_chainSingleNote = nullptr;
@@ -269,7 +272,6 @@ private:
     QGroupBox* m_ledgerGroup = nullptr;
     QLineEdit* m_chainIdEdit = nullptr;
     QLineEdit* m_contractEdit = nullptr;
-    QPlainTextEdit* m_creditRpcEdit = nullptr;
     QSpinBox* m_quorumSpin = nullptr;
     QDoubleSpinBox* m_bidSpin = nullptr;
     QDoubleSpinBox* m_sellFloorSpin = nullptr;

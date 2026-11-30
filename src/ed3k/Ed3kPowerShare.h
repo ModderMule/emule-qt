@@ -39,6 +39,8 @@ public:
     [[nodiscard]] std::vector<PowerShareEd3k::Requester> requesters();
     /// Connected, and @p hash is shared under a known root.
     [[nodiscard]] bool ready(const QByteArray& hash) const;
+    /// fileHash() of the shared file @p root (32 B), as requesters() last found it; else empty.
+    [[nodiscard]] QByteArray hashOfRoot(const QByteArray& root) const;
 
 signals:
     /// @p bytes of the shared file @p hash went out in a turn.

@@ -850,6 +850,12 @@ bool ClientList::takeKadFirewallAck(uint32 ipNet)
     return true;
 }
 
+void ClientList::resetKadFirewallAcks()
+{
+    for (auto& request : m_kadFirewallRequests)
+        request.acked = false;
+}
+
 // ===========================================================================
 // Iteration
 // ===========================================================================

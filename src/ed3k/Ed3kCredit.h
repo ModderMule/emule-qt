@@ -7,7 +7,7 @@
 /// - The credit key (§2) is Config/ed3k/credit.key: 32 bytes from the CSPRNG that
 ///   ed3k_credit_address takes, owner-only (Ed3kStore), never logged, wiped after use.
 ///   It is made on the first enable or by newKey(); import/export go over local IPC only.
-/// - Both sides are always on; no default chain or contract (§7.1): creditConfigure only
+/// - Both sides are always on; the prefs default to the public ledger: creditConfigure only
 ///   with chain ID + contract. Without ledger endpoints receipts are still signed and
 ///   kept (§7.3 "A node that reaches no RPC endpoint ..."); nothing is sold then.
 /// - creditConfigure drops the held receipts, so it is called again only when the key, the
@@ -166,6 +166,8 @@ public:
     /// Highspeed download of one file, by the user (Transfers menu). @p factor: Manual only,
     /// held to the prefs' range. Off is refused while the autostart runs (it bids on every file).
     FileModeResult setFileMode(const ::ed3k::Root& root, FileMode mode, std::uint32_t factor = 0);
+    /// Whether setFileMode(On / Manual) would take it now (the same for every file).
+    [[nodiscard]] FileModeResult canEnableFile(FileMode mode, std::uint32_t factor) const;
     [[nodiscard]] FileBid fileMode(const ::ed3k::Root& root) const;
     /// µ per MiB of a mode now.
     [[nodiscard]] std::uint64_t filePrice(FileMode mode, std::uint32_t factor) const;

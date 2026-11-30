@@ -117,7 +117,7 @@ void tst_Ed3kCredit::cleanup()
 
 void tst_Ed3kCredit::offByDefaultMakesNoKey()
 {
-    // §9: off by default; §7.1: no default chain or contract
+    // no ledger set: off
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     Ed3kSession s;
@@ -517,11 +517,13 @@ void tst_Ed3kCredit::fileModeIsKeptAndRefused()
     {
         Ed3kSession s;
         Ed3kCredit c(s, dir.path());
+        QCOMPARE(c.canEnableFile(M::On, 0), R::NotInUse);
         QCOMPARE(c.setFileMode(root, M::On), R::NotInUse);   // no ledger, no node
         QCOMPARE(c.setFileMode(root, M::Off), R::Ok);
         QVERIFY(s.start(loopback(dir.path())));
         c.setConfig(testChain(), 0);
         QVERIFY(c.status().configured);
+        QCOMPARE(c.canEnableFile(M::On, 0), R::NotEnough);
         QCOMPARE(c.setFileMode(root, M::On), R::NotEnough);   // balance not read
         QCOMPARE(c.fileMode(root).mode, M::Off);
         s.stop();

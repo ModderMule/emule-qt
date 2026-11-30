@@ -4,7 +4,7 @@
 
 #include "utils/CreditDownloadMenu.h"
 
-#ifndef NO_CREDIT_DOWNLOAD_MENU
+#ifdef EMULE_CREDIT_DOWNLOAD_MENU
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
@@ -41,16 +41,16 @@ QString factorText(int tenths)
     return QLocale().toString(tenths / 10.0, 'f', 1);
 }
 
-void showError(QWidget* parent, const QCborMap& m)
+QString errorText(qint64 error, qint64 needed)
 {
     QString text;
-    switch (m.value(QStringLiteral("error")).toInteger(0)) {
+    switch (error) {
     case 2:
         text = Words::tr("The credit account is overdrawn: nothing is bid.");
         break;
     case 3:
         text = Words::tr("You do not have enough credits. This highspeed download needs at least %1 credits.")
-                   .arg(creditsNumber(m.value(QStringLiteral("needed")).toInteger()));
+                   .arg(creditsNumber(needed));
         break;
     case 4:
         text = Words::tr("Highspeed download cannot be disabled for single files while its autostart is running.");
@@ -59,7 +59,13 @@ void showError(QWidget* parent, const QCborMap& m)
         text = Words::tr("Credits are not in use.");
         break;
     }
-    QMessageBox::information(parent, Words::tr("Highspeed Download"), text);
+    return text;
+}
+
+void showError(QWidget* parent, const QCborMap& m)
+{
+    QMessageBox::information(parent, Words::tr("Highspeed Download"),
+                             errorText(m.value(QStringLiteral("error")).toInteger(0), m.value(QStringLiteral("needed")).toInteger()));
 }
 
 void send(QWidget* parent, IpcClient* ipc, const QStringList& hashes, Mode mode, int factor)
@@ -78,20 +84,27 @@ void send(QWidget* parent, IpcClient* ipc, const QStringList& hashes, Mode mode,
 
 } // namespace
 
-void add(QMenu* menu, QWidget* parent, IpcClient* ipc, const QStringList& hashes)
+QString menuText()
+{
+    return Words::tr("Highspeed Download (Credits)");
+}
+
+void add(QMenu* menu, QWidget* parent, IpcClient* ipc, const QStringList& hashes, bool ed3k)
 {
     if (!thePrefs.ed3kEnabled())
         return;
-    QPointer<QMenu> sub = menu->addMenu(menuIcon("Ed3k.ico"), Words::tr("Highspeed Download (Credits)"));
+    QPointer<QMenu> sub = menu->addMenu(menuIcon("Ed3k.ico"), menuText());
+    sub->setToolTipsVisible(true);   // why an entry is grey
     auto* group = new QActionGroup(sub);
     std::array<QPointer<QAction>, 3> acts;
     const std::array texts{Words::tr("Disable"), Words::tr("Enable"), Words::tr("Enable (manual)...")};
     for (std::size_t i = 0; i < acts.size(); ++i) {
         acts[i] = sub->addAction(texts[i]);
         acts[i]->setCheckable(true);
+        acts[i]->setEnabled(false);
         group->addAction(acts[i]);
     }
-    sub->menuAction()->setEnabled(false);
+    sub->menuAction()->setEnabled(ed3k);
     if (hashes.isEmpty() || !ipc || !ipc->isConnected())
         return;
     Ipc::IpcMessage req(Ipc::IpcMsgType::GetEd3kCreditFiles);
@@ -121,6 +134,16 @@ void add(QMenu* menu, QWidget* parent, IpcClient* ipc, const QStringList& hashes
             acts[Manual]->setText(Words::tr("Enable (manual, %1)...").arg(factorText(own)));
         if (mode >= Off && acts[std::size_t(mode)])
             acts[std::size_t(mode)]->setChecked(true);
+        const auto allow = [&acts](Mode which, qint64 error, qint64 needed) {
+            if (QAction* act = acts[std::size_t(which)]) {
+                act->setEnabled(error == 0);
+                act->setToolTip(error == 0 ? act->text() : errorText(error, needed));
+            }
+        };
+        const auto num = [&m](QLatin1StringView key) { return m.value(key).toInteger(0); };
+        allow(Off, m.value(QStringLiteral("autoActive")).toBool() ? 4 : 0, 0);
+        allow(On, num(QLatin1StringView("onError")), num(QLatin1StringView("onNeeded")));
+        allow(Manual, num(QLatin1StringView("manualError")), num(QLatin1StringView("manualNeeded")));
         for (const int i : {Off, On})
             if (acts[std::size_t(i)])
                 QObject::connect(acts[std::size_t(i)], &QAction::triggered, parent, [parent, ipc, known, i] { send(parent, ipc, known, Mode(i), 0); });
@@ -138,4 +161,4 @@ void add(QMenu* menu, QWidget* parent, IpcClient* ipc, const QStringList& hashes
 
 } // namespace eMule::CreditDownloadMenu
 
-#endif // NO_CREDIT_DOWNLOAD_MENU
+#endif // EMULE_CREDIT_DOWNLOAD_MENU

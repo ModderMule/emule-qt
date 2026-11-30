@@ -192,6 +192,16 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
     if (const QCborValue v = m.value(QStringLiteral("analyzerScore")); !v.isUndefined())
         row.analyzerScore = v.toDouble();
     row.analyzerReasons  = m.value(QStringLiteral("analyzerReasons")).toString();
+    // the PowerShare columns; absent = unknown
+    const auto sources = [&m](QLatin1StringView key) { return static_cast<int>(m.value(key).toInteger(-1)); };
+    row.completeEstimate = sources(QLatin1StringView("completeEstimate"));
+    row.localComplete    = sources(QLatin1StringView("localComplete"));
+    row.serverSources    = sources(QLatin1StringView("serverSources"));
+    row.serverComplete   = sources(QLatin1StringView("serverComplete"));
+    row.kadSources       = sources(QLatin1StringView("kadSources"));
+    row.ed3kSources      = sources(QLatin1StringView("ed3kSources"));
+    row.partialPeers     = std::max(0, sources(QLatin1StringView("partialPeers")));
+    row.ed3kPartialPeers = std::max(0, sources(QLatin1StringView("ed3kPartialPeers")));
     row.isConnected      = m.value(QStringLiteral("isConnected")).toBool();
     row.remoteQueueFull  = m.value(QStringLiteral("remoteQueueFull")).toBool();
     row.kadPort          = static_cast<int>(m.value(QStringLiteral("kadPort")).toInteger());
@@ -493,13 +503,18 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             autoAct->setCheckable(true), autoAct->setChecked(true);
     }
 
-#ifndef NO_CREDIT_DOWNLOAD_MENU
+#ifdef EMULE_CREDIT_DOWNLOAD_MENU
     {
         QStringList unfinished;
-        for (const DownloadRow* d : selectedDls)
-            if (!d->isComplete() && !d->isNetworkJob())
+        bool ed3k = false;
+        for (const DownloadRow* d : selectedDls) {
+            if (d->isComplete())
+                continue;
+            ed3k = ed3k || d->isEd3k();
+            if (!d->isNetworkJob())   // no root known here
                 unfinished << d->hash;
-        CreditDownloadMenu::add(m_downloadMenu, this, m_ipc, unfinished);
+        }
+        CreditDownloadMenu::add(m_downloadMenu, this, m_ipc, unfinished, ed3k);
     }
 #endif
 
@@ -835,6 +850,9 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
                                         Ed3kLinkMenu::showText(), tr("Mass Rename..."),
                                         tr("Source Handling"), tr("Search Related Files"), tr("Web Services")};
         for (QAction* act : m_downloadMenu->actions())
+#ifdef EMULE_CREDIT_DOWNLOAD_MENU
+            if (act->text() != CreditDownloadMenu::menuText())   // gated above
+#endif
             if (!act->isSeparator() && !ed3kActions.contains(act->text()))
                 act->setEnabled(false);
         // Source Handling as eD2K's: Add Sources takes a URL (ws=), Source Limit, A4AF swap
@@ -1262,8 +1280,9 @@ QWidget* TransferPanel::createBottomPane()
     clientSlot(Uploading).view = createClientView(
         clientSlot(Uploading).model, QStringLiteral("clientsUploading3"),
         // User Name, File, Speed, Transferred, Waited, Upload Time, Status, Obtained Parts, Country,
-        // Shared List, Uploaded, Downloaded, Ratio, Session Ratio, Slot #, Software, Networks
-        {150, 220, 70, 90, 80, 80, 90, 120, 100, 80, 90, 90, 50, 80, 50, 120, 60},
+        // Shared List, Uploaded, Downloaded, Ratio, Session Ratio, Slot #, Software, Networks,
+        // PowerShare's 5 source counts
+        {150, 220, 70, 90, 80, 80, 90, 120, 100, 80, 90, 90, 50, 80, 50, 120, 60, 110, 110, 110, 90, 90},
         {2, 3, 4, 7, 10, 11, 12, 13});       // first click descending, MFC UploadListCtrl.cpp:286-292
     clientSlot(Downloading).view = createClientView(
         clientSlot(Downloading).model, QStringLiteral("clientsDownloading3"),
@@ -1275,8 +1294,8 @@ QWidget* TransferPanel::createBottomPane()
         clientSlot(OnQueue).model, QStringLiteral("clientsOnQueue3"),
         // User Name, File, File Priority, Rating, Score, Asked, Last Seen,
         // Entered Queue, Banned, Obtained Parts, Country, Shared List, Uploaded, Downloaded,
-        // Ratio, Session Ratio, Software, Networks, Position
-        {150, 220, 80, 70, 60, 60, 100, 110, 60, 120, 100, 80, 90, 90, 50, 80, 120, 60, 60},
+        // Ratio, Session Ratio, Software, Networks, Position, PowerShare's 5 source counts
+        {150, 220, 80, 70, 60, 60, 100, 110, 60, 120, 100, 80, 90, 90, 50, 80, 120, 60, 60, 110, 110, 110, 90, 90},
         {2, 3, 4, 5, 8, 9, 12, 13, 14, 15}); // QueueListCtrl.cpp:292-300, + the 4 new ones
     // Obtained Parts is MFC's upload status bar (UploadListCtrl.cpp:165, QueueListCtrl.cpp:168)
     clientSlot(Uploading).view->setItemDelegateForColumn(
@@ -1533,7 +1552,7 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
     if (placeNetworks) {
         hdr->moveSection(hdr->visualIndex(networks), hdr->visualIndex(0) + 1);
         // On Queue's Position (after Networks) beside it
-        if (networks + 1 < model->columnCount())
+        if (model->mode() == ClientListMode::OnQueue)
             hdr->moveSection(hdr->visualIndex(networks + 1), hdr->visualIndex(networks) + 1);
     }
     if (networks >= 0)

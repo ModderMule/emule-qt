@@ -1992,6 +1992,16 @@ void DaemonApp::applyEd3kConfig()
     // ed3kEnabled = the feature; connectWanted = autoConnect at start, then the Connect button
     const bool enabled = thePrefs.ed3kEnabled() && Ed3kBridge::connectWanted() && !m_enginesHeld;
     const uint16 port = thePrefs.ed3kUdpPort();
+    // dev aid: a named (test) network, private addresses dialable (live rigs on one host)
+    const QString network = qEnvironmentVariable("EMULE_ED3K_NETWORK");
+    // credit.md §7.1: a named network never uses the public ledger
+    Ed3kCreditPrefs credit = thePrefs.ed3kCredit();
+    QStringList creditRpc = thePrefs.ed3kCreditRpc();
+    if (!network.isEmpty() && credit.isPublicLedger()) {
+        credit.chainId = 0;
+        credit.contract.clear();
+        creditRpc.clear();
+    }
     // was: ToDo: the bindAddress pref (interface selection) for the ed3k socket (done: its
     // listen address; a selected interface pins the socket in Ed3kSession::start)
     const std::optional<QHostAddress> bind = BindAddress::listenAddress();
@@ -2034,14 +2044,13 @@ void DaemonApp::applyEd3kConfig()
         settings.udpPort = port;
         settings.sharedSocket = shared;
         settings.configDir = thePrefs.configDir();
-        settings.creditRpc = thePrefs.ed3kCreditRpc();
+        settings.creditRpc = creditRpc;
         settings.chaintubeRpc = thePrefs.ed3kChaintubeRpc();
         settings.nick = thePrefs.nick();
         settings.extOff = extOff;
         settings.lan = thePrefs.ed3kLan();
         settings.forceOpen = thePrefs.ed3kForceOpen();
-        // dev aid: a named (test) network, private addresses dialable (live rigs on one host)
-        settings.network = qEnvironmentVariable("EMULE_ED3K_NETWORK");
+        settings.network = network;
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
         if (bind) {
             settings.bindAddress = *bind;
@@ -2058,7 +2067,7 @@ void DaemonApp::applyEd3kConfig()
         }
     } else if (enabled) {
         // the RPC endpoints take no restart
-        m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Credit, thePrefs.ed3kCreditRpc());
+        m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Credit, creditRpc);
         m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Chaintube, thePrefs.ed3kChaintubeRpc());
     }
     // ed3kSitePort: the website server rebinds (it listens only while the node runs)
@@ -2066,7 +2075,7 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kSites->setPort(thePrefs.ed3kSitePort());
     // ed3kCredit*, ed3kCreditRpc: no restart; reconfigured when the ledger moved
     if (m_ed3kCredit)
-        m_ed3kCredit->setConfig(thePrefs.ed3kCredit(), int(thePrefs.ed3kCreditRpc().size()));
+        m_ed3kCredit->setConfig(credit, int(creditRpc.size()));
     // ed3kChain*, ed3kChaintubeRpc: no restart; chainConfigure again when they moved
     if (m_ed3kChain)
         m_ed3kChain->setConfig(thePrefs.ed3kChain(), thePrefs.ed3kChaintubeRpc());
@@ -2092,8 +2101,10 @@ void DaemonApp::applyEd3kConfig()
     // ed3kJointDownloads: on/off while the node runs
     if (m_ed2kJoin)
         m_ed2kJoin->setEnabled(thePrefs.ed3kJointDownloads());
-    if (m_ed3kCandidates)
+    if (m_ed3kCandidates) {
+        m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
         m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
+    }
     // ed3kShareUsenetPosts: a change restarts the usenet join (kept lists and records follow)
     if (m_usenetJoin)
         m_usenetJoin->setHoldBack(!thePrefs.ed3kShareUsenetPosts());
@@ -2190,6 +2201,7 @@ void DaemonApp::startEd3kCandidates()
 #endif
         return nullptr;
     });
+    m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
     m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
 #endif
 }

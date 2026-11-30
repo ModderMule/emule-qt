@@ -18,8 +18,11 @@
 /// The first unit that passes proves it, the first that fails drops it for good (refused, kept
 /// in candidates.json): its hidden download is deleted, its bytes in unproven parts are gaps
 /// again, the download goes on by its own hash. A proven one that fails later is dropped the
-/// same way. Nobody is banned: it was our guess. No ALIAS is published for it here; a finished
-/// file is shared under both hashes anyway (Ed3kShared, alias.md §3).
+/// same way. Nobody is banned: it was our guess.
+///
+/// ALIAS: once aliasPercent (50 %) of the file passed both hashes (eD2K ↔ ed3k pairs only) the `ed2k`
+/// record goes out before the download is complete, as a fact checked here (alias.md §3). A
+/// finished file gets one anyway (Ed3kShared).
 ///
 /// Order, a step only when the one before found nothing: ALIAS (Ed3kEd2kJoin, eD2K downloads;
 /// an ed3k root has no such lookup) → open search results → ed3k Kad, eD2K Kad → torrents of
@@ -84,8 +87,9 @@ public:
     static constexpr int kMaxWrong = 3;
     /// Hidden downloads at once.
     static constexpr int kMaxFeeds = 3;
-    /// A download with this many sources needs no guess.
-    static constexpr int kEnoughSources = 3;
+    /// A download with this many sources needs no guess (pref ed3kCandidateSources).
+    // was: static constexpr int kEnoughSources = 3;
+    static constexpr int kEnoughSources = 100;
 
     enum class Step : int { Memory = 0, Ed3kKad, Ed2kKad, Torrents, Server, Done };
     /// What a step is asked for: the words (longest first) and the exact size.
@@ -110,6 +114,8 @@ public:
     /// Pref ed3kCandidates. Off: hidden downloads deleted, unproven guesses given up.
     void setEnabled(bool on);
     [[nodiscard]] bool isEnabled() const { return m_enabled; }
+    /// Prefs ed3kCandidateSources, ed3kCandidateAliasPercent (0: no early ALIAS).
+    void setLimits(int sources, int aliasPercent);
     void setSearch(Search search) { m_search = std::move(search); }
     void setOpenFeed(OpenFeed open) { m_openFeed = std::move(open); }
     /// AppContext::partVerdict, queued by the daemon (after Ed3kEd2kJoin's).
@@ -162,6 +168,7 @@ private:
         qint64 progressAt = 0;
         std::uint64_t lastReceived = 0;
         std::uint64_t bytes = 0;         ///< taken
+        std::uint64_t both = 0;          ///< ed3k target: of the candidate in use, passed MD4 and the root
         std::set<std::uint64_t> offered; ///< eD2K target: blocks written from the feed
         std::set<std::uint32_t> parts;   ///< eD2K target: parts it may write to
         std::vector<std::uint64_t> units;   ///< ed3k target: the unproven units
@@ -186,6 +193,8 @@ private:
     void onFound(const QByteArray& target, std::uint64_t generation, Hits hits);
     /// The next hit opened; false: none left.
     bool openNext(Job& job, qint64 now);
+    /// The early ALIAS of an ed3k download's eD2K candidate, when enough passed both hashes.
+    void publishAlias(Job& job);
     [[nodiscard]] bool wanted(const Job& job, const CandidateHit& hit) const;
     void pump(Job& job, qint64 now);
     void allow(Job& job);
@@ -217,6 +226,8 @@ private:
     std::map<QByteArray, Job> m_jobs;
     QJsonObject m_state;                 ///< target hex → searched, refused, confirmed
     std::uint64_t m_generation = 0;
+    int m_enoughSources = kEnoughSources;
+    int m_aliasPercent = 50;
     int m_warmupMs = 5 * 60 * 1000;
     int m_provisionalMs = 60 * 1000;
     qint64 m_searchGapMs = qint64(24) * 3600 * 1000;

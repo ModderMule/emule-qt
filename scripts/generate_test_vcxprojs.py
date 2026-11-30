@@ -341,6 +341,7 @@ TEST_EXTRAS: dict[str, TestExtras] = {
                                        deps=(EMULEBT_GUID,), folder="BitTorrent"),
     "tst_BtLocalSwarm": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
                                    deps=(EMULEBT_GUID,), folder="BitTorrent"),
+    "tst_Ed3kCandidatesLive": replace(ED3K_EXTRAS, defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;" + ED3K_EXTRAS.defines),
     "tst_Ed3kTorrentJoin": replace(ED3K_EXTRAS, folder="BitTorrent"),
     "tst_Ed3kSession": ED3K_EXTRAS,
     "tst_Ed3kUsenetJoin": ED3K_EXTRAS,

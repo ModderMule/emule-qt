@@ -663,6 +663,12 @@ void Ed3kDownloads::setFetchedElsewhere(const ffi::Root& root, std::vector<std::
         e->elsewhere = std::move(ranges);
 }
 
+bool Ed3kDownloads::publishEd2kAlias(const ffi::Root& root, const QByteArray& md4)
+{
+    const Entry* e = entryOf(root);
+    return e && e->info.state == Ed3kDownloadInfo::State::Downloading && publishEarlyAlias(root, e->info.size, e->info.name, md4);
+}
+
 QString Ed3kDownloads::statePath() const
 {
     return QDir(stateDir(m_configDir)).filePath(kStateFile);

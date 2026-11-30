@@ -169,34 +169,8 @@ void UsenetQueue::start()
     m_usage.rollOverIfDue();
     refreshQuotaState();
 
-    // Restore before the workers exist, so nothing dispatches into a half-built
-    // queue. A remove posted while stopped must land before the listing.
-    m_stateWriter.flush();
-    for (const QString& path : UsenetQueueStore::listStateFiles()) {
-        auto item = std::make_unique<UsenetQueueItem>();
-        QString error;
-        if (!UsenetQueueStore::load(path, *item, error)) {
-            logUsenetWarning(QStringLiteral("Usenet: ignoring unreadable queue state %1: %2")
-                           .arg(path, error));
-            continue;
-        }
-        item->initFileStates(thePrefs.usenetTempDir());
-        // Re-derived rather than persisted: every message-id is already in the
-        // sidecar, so a stored digest would only be a second thing that could
-        // disagree with the first. Without this the duplicate guard is blind to
-        // everything restored from disk, which after one restart is everything.
-        item->articleDigest = nzbArticleDigest(item->nzb);
-        item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
-
-        auto rt = std::make_unique<ItemRuntime>();
-        rt->item = std::move(item);
-        rebuildPlan(*rt);
-        m_items.push_back(std::move(rt));
-    }
-
-    if (!m_items.empty()) {
-        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(m_items.size())));
-    }
+    // Before the workers exist, so nothing dispatches into a half-built queue.
+    restoreItems();
     for (auto& rt : m_items)
         noteWaitReason(*rt);
 
@@ -261,6 +235,7 @@ void UsenetQueue::stop()
     for (auto& rt : m_items)
         persist(*rt);
     m_items.clear();
+    m_itemsRestored = false;
     m_stateWriter.flush();
 
     // Absolute, so this cannot double-count whatever the last timed flush wrote.
@@ -394,6 +369,9 @@ QString UsenetQueue::addNzb(const QByteArray& data, const QString& name, QString
         nzb.password = options.password;
     else if (nzb.password.isEmpty())
         nzb.password = namePassword.isEmpty() ? options.password : namePassword;
+
+    // Stopped, the queue is on disk only: list it, or the duplicate guard below is blind.
+    restoreItems();
 
     // Before anything is created on disk: the preallocation loop below does not
     // clean up after itself, so a refusal must happen ahead of it.
@@ -1765,6 +1743,41 @@ int UsenetQueue::activeFetches() const
 // ---------------------------------------------------------------------------
 // Private — workers
 // ---------------------------------------------------------------------------
+
+void UsenetQueue::restoreItems()
+{
+    if (m_itemsRestored)
+        return;
+    m_itemsRestored = true;
+
+    // A remove posted while stopped must land before the listing.
+    m_stateWriter.flush();
+    for (const QString& path : UsenetQueueStore::listStateFiles()) {
+        auto item = std::make_unique<UsenetQueueItem>();
+        QString error;
+        if (!UsenetQueueStore::load(path, *item, error)) {
+            logUsenetWarning(QStringLiteral("Usenet: ignoring unreadable queue state %1: %2")
+                           .arg(path, error));
+            continue;
+        }
+        item->initFileStates(thePrefs.usenetTempDir());
+        // Re-derived rather than persisted: every message-id is already in the
+        // sidecar, so a stored digest would only be a second thing that could
+        // disagree with the first. Without this the duplicate guard is blind to
+        // everything restored from disk, which after one restart is everything.
+        item->articleDigest = nzbArticleDigest(item->nzb);
+        item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
+
+        auto rt = std::make_unique<ItemRuntime>();
+        rt->item = std::move(item);
+        rebuildPlan(*rt);
+        m_items.push_back(std::move(rt));
+    }
+
+    if (!m_items.empty()) {
+        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(m_items.size())));
+    }
+}
 
 void UsenetQueue::startWorkers()
 {

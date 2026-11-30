@@ -239,6 +239,11 @@ public:
     [[nodiscard]] bool hasBlockValues(const ::ed3k::Root& root) const;
     /// Byte ranges [from, to) another network fetches now: asked of ed3k last. Empty: none.
     void setFetchedElsewhere(const ::ed3k::Root& root, std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges);
+    /// The `ed2k` ALIAS record of a running download (publishEarlyAlias); the caller verified
+    /// its bytes under both hashes.
+    bool publishEd2kAlias(const ::ed3k::Root& root, const QByteArray& md4);
+    void withdrawEd2kAlias(const ::ed3k::Root& root) { withdrawEarlyAlias(root); }
+    [[nodiscard]] bool ed2kAliasOut(const ::ed3k::Root& root) const { return earlyAliasOut(root); }
 
     // -- tests -----------------------------------------------------------------
 

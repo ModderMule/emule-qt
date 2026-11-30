@@ -249,6 +249,8 @@ public:
     [[nodiscard]] bool isKadFirewallCheckIP(uint32 ipNet) const;
     /// A firewall-check ACK from `ipNet` counts: it was asked and has not acked yet.
     [[nodiscard]] bool takeKadFirewallAck(uint32 ipNet);
+    /// A new recheck counts from zero: nodes that vouched in the last one may again.
+    void resetKadFirewallAcks();
 
     // -- Connecting client timeout (MFC CClientList::ProcessConnectingClientsList) --
 

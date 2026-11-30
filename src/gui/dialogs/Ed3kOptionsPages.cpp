@@ -566,6 +566,7 @@ bool Ed3kOptionsPages::validate()
     //         return false;
     //     }
     // }
+    restoreChainUrls();
     return true;
 }
 
@@ -711,19 +712,23 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     m_udpPortJoinedLabel->setToolTip(tr("ed3k shares the eD2K TCP/UDP port; change it on the Connection page."));
     m_udpPortJoinedLabel->setVisible(false);
     udpRow->addWidget(m_udpPortJoinedLabel);
+    udpRow->addStretch();
+    // a row of their own: beside the port the page is too wide once it scrolls
+    auto* testRow = new QHBoxLayout;
     auto* testBtn = new QPushButton(tr("Test Ports"), portGroup);
     testBtn->setToolTip(tr("Asks emule-qt.org whether the UDP port the node uses now is reachable. ed3k needs only "
                            "UDP. Apply a changed port first."));
     connect(testBtn, &QPushButton::clicked, this, [this, testBtn] {
         PortTest::NetworkTest::run(m_ipc, m_parent, testBtn, PortTest::Network::Ed3k);
     });
-    udpRow->addWidget(testBtn);
+    testRow->addWidget(testBtn);
     auto* routerBtn = new QPushButton(tr("Open Router"), portGroup);
     routerBtn->setToolTip(tr("Opens the web page of this computer's router, where ports are forwarded"));
     connect(routerBtn, &QPushButton::clicked, this, [this] { RouterPage::open(m_parent); });
-    udpRow->addWidget(routerBtn);
-    udpRow->addStretch();
+    testRow->addWidget(routerBtn);
+    testRow->addStretch();
     portForm->addRow(tr("UDP port:"), udpRow);
+    portForm->addRow(QString(), testRow);
     m_sitePortSpin = new QSpinBox(portGroup);
     m_sitePortSpin->setRange(0, 65535);
     m_sitePortSpin->setSpecialValueText(tr("Random"));
@@ -783,6 +788,22 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     findLayout->addLayout(openListRow);
     layout->addWidget(findGroup);
 
+    // apart from chaintube's: another chain, and a chain node serves only the chains it follows
+    auto* creditGroup = new QGroupBox(tr("Credits ledger"), page);
+    auto* creditLayout = new QVBoxLayout(creditGroup);
+    creditLayout->addWidget(noteLabel(tr("JSON-RPC endpoints of the credits ledger, one URL per line (https, or http "
+                                         "to a node on this computer)."),
+                                      creditGroup));
+    m_creditRpcEdit = new QPlainTextEdit(creditGroup);
+    m_creditRpcEdit->setObjectName(QStringLiteral("ed3kCreditRpc"));
+    m_creditRpcEdit->setPlaceholderText(QStringLiteral("https://<host>/ext/bc/<blockchain ID>/rpc"));
+    m_creditRpcEdit->setToolTip(tr("JSON-RPC endpoints of the ledger, one URL per line, best of different operators. "
+                                   "They go through the proxy you configured. Without one, receipts are signed and kept, "
+                                   "nothing is offered or settled."));
+    m_creditRpcEdit->setFixedHeight(m_creditRpcEdit->fontMetrics().lineSpacing() * 3 + 12);
+    creditLayout->addWidget(m_creditRpcEdit);
+    layout->addWidget(creditGroup);
+
     auto* chainGroup = new QGroupBox(tr("Chaintube"), page);
     auto* chainLayout = new QVBoxLayout(chainGroup);
     chainLayout->addWidget(noteLabel(tr("JSON-RPC endpoints of the chaintube chain, one URL per line (https, or http "
@@ -837,7 +858,7 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
             if (!m_loading)
                 emit changed();
         });
-    for (QPlainTextEdit* e : {m_nodeListsEdit, m_chaintubeRpcEdit})
+    for (QPlainTextEdit* e : {m_nodeListsEdit, m_creditRpcEdit, m_chaintubeRpcEdit})
         connect(e, &QPlainTextEdit::textChanged, this, [this] {
             if (!m_loading)
                 emit changed();
@@ -858,21 +879,13 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     m_chainIdEdit = new QLineEdit(m_ledgerGroup);
     m_chainIdEdit->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9]{0,20}")), m_chainIdEdit));
     m_chainIdEdit->setPlaceholderText(tr("assigned at deployment"));
-    m_chainIdEdit->setToolTip(tr("There is no default: take it from the network you are in (credit.md §7.1)."));
     ledgerForm->addRow(tr("Chain ID:"), m_chainIdEdit);
     m_contractEdit = new QLineEdit(m_ledgerGroup);
     m_contractEdit->setValidator(
         new QRegularExpressionValidator(QRegularExpression(QStringLiteral("(0[xX][0-9a-fA-F]{0,40})?")), m_contractEdit));
     m_contractEdit->setPlaceholderText(QStringLiteral("0x…"));
-    m_contractEdit->setToolTip(tr("The ledger contract of the network: 0x and 40 hexadecimal digits. No default."));
     ledgerForm->addRow(tr("Ledger contract:"), m_contractEdit);
-    m_creditRpcEdit = new QPlainTextEdit(m_ledgerGroup);
-    m_creditRpcEdit->setPlaceholderText(QStringLiteral("https://<host>/ext/bc/<blockchain ID>/rpc"));
-    m_creditRpcEdit->setToolTip(tr("JSON-RPC endpoints of the ledger, one URL per line, best of different operators. "
-                                   "They go through the proxy you configured. Without one, receipts are signed and kept, "
-                                   "nothing is offered or settled."));
-    m_creditRpcEdit->setFixedHeight(m_creditRpcEdit->fontMetrics().lineSpacing() * 4 + 12);
-    ledgerForm->addRow(tr("RPC endpoints:"), m_creditRpcEdit);
+    // was: RPC endpoints (m_creditRpcEdit); on the Connection page now
     m_quorumSpin = new QSpinBox(m_ledgerGroup);
     m_quorumSpin->setRange(1, 16);
     m_quorumSpin->setToolTip(tr("How many endpoints must agree on a read the node acts on (credit.md §7.3: two)."));
@@ -933,10 +946,6 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
 
     for (QLineEdit* e : {m_chainIdEdit, m_contractEdit})
         connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
-    connect(m_creditRpcEdit, &QPlainTextEdit::textChanged, this, [this] {
-        if (!m_loading)
-            emit changed();
-    });
     for (QSpinBox* s : {m_quorumSpin, m_sellSlotsSpin})
         connect(s, &QSpinBox::valueChanged, this, [this] {
             if (!m_loading)
@@ -2398,6 +2407,16 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     for (const HosterAccountRow& a : m_debridAccounts.rows)
         h.debrid.append({a.host, a.user, a.passwordSet ? a.password : QString()});
     return h;
+}
+
+void Ed3kOptionsPages::restoreChainUrls()
+{
+    // the default serves the public ledger only: an own ledger's list may stay empty.
+    // chaintube has no default endpoint
+    const Ed3kCreditPrefs c = creditPrefs();
+    const bool ownLedger = c.chainId != 0 && !c.contract.isEmpty() && !c.isPublicLedger();
+    if (!ownLedger && linesOf(m_creditRpcEdit).isEmpty())
+        m_creditRpcEdit->setPlainText(Ed3kCreditPrefs::kPublicRpc);
 }
 
 void Ed3kOptionsPages::updateChainNote()

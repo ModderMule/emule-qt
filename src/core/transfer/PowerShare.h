@@ -35,6 +35,8 @@ struct PowerShareEd3k {
     };
     std::function<std::vector<Requester>()> requesters;
     std::function<bool(const QByteArray& hash)> ready;
+    /// The shared file of @p root (32 B) someone asks for, empty: none known.
+    std::function<QByteArray(const QByteArray& root)> hashOfRoot;
     AvailabilityLookup::Start<AvailabilityLookup::Ed3kDone> ask;
 };
 
@@ -50,6 +52,8 @@ public:
 
     /// {} without ed3k.
     void setEd3k(PowerShareEd3k side);
+    /// The shared file an ed3k requester of @p root (32 B) is served, nullptr: none known.
+    [[nodiscard]] const KnownFile* ed3kFile(const QByteArray& root) const;
 
     /// From CoreSession's 1 s branch; self-throttled. @p nowUtc in seconds.
     void process(uint64 nowMs, int64 nowUtc);

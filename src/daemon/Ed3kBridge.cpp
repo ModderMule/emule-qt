@@ -351,7 +351,7 @@ bool isEd3kRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
-    // 1210-1218: the Link Grabber, 1219-1229: account dialogs (Ed3kHosterBridge), 1250-1259: room media,
+    // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
     return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259)
            || (t >= 1242 && t <= 1249);
@@ -385,13 +385,13 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     // readable names and websites: 1010-1019
     if (Ed3kNamesBridge::handleRequest(msg, reply))
         return true;
-    // paid subscriptions: 1035-1038 (batch 13), 1028-1029 (batch 14: inside the credits' block, so first)
+    // paid subscriptions: 1035-1038 (batch 13), 1028-1029 (batch 14: next to the credits' block)
     if (Ed3kPaidBridge::handleRequest(msg, reply))
         return true;
     // selling: 1033, 1034, 1040, 1041 (batch 14)
     if (Ed3kPaidSellerBridge::handleRequest(msg, reply))
         return true;
-    // credits: 1020-1029
+    // credits: 1020-1027, 1222-1223
     if (Ed3kCreditBridge::handleRequest(msg, reply))
         return true;
     // filter lists: 1130-1139 (batch 12)

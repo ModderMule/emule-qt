@@ -63,7 +63,8 @@ namespace {
 ///   6 — NZB search file row downloads that file only
 ///   7 — hoster downloads at once: old default 2 raised to 8 (JD's default)
 ///   8 — ed3k LAN peers outside the speed limits: old default off
-constexpr uint32 kCurrentPrefsVersion = 8;
+///   9 — ed3k credits: the public ledger and our chain node, where none was set
+constexpr uint32 kCurrentPrefsVersion = 9;
 
 /// See Preferences::usenetSubjectPatternsRevision().
 ///
@@ -898,6 +899,8 @@ struct Preferences::Data {
     int ed3kRoomMediaPerHour = 60;        // media fetched by itself per room and hour
     bool ed3kJointDownloads = true;    // eD2K downloads from ed3k too (§14.4)
     bool ed3kCandidates = false;       // bytes of same-size files of other networks (Ed3kCandidates)
+    int ed3kCandidateSources = 100;    // only downloads with fewer sources look for candidates
+    int ed3kCandidateAliasPercent = 50;  // of the file proven under both hashes: ed2k ALIAS published; 0 = only when complete
     bool ed3kShareUsenetPosts = true;  // off = hold back, usenet.md §6
     bool ed3kArchiveContents = true;   // hoster.md §6.1 contents records
     // was: false (limits held for LAN peers too); packmule's default again
@@ -907,7 +910,7 @@ struct Preferences::Data {
     bool ed3kAnonTorrent = false;      // torrent joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonUsenet = true;        // usenet joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonHoster = true;        // hoster joins under the anonymous key while hiding (hops.md §1)
-    QStringList ed3kCreditRpc;         // JSON-RPC endpoints; empty = off
+    QStringList ed3kCreditRpc{Ed3kCreditPrefs::kPublicRpc};   // JSON-RPC endpoints; empty = off
     QStringList ed3kDeclineUrls;       // decline lists fetched from URLs; empty = none
     QStringList ed3kChaintubeRpc;
     QStringList ed3kExtOff;            // extension names off at start
@@ -931,7 +934,7 @@ struct Preferences::Data {
     bool ed3kSeedFromEd2k = true;      // eD2K peers with a derived hash as seeds (§1 source 4)
     QStringList ed3kCacheServers;      // ed3k:cache links (http-source.md §4.1): credentials, encrypted in YAML
     uint16 ed3kSitePort = 0;           // website server (name.md §6.2); 0 = random, resolved at load
-    Ed3kCreditPrefs ed3kCredit;        // credit.md; off by default (§9)
+    Ed3kCreditPrefs ed3kCredit = Ed3kCreditPrefs::publicLedger();   // credit.md
     Ed3kChainPrefs ed3kChain;          // chaintube.md §4.2; none set by default
     Ed3kHosterPrefs ed3kHoster;        // hoster.md; on by default
 
@@ -2960,6 +2963,10 @@ bool Preferences::ed3kJointDownloads() const { return get(&Data::ed3kJointDownlo
 void Preferences::setEd3kJointDownloads(bool val) { set(&Data::ed3kJointDownloads, val); }
 bool Preferences::ed3kCandidates() const { return get(&Data::ed3kCandidates); }
 void Preferences::setEd3kCandidates(bool val) { set(&Data::ed3kCandidates, val); }
+int Preferences::ed3kCandidateSources() const { return get(&Data::ed3kCandidateSources); }
+void Preferences::setEd3kCandidateSources(int val) { set(&Data::ed3kCandidateSources, std::clamp(val, 1, kMaxEd3kCandidateSources)); }
+int Preferences::ed3kCandidateAliasPercent() const { return get(&Data::ed3kCandidateAliasPercent); }
+void Preferences::setEd3kCandidateAliasPercent(int val) { set(&Data::ed3kCandidateAliasPercent, std::clamp(val, 0, 100)); }
 bool Preferences::ed3kShareUsenetPosts() const { return get(&Data::ed3kShareUsenetPosts); }
 void Preferences::setEd3kShareUsenetPosts(bool val) { set(&Data::ed3kShareUsenetPosts, val); }
 bool Preferences::ed3kArchiveContents() const { return get(&Data::ed3kArchiveContents); }
@@ -6710,6 +6717,8 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kRoomMediaPerHour = std::clamp(e3["roomMediaPerHour"].as<int>(m_data->ed3kRoomMediaPerHour), 0, 100000);
             m_data->ed3kJointDownloads = e3["jointDownloads"].as<bool>(m_data->ed3kJointDownloads);
             m_data->ed3kCandidates = e3["candidates"].as<bool>(m_data->ed3kCandidates);
+            m_data->ed3kCandidateSources = std::clamp(e3["candidateSources"].as<int>(m_data->ed3kCandidateSources), 1, kMaxEd3kCandidateSources);
+            m_data->ed3kCandidateAliasPercent = std::clamp(e3["candidateAliasPercent"].as<int>(m_data->ed3kCandidateAliasPercent), 0, 100);
             m_data->ed3kShareUsenetPosts = e3["shareUsenetPosts"].as<bool>(m_data->ed3kShareUsenetPosts);
             m_data->ed3kArchiveContents = e3["archiveContents"].as<bool>(m_data->ed3kArchiveContents);
             m_data->ed3kLanUnlimited = e3["lanUnlimited"].as<bool>(m_data->ed3kLanUnlimited);
@@ -6726,7 +6735,8 @@ bool Preferences::load(const QString& filePath)
                             out << u;
                 return out;
             };
-            m_data->ed3kCreditRpc = urls(e3["creditRpc"]);
+            if (e3["creditRpc"])
+                m_data->ed3kCreditRpc = urls(e3["creditRpc"]);
             m_data->ed3kChaintubeRpc = urls(e3["chaintubeRpc"]);
             m_data->ed3kExtOff = urls(e3["extOff"]);
             m_data->ed3kDeclineUrls = urls(e3["declineUrls"]);
@@ -7146,6 +7156,17 @@ bool Preferences::load(const QString& filePath)
         // v8: ed3k LAN peers unlimited by default; the old default was off
         if (m_data->startVersion < 8)
             m_data->ed3kLanUnlimited = true;
+
+        // v9: the public ledger; a ledger or endpoint of the user's stays
+        if (m_data->startVersion < 9) {
+            Ed3kCreditPrefs& c = m_data->ed3kCredit;
+            if (c.chainId == 0 && c.contract.isEmpty()) {
+                c.chainId = Ed3kCreditPrefs::kPublicChainId;
+                c.contract = Ed3kCreditPrefs::kPublicContract;
+            }
+            if (c.isPublicLedger() && m_data->ed3kCreditRpc.isEmpty())
+                m_data->ed3kCreditRpc = {Ed3kCreditPrefs::kPublicRpc};
+        }
 
         m_data->startVersion = kCurrentPrefsVersion;
         saveImpl(m_filePath);
@@ -8326,6 +8347,8 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "roomMediaPerHour" << YAML::Value << m_data->ed3kRoomMediaPerHour;
     out << YAML::Key << "jointDownloads" << YAML::Value << m_data->ed3kJointDownloads;
     out << YAML::Key << "candidates" << YAML::Value << m_data->ed3kCandidates;
+    out << YAML::Key << "candidateSources" << YAML::Value << m_data->ed3kCandidateSources;
+    out << YAML::Key << "candidateAliasPercent" << YAML::Value << m_data->ed3kCandidateAliasPercent;
     out << YAML::Key << "shareUsenetPosts" << YAML::Value << m_data->ed3kShareUsenetPosts;
     out << YAML::Key << "archiveContents" << YAML::Value << m_data->ed3kArchiveContents;
     out << YAML::Key << "lanUnlimited" << YAML::Value << m_data->ed3kLanUnlimited;

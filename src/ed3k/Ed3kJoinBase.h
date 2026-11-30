@@ -459,6 +459,13 @@ protected:
     /// only through a path): the node key; State (held under the anonymous key) on the
     /// anonymous node when anonCapable() and hiding. The count published; none: the last error.
     std::expected<std::uint32_t, ffi::Error> publishAliasRecords(std::span<const ffi::Bytes> records);
+    /// alias.md §3, §14.4: the `ed2k` ALIAS record of a file still downloaded, its bytes verified
+    /// under both hashes here, and its SOURCE record (packmule takes an ALIAS only for a shared
+    /// root). Taken back when the root is not shared any more. false: not shared yet, holding
+    /// back, declined, under the anonymous key, shared files off ed3k.
+    bool publishEarlyAlias(const ffi::Root& root, std::uint64_t size, const QString& name, const QByteArray& md4);
+    void withdrawEarlyAlias(const ffi::Root& root);
+    [[nodiscard]] bool earlyAliasOut(const ffi::Root& root) const { return m_earlyAliases.contains(root); }
     /// The set of manifest @p root taken back under either key.
     void unpublishSet(const ffi::Root& root);
     /// An anonCapable() join takes @p root (before it opens it): default, it shares or
@@ -668,6 +675,13 @@ private:
         std::deque<ReadBatch> batches;
         bool busy = false;
     };
+
+    /// publishEarlyAlias
+    struct EarlyAlias {
+        ffi::Bytes record;
+        bool source = false;   ///< the SOURCE record is ours too
+    };
+    std::map<ffi::Root, EarlyAlias> m_earlyAliases;
 
     // was: void onEventPolled(const ffi::Event& event, bool* handled);
     void onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool* handled);

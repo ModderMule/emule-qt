@@ -376,6 +376,9 @@ signals:
     /// the updater starts this GUI again, so quit.
     void coreUpdating(const QString& version, bool reopened);
 
+    /// thePrefs took over the core's values after an Options save or a file reload.
+    void preferencesMirrored();
+
     /// coreLink(), connectAttempts() or loadStage() changed.
     void coreLinkChanged();
 

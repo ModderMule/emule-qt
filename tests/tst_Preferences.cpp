@@ -566,6 +566,29 @@ private slots:
         QCOMPARE(mirror.ed3kHashCacheLowRamPercent(), 10);
     }
 
+    // candidate files: YAML only, clamped
+    void ed3kCandidateLimits_roundTrip()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+
+        Preferences prefs;
+        QCOMPARE(prefs.ed3kCandidateSources(), 100);
+        QCOMPARE(prefs.ed3kCandidateAliasPercent(), 50);
+        prefs.setEd3kCandidateSources(0);
+        QCOMPARE(prefs.ed3kCandidateSources(), 1);
+        prefs.setEd3kCandidateAliasPercent(101);
+        QCOMPARE(prefs.ed3kCandidateAliasPercent(), 100);
+        prefs.setEd3kCandidateSources(7);
+        prefs.setEd3kCandidateAliasPercent(0);
+        QVERIFY(prefs.saveTo(file));
+
+        Preferences loaded;
+        loaded.load(file);
+        QCOMPARE(loaded.ed3kCandidateSources(), 7);
+        QCOMPARE(loaded.ed3kCandidateAliasPercent(), 0);
+    }
+
     // ed3k Kad record store RAM: 0 = engine default, clamped; YAML and IPC round trip
     void ed3kKadStore_roundTrips()
     {
@@ -628,7 +651,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.btEnabled(), version < 3);
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -657,7 +680,7 @@ private slots:
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.nick(), version < 5 ? Preferences::defaultNick()
                                                 : QStringLiteral("https://emule-project.net"));
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -680,7 +703,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.ed3kHoster().maxStreams, uint32(expected));
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -700,7 +723,7 @@ private slots:
             Preferences loaded;
             QVERIFY(loaded.load(file));
             QCOMPARE(loaded.ed3kLanUnlimited(), version < 8);
-            QCOMPARE(loaded.startVersion(), 8u);
+            QCOMPARE(loaded.startVersion(), 9u);
         }
     }
 
@@ -1062,12 +1085,47 @@ private slots:
         }
     }
 
+    // v9: the public ledger where none was set; after it an emptied one stays off
+    void ed3kCredit_v9PublicLedger()
+    {
+        const QString other = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
+        const QStringList own{QStringLiteral("https://example.org/rpc")};
+        const QStringList ours{Ed3kCreditPrefs::kPublicRpc};
+        TempDir tmp;
+        int n = 0;
+        const auto reload = [&](uint32 version, uint64 chain, const QString& contract, const QStringList& rpc, Preferences& out) {
+            const auto file = tmp.filePath(QStringLiteral("ledger%1.yaml").arg(n++));
+            Preferences prefs;
+            prefs.setStartVersion(version);
+            Ed3kCreditPrefs c;
+            c.chainId = chain;
+            c.contract = contract;
+            prefs.setEd3kCredit(c);
+            prefs.setEd3kCreditRpc(rpc);
+            return prefs.saveTo(file) && out.load(file) && out.startVersion() == 9u;
+        };
+        Preferences unset, ownRpc, ownLedger, off;
+        QVERIFY(reload(8, 0, {}, {}, unset));
+        QVERIFY(unset.ed3kCredit().isPublicLedger());
+        QCOMPARE(unset.ed3kCreditRpc(), ours);
+        QVERIFY(reload(8, 0, {}, own, ownRpc));
+        QVERIFY(ownRpc.ed3kCredit().isPublicLedger());
+        QCOMPARE(ownRpc.ed3kCreditRpc(), own);
+        QVERIFY(reload(8, 31337, other, {}, ownLedger));
+        QCOMPARE(ownLedger.ed3kCredit().contract, other);
+        QVERIFY(ownLedger.ed3kCreditRpc().isEmpty());
+        QVERIFY(reload(9, 0, {}, {}, off));
+        QCOMPARE(off.ed3kCredit().chainId, uint64{0});
+        QVERIFY(off.ed3kCredit().contract.isEmpty());
+        QVERIFY(off.ed3kCreditRpc().isEmpty());
+    }
+
     void ed3kCredit_roundTrip()
     {
-        // no switch; §7.1: no default chain or contract
-        const Ed3kCreditPrefs none = Preferences().ed3kCredit();
-        QCOMPARE(none.chainId, uint64{0});
-        QVERIFY(none.contract.isEmpty());
+        // no switch; the public ledger is the default
+        QVERIFY(Preferences().ed3kCredit().isPublicLedger());
+        QCOMPARE(Preferences().ed3kCreditRpc(), QStringList{Ed3kCreditPrefs::kPublicRpc});
+        QVERIFY(!Ed3kCreditPrefs{}.isPublicLedger());
 
         TempDir tmp;
         const auto file = tmp.filePath(QStringLiteral("ed3k.yaml"));

@@ -238,7 +238,7 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
 
         const int first = model.sharedListColumn() + 1;
         const bool uploading = mode == ClientListMode::Uploading;
-        QCOMPARE(model.columnCount(), first + 7);
+        QCOMPARE(model.columnCount(), first + 12);
         QCOMPARE(model.headerData(first, Qt::Horizontal).toString(), QStringLiteral("Uploaded"));
         QCOMPARE(model.headerData(first + 3, Qt::Horizontal).toString(), QStringLiteral("Session Ratio"));
         QCOMPARE(model.data(model.index(0, first)).toString(), QStringLiteral("3.00 MB"));
@@ -261,9 +261,40 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
             const auto hidden = model.defaultHiddenColumns();
             QVERIFY(std::ranges::find(hidden, first + 4) == hidden.end());
         }
+        // PowerShare's source counts of the requested file: ext-only, the estimate shown at first
+        const int counts = first + 7;
+        for (int i = 0; i < 5; ++i)
+            expected.push_back(counts + i);
+        {
+            QCOMPARE(model.headerData(counts, Qt::Horizontal).toString(), QStringLiteral("Complete Sources (PowerShare)"));
+            const auto hidden = model.defaultHiddenColumns();
+            QVERIFY(std::ranges::find(hidden, counts) == hidden.end());
+            QVERIFY(std::ranges::find(hidden, counts + 1) != hidden.end());
+            for (int i = 0; i < 5; ++i) {
+                QCOMPARE(model.data(model.index(0, counts + i)).toString(), QString());   // unknown
+                QCOMPARE(model.data(model.index(0, counts + i), Qt::UserRole).toInt(), -1);
+            }
+            ClientRow counted = row;
+            counted.completeEstimate = 3;
+            counted.localComplete = 1;
+            counted.serverComplete = 0;
+            counted.serverSources = 4;
+            counted.kadSources = 12;
+            counted.partialPeers = 9;
+            counted.ed3kSources = 2;
+            model.setClients({counted});
+            QStringList shown;
+            for (int i = 0; i < 5; ++i)
+                shown << model.data(model.index(0, counts + i)).toString();
+            QCOMPARE(shown, (QStringList{QStringLiteral("3"), QStringLiteral("1"), QStringLiteral("0 of 4"),
+                                         QStringLiteral("12"), QStringLiteral("2")}));
+            QVERIFY(model.data(model.index(0, counts + 3), Qt::ToolTipRole).toString().contains(u'9'));
+            QVERIFY(model.data(model.index(0, counts + 4), Qt::ToolTipRole).toString().isEmpty());
+            model.setClients({row});
+        }
         QCOMPARE(model.extColumns(), expected);
 
-        const int software = uploading ? model.columnCount() - 2 : model.columnCount() - 3;
+        const int software = uploading ? first + 5 : first + 4;
         QCOMPARE(model.headerData(software, Qt::Horizontal).toString(), QStringLiteral("Software"));
         QCOMPARE(model.data(model.index(0, software)).toString(), QStringLiteral("Unknown"));
         ClientRow named = row;

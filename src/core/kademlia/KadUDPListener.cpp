@@ -108,7 +108,7 @@ void KademliaUDPListener::firewalledCheck(uint32 ip, uint16 udpPort,
         packet.writeUInt16(tcpPort);
         sendPacket(packet, KADEMLIA_FIREWALLED_REQ, ip, udpPort, senderKey, nullptr);
         logKad(QStringLiteral("Kad: Sent FIREWALLED_REQ (v1) to %1:%2, tcpPort=%3")
-                   .arg(ip).arg(udpPort).arg(tcpPort));
+                   .arg(ipToString(ip)).arg(udpPort).arg(tcpPort));
     }
 
     // Track so we accept the KADEMLIA_FIREWALLED_RES reply from this IP

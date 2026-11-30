@@ -34,6 +34,8 @@ class IPFilter;
 class UpDownClient;
 } // namespace eMule
 
+class tst_Kademlia;
+
 namespace eMule::kad {
 
 class Indexed;
@@ -215,6 +217,8 @@ signals:
     void networkOfflineChanged(bool offline);
 
 private:
+    friend class ::tst_Kademlia;   // firewall check without the process clock
+
     void process();
     void countSessionStats();
     uint32 calculateKadUsersNew() const;
@@ -231,6 +235,8 @@ private:
     void startCatchUp(time_t now, const QString& why);
     /// HELLO_REQ to a few random contacts so their HELLO_RES carry FIREWALLED_REQs. Not MFC.
     void probeFirewall(time_t now);
+    /// @p keepOpen: a TCP verdict already open keeps its counts.
+    RecheckFirewallResult runFirewallCheck(bool keepOpen);
     /// Run the firewall recheck within kFwRecheckAfterWake (sleep, network back, IP change).
     void scheduleFirewallRecheck(time_t now);
 
@@ -245,6 +251,7 @@ private:
     time_t m_nextSelfLookup = 0;
     time_t m_nextFirewallCheck = 0;
     time_t m_tcpRecheckStart = 0;   ///< last TCP recheck reset (setRecheckIP)
+    bool m_firstFwCheck = true;     ///< the check after connect has not run yet
     time_t m_nextFwProbe = 0;
     uint32 m_fwProbeRounds = 0;     ///< probe rounds left for the running TCP recheck
     time_t m_nextFindBuddy = 0;

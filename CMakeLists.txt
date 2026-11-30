@@ -661,11 +661,11 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Transfers menu "Highspeed Download (Credits)" (src/gui/utils/CreditDownloadMenu.h).
-# OFF builds NO_CREDIT_DOWNLOAD_MENU and drops it
+# OFF (default) drops the menu only; credits and their autostart stay
 # ---------------------------------------------------------------------------
-option(EMULE_CREDIT_DOWNLOAD_MENU "Transfers menu: highspeed download of single files for credits" ON)
-if(NOT EMULE_CREDIT_DOWNLOAD_MENU)
-    add_compile_definitions(NO_CREDIT_DOWNLOAD_MENU)
+option(EMULE_CREDIT_DOWNLOAD_MENU "Transfers menu: highspeed download of single files for credits" OFF)
+if(EMULE_CREDIT_DOWNLOAD_MENU)
+    add_compile_definitions(EMULE_CREDIT_DOWNLOAD_MENU=1)
 endif()
 
 # ---------------------------------------------------------------------------

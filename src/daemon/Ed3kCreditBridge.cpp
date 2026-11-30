@@ -90,8 +90,16 @@ QCborMap creditFiles(const IpcMessage& msg, const ed3k::Ed3kCredit& c)
         files.append(QCborMap{{QStringLiteral("h"), hash}, {QStringLiteral("mode"), int(f.mode)}, {QStringLiteral("factor"), qint64(f.factor)}});
     });
     const auto st = c.status();
+    using C = ed3k::Ed3kCredit;
+    const auto needed = [&c](C::FileMode mode) {
+        return qint64(C::AutoBid::fileNeeds(c.filePrice(mode, Ed3kCreditPrefs::kAutoFactorMin)));
+    };
     return QCborMap{{QStringLiteral("configured"), st.configured},
                     {QStringLiteral("autoActive"), st.autoActive},
+                    {QStringLiteral("onError"), int(c.canEnableFile(C::FileMode::On, 0))},
+                    {QStringLiteral("onNeeded"), needed(C::FileMode::On)},
+                    {QStringLiteral("manualError"), int(c.canEnableFile(C::FileMode::Manual, Ed3kCreditPrefs::kAutoFactorMin))},
+                    {QStringLiteral("manualNeeded"), needed(C::FileMode::Manual)},
                     {QStringLiteral("factor"), qint64(c.config().autoFactor)},
                     {QStringLiteral("files"), files}};
 }
@@ -223,7 +231,7 @@ QCborMap chainStatusToCbor()
 bool isCreditRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return t >= 1020 && t <= 1029;
+    return (t >= 1020 && t <= 1027) || type == IpcMsgType::GetEd3kCreditFiles || type == IpcMsgType::SetEd3kCreditFiles;
 }
 
 bool carriesKey(IpcMsgType type)

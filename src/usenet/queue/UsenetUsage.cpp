@@ -66,6 +66,10 @@ QString UsenetUsageTracker::usagePath()
 
 void UsenetUsageTracker::load()
 {
+    // Once: flush() wrote base + session, so reading that back as the base
+    // would add the session a second time.
+    if (m_loaded)
+        return;
     m_loaded = true;
 
     const QString path = usagePath();
@@ -111,8 +115,6 @@ void UsenetUsageTracker::load()
             if (!start.isEmpty())
                 row.periodStart = QDate::fromString(start, Qt::ISODate);
 
-            // Reload keeps whatever this session has already spent: the base is
-            // replaced, the session is not, so base + session stays honest.
             Entry& e = m_entries[row.accountId];
             e.stored = row;
         }

@@ -213,6 +213,11 @@ void tst_Ed3kPowerShare::requestersAndUploadedBytes()
     QTRY_VERIFY_WITH_TIMEOUT(f.got == data, 30000);
     f.stop();
     QVERIFY(asked);
+    const auto bytesOfRoot = shared.rootOf(md4)->bytes;
+    const QByteArray root(reinterpret_cast<const char*>(bytesOfRoot.data()), qsizetype(bytesOfRoot.size()));
+    QCOMPARE(power.hashOfRoot(root), md4);
+    QCOMPARE(power.hashOfRoot(QByteArray(32, char(9))), QByteArray());
+    QCOMPARE(power.hashOfRoot(QByteArray()), QByteArray());
     QTRY_VERIFY_WITH_TIMEOUT(bytes >= std::uint64_t(data.size()), 150000);
     shared.stop();
 }

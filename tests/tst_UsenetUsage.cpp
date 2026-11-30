@@ -69,6 +69,7 @@ private slots:
     void aClockThatMovesBackDoesNotResurrectAPeriod();
     void aBlockAccountNeverResets();
     void flushingTwiceChangesNothing();
+    void anEngineRestartDoesNotCountTheSessionTwice();
     void anUncleanExitLosesOnlyTheUnflushedSession();
     void aResetSurvivesTheNextFlush();
     void reapplyingTheServerListKeepsTheCounters();
@@ -179,6 +180,29 @@ void tst_UsenetUsage::flushingTwiceChangesNothing()
     reloaded.load();
     QCOMPARE(reloaded.periodBytes(QString::fromLatin1(kId)), 100);
     QCOMPARE(reloaded.totalBytes(QString::fromLatin1(kId)), 100);
+}
+
+void tst_UsenetUsage::anEngineRestartDoesNotCountTheSessionTwice()
+{
+    // Usenet switched off and on (#292): stop() flushes, start() loads again.
+    const QString id = QString::fromLatin1(kId);
+    plantUsage(nntpQuotaPeriodStart(4, QDate::currentDate()).toString(Qt::ISODate), 900, 5000);
+
+    UsenetUsageTracker t;
+    t.load();
+    t.setAccounts({meteredAccount(NntpQuotaKind::Monthly)});
+    t.add(id, 100);
+    for (int i = 0; i < 2; ++i) {
+        QVERIFY(t.flush());
+        t.load();
+        QCOMPARE(t.periodBytes(id), 1000);
+        QCOMPARE(t.totalBytes(id), 5100);
+    }
+
+    // spent while stopped (a preview): not lost either
+    t.add(id, 10);
+    t.load();
+    QCOMPARE(t.periodBytes(id), 1010);
 }
 
 void tst_UsenetUsage::anUncleanExitLosesOnlyTheUnflushedSession()

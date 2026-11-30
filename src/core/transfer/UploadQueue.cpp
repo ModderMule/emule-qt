@@ -532,9 +532,8 @@ bool UploadQueue::acceptNewClient(int curUploadSlots, uint32 datarate) const
         return false;
 
     uint32 tgtRate = targetClientDataRate(false);
-    uint32 minTgtRate = targetClientDataRate(true);
 
-    if (static_cast<uint32>(curUploadSlots) >= datarate / minTgtRate)
+    if (slotRateRefuses(curUploadSlots, datarate) && !targetRateSlotsOpen(getTickCount()))
         return false;
     // MFC lets UNLIMITED * 1024 wrap and relies on the ~1.4M result being out of reach
     // (srchybrid/UploadQueue.cpp:410); say it outright instead.
@@ -565,6 +564,13 @@ bool UploadQueue::forceNewClient(bool allowEmptyWaitingQueue)
 
     if (!acceptNewClient())
         return underfillAllowsSlot(curTick);
+
+    // Past the rate test only thanks to targetRateSlotsOpen(): one per second at any rate,
+    // a new slot needs time to show in it
+    if (curTick < m_lastStartUpload + SEC2MS(1)
+        && slotRateRefuses(curUploadSlots + m_foreignSlots, m_datarate)
+        && targetRateSlotsOpen(curTick))
+        return false;
 
     // USS veto — after the minimum slots, as MFC
     if (theApp.lastCommonRouteFinder && thePrefs.isDynUpEnabled()
@@ -1821,6 +1827,21 @@ const uint8* UploadQueue::servedFileId(const UpDownClient* client)
 {
     return client->blockRequests().empty() ? client->reqUpFileId()
                                            : client->blockRequests().front()->fileID.data();
+}
+
+bool UploadQueue::slotRateRefuses(int curUploadSlots, uint32 datarate) const
+{
+    return static_cast<uint32>(std::max(curUploadSlots, 0)) >= datarate / targetClientDataRate(true);
+}
+
+// Not MFC: its target is 3-25 KB/s, which slow peers reach. With a user target (12-256) a few
+// slow ones held the count at the floor for good, e.g. 4 of 13 slots at 113 of 3500 KB/s.
+// Limit / target stays the maximum.
+bool UploadQueue::targetRateSlotsOpen(uint64 curTick) const
+{
+    if (thePrefs.uploadSlotTargetRate() == 0 || thePrefs.isDynUpEnabled() || uploadCapKB() == UNLIMITED)
+        return false;
+    return m_underfillSince != 0 && curTick >= m_underfillSince + kUnderfillSlotMs;
 }
 
 bool UploadQueue::underfillHasRoom() const

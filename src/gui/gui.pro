@@ -400,7 +400,8 @@ HEADERS += \
 
 # VPN referral links: shown by default. `qmake CONFIG+=no_promotions` drops them
 no_promotions: DEFINES += NO_PROMOTIONS
-no_credit_download_menu: DEFINES += NO_CREDIT_DOWNLOAD_MENU
+# Transfers menu "Highspeed Download (Credits)": off by default. `qmake CONFIG+=credit_download_menu` adds it
+credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
 
 # BitTorrent: on by default, as in CMake (EMULE_BITTORRENT). `qmake CONFIG+=no_emule_bittorrent` turns it off
 !no_emule_bittorrent {

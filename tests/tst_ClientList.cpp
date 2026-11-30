@@ -618,6 +618,11 @@ void tst_ClientList::kadFirewallAck_oncePerAskedAddress()
     QVERIFY(list.takeKadFirewallAck(ip));
     QVERIFY(!list.takeKadFirewallAck(ip));
     QVERIFY(list.isKadFirewallCheckIP(ip));   // the callback is still let in
+
+    // A new recheck: the same node vouches again, once
+    list.resetKadFirewallAcks();
+    QVERIFY(list.takeKadFirewallAck(ip));
+    QVERIFY(!list.takeKadFirewallAck(ip));
 }
 
 // The relay takes servedBuddyLimit() (8 at the default capacity) KADEMLIA_CALLBACK_REQ per minute from one

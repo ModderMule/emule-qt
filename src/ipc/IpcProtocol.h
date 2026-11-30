@@ -1019,7 +1019,7 @@ enum class IpcMsgType : int {
     /// [id, place] -> [ok] — 0 = first
     MoveEd3kNameList        = 1019,
 
-    // ed3k credits (1020-1029, src/daemon/Ed3kCreditBridge.cpp, credit.md). The credit key is
+    // ed3k credits (1020-1027, 1222-1223, src/daemon/Ed3kCreditBridge.cpp, credit.md). The credit key is
     // a secret: these go to a local GUI only (403 for a remote one); never logged.
     // Failure: [false, {error: string}]. The rest is in GetEd3kStatus "credit".
     /// [] -> [ok, {address}] — a new key replaces credit.key (a new address, §2)
@@ -1048,12 +1048,13 @@ enum class IpcMsgType : int {
     ReadEd3kStakeClaim      = 1027,
     // -- highspeed download per file (Transfers menu), Ed3kCreditBridge
     /// [[MD4 (32 hex) or root (64 hex)]] -> [ok, {configured, autoActive, factor (tenths, the
-    ///   prefs'), files: [{h, mode (0 off, 1 the prefs' factor, 2 own), factor (tenths, mode 2)}]}]
+    ///   prefs'), onError, onNeeded, manualError, manualNeeded (Set's error and needed of mode 1 and
+    ///   of mode 2 at the lowest factor; error 0 = may), files: [{h, mode (0 off, 1 the prefs' factor, 2 own), factor (tenths, mode 2)}]}]
     ///   — only files with an ed3k root
-    GetEd3kCreditFiles      = 1028,
+    GetEd3kCreditFiles      = 1222,   // was 1028: AddEd3kPassLink's
     /// [[hash], mode, factor (tenths, mode 2)] -> [ok, {set: n}]. Failure: [false, {error: 1 not
     ///   in use, 2 overdrawn, 3 not enough credits, 4 autostart running (mode 0), needed (µ, 3)}]
-    SetEd3kCreditFiles      = 1029,
+    SetEd3kCreditFiles      = 1223,   // was 1029: AnswerEd3kPaidScopes'
 
     // ed3k plumbing (1030-1039): node list sources (bootstrap.md §3), Ed3kBridge.cpp
     /// [link: string (ed3k:nodes?url=…&key=…)] -> [ok, {ask}]; PushEd3kBootstrapAsk follows.

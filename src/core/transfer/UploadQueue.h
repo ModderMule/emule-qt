@@ -299,6 +299,11 @@ private:
     /// The file a slot is being served from: its head block's, else the one it asked for.
     [[nodiscard]] static const uint8* servedFileId(const UpDownClient* client);
 
+    /// MFC's rate test: the slots don't carry their minimum rate on average.
+    [[nodiscard]] bool slotRateRefuses(int curUploadSlots, uint32 datarate) const;
+    /// User target rate (uploadSlotTargetRate) and a known limit, missed for kUnderfillSlotMs:
+    /// slots may grow to limit / target whatever the peers take.
+    [[nodiscard]] bool targetRateSlotsOpen(uint64 curTick) const;
     /// underfillAllowsSlot() without its timers: below the limit, under the cap, line not busy.
     [[nodiscard]] bool underfillHasRoom() const;
 

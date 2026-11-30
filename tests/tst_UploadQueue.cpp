@@ -192,6 +192,7 @@ private slots:
 
     // Slot gating — extra slots while below the limit (uploadUnderfillSlots)
     void underfillSlots_upToTwiceTheLadderWhileBelowTheLimit();
+    void slotTargetRate_slowPeersDontHoldTheCountAtTheFloor();
 };
 
 namespace {
@@ -4077,6 +4078,35 @@ void tst_UploadQueue::underfillSlots_upToTwiceTheLadderWhileBelowTheLimit()
     thePrefs.setMaxUpload(0);
     thePrefs.setMaxGraphUploadRate(0);
     QVERIFY(!queue.underfillAllowsSlot(later));        // no limit, nothing to fill
+}
+
+void tst_UploadQueue::slotTargetRate_slowPeersDontHoldTheCountAtTheFloor()
+{
+    SlotGateGuard gates;
+    const bool savedUnderfill = thePrefs.uploadUnderfillSlots();
+    const auto restore = qScopeGuard([&] { thePrefs.setUploadUnderfillSlots(savedUnderfill); });
+    thePrefs.setUploadUnderfillSlots(false);
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(3500);
+    thePrefs.setUploadSlotTargetRate(256);   // 13 slots
+    constexpr uint32 slow = 113 * 1024;
+
+    UploadQueue queue;
+    QVERIFY(!queue.acceptNewClient(4, slow));
+    queue.recycleDeadSlots(getTickCount());
+    QVERIFY(!queue.acceptNewClient(4, slow));          // not below the limit long enough
+
+    UploadQueue below;
+    below.recycleDeadSlots(getTickCount() - UploadQueue::kUnderfillSlotMs);
+    QVERIFY(below.acceptNewClient(4, slow));
+    QVERIFY(below.acceptNewClient(12, slow));
+    QVERIFY(!below.acceptNewClient(13, slow));         // the configured count stays the maximum
+
+    thePrefs.setUploadSlotTargetRate(0);               // automatic: as MFC
+    QVERIFY(!below.acceptNewClient(100, slow));
+    thePrefs.setUploadSlotTargetRate(256);
+    thePrefs.setDynUpEnabled(true);                    // USS sizes the line itself
+    QVERIFY(!below.acceptNewClient(4, slow));
 }
 
 QTEST_GUILESS_MAIN(tst_UploadQueue)

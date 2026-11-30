@@ -21,6 +21,7 @@
 #include <libtorrent/load_torrent.hpp>
 
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -190,6 +191,15 @@ struct World {
     /// what each step finds
     std::map<Ed3kCandidates::Step, Ed3kCandidates::Hits> finds;
     std::vector<Ed3kCandidates::Step> asked;
+    /// serve(): blocks from here on wait for giveRest()
+    std::uint64_t serveUpTo = ~std::uint64_t(0);
+    struct Waiting {
+        std::uint64_t id;
+        std::uint64_t offset;
+        std::uint32_t len;
+        QByteArray data;
+    };
+    std::vector<Waiting> waiting;
 
     bool up(DownloadQueue* queue)
     {
@@ -269,17 +279,62 @@ struct World {
                 (void)a.engine()->queueSet(a.now(), r->node, 0, 0);
                 *handled = true;
             } else if (const auto* w = std::get_if<event::WantBlock>(&ev); w && w->root == root) {
-                auto buf = ::ed3k::Buffer::alloc(w->len);
-                if (buf && w->offset + w->len <= std::uint64_t(data.size())) {
-                    std::memcpy(buf->bytes().data(), data.constData() + w->offset, w->len);
-                    (void)a.engine()->blockProvide(a.now(), w->id, std::move(*buf));
-                } else {
-                    (void)a.engine()->blockFail(a.now(), w->id);
-                }
+                const Waiting ask{w->id, w->offset, w->len, data};
+                if (w->offset >= serveUpTo)
+                    waiting.push_back(ask);
+                else
+                    answer(ask);
                 *handled = true;
             }
         });
         return root;
+    }
+
+    void answer(const Waiting& w)
+    {
+        auto buf = ::ed3k::Buffer::alloc(w.len);
+        if (buf && w.offset + w.len <= std::uint64_t(w.data.size())) {
+            std::memcpy(buf->bytes().data(), w.data.constData() + w.offset, w.len);
+            (void)a.engine()->blockProvide(a.now(), w.id, std::move(*buf));
+        } else {
+            (void)a.engine()->blockFail(a.now(), w.id);
+        }
+    }
+
+    void giveRest()
+    {
+        serveUpTo = ~std::uint64_t(0);
+        for (const Waiting& w : std::exchange(waiting, {}))
+            answer(w);
+        a.pump();
+    }
+
+    /// The root another node (A) finds in Kad for an eD2K hash and size.
+    std::optional<::ed3k::Root> aliasSeen(const QByteArray& hash, std::uint64_t size, int ms = 20000)
+    {
+        std::vector<std::uint8_t> id(hash.begin(), hash.end());
+        for (int i = 7; i >= 0; --i)
+            id.push_back(std::uint8_t((size >> (8 * i)) & 0xff));
+        std::optional<::ed3k::Root> found;
+        for (QDeadlineTimer until(ms); !found && !until.hasExpired();) {
+            auto search = a.engine()->aliasSearchStart(a.now(), "ed2k", id, ED3K_REL_SAME, size);
+            if (!search)
+                return std::nullopt;
+            bool ended = false;
+            const auto c = QObject::connect(&a, &Ed3kSession::eventPolled, [&](const ::ed3k::Event& ev, bool*) {
+                if (const auto* f = std::get_if<::ed3k::event::AliasFound>(&ev); f && f->search == *search)
+                    ended = true;
+            });
+            a.pump();
+            (void)QTest::qWaitFor([&] { return ended; }, 5000);
+            QObject::disconnect(c);
+            if (auto next = a.engine()->aliasSearchNext(*search); next && *next)
+                found = (*next)->root;
+            (void)a.engine()->aliasSearchEnd(*search);
+            if (!found)
+                QTest::qWait(500);
+        }
+        return found;
     }
 
     /// Shares files of A over ed3k under made up eD2K hashes (no ALIAS for the real ones); roots.
@@ -354,6 +409,7 @@ private slots:
     void namesMatchByWordsAndExtension();
     void onlyEqualSizesOfOtherNetworksAreTried();
     void theStepsRunInOrderUntilOneFinds();
+    void onlyDownloadsShortOfSourcesAreLookedUp();
 
     void aRightEd3kRootFeedsAnEd2kDownload();
     void aWrongEd3kRootIsDiscardedAndTheEd2kFileFinishes();
@@ -362,7 +418,14 @@ private slots:
     void aDifferenceAfterTheProofIsFoundToo();
     void anEd2kPartHeldByOthersIsNotLostToAWrongRoot();
 
+    void halfProvenTheAliasGoesOutBeforeTheEnd();
+    void withoutAPercentNoAliasGoesOutEarly();
+    void anAliasOfAPairProvenWrongIsTakenBack();
+    void anEd2kPartFailingUnderTheRootEndsTheCandidate();
+    void anUnprovenRootIsNotSharedOn();
+
     void aRightEd2kFileFeedsAnEd3kDownload();
+    void anEd3kDownloadPublishesTheAliasToo();
     void aWrongEd2kFileFailsAtItsFirstBlock();
     void withoutBlockValuesTheRootJudgesTheWholeFile();
     void aWrongWholeFileIsDiscarded();
@@ -491,6 +554,27 @@ void tst_Ed3kCandidates::theStepsRunInOrderUntilOneFinds()
     QTest::qWait(300);
     w.cand->tick();
     QCOMPARE(w.asked.size(), std::size_t(4));
+}
+
+void tst_Ed3kCandidates::onlyDownloadsShortOfSourcesAreLookedUp()
+{
+    QCOMPARE(Ed3kCandidates::kEnoughSources, 100);
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const auto root = w.serve(payload(kThreeParts, 1));
+    w.downloads->held = true;
+    QVERIFY(w.downloads->add(Ed3kDownloadSpec{.root = root, .size = kThreeParts, .name = kName}).has_value());
+    w.downloads->addSourceTo(root, sourceOf(w.a));
+    w.cand->setLimits(1, 50);
+    w.asked.clear();
+    QTRY_VERIFY_WITH_TIMEOUT(w.downloads->info(root)->sources >= 1, 30000);
+    QTest::qWait(300);
+    if (w.asked.empty()) {
+        w.cand->tick();
+        QVERIFY(w.asked.empty());   // one source, one is enough
+    }
+    w.cand->setLimits(2, 50);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), !w.asked.empty()), 10000);
 }
 
 // -- eD2K download, ed3k root ------------------------------------------------
@@ -634,6 +718,133 @@ void tst_Ed3kCandidates::anEd2kPartHeldByOthersIsNotLostToAWrongRoot()
     QCOMPARE(md4(finished(hash)), md4(data));
 }
 
+// -- early ALIAS ---------------------------------------------------------------
+
+void tst_Ed3kCandidates::halfProvenTheAliasGoesOutBeforeTheEnd()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    w.serveUpTo = 38 * kBlock;   // part 0: 47 %
+    const auto root = w.serve(data);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    // the last part from eD2K: 6 %, checked under the root too
+    give(pf, data, 2 * PARTSIZE, kThreeParts);
+    QVERIFY(flushUntil([&] { return pf->isPartVerified(2); }, 10000));
+    QVERIFY(!w.aliasSeen(hash, kThreeParts, 1000));
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.join->candidateAliasOut(hash); }));
+    QVERIFY(pf->totalGapSize() > 0);
+    QVERIFY(w.join->provenBytes(hash) * 2 >= kThreeParts);
+    // others find the root by the eD2K hash now
+    QCOMPARE(w.aliasSeen(hash, kThreeParts), std::optional(root));
+    w.giveRest();
+    QVERIFY(flushUntil([&] { return !m_done.isEmpty(); }));
+    QCOMPARE(md4(finished(hash)), md4(data));
+}
+
+void tst_Ed3kCandidates::withoutAPercentNoAliasGoesOutEarly()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    w.serveUpTo = 38 * kBlock;
+    const auto root = w.serve(data);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    w.cand->setLimits(100, 0);
+    const QByteArray hash = ed2kOf(data).hash;
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
+    QVERIFY(flushUntil([&] { w.cand->tick(); return pf->isPartVerified(0); }));
+    for (int i = 0; i < 5; ++i) {
+        w.join->sync();
+        QTest::qWait(200);
+    }
+    QVERIFY(!w.join->candidateAliasOut(hash));
+    QCOMPARE(w.join->provenBytes(hash), std::uint64_t(0));
+    QVERIFY(!w.aliasSeen(hash, kThreeParts, 1000));
+}
+
+void tst_Ed3kCandidates::anAliasOfAPairProvenWrongIsTakenBack()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    QByteArray other = data;
+    for (qsizetype i = qsizetype(2 * PARTSIZE + 3 * kBlock); i < other.size(); ++i)
+        other[i] = char(~other[i]);
+    w.serveUpTo = 38 * kBlock;
+    w.cand->setLimits(100, 40);   // part 0 is 47 %
+    const auto root = w.serve(other);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
+    QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.join->candidateAliasOut(hash); }));
+    // the last part differs
+    w.giveRest();
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !refused.isEmpty(); }));
+    QVERIFY(!w.join->candidateAliasOut(hash));
+    // not kept in the engine either
+    const auto record = Ed3kShared::ed2kAlias(hash, kThreeParts, root, kName);
+    QCOMPARE(w.b.engine()->unpublishAlias(w.b.now(), std::span{&record, 1}).value_or(true), false);
+    give(pf, data, 0, kThreeParts);
+    QVERIFY(flushUntil([&] { return !m_done.isEmpty(); }));
+    QCOMPARE(md4(finished(hash)), md4(data));
+}
+
+// the candidate's own bytes are right, a part eD2K peers gave is another one under the root
+void tst_Ed3kCandidates::anEd2kPartFailingUnderTheRootEndsTheCandidate()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    QByteArray other = data;
+    for (qsizetype i = qsizetype(PARTSIZE + 3 * kBlock); i < qsizetype(2 * PARTSIZE); ++i)
+        other[i] = char(~other[i]);
+    w.serveUpTo = 38 * kBlock;   // part 0
+    const auto root = w.serve(other);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    give(pf, data, PARTSIZE, 2 * PARTSIZE);
+    QVERIFY(flushUntil([&] { return pf->isPartVerified(1); }, 10000));
+    const auto hit = ed3kHit(root, kThreeParts);
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {hit};
+    QSignalSpy pairs(w.join.get(), &Ed3kEd2kJoin::pairChanged);
+    QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !refused.isEmpty(); }));
+    QCOMPARE(pairs.first().at(1).value<Ed3kEd2kJoin::Pair>(), Ed3kEd2kJoin::Pair::Trusted);
+    QCOMPARE(w.join->pairOf(hash), Ed3kEd2kJoin::Pair::False);
+    QVERIFY(!w.join->candidateAliasOut(hash));
+    QVERIFY(w.cand->isRefused(hash, hit));
+    QVERIFY(pf->isPartVerified(0) && pf->isPartVerified(1));   // what passed the eD2K hash stays
+}
+
+void tst_Ed3kCandidates::anUnprovenRootIsNotSharedOn()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    w.serveUpTo = 32 * kBlock;   // two whole pieces, no whole part
+    const auto root = w.serve(data);
+    PartFile* pf = addPartFile(data);
+    QVERIFY(pf);
+    const QByteArray hash = ed2kOf(data).hash;
+    w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(root, kThreeParts)};
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.join->ed3kBytes(hash) >= 32 * kBlock; }));
+    for (int i = 0; i < 3; ++i) {
+        w.join->sync();
+        QTest::qWait(100);
+    }
+    QCOMPARE(w.join->pairOf(hash), Ed3kEd2kJoin::Pair::Unknown);
+    // was shared under the guessed eD2K hash
+    QVERIFY(!w.b.engine()->fileClose(w.b.now(), root));
+}
+
 // -- ed3k download, eD2K file --------------------------------------------------
 
 void tst_Ed3kCandidates::aRightEd2kFileFeedsAnEd3kDownload()
@@ -684,6 +895,37 @@ void tst_Ed3kCandidates::aRightEd2kFileFeedsAnEd3kDownload()
     QVERIFY(!m_queue->fileByID(u8(ed2k.hash)));
     QVERIFY(m_done.isEmpty());
     QVERIFY(w.hiddenEmpty());
+}
+
+void tst_Ed3kCandidates::anEd3kDownloadPublishesTheAliasToo()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const auto root = w.serve(data);
+    w.downloads->held = true;
+    QVERIFY(w.downloads->add(Ed3kDownloadSpec{.root = root, .size = kThreeParts, .name = kName}).has_value());
+    w.downloads->addSourceTo(root, sourceOf(w.a));
+    QTRY_VERIFY_WITH_TIMEOUT(w.downloads->hasBlockValues(root), 30000);
+    const Ed2k ed2k = ed2kOf(data);
+    w.finds[Ed3kCandidates::Step::Ed2kKad] = {ed2kHit(ed2k.hash, kThreeParts)};
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(bytesOf(root)).has_value()), 30000);
+    PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
+    QVERIFY(hidden && hidden->fileIdentifier().setMD4HashSet(ed2k.parts));
+    const uint32 first = hidden->isPartAllowed(0) ? 0 : 1;
+    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    give(hidden, data, first * PARTSIZE, (first + 1) * PARTSIZE);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !confirmed.isEmpty(); }));
+    give(hidden, data, 0, 2 * PARTSIZE);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.downloads->ed2kAliasOut(root); }));
+    QCOMPARE(w.downloads->info(root)->state, Ed3kDownloadInfo::State::Downloading);
+    QVERIFY(w.downloads->info(root)->done * 2 >= kThreeParts);
+    QCOMPARE(w.aliasSeen(ed2k.hash, kThreeParts), std::optional(root));
+    // cancelled: no longer shared, no record kept
+    QVERIFY(w.downloads->cancel(root));
+    QVERIFY(!w.downloads->ed2kAliasOut(root));
+    const auto record = Ed3kShared::ed2kAlias(ed2k.hash, kThreeParts, root, kName);
+    QCOMPARE(w.b.engine()->unpublishAlias(w.b.now(), std::span{&record, 1}).value_or(true), false);
 }
 
 void tst_Ed3kCandidates::aWrongEd2kFileFailsAtItsFirstBlock()

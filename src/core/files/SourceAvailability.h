@@ -49,6 +49,8 @@ struct SourceAvailability {
     static constexpr uint32 kMinRatioSources = 3;
 
     [[nodiscard]] static bool due(const Answer& a, int64 now);
+    /// Answered, and not too old to count.
+    [[nodiscard]] static bool fresh(const Answer& a, int64 now);
 
     /// Complete sources including us: the highest of the local, server, Kad and ed3k figures —
     /// the same peers show up in all of them, so never summed. Kad's and ed3k's holders are first

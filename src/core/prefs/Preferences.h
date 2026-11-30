@@ -65,9 +65,14 @@ enum class HttpCacheServerAction : uint8 {
 };
 
 /// Credits of the ed3k node (credit.md), YAML `ed3k: credit:`, IPC keys `ed3kCredit*`.
-/// Off by default (§9); no default chain or contract (§7.1). The key is not a preference:
-/// Config/ed3k/credit.key (Ed3kCredit).
+/// A config starts with the public network's ledger (publicLedger()); a named network never
+/// uses it (§7.1). The key is not a preference: Config/ed3k/credit.key (Ed3kCredit).
 struct Ed3kCreditPrefs {
+    // public network: Avalanche L1, our node
+    static constexpr uint64 kPublicChainId = 4662;
+    static constexpr QLatin1StringView kPublicContract{"0x7dB47ff66ED4827F340C422dE2C13429DA50dB10"};
+    static constexpr QLatin1StringView kPublicRpc{
+        "https://chain.emule-qt.org:2096/ext/bc/2Z5DuiCiPPdcsJYcGs6LYYTbzr3zLbxkq2EqWikdviMUwmmzc6/rpc"};
     // both sides are always on once the network's ledger is known
     uint64 chainId = 0;            ///< ed3kCreditChainId; 0 = none set
     QString contract;              ///< ed3kCreditContract: 0x + 40 hex; empty = none set
@@ -92,6 +97,18 @@ struct Ed3kCreditPrefs {
     }
     /// the bid of the autostart in µ per MiB
     [[nodiscard]] uint64 autoPrice() const { return uint64(autoFactor) * 100'000; }
+    /// defaults of a config: the ledger of the public network
+    [[nodiscard]] static Ed3kCreditPrefs publicLedger()
+    {
+        Ed3kCreditPrefs c;
+        c.chainId = kPublicChainId;
+        c.contract = kPublicContract;
+        return c;
+    }
+    [[nodiscard]] bool isPublicLedger() const
+    {
+        return chainId == kPublicChainId && contract.compare(kPublicContract, Qt::CaseInsensitive) == 0;
+    }
     bool operator==(const Ed3kCreditPrefs&) const = default;
 };
 
@@ -1759,6 +1776,14 @@ public:
     void setEd3kJointDownloads(bool val);
     [[nodiscard]] bool ed3kCandidates() const;
     void setEd3kCandidates(bool val);
+    /// Downloads with fewer sources look for candidates. YAML only (`candidateSources`).
+    [[nodiscard]] int ed3kCandidateSources() const;
+    void setEd3kCandidateSources(int val);
+    static constexpr int kMaxEd3kCandidateSources = 100000;
+    /// Share of a file proven under both hashes from which a candidate's `ed2k` ALIAS goes out
+    /// before the download is complete; 0 = never before. YAML only (`candidateAliasPercent`).
+    [[nodiscard]] int ed3kCandidateAliasPercent() const;
+    void setEd3kCandidateAliasPercent(int val);
 
     /// Share Usenet posts over ed3k. Off holds them back (usenet.md §6): no article list,
     /// post set or nzb/nzb-file ALIAS records go out; the members are shared all the same. Default on.

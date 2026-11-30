@@ -465,6 +465,30 @@ void MainWindow::applyFeatureTabs()
     // the hoster proxy's store node follows the hoster switch
     if (m_sharedFilesPanel)
         m_sharedFilesPanel->setProxyCacheVisible(thePrefs.hosterDownloadsOn());
+
+    m_torrentsShown = !isTabHidden(TabTorrents);
+    m_hosterShown = !isTabHidden(TabHoster);
+    m_usenetShown = !isTabHidden(TabUsenet);
+}
+
+void MainWindow::applyFeatureSwitches()
+{
+    // a feature switched on brings its button back, even one removed from a customized toolbar
+    bool toolbarChanged = false;
+    if (!m_torrentsShown && !isTabHidden(TabTorrents))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Torrents);
+    if (!m_hosterShown && !isTabHidden(TabHoster))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Hoster);
+    if (!m_usenetShown && !isTabHidden(TabUsenet))
+        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Usenet);
+
+    m_serverPanel->logWidget()->setLeecherTabVisible(thePrefs.antiLeecher() || thePrefs.clientAnalyzer());
+    m_searchPanel->setEd3kMethodVisible(thePrefs.ed3kEnabled());
+    m_searchPanel->setTorrentSearchVisible(thePrefs.btEnabled());
+    if (toolbarChanged)
+        rebuildToolbar();   // applies the tabs too
+    else
+        applyFeatureTabs();
 }
 
 void MainWindow::onToolbarAction(QAction* action)
@@ -556,6 +580,11 @@ void MainWindow::setIpcClient(IpcClient* ipc)
         connect(ipc, &IpcClient::clientSharedFilesReceived, this,
                 &MainWindow::onClientSharedFilesReceived, Qt::UniqueConnection);
 
+    // network switches are the core's: the GUI copy lands after Options closed
+    if (ipc)
+        connect(ipc, &IpcClient::preferencesMirrored, this, &MainWindow::applyFeatureSwitches,
+                Qt::UniqueConnection);
+
     // ed3k node label: asked once per connection, then pushed
     if (ipc) {
         connect(ipc, &IpcClient::connected, this, &MainWindow::requestEd3kStatus, Qt::UniqueConnection);
@@ -614,24 +643,12 @@ void MainWindow::showOptionsDialog(int page)
     const bool hadActiveBold = thePrefs.showActiveDownloadsBold();
     const int hadDepth3D = thePrefs.depth3D();
     const int hadDateFormat = theUiState.dateFormat();
-    const bool hadTorrents = !isTabHidden(TabTorrents);
-    const bool hadHoster = !isTabHidden(TabHoster);
-    const bool hadUsenet = !isTabHidden(TabUsenet);
 
     dlg.exec();
     updateSpeedLimitTip();
     applyTrayIconVisibility();
     applyToolbarBadges();
     m_ircPanel->applyChatPrefs();
-
-    // a feature switched on brings its button back, even one removed from a customized toolbar
-    bool toolbarChanged = false;
-    if (!hadTorrents && !isTabHidden(TabTorrents))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Torrents);
-    if (!hadHoster && !isTabHidden(TabHoster))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Hoster);
-    if (!hadUsenet && !isTabHidden(TabUsenet))
-        toolbarChanged |= restoreToolbarButton(ToolbarButtonId::Usenet);
 
     // Progress bars and date columns read the prefs at paint; paused rows get no push to repaint them
     if (thePrefs.showDwlPercentage() != hadDwlPercentage
@@ -641,8 +658,8 @@ void MainWindow::showOptionsDialog(int page)
         || theUiState.dateFormat() != hadDateFormat)
         update();
 
-    // Rebuild toolbar if speed graph visibility or the button order changed
-    if (toolbarChanged || thePrefs.showSpeedGraph() != hadSpeedGraph)
+    // Rebuild toolbar if speed graph visibility changed
+    if (thePrefs.showSpeedGraph() != hadSpeedGraph)
         rebuildToolbar();
     else if (m_speedGraph)
         m_speedGraph->setTimeRangeMinutes(
@@ -669,10 +686,7 @@ void MainWindow::showOptionsDialog(int page)
     updateWindowTitle();
 
     m_serverPanel->logWidget()->setIpcTabVisible(thePrefs.enableIpcLog());
-    m_serverPanel->logWidget()->setLeecherTabVisible(thePrefs.antiLeecher() || thePrefs.clientAnalyzer());
-    m_searchPanel->setEd3kMethodVisible(thePrefs.ed3kEnabled());
-    m_searchPanel->setTorrentSearchVisible(thePrefs.btEnabled());
-    applyFeatureTabs();
+    applyFeatureSwitches();   // again on preferencesMirrored: the core's values land later
     m_serverPanel->refreshUpdateUrl();   // Options "List..." edits the same URL
     updateFreeSpaceLabel();
     updateSessionTotalsLabel();

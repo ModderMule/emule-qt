@@ -121,6 +121,7 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/Scheduler.h"
 #include "transfer/QueuePositions.h"
+#include "transfer/PowerShare.h"
 #include "transfer/UploadQueue.h"
 #include "utils/FolderList.h"
 #include "utils/PathUtils.h"
@@ -209,6 +210,33 @@ void addQueuePositions(const QCborArray& uploading, QCborArray& waiting, const s
         QCborMap m = waiting.at(i).toMap();
         m.insert(QStringLiteral("nextPos"), pos[size_t(i)]);
         waiting[i] = m;
+    }
+}
+
+/// GetUploads: the source counts of the requested file on every row of it, for the
+/// PowerShare columns. @p counts is kept over both lists: one walk per file.
+using SourceCountsByFile = std::unordered_map<const KnownFile*, QCborMap>;
+void addSourceCounts(QCborMap& row, const KnownFile* file, SourceCountsByFile& counts)
+{
+    if (!file)
+        return;
+    const auto [it, isNew] = counts.try_emplace(file);
+    if (isNew)
+        it->second = powerShareSourceCounts(*file);
+    for (const auto& [key, value] : std::as_const(it->second))
+        row.insert(key, value);
+}
+
+/// The same for the ed3k rows, their files by root.
+void addEd3kSourceCounts(QCborArray& rows, const PowerShare& power, SourceCountsByFile& counts)
+{
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        QCborMap m = rows.at(i).toMap();
+        const QByteArray root = QByteArray::fromHex(m.value(QStringLiteral("root")).toString().toLatin1());
+        if (const KnownFile* file = root.isEmpty() ? nullptr : power.ed3kFile(root)) {
+            addSourceCounts(m, file, counts);
+            rows[i] = m;
+        }
     }
 }
 
@@ -843,6 +871,7 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
     QCborArray uploading;
     QCborArray waiting;
     std::vector<uint64> ed2kScores;   // per eD2K waiting row, for its rank
+    SourceCountsByFile sourceCounts;
     if (theApp.uploadQueue) {
         // A slot past the active count draws its bar greyed (MFC UploadClient.cpp:57-70).
         const auto activeSlots = static_cast<uint32>(theApp.uploadQueue->maxActiveClientsShortTime());
@@ -852,15 +881,23 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
                               || c->uploadState() == UploadState::Connecting;
             m.insert(QStringLiteral("upBarGreyed"), sending && c->slotNumber() > activeSlots);
             m.insert(QStringLiteral("slot"), static_cast<qint64>(c->slotNumber()));
+            addSourceCounts(m, c->uploadFile(), sourceCounts);
             uploading.append(m);
         });
         theApp.uploadQueue->forEachWaiting([&](UpDownClient* c) {
-            waiting.append(toCbor(*c));
+            QCborMap m = toCbor(*c);
+            addSourceCounts(m, c->uploadFile(), sourceCounts);
+            waiting.append(m);
             ed2kScores.push_back(c->queueScore());
         });
     }
     // the ed3k upload queue next to eD2K's (network "ed3k")
     Ed3kUploadsBridge::appendRows(uploading, waiting);
+    const auto* da = DaemonApp::instance();
+    if (const PowerShare* power = da && da->coreSession() ? da->coreSession()->powerShare() : nullptr) {
+        addEd3kSourceCounts(uploading, *power, sourceCounts);
+        addEd3kSourceCounts(waiting, *power, sourceCounts);
+    }
     addQueuePositions(uploading, waiting, ed2kScores);
     // BitTorrent peers of joined torrents (all torrents in single transfer mode)
     Ed3kUploadsBridge::appendNetworkUploading(uploading);

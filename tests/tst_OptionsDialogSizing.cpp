@@ -18,6 +18,7 @@
 
 #include "app/UiState.h"
 #include "controls/AccordionSidebar.h"
+#include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/OptionsSearch.h"
@@ -35,6 +36,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -168,6 +170,7 @@ private slots:
     // --- values loaded into the pages (offline: IpcClient nullptr) ---------
     void anUnlimitedLimitParksAtTheCapacity();
     void theIpcLogBoxShowsTheStoredValue();
+    void anEmptiedLedgerUrlTakesTheDefault();
     void aLargeQueueSizeSurvivesTheSlider();
     void theSlotTargetRateSurvivesTheSlider();
     void aLargeConnectionLimitSurvivesTheSpin();
@@ -464,6 +467,33 @@ void TestOptionsDialogSizing::theIpcLogBoxShowsTheStoredValue()
     QVERIFY(box);
     QVERIFY(box->isChecked());
     thePrefs.setEnableIpcLog(false);
+}
+
+/// OK/Apply (validate) with no ledger URL: the built-in one again, not with another ledger.
+void TestOptionsDialogSizing::anEmptiedLedgerUrlTakesTheDefault()
+{
+    QWidget host;
+    Ed3kOptionsPages pages(nullptr, &host);
+    auto* rpc = host.findChild<QPlainTextEdit*>(QStringLiteral("ed3kCreditRpc"));
+    QVERIFY(rpc);
+    const auto after = [&](const QString& chain, const QString& contract, const QString& url) {
+        QCborMap p;
+        p.insert(QStringLiteral("ed3kCreditChainId"), chain);
+        p.insert(QStringLiteral("ed3kCreditContract"), contract);
+        pages.load(p);
+        rpc->setPlainText(url);
+        return pages.validate() ? rpc->toPlainText() : QStringLiteral("invalid");
+    };
+    const QString ours = Ed3kCreditPrefs::kPublicRpc;
+    const QString chain = QString::number(Ed3kCreditPrefs::kPublicChainId);
+    const QString contract = Ed3kCreditPrefs::kPublicContract;
+    const QString other = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
+    const QString own = QStringLiteral("https://example.org/rpc");
+    QCOMPARE(after(chain, contract, {}), ours);
+    QCOMPARE(after(chain, contract, QStringLiteral(" \n ")), ours);
+    QCOMPARE(after(chain, contract, own), own);
+    QCOMPARE(after({}, {}, {}), ours);
+    QCOMPARE(after(QStringLiteral("31337"), other, {}), QString());
 }
 
 /// The slider stopped at 30 000, so a larger stored queue was cut down by the next OK.

@@ -123,13 +123,9 @@ Ed3kCredit::FileModeResult Ed3kCredit::setFileMode(const ffi::Root& root, FileMo
         if (m_files.erase(root) == 0)
             return FileModeResult::Ok;
     } else {
-        if (!m_configured)
-            return FileModeResult::NotInUse;
-        if (m_status.overdrawn)
-            return FileModeResult::Overdrawn;
         factor = mode == FileMode::Manual ? std::clamp(factor, Ed3kCreditPrefs::kAutoFactorMin, Ed3kCreditPrefs::kAutoFactorMax) : 0;
-        if (m_auto.estimated() < AutoBid::fileNeeds(filePrice(mode, factor)))
-            return FileModeResult::NotEnough;
+        if (const auto can = canEnableFile(mode, factor); can != FileModeResult::Ok)
+            return can;
         if (!m_files.contains(root) && m_files.size() >= kFilesMax)
             m_files.erase(m_files.begin());
         FileBid& f = m_files[root];
@@ -142,6 +138,17 @@ Ed3kCredit::FileModeResult Ed3kCredit::setFileMode(const ffi::Root& root, FileMo
     updateFiles();
     bid(root);
     m_session.pump();
+    return FileModeResult::Ok;
+}
+
+Ed3kCredit::FileModeResult Ed3kCredit::canEnableFile(FileMode mode, std::uint32_t factor) const
+{
+    if (!m_configured)
+        return FileModeResult::NotInUse;
+    if (m_status.overdrawn)
+        return FileModeResult::Overdrawn;
+    if (m_auto.estimated() < AutoBid::fileNeeds(filePrice(mode, factor)))
+        return FileModeResult::NotEnough;
     return FileModeResult::Ok;
 }
 
@@ -515,7 +522,7 @@ void Ed3kCredit::apply()
         m_problem = QStringLiteral("the ed3k node is not running");
         return;
     }
-    // §7.1: both parameters from the network, no defaults
+    // §7.1: both parameters from the network
     const auto contract = parseAddress(m_prefs.contract);
     if (m_prefs.chainId == 0 || !contract) {
         unconfigure(QStringLiteral("no chain ID or ledger contract set"));

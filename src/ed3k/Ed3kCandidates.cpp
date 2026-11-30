@@ -157,6 +157,8 @@ void Ed3kCandidates::setEnabled(bool on)
     if (on == m_enabled)
         return;
     m_enabled = on;
+    if (m_join)
+        m_join->setCandidateAliasPercent(on ? m_aliasPercent : 0);
     if (on) {
         m_tick.start();
         return;
@@ -167,6 +169,14 @@ void Ed3kCandidates::setEnabled(bool on)
     m_jobs.clear();
     if (m_join)
         m_join->withdrawCandidates();
+}
+
+void Ed3kCandidates::setLimits(int sources, int aliasPercent)
+{
+    m_enoughSources = std::max(1, sources);
+    m_aliasPercent = std::clamp(aliasPercent, 0, 100);
+    if (m_join)
+        m_join->setCandidateAliasPercent(m_enabled ? m_aliasPercent : 0);
 }
 
 void Ed3kCandidates::onPartVerdict(const QByteArray& md4, std::uint32_t part, bool ok)
@@ -244,6 +254,11 @@ void Ed3kCandidates::tick()
     std::vector<QByteArray> targets;   // a step may end a job
     for (const auto& [target, job] : m_jobs)
         targets.push_back(target);
+    // the fewest sources first: they need the lookup and the hidden downloads most
+    std::map<QByteArray, int> sources;
+    for (const auto& [target, job] : m_jobs)
+        sources[target] = sourcesOf(job);
+    std::ranges::stable_sort(targets, {}, [&](const QByteArray& t) { return sources[t]; });
     for (const QByteArray& target : targets)
         if (const auto it = m_jobs.find(target); it != m_jobs.end())
             advance(it->second, now);
@@ -311,11 +326,11 @@ int Ed3kCandidates::sourcesOf(const Job& job) const
 {
     if (job.ed3kTarget) {
         const auto d = m_downloads ? m_downloads->info(job.root) : std::nullopt;
-        return d ? d->sources : kEnoughSources;
+        return d ? d->sources : m_enoughSources;
     }
     const PartFile* pf = partFile(job);
     if (!pf)
-        return kEnoughSources;
+        return m_enoughSources;
     const auto info = m_join ? m_join->infoOf(job.target) : std::nullopt;
     return pf->validSourcesCount() + (info ? info->sources : 0);
 }
@@ -352,7 +367,7 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
         if (openNext(job, now))
             return;
     }
-    if (sourcesOf(job) >= kEnoughSources) {
+    if (sourcesOf(job) >= m_enoughSources) {
         job.since = now;
         return;
     }
@@ -428,6 +443,15 @@ void Ed3kCandidates::onFound(const QByteArray& target, std::uint64_t generation,
     logEd3kDebug([&]() -> QString { return QStringLiteral("\"%1\": candidates, step %2: %3 of %4 hits match")
                      .arg(argStr(job.name), argStr(int(job.step) - 1), argStr(taken), argStr(hits.size())); });
     // the next tick opens the first or runs the next step
+}
+
+void Ed3kCandidates::publishAlias(Job& job)
+{
+    // what the feed gives passed the MD4 of its part, and the root when it was taken
+    if (m_aliasPercent <= 0 || !job.ed3kTarget || !job.isConfirmed || job.current->kind != CandidateHit::Kind::Ed2k || !m_downloads
+        || m_downloads->ed2kAliasOut(job.root) || job.both < job.size / 100 * std::uint64_t(m_aliasPercent))
+        return;
+    (void)m_downloads->publishEd2kAlias(job.root, job.current->id);
 }
 
 bool Ed3kCandidates::wanted(const Job& job, const CandidateHit& hit) const
@@ -530,6 +554,7 @@ void Ed3kCandidates::pump(Job& job, qint64 now)
     if (!job.isConfirmed && received == 0 && now - job.openedAt > kRepickMs && (now - job.openedAt) % kRepickMs < kTickMs)
         job.units.clear();
     allow(job);
+    publishAlias(job);
     readMore(job);
 }
 
@@ -674,6 +699,7 @@ void Ed3kCandidates::onRead(const QByteArray& target, const QString& key, std::v
         switch (m_downloads->offerBlock(job.root, c.offset, data, job.rootProven)) {
         case Ed3kDownloads::Outside::Taken:
             job.bytes += std::uint64_t(c.data.size());
+            job.both += std::uint64_t(c.data.size());
             if (!job.isConfirmed)
                 confirm(job);
             break;
@@ -711,6 +737,7 @@ void Ed3kCandidates::hashWhole(Job& job)
                 return;
             }
             job.rootProven = true;
+            job.both = job.size;
             self->confirm(job);
         }, Qt::QueuedConnection);
     });
@@ -776,6 +803,8 @@ void Ed3kCandidates::wrong(Job& job, const QString& why)
         s[QLatin1String("refused")] = list;
         s.remove(QLatin1String("confirmed"));
     });
+    if (job.ed3kTarget && m_downloads)
+        m_downloads->withdrawEd2kAlias(job.root);
     const QByteArray target = job.target;
     // every byte not proven by the download's own hash goes, also of a once proven one
     dropCurrent(job, true);
@@ -791,6 +820,7 @@ void Ed3kCandidates::dropCurrent(Job& job, bool unproven)
     job.reading = false;
     job.hashing = false;
     job.rootProven = false;
+    job.both = 0;
     job.parts.clear();
     job.units.clear();
     if (job.ed3kTarget && m_downloads)

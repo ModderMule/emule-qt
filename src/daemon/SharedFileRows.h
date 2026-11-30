@@ -38,6 +38,12 @@ void setSharedFileOriginSource(SharedFileOriginSource source);
 /// "hoster"; absent keys read as no.
 void insertSharedFileOrigin(QCborMap& row, const QString& filePath, const QByteArray& hash);
 
+/// The source counts PowerShare goes by: "completeEstimate", "localComplete" (requesters'
+/// word), "serverComplete" of "serverSources", "kadSources", "ed3kSources", and the
+/// requesters with only some parts, "partialPeers" and "ed3kPartialPeers". Absent: unknown,
+/// or too old to count. Walks the file's requesters.
+[[nodiscard]] QCborMap powerShareSourceCounts(const KnownFile& kf);
+
 /// The row of a shared file, or of a part file with data that is not shared yet.
 [[nodiscard]] QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
                                      const SharedFileLoad& load);

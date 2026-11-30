@@ -15,6 +15,8 @@
 #include <QDateTime>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstring>
 
 namespace eMule::ed3k {
@@ -22,6 +24,11 @@ namespace eMule::ed3k {
 namespace {
 
 constexpr int kTickMs = 2000;
+/// hash blob (Ed3kDownloads::offerBlock): head, then a value per block
+constexpr std::size_t kHashHead = 45;
+constexpr std::size_t kHashLen = 32;
+/// blocks read and checked per round (proveMore): 16 MiB
+constexpr std::size_t kProveBlocks = 64;
 
 qint64 nowMs()
 {
@@ -316,6 +323,22 @@ void Ed3kEd2kJoin::withdrawCandidates()
             dropRoot(f, false, QStringLiteral("candidates off"));
 }
 
+std::uint64_t Ed3kEd2kJoin::provenBytes(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    std::uint64_t bytes = 0;
+    if (it != m_files.end())
+        for (const std::uint64_t off : it->second.proven)
+            bytes += blockEnd(it->second, off) - off + 1;
+    return bytes;
+}
+
+bool Ed3kEd2kJoin::candidateAliasOut(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return it != m_files.end() && it->second.root && earlyAliasOut(*it->second.root);
+}
+
 void Ed3kEd2kJoin::sync()
 {
     if (!m_started)
@@ -350,6 +373,7 @@ void Ed3kEd2kJoin::sync()
         std::erase_if(f.hints, [](const Hint& h) { return h.told && !h.answered && h.stream == 0; });
         if (f.shareDirty)
             shareVerified(f);
+        proveMore(f);
         // eD2K finished the parts of an untrusted guess without its bytes: others
         if (const PartFile* pf = f.candidate && f.pair == Pair::Unknown ? partFile(md4) : nullptr;
             pf && std::ranges::all_of(f.candidateParts, [pf](std::uint32_t p) { return pf->isPartVerified(p); })) {
@@ -755,6 +779,8 @@ void Ed3kEd2kJoin::dropRoot(File& f, bool falsePair, const QString& why)
     f.blocks.clear();
     f.whole.clear();
     f.hashes.clear();
+    f.proven.clear();
+    f.proving = false;
     releaseHints(f);
     if (guess && falsePair)
         emit candidateFalse(md4, root);
@@ -795,6 +821,9 @@ void Ed3kEd2kJoin::shareVerified(File& f)
 {
     f.shareDirty = false;
     const PartFile* pf = partFile(f.md4);
+    // an unproven guess: the share would name an eD2K hash nobody vouches for (§7.4)
+    if (f.candidate && f.pair != Pair::Trusted)
+        return;
     // values needed to serve more than one block (§7.2)
     if (!m_started || !f.root || !pf || (f.hashes.empty() && f.size > kBlock))
         return;
@@ -887,6 +916,69 @@ void Ed3kEd2kJoin::judgeCandidate(File& f, std::uint32_t part, bool pure)
     if (f.pair == Pair::Trusted && !pure && ++f.candidateFails < 2)
         return;
     dropRoot(f, true, QStringLiteral("eD2K part %1 failed: the candidate is another file").arg(part));
+}
+
+void Ed3kEd2kJoin::proveMore(File& f)
+{
+    if (m_aliasPercent <= 0 || !f.candidate || !f.root || f.pair != Pair::Trusted || f.proving || f.hashes.empty()
+        || earlyAliasOut(*f.root))
+        return;
+    const PartFile* pf = partFile(f.md4);
+    if (!pf)
+        return;
+    const std::uint64_t proven = provenBytes(f.md4);
+    if (proven >= f.size / 100 * std::uint64_t(m_aliasPercent)) {
+        // not shared yet (no whole piece): the next tick
+        (void)publishEarlyAlias(*f.root, f.size, f.name, f.md4);
+        return;
+    }
+    struct Check {
+        FileRead read;
+        std::array<std::uint8_t, kHashLen> value{};
+    };
+    std::vector<Check> checks;
+    for (std::uint64_t off = 0; off < f.size && checks.size() < kProveBlocks; off += kBlock) {
+        const std::uint64_t end = blockEnd(f, off);
+        const std::size_t at = kHashHead + std::size_t(off / kBlock) * kHashLen;
+        if (f.proven.contains(off) || f.hashes.size() < at + kHashLen || !pf->isPartVerified(std::uint32_t(off / PARTSIZE))
+            || !pf->isPartVerified(std::uint32_t(end / PARTSIZE)))
+            continue;
+        Check c{FileRead{pf->dataFilePath(), off, std::uint32_t(end - off + 1)}, {}};
+        std::memcpy(c.value.data(), f.hashes.data() + at, kHashLen);
+        checks.push_back(std::move(c));
+    }
+    if (checks.empty())
+        return;
+    f.proving = true;
+    runHashJob([this, md4 = f.md4, root = *f.root, checks = std::move(checks)](const std::atomic<bool>& cancel) -> std::function<void()> {
+        std::vector<std::uint64_t> good;
+        std::optional<std::uint64_t> bad;
+        for (const Check& c : checks) {
+            if (cancel || bad)
+                break;
+            const auto data = readFile(c.read);
+            if (!data)
+                continue;   // read again later
+            const auto cv = ffi::blockValue(c.read.offset, spanOf(*data));
+            if (cv && std::memcmp(cv->data(), c.value.data(), kHashLen) == 0)
+                good.push_back(c.read.offset);
+            else if (cv)
+                bad = c.read.offset;
+        }
+        return [this, md4, root, good = std::move(good), bad] {
+            const auto it = m_files.find(md4);
+            if (it == m_files.end() || it->second.root != root)
+                return;
+            File& f = it->second;
+            f.proving = false;
+            // §14.4: the part passed MD4, its block fails under the root
+            if (bad) {
+                dropRoot(f, true, QStringLiteral("the block at %1 of a verified eD2K part fails under the root").arg(*bad));
+                return;
+            }
+            f.proven.insert(good.begin(), good.end());
+        };
+    });
 }
 
 } // namespace eMule::ed3k
