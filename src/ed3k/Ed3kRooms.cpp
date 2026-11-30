@@ -1330,6 +1330,15 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
     // the network's history repeats stored and shown posts (room.md §4.3: since 0 at start)
     if (!r.postIds.insert(p.id).second) {
         r.unconfirmed.erase(p.id);
+        // ToDo: remove once all clients use the new post id formula (see renamePost)
+        // stored with an answer to an old id the core resolves now
+        const auto post = p.replyTo && r.postIds.contains(*p.replyTo) ? std::ranges::find(r.posts, p.id, &Post::id) : r.posts.end();
+        if (post != r.posts.end() && post->replyTo != p.replyTo) {
+            post->replyTo = p.replyTo;
+            postsChanged(p.room);
+            emit postsRemoved(bytesOf(p.room.bytes), {bytesOf(p.id)});
+            emit postShown(bytesOf(p.room.bytes), bytesOf(p.id));
+        }
         return;
     }
     Post post;

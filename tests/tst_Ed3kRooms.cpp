@@ -201,6 +201,7 @@ private slots:
     void leaveKeepsOrDropsTheRoomKey();
     void postsStoredAcrossRestart();
     void postsOfOldIdFormulaMerged();
+    void storedAnswerToOldIdRepaired();
     void postsOfPrivateRoomSealed();
     void mediaFetchedFromNeighbour_data();
     void mediaFetchedFromNeighbour();
@@ -993,6 +994,47 @@ void tst_Ed3kRooms::postsOfOldIdFormulaMerged()
     QTest::qWait(1100);   // the same second and text would be the same post
     QVERIFY(post(ra, *room, QStringLiteral("first")).fieldBool(0));
     QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 4, 10000);
+}
+
+// an answer stored with a post id not held takes the one the core resolved (older nodes name
+// posts by the old id formula)
+// ToDo: remove with Ed3kRooms::renamePost once all clients use the new post id formula
+void tst_Ed3kRooms::storedAnswerToOldIdRepaired()
+{
+    thePrefs.setEd3kRoomHistoryStore(true);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    const std::uint16_t aPort = a.udpPort();
+    Ed3kRooms ra(a);
+    const IpcMessage made = create(ra, QStringLiteral("Alone"), 0, QStringLiteral("solo"));
+    QVERIFY(made.fieldBool(0));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room.has_value());
+    QVERIFY(post(ra, *room, QStringLiteral("asked")).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 1, 10000);
+    const auto asked = ra.find(*room)->posts.front().id;
+    QVERIFY(ra.post(*room, QStringLiteral("answer"), asked).has_value());
+    QTRY_COMPARE_WITH_TIMEOUT(texts(ra, *room).size(), 2, 10000);
+    a.stop();
+    eMule::ed3k::flushBlobWrites();
+
+    const QString file = QDir(QDir(a.stateDir()).filePath(QStringLiteral("rooms"))).filePath(hexOf(*room) + QStringLiteral(".posts"));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCborArray list = QCborValue::fromCbor(f.readAll()).toArray();
+    f.close();
+    QCOMPARE(list.size(), 2);
+    QCborMap m = list.at(1).toMap();
+    m[QStringLiteral("replyTo")] = QByteArray(16, '\x33');
+    list[1] = m;
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(list.toCborValue().toCbor());
+    f.close();
+
+    QVERIFY(a.start(loopback(da.path(), aPort)));
+    QTRY_VERIFY_WITH_TIMEOUT(ra.find(*room) && ra.find(*room)->posts.size() == 2 && ra.find(*room)->posts.back().replyTo == asked, 10000);
 }
 
 // room.md §5.1, §5.2: the owner lists a public room; another node finds it by a word of its
