@@ -4265,7 +4265,7 @@ On queue: we wait in its upload queue.</source>
 <context>
     <name>eMule::ClientListModel</name>
     <message>
-        <location filename="../src/gui/controls/ClientListModel.cpp" line="+436"/>
+        <location filename="../src/gui/controls/ClientListModel.cpp" line="+467"/>
         <location line="+13"/>
         <location line="+13"/>
         <location line="+15"/>
@@ -4312,19 +4312,29 @@ On queue: we wait in its upload queue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-272"/>
-        <location line="+251"/>
+        <location line="-287"/>
+        <location line="+266"/>
         <location line="+32"/>
         <source>Software</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-410"/>
         <source>anonymous</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="+90"/>
+        <source>Credit modifier (1 to 10) from what the client uploaded to us; it multiplies its queue score.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Client Analyzer factor from the client&apos;s behaviour; it multiplies its queue score. Empty while the Client Analyzer is off or has no record of the client.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Networks</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4334,12 +4344,22 @@ On queue: we wait in its upload queue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+1"/>
+        <source>DL/UP Modifier</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Client Analyzer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+205"/>
         <source>Available Parts</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4411,12 +4431,12 @@ On queue: we wait in its upload queue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-381"/>
+        <location line="-407"/>
         <source>place %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+99"/>
         <source>Country</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4451,7 +4471,7 @@ On queue: we wait in its upload queue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+313"/>
         <source>QUIC</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4466,22 +4486,22 @@ On queue: we wait in its upload queue.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-369"/>
-        <location line="+212"/>
+        <location line="-395"/>
+        <location line="+238"/>
         <location line="+15"/>
         <source>Yes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-227"/>
-        <location line="+212"/>
+        <location line="-253"/>
+        <location line="+238"/>
         <location line="+15"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-93"/>
-        <location line="+92"/>
+        <location line="-97"/>
+        <location line="+96"/>
         <source>Unknown</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7117,9 +7137,9 @@ Its names are then resolved after the lists you already follow.</source>
 <context>
     <name>eMule::Ed3kOptionsPages</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+536"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+545"/>
         <location line="+11"/>
-        <location line="+555"/>
+        <location line="+567"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -7129,7 +7149,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-655"/>
+        <location line="-667"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7149,7 +7169,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+95"/>
+        <location line="+107"/>
         <source>Ports</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7190,12 +7210,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1700"/>
+        <location line="+1701"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1698"/>
+        <location line="-1699"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7226,7 +7246,7 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+920"/>
-        <location line="+552"/>
+        <location line="+553"/>
         <location line="+341"/>
         <source>Not valid</source>
         <translation type="unfinished"></translation>
@@ -7252,7 +7272,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2081"/>
+        <location line="-2094"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7298,7 +7318,7 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+704"/>
+        <location line="+716"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -7308,7 +7328,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-740"/>
+        <location line="-752"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7333,7 +7353,17 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+3"/>
+        <source>Enable candidate files download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&lt;p&gt;eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have exactly the same size and a like name.&lt;/p&gt;&lt;p&gt;This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. So ALIAS records are tried first.&lt;/p&gt;&lt;p&gt;The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. Not used while hiding. eD2K downloads need the option above too.&lt;/p&gt;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+55"/>
         <source>UDP port of the ed3k node. On the eD2K UDP port it shares that socket. A change restarts the node.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7425,12 +7455,12 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1626"/>
+        <location line="+1627"/>
         <source> credits/MiB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1633"/>
+        <location line="-1634"/>
         <source>Never pay (receipts only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7663,12 +7693,12 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1495"/>
+        <location line="+1496"/>
         <source>not read yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1493"/>
+        <location line="-1494"/>
         <source>The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8070,12 +8100,12 @@ Off: they are never shared there, also inside the incoming folder.</source>
     </message>
     <message>
         <location line="+39"/>
-        <location line="+549"/>
+        <location line="+550"/>
         <source>Not reachable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-472"/>
+        <location line="-473"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8134,12 +8164,12 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <location line="+11"/>
         <location line="+148"/>
         <location line="+33"/>
-        <location line="+44"/>
+        <location line="+45"/>
         <source> GiB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-223"/>
+        <location line="-224"/>
         <source>Traffic left that is kept for your own downloads.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8215,12 +8245,12 @@ Off: they are never shared there, also inside the incoming folder.</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+40"/>
+        <location line="+41"/>
         <source> credits per MiB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-40"/>
         <source>Lowest bid taken for a fetch.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8230,7 +8260,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Largest file fetched in one go from a hoster that can&apos;t resume a download.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8285,7 +8315,8 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-38"/>
+        <location line="+45"/>
         <source>No limit</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8398,7 +8429,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-586"/>
+        <location line="-587"/>
         <source>Download through these multi-hosters</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8433,7 +8464,7 @@ The check goes on by itself; the login is kept for later.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+113"/>
         <source>Compare sample pieces (about 2 % extra)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8489,7 +8520,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-555"/>
+        <location line="-556"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -8509,7 +8540,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+500"/>
         <source>Hashing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8541,7 +8572,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1560"/>
+        <location line="-1561"/>
         <source>JSON-RPC endpoints of the ledger, one URL per line, best of different operators. They go through the proxy you configured. Without one, receipts are signed and kept, nothing is offered or settled.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8581,7 +8612,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8772,7 +8803,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1162"/>
+        <location line="-1163"/>
         <source>ed3k</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15055,7 +15086,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+512"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+513"/>
         <source>* %1 is now known as %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15400,12 +15431,12 @@ Please choose another:</source>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+624"/>
+        <location line="+691"/>
         <source>ed3k room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1208"/>
+        <location line="-1275"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -15652,22 +15683,23 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+291"/>
+        <location line="+294"/>
         <source>Admit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-289"/>
+        <location line="-292"/>
+        <location line="+436"/>
         <source>Ban (30 days)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="-419"/>
         <source>Banned members...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+169"/>
         <source>The media and history limits were not set</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15683,11 +15715,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+60"/>
         <source>Member</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-60"/>
         <source>Banned until</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15697,7 +15730,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-372"/>
         <source>Remove moderator</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15727,7 +15760,12 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+5"/>
+        <source>Invite posts...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Your anonymous key is used, as in this room.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15895,7 +15933,22 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+71"/>
+        <source>Invite posts - %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Invite posts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>* Your next post answers %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32618,7 +32671,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+840"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+845"/>
         <source>Downloads</source>
         <translation></translation>
     </message>

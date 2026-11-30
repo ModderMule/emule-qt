@@ -41,6 +41,7 @@
 #include <QFormLayout>
 #include <QIcon>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
@@ -1105,6 +1106,9 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
         menu.addAction(skinIcon(QStringLiteral(":/icons/Restore.ico")), tr("Banned members..."), this,
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kBans(tab); })
             ->setEnabled(!tab->row().value(QStringLiteral("bans")).toArray().isEmpty());
+        // §2.7: no client shows these posts, so a flood of them is seen only here
+        menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Invite posts..."), this,
+                       [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kInvitePosts(tab); });
     }
 }
 
@@ -1467,6 +1471,70 @@ void IrcPanel::showEd3kBans(Ed3kRoomTab* tab)
             moderateEd3kMember(room, int(Moderation::Lift), item->data(0, Qt::UserRole).toString());
             delete item;
         }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    layout->addWidget(buttons);
+    dlg.resize(420, 300);
+    dlg.exec();
+}
+
+void IrcPanel::showEd3kInvitePosts(Ed3kRoomTab* tab)
+{
+    if (!tab || !m_ipc)
+        return;
+    // the count as it is now, not as of the last row
+    m_ipc->requestEd3kRooms(this, [self = QPointer<IrcPanel>(this), tab = QPointer<Ed3kRoomTab>(tab)](const IpcMessage& reply) {
+        if (!self || !tab)
+            return;
+        self->onEd3kRooms(reply);
+        // never a dialog's own loop inside the reply
+        QTimer::singleShot(0, self, [self, tab] {
+            if (self && tab)
+                self->openEd3kInvitePosts(tab);
+        });
+    });
+}
+
+void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
+{
+    FitDialog dlg(this);
+    dlg.setWindowTitle(tr("Invite posts - %1").arg(tab->title()));
+    auto* layout = new QVBoxLayout(&dlg);
+    auto* note = new QLabel(tr("Invitations to private chats are not shown as posts, but they fill the history of the room. "
+                               "Ban a member that sends far too many."), &dlg);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto* list = new QTreeWidget(&dlg);
+    list->setHeaderLabels({tr("Member"), tr("Invite posts")});
+    list->setRootIsDecorated(false);
+    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    for (const QCborValue& v : tab->row().value(QStringLiteral("invitePosts")).toArray()) {
+        const QCborMap p = v.toMap();
+        const QString key = p.value(QStringLiteral("key")).toString();
+        const Ed3kRoomTab::Post* last = tab->lastPostOf(key);
+        auto* item = new QTreeWidgetItem(list);
+        item->setText(0, QStringLiteral("%1#%2").arg(last ? last->nick : tab->nickOf(key), p.value(QStringLiteral("id")).toString().left(4)));
+        item->setToolTip(0, key);
+        item->setData(0, Qt::UserRole, key);
+        item->setData(1, Qt::DisplayRole, p.value(QStringLiteral("count")).toInteger());
+    }
+    list->sortItems(1, Qt::DescendingOrder);
+    list->resizeColumnToContents(0);
+    layout->addWidget(list);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    auto* ban = buttons->addButton(tr("Ban (30 days)"), QDialogButtonBox::ActionRole);
+    const auto may = [tab](const QTreeWidgetItem* item) {
+        const QString key = item->data(0, Qt::UserRole).toString();
+        return key != tab->memberKey() && (!tab->isModerator(key) || tab->isOwner());
+    };
+    ban->setEnabled(false);
+    connect(list, &QTreeWidget::itemSelectionChanged, ban, [list, ban, may] { ban->setEnabled(std::ranges::any_of(list->selectedItems(), may)); });
+    connect(ban, &QPushButton::clicked, &dlg, [this, list, may, room = tab->room()] {
+        for (QTreeWidgetItem* item : list->selectedItems())
+            if (may(item)) {
+                moderateEd3kMember(room, int(Moderation::Ban), item->data(0, Qt::UserRole).toString());
+                delete item;
+            }
     });
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);

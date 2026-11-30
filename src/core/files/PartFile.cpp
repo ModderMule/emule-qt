@@ -229,7 +229,8 @@ void PartFile::addToSharedFiles()
         return;
 
     setStatus(PartFileStatus::Ready);
-    theApp.sharedFileList->safeAddKFile(this);
+    if (!m_candidate)
+        theApp.sharedFileList->safeAddKFile(this);
 }
 
 // ===========================================================================
@@ -415,6 +416,45 @@ bool PartFile::isComplete(uint32 part) const
         partEnd = fs - 1;
 
     return isComplete(partStart, partEnd);
+}
+
+bool PartFile::isPartVerified(uint32 part) const
+{
+    if (part >= partCount() || !isComplete(part) || isCorruptedPart(part))
+        return false;
+    if (part < m_changedParts.size() && m_changedParts[part])
+        return false;
+    if ((part < m_partsAwaitingHashset.size() && m_partsAwaitingHashset[part])
+        || !fileIdentifier().hasExpectedMD4HashCount())
+        return false;
+    const uint64 start = uint64(part) * PARTSIZE;
+    return isCompleteBDSafe(start, std::min<uint64>(start + PARTSIZE, uint64(fileSize())) - 1);
+}
+
+uint64 PartFile::reopenUnverified(const std::vector<Gap>& ranges)
+{
+    const auto done = [this] { return m_status == PartFileStatus::Complete || m_status == PartFileStatus::Completing; };
+    if (ranges.empty() || done() || m_destroying)
+        return 0;
+    // buffered bytes would be written over what eD2K sends for the new gaps
+    flushBuffer();
+    if (done())
+        return 0;
+    uint64 reopened = 0;
+    for (const Gap& r : ranges) {
+        for (auto p = static_cast<uint32>(r.start / PARTSIZE); p <= static_cast<uint32>(r.end / PARTSIZE); ++p) {
+            if (isPartVerified(p))
+                continue;
+            const uint64 from = std::max<uint64>(r.start, uint64(p) * PARTSIZE);
+            const uint64 to = std::min<uint64>(r.end, uint64(p + 1) * PARTSIZE - 1);
+            const uint64 filled = to - from + 1 - totalGapSizeInRange(from, to);
+            if (filled == 0)
+                continue;
+            reopened += filled;
+            addGap(from, to);
+        }
+    }
+    return reopened;
 }
 
 bool PartFile::isPureGap(uint64 start, uint64 end) const
@@ -948,7 +988,7 @@ bool PartFile::getNextRequestedBlock(UpDownClient* sender,
     const EndPhase phase = endPhase();
 
     auto senderHasPart = [&](uint32 p) {
-        return sender->completeSource() || (p < partStatus.size() && partStatus[p] != 0);
+        return isPartAllowed(p) && (sender->completeSource() || (p < partStatus.size() && partStatus[p] != 0));
     };
 
     // Next block of a part not yet requested by anyone, shrunk around requested
@@ -1201,7 +1241,8 @@ uint64 PartFile::getNextHttpRange(UpDownClient* sender, uint64 maxBytes,
 {
     // BEP 19: rarity means nothing to a server that has it all; what costs is the
     // number of requests. So take the biggest hole and fill it in long ranges.
-    if (!sender || maxBytes == 0 || m_gapList.empty())
+    // a candidate takes eD2K peers only
+    if (!sender || maxBytes == 0 || m_gapList.empty() || m_candidate)
         return 0;
 
     struct Span { uint64 start; uint64 end; const UpDownClient* holder; };
@@ -1437,7 +1478,7 @@ uint64 PartFile::reservePartForExternalTransfer(uint32 partNumber,
 {
     out.clear();
 
-    if (partNumber >= partCount() || isComplete(partNumber))
+    if (partNumber >= partCount() || isComplete(partNumber) || !isPartAllowed(partNumber))
         return 0;
 
     uint64 covered = 0;
@@ -2964,7 +3005,7 @@ bool PartFile::savePartFile()
 void PartFile::completeFile(bool alreadyVerified)
 {
     // The flush below can land here again, and so can a late caller.
-    if (m_completionRunning)
+    if (m_completionRunning || m_candidate)
         return;
     m_completionRunning = true;
 
@@ -5031,7 +5072,8 @@ PartDigestRequest PartFile::digestRequest(uint32 partNumber)
 void PartFile::completeIfVerified()
 {
     // Wrong size: finishing would deliver a truncated file
-    if (!m_gapList.empty() || m_destroying || m_sizeContradicted)
+    // A candidate only feeds an ed3k download
+    if (!m_gapList.empty() || m_destroying || m_sizeContradicted || m_candidate)
         return;
 
     if (std::ranges::find(m_changedParts, true) != m_changedParts.end()) {

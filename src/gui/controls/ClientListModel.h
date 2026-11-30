@@ -14,6 +14,8 @@
 #include "utils/ClientIcons.h"
 
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -91,6 +93,9 @@ struct ClientRow {
     bool isConnected = false;      // has active socket connection
     int64_t queueRating = 0;       // MFC GetScore(false, false, true)
     int64_t queueScore = 0;        // MFC GetScore(false)
+    std::optional<double> scoreRatio;     ///< Known Clients: credit modifier; unset = no credits
+    std::optional<double> analyzerScore;  ///< Known Clients: Client Analyzer factor; unset = off or no record
+    QString analyzerReasons;              ///< why it is low
     int64_t lastUpRequestDelay = 0;  // ms since the last upload request
     bool hasLowID = false;
     QString natRoute;              // "quic" | "ipv6" when the live link goes around the LowID
@@ -154,14 +159,16 @@ private:
     /// after Shared List, so saved layouts keep their indices. Uploading adds Slot.
     /// Then Software (MorphXT's client software column), shown without ext controls.
     /// Then Networks (#261 icons), and On Queue's Position: the estimated order over both
-    /// networks' queues.
+    /// networks' queues. Known Clients has only the two score factors of Client Details.
     enum ExtraColumn { ExtraUploaded = 0, ExtraDownloaded, ExtraRatio, ExtraSessionRatio, ExtraSlot, ExtraSoftware,
-                       ExtraNetworks, ExtraPosition };
+                       ExtraNetworks, ExtraPosition, ExtraModifier, ExtraAnalyzer };
 
     /// Columns up to and including Shared List.
     [[nodiscard]] int baseColumnCount() const;
     /// Columns after Shared List in this mode.
     [[nodiscard]] int extraColumnCount() const;
+    /// The ExtraColumns of this mode, in column order.
+    [[nodiscard]] std::span<const int> extraKinds() const;
     /// The ExtraColumn at offset @p extra after Shared List (On Queue has no Slot,
     /// Uploading no Position).
     [[nodiscard]] int extraKind(int extra) const;

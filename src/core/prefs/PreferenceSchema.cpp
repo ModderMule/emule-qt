@@ -303,6 +303,8 @@ using Kind = PrefSpec::Kind;
     t << advanced(number("ed3kHashCacheLowRamPercent", 0, 100, "%",
                          "Free RAM below this share: only block hashes in use stay in RAM. 0 = off."));
     t << flag("ed3kJointDownloads", "eD2K downloads also fetch from ed3k peers (found by the ed2k hash); a source with a derived user hash is asked over ed3k first.");
+    t << flag("ed3kCandidates", "Downloads short of sources also take bytes from files of other networks with the same size and a like name "
+                                "(a guess, checked by the download's own hash; not while hiding). Shows the file name to the searched networks.");
     t << flag("ed3kShareUsenetPosts", "Share Usenet posts over ed3k too. Off: the files are still shared, but "
                                       "not their article lists, post sets or nzb records (usenet.md §6).");
     t << flag("ed3kArchiveContents", "Publish what archives unpacked here hold, so others can see and pick their files "
@@ -396,7 +398,7 @@ using Kind = PrefSpec::Kind;
                                           "(proxy.md §10.1): same liability as any shared file.");
     t << advanced(number("ed3kHosterProxyFloor", double(Ed3kHosterPrefs::kProxyPriceMin), 9.0e15, "", "Lowest bid (µ credits per MiB) for a hoster proxy turn."));
     t << advanced(number("ed3kHosterProxyMaxSize", 0, 9.0e15, "bytes", "Largest file fetched for others from a hoster "
-                                                                        "that can't resume."));
+                                                                        "that can't resume. 0 = no limit."));
     t << advanced(text("ed3kHosterProxyCacheDir", 1024, "Folder of the hoster proxy's blob store. Empty = HosterProxy in the first temp folder."));
     t << number("ed3kHosterProxyBuy", 0, 2, "", "Proxy download: hoster files through other users' proxies (paid with credits): 0 off, "
                 "1 per download by hand, 2 by itself for hosters without a premium account of your own.");

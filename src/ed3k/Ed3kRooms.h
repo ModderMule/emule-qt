@@ -221,6 +221,8 @@ public:
     [[nodiscard]] std::uint32_t memberStatus(const ::ed3k::Room& room, const ::ed3k::Key32& member) const;
     /// The keys banned now by a held ban and its end (§2.3). Read only.
     [[nodiscard]] std::vector<::ed3k::Engine::RoomBan> bans(const ::ed3k::Room& room) const;
+    /// Invite posts per author (§2.7), for moderators: hidden by every client. At most 30 s old.
+    [[nodiscard]] std::vector<::ed3k::Engine::RoomInvitePosts> invitePosts(const ::ed3k::Room& room) const;
 
     /// Mutes (or unmutes) a member ID here alone (§6); the GUI hides its posts. Kept.
     ::ed3k::Result<> setMuted(const ::ed3k::Room& room, const std::array<std::uint8_t, 16>& memberId, bool on);
@@ -343,6 +345,8 @@ private:
     std::map<::ed3k::Room, Room> m_rooms;
     std::map<::ed3k::Room, Saved> m_saved;   ///< what is joined again at start
     std::vector<Invite> m_invites;            ///< open (§2.7); asked again after a restart from the history
+    /// room -> Unix time of the count, and it
+    mutable std::map<::ed3k::Room, std::pair<std::uint64_t, std::vector<::ed3k::Engine::RoomInvitePosts>>> m_invitePosts;
     std::map<QString, qint64> m_invitesSeen;  ///< post id hex answered -> sent
     QStringList m_invitesDeclined;            ///< linkIdent of declined chats, newest last
     std::set<::ed3k::Room> m_dirtyPosts;      ///< rooms whose posts wait for writeDirtyPosts

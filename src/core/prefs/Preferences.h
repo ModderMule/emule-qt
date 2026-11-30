@@ -169,13 +169,13 @@ struct Ed3kHosterPrefs {
     bool proxyCacheSeed = true;            ///< ed3kHosterProxyCacheSeed: whole blobs seeded under their root
     static constexpr quint64 kProxyPriceMin = 3'000'000;   ///< proxy downloads: at least 3 credits per MiB, both sides
     quint64 proxyFloor = kProxyPriceMin;   ///< ed3kHosterProxyFloor: µ credits per MiB
-    quint64 proxyMaxSize = 4ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size
+    quint64 proxyMaxSize = 8ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size; 0 = no limit
     QString proxyDeny;                     ///< ed3kHosterProxyDeny: names and links never fetched for others, wildcards by ';'
     QString proxyCacheDir;                 ///< ed3kHosterProxyCacheDir: empty = hosterProxyTempDir()
     // proxy download (through others' proxies), YAML `ed3k: hoster: proxyBuy:`
     int proxyBuy = 1;                      ///< ed3kHosterProxyBuy: 0 off, 1 per download by hand, 2 by itself without premium
     quint64 proxyBuyMaxPrice = kProxyPriceMin;  ///< ed3kHosterProxyBuyMaxPrice: highest bid, µ credits per MiB
-    quint64 proxyBuyRootlessCap = 4ULL << 30;   ///< ed3kHosterProxyBuyRootlessCap: bytes from a single proxy with nothing to compare with; 0 = no cap
+    quint64 proxyBuyRootlessCap = 8ULL << 30;   ///< ed3kHosterProxyBuyRootlessCap: bytes from a single proxy with nothing to compare with; 0 = no cap
     quint64 proxyBuyDayCap = 0;            ///< ed3kHosterProxyBuyDayCap: YAML/IPC only: µ credits per local day; 0 = no cap
     bool proxyBuySamples = true;           ///< ed3kHosterProxyBuySamples: pieces compared between proxies (proxy.md §7)
     bool operator==(const Ed3kHosterPrefs&) const = default;
@@ -1757,6 +1757,8 @@ public:
     /// eD2K downloads also fetch from ed3k peers, dual peers over ed3k (Protocol.md §14.4)
     [[nodiscard]] bool ed3kJointDownloads() const;
     void setEd3kJointDownloads(bool val);
+    [[nodiscard]] bool ed3kCandidates() const;
+    void setEd3kCandidates(bool val);
 
     /// Share Usenet posts over ed3k. Off holds them back (usenet.md §6): no article list,
     /// post set or nzb/nzb-file ALIAS records go out; the members are shared all the same. Default on.

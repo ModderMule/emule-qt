@@ -637,6 +637,12 @@ void tst_Ed3kProxy::oneUnresumableLinkAtATime()
     check(r, 44);
     QTRY_VERIFY(r.proxy->m_asks.empty());
     QVERIFY(r.proxy->m_known.empty());
+    // 0 = no limit
+    r.prefs.proxyMaxSize = 0;
+    r.proxy->setConfig(r.prefs, true);
+    check(r, 45);
+    QTRY_VERIFY(r.proxy->m_asks.empty());
+    QVERIFY(!r.proxy->m_known.empty());
 }
 
 void tst_Ed3kProxy::sizeIsAskedWithADownload()

@@ -6553,6 +6553,14 @@ float UpDownClient::analyzerScore() const
     return s;
 }
 
+std::optional<float> UpDownClient::analyzerRecordScore() const
+{
+    const AnalyzerRecord* r = analyzerRecordView();
+    if (!r)
+        return std::nullopt;
+    return r->score(analyzerHasSomethingForUs(), ClientAnalyzer::reaskTimeFor(m_clientSoft));
+}
+
 QString UpDownClient::analyzerReasons() const
 {
     const AnalyzerRecord* r = analyzerRecordView();

@@ -428,15 +428,17 @@ private:
 class OpenWatch : public QObject {
 public:
     struct Open {
-        std::uint64_t from = 0;
+        std::uint64_t from = 0;    ///< as asked or told
         std::uint64_t bytes = 0;   ///< end of what is on disk
+        bool told = false;         ///< the hoster's start is known
     };
     explicit OpenWatch(Ed3kResolver& r)
     {
         connect(&r, &Ed3kResolver::taskEvent, this, [this](Ed3kResolver::TaskId t, const ResolverEvent& e) {
-            if (e.kind != ResolverEvent::Kind::Progress || e.path.isEmpty())
+            if (e.kind != ResolverEvent::Kind::Progress)
                 return;
             Open& o = opens[t];
+            o.told = o.told || e.from;   // once, when the transfer runs
             o.from = e.from.value_or(o.from);
             o.bytes = std::max(o.bytes, e.bytes);
         });

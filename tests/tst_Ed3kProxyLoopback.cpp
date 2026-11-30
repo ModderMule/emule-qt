@@ -442,8 +442,10 @@ void tst_Ed3kProxyLoopback::aPieceIsPassedOnAndStreamedAtOnce()
 void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith_data()
 {
     QTest::addColumn<bool>("quit");
-    QTest::newRow("quit and started again") << true;
-    QTest::newRow("network lost and back") << false;
+    QTest::addColumn<bool>("atOnce");   // before the downloader noticed
+    QTest::newRow("quit and started again") << true << false;
+    QTest::newRow("network lost and back") << false << false;
+    QTest::newRow("quit and started at once") << true << true;
 }
 
 /// The proxy goes away in the middle of a piece: the download waits with what it has, and goes on at
@@ -451,6 +453,7 @@ void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith_data()
 void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith()
 {
     QFETCH(bool, quit);
+    QFETCH(bool, atOnce);
     Rig r(6 * qsizetype(kProxyPiece) + 4321);
     r.hoster.pace = 256 << 10;
     r.hoster.hold = 2 * kProxyPiece + (kProxyPiece >> 1);
@@ -465,18 +468,24 @@ void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith()
         r.proxy->down();
     else
         r.proxy->cut(true);
+    const int opens = r.hoster.opens;
+    if (atOnce) {
+        r.hoster.hold = ~std::uint64_t(0);
+        QVERIFY(r.proxyUp());
+    }
     // noticed: no stream, what is here stays and streams
     QVERIFY2(r.down.wait(id, 180000, [&] { return r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading; }), qPrintable(r.down.text(id)));
     QCOMPARE(here(), 2 * kProxyPiece);
     QVERIFY(r.down.preview(id, 1000, 100000) == r.hoster.data.mid(1000, 100000));
     r.hoster.hold = ~std::uint64_t(0);
-    r.down.skip(61);   // tried while away
-    QVERIFY(!r.down.wait(id, 10000, [&] { return here() > 2 * kProxyPiece; }));
-    const int opens = r.hoster.opens;
-    if (quit)
-        QVERIFY(r.proxyUp());
-    else
-        r.proxy->cut(false);
+    if (!atOnce) {
+        r.down.skip(61);   // tried while away
+        QVERIFY(!r.down.wait(id, 10000, [&] { return here() > 2 * kProxyPiece; }));
+        if (quit)
+            QVERIFY(r.proxyUp());
+        else
+            r.proxy->cut(false);
+    }
     QVERIFY2(r.down.wait(id, 240000, [&] {
         if (r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading)
             r.down.skip(1);

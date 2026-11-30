@@ -152,6 +152,7 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
 
     connectPartFileSignals(partFile);
     m_items.push_back(partFile);
+    m_visibleDirty = true;
     // "part files are always shared files" — srchybrid/DownloadQueue.cpp:109,127.
     // loadPartFile() has already latched Ready if a part verified, so this
     // is MFC's own test: GetStatus(true) == PS_READY, ignoring pause, because
@@ -202,6 +203,7 @@ void DownloadQueue::addDownload(PartFile* file, bool paused)
     if (!file)
         return;
 
+    dropCandidate(file->fileHash());
     // Queue-only guard, as in MFC AddDownload. Already-shared files are refused at
     // the user entry points (isFileExisting), not here.
     if (fileByID(file->fileHash()))
@@ -284,6 +286,8 @@ void DownloadQueue::deleteAll()
         delete file;
     }
     m_items.clear();
+    m_candidates = 0;
+    m_visibleDirty = true;
     m_localServerReqQueue.clear();
 }
 
@@ -346,6 +350,44 @@ PartFile* DownloadQueue::fileByID(const uint8* hash) const
             return file;
     }
     return nullptr;
+}
+
+const std::vector<PartFile*>& DownloadQueue::files() const
+{
+    if (m_candidates == 0)
+        return m_items;
+    if (std::exchange(m_visibleDirty, false)) {
+        m_visible.clear();
+        std::ranges::copy_if(m_items, std::back_inserter(m_visible), [](const PartFile* f) { return !f->isCandidate(); });
+    }
+    return m_visible;
+}
+
+PartFile* DownloadQueue::userFileByID(const uint8* hash) const
+{
+    PartFile* file = fileByID(hash);
+    return file && !file->isCandidate() ? file : nullptr;
+}
+
+bool DownloadQueue::addCandidate(PartFile* file)
+{
+    if (!file || !file->isCandidate() || fileByID(file->fileHash()))
+        return false;
+    // the user's downloads come first at a source both want
+    file->setAutoDownPriority(false);
+    file->setDownPriority(kPrVeryLow);
+    connectPartFileSignals(file);
+    addEntity(file, /*skipDupCheck=*/true);
+    return true;
+}
+
+void DownloadQueue::removeCandidate(PartFile* file)
+{
+    if (!file || !file->isCandidate() || !contains(file))
+        return;
+    file->stopFile(true);
+    removeEntity(file);
+    delete file;
 }
 
 UpDownClient* DownloadQueue::downloadClientByIP_UDP(const Address& addr, uint16 udpPort,
@@ -411,7 +453,7 @@ bool DownloadQueue::isFileExisting(const uint8* hash, bool logWarnings) const
         }
         return true;
     }
-    const PartFile* part = fileByID(hash);
+    const PartFile* part = userFileByID(hash);
     if (part && logWarnings)
         logWarning(QStringLiteral("You are already trying to download the file %1").arg(part->fileName()));
     return part != nullptr;
@@ -534,7 +576,7 @@ UpDownClient* DownloadQueue::checkAndAddSource(PartFile* file, UpDownClient* sou
     // `file` first: it need not be in files() (tests), and a same-file hit is the common case.
     if (scan(file))
         return nullptr;
-    for (auto* curFile : files()) {
+    for (auto* curFile : m_items) {
         if (curFile && curFile != file && scan(curFile))
             return nullptr;
     }
@@ -574,7 +616,7 @@ bool DownloadQueue::checkAndAddKnownSource(PartFile* file, UpDownClient* source,
     // Unlike checkAndAddSource() the client is already ours — it is connected and asking
     // us for a file. So a match in another file's source list is not a duplicate to
     // reject but an A4AF relationship to record. MFC DownloadQueue.cpp:578-590.
-    for (auto* cur : files()) {
+    for (auto* cur : m_items) {
         if (!cur)
             continue;
         if (!cur->hasSource(source))
@@ -936,6 +978,7 @@ bool DownloadQueue::addDownloadFromED2KLink(const QString& link, const QString& 
         return false;
     }
 
+    dropCandidate(fileLink->hash.data());
     // Check for duplicate
     if (isFileExisting(fileLink->hash.data(), /*logWarnings=*/true)) {
         // The download is already here, but the link may still carry sources and an
@@ -1554,6 +1597,7 @@ void DownloadQueue::sortByPriority()
         // We want higher-prio files first, so swap the arguments.
         return PartFile::rightFileHasHigherPrio(b, a);
     });
+    m_visibleDirty = true;
 }
 
 /// How often the volume is re-measured. MFC uses DISKSPACERECHECKTIME (15 min,
@@ -2134,7 +2178,11 @@ void DownloadQueue::connectPartFileSignals(PartFile* file)
 
 void DownloadQueue::onEntityAdded(PartFile* file)
 {
+    if (file->isCandidate())
+        ++m_candidates;
     sortByPriority();
+    if (file->isCandidate())
+        return;
     logInfo(QStringLiteral("Download started: %1").arg(file->fileName()));
     emit fileAdded(file);
 }
@@ -2285,10 +2333,16 @@ void DownloadQueue::onEntityRemoved(PartFile* file)
     // file owned by KnownFileList, and "Clear Completed" routes through here too.
     // MFC removes at srchybrid/PartFile.cpp:3083. Marking the hash unshared is
     // harmless — it is not a re-add gate, and safeAddKFile() clears it.
-    if (m_sharedFileList && file->isPartFile())
+    if (m_sharedFileList && file->isPartFile() && !file->isCandidate())
         m_sharedFileList->removeFile(file);
 
+    if (file->isCandidate())
+        --m_candidates;
     sortByPriority();
+    if (file->isCandidate()) {
+        emit candidateRemoved(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16));
+        return;
+    }
     emit fileRemoved(file);
 }
 
@@ -2674,6 +2728,12 @@ bool DownloadQueue::addSourceAndConnect(PartFile* file, UpDownClient* client)
     if (added == client && (!client->isUrlClient() || theApp.isConnectedAnyNetwork()))
         client->tryToConnect();
     return added != nullptr;
+}
+
+void DownloadQueue::dropCandidate(const uint8* hash)
+{
+    if (PartFile* file = m_candidates > 0 ? fileByID(hash) : nullptr; file && file->isCandidate())
+        removeCandidate(file);
 }
 
 } // namespace eMule

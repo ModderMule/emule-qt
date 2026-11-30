@@ -45,6 +45,7 @@ constexpr int kTagLen = 16;
 constexpr int kPostsWriteDelayMs = 5000;
 const QString kInvitesFile = QStringLiteral("invites.cbor");   // answered invites (§2.7), no secrets
 constexpr qint64 kInviteAge = 24 * 3600;       // §2.7 (initial)
+constexpr std::uint64_t kInvitePostsS = 30;     // a moderator's count of them is that old at most
 constexpr qsizetype kMaxDeclined = 256;
 constexpr std::uint64_t kBanMax = 30ull * 24 * 3600;   // §2.3 (initial)
 
@@ -488,6 +489,20 @@ std::vector<ffi::Engine::RoomBan> Ed3kRooms::bans(const ffi::Room& room) const
     if (!e || !key)
         return {};
     return e->roomBans(*key, m_session.now(), room).value_or(std::vector<ffi::Engine::RoomBan>{});
+}
+
+std::vector<ffi::Engine::RoomInvitePosts> Ed3kRooms::invitePosts(const ffi::Room& room) const
+{
+    auto* e = m_session.engine();
+    const auto key = keyOf(room);
+    if (!e || !key)
+        return {};
+    // the core opens every post of the history
+    const auto now = m_session.now();
+    auto& c = m_invitePosts[room];
+    if (c.first == 0 || now.unixS >= c.first + kInvitePostsS)
+        c = {now.unixS, e->roomInvitePosts(*key, now, room).value_or(std::vector<ffi::Engine::RoomInvitePosts>{})};
+    return c.second;
 }
 
 ffi::Result<> Ed3kRooms::lift(const ffi::Room& room, const ffi::Key32& member)

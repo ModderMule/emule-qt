@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <set>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -183,6 +184,7 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
 
     // -- it quits and starts again --
     const std::uint64_t before = here();
+    std::uint32_t after = 0;   // a piece fetched after the restart
     if (!whole() && size - before > 2 * kProxyPiece) {
         proxy.down();
         QVERIFY2(down.wait(id, 180000, [&] { return state() != Ed3kHosterJoin::State::Downloading; }), qPrintable(down.text(id)));
@@ -194,10 +196,16 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
         timer.restart();
         QVERIFY2(down.wait(id, 480000, [&] { return whole() || here() > stopped; }), qPrintable(down.text(id)));
         qInfo("gone on %lld s after the proxy was started again", timer.elapsed() / 1000);
-        // not from the file's start
+        // the first may be of its store, fetched before it quit; one beyond, from the hoster: not from the file's start
+        QVERIFY2(down.wait(id, 240000, [&] { return whole() || here() >= stopped + 3 * kProxyPiece; }), qPrintable(down.text(id)));
+        after = down.buys->piecesHere(id).empty() ? 0 : std::uint32_t(std::min(size - 1, stopped + 2 * kProxyPiece) / kProxyPiece);
+        int resumed = 0;
         for (const auto& [task, o] : watch.opens)
-            if (!known.contains(task))
+            if (!known.contains(task) && o.told) {
+                ++resumed;
                 QVERIFY2(o.from > 0, "the proxy fetched the file from its start again");
+            }
+        QVERIFY2(resumed > 0, "no fetch of the proxy resumed");
     } else {
         qWarning("the file was nearly here: a proxy that quits was not tested");
     }
@@ -222,6 +230,8 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
     QVERIFY(info->spent > 0);
     QCOMPARE(info->disputes, 0);
     const auto held = whole() ? std::vector<std::uint32_t>{} : down.buys->piecesHere(id);
+    const std::uint64_t got = whole() ? size : here();
+    const std::uint64_t cost = watch.total();
     if (!whole())
         down.join->pause(id);
     QTest::qWait(1000);
@@ -230,7 +240,7 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
     const auto login = proxy.join->loginFor(host);
     QVERIFY(login);
     const std::uint32_t last = whole() ? std::uint32_t((size - 1) / kProxyPiece) : *std::ranges::max_element(held);
-    for (const std::uint32_t piece : {0U, last}) {
+    for (const std::uint32_t piece : std::set{0U, after, last}) {
         const std::uint64_t from = piece * kProxyPiece;
         const std::uint64_t len = std::min(kProxyPiece, size - from);
         QString why;
@@ -238,8 +248,8 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
         QVERIFY2(std::uint64_t(want.size()) == len, qPrintable(QStringLiteral("piece %1 not fetched to compare: %2").arg(piece).arg(why)));
         QVERIFY2(down.fileBytes(id, from, len) == want, qPrintable(QStringLiteral("piece %1 is not the hoster's").arg(piece)));
     }
-    qInfo("%s here, %s from the hoster for it, pieces 0 and %u are the hoster's bytes", qPrintable(formatByteSize(whole() ? size : here())),
-          qPrintable(formatByteSize(watch.total())), last);
+    qInfo("%s here, %s from the hoster for it, pieces 0, %u and %u are the hoster's bytes", qPrintable(formatByteSize(got)),
+          qPrintable(formatByteSize(cost)), after, last);
     down.down();
     proxy.down();
     hub.stop();

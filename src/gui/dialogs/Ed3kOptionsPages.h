@@ -234,6 +234,7 @@ private:
     QLabel* m_runningLabel = nullptr;
     QCheckBox* m_enabledCheck = nullptr;
     QCheckBox* m_jointDownloadsCheck = nullptr;
+    QCheckBox* m_candidatesCheck = nullptr;
     QCheckBox* m_shareUsenetCheck = nullptr;
     QCheckBox* m_archiveContentsCheck = nullptr;
     QCheckBox* m_ownSetsWatchCheck = nullptr;   ///< ed3kOwnSetsWatch

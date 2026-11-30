@@ -79,6 +79,7 @@ constexpr int KnownClientsColCount = 10; // +Connected
 // columns after Shared List, in saved-layout order (appended only)
 constexpr std::array kUploadingExtras{0, 1, 2, 3, 4, 5, 6};   // ... Slot, Software, Networks
 constexpr std::array kOnQueueExtras{0, 1, 2, 3, 5, 6, 7};     // no Slot; + Position
+constexpr std::array kKnownClientsExtras{8, 9};               // DL/UP Modifier, Client Analyzer
 
 /// The networks of a client row's peer, as the Transfers Networks column draws them (#261):
 /// an ed3k node also shows the network its file is joined with.
@@ -109,7 +110,8 @@ std::vector<int> ClientListModel::extColumns() const
 {
     std::vector<int> cols{sharedListColumn()};
     for (int i = 0; i < extraColumnCount(); ++i)
-        if (const int kind = extraKind(i); kind < ExtraSoftware)   // Software, Networks, Position: always
+        if (const int kind = extraKind(i);   // Software, Networks, Position: always
+            kind < ExtraSoftware || kind == ExtraModifier || kind == ExtraAnalyzer)
             cols.push_back(baseColumnCount() + i);
     return cols;
 }
@@ -117,8 +119,11 @@ std::vector<int> ClientListModel::extColumns() const
 std::vector<int> ClientListModel::defaultHiddenColumns() const
 {
     std::vector<int> cols = extColumns();
-    if (m_mode == ClientListMode::Uploading)
-        std::erase(cols, baseColumnCount() + ExtraSlot);   // Slot shows with ext controls
+    // Slot, DL/UP Modifier, Client Analyzer show with ext controls
+    std::erase_if(cols, [this](int col) {
+        const int kind = extraKind(col - baseColumnCount());
+        return kind == ExtraSlot || kind == ExtraModifier || kind == ExtraAnalyzer;
+    });
     cols.push_back(countryColumn());
     return cols;
 }
@@ -248,6 +253,17 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
 
 QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
+    if (orientation == Qt::Horizontal && role == Qt::ToolTipRole && section >= baseColumnCount()) {
+        switch (extraKind(section - baseColumnCount())) {
+        case ExtraModifier:
+            return tr("Credit modifier (1 to 10) from what the client uploaded to us; it multiplies its queue score.");
+        case ExtraAnalyzer:
+            return tr("Client Analyzer factor from the client's behaviour; it multiplies its queue score. "
+                      "Empty while the Client Analyzer is off or has no record of the client.");
+        default:
+            return {};
+        }
+    }
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
     if (section == countryColumn())
@@ -265,6 +281,8 @@ QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, i
     case ExtraSoftware:     return tr("Software");
     case ExtraNetworks:     return tr("Networks");
     case ExtraPosition:     return tr("Position");
+    case ExtraModifier:     return tr("DL/UP Modifier");    // as in Client Details
+    case ExtraAnalyzer:     return tr("Client Analyzer");
     default:                return {};
     }
 }
@@ -286,17 +304,23 @@ int ClientListModel::baseColumnCount() const
 
 int ClientListModel::extraColumnCount() const
 {
+    return int(extraKinds().size());
+}
+
+std::span<const int> ClientListModel::extraKinds() const
+{
     switch (m_mode) {
-    case ClientListMode::Uploading: return int(kUploadingExtras.size());
-    case ClientListMode::OnQueue:   return int(kOnQueueExtras.size());
-    default:                        return 0;
+    case ClientListMode::Uploading:    return kUploadingExtras;
+    case ClientListMode::OnQueue:      return kOnQueueExtras;
+    case ClientListMode::KnownClients: return kKnownClientsExtras;
+    case ClientListMode::Downloading:  break;
     }
+    return {};
 }
 
 int ClientListModel::extraKind(int extra) const
 {
-    const std::span<const int> kinds = m_mode == ClientListMode::OnQueue ? std::span<const int>(kOnQueueExtras)
-                                                                         : std::span<const int>(kUploadingExtras);
+    const std::span<const int> kinds = extraKinds();
     return extra >= 0 && std::cmp_less(extra, kinds.size()) ? kinds[size_t(extra)] : -1;
 }
 
@@ -320,6 +344,9 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
     if (extra == ExtraPosition && role == Qt::ToolTipRole)
         return tr("Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot");
 
+    if (extra == ExtraAnalyzer && role == Qt::ToolTipRole)
+        return c.analyzerReasons;   // why it is below 1
+
     // Uploaded / Downloaded: the peer's credit totals, kept across restarts in clients.met.
     // Ratio columns: the upload file's bytes sent to anyone, per file size (eMuleAI).
     if (role == Qt::DisplayRole) {
@@ -331,6 +358,8 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraSlot:         return c.slotNumber > 0 ? QString::number(c.slotNumber) : QString{};
         case ExtraSoftware:     return c.software.isEmpty() ? tr("Unknown") : c.software;
         case ExtraPosition:     return c.nextPosition > 0 ? QString::number(c.nextPosition) : QString{};
+        case ExtraModifier:     return c.scoreRatio ? QString::number(*c.scoreRatio, 'f', 1) : QString{};
+        case ExtraAnalyzer:     return c.analyzerScore ? QString::number(*c.analyzerScore, 'f', 2) : QString{};
         default:                return {};
         }
     }
@@ -343,6 +372,8 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraSlot:         return c.slotNumber;
         case ExtraSoftware:     return c.software;
         case ExtraPosition:     return c.nextPosition > 0 ? c.nextPosition : INT_MAX;   // unknown last
+        case ExtraModifier:     return c.scoreRatio.value_or(-1);
+        case ExtraAnalyzer:     return c.analyzerScore.value_or(-1);
         default:                return {};
         }
     }

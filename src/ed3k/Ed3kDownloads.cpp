@@ -616,6 +616,53 @@ bool Ed3kDownloads::releaseShare(const ffi::Root& root)
     return false;
 }
 
+Ed3kDownloads::Outside Ed3kDownloads::offerBlock(const ffi::Root& root, std::uint64_t offset, std::span<const std::byte> data,
+                                                 bool proven)
+{
+    Entry* e = entryOf(root);
+    if (!e || e->info.state != Ed3kDownloadInfo::State::Downloading || offset % kBlock != 0 || offset >= e->info.size
+        || data.size() != std::min(kBlock, e->info.size - offset))
+        return Outside::NotWanted;
+    const auto index = std::size_t(offset / kBlock);
+    if (index >= e->have.size() || e->have[index])
+        return Outside::NotWanted;
+    if (!proven) {
+        // hash blob: 45 B head, then 32 B per block (webPrefixChecked); one block: no values
+        constexpr std::size_t kHashHead = 45;
+        const std::size_t at = kHashHead + index * 32;
+        if (e->have.size() < 2 || e->hashes.size() < at + 32)
+            return Outside::NoValues;
+        const auto cv = ffi::blockValue(offset, data);
+        if (!cv || std::memcmp(cv->data(), e->hashes.data() + at, 32) != 0)
+            return Outside::Wrong;
+    }
+    return storeBlock(*e, offset, data) ? Outside::Taken : Outside::NotWanted;
+}
+
+std::vector<std::uint64_t> Ed3kDownloads::missingBlocks(const ffi::Root& root) const
+{
+    std::vector<std::uint64_t> out;
+    const auto it = m_entries.find(root);
+    if (it == m_entries.end() || it->second.info.state != Ed3kDownloadInfo::State::Downloading)
+        return out;
+    for (std::size_t i = 0; i < it->second.have.size(); ++i)
+        if (!it->second.have[i])
+            out.push_back(std::uint64_t(i) * kBlock);
+    return out;
+}
+
+bool Ed3kDownloads::hasBlockValues(const ffi::Root& root) const
+{
+    const auto it = m_entries.find(root);
+    return it != m_entries.end() && it->second.have.size() > 1 && !it->second.hashes.empty();
+}
+
+void Ed3kDownloads::setFetchedElsewhere(const ffi::Root& root, std::vector<std::pair<std::uint64_t, std::uint64_t>> ranges)
+{
+    if (Entry* e = entryOf(root))
+        e->elsewhere = std::move(ranges);
+}
+
 QString Ed3kDownloads::statePath() const
 {
     return QDir(stateDir(m_configDir)).filePath(kStateFile);
@@ -669,6 +716,11 @@ std::vector<std::uint64_t> Ed3kDownloads::wantedBlocks(const Download& d) const
     // unchecked bytes of a whole HTTP read last: the block values check them (webCheckPrefix)
     if (e->wholeAt >= kBlock)
         std::ranges::stable_partition(wanted, [&](std::uint64_t off) { return off + kBlock > e->wholeAt; });
+    // what another network fetches now (setFetchedElsewhere) after the rest
+    if (!e->elsewhere.empty())
+        std::ranges::stable_partition(wanted, [&](std::uint64_t off) {
+            return std::ranges::none_of(e->elsewhere, [off](const auto& r) { return off < r.second && off + kBlock > r.first; });
+        });
     // preview parts first: eD2K's first + last part (PartFile::getNextRequestedBlock)
     const std::uint64_t size = e->info.size;
     const bool preview = (thePrefs.previewPrio() || (e->info.previewPrio && thePrefs.showExtControls()))

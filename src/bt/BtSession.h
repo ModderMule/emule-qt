@@ -92,6 +92,17 @@ public:
                           std::optional<bool> i2pOnly = std::nullopt,
                           std::optional<bool> stopAfterMetadata = std::nullopt);
 
+    // -- hidden candidates (Ed3kCandidates) ----------------------------------------
+
+    /// Adds a torrent (a .torrent or a magnet link) that maybe holds a file downloaded
+    /// elsewhere: in no list and no signal but the candidate ones, no resume data, gone at
+    /// stop(). Nothing is fetched before setCandidatePieces(). Duplicate: the user has it.
+    BtAddResult addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath);
+    [[nodiscard]] bool isCandidate(const QString& id) const;
+    /// The only pieces fetched of a candidate, @p first before the others. Once all are here
+    /// libtorrent calls it finished and leaves the seeds for a minute: ask for more before.
+    bool setCandidatePieces(const QString& id, const QList<int>& pieces, const QList<int>& first = {});
+
     bool remove(const QString& id, bool deleteFiles);
     bool pause(const QString& id);
     /// @p byUser: resuming a seed at its limit keeps it seeding past the limit
@@ -123,7 +134,7 @@ public:
     /// One edit of the tracker list (#143). nullopt: unknown id; false: nothing changed.
     std::optional<bool> editTrackers(const QString& id, const BtTrackerEdit& edit);
 
-    /// The rows as of the last status update (≤ 1 s old).
+    /// The rows as of the last status update (≤ 1 s old); candidates left out.
     [[nodiscard]] QList<BtTorrentRow> torrents() const;
     [[nodiscard]] std::optional<BtTorrentRow> torrent(const QString& id) const;
     /// Detail queries answer from the last libtorrent answer and ask for a new one: the
@@ -191,6 +202,10 @@ signals:
     /// libtorrent checked the files of a torrent with a join attached; follows the status
     /// update with the checked pieces, so havePieces is current.
     void torrentChecked(const QString& id);
+    /// A candidate is gone: removed, refused by libtorrent, or added by the user.
+    void candidateRemoved(const QString& id);
+    /// The info dictionary of a candidate magnet arrived; no piece is fetched yet.
+    void candidateMetadata(const QString& id);
     /// Every block written before the last flushCache (or finish) is on disk.
     void cacheFlushed(const QString& id);
 

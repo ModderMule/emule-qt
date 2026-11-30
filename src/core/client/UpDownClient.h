@@ -642,6 +642,8 @@ public:
     // -- ClientAnalyzer (behaviour score, thePrefs.clientAnalyzer()) ----------
     /// Queue score factor in [0.01, 10]; 1 while switched off or without a hash.
     [[nodiscard]] float analyzerScore() const;
+    /// The same factor, unset without a record; for display: no log line on a score band crossing.
+    [[nodiscard]] std::optional<float> analyzerRecordScore() const;
     /// Why the analyzer score is low; empty if nothing or switched off.
     [[nodiscard]] QString analyzerReasons() const;
     /// It asked us for an upload (TCP or UDP reask); call before setLastUpRequest().

@@ -641,7 +641,7 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     // §2: a whole blob is an ordinary proxy turn
     if (whole)
         resumable = true;
-    if (!resumable && size > m_prefs.proxyMaxSize)
+    if (!resumable && m_prefs.proxyMaxSize > 0 && size > m_prefs.proxyMaxSize)
         return refuse(a.ask, kTooLarge);
     // §2: one non-resumable link reserved at a time, queued ones count
     // a queued one can lose its place to a higher bid (§3): the engine ends it at proxyChecked

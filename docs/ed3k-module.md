@@ -20,6 +20,7 @@ joins.
 | `src/ed3k/Ed3kJoinBase.{h,cpp}` | what both joins share on the ed3k side: member downloads (sources, streams, block requests), manifests fetched into memory (`fetchBlob`), serving shared roots, sharing blobs, hashing on a worker, debounced saving |
 | `src/ed3k/Ed3kTorrentJoin.{h,cpp}` | `eMule::ed3k::Ed3kTorrentJoin`: a torrent joined with ed3k (see "Torrent join" below); only with `EMULE_HAVE_BITTORRENT`, links `eMule::Bt` |
 | `src/ed3k/Ed3kShared.{h,cpp}` | `eMule::ed3k::Ed3kShared`: eMule's shared files served over ed3k (see "Shared files" below), derived from `Ed3kJoinBase` |
+| `src/ed3k/Ed3kCandidates.{h,cpp}`, `Ed3kCandidateFeeds`, `Ed3kCandidateSearch` | candidate files: guesses by size and name, hidden eD2K / torrent downloads, the searches ("Candidate files") |
 | `src/ed3k/Ed3kEd2kJoin.{h,cpp}` | `eMule::ed3k::Ed3kEd2kJoin`: eD2K part files fed from ed3k too (root by `ed2k` ALIAS), hinted eD2K sources over ed3k first, pair trust (Protocol.md §14.2, §14.4; `docs/ed2k-compat.md`) |
 | `tests/tst_Ed3kEd2kJoin.cpp` | three loopback nodes: an eD2K part file filled over ed3k and trusted, false pairs (part / FileStatus), hinted sources preferred or falling back |
 | `tests/tst_Ed3kShared.cpp` | the `ed2k` alias bytes, a file of a fake share list fetched by its root from a second node, the hash cache across a restart, move/remove/pref off, keywords published (not while holding back), an unreadable file hashed again |
@@ -122,6 +123,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `chaintubeRpc` | `[]` | IPC/REST `ed3kChaintubeRpc`: the same for chaintube's chain reads and writes |
 | `chain:` | | chaintube.md §4.2, no defaults: `chainId` (0 = none), `content`, `comment`, `vote` (0x + 40 hex; empty = none), `forwarder` (empty = none); IPC/REST `ed3kChainId` (decimal text), `ed3kChainContent`, `ed3kChainComment`, `ed3kChainVote`, `ed3kChainForwarder` (`Preferences::applyEd3kChainKey`). `Ed3kChain` calls `chainConfigure` at each node start and when they or `chaintubeRpc` change (no restart): only with a chain ID and the three contracts; providers per read 0 without endpoints, 1 when every endpoint is a local node, else 2 (held to the endpoints there are). One remote endpoint only (`Ed3kChain::singleRemote`): the §4.3 SHOULD of two agreeing providers can't be met, said once in the log and as a note under the endpoints (batch 12 #8). GUI: Options → ed3k → Connection → Chaintube |
 | `jointDownloads` | `true` | IPC `ed3kJointDownloads`: eD2K downloads also fetch from ed3k, dual peers over ed3k (`Ed3kEd2kJoin`) |
+| `candidates` | `false` | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"). GUI: Options → ed3k, "Enable candidate files download" |
 | `shareFiles` | `true` | YAML only (no GUI/IPC): serve the shared files over ed3k (`Ed3kShared`); only while the node runs |
 | `sitePort` | `0` | IPC/REST `ed3kSitePort`: TCP port of the website server (name.md §6.2); 0 = a random free port, picked once at load and saved (it is part of every site's origin) |
 | `extOff` | `[]` | IPC/REST `ed3kExtOff` (names separated by spaces): optional extensions turned off (`Preferences::ed3kExtensionNames()`: the names of `extensions/*.md`, `lan` = `lan-discovery`) → `Config::extOff`; unknown names are logged and ignored. A change restarts the node |
@@ -1434,6 +1436,42 @@ on ed3k search rows (done: batch 13, "Publishing", "Search rows" above).
 - was: An owner-only DACL for `node.key` on Windows (done, batch 14: `Ed3kKeyFile` `ownerOnly`, a protected DACL
   for the current user, used by `Ed3kStore` for every secret file and state blob; not compiled here, read only).
 - `tests/vs` projects: every ed3k test has one (`Tests\Ed3k`, `tst_Ed3kTorrentJoin` in `Tests\BitTorrent`). A new test: add a `TEST_EXTRAS` entry in `scripts/generate_test_vcxprojs.py` if it needs more than the core libs and run it with `--only`, which leaves `specialdlp` and `emuleqt-mcp` in the `.sln` (a run without `--only` drops them).
+
+## Candidate files (`Ed3kCandidates`)
+
+Pref `ed3kCandidates`, default off. A running eD2K or ed3k download with fewer than 3 sources for 5 min
+also takes bytes of a file of another network: same size (≥ 1 MiB), same extension, ≥ 60 % of the
+shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
+
+| Download | Candidate | Fed by | Judge |
+|---|---|---|---|
+| eD2K | ed3k root | `Ed3kEd2kJoin::offerCandidate` | MD4 of the part |
+| eD2K | torrent file | `BtCandidateFeed` | MD4 of the part |
+| ed3k | eD2K file | `Ed2kCandidateFeed` | block values (`Ed3kDownloads::offerBlock`), else the root of the whole file |
+| ed3k | torrent file | `BtCandidateFeed` | the same |
+
+Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup) →
+open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k ones) → Meta API torrents → connected
+server, when its lane is free. Query: the two longest words, exact size (not for torrents: the Meta API
+bounds the release's total; row sizes are checked here). One lookup at a time, 24 h apart per file.
+No global sweep, no indexers.
+
+- **Cap:** unproven it gets 2 eD2K parts (or pieces, if larger). The first unit that passes proves it.
+- **Wrong:** the first unproven part that fails MD4 (whoever else wrote to it), a block failing its value,
+  a root mismatch, or an uploader naming another eD2K hash. Hidden download and its files deleted, bytes
+  in unverified parts are gaps again (`PartFile::reopenUnverified`), the candidate is refused for good
+  (`Config/ed3k/candidates.json`), the next one tried (3 wrong ones of a network: its rest left out).
+  Nobody is banned. After the proof: a part all its own, or a 2nd mixed one, ends it the same way.
+- **Without block values** (no ed3k source told them): after 60 s the whole candidate is fetched and
+  hashed; nothing is taken before it gives the root.
+- **Hidden downloads** go to `<temp>/ed3k-candidates` (wiped at start): `DownloadQueue::addCandidate`
+  (`files()` leaves them out, no signals, not shared, never completed, very low priority),
+  `BtSession::addCandidate` (in no list, no resume data; pieces by `setCandidatePieces`). The user adding
+  the same hash takes its place. Proven ones are opened again after a restart without a search.
+- Off while hiding, for files under the anonymous key and for private torrents. Needs free space for a
+  2nd copy. No ALIAS is published for a candidate; the finished file gets one as always (alias.md §3).
+- libtorrent calls a torrent whose asked pieces are all here finished and meets its seeds again a minute
+  later: the first unproven unit has top priority, so the proof comes while the second still runs.
 
 ## Local copies (#224)
 

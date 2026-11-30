@@ -32,6 +32,7 @@
 #include <list>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace eMule {
@@ -289,6 +290,21 @@ public:
     [[nodiscard]] bool isCompleteBDSafe(uint64 start, uint64 end) const;
     /// KnownFile::isPartComplete — a partfile answers from its gap list.
     [[nodiscard]] bool isPartComplete(uint32 part) const override { return isComplete(part); }
+
+    /// A hidden download: the eD2K copy of an ed3k download, maybe the same file
+    /// (Ed3kCandidates). Never listed, shared, announced or completed; its bytes are read by
+    /// the ed3k download, which checks them. Set before DownloadQueue::addCandidate().
+    void setCandidate(bool on) { m_candidate = on; }
+    [[nodiscard]] bool isCandidate() const { return m_candidate; }
+    /// Parts sources are asked for (a candidate's waste cap). nullopt: all.
+    void setAllowedParts(std::optional<std::set<uint32>> parts) { m_allowedParts = std::move(parts); }
+    [[nodiscard]] bool isPartAllowed(uint32 part) const { return !m_allowedParts || m_allowedParts->contains(part); }
+    /// On disk and passed its MD4 (not just complete: a check may still be due).
+    [[nodiscard]] bool isPartVerified(uint32 part) const;
+
+    /// Bytes a guess brought that turned out wrong: gaps again where their part has not passed
+    /// MD4 yet. The bytes reopened.
+    uint64 reopenUnverified(const std::vector<Gap>& ranges);
 
     /// Playing while downloading ("Enable seeking in downloads"): bytes a player gets
     /// ahead of its position before the parts after them are fetched first.
@@ -924,6 +940,8 @@ private:
     PartFileStatus m_statusBeforeWriteError = PartFileStatus::Empty;
     /// Hashset proves the size wrong: not shared, never completed, no Kad source search
     bool m_sizeContradicted = false;
+    bool m_candidate = false;
+    std::optional<std::set<uint32>> m_allowedParts;
     bool m_sizeLookupFailed = false;        ///< Error + paused until resumed
     PartFileStatus m_statusBeforeSizeFix = PartFileStatus::Empty;
     bool m_completionRunning = false;   // verify + move in flight
