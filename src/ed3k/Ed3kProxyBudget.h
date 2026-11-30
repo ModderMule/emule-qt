@@ -75,6 +75,8 @@ public:
     [[nodiscard]] bool isEmpty() const { return toJson().isEmpty(); }
     [[nodiscard]] QJsonObject toJson() const;
     void fromJson(const QJsonObject& o);
+    /// Adds what was saved to what is counted here (a file read late).
+    void mergeJson(const QJsonObject& o);
 
 private:
     struct Site {

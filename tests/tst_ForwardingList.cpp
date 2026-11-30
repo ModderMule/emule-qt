@@ -22,6 +22,7 @@ private slots:
     void updatesInPlace();
     void summaryTellsWhenOff();
     void buddyIsASecondIcon();
+    void aNameIsNoMarkup();
 
 private:
     static QCborMap reply(qint64 speed, int paths = 2);
@@ -50,6 +51,19 @@ QCborMap tst_ForwardingList::reply(qint64 speed, int paths)
     return {{u"running"_s, true}, {u"forwarding"_s, true},
             {u"totals"_s, QCborMap{{u"paths"_s, paths}, {u"bytes"_s, 5120}, {u"speed"_s, speed}, {u"refused"_s, 3}}},
             {u"own"_s, QCborArray{own}}, {u"neighbours"_s, QCborArray{neighbour}}};
+}
+
+void tst_ForwardingList::aNameIsNoMarkup()
+{
+    QCborMap m = reply(0);
+    QCborMap n = m.value(u"neighbours"_s).toArray().at(0).toMap();
+    n.insert(u"userName"_s, u"<img src=\"file://host/x.png\">"_s);
+    m.insert(u"neighbours"_s, QCborArray{n});
+    ForwardingListModel list;
+    list.setForwarding(m);
+    const QString tip = list.index(1, 0).data(Qt::ToolTipRole).toString();
+    QVERIFY(!tip.contains(u"<img"_s));
+    QVERIFY(tip.contains(u"&lt;img"_s));
 }
 
 void tst_ForwardingList::rowsAndPaths()

@@ -16,6 +16,10 @@
 #include <QTest>
 #include <QTimeZone>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 using namespace eMule::ed3k;
 
 namespace {
@@ -85,7 +89,140 @@ private slots:
     void punchedSpaceReadsAsZeros();
     void engineCipherIsSymmetric();
     void holdsDoesNotWrap();
+    void lockedMetadataLosesNothing();
+    void damagedMetadataIsKept();
+    void aBlobFileInUseGoesLater();
+    void savesComeLaterAndOnce();
+    void budgetReadLateIsAdded();
 };
+
+namespace {
+/// Nobody else may open it while this lives: Windows by sharing, elsewhere by its mode.
+class Locked {
+public:
+    explicit Locked(const QString& path) : m_path(path)
+    {
+#ifdef Q_OS_WIN
+        m_h = CreateFileW(QDir::toNativeSeparators(path).toStdWString().c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+#else
+        QFile::setPermissions(path, {});
+#endif
+    }
+    ~Locked()
+    {
+#ifdef Q_OS_WIN
+        CloseHandle(m_h);
+#else
+        QFile::setPermissions(m_path, QFile::ReadOwner | QFile::WriteOwner);
+#endif
+    }
+
+private:
+    QString m_path;
+#ifdef Q_OS_WIN
+    HANDLE m_h = INVALID_HANDLE_VALUE;
+#endif
+};
+} // namespace
+
+void tst_Ed3kProxyStore::lockedMetadataLosesNothing()
+{
+    QTemporaryDir dir;
+    const QString blobs = dir.filePath(QStringLiteral("blobs"));
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    {
+        Ed3kProxyStore s(blobs, meta, testCipher);
+        fill(s, keyOf(2), 1, 500);
+    }
+    Ed3kProxyStore s(blobs, meta, testCipher);
+    QSignalSpy loaded(&s, &Ed3kProxyStore::loaded);
+    {
+        const Locked lock(meta);
+        if (QFile f(meta); f.open(QIODevice::ReadOnly))
+            QSKIP("runs as root");
+        s.load();
+        QVERIFY(s.blobs().isEmpty());
+        // a blob made meanwhile, not saved over the old ones
+        fill(s, keyOf(3), 1, 600);
+        QVERIFY(!s.save());
+    }
+    QVERIFY(QFileInfo::exists(s.pathOf(keyOf(2), kPiece)));
+    s.touch(keyOf(3), kPiece, 700);
+    QTRY_COMPARE(loaded.size(), 1);
+    QVERIFY(s.find(keyOf(2), kPiece));
+    QVERIFY(s.find(keyOf(3), kPiece));
+    QVERIFY(s.save());
+    Ed3kProxyStore again(blobs, meta, testCipher);
+    again.load();
+    QCOMPARE(again.blobs().size(), 2);
+}
+
+void tst_Ed3kProxyStore::damagedMetadataIsKept()
+{
+    QTemporaryDir dir;
+    const QString blobs = dir.filePath(QStringLiteral("blobs"));
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    QString path;
+    {
+        Ed3kProxyStore s(blobs, meta, testCipher);
+        fill(s, keyOf(2), 1, 500);
+        path = s.pathOf(keyOf(2), kPiece);
+    }
+    QFile f(meta);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("{\"blobs\":[{");
+    f.close();
+    Ed3kProxyStore s(blobs, meta, testCipher);
+    s.load();
+    QVERIFY(s.blobs().isEmpty());
+    QVERIFY(QFileInfo::exists(meta + QStringLiteral(".bad")));
+    QVERIFY(QFileInfo::exists(path));
+}
+
+void tst_Ed3kProxyStore::aBlobFileInUseGoesLater()
+{
+    QTemporaryDir dir;
+    Ed3kProxyStore s(dir.filePath(QStringLiteral("blobs")), dir.filePath(QStringLiteral("proxy.json")), testCipher);
+    fill(s, keyOf(2), 1, 500);
+    const QString path = s.pathOf(keyOf(2), kPiece);
+    {
+        QFile f(path);   // no delete sharing on Windows
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(s.remove(keyOf(2), kPiece));
+#ifdef Q_OS_WIN
+        QVERIFY(QFileInfo::exists(path));
+#endif
+    }
+    s.sweep(0);
+    QVERIFY(!QFileInfo::exists(path));
+}
+
+void tst_Ed3kProxyStore::savesComeLaterAndOnce()
+{
+    QTemporaryDir dir;
+    const QString blobs = dir.filePath(QStringLiteral("blobs"));
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    Ed3kProxyStore s(blobs, meta, testCipher);
+    fill(s, keyOf(2), 1, 500);
+    QVERIFY(!QFileInfo::exists(meta));   // not on this thread
+    QTRY_VERIFY(QFileInfo::exists(meta));
+    Ed3kProxyStore again(blobs, meta, testCipher);
+    again.load();
+    QCOMPARE(again.blobs().size(), 1);
+}
+
+void tst_Ed3kProxyStore::budgetReadLateIsAdded()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    const QString x = QStringLiteral("x.example");
+    Ed3kProxyBudget saved, b;
+    saved.addSold(x, 1000, now);
+    b.addSold(x, 24, now);
+    b.mergeJson(saved.toJson());
+    Ed3kProxyBudget want;
+    want.addSold(x, 1024, now);
+    QCOMPARE(b.toJson(), want.toJson());
+}
 
 void tst_Ed3kProxyStore::holdsDoesNotWrap()
 {
@@ -263,6 +400,10 @@ void tst_Ed3kProxyStore::exportWritesADecryptedCopy()
     // a name with path parts stays in the folder
     QCOMPARE(QFileInfo(Ed3kProxyStore::uniqueTarget(out, QStringLiteral("../../etc/x"))).dir().absolutePath(),
              QDir(out).absolutePath());
+    // nothing Windows rejects, on any system
+    QCOMPARE(QFileInfo(Ed3kProxyStore::uniqueTarget(out, QStringLiteral("Film: part 1?.mkv"))).fileName(),
+             QStringLiteral("Film_ part 1_.mkv"));
+    QCOMPARE(QFileInfo(Ed3kProxyStore::uniqueTarget(out, QStringLiteral(".. "))).fileName(), QStringLiteral("file"));
 }
 
 void tst_Ed3kProxyStore::budgetFollowsShareReserveAndDay()

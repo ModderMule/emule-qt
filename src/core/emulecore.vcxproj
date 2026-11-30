@@ -288,6 +288,9 @@
     <ClCompile Include="portmap\NatPmpMessages.cpp" />
     <ClCompile Include="portmap\PcpMessages.cpp" />
     <ClCompile Include="portmap\PortMapper.cpp" />
+    <ClCompile Include="portmap\NatPmpBackend.cpp" />
+    <ClCompile Include="portmap\PcpBackend.cpp" />
+    <ClCompile Include="portmap\UdpMappingBackend.cpp" />
     <ClCompile Include="portmap\GluetunPortSync.cpp" />
     <ClCompile Include="portmap\UPnPBackend.cpp" />
     <ClCompile Include="portmap\UPnPWorker.cpp" />
@@ -479,8 +482,6 @@
     <ClInclude Include="archive\ArchiveScan.h" />
     <ClInclude Include="archive\ArchiveUnpack.h" />
     <ClInclude Include="net\HttpDefaults.h" />
-    <ClInclude Include="net\ConnectionChecker.h" />
-    <ClInclude Include="net\ReachabilityWatch.h" />
     <ClInclude Include="net\HttpFileDownload.h" />
     <ClInclude Include="net\HttpValidators.h" />
     <ClInclude Include="net\MetaFileCache.h" />
@@ -544,6 +545,12 @@
     <QtMoc Include="net\HostResolver.h" />
     <QtMoc Include="portmap\PortMapBackend.h" />
     <QtMoc Include="portmap\PortMapper.h" />
+    <QtMoc Include="transfer\LocalCopyScan.h" />
+    <QtMoc Include="net\ReachabilityWatch.h" />
+    <QtMoc Include="net\ConnectionChecker.h" />
+    <QtMoc Include="portmap\NatPmpBackend.h" />
+    <QtMoc Include="portmap\PcpBackend.h" />
+    <QtMoc Include="portmap\UdpMappingBackend.h" />
     <QtMoc Include="portmap\GluetunPortSync.h" />
     <QtMoc Include="utils\SidecarProcess.h" />
     <QtMoc Include="net\I2pRouter.h" />
@@ -561,7 +568,6 @@
     <ClInclude Include="geo\HostCountryResolver.h" />
     <ClInclude Include="geo\IP2Country.h" />
     <ClInclude Include="transfer\ImportParts.h" />
-    <ClInclude Include="transfer\LocalCopyScan.h" />
     <ClInclude Include="files\LocalCopyWalk.h" />
     <ClInclude Include="transfer\UploadQueueStore.h" />
     <ClInclude Include="transfer\BandwidthSplit.h" />

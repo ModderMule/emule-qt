@@ -378,6 +378,15 @@
     <ClCompile Include="portmap\PortMapper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="portmap\NatPmpBackend.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="portmap\PcpBackend.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="portmap\UdpMappingBackend.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="portmap\GluetunPortSync.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1302,6 +1311,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="portmap\PortMapper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="portmap\NatPmpBackend.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="portmap\PcpBackend.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="portmap\UdpMappingBackend.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="portmap\UPnPBackend.h">

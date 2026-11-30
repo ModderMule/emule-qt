@@ -107,8 +107,12 @@ public:
 
     Ed3kProxyPlan() = default;
 
-    /// 0 = not known yet; set once (another size is another file).
-    void setSize(std::uint64_t size) { m_size = size; }
+    /// Larger files (as packmule's PROXY_SIZE_MAX) are not taken: the size is a proxy's claim, and
+    /// the plan keeps and walks its pieces.
+    static constexpr std::uint64_t kMaxSize = 1ULL << 40;
+
+    /// 0 = not known yet; set once (another size is another file). Above kMaxSize: not taken.
+    void setSize(std::uint64_t size) { m_size = size <= kMaxSize ? size : 0; }
     [[nodiscard]] std::uint64_t size() const { return m_size; }
     [[nodiscard]] std::uint32_t pieceCount() const { return std::uint32_t((m_size + kPiece - 1) / kPiece); }
     [[nodiscard]] std::uint64_t pieceLen(std::uint32_t index) const;

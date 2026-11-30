@@ -9,6 +9,7 @@
 
 #include <QCborArray>
 #include <QStringList>
+#include <QTextDocument>
 
 #include <algorithm>
 
@@ -271,7 +272,9 @@ QVariant ForwardingListModel::rowData(const ForwardRow& r, int column, int role)
             lines << r.addr;
         if (!r.cc.isEmpty())
             lines << CountryFlags::tooltip(r.cc);
-        return lines.join(u'\n');
+        const QString text = lines.join(u'\n');
+        // the name is the peer's: never its markup
+        return Qt::mightBeRichText(text) ? Qt::convertFromPlainText(text) : text;
     }
     if (role == Qt::DisplayRole) {
         switch (column) {

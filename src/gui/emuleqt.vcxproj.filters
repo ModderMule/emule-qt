@@ -133,6 +133,12 @@
     <ClCompile Include="controls\UsenetProgressDelegate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\UsenetQueueModel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="panels\UsenetPanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="app\Ed2kSchemeHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -940,6 +946,12 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\UsenetProgressDelegate.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\UsenetQueueModel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="panels\UsenetPanel.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="app\Ed2kSchemeHandler.h">

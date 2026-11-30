@@ -406,7 +406,7 @@ public:
     [[nodiscard]] uint32 maxUploadLimit() const;
 
     /// KB/s the upload may use: the limit, without one the line capacity, UNLIMITED when
-    /// that is unknown (0) too. What the sending side works with; maxUploadLimit() is for
+    /// that is unknown too (0, or the shipped default nobody entered). What the sending side works with; maxUploadLimit() is for
     /// rules about the user's own limit (UL:DL ratio, display).
     [[nodiscard]] uint32 uploadLineKB() const;
 

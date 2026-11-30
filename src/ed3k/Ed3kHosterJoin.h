@@ -754,6 +754,7 @@ private:
     QPointer<Ed3kResolver> m_resolver;
     Ed3kHosterUnpack m_unpack;
     std::function<void(const QStringList&, bool)> m_hold;
+    quint32 m_sideDirs = 0;   ///< tail and sample folders: never one name twice, the last may still be held
     QPointer<Ed3kProxyBuyer> m_buyer;
     /// proxied items' own Checks, for the hoster's checksum
     struct ProxyCheck {

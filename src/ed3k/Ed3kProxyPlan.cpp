@@ -823,7 +823,7 @@ QJsonObject Ed3kProxyPlan::toJson() const
 Ed3kProxyPlan Ed3kProxyPlan::fromJson(const QJsonObject& o)
 {
     Ed3kProxyPlan plan;
-    plan.m_size = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("size")).toInteger()));
+    plan.setSize(std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("size")).toInteger())));
     const std::uint32_t count = plan.pieceCount();
     for (const QJsonValue& v : o.value(QStringLiteral("links")).toArray()) {
         const QJsonObject lo = v.toObject();

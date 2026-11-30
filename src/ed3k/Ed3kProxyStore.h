@@ -20,6 +20,8 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <QStringList>
+#include <QTimer>
 
 #include <array>
 #include <cstdint>
@@ -38,6 +40,7 @@ public:
     /// XOR keystream from @p offset; same call encrypts and decrypts. Thread-safe.
     using Cipher = std::function<void(const Key& key, std::uint64_t offset, std::span<std::byte> buf)>;
     static constexpr std::uint64_t kPiece = 4ULL << 20;   ///< proxy.md: piece = 4 MiB
+    static constexpr int kSaveMs = 2000;
     static constexpr int kKeepDays = 7;                   ///< §8 keep: pin after the last paid piece
 
     /// A piece held with its commitment (event ProxyCommitted).
@@ -78,6 +81,7 @@ public:
     ~Ed3kProxyStore() override;
 
     /// Reads the metadata; blobs whose file is gone are dropped, files without metadata deleted.
+    /// Metadata that can't be read now (locked): nothing deleted or overwritten, read later (loaded()).
     /// Blobs of an earlier folder stay readable there until moveBlobs() took them over.
     void load();
     /// Moves blobs of an earlier folder into dir(), one at a time on a worker, never one @p inUse
@@ -86,7 +90,7 @@ public:
     /// The blob's file is being moved: write nothing into it (moved() follows).
     [[nodiscard]] bool moving(const Key& linkId, std::uint64_t size) const { return m_moving == idOf(linkId, size); }
     /// Writes the metadata now (owner-only, atomic); no file while there never was a blob.
-    bool save() const;
+    bool save();
 
     [[nodiscard]] QString dir() const { return m_dir; }
     [[nodiscard]] const Cipher& cipher() const { return m_cipher; }
@@ -130,7 +134,8 @@ public:
     bool makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {});
     /// Whether makeRoom() would find it; drops nothing.
     [[nodiscard]] bool hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {}) const;
-    /// Cap 0 / over the cap: drops unpinned blobs not in use. Each dropped: setOnDropped().
+    /// Cap 0 / over the cap: drops unpinned blobs not in use. Each dropped: setOnDropped(). Files
+    /// open when their blob went are tried again.
     void sweep(qint64 now, const std::function<bool(const Blob&)>& inUse = {});
 
     /// Exports a decrypted copy of the blob into @p folder (as its name, made unique) on a worker
@@ -155,6 +160,8 @@ public:
 signals:
     /// A blob was added, changed or removed (the view, the push).
     void changed();
+    /// load() found the metadata locked, it is read now.
+    void loaded();
     /// moveBlobs() took a blob over or failed to.
     void moved();
     /// An exportCopy() ended; @p path: the copy (empty on failure).
@@ -163,7 +170,15 @@ signals:
 private:
     void moveDone(const QString& id, const QString& from, const QString& to, bool copied, bool ok);
     [[nodiscard]] Blob* findMut(const Key& linkId, std::uint64_t size);
+    /// changed(); saved within kSaveMs on the background writer (megabytes for a full cache)
     void dirty();
+    void saveLater();
+    /// The metadata file into m_blobs (a blob made meanwhile stays). False: locked.
+    bool readMeta(int tries);
+    /// Files in the folder nobody knows the key of.
+    void removeStrays();
+    void removeFile(const QString& path);
+    void removeLeftovers();
     /// removes blob + file, no signal
     void drop(std::map<QString, Blob>::iterator it);
     [[nodiscard]] static QString idOf(const Key& linkId, std::uint64_t size) { return fileName(linkId, size); }
@@ -176,6 +191,10 @@ private:
     Cipher m_cipher;
     std::uint64_t m_cap = 50ULL << 30;
     std::map<QString, Blob> m_blobs;   ///< fileName → blob
+    QStringList m_leftovers;           ///< files to delete, open when their blob went (Windows)
+    bool m_metaLocked = false;         ///< load() could not read the metadata
+    bool m_unsaved = false;
+    QTimer m_saveTimer;
     std::function<void(const Key&, std::uint64_t)> m_onDropped;
 };
 
