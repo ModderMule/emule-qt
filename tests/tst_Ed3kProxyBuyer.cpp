@@ -408,10 +408,13 @@ private slots:
     void ownSamplesLiftTheCap();
     void anOwnFetchDecidesOnARecord();
     void anotherSizeIsAnotherFile();
+    void aRefusedSizeIsAskedAnew();
     void changedIsNotBoughtAgain();
     void aBadProxyIsNeverAskedAgain();
     void independentRootTellsRootedAndLateReceipts();
     void aliasOfAProxyIsNoProof();
+    void aProxyThatWentAwayIsAskedAnew();
+    void aLostStreamThatComesBackGoesOn();
     void aRecordOfTooFewSitesIsAHint();
     void mirrorsAreCombined();
     void kadMirrorsAreCheckedAtTheEnd();
@@ -1284,6 +1287,35 @@ void tst_Ed3kProxyBuyer::anotherSizeIsAnotherFile()
     QCOMPARE(n.askedPieces(n.st.streams[0]), (std::set<std::uint32_t>{0}));
 }
 
+void tst_Ed3kProxyBuyer::aRefusedSizeIsAskedAnew()
+{
+    // §4 REFUSED{SIZE}: nothing is here, so the file is the one the proxy's Check told
+    Rig r;
+    QSignalSpy sized(r.b.get(), &Buyer::sized);
+    QVERIFY(r.b->start(1, kLink, 3 * kPiece, {}));
+    r.found({Rig::offer(1, 1)});
+    QCOMPARE(r.st.streams.size(), 1U);
+    r.status(r.st.streams[0], 5, 2 * kPiece, 10);
+    QCOMPARE(sized.size(), 1);
+    QCOMPARE(sized[0][1].toULongLong(), 2 * kPiece);
+    QVERIFY(r.st.closed.contains(r.st.streams[0]));
+    QCOMPARE(r.st.streams.size(), 2U);
+    // the size given up isn't taken back: two proxies don't send it round and round
+    r.status(r.st.streams[1], 5, 3 * kPiece, 10);
+    QCOMPARE(sized.size(), 1);
+    QCOMPARE(r.st.streams.size(), 2U);
+    QCOMPARE(r.b->info(1).proxies.size(), 1);
+    // the own Check told the size: another one is another file
+    Rig o;
+    QSignalSpy other(o.b.get(), &Buyer::sized);
+    QVERIFY(o.b->start(1, kLink, 3 * kPiece, {}));
+    o.b->ownCheck(1, kLink, 3 * kPiece, {}, {});
+    o.found({Rig::offer(1, 1)});
+    o.status(o.st.streams[0], 5, 2 * kPiece, 10);
+    QCOMPARE(other.size(), 0);
+    QCOMPARE(o.st.streams.size(), 1U);
+}
+
 void tst_Ed3kProxyBuyer::changedIsNotBoughtAgain()
 {
     Rig r;
@@ -1374,6 +1406,81 @@ void tst_Ed3kProxyBuyer::independentRootTellsRootedAndLateReceipts()
     QCOMPARE(r.st.late, (std::vector<std::uint64_t>{kPiece}));
     r.b->onEvent(::ed3k::Event{ev::ProxyLateReceipt{r.st.next - 1, {}, true}});
     QCOMPARE(r.b->lateReceipts(), 0);
+}
+
+/// A proxy goes away in the middle of a piece: the piece is another one's to fetch, the download says
+/// so, and the proxy is asked anew after the core's first try, with what it sent.
+void tst_Ed3kProxyBuyer::aProxyThatWentAwayIsAskedAnew()
+{
+    constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
+    const std::uint64_t size = 4 * kPiece;
+    Rig r;
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    r.found({Rig::offer(1, 1)});
+    const std::uint64_t s = r.streamOf(1);
+    r.status(s, 2, size);
+    r.slot(s);
+    r.piece(1, 0, 1, size);
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Downloading);
+    QVERIFY(r.b->fetching(1, 1));
+    r.b->onEvent(::ed3k::Event{ev::QueueRank{s, kNone, 30}});
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Unreachable);
+    QVERIFY(!r.b->fetching(1, 1));
+    QCOMPARE(r.b->bytesHere(1), kPiece);
+    r.clock += 40;
+    r.b->tick();
+    QVERIFY(!r.st.closed.contains(s));   // the core's own try
+    r.clock += 11;
+    r.b->tick();
+    QVERIFY(r.st.closed.contains(s));
+    const std::uint64_t again = r.streamOf(1);
+    QVERIFY(again != s);
+    QCOMPARE(r.st.requests.back().have.bits, (std::vector<std::uint8_t>{0x01}));
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Unreachable);
+    // out of reach still: every minute, and Kad is asked whether it is elsewhere
+    const int searches = r.st.searches;
+    r.b->onEvent(::ed3k::Event{ev::StreamClosed{again, {}, std::nullopt, ::ed3k::Closed::Unreachable, 0}});
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Unreachable);
+    r.clock += 61;
+    r.b->tick();
+    QVERIFY(r.streamOf(1) != again);
+    r.clock += 120;
+    r.b->tick();
+    QVERIFY(r.st.searches > searches);
+    // back: goes on
+    r.status(r.streamOf(1), 2, size);
+    r.slot(r.streamOf(1));
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Downloading);
+    r.piece(1, 1, 1, size);
+    QCOMPARE(r.b->bytesHere(1), 2 * kPiece);
+}
+
+/// The core's own try finds the proxy again: the same stream goes on.
+void tst_Ed3kProxyBuyer::aLostStreamThatComesBackGoesOn()
+{
+    const std::uint64_t size = 4 * kPiece;
+    Rig r;
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    r.found({Rig::offer(1, 1)});
+    const std::uint64_t s = r.streamOf(1);
+    r.status(s, 2, size);
+    r.slot(s);
+    r.piece(1, 0, 1, size);
+    r.b->onEvent(::ed3k::Event{ev::QueueRank{s, std::numeric_limits<std::uint32_t>::max(), 30}});
+    r.clock += 32;
+    r.status(s, 2, size);
+    r.slot(s);
+    QCOMPARE(r.b->info(1).phase, Buyer::Phase::Downloading);
+    r.clock += 60;
+    r.b->tick();
+    QVERIFY(!r.st.closed.contains(s));
+    r.piece(1, 1, 1, size);
+    QCOMPARE(r.b->bytesHere(1), 2 * kPiece);
+    // no position while the link is checked is no loss
+    r.b->onEvent(::ed3k::Event{ev::QueueRank{s, std::numeric_limits<std::uint32_t>::max(), 1800}});
+    r.clock += 60;
+    r.b->tick();
+    QVERIFY(!r.st.closed.contains(s));
 }
 
 void tst_Ed3kProxyBuyer::aliasOfAProxyIsNoProof()

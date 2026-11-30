@@ -18,6 +18,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <limits>
 #include <ranges>
 #include <utility>
 
@@ -32,6 +33,9 @@ constexpr std::uint64_t kBlock = Ed3kProxyPlan::kBlock;
 constexpr int kTickMs = 5'000;
 constexpr std::int64_t kSearchEveryS = 10 * 60;     ///< while too few proxies are known
 constexpr std::int64_t kRetryS = 60;                ///< a stream lost
+constexpr std::int64_t kLostS = 50;                 ///< the core's first try to come back (30 s) and its dial
+constexpr std::int64_t kLostSearchS = 180;          ///< a proxy out of reach: it may be at another address
+constexpr std::uint32_t kRecheckMin = 30 * 60;      ///< a shorter recheck is the core's: a lost connection
 constexpr std::int64_t kBusyS = 30 * 60;            ///< REFUSED{BUSY} without a hint
 constexpr std::int64_t kFetchFailedS = 10 * 60;     ///< REFUSED{FETCH_FAILED} without a hint (§5)
 constexpr std::int64_t kLimitS = 3600;              ///< REFUSED{LIMIT}: the Check rate's hour
@@ -66,6 +70,7 @@ constexpr std::uint32_t kReasonGone = 3;
 constexpr std::uint32_t kReasonBusy = 7;
 constexpr std::uint32_t kReasonLimit = 8;
 constexpr std::uint32_t kReasonFetchFailed = 9;
+constexpr std::uint32_t kReasonSize = 10;
 
 QString endpointText(const std::optional<ffi::Address>& a)
 {
@@ -428,7 +433,7 @@ Ed3kProxyBuyer::Info Ed3kProxyBuyer::info(quint32 id) const
         for (const auto& [s, st] : m_streams)
             if (st.id == id && st.node == node.node && st.link == node.link) {
                 pi.price = st.slot ? st.price : 0;
-                pi.state = st.slot ? QStringLiteral("turn") : !st.ready ? QStringLiteral("checking")
+                pi.state = st.slot ? QStringLiteral("turn") : st.lostAt > 0 ? QStringLiteral("waiting") : !st.ready ? QStringLiteral("checking")
                                    : st.ranked ? QStringLiteral("queued") : QStringLiteral("connected");
             }
         out.proxies.push_back(pi);
@@ -785,8 +790,17 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
             return;
         Stream& st = it->second;
         st.rank = q->rank;
-        st.ranked = true;
+        st.ranked = q->rank != std::numeric_limits<std::uint32_t>::max();
         st.slot = q->rank == 0;
+        if (!st.ranked && q->recheck > 0 && q->recheck < kRecheckMin) {
+            st.ready = false;   // its state is told anew
+            if (st.lostAt == 0)
+                st.lostAt = now();
+            if (Buy* b = buy(st.id))
+                b->lost.insert({st.node, st.link});
+        } else {
+            st.lostAt = 0;
+        }
         if (!st.slot) {
             // turn over: what was asked is void
             st.out.clear();
@@ -834,6 +848,11 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         dropStream(sc->stream, false);
         if (Buy* b = buy(id)) {
             auto& p = b->plan.proxy(n);
+            if (sc->why == ffi::Closed::Lost || sc->why == ffi::Closed::Unreachable) {
+                b->lost.insert(n);
+                if (n.link < b->links.size())
+                    b->links[n.link].searchAt = std::min(b->links[n.link].searchAt, now() + kLostSearchS);
+            }
             if (sc->why == ffi::Closed::Fault || sc->why == ffi::Closed::BadBlock || sc->why == ffi::Closed::Protocol)
                 p.resumeAt = std::max(p.resumeAt, now() + kBusyS);
             else
@@ -1027,6 +1046,7 @@ void Ed3kProxyBuyer::update(Buy& b)
     tendMirrors(b);
     if (b.stopped || b.wholeTold)
         return;
+    renewLost(b);
     setHold(b);
     connectProxies(b);
     if (b.stopped)
@@ -1059,18 +1079,20 @@ void Ed3kProxyBuyer::update(Buy& b)
         return;
     // the phase the streams show
     int turns = 0;
-    int checking = 0;
     std::uint32_t rank = 0;
     bool any = false;
+    std::int64_t back = 0;   // when a lost one is tried again
     for (const auto& [s, st] : m_streams) {
         if (st.id != b.id)
             continue;
-        any = true;
+        if (st.lostAt > 0) {
+            back = back == 0 ? st.lostAt + kLostS : std::min(back, st.lostAt + kLostS);
+            continue;
+        }
+        any = any || !b.lost.contains({st.node, st.link});
         if (st.slot)
             ++turns;
-        else if (!st.ready)
-            ++checking;
-        else if (st.ranked)
+        else if (st.ready && st.ranked)
             rank = rank == 0 ? st.rank : std::min(rank, st.rank);
     }
     if (!b.plan.disputes().empty() && b.plan.whole() && turns == 0)
@@ -1086,6 +1108,7 @@ void Ed3kProxyBuyer::update(Buy& b)
     std::int64_t soonest = 0;
     std::uint64_t lowest = 0;
     bool over = false;
+    bool away = true;   // what is waited for is out of reach
     for (const auto& [n, o] : b.offers) {
         const auto* p = b.plan.find(n);
         if ((p && p->dropped) || !b.plan.usable(n.link))
@@ -1095,10 +1118,15 @@ void Ed3kProxyBuyer::update(Buy& b)
             lowest = lowest == 0 ? o.floor : std::min(lowest, o.floor);
         } else if (p && p->resumeAt > now()) {
             soonest = soonest == 0 ? p->resumeAt : std::min(soonest, p->resumeAt);
+            away = away && b.lost.contains(n);
         }
     }
-    if (soonest > 0)
+    if (soonest > 0 && !away)
         return setPhase(b, Phase::Paused, {}, soonest);
+    if (soonest > 0 || back > 0 || std::ranges::any_of(m_streams, [&b](const auto& s) { return s.second.id == b.id; })) {
+        soonest = soonest == 0 ? back : back == 0 ? soonest : std::min(soonest, back);
+        return setPhase(b, Phase::Unreachable, {}, soonest);
+    }
     if (affordable() <= 0)
         return setPhase(b, Phase::NoCredits, QStringLiteral("balance"));
     if (searching(b))
@@ -1346,6 +1374,16 @@ void Ed3kProxyBuyer::closeStreams(Buy& b)
         dropStream(s, true);
 }
 
+void Ed3kProxyBuyer::renewLost(Buy& b)
+{
+    std::vector<std::uint64_t> old;
+    for (const auto& [s, st] : m_streams)
+        if (st.id == b.id && st.lostAt > 0 && st.lostAt + kLostS <= now())
+            old.push_back(s);
+    for (const std::uint64_t s : old)
+        dropStream(s, true);   // connectProxies() asks it again
+}
+
 void Ed3kProxyBuyer::dropStream(std::uint64_t stream, bool close)
 {
     const auto it = m_streams.find(stream);
@@ -1467,6 +1505,8 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
     const From n{it->second.node, it->second.link};
     Ed3kProxyPlan::Proxy& p = b->plan.proxy(n);
     const std::int64_t t = now();
+    it->second.lostAt = 0;
+    b->lost.erase(n);
     if (!s.checksum.empty())
         p.checksum = QString::fromStdString(s.checksum);
     if (s.root)
@@ -1486,16 +1526,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         if (b->plan.size() == 0) {
             b->plan.setSize(*s.size);
             emit sized(b->id, *s.size, QString::fromStdString(s.name));
-        } else if (b->plan.size() != *s.size && n.link == 0 && !b->root && b->plan.bytesHere() == 0
-                   && std::ranges::all_of(b->plan.proxies(), [](const auto& x) { return x.second.pieces.empty(); })
-                   && std::ranges::none_of(m_streams, [&](const auto& o) {
-                          return o.second.id == b->id && o.first != stream && o.second.ready;
-                      })) {
-            // §8: the hoster replaced the file while nothing of it is here: on with the new one
-            b->plan.reset();
-            b->plan.setSize(*s.size);
-            for (Mirror& l : b->links)
-                l.aliasAt = 0;
+        } else if (b->plan.size() != *s.size && takeSize(*b, n, stream, *s.size)) {
             it->second.queue.clear();
             it->second.out.clear();
             it->second.left.clear();
@@ -1537,6 +1568,19 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
             p.resumeAt = s.resumeAt > std::uint64_t(t) ? std::int64_t(s.resumeAt) : t + kFetchFailedS;
         else if (s.reason == kReasonLimit)
             p.resumeAt = t + kLimitS;
+        else if (const bool known = s.reason == kReasonSize && s.size && *s.size == b->plan.size();
+                 known || (s.reason == kReasonSize && s.size && takeSize(*b, n, stream, *s.size))) {
+            // §4: the file has that size: asked anew with it (known: another proxy told it meanwhile)
+            const quint32 id = b->id;
+            p.resumeAt = 0;
+            logHosterDebug([] { return QStringLiteral("proxy download: the file has another size, asked anew"); });
+            dropStream(stream, true);
+            if (!known)
+                emit sized(id, *s.size, QString::fromStdString(s.name));
+            if ((b = buy(id)))
+                update(*b);
+            return;
+        }
         logHosterDebug([&]() -> QString { return QStringLiteral("proxy download: a proxy refused (reason %1)").arg(s.reason); });
         dropStream(stream, true);
         const bool last = std::ranges::none_of(m_streams, [b](const auto& o) { return o.second.id == b->id; });
@@ -1584,6 +1628,22 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         break;
     }
     update(*b);
+}
+
+bool Ed3kProxyBuyer::takeSize(Buy& b, const From& n, std::uint64_t stream, std::uint64_t size)
+{
+    const std::uint64_t own = b.plan.links().empty() ? 0 : b.plan.links().front().size;
+    if (size == 0 || n.link != 0 || b.root || b.proofOnly || b.plan.bytesHere() > 0 || (own > 0 && own != size)
+        || b.sizesLeft.contains(size) || std::ranges::any_of(b.plan.proxies(), [](const auto& x) { return !x.second.pieces.empty(); })
+        || std::ranges::any_of(m_streams, [&](const auto& o) { return o.second.id == b.id && o.first != stream && o.second.ready; }))
+        return false;
+    // proxies that tell two sizes don't send it round and round
+    b.sizesLeft.insert(b.plan.size());
+    b.plan.reset();
+    b.plan.setSize(size);
+    for (Mirror& l : b.links)
+        l.aliasAt = 0;
+    return true;
 }
 
 void Ed3kProxyBuyer::onBlock(std::uint64_t stream, const ev::ProxyBlock& p)

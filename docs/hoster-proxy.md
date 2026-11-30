@@ -72,6 +72,8 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 - re-Check (§8): a held blob of another size (pieces held) or another checksum (both known,
   kept in the store) → `proxyPieceFailed(CHANGED)`: packmule ends the entries that hold pieces of it,
   the blob goes (`Ed3kProxy::changedAtHoster`); the new downloader goes on with the new file
+- **another size asked** (§4): packmule answers `REFUSED{SIZE}` with the real one; before it every other reason. Nothing is
+  reserved, displaced or evicted for such an ask; a claimed size evicts nothing before the Check either (`Ed3kProxyStore::hasRoom`)
 - **resumable** (§8): plugin's `isResumeable` for link + login (Check, account check; only when the plugin says it
   itself), and what transfers showed (range answer; a resume that started over from 0 → not resumable for 7 days,
   per site). Seen not to wins; unknown = not resumable (`resumableOf`). Also in the ad; `max_size` in the ad only

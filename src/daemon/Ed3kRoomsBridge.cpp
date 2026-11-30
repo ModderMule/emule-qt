@@ -367,13 +367,16 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
             replyTo.emplace();
             std::copy(b.cbegin(), b.cend(), reinterpret_cast<char*>(replyTo->data()));
         }
+        if (msg.fieldBool(3))
+            (void)rooms.postWithoutInfo(*room);
         if (auto ids = rooms.post(*room, msg.fieldString(1), replyTo)) {
             QCborArray out;
             for (const auto& id : *ids)
                 out.append(hexOf(id));
             ok(out);
         } else {
-            fail(ids.error());
+            reply(IpcMessage::makeResult(seq, false, QCborMap{{QStringLiteral("error"), int(ids.error())},
+                                                              {QStringLiteral("waitsInfo"), rooms.waitsInfo(*room)}}));
         }
         break;
     }

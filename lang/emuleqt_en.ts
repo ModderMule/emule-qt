@@ -1439,7 +1439,7 @@ Has comments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+818"/>
+        <location filename="../src/gui/app/main.cpp" line="+821"/>
         <source>eMule Qt</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9949,32 +9949,32 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 <context>
     <name>eMule::Ed3kRoomMediaView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+89"/>
-        <location line="+292"/>
+        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+90"/>
+        <location line="+293"/>
         <source>click to download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>downloading...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>not found, click to try again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+223"/>
+        <location line="-203"/>
+        <location line="+224"/>
         <location line="+23"/>
         <source>ed3k room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-246"/>
         <source>Download &quot;%1&quot; (%2) from your room neighbours?</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10004,7 +10004,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="+142"/>
         <source>click to show</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13637,6 +13637,11 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>The proxy can&apos;t be reached, tried again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+156"/>
         <source>Downloads</source>
         <translation type="unfinished"></translation>
@@ -13866,7 +13871,7 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-225"/>
+        <location line="-226"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13886,7 +13891,7 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+179"/>
         <location line="+747"/>
         <source>Add Links...</source>
         <translation type="unfinished"></translation>
@@ -14979,7 +14984,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1406"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
         <source>The core&apos;s certificate changed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14987,7 +14992,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1956"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
         <source>Select an IRC nick.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14998,7 +15003,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1715"/>
+        <location line="-1716"/>
         <source>Connecting</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15019,12 +15024,12 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+514"/>
+        <location line="+515"/>
         <source>Connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-500"/>
         <source>* Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15081,7 +15086,7 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+67"/>
         <location line="+673"/>
         <source>Nick</source>
         <translation type="unfinished"></translation>
@@ -15178,7 +15183,7 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+505"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
         <source>Nick : %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15238,7 +15243,7 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-885"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation type="unfinished"></translation>
@@ -15390,7 +15395,8 @@ Please choose another:</source>
         <location line="+5"/>
         <location line="+298"/>
         <location line="+77"/>
-        <location line="+153"/>
+        <location line="+139"/>
+        <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
@@ -15399,7 +15405,7 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1208"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -15551,13 +15557,20 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
-        <location line="+77"/>
+        <location line="+75"/>
+        <location line="+98"/>
         <source>* Not posted: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-89"/>
+        <source>The settings of this room have not arrived yet. It may be a closed room, and someone removed from it could then read your message.
+
+Post anyway?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Send an image or video</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15567,7 +15580,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-668"/>
+        <location line="-701"/>
         <source>Also allow small files: text, NZB, DLC and torrent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15577,7 +15590,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+668"/>
+        <location line="+701"/>
         <source>Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27059,6 +27072,11 @@ Folder:	%13</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>Sources on ed3k:	%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Complete Sources (PowerShare):	%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27176,12 +27194,12 @@ Folder:	%13</source>
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+908"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+907"/>
         <source>Shared Files (0)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-394"/>
+        <location line="-393"/>
         <source>Open File</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27198,8 +27216,8 @@ Folder:	%13</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+218"/>
-        <location line="+2174"/>
+        <location line="+217"/>
+        <location line="+2175"/>
         <source>Copy eD2K Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27283,7 +27301,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2281"/>
+        <location line="-2282"/>
         <source>Collection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27294,18 +27312,18 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1604"/>
+        <location line="+1605"/>
         <source>Create ed3k Set...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1596"/>
-        <location line="+1598"/>
+        <location line="-1597"/>
+        <location line="+1599"/>
         <source>Publish New Version...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1591"/>
+        <location line="-1592"/>
         <source>Modify Collection...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27332,24 +27350,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2185"/>
+        <location line="+2186"/>
         <source>Details...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2178"/>
-        <location line="+2181"/>
+        <location line="-2179"/>
+        <location line="+2182"/>
         <source>Comments...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2165"/>
-        <location line="+2171"/>
+        <location line="-2166"/>
+        <location line="+2172"/>
         <source>eD2K Links...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2151"/>
+        <location line="-2152"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27360,7 +27378,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1569"/>
+        <location line="+1570"/>
         <location line="+603"/>
         <source>Create Torrent...</source>
         <translation type="unfinished"></translation>
@@ -27381,17 +27399,17 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2427"/>
+        <location line="-2428"/>
         <source>Add To IRC Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-207"/>
+        <location line="-206"/>
         <source>PowerShare</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Default (as in the options)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27525,7 +27543,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+240"/>
+        <location line="+241"/>
         <source>Shared Files (%1, Hashing %2)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27689,7 +27707,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         </translation>
     </message>
     <message>
-        <location line="-1869"/>
+        <location line="-1870"/>
         <source>Content</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27704,13 +27722,13 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-799"/>
+        <location line="-798"/>
         <location line="+2317"/>
         <source>Release</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1968"/>
+        <location line="-1969"/>
         <source>Rescan the shared directories. Hold %1 to re-read the media information of all shared files instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27751,7 +27769,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+33"/>
-        <location line="+553"/>
+        <location line="+554"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33264,17 +33282,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
 <context>
     <name>eMule::UploadsPage</name>
     <message>
-        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+28"/>
-        <source>PowerShare (eD2K)</source>
+        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+43"/>
+        <source>PowerShare (eD2K and ed3k)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33320,16 +33333,36 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+2"/>
-        <source>Complete sources are estimated from what requesters, the connected server and Kad report. Server and Kad are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
+        <source>Complete sources are estimated from what requesters, the connected server, Kad and ed3k report. These are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Complete sources, this computer included.</source>
+        <location line="+23"/>
+        <source>all files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Separated by commas. Only files with at least one of them in the name get automatic PowerShare, upper and lower case are the same. Files set to On by hand do not need one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Only files containing:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <source>Complete sources, this computer included.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-34"/>
+        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots and, on ed3k, users paying with credits come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>On at complete sources up to:</source>
         <translation type="unfinished"></translation>
     </message>

@@ -52,7 +52,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kShared; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -286,6 +286,7 @@ private:
     /// the upload queue view (GetUploads), filter lists (Ed3kFiltersBridge), the chaintube
     /// chain (prefs ed3kChain*); die before the session
     std::unique_ptr<ed3k::Ed3kUploads> m_ed3kUploads;
+    std::unique_ptr<ed3k::Ed3kPowerShare> m_ed3kPowerShare;
     std::unique_ptr<ed3k::Ed3kFilters> m_ed3kFilters;
     std::unique_ptr<ed3k::Ed3kChain> m_ed3kChain;
     /// plain ed3k downloads (Ed3kDownloadsBridge) and ed3k keyword search (SearchType::Ed3k

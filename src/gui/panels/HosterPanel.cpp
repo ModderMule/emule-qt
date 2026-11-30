@@ -257,6 +257,7 @@ QString reasonText(int reason, const QString& arg)
     case 53: return HosterPanel::tr("The hoster replaced the file meanwhile (Retry starts over and pays again)");
     case 54: return HosterPanel::tr("Proxy download is off (Options, ed3k, Hoster)");
     case 55: return HosterPanel::tr("Proxy download paused: the credit ledger cannot be reached");
+    case 56: return HosterPanel::tr("The proxy can't be reached, tried again");
     default: return {};
     }
 }

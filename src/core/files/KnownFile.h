@@ -168,6 +168,13 @@ public:
     void setSourceAvailability(const SourceAvailability& a);
     /// What our own requesters say about the file's sources.
     [[nodiscard]] SourceAvailability::LocalView localSourceView() const;
+    /// ed3k requesters holding it in part (PowerShare, not kept).
+    void setEd3kPartialPeers(uint32 n) { m_ed3kPartialPeers = n; }
+    /// Bytes uploaded over ed3k, all time; the statistic is eD2K's.
+    [[nodiscard]] uint64 ed3kUploaded() const { return m_ed3kUploaded; }
+    void addEd3kUploaded(uint64 bytes);
+    /// Copies uploaded on eD2K and ed3k, all time.
+    [[nodiscard]] double uploadedCopies() const;
 
     // ED2K publishing
     [[nodiscard]] bool publishedED2K() const { return m_publishedED2K; }
@@ -452,6 +459,8 @@ private:
 
     SourceAvailability m_sourceAvailability;
     uint64 m_powerShareAutoSince = 0;
+    uint64 m_ed3kUploaded = 0;
+    uint32 m_ed3kPartialPeers = 0;
     uint32 m_kadFileSearchID = 0;
     uint32 m_lastBuddyIP = 0;
     uint16 m_lastBuddyPort = 0;

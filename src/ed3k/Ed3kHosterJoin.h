@@ -132,6 +132,7 @@ public:
         ProxyChanged,        ///< the hoster replaced the file meanwhile
         ProxyOff,            ///< downloading through proxies is off (Options)
         ProxyLedgerDown,     ///< Waiting: no credit ledger node answers; goes on by itself
+        ProxyUnreachable,    ///< Waiting: the proxies went away; asked again at waitUntil
     };
 
     /// One download from a hoster link, as the GUI shows it.

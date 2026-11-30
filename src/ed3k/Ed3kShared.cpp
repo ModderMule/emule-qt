@@ -212,6 +212,7 @@ std::optional<SharedEntry> Ed3kShared::entryOf(const KnownFile& file)
     e.codec = clipUtf8(file.getStrTagValue(FT_MEDIA_CODEC), kCodecMax);
     e.ed3kOnly = file.isEd3kOnly();
     e.fileDate = file.utcFileDate();
+    e.powerShared = file.isPowerShared();
     return e;
 }
 
@@ -773,6 +774,12 @@ std::optional<Ed3kJoinBase::FileRead> Ed3kShared::sharedRead(const Shared& s, st
     return f ? f->entry.priority : ::ed3k::UploadPriority::Normal;
 }
 
+bool Ed3kShared::powerShared(const Shared& s) const
+{
+    const File* f = fileOfMember(s.member);
+    return f && f->entry.powerShared;
+}
+
 bool Ed3kShared::answerHashes(std::uint64_t id, const ffi::Root& root)
 {
     auto* e = m_session.engine();
@@ -1279,8 +1286,9 @@ void Ed3kShared::refreshPriorities()
         if (!e)
             continue;
         const auto c = m_cache.find(md4);
-        if (e->priority != f.entry.priority) {
+        if (e->priority != f.entry.priority || e->powerShared != f.entry.powerShared) {
             f.entry.priority = e->priority;
+            f.entry.powerShared = e->powerShared;
             if (c != m_cache.end())
                 updateUploadPriority(c->second.root);
         }

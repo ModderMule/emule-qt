@@ -384,6 +384,7 @@ struct Preferences::Data {
     uint32 powerShareOnSources = 2;   // automatic: on at this many complete sources or fewer
     uint32 powerShareOffSources = 5;  // automatic: off at this many or more
     uint32 powerShareStopCopies = 3;  // automatic: off after this many copies uploaded, 0 = never
+    QString powerShareKeywords;       // automatic: only files with one of these in the name
     uint32 powerShareSlotPercent = 75; // most upload slots PowerShare takes while others wait
     bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached
 
@@ -1734,6 +1735,8 @@ uint32 Preferences::powerShareOffSources() const { return get(&Data::powerShareO
 void Preferences::setPowerShareOffSources(uint32 val) { set(&Data::powerShareOffSources, std::clamp<uint32>(val, 2, 1000)); }
 uint32 Preferences::powerShareStopCopies() const { return get(&Data::powerShareStopCopies); }
 void Preferences::setPowerShareStopCopies(uint32 val) { set(&Data::powerShareStopCopies, std::min<uint32>(val, 1000)); }
+QString Preferences::powerShareKeywords() const { return get(&Data::powerShareKeywords); }
+void Preferences::setPowerShareKeywords(const QString& val) { set(&Data::powerShareKeywords, val.trimmed()); }
 uint32 Preferences::powerShareSlotPercent() const { return get(&Data::powerShareSlotPercent); }
 void Preferences::setPowerShareSlotPercent(uint32 val) { set(&Data::powerShareSlotPercent, std::clamp<uint32>(val, 10, 100)); }
 
@@ -4860,6 +4863,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("powerShareOnSources"), static_cast<qint64>(powerShareOnSources()));
     prefs.insert(QStringLiteral("powerShareOffSources"), static_cast<qint64>(powerShareOffSources()));
     prefs.insert(QStringLiteral("powerShareStopCopies"), static_cast<qint64>(powerShareStopCopies()));
+    prefs.insert(QStringLiteral("powerShareKeywords"), powerShareKeywords());
     prefs.insert(QStringLiteral("powerShareSlotPercent"), static_cast<qint64>(powerShareSlotPercent()));
     prefs.insert(QStringLiteral("rememberUploadQueue"), rememberUploadQueue());
     // USS
@@ -5278,6 +5282,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->powerShareOnSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOnSources")).toInteger(2));
     m_data->powerShareOffSources = static_cast<uint32>(p.value(QStringLiteral("powerShareOffSources")).toInteger(5));
     m_data->powerShareStopCopies = static_cast<uint32>(p.value(QStringLiteral("powerShareStopCopies")).toInteger(3));
+    m_data->powerShareKeywords = p.value(QStringLiteral("powerShareKeywords")).toString();
     m_data->powerShareSlotPercent = static_cast<uint32>(p.value(QStringLiteral("powerShareSlotPercent")).toInteger(75));
 
     // USS
@@ -5741,6 +5746,7 @@ bool Preferences::load(const QString& filePath)
             m_data->powerShareOnSources = b["powerShareOnSources"].as<uint32>(m_data->powerShareOnSources);
             m_data->powerShareOffSources = b["powerShareOffSources"].as<uint32>(m_data->powerShareOffSources);
             m_data->powerShareStopCopies = b["powerShareStopCopies"].as<uint32>(m_data->powerShareStopCopies);
+            m_data->powerShareKeywords = QString::fromStdString(b["powerShareKeywords"].as<std::string>(m_data->powerShareKeywords.toStdString()));
             m_data->powerShareSlotPercent = b["powerShareSlotPercent"].as<uint32>(m_data->powerShareSlotPercent);
             m_data->maxGraphDownloadRate = b["maxGraphDownloadRate"].as<uint32>(m_data->maxGraphDownloadRate);
             m_data->dynUpEnabled = b["dynUpEnabled"].as<bool>(m_data->dynUpEnabled);
@@ -7501,6 +7507,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "powerShareOnSources" << YAML::Value << m_data->powerShareOnSources;
     out << YAML::Key << "powerShareOffSources" << YAML::Value << m_data->powerShareOffSources;
     out << YAML::Key << "powerShareStopCopies" << YAML::Value << m_data->powerShareStopCopies;
+    out << YAML::Key << "powerShareKeywords" << YAML::Value << m_data->powerShareKeywords.toStdString();
     out << YAML::Key << "powerShareSlotPercent" << YAML::Value << m_data->powerShareSlotPercent;
     out << YAML::Key << "maxGraphDownloadRate" << YAML::Value << m_data->maxGraphDownloadRate;
     out << YAML::Key << "dynUpEnabled" << YAML::Value << m_data->dynUpEnabled;

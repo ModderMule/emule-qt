@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class QComboBox;
+class QLineEdit;
 class QSpinBox;
 
 namespace eMule {
@@ -39,6 +40,7 @@ private:
     QSpinBox* m_offSpin = nullptr;
     QSpinBox* m_copiesSpin = nullptr;
     QSpinBox* m_slotsSpin = nullptr;
+    QLineEdit* m_keywordsEdit = nullptr;
 };
 
 } // namespace eMule

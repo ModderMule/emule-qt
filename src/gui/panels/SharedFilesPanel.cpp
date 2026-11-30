@@ -610,10 +610,9 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
         }
     }
 
-    // PowerShare submenu — advanced mode only; complete eD2K files
+    // PowerShare submenu — advanced mode only; complete eD2K and ed3k files
     if (thePrefs.showExtControls()) {
         auto* powerMenu = m_contextMenu->addMenu(menuIcon("Upload.ico"), tr("PowerShare"));
-        powerMenu->menuAction()->setProperty("ed2kOnly", true);
         powerMenu->setEnabled(!completeHashes.isEmpty());
         const auto addMode = [&](const QString& text, int mode) {
             auto* act = powerMenu->addAction(text, this, [this, completeHashes, mode] {
@@ -1470,6 +1469,7 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     row.serverSources     = static_cast<int>(m.value(QStringLiteral("serverSources")).toInteger(-1));
     row.serverComplete    = static_cast<int>(m.value(QStringLiteral("serverComplete")).toInteger(-1));
     row.kadSources        = static_cast<int>(m.value(QStringLiteral("kadSources")).toInteger(-1));
+    row.ed3kSources       = static_cast<int>(m.value(QStringLiteral("ed3kSources")).toInteger(-1));
     row.completeEstimate  = static_cast<int>(m.value(QStringLiteral("completeEstimate")).toInteger(-1));
     row.requests          = m.value(QStringLiteral("requests")).toInteger();
     row.acceptedUploads   = m.value(QStringLiteral("acceptedUploads")).toInteger();

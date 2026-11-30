@@ -215,6 +215,8 @@ public:
     /// Slots of the engine's upload queue policy (ed3k_queue_auto, on from start): 0 = from
     /// the upload limit. Kept across restarts; set by BandwidthCoordinator.
     void setUploadSlots(std::uint32_t count);
+    /// Percent of the slots PowerShare files take at most while others wait. Kept across restarts.
+    void setPowerShareSlots(std::uint32_t percent);
     /// An eD2K server's index node (ST_ED3K, ed3k §11), an ed3k:node link: kept across
     /// restarts, each once. false: not a valid ed3k:node link.
     bool addIndexLink(const QString& link);
@@ -412,6 +414,7 @@ private:
     bool m_ed2kCap = false;   ///< CAP_ED2K last told to the engine
     eMule::SendBufferSizer m_sendBufSizer;
     std::uint32_t m_uploadSlots = 0;
+    std::uint32_t m_powerShareSlots = 75;
     int m_logLevel = -1;   ///< ed3k::LogLevel set on this engine; -1 = none yet
     Ed3kTraffic m_trafficBase;   ///< of the engines before this one
     std::unique_ptr<Ed3kHide> m_hide;

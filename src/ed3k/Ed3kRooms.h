@@ -124,6 +124,8 @@ public:
         bool files = false;
         /// listed until (Unix) by the room info held (§5.1); 0 = not listed now
         std::uint64_t listedUntil = 0;
+        /// `seq` of the room info held (kept); 0 = none known
+        std::uint64_t infoSeq = 0;
         /// owner: the user wants it listed (kept; renewed by Ed3kRoomDirectory)
         bool listWanted = false;
         /// the user recommends it to friends (§5.2, kept)
@@ -168,6 +170,12 @@ public:
     ::ed3k::Result<> leave(const ::ed3k::Room& room, bool dropRoomKey = false);
     /// A node of the room as a neighbour (others are found through Kad).
     ::ed3k::Result<> connectPeer(const ::ed3k::Room& room, const ::ed3k::Source& peer);
+    /// key and id of a link, no secret: the same room
+    [[nodiscard]] static QString linkIdent(const QString& link);
+    /// post() fails: a room with a secret whose room info isn't here yet (room.md §2.1)
+    [[nodiscard]] bool waitsInfo(const ::ed3k::Room& room) const;
+    /// The user, told so, posts without it
+    ::ed3k::Result<> postWithoutInfo(const ::ed3k::Room& room);
     ::ed3k::Result<std::vector<::ed3k::PostId>> post(const ::ed3k::Room& room, const QString& text,
                                                       std::optional<::ed3k::PostId> replyTo = {});
     ::ed3k::Result<> setNick(const ::ed3k::Room& room, const QString& nick);
@@ -291,7 +299,6 @@ private:
     void pushInvitePref(::ed3k::KeyKind key);
     void setChatPeer(const ::ed3k::Room& chat, const ::ed3k::Room& from, const ::ed3k::Key32& peer);
     /// `key`/`id` of a room link, no secret: what a declined invite is remembered by.
-    [[nodiscard]] static QString linkIdent(const QString& link);
     void loadInvites();
     void saveInvites() const;
     void onPost(const ::ed3k::event::RoomPost& p);

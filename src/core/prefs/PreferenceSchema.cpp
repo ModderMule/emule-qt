@@ -111,6 +111,8 @@ using Kind = PrefSpec::Kind;
     t << number("powerShareOnSources", 1, 500, "", "Automatic PowerShare starts at this many complete sources or fewer.");
     t << number("powerShareOffSources", 2, 1000, "", "Automatic PowerShare ends at this many complete sources or more.");
     t << number("powerShareStopCopies", 0, 1000, "", "Automatic PowerShare ends after this many copies uploaded. 0 = never.");
+    t << text("powerShareKeywords", 2048, "Comma separated. Not empty: automatic PowerShare only for files with at least "
+              "one of them in the name.");
     t << number("powerShareSlotPercent", 10, 100, "%", "Most upload slots PowerShare takes while others wait; one slot "
                 "always stays for them.");
 

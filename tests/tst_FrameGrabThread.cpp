@@ -2,6 +2,7 @@
 /// @brief Tests for media/FrameGrabThread — video frame extraction.
 
 #include "TestHelpers.h"
+#include "media/FfmpegLog.h"
 #include "media/FrameGrabThread.h"
 
 #include <QSignalSpy>
@@ -42,6 +43,8 @@ private slots:
     void grabFromNonMediaFile();
     void scaleImage();
     void reduceColor();
+    void ffmpegLinesAreCleaned();
+    void ffmpegRepeatsAreCounted();
 };
 
 void tst_FrameGrabThread::constructAndDestroy()
@@ -146,6 +149,32 @@ void tst_FrameGrabThread::reduceColor()
     QCOMPARE(reduced.format(), QImage::Format_Indexed8);
     QCOMPARE(reduced.width(), 100);
     QCOMPARE(reduced.height(), 100);
+}
+
+void tst_FrameGrabThread::ffmpegLinesAreCleaned()
+{
+    QCOMPARE(cleanFfmpegLine(u"[h264 @ 0x7c215c8000] Invalid NAL unit size (0 > 19716).\n"_s),
+             u"[h264] Invalid NAL unit size (0 > 19716)."_s);
+    QCOMPARE(cleanFfmpegLine(u"plain @ text ]\n"_s), u"plain @ text ]"_s);
+    QCOMPARE(cleanFfmpegLine(u"\n"_s), QString());
+}
+
+void tst_FrameGrabThread::ffmpegRepeatsAreCounted()
+{
+    FfmpegLogCollapser c;
+    QVERIFY(c.add(u"size (0 > 19716) %1"_s));
+    QVERIFY(!c.add(u"size (0 > 7) %1"_s));
+    QVERIFY(!c.add(u"size (12 > 7) %1"_s));
+    QVERIFY(c.add(u"other"_s));
+    QCOMPARE(c.takeRepeats(), std::vector<QString>{u"size (0 > 19716) %1 (2 more)"_s});
+    // a new round shows the line again
+    QVERIFY(c.add(u"size (0 > 1) %1"_s));
+    QVERIFY(c.takeRepeats().empty());
+
+    for (size_t i = 0; i < FfmpegLogCollapser::kMaxKinds; ++i)
+        QVERIFY(c.add(QString(qsizetype(i) + 1, u'x')));
+    QVERIFY(!c.add(u"one too many"_s));
+    QCOMPARE(c.takeRepeats(), std::vector<QString>{u"1 other errors"_s});
 }
 
 QTEST_GUILESS_MAIN(tst_FrameGrabThread)

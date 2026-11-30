@@ -285,6 +285,9 @@ private:
     void rememberRoomRead(const QString& key);
     /// Posts @p text in the active room tab.
     void postToRoom(Ed3kRoomTab* tab, const QString& text);
+    void postToRoom(Ed3kRoomTab* tab, const QString& text, const QString& replyTo, bool withoutInfo);
+    /// A room with a secret whose room info isn't here yet (room.md §2.1): post anyway?
+    void askWithoutInfo(const QString& room, const QString& text, const QString& replyTo);
     void ed3kNickMenu(Ed3kRoomTab* tab, const QString& shown, const QPoint& globalPos);
     void fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& shown);
     void dumpEd3kNickMenus();

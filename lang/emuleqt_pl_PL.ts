@@ -1337,7 +1337,7 @@ Włącz interfejs WWW lub REST API w Opcje → Interfejs WWW.</translation>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+818"/>
+        <location filename="../src/gui/app/main.cpp" line="+821"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -10705,32 +10705,32 @@ Jego pliki nie są już tu udostępniane; to, co sieć o nim przechowuje, wygaś
 <context>
     <name>eMule::Ed3kRoomMediaView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+89"/>
-        <location line="+292"/>
+        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+90"/>
+        <location line="+293"/>
         <source>click to download</source>
         <translation>kliknij, aby pobrać</translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>downloading...</source>
         <translation>pobieranie...</translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>not found, click to try again</source>
         <translation>nie znaleziono, kliknij, aby spróbować ponownie</translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+223"/>
+        <location line="-203"/>
+        <location line="+224"/>
         <location line="+23"/>
         <source>ed3k room</source>
         <translation>Pokój ed3k</translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-246"/>
         <source>Download &quot;%1&quot; (%2) from your room neighbours?</source>
         <translation>Pobrać „%1” (%2) od sąsiadów w pokoju?</translation>
     </message>
@@ -10760,7 +10760,7 @@ Jego pliki nie są już tu udostępniane; to, co sieć o nim przechowuje, wygaś
         <translation>Ładowanie...</translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="+142"/>
         <source>click to show</source>
         <translation>kliknij, aby pokazać</translation>
     </message>
@@ -14425,7 +14425,7 @@ Do niego: %2</translation>
         <translation type="vanished">Archiwum wymaga hasła</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+197"/>
         <source>Hoster downloads</source>
         <translation>Pobierania z hostingów</translation>
     </message>
@@ -14543,7 +14543,7 @@ Kontynuować?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1514"/>
+        <location line="-1515"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nie znaleziono wysyłającego z kontem premium dla tego hostingu, nastąpi ponowna próba</translation>
     </message>
@@ -14561,6 +14561,11 @@ Kontynuować?</translation>
         <location line="+1"/>
         <source>Proxy download paused: the credit ledger cannot be reached</source>
         <translation>Pobieranie przez proxy wstrzymane: rejestr kredytów jest nieosiągalny</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The proxy can&apos;t be reached, tried again</source>
+        <translation>Proxy jest nieosiągalne, nastąpi ponowna próba</translation>
     </message>
     <message>
         <location line="+1514"/>
@@ -14819,7 +14824,7 @@ Kontynuować?</translation>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-932"/>
+        <location line="-933"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Archiwum wymaga hasła (Ustaw hasło…)</translation>
     </message>
@@ -14935,7 +14940,7 @@ Kontynuować?</translation>
         <translation type="vanished">Kupowanie przez proxy jest wyłączone (Opcje, ed3k, Hosting)</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+159"/>
         <source>Downloads</source>
         <translation>Pobieranie</translation>
     </message>
@@ -15987,7 +15992,7 @@ Indeksator: Torznab, URL http://&lt;host&gt;:%1/torznab, klucz API = ten sam klu
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1406"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Certyfikat rdzenia się zmienił</translation>
     </message>
@@ -15995,7 +16000,7 @@ Indeksator: Torznab, URL http://&lt;host&gt;:%1/torznab, klucz API = ten sam klu
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1956"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
         <source>Select an IRC nick.</source>
         <translation>Wybierz nick IRC.</translation>
     </message>
@@ -16007,7 +16012,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 Nick można zmienić później w Opcje-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1715"/>
+        <location line="-1716"/>
         <source>Connecting</source>
         <translation>Podłączanie</translation>
     </message>
@@ -16028,12 +16033,12 @@ Nick można zmienić później w Opcje-&gt;IRC.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+514"/>
+        <location line="+515"/>
         <source>Connect</source>
         <translation>Podłącz</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-500"/>
         <source>* Disconnected</source>
         <translation>* Rozłączono</translation>
     </message>
@@ -16091,7 +16096,7 @@ Please choose another:</source>
 Wybierz inny:</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+67"/>
         <location line="+673"/>
         <source>Nick</source>
         <translation>Nick</translation>
@@ -16188,7 +16193,7 @@ Wybierz inny:</translation>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+505"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
         <source>Nick : %1</source>
         <translation>Nick : %1</translation>
     </message>
@@ -16248,7 +16253,7 @@ Wybierz inny:</translation>
         <translation>%1 dodał cię do znajomych!</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-885"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>Publiczny: każdy z linkiem</translation>
@@ -16380,7 +16385,8 @@ Wybierz inny:</translation>
         <location line="+5"/>
         <location line="+298"/>
         <location line="+77"/>
-        <location line="+153"/>
+        <location line="+139"/>
+        <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
@@ -16389,7 +16395,7 @@ Wybierz inny:</translation>
         <translation>Pokój ed3k</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1208"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -16549,13 +16555,22 @@ Inni członkowie widzą Twój nick i wpisy; Twój węzeł uczestniczy w przekazy
         <translation>Nie zmieniono nicku</translation>
     </message>
     <message>
-        <location line="+113"/>
-        <location line="+77"/>
+        <location line="+125"/>
+        <location line="+98"/>
         <source>* Not posted: %1</source>
         <translation>* Nie wysłano: %1</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-89"/>
+        <source>The settings of this room have not arrived yet. It may be a closed room, and someone removed from it could then read your message.
+
+Post anyway?</source>
+        <translation>Ustawienia tego pokoju jeszcze nie dotarły. Może to być pokój zamknięty, a osoba z niego usunięta mogłaby przeczytać tę wiadomość.
+
+Wysłać mimo to?</translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</source>
         <translation>Obrazy, filmy i małe pliki (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</translation>
     </message>
@@ -16616,7 +16631,7 @@ Inni członkowie widzą Twój nick i wpisy; Twój węzeł uczestniczy w przekazy
         <translation>Usuń moderatora</translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-955"/>
         <source>Allow images and videos, up to</source>
         <translation>Zezwalaj na obrazy i wideo, do</translation>
     </message>
@@ -16656,7 +16671,7 @@ Inni członkowie widzą Twój nick i wpisy; Twój węzeł uczestniczy w przekazy
         <translation>Nie pobrano pliku</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+125"/>
         <source>Send an image or video</source>
         <translation>Wyślij obraz lub wideo</translation>
     </message>
@@ -28768,6 +28783,11 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>Sources on ed3k:	%1</source>
+        <translation>Źródła w ed3k:	%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Complete Sources (PowerShare):	%1</source>
         <translation>Pełne źródła (PowerShare):	%1</translation>
     </message>
@@ -28885,12 +28905,12 @@ Folder:	%13</translation>
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+908"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+907"/>
         <source>Shared Files (0)</source>
         <translation>Udostępnione pliki (0)</translation>
     </message>
     <message>
-        <location line="-523"/>
+        <location line="-522"/>
         <source>All</source>
         <translation>Wszystkie</translation>
     </message>
@@ -28970,7 +28990,7 @@ Folder:	%13</translation>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2281"/>
+        <location line="-2282"/>
         <source>Collection</source>
         <translation>Kolekcja</translation>
     </message>
@@ -28981,18 +29001,18 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1604"/>
+        <location line="+1605"/>
         <source>Create ed3k Set...</source>
         <translation>Utwórz zestaw ed3k...</translation>
     </message>
     <message>
-        <location line="-1596"/>
-        <location line="+1598"/>
+        <location line="-1597"/>
+        <location line="+1599"/>
         <source>Publish New Version...</source>
         <translation>Opublikuj nową wersję...</translation>
     </message>
     <message>
-        <location line="-1591"/>
+        <location line="-1592"/>
         <source>Modify Collection...</source>
         <translation>Modyfikuj kolekcję...</translation>
     </message>
@@ -29019,24 +29039,24 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2185"/>
+        <location line="+2186"/>
         <source>Details...</source>
         <translation>Szczegóły...</translation>
     </message>
     <message>
-        <location line="-2178"/>
-        <location line="+2181"/>
+        <location line="-2179"/>
+        <location line="+2182"/>
         <source>Comments...</source>
         <translation>Komentarze...</translation>
     </message>
     <message>
-        <location line="-2165"/>
-        <location line="+2171"/>
+        <location line="-2166"/>
+        <location line="+2172"/>
         <source>eD2K Links...</source>
         <translation>Linki eD2K...</translation>
     </message>
     <message>
-        <location line="-2151"/>
+        <location line="-2152"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>Przenieś do anonimowego klucza ed3k...</translation>
     </message>
@@ -29047,7 +29067,7 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1569"/>
+        <location line="+1570"/>
         <location line="+603"/>
         <source>Create Torrent...</source>
         <translation>Utwórz torrent...</translation>
@@ -29068,17 +29088,17 @@ Folder:	%13</translation>
         <translation>Usuwa torrent z listy torrentów i przestaje go seedować. Pliki pozostają na dysku i w udostępnionych plikach.</translation>
     </message>
     <message>
-        <location line="-2427"/>
+        <location line="-2428"/>
         <source>Add To IRC Clipboard</source>
         <translation>Dodaj do schowka IRC</translation>
     </message>
     <message>
-        <location line="-207"/>
+        <location line="-206"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Default (as in the options)</source>
         <translation>Domyślnie (jak w opcjach)</translation>
     </message>
@@ -29263,17 +29283,17 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+553"/>
+        <location line="+554"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation>Wymaga nazwy hosta ustawionej w Preferencjach lub publicznego IPv6</translation>
     </message>
     <message>
-        <location line="-549"/>
+        <location line="-550"/>
         <source>eD2K Links</source>
         <translation>Linki eD2K</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Shared Files (%1, Hashing %2)</source>
         <translation>Udostępnione pliki (%1, haszowanie %2)</translation>
     </message>
@@ -29545,8 +29565,8 @@ Zostaną opublikowane z adresem tego węzła: każdy może zobaczyć, że ten w�
         </translation>
     </message>
     <message>
-        <location line="-2467"/>
-        <location line="+2174"/>
+        <location line="-2468"/>
+        <location line="+2175"/>
         <source>Copy eD2K Links</source>
         <translation>Kopiuj linki eD2K</translation>
     </message>
@@ -35286,14 +35306,22 @@ The sources then see this node&apos;s address; queue places are lost.</source>
 <context>
     <name>eMule::UploadsPage</name>
     <message>
-        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+28"/>
         <source>PowerShare (eD2K)</source>
-        <translation>PowerShare (eD2K)</translation>
+        <translation type="vanished">PowerShare (eD2K)</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+43"/>
+        <source>PowerShare (eD2K and ed3k)</source>
+        <translation>PowerShare (eD2K i ed3k)</translation>
+    </message>
+    <message>
+        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
+        <translation type="vanished">Kto prosi o plik PowerShare, jest obsługiwany przed zwykłą kolejką wysyłania; pierwszeństwo mają tylko sloty znajomych. Przeznaczone dla wydań, które ma niewielu; włączone dla wszystkich plików nikomu nic nie daje.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
-        <translation>Kto prosi o plik PowerShare, jest obsługiwany przed zwykłą kolejką wysyłania; pierwszeństwo mają tylko sloty znajomych. Przeznaczone dla wydań, które ma niewielu; włączone dla wszystkich plików nikomu nic nie daje.</translation>
+        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots and, on ed3k, users paying with credits come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
+        <translation>Kto prosi o plik PowerShare, jest obsługiwany przed zwykłą kolejką wysyłania; pierwszeństwo mają tylko sloty znajomych i, w ed3k, użytkownicy płacący kredytami. Przeznaczone dla wydań, które ma niewielu; włączone dla wszystkich plików nikomu nic nie daje.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -35342,11 +35370,30 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+2"/>
-        <source>Complete sources are estimated from what requesters, the connected server and Kad report. Server and Kad are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
-        <translation>Liczba pełnych źródeł jest szacowana na podstawie danych od proszących, połączonego serwera i Kad. Serwer i Kad są pytane o hash pliku najwyżej co 12 godzin i tylko wtedy, gdy ktoś czeka na plik. Jeśli nic nie wiadomo, liczą się tylko wysłane kopie.</translation>
+        <source>Complete sources are estimated from what requesters, the connected server, Kad and ed3k report. These are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
+        <translation>Liczba pełnych źródeł jest szacowana na podstawie informacji od proszących, połączonego serwera, Kad i ed3k. Serwer, Kad i ed3k są pytane o hash pliku najwyżej co 12 godzin, tylko gdy ktoś czeka na plik. Jeśli nic nie wiadomo, liczą się tylko wysłane kopie.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+23"/>
+        <source>all files</source>
+        <translation>wszystkie pliki</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Separated by commas. Only files with at least one of them in the name get automatic PowerShare, upper and lower case are the same. Files set to On by hand do not need one.</source>
+        <translation>Oddzielone przecinkami. Tylko pliki z co najmniej jednym z nich w nazwie otrzymują automatyczne PowerShare, wielkość liter nie ma znaczenia. Pliki włączone ręcznie ich nie potrzebują.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Only files containing:</source>
+        <translation>Tylko pliki zawierające:</translation>
+    </message>
+    <message>
+        <source>Complete sources are estimated from what requesters, the connected server and Kad report. Server and Kad are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
+        <translation type="vanished">Liczba pełnych źródeł jest szacowana na podstawie danych od proszących, połączonego serwera i Kad. Serwer i Kad są pytane o hash pliku najwyżej co 12 godzin i tylko wtedy, gdy ktoś czeka na plik. Jeśli nic nie wiadomo, liczą się tylko wysłane kopie.</translation>
+    </message>
+    <message>
+        <location line="-17"/>
         <source>Complete sources, this computer included.</source>
         <translation>Pełne źródła, łącznie z tym komputerem.</translation>
     </message>

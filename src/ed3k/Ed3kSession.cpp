@@ -549,6 +549,14 @@ void Ed3kSession::setUploadSlots(std::uint32_t count)
     pump();
 }
 
+void Ed3kSession::setPowerShareSlots(std::uint32_t percent)
+{
+    if (m_powerShareSlots == percent)
+        return;
+    m_powerShareSlots = percent;
+    applyUploadSlots();
+}
+
 std::uint64_t Ed3kSession::extensions() const
 {
     if (!m_engine)
@@ -1079,6 +1087,7 @@ void Ed3kSession::applyUploadSlots()
         return;
     if (auto ok = m_engine->queueAuto(now(), true, m_uploadSlots); !ok)
         logEd3kWarning(QStringLiteral("ed3k: upload queue not set (error %1)").arg(errorName(ok.error())));
+    (void)m_engine->powerShareSlots(m_powerShareSlots);   // both nodes
     // the anonymous node's queue with the full limit too (both count from one upload limit)
     if (m_hide->hiding())
         if (auto ok = m_engine->queueAuto(now(), true, m_uploadSlots, ffi::KeyKind::Anon); !ok)

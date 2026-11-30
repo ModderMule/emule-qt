@@ -61,6 +61,7 @@
 #include "webserver/ArrWanted.h"
 #include "ipfilter/IPFilter.h"
 #include "kademlia/KadLog.h"
+#include "media/FfmpegLog.h"
 #include "net/BindAddress.h"
 #include "net/ClientUDPSocket.h"
 #include "net/HttpDefaults.h"
@@ -101,6 +102,8 @@
 #include "Ed3kSession.h"
 #include "SingleTransfer.h"
 #include "Ed3kShared.h"
+#include "Ed3kPowerShare.h"
+#include "transfer/PowerShare.h"
 #include "Ed3kSiteServer.h"
 #include "Ed3kUsenetJoin.h"
 #include "Ed3kTorrentJoin.h"
@@ -679,6 +682,21 @@ bool DaemonApp::start()
         return e ? std::optional(std::pair{e->name, e->size}) : std::nullopt;
     });
     Ed3kUploadsBridge::setUploads(m_ed3kUploads.get());
+    // PowerShare: ed3k's requesters, source counts and uploaded bytes
+    m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
+    if (PowerShare* power = m_coreSession ? m_coreSession->powerShare() : nullptr; power && m_ed3kShared) {
+        m_ed3kPowerShare = std::make_unique<ed3k::Ed3kPowerShare>(*m_ed3kSession, *m_ed3kShared, *m_ed3kUploads);
+        power->setEd3k(m_ed3kPowerShare->side());
+        connect(m_ed3kPowerShare.get(), &ed3k::Ed3kPowerShare::uploaded, this, [](const QByteArray& hash, std::uint64_t bytes) {
+            KnownFile* file = theApp.sharedFileList
+                ? theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(hash.constData())) : nullptr;
+            if (!file)
+                return;
+            file->addEd3kUploaded(bytes);
+            if (theApp.knownFileList)
+                theApp.knownFileList->markDirty();
+        });
+    }
     m_ed3kFilters = std::make_unique<ed3k::Ed3kFilters>(*m_ed3kSession, thePrefs.configDir());
     Ed3kFiltersBridge::setFilters(m_ed3kFilters.get());
     Ed3kFiltersBridge::connectPushes(*m_ed3kFilters, [this](const IpcMessage& msg) {
@@ -1467,6 +1485,9 @@ void DaemonApp::stop()
     if (m_ed3kDownloads)
         m_ed3kDownloads->stop();
     m_ed3kDownloads.reset();
+    if (PowerShare* power = m_coreSession ? m_coreSession->powerShare() : nullptr)
+        power->setEd3k({});
+    m_ed3kPowerShare.reset();
     if (m_ed3kShared)
         m_ed3kShared->stop();
     if (theApp.sharedFileList)
@@ -2052,6 +2073,7 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kRooms->applyHistoryPrefs();
         m_ed3kRooms->applyInvitePref();   // chatRoomPrivateMessages
     }
+    m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
     // ed3kShareFiles: on/off while the node runs (starts with it otherwise)
     if (m_ed3kShared) {
         m_ed3kShared->setLowRamPercent(thePrefs.ed3kHashCacheLowRamPercent());
@@ -2668,6 +2690,7 @@ void DaemonApp::applyLogFilterRules()
     // actual show/hide is still gated by the pref (verbose) or the emit-site
     // bool (kad / server-verbose), so this never leaks one channel into another.
     QStringList rules;
+    rules << QLatin1StringView(kQuietMediaLogRule);
     rules << QStringLiteral("emule.*.debug=false");
     if (thePrefs.verbose())
         rules << QStringLiteral("emule.*.debug=true");

@@ -58,8 +58,13 @@ A hoster download is fetched by other ed3k users' premium accounts, paid in cred
   `SharedFileList`/`Ed3kShared` never share (also what its archive held). By path: a file the user moves
   elsewhere is the user's.
 - **PAUSED / BUSY / refusals**: the stream is closed, the proxy asked again at its `resume_at` (30 min, 1 h, 24 h;
-  `FETCH_FAILED` 10 min).
+  `FETCH_FAILED` 10 min). `SIZE`: nothing of the file here and the own Check told no other size → that size is taken and the
+  proxy asked anew at once; a size given up isn't taken back. Else refused like the others.
   **CHANGED**: pieces thrown away, item Failed; only Retry downloads again.
+- **Proxy out of reach** (it quit, its network is gone): the core tells it (`QueueRank` without a position, short `recheck`),
+  about 35-45 s after the last byte. Its pieces are the other proxies' at once, pieces here stay and stream, the item says
+  `ProxyUnreachable`. The core's own try after 30 s, then (50 s) the proxy is asked anew, every 60 s; a Kad search ≤ every
+  3 min, in case it is at another address. Back: goes on with the next piece.
 - **Mirrors together** (proxy.md §7.1, `setMirrors`): the item's other links (≤ 4, none that looks private) may be
   fetched too once shown to be the same file, size equal: own Checks of both, ≤ 24 h apart, same strong checksum; or Kad
   records of both naming one root by 3 sites each; or a proven root (one piece tries the link). A checksum of one type that
@@ -103,4 +108,10 @@ Web: Hoster page buttons and `&id=` details; REST `/hoster/{id}/proxy` (`docs/re
 ## Tests
 
 `tst_Ed3kProxyBuyer` (planner, service on a fake engine, join), `tst_Ed3kProxyLoopback` (two nodes, fake
-hoster, fake ledger RPC: Check, pay, fetch, verify, share, late receipt), `tst_HosterPanel`, `tst_Preferences`.
+hoster, fake ledger RPC: Check, pay, fetch, verify, share, late receipt; with a real Kad that knows nothing of the file: a piece passed on
+and streamed before the next one, a proxy that quits or loses its network and comes back, a proxy that comes later),
+`tst_HosterPanel`, `tst_Preferences`. Rig: `tests/Ed3kProxyRig.h`. Both need 10 GiB free where temp files go (§10.1), else they skip.
+
+`tst_HosterProxyLive` (label `live`): the same against a real hoster with a premium login, two real sidecars.
+`EMULE_HOSTER_PROXY_LIVE=1 ./tst_HosterProxyLive`; login and link from `.env` (`EMULE_HOSTER_PROXY_*`, see `.env.example`), skips
+without. First piece in the preview (HTTP), network lost and back, proxy restarted, seek, pieces compared with a fetch by the login.

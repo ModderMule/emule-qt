@@ -1320,7 +1320,7 @@ Schakel de webinterface of REST API in onder Opties → Webinterface.</translati
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+818"/>
+        <location filename="../src/gui/app/main.cpp" line="+821"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -10660,32 +10660,32 @@ De bestanden worden hier niet meer gedeeld; wat het netwerk ervan bewaart, verlo
 <context>
     <name>eMule::Ed3kRoomMediaView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+89"/>
-        <location line="+292"/>
+        <location filename="../src/gui/panels/Ed3kRoomMediaView.cpp" line="+90"/>
+        <location line="+293"/>
         <source>click to download</source>
         <translation>klik om te downloaden</translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>downloading...</source>
         <translation>bezig met downloaden...</translation>
     </message>
     <message>
-        <location line="-290"/>
-        <location line="+292"/>
+        <location line="-291"/>
+        <location line="+293"/>
         <source>not found, click to try again</source>
         <translation>niet gevonden, klik om opnieuw te proberen</translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+223"/>
+        <location line="-203"/>
+        <location line="+224"/>
         <location line="+23"/>
         <source>ed3k room</source>
         <translation>ed3k-ruimte</translation>
     </message>
     <message>
-        <location line="-245"/>
+        <location line="-246"/>
         <source>Download &quot;%1&quot; (%2) from your room neighbours?</source>
         <translation>&quot;%1&quot; (%2) downloaden van je kamerburen?</translation>
     </message>
@@ -10715,7 +10715,7 @@ De bestanden worden hier niet meer gedeeld; wat het netwerk ervan bewaart, verlo
         <translation>Laden...</translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="+142"/>
         <source>click to show</source>
         <translation>klik om te tonen</translation>
     </message>
@@ -14362,7 +14362,7 @@ Naar de buur: %2</translation>
         <translation type="vanished">Het archief heeft een wachtwoord nodig</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+197"/>
         <source>Hoster downloads</source>
         <translation>Hosterdownloads</translation>
     </message>
@@ -14480,7 +14480,7 @@ Doorgaan?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1514"/>
+        <location line="-1515"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Geen premium-uploader gevonden voor deze hoster, wordt opnieuw geprobeerd</translation>
     </message>
@@ -14498,6 +14498,11 @@ Doorgaan?</translation>
         <location line="+1"/>
         <source>Proxy download paused: the credit ledger cannot be reached</source>
         <translation>Proxydownload gepauzeerd: het creditgrootboek is niet bereikbaar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The proxy can&apos;t be reached, tried again</source>
+        <translation>De proxy is niet bereikbaar, wordt opnieuw geprobeerd</translation>
     </message>
     <message>
         <location line="+1514"/>
@@ -14750,7 +14755,7 @@ Doorgaan?</translation>
         <translation>Verwijderen</translation>
     </message>
     <message>
-        <location line="-932"/>
+        <location line="-933"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Het archief heeft een wachtwoord nodig (Wachtwoord instellen…)</translation>
     </message>
@@ -14865,7 +14870,7 @@ Doorgaan?</translation>
         <translation type="vanished">Kopen via proxy&apos;s staat uit (Opties, ed3k, Hoster)</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+159"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
@@ -15912,7 +15917,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1406"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1408"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Het certificaat van de core is gewijzigd</translation>
     </message>
@@ -15920,7 +15925,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1956"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
         <source>Select an IRC nick.</source>
         <translation>Selecteer een IRC-bijnaam.</translation>
     </message>
@@ -15932,7 +15937,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 De bijnaam kan later weer worden gewijzigd via Opties-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1715"/>
+        <location line="-1716"/>
         <source>Connecting</source>
         <translation>Verbinden</translation>
     </message>
@@ -15953,12 +15958,12 @@ De bijnaam kan later weer worden gewijzigd via Opties-&gt;IRC.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+514"/>
+        <location line="+515"/>
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-499"/>
+        <location line="-500"/>
         <source>* Disconnected</source>
         <translation>* Verbinding verbroken</translation>
     </message>
@@ -16016,7 +16021,7 @@ Please choose another:</source>
 Kies een andere:</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+67"/>
         <location line="+673"/>
         <source>Nick</source>
         <translation>Schuilnaam</translation>
@@ -16113,7 +16118,7 @@ Kies een andere:</translation>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+505"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
         <source>Nick : %1</source>
         <translation>Schuilnaam : %1</translation>
     </message>
@@ -16173,7 +16178,7 @@ Kies een andere:</translation>
         <translation>%1 heeft u toegevoegd als vriend!</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-885"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>Openbaar: iedereen met de link</translation>
@@ -16305,7 +16310,8 @@ Kies een andere:</translation>
         <location line="+5"/>
         <location line="+298"/>
         <location line="+77"/>
-        <location line="+153"/>
+        <location line="+139"/>
+        <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
@@ -16314,7 +16320,7 @@ Kies een andere:</translation>
         <translation>ed3k-ruimte</translation>
     </message>
     <message>
-        <location line="-1175"/>
+        <location line="-1208"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -16474,13 +16480,22 @@ Andere leden zien uw schuilnaam en berichten; uw node helpt de berichten van de 
         <translation>De schuilnaam is niet gewijzigd</translation>
     </message>
     <message>
-        <location line="+113"/>
-        <location line="+77"/>
+        <location line="+125"/>
+        <location line="+98"/>
         <source>* Not posted: %1</source>
         <translation>* Niet geplaatst: %1</translation>
     </message>
     <message>
-        <location line="-50"/>
+        <location line="-89"/>
+        <source>The settings of this room have not arrived yet. It may be a closed room, and someone removed from it could then read your message.
+
+Post anyway?</source>
+        <translation>De instellingen van deze ruimte zijn nog niet aangekomen. Het kan een gesloten ruimte zijn, en iemand die eruit is verwijderd zou uw bericht dan kunnen lezen.
+
+Toch versturen?</translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</source>
         <translation>Afbeeldingen, video’s en kleine bestanden (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</translation>
     </message>
@@ -16541,7 +16556,7 @@ Andere leden zien uw schuilnaam en berichten; uw node helpt de berichten van de 
         <translation>Moderator verwijderen</translation>
     </message>
     <message>
-        <location line="-922"/>
+        <location line="-955"/>
         <source>Allow images and videos, up to</source>
         <translation>Afbeeldingen en video&apos;s toestaan, tot</translation>
     </message>
@@ -16581,7 +16596,7 @@ Andere leden zien uw schuilnaam en berichten; uw node helpt de berichten van de 
         <translation>Het bestand is niet opgehaald</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+125"/>
         <source>Send an image or video</source>
         <translation>Een afbeelding of video sturen</translation>
     </message>
@@ -28668,6 +28683,11 @@ Map:	%13</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>Sources on ed3k:	%1</source>
+        <translation>Bronnen in ed3k:	%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Complete Sources (PowerShare):	%1</source>
         <translation>Complete bronnen (PowerShare):	%1</translation>
     </message>
@@ -28785,12 +28805,12 @@ Map:	%13</translation>
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+908"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+907"/>
         <source>Shared Files (0)</source>
         <translation>Gedeelde bestanden (0)</translation>
     </message>
     <message>
-        <location line="-523"/>
+        <location line="-522"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
@@ -28870,7 +28890,7 @@ Map:	%13</translation>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2281"/>
+        <location line="-2282"/>
         <source>Collection</source>
         <translation>Collectie</translation>
     </message>
@@ -28881,18 +28901,18 @@ Map:	%13</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1604"/>
+        <location line="+1605"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k-set maken...</translation>
     </message>
     <message>
-        <location line="-1596"/>
-        <location line="+1598"/>
+        <location line="-1597"/>
+        <location line="+1599"/>
         <source>Publish New Version...</source>
         <translation>Nieuwe versie publiceren...</translation>
     </message>
     <message>
-        <location line="-1591"/>
+        <location line="-1592"/>
         <source>Modify Collection...</source>
         <translation>Collectie wijzigen...</translation>
     </message>
@@ -28919,24 +28939,24 @@ Map:	%13</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2185"/>
+        <location line="+2186"/>
         <source>Details...</source>
         <translation>Details...</translation>
     </message>
     <message>
-        <location line="-2178"/>
-        <location line="+2181"/>
+        <location line="-2179"/>
+        <location line="+2182"/>
         <source>Comments...</source>
         <translation>Commentaar...</translation>
     </message>
     <message>
-        <location line="-2165"/>
-        <location line="+2171"/>
+        <location line="-2166"/>
+        <location line="+2172"/>
         <source>eD2K Links...</source>
         <translation>eD2K-links...</translation>
     </message>
     <message>
-        <location line="-2151"/>
+        <location line="-2152"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>Naar anonieme ed3k-sleutel verplaatsen...</translation>
     </message>
@@ -28947,7 +28967,7 @@ Map:	%13</translation>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1569"/>
+        <location line="+1570"/>
         <location line="+603"/>
         <source>Create Torrent...</source>
         <translation>Torrent maken...</translation>
@@ -28968,17 +28988,17 @@ Map:	%13</translation>
         <translation>Verwijdert de torrent uit de torrentlijst en stopt met seeden. De bestanden blijven op schijf en in Gedeelde bestanden.</translation>
     </message>
     <message>
-        <location line="-2427"/>
+        <location line="-2428"/>
         <source>Add To IRC Clipboard</source>
         <translation>Toevoegen aan IRC-klembord</translation>
     </message>
     <message>
-        <location line="-207"/>
+        <location line="-206"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Default (as in the options)</source>
         <translation>Standaard (zoals in de opties)</translation>
     </message>
@@ -29163,17 +29183,17 @@ Map:	%13</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+553"/>
+        <location line="+554"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation>Vereist een in Voorkeuren ingestelde hostnaam of een publiek IPv6</translation>
     </message>
     <message>
-        <location line="-549"/>
+        <location line="-550"/>
         <source>eD2K Links</source>
         <translation>eD2K-links</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Shared Files (%1, Hashing %2)</source>
         <translation>Gedeelde bestanden (%1, hashen %2)</translation>
     </message>
@@ -29428,8 +29448,8 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         </translation>
     </message>
     <message>
-        <location line="-2467"/>
-        <location line="+2174"/>
+        <location line="-2468"/>
+        <location line="+2175"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K-links kopiëren</translation>
     </message>
@@ -35152,14 +35172,22 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
 <context>
     <name>eMule::UploadsPage</name>
     <message>
-        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+28"/>
         <source>PowerShare (eD2K)</source>
-        <translation>PowerShare (eD2K)</translation>
+        <translation type="vanished">PowerShare (eD2K)</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/UploadsPage.cpp" line="+43"/>
+        <source>PowerShare (eD2K and ed3k)</source>
+        <translation>PowerShare (eD2K en ed3k)</translation>
+    </message>
+    <message>
+        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
+        <translation type="vanished">Wie om een PowerShare-bestand vraagt, wordt vóór de normale uploadwachtrij bediend; alleen vriendenslots gaan voor. Bedoeld voor releases die weinig anderen hebben; aan voor alle bestanden levert het niemand iets op.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
-        <translation>Wie om een PowerShare-bestand vraagt, wordt vóór de normale uploadwachtrij bediend; alleen vriendenslots gaan voor. Bedoeld voor releases die weinig anderen hebben; aan voor alle bestanden levert het niemand iets op.</translation>
+        <source>Whoever asks for a PowerShare file is served ahead of the normal upload queue, only friend slots and, on ed3k, users paying with credits come first. Meant for releases few others have; with it on for all files nobody gains anything.</source>
+        <translation>Wie om een PowerShare-bestand vraagt, wordt vóór de normale uploadwachtrij bediend; alleen vriendenslots en, op ed3k, gebruikers die met credits betalen gaan voor. Bedoeld voor releases die weinig anderen hebben; aan voor alle bestanden levert het niemand iets op.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -35208,11 +35236,30 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
     </message>
     <message>
         <location line="+2"/>
-        <source>Complete sources are estimated from what requesters, the connected server and Kad report. Server and Kad are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
-        <translation>Complete bronnen worden geschat uit wat aanvragers, de verbonden server en Kad melden. Server en Kad worden hoogstens elke 12 uur naar de hash van het bestand gevraagd, en alleen zolang iemand op het bestand wacht. Is niets bekend, dan tellen alleen de geüploade kopieën.</translation>
+        <source>Complete sources are estimated from what requesters, the connected server, Kad and ed3k report. These are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
+        <translation>Volledige bronnen worden geschat op basis van wat aanvragers, de verbonden server, Kad en ed3k melden. Server, Kad en ed3k worden hooguit elke 12 uur naar de hash van het bestand gevraagd, alleen zolang iemand op het bestand wacht. Is er niets bekend, dan tellen alleen de geüploade kopieën.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+23"/>
+        <source>all files</source>
+        <translation>alle bestanden</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Separated by commas. Only files with at least one of them in the name get automatic PowerShare, upper and lower case are the same. Files set to On by hand do not need one.</source>
+        <translation>Gescheiden door komma&apos;s. Alleen bestanden met ten minste één ervan in de naam krijgen automatische PowerShare, hoofdletters maken niet uit. Met de hand ingeschakelde bestanden hebben er geen nodig.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Only files containing:</source>
+        <translation>Alleen bestanden met:</translation>
+    </message>
+    <message>
+        <source>Complete sources are estimated from what requesters, the connected server and Kad report. Server and Kad are asked for the file&apos;s hash at most every 12 hours, only while someone waits for the file. If nothing is known, only the uploaded copies count.</source>
+        <translation type="vanished">Complete bronnen worden geschat uit wat aanvragers, de verbonden server en Kad melden. Server en Kad worden hoogstens elke 12 uur naar de hash van het bestand gevraagd, en alleen zolang iemand op het bestand wacht. Is niets bekend, dan tellen alleen de geüploade kopieën.</translation>
+    </message>
+    <message>
+        <location line="-17"/>
         <source>Complete sources, this computer included.</source>
         <translation>Complete bronnen, deze computer meegerekend.</translation>
     </message>

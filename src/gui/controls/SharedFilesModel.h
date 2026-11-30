@@ -42,6 +42,7 @@ struct SharedFileRow {
     bool    isAutoUpPriority = true;
     int     powerShareOverride = kPowerShareDefault;   ///< PowerShareMode, or as in the options
     bool    powerShared = false;    ///< its requesters go first now
+    int     ed3kSources = -1;       ///< PowerShare's ed3k lookup: -1 = no answer
     int     serverSources = -1;     ///< PowerShare's lookups: -1 = no answer
     int     serverComplete = -1;
     int     kadSources = -1;

@@ -1,6 +1,6 @@
 #include "pch.h"
 /// @file AvailabilityLookup.cpp
-/// @brief Source lookup by hash on server and Kad — implementation.
+/// @brief Source lookup by hash on server, Kad and ed3k — implementation.
 
 #include "files/AvailabilityLookup.h"
 
@@ -19,6 +19,7 @@
 
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace eMule {
 
@@ -38,7 +39,7 @@ AvailabilityLookup::~AvailabilityLookup()
 }
 
 AvailabilityLookup::Asked AvailabilityLookup::start(const QByteArray& hash, uint64 size,
-                                                    bool wantServer, bool wantKad, uint64 nowMs)
+                                                    Asked want, uint64 nowMs)
 {
     Asked asked;
     if (isBusy())
@@ -55,7 +56,7 @@ AvailabilityLookup::Asked AvailabilityLookup::start(const QByteArray& hash, uint
                 handler(*self);
         }, Qt::QueuedConnection);
     };
-    if (wantServer && serverReady()) {
+    if (want.server && serverReady()) {
         m_cancelServer = m_backend.askServer(hash, size, [deliver, hash](std::optional<ServerCount> n) {
             deliver([hash, n](AvailabilityLookup& l) {
                 l.m_cancelServer = nullptr;
@@ -64,7 +65,7 @@ AvailabilityLookup::Asked AvailabilityLookup::start(const QByteArray& hash, uint
         });
         asked.server = bool(m_cancelServer);
     }
-    if (wantKad && kadReady()) {
+    if (want.kad && kadReady()) {
         m_cancelKad = m_backend.askKad(hash, size, [deliver, hash](std::optional<KadCount> n) {
             deliver([hash, n](AvailabilityLookup& l) {
                 l.m_cancelKad = nullptr;
@@ -73,7 +74,24 @@ AvailabilityLookup::Asked AvailabilityLookup::start(const QByteArray& hash, uint
         });
         asked.kad = bool(m_cancelKad);
     }
+    if (want.ed3k && ed3kReady(hash)) {
+        m_cancelEd3k = m_backend.askEd3k(hash, size, [deliver, hash](std::optional<Ed3kCount> n) {
+            deliver([hash, n](AvailabilityLookup& l) {
+                l.m_cancelEd3k = nullptr;
+                emit l.ed3kAnswered(hash, n);
+            });
+        });
+        asked.ed3k = bool(m_cancelEd3k);
+    }
     return asked;
+}
+
+void AvailabilityLookup::setEd3k(std::function<bool(const QByteArray&)> ready, Start<Ed3kDone> ask)
+{
+    if (auto cancel = std::exchange(m_cancelEd3k, nullptr))
+        cancel();   // of the old one
+    m_backend.ed3kReady = std::move(ready);
+    m_backend.askEd3k = std::move(ask);
 }
 
 void AvailabilityLookup::expire(uint64 nowMs)
@@ -140,7 +158,7 @@ void AvailabilityLookup::cancelAll()
 {
     ++m_generation;
     // Moved out first: a cancel may call back
-    for (auto* half : {&m_cancelServer, &m_cancelKad}) {
+    for (auto* half : {&m_cancelServer, &m_cancelKad, &m_cancelEd3k}) {
         if (auto cancel = std::move(*half)) {
             *half = nullptr;
             cancel();

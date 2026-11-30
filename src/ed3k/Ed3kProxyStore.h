@@ -128,6 +128,8 @@ public:
     /// (never one @p inUse names). False: pinned/in-use blobs alone fill it (caller: BUSY). Cap
     /// 0 always fits (no cache: blobs go once unpinned, see sweep()). Each dropped: setOnDropped().
     bool makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {});
+    /// Whether makeRoom() would find it; drops nothing.
+    [[nodiscard]] bool hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {}) const;
     /// Cap 0 / over the cap: drops unpinned blobs not in use. Each dropped: setOnDropped().
     void sweep(qint64 now, const std::function<bool(const Blob&)>& inUse = {});
 

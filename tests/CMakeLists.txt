@@ -616,6 +616,9 @@ if(EMULE_ED3K)
         LIBRARIES eMule::Ed3k eMule::Ipc)
     target_include_directories(tst_Ed3kUploads PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     set_tests_properties(tst_Ed3kUploads PROPERTIES TIMEOUT 240)
+    # PowerShare on ed3k: the lane, source counts by root, requesters and uploaded bytes
+    emule_add_test(tst_Ed3kPowerShare FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+    set_tests_properties(tst_Ed3kPowerShare PROPERTIES TIMEOUT 400)
     # filter lists (Ed3kFilters: follow, a FilterFetch answered, judging) and their IPC
     emule_add_test(tst_Ed3kFilters FOLDER "Ed3k"
         SOURCES tst_Ed3kFilters.cpp
@@ -726,7 +729,8 @@ if(EMULE_ED3K)
     set_tests_properties(tst_Ed3kProxyBuyer PROPERTIES TIMEOUT 120)
     # the same end to end: two nodes on loopback, a fake hoster, a fake ledger RPC
     emule_add_test(tst_Ed3kProxyLoopback FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
-    set_tests_properties(tst_Ed3kProxyLoopback PROPERTIES TIMEOUT 180)
+    set_tests_properties(tst_Ed3kProxyLoopback PROPERTIES TIMEOUT 900)
+    set_property(TEST tst_Ed3kProxyLoopback APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=600000")
     # usenet join: a fake news server, a fake queue, two nodes on loopback
     emule_add_test(tst_Ed3kUsenetJoin FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
     set_tests_properties(tst_Ed3kUsenetJoin PROPERTIES TIMEOUT 180)
@@ -741,6 +745,10 @@ if(EMULE_ED3K)
     if(EMULE_HOSTER_JD)
         emule_add_test(tst_HosterSolvers FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
         set_tests_properties(tst_HosterSolvers PROPERTIES LABELS "live" TIMEOUT 1800)
+        # proxy download of a real hoster's file (EMULE_HOSTER_PROXY_LIVE=1, a premium login in .env)
+        emule_add_test(tst_HosterProxyLive FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+        set_tests_properties(tst_HosterProxyLive PROPERTIES LABELS "live" TIMEOUT 5400)
+        set_property(TEST tst_HosterProxyLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=5400000")
         # hoster speed over real HTTP: loopback mock hoster, JD DirectHTTP in the sidecar (skips w/o resolver.zip)
         emule_add_test(tst_HosterSpeed FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
         set_tests_properties(tst_HosterSpeed PROPERTIES TIMEOUT 900)

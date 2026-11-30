@@ -15,6 +15,7 @@
 #include <QHostAddress>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QLoggingCategory>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
@@ -92,6 +93,7 @@ static void unixSignalHandler(int)
 #include "panels/TorrentPanel.h"
 #endif
 #include "panels/UsenetPanel.h"
+#include "media/FfmpegLog.h"
 #include "prefs/Preferences.h"
 #include "utils/BundleEnvironment.h"
 #include "utils/CrashHandler.h"
@@ -680,6 +682,7 @@ int main(int argc, char* argv[])
     // emitted before the window exists. The sink stays closed until
     // LogWidget::applyLogFileSettings() below opens it.
     eMule::installLogFileMessageHandler();
+    QLoggingCategory::setFilterRules(QLatin1StringView(eMule::kQuietMediaLogRule));
 
 #ifdef Q_OS_LINUX
     // Shown as the tray item's name (StatusNotifierItem Id/Title, issue #38)

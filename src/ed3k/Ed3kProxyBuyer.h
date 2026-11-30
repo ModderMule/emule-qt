@@ -127,6 +127,7 @@ public:
         Gone,          ///< the proxies' hoster says the file is gone
         BadLink,
         LedgerDown,    ///< no credit ledger node answers: nothing can be paid, goes on once one does
+        Unreachable,   ///< the proxies went away; asked again at until
     };
 
     struct Config {
@@ -295,6 +296,7 @@ private:
         bool ready = false;              ///< CHECKING ended
         std::uint32_t rank = 0;
         bool ranked = false;
+        std::int64_t lostAt = 0;         ///< its connection is lost since, the core tries to come back; 0: it is there
         std::uint64_t price = 0;         ///< µ per MiB of the turn
         std::vector<ffi::Range> queue;   ///< blocks of assigned pieces not asked yet
         std::set<std::uint64_t> out;     ///< block offsets outstanding
@@ -318,6 +320,7 @@ private:
         Ed3kProxyPlan plan;
         std::map<From, Ed3kProxyPlan::Offer> offers;
         std::map<From, ffi::Source> sources;
+        std::set<From> lost;             ///< went away, not seen since
         std::int64_t capUntil = 0;
         std::int64_t sampleWait = 0;
         std::uint32_t focus = 0;
@@ -328,6 +331,7 @@ private:
         QString arg;
         std::int64_t until = 0;
         bool ledgerDown = false;         ///< no new piece is asked
+        std::set<std::uint64_t> sizesLeft;   ///< sizes given up for what a proxy's Check told
         bool stopped = false;            ///< Changed, Gone, TooLarge: by hand again
         bool wholeTold = false;
         bool proofOnly = false;
@@ -377,12 +381,17 @@ private:
     void searchProxies(Buy& b);
     void fill(std::uint64_t stream);
     void closeStreams(Buy& b);
+    /// Streams lost for kLostS: asked anew now, not when the core's next try is due.
+    void renewLost(Buy& b);
     void dropStream(std::uint64_t stream, bool close);
     void apply(Buy& b, const Ed3kProxyPlan::Outcome& o);
     void blame(Buy& b, const Node& n, const QString& reason);
     void checkWhole(Buy& b);
     void update(Buy& b);
     void onStatus(std::uint64_t stream, const ffi::event::ProxyStatus& s);
+    /// §4, §8: the file has @p size, as a proxy's Check told, and nothing of it is here: on with it.
+    /// False: another file than this download's.
+    bool takeSize(Buy& b, const From& n, std::uint64_t stream, std::uint64_t size);
     void onBlock(std::uint64_t stream, const ffi::event::ProxyBlock& p);
     void onSigned(const ffi::event::CreditSigned& s);
     /// §6.3/§6.4: sources of the claimed root, then hashes of one at another site.

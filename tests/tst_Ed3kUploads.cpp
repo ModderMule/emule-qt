@@ -139,6 +139,8 @@ void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()
         return std::nullopt;
     });
     QSignalSpy changed(&up, &Ed3kUploads::changed);
+    std::uint64_t ended = 0;
+    connect(&up, &Ed3kUploads::turnEnded, this, [&](const ::ed3k::Root& r, std::uint64_t n) { ended += r == root ? n : 0; });
     const auto send = [&s](const ::ed3k::Event& ev) {
         bool handled = false;
         emit s.eventPolled(ev, &handled);
@@ -172,6 +174,7 @@ void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()
     // the slot ends
     QVERIFY(!send(e::SlotEnded{node(1), ::ed3k::SlotEnd::Taken, 300'000}));
     QCOMPARE(up.size(), std::size_t(0));
+    QCOMPARE(ended, std::uint64_t(300'000));
     QVERIFY(changed.count() >= 5);
 
     // GetUploads' rows

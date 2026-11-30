@@ -949,7 +949,8 @@ bool Ed3kJoinBase::shareMember(const ffi::SharedFile& file, const QString& owner
     m_skipped.erase(file.root);
     m_shared[file.root] = Shared{owner, member, file.size, {}};
     // the engine's queue policy ranks its downloaders by it (eMule's score)
-    (void)e->uploadPriority(file.root, uploadPriority(m_shared[file.root]));
+    // was: (void)e->uploadPriority(file.root, uploadPriority(m_shared[file.root]));
+    updateUploadPriority(file.root);
     return true;
 }
 
@@ -957,8 +958,10 @@ void Ed3kJoinBase::updateUploadPriority(const ffi::Root& root)
 {
     auto* e = m_session.engine();
     const auto it = m_shared.find(root);
-    if (e && it != m_shared.end())
-        (void)e->uploadPriority(root, uploadPriority(it->second));
+    if (!e || it == m_shared.end())
+        return;
+    (void)e->uploadPriority(root, uploadPriority(it->second));
+    (void)e->powerShare(m_session.now(), root, powerShared(it->second));
 }
 
 void Ed3kJoinBase::unshare(const ffi::Root& root)

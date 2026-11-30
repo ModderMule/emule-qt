@@ -83,6 +83,8 @@ public:
     void stop();
 
     [[nodiscard]] kad::Kademlia* kademlia() const { return m_kademlia.get(); }
+    /// nullptr without an upload queue of its own.
+    [[nodiscard]] PowerShare* powerShare() const { return m_powerShare.get(); }
     [[nodiscard]] CollectionKeys* collectionKeys() const { return m_collectionKeys.get(); }
 
     /// Re-declare the desired port mappings. Call after anything that changes

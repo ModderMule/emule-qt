@@ -520,7 +520,9 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
     const QDateTime now = QDateTime::currentDateTime();
     if (m_budget.quota(site, *limits, traffic, now, reservedAt(site)) == 0)
         return pause(ask, std::uint64_t(m_budget.nextDay(site, now)));
-    if (size && !m_store->makeRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
+    // a claim: nothing is dropped for it before the Check told the size
+    // was: makeRoom, so any claimed size emptied the cache
+    if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
         return refuse(ask, kBusy);
     // §4: link checks of http-source.md §5 before Check: http(s), a host, no login in it
     const QUrl url(link, QUrl::StrictMode);
@@ -621,9 +623,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     if (!changed.empty()) {
         logHoster(QStringLiteral("proxy: %1 changed at the hoster, its old copy goes").arg(a.link));
         for (const std::uint64_t oldSize : changed)
-            failPiece(a.linkId, oldSize, 0, kChanged, 0);
-        // §8: this buyer, holding nothing of the old file, goes on with the new one (the engine
-        // ended it when it did: the answer is stale then)
+            failPiece(a.linkId, oldSize, 0, kChanged, size);
+        // §8: this buyer, holding nothing of the old file, goes on with the new one when it named no
+        // other size (the engine ended it when it did: the answer is stale then)
     }
     const QString id = Ed3kProxyStore::fileName(a.linkId, size);
     const auto* blob = m_store->find(a.linkId, size);
@@ -640,12 +642,15 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     if (!freed)
         return refuse(a.ask, kBusy, reserveEndsAt());
     // §8: a partial one can't be continued (a restart, a hoster that stopped resuming)
-    if (!resumable && blob && !m_reserves.contains(id)) {
+    // §4: it asked for another size: `SIZE` by the engine, before any reserve; nothing is dropped for it
+    const bool other = a.size && *a.size != size;
+    if (!other && !resumable && blob && !m_reserves.contains(id)) {
         (void)removeBlob(a.linkId, size);
         blob = nullptr;
     }
     const std::uint64_t need = size - (blob ? std::min(size, blob->held()) : 0);
-    if (!m_store->makeRoom(need, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
+    const auto used = [this](const Ed3kProxyStore::Blob& b) { return inUse(b); };
+    if (!(other ? m_store->hasRoom(need, nowS(), used) : m_store->makeRoom(need, nowS(), used)))
         return refuse(a.ask, kBusy);
     Ed3kProxyBudget::Traffic traffic;
     const auto limits = limitsOf(a.site, &traffic);
@@ -665,14 +670,17 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
             if (today < promised || today - promised < need)
                 return refuse(a.ask, kNotResumable);
             // was: counted in sold at once
-            m_reserves[id] = Reserve{a.linkId, size, a.site, need, {}};
+            if (!other)
+                m_reserves[id] = Reserve{a.linkId, size, a.site, need, {}};
         }
-        m_reserves[id].asks.insert(a.ask);
+        if (!other)
+            m_reserves[id].asks.insert(a.ask);
         // reserved: the engine's own check against the quota sees it whole
         quota = std::max(quota, size);
     }
-    m_known[id] = Known{a.link, ev.name, a.host, a.site, checksum, resumable};
-    if (blob) {
+    if (!other)
+        m_known[id] = Known{a.link, ev.name, a.host, a.site, checksum, resumable};
+    if (blob && !other) {
         m_store->touch(a.linkId, size, nowS());
         m_store->setChecksum(a.linkId, size, checksum);
     }

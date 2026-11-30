@@ -138,6 +138,8 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
         }
         if (a.kad.answeredAt != 0)
             m.insert(QStringLiteral("kadSources"), static_cast<qint64>(a.kad.sources));
+        if (a.ed3k.answeredAt != 0)
+            m.insert(QStringLiteral("ed3kSources"), static_cast<qint64>(a.ed3k.sources));
         if (const auto n = a.estimate(kf->localSourceView(), QDateTime::currentSecsSinceEpoch()))
             m.insert(QStringLiteral("completeEstimate"), static_cast<qint64>(*n));
     }

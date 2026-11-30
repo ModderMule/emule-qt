@@ -557,6 +557,7 @@
 #define FT_WEBSEED                  0x95  // .part.met only: string, one s= web seed URL per tag (as linked, before redirects)
 #define FT_POWERSHAREMODE           0x97  // known.met only: uint8 PowerShareMode override (0x96 is MorphXT's FT_ATSHARED)
 #define FT_SOURCEAVAILABILITY       0x98  // known.met only: blob, SourceAvailability::serialize
+#define FT_ED3KUPLOADED             0x99  // known.met only: uint64 bytes uploaded over ed3k (FT_ATTRANSFERRED is eD2K's)
 
 // eNode meta search rows (torrent/Usenet/web/container in eD2K results) — enodemeta/tags/tags.go.
 // 0x60-0x6F is unused under FT_ in stock, MorphXT and eMuleAI.

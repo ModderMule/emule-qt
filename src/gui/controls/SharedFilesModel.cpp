@@ -213,6 +213,8 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
             power += u'\n' + tr("Complete on the server:\t%1 of %2").arg(f.serverComplete).arg(f.serverSources);
         if (f.kadSources >= 0)
             power += u'\n' + tr("Sources in Kad:\t%1").arg(f.kadSources);
+        if (f.ed3kSources >= 0)
+            power += u'\n' + tr("Sources on ed3k:\t%1").arg(f.ed3kSources);
         if (f.completeEstimate >= 0)
             power += u'\n' + tr("Complete Sources (PowerShare):\t%1").arg(f.completeEstimate);
         return QString(tip + power + torrents

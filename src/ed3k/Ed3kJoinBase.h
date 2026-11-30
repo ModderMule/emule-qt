@@ -291,6 +291,8 @@ protected:
     {
         Q_UNUSED(s) return ffi::UploadPriority::Normal;
     }
+    /// PowerShare is on for a shared member: the engine's queue serves its requesters first.
+    [[nodiscard]] virtual bool powerShared(const Shared& s) const { Q_UNUSED(s) return false; }
     /// A shared member could not be read: whether its file is gone for good (not shared then).
     [[nodiscard]] virtual bool sharedGone(const Shared& s) const { Q_UNUSED(s) return false; }
     /// Engine events the base leaves alone (AliasFound of searches not startSetSearch's ...).
@@ -400,7 +402,7 @@ protected:
     void unshare(const ffi::Root& root);
     /// Forgets the share of @p root without closing it on the engine (another sharer took it).
     void forgetShare(const ffi::Root& root) { m_shared.erase(root); }
-    /// uploadPriority() of @p root again (changed by the user).
+    /// uploadPriority() and powerShared() of @p root again (changed by the user).
     void updateUploadPriority(const ffi::Root& root);
     /// Every root of @p owner.
     void unshareOwner(const QString& owner);

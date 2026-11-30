@@ -368,6 +368,17 @@ bool Ed3kProxyStore::makeRoom(std::uint64_t incoming, qint64 now, const std::fun
     return total + incoming <= m_cap;
 }
 
+bool Ed3kProxyStore::hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse) const
+{
+    if (m_cap == 0)
+        return true;
+    std::uint64_t stays = 0;
+    for (const auto& [id, b] : m_blobs)
+        if (b.pinned(now) || (inUse && inUse(b)))
+            stays += b.held();
+    return incoming <= m_cap && stays <= m_cap - incoming;
+}
+
 void Ed3kProxyStore::sweep(qint64 now, const std::function<bool(const Blob&)>& inUse)
 {
     if (m_cap > 0) {

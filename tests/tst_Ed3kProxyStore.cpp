@@ -190,12 +190,16 @@ void tst_Ed3kProxyStore::lruEvictsWholeUnpinnedBlobs()
     fill(s, keyOf(3), 1, 300);
     s.pin(keyOf(1), kPiece, 1000);
     s.touch(keyOf(1), kPiece, 100);
+    // asking drops nothing
+    QVERIFY(s.hasRoom(kPiece, 1000));
+    QVERIFY(dropped.isEmpty());
     QVERIFY(s.makeRoom(kPiece, 1000));
     QCOMPARE(dropped, QList<Key>{keyOf(2)});
     QVERIFY(!s.find(keyOf(2), kPiece));
     QVERIFY(!QFile::exists(s.pathOf(keyOf(2), kPiece)));
     QVERIFY(s.find(keyOf(1), kPiece));
     // a blob in use is never evicted either
+    QVERIFY(!s.hasRoom(2 * kPiece, 1000, [](const Ed3kProxyStore::Blob& b) { return b.linkId == keyOf(3); }));
     QVERIFY(!s.makeRoom(2 * kPiece, 1000, [](const Ed3kProxyStore::Blob& b) { return b.linkId == keyOf(3); }));
     QCOMPARE(dropped.size(), 1);
 }

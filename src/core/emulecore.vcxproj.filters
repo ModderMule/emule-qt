@@ -228,6 +228,9 @@
     <ClCompile Include="crypto\FileIdentifier.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="media\FfmpegLog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="media\FrameGrabThread.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1023,6 +1026,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="crypto\FileIdentifier.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="media\FfmpegLog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <QtMoc Include="media\FrameGrabThread.h">

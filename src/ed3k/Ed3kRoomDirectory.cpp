@@ -156,9 +156,32 @@ std::vector<Ed3kRoomDirectory::Found> Ed3kRoomDirectory::found() const
 {
     const auto now = std::uint64_t(QDateTime::currentSecsSinceEpoch());
     std::vector<Found> out;
-    for (const auto& [key, f] : m_found)
-        if (f.until > now)
+    // §5.1: a room info held counts too (the anonymous key's: its listing isn't read)
+    std::map<QString, const Ed3kRooms::Room*> held;
+    for (const auto& [room, r] : m_rooms.rooms())
+        if (r.infoSeq > 0 && !r.isPrivate && r.key == ffi::KeyKind::Node)
+            held[Ed3kRooms::linkIdent(r.link)] = &r;
+    for (const auto& [key, f] : m_found) {
+        if (f.until <= now)
+            continue;
+        const auto h = held.find(Ed3kRooms::linkIdent(f.link));
+        if (h == held.end() || h->second->infoSeq < f.seq) {
             out.push_back(f);
+            continue;
+        }
+        const Ed3kRooms::Room& r = *h->second;
+        if (r.listedUntil <= now)
+            continue;   // no longer listed
+        Found mine = f;
+        mine.title = r.title.simplified();
+        mine.about = r.about;
+        mine.moderated = r.moderated;
+        mine.media = r.mediaMax > 0;
+        mine.seq = r.infoSeq;
+        mine.until = r.listedUntil;
+        mine.link = Ed3kRooms::linkWithName(QStringLiteral("ed3k:room?") + f.key, mine.title);
+        out.push_back(std::move(mine));
+    }
     return out;
 }
 

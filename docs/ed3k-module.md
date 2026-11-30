@@ -46,6 +46,7 @@ joins.
 | `src/gui/dialogs/Ed3kFilterPage.{h,cpp}` | GUI: Options → ed3k → Filters (followed filter lists, their mode, own verdicts; see "Filter lists") |
 | `tests/tst_Ed3kStake.cpp` | a burn through a fake ledger answering the session's `RpcRequest`s, the claim kept in `stake-claims.json`, loaded and read again after a restart (paid meanwhile), a claim paid, the IPC; a typed id read then claimed; the tx hashes kept and a claim pending at a stop sent again |
 | `src/ed3k/Ed3kUploads.{h,cpp}` | `eMule::ed3k::Ed3kUploads`: the engine's upload queue as rows for the GUI (observes the queue events only; see "Upload queue") |
+| `src/ed3k/Ed3kPowerShare.{h,cpp}`, `tests/tst_Ed3kPowerShare.cpp` | PowerShare's ed3k side (`docs/powershare.md`) |
 | `src/daemon/Ed3kUploadsBridge.{h,cpp}` | the ed3k rows of `GetUploads` (`network: "ed3k"`) |
 | `tests/tst_Ed3kUploads.cpp` | queue events by hand become rows and stay unhandled, the `GetUploads` rows; four nodes on loopback: holders, a waiting node, named, the rows end |
 | `src/ed3k/Ed3kFilters.{h,cpp}` | `eMule::ed3k::Ed3kFilters`: filter lists (filter-list.md): `FilterFetch` → `fetchBlob` → `filterFile`, follow/unfollow/mode, own verdicts, `judge()`; derived from `Ed3kJoinBase` (see "Filter lists") |

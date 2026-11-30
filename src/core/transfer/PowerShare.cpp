@@ -14,7 +14,7 @@
 
 #include <ctime>
 #include <unordered_map>
-#include <unordered_set>
+#include <utility>
 
 namespace eMule {
 
@@ -62,9 +62,25 @@ PowerShare::PowerShare(UploadQueue* queue, SharedFileList* shared,
         a.kad.sources = n->others + 1;
         file->setSourceAvailability(a);
     });
+    connect(m_lookup.get(), &AvailabilityLookup::ed3kAnswered, this,
+            [this](const QByteArray& hash, std::optional<AvailabilityLookup::Ed3kCount> n) {
+        KnownFile* file = n ? fileFor(hash) : nullptr;
+        if (!file)
+            return;
+        SourceAvailability a = file->sourceAvailability();
+        a.ed3k.answeredAt = static_cast<uint32>(std::time(nullptr));
+        a.ed3k.sources = n->others + 1;
+        file->setSourceAvailability(a);
+    });
 }
 
 PowerShare::~PowerShare() = default;
+
+void PowerShare::setEd3k(PowerShareEd3k side)
+{
+    m_ed3k = std::move(side);
+    m_lookup->setEd3k(m_ed3k.ready, m_ed3k.ask);
+}
 
 void PowerShare::process(uint64 nowMs, int64 nowUtc)
 {
@@ -75,31 +91,29 @@ void PowerShare::process(uint64 nowMs, int64 nowUtc)
     if (!m_queue)
         return;
 
-    // Only files someone wants: without a requester there is nothing to rank
-    std::unordered_set<KnownFile*> files;
-    const auto collect = [&files](UpDownClient* c) {
-        KnownFile* f = c->uploadFile();
-        if (f && f->powerShareMode() == PowerShareMode::Auto && !f->isPartFile())
-            files.insert(f);
-    };
-    m_queue->forEachWaiting(collect);
-    m_queue->forEachUploading(collect);
-    if (files.empty())
-        return;
     const PowerShareRule limits = rule();
-    for (KnownFile* f : files)
-        evaluate(*f, limits, nowMs, nowUtc, lookupDue(*f, nowUtc)
-                     || (m_lookup->isBusy() && m_lookupHash == hashOf(*f)));
+    applyKeywords(limits);
+
+    // Only files someone wants: without a requester there is nothing to rank
+    const std::vector<Wanted> wanted = wantedFiles();
+    for (const Wanted& w : wanted)
+        evaluate(*w.file, limits, nowMs, nowUtc, lookupDue(*w.file, nowUtc)
+                     || (m_lookup->isBusy() && m_lookupHash == hashOf(*w.file)));
 
     if (nowMs >= m_nextLookup && !m_lookup->isBusy())
-        startLookup(nowMs, nowUtc);
+        startLookup(wanted, limits, nowMs, nowUtc);
 }
 
 void PowerShare::evaluate(KnownFile& file, const PowerShareRule& rule, uint64 nowMs, int64 nowUtc,
                           bool countPending)
 {
     const bool on = file.powerShareAutoOn();
-    const double copies = file.allTimeUploadRatio();
+    if (!rule.nameMatches(file.fileName())) {
+        if (on)
+            file.setPowerShareAutoOn(false, 0);
+        return;
+    }
+    const double copies = file.uploadedCopies();
     const auto complete = file.sourceAvailability().estimate(file.localSourceView(), nowUtc);
     // A guess has no say in the first real count: judged as a file that is off
     const bool firstCount = file.powerShareGuessed() && complete;
@@ -124,30 +138,76 @@ void PowerShare::evaluate(KnownFile& file, const PowerShareRule& rule, uint64 no
 
 PowerShareRule PowerShare::rule()
 {
-    return {thePrefs.powerShareOnSources(), thePrefs.powerShareOffSources(), thePrefs.powerShareStopCopies()};
+    return {thePrefs.powerShareOnSources(), thePrefs.powerShareOffSources(), thePrefs.powerShareStopCopies(),
+            PowerShareRule::parseKeywords(thePrefs.powerShareKeywords())};
 }
 
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
 
-void PowerShare::startLookup(uint64 nowMs, int64 nowUtc)
+std::vector<PowerShare::Wanted> PowerShare::wantedFiles()
+{
+    std::unordered_map<KnownFile*, uint32> files;
+    const auto add = [&files](KnownFile* f, bool waiting) {
+        if (f && f->powerShareMode() == PowerShareMode::Auto && !f->isPartFile())
+            files[f] += waiting ? 1 : 0;
+    };
+    m_queue->forEachWaiting([&add](UpDownClient* c) { add(c->uploadFile(), true); });
+    m_queue->forEachUploading([&add](UpDownClient* c) { add(c->uploadFile(), false); });
+
+    std::unordered_map<KnownFile*, uint32> partial;
+    if (m_ed3k.requesters) {
+        for (const PowerShareEd3k::Requester& r : m_ed3k.requesters()) {
+            KnownFile* f = fileFor(r.hash);
+            add(f, r.waiting);
+            if (f && r.partial)
+                ++partial[f];
+        }
+    }
+    for (const QByteArray& hash : std::exchange(m_ed3kPartial, {})) {
+        if (KnownFile* f = fileFor(hash))
+            f->setEd3kPartialPeers(0);
+    }
+    for (const auto& [f, n] : partial) {
+        f->setEd3kPartialPeers(n);
+        m_ed3kPartial.push_back(hashOf(*f));
+    }
+
+    std::vector<Wanted> out;
+    out.reserve(files.size());
+    for (const auto& [f, waiting] : files)
+        out.push_back({f, waiting});
+    return out;
+}
+
+void PowerShare::applyKeywords(const PowerShareRule& rule)
+{
+    if (rule.keywords == m_keywords)
+        return;
+    m_keywords = rule.keywords;
+    if (!m_shared)
+        return;
+    // Collected first: the list is locked in the walk and KnownFile's setters take that lock
+    std::vector<KnownFile*> off;
+    m_shared->forEachFile([&](KnownFile* f) {
+        if (f && f->powerShareAutoOn() && !rule.nameMatches(f->fileName()))
+            off.push_back(f);
+    });
+    for (KnownFile* f : off)
+        f->setPowerShareAutoOn(false, 0);
+}
+
+void PowerShare::startLookup(const std::vector<Wanted>& wanted, const PowerShareRule& rule, uint64 nowMs, int64 nowUtc)
 {
     // The file most are waiting for among those due
-    const PowerShareRule limits = rule();
-    std::unordered_map<KnownFile*, uint32> waiting;
-    m_queue->forEachWaiting([&](UpDownClient* c) {
-        KnownFile* f = c->uploadFile();
-        if (f && f->powerShareMode() == PowerShareMode::Auto && !f->isPartFile()
-            && !limits.stopped(f->allTimeUploadRatio()) && lookupDue(*f, nowUtc))
-            ++waiting[f];
-    });
     KnownFile* best = nullptr;
     uint32 bestCount = 0;
-    for (const auto& [f, n] : waiting) {
-        if (n > bestCount) {
+    for (const auto& [f, waiting] : wanted) {
+        if (waiting > bestCount && rule.nameMatches(f->fileName()) && !rule.stopped(f->uploadedCopies())
+            && lookupDue(*f, nowUtc)) {
             best = f;
-            bestCount = n;
+            bestCount = waiting;
         }
     }
     if (!best)
@@ -156,22 +216,29 @@ void PowerShare::startLookup(uint64 nowMs, int64 nowUtc)
     m_nextLookup = nowMs + kLookupPaceMs;
     SourceAvailability a = best->sourceAvailability();
     m_lookupHash = hashOf(*best);
+    const bool ed2k = !best->isEd3kOnly();
     const auto asked = m_lookup->start(
         m_lookupHash, static_cast<uint64>(best->fileSize()),
-        SourceAvailability::due(a.server, nowUtc), SourceAvailability::due(a.kad, nowUtc), nowMs);
+        {.server = ed2k && SourceAvailability::due(a.server, nowUtc),
+         .kad = ed2k && SourceAvailability::due(a.kad, nowUtc),
+         .ed3k = SourceAvailability::due(a.ed3k, nowUtc)}, nowMs);
     if (asked.server)
         a.server.askedAt = static_cast<uint32>(nowUtc);
     if (asked.kad)
         a.kad.askedAt = static_cast<uint32>(nowUtc);
-    if (asked.server || asked.kad)
+    if (asked.ed3k)
+        a.ed3k.askedAt = static_cast<uint32>(nowUtc);
+    if (asked.any())
         best->setSourceAvailability(a);
 }
 
 bool PowerShare::lookupDue(const KnownFile& file, int64 nowUtc) const
 {
+    const SourceAvailability& a = file.sourceAvailability();
+    if (SourceAvailability::due(a.ed3k, nowUtc) && m_lookup->ed3kReady(hashOf(file)))
+        return true;
     if (file.isEd3kOnly())
         return false;
-    const SourceAvailability& a = file.sourceAvailability();
     return (SourceAvailability::due(a.server, nowUtc) && m_lookup->serverReady())
         || (SourceAvailability::due(a.kad, nowUtc) && m_lookup->kadReady());
 }

@@ -146,6 +146,7 @@ SOURCES += \
     kademlia/KadSearchManager.cpp \
     kademlia/KadUDPListener.cpp \
     kademlia/KadUInt128.cpp \
+    media/FfmpegLog.cpp \
     media/FrameGrabThread.cpp \
     media/ContainerSniffer.cpp \
     media/MediaContainers.cpp \
@@ -355,6 +356,7 @@ HEADERS += \
     kademlia/KadUDPKey.h \
     kademlia/KadUDPListener.h \
     kademlia/KadUInt128.h \
+    media/FfmpegLog.h \
     media/FrameGrabThread.h \
     media/ContainerSniffer.h \
     media/MediaInfo.h \

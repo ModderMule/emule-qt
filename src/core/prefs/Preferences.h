@@ -833,6 +833,9 @@ public:
     void setPowerShareOffSources(uint32 val);
     [[nodiscard]] uint32 powerShareStopCopies() const;
     void setPowerShareStopCopies(uint32 val);
+    /// Comma separated; not empty: automatic only for files with one of them in the name.
+    [[nodiscard]] QString powerShareKeywords() const;
+    void setPowerShareKeywords(const QString& val);
     [[nodiscard]] uint32 powerShareSlotPercent() const;
     void setPowerShareSlotPercent(uint32 val);
 

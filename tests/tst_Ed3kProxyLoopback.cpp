@@ -1,36 +1,22 @@
 /// @file tst_Ed3kProxyLoopback.cpp
 /// @brief A hoster file bought end to end (proxy.md): two nodes on loopback, a seller with a premium
 /// login at a fake hoster (Ed3kProxy, its store and budget), a buyer (Ed3kHosterJoin, Ed3kProxyBuyer),
-/// both with credits on a fake ledger RPC. The PROXY record is handed to the buyer (a Kad of two nodes
-/// is no test of the search); everything after it is the real wire: bid, proof, Check, turn, payment
-/// per piece, commitments, blocks, checksum.
+/// both with credits on a fake ledger RPC. In the first test the PROXY record is handed to the buyer;
+/// everything after it is the real wire: bid, proof, Check, turn, payment per piece, commitments,
+/// blocks, checksum. The others (Ed3kProxyRig.h) find the proxy in Kad, which knows nothing of the
+/// file: a piece is passed on and streamed as soon as it is here, and a proxy that goes away and
+/// comes back is gone on with. The same against a real hoster: tst_HosterProxyLive.
 
-#include "Ed3kCredit.h"
-#include "Ed3kHosterJoin.h"
-#include "Ed3kProxy.h"
-#include "Ed3kProxyBuyer.h"
-#include "Ed3kResolver.h"
-#include "Ed3kSession.h"
+#include "Ed3kProxyRig.h"
 
-#include <QCryptographicHash>
-#include <QDateTime>
-#include <QDeadlineTimer>
 #include <QDir>
-#include <QFile>
-#include <QHostAddress>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QTcpServer>
-#include <QTcpSocket>
-#include <QTemporaryDir>
-#include <QTest>
-#include <QTimer>
+#include <QFileInfo>
 
-#include <memory>
+#include <algorithm>
 
 using namespace eMule;
 using namespace eMule::ed3k;
+using namespace eMule::ed3k::test;
 
 namespace {
 
@@ -48,101 +34,6 @@ QByteArray content(qsizetype n)
     return out;
 }
 
-/// The ledger: everyone is mature and rich, every hold is there, transactions are mined at once.
-class FakeLedger : public QObject {
-public:
-    FakeLedger()
-    {
-        if (!m_server.listen(QHostAddress::LocalHost))
-            qFatal("no port");
-        connect(&m_server, &QTcpServer::newConnection, this, [this] { onConnection(); });
-    }
-    [[nodiscard]] QString url() const { return QStringLiteral("http://127.0.0.1:%1/rpc").arg(m_server.serverPort()); }
-    int sent = 0;
-
-private:
-    static QString words(const QList<quint64>& w)
-    {
-        QString out = QStringLiteral("0x");
-        for (const quint64 x : w)
-            out += QStringLiteral("%1").arg(x, 64, 16, QLatin1Char('0'));
-        return out;
-    }
-    static QString call(const QString& data)
-    {
-        const quint64 now = quint64(QDateTime::currentSecsSinceEpoch());
-        const QString sel = data.mid(2, 8);
-        constexpr quint64 kRich = 1'000'000'000'000;
-        if (sel == u"70a08231")
-            return words({kRich});   // balanceOf
-        if (sel == u"8086b8ba")
-            return words({kRich, 0, now / 86400, 1, 1ULL << 40, 9, 0, 1});   // accountOf
-        if (sel == u"43b55d5e")
-            return words({0});   // isOverdrawn
-        if (sel == u"e77c70e8")
-            return words({1});   // isMature
-        if (sel == u"b693e5c6")
-            return words({0, 0, 0});   // settled
-        if (sel == u"44b03222")
-            return words({kRich / 10, now + 6 * 3600});   // holdOf: the ledger takes none of the whole balance
-        return words({0});
-    }
-    QJsonValue answer(const QString& method, const QJsonArray& params)
-    {
-        if (method == u"eth_chainId")
-            return QStringLiteral("0x7a69");
-        if (method == u"eth_call")
-            return call(params.at(0).toObject().value(QStringLiteral("data")).toString());
-        if (method == u"eth_getBalance")
-            return QStringLiteral("0xde0b6b3a7640000");
-        if (method == u"eth_getTransactionCount")
-            return QStringLiteral("0x%1").arg(sent, 0, 16);
-        if (method == u"eth_estimateGas")
-            return QStringLiteral("0x20000");
-        if (method == u"eth_sendRawTransaction") {
-            ++sent;
-            const QByteArray raw = QByteArray::fromHex(params.at(0).toString().mid(2).toLatin1());
-            return QString(QStringLiteral("0x") + QString::fromLatin1(QCryptographicHash::hash(raw, QCryptographicHash::Keccak_256).toHex()));
-        }
-        if (method == u"eth_getTransactionReceipt")
-            return QJsonObject{{QStringLiteral("transactionHash"), params.at(0)},
-                               {QStringLiteral("status"), QStringLiteral("0x1")},
-                               {QStringLiteral("blockNumber"), QStringLiteral("0x10")},
-                               {QStringLiteral("gasUsed"), QStringLiteral("0x10000")},
-                               {QStringLiteral("logs"), QJsonArray{}}};
-        return {};
-    }
-    void onConnection()
-    {
-        while (QTcpSocket* c = m_server.nextPendingConnection()) {
-            auto buf = std::make_shared<QByteArray>();
-            connect(c, &QTcpSocket::disconnected, c, &QObject::deleteLater);
-            connect(c, &QTcpSocket::readyRead, c, [this, c, buf] {
-                *buf += c->readAll();
-                const qsizetype end = buf->indexOf("\r\n\r\n");
-                if (end < 0)
-                    return;
-                const qsizetype at = buf->toLower().indexOf("content-length: ");
-                const qsizetype len = at < 0 ? 0 : buf->mid(at + 16, buf->indexOf("\r\n", at) - at - 16).toLongLong();
-                if (buf->size() < end + 4 + len)
-                    return;
-                const QJsonObject q = QJsonDocument::fromJson(buf->mid(end + 4, len)).object();
-                QJsonObject a{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), q.value(QStringLiteral("id"))}};
-                const QJsonValue r = answer(q.value(QStringLiteral("method")).toString(), q.value(QStringLiteral("params")).toArray());
-                if (r.isNull() || r.isUndefined())
-                    a.insert(QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), -32601}, {QStringLiteral("message"), QStringLiteral("no")}});
-                else
-                    a.insert(QStringLiteral("result"), r);
-                const QByteArray body = QJsonDocument(a).toJson(QJsonDocument::Compact);
-                c->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size())
-                         + "\r\n\r\n" + body);
-                c->disconnectFromHost();
-            });
-        }
-    }
-    QTcpServer m_server;
-};
-
 /// The hoster: one file, premium for everyone who logs in.
 class FakeHoster : public Ed3kResolver {
 public:
@@ -150,6 +41,8 @@ public:
     bool tellHash = false;
     int opens = 0;
     QList<std::uint64_t> openedAt;
+    std::uint64_t pace = 0;                   ///< bytes per 10 ms, held at setLimit; 0: all at once
+    std::uint64_t hold = ~std::uint64_t(0);   ///< paced: no byte beyond goes out
 
     bool available() const override { return true; }
     QString unavailableReason() const override { return {}; }
@@ -167,6 +60,7 @@ public:
         e.kind = ResolverEvent::Kind::Found;
         e.name = QStringLiteral("bought.bin");
         e.size = std::uint64_t(data.size());
+        e.resumable = true;
         if (tellHash) {
             e.hashType = QStringLiteral("md5");
             e.hash = QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Md5).toHex());
@@ -181,6 +75,11 @@ public:
         openedAt << have;
         const TaskId t = m_next++;
         const QString part = QDir(dir).filePath(QStringLiteral("data.part"));
+        if (pace > 0) {
+            runs[t] = {part, have, have, ~std::uint64_t(0)};
+            QTimer::singleShot(10, this, [this, t] { step(t); });
+            return t;
+        }
         QTimer::singleShot(5, this, [this, t, part, have] {
             QDir().mkpath(QFileInfo(part).path());
             QFile f(part);
@@ -227,11 +126,66 @@ public:
     TaskId setSolverAccounts(const QList<SolverAccount>&) override { return later(failed()); }
     TaskId solveTest(const QString&, const QString&, const QByteArray&) override { return later(failed()); }
     void answerPuzzle(std::uint64_t, const QString&) override {}
-    void cancel(TaskId) override {}
+    void cancel(TaskId t) override
+    {
+        if (runs.erase(t) == 0)
+            return;
+        ResolverEvent e;
+        e.kind = ResolverEvent::Kind::Cancelled;
+        QTimer::singleShot(5, this, [this, t, e] { emit taskEvent(t, e); });
+    }
+    void setLimit(TaskId t, std::uint64_t to) override
+    {
+        if (const auto it = runs.find(t); it != runs.end())
+            it->second.limit = to == 0 ? ~std::uint64_t(0) : to;
+    }
     void setAskPuzzles(bool) override {}
     void setProxy(const QString&) override {}
 
 private:
+    struct Run {
+        QString part;
+        std::uint64_t from = 0;
+        std::uint64_t at = 0;
+        std::uint64_t limit = 0;
+    };
+    void step(TaskId t)
+    {
+        const auto it = runs.find(t);
+        if (it == runs.end())
+            return;
+        Run& r = it->second;
+        const std::uint64_t to = std::min({std::uint64_t(data.size()), r.limit, hold, r.at + pace});
+        if (to > r.at) {
+            QFile f(r.part);
+            if (!f.open(QIODevice::ReadWrite) || !f.seek(qint64(r.at)) || f.write(data.constData() + r.at, qint64(to - r.at)) < 0)
+                return;
+            f.close();
+            r.at = to;
+            ResolverEvent e;
+            e.kind = ResolverEvent::Kind::Progress;
+            e.bytes = r.at;
+            e.total = std::uint64_t(data.size());
+            e.path = r.part;
+            e.from = r.from;
+            emit taskEvent(t, e);
+            if (!runs.contains(t))
+                return;
+        }
+        if (r.at < std::uint64_t(data.size())) {
+            QTimer::singleShot(10, this, [this, t] { step(t); });
+            return;
+        }
+        const QString done = r.part.chopped(5);
+        QFile::rename(r.part, done);
+        runs.erase(t);
+        ResolverEvent d;
+        d.kind = ResolverEvent::Kind::Done;
+        d.size = std::uint64_t(data.size());
+        d.path = done;
+        emit taskEvent(t, d);
+    }
+    std::map<TaskId, Run> runs;
     static ResolverEvent failed()
     {
         ResolverEvent e;
@@ -275,13 +229,42 @@ private:
     std::unique_ptr<Ed3kProxyEngine> m;
 };
 
-Ed3kCreditPrefs testChain()
-{
-    Ed3kCreditPrefs p;
-    p.chainId = 31337;
-    p.contract = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
-    return p;
-}
+/// The nodes of the tests that search Kad.
+struct Rig {
+    explicit Rig(qsizetype size)
+    {
+        hoster.data = content(size);
+        own.data = hoster.data;
+        own.tellHash = true;
+        Ed3kHosterPrefs p;
+        p.accounts = {Ed3kHosterAccount{kHost, QStringLiteral("me"), QStringLiteral("pw")}};
+        proxy = std::make_unique<ProxySide>(tmp.filePath(QStringLiteral("proxy")), hoster, p);
+    }
+    ~Rig()
+    {
+        down.down();
+        proxy->down();
+        hub.stop();
+    }
+    bool hubUp() { return hub.start(rigSettings(tmp.filePath(QStringLiteral("hub")))); }
+    bool downUp() { return down.up(tmp.filePath(QStringLiteral("down")), &own, ledger, hub); }
+    /// The proxy is up and its record had the time to reach the hub.
+    bool proxyUp()
+    {
+        if (!proxy->up(ledger, hub) || !QTest::qWaitFor([this] { return proxy->proxy->quotaOf(kHost) > 0 && proxy->session->contactCount() > 0; }, 20000))
+            return false;
+        QTest::qWait(4000);
+        return true;
+    }
+
+    QTemporaryDir tmp;
+    FakeLedger ledger;
+    FakeHoster hoster;
+    FakeHoster own;   ///< of the downloader: Check only
+    Ed3kSession hub;
+    std::unique_ptr<ProxySide> proxy;
+    DownloadSide down;
+};
 
 } // namespace
 
@@ -289,7 +272,16 @@ class tst_Ed3kProxyLoopback : public QObject {
     Q_OBJECT
 
 private slots:
+    void init()
+    {
+        if (!diskForProxy())
+            QSKIP("a proxy takes no link with under 10 GiB free: set TMPDIR to another disk");
+    }
     void aFileIsBoughtPaidAndProven();
+    void aPieceIsPassedOnAndStreamedAtOnce();
+    void aProxyThatComesBackIsGoneOnWith_data();
+    void aProxyThatComesBackIsGoneOnWith();
+    void aProxyComingLaterIsFound();
 };
 
 void tst_Ed3kProxyLoopback::aFileIsBoughtPaidAndProven()
@@ -419,6 +411,101 @@ void tst_Ed3kProxyLoopback::aFileIsBoughtPaidAndProven()
     sellerJoin.stop();
     buyer.stop();
     seller.stop();
+}
+
+/// The hoster gives one piece and a bit: that piece is at the downloader and in its preview, though
+/// the proxy has no more. Kad knows the proxy, not the file.
+void tst_Ed3kProxyLoopback::aPieceIsPassedOnAndStreamedAtOnce()
+{
+    Rig r(5 * qsizetype(kProxyPiece) + 4321);
+    r.hoster.pace = 256 << 10;
+    r.hoster.hold = kProxyPiece + (64 << 10);
+    QVERIFY(r.hubUp() && r.proxyUp() && r.downUp());
+    QTRY_VERIFY_WITH_TIMEOUT(r.down.session.contactCount() > 0, 20000);
+    OpenWatch watch(r.hoster);
+    const auto id = r.down.join->addLinks(kLink).first();
+    QCOMPARE(r.down.join->setViaProxy(id, true), QString());
+    QVERIFY2(r.down.wait(id, 60000, [&] { return r.down.join->playFrom(id, 0).value_or(0) >= kProxyPiece; }), qPrintable(r.down.text(id)));
+    QCOMPARE(r.down.join->playFrom(id, 0).value(), kProxyPiece);
+    QVERIFY(watch.total() <= r.hoster.hold);
+    QCOMPARE(r.down.buys->bytesHere(id), kProxyPiece);
+    QVERIFY(r.down.preview(id, 0, kProxyPiece) == r.hoster.data.left(qsizetype(kProxyPiece)));
+    // a player reads on into what is not here: answered once the hoster gives it
+    QTimer::singleShot(1000, &r.hoster, [&r] { r.hoster.hold = ~std::uint64_t(0); });
+    QVERIFY(r.down.preview(id, kProxyPiece, 100000) == r.hoster.data.mid(qsizetype(kProxyPiece), 100000));
+    QVERIFY2(r.down.wait(id, 90000, [&] { return r.down.join->item(id)->state == Ed3kHosterJoin::State::Complete; }), qPrintable(r.down.text(id)));
+    QVERIFY(r.down.fileBytes(id, 0, std::uint64_t(r.hoster.data.size())) == r.hoster.data);
+    QCOMPARE(r.down.engine->rootsFound, 0);
+    QVERIFY(r.down.engine->searches > 0);
+}
+
+void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith_data()
+{
+    QTest::addColumn<bool>("quit");
+    QTest::newRow("quit and started again") << true;
+    QTest::newRow("network lost and back") << false;
+}
+
+/// The proxy goes away in the middle of a piece: the download waits with what it has, and goes on at
+/// the same proxy without fetching it again.
+void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith()
+{
+    QFETCH(bool, quit);
+    Rig r(6 * qsizetype(kProxyPiece) + 4321);
+    r.hoster.pace = 256 << 10;
+    r.hoster.hold = 2 * kProxyPiece + (kProxyPiece >> 1);
+    QVERIFY(r.hubUp() && r.proxyUp() && r.downUp());
+    QTRY_VERIFY_WITH_TIMEOUT(r.down.session.contactCount() > 0, 20000);
+    const auto id = r.down.join->addLinks(kLink).first();
+    QCOMPARE(r.down.join->setViaProxy(id, true), QString());
+    const auto here = [&] { return r.down.buys->bytesHere(id); };
+    QVERIFY2(r.down.wait(id, 60000, [&] { return here() >= 2 * kProxyPiece; }), qPrintable(r.down.text(id)));
+    QTest::qWait(500);
+    if (quit)
+        r.proxy->down();
+    else
+        r.proxy->cut(true);
+    // noticed: no stream, what is here stays and streams
+    QVERIFY2(r.down.wait(id, 180000, [&] { return r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading; }), qPrintable(r.down.text(id)));
+    QCOMPARE(here(), 2 * kProxyPiece);
+    QVERIFY(r.down.preview(id, 1000, 100000) == r.hoster.data.mid(1000, 100000));
+    r.hoster.hold = ~std::uint64_t(0);
+    r.down.skip(61);   // tried while away
+    QVERIFY(!r.down.wait(id, 10000, [&] { return here() > 2 * kProxyPiece; }));
+    const int opens = r.hoster.opens;
+    if (quit)
+        QVERIFY(r.proxyUp());
+    else
+        r.proxy->cut(false);
+    QVERIFY2(r.down.wait(id, 240000, [&] {
+        if (r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading)
+            r.down.skip(1);
+        return r.down.join->item(id)->state == Ed3kHosterJoin::State::Complete;
+    }), qPrintable(r.down.text(id)));
+    QVERIFY(r.down.fileBytes(id, 0, std::uint64_t(r.hoster.data.size())) == r.hoster.data);
+    // not from the start: the piece before is fetched again to compare (§8), no more
+    if (r.hoster.opens > opens)
+        QVERIFY2(r.hoster.openedAt.at(opens) >= kProxyPiece, qPrintable(QString::number(r.hoster.openedAt.at(opens))));
+    const auto info = r.down.join->proxyInfo(id);
+    QVERIFY(info);
+    QCOMPARE(info->proxies.size(), 1U);   // the same one
+    QCOMPARE(info->proxies[0].pieces, 7);
+    QCOMPARE(r.down.engine->rootsFound, 0);
+}
+
+/// Nobody offers the hoster yet: the download waits, and takes the first proxy a later search names.
+void tst_Ed3kProxyLoopback::aProxyComingLaterIsFound()
+{
+    Rig r(2 * qsizetype(kProxyPiece));
+    QVERIFY(r.hubUp() && r.downUp());
+    QTRY_VERIFY_WITH_TIMEOUT(r.down.session.contactCount() > 0, 20000);
+    const auto id = r.down.join->addLinks(kLink).first();
+    QCOMPARE(r.down.join->setViaProxy(id, true), QString());
+    QVERIFY2(r.down.wait(id, 60000, [&] { return r.down.join->item(id)->reason == Ed3kHosterJoin::Reason::ProxyNone; }), qPrintable(r.down.text(id)));
+    QVERIFY(r.proxyUp());
+    r.down.skip(10 * 60);
+    QVERIFY2(r.down.wait(id, 60000, [&] { return r.down.join->item(id)->state == Ed3kHosterJoin::State::Complete; }), qPrintable(r.down.text(id)));
+    QVERIFY(r.down.fileBytes(id, 0, std::uint64_t(r.hoster.data.size())) == r.hoster.data);
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kProxyLoopback)

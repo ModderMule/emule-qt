@@ -23,6 +23,7 @@
 #include "dialogs/OptionsSearch.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
+#include "dialogs/UploadsPage.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
 
@@ -40,6 +41,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QFontMetrics>
+#include <QFormLayout>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -196,6 +198,7 @@ private slots:
     void windowsDoesNotForceTheContentHeight();
     void theSharedDirTreeStartsAtTheMachineRoot();
     void ctrlClickSharesTheSubdirectories();
+    void uploadsPageIsLeftAlignedAndMirrored();
 };
 
 /// The regression this file exists for. Named per page, because "the dialog is too tall"
@@ -1642,6 +1645,46 @@ void TestOptionsDialogSizing::searchTooltipOnlyAsFallback()
 
     search->search(QStringLiteral("forward the whole range"));
     QVERIFY(search->highlightedWidgets(OptionsDialog::PageConnection).contains(box));
+}
+
+/// The Uploads page's rows sit at the leading edge, the keyword list takes the full width;
+/// a right-to-left language mirrors both.
+void TestOptionsDialogSizing::uploadsPageIsLeftAlignedAndMirrored()
+{
+    OptionsDialog dlg(nullptr, nullptr);
+    dlg.selectPage(OptionsDialog::PageUploads);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto* page = stackOf(dlg)->widget(OptionsDialog::PageUploads)->findChild<UploadsPage*>();
+    if (!page)
+        page = qobject_cast<UploadsPage*>(stackOf(dlg)->widget(OptionsDialog::PageUploads));
+    QVERIFY(page);
+
+    for (const bool rtl : {false, true}) {
+        dlg.setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+        QTest::qWait(50);
+        // distance to the leading/trailing edge of the group
+        const auto lead = [rtl](const QWidget* w) {
+            return rtl ? w->parentWidget()->width() - 1 - w->geometry().right() : w->x();
+        };
+        const auto trail = [rtl](const QWidget* w) {
+            return rtl ? w->x() : w->parentWidget()->width() - 1 - w->geometry().right();
+        };
+        const auto forms = page->findChildren<QFormLayout*>();
+        QCOMPARE(forms.size(), 2);
+        for (const QFormLayout* form : forms)
+            for (int row = 0; row < form->rowCount(); ++row) {
+                const QWidget* label = form->itemAt(row, QFormLayout::LabelRole)->widget();
+                const QWidget* field = form->itemAt(row, QFormLayout::FieldRole)->widget();
+                QVERIFY2(lead(label) < 40, qPrintable(QString::number(lead(label))));
+                if (qobject_cast<const QLineEdit*>(field))
+                    QVERIFY2(trail(field) < 40, qPrintable(QString::number(trail(field))));
+                else
+                    QVERIFY2(trail(field) > 100, qPrintable(QString::number(trail(field))));
+            }
+        if (const QString dir = qEnvironmentVariable("EMULE_TEST_GRABS"); !dir.isEmpty())
+            dlg.grab().save(dir + (rtl ? QStringLiteral("/uploads-rtl.png") : QStringLiteral("/uploads.png")));
+    }
 }
 
 QTEST_MAIN(TestOptionsDialogSizing)

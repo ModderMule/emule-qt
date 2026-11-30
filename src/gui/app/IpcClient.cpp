@@ -1090,12 +1090,14 @@ int IpcClient::leaveEd3kRoom(const QString& room, bool dropRoomKey, ResponseCall
     return sendRequest(std::move(msg), std::move(callback));
 }
 
-int IpcClient::postEd3kRoom(const QString& room, const QString& text, const QString& replyTo, ResponseCallback callback)
+int IpcClient::postEd3kRoom(const QString& room, const QString& text, const QString& replyTo, ResponseCallback callback,
+                            bool withoutInfo)
 {
     IpcMessage msg(IpcMsgType::PostEd3kRoom);
     msg.append(room);
     msg.append(text);
     msg.append(replyTo);
+    msg.append(withoutInfo);
     return sendRequest(std::move(msg), std::move(callback));
 }
 

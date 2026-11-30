@@ -233,6 +233,7 @@
     <ClCompile Include="net\EncryptedDatagramSocket.cpp" />
     <ClCompile Include="net\EncryptedStreamSocket.cpp" />
     <ClCompile Include="crypto\FileIdentifier.cpp" />
+    <ClCompile Include="media\FfmpegLog.cpp" />
     <ClCompile Include="media\FrameGrabThread.cpp" />
     <ClCompile Include="media\ContainerSniffer.cpp" />
     <ClCompile Include="friends\Friend.cpp" />
@@ -535,6 +536,7 @@
     <QtMoc Include="net\EncryptedStreamSocket.h" />
     <ClInclude Include="utils\Exceptions.h" />
     <ClInclude Include="crypto\FileIdentifier.h" />
+    <ClInclude Include="media\FfmpegLog.h" />
     <QtMoc Include="media\FrameGrabThread.h" />
     <ClInclude Include="friends\Friend.h" />
     <ClInclude Include="friends\FriendConnectProgress.h" />

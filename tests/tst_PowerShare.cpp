@@ -45,6 +45,23 @@ struct FakeNet {
     int kadAsks = 0;
     AvailabilityLookup::ServerDone serverDone;
     AvailabilityLookup::KadDone kadDone;
+    bool ed3k = false;
+    int ed3kAsks = 0;
+    AvailabilityLookup::Ed3kDone ed3kDone;
+    std::vector<PowerShareEd3k::Requester> ed3kRequesters;
+
+    PowerShareEd3k ed3kSide()
+    {
+        PowerShareEd3k s;
+        s.requesters = [this] { return ed3kRequesters; };
+        s.ready = [this](const QByteArray&) { return ed3k; };
+        s.ask = [this](const QByteArray&, uint64, AvailabilityLookup::Ed3kDone done) -> std::function<void()> {
+            ++ed3kAsks;
+            ed3kDone = std::move(done);
+            return [] {};
+        };
+        return s;
+    }
 
     AvailabilityLookup::Backend backend()
     {
@@ -134,6 +151,14 @@ private slots:
     void lookup_onlyForAutomaticFiles();
     void lookup_timesOut();
     void kadCount_distinctSourcesNoneAdded();
+    void keywords_parsed();
+    void keywords_onlyMatchingFilesInAutomatic();
+    void keywords_changedListEndsItAtOnce();
+    void keywords_noLookupWithout();
+    void ed3k_countIsMergedByMax();
+    void ed3k_requestersCountToo();
+    void ed3k_onlyFileAsksNoServer();
+    void ed3k_uploadedCopiesCount();
 };
 
 void tst_PowerShare::offByDefault()
@@ -452,9 +477,9 @@ void tst_PowerShare::lookup_timesOut()
     AvailabilityLookup lookup(net.backend());
     int answers = 0;
     connect(&lookup, &AvailabilityLookup::serverAnswered, this, [&] { ++answers; });
-    QVERIFY(lookup.start(QByteArray(16, 'x'), 1000, true, false, 5).server);
+    QVERIFY(lookup.start(QByteArray(16, 'x'), 1000, {.server = true}, 5).server);
     QVERIFY(lookup.isBusy());
-    QVERIFY(!lookup.start(QByteArray(16, 'y'), 1000, true, true, 5).server);
+    QVERIFY(!lookup.start(QByteArray(16, 'y'), 1000, {.server = true, .kad = true}, 5).server);
     lookup.expire(5 + AvailabilityLookup::kTimeoutMs);
     QVERIFY(!lookup.isBusy());
     net.serverDone(AvailabilityLookup::ServerCount{1, 1});   // too late
@@ -489,6 +514,200 @@ void tst_PowerShare::kadCount_distinctSourcesNoneAdded()
     kad::Kademlia::setKadSourceResultCallback(nullptr);
     QCOMPARE(got, std::size_t{2});
     QCOMPARE(sources, 0);
+}
+
+void tst_PowerShare::keywords_parsed()
+{
+    QCOMPARE(PowerShareRule::parseKeywords(QStringLiteral(" Linux, my release ,,ISO, ")),
+             (QStringList{QStringLiteral("Linux"), QStringLiteral("my release"), QStringLiteral("ISO")}));
+    QVERIFY(PowerShareRule::parseKeywords(QStringLiteral(" , ")).isEmpty());
+    PowerShareRule r;
+    QVERIFY(r.nameMatches(QStringLiteral("anything.bin")));
+    r.keywords = {QStringLiteral("release"), QStringLiteral("iso")};
+    QVERIFY(r.nameMatches(QStringLiteral("My.RELEASE.bin")));
+    QVERIFY(!r.nameMatches(QStringLiteral("other.bin")));
+}
+
+void tst_PowerShare::keywords_onlyMatchingFilesInAutomatic()
+{
+    Env env;   // release.bin, Automatic by hand
+    PowerShareRule r{2, 5, 3, {QStringLiteral("linux")}};
+    PowerShare::evaluate(*env.file, r, 1'000'000, kNow);
+    QVERIFY(!env.file->isPowerShared());
+    r.keywords = {QStringLiteral("linux"), QStringLiteral("RELEASE")};
+    PowerShare::evaluate(*env.file, r, 1'000'000, kNow);
+    QVERIFY(env.file->isPowerShared());
+    // gone from the list: off at once, no hold time
+    r.keywords = {QStringLiteral("linux")};
+    PowerShare::evaluate(*env.file, r, 1'000'001, kNow);
+    QVERIFY(!env.file->isPowerShared());
+    // and the other way round
+    r.keywords.clear();
+    PowerShare::evaluate(*env.file, r, 1'000'002, kNow);
+    QVERIFY(env.file->isPowerShared());
+    // On by hand needs no keyword
+    r.keywords = {QStringLiteral("linux")};
+    env.file->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    PowerShare::evaluate(*env.file, r, 1'000'003, kNow);
+    QVERIFY(env.file->isPowerShared());
+}
+
+void tst_PowerShare::keywords_changedListEndsItAtOnce()
+{
+    const auto restore = qScopeGuard([] { thePrefs.setPowerShareKeywords({}); });
+    Env env;
+    FakeNet net;
+    PowerShare power(&env.queue, &env.shared, std::make_unique<AvailabilityLookup>(net.backend()));
+    // nobody asks for it
+    auto* idle = new KnownFile();
+    uint8 hash[16];
+    std::memset(hash, 0x55, sizeof(hash));
+    idle->setFileHash(hash);
+    idle->setFileName(QStringLiteral("idle.bin"));
+    idle->setFileSize(1000);
+    idle->setPowerShareOverride(static_cast<int>(PowerShareMode::Auto));
+    env.shared.safeAddKFile(idle);
+    idle->setPowerShareAutoOn(true, 1);
+    power.process(1'000'000, kNow);
+    QVERIFY(idle->isPowerShared());
+    thePrefs.setPowerShareKeywords(QStringLiteral("linux, idle"));
+    power.process(1'100'000, kNow);
+    QVERIFY(idle->isPowerShared());
+    thePrefs.setPowerShareKeywords(QStringLiteral("linux"));
+    power.process(1'200'000, kNow);
+    QVERIFY(!idle->isPowerShared());
+}
+
+void tst_PowerShare::keywords_noLookupWithout()
+{
+    const auto restore = qScopeGuard([] { thePrefs.setPowerShareKeywords({}); });
+    Env env;
+    FakeNet net;
+    PowerShare power(&env.queue, &env.shared, std::make_unique<AvailabilityLookup>(net.backend()));
+    thePrefs.setPowerShareKeywords(QStringLiteral("linux"));
+    power.process(1'000'000, kNow);
+    QCOMPARE(net.serverAsks + net.kadAsks, 0);
+    thePrefs.setPowerShareKeywords(QStringLiteral("linux,release"));
+    power.process(1'100'000, kNow);
+    QCOMPARE(net.serverAsks, 1);
+}
+
+void tst_PowerShare::ed3k_countIsMergedByMax()
+{
+    SourceAvailability a;
+    a.ed3k = answer(7, 0);
+    QCOMPARE(a.estimate({}, kNow).value_or(0), 7u);
+    QCOMPARE(a.estimate({.ed3kPartialPeers = 3}, kNow).value_or(0), 4u);
+    // eD2K's partial requesters are none of ed3k's
+    QCOMPARE(a.estimate({.partialPeers = 3}, kNow).value_or(0), 7u);
+    a.server = answer(20, 5);
+    a.kad = answer(8, 0);
+    QCOMPARE(a.estimate({}, kNow).value_or(0), 5u);   // ed3k and Kad by the server's quarter: 2
+    a.server = answer(2, 2);
+    QCOMPARE(a.estimate({}, kNow).value_or(0), 8u);   // too few for a share; the highest, no sum
+
+    QByteArray blob;
+    a.serialize(blob);
+    SourceAvailability b;
+    QVERIFY(b.deserialize(blob));
+    QCOMPARE(b.ed3k.sources, 7u);
+    // version 1: without ed3k
+    QByteArray old = blob.left(1 + 2 * 16);
+    old[0] = 1;
+    QVERIFY(b.deserialize(old));
+    QCOMPARE(b.kad.sources, 8u);
+    QCOMPARE(b.ed3k.askedAt, 0u);
+}
+
+void tst_PowerShare::ed3k_requestersCountToo()
+{
+    Env env;
+    FakeNet net;
+    net.server = net.kad = false;
+    net.ed3k = true;
+    // asked for on ed3k alone
+    auto* file = new KnownFile();
+    uint8 hash[16];
+    std::memset(hash, 0x55, sizeof(hash));
+    file->setFileHash(hash);
+    file->setFileName(QStringLiteral("other.bin"));
+    file->setFileSize(1000);
+    file->setPowerShareOverride(static_cast<int>(PowerShareMode::Auto));
+    env.shared.safeAddKFile(file);
+    const QByteArray key(reinterpret_cast<const char*>(hash), 16);
+    net.ed3kRequesters = {{key, true, true}, {key, true, false}, {key, true, false}, {key, false, true}};
+
+    PowerShare power(&env.queue, &env.shared, std::make_unique<AvailabilityLookup>(net.backend()));
+    power.setEd3k(net.ed3kSide());
+    power.process(1'000'000, kNow);
+    QCOMPARE(net.ed3kAsks, 1);
+    QVERIFY(!file->isPowerShared());   // its count is pending
+    QCOMPARE(file->localSourceView().ed3kPartialPeers, 2u);
+    QCOMPARE(file->sourceAvailability().ed3k.askedAt, static_cast<uint32>(kNow));
+
+    net.ed3kDone(AvailabilityLookup::Ed3kCount{3});   // 4 with us, 2 of them partial
+    QTRY_VERIFY(file->sourceAvailability().ed3k.answeredAt != 0);
+    QCOMPARE(file->sourceAvailability().ed3k.sources, 4u);
+    SourceAvailability a = file->sourceAvailability();
+    a.ed3k.answeredAt = static_cast<uint32>(kNow);
+    file->setSourceAvailability(a);
+    power.process(1'020'000, kNow + 20);
+    QVERIFY(file->isPowerShared());
+    // once per 12 h
+    power.process(2'000'000, kNow + 11 * kHour);
+    power.process(3'000'000, kNow + 13 * kHour);
+    QVERIFY(net.ed3kAsks >= 2);
+
+    // requesters gone
+    net.ed3kRequesters.clear();
+    power.process(4'000'000, kNow + 13 * kHour);
+    QCOMPARE(file->localSourceView().ed3kPartialPeers, 0u);
+    // and ed3k itself
+    power.setEd3k({});
+    power.process(5'000'000, kNow + 40 * kHour);
+}
+
+void tst_PowerShare::ed3k_onlyFileAsksNoServer()
+{
+    Env env;
+    FakeNet net;
+    net.ed3k = true;
+    auto* file = new KnownFile();
+    uint8 root[32];
+    std::memset(root, 0x33, sizeof(root));
+    file->setEd3kOnlyRoot(QByteArray(reinterpret_cast<const char*>(root), 32));
+    file->setFileName(QStringLiteral("only.bin"));
+    file->setFileSize(1000);
+    file->setPowerShareOverride(static_cast<int>(PowerShareMode::Auto));
+    env.file->setPowerShareOverride(static_cast<int>(PowerShareMode::Off));
+    env.shared.safeAddKFile(file);
+    const QByteArray key(reinterpret_cast<const char*>(file->fileHash()), 16);
+    net.ed3kRequesters = {{key, true, false}};
+    PowerShare power(&env.queue, &env.shared, std::make_unique<AvailabilityLookup>(net.backend()));
+    power.setEd3k(net.ed3kSide());
+    power.process(1'000'000, kNow);
+    QCOMPARE(net.ed3kAsks, 1);
+    QCOMPARE(net.serverAsks + net.kadAsks, 0);
+}
+
+void tst_PowerShare::ed3k_uploadedCopiesCount()
+{
+    Env env;
+    const PowerShareRule r{2, 5, 3};
+    PowerShare::evaluate(*env.file, r, 1'000'000, kNow);
+    QVERIFY(env.file->isPowerShared());
+    env.file->addEd3kUploaded(2000);
+    env.file->statistic.addTransferred(1000);
+    QCOMPARE(env.file->uploadedCopies(), 3.0);
+    PowerShare::evaluate(*env.file, r, 1'000'001, kNow);
+    QVERIFY(!env.file->isPowerShared());   // the limit holds no state
+
+    SafeMemFile mem;
+    QVERIFY(env.file->writeToFile(mem));
+    mem.seek(0, 0);
+    KnownFile back;
+    QVERIFY(back.loadFromFile(mem));
+    QCOMPARE(back.ed3kUploaded(), uint64{2000});
 }
 
 QTEST_MAIN(tst_PowerShare)

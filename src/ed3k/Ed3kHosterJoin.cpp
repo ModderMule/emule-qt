@@ -4172,7 +4172,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e) const
     it.added = o.value(QStringLiteral("added")).toInteger();
     it.rootHex = o.value(QStringLiteral("root")).toString();
     it.state = State(std::clamp<qint64>(o.value(QStringLiteral("state")).toInteger(), 0, int(State::Failed)));
-    it.reason = Reason(std::clamp<qint64>(o.value(QStringLiteral("reason")).toInteger(), 0, int(Reason::ProxyLedgerDown)));
+    it.reason = Reason(std::clamp<qint64>(o.value(QStringLiteral("reason")).toInteger(), 0, int(Reason::ProxyUnreachable)));
     it.reasonArg = o.value(QStringLiteral("reasonArg")).toString();
     for (const QJsonValue& m : o.value(QStringLiteral("mirrors")).toArray())
         if (const QString url = m.toString(); !url.isEmpty())
@@ -4948,6 +4948,7 @@ void Ed3kHosterJoin::onProxyPhase(quint32 id, int phase, const QString& arg, qin
     case P::OverPrice: wait(Reason::ProxyOverPrice, arg); break;
     case P::NoCredits: wait(Reason::ProxyNoCredits, arg); break;
     case P::LedgerDown: wait(Reason::ProxyLedgerDown); break;
+    case P::Unreachable: wait(Reason::ProxyUnreachable); break;
     case P::Hiding: setState(*e, State::NeedsUser, Reason::ProxyHiding); break;
     case P::Checking: setState(*e, State::Checking, Reason::ProxyChecking); break;
     case P::Queued: setState(*e, State::Queued, Reason::ProxyQueued, arg); break;
@@ -4992,6 +4993,7 @@ void Ed3kHosterJoin::logProxyPhase(Entry& e, int phase, const QString& arg, qint
     case P::Gone: text = QStringLiteral("the hoster says the file was removed"); break;
     case P::BadLink: text = QStringLiteral("the link was refused"); break;
     case P::LedgerDown: text = QStringLiteral("paused, the credit ledger cannot be reached"); break;
+    case P::Unreachable: text = QStringLiteral("the proxies can't be reached"); break;
     case P::Idle: return;
     }
     if (until > 0)

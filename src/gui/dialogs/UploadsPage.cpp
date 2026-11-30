@@ -11,6 +11,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -19,21 +20,35 @@
 
 namespace eMule {
 
+namespace {
+
+/// Left-aligned rows (macOS centers forms), only line edits take the full width; mirrored in RTL.
+QFormLayout* newForm()
+{
+    auto* form = new QFormLayout;
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    return form;
+}
+
+} // namespace
+
 UploadsPage::UploadsPage(QWidget* parent)
     : QWidget(parent)
 {
     auto* layout = new QVBoxLayout(this);
 
     // --- PowerShare ---
-    auto* group = new QGroupBox(tr("PowerShare (eD2K)"), this);
+    auto* group = new QGroupBox(tr("PowerShare (eD2K and ed3k)"), this);
     auto* groupLayout = new QVBoxLayout(group);
     auto* hint = new QLabel(tr("Whoever asks for a PowerShare file is served ahead of the normal upload queue, "
-                               "only friend slots come first. Meant for releases few others have; with it on "
+                               "only friend slots and, on ed3k, users paying with credits come first. Meant for releases few others have; with it on "
                                "for all files nobody gains anything."), group);
     hint->setWordWrap(true);
     groupLayout->addWidget(hint);
 
-    auto* form = new QFormLayout;
+    auto* form = newForm();
     m_modeCombo = new QComboBox(group);
     m_modeCombo->addItem(tr("Off"), static_cast<int>(PowerShareMode::Off));
     m_modeCombo->addItem(tr("On"), static_cast<int>(PowerShareMode::On));
@@ -52,13 +67,13 @@ UploadsPage::UploadsPage(QWidget* parent)
     // --- Automatic ---
     auto* autoGroup = new QGroupBox(tr("Automatic PowerShare"), this);
     auto* autoLayout = new QVBoxLayout(autoGroup);
-    auto* autoHint = new QLabel(tr("Complete sources are estimated from what requesters, the connected server and Kad "
-                                   "report. Server and Kad are asked for the file's hash at most every 12 hours, only "
+    auto* autoHint = new QLabel(tr("Complete sources are estimated from what requesters, the connected server, Kad and "
+                                   "ed3k report. These are asked for the file's hash at most every 12 hours, only "
                                    "while someone waits for the file. If nothing is known, only the uploaded copies "
                                    "count."), autoGroup);
     autoHint->setWordWrap(true);
     autoLayout->addWidget(autoHint);
-    auto* autoForm = new QFormLayout;
+    auto* autoForm = newForm();
     m_onSpin = new QSpinBox(autoGroup);
     m_onSpin->setRange(1, 500);
     m_onSpin->setToolTip(tr("Complete sources, this computer included."));
@@ -73,6 +88,12 @@ UploadsPage::UploadsPage(QWidget* parent)
     m_copiesSpin->setToolTip(tr("All-time uploaded bytes divided by the file size. With \"never\", files whose complete "
                                 "sources are unknown get no PowerShare."));
     autoForm->addRow(tr("Off after uploading copies:"), m_copiesSpin);
+    m_keywordsEdit = new QLineEdit(autoGroup);
+    m_keywordsEdit->setMaxLength(2048);
+    m_keywordsEdit->setPlaceholderText(tr("all files"));
+    m_keywordsEdit->setToolTip(tr("Separated by commas. Only files with at least one of them in the name get automatic "
+                                  "PowerShare, upper and lower case are the same. Files set to On by hand do not need one."));
+    autoForm->addRow(tr("Only files containing:"), m_keywordsEdit);
     autoLayout->addLayout(autoForm);
     layout->addWidget(autoGroup);
     layout->addStretch();
@@ -80,13 +101,15 @@ UploadsPage::UploadsPage(QWidget* parent)
     connect(m_onSpin, &QSpinBox::valueChanged, this, &UploadsPage::syncLimits);
     for (QSpinBox* spin : {m_onSpin, m_offSpin, m_copiesSpin, m_slotsSpin})
         connect(spin, &QSpinBox::valueChanged, this, &UploadsPage::changed);
+    connect(m_keywordsEdit, &QLineEdit::textChanged, this, &UploadsPage::changed);
     connect(m_modeCombo, &QComboBox::currentIndexChanged, this, &UploadsPage::changed);
 }
 
 void UploadsPage::load(const QCborMap& prefs)
 {
     std::vector<QSignalBlocker> blockers;
-    for (QObject* o : std::initializer_list<QObject*>{m_modeCombo, m_onSpin, m_offSpin, m_copiesSpin, m_slotsSpin})
+    for (QObject* o : std::initializer_list<QObject*>{m_modeCombo, m_onSpin, m_offSpin, m_copiesSpin, m_slotsSpin,
+                                                          m_keywordsEdit})
         blockers.emplace_back(o);
     const auto number = [&prefs](QLatin1StringView key, int fallback) {
         return static_cast<int>(prefs.value(key).toInteger(fallback));
@@ -97,6 +120,7 @@ void UploadsPage::load(const QCborMap& prefs)
     m_offSpin->setValue(number(QLatin1StringView("powerShareOffSources"), 5));
     m_copiesSpin->setValue(number(QLatin1StringView("powerShareStopCopies"), 3));
     m_slotsSpin->setValue(number(QLatin1StringView("powerShareSlotPercent"), 75));
+    m_keywordsEdit->setText(prefs.value(QLatin1StringView("powerShareKeywords")).toString());
 }
 
 void UploadsPage::appendTo(Ipc::IpcMessage& req) const
@@ -110,6 +134,8 @@ void UploadsPage::appendTo(Ipc::IpcMessage& req) const
     put("powerShareOffSources", m_offSpin->value());
     put("powerShareStopCopies", m_copiesSpin->value());
     put("powerShareSlotPercent", m_slotsSpin->value());
+    req.append(QStringLiteral("powerShareKeywords"));
+    req.append(m_keywordsEdit->text());
 }
 
 // ---------------------------------------------------------------------------

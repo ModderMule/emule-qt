@@ -35,16 +35,20 @@ std::optional<uint32> SourceAvailability::estimate(const LocalView& local, int64
     if (serverFresh)
         consider(server.complete);
 
-    if (fresh(kad, now)) {
+    const auto considerHolders = [&](const Answer& a, uint32 partialPeers) {
+        if (!fresh(a, now))
+            return;
         // Requesters with parts publish them as sources: not complete
-        uint32 likely = kad.sources > local.partialPeers ? kad.sources - local.partialPeers : 1;
+        uint32 likely = a.sources > partialPeers ? a.sources - partialPeers : 1;
         // and at most the share the server sees complete
         if (serverFresh && server.sources >= kMinRatioSources && server.complete <= server.sources) {
-            const uint64 scaled = (uint64{kad.sources} * server.complete + server.sources / 2) / server.sources;
+            const uint64 scaled = (uint64{a.sources} * server.complete + server.sources / 2) / server.sources;
             likely = std::min(likely, static_cast<uint32>(scaled));
         }
         consider(likely);
-    }
+    };
+    considerHolders(kad, local.partialPeers);
+    considerHolders(ed3k, local.ed3kPartialPeers);
     return best;
 }
 
@@ -52,8 +56,8 @@ void SourceAvailability::serialize(QByteArray& out) const
 {
     QDataStream s(&out, QIODevice::WriteOnly);
     s.setVersion(QDataStream::Qt_6_0);
-    s << quint8(1);
-    for (const Answer* a : {&server, &kad})
+    s << quint8(2);   // 1: without ed3k
+    for (const Answer* a : {&server, &kad, &ed3k})
         s << a->askedAt << a->answeredAt << a->sources << a->complete;
 }
 
@@ -64,11 +68,14 @@ bool SourceAvailability::deserialize(const QByteArray& data)
     s.setVersion(QDataStream::Qt_6_0);
     quint8 version = 0;
     s >> version;
-    if (version != 1)
+    if (version != 1 && version != 2)
         return false;
     SourceAvailability read;
-    for (Answer* a : {&read.server, &read.kad})
+    for (Answer* a : {&read.server, &read.kad, &read.ed3k}) {
+        if (a == &read.ed3k && version == 1)
+            break;
         s >> a->askedAt >> a->answeredAt >> a->sources >> a->complete;
+    }
     if (s.status() != QDataStream::Ok)
         return false;
     *this = read;

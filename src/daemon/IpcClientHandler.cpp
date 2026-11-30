@@ -5207,6 +5207,8 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         thePrefs.setPowerShareOffSources(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("powerShareStopCopies"))
         thePrefs.setPowerShareStopCopies(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("powerShareKeywords"))
+        thePrefs.setPowerShareKeywords(val.toString());
     else if (key == QStringLiteral("powerShareSlotPercent"))
         thePrefs.setPowerShareSlotPercent(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("uploadUnderfillSlots"))

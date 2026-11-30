@@ -207,6 +207,7 @@ private slots:
     void listedRoomIsFoundAndRecommended();
     void privateChatByInvite();
     void privateChatDeclined();
+    void postWithoutRoomInfo();
 };
 
 void tst_Ed3kRooms::cleanup()
@@ -1111,10 +1112,15 @@ void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
     // joined by what was found
     QVERIFY(join(rb, row.value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
     QVERIFY(rb.find(*room));
+    QVERIFY(connectTo(rb, *room, a));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room)->infoSeq > 0, 10000);
+    QCOMPARE(rowsFound().size(), 1);
     // both marks are kept; no longer listed
     QVERIFY(set(IpcMsgType::SetEd3kRoomListed, hexOf(*room), false).fieldBool(0));
     QVERIFY(!rowOf(ra, *room).value(QStringLiteral("listed")).toBool());
     QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
+    // §5.1: the room info held, unlisted now, beats the entry found
+    QTRY_COMPARE_WITH_TIMEOUT(rowsFound().size(), 0, 10000);
     Ed3kRoomsBridge::setDirectory(nullptr);
     ad.stop();
     bd.stop();
@@ -1242,6 +1248,33 @@ void tst_Ed3kRooms::privateChatDeclined()
 
 QTEST_MAIN(tst_Ed3kRooms)   // the room tab is a widget
 // private room: posts file sealed (no plain text), posts.key owner-only; a lost key loses them
+// §2.1: a private room joined by its link, no room info yet: refused until the user, told so, wants to
+void tst_Ed3kRooms::postWithoutRoomInfo()
+{
+    QTemporaryDir da, db;
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Secret"), ED3K_ROOM_PRIVATE, QStringLiteral("alice"));
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room);
+    QVERIFY(post(ra, *room, QStringLiteral("mine")).fieldBool(0));   // its own room info
+    const IpcMessage r = post(rb, *room, QStringLiteral("early"));
+    QVERIFY(!r.fieldBool(0));
+    QVERIFY(r.fieldMap(1).value(QStringLiteral("waitsInfo")).toBool());
+    QVERIFY(texts(rb, *room).isEmpty());
+    IpcMessage m(IpcMsgType::PostEd3kRoom, 3);
+    m.append(hexOf(*room));
+    m.append(QStringLiteral("anyway"));
+    m.append(QString());
+    m.append(true);
+    QVERIFY(ask(&rb, m).fieldBool(0));
+    QVERIFY(post(rb, *room, QStringLiteral("again")).fieldBool(0));
+    QTRY_COMPARE_WITH_TIMEOUT(texts(rb, *room).size(), 2, 10000);
+}
+
 void tst_Ed3kRooms::postsOfPrivateRoomSealed()
 {
     thePrefs.setEd3kRoomHistoryStore(true);

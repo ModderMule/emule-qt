@@ -217,7 +217,7 @@ public:
     int leaveEd3kRoom(const QString& room, bool dropRoomKey, ResponseCallback callback = nullptr);
     /// replyTo: a post id (hex), empty none -> ids
     int postEd3kRoom(const QString& room, const QString& text, const QString& replyTo = {},
-                     ResponseCallback callback = nullptr);
+                     ResponseCallback callback = nullptr, bool withoutInfo = false);
     int setEd3kRoomNick(const QString& room, const QString& nick, ResponseCallback callback = nullptr);
     /// Owner: flags _CLOSED 2, _MODERATED 4; mods: member keys
     int setEd3kRoomInfo(const QString& room, const QString& title, const QString& about, int flags,

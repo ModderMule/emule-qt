@@ -18,6 +18,7 @@
 #include "chat/IrcClient.h"
 #include "chat/IrcEmuleProto.h"
 #include "chat/IrcRouting.h"
+#include "media/FfmpegLog.h"
 #include "IpcMessage.h"
 #include "net/Address.h"
 #include "prefs/Preferences.h"
@@ -758,6 +759,7 @@ void IrcPanel::playIrcSound(const QString& fileName)
         if (!m_soundOutput) {
             m_soundOutput = new QAudioOutput(this);
             m_soundPlayer = new QMediaPlayer(this);
+            captureFfmpegLog();
             m_soundPlayer->setAudioOutput(m_soundOutput);
         }
         m_soundPlayer->setSource(QUrl::fromLocalFile(path));

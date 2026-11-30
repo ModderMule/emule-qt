@@ -298,6 +298,24 @@ ffi::Result<std::vector<ffi::PostId>> Ed3kRooms::post(const ffi::Room& room, con
     return ids;
 }
 
+bool Ed3kRooms::waitsInfo(const ffi::Room& room) const
+{
+    auto* e = m_session.engine();
+    const auto key = keyOf(room);
+    return e && key && e->roomWaitsInfo(*key, m_session.now(), room).value_or(false);
+}
+
+ffi::Result<> Ed3kRooms::postWithoutInfo(const ffi::Room& room)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const auto key = keyOf(room);
+    if (!key)
+        return std::unexpected(key.error());
+    return e->roomPostWithoutInfo(*key, m_session.now(), room);
+}
+
 ffi::Result<> Ed3kRooms::setNick(const ffi::Room& room, const QString& nick)
 {
     auto* e = m_session.engine();
@@ -686,6 +704,7 @@ ffi::Result<ffi::Room> Ed3kRooms::acceptInvite(const ffi::PostId& id, const QStr
     auto chat = joinWith(linkWithName(inv.link, inv.nick), me, *key);
     if (!chat)
         return chat;
+    (void)postWithoutInfo(*chat);   // §2.1: joined by an invite, accepted
     std::erase_if(m_invites, [&](const Invite& i) { return i.id == id; });
     m_invitesSeen[QString::fromLatin1(bytesOf(id).toHex())] = qint64(inv.sent);
     saveInvites();
@@ -877,6 +896,7 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
     } else if (const auto* in = std::get_if<e::RoomInfo>(&ev)) {
         *handled = true;
         if (Room* r = roomOf(in->room)) {
+            r->infoSeq = in->seq;
             r->title = fromStd(in->title);
             r->about = fromStd(in->about);
             r->closed = in->closed;
@@ -1105,6 +1125,7 @@ void Ed3kRooms::applySavedInfo(Room& r, const Saved& s)
         return;
     r.title = s.info.value(QStringLiteral("title")).toString();
     r.about = s.info.value(QStringLiteral("about")).toString();
+    r.infoSeq = std::uint64_t(s.info.value(QStringLiteral("seq")).toInteger());
     r.closed = s.info.value(QStringLiteral("closed")).toBool();
     r.moderated = s.info.value(QStringLiteral("moderated")).toBool();
     r.mods.clear();
@@ -1618,7 +1639,7 @@ void Ed3kRooms::save() const
             QCborArray mods;
             for (const auto& k : r->mods)
                 mods.append(keyText(k));
-            info = QCborMap{{QStringLiteral("title"), r->title}, {QStringLiteral("about"), r->about},
+            info = QCborMap{{QStringLiteral("title"), r->title}, {QStringLiteral("about"), r->about}, {QStringLiteral("seq"), qint64(r->infoSeq)},
                             {QStringLiteral("closed"), r->closed}, {QStringLiteral("moderated"), r->moderated},
                             {QStringLiteral("mods"), mods}};
         }

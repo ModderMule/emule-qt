@@ -1308,7 +1308,9 @@ enum class IpcMsgType : int {
     JoinEd3kRoom            = 1123,
     /// [room, dropRoomKey (owner: also delete the room key)] -> [ok]
     LeaveEd3kRoom           = 1124,
-    /// [room, text, replyTo (hex, "" none)] -> [ok, ids: array]; shown as PushEd3kRoomPost
+    /// [room, text, replyTo (hex, "" none), withoutInfo] -> [ok, ids: array]; shown as
+    ///   PushEd3kRoomPost. Fails with waitsInfo: true while a room with a secret has no room info
+    ///   (room.md §2.1): ask the user, then post with withoutInfo
     PostEd3kRoom            = 1125,
     /// [room, nick] -> [ok]
     SetEd3kRoomNick         = 1126,

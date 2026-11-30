@@ -364,6 +364,10 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             if (tag.isBlob())
                 m_sourceAvailability.deserialize(tag.blobValue());
             break;
+        case FT_ED3KUPLOADED:
+            if (tag.isInt64())
+                m_ed3kUploaded = tag.int64Value();
+            break;
         case FT_CONTAINERCHECK:
             // Unpacked after the loop: it needs the file name
             if (tag.isBlob())
@@ -464,6 +468,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         ++tagCount;    // FT_POWERSHAREMODE
     if (!m_sourceAvailability.isEmpty())
         ++tagCount;    // FT_SOURCEAVAILABILITY
+    if (m_ed3kUploaded > 0)
+        ++tagCount;    // FT_ED3KUPLOADED
 
     // Extra tags
     tagCount += static_cast<uint32>(tags().size());
@@ -563,6 +569,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         m_sourceAvailability.serialize(blob);
         Tag(FT_SOURCEAVAILABILITY, blob).writeNewEd2kTag(file);
     }
+    if (m_ed3kUploaded > 0)
+        Tag(FT_ED3KUPLOADED, m_ed3kUploaded).writeNewEd2kTag(file);
 
     // Extra tags
     for (const auto& tag : tags())
@@ -883,6 +891,20 @@ void KnownFile::setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed)
     noteChanged();
 }
 
+void KnownFile::addEd3kUploaded(uint64 bytes)
+{
+    if (bytes == 0)
+        return;
+    m_ed3kUploaded += bytes;
+    noteChanged();
+}
+
+double KnownFile::uploadedCopies() const
+{
+    const uint64 size = static_cast<uint64>(fileSize());
+    return allTimeUploadRatio() + (size ? static_cast<double>(m_ed3kUploaded) / static_cast<double>(size) : 0.0);
+}
+
 void KnownFile::setSourceAvailability(const SourceAvailability& a)
 {
     m_sourceAvailability = a;
@@ -892,6 +914,7 @@ void KnownFile::setSourceAvailability(const SourceAvailability& a)
 SourceAvailability::LocalView KnownFile::localSourceView() const
 {
     SourceAvailability::LocalView view;
+    view.ed3kPartialPeers = m_ed3kPartialPeers;
     bool reported = false;
     for (const auto* client : m_uploadingClients) {
         const auto& status = client->upPartStatus();

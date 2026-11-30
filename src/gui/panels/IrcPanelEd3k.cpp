@@ -786,17 +786,50 @@ Ed3kRoomTab* IrcPanel::roomTab(const QString& room) const
 
 void IrcPanel::postToRoom(Ed3kRoomTab* tab, const QString& text)
 {
+    if (tab)
+        postToRoom(tab, text, tab->takeReplyTo(), false);
+}
+
+void IrcPanel::postToRoom(Ed3kRoomTab* tab, const QString& text, const QString& replyTo, bool withoutInfo)
+{
     if (!tab || !m_ipc || !m_ipc->isConnected() || text.trimmed().isEmpty())
         return;
     // shown when the daemon's post comes back (PushEd3kRoomPost)
     // was: ToDo: reply to a post (PostEd3kRoom takes replyTo) and a local mute of a member (§6)
     // (done: the post and nick menus, replyInEd3kRoom / muteEd3kMember)
     const QString key = Ed3kRoomTab::keyOf(tab->room());
-    m_ipc->postEd3kRoom(tab->room(), text, tab->takeReplyTo(), [self = QPointer<IrcPanel>(this), key](const IpcMessage& r) {
-        if (self && (!r.isValid() || !r.fieldBool(0)))
-            self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),
-                             IrcRouting::LineColor::Notice);
+    const QString room = tab->room();
+    m_ipc->postEd3kRoom(room, text, replyTo, [self = QPointer<IrcPanel>(this), key, room, text, replyTo, withoutInfo](const IpcMessage& r) {
+        if (!self || (r.isValid() && r.fieldBool(0)))
+            return;
+        if (!withoutInfo && r.isValid() && r.fieldMap(1).value(QStringLiteral("waitsInfo")).toBool()) {
+            self->askWithoutInfo(room, text, replyTo);
+            return;
+        }
+        self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),
+                         IrcRouting::LineColor::Notice);
+    }, withoutInfo);
+}
+
+void IrcPanel::askWithoutInfo(const QString& room, const QString& text, const QString& replyTo)
+{
+    // room.md §2.1: the user decides
+    auto* box = new QMessageBox(QMessageBox::Warning, tr("ed3k room"),
+                                tr("The settings of this room have not arrived yet. It may be a closed room, and someone "
+                                   "removed from it could then read your message.\n\nPost anyway?"),
+                                QMessageBox::Yes | QMessageBox::No, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setDefaultButton(QMessageBox::No);
+    connect(box, &QMessageBox::finished, this, [this, room, text, replyTo](int answer) {
+        Ed3kRoomTab* tab = roomTab(room);
+        if (!tab)
+            return;
+        if (answer == QMessageBox::Yes)
+            postToRoom(tab, text, replyTo, true);
+        else if (activeChannel() && activeChannel()->room == tab && m_input->text().isEmpty())
+            m_input->setText(text);   // not lost
     });
+    box->open();
 }
 
 void IrcPanel::onEd3kRoomMedia(const IpcMessage& msg)
