@@ -180,6 +180,7 @@
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
     <ClCompile Include="..\..\src\gui\controls\DownloadListModel.cpp" />
     <ClCompile Include="..\..\src\gui\controls\FilterEdit.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\HashProgressBar.cpp" />
     <ClCompile Include="..\..\src\gui\controls\SharedFilesModel.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
     <ClCompile Include="..\..\src\gui\utils\CountryFlags.cpp" />
@@ -194,6 +195,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\FilterEdit.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\HashProgressBar.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\SharedFilesModel.h">

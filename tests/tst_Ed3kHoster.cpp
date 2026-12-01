@@ -2309,6 +2309,37 @@ private slots:
         QCOMPARE(saved.count(), 0);
     }
 
+    /// Options' Hoster page: only logins without a check of the last hour are asked (solvers too,
+    /// no browser login); a running check and its failure show
+    void account_staleChecksForOptions()
+    {
+        Rig r;
+        const QString cap = QStringLiteral("cap.example");
+        const QString solver = QStringLiteral("solver.example");
+        r.resolver.captchaHosts = {cap};
+        r.prefs.accounts = {{cap, QStringLiteral("u"), QStringLiteral("p")}};
+        r.prefs.solversEnabled = true;
+        r.prefs.solvers = {{solver, {}, QStringLiteral("key")}};
+        QVERIFY(r.start(true));
+        QSignalSpy asked(r.join.get(), &Ed3kHosterJoin::puzzleAsked);
+        QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 1, 10000);
+        QCOMPARE(r.resolver.accountChecks, 1);
+        QVERIFY(r.join->loginCheck(cap, QStringLiteral("u")).checking);
+        // the running one is not doubled, the solver is asked
+        r.join->checkStaleAccounts();
+        QCOMPARE(r.resolver.accountChecks, 2);
+        QVERIFY(!r.resolver.checkedAccounts.last().askLogin);
+        QVERIFY(r.join->loginCheck(solver, {}).checking);
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->loginCheck(solver, {}).checking, 10000);
+        QVERIFY(r.join->loginCheck(solver, {}).at > 0);
+        QVERIFY(r.join->loginCheck(solver, {}).error.isEmpty());
+        // a failed check tells why, and is a check too
+        r.join->answerPuzzle(asked.at(0).at(1).toULongLong(), {});
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->loginCheck(cap, QStringLiteral("u")).error, QStringLiteral("captcha"), 10000);
+        r.join->checkStaleAccounts();
+        QCOMPARE(r.resolver.accountChecks, 2);
+    }
+
     /// a login needs a confirmation code: the check waits, the user's code finishes it; a Check
     /// meanwhile starts no second login; a download's ask goes to the stored login too
     void account_confirmationCode()

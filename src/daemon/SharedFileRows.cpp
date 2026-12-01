@@ -157,19 +157,9 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
         m.insert(QStringLiteral("powerShareOverride"), kf->powerShareOverride());
     if (kf->isPowerShared())
         m.insert(QStringLiteral("powerShared"), true);
-    if (!kf->sourceAvailability().isEmpty()) {
-        const SourceAvailability& a = kf->sourceAvailability();
-        if (a.server.answeredAt != 0) {
-            m.insert(QStringLiteral("serverSources"), static_cast<qint64>(a.server.sources));
-            m.insert(QStringLiteral("serverComplete"), static_cast<qint64>(a.server.complete));
-        }
-        if (a.kad.answeredAt != 0)
-            m.insert(QStringLiteral("kadSources"), static_cast<qint64>(a.kad.sources));
-        if (a.ed3k.answeredAt != 0)
-            m.insert(QStringLiteral("ed3kSources"), static_cast<qint64>(a.ed3k.sources));
-        if (const auto n = a.estimate(kf->localSourceView(), QDateTime::currentSecsSinceEpoch()))
-            m.insert(QStringLiteral("completeEstimate"), static_cast<qint64>(*n));
-    }
+    const QCborMap counts = powerShareSourceCounts(*kf);
+    for (const auto& [key, value] : counts)
+        m.insert(key, value);
     m.insert(QStringLiteral("requests"), static_cast<qint64>(kf->statistic.requests()));
     m.insert(QStringLiteral("acceptedUploads"), static_cast<qint64>(kf->statistic.accepts()));
     m.insert(QStringLiteral("transferred"), static_cast<qint64>(kf->statistic.transferred()));

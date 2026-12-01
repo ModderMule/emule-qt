@@ -194,6 +194,12 @@ private slots:
                                        {QStringLiteral("balance"), qint64(1'234'590'000)}});
         QVERIFY(!label->isHidden());
         QVERIFY(label->text().endsWith(QLocale().toString(1234.5, 'f', 1)));   // rounded down
+        // the tip's 2nd row: earned, not settled yet
+        QCOMPARE(label->toolTip().section(u'\n', 1), QStringLiteral("Pending: %1 credits").arg(QLocale().toString(0.0, 'f', 1)));
+        panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(0)},
+                                       {QStringLiteral("pending"), qint64(560'000'000)}, {QStringLiteral("coin"), 1}});
+        QCOMPARE(label->toolTip().section(u'\n', 1),
+                 QStringLiteral("Pending: %1 credits, no gas to settle them").arg(QLocale().toString(560.0, 'f', 1)));
         panel.setCreditStatus({});
         QVERIFY(label->isHidden());
     }

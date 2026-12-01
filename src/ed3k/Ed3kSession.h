@@ -314,6 +314,8 @@ public:
 signals:
     /// Running, port, contacts, address class changed.
     void statusChanged();
+    /// stop(): the engine is still there, for what is to be saved from it.
+    void aboutToStop();
     /// Each polled event, synchronously inside the pump. Set *handled when the slot
     /// answered an event that needs an answer (WantBlock ...); else the session answers
     /// it with a failure so the core does not wait.

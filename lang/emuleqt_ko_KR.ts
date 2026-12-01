@@ -4729,7 +4729,7 @@ On queue: it waits for one, at the place shown.</source>
 <context>
     <name>eMule::ClientListModel</name>
     <message>
-        <location filename="../src/gui/controls/ClientListModel.cpp" line="+522"/>
+        <location filename="../src/gui/controls/ClientListModel.cpp" line="+481"/>
         <location line="+13"/>
         <location line="+13"/>
         <location line="+15"/>
@@ -4776,14 +4776,14 @@ On queue: it waits for one, at the place shown.</source>
         <translation>획득한 파트</translation>
     </message>
     <message>
-        <location line="-338"/>
-        <location line="+317"/>
+        <location line="-297"/>
+        <location line="+276"/>
         <location line="+32"/>
         <source>Software</source>
         <translation>소프트웨어</translation>
     </message>
     <message>
-        <location line="-464"/>
+        <location line="-423"/>
         <source>anonymous</source>
         <translation>익명</translation>
     </message>
@@ -4818,72 +4818,60 @@ On queue: it waits for one, at the place shown.</source>
         <translation>클라이언트 분석기</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete Sources (PowerShare)</source>
-        <translation>완전한 소스 (PowerShare)</translation>
+        <translation type="vanished">완전한 소스 (PowerShare)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete by requesters</source>
-        <translation>요청자 기준 완전한 소스</translation>
+        <translation type="vanished">요청자 기준 완전한 소스</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete on the server</source>
-        <translation>서버의 완전한 소스</translation>
+        <translation type="vanished">서버의 완전한 소스</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Sources in Kad</source>
-        <translation>Kad의 소스</translation>
+        <translation type="vanished">Kad의 소스</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Sources on ed3k</source>
-        <translation>ed3k의 소스</translation>
+        <translation type="vanished">ed3k의 소스</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+66"/>
         <source>Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot</source>
         <translation>eD2K와 ed3k 업로드 대기열 전체의 예상 순서; 1 = 다음에 슬롯을 받음</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Requesters with only some parts: %1</source>
-        <translation>일부 파트만 가진 요청자: %1</translation>
+        <translation type="vanished">일부 파트만 가진 요청자: %1</translation>
     </message>
     <message>
-        <location line="+40"/>
         <source>%1 of %2</source>
-        <translation>%1 / %2</translation>
+        <translation type="vanished">%1 / %2</translation>
     </message>
     <message>
-        <location line="+19"/>
         <source>What PowerShare goes by: the highest of the four counts beside, us included. The counts of Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.</source>
-        <translation>PowerShare의 기준: 옆의 네 값 중 가장 큰 값(자신 포함). Kad와 ed3k의 값은 먼저 완전할 가능성이 높은 소스 수로 줄입니다. 비어 있음 = 알 수 없음.</translation>
+        <translation type="vanished">PowerShare의 기준: 옆의 네 값 중 가장 큰 값(자신 포함). Kad와 ed3k의 값은 먼저 완전할 가능성이 높은 소스 수로 줄입니다. 비어 있음 = 알 수 없음.</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Complete sources of the requested file, as its requesters report them.</source>
-        <translation>요청된 파일의 완전한 소스 수(요청자의 보고 기준).</translation>
+        <translation type="vanished">요청된 파일의 완전한 소스 수(요청자의 보고 기준).</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Complete sources of the requested file, of all its sources on the server. Looked up for files with automatic PowerShare only.</source>
-        <translation>요청된 파일의 서버 상 전체 소스 중 완전한 소스 수. 자동 PowerShare 파일만 조회합니다.</translation>
+        <translation type="vanished">요청된 파일의 서버 상 전체 소스 중 완전한 소스 수. 자동 PowerShare 파일만 조회합니다.</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Sources of the requested file in Kad, partial ones included. Looked up for files with automatic PowerShare only.</source>
-        <translation>요청된 파일의 Kad 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
+        <translation type="vanished">요청된 파일의 Kad 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Sources of the requested file on ed3k, partial ones included. Looked up for files with automatic PowerShare only.</source>
-        <translation>요청된 파일의 ed3k 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
+        <translation type="vanished">요청된 파일의 ed3k 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+209"/>
         <source>Available Parts</source>
         <translation>사용 가능한 파트</translation>
     </message>
@@ -4963,7 +4951,7 @@ On queue: it waits for one, at the place shown.</source>
         <translation type="vanished">익명 (ed3k)</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-420"/>
         <source>place %1</source>
         <translation>%1위</translation>
     </message>
@@ -5003,7 +4991,7 @@ On queue: it waits for one, at the place shown.</source>
         <translation>슬롯 번호</translation>
     </message>
     <message>
-        <location line="+364"/>
+        <location line="+323"/>
         <source>QUIC</source>
         <translation>QUIC</translation>
     </message>
@@ -5018,22 +5006,22 @@ On queue: it waits for one, at the place shown.</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="-449"/>
-        <location line="+292"/>
+        <location line="-408"/>
+        <location line="+251"/>
         <location line="+15"/>
         <source>Yes</source>
         <translation>예</translation>
     </message>
     <message>
-        <location line="-307"/>
-        <location line="+292"/>
+        <location line="-266"/>
+        <location line="+251"/>
         <location line="+15"/>
         <source>No</source>
         <translation>아니오</translation>
     </message>
     <message>
-        <location line="-139"/>
-        <location line="+138"/>
+        <location line="-97"/>
+        <location line="+96"/>
         <source>Unknown</source>
         <translation>알 수 없음</translation>
     </message>
@@ -6945,7 +6933,7 @@ Uploaded:	%9</source>
     <message>
         <location line="-6"/>
         <source>Forward for hiding nodes</source>
-        <translation type="unfinished"></translation>
+        <translation>숨은 노드를 위해 전달</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -7897,7 +7885,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 노드는 일반 페이지의 닉네임을 사용합니다: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+574"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -8002,12 +7990,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>노드 찾기</translation>
     </message>
     <message>
-        <location line="+1715"/>
+        <location line="+1681"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>로컬 네트워크에서 ed3k 노드 찾기(노드 다시 시작)</translation>
     </message>
     <message>
-        <location line="-1713"/>
+        <location line="-1679"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>첫 연결용 노드 목록, 한 줄에 ed3k:nodes 링크 하나:</translation>
     </message>
@@ -8048,14 +8036,13 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>Chain ID:</translation>
     </message>
     <message>
-        <location line="+909"/>
-        <location line="+553"/>
-        <location line="+351"/>
+        <location line="+1779"/>
+        <location line="+34"/>
         <source>Not valid</source>
         <translation>유효하지 않음</translation>
     </message>
     <message>
-        <location line="-679"/>
+        <location line="-712"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>계정의 일일 트래픽 중 다른 사용자에게 제공하는 비율.</translation>
     </message>
@@ -8067,10 +8054,10 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+4"/>
         <source>Only while the account is premium. Other ed3k users pay credits per piece; the login never leaves this computer. The hoster sees your account and address fetching whatever the downloader picks.</source>
-        <translation type="unfinished"></translation>
+        <translation>계정이 프리미엄인 동안에만 해당됩니다. 다른 ed3k 사용자는 조각마다 크레딧을 지불합니다. 로그인 정보는 이 컴퓨터를 떠나지 않습니다. 호스터에는 다운로드하는 사람이 고른 것을 당신의 계정과 주소가 가져오는 것으로 보입니다.</translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+129"/>
         <source>Premium hoster accounts can fetch links for other ed3k users, who pay credits per 4 MiB piece; switch it per account (Accounts, Edit). The login never leaves this computer. The hoster sees your account and address fetching what others pick. Each link fetched is written to the Hoster log.</source>
         <translation>프리미엄 호스터 계정은 다른 ed3k 사용자를 위해 링크를 가져올 수 있으며, 그 사용자는 4 MiB 조각마다 크레딧을 지불합니다. 계정별로 설정합니다(계정, 편집). 로그인 정보는 이 컴퓨터를 떠나지 않습니다. 호스터에는 다른 사람이 고른 것을 당신의 계정과 주소가 가져오는 것으로 보입니다. 가져온 모든 링크는 호스터 로그에 기록됩니다.</translation>
     </message>
@@ -8092,7 +8079,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 일부 조각을 한 번 더 다운로드합니다. 트래픽이 남아 있으면 내 프리미엄 계정으로 호스터에서, 아니면 다른 네트워크의 프록시에서 받습니다. 다른 바이트를 보낸 프록시는 다시 사용하지 않습니다.</translation>
     </message>
     <message>
-        <location line="+453"/>
+        <location line="+450"/>
         <source>Premium until %1</source>
         <translation>%1까지 프리미엄</translation>
     </message>
@@ -8148,7 +8135,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">포워더:</translation>
     </message>
     <message>
-        <location line="-2103"/>
+        <location line="-2069"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Usenet 게시물도 ed3k로 공유</translation>
     </message>
@@ -8277,12 +8264,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1633"/>
+        <location line="+1599"/>
         <source> credits/MiB</source>
         <translation> 크레딧/MiB</translation>
     </message>
     <message>
-        <location line="-1640"/>
+        <location line="-1606"/>
         <source>Never pay (receipts only)</source>
         <translation>지불 안 함(영수증만)</translation>
     </message>
@@ -8436,12 +8423,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+1"/>
         <location line="+6"/>
-        <location line="+885"/>
+        <location line="+852"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-881"/>
+        <location line="-848"/>
         <source>Followed name lists (the first one wins)</source>
         <translation>팔로우 중인 이름 목록(첫 번째가 우선)</translation>
     </message>
@@ -8527,12 +8514,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1506"/>
+        <location line="+1472"/>
         <source>not read yet</source>
         <translation>아직 읽지 않음</translation>
     </message>
     <message>
-        <location line="-1502"/>
+        <location line="-1468"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>계정이 초과 인출 상태입니다. 계속하려면 새 크레딧 키가 필요합니다.</translation>
     </message>
@@ -8959,13 +8946,17 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>(업데이트 %1은(는) 호스터 다운로드가 유휴 상태가 될 때까지 대기 중)</translation>
     </message>
     <message>
-        <location line="+39"/>
-        <location line="+550"/>
+        <location line="+41"/>
+        <source>Not checked</source>
+        <translation>확인 안 됨</translation>
+    </message>
+    <message>
+        <location line="+898"/>
         <source>Not reachable</source>
         <translation>연결할 수 없음</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-856"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>단일 전송 모드 (ed3k 전용)</translation>
     </message>
@@ -8988,12 +8979,12 @@ Off: they are never shared there, also inside the incoming folder.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+187"/>
+        <location line="+189"/>
         <source>Service</source>
         <translation>서비스</translation>
     </message>
     <message>
-        <location line="-170"/>
+        <location line="-172"/>
         <source>Add captcha solver</source>
         <translation>캡차 풀이 서비스 추가</translation>
     </message>
@@ -9032,7 +9023,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="vanished">계정이 프리미엄인 동안에만. 다른 ed3k 사용자가 조각마다 크레딧을 지불하며, 로그인 정보는 이 컴퓨터를 떠나지 않습니다. 호스터에는 다운로드하는 사람이 고른 것을 당신의 계정과 주소가 가져오는 것으로 보입니다. 모든 링크는 호스터 로그에 기록됩니다. 캐시를 시드하면 이 컴퓨터가 해당 파일의 공개 소스가 됩니다.</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+114"/>
         <source>Checked %1</source>
         <translation>확인 %1</translation>
     </message>
@@ -9053,12 +9044,12 @@ A few pieces are downloaded a second time from a proxy in another network. One t
 일부 조각은 다른 네트워크의 프록시에서 한 번 더 다운로드됩니다. 다른 바이트를 보낸 프록시는 다시 사용되지 않습니다.</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+104"/>
         <source>Waiting for the confirmation code...</source>
         <translation>확인 코드를 기다리는 중...</translation>
     </message>
     <message>
-        <location line="+139"/>
+        <location line="+135"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>로컬 네트워크의 ed3k 피어에는 속도 제한 없음</translation>
     </message>
@@ -9180,17 +9171,17 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-594"/>
         <source>Download through these multi-hosters</source>
         <translation>이 멀티 호스터를 통해 다운로드</translation>
     </message>
     <message>
-        <location line="-637"/>
+        <location line="-606"/>
         <source>&lt;p&gt;&lt;b&gt;The ledger is public.&lt;/b&gt; For every pair of credit addresses it shows how much one downloaded from the other, on which day, and what was paid; no file, host or node ID. Your node tells its credit address to every peer that opens a file stream to it.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Hidden (anonymous) use&lt;/b&gt; needs a credit address of its own that is never used outside the anonymous path; never move credits or gas coin between that address and this one, and never burn for it: a transfer is a public link for good.&lt;/p&gt;&lt;p&gt;A remote ledger endpoint sees your IP address and every credit address it is asked about; the calls go through the proxy you configured.&lt;/p&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;p&gt;&lt;b&gt;원장은 공개되어 있습니다.&lt;/b&gt; 크레딧 주소의 모든 쌍에 대해 한쪽이 다른 쪽에서 얼마나 다운로드했는지, 어느 날인지, 얼마를 지불했는지를 보여 줍니다. 파일, 호스트, 노드 ID는 포함되지 않습니다. 내 노드는 파일 스트림을 여는 모든 피어에게 자신의 크레딧 주소를 알려 줍니다.&lt;/p&gt;&lt;p&gt;&lt;b&gt;숨김(익명) 사용&lt;/b&gt;에는 익명 경로 밖에서는 절대 사용하지 않는 전용 크레딧 주소가 필요합니다. 그 주소와 이 주소 사이에서 크레딧이나 가스 코인을 절대 옮기지 말고, 그 주소를 위해 절대 소각하지 마십시오. 송금은 영구히 남는 공개 연결입니다.&lt;/p&gt;&lt;p&gt;원격 원장 엔드포인트는 내 IP 주소와 조회 요청을 받은 모든 크레딧 주소를 볼 수 있습니다. 호출은 설정한 프록시를 거칩니다.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+351"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -9225,14 +9216,14 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
     </message>
     <message>
         <location line="+11"/>
-        <location line="+148"/>
+        <location line="+150"/>
         <location line="+33"/>
         <location line="+45"/>
         <source> GiB</source>
         <translation> GiB</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>Traffic left that is kept for your own downloads.</source>
         <translation>내 다운로드를 위해 남겨 두는 트래픽.</translation>
     </message>
@@ -9265,7 +9256,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="vanished">계정이 프리미엄인 동안에만. 다른 ed3k 사용자는 조각마다 크레딧을 지불합니다. 로그인 정보는 이 컴퓨터를 벗어나지 않습니다. 호스터 약관은 보통 트래픽 재판매를 금지하며 계정이 차단될 수 있습니다. 호스터에는 구매자가 고른 파일을 내 계정과 주소가 받는 것으로 보입니다. 모든 링크는 호스터 로그에 기록됩니다. 캐시를 시드하면 이 컴퓨터가 해당 파일의 공개 소스가 됩니다.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+95"/>
         <source>A link of a hoster without a premium account of its own here goes through the first multi-hoster below that downloads that hoster and has quota left.</source>
         <translation>여기에 자체 프리미엄 계정이 없는 호스터의 링크는 해당 호스터를 지원하고 할당량이 남은 아래 첫 번째 멀티 호스터를 거칩니다.</translation>
     </message>
@@ -9479,7 +9470,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>크기의 %1배</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Waiting for the login in the browser...</source>
         <translation>브라우저에서 로그인 대기 중...</translation>
     </message>
@@ -9489,7 +9480,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>로그인 캡차를 푸는 중...</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+389"/>
         <source>No password stored</source>
         <translation>저장된 비밀번호 없음</translation>
     </message>
@@ -9499,7 +9490,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>로그인 캡차를 풀지 못했습니다. 다시 확인하거나 캡차 해결 서비스를 추가하세요</translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="-244"/>
         <source>Kad publishing</source>
         <translation>Kad 게시</translation>
     </message>
@@ -9591,8 +9582,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>여유 RAM이 이 값 미만이면 사용 중인 해시만 유지</translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+223"/>
+        <location line="-220"/>
+        <location line="+220"/>
         <source>Never</source>
         <translation>안 함</translation>
     </message>
@@ -9761,7 +9752,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>고속 다운로드가 실행 중이 아닙니다. 잔액: %1</translation>
     </message>
     <message>
-        <location line="-1165"/>
+        <location line="-1131"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -9947,12 +9938,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+581"/>
+        <location line="+550"/>
         <source>Browse...</source>
         <translation>찾아보기...</translation>
     </message>
     <message>
-        <location line="-579"/>
+        <location line="-548"/>
         <source>Java program</source>
         <translation>Java 프로그램</translation>
     </message>
@@ -9983,17 +9974,17 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+258"/>
+        <location line="+225"/>
         <source>Publish hoster links</source>
         <translation>호스터 링크 게시</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-223"/>
         <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
         <translation>다운로드한 파일은 어느 쪽이든 공유됩니다. 게시하면 그 링크가 ed3k에서 검색되고 다른 노드에 전달됩니다. 호스터의 파일을 보호하는 것은 링크뿐인 경우가 많습니다.</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+219"/>
         <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
         <translation>&lt;p&gt;호스터 링크 공유란, 링크의 파일을 다운로드하고 검증한 뒤 그 링크를 ed3k에 게시하고 같은 파일을 다운로드하는 다른 노드에 전달하는 것을 뜻합니다.&lt;/p&gt;&lt;p&gt;호스터의 파일을 비공개로 지키는 것은 링크뿐인 경우가 많습니다. 링크를 아는 사람은 ed3k에서 파일을 찾을 수 있고, 누구나 사용자가 공유하는 파일의 링크를 찾을 수 있습니다.&lt;/p&gt;&lt;p&gt;호스터 링크를 게시할까요?&lt;/p&gt;</translation>
     </message>
@@ -10006,7 +9997,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">다운로드한 파일은 어느 경우든 공유됩니다. 보류하면 링크가 게시되지 않고 다른 노드에도 전달되지 않습니다. 호스터의 파일을 보호하는 것은 링크뿐인 경우가 많습니다.</translation>
     </message>
     <message>
-        <location line="-247"/>
+        <location line="-214"/>
         <source>Accounts</source>
         <translation>계정</translation>
     </message>
@@ -10018,27 +10009,27 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     <message>
         <location line="-107"/>
         <location line="+110"/>
-        <location line="+495"/>
+        <location line="+464"/>
         <source>Hoster</source>
         <translation>호스터</translation>
     </message>
     <message>
-        <location line="-495"/>
-        <location line="+304"/>
-        <location line="+187"/>
+        <location line="-464"/>
+        <location line="+271"/>
+        <location line="+189"/>
         <source>User</source>
         <translation>사용자</translation>
     </message>
     <message>
-        <location line="-491"/>
-        <location line="+304"/>
-        <location line="+187"/>
+        <location line="-460"/>
+        <location line="+271"/>
+        <location line="+189"/>
         <location line="+4"/>
         <source>Status</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="-237"/>
+        <location line="-239"/>
         <source>Add...</source>
         <translation>추가...</translation>
     </message>
@@ -10053,7 +10044,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>확인</translation>
     </message>
     <message>
-        <location line="-175"/>
+        <location line="-142"/>
         <source>This build has no hoster resolver: hoster links are stored and passed on, but not downloaded.</source>
         <translation>이 빌드에는 호스터 리졸버가 없습니다. 호스터 링크는 저장되고 전달되지만 다운로드되지는 않습니다.</translation>
     </message>
@@ -10108,7 +10099,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>호스터 다운로드가 허용되면 Java를 찾습니다.</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+46"/>
         <source>Allow downloads from file hosters and apply first.</source>
         <translation>먼저 파일 호스터 다운로드를 허용하고 적용하세요.</translation>
     </message>
@@ -10164,7 +10155,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">%2의 %1 비밀번호:</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="-174"/>
+        <location line="+272"/>
         <source>Checking...</source>
         <translation>확인 중...</translation>
     </message>
@@ -14522,6 +14514,19 @@ Towards it: %2</source>
     </message>
 </context>
 <context>
+    <name>eMule::HashProgressBar</name>
+    <message>
+        <location filename="../src/gui/controls/HashProgressBar.cpp" line="+40"/>
+        <source>Progress of hashing the shared files, and the time left at the current speed.</source>
+        <translation>공유 파일의 해시 계산 진행률과 현재 속도 기준 남은 시간입니다.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>%1 (%2 left)</source>
+        <translation>%1 (%2 남음)</translation>
+    </message>
+</context>
+<context>
     <name>eMule::HighSpeedCreditsLabel</name>
     <message>
         <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+32"/>
@@ -14538,7 +14543,7 @@ Towards it: %2</source>
         <translation>사용 안 함: %1</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>계정이 초과 인출 상태입니다. 계속하려면 새 크레딧 키가 필요합니다.</translation>
     </message>
@@ -14556,6 +14561,16 @@ Towards it: %2</source>
         <location line="+2"/>
         <source>Earned by uploading over ed3k, spent on high speed and proxy downloads.</source>
         <translation>ed3k 업로드로 얻고 고속 다운로드와 프록시 다운로드에 사용합니다.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Pending: %1 credits, no gas to settle them</source>
+        <translation>대기 중: %1 크레딧, 정산할 가스 없음</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pending: %1 credits</source>
+        <translation>대기 중: %1 크레딧</translation>
     </message>
 </context>
 <context>
@@ -16499,7 +16514,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1411"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
         <source>The core&apos;s certificate changed</source>
         <translation>코어 인증서가 변경되었습니다</translation>
     </message>
@@ -27700,6 +27715,69 @@ Restart eMule for all connections to use the new proxy settings.</source>
     </message>
 </context>
 <context>
+    <name>eMule::PowerShareSources</name>
+    <message>
+        <location filename="../src/gui/utils/PowerShareSources.h" line="+67"/>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Requesters with only some parts: %1</source>
+        <translation>일부 파트만 가진 요청자: %1</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Complete Sources (PowerShare)</source>
+        <translation>완전한 소스 (PowerShare)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Complete by requesters</source>
+        <translation>요청자 기준 완전한 소스</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Complete on the server</source>
+        <translation>서버의 완전한 소스</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sources in Kad</source>
+        <translation>Kad의 소스</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sources on ed3k</source>
+        <translation>ed3k의 소스</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>What PowerShare goes by: the highest of the four counts beside, us included. The counts of Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.</source>
+        <translation>PowerShare의 기준: 옆의 네 값 중 가장 큰 값(자신 포함). Kad와 ed3k의 값은 먼저 완전할 가능성이 높은 소스 수로 줄입니다. 비어 있음 = 알 수 없음.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Complete sources of the requested file, as its requesters report them.</source>
+        <translation>요청된 파일의 완전한 소스 수(요청자의 보고 기준).</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete sources of the requested file, of all its sources on the server. Looked up for files with automatic PowerShare only.</source>
+        <translation>요청된 파일의 서버 상 전체 소스 중 완전한 소스 수. 자동 PowerShare 파일만 조회합니다.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sources of the requested file in Kad, partial ones included. Looked up for files with automatic PowerShare only.</source>
+        <translation>요청된 파일의 Kad 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sources of the requested file on ed3k, partial ones included. Looked up for files with automatic PowerShare only.</source>
+        <translation>요청된 파일의 ed3k 소스 수(부분 소스 포함). 자동 PowerShare 파일만 조회합니다.</translation>
+    </message>
+</context>
+<context>
     <name>eMule::PreviewImageView</name>
     <message>
         <location filename="../src/gui/controls/PreviewImageView.cpp" line="+37"/>
@@ -29305,19 +29383,19 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>방화벽 뒤</translation>
     </message>
     <message numerus="yes">
-        <location line="+691"/>
+        <location line="+697"/>
         <source>%n server(s) not added — LAN addresses are filtered</source>
         <translation>
             <numerusform>서버 %n개를 추가하지 않았습니다 — LAN 주소가 필터링됩니다</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-739"/>
+        <location line="-745"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="+386"/>
+        <location line="+392"/>
         <source>Invalid server.met header: 0x%1</source>
         <translation>잘못된 server.met 헤더: 0x%1</translation>
     </message>
@@ -29369,12 +29447,12 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation type="vanished">%1 (PowerShare)</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+120"/>
         <source>%1 Kbit/s</source>
         <translation>%1 Kbit/s</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+20"/>
         <source>File Name:	%1
 ED2K Hash:	%2
 Type:	%3
@@ -29427,7 +29505,7 @@ ED2K 해시:	%2
         <translation>완전한 소스 (PowerShare):	%1</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+131"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -29544,7 +29622,7 @@ ED2K 해시:	%2
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+908"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+912"/>
         <source>Shared Files (0)</source>
         <translation>공유 파일 (0)</translation>
     </message>
@@ -29555,19 +29633,19 @@ ED2K 해시:	%2
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1767"/>
+        <location line="+1772"/>
         <location line="+591"/>
         <source>Open Folder</source>
         <translation>폴더 열기</translation>
     </message>
     <message>
-        <location line="-2346"/>
+        <location line="-2351"/>
         <source>Rename...</source>
         <translation>이름 바꾸기...</translation>
     </message>
     <message>
         <location line="+217"/>
-        <location line="+2171"/>
+        <location line="+2176"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K 링크 복사</translation>
     </message>
@@ -29580,8 +29658,8 @@ ED2K 해시:	%2
         <translation type="vanished">새 파일 이름:</translation>
     </message>
     <message>
-        <location line="-2369"/>
-        <location line="+2331"/>
+        <location line="-2374"/>
+        <location line="+2336"/>
         <source>Delete From Disk</source>
         <translation>디스크에서 삭제</translation>
     </message>
@@ -29596,12 +29674,12 @@ ED2K 해시:	%2
         <translation>&quot;%1&quot;을(를) 디스크에서 영구적으로 삭제하시겠습니까?</translation>
     </message>
     <message>
-        <location line="-1189"/>
+        <location line="-1194"/>
         <source>Unshare</source>
         <translation>공유 해제</translation>
     </message>
     <message>
-        <location line="+1244"/>
+        <location line="+1249"/>
         <source>Unshare File</source>
         <translation>파일 공유 해제</translation>
     </message>
@@ -29615,32 +29693,32 @@ The file will remain on disk.</source>
 파일은 디스크에 남아 있습니다.</translation>
     </message>
     <message>
-        <location line="-1227"/>
-        <location line="+2311"/>
+        <location line="-1232"/>
+        <location line="+2316"/>
         <source>Priority (Upload)</source>
         <translation>우선순위(업로드)</translation>
     </message>
     <message>
-        <location line="-2296"/>
-        <location line="+2313"/>
+        <location line="-2301"/>
+        <location line="+2318"/>
         <source>Very Low</source>
         <translation>매우 낮음</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2317"/>
+        <location line="+2318"/>
         <source>Low</source>
         <translation>낮음</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2317"/>
+        <location line="+2318"/>
         <source>Normal</source>
         <translation>보통</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2317"/>
+        <location line="+2318"/>
         <source>High</source>
         <translation>높음</translation>
     </message>
@@ -29649,13 +29727,13 @@ The file will remain on disk.</source>
         <translation type="vanished">매우 높음</translation>
     </message>
     <message>
-        <location line="-2310"/>
-        <location line="+2312"/>
+        <location line="-2315"/>
+        <location line="+2317"/>
         <source>Auto</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-2278"/>
+        <location line="-2283"/>
         <source>Collection</source>
         <translation>컬렉션</translation>
     </message>
@@ -29692,24 +29770,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2182"/>
+        <location line="+2187"/>
         <source>Details...</source>
         <translation>상세...</translation>
     </message>
     <message>
-        <location line="-2175"/>
-        <location line="+2178"/>
+        <location line="-2180"/>
+        <location line="+2183"/>
         <source>Comments...</source>
         <translation>댓글...</translation>
     </message>
     <message>
-        <location line="-2162"/>
-        <location line="+2168"/>
+        <location line="-2167"/>
+        <location line="+2173"/>
         <source>eD2K Links...</source>
         <translation>eD2K 링크...</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <source>Find...</source>
         <translation>찾기...</translation>
     </message>
@@ -29719,7 +29797,7 @@ The file will remain on disk.</source>
         <translation>웹 서비스</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+109"/>
         <source>Reload</source>
         <translation>다시 로드</translation>
     </message>
@@ -29753,7 +29831,7 @@ The file will remain on disk.</source>
         <translation>모든 디렉터리</translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+261"/>
         <source>Current Session</source>
         <translation>현재 세션</translation>
     </message>
@@ -29812,7 +29890,7 @@ The file will remain on disk.</source>
         <translation>완료된 파일의 HTML 링크 아래에 해상도, 코덱, 길이, 비트레이트 줄을 추가합니다</translation>
     </message>
     <message>
-        <location line="+241"/>
+        <location line="+237"/>
         <source>Shared Files (%1, Hashing %2)</source>
         <translation>공유 파일 (%1, 해시 계산 중 %2)</translation>
     </message>
@@ -29865,7 +29943,7 @@ The file will remain on disk.</source>
         <translation>파일 열기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
     </message>
     <message>
-        <location line="-1109"/>
+        <location line="-1105"/>
         <source>Content</source>
         <translation>콘텐츠</translation>
     </message>
@@ -29880,7 +29958,7 @@ The file will remain on disk.</source>
         <translation>복사</translation>
     </message>
     <message>
-        <location line="-1019"/>
+        <location line="-1028"/>
         <source>All</source>
         <translation>전체</translation>
     </message>
@@ -29891,24 +29969,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2313"/>
+        <location line="+2318"/>
         <source>Release</source>
         <translation>릴리스</translation>
     </message>
     <message>
-        <location line="-2265"/>
-        <location line="+1600"/>
+        <location line="-2270"/>
+        <location line="+1605"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k 세트 만들기...</translation>
     </message>
     <message>
-        <location line="-1592"/>
-        <location line="+1594"/>
+        <location line="-1597"/>
+        <location line="+1599"/>
         <source>Publish New Version...</source>
         <translation>새 버전 게시...</translation>
     </message>
     <message>
-        <location line="-1471"/>
+        <location line="-1476"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>익명 ed3k 키로 이동...</translation>
     </message>
@@ -29919,7 +29997,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1565"/>
+        <location line="+1570"/>
         <location line="+604"/>
         <source>Create Torrent...</source>
         <translation>토렌트 만들기...</translation>
@@ -29940,7 +30018,7 @@ The file will remain on disk.</source>
         <translation>토렌트를 토렌트 목록에서 제거하고 시딩을 멈춥니다. 파일은 디스크와 공유 파일에 남습니다.</translation>
     </message>
     <message>
-        <location line="-2424"/>
+        <location line="-2429"/>
         <source>Add To IRC Clipboard</source>
         <translation>IRC 클립보드에 추가</translation>
     </message>
@@ -29970,7 +30048,7 @@ The file will remain on disk.</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="+293"/>
+        <location line="+295"/>
         <source>Files by the network they came from. &quot;eD2K + ed3k&quot; also holds the files you shared yourself.</source>
         <translation>파일을 받은 네트워크별로 표시합니다. &quot;eD2K + ed3k&quot;에는 직접 공유한 파일도 포함됩니다.</translation>
     </message>
@@ -29990,7 +30068,7 @@ The file will remain on disk.</source>
         <translation>프록시 캐시</translation>
     </message>
     <message>
-        <location line="+371"/>
+        <location line="+378"/>
         <source>Basic Options</source>
         <translation>기본 옵션</translation>
     </message>
@@ -30026,7 +30104,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+33"/>
-        <location line="+554"/>
+        <location line="+550"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation>환경 설정에 구성된 호스트 이름 또는 공용 IPv6가 필요합니다</translation>
     </message>
@@ -30195,7 +30273,7 @@ They are then published with this node&apos;s address: anyone can see that this 
 <context>
     <name>eMule::SharedFilesSortProxy</name>
     <message>
-        <location filename="../src/gui/controls/SharedFilesModel.cpp" line="+249"/>
+        <location filename="../src/gui/controls/SharedFilesModel.cpp" line="+252"/>
         <source>Torrent</source>
         <translation>토렌트</translation>
     </message>
@@ -35469,7 +35547,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+863"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+854"/>
         <source>Downloads</source>
         <translation>다운로드</translation>
     </message>

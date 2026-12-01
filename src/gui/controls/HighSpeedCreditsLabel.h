@@ -32,16 +32,25 @@ public:
         setText(tr("HighSpeed Credits:   %1")
                     .arg(micro < 0 ? QStringLiteral("-")
                                    : creditsNumber(micro)));
-        if (!credit.value(QStringLiteral("configured")).toBool())
+        if (!credit.value(QStringLiteral("configured")).toBool()) {
             setToolTip(tr("Not in use: %1").arg(credit.value(QStringLiteral("problem")).toString()));
-        else if (credit.value(QStringLiteral("overdrawn")).toBool())
-            setToolTip(tr("The account is overdrawn: a new credit key is the way on."));
+            return;
+        }
+        QString tip;
+        if (credit.value(QStringLiteral("overdrawn")).toBool())
+            tip = tr("The account is overdrawn: a new credit key is the way on.");
         else if (credit.value(QStringLiteral("ledgerDown")).toBool())
-            setToolTip(tr("The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused."));
+            tip = tr("The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused.");
         else if (micro < 0)
-            setToolTip(tr("The balance is not read yet."));
+            tip = tr("The balance is not read yet.");
         else
-            setToolTip(tr("Earned by uploading over ed3k, spent on high speed and proxy downloads."));
+            tip = tr("Earned by uploading over ed3k, spent on high speed and proxy downloads.");
+        // 2nd row: earned, not on the ledger yet
+        const QString pending = creditsNumber(credit.value(QStringLiteral("pending")).toInteger());
+        const bool noGas = credit.value(QStringLiteral("coin")).toInteger() == 1;
+        tip += QLatin1Char('\n') + (noGas ? tr("Pending: %1 credits, no gas to settle them").arg(pending)
+                                          : tr("Pending: %1 credits").arg(pending));
+        setToolTip(tip);
     }
 };
 

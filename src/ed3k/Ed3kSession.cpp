@@ -319,6 +319,7 @@ void Ed3kSession::stop()
     if (const QStringList watched = m_declineWatch.files() + m_declineWatch.directories(); !watched.isEmpty())
         m_declineWatch.removePaths(watched);
     saveState(true);
+    emit aboutToStop();
     m_lan.reset();
     if (m_http)
         m_http->clear();

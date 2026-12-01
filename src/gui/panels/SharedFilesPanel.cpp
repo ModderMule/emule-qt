@@ -13,6 +13,7 @@
 #include "app/SkinColors.h"
 #include "controls/AbstractListView.h"
 #include "controls/FilterEdit.h"
+#include "controls/HashProgressBar.h"
 #include "controls/SharedFilesModel.h"
 #include "controls/SharedPartsDelegate.h"
 #include "controls/StatusFilterBar.h"
@@ -245,6 +246,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         m_poller->setEnabled(false);
         m_model->clear();
         showFilesCount(0);
+        m_hashProgress->reset();
         return;
     }
 
@@ -262,12 +264,14 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         m_haveSnapshot = false;
         m_model->clear();
         showFilesCount(0);
+        m_hashProgress->reset();
     });
     connect(m_ipc, &IpcClient::sharedFileUpdated, this, &SharedFilesPanel::onSharedFilesPushed);
     // batch 15: a file moved key, or hiding moved: the ed3k Key column again
     connect(m_ipc, &IpcClient::ed3kHideChanged, this, [this] { requestSharedFiles(); });
     connect(m_ipc, &IpcClient::sharedFileRemoved, this, &SharedFilesPanel::onSharedFileRemovedPush);
-    connect(m_ipc, &IpcClient::sharedHashingChanged, this, [this] {
+    connect(m_ipc, &IpcClient::sharedHashingChanged, this, [this](int count, int percent, qint64 secondsLeft) {
+        m_hashProgress->setProgress(count, percent, secondsLeft);
         if (m_browseDir.isEmpty())   // a browsed folder has its own header
             showFilesCount(m_haveSnapshot ? m_model->fileCount() : 0);
     });
@@ -911,6 +915,8 @@ QWidget* SharedFilesPanel::createTopSection()
     m_headerLabel->setFont(bold);
     m_headerLabel->setFixedHeight(22);
     headerRow->addWidget(m_headerLabel);
+    m_hashProgress = new HashProgressBar;
+    headerRow->addWidget(m_hashProgress);
     headerRow->addStretch(1);
 
     // Files by the network they came from
@@ -1149,14 +1155,21 @@ QWidget* SharedFilesPanel::createTopSection()
     // Title, Length, Bitrate, Codec, Ratio, Session Ratio, Last Request. Hidden by default as in MFC.
     fileView->bindColumns(QStringLiteral("sharedfiles"),
         // + ed3k Key (batch 15, shown by default: hops.md §1 MUST)
-        {260, 65, 60, 60, 100, 120, 170, 60, 100, 260, 220, 100, 100, 100, 100, 50, 65, 50, 50, 80, 120, 80},
+        {260, 65, 60, 60, 100, 120, 170, 60, 100, 260, 220, 100, 100, 100, 100, 50, 65, 50, 50, 80, 120, 80,
+         // PowerShare's 5 source counts
+         110, 110, 110, 90, 90},
         {SharedFilesModel::ColFolder, SharedFilesModel::ColFileId, SharedFilesModel::ColAccepted,
          SharedFilesModel::ColArtist, SharedFilesModel::ColAlbum, SharedFilesModel::ColTitle,
          SharedFilesModel::ColLength, SharedFilesModel::ColBitrate, SharedFilesModel::ColCodec,
          SharedFilesModel::ColRatio, SharedFilesModel::ColSessionRatio,
-         SharedFilesModel::ColLastRequest});
+         SharedFilesModel::ColLastRequest,
+         // the estimate shows with ext controls, as in Uploading; what it comes from by the header menu
+         SharedFilesModel::ColLocalComplete, SharedFilesModel::ColServerComplete,
+         SharedFilesModel::ColKadSources, SharedFilesModel::ColEd3kSources});
     fileView->setExtColumns({SharedFilesModel::ColRatio, SharedFilesModel::ColSessionRatio,
-                             SharedFilesModel::ColLastRequest},
+                             SharedFilesModel::ColLastRequest, SharedFilesModel::ColCompleteEstimate,
+                             SharedFilesModel::ColLocalComplete, SharedFilesModel::ColServerComplete,
+                             SharedFilesModel::ColKadSources, SharedFilesModel::ColEd3kSources},
                             thePrefs.showExtControls());
 
     // MFC SharedFilesCtrl.cpp:1093-1134: the numeric columns start descending, and four
@@ -1470,11 +1483,7 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     row.isAutoUpPriority  = m.value(QStringLiteral("isAutoUpPriority")).toBool();
     row.powerShareOverride = static_cast<int>(m.value(QStringLiteral("powerShareOverride")).toInteger(kPowerShareDefault));
     row.powerShared       = m.value(QStringLiteral("powerShared")).toBool();
-    row.serverSources     = static_cast<int>(m.value(QStringLiteral("serverSources")).toInteger(-1));
-    row.serverComplete    = static_cast<int>(m.value(QStringLiteral("serverComplete")).toInteger(-1));
-    row.kadSources        = static_cast<int>(m.value(QStringLiteral("kadSources")).toInteger(-1));
-    row.ed3kSources       = static_cast<int>(m.value(QStringLiteral("ed3kSources")).toInteger(-1));
-    row.completeEstimate  = static_cast<int>(m.value(QStringLiteral("completeEstimate")).toInteger(-1));
+    row.sources           = PowerShareSources::fromCbor(m);
     row.requests          = m.value(QStringLiteral("requests")).toInteger();
     row.acceptedUploads   = m.value(QStringLiteral("acceptedUploads")).toInteger();
     row.transferred       = m.value(QStringLiteral("transferred")).toInteger();

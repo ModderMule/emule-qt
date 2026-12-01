@@ -42,6 +42,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -258,6 +259,7 @@ Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
     m_filters = new Ed3kFilterPage(ipc, parent);   // acts at once over IPC (filter-list.md)
     m_selling = new Ed3kSellPage(ipc, parent);     // acts at once over IPC (subscription.md, batch 14)
     m_hoster = buildHoster(parent);
+    m_hoster->installEventFilter(this);
     m_extended = buildExtended(parent);
     if (HosterIcons* icons = HosterIcons::of(m_ipc)) {
         // a favicon came: the account rows of that site
@@ -281,6 +283,13 @@ Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
 }
 
 Ed3kOptionsPages::~Ed3kOptionsPages() = default;
+
+bool Ed3kOptionsPages::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_hoster && event->type() == QEvent::Show && !event->spontaneous())
+        checkStaleAccounts();
+    return QObject::eventFilter(watched, event);
+}
 
 void Ed3kOptionsPages::load(const QCborMap& p)
 {
@@ -378,7 +387,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_resolverAutoUpdateCheck->setChecked(h.autoUpdate);
     m_hosterAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.accounts) {
-        HosterAccountRow r{a.host, a.user, {}, false, {}};
+        HosterAccountRow r{a.host, a.user};
         r.proxy = a.proxy;
         r.proxyShare = a.proxyShare;
         r.proxyReserve = qint64(a.proxyReserve);
@@ -399,16 +408,17 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_solversCheck->setChecked(h.solversEnabled);
     m_solverAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.solvers)
-        m_solverAccounts.rows.append({a.host, a.user, {}, false, {}});
+        m_solverAccounts.rows.append({a.host, a.user});
     fillAccounts(m_solverAccounts);
     m_debridCheck->setChecked(h.debridEnabled);
     m_debridGroup->setEnabled(h.debridEnabled);
     m_debridAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.debrid)
-        m_debridAccounts.rows.append({a.host, a.user, {}, false, {}});
+        m_debridAccounts.rows.append({a.host, a.user});
     fillAccounts(m_debridAccounts);
     fillDebridHosts();
     m_loading = false;
+    requestStatus();   // the rows are new: their checks
 }
 
 void Ed3kOptionsPages::appendTo(IpcMessage& req) const
@@ -1792,64 +1802,31 @@ void Ed3kOptionsPages::applyHosterStatus(const QCborMap& h)
     m_hosterOnInCore = h.value(QStringLiteral("enabled")).toBool();
     updateJavaButtons();
 
-    // what the resolver found when it got the solvers; a row checked here keeps its own
-    QList<bool> taken(m_solverAccounts.rows.size(), false);
-    bool any = false;
-    for (const QCborValue& v : h.value(QStringLiteral("solvers")).toArray()) {
-        const QCborMap st = v.toMap();
-        const QString host = st.value(QStringLiteral("host")).toString();
-        for (qsizetype i = 0; i < m_solverAccounts.rows.size(); ++i) {
-            HosterAccountRow& a = m_solverAccounts.rows[i];
-            if (taken[i] || a.host != host)
-                continue;
-            taken[i] = true;
-            if (a.status.isEmpty()) {
-                any = true;
-                a.status = !st.value(QStringLiteral("valid")).toBool()
-                               ? (st.value(QStringLiteral("code")).toString() == QLatin1StringView("io") ? tr("Not reachable")
-                                                                                                        : tr("Not valid"))
-                               : creditText(st.value(QStringLiteral("balance")).toDouble(-1),
-                                            st.value(QStringLiteral("currency")).toString());
-            }
-            break;
-        }
-    }
-    if (any)
-        fillAccounts(m_solverAccounts);
-
-    // multi-hosters: what the core's last check found, for rows not checked here
-    bool anyDebrid = false;
-    for (const QCborValue& v : h.value(QStringLiteral("debrid")).toArray()) {
-        const QCborMap st = v.toMap();
-        if (!st.value(QStringLiteral("known")).toBool())
-            continue;
-        for (HosterAccountRow& a : m_debridAccounts.rows) {
-            if (a.host != st.value(QStringLiteral("host")).toString() || a.user != st.value(QStringLiteral("user")).toString()
-                || a.passwordSet)
-                continue;
-            const QString text = accountText(m_debridAccounts, st, int(st.value(QStringLiteral("hosts")).toInteger()),
-                                             int(st.value(QStringLiteral("working")).toInteger()));
-            if (a.status != text) {
-                a.status = text;
-                a.checked = st.value(QStringLiteral("checked")).toInteger();
-                anyDebrid = true;
-            }
-        }
-    }
-    if (anyDebrid)
-        fillAccounts(m_debridAccounts);
-
-    // the rest: each login's last check the core kept, also from an earlier run
+    // each login's running or last check, also one of an earlier run
+    const QCborArray accounts = h.value(QStringLiteral("accounts")).toArray();
     for (AccountList* list : {&m_hosterAccounts, &m_solverAccounts, &m_debridAccounts}) {
         bool hit = false;
-        for (const QCborValue& v : h.value(QStringLiteral("accounts")).toArray()) {
+        for (const QCborValue& v : accounts) {
             const QCborMap st = v.toMap();
+            const bool checking = st.value(QStringLiteral("checking")).toBool();
+            const qint64 checked = st.value(QStringLiteral("checked")).toInteger();
             for (HosterAccountRow& a : list->rows) {
-                if (!a.status.isEmpty() || a.passwordSet || a.host != st.value(QStringLiteral("host")).toString()
+                if (a.passwordSet || a.host != st.value(QStringLiteral("host")).toString()
                     || a.user != st.value(QStringLiteral("user")).toString())
                     continue;
-                a.status = accountText(*list, st, int(st.value(QStringLiteral("hosts")).toInteger(-1)));
-                a.checked = st.value(QStringLiteral("checked")).toInteger();
+                if (checking && a.checking)
+                    continue;   // it may say what it waits for
+                const QString error = st.value(QStringLiteral("error")).toString();
+                const QString shown = checking          ? tr("Checking...")
+                                     : checked <= 0     ? tr("Not checked")
+                                     : !error.isEmpty() ? accountErrorText(error)
+                                                        : accountText(*list, st, int(st.value(QStringLiteral("hosts")).toInteger(-1)),
+                                                                      int(st.value(QStringLiteral("working")).toInteger(-1)));
+                if (a.status == shown && a.checked == checked && a.checking == checking)
+                    continue;
+                a.status = shown;
+                a.checked = checked;
+                a.checking = checking;
                 hit = true;
             }
         }
@@ -2071,6 +2048,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         a.passwordSet = true;
     }
     a.status.clear();
+    a.checking = false;
     a.hosts = {};
     if (proxyGroup) {
         a.proxy = proxyGroup->isChecked();
@@ -2113,6 +2091,7 @@ void Ed3kOptionsPages::checkAccountRow(AccountList& list, int row)
     m_ipc->sendRequest(std::move(req));
     a.status = tr("Checking...");
     a.checked = 0;
+    a.checking = true;
     fillAccounts(list);
 }
 
@@ -2338,6 +2317,7 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
             if (a.host != host || a.user != user)
                 continue;
             hit = true;
+            a.checking = login || code || puzzle;
             if (login) {
                 a.status = tr("Waiting for the login in the browser...");
                 shown = true;
@@ -2356,11 +2336,7 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
                 a.hosts = r.value(QStringLiteral("hosts")).toArray();
             a.checked = QDateTime::currentSecsSinceEpoch();
             if (!r.value(QStringLiteral("valid")).toBool() && !error.isEmpty())
-                a.status = error == QLatin1StringView("io")        ? tr("Not reachable")
-                           : error == QLatin1StringView("noLogin") ? tr("No password stored")
-                           : error == QLatin1StringView("captcha")
-                               ? tr("Login captcha not solved: press Check again, or add a captcha solver")
-                               : tr("Not valid");
+                a.status = accountErrorText(error);
             else
                 a.status = accountText(*list, r, r.value(QStringLiteral("multi")).toBool() ? int(a.hosts.size()) : -1);
         }
@@ -2735,6 +2711,27 @@ QString Ed3kOptionsPages::accountText(const AccountList& list, const QCborMap& c
     if (working >= 0)
         return tr("%1, %2 of %n hoster(s) usable", nullptr, hosts).arg(argStr(text), argStr(working));
     return tr("%1, %n hoster(s)", nullptr, hosts).arg(text);
+}
+
+QString Ed3kOptionsPages::accountErrorText(const QString& error)
+{
+    if (error == QLatin1StringView("io"))
+        return tr("Not reachable");
+    if (error == QLatin1StringView("noLogin"))
+        return tr("No password stored");
+    if (error == QLatin1StringView("captcha"))
+        return tr("Login captcha not solved: press Check again, or add a captcha solver");
+    return tr("Not valid");
+}
+
+void Ed3kOptionsPages::checkStaleAccounts()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::CheckHosterAccounts), [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage&) {
+        if (self)
+            self->requestStatus();   // which ones are checked now
+    });
 }
 
 } // namespace eMule

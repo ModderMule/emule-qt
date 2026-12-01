@@ -1391,6 +1391,9 @@
     <ClInclude Include="utils\BackgroundFileWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="files\HashProgress.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="files\SideHasher.h">
       <Filter>Header Files</Filter>
     </ClInclude>

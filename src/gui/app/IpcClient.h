@@ -413,7 +413,8 @@ signals:
     void logMessageReceived(const Ipc::IpcMessage& msg);
     void sharedFileUpdated(const Ipc::IpcMessage& msg);
     void sharedFileRemoved(const Ipc::IpcMessage& msg);
-    void sharedHashingChanged(int count);
+    /// @p secondsLeft -1: not known yet
+    void sharedHashingChanged(int count, int percent, qint64 secondsLeft);
     void uploadUpdated(const Ipc::IpcMessage& msg);
     void kadUpdated(const Ipc::IpcMessage& msg);
     void kadSearchesChanged(const Ipc::IpcMessage& msg);

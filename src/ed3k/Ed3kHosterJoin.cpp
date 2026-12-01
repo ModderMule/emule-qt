@@ -90,6 +90,8 @@ constexpr qint64 kProbeQueueMs = 2 * 60 * 1000;
 constexpr std::size_t kMaxChecks = 4096;
 /// an account's premium state is asked again after this
 constexpr qint64 kAccountTtlMs = 6 * 3600 * 1000;
+/// the same while the user looks at the accounts (checkStaleAccounts)
+constexpr qint64 kShownAccountTtlMs = 3600 * 1000;
 /// a multi-hoster's hosts and quotas (links per day) are asked again after this
 constexpr qint64 kDebridTtlMs = 30 * 60 * 1000;
 /// a multi-hoster that failed for a hoster is skipped for it this long (JD's MultiHosterManagement
@@ -965,6 +967,37 @@ void Ed3kHosterJoin::checkAccount(const QString& host, const QString& user, cons
     else if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end())
         login.state = it->second.state;   // a login typed again before it was stored
     m_accountChecks[m_resolver->accountCheck(host, login)] = {host, user, pass, true};
+}
+
+void Ed3kHosterJoin::checkStaleAccounts()
+{
+    if (!m_prefs.enabled || !m_resolver || !m_resolver->available())
+        return;
+    for (const Ed3kHosterAccount& a : m_prefs.accounts)
+        checkInBackground(a, kShownAccountTtlMs);
+    if (m_prefs.debridEnabled)
+        for (const Ed3kHosterAccount& a : m_prefs.debrid)
+            checkInBackground(a, kShownAccountTtlMs);
+    if (!m_prefs.solversEnabled)
+        return;
+    // the resolver checks the solvers itself when it gets them
+    const QList<SolverAccountState> states = m_resolver->solverStates();
+    const qint64 fresh = (nowMs() - kShownAccountTtlMs) / 1000;
+    for (const Ed3kHosterAccount& a : m_prefs.solvers)
+        if (std::ranges::none_of(states, [&](const SolverAccountState& st) { return st.host == a.host && st.at > fresh; }))
+            checkInBackground(a, kShownAccountTtlMs);
+}
+
+Ed3kHosterJoin::LoginCheck Ed3kHosterJoin::loginCheck(const QString& host, const QString& user) const
+{
+    LoginCheck out;
+    out.checking = std::ranges::any_of(m_accountChecks, [&](const auto& c) { return c.second.host == host && c.second.user == user; });
+    if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end()) {
+        out.at = it->second.at / 1000;
+        if (!it->second.known)
+            out.error = it->second.error;
+    }
+    return out;
 }
 
 bool Ed3kHosterJoin::answerAccountCode(const QString& host, const QString& user, const QString& code)
@@ -2302,6 +2335,8 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         st.at = nowMs();
         st.state = state;
         st.password = statePassword;
+        if (ev.kind != K::Account)
+            st.error = ev.code.isEmpty() ? QStringLiteral("failed") : ev.code;
         if (ev.kind == K::Account) {
             st.known = true;
             st.valid = ev.valid;
@@ -3629,34 +3664,29 @@ void Ed3kHosterJoin::refreshAccounts()
         if (const QString host = siteOf(a.host); !m_siteOf.contains(host)
             && !std::ranges::any_of(m_siteQueries, [&host, this](const auto& q) { return siteOf(q.second) == host; }))
             m_siteQueries[m_resolver->sites(a.host)] = a.host;
-        if (a.password.isEmpty())
-            continue;
-        if (const auto it = m_accountStatus.find(a.host + QLatin1Char('|') + a.user);
-            it != m_accountStatus.end() && now - it->second.at < kAccountTtlMs)
-            continue;
-        const AccountCheck key{a.host, a.user, a.password};
-        if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
-            continue;
-        ResolverAccount login{a.user, a.password};
-        login.state = sessionOf(a);
-        m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
+        checkInBackground(a, kAccountTtlMs);
     }
     // multi-hosters: their hosts and daily quotas change, asked more often
     if (!m_prefs.debridEnabled)
         return;
     std::erase_if(m_debridBlocks, [now](const auto& b) { return b.second <= now; });
-    for (const Ed3kHosterAccount& a : m_prefs.debrid) {
-        if (a.host.isEmpty() || a.password.isEmpty())
-            continue;
-        if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end() && now - it->second.at < kDebridTtlMs)
-            continue;
-        const AccountCheck key{a.host, a.user, a.password};
-        if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
-            continue;
-        ResolverAccount login{a.user.isEmpty() ? QStringLiteral("apikey") : a.user, a.password};
-        login.state = sessionOf(a);
-        m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
-    }
+    for (const Ed3kHosterAccount& a : m_prefs.debrid)
+        checkInBackground(a, kDebridTtlMs);
+}
+
+void Ed3kHosterJoin::checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs)
+{
+    if (a.host.isEmpty() || a.password.isEmpty())
+        return;
+    if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end() && nowMs() - it->second.at < ttlMs)
+        return;
+    const AccountCheck key{a.host, a.user, a.password};
+    if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
+        return;
+    // a key-only login's user is free text
+    ResolverAccount login{a.user.isEmpty() ? QStringLiteral("apikey") : a.user, a.password};
+    login.state = sessionOf(a);
+    m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
 }
 
 QString Ed3kHosterJoin::siteOf(const QString& host) const

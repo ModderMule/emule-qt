@@ -76,8 +76,9 @@ public:
     [[nodiscard]] QStringList servers(const QString& host);
 
     /// The last check of login @p user at @p host (hoster, multi-hoster, solver): kept with a
-    /// "checked" time (s) across restarts.
-    void noteAccount(const QString& host, const QString& user, QJsonObject status);
+    /// "checked" time (s) across restarts. @p at: when it was checked (s), 0 = now; not newer
+    /// than the kept one: ignored.
+    void noteAccount(const QString& host, const QString& user, QJsonObject status, qint64 at = 0);
     /// empty: never checked
     [[nodiscard]] QJsonObject account(const QString& host, const QString& user);
     /// Forgets the checks of logins not in @p logins (host, user): removed ones.
@@ -155,6 +156,7 @@ private:
     struct Site {
         QHash<QString, qint64> servers;        ///< download server -> last seen (s)
         QHash<QString, QJsonObject> accounts;  ///< user -> last check
+        QHash<QString, qint64> written;        ///< user -> "checked" last sent to the disk
     };
     bool m_sitesLoaded = false;
     bool m_sitesDirty = false;

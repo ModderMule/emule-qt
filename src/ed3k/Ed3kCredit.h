@@ -13,6 +13,13 @@
 ///   kept (§7.3 "A node that reaches no RPC endpoint ..."); nothing is sold then.
 /// - creditConfigure drops the held receipts, so it is called again only when the key, the
 ///   chain, the contract or the endpoints change.
+/// - Receipts taken and not settled yet are kept in Config/ed3k/credit-receipts-<address>.dat with
+///   the settlement's waiting time: saved every 15 s when changed, at a stop and before a new
+///   configure, given back after it. A crash loses what came since; the anonymous node's are
+///   not kept. One key's file is not another's: an imported old key finds its own again.
+/// - The first credits: while the balance is 0, what is pending is settled 1 to 3 h (random, the
+///   time is kept over a restart) after it is there, not after the 24 to 48 h of the core
+///   (§6.2; §9: a random time hides single transfers). Without coin the core asks a peer (§4.3).
 /// - Priority slots (always sold, with endpoints): the engine's queue policy (queueAuto, on from start) grants a
 ///   CreditSlotHint itself (ffi.md "The queue policy"); this class only counts them.
 /// - Bids: bidMaxPrice for every root of an ed3k download (FileStatus seen), 0 = none.
@@ -103,6 +110,9 @@ public:
         std::uint64_t kibSigned = 0;
         std::uint64_t receiptsTaken = 0;    ///< uploader: valid receipts in
         std::uint64_t kibTaken = 0;
+        std::uint32_t pendingReceipts = 0;  ///< taken, not settled yet
+        std::uint64_t pendingMicro = 0;     ///< µ they would bring (estimate)
+        std::optional<bool> coin;           ///< gas for a settlement of its own; empty: not read yet
         std::uint64_t slotHints = 0;        ///< priority turns the lane gave
         std::uint64_t lateBids = 0;         ///< turns lost to late payment
         std::vector<std::uint32_t> wrongChain;   ///< endpoint classes on another chain
@@ -189,6 +199,8 @@ public:
     [[nodiscard]] static QString keyFileName();
     /// The stake claims' file in Config/ed3k.
     [[nodiscard]] static QString claimsFileName();
+    /// The receipts' file of an address ("0x…") in Config/ed3k.
+    [[nodiscard]] static QString receiptsFileName(const QString& address);
     /// The highspeed files' file in Config/ed3k (setFileMode).
     [[nodiscard]] static QString filesFileName();
     /// The anonymous credit key's file in Config/ed3k (§9.1).
@@ -254,6 +266,14 @@ private:
     /// Writes a fresh credit key over @p name (credit.key, credit-anon.key).
     bool renewKey(const QString& name, QString* error);
     void changed(bool now = false);
+    /// Every 15 s: the receipts to disk, the pending credits read, the first settlement.
+    void onTick();
+    void saveReceipts();
+    void loadReceipts();
+    /// Pending credits and coin into m_status; true: something moved.
+    bool readPending();
+    /// The first credits (balance 0) after 1 to 3 h.
+    void settleFirst();
     void onStakeEvent(const ::ed3k::Event& event);
     void loadClaims();
     void saveClaims() const;
@@ -283,6 +303,13 @@ private:
     std::deque<std::uint64_t> m_claimSent;          ///< claimStake sent, its tx hash not seen yet
     QString m_burnTx;                               ///< the last burn's hash (for its StakeBurned)
     QTimer m_changed;
+    QTimer m_tick;
+    QString m_receiptsPath;          ///< of the configured address; empty: not configured
+    bool m_receiptsLoaded = false;   ///< given to this configuration (or none kept): may be saved over
+    QByteArray m_receiptsSaved;      ///< as last written
+    qint64 m_settleAt = 0;           ///< unix s of the next settleFirst(); 0: none
+    /// (holder, day) → cumulative KiB signed (a receipt's kib is of the whole day)
+    std::map<std::pair<::ed3k::event::CreditAddress, std::uint32_t>, std::uint64_t> m_kibSigned;
 };
 
 } // namespace eMule::ed3k

@@ -462,6 +462,14 @@ void TestHosterCatalog::accounts_keptAcrossRuns()
     QCOMPARE(c.account(QStringLiteral("solver.example"), {}).value(QStringLiteral("balance")).toDouble(), 1.5);
     QVERIFY(c.account(QStringLiteral("gone.example"), QStringLiteral("old")).isEmpty());   // a removed login
     QCOMPARE(c.servers(QStringLiteral("files.example")), QStringList{QStringLiteral("dl1.files.example")});
+
+    // the same answer later: its time moves; an older answer changes nothing
+    const qint64 later = QDateTime::currentSecsSinceEpoch() + 60;
+    c.noteAccount(QStringLiteral("files.example"), QStringLiteral("me"), premium, later);
+    c.noteAccount(QStringLiteral("files.example"), QStringLiteral("me"), {{QStringLiteral("valid"), false}}, later - 1);
+    got = c.account(QStringLiteral("files.example"), QStringLiteral("me"));
+    QCOMPARE(qint64(got.take(QStringLiteral("checked")).toDouble()), later);
+    QCOMPARE(got, premium);
 }
 
 QTEST_GUILESS_MAIN(TestHosterCatalog)

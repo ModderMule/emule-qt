@@ -117,6 +117,9 @@ signals:
     /// eD2K compat applied: TCP, UDP and ed3k on @p port (the Connection page joins them).
     void portsJoined(int port);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     QWidget* buildGeneral(QWidget* parent);
     QWidget* buildConnection(QWidget* parent);
@@ -181,6 +184,10 @@ private:
     /// A login's status from a check (live or kept): valid, premium/free, until, traffic left; a
     /// multi-hoster its @p hosts (-1: downloads none) and @p working of them (-1: not told).
     [[nodiscard]] static QString accountText(const AccountList& list, const QCborMap& check, int hosts, int working = -1);
+    /// A check that gave no answer (ResolverEvent::code).
+    [[nodiscard]] static QString accountErrorText(const QString& error);
+    /// Hoster page opened: logins not checked for an hour are checked by the core.
+    void checkStaleAccounts();
     /// Adds (@p row -1) or edits a login of @p list.
     void editAccount(AccountList& list, int row);
     void checkAccount(AccountList& list);
@@ -300,9 +307,10 @@ private:
     struct HosterAccountRow {
         QString host;
         QString user;
-        QString password;      ///< typed here; empty: the daemon keeps the stored one
+        QString password{};    ///< typed here; empty: the daemon keeps the stored one
         bool passwordSet = false;
-        QString status;
+        QString status{};
+        bool checking = false;   ///< status is of a running check
         QCborArray hosts{};    ///< a multi-hoster: the hosters its last check named
         qint64 checked = 0;    ///< when status was found (s); 0: not a check
         // hoster proxy for others (proxy.md §2, §3): hoster accounts only

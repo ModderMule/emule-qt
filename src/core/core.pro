@@ -312,6 +312,7 @@ HEADERS += \
     files/CollectionFile.h \
     files/KnownFile.h \
     files/KnownFileList.h \
+    files/HashProgress.h \
     files/SideHasher.h \
     files/PartFile.h \
     files/PartFileConvert.h \

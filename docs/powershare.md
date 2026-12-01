@@ -76,7 +76,7 @@ Lookups: by hash only, a network only while connected, each at most once per 12 
 known.met, `FT_SOURCEAVAILABILITY`), one file per minute, the one most wait for first, only
 automatic files someone waits for. Answers older than 36 h count as unknown.
 
-Shown in Uploading and On Queue (extended controls): the estimate, and by the header menu the four
+Shown in Uploading, On Queue and Shared Files (extended controls): the estimate, and by the header menu the four
 figures it comes from; Kad's and ed3k's raw, their partial requesters in the tooltip. Answers past
 36 h are left out, as in the estimate. One walk per file and reply (`powerShareSourceCounts`), ed3k
 rows by root (`PowerShare::ed3kFile`).

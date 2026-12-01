@@ -1095,6 +1095,8 @@ void Ed3kJdResolver::handleLine(const QByteArray& line)
     logEvent(id, o.value(QStringLiteral("ev")).toString(), ev);
     if (id == m_solverTask && ev.isFinal()) {
         m_solverStates = ev.solvers;
+        for (SolverAccountState& st : m_solverStates)
+            st.at = QDateTime::currentSecsSinceEpoch();
         m_solverTask = 0;
     }
     if (ev.isFinal()) {

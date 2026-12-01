@@ -975,6 +975,8 @@ enum class IpcMsgType : int {
     ///   credit: {enabled, configured, endpoints, address, problem, balance (µ, -1 unknown),
     ///           mature, overdrawn, lastTxWhat, lastTxState, lastTxRevert, lastTx,
     ///           receiptsSigned, kibSigned, receiptsTaken, kibTaken, slotHints, lateBids,
+    ///           pendingReceipts, pending (µ, not settled yet, estimate), coin (gas of a settlement:
+    ///           0 not read, 1 too little, 2 enough),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
     ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]}}]
     GetEd3kStatus           = 1000,
@@ -1152,6 +1154,9 @@ enum class IpcMsgType : int {
     /// [host, user, code] -> [ok]; the confirmation code a login asked for (any account check or a
     /// download; PushHosterAccount error "code", any GUI shows it); empty code cancels. Local clients only
     AnswerHosterAccountCode = 1221,
+    /// [] -> [ok]; background checks of the stored logins not checked for an hour;
+    /// PushHosterAccount each (Ed3kStatus hoster.accounts: checking)
+    CheckHosterAccounts     = 1224,
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
@@ -1588,7 +1593,9 @@ enum class IpcMsgType : int {
     /// a GetSharedFiles row. Batched; a file is sent at most a few times a second.
     PushSharedFileUpdate = 460,
     PushSharedFileRemoved = 461,  ///< [hash] — no longer shared
-    PushSharedHashing    = 462,  ///< [count] — files waiting for or in the hasher; sent on change
+    /// [count, percent, secondsLeft] — files waiting for or in the hasher, how much of the
+    /// run is done (100 once count is 0), time left (-1: not known yet); sent on change
+    PushSharedHashing    = 462,
     PushUploadUpdate     = 470,
     PushKadUpdate        = 480,
     PushKadSearchesChanged = 481,

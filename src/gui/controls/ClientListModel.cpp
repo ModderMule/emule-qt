@@ -263,7 +263,7 @@ QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, i
             return tr("Client Analyzer factor from the client's behaviour; it multiplies its queue score. "
                       "Empty while the Client Analyzer is off or has no record of the client.");
         default:
-            if (const QString help = sourceCountHelp(kind); !help.isEmpty())
+            if (const QString help = PowerShareSources::help(kind - ExtraCompleteEstimate); !help.isEmpty())
                 return help;
             return {};
         }
@@ -287,11 +287,12 @@ QVariant ClientListModel::headerData(int section, Qt::Orientation orientation, i
     case ExtraPosition:     return tr("Position");
     case ExtraModifier:     return tr("DL/UP Modifier");    // as in Client Details
     case ExtraAnalyzer:     return tr("Client Analyzer");
-    case ExtraCompleteEstimate: return tr("Complete Sources (PowerShare)");   // as in Shared Files' tooltip
-    case ExtraLocalComplete:    return tr("Complete by requesters");
-    case ExtraServerComplete:   return tr("Complete on the server");
-    case ExtraKadSources:       return tr("Sources in Kad");
-    case ExtraEd3kSources:      return tr("Sources on ed3k");
+    case ExtraCompleteEstimate:
+    case ExtraLocalComplete:
+    case ExtraServerComplete:
+    case ExtraKadSources:
+    case ExtraEd3kSources:
+        return PowerShareSources::title(extraKind(section - baseColumnCount()) - ExtraCompleteEstimate);
     default:                return {};
     }
 }
@@ -356,9 +357,9 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
     if (extra == ExtraAnalyzer && role == Qt::ToolTipRole)
         return c.analyzerReasons;   // why it is below 1
     // taken off Kad's and ed3k's count
-    const int partial = extra == ExtraKadSources ? c.partialPeers : extra == ExtraEd3kSources ? c.ed3kPartialPeers : 0;
-    if (partial > 0 && role == Qt::ToolTipRole && sourceCountKey(c, extra) >= 0)
-        return tr("Requesters with only some parts: %1").arg(partial);
+    const int source = extra - ExtraCompleteEstimate;
+    if (source >= 0 && role == Qt::ToolTipRole)
+        return c.sources.tip(source);
 
     // Uploaded / Downloaded: the peer's credit totals, kept across restarts in clients.met.
     // Ratio columns: the upload file's bytes sent to anyone, per file size (eMuleAI).
@@ -373,7 +374,7 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraPosition:     return c.nextPosition > 0 ? QString::number(c.nextPosition) : QString{};
         case ExtraModifier:     return c.scoreRatio ? QString::number(*c.scoreRatio, 'f', 1) : QString{};
         case ExtraAnalyzer:     return c.analyzerScore ? QString::number(*c.analyzerScore, 'f', 2) : QString{};
-        default:                return extra >= ExtraCompleteEstimate ? sourceCountText(c, extra) : QVariant{};
+        default:                return source >= 0 ? c.sources.text(source) : QVariant{};
         }
     }
     if (role == Qt::UserRole) {
@@ -387,52 +388,10 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         case ExtraPosition:     return c.nextPosition > 0 ? c.nextPosition : INT_MAX;   // unknown last
         case ExtraModifier:     return c.scoreRatio.value_or(-1);
         case ExtraAnalyzer:     return c.analyzerScore.value_or(-1);
-        default:                return extra >= ExtraCompleteEstimate ? sourceCountKey(c, extra) : QVariant{};
+        default:                return source >= 0 ? c.sources.key(source) : QVariant{};
         }
     }
     return {};
-}
-
-QString ClientListModel::sourceCountText(const ClientRow& c, int extra)
-{
-    const int n = sourceCountKey(c, extra);
-    if (n < 0)
-        return {};
-    return extra == ExtraServerComplete ? tr("%1 of %2").arg(n).arg(c.serverSources) : QString::number(n);
-}
-
-int ClientListModel::sourceCountKey(const ClientRow& c, int extra)
-{
-    switch (extra) {
-    case ExtraCompleteEstimate: return c.completeEstimate;
-    case ExtraLocalComplete:    return c.localComplete;
-    case ExtraServerComplete:   return c.serverComplete;
-    case ExtraKadSources:       return c.kadSources;
-    case ExtraEd3kSources:      return c.ed3kSources;
-    default:                    return -1;
-    }
-}
-
-QString ClientListModel::sourceCountHelp(int extra)
-{
-    switch (extra) {
-    case ExtraCompleteEstimate:
-        return tr("What PowerShare goes by: the highest of the four counts beside, us included. The counts of "
-                  "Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.");
-    case ExtraLocalComplete:
-        return tr("Complete sources of the requested file, as its requesters report them.");
-    case ExtraServerComplete:
-        return tr("Complete sources of the requested file, of all its sources on the server. "
-                  "Looked up for files with automatic PowerShare only.");
-    case ExtraKadSources:
-        return tr("Sources of the requested file in Kad, partial ones included. "
-                  "Looked up for files with automatic PowerShare only.");
-    case ExtraEd3kSources:
-        return tr("Sources of the requested file on ed3k, partial ones included. "
-                  "Looked up for files with automatic PowerShare only.");
-    default:
-        return {};
-    }
 }
 
 QVariant ClientListModel::displayData(const ClientRow& c, int column) const

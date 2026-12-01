@@ -110,6 +110,8 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColSize: case ColRequests: case ColAccepted: case ColTransferred:
         case ColCompleteSources: case ColLength: case ColBitrate:
         case ColRatio: case ColSessionRatio:
+        case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
+        case ColKadSources: case ColEd3kSources:
             return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
         default:
             return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
@@ -177,11 +179,16 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
                 : QString();
         case ColEd3kKey:
             return ed3kKeyText(f.ed3kKey);
+        case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
+        case ColKadSources: case ColEd3kSources:
+            return f.sources.text(sourceColumn(index.column()));
         default: break;
         }
     }
 
     if (role == Qt::ToolTipRole) {
+        if (const QString tip = f.sources.tip(sourceColumn(index.column())); !tip.isEmpty())
+            return tip;
         const QString tip = tr(
             "File Name:\t%1\n"
             "ED2K Hash:\t%2\n"
@@ -209,14 +216,14 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         QString power;
         if (f.powerShared)
             power += u'\n' + tr("PowerShare:\tOn");
-        if (f.serverSources >= 0)
-            power += u'\n' + tr("Complete on the server:\t%1 of %2").arg(f.serverComplete).arg(f.serverSources);
-        if (f.kadSources >= 0)
-            power += u'\n' + tr("Sources in Kad:\t%1").arg(f.kadSources);
-        if (f.ed3kSources >= 0)
-            power += u'\n' + tr("Sources on ed3k:\t%1").arg(f.ed3kSources);
-        if (f.completeEstimate >= 0)
-            power += u'\n' + tr("Complete Sources (PowerShare):\t%1").arg(f.completeEstimate);
+        if (f.sources.serverSources >= 0)
+            power += u'\n' + tr("Complete on the server:\t%1 of %2").arg(f.sources.serverComplete).arg(f.sources.serverSources);
+        if (f.sources.kadSources >= 0)
+            power += u'\n' + tr("Sources in Kad:\t%1").arg(f.sources.kadSources);
+        if (f.sources.ed3kSources >= 0)
+            power += u'\n' + tr("Sources on ed3k:\t%1").arg(f.sources.ed3kSources);
+        if (f.sources.completeEstimate >= 0)
+            power += u'\n' + tr("Complete Sources (PowerShare):\t%1").arg(f.sources.completeEstimate);
         return QString(tip + power + torrents
                        + fileMarksTooltip(f.fileName, containerMark(f.containerSuspect, f.containerMislabelled),
                                           f.containerActual, f.hasComment, f.userRating));
@@ -261,6 +268,9 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColSessionRatio:    return shareRatio(f.transferred, f.fileSize);
         case ColLastRequest:     return QVariant::fromValue(f.lastRequested);
         case ColEd3kKey:         return f.ed3kKey;
+        case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
+        case ColKadSources: case ColEd3kSources:
+            return f.sources.key(sourceColumn(index.column()));
         default: break;
         }
     }
@@ -275,6 +285,9 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColBitrate: return f.bitrate <= 0;
         case ColCodec:   return f.codec.isEmpty();
         case ColLastRequest: return f.lastRequested <= 0;
+        case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
+        case ColKadSources: case ColEd3kSources:
+            return f.sources.key(sourceColumn(index.column())) < 0;
         default:         return false;
         }
     }
@@ -333,6 +346,10 @@ void SharedFilesModel::setBrowseMode(bool on)
 
 QVariant SharedFilesModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
+    if (orientation == Qt::Horizontal && role == Qt::ToolTipRole) {
+        const QString help = PowerShareSources::help(sourceColumn(section));
+        return help.isEmpty() ? QVariant{} : QVariant(help);
+    }
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
 
@@ -359,6 +376,9 @@ QVariant SharedFilesModel::headerData(int section, Qt::Orientation orientation, 
     case ColSessionRatio:    return tr("Session Ratio");
     case ColLastRequest:     return tr("Last Request");
     case ColEd3kKey:         return tr("ed3k Key");
+    case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
+    case ColKadSources: case ColEd3kSources:
+        return PowerShareSources::title(sourceColumn(section));
     default:                 return {};
     }
 }

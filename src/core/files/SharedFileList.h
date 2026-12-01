@@ -7,6 +7,7 @@
 /// Uses HashingThread for async file hashing.
 
 #include "files/HashFailureStore.h"
+#include "files/HashProgress.h"
 #include "files/KadPublishStore.h"
 #include "files/KnownFileList.h"
 #include "files/PublishKeywordList.h"
@@ -97,6 +98,8 @@ public:
     /// WaitingForHash with nothing left to move it on. Full-rehash jobs are kept too.
     void clearQueue();
     void requestStop();
+    /// Bytes read of the shared file being hashed; 0 between files. Any thread.
+    [[nodiscard]] uint64 bytesRead() const { return m_bytesRead.load(std::memory_order_relaxed); }
 
 signals:
     void hashingFinished(eMule::KnownFile* file, uint64 generation);
@@ -105,7 +108,6 @@ signals:
                        qint64 size, qint64 mtime);
     /// The file is not what the scan saw any more; nothing was read.
     void hashingDeferred(const QString& directory, const QString& filename, uint64 generation);
-    void hashingProgress(int percent);
     /// One byte per part: 1 if it verified against the hashset, 0 if it did not.
     /// partOk holds one PartFile::PartVerdict value per part.
     void partFileRehashed(const QByteArray& fileHash, const QByteArray& partOk, uint64 token);
@@ -128,6 +130,7 @@ private:
     bool m_stopRequested = false;
     /// m_stopRequested for the job being read: checked there without the mutex
     std::atomic<bool> m_cancel{false};
+    std::atomic<uint64> m_bytesRead{0};
     std::shared_ptr<const SideHasherSlot> m_side;
 };
 
@@ -367,6 +370,8 @@ public:
 
     /// Number of files currently queued for hashing.
     int getHashingCount() const;
+    /// The same per disk, with what is done since the queue was last empty. Main thread.
+    [[nodiscard]] HashProgress hashProgress() const;
 
     /// Queue a part file for re-verification against its own MD4 hashset, because its
     /// .part no longer matches the date recorded in the .part.met. MFC spawns a
@@ -523,8 +528,11 @@ private:
     void skipBlockedRetry(const QString& key);
     /// Files waiting for any worker. m_hashMutex held.
     [[nodiscard]] size_t waitingForHashCount() const;
-    /// The file a worker reported on is off it. m_hashMutex held.
-    [[nodiscard]] UnknownFileEntry takeHashing(const QString& key);
+    /// The file a worker reported on is off it; @p hashed: counts as done in
+    /// hashProgress(), else as dropped. m_hashMutex held.
+    [[nodiscard]] UnknownFileEntry takeHashing(const QString& key, bool hashed = true);
+    /// A new hashProgress() run starts if nothing is queued. m_hashMutex held.
+    void startHashRunIfIdle();
     /// The disk a directory is on (QStorageInfo::rootPath), cached. Main thread.
     [[nodiscard]] QString volumeKeyFor(const QString& directory);
     /// The worker for a volume: one per disk up to kMaxHashWorkers, shared beyond.
@@ -706,6 +714,13 @@ private:
         UnknownFileEntry entry;
     };
     QHash<QString, Hashing> m_hashing;
+    /// hashProgress() per worker, in hashWork() bytes. Guarded by m_hashMutex.
+    struct HashTally {
+        uint64 waiting = 0;      // in m_waitingForHash
+        uint64 fullRehash = 0;   // in m_fullRehash, the busy one included
+        uint64 done = 0;         // this run
+    };
+    std::unordered_map<HashingThread*, HashTally> m_hashTally;
 
     /// A file that could not be hashed: tried again after a growing wait, then left
     /// alone until its size or date changes. By path key. Main thread only.
@@ -783,6 +798,7 @@ private:
         QString directory;
         QString filename;
         QString sharedDirectory;
+        uint64 size = 0;
     };
     struct FullRehash {
         bool active = false;

@@ -72,6 +72,7 @@ struct SolverAccountState {
     QString currency;   ///< ISO 4217; empty: unknown
     QString code;       ///< not valid: "noPlugin", "login", "io", "failed"
     QString text;
+    qint64 at = 0;      ///< unix seconds of the answer
 };
 
 /// One link an expand found.

@@ -43,6 +43,7 @@ struct FolderEntry;
 class Ed3kOwnSetsView;
 class Ed3kProxyCacheView;
 class FilterEdit;
+class HashProgressBar;
 class IpcClient;
 class PanelPoller;
 struct SharedFileRow;
@@ -196,6 +197,7 @@ private:
 
     // Header
     QLabel* m_headerLabel = nullptr;
+    HashProgressBar* m_hashProgress = nullptr;
     QPushButton* m_reloadButton = nullptr;
     StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
     QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()

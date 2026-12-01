@@ -309,15 +309,16 @@ public:
     /// @param cancel        Set from another thread to stop reading; the call then
     ///                      returns false without logging (MFC IsClosing() checks,
     ///                      srchybrid/KnownFile.cpp:413).
+    /// @param progressCallback  Bytes read so far, of the file size.
     /// @param side          Fed every byte read (ed3k's hash from the same read); the
     ///                      caller finishes it when this returns true.
     bool createFromFile(const QString& directory, const QString& filename,
-                        std::function<void(int)> progressCallback = {},
+                        std::function<void(uint64)> progressCallback = {},
                         const FileStamp* scanned = nullptr, bool* changedSinceScan = nullptr,
                         const std::atomic<bool>* cancel = nullptr, SideHash* side = nullptr);
     /// eD2K disabled: @p side alone (its root() is the key), no MD4/AICH. @p side required.
     bool createFromFileEd3kOnly(const QString& directory, const QString& filename,
-                                std::function<void(int)> progressCallback, const FileStamp* scanned,
+                                std::function<void(uint64)> progressCallback, const FileStamp* scanned,
                                 bool* changedSinceScan, const std::atomic<bool>* cancel, SideHash* side);
     /// createFromFile hashes AICH on its own thread from this size up (tests: 0 / max)
     static inline std::atomic<uint64> aichPipeFrom = 16ull << 20;

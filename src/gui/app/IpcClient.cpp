@@ -376,6 +376,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::HosterAction:         return QStringLiteral("HosterAction");
     case T::AnswerHosterPuzzle:   return QStringLiteral("AnswerHosterPuzzle");
     case T::CheckHosterAccount:   return QStringLiteral("CheckHosterAccount");
+    case T::CheckHosterAccounts:  return QStringLiteral("CheckHosterAccounts");
     case T::AnswerHosterAccountCode: return QStringLiteral("AnswerHosterAccountCode");
     case T::StatStream:           return QStringLiteral("StatStream");
     case T::ReadStream:           return QStringLiteral("ReadStream");
@@ -1720,7 +1721,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushSharedFileRemoved: emit sharedFileRemoved(msg); break;
     case IpcMsgType::PushSharedHashing:
         m_sharedHashing = static_cast<int>(msg.fieldInt(0));
-        emit sharedHashingChanged(m_sharedHashing);
+        emit sharedHashingChanged(m_sharedHashing, static_cast<int>(msg.fieldInt(1)), msg.fieldInt(2));
         break;
     case IpcMsgType::PushUploadUpdate:     emit uploadUpdated(msg); break;
     case IpcMsgType::PushKadUpdate:        emit kadUpdated(msg); break;

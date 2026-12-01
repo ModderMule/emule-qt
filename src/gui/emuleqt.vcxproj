@@ -373,6 +373,7 @@
     <ClCompile Include="controls\SharedPartsDelegate.cpp" />
     <ClCompile Include="panels\StatisticsPanel.cpp" />
     <ClCompile Include="controls\SpeedGraph.cpp" />
+    <ClCompile Include="controls\HashProgressBar.cpp" />
     <ClCompile Include="controls\StatusFilterBar.cpp" />
     <ClCompile Include="controls\OptionsTree.cpp" />
     <ClCompile Include="controls\StatsGraph.cpp" />
@@ -466,6 +467,7 @@
     <ClInclude Include="utils\Ed3kKeyText.h" />
     <ClInclude Include="utils\ClientStateText.h" />
     <ClInclude Include="utils\CompleteSourcesText.h" />
+    <ClInclude Include="utils\PowerShareSources.h" />
     <ClInclude Include="utils\DateTimeFormat.h" />
     <ClInclude Include="utils\FileTypeText.h" />
     <ClInclude Include="utils\TooltipDelayStyle.h" />
@@ -662,6 +664,7 @@
     <QtMoc Include="controls\UploadStatusDelegate.h" />
     <QtMoc Include="panels\StatisticsPanel.h" />
     <QtMoc Include="controls\SpeedGraph.h" />
+    <QtMoc Include="controls\HashProgressBar.h" />
     <QtMoc Include="controls\StatusFilterBar.h" />
     <QtMoc Include="controls\OptionsTree.h" />
     <QtMoc Include="controls\StatsGraph.h" />

@@ -178,21 +178,27 @@ QStringList Ed3kHosterCatalog::servers(const QString& host)
     return out;
 }
 
-void Ed3kHosterCatalog::noteAccount(const QString& host, const QString& user, QJsonObject status)
+void Ed3kHosterCatalog::noteAccount(const QString& host, const QString& user, QJsonObject status, qint64 at)
 {
     const QString key = siteOf(host.trimmed().toLower());
     if (!validHost(key))
         return;
     loadSites();
-    const qint64 now = QDateTime::currentSecsSinceEpoch();
-    QJsonObject& known = m_sites[key].accounts[user];
+    Site& site = m_sites[key];
+    QJsonObject known = site.accounts.value(user);
     const qint64 was = qint64(known.take(QStringLiteral("checked")).toDouble());
+    if (at > 0 && at <= was)
+        return;
+    const qint64 checked = at > 0 ? at : QDateTime::currentSecsSinceEpoch();
     // the same answer again: only its time, written now and then
     const bool same = known == status;
-    status.insert(QStringLiteral("checked"), double(same && now - was < kAccountWriteS ? was : now));
-    known = status;
-    if (!same || now - was >= kAccountWriteS)
+    status.insert(QStringLiteral("checked"), double(checked));
+    site.accounts.insert(user, status);
+    qint64& written = site.written[user];
+    if (!same || checked - written >= kAccountWriteS) {
+        written = checked;
         saveSites();
+    }
 }
 
 QJsonObject Ed3kHosterCatalog::account(const QString& host, const QString& user)

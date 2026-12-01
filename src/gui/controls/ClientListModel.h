@@ -12,6 +12,7 @@
 
 #include "AbstractTableModel.h"
 #include "utils/ClientIcons.h"
+#include "utils/PowerShareSources.h"
 
 #include <cstdint>
 #include <optional>
@@ -96,14 +97,7 @@ struct ClientRow {
     std::optional<double> scoreRatio;     ///< Known Clients: credit modifier; unset = no credits
     std::optional<double> analyzerScore;  ///< Known Clients: Client Analyzer factor; unset = off or no record
     QString analyzerReasons;              ///< why it is low
-    int completeEstimate = -1;       ///< PowerShare's source counts of the requested file; -1 = unknown
-    int localComplete = -1;
-    int serverSources = -1;
-    int serverComplete = -1;
-    int kadSources = -1;
-    int ed3kSources = -1;
-    int partialPeers = 0;            ///< its requesters with only some parts
-    int ed3kPartialPeers = 0;
+    PowerShareSources sources;       ///< of the requested file
     int64_t lastUpRequestDelay = 0;  // ms since the last upload request
     bool hasLowID = false;
     QString natRoute;              // "quic" | "ipv6" when the live link goes around the LowID
@@ -170,6 +164,7 @@ private:
     /// networks' queues, and PowerShare's source counts of the requested file. Known Clients has only the two score factors of Client Details.
     enum ExtraColumn { ExtraUploaded = 0, ExtraDownloaded, ExtraRatio, ExtraSessionRatio, ExtraSlot, ExtraSoftware,
                        ExtraNetworks, ExtraPosition, ExtraModifier, ExtraAnalyzer,
+                       // in PowerShareSources' order
                        ExtraCompleteEstimate, ExtraLocalComplete, ExtraServerComplete, ExtraKadSources,
                        ExtraEd3kSources };
 
@@ -183,10 +178,6 @@ private:
     /// Uploading no Position).
     [[nodiscard]] int extraKind(int extra) const;
     [[nodiscard]] QVariant extraData(const ClientRow& c, int extra, int role) const;
-    /// PowerShare's source counts; one tooltip per column, unknown is blank.
-    [[nodiscard]] static QString sourceCountText(const ClientRow& c, int extra);
-    [[nodiscard]] static int sourceCountKey(const ClientRow& c, int extra);
-    [[nodiscard]] static QString sourceCountHelp(int extra);
     [[nodiscard]] QVariant displayData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant sortData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant headerLabel(int column) const;

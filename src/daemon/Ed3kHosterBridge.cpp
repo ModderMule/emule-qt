@@ -666,7 +666,8 @@ bool isHosterRequest(IpcMsgType type)
     const int t = static_cast<int>(type);
     // 1139: AddClickNLoad, after the block was full; 1210-1218: the Link Grabber; 1219-1221:
     // account dialogs
-    return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || type == IpcMsgType::GetHosterProxyBuy || (t >= 1210 && t <= 1221);
+    return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || type == IpcMsgType::GetHosterProxyBuy || (t >= 1210 && t <= 1221)
+        || type == IpcMsgType::CheckHosterAccounts;
 }
 
 bool carriesSecret(IpcMsgType type)
@@ -906,6 +907,10 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     }
     case IpcMsgType::CheckHosterAccount:
         s_join->checkAccount(msg.fieldString(0).trimmed().toLower(), msg.fieldString(1), msg.fieldString(2));
+        reply(IpcMessage::makeResult(seq, true, QCborValue{}));
+        break;
+    case IpcMsgType::CheckHosterAccounts:
+        s_join->checkStaleAccounts();
         reply(IpcMessage::makeResult(seq, true, QCborValue{}));
         break;
     case IpcMsgType::AnswerHosterAccountCode:
@@ -1155,17 +1160,6 @@ QCborMap statusToCbor()
                                                         {QStringLiteral("description"), s_resolver->description()},
                                                         {QStringLiteral("version"), s_resolver->engineVersion()},
                                                         {QStringLiteral("pending"), s_resolver->pendingVersion()}});
-    if (s_resolver) {
-        // captcha solvers: what the resolver found when it last got them (no passwords)
-        QCborArray solvers;
-        for (const ed3k::SolverAccountState& st : s_resolver->solverStates())
-            solvers.append(QCborMap{{QStringLiteral("host"), st.host},
-                                    {QStringLiteral("valid"), st.valid},
-                                    {QStringLiteral("balance"), st.balance},
-                                    {QStringLiteral("currency"), st.currency},
-                                    {QStringLiteral("code"), st.code}});
-        out.insert(QStringLiteral("solvers"), solvers);
-    }
     // every login's last check, also from an earlier run (no passwords)
     if (s_catalog) {
         QList<std::pair<QString, QString>> logins;
@@ -1174,40 +1168,45 @@ QCborMap statusToCbor()
                 logins.append({a.host, a.user});
         s_catalog->keepAccounts(logins);
         // the solvers the resolver checked at its start
-        if (s_resolver)
-            for (const ed3k::SolverAccountState& st : s_resolver->solverStates())
-                if (st.valid || st.code == QLatin1StringView("login"))
-                    for (const Ed3kHosterAccount& a : std::as_const(h.solvers))
-                        if (a.host == st.host)
-                            s_catalog->noteAccount(a.host, a.user, storedCheck(st.valid, false, 0, -1, -1, st.balance,
-                                                                               st.currency, -1));
+        const QList<ed3k::SolverAccountState> solvers = s_resolver ? s_resolver->solverStates()
+                                                                   : QList<ed3k::SolverAccountState>{};
+        for (const ed3k::SolverAccountState& st : solvers)
+            if (st.valid || st.code == QLatin1StringView("login"))
+                for (const Ed3kHosterAccount& a : std::as_const(h.solvers))
+                    if (a.host == st.host)
+                        s_catalog->noteAccount(a.host, a.user, storedCheck(st.valid, false, 0, -1, -1, st.balance,
+                                                                           st.currency, -1), st.at);
+        const auto debrid = s_join->debridSummaries();
         QCborArray accounts;
-        for (const auto& [host, user] : std::as_const(logins))
-            if (const QJsonObject st = s_catalog->account(host, user); !st.isEmpty()) {
-                QCborMap m = QCborMap::fromJsonObject(st);
-                m.insert(QStringLiteral("host"), host);
-                m.insert(QStringLiteral("user"), user);
+        for (const QList<Ed3kHosterAccount>* list : {&h.accounts, &h.debrid, &h.solvers})
+            for (const Ed3kHosterAccount& a : *list) {
+                QCborMap m = QCborMap::fromJsonObject(s_catalog->account(a.host, a.user));
+                m.insert(QStringLiteral("host"), a.host);
+                m.insert(QStringLiteral("user"), a.user);
+                const auto check = s_join->loginCheck(a.host, a.user);
+                if (check.checking)
+                    m.insert(QStringLiteral("checking"), true);
+                // a later one that got no answer: kept for this run only
+                const auto failed = [&m](qint64 at, const QString& error) {
+                    if (at < m.value(QStringLiteral("checked")).toInteger())
+                        return;
+                    m.insert(QStringLiteral("checked"), at);
+                    m.insert(QStringLiteral("error"), error);
+                };
+                if (!check.error.isEmpty())
+                    failed(check.at, check.error);
+                if (list == &h.solvers)
+                    for (const ed3k::SolverAccountState& st : solvers)
+                        if (st.host == a.host && !st.valid && st.code != QLatin1StringView("login"))
+                            failed(st.at, st.code);
+                if (list == &h.debrid)
+                    for (const auto& d : debrid)
+                        if (d.known && d.host == a.host && d.user == a.user)
+                            m.insert(QStringLiteral("working"), d.working);
                 accounts.append(m);
             }
         out.insert(QStringLiteral("accounts"), accounts);
     }
-    // multi-hoster logins: what their last check found (no passwords)
-    QCborArray debrid;
-    for (const auto& d : s_join->debridSummaries())
-        debrid.append(QCborMap{{QStringLiteral("host"), d.host},
-                               {QStringLiteral("user"), d.user},
-                               {QStringLiteral("known"), d.known},
-                               {QStringLiteral("valid"), d.valid},
-                               {QStringLiteral("premium"), d.premium},
-                               {QStringLiteral("expires"), d.expires},
-                               {QStringLiteral("trafficLeft"), d.trafficLeft},
-                               {QStringLiteral("trafficMax"), d.trafficMax},
-                               {QStringLiteral("unlimited"), d.unlimited},
-                               {QStringLiteral("unusable"), d.unusable},
-                               {QStringLiteral("checked"), d.checked},
-                               {QStringLiteral("hosts"), d.hosts},
-                               {QStringLiteral("working"), d.working}});
-    out.insert(QStringLiteral("debrid"), debrid);
 #ifdef EMULE_HAVE_HOSTER_JD
     if (s_java) {
         QCborMap j{{QStringLiteral("state"), int(s_java->state())},

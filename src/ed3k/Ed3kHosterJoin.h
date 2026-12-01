@@ -303,6 +303,16 @@ public:
     /// Checks a login with the resolver; accountChecked() follows (first a Login event when the
     /// plugin waits for a browser login). Empty @p password: the stored login of @p host / @p user.
     void checkAccount(const QString& host, const QString& user, const QString& password);
+    /// Background checks (no browser login) of every stored login in use, solvers too, that was
+    /// not checked for kShownAccountTtlMs: the user looks at them.
+    void checkStaleAccounts();
+    /// A login's check as Options shows it.
+    struct LoginCheck {
+        bool checking = false;   ///< a check runs
+        qint64 at = 0;           ///< the last one of this run ended (unix seconds); 0: none yet
+        QString error;           ///< it failed: ResolverEvent::code
+    };
+    [[nodiscard]] LoginCheck loginCheck(const QString& host, const QString& user) const;
     /// The user's confirmation code for the running check of @p host / @p user (its Code event);
     /// empty @p code cancels. False: no check of that login waits.
     bool answerAccountCode(const QString& host, const QString& user, const QString& code);
@@ -489,6 +499,7 @@ private:
     /// The last account check of host|user; kept in memory only.
     struct AccountStatus {
         bool known = false;          ///< the check answered (false: it failed)
+        QString error;               ///< it failed: ResolverEvent::code
         bool valid = false;
         bool premium = false;
         qint64 expires = 0;
@@ -537,6 +548,8 @@ private:
     /// Account checks for stored logins not checked lately (accountTier()); sites queries
     /// for account hosts of unknown aliases.
     void refreshAccounts();
+    /// Checks the stored login @p a in the background when its last check is @p ttlMs old.
+    void checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs);
     /// The hoster @p host belongs to: its plugin's main domain once the resolver named its
     /// aliases (rg.to → rapidgator.net); else @p host, lower case, without "www.".
     [[nodiscard]] QString siteOf(const QString& host) const;

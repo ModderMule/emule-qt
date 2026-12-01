@@ -96,6 +96,9 @@ private slots:
     void hashOrder_coldStartTakesTheSmallFilesFirst();
     void hashing_volumesRunSideBySideOneVolumeInSequence();
     void hashing_bigFilesAreNotHandedOutAhead();
+    void hashProgress_countsTheRunByBytes();
+    void hashProgress_fullRehashCounts();
+    void hashEta_slowestDiskDecides();
     void hashing_laterVolumeDoesNotWalkEarlierQueue();
     void reload_nameWithWindowsReservedCharsIsNotRehashed();
     void reload_eD2kDisabledListsNewFilesForEd3kAlone();
@@ -1734,6 +1737,107 @@ void tst_SharedFileList::hashing_bigFilesAreNotHandedOutAhead()
     QCOMPARE(shared.m_hashing.size(), 2);
     QCOMPARE(shared.getHashingCount(), 3);
     QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 3, 60000);
+}
+
+// Waiting, read and dropped work: done + left is the run; a new run starts at 0.
+void tst_SharedFileList::hashProgress_countsTheRunByBytes()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(!writeFile(dir, QStringLiteral("f%1.bin").arg(i), QByteArray(1000, char('a' + i))).isEmpty());
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(dir);
+    thePrefs.setSharedDirs({});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    QCOMPARE(shared.hashProgress().percent(), 100);   // nothing to do
+
+    RESCAN(shared, reload());
+    HashProgress p = shared.hashProgress();
+    QCOMPARE(p.files, 4);
+    QCOMPARE(p.disks.size(), size_t{1});
+    // bytesRead() of the worker may move some of it to done already
+    QCOMPARE(p.disks[0].done + p.disks[0].left, 4 * hashWork(1000));
+
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getHashingCount(), 0, 10000);
+    p = shared.hashProgress();
+    QCOMPARE(p.disks[0].done, 4 * hashWork(1000));
+    QCOMPARE(p.disks[0].left, uint64{0});
+    QCOMPARE(p.percent(), 100);
+
+    // a new run: done starts again; a file dropped unread is not done
+    {
+        QMutexLocker locker(&shared.m_hashMutex);
+        shared.queueForHash({dir, QStringLiteral("gone.bin"), {}, SharedFileList::pathKey(dir + QStringLiteral("/gone.bin")),
+                             500, 0, QStringLiteral("x")});
+    }
+    p = shared.hashProgress();
+    QCOMPARE(p.files, 1);
+    QCOMPARE(p.percent(), 0);
+    {
+        QMutexLocker locker(&shared.m_hashMutex);
+        shared.hashNextFile();
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getHashingCount(), 0, 10000);
+    for (const HashProgress::Disk& d : shared.hashProgress().disks) {
+        QCOMPARE(d.done, uint64{0});
+        QCOMPARE(d.left, uint64{0});
+    }
+}
+
+void tst_SharedFileList::hashProgress_fullRehashCounts()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(!writeFile(dir, QStringLiteral("r%1.bin").arg(i), QByteArray(700, char('a' + i))).isEmpty());
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(dir);
+    thePrefs.setSharedDirs({});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 3, 10000);
+
+    QCOMPARE(shared.rehashAllFiles(), 3);
+    const HashProgress p = shared.hashProgress();
+    QCOMPARE(p.files, 3);
+    uint64 all = 0;
+    for (const HashProgress::Disk& d : p.disks)
+        all += d.done + d.left;
+    QCOMPARE(all, 3 * hashWork(700));
+    QTRY_VERIFY_WITH_TIMEOUT(!shared.isRehashingAllFiles(), 10000);
+    for (const HashProgress::Disk& d : shared.hashProgress().disks)
+        QCOMPARE(d.left, uint64{0});
+}
+
+void tst_SharedFileList::hashEta_slowestDiskDecides()
+{
+    const int fast = 0;
+    const int slow = 0;
+    HashEtaEstimator eta;
+    const auto at = [&](qint64 ms, uint64 fastDone, uint64 fastLeft, uint64 slowDone, uint64 slowLeft) {
+        HashProgress p;
+        p.files = 2;
+        p.disks = {{&fast, fastDone, fastLeft}, {&slow, slowDone, slowLeft}};
+        eta.sample(p, ms);
+        return eta.secondsLeft();
+    };
+    QCOMPARE(at(0, 0, 1000, 0, 1000), -1);               // no speed yet
+    QCOMPARE(at(1000, 100, 900, 10, 990), -1);           // too short to tell
+    QCOMPARE(at(10000, 1000, 0, 100, 900), 90);          // fast disk done, slow: 10/s
+    QCOMPARE(at(20000, 1000, 0, 300, 700), 46);          // 15/s over the window
+    // stalled for the whole window: not known
+    for (qint64 ms = 21000; ms <= 81000; ms += 1000)
+        static_cast<void>(at(ms, 1000, 0, 300, 700));
+    QCOMPARE(eta.secondsLeft(), -1);
+    // a new run forgets the old speed; the end is 0
+    QCOMPARE(at(82000, 0, 100, 0, 100), -1);
+    eta.sample({}, 83000);
+    QCOMPARE(eta.secondsLeft(), 0);
 }
 
 // A name Windows would not allow stays as it is in the record. Changed to '-', it

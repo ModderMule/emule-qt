@@ -1526,7 +1526,7 @@ void KnownFile::writeExtendedSourceExchangeData(SafeMemFile& data, const UpDownC
 // ---------------------------------------------------------------------------
 
 bool KnownFile::createFromFile(const QString& directory, const QString& filename,
-                               std::function<void(int)> progressCallback,
+                               std::function<void(uint64)> progressCallback,
                                const FileStamp* scanned, bool* changedSinceScan,
                                const std::atomic<bool>* cancel, SideHash* side)
 {
@@ -1595,10 +1595,8 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
         remaining -= partLength;
         readOnce.readUpTo(static_cast<qint64>(length - remaining));
 
-        if (progressCallback) {
-            int percent = static_cast<int>((static_cast<uint64>(part) + 1) * 100 / parts);
-            progressCallback(percent);
-        }
+        if (progressCallback)
+            progressCallback(length - remaining);
     }
 
     // A file ending on a part boundary carries one more hash, that of no data — MFC
@@ -1654,7 +1652,7 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
 }
 
 bool KnownFile::createFromFileEd3kOnly(const QString& directory, const QString& filename,
-                                       std::function<void(int)> progressCallback, const FileStamp* scanned,
+                                       std::function<void(uint64)> progressCallback, const FileStamp* scanned,
                                        bool* changedSinceScan, const std::atomic<bool>* cancel, SideHash* side)
 {
     if (changedSinceScan)
@@ -1676,7 +1674,6 @@ bool KnownFile::createFromFileEd3kOnly(const QString& directory, const QString& 
     const auto buffer = std::make_unique_for_overwrite<char[]>(kBlock);
     ReadOnceHint readOnce(file);
     uint64 done = 0;
-    int lastPercent = -1;
     while (done < length) {
         if (cancelled())
             return false;
@@ -1692,10 +1689,8 @@ bool KnownFile::createFromFileEd3kOnly(const QString& directory, const QString& 
         side->update({reinterpret_cast<const std::byte*>(buffer.get()), static_cast<std::size_t>(got)});
         done += static_cast<uint64>(got);
         readOnce.readUpTo(static_cast<qint64>(done));
-        if (const int percent = static_cast<int>(done * 100 / length); progressCallback && percent != lastPercent) {
-            lastPercent = percent;
-            progressCallback(percent);
-        }
+        if (progressCallback)
+            progressCallback(done);
     }
 
     if (changedWhileHashed())
