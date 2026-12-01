@@ -10,8 +10,8 @@
 // ---------------------------------------------------------------------------
 #define EMULE_VERSION_MAJOR  0
 #define EMULE_VERSION_MINOR  8
-#define EMULE_VERSION_PATCH  3
-#define EMULE_VERSION_STRING "0.8.3"
+#define EMULE_VERSION_PATCH  4
+#define EMULE_VERSION_STRING "0.8.4"
 
 // ---------------------------------------------------------------------------
 // Platform detection
