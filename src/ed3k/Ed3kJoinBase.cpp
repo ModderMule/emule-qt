@@ -52,7 +52,7 @@ bool isHttpSourceEvent(const ffi::Event& event)
 constexpr int kSaveDelayMs = 5000;
 /// queued priority switches at one node at least this far apart (Protocol.md §12.5, 30 min)
 constexpr auto kQueuedSwitchGap = std::chrono::minutes(30);
-/// read queue of the blocks served (WantBlock, VerifyBlock); never an owner id
+/// read queues of the blocks served (WantBlock, VerifyBlock), + drive; never an owner id
 const QString kUploadReads = QStringLiteral("\x01up");
 constexpr std::size_t kMaxStreams = 4;
 constexpr qint64 kHashChunk = 1 << 20;
@@ -1563,7 +1563,7 @@ std::optional<QByteArray> Ed3kJoinBase::readFile(const FileRead& r)
             || (r.mtimeMs >= 0 && fi.lastModified().toMSecsSinceEpoch() != r.mtimeMs))
             return std::nullopt;
     }
-    QFile f(r.path);
+    QFile f(r.fallback.isEmpty() || QFileInfo::exists(r.path) ? r.path : r.fallback);
     // shared delete: a .part moved meanwhile can still go (#187)
     if (!openReadShared(f) || !f.seek(qint64(r.offset)))
         return std::nullopt;
@@ -1573,7 +1573,8 @@ std::optional<QByteArray> Ed3kJoinBase::readFile(const FileRead& r)
     return data;
 }
 
-void Ed3kJoinBase::readInBackground(const QString& owner, std::vector<FileRead> reads, std::function<void(ReadResults)> done)
+void Ed3kJoinBase::readInBackground(const QString& owner, std::vector<FileRead> reads, std::function<void(ReadResults)> done,
+                                    std::function<bool()> wanted)
 {
     if (m_readsNow) {
         ReadResults out;
@@ -1584,9 +1585,34 @@ void Ed3kJoinBase::readInBackground(const QString& owner, std::vector<FileRead> 
         return;
     }
     auto& q = m_reads[owner];
-    q.batches.push_back(ReadBatch{std::move(reads), std::move(done)});
+    q.batches.push_back(ReadBatch{std::move(reads), std::move(done), std::move(wanted)});
     if (!q.busy)
         runReads(owner);
+}
+
+void Ed3kJoinBase::statInBackground(const QStringList& paths, std::function<void(FileStat)> done)
+{
+    QPointer<Ed3kJoinBase> self(this);
+    const auto cancel = m_cancel;
+    m_session.readPool(paths.value(0)).start([self, cancel, paths, done = std::move(done)]() mutable {
+        if (cancel->load())
+            return;
+        FileStat stat;
+        for (const QString& path : paths) {
+            const QFileInfo fi(path);
+            if (path.isEmpty() || !fi.isFile())
+                continue;
+            stat = FileStat{true, fi.size(), fi.lastModified().toMSecsSinceEpoch()};
+            break;
+        }
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, cancel, stat, done = std::move(done)] {
+                if (self && !cancel->load())
+                    done(stat);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 std::size_t Ed3kJoinBase::readsInFlight() const
@@ -1966,7 +1992,7 @@ void Ed3kJoinBase::shareKeptOwner(const QString& owner)
     const bool withBlobs = shareKeptBlobs();
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    m_session.readPool().start([self, cancel, owner, dir, withBlobs] {
+    m_session.readPool(dir).start([self, cancel, owner, dir, withBlobs] {
         if (!QFileInfo::exists(dir))
             return;
         Kept kept = readKeptIn(dir);
@@ -2059,6 +2085,7 @@ void Ed3kJoinBase::closeAll()
     // the nodes held go to downloads of the other joins (a restart of this one alone)
     dropTurns(true);
     m_cancel->store(true);
+    m_goneChecks.clear();
     m_reads.clear();   // their results are dropped (the cancel flag)
     m_saveTimer.stop();
     m_researchTimer.stop();
@@ -2274,6 +2301,8 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
                     searchSourcesAgain(root, false);
             }
             onStreamClosed(*sc);
+            // the streams left take its ranges over
+            requestBlocks(root);
         }
     } else if (const auto* kf = std::get_if<ev::KadFound>(&event)) {
         onKadFound(*kf, key);
@@ -2368,9 +2397,15 @@ bool Ed3kJoinBase::answerBlock(std::uint64_t id, const ffi::Root& root, std::uin
         return true;
     }
     // on a worker; the engine waits for the answer by id
-    readInBackground(kUploadReads, {std::move(*read)}, [this, id, root](ReadResults r) {
+    // was: one queue for all drives, a hung disk held up the others
+    const QString queue = kUploadReads + m_session.reads().driveOf(read->path);
+    readInBackground(queue, {std::move(*read)}, [this, id, root](ReadResults r) {
         finishBlock(id, root, r.empty() ? std::nullopt : std::move(r.front()));
         pumpSession();
+    }, [this, id] {
+        // a stream closed meanwhile (a disk that hung): not read for nobody
+        auto* e = m_session.engine();
+        return e && e->blockWanted(id);
     });
     return true;
 }
@@ -2383,13 +2418,8 @@ void Ed3kJoinBase::finishBlock(std::uint64_t id, const ffi::Root& root, std::opt
     const auto t = m_session.now();
     if (!data) {
         (void)e->blockFail(t, id);
-        const auto it = m_shared.find(root);
-        if (it != m_shared.end() && it->second.blob.isEmpty() && sharedGone(it->second)) {
-            logDebug([&]() -> QString { return QStringLiteral("%1 is gone, not shared any more").arg(hexOf(root.bytes)); });
-            withdrawEarlyAlias(root);
-            (void)e->fileClose(t, root);
-            m_shared.erase(it);
-        }
+        // was: the file looked at here, on the main thread
+        checkGone(root);
         return;
     }
     auto buf = ffi::Buffer::alloc(std::size_t(data->size()));
@@ -2401,19 +2431,61 @@ void Ed3kJoinBase::finishBlock(std::uint64_t id, const ffi::Root& root, std::opt
     (void)e->blockProvide(t, id, std::move(*buf));
 }
 
+void Ed3kJoinBase::checkGone(const ffi::Root& root)
+{
+    const auto it = m_shared.find(root);
+    if (it == m_shared.end() || !it->second.blob.isEmpty())
+        return;
+    const GoneCheck check = goneCheck(it->second);
+    if (check.gone) {
+        unshareGone(root);
+        return;
+    }
+    if (check.paths.isEmpty() || !m_goneChecks.insert(root).second)
+        return;
+    statInBackground(check.paths, [this, root, paths = check.paths](FileStat stat) {
+        m_goneChecks.erase(root);
+        const auto s = m_shared.find(root);
+        if (s == m_shared.end() || !s->second.blob.isEmpty())
+            return;
+        // moved meanwhile: not the file looked at
+        const GoneCheck now = goneCheck(s->second);
+        if (now.gone || (now.paths == paths && sharedGone(s->second, stat))) {
+            unshareGone(root);
+            pumpSession();
+        }
+    });
+}
+
+void Ed3kJoinBase::unshareGone(const ffi::Root& root)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return;
+    logDebug([&]() -> QString { return QStringLiteral("%1 is gone, not shared any more").arg(hexOf(root.bytes)); });
+    withdrawEarlyAlias(root);
+    (void)e->fileClose(m_session.now(), root);
+    m_shared.erase(root);
+}
+
 void Ed3kJoinBase::runReads(const QString& owner)
 {
     const auto it = m_reads.find(owner);
     if (it == m_reads.end())
         return;
-    if (it->second.batches.empty()) {
+    auto& batches = it->second.batches;
+    while (!batches.empty() && batches.front().wanted && !batches.front().wanted())
+        batches.pop_front();
+    if (batches.empty()) {
         m_reads.erase(it);
         return;
     }
     it->second.busy = true;
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    m_session.readPool().start([self, cancel, owner, reads = it->second.batches.front().reads]() {
+    const auto& front = it->second.batches.front().reads;
+    const QString path = front.empty() ? QString() : front.front().path;
+    auto job = [self, cancel, owner, reads = front]() {
         ReadResults out;
         out.reserve(reads.size());
         for (const auto& r : reads) {
@@ -2428,7 +2500,11 @@ void Ed3kJoinBase::runReads(const QString& owner)
                     self->readsDone(owner, std::move(out));
             },
             Qt::QueuedConnection);
-    });
+    };
+    if (owner.startsWith(kUploadReads))
+        m_session.reads().startUpload(path, std::move(job));
+    else
+        m_session.readPool(path).start(std::move(job));
 }
 
 void Ed3kJoinBase::readsDone(const QString& owner, ReadResults results)
@@ -2775,7 +2851,7 @@ void Ed3kJoinBase::shareKeptMember(const QString& owner, int member, const ffi::
     // stalled the core 8 s at start (m0.hashes, QIODevice::readAll); now on the read pool
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    m_session.readPool().start([self, cancel, owner, member, root, size, name, tries, path, cache] {
+    m_session.readPool(path).start([self, cancel, owner, member, root, size, name, tries, path, cache] {
         const QFileInfo before(path);
         const qint64 mtimeMs = before.lastModified().toMSecsSinceEpoch();
         std::optional<ffi::Bytes> hashes;
@@ -2892,7 +2968,7 @@ void Ed3kJoinBase::publishKeptRecords(const QString& owner)
     const bool withSet = shareKeptBlobs();
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    m_session.readPool().start([self, cancel, owner, dir, withSet] {
+    m_session.readPool(dir).start([self, cancel, owner, dir, withSet] {
         Kept kept = readKeptIn(dir);
         QByteArray manifest;
         if (kept.set && withSet)

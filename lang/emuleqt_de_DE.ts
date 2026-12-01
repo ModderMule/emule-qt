@@ -3826,6 +3826,28 @@ Ihre Downloads behalten ihre Dateien und wechseln zu Alle.</translation>
     </message>
 </context>
 <context>
+    <name>eMule::ChatEditDialogs</name>
+    <message>
+        <location filename="../src/gui/utils/ChatEditDialogs.h" line="+25"/>
+        <source>Delete this message for everyone?
+
+Other clients hide it, but anyone who already received it can keep it. Older clients keep showing it.</source>
+        <translation>Diese Nachricht für alle löschen?
+
+Andere Clients blenden sie aus, aber wer sie schon erhalten hat, kann sie behalten. Ältere Clients zeigen sie weiterhin an.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Edit message</source>
+        <translation>Nachricht bearbeiten</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New text:</source>
+        <translation>Neuer Text:</translation>
+    </message>
+</context>
+<context>
     <name>eMule::CheckComboBox</name>
     <message>
         <location filename="../src/gui/controls/CheckComboBox.cpp" line="+21"/>
@@ -11211,7 +11233,7 @@ Es wird erst geöffnet, wenn du es erneut anklickst.</translation>
 <context>
     <name>eMule::Ed3kRoomTab</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+143"/>
+        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+144"/>
         <source>ed3k room %1</source>
         <translation>ed3k-Raum %1</translation>
     </message>
@@ -11251,12 +11273,22 @@ Es wird erst geöffnet, wenn du es erneut anklickst.</translation>
         <translation>Moderator</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+154"/>
         <source>Reply</source>
         <translation>Antworten</translation>
     </message>
     <message>
+        <location line="+3"/>
+        <source>Edit...</source>
+        <translation>Bearbeiten...</translation>
+    </message>
+    <message>
         <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>Nachricht löschen...</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Unmute %1</source>
         <translation>Stummschaltung von %1 aufheben</translation>
     </message>
@@ -11276,12 +11308,23 @@ Es wird erst geöffnet, wenn du es erneut anklickst.</translation>
         <translation>Antwort abbrechen</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+45"/>
+        <location line="+10"/>
+        <source>Message deleted</source>
+        <translation>Nachricht gelöscht</translation>
+    </message>
+    <message>
+        <location line="-2"/>
         <source>answer to a post not held</source>
         <translation>Antwort auf einen nicht vorhandenen Beitrag</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+22"/>
+        <source>(edited)</source>
+        <translation>(bearbeitet)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>This room is closed and you are not admitted yet. Send this member key to a moderator:</source>
         <translation>Dieser Raum ist geschlossen und Sie sind noch nicht zugelassen. Senden Sie diesen Mitgliedsschlüssel an einen Moderator:</translation>
     </message>
@@ -16591,7 +16634,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-Schlüssel = derselbe 
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1427"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Das Zertifikat des Kerns hat sich geändert</translation>
     </message>
@@ -16599,7 +16642,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-Schlüssel = derselbe 
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1996"/>
         <source>Select an IRC nick.</source>
         <translation>Wählen Sie einen IRC-Nicknamen.</translation>
     </message>
@@ -16611,7 +16654,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 Der Nickname kann in Optionen-&gt;IRC geändert werden.</translation>
     </message>
     <message>
-        <location line="-1716"/>
+        <location line="-1754"/>
         <source>Connecting</source>
         <translation>Verbinde</translation>
     </message>
@@ -16621,28 +16664,28 @@ Der Nickname kann in Optionen-&gt;IRC geändert werden.</translation>
         <translation>Moderator</translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+219"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Disconnect</source>
         <translation>Trennen</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+515"/>
+        <location line="+516"/>
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-500"/>
+        <location line="-501"/>
         <source>* Disconnected</source>
         <translation>* Getrennt</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+162"/>
         <source>* %1 has joined %2</source>
         <translation>* %1 hat %2 betreten</translation>
     </message>
@@ -16663,7 +16706,7 @@ Der Nickname kann in Optionen-&gt;IRC geändert werden.</translation>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+513"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+517"/>
         <source>* %1 is now known as %2</source>
         <translation>* %1 heißt jetzt %2</translation>
     </message>
@@ -16696,12 +16739,12 @@ Bitte wählen Sie einen anderen:</translation>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+673"/>
+        <location line="+676"/>
         <source>Nick</source>
         <translation>Nickname</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-603"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
@@ -16756,7 +16799,7 @@ Bitte wählen Sie einen anderen:</translation>
         <translation>Senden</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+78"/>
         <source>Channel</source>
         <translation>Kanal</translation>
     </message>
@@ -16781,7 +16824,7 @@ Bitte wählen Sie einen anderen:</translation>
         <translation>Kanäle</translation>
     </message>
     <message>
-        <location line="+371"/>
+        <location line="+372"/>
         <source>Nick (%1)</source>
         <translation>Nickname (%1)</translation>
     </message>
@@ -16792,7 +16835,7 @@ Bitte wählen Sie einen anderen:</translation>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+544"/>
         <source>Nick : %1</source>
         <translation>Nickname: %1</translation>
     </message>
@@ -16852,7 +16895,7 @@ Bitte wählen Sie einen anderen:</translation>
         <translation>%1 hat Sie als Freund hinzugefügt!</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-927"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>Öffentlich: jeder mit dem Link</translation>
@@ -16982,19 +17025,19 @@ Bitte wählen Sie einen anderen:</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+298"/>
+        <location line="+301"/>
         <location line="+77"/>
-        <location line="+139"/>
+        <location line="+145"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+692"/>
+        <location line="+725"/>
         <source>ed3k room</source>
         <translation>ed3k-Raum</translation>
     </message>
     <message>
-        <location line="-1276"/>
+        <location line="-1318"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -17003,7 +17046,7 @@ Other members see your nick and posts; your node takes part in passing the room&
 Andere Mitglieder sehen Ihren Nickname und Ihre Beiträge; Ihr Knoten hilft beim Weiterleiten der Beiträge des Raums.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+63"/>
         <source>Rooms (ed3k)</source>
         <translation>Räume (ed3k)</translation>
     </message>
@@ -17013,7 +17056,7 @@ Andere Mitglieder sehen Ihren Nickname und Ihre Beiträge; Ihr Knoten hilft beim
         <translation>Räume finden (ed3k)</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>* %1 has left the room</source>
         <translation>* %1 hat den Raum verlassen</translation>
     </message>
@@ -17154,8 +17197,8 @@ Andere Mitglieder sehen Ihren Nickname und Ihre Beiträge; Ihr Knoten hilft beim
         <translation>Der Nickname wurde nicht geändert</translation>
     </message>
     <message>
-        <location line="+125"/>
-        <location line="+98"/>
+        <location line="+129"/>
+        <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation>* Nicht gesendet: %1</translation>
     </message>
@@ -17221,7 +17264,12 @@ Trotzdem senden?</translation>
         <translation>Bannen (30 Tage)</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-415"/>
+        <source>Hidden posts...</source>
+        <translation>Ausgeblendete Beiträge...</translation>
+    </message>
+    <message>
+        <location line="+356"/>
         <source>Lift ban</source>
         <translation>Bann aufheben</translation>
     </message>
@@ -17231,7 +17279,7 @@ Trotzdem senden?</translation>
         <translation>Moderator entfernen</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-964"/>
         <source>Allow images and videos, up to</source>
         <translation>Bilder und Videos erlauben, bis</translation>
     </message>
@@ -17261,7 +17309,7 @@ Trotzdem senden?</translation>
         <translation>Verlauf behalten:</translation>
     </message>
     <message>
-        <location line="+330"/>
+        <location line="+333"/>
         <source>* You re-joined the room as %1</source>
         <translation>* Du bist dem Raum erneut als %1 beigetreten</translation>
     </message>
@@ -17271,7 +17319,7 @@ Trotzdem senden?</translation>
         <translation>Die Datei wurde nicht geholt</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+131"/>
         <source>Send an image or video</source>
         <translation>Bild oder Video senden</translation>
     </message>
@@ -17352,12 +17400,11 @@ Trotzdem senden?</translation>
         <translation>Gesperrte Mitglieder...</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Invite posts...</source>
-        <translation>Einladungsbeiträge...</translation>
+        <translation type="vanished">Einladungsbeiträge...</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Your anonymous key is used, as in this room.</source>
         <translation>Dein anonymer Schlüssel wird verwendet, wie in diesem Raum.</translation>
     </message>
@@ -17554,18 +17601,30 @@ Trotzdem senden?</translation>
     </message>
     <message>
         <location line="+53"/>
-        <source>Invite posts - %1</source>
-        <translation>Einladungsbeiträge - %1</translation>
+        <source>Hidden posts - %1</source>
+        <translation>Ausgeblendete Beiträge - %1</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
-        <translation>Einladungen zu privaten Chats werden nicht als Beiträge angezeigt, füllen aber den Verlauf des Raums. Sperren Sie ein Mitglied, das viel zu viele sendet.</translation>
+        <source>Invitations to private chats and changes of posts are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation>Einladungen zu privaten Chats und Änderungen von Beiträgen werden nicht als Beiträge angezeigt, füllen aber den Verlauf des Raums. Verbannen Sie ein Mitglied, das viel zu viele sendet.</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Hidden posts</source>
+        <translation>Ausgeblendete Beiträge</translation>
+    </message>
+    <message>
+        <source>Invite posts - %1</source>
+        <translation type="vanished">Einladungsbeiträge - %1</translation>
+    </message>
+    <message>
+        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation type="vanished">Einladungen zu privaten Chats werden nicht als Beiträge angezeigt, füllen aber den Verlauf des Raums. Sperren Sie ein Mitglied, das viel zu viele sendet.</translation>
+    </message>
+    <message>
         <source>Invite posts</source>
-        <translation>Einladungsbeiträge</translation>
+        <translation type="vanished">Einladungsbeiträge</translation>
     </message>
     <message>
         <location line="+48"/>
@@ -17573,7 +17632,22 @@ Trotzdem senden?</translation>
         <translation>* Ihr nächster Beitrag antwortet auf %1: %2</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+18"/>
+        <source>* Not changed: %1</source>
+        <translation>* Nicht geändert: %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>too late, or not your message</source>
+        <translation>zu spät oder nicht Ihre Nachricht</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Delete message</source>
+        <translation>Nachricht löschen</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Not muted</source>
         <translation>Nicht stummgeschaltet</translation>
     </message>
@@ -18878,7 +18952,7 @@ Trotzdem senden?</translation>
 <context>
     <name>eMule::LogTextView</name>
     <message>
-        <location filename="../src/gui/controls/LogTextView.cpp" line="+86"/>
+        <location filename="../src/gui/controls/LogTextView.cpp" line="+92"/>
         <source>Autoscroll</source>
         <translation>Autoscrollen</translation>
     </message>
@@ -20196,25 +20270,26 @@ Du bekommst weniger Quellen und langsamere Downloads, und zwei Low-ID-Clients k�
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+172"/>
-        <location line="+108"/>
-        <location line="+532"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+191"/>
+        <location line="+121"/>
+        <location line="+544"/>
+        <location line="+126"/>
         <source> ...failed</source>
         <translation> ...fehlgeschlagen</translation>
     </message>
     <message>
-        <location line="-638"/>
+        <location line="-789"/>
         <source>Me</source>
         <translation>Ich</translation>
     </message>
     <message>
-        <location line="+83"/>
-        <location line="+219"/>
+        <location line="+95"/>
+        <location line="+223"/>
         <source>ed3k %1</source>
         <translation>ed3k %1</translation>
     </message>
     <message>
-        <location line="-201"/>
+        <location line="-204"/>
         <source> ...failed: the peer does not chat</source>
         <translation> ...fehlgeschlagen: der Peer chattet nicht</translation>
     </message>
@@ -20279,7 +20354,7 @@ Du bekommst weniger Quellen und langsamere Downloads, und zwei Low-ID-Clients k�
         <translation>Nachrichten</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Smileys</source>
         <translation>Smileys</translation>
     </message>
@@ -20295,7 +20370,7 @@ Du bekommst weniger Quellen und langsamere Downloads, und zwei Low-ID-Clients k�
     </message>
     <message>
         <location line="+1"/>
-        <location line="+287"/>
+        <location line="+289"/>
         <source>Close</source>
         <translation>Schließen</translation>
     </message>
@@ -20385,7 +20460,17 @@ Du bekommst weniger Quellen und langsamere Downloads, und zwei Low-ID-Clients k�
         <translation>Zur Freundesliste hinzufügen</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+83"/>
+        <source>Message deleted</source>
+        <translation>Nachricht gelöscht</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>(edited)</source>
+        <translation>(bearbeitet)</translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>*** Connecting</source>
         <translation>*** Verbinde</translation>
     </message>
@@ -20425,7 +20510,22 @@ Du bekommst weniger Quellen und langsamere Downloads, und zwei Low-ID-Clients k�
         <translation>*** Deine Antwort auf das Captcha war falsch, deine Nachricht wurde ignoriert. Du kannst ein neues Captcha anfordern, indem du eine neue Nachricht sendest.</translation>
     </message>
     <message>
-        <location line="+347"/>
+        <location line="+63"/>
+        <source>Edit...</source>
+        <translation>Bearbeiten...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>Nachricht löschen...</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Delete message</source>
+        <translation>Nachricht löschen</translation>
+    </message>
+    <message>
+        <location line="+349"/>
         <source>ed3k Friend Request</source>
         <translation>ed3k-Freundschaftsanfrage</translation>
     </message>

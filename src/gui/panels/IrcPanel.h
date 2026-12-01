@@ -258,6 +258,12 @@ private:
 
     // Input processing
     void processInput(const QString& text);
+    /// What @ref IrcRouting::interpretInput needs to know of the tab on screen.
+    [[nodiscard]] IrcRouting::InputContext inputContext();
+    /// @p text would go somewhere from the tab on screen.
+    [[nodiscard]] bool canSend(const QString& text);
+    /// Send greyed while the line would go nowhere.
+    void updateSendState();
     void addToHistory(const QString& text);
     /// Tab: complete the last word to the next matching nick (IrcChannelTabCtrl.cpp:84).
     void autoCompleteNick();
@@ -314,6 +320,8 @@ private:
     void onEd3kRoomMedia(const Ipc::IpcMessage& msg);
     /// §2.5: the next post of @p tab answers @p postId.
     void replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId);
+    /// Asks for the new text of an own post, or whether to take it back (room.md §2.8).
+    void changeInEd3kRoom(Ed3kRoomTab* tab, const QString& postId, bool retract);
     /// §2.7: a private room with @p memberKey of @p tab's room, after a question.
     void startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey);
     /// §2.7: asks about open invites, each once per GUI run; closes answered ones.

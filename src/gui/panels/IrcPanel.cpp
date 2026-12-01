@@ -278,8 +278,8 @@ void IrcPanel::onCloseClicked()
 void IrcPanel::onSendClicked()
 {
     const QString text = m_input->text();
-    if (text.isEmpty())
-        return;
+    if (!canSend(text))
+        return;   // the line stays: it would go nowhere
 
     addToHistory(text);
     processInput(text);
@@ -290,6 +290,7 @@ void IrcPanel::onTabChanged(int /*index*/)
 {
     updateNickList();
     updateAttachButton();
+    updateSendState();
 
     // Reset activity color for the newly active tab
     const int idx = m_tabWidget->currentIndex();
@@ -326,6 +327,7 @@ void IrcPanel::onTabCloseRequested(int index)
 void IrcPanel::onIrcConnected()
 {
     appendInfo(m_statusKey, tr("Connected"));
+    updateSendState();
 }
 
 void IrcPanel::onIrcLoggedIn()
@@ -376,6 +378,7 @@ void IrcPanel::onIrcDisconnected()
     }
 
     updateNickList();
+    updateSendState();
 }
 
 void IrcPanel::onIrcSocketError(const QString& error)
@@ -999,6 +1002,8 @@ void IrcPanel::setupUi()
     m_sendBtn = new QPushButton(tr("Send"), this);
     bottomLayout->addWidget(m_sendBtn);
     connect(m_sendBtn, &QPushButton::clicked, this, &IrcPanel::onSendClicked);
+    connect(m_input, &QLineEdit::textChanged, this, &IrcPanel::updateSendState);
+    updateSendState();
 
     mainLayout->addLayout(bottomLayout);
 }
@@ -1171,6 +1176,7 @@ void IrcPanel::detachChannel(const QString& key)
     const int idx = findTab(key);
     if (idx >= 0)
         m_tabWidget->setTabText(idx, QStringLiteral("(%1)").arg(it->name));
+    updateSendState();
 }
 
 void IrcPanel::removeChannelTab(const QString& name)
@@ -1757,15 +1763,7 @@ void IrcPanel::processInput(const QString& text)
     if (!m_irc->isConnected())
         return;
 
-    const IrcChannel* ch = activeChannel();
-    IrcRouting::InputContext ctx;
-    ctx.ownNick = m_irc->currentNick();
-    if (ch && (ch->type == IrcChannel::Normal || ch->type == IrcChannel::Private)) {
-        ctx.tabName = ch->name;
-        ctx.isChannel = ch->type == IrcChannel::Normal;
-        ctx.live = !ch->detached;
-    }
-
+    const IrcRouting::InputContext ctx = inputContext();
     const IrcRouting::InputResult result = IrcRouting::interpretInput(text, ctx);
     for (const QString& line : result.raw)
         m_irc->sendRaw(line);
@@ -1780,6 +1778,46 @@ void IrcPanel::processInput(const QString& text)
     }
     if (!result.sound.isEmpty())
         playIrcSound(result.sound);
+}
+
+IrcRouting::InputContext IrcPanel::inputContext()
+{
+    const IrcChannel* ch = activeChannel();
+    IrcRouting::InputContext ctx;
+    ctx.ownNick = m_irc->currentNick();
+    if (ch && (ch->type == IrcChannel::Normal || ch->type == IrcChannel::Private)) {
+        ctx.tabName = ch->name;
+        ctx.isChannel = ch->type == IrcChannel::Normal;
+        ctx.live = !ch->detached;
+    }
+    return ctx;
+}
+
+bool IrcPanel::canSend(const QString& text)
+{
+    const IrcChannel* ch = activeChannel();
+    if (!ch || text.trimmed().isEmpty())
+        return false;
+    if (ch->type == IrcChannel::Ed3kRoom)
+        return ch->room && m_ipc && m_ipc->isConnected() && ch->room->canPost();
+    // the room list and the finder are no chat, nor an IRC command line
+    if (ch->isEd3k() || !m_irc->isConnected())
+        return false;
+    // a left channel or chat: commands only, text would be taken for a raw line
+    if (ch->detached && !text.startsWith(QLatin1Char('/')))
+        return false;
+    // e.g. "/me" in Status sends nothing
+    return !IrcRouting::interpretInput(text, inputContext()).raw.isEmpty();
+}
+
+void IrcPanel::updateSendState()
+{
+    if (m_sendBtn)   // setupUi's first addTab fires currentChanged before the button exists
+        m_sendBtn->setEnabled(canSend(m_input->text()));
+    if (m_attachBtn) {
+        const IrcChannel* ch = activeChannel();
+        m_attachBtn->setEnabled(ch && ch->room && ch->room->canPost() && m_ipc && m_ipc->isConnected());
+    }
 }
 
 void IrcPanel::addToHistory(const QString& text)

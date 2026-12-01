@@ -29,7 +29,7 @@ joins.
 | `src/ed3k/Ed3kBootstrap.{h,cpp}` | node list sources and the asks of `ed3k:nodes` links (see "Node lists" below) |
 | `tests/tst_Ed3kPlumbing.cpp` | extension names and `extOff` in the engine, base32 and `ed3k:nodes` links, the IPv6 source following the pin, filter and names state across a restart, two nodes finding each other over LAN (sockets by hand), node list links refused without a GUI, asked and answered |
 | `src/ed3k/Ed3kFriends.{h,cpp}` | `eMule::ed3k::Ed3kFriends`: ed3k friends and chat (see "Friends and chat" below) |
-| `src/daemon/Ed3kFriendsBridge.{h,cpp}` | IPC 1001-1008 / pushes 1051-1056 of friends and chat, reached through `Ed3kBridge` |
+| `src/daemon/Ed3kFriendsBridge.{h,cpp}` | IPC 1001-1009 / pushes 1051-1056, 1058 of friends and chat, reached through `Ed3kBridge` |
 | `tests/tst_Ed3kFriends.cpp` | three nodes on loopback: a friend by link and request, accepted, found by its record, chat both ways, the message filter; the IPC messages through CBOR frames; the friend slot over IPC and across a restart |
 | `src/ed3k/Ed3kRooms.{h,cpp}` | `eMule::ed3k::Ed3kRooms`: ed3k rooms (see "Rooms" below) |
 | `src/daemon/Ed3kRoomsBridge.{h,cpp}` | IPC 1120-1129, 1044 / pushes 1160-1164 of rooms, reached through `Ed3kBridge` |
@@ -1236,13 +1236,16 @@ ToDo (sets and live):
 `Ed3kFriends` (DaemonApp, after `Ed3kShared`) takes the `Friend*` and `Chat*` events
 (friend.md, chat.md) and answers the IPC of `Ed3kFriendsBridge`:
 
-- **Requests** (1001-1008): `GetEd3kFriends` (friends with key, node, name, mutual, asking,
+- **Requests** (1001-1009): `GetEd3kFriends` (friends with key, node, name, mutual, asking,
   heldLink, addr, lastSeen; and the requests waiting), `AddEd3kFriend` (link, request text),
   `RemoveEd3kFriend`, `AnswerEd3kFriendRequest` (accept/decline), `GetEd3kMyFriendLink`
-  (with `r`, `dn` = nick), `SendEd3kChat` (node, text), `EndEd3kChat`. A failure is
+  (with `r`, `dn` = nick), `SendEd3kChat` (node, text), `EndEd3kChat`, `GetEd3kChatLog`. A failure is
   `[false, {error}]`: 0 no node, else `ed3k::Error`.
-- **Pushes** (1051-1056): friends changed (a state push), chat message, sent, failed, a friend
-  request, chat state (`ChatConnectProgress`: searching / found / failed).
+- **Pushes** (1051-1056, 1058): friends changed (a state push), chat message, sent, failed, a friend
+  request, chat state (`ChatConnectProgress`: searching / found / failed), the chat log.
+- **Chat log**: what was said in this run of the core, both ways and from any client, for one that
+  comes and goes (qDonkey). Memory only; 500 messages and 128 Ki characters a chat, 64 chats. Own
+  ones carry their state; a change shows in its message once acknowledged.
 - **Chat** is keyed by node ID. A send goes to the newest address known (`FriendFound`,
   `FriendSeen`), else to the node alone (an open connection is used). A friend's send that
   fails `Unreachable`/`Lost` is retried once after `friendFind`. Presence looks are on while the

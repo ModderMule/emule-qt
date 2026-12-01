@@ -245,6 +245,19 @@ protected:
         std::uint32_t len = 0;
         qint64 size = -1;
         qint64 mtimeMs = -1;
+        QString fallback = {};   ///< read when path is not there
+    };
+    /// A file as a worker found it.
+    struct FileStat {
+        bool isFile = false;
+        qint64 size = 0;
+        qint64 mtimeMs = 0;
+    };
+    /// What tells whether a member that could not be read is gone for good: its files (the
+    /// first there counts; looked at on a worker), or gone already.
+    struct GoneCheck {
+        bool gone = false;
+        QStringList paths;
     };
     using ReadResults = std::vector<std::optional<QByteArray>>;
 
@@ -296,8 +309,10 @@ protected:
     }
     /// PowerShare is on for a shared member: the engine's queue serves its requesters first.
     [[nodiscard]] virtual bool powerShared(const Shared& s) const { Q_UNUSED(s) return false; }
-    /// A shared member could not be read: whether its file is gone for good (not shared then).
-    [[nodiscard]] virtual bool sharedGone(const Shared& s) const { Q_UNUSED(s) return false; }
+    /// A shared member could not be read: where to look whether its file is gone. No disk access.
+    [[nodiscard]] virtual GoneCheck goneCheck(const Shared& s) const { Q_UNUSED(s) return {}; }
+    /// Whether @p stat of goneCheck()'s file says it is gone for good (not shared then).
+    [[nodiscard]] virtual bool sharedGone(const Shared& s, const FileStat& stat) const { Q_UNUSED(s) return !stat.isFile; }
     /// Engine events the base leaves alone (AliasFound of searches not startSetSearch's ...).
     virtual void onOtherEvent(const ffi::Event& event) { Q_UNUSED(event) }
     /// event::WantHashes of a shared root opened with hashesStored: true when taken (answer
@@ -528,10 +543,15 @@ protected:
 
     /// One read; nullopt: unreadable, short, or the file changed (size, mtimeMs).
     [[nodiscard]] static std::optional<QByteArray> readFile(const FileRead& r);
-    /// Reads @p reads on the session's read pool; @p done on this thread with one result
+    /// Reads @p reads on the read pool of the first one's drive; @p done on this thread with one result
     /// each, in order. One batch per @p owner at a time (the order of the calls); dropped at
     /// closeAll(). Inline while m_readsNow.
-    void readInBackground(const QString& owner, std::vector<FileRead> reads, std::function<void(ReadResults)> done);
+    /// @p wanted (as its turn comes): false drops the batch, @p done is not called.
+    void readInBackground(const QString& owner, std::vector<FileRead> reads, std::function<void(ReadResults)> done,
+                          std::function<bool()> wanted = {});
+    /// Looks at @p paths (the first there counts) on a worker of their drive; @p done on this
+    /// thread, not at all once stopped or destroyed.
+    void statInBackground(const QStringList& paths, std::function<void(FileStat)> done);
 
     // -- §4.2 set searches (alias.md §4) ---------------------------------
 
@@ -673,6 +693,7 @@ private:
     struct ReadBatch {
         std::vector<FileRead> reads;
         std::function<void(ReadResults)> done;
+        std::function<bool()> wanted;
     };
     struct ReadQueue {
         std::deque<ReadBatch> batches;
@@ -697,6 +718,9 @@ private:
     bool answerBlock(std::uint64_t id, const ffi::Root& root, std::uint64_t offset, std::optional<std::uint32_t> len);
     /// The bytes of a WantBlock / VerifyBlock (nullopt: blockFail, and a gone file unshared).
     void finishBlock(std::uint64_t id, const ffi::Root& root, std::optional<QByteArray> data);
+    /// After a failed read: not shared any more when its file is gone.
+    void checkGone(const ffi::Root& root);
+    void unshareGone(const ffi::Root& root);
     /// The front batch of @p owner on a worker.
     void runReads(const QString& owner);
     void readsDone(const QString& owner, ReadResults results);
@@ -834,6 +858,7 @@ private:
     /// kept members of an owner whose first hash after start is still running
     std::map<QString, int> m_keptPending;
     std::map<QString, ReadQueue> m_reads;
+    std::set<ffi::Root> m_goneChecks;   ///< running
     std::shared_ptr<std::atomic<bool>> m_cancel;
     /// deleted.tsv, read on first use
     mutable std::optional<std::vector<DeletedFile>> m_deleted;

@@ -1128,6 +1128,8 @@ bool DaemonApp::start()
             return c.configured && c.endpoints > 0;
         });
         connect(m_ed3kCredit.get(), &ed3k::Ed3kCredit::statusChanged, m_hosterProxy.get(), &ed3k::Ed3kProxy::creditChanged);
+        connect(m_ed3kCredit.get(), &ed3k::Ed3kCredit::aboutToConfigure, m_hosterProxy.get(), &ed3k::Ed3kProxy::saveState);
+        connect(m_ed3kCredit.get(), &ed3k::Ed3kCredit::configured, m_hosterProxy.get(), &ed3k::Ed3kProxy::reloadState);
         Ed3kProxyBridge::connectPushes(*m_hosterProxy, [this](const IpcMessage& msg) {
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);

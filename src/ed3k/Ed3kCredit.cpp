@@ -39,6 +39,9 @@ const QString kFilesFile = QStringLiteral("credit-files.json");
 constexpr std::size_t kFilesMax = 5000;
 /// receipts saved, pending credits read
 constexpr int kTickMs = 15'000;
+/// receipts and own counters on disk this long after one changed: a crash in between loses them,
+/// and the pair's next receipts of the day (credit.md §4.2)
+constexpr int kSaveSoonMs = 500;
 /// the first credits are settled after 1 to 3 h
 constexpr qint64 kSettleFirstMinS = 3600;
 constexpr qint64 kSettleFirstMaxS = 3 * 3600;
@@ -73,6 +76,9 @@ Ed3kCredit::Ed3kCredit(Ed3kSession& session, const QString& configDir, QObject* 
         emit statusChanged();
     });
     m_tick.setInterval(kTickMs);
+    m_saveSoon.setSingleShot(true);
+    m_saveSoon.setInterval(kSaveSoonMs);
+    connect(&m_saveSoon, &QTimer::timeout, this, &Ed3kCredit::saveReceipts);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kCredit::onTick);
     connect(&m_session, &Ed3kSession::aboutToStop, this, &Ed3kCredit::saveReceipts);
     connect(&m_session, &Ed3kSession::eventPolled, this, &Ed3kCredit::onEventPolled, Qt::DirectConnection);
@@ -237,6 +243,14 @@ std::optional<QString> Ed3kCredit::importKey(const QByteArray& key, QString* err
     return m_address;
 }
 
+std::vector<ffi::Engine::CreditPeer> Ed3kCredit::peers() const
+{
+    auto* engine = m_session.engine();
+    if (!m_configured || !engine)
+        return {};
+    return engine->creditPeers(m_session.now()).value_or(std::vector<ffi::Engine::CreditPeer>{});
+}
+
 QByteArray Ed3kCredit::exportKey() const
 {
     auto key = loadSecret(m_dir, kKeyFile);
@@ -283,9 +297,9 @@ QString Ed3kCredit::claimsFileName()
     return kClaimsFile;
 }
 
-QString Ed3kCredit::receiptsFileName(const QString& address)
+QString Ed3kCredit::receiptsFileName(const QString& address, std::uint64_t chainId, const QString& contract)
 {
-    return QStringLiteral("credit-receipts-%1.dat").arg(address.mid(2));
+    return QStringLiteral("credit-receipts-%1-%2-%3.dat").arg(address.mid(2), argStr(chainId), contract.toLower().mid(2, 8));
 }
 
 QString Ed3kCredit::anonKeyFileName()
@@ -440,6 +454,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
     }
     if (const auto* s = std::get_if<e::CreditSigned>(&ev)) {
         ++m_status.receiptsSigned;
+        m_saveSoon.start();
         // m_status.kibSigned += s->kib;   // of the whole day: summed up cumulative values
         auto& kib = m_kibSigned[{s->holder, s->day}];
         m_status.kibSigned += s->kib > kib ? s->kib - kib : 0;
@@ -449,6 +464,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
         updateAuto();
     } else if (const auto* r = std::get_if<e::CreditReceipt>(&ev)) {
         ++m_status.receiptsTaken;
+        m_saveSoon.start();
         // m_status.kibTaken += r->kib;   // of the whole day: summed up cumulative values
         m_status.kibTaken += r->kibNew;
     } else if (const auto* h = std::get_if<e::CreditSlotHint>(&ev)) {
@@ -583,6 +599,7 @@ void Ed3kCredit::apply()
         return;
     }
     saveReceipts();   // of the configuration before: dropped here
+    emit aboutToConfigure();
     m_receiptsPath.clear();
     const auto ok = engine->creditConfigure(m_session.now(), *key, m_prefs.chainId, *contract, endpoints, quorum);
     wipe(std::span<std::uint8_t>{*key});
@@ -599,11 +616,16 @@ void Ed3kCredit::apply()
     m_configuredAs = as;
     m_problem = endpoints == 0 ? QStringLiteral("no ledger endpoints: receipts are kept, nothing is offered or settled")
                                : QString();
-    m_receiptsPath = QDir(m_dir).filePath(receiptsFileName(m_address));
+    m_receiptsPath = QDir(m_dir).filePath(receiptsFileName(m_address, m_prefs.chainId, m_prefs.contract));
+    // was: one file per address, of whatever ledger was set: A, B, A lost those of A
+    if (const QString old = QDir(m_dir).filePath(QStringLiteral("credit-receipts-%1.dat").arg(m_address.mid(2)));
+        !QFileInfo::exists(m_receiptsPath) && QFileInfo::exists(old))
+        (void)QFile::copy(old, m_receiptsPath);
     m_receiptsLoaded = false;
     m_receiptsSaved.clear();
     m_settleAt = 0;
     loadReceipts();
+    emit configured();
     m_tick.start();
     m_status.wrongChain.clear();
     m_status.ledgerDown = false;   // the core looks anew and tells
@@ -661,6 +683,7 @@ void Ed3kCredit::unconfigure(const QString& why)
     if (!m_configured)
         return;
     saveReceipts();
+    emit aboutToConfigure();
     m_receiptsPath.clear();
     m_tick.stop();
     if (auto* engine = m_session.engine())
@@ -1159,11 +1182,14 @@ bool Ed3kCredit::readPending()
 void Ed3kCredit::settleFirst()
 {
     auto* engine = m_session.engine();
-    const bool first = engine && m_endpoints > 0 && !m_status.ledgerDown && m_status.coin && m_status.balance == 0
+    // an account the ledger knows waits as any (credit.md §6.2)
+    // was: balance == 0, also that of one that spent it all
+    const std::optional<bool> known = engine ? engine->creditRegistered() : std::nullopt;
+    const bool first = engine && m_endpoints > 0 && !m_status.ledgerDown && m_status.coin && known == false
                        && m_status.pendingMicro >= kSettleFirstMicro;
     if (!first) {
         // not while the ledger is only not read yet (a start): the time kept stays
-        if (m_status.balance && *m_status.balance > 0)
+        if (known == true)
             m_settleAt = 0;
         return;
     }

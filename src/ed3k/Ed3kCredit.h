@@ -171,6 +171,8 @@ public:
     [[nodiscard]] const Ed3kCreditPrefs& config() const { return m_prefs; }
 
     [[nodiscard]] Status status() const;
+    /// The peers connected now that stated a credit address; read from the engine, never kept (§9).
+    [[nodiscard]] std::vector<::ed3k::Engine::CreditPeer> peers() const;
     /// @p root's bid is another's (a hoster proxy buy, proxy.md): never bid on here while @p on.
     void setOwnBid(const ::ed3k::Root& root, bool on);
 
@@ -200,7 +202,8 @@ public:
     /// The stake claims' file in Config/ed3k.
     [[nodiscard]] static QString claimsFileName();
     /// The receipts' file of an address ("0x…") in Config/ed3k.
-    [[nodiscard]] static QString receiptsFileName(const QString& address);
+    /// Of the address at one ledger (chain, contract).
+    [[nodiscard]] static QString receiptsFileName(const QString& address, std::uint64_t chainId, const QString& contract);
     /// The highspeed files' file in Config/ed3k (setFileMode).
     [[nodiscard]] static QString filesFileName();
     /// The anonymous credit key's file in Config/ed3k (§9.1).
@@ -230,6 +233,9 @@ public:
     [[nodiscard]] std::vector<StakeClaim> claims() const { return m_status.claims; }
 
 signals:
+    /// creditConfigure comes: the core drops its credit state (save it) / took it (give it back).
+    void aboutToConfigure();
+    void configured();
     /// Status changed (at most once a second for the counters).
     void statusChanged();
     /// The stake claims changed (added, read again, claimed, paid).
@@ -307,6 +313,7 @@ private:
     QString m_receiptsPath;          ///< of the configured address; empty: not configured
     bool m_receiptsLoaded = false;   ///< given to this configuration (or none kept): may be saved over
     QByteArray m_receiptsSaved;      ///< as last written
+    QTimer m_saveSoon;               ///< a receipt was taken or signed
     qint64 m_settleAt = 0;           ///< unix s of the next settleFirst(); 0: none
     /// (holder, day) → cumulative KiB signed (a receipt's kib is of the whole day)
     std::map<std::pair<::ed3k::event::CreditAddress, std::uint32_t>, std::uint64_t> m_kibSigned;

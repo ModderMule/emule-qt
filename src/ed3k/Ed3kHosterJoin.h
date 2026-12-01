@@ -498,8 +498,10 @@ private:
     };
     /// The last account check of host|user; kept in memory only.
     struct AccountStatus {
-        bool known = false;          ///< the check answered (false: it failed)
-        QString error;               ///< it failed: ResolverEvent::code
+        bool known = false;          ///< a check answered (false: none did, or not for long)
+        QString error;               ///< the last one failed: ResolverEvent::code
+        qint64 failedAt = 0;         ///< then
+        QString checkedPassword;     ///< what the check that answered used
         bool valid = false;
         bool premium = false;
         qint64 expires = 0;

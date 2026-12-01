@@ -152,7 +152,7 @@ protected:
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     void onDownloadHashes(const Download& d, const ::ed3k::Bytes& blob) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
-    [[nodiscard]] bool sharedGone(const Shared& s) const override;
+    [[nodiscard]] GoneCheck goneCheck(const Shared& s) const override;
     void onOtherEvent(const ::ed3k::Event& event) override;
     [[nodiscard]] bool wantsSet(const QString& owner) const override;
     void onSetManifest(const QString& owner, const ::ed3k::Root& root, const QByteArray& data) override;
@@ -191,6 +191,8 @@ private:
     void releaseReadHolds(const QString& itemId);
     /// The file of a member on disk now: tempPath, or finalPath once published.
     [[nodiscard]] QString memberPath(const QString& itemId, int fileIndex) const;
+    /// The places it may be, the first there counts. No disk access.
+    [[nodiscard]] QStringList memberPaths(const QString& itemId, int fileIndex) const;
     /// The member paths of @p itemId kept for after its row is cleared (keepMemberPaths).
     void rememberPaths(const QString& itemId);
     /// alias.md §3 "Deleted file": the verified members of a finished item not in incoming

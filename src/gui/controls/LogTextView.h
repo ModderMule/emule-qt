@@ -20,6 +20,8 @@
 
 #include <algorithm>
 
+class QMenu;
+
 namespace eMule {
 
 class LogTextView : public QTextBrowser {
@@ -62,6 +64,9 @@ public:
     /// Put the view back at @p value and stop following. For panes that rebuild
     /// their whole content: the position is re-applied as the layout catches up.
     void restoreScrollValue(int value);
+
+    /// The "Autoscroll" entry of the pane's own menu, for a pane that builds its menu itself.
+    void addAutoScrollAction(QMenu* menu);
 
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;

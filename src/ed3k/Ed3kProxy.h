@@ -71,6 +71,10 @@ public:
     void setCanSell(std::function<bool()> can) { m_canSell = std::move(can); }
     /// The credit status changed.
     void creditChanged() { publishAds(); }
+    /// What packmule needs for late receipts after a restart (§6.2): after paid pieces, back at start.
+    void saveState();
+    /// Credits were configured anew: the core has none of it any more.
+    void reloadState();
     /// Starts once the node runs: proxyConfig, the stored blobs, the ads.
     void start();
     void stop();
@@ -267,8 +271,6 @@ private:
     void refuse(std::uint64_t ask, std::uint32_t reason, std::uint64_t resumeAt = 0);
     void pause(std::uint64_t ask, std::uint64_t resumeAt);
     void saveBudget();
-    /// What packmule needs for late receipts after a restart (§6.2): after paid pieces, back at start.
-    void saveState();
     void loadState();
     [[nodiscard]] QString statePath() const;
     void loadBudget();

@@ -15,6 +15,7 @@
 #include "controls/LogTextView.h"
 #include "controls/NoNeighbourSelect.h"
 #include "utils/Appearance.h"
+#include "utils/ChatEditDialogs.h"
 #include "dialogs/AddFriendDialog.h"
 #include "utils/StringUtils.h"
 #include "dialogs/DetailDialog.h"
@@ -34,6 +35,7 @@
 #include <QMessageBox>
 #include <QCborArray>
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QDateTime>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -50,6 +52,7 @@
 #include <QSplitter>
 #include <QTabBar>
 #include <QScrollBar>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QUrl>
@@ -58,6 +61,9 @@
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
+#include <algorithm>
+#include <memory>
+
 #include "net/Address.h"
 #include "friends/FriendConnectProgress.h"
 #include "utils/ModalHost.h"
@@ -65,6 +71,21 @@
 namespace eMule {
 
 using namespace Ipc;
+
+namespace {
+
+// own messages may be changed this long (chat.md §2)
+constexpr qint64 kChatEditSecs = 15 * 60;
+constexpr qint64 kChatRetractSecs = 60 * 60;
+
+/// marks a log block as an own ed3k message that can be changed
+class ChatBlock : public QTextBlockUserData {
+public:
+    explicit ChatBlock(quint64 id) : id(id) {}
+    quint64 id;
+};
+
+} // namespace
 
 MessagesPanel::MessagesPanel(QWidget* parent)
     : QWidget(parent)
@@ -91,6 +112,8 @@ void MessagesPanel::setIpcClient(IpcClient* client)
     connect(m_ipc, &IpcClient::connected, this, [this]() {
         requestFriendList();
     });
+    connect(m_ipc, &IpcClient::connected, this, &MessagesPanel::updateSendState);
+    connect(m_ipc, &IpcClient::disconnected, this, &MessagesPanel::updateSendState);
 
     connect(m_ipc, &IpcClient::chatStateReceived,
             this, &MessagesPanel::onChatStatePush);
@@ -152,26 +175,22 @@ void MessagesPanel::onFriendClicked(const QModelIndex& index)
 
 void MessagesPanel::onSendClicked()
 {
-    if (!m_ipc || !m_ipc->isConnected())
-        return;
-    if (m_activeFriendHash.isEmpty())
+    if (!canSend())
         return;
 
     const QString text = m_messageInput->text().trimmed();
-    if (text.isEmpty())
-        return;
 
     // The reply can land after a tab switch, so the echo goes to the hash we sent to.
     const QString target = m_activeFriendHash;
     // was: IpcMessage(SendChatMessage) here; now per network (ChatNetwork::send), which
     // also reads an Error reply as a failure
-    networkFor(target).send(target, text, [self = QPointer<MessagesPanel>(this), target, text](bool ok) {
+    networkFor(target).send(target, text, [self = QPointer<MessagesPanel>(this), target, text](bool ok, quint64 id) {
         if (!self)
             return;
         if (!ok)
             self->appendChatStatus(target, tr(" ...failed"));
         else
-            self->appendChatMessage(target, tr("Me"), text, true);
+            self->appendChatMessage(target, tr("Me"), text, true, id);
         if (target == self->m_activeFriendHash)
             self->updateChatDisplay();
     });
@@ -182,6 +201,14 @@ void MessagesPanel::onSendClicked()
 
 bool MessagesPanel::eventFilter(QObject* obj, QEvent* event)
 {
+    if (m_chatBrowser && obj == m_chatBrowser->viewport() && event->type() == QEvent::ContextMenu) {
+        auto* ce = static_cast<QContextMenuEvent*>(event);
+        const auto* block = dynamic_cast<const ChatBlock*>(m_chatBrowser->cursorForPosition(ce->pos()).block().userData());
+        if (block) {
+            showChatMenu(ce);
+            return true;
+        }
+    }
     if (obj == m_messageInput && event->type() == QEvent::KeyPress) {
         const auto* ke = static_cast<QKeyEvent*>(event);
         if (ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down) {
@@ -221,9 +248,9 @@ void MessagesPanel::onChatMessagePush(const IpcMessage& msg)
 }
 
 void MessagesPanel::receiveChatMessage(const QString& senderHash, const QString& senderName,
-                                       const QString& message)
+                                       const QString& message, quint64 id)
 {
-    appendChatMessage(senderHash, senderName, message, false);
+    appendChatMessage(senderHash, senderName, message, false, id);
 
     // A new session opens behind the one being read (MFC StartSession(sender, false));
     // the first tab becomes current on its own.
@@ -246,15 +273,20 @@ void MessagesPanel::onFriendListPush(const IpcMessage& /*msg*/)
     requestFriendList();
 }
 
-// [node, name, text, id]: an ed3k chat keyed "ed3k:<node>"; a stranger by its node
+// [node, name, text, id, edits, retract]: an ed3k chat keyed "ed3k:<node>"; a stranger by its node
 void MessagesPanel::onEd3kChatMessagePush(const IpcMessage& msg)
 {
     const QString node = msg.fieldString(0);
     if (node.isEmpty())
         return;
     const QString name = msg.fieldString(1);
+    // chat.md §2: a change of a message held; else shown as any
+    if (const auto edits = quint64(msg.fieldInt(4)); edits != 0
+        && applyChatChange(FriendListModel::ed3kKey(node), edits, msg.fieldString(2), msg.fieldBool(5), false))
+        return;
     receiveChatMessage(FriendListModel::ed3kKey(node),
-                       name.isEmpty() ? tr("ed3k %1").arg(node.left(8)) : name, msg.fieldString(2));
+                       name.isEmpty() ? tr("ed3k %1").arg(node.left(8)) : name, msg.fieldString(2),
+                       quint64(msg.fieldInt(3)));
 }
 
 void MessagesPanel::onEd3kChatStatePush(const IpcMessage& msg)
@@ -413,6 +445,7 @@ void MessagesPanel::setupUi()
     // Chat browser
     m_chatBrowser = new LogTextView(rightWidget);
     m_chatBrowser->setReadOnly(true);
+    m_chatBrowser->viewport()->installEventFilter(this);   // Edit, Delete (chat.md §2)
     SkinColors::bind(m_chatBrowser, {QStringLiteral("Chat")});
     // A friend's ed2k:// link has to reach the importer, not the OS.
     TextLinks::wireLinkClicks(m_chatBrowser, this,
@@ -442,6 +475,8 @@ void MessagesPanel::setupUi()
 
     connect(m_sendBtn, &QPushButton::clicked, this, &MessagesPanel::onSendClicked);
     connect(m_closeBtn, &QPushButton::clicked, this, &MessagesPanel::onCloseClicked);
+    connect(m_messageInput, &QLineEdit::textChanged, this, &MessagesPanel::updateSendState);
+    updateSendState();
     connect(m_messageInput, &QLineEdit::returnPressed, this, &MessagesPanel::onSendClicked);
     m_messageInput->installEventFilter(this);
 
@@ -774,11 +809,20 @@ void MessagesPanel::updateChatDisplay()
             return smileys ? Smileys::render(text) : text.toHtmlEscaped();
         };
         // privacy: web links only when asked (Options › Messages)
-        const QString escapedText = TextLinks::linkifyChat(msg.text, render, thePrefs.chatWebLinks());
+        QString escapedText = TextLinks::linkifyChat(msg.text, render, thePrefs.chatWebLinks());
+        if (msg.retracted)
+            escapedText = QStringLiteral("<font color='gray'>%1</font>").arg(tr("Message deleted").toHtmlEscaped());
+        else if (msg.edited)
+            escapedText += QStringLiteral(" <font color='gray'>%1</font>").arg(tr("(edited)").toHtmlEscaped());
+        QTextDocument* doc = m_chatBrowser->document();
+        const int before = doc->isEmpty() ? 0 : doc->blockCount();
         m_chatBrowser->append(
             QStringLiteral("<font color='gray'>[%1]</font> "
                            "<font color='%2'><b>%3:</b></font> %4")
                 .arg(ts, color, msg.sender.toHtmlEscaped(), escapedText));
+        if (msg.outgoing && msg.id != 0)
+            for (QTextBlock b = doc->findBlockByNumber(before); b.isValid(); b = b.next())
+                b.setUserData(new ChatBlock(msg.id));
     }
 
     if (keepPosition)
@@ -865,14 +909,97 @@ void MessagesPanel::appendChatStatus(const QString& friendHash, const QString& t
 }
 
 void MessagesPanel::appendChatMessage(const QString& friendHash, const QString& sender,
-                                       const QString& text, bool outgoing)
+                                       const QString& text, bool outgoing, quint64 id)
 {
     ChatMsg cm;
+    cm.id = id;
     cm.sender = sender;
     cm.text = text;
     cm.outgoing = outgoing;
     cm.timestamp = QDateTime::currentSecsSinceEpoch();
     m_chatHistory[friendHash].append(std::move(cm));
+}
+
+bool MessagesPanel::applyChatChange(const QString& key, quint64 id, const QString& text, bool retract, bool outgoing)
+{
+    const auto it = m_chatHistory.find(key);
+    if (it == m_chatHistory.end())
+        return false;
+    for (ChatMsg& m : *it) {
+        if (m.system || m.id != id || m.outgoing != outgoing)
+            continue;
+        if (!m.retracted) {   // final
+            m.retracted = retract;
+            m.edited = !retract;
+            m.text = retract ? QString() : text;
+            if (key == m_activeFriendHash)
+                updateChatDisplay();
+        }
+        return true;
+    }
+    return false;
+}
+
+void MessagesPanel::showChatMenu(QContextMenuEvent* event)
+{
+    const auto* block = dynamic_cast<const ChatBlock*>(m_chatBrowser->cursorForPosition(event->pos()).block().userData());
+    const std::unique_ptr<QMenu> menu(m_chatBrowser->createStandardContextMenu(event->pos()));
+    if (block) {
+        const QString key = m_activeFriendHash;
+        const quint64 id = block->id;
+        const auto history = m_chatHistory.value(key);
+        const auto msg = std::ranges::find_if(history, [id](const ChatMsg& m) { return m.outgoing && m.id == id; });
+        const qint64 age = msg != history.cend() && !msg->retracted ? QDateTime::currentSecsSinceEpoch() - msg->timestamp : kChatRetractSecs + 1;
+        if (age <= kChatRetractSecs) {
+            QAction* first = menu->actions().value(0);
+            if (age <= kChatEditSecs) {
+                auto* edit = new QAction(tr("Edit..."), menu.get());
+                connect(edit, &QAction::triggered, this, [this, key, id] { changeChatMessage(key, id, false); });
+                menu->insertAction(first, edit);
+            }
+            auto* del = new QAction(tr("Delete message..."), menu.get());
+            connect(del, &QAction::triggered, this, [this, key, id] { changeChatMessage(key, id, true); });
+            menu->insertAction(first, del);
+            menu->insertSeparator(first);
+        }
+    }
+    m_chatBrowser->addAutoScrollAction(menu.get());
+    menu->exec(event->globalPos());
+}
+
+void MessagesPanel::changeChatMessage(const QString& key, quint64 id, bool retract)
+{
+    const auto send = [self = QPointer<MessagesPanel>(this), key, id, retract](const QString& text) {
+        if (!self || !self->m_ipc || !self->m_ipc->isConnected())
+            return;
+        self->networkFor(key).change(key, id, text, retract, [self, key, id, text, retract](bool ok) {
+            if (!self)
+                return;
+            if (ok) {
+                self->applyChatChange(key, id, text, retract, true);
+                return;
+            }
+            self->appendChatStatus(key, tr(" ...failed"));
+            if (key == self->m_activeFriendHash)
+                self->updateChatDisplay();
+        });
+    };
+    if (retract) {
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Delete message"), ChatEditDialogs::deleteText(),
+                                    QMessageBox::Yes | QMessageBox::No, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setDefaultButton(QMessageBox::No);
+        connect(box, &QMessageBox::finished, this, [send](int answer) {
+            if (answer == QMessageBox::Yes)
+                send({});
+        });
+        box->open();
+        return;
+    }
+    const auto history = m_chatHistory.value(key);
+    const auto msg = std::ranges::find_if(history, [id](const ChatMsg& m) { return m.outgoing && m.id == id; });
+    if (msg != history.cend())
+        ChatEditDialogs::editText(this, msg->text, send);
 }
 
 QString MessagesPanel::saveSelection() const
@@ -1041,6 +1168,7 @@ void MessagesPanel::closeChatTab(int tabIndex)
 
     if (m_chatTabBar->count() == 0) {
         m_activeFriendHash.clear();
+        updateSendState();
         updateChatDisplay();
         updateInfoSection(-1);
     }
@@ -1051,16 +1179,29 @@ void MessagesPanel::updateTabBarVisibility()
     m_chatTabBar->setVisible(m_chatTabBar->count() > 0);
 }
 
+bool MessagesPanel::canSend() const
+{
+    return m_ipc && m_ipc->isConnected() && !m_activeFriendHash.isEmpty()
+        && !m_messageInput->text().trimmed().isEmpty();
+}
+
+void MessagesPanel::updateSendState()
+{
+    m_sendBtn->setEnabled(canSend());
+}
+
 void MessagesPanel::onChatTabChanged(int index)
 {
     if (index < 0 || index >= m_chatTabBar->count()) {
         m_activeFriendHash.clear();
+        updateSendState();
         updateChatDisplay();
         return;
     }
 
     const QString hash = m_chatTabBar->tabData(index).toString();
     m_activeFriendHash = hash;
+    updateSendState();
     updateChatDisplay();
     setNotify(hash, false);   // MFC ShowChat clears it on selection
 

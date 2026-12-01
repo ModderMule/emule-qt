@@ -15,6 +15,11 @@ FriendNetwork ChatNetwork::networkOf(const QString& key)
     return FriendListModel::ed3kNodeOf(key).isEmpty() ? FriendNetwork::Ed2k : FriendNetwork::Ed3k;
 }
 
+void ChatNetwork::change(const QString&, quint64, const QString&, bool, std::function<void(bool)> done)
+{
+    done(false);   // eD2K has no edits
+}
+
 bool ChatNetwork::online() const
 {
     return m_ipc && m_ipc->isConnected();
@@ -24,7 +29,7 @@ bool ChatNetwork::online() const
 // eD2K
 // ---------------------------------------------------------------------------
 
-void Ed2kChatNetwork::send(const QString& key, const QString& text, std::function<void(bool)> done)
+void Ed2kChatNetwork::send(const QString& key, const QString& text, std::function<void(bool, quint64)> done)
 {
     IpcMessage msg(IpcMsgType::SendChatMessage);
     msg.append(key);
@@ -33,7 +38,7 @@ void Ed2kChatNetwork::send(const QString& key, const QString& text, std::functio
         // An Error reply arrives through this same callback, and its field 0 is the
         // numeric code — reading it as a bool silently swallowed the failure, so a
         // message to an offline friend simply vanished.
-        done(resp.type() != IpcMsgType::Error && resp.fieldBool(0));
+        done(resp.type() != IpcMsgType::Error && resp.fieldBool(0), 0);
     });
 }
 
@@ -85,12 +90,27 @@ void Ed2kChatNetwork::requestFriends(QObject* owner, std::function<void(const QC
 // ed3k
 // ---------------------------------------------------------------------------
 
-void Ed3kChatNetwork::send(const QString& key, const QString& text, std::function<void(bool)> done)
+void Ed3kChatNetwork::send(const QString& key, const QString& text, std::function<void(bool, quint64)> done)
 {
     IpcMessage msg(IpcMsgType::SendEd3kChat);
     msg.append(FriendListModel::ed3kNodeOf(key));
     msg.append(text);
     // ok: queued; delivery comes as PushEd3kChatSent / _Failed
+    m_ipc->sendRequest(std::move(msg), [done = std::move(done)](const IpcMessage& resp) {
+        const bool ok = resp.type() != IpcMsgType::Error && resp.fieldBool(0);
+        // a long text goes as several messages: not changed as one
+        const QCborArray ids = ok ? resp.fieldArray(1) : QCborArray();
+        done(ok, ids.size() == 1 ? quint64(ids.first().toInteger()) : 0);
+    });
+}
+
+void Ed3kChatNetwork::change(const QString& key, quint64 id, const QString& text, bool retract, std::function<void(bool)> done)
+{
+    IpcMessage msg(IpcMsgType::SendEd3kChat);
+    msg.append(FriendListModel::ed3kNodeOf(key));
+    msg.append(text);
+    msg.append(qint64(id));
+    msg.append(retract);
     m_ipc->sendRequest(std::move(msg), [done = std::move(done)](const IpcMessage& resp) {
         done(resp.type() != IpcMsgType::Error && resp.fieldBool(0));
     });

@@ -235,6 +235,22 @@ void WebServer::addEd3kOperations()
         add(op);
     }
     {
+        // no MCP tool: ties peers to ledger accounts
+        Operation op = make("ed3k.creditPeers", Method::Get, "/api/v1/ed3k/credit-peers", "ed3k",
+                            "Credit addresses of connected peers",
+                            "Peers connected now that stated a credit address (chain account) on a file "
+                            "stream: node (hex), address (0x…), queued (it waits or downloads here; else it "
+                            "is downloaded from) and proved (it showed that it holds the key). Hiding peers "
+                            "are left out. Nothing is kept.");
+        op.flags = ReadOnly | Paged;
+        op.handler = [this](const Call& c) {
+            if (!m_ed3kBackend || !m_ed3kBackend->available())
+                return ed3kUnavailable();
+            return pageOf(c, m_ed3kBackend->creditPeers().toJsonArray());
+        };
+        add(op);
+    }
+    {
         Operation op = make("ed3k.get", Method::Get, "/api/v1/ed3k/downloads/{root}", "ed3k",
                             "One ed3k download");
         op.flags = ReadOnly;

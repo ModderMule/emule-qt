@@ -20,9 +20,11 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QTest>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <limits>
 #include <thread>
@@ -176,6 +178,9 @@ private slots:
     void aDeclinedFileIsSharedNotPublished();
     void aListingWithdrawsAndUnlistingPublishes();
     void theUploadQueueServesInTurn();
+    void aHungDiskHoldsUpItsOwnUploadsOnly();
+    void readsOfAClosedStreamAreSkipped();
+    void aGoneFileIsUnsharedAfterAFailedRead();
     void keywordsArePublishedUnlessHeldBack();
     void anUnreadableFileIsHashedAgainLater();
     void anAnonymousFileDownloadedElsewhereIsToldOnce();
@@ -572,6 +577,144 @@ void tst_Ed3kShared::aRemovedFileIsNotShared()
     shared.setEnabled(true);
     QVERIFY(shared.isStarted());
     QTRY_VERIFY_WITH_TIMEOUT(shared.rootOf(md4).has_value(), 20000);
+    shared.stop();
+}
+
+// reads are per drive: a disk that hangs stalls the uploads from it, not those of another
+void tst_Ed3kShared::aHungDiskHoldsUpItsOwnUploadsOnly()
+{
+    QTemporaryDir da, db, dc;
+    QVERIFY(da.isValid() && db.isValid() && dc.isValid());
+    QVERIFY(QDir(da.path()).mkpath(QStringLiteral("A")) && QDir(da.path()).mkpath(QStringLiteral("B")));
+    Ed3kSession a, b, c;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    QVERIFY(c.start(loopback(dc.path())));
+    a.reads().setDriveResolver([](const QString& path) { return QFileInfo(path).dir().dirName(); });
+    a.reads().setWarnMs(60000, 100);
+    QSemaphore gate;
+    a.reads().setBeforeReadHook([&gate](const QString& path) {
+        if (QFileInfo(path).dir().dirName() == QStringLiteral("A"))
+            gate.acquire();
+    });
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });   // never left hanging
+
+    FakeSource src;
+    const auto put = [&](const QString& disk, int seed) {
+        const QByteArray data = payload(int(2 * kBlock + 4321), seed);
+        const QString path = QDir(da.path()).filePath(disk + QStringLiteral("/f.bin"));
+        if (writeFile(path, data))
+            src.entries.push_back(SharedEntry{QByteArray(16, char(0x60 + seed)), path, QStringLiteral("f.bin"), std::uint64_t(data.size())});
+        return data;
+    };
+    const QByteArray dataA = put(QStringLiteral("A"), 1);
+    const QByteArray dataB = put(QStringLiteral("B"), 2);
+    Ed3kShared shared(a, src, da.path());
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 20000);
+
+    Fetcher fromA(b, db.path()), fromB(c, dc.path());
+    for (Fetcher* f : {&fromA, &fromB}) {
+        f->setSearchEnabled(false);
+        f->start();
+    }
+    QVERIFY(fromA.fetch(rootOf(dataA), std::uint64_t(dataA.size()), sourceOf(a)));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.readsInFlight() > 0, 20000);
+    QVERIFY(fromB.fetch(rootOf(dataB), std::uint64_t(dataB.size()), sourceOf(a)));
+    QTRY_VERIFY_WITH_TIMEOUT(fromB.got == dataB, 20000);
+    QVERIFY(fromA.got.isEmpty());
+    QVERIFY(a.reads().driveCount() >= 2);
+    QTRY_VERIFY_WITH_TIMEOUT(a.reads().warnings() > 0, 5000);
+
+    gate.release(1000);
+    QTRY_VERIFY_WITH_TIMEOUT(fromA.got == dataA, 20000);
+    fromA.stop();
+    fromB.stop();
+    shared.stop();
+}
+
+// a stream that closes while its disk hangs: its reads that wait are not made later
+void tst_Ed3kShared::readsOfAClosedStreamAreSkipped()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    QSemaphore gate;
+    std::vector<std::uint64_t> ids;
+    connect(&a, &Ed3kSession::eventPolled, this, [&](const ::ed3k::Event& ev, bool*) {
+        if (const auto* w = std::get_if<::ed3k::event::WantBlock>(&ev))
+            ids.push_back(w->id);
+    });
+    std::atomic<int> reads{0};
+    a.reads().setBeforeReadHook([&](const QString&) {
+        ++reads;
+        gate.acquire();
+    });
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });
+
+    FakeSource src;
+    const QByteArray data = payload(int(6 * kBlock), 7);
+    const QString path = QDir(da.path()).filePath(QStringLiteral("f.bin"));
+    QVERIFY(writeFile(path, data));
+    src.entries.push_back(SharedEntry{QByteArray(16, char(0x67)), path, QStringLiteral("f.bin"), std::uint64_t(data.size())});
+    Ed3kShared shared(a, src, da.path());
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+
+    Fetcher from(b, db.path());
+    from.setSearchEnabled(false);
+    from.start();
+    QVERIFY(from.fetch(rootOf(data), std::uint64_t(data.size()), sourceOf(a)));
+    // one hangs, at least one waits behind it
+    QTRY_VERIFY_WITH_TIMEOUT(shared.readsInFlight() >= 2 && reads == 1, 20000);
+    from.stop();
+    b.pump();
+    const auto noneWanted = [&] {
+        return std::ranges::none_of(ids, [&](std::uint64_t id) { return a.engine()->blockWanted(id); });
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(noneWanted(), 60000);
+    gate.release(1000);
+    QTRY_COMPARE_WITH_TIMEOUT(shared.readsInFlight(), std::size_t(0), 10000);
+    QCOMPARE(reads.load(), 1);
+    shared.stop();
+}
+
+// a read that fails: the file is looked at on a worker, gone → not shared any more
+void tst_Ed3kShared::aGoneFileIsUnsharedAfterAFailedRead()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    FakeSource src;
+    const QByteArray data = payload(int(6 * kBlock), 8);
+    const QByteArray md4(16, char(0x68));
+    const QString path = QDir(da.path()).filePath(QStringLiteral("f.bin"));
+    QVERIFY(writeFile(path, data));
+    src.entries.push_back(SharedEntry{md4, path, QStringLiteral("f.bin"), std::uint64_t(data.size())});
+    Ed3kShared shared(a, src, da.path());
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+    QVERIFY(shared.rootOf(md4).has_value());
+
+    std::atomic<int> reads{0};
+    a.reads().setBeforeReadHook([&](const QString&) {
+        if (reads++ == 0)
+            QFile::remove(path);
+    });
+    Fetcher from(b, db.path());
+    from.setSearchEnabled(false);
+    from.start();
+    QVERIFY(from.fetch(rootOf(data), std::uint64_t(data.size()), sourceOf(a)));
+    QTRY_VERIFY_WITH_TIMEOUT(!shared.rootOf(md4).has_value(), 20000);
+    QVERIFY(reads > 0);
+    from.stop();
     shared.stop();
 }
 

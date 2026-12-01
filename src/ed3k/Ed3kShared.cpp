@@ -828,19 +828,25 @@ void Ed3kShared::onHashesLost(const ffi::Root& root)
         return;
     logWarning(QStringLiteral("stored block hashes of \"%1\" unreadable, hashed again").arg(c->second.path));
     // dropped and taken again on the next turn (recheck): hashed, as a cache miss
-    m_suspects.insert(c->first);
+    m_suspects.try_emplace(c->first);
     m_recheckTimer.start();
 }
 
-bool Ed3kShared::sharedGone(const Shared& s) const
+Ed3kJoinBase::GoneCheck Ed3kShared::goneCheck(const Shared& s) const
+{
+    const File* f = fileOfMember(s.member);
+    return f ? GoneCheck{false, {f->entry.path}} : GoneCheck{true, {}};
+}
+
+bool Ed3kShared::sharedGone(const Shared& s, const FileStat& stat) const
 {
     const File* f = fileOfMember(s.member);
     if (!f)
         return true;
-    if (unchanged(f->entry.path, f->entry.size, f->mtimeMs))
+    if (stat.isFile && std::uint64_t(stat.size) == f->entry.size && stat.mtimeMs == f->mtimeMs)
         return false;   // a read error only
     // the base closes the share; the file is dropped and taken again on the next turn
-    m_suspects.insert(f->entry.md4);
+    m_suspects[f->entry.md4] = stat;
     m_recheckTimer.start();
     return true;
 }
@@ -862,7 +868,7 @@ void Ed3kShared::saveOwner(const QString& owner)
 // private
 // ---------------------------------------------------------------------------
 
-void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly)
+void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* stat)
 {
     const bool byPath = entry.md4.startsWith('\x01');
     if ((entry.md4.size() != 16 && !byPath) || entry.size == 0 || entry.path.isEmpty())
@@ -881,6 +887,8 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly)
     qint64 mtimeMs = kMtimeUnknown;
     if (const auto known = listedDateMs(entry, byPath, aliasOnly)) {
         mtimeMs = *known;
+    } else if (stat) {
+        mtimeMs = stat->mtimeMs;
     } else if (entry.fileDate == 0 || hasCacheFor(entry, byPath)) {
         // unknown date, or a cached one off by a DST hour: stat'ed as before
         const QFileInfo fi(entry.path);
@@ -1128,43 +1136,55 @@ void Ed3kShared::hashNext()
                 continue;
             File& f = it->second;
             f.queued = false;
-            if (f.mtimeMs == kMtimeUnknown)
-                f.mtimeMs = mtimeOf(f.entry.path);   // one stat per hashed file, not per added one
             m_hashingVolumes.insert(volume);
             ++m_hashCount;
             const QString path = f.entry.path;
-            const qint64 mtime = f.mtimeMs;
             if (!m_runTimer.isValid()) {
                 m_runTimer.start();
                 m_runFiles = 0;
                 m_runBytes = 0;
                 logInfo(QStringLiteral("hashing %1 file(s)").arg(hashQueueSize() + 1));
             }
-            // per file like eD2K's "Hashing file": own switch, a big share floods the log
-            if (lcEmuleSharedVerbose().isDebugEnabled())
-                logInfo(QStringLiteral("Hashing file: \"%1\"").arg(QDir::toNativeSeparators(path)));
-            QElapsedTimer fileTimer;
-            fileTimer.start();
-            const bool withEd2k = wantsEd2k(f) && m_ed2kHashing;
-            hashInBackground(path, [this, md4, path, mtime, fileTimer, volume](std::optional<FileHash> hashed) {
-                m_hashingVolumes.erase(volume);
-                if (hashed) {
-                    ++m_runFiles;
-                    m_runBytes += static_cast<qint64>(hashed->size);
-                    if (lcEmuleSharedVerbose().isDebugEnabled())
-                        logInfo(QStringLiteral("Hashed \"%1\" (%2 bytes) in %3 ms")
-                                    .arg(argStr(QDir::toNativeSeparators(path)), argStr(hashed->size), argStr(fileTimer.elapsed())));
-                }
-                onHashed(md4, path, mtime, hashed);
-                hashNext();
-                if (m_hashingVolumes.empty())
-                    endHashRun();
-                pumpSession();
-            }, withEd2k);
+            if (f.mtimeMs != kMtimeUnknown) {
+                startHash(md4, path, f.mtimeMs, volume);
+                break;
+            }
+            // one stat per hashed file, not per added one; was on the main thread
+            statInBackground({path}, [this, md4, path, volume](FileStat stat) {
+                if (const auto f = m_files.find(md4); f != m_files.end() && f->second.entry.path == path)
+                    f->second.mtimeMs = stat.mtimeMs;
+                startHash(md4, path, stat.mtimeMs, volume);
+            });
             break;
         }
     }
     std::erase_if(m_hashQueues, [this](const auto& q) { return q.second.empty() && !m_hashingVolumes.contains(q.first); });
+}
+
+void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume)
+{
+    // per file like eD2K's "Hashing file": own switch, a big share floods the log
+    if (lcEmuleSharedVerbose().isDebugEnabled())
+        logInfo(QStringLiteral("Hashing file: \"%1\"").arg(QDir::toNativeSeparators(path)));
+    QElapsedTimer fileTimer;
+    fileTimer.start();
+    const auto f = m_files.find(md4);   // removed meanwhile: onHashed sees to it
+    const bool withEd2k = f != m_files.end() && wantsEd2k(f->second) && m_ed2kHashing;
+    hashInBackground(path, [this, md4, path, mtime, fileTimer, volume](std::optional<FileHash> hashed) {
+        m_hashingVolumes.erase(volume);
+        if (hashed) {
+            ++m_runFiles;
+            m_runBytes += static_cast<qint64>(hashed->size);
+            if (lcEmuleSharedVerbose().isDebugEnabled())
+                logInfo(QStringLiteral("Hashed \"%1\" (%2 bytes) in %3 ms")
+                            .arg(argStr(QDir::toNativeSeparators(path)), argStr(hashed->size), argStr(fileTimer.elapsed())));
+        }
+        onHashed(md4, path, mtime, hashed);
+        hashNext();
+        if (m_hashingVolumes.empty())
+            endHashRun();
+        pumpSession();
+    }, withEd2k);
 }
 
 void Ed3kShared::onHashed(const QByteArray& md4, const QString& path, qint64 mtimeMs, const std::optional<FileHash>& hashed)
@@ -1177,7 +1197,7 @@ void Ed3kShared::onHashed(const QByteArray& md4, const QString& path, qint64 mti
         return;
     if (f.entry.path != path) {
         // relocated while hashed: again under the new path
-        f.mtimeMs = mtimeOf(f.entry.path);
+        f.mtimeMs = kMtimeUnknown;
         enqueueHash(f);
         return;
     }
@@ -1243,7 +1263,7 @@ void Ed3kShared::rehash(const QByteArray& md4)
     if (!m_started || it == m_files.end() || it->second.shared)
         return;   // stopped, removed or shared meanwhile
     File& f = it->second;
-    f.mtimeMs = mtimeOf(f.entry.path);
+    f.mtimeMs = kMtimeUnknown;   // stat'ed when hashed, on a worker
     enqueueHash(f);
     hashNext();
     pumpSession();
@@ -1252,7 +1272,7 @@ void Ed3kShared::rehash(const QByteArray& md4)
 void Ed3kShared::recheck()
 {
     const auto suspects = std::exchange(m_suspects, {});
-    for (const QByteArray& md4 : suspects) {
+    for (const auto& [md4, seen] : suspects) {
         // a path-keyed one is not in the share list by MD4: taken again from its entry
         std::optional<SharedEntry> again;
         bool aliasOnly = false;
@@ -1263,10 +1283,10 @@ void Ed3kShared::recheck()
         remove(md4);
         m_cache.erase(md4);
         if (again) {
-            again->size = std::uint64_t(std::max<qint64>(0, QFileInfo(again->path).size()));
-            add(*again, aliasOnly);
+            again->size = std::uint64_t(std::max<qint64>(0, seen ? seen->size : QFileInfo(again->path).size()));
+            add(*again, aliasOnly, seen ? &*seen : nullptr);
         } else if (auto e = m_source.find(md4)) {
-            add(*e);
+            add(*e, false, seen ? &*seen : nullptr);
         }
     }
     scheduleSave(kOwner);

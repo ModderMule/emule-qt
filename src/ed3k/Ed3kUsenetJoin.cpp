@@ -366,7 +366,7 @@ void Ed3kUsenetJoin::onItemRemoved(const QString& itemId, bool deleteFiles)
         for (const DeletedFile& f : deletedOf(itemId))
             endDeleted(f.root, QStringLiteral("removed by the user"));
     // a row cleared, its files left (incoming) or volumes deleted (alias.md §3): the set,
-    // members and ALIAS records stay out as long as the files do (sharedGone, keepsOwner at
+    // members and ALIAS records stay out as long as the files do (goneCheck, keepsOwner at
     // the next start), or the deleted ones are kept
     if (clearedKept(itemId) || hasDeleted(itemId)) {
         logEd3k(QStringLiteral("ed3k usenet: %1 cleared from the queue, its files stay shared").arg(itemId));
@@ -1188,19 +1188,23 @@ bool Ed3kUsenetJoin::sealHold(const QString& itemId, int fileIndex)
 
 QString Ed3kUsenetJoin::memberPath(const QString& itemId, int fileIndex) const
 {
+    const QStringList paths = memberPaths(itemId, fileIndex);
+    return paths.size() > 1 && !QFileInfo::exists(paths.first()) ? paths.last() : paths.value(0);
+}
+
+QStringList Ed3kUsenetJoin::memberPaths(const QString& itemId, int fileIndex) const
+{
     const auto* item = m_queue.findItem(itemId);
     if (!item) {
         // cleared from the queue: where its file was kept (clearedKept)
         const auto c = m_cleared.find(itemId);
-        return c == m_cleared.end() ? QString() : c->second.value(fileIndex);
+        return c == m_cleared.end() ? QStringList() : QStringList{c->second.value(fileIndex)};
     }
     if (fileIndex < 0 || fileIndex >= item->files.size())
         return {};
     const auto& st = item->files.at(fileIndex);
     // resolved on every call: sealFile() renames tempPath, publishing moves it again
-    if (!st.finalPath.isEmpty() && QFileInfo::exists(st.finalPath))
-        return st.finalPath;
-    return st.tempPath;
+    return st.finalPath.isEmpty() ? QStringList{st.tempPath} : QStringList{st.finalPath, st.tempPath};
 }
 
 std::optional<QByteArray> Ed3kUsenetJoin::readMember(const QString& itemId, int fileIndex, std::uint64_t offset,
@@ -1215,13 +1219,18 @@ std::optional<Ed3kJoinBase::FileRead> Ed3kUsenetJoin::sharedRead(const Shared& s
     const auto post = findPost(s.owner);
     if (post && !post->join.servable(std::uint64_t(s.member), offset, len))
         return std::nullopt;
-    return FileRead{memberPath(s.owner, s.member), offset, len};
+    // which of the two is there: the worker sees (was: a stat on the main thread per block)
+    const QStringList paths = memberPaths(s.owner, s.member);
+    return FileRead{paths.value(0), offset, len, -1, -1, paths.value(1)};
 }
 
-bool Ed3kUsenetJoin::sharedGone(const Shared& s) const
+Ed3kJoinBase::GoneCheck Ed3kUsenetJoin::goneCheck(const Shared& s) const
 {
     // the item is done and its file gone (unpacked volumes, moved)
-    return !findPost(s.owner) && !QFileInfo::exists(memberPath(s.owner, s.member));
+    if (findPost(s.owner))
+        return {};
+    const QStringList paths = memberPaths(s.owner, s.member);
+    return GoneCheck{paths.value(0).isEmpty(), paths};
 }
 
 void Ed3kUsenetJoin::startDownload(const QString& itemId, int fileIndex)

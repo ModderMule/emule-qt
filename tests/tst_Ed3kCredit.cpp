@@ -313,7 +313,7 @@ void tst_Ed3kCredit::configureReachesTheLedger()
 
 void tst_Ed3kCredit::receiptsAreKept()
 {
-    // the receipts' file: written at a stop, given back at the next start, another ledger's not taken
+    // the receipts' file: written at a stop, given back at the next start, one per ledger
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     QString path;
@@ -325,11 +325,13 @@ void tst_Ed3kCredit::receiptsAreKept()
         Ed3kCreditBridge::setCredit(&c);
         c.setConfig(testChain(), 0);
         QVERIFY2(c.status().configured, qPrintable(c.status().problem));
-        path = QDir(eMule::ed3k::stateDir(dir.path())).filePath(Ed3kCredit::receiptsFileName(c.status().address));
+        path = QDir(eMule::ed3k::stateDir(dir.path())).filePath(Ed3kCredit::receiptsFileName(c.status().address, testChain().chainId, testChain().contract));
         const QCborMap credit = Ed3kBridge::statusToCbor().value(QStringLiteral("credit")).toMap();
         QCOMPARE(credit.value(QStringLiteral("pending")).toInteger(-1), qint64(0));
         QCOMPARE(credit.value(QStringLiteral("coin")).toInteger(-1), qint64(0));
+        QVERIFY(Ed3kCreditBridge::peersToCbor().isEmpty());   // nobody connected
         s.stop();
+        QVERIFY(Ed3kCreditBridge::peersToCbor().isEmpty());
     }
     Ed3kBridge::setSession(nullptr);
     Ed3kCreditBridge::setCredit(nullptr);
@@ -337,7 +339,7 @@ void tst_Ed3kCredit::receiptsAreKept()
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QByteArray saved = f.readAll();
     f.close();
-    QCOMPARE(saved.mid(8, 4), QByteArray("CRS1"));
+    QCOMPARE(saved.mid(8, 4), QByteArray("CRS2"));
     {
         Ed3kSession s;
         QVERIFY(s.start(loopback(dir.path())));
@@ -358,12 +360,26 @@ void tst_Ed3kCredit::receiptsAreKept()
         p.chainId = 31338;
         c.setConfig(p, 0);
         QVERIFY(c.status().configured);
-        QVERIFY(QFile::exists(path + QStringLiteral(".old")));
         s.stop();
     }
-    QFile old(path + QStringLiteral(".old"));
-    QVERIFY(old.open(QIODevice::ReadOnly));
-    QCOMPARE(old.readAll(), saved);
+    // each ledger has its own file
+    QVERIFY(!QFile::exists(path + QStringLiteral(".old")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), saved);
+    f.close();
+    // the one file of before is taken by its ledger only
+    const QString before = QDir(QFileInfo(path).path()).filePath(QStringLiteral("credit-receipts-%1.dat").arg(QFileInfo(path).fileName().section(u'-', 2, 2)));
+    QVERIFY(QFile::rename(path, before));
+    {
+        Ed3kSession s;
+        QVERIFY(s.start(loopback(dir.path())));
+        Ed3kCredit c(s, dir.path());
+        c.setConfig(testChain(), 0);
+        QVERIFY(c.status().configured);
+        s.stop();
+    }
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), saved);
 }
 
 void tst_Ed3kCredit::wrongChainIsNotUsed()
