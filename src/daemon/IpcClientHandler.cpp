@@ -986,7 +986,7 @@ void IpcClientHandler::handleGetKnownClients(const IpcMessage& msg)
             clients.append(m);
         });
     }
-    Ed3kUploadsBridge::appendBuddies(clients);
+    Ed3kUploadsBridge::appendKnown(clients);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(clients)));
 }
 

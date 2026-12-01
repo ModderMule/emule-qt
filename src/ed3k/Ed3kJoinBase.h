@@ -136,6 +136,16 @@ public:
                                                           const ffi::NodeId& node);
     /// The sources of @p session holding an upload slot for us (the Downloading list).
     [[nodiscard]] static std::vector<SourceInfo> downloadingAt(const Ed3kSession& session);
+    /// A node any join of @c session downloads from or waits for, without its file (Known Clients).
+    struct SourceNode {
+        ffi::KeyKind key = ffi::KeyKind::Node;
+        ffi::NodeId node;
+        std::optional<ffi::Address> endpoint;    ///< none: relays only, or the anonymous key
+        bool holding = false;                    ///< holds an upload slot there
+        QStringList joins;                       ///< tags of the torrent/usenet/hoster joins that want it
+    };
+    /// Each node once.
+    [[nodiscard]] static std::vector<SourceNode> sourceNodesAt(const Ed3kSession& session);
     /// Tag of the first torrent/usenet/hoster join of @p session sharing or downloading @p root; empty: none.
     [[nodiscard]] static QString networkJoinAt(const Ed3kSession& session, const ffi::Root& root);
     /// A job of a join: its tag and owner (torrent id, usenet item id, "h<id>" hoster item, md4 hex).

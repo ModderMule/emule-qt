@@ -352,6 +352,19 @@ public:
         scheduleSave();
     }
 
+    /// Transfers tab: the network filter of a client list in the top pane
+    /// (ClientFilterProxy::NetworkFilter, by client list).
+    [[nodiscard]] int transferNetworkFilter(int list) const { return m_transferNetworkFilters.value(list); }
+    void setTransferNetworkFilter(int list, int filter)
+    {
+        if (list < 0 || transferNetworkFilter(list) == filter)
+            return;
+        if (m_transferNetworkFilters.size() <= list)
+            m_transferNetworkFilters.resize(list + 1, 0);
+        m_transferNetworkFilters[list] = filter;
+        scheduleSave();
+    }
+
     /// Search Details graph switches to the active Kad search by itself (MFC AutoShowLookups).
     [[nodiscard]] bool kadAutoShowLookups() const { return m_kadAutoShowLookups; }
     void setKadAutoShowLookups(bool on)
@@ -645,6 +658,7 @@ private:
     bool m_showTorrentStatusFilter = true;
     bool m_showHosterStatusFilter = true;
     int m_downloadStatusFilter = 0;
+    QList<int> m_transferNetworkFilters;
     bool m_showDownloadToolbar = true;
     bool m_kadAutoShowLookups = true;
     int  m_colorScheme = 0;

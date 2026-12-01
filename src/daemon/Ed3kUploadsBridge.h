@@ -46,9 +46,10 @@ void appendRows(QCborArray& uploading, QCborArray& waiting);
 /// GetDownloadClients rows of the ed3k sources holding a slot for us (every join).
 void appendDownloading(QCborArray& out);
 
-/// GetKnownClients: the ed3k relay partners (§9.4) as client maps without a file, `buddy`
-/// "served" (we relay for it) / "ours" (it relays for us). Every other ed3k row has `buddy` too.
-void appendBuddies(QCborArray& clients);
+/// GetKnownClients: every ed3k node of the upload queue, the download sources of every join and
+/// the relay partners (§9.4), one client map per (key, node). `buddy` "served" (we relay for it)
+/// / "ours" (it relays for us); every other ed3k row has it too.
+void appendKnown(QCborArray& clients);
 
 /// GetEd3kForwarding: what this node forwards for others, and its own paths (hops.md §5). No
 /// destination, lookup or joiner, no guess at a path's owner (§6).

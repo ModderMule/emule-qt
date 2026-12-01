@@ -727,6 +727,41 @@ bool isNetworkTag(const QString& t)
 
 } // namespace
 
+std::vector<Ed3kJoinBase::SourceNode> Ed3kJoinBase::sourceNodesAt(const Ed3kSession& session)
+{
+    // no holderInfo: its piece maps cost too much for every source
+    std::vector<SourceNode> out;
+    const NodeTurns& t = turnsOf(session);
+    const auto addJoins = [&t](SourceNode& s, const TurnNode& node) {
+        if (const auto w = t.waiting.find(node); w != t.waiting.end())
+            for (const auto& want : w->second)
+                if (want.join && isNetworkTag(want.join->tag()) && !s.joins.contains(want.join->tag()))
+                    s.joins << want.join->tag();
+    };
+    for (const auto& [node, h] : t.holders) {
+        if (!h.join)
+            continue;
+        SourceNode s{.key = node.first, .node = node.second, .endpoint = {}, .holding = false, .joins = {}};
+        if (isNetworkTag(h.join->tag()))
+            s.joins << h.join->tag();
+        addJoins(s, node);
+        // the anonymous key never learns where its uploader is (hops.md §1)
+        if (node.first == ffi::KeyKind::Node)
+            s.endpoint = h.source.ep4 ? h.source.ep4 : h.source.ep6;
+        if (const auto d = h.join->m_downloads.find(h.root); d != h.join->m_downloads.end())
+            if (const auto st = d->second->streams.find(h.stream); st != d->second->streams.end())
+                s.holding = st->second;
+        out.push_back(std::move(s));
+    }
+    for (const auto& [node, wants] : t.waiting)
+        if (!wants.empty() && !t.holders.contains(node)) {
+            SourceNode s{.key = node.first, .node = node.second, .endpoint = {}, .holding = false, .joins = {}};
+            addJoins(s, node);
+            out.push_back(std::move(s));
+        }
+    return out;
+}
+
 QString Ed3kJoinBase::networkJoinAt(const Ed3kSession& session, const ffi::Root& root)
 {
     for (const Ed3kJoinBase* join : turnsOf(session).joins)

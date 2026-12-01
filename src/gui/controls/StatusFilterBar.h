@@ -28,6 +28,10 @@ public:
     [[nodiscard]] int activeFilter() const { return m_on ? current() : 0; }
     /// Shows or hides the row; emits filterChanged() when activeFilter() changes.
     void setRowOn(bool on);
+    /// Checks a button without filterChanged().
+    void setCurrent(int filter);
+    /// Shows or hides one button; a hidden one may stay checked.
+    void setButtonShown(int filter, bool shown);
     [[nodiscard]] int count() const { return int(m_names.size()); }
     /// Button texts become "Name (n)"; missing entries keep the plain name.
     void setCounts(std::span<const int> counts);

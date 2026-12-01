@@ -54,6 +54,18 @@ void StatusFilterBar::setRowOn(bool on)
         emit filterChanged(activeFilter());
 }
 
+void StatusFilterBar::setCurrent(int filter)
+{
+    if (auto* b = m_group->button(filter))
+        b->setChecked(true);   // idClicked: clicks only
+}
+
+void StatusFilterBar::setButtonShown(int filter, bool shown)
+{
+    if (auto* b = m_group->button(filter))
+        b->setVisible(shown);
+}
+
 void StatusFilterBar::setCounts(std::span<const int> counts)
 {
     for (int f = 0; f < m_names.size(); ++f) {

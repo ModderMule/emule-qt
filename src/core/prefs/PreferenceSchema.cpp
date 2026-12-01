@@ -204,7 +204,7 @@ using Kind = PrefSpec::Kind;
 
     // --- Upload ---
     t << flag("useCreditSystem", "Reward clients that uploaded to us with a better queue position.");
-    t << flag("rememberUploadQueue", "Keep the upload queue across a restart.");
+    t << flag("rememberUploadQueue", "Keep the upload queue and the automatic PowerShare state of the files across a restart.");
     t << flag("dynUpEnabled", "Adjust the upload limit to the measured line latency.");
 
     // --- Usenet ---

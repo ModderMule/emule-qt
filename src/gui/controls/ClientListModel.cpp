@@ -93,8 +93,13 @@ QList<TransferNet> clientNetworks(const ClientRow& c)
     case ClientNetwork::Ed3k:   break;
     }
     QList<TransferNet> nets{c.anonymous ? TransferNet::Ed3kAnon : TransferNet::Ed3k};
-    if (const auto joined = transferNetOf(ed3kJoinOf(c.ed3kJoin)))
-        nets << *joined;
+    const auto add = [&nets](const QString& tag) {
+        if (const auto joined = transferNetOf(ed3kJoinOf(tag)); joined && !nets.contains(*joined))
+            nets << *joined;
+    };
+    add(c.ed3kJoin);
+    for (const QString& tag : c.ed3kJoins)
+        add(tag);
     return nets;
 }
 
@@ -610,6 +615,62 @@ QString ClientListModel::lowIdText(const ClientRow& c)
     if (!c.hasLowID)
         return route;
     return route.isEmpty() ? tr("Low ID") : tr("Low ID, %1").arg(route);
+}
+
+void ClientFilterProxy::setNetworkFilter(int filter)
+{
+    if (filter == m_network)
+        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    m_network = filter;
+    endFilterChange();
+#else
+    m_network = filter;
+    invalidateFilter();
+#endif
+}
+
+bool ClientFilterProxy::matchesNetwork(const ClientRow& row, int filter)
+{
+    switch (filter) {
+    case Ed2kClients:    return row.network == ClientNetwork::Ed2k;
+    case Ed3kClients:    return row.network == ClientNetwork::Ed3k;
+    case TorrentClients: return clientNetworks(row).contains(TransferNet::Torrent);
+    case UsenetClients:  return clientNetworks(row).contains(TransferNet::Usenet);
+    default:             return true;
+    }
+}
+
+std::array<int, ClientFilterProxy::NetworkFilterCount> ClientFilterProxy::networkCounts() const
+{
+    std::array<int, NetworkFilterCount> counts{};
+    const auto* model = qobject_cast<const ClientListModel*>(sourceModel());
+    for (int i = 0; model && i < model->clientCount(); ++i)
+        for (int f = 0; f < NetworkFilterCount; ++f)
+            if (matchesNetwork(*model->clientAt(i), f))
+                ++counts[static_cast<std::size_t>(f)];
+    return counts;
+}
+
+QString ClientFilterProxy::networkFilterName(int filter)
+{
+    switch (filter) {
+    case Ed2kClients:    return QStringLiteral("eD2K");
+    case Ed3kClients:    return QStringLiteral("ed3k");
+    case TorrentClients: return tr("Torrent");
+    case UsenetClients:  return tr("Usenet");
+    default:             return tr("All");
+    }
+}
+
+bool ClientFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceParent*/) const
+{
+    if (m_network == AllNetworks)
+        return true;
+    const auto* model = qobject_cast<const ClientListModel*>(sourceModel());
+    const ClientRow* row = model ? model->clientAt(sourceRow) : nullptr;
+    return !row || matchesNetwork(*row, m_network);
 }
 
 } // namespace eMule

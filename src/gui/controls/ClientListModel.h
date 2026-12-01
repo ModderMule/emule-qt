@@ -9,11 +9,14 @@
 #include <QByteArray>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 
 #include "AbstractTableModel.h"
+#include "controls/SortableItems.h"
 #include "utils/ClientIcons.h"
 #include "utils/PowerShareSources.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -79,6 +82,7 @@ struct ClientRow {
     bool anonymous = false;     ///< ed3k: the anonymous node's queue (hops.md §1), no address
     BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
+    QStringList ed3kJoins;      ///< ed3k, Known Clients: joins of all the node's files
     bool noViewShared = false;     ///< peer refuses "View Shared Files"
     int64_t upDatarate = 0;       // bytes/sec upload rate
     int64_t downDatarate = 0;     // bytes/sec download rate
@@ -185,6 +189,33 @@ private:
     [[nodiscard]] static QString lowIdText(const ClientRow& c);
 
     ClientListMode m_mode;
+};
+
+/// Sort proxy of a client list, with the network filter of the row above the top list.
+class ClientFilterProxy : public SortValueProxy {
+    Q_OBJECT
+
+public:
+    /// Persisted in UiState: append only.
+    enum NetworkFilter : int { AllNetworks = 0, Ed2kClients, Ed3kClients, TorrentClients, UsenetClients,
+                               NetworkFilterCount };
+
+    using SortValueProxy::SortValueProxy;
+
+    void setNetworkFilter(int filter);
+    [[nodiscard]] int networkFilter() const { return m_network; }
+    /// Networks column rules: an ed3k node of a torrent/usenet join counts for both.
+    [[nodiscard]] static bool matchesNetwork(const ClientRow& row, int filter);
+    /// Rows per filter, whatever filter is set.
+    [[nodiscard]] std::array<int, NetworkFilterCount> networkCounts() const;
+    /// Localized button text, without the count.
+    [[nodiscard]] static QString networkFilterName(int filter);
+
+protected:
+    [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+
+private:
+    int m_network = AllNetworks;
 };
 
 } // namespace eMule

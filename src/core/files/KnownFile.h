@@ -158,7 +158,8 @@ public:
     [[nodiscard]] PowerShareMode powerShareMode() const;
     /// Its requesters get the PowerShare lane now. Complete files only.
     [[nodiscard]] bool isPowerShared() const;
-    /// Automatic mode's state and when it last changed (tick, 0 = not yet).
+    /// Automatic mode's state and when it last changed (tick, 0 = not yet). Kept in known.met
+    /// while thePrefs.rememberUploadQueue().
     [[nodiscard]] bool powerShareAutoOn() const { return m_powerShareAutoOn; }
     [[nodiscard]] uint64 powerShareAutoSince() const { return m_powerShareAutoSince; }
     /// @p guessed: without a source count, so the first one may change it at once.
@@ -404,6 +405,9 @@ protected:
     // PartFile (.part.met) so both record formats use one implementation.
     [[nodiscard]] QByteArray serializeKadNotes() const;
     void deserializeKadNotes(const QByteArray& blob);
+    /// FT_POWERSHAREAUTO: the automatic state, its switch in wall clock time.
+    [[nodiscard]] QByteArray packPowerShareAuto() const;
+    void unpackPowerShareAuto(const QByteArray& blob);
 
     /// Fold the complete-source counts our peers report into count/Lo/Hi and stamp the
     /// next refresh. @p seen is the lowest part frequency we see ourselves; @p blend

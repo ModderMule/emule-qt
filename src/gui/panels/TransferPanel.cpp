@@ -170,6 +170,8 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
         // the anonymous node's queue (hops.md §1): shown as anonymous, no address
         row.anonymous = m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
         row.ed3kJoin = m.value(QStringLiteral("join")).toString();
+        for (const auto& tag : m.value(QStringLiteral("joins")).toArray())
+            row.ed3kJoins << tag.toString();
         if (row.anonymous)
             row.addr.clear();
         // GetClientDetails key (Ed3kUploadsBridge): a node ID is 32 hex like an eD2K user hash.
@@ -300,6 +302,7 @@ void TransferPanel::setIpcClient(IpcClient* client)
                 slot.model->clear();
         m_forwardingModel->clear();
         m_queueCount = -1;
+        updateNetworkCounts();
         updateToolbarLabels();
     };
 
@@ -1016,6 +1019,17 @@ QWidget* TransferPanel::createDownloadsSection()
     connect(m_statusFilterBar, &StatusFilterBar::filterChanged, this, &TransferPanel::setStatusFilter);
     layout->addWidget(m_statusFilterBar);
 
+    // Network filter row of the client lists; applyNetworkFilters() shows it
+    QStringList networkNames;
+    for (int f = 0; f < ClientFilterProxy::NetworkFilterCount; ++f)
+        networkNames << ClientFilterProxy::networkFilterName(f);
+    m_networkFilterBar = new StatusFilterBar(networkNames, 0, widget);
+    m_networkFilterBar->setToolTip(tr("Clients by network. ed3k nodes of a file joined with a torrent or "
+                                      "Usenet download are also listed there."));
+    m_networkFilterBar->hide();
+    connect(m_networkFilterBar, &StatusFilterBar::filterChanged, this, &TransferPanel::setNetworkFilter);
+    layout->addWidget(m_networkFilterBar);
+
     // --- Download view (mounted while the top switcher is on Downloads) ---
     m_downloadProxy = new DownloadSortProxy(this);
     m_downloadProxy->setSourceModel(m_downloadModel);
@@ -1534,7 +1548,7 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
                                             std::initializer_list<int> columnWidths,
                                             std::initializer_list<int> descendingFirst)
 {
-    auto* view = createListView(model);
+    auto* view = createListView(model, new ClientFilterProxy(this));
     auto* hdr = view->header();
     // #261: a layout saved before Networks existed (or none) gets it next to the name
     const int networks = model->networksColumn();
@@ -1553,9 +1567,8 @@ QTreeView* TransferPanel::createClientView(ClientListModel* model,
     return view;
 }
 
-ListTreeView* TransferPanel::createListView(QAbstractItemModel* model)
+ListTreeView* TransferPanel::createListView(QAbstractItemModel* model, SortValueProxy* proxy)
 {
-    auto* proxy = new SortValueProxy(this);
     proxy->setSourceModel(model);
     proxy->setSortRole(Qt::UserRole);
 
@@ -1585,7 +1598,7 @@ ListTreeView* TransferPanel::createListView(QAbstractItemModel* model)
 
 void TransferPanel::createForwardingView()
 {
-    auto* view = createListView(m_forwardingModel);
+    auto* view = createListView(m_forwardingModel, new SortValueProxy(this));
     clientSlot(Forwarding).view = view;
     view->setRootIsDecorated(true);
     // User Name, Status, Paths, Streams, Speed, Forwarded, Forwarded for Us, Limit, Age,
@@ -2056,6 +2069,8 @@ void TransferPanel::applyClients(int clientView, std::vector<ClientRow> rows)
     const QStringList selected = ClientSelection::save(slot.view, slot.model);
 
     slot.model->setClients(std::move(rows));
+    if (clientView == topClientView())
+        updateNetworkCounts();
 
     ClientSelection::restore(slot.view, slot.model, selected);
     slot.view->verticalScrollBar()->setValue(vScroll);
@@ -2802,6 +2817,7 @@ void TransferPanel::applyViews(int topId, int clientView, Pane priority)
     m_statusFilterBar->setVisible(showingDownloads && theUiState.showDownloadStatusFilter());
     m_textFilter->setVisible(showingDownloads && thePrefs.showExtControls());   // keeps its text
     updateStatusFilterCounts();   // skipped while hidden
+    applyNetworkFilters();
     // hidden, as MFC does (TransferWnd.cpp:1408), and only shown when not closed
     m_actionToolbar->setVisible(showingDownloads && theUiState.showDownloadToolbar());
 
@@ -3078,6 +3094,70 @@ void TransferPanel::setStatusFilter(int filter)
     theUiState.setDownloadStatusFilter(m_statusFilterBar->current());
     updateStatusFilterCounts();
     updateActionStates();
+}
+
+void TransferPanel::applyNetworkFilters()
+{
+    const int top = topClientView();
+    int networks = 0;
+    for (int f = 1; f < ClientFilterProxy::NetworkFilterCount; ++f) {
+        const bool available = networkFilterAvailable(f);
+        networks += available;
+        m_networkFilterBar->setButtonShown(f, available);
+    }
+    // one network: nothing to tell apart
+    const bool shown = thePrefs.showExtControls() && networks > 1 && top >= 0 && clientSlot(top).model;
+    for (int v = 0; v < ClientViewCount; ++v) {
+        auto* proxy = networkProxy(clientSlot(v));
+        if (!proxy)
+            continue;
+        // the bottom pane has no row: all clients
+        const int saved = v == top && shown ? theUiState.transferNetworkFilter(v) : 0;
+        const int filter = networkFilterAvailable(saved) ? saved : 0;
+        proxy->setNetworkFilter(filter);
+        if (v == top)
+            m_networkFilterBar->setCurrent(filter);
+    }
+    m_networkFilterBar->setVisible(shown);
+    updateNetworkCounts();
+}
+
+void TransferPanel::updateNetworkCounts()
+{
+    if (m_networkFilterBar->isHidden() || topClientView() < 0)
+        return;
+    if (const auto* proxy = networkProxy(clientSlot(topClientView())))
+        m_networkFilterBar->setCounts(proxy->networkCounts());
+}
+
+void TransferPanel::setNetworkFilter(int filter)
+{
+    const int top = topClientView();
+    auto* proxy = top < 0 ? nullptr : networkProxy(clientSlot(top));
+    if (!proxy)
+        return;
+    proxy->setNetworkFilter(filter);
+    theUiState.setTransferNetworkFilter(top, filter);
+}
+
+ClientFilterProxy* TransferPanel::networkProxy(const ClientSlot& slot)
+{
+    return slot.model && slot.view ? qobject_cast<ClientFilterProxy*>(slot.view->model()) : nullptr;
+}
+
+bool TransferPanel::networkFilterAvailable(int filter)
+{
+    switch (filter) {
+    case ClientFilterProxy::AllNetworks:    return true;
+    case ClientFilterProxy::Ed2kClients:    return !thePrefs.disableEd2k();
+    case ClientFilterProxy::Ed3kClients:    return thePrefs.ed3kEnabled();
+    // no pref of their own: the joins run with the ed3k node
+#ifdef EMULE_HAVE_BITTORRENT
+    case ClientFilterProxy::TorrentClients: return thePrefs.ed3kEnabled() && thePrefs.btEnabled();
+#endif
+    case ClientFilterProxy::UsenetClients:  return thePrefs.ed3kEnabled() && thePrefs.usenetEnabled();
+    default:                                return false;
+    }
 }
 
 void TransferPanel::sendCategoryStatus(int index, Ipc::CategoryAction action)

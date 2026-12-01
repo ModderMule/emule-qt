@@ -6798,7 +6798,8 @@ QWidget* OptionsDialog::createExtendedPage()
     m_rememberUploadQueueCheck->setToolTip(
         tr("Stores the longest-waiting clients in your upload queue and puts them back, with "
            "the places they had earned, when eMule starts again. They are not contacted on "
-           "startup — they simply wait their turn as usual."));
+           "startup — they simply wait their turn as usual.\n\n"
+           "Also keeps which files automatic PowerShare is on for."));
     scrollLayout->addWidget(m_rememberUploadQueueCheck);
 
     m_filterLANIPsCheck = new QCheckBox(tr("Filter server and client LAN IPs"), scrollWidget);

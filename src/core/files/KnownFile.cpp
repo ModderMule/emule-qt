@@ -26,8 +26,10 @@
 #include "utils/DiskLoadLimiter.h"
 #include "utils/ReadOnceHint.h"
 #include "utils/Log.h"
+#include "utils/TimeUtils.h"
 
 #include <QBuffer>
+#include <QDataStream>
 #include <QFile>
 #include <QFileInfo>
 
@@ -38,6 +40,10 @@
 namespace eMule {
 
 namespace {
+
+// FT_POWERSHAREAUTO flags
+constexpr quint8 kPowerShareAutoOnFlag = 0x01;
+constexpr quint8 kPowerShareGuessedFlag = 0x02;
 
 /// MorphXT spreadbar tags in known.met: "Spreadbar" per-file switch, and
 /// 0x70/0x71/0x72 + decimal index (start/end/count), three per range.
@@ -368,6 +374,10 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             if (tag.isInt64())
                 m_ed3kUploaded = tag.int64Value();
             break;
+        case FT_POWERSHAREAUTO:
+            if (tag.isBlob() && thePrefs.rememberUploadQueue())
+                unpackPowerShareAuto(tag.blobValue());
+            break;
         case FT_CONTAINERCHECK:
             // Unpacked after the loop: it needs the file name
             if (tag.isBlob())
@@ -470,6 +480,11 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         ++tagCount;    // FT_SOURCEAVAILABILITY
     if (m_ed3kUploaded > 0)
         ++tagCount;    // FT_ED3KUPLOADED
+    // It goes with the remembered upload queue; a file never switched has none
+    const bool writePowerShareAuto = thePrefs.rememberUploadQueue()
+                                     && (m_powerShareAutoOn || m_powerShareAutoSince != 0);
+    if (writePowerShareAuto)
+        ++tagCount;    // FT_POWERSHAREAUTO
 
     // Extra tags
     tagCount += static_cast<uint32>(tags().size());
@@ -571,6 +586,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     }
     if (m_ed3kUploaded > 0)
         Tag(FT_ED3KUPLOADED, m_ed3kUploaded).writeNewEd2kTag(file);
+    if (writePowerShareAuto)
+        Tag(FT_POWERSHAREAUTO, packPowerShareAuto()).writeNewEd2kTag(file);
 
     // Extra tags
     for (const auto& tag : tags())
@@ -2072,6 +2089,43 @@ bool KnownFile::changedWhileHashed() const
         return false;
     logSharedVerbose(QStringLiteral("File changed while it was hashed: %1").arg(filePath()));
     return true;
+}
+
+QByteArray KnownFile::packPowerShareAuto() const
+{
+    uint32 since = 0;
+    if (m_powerShareAutoSince != 0) {
+        const uint64 tick = getTickCount();
+        const uint64 ageS = tick > m_powerShareAutoSince ? (tick - m_powerShareAutoSince) / 1000 : 0;
+        const auto now = static_cast<uint64>(std::time(nullptr));
+        since = now > ageS ? static_cast<uint32>(now - ageS) : 0;
+    }
+    QByteArray blob;
+    QDataStream s(&blob, QIODevice::WriteOnly);
+    s << static_cast<quint8>((m_powerShareAutoOn ? kPowerShareAutoOnFlag : 0)
+                             | (m_powerShareGuessed ? kPowerShareGuessedFlag : 0))
+      << since;
+    return blob;
+}
+
+void KnownFile::unpackPowerShareAuto(const QByteArray& blob)
+{
+    QDataStream s(blob);
+    quint8 flags = 0;
+    uint32 since = 0;
+    s >> flags >> since;
+    if (s.status() != QDataStream::Ok)
+        return;
+    m_powerShareAutoOn = (flags & kPowerShareAutoOnFlag) != 0;
+    m_powerShareGuessed = (flags & kPowerShareGuessedFlag) != 0;
+    m_powerShareAutoSince = 0;
+    if (since != 0) {
+        // In the future: the clock was set back. Time while we were off counts for the hold.
+        const auto now = static_cast<uint64>(std::time(nullptr));
+        const uint64 ageMs = now > since ? (now - since) * 1000 : 0;
+        const uint64 tick = getTickCount();
+        m_powerShareAutoSince = tick > ageMs ? tick - ageMs : 0;
+    }
 }
 
 } // namespace eMule
