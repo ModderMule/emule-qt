@@ -248,7 +248,8 @@ protected:
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
-    [[nodiscard]] bool sharedGone(const Shared& s) const override;
+    [[nodiscard]] GoneCheck goneCheck(const Shared& s) const override;
+    [[nodiscard]] bool sharedGone(const Shared& s, const FileStat& stat) const override;
     [[nodiscard]] ::ed3k::UploadPriority uploadPriority(const Shared& s) const override;
     [[nodiscard]] bool powerShared(const Shared& s) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
@@ -299,7 +300,8 @@ private:
     static constexpr qint64 kMtimeUnknown = std::numeric_limits<qint64>::min();
 
     /// @p aliasOnly: setAliasOnlyFiles (not served, its `ed2k` ALIAS only)
-    void add(const SharedEntry& entry, bool aliasOnly = false);
+    /// @p stat: of its file, just taken on a worker.
+    void add(const SharedEntry& entry, bool aliasOnly = false, const FileStat* stat = nullptr);
     /// The cached ms date of @p entry when the share list's date says it is that file
     /// (same size, same second): no stat needed. nullopt: unknown, or a date to stat.
     [[nodiscard]] std::optional<qint64> listedDateMs(const SharedEntry& entry, bool byPath, bool aliasOnly) const;
@@ -322,6 +324,7 @@ private:
     void enqueueHash(File& f);
     /// one file per disk in flight
     void hashNext();
+    void startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume);
     /// files waiting, all disks
     [[nodiscard]] std::size_t hashQueueSize() const;
     /// the disk of @p path (cached per directory)
@@ -411,8 +414,8 @@ private:
     bool m_pruning = false;
     qint64 m_prunedAtMs = 0;
     int m_rehashMs = kRehashMs;
-    /// reported by sharedGone() (const): handled on the next turn
-    mutable std::set<QByteArray> m_suspects;
+    /// reported by sharedGone() (const), with what it saw: handled on the next turn
+    mutable std::map<QByteArray, std::optional<FileStat>> m_suspects;
     mutable QTimer m_recheckTimer;
     QTimer m_priorityTimer;
     QTimer m_aliasRetry;   ///< alias-only files whose join shares the root a moment later

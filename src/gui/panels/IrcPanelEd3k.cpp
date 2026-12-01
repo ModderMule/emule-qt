@@ -14,6 +14,7 @@
 #include "panels/Ed3kRoomFinder.h"
 #include "panels/Ed3kRoomList.h"
 #include "panels/Ed3kRoomTab.h"
+#include "utils/ChatEditDialogs.h"
 #include "utils/MediaSniff.h"
 #include "utils/ModalHost.h"
 #include "IpcMessage.h"
@@ -101,7 +102,7 @@ struct RoomForm {
 /// Someone else's post, not muted: one that can be unread.
 bool countsAsUnread(const Ed3kRoomTab* tab, const Ed3kRoomTab::Post& p)
 {
-    return p.author != tab->memberKey() && !tab->isMuted(p.authorId.toLower());
+    return !p.retracted && p.author != tab->memberKey() && !tab->isMuted(p.authorId.toLower());
 }
 
 /// @p p answers us or names our nick.
@@ -320,6 +321,8 @@ void IrcPanel::connectEd3kRooms()
         return;
     constexpr auto unique = Qt::UniqueConnection;
     connect(m_ipc, &IpcClient::connected, this, &IrcPanel::refreshEd3kRooms, unique);
+    connect(m_ipc, &IpcClient::connected, this, &IrcPanel::updateSendState, unique);
+    connect(m_ipc, &IpcClient::disconnected, this, &IrcPanel::updateSendState, unique);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, &IrcPanel::refreshEd3kRooms, unique);
     connect(m_ipc, &IpcClient::ed3kRoomsChanged, this, &IrcPanel::refreshEd3kRooms, unique);
     connect(m_ipc, &IpcClient::ed3kRoomPost, this, &IrcPanel::onEd3kRoomPost, unique);
@@ -410,6 +413,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         tab->setRow(row);
         const QString key = Ed3kRoomTab::keyOf(room);
         updateAttachButton();
+        updateSendState();
         auto it = m_channels.find(key);
         if (it == m_channels.end())
             continue;
@@ -741,6 +745,10 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
             if (tab)
                 replyInEd3kRoom(tab, id);
         });
+        connect(tab, &Ed3kRoomTab::changeRequested, this, [this, tab = QPointer<Ed3kRoomTab>(tab)](const QString& id, bool retract) {
+            if (tab)
+                changeInEd3kRoom(tab, id, retract);
+        });
         connect(tab, &Ed3kRoomTab::muteRequested, this, [this, room](const QString& memberId, bool on) {
             muteEd3kMember(room, memberId, on);
         });
@@ -809,6 +817,8 @@ void IrcPanel::postToRoom(Ed3kRoomTab* tab, const QString& text, const QString& 
         }
         self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),
                          IrcRouting::LineColor::Notice);
+        if (const IrcChannel* ch = self->activeChannel(); ch && ch->room && ch->room->room() == room && self->m_input->text().isEmpty())
+            self->m_input->setText(text);   // not lost
     }, withoutInfo);
 }
 
@@ -1107,7 +1117,7 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kBans(tab); })
             ->setEnabled(!tab->row().value(QStringLiteral("bans")).toArray().isEmpty());
         // §2.7: no client shows these posts, so a flood of them is seen only here
-        menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Invite posts..."), this,
+        menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Hidden posts..."), this,
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kInvitePosts(tab); });
     }
 }
@@ -1498,14 +1508,14 @@ void IrcPanel::showEd3kInvitePosts(Ed3kRoomTab* tab)
 void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
 {
     FitDialog dlg(this);
-    dlg.setWindowTitle(tr("Invite posts - %1").arg(tab->title()));
+    dlg.setWindowTitle(tr("Hidden posts - %1").arg(tab->title()));
     auto* layout = new QVBoxLayout(&dlg);
-    auto* note = new QLabel(tr("Invitations to private chats are not shown as posts, but they fill the history of the room. "
+    auto* note = new QLabel(tr("Invitations to private chats and changes of posts are not shown as posts, but they fill the history of the room. "
                                "Ban a member that sends far too many."), &dlg);
     note->setWordWrap(true);
     layout->addWidget(note);
     auto* list = new QTreeWidget(&dlg);
-    list->setHeaderLabels({tr("Member"), tr("Invite posts")});
+    list->setHeaderLabels({tr("Member"), tr("Hidden posts")});
     list->setRootIsDecorated(false);
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     for (const QCborValue& v : tab->row().value(QStringLiteral("invitePosts")).toArray()) {
@@ -1555,6 +1565,39 @@ void IrcPanel::replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId)
     appendInfo(Ed3kRoomTab::keyOf(tab->room()),
                tr("* Your next post answers %1: %2").arg(Ed3kRoomTab::shownName(p->nick, p->author), quote));
     m_input->setFocus();
+}
+
+void IrcPanel::changeInEd3kRoom(Ed3kRoomTab* tab, const QString& postId, bool retract)
+{
+    const Ed3kRoomTab::Post* p = tab ? tab->post(postId) : nullptr;
+    if (!p || !m_ipc)
+        return;
+    const QString room = tab->room();
+    const auto send = [self = QPointer<IrcPanel>(this), room, postId, retract](const QString& text) {
+        if (!self || !self->m_ipc)
+            return;
+        self->m_ipc->changeEd3kRoomPost(room, postId, text, retract, [self, room](const IpcMessage& r) {
+            if (!self || (r.isValid() && r.fieldBool(0)))
+                return;
+            const qint64 error = r.isValid() ? r.fieldMap(1).value(QStringLiteral("error")).toInteger() : 0;
+            self->appendInfo(Ed3kRoomTab::keyOf(room),
+                             tr("* Not changed: %1").arg(error == -17 ? tr("too late, or not your message") : errorText(error)),
+                             IrcRouting::LineColor::Notice);
+        });
+    };
+    if (retract) {
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Delete message"), ChatEditDialogs::deleteText(),
+                                    QMessageBox::Yes | QMessageBox::No, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setDefaultButton(QMessageBox::No);
+        connect(box, &QMessageBox::finished, this, [send](int answer) {
+            if (answer == QMessageBox::Yes)
+                send({});
+        });
+        box->open();
+        return;
+    }
+    ChatEditDialogs::editText(this, p->text, send);
 }
 
 void IrcPanel::muteEd3kMember(const QString& room, const QString& memberId, bool on)

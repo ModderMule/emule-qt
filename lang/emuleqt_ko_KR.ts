@@ -3790,6 +3790,28 @@ Its downloads keep their files and move to All.</source>
     </message>
 </context>
 <context>
+    <name>eMule::ChatEditDialogs</name>
+    <message>
+        <location filename="../src/gui/utils/ChatEditDialogs.h" line="+25"/>
+        <source>Delete this message for everyone?
+
+Other clients hide it, but anyone who already received it can keep it. Older clients keep showing it.</source>
+        <translation>이 메시지를 모두에게서 삭제하시겠습니까?
+
+다른 클라이언트에서는 숨겨지지만 이미 받은 사람은 보관할 수 있습니다. 이전 버전 클라이언트에는 계속 표시됩니다.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Edit message</source>
+        <translation>메시지 편집</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New text:</source>
+        <translation>새 텍스트:</translation>
+    </message>
+</context>
+<context>
     <name>eMule::CheckComboBox</name>
     <message>
         <location filename="../src/gui/controls/CheckComboBox.cpp" line="+21"/>
@@ -11165,7 +11187,7 @@ It opens only when you click it again.</source>
 <context>
     <name>eMule::Ed3kRoomTab</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+143"/>
+        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+144"/>
         <source>ed3k room %1</source>
         <translation>ed3k 방 %1</translation>
     </message>
@@ -11205,12 +11227,22 @@ It opens only when you click it again.</source>
         <translation>운영자</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+154"/>
         <source>Reply</source>
         <translation>답장</translation>
     </message>
     <message>
+        <location line="+3"/>
+        <source>Edit...</source>
+        <translation>편집...</translation>
+    </message>
+    <message>
         <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>메시지 삭제...</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Unmute %1</source>
         <translation>%1 음소거 해제</translation>
     </message>
@@ -11230,12 +11262,23 @@ It opens only when you click it again.</source>
         <translation>답장 취소</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+45"/>
+        <location line="+10"/>
+        <source>Message deleted</source>
+        <translation>삭제된 메시지</translation>
+    </message>
+    <message>
+        <location line="-2"/>
         <source>answer to a post not held</source>
         <translation>보유하지 않은 게시물에 대한 답장</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+22"/>
+        <source>(edited)</source>
+        <translation>(편집됨)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>This room is closed and you are not admitted yet. Send this member key to a moderator:</source>
         <translation>이 방은 비공개이며 아직 승인되지 않았습니다. 이 멤버 키를 관리자에게 보내세요:</translation>
     </message>
@@ -16514,7 +16557,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1412"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1427"/>
         <source>The core&apos;s certificate changed</source>
         <translation>코어 인증서가 변경되었습니다</translation>
     </message>
@@ -16522,7 +16565,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1996"/>
         <source>Select an IRC nick.</source>
         <translation>IRC 닉네임을 선택하세요.</translation>
     </message>
@@ -16534,7 +16577,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 닉네임은 옵션-&gt;IRC에서 다시 변경할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="-1716"/>
+        <location line="-1754"/>
         <source>Connecting</source>
         <translation>연결 중</translation>
     </message>
@@ -16544,28 +16587,28 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation>운영자</translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+219"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Disconnect</source>
         <translation>연결 해제</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+515"/>
+        <location line="+516"/>
         <source>Connect</source>
         <translation>연결</translation>
     </message>
     <message>
-        <location line="-500"/>
+        <location line="-501"/>
         <source>* Disconnected</source>
         <translation>* 연결 끊김</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+162"/>
         <source>* %1 has joined %2</source>
         <translation>* %1 님이 %2에 들어왔습니다</translation>
     </message>
@@ -16586,7 +16629,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+513"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+517"/>
         <source>* %1 is now known as %2</source>
         <translation>* %1 님의 이름이 이제 %2입니다</translation>
     </message>
@@ -16619,12 +16662,12 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+673"/>
+        <location line="+676"/>
         <source>Nick</source>
         <translation>닉네임</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-603"/>
         <source>Status</source>
         <translation>상태</translation>
     </message>
@@ -16679,7 +16722,7 @@ Please choose another:</source>
         <translation>보내기</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+78"/>
         <source>Channel</source>
         <translation>채널</translation>
     </message>
@@ -16704,7 +16747,7 @@ Please choose another:</source>
         <translation>채널</translation>
     </message>
     <message>
-        <location line="+371"/>
+        <location line="+372"/>
         <source>Nick (%1)</source>
         <translation>닉네임 (%1)</translation>
     </message>
@@ -16715,7 +16758,7 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+544"/>
         <source>Nick : %1</source>
         <translation>닉네임: %1</translation>
     </message>
@@ -16775,7 +16818,7 @@ Please choose another:</source>
         <translation>%1 님이 당신을 친구로 추가했습니다!</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-927"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>공개: 링크가 있는 누구나</translation>
@@ -16905,19 +16948,19 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+298"/>
+        <location line="+301"/>
         <location line="+77"/>
-        <location line="+139"/>
+        <location line="+145"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+692"/>
+        <location line="+725"/>
         <source>ed3k room</source>
         <translation>ed3k 방</translation>
     </message>
     <message>
-        <location line="-1276"/>
+        <location line="-1318"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -16926,7 +16969,7 @@ Other members see your nick and posts; your node takes part in passing the room&
 다른 멤버가 내 닉네임과 글을 볼 수 있으며, 내 노드는 방의 글을 전달하는 데 참여합니다.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+63"/>
         <source>Rooms (ed3k)</source>
         <translation>방 (ed3k)</translation>
     </message>
@@ -16936,7 +16979,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation>방 찾기 (ed3k)</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>* %1 has left the room</source>
         <translation>* %1님이 방을 나갔습니다</translation>
     </message>
@@ -17077,8 +17120,8 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation>닉네임이 변경되지 않았습니다</translation>
     </message>
     <message>
-        <location line="+125"/>
-        <location line="+98"/>
+        <location line="+129"/>
+        <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation>* 게시되지 않음: %1</translation>
     </message>
@@ -17144,7 +17187,12 @@ Post anyway?</source>
         <translation>차단 (30일)</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-415"/>
+        <source>Hidden posts...</source>
+        <translation>숨겨진 게시물...</translation>
+    </message>
+    <message>
+        <location line="+356"/>
         <source>Lift ban</source>
         <translation>차단 해제</translation>
     </message>
@@ -17154,7 +17202,7 @@ Post anyway?</source>
         <translation>관리자 해제</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-964"/>
         <source>Allow images and videos, up to</source>
         <translation>이미지와 동영상 허용, 최대</translation>
     </message>
@@ -17184,7 +17232,7 @@ Post anyway?</source>
         <translation>기록 보관:</translation>
     </message>
     <message>
-        <location line="+330"/>
+        <location line="+333"/>
         <source>* You re-joined the room as %1</source>
         <translation>* %1(으)로 방에 다시 참여했습니다</translation>
     </message>
@@ -17194,7 +17242,7 @@ Post anyway?</source>
         <translation>파일을 가져오지 못했습니다</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+131"/>
         <source>Send an image or video</source>
         <translation>이미지 또는 동영상 보내기</translation>
     </message>
@@ -17275,12 +17323,11 @@ Post anyway?</source>
         <translation>차단된 멤버...</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Invite posts...</source>
-        <translation>초대 게시물...</translation>
+        <translation type="vanished">초대 게시물...</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Your anonymous key is used, as in this room.</source>
         <translation>이 방에서처럼 익명 키가 사용됩니다.</translation>
     </message>
@@ -17477,18 +17524,30 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+53"/>
-        <source>Invite posts - %1</source>
-        <translation>초대 게시물 - %1</translation>
+        <source>Hidden posts - %1</source>
+        <translation>숨겨진 게시물 - %1</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
-        <translation>비공개 채팅 초대는 게시물로 표시되지 않지만 방의 기록을 채웁니다. 지나치게 많이 보내는 멤버를 차단하세요.</translation>
+        <source>Invitations to private chats and changes of posts are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation>비공개 채팅 초대와 게시물 변경은 게시물로 표시되지 않지만 방의 기록을 채웁니다. 너무 많이 보내는 멤버는 차단하세요.</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Hidden posts</source>
+        <translation>숨겨진 게시물</translation>
+    </message>
+    <message>
+        <source>Invite posts - %1</source>
+        <translation type="vanished">초대 게시물 - %1</translation>
+    </message>
+    <message>
+        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation type="vanished">비공개 채팅 초대는 게시물로 표시되지 않지만 방의 기록을 채웁니다. 지나치게 많이 보내는 멤버를 차단하세요.</translation>
+    </message>
+    <message>
         <source>Invite posts</source>
-        <translation>초대 게시물</translation>
+        <translation type="vanished">초대 게시물</translation>
     </message>
     <message>
         <location line="+48"/>
@@ -17496,7 +17555,22 @@ Post anyway?</source>
         <translation>* 다음 게시물은 %1에 대한 답장입니다: %2</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+18"/>
+        <source>* Not changed: %1</source>
+        <translation>* 변경되지 않음: %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>too late, or not your message</source>
+        <translation>시간이 지났거나 내 메시지가 아님</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Delete message</source>
+        <translation>메시지 삭제</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Not muted</source>
         <translation>음소거되지 않음</translation>
     </message>
@@ -18787,7 +18861,7 @@ Post anyway?</source>
 <context>
     <name>eMule::LogTextView</name>
     <message>
-        <location filename="../src/gui/controls/LogTextView.cpp" line="+86"/>
+        <location filename="../src/gui/controls/LogTextView.cpp" line="+92"/>
         <source>Autoscroll</source>
         <translation>자동 스크롤</translation>
     </message>
@@ -20105,25 +20179,26 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+172"/>
-        <location line="+108"/>
-        <location line="+532"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+191"/>
+        <location line="+121"/>
+        <location line="+544"/>
+        <location line="+126"/>
         <source> ...failed</source>
         <translation> ...실패</translation>
     </message>
     <message>
-        <location line="-638"/>
+        <location line="-789"/>
         <source>Me</source>
         <translation>나</translation>
     </message>
     <message>
-        <location line="+83"/>
-        <location line="+219"/>
+        <location line="+95"/>
+        <location line="+223"/>
         <source>ed3k %1</source>
         <translation>ed3k %1</translation>
     </message>
     <message>
-        <location line="-201"/>
+        <location line="-204"/>
         <source> ...failed: the peer does not chat</source>
         <translation> ...실패: 상대가 채팅을 지원하지 않음</translation>
     </message>
@@ -20188,7 +20263,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>메시지</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Smileys</source>
         <translation>이모티콘</translation>
     </message>
@@ -20204,7 +20279,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
     </message>
     <message>
         <location line="+1"/>
-        <location line="+287"/>
+        <location line="+289"/>
         <source>Close</source>
         <translation>닫기</translation>
     </message>
@@ -20294,7 +20369,17 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>친구 목록에 추가</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+83"/>
+        <source>Message deleted</source>
+        <translation>삭제된 메시지</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>(edited)</source>
+        <translation>(편집됨)</translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>*** Connecting</source>
         <translation>*** 연결 중</translation>
     </message>
@@ -20334,7 +20419,22 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>*** captcha에 대한 응답이 잘못되어 메시지가 무시되었습니다. 새 메시지를 보내면 새로운 captcha를 요청할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="+347"/>
+        <location line="+63"/>
+        <source>Edit...</source>
+        <translation>편집...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>메시지 삭제...</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Delete message</source>
+        <translation>메시지 삭제</translation>
+    </message>
+    <message>
+        <location line="+349"/>
         <source>ed3k Friend Request</source>
         <translation>ed3k 친구 요청</translation>
     </message>

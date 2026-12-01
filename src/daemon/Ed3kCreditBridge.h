@@ -7,6 +7,7 @@
 
 #include "IpcMessage.h"
 
+#include <QCborArray>
 #include <QCborMap>
 
 #include <functional>
@@ -32,6 +33,9 @@ void setChain(ed3k::Ed3kChain* chain);
 
 /// Answers a credit request through `reply`. False: not one of them.
 bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ipc::IpcMessage&)>& reply);
+
+/// The connected peers that stated a credit address (Ed3kWebBackend::creditPeers); empty without a credit object.
+[[nodiscard]] QCborArray peersToCbor();
 
 /// The "credit" map of GetEd3kStatus; empty without a credit object.
 [[nodiscard]] QCborMap statusToCbor();

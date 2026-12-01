@@ -603,7 +603,7 @@ void tst_Ed3kTorrentJoin::aGoneMemberFailsItsRead()
 
     // both read threads busy until the file is gone
     QSemaphore gate;
-    QThreadPool& pool = node.readPool();
+    QThreadPool& pool = node.readPool(memberFile);
     for (int i = 0; i < pool.maxThreadCount(); ++i)
         pool.start([&gate] { gate.acquire(); });
     const qsizetype checks = checked.count();

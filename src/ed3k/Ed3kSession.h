@@ -21,6 +21,7 @@
 
 #include "Ed3kDecline.h"
 #include "Ed3kDeclineUrls.h"
+#include "Ed3kDriveReads.h"
 #include "Ed3kFfi.h"
 #include "Ed3kHide.h"
 #include "Ed3kLan.h"
@@ -37,7 +38,6 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
-#include <QThreadPool>
 #include <QTimer>
 
 #include <cstdint>
@@ -279,8 +279,11 @@ public:
     [[nodiscard]] ::ed3k::Engine* engine() { return m_engine.get(); }
     /// The time to pass to engine commands.
     [[nodiscard]] ::ed3k::Now now() const;
-    /// Workers for the joins' file reads (2 threads; not behind hashing in the global pool).
-    [[nodiscard]] QThreadPool& readPool() { return m_readPool; }
+    /// Workers for file reads, per drive (not behind hashing in the global pool).
+    [[nodiscard]] Ed3kDriveReads& reads() { return m_reads; }
+    /// Those of the drive of @p path.
+    // was: readPool(), 2 threads for all drives
+    [[nodiscard]] QThreadPool& readPool(const QString& path) { return m_reads.pool(path); }
 
     /// Runs @p cmd on the engine and pumps; inside the pump it runs after the current
     /// event. Dropped when not running.
@@ -381,7 +384,7 @@ private:
     QTimer m_badSaveTimer;
     QTimer m_roomsSaveTimer;   ///< rooms blob after posts (held history)
     QTimer m_pinTimer;   ///< looks at IPv6SourcePin (LocalIPv6 moves it on a rescan)
-    QThreadPool m_readPool;
+    Ed3kDriveReads m_reads;
     QElapsedTimer m_clock;
     QString m_dir;
     DeclineList m_decline;

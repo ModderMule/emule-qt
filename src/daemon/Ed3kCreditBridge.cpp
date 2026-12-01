@@ -258,6 +258,20 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     return true;
 }
 
+QCborArray peersToCbor()
+{
+    QCborArray out;
+#ifdef EMULE_HAVE_ED3K
+    if (s_credit)
+        for (const auto& p : s_credit->peers())
+            out.append(QCborMap{{QStringLiteral("node"), hexOf(p.node.bytes)},
+                                {QStringLiteral("address"), ed3k::Ed3kCredit::addressText(p.address)},
+                                {QStringLiteral("queued"), p.queued},
+                                {QStringLiteral("proved"), p.proved}});
+#endif
+    return out;
+}
+
 QCborMap statusToCbor()
 {
 #ifdef EMULE_HAVE_ED3K

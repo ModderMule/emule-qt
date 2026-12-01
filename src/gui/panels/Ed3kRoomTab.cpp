@@ -17,6 +17,7 @@
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QDateTime>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -238,8 +239,14 @@ void Ed3kRoomTab::setPosts(const QVector<Post>& posts)
 
 bool Ed3kRoomTab::addPost(const Post& post)
 {
-    if (std::ranges::any_of(m_posts, [&](const Post& p) { return p.id == post.id; }))
+    if (const auto held = std::ranges::find(m_posts, post.id, &Post::id); held != m_posts.end()) {
+        // §2.8: edited or taken back
+        if (held->text != post.text || held->edited != post.edited || held->retracted != post.retracted) {
+            *held = post;
+            redraw();
+        }
         return false;
+    }
     // in the order of sent (§6): a late one sorts in and the log is drawn again
     if (m_posts.isEmpty() || m_posts.last().sent <= post.sent) {
         m_posts.append(post);
@@ -277,6 +284,8 @@ Ed3kRoomTab::Post Ed3kRoomTab::postFrom(const QCborMap& map)
     p.sent = map.value(QStringLiteral("sent")).toInteger();
     p.text = map.value(QStringLiteral("text")).toString();
     p.replyTo = map.value(QStringLiteral("replyTo")).toString();
+    p.edited = map.value(QStringLiteral("edited")).toBool();
+    p.retracted = map.value(QStringLiteral("retracted")).toBool();
     if (const QCborMap m = map.value(QStringLiteral("media")).toMap(); !m.isEmpty()) {
         p.media.root = m.value(QStringLiteral("root")).toString().toLower();
         p.media.size = m.value(QStringLiteral("size")).toInteger();
@@ -299,6 +308,14 @@ const Ed3kRoomTab::Post* Ed3kRoomTab::lastPostOf(const QString& key) const
 {
     const auto it = std::ranges::find_if(m_posts.crbegin(), m_posts.crend(), [&](const Post& q) { return q.author == key; });
     return it != m_posts.crend() ? &*it : nullptr;
+}
+
+bool Ed3kRoomTab::canChange(const Post& p, bool retract) const
+{
+    if (p.retracted || p.author.isEmpty() || p.author != memberKey())
+        return false;
+    const qint64 window = m_row.value(retract ? QStringLiteral("retractSecs") : QStringLiteral("editSecs")).toInteger();
+    return window > 0 && QDateTime::currentSecsSinceEpoch() - p.sent <= window;
 }
 
 QString Ed3kRoomTab::postIdAt(const QPoint& pos) const
@@ -347,6 +364,14 @@ bool Ed3kRoomTab::eventFilter(QObject* watched, QEvent* event)
         const QString memberId = p->authorId;
         ours << new QAction(tr("Reply"), menu.get());
         connect(ours.last(), &QAction::triggered, this, [this, id] { emit replyRequested(id); });
+        if (canChange(*p, false)) {
+            ours << new QAction(tr("Edit..."), menu.get());
+            connect(ours.last(), &QAction::triggered, this, [this, id] { emit changeRequested(id, false); });
+        }
+        if (canChange(*p, true)) {
+            ours << new QAction(tr("Delete message..."), menu.get());
+            connect(ours.last(), &QAction::triggered, this, [this, id] { emit changeRequested(id, true); });
+        }
         if (p->author != memberKey() && !memberId.isEmpty()) {
             const bool muted = isMuted(memberId);
             ours << new QAction(muted ? tr("Unmute %1").arg(shownName(p->nick, p->author)) : tr("Mute %1").arg(shownName(p->nick, p->author)),
@@ -398,8 +423,12 @@ void Ed3kRoomTab::draw(const Post& p)
         b.setUserData(new PostBlock(p.id));
 }
 
-QString Ed3kRoomTab::render(const Post& p) const
+QString Ed3kRoomTab::render(const Post& post) const
 {
+    // §2.8: taken back, its text is gone
+    Post p = post;
+    if (p.retracted)
+        p.text = tr("Message deleted");
     // a reply names its post; one not held is still a reply (§2.5): an answer to a post the
     // node lacks
     // was: .arg(shownName(it->nick, it->author), it->text.left(60)) : tr("a post not held")
@@ -409,7 +438,7 @@ QString Ed3kRoomTab::render(const Post& p) const
         if (it == m_posts.cend()) {
             reply = tr("answer to a post not held");
         } else {
-            QString quote = it->text.simplified();
+            QString quote = it->retracted ? tr("Message deleted") : it->text.simplified();
             if (quote.size() > kQuoteChars)
                 quote = quote.left(kQuoteChars) + QStringLiteral("…");
             reply = QStringLiteral("%1: %2").arg(shownName(it->nick, it->author), quote);
@@ -428,6 +457,8 @@ QString Ed3kRoomTab::render(const Post& p) const
         q.moderator = true;
         html = m_render(q, shown, p.author == memberKey(), reply);
     }
+    if (p.edited && !p.retracted)
+        html += QStringLiteral(" <font color='gray'>%1</font>").arg(tr("(edited)"));
     if (!p.media.root.isEmpty())
         html += m_media->html(p.media);
     return html;

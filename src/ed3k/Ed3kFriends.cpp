@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace eMule::ed3k {
 
@@ -259,18 +260,80 @@ ffi::Result<std::vector<std::uint64_t>> Ed3kFriends::sendChat(const ffi::NodeId&
         return std::unexpected(ffi::Error::State);
     const QByteArray t = text.toUtf8();
     auto ids = e->chatSend(m_session.now(), sourceOf(node), std::string_view(t.constData(), std::size_t(t.size())));
-    m_session.pump();
-    if (!ids)
+    if (!ids) {
+        m_session.pump();
         return ids;
+    }
     const std::uint64_t group = ids->empty() ? 0 : ids->front();
     for (const std::uint64_t id : *ids)
-        m_out[id] = Outgoing{node, text, group, false};
+        m_out[id] = Outgoing{node, text, group, false, 0, false, group};
+    if (group != 0)
+        logEntry(node, {.id = group, .mine = true, .text = text, .state = ChatEntry::State::Sending, .whole = ids->size() == 1});
+    m_session.pump();   // may end it already
     return ids;
+}
+
+ffi::Result<std::uint64_t> Ed3kFriends::changeChat(const ffi::NodeId& node, std::uint64_t edits, const std::optional<QString>& text)
+{
+    // not before the target's ChatAck; of an older change no more tries: it would be taken last
+    if (const auto* target = findEntry(node, edits, true); target && target->state != ChatEntry::State::Sent)
+        return std::unexpected(ffi::Error::State);
+    if (const auto w = m_waiting.find(node); w != m_waiting.end()) {
+        std::vector<std::uint64_t> dropped;
+        std::erase_if(w->second, [&](const Outgoing& x) {
+            if (x.edits != edits)
+                return false;
+            dropped.push_back(x.group);
+            return true;
+        });
+        if (w->second.empty())
+            m_waiting.erase(w);
+        for (const std::uint64_t id : dropped)
+            emit chatFailed(toBytes(node.bytes), id, int(ffi::AskFailure::Lost), 0);
+    }
+    for (auto& [id, x] : m_out)
+        if (x.node == node && x.edits == edits)
+            x.retried = true;
+    Outgoing o{node, text.value_or(QString()), 0, false, edits, !text};
+    auto ids = sendNow(o);
+    if (!ids) {
+        m_session.pump();
+        return std::unexpected(ids.error());
+    }
+    o.group = ids->front();
+    m_out[o.group] = o;
+    m_session.pump();   // may end it already
+    return o.group;
 }
 
 void Ed3kFriends::endChat(const ffi::NodeId& node)
 {
-    m_waiting.erase(node);
+    const auto waiting = m_waiting.extract(node);
+    if (waiting.empty())
+        return;
+    for (const Outgoing& o : waiting.mapped())
+        logFailed(o, int(ffi::AskFailure::Unreachable), 0);
+}
+
+std::vector<Ed3kFriends::ChatEntry> Ed3kFriends::chatLog(const ffi::NodeId& node) const
+{
+    const auto it = m_log.find(node);
+    return it == m_log.end() ? std::vector<ChatEntry>{} : std::vector<ChatEntry>(it->second.begin(), it->second.end());
+}
+
+std::vector<ffi::NodeId> Ed3kFriends::chatNodes() const
+{
+    std::vector<ffi::NodeId> out;
+    out.reserve(m_log.size());
+    for (const auto& [node, entries] : m_log)
+        out.push_back(node);
+    return out;
+}
+
+void Ed3kFriends::clearChatLog(const ffi::NodeId& node)
+{
+    if (m_log.erase(node) > 0)
+        emit chatLogged(toBytes(node.bytes), nameOf(node), std::nullopt, false);
 }
 
 QByteArray Ed3kFriends::toBytes(std::span<const std::uint8_t> bytes)
@@ -312,10 +375,22 @@ void Ed3kFriends::onEventPolled(const ffi::Event& ev, bool* handled)
             logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: chat message of %1 filtered").arg(hexOf(m->node.bytes)); });
             return;
         }
-        emit chatMessage(nodeBytes(m->node), nameOf(m->node), text, m->id);
+        const bool change = noteTaken(*m);
+        if (auto* target = change ? findEntry(m->node, m->edits, false) : nullptr)
+            changeEntry(m->node, *target, text, m->retract);
+        else
+            logEntry(m->node, {.id = m->id, .text = text});
+        emit chatMessage(nodeBytes(m->node), nameOf(m->node), text, m->id, change ? m->edits : 0, change && m->retract);
+        // taken before it, shown then: they count now
+        for (const Taken& early : earlyChanges(*m)) {
+            if (auto* target = findEntry(m->node, m->id, false))
+                changeEntry(m->node, *target, early.text, early.retract);
+            emit chatMessage(nodeBytes(m->node), nameOf(m->node), early.text, early.id, m->id, early.retract);
+        }
     } else if (const auto* s = std::get_if<e::ChatSent>(&ev)) {
         *handled = true;
-        m_out.erase(s->id);
+        if (const auto out = m_out.extract(s->id); !out.empty())
+            logSent(out.mapped());
         m_suppressed.erase(s->id);
         emit chatSent(nodeBytes(s->node), s->id);
     } else if (const auto* f = std::get_if<e::ChatFailed>(&ev)) {
@@ -360,9 +435,12 @@ void Ed3kFriends::onSessionStatus()
     else if (!m_session.isRunning() && m_attached) {
         m_attached = false;
         m_requests.clear();
-        m_out.clear();
+        for (const auto& [id, o] : std::exchange(m_out, {}))
+            logFailed(o, int(ffi::AskFailure::Lost), 0);
         m_suppressed.clear();
-        m_waiting.clear();
+        for (const auto& [node, sends] : std::exchange(m_waiting, {}))
+            for (const Outgoing& o : sends)
+                logFailed(o, int(ffi::AskFailure::Lost), 0);
         emit friendsChanged();
     }
 }
@@ -411,7 +489,9 @@ void Ed3kFriends::onChatFailed(const ffi::event::ChatFailed& f)
         // the whole text once more after a look; the other pieces of that send are dropped
         auto& waiting = m_waiting[f.node];
         const bool looking = !waiting.empty();
-        waiting.push_back(Outgoing{f.node, sent->text, sent->group, true});
+        // was: Outgoing{f.node, sent->text, sent->group, true}; a change stays one
+        waiting.push_back(*sent);
+        waiting.back().retried = true;
         for (auto o = m_out.begin(); o != m_out.end();) {
             if (o->second.group == sent->group) {
                 m_suppressed.insert(o->first);
@@ -427,6 +507,8 @@ void Ed3kFriends::onChatFailed(const ffi::event::ChatFailed& f)
         }
         return;
     }
+    if (sent)
+        logFailed(*sent, int(f.failure.why), f.failure.retryAfter);
     emit chatFailed(toBytes(f.node.bytes), f.id, int(f.failure.why), f.failure.retryAfter);
 }
 
@@ -442,16 +524,23 @@ void Ed3kFriends::onFound(const ffi::Key32& key, const ffi::NodeId& node, const 
         emit chatProgress(toBytes(node.bytes), int(Progress::Found));
         auto* e = m_session.engine();
         for (const Outgoing& o : sends) {
-            const QByteArray t = o.text.toUtf8();
             ffi::Result<std::vector<std::uint64_t>> ids = std::unexpected(ffi::Error::State);
             if (e)
-                ids = e->chatSend(m_session.now(), sourceOf(node), std::string_view(t.constData(), std::size_t(t.size())));
+                ids = sendNow(o);
             if (!ids) {
+                logFailed(o, int(ffi::AskFailure::Unreachable), 0);
                 emit chatFailed(toBytes(node.bytes), o.group, int(ffi::AskFailure::Unreachable), 0);
                 continue;
             }
-            for (const std::uint64_t id : *ids)
-                m_out[id] = Outgoing{node, o.text, ids->empty() ? 0 : ids->front(), true};
+            if (ids->size() == 1 && o.edits == 0) {
+                if (m_resentAs.size() >= kTakenMax)
+                    m_resentAs.clear();
+                m_resentAs[o.group] = ids->front();
+            }
+            for (const std::uint64_t id : *ids) {
+                m_out[id] = o;
+                m_out[id].group = ids->empty() ? 0 : ids->front();
+            }
         }
     }
     emit friendsChanged();
@@ -465,8 +554,138 @@ void Ed3kFriends::onNotFound(const ffi::NodeId& node)
     const std::vector<Outgoing> sends = std::move(waiting->second);
     m_waiting.erase(waiting);
     emit chatProgress(toBytes(node.bytes), int(Progress::Failed));
-    for (const Outgoing& o : sends)
+    for (const Outgoing& o : sends) {
+        logFailed(o, int(ffi::AskFailure::Unreachable), 0);
         emit chatFailed(toBytes(node.bytes), o.group, int(ffi::AskFailure::Unreachable), 0);
+    }
+}
+
+bool Ed3kFriends::noteTaken(const ffi::event::ChatMessage& m)
+{
+    // own clock, from when the target was taken (chat.md §2)
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    for (auto it = m_taken.begin(); it != m_taken.end();) {
+        std::erase_if(it->second, [now](const Taken& t) { return t.at + kRetractS < now; });
+        it = it->second.empty() ? m_taken.erase(it) : std::next(it);
+    }
+    auto& list = m_taken[m.node];
+    const auto target = std::ranges::find(list, m.edits, &Taken::id);
+    const bool counts = m.edits != 0 && target != list.end() && !target->change && target->subject == m.subject
+                        && now - target->at <= (m.retract ? kRetractS : kEditS);
+    const bool early = m.edits != 0 && target == list.end();
+    list.push_back(Taken{m.id, now, m.edits != 0, m.subject, early ? m.edits : 0, m.retract,
+                         early ? QString::fromStdString(m.text) : QString()});
+    if (list.size() > kTakenMax)
+        list.pop_front();
+    return counts;
+}
+
+std::vector<Ed3kFriends::Taken> Ed3kFriends::earlyChanges(const ffi::event::ChatMessage& m) const
+{
+    std::vector<Taken> out;
+    if (const auto it = m_taken.find(m.node); it != m_taken.end() && m.edits == 0)
+        std::ranges::copy_if(it->second, std::back_inserter(out),
+                             [&](const Taken& t) { return m.id != 0 && t.edits == m.id && t.subject == m.subject; });
+    return out;
+}
+
+ffi::Result<std::vector<std::uint64_t>> Ed3kFriends::sendNow(const Outgoing& o)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const QByteArray t = o.text.toUtf8();
+    const std::string_view text(t.constData(), std::size_t(t.size()));
+    if (o.edits == 0)
+        return e->chatSend(m_session.now(), sourceOf(o.node), text);
+    const auto again = m_resentAs.find(o.edits);
+    auto id = e->chatChange(m_session.now(), sourceOf(o.node), again != m_resentAs.end() ? again->second : o.edits,
+                            o.retract ? std::nullopt : std::optional(text));
+    if (!id)
+        return std::unexpected(id.error());
+    return std::vector{*id};
+}
+
+void Ed3kFriends::logEntry(const ffi::NodeId& node, ChatEntry entry)
+{
+    m_lastAt = std::max(QDateTime::currentMSecsSinceEpoch(), m_lastAt + 1);
+    entry.at = m_lastAt;
+    auto& list = m_log[node];
+    list.push_back(entry);
+    qsizetype chars = 0;
+    for (const ChatEntry& x : list)
+        chars += x.text.size();
+    while (list.size() > 1 && (list.size() > kLogEntries || chars > kLogChars)) {
+        chars -= list.front().text.size();
+        list.pop_front();
+    }
+    // too many chats: strangers' first, then the one quiet for longest
+    if (m_log.size() > kLogChats) {
+        auto drop = m_log.end();
+        bool dropFriend = true;
+        for (auto it = m_log.begin(); it != m_log.end(); ++it) {
+            if (it->first == node)
+                continue;
+            const bool known = isFriend(it->first);
+            if (drop == m_log.end() || (dropFriend && !known)
+                || (dropFriend == known && it->second.back().at < drop->second.back().at)) {
+                drop = it;
+                dropFriend = known;
+            }
+        }
+        if (drop != m_log.end())
+            clearChatLog(ffi::NodeId(drop->first));
+    }
+    emit chatLogged(toBytes(node.bytes), nameOf(node), entry, true);
+}
+
+Ed3kFriends::ChatEntry* Ed3kFriends::findEntry(const ffi::NodeId& node, std::uint64_t id, bool mine)
+{
+    const auto it = m_log.find(node);
+    if (it == m_log.end())
+        return nullptr;
+    // the newest: a peer may use an id twice
+    const auto e = std::find_if(it->second.rbegin(), it->second.rend(), [&](const ChatEntry& x) { return x.id == id && x.mine == mine; });
+    return e == it->second.rend() ? nullptr : &*e;
+}
+
+void Ed3kFriends::changeEntry(const ffi::NodeId& node, ChatEntry& entry, const QString& text, bool retract)
+{
+    if (entry.retracted)
+        return;   // final
+    entry.text = retract ? QString() : text;
+    entry.edited = !retract;
+    entry.retracted = retract;
+    emit chatLogged(toBytes(node.bytes), nameOf(node), entry, false);
+}
+
+void Ed3kFriends::logSent(const Outgoing& o)
+{
+    if (o.edits != 0) {
+        if (auto* target = findEntry(o.node, o.edits, true))
+            changeEntry(o.node, *target, o.text, o.retract);
+        return;
+    }
+    // of several pieces the last
+    if (std::ranges::any_of(m_out, [&](const auto& x) { return x.second.entry == o.entry; }))
+        return;
+    auto* entry = findEntry(o.node, o.entry, true);
+    if (!entry || entry->state != ChatEntry::State::Sending)
+        return;
+    entry->state = ChatEntry::State::Sent;
+    emit chatLogged(toBytes(o.node.bytes), nameOf(o.node), *entry, false);
+}
+
+void Ed3kFriends::logFailed(const Outgoing& o, int why, quint32 retryAfter)
+{
+    // a change that failed: the message stays as it was
+    auto* entry = o.edits == 0 ? findEntry(o.node, o.entry, true) : nullptr;
+    if (!entry || entry->state == ChatEntry::State::Failed)
+        return;
+    entry->state = ChatEntry::State::Failed;
+    entry->why = why;
+    entry->retryAfter = retryAfter;
+    emit chatLogged(toBytes(o.node.bytes), nameOf(o.node), *entry, false);
 }
 
 bool Ed3kFriends::filtered(const QString& text) const

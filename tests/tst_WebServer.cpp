@@ -425,6 +425,7 @@ public:
                 // single transfer mode row of another network: not listed
                 QCborMap{{QStringLiteral("root"), QStringLiteral("bt:xyz")}, {QStringLiteral("name"), QStringLiteral("t")}}};
     }
+    QCborArray creditPeers() const override { return {QCborMap{{QStringLiteral("address"), QStringLiteral("0x01")}}}; }
     AddResult add(const QString& hexRoot, qint64 size, const QString& name, int category, bool paused) override
     {
         calls << QStringLiteral("add:%1:%2:%3:%4:%5").arg(hexRoot).arg(size).arg(name).arg(category).arg(paused);
@@ -5594,12 +5595,19 @@ void tst_WebServer::restHosterProxyRoutes()
 void tst_WebServer::restEd3kRoutes()
 {
     QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/ed3k/downloads")).statusCode, 503);
+    const QString creditPeers = QStringLiteral("/api/v1/ed3k/credit-peers");
+    QCOMPARE(sendRequest("GET", creditPeers).statusCode, 503);
 
     FakeEd3kBackend fake;
     m_webServer->setEd3kBackend(&fake);
     const auto reset = qScopeGuard([this] { m_webServer->setEd3kBackend(nullptr); });
     const QString root = FakeEd3kBackend::root();
     const QString item = QStringLiteral("/api/v1/ed3k/downloads/") + root;
+
+    QVERIFY(sendRequest("GET", creditPeers, {}, false).statusCode == 401);
+    const QJsonArray peers = sendRequest("GET", creditPeers).json.object().value(QStringLiteral("items")).toArray();
+    QCOMPARE(peers.size(), 1);
+    QCOMPARE(peers.at(0).toObject().value(QStringLiteral("address")).toString(), QStringLiteral("0x01"));
 
     Response r = sendRequest("GET", QStringLiteral("/api/v1/ed3k/downloads"));
     QCOMPARE(r.statusCode, 200);

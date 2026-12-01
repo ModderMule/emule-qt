@@ -149,6 +149,7 @@ public:
     QStringList openSteps;       ///< open() sends these status events first
     bool holdAfterSteps = false; ///< open() stops after its steps (a plugin stuck on a captcha)
     QSet<QString> puzzleUrls;    ///< open() asks an image puzzle; no answer ends needsUser{skipped}
+    QSet<QString> downHosts;     ///< accountCheck(): no answer
     QSet<QString> captchaHosts;  ///< accountCheck(): a login captcha, then a puzzle to solve in the browser
     QList<TaskId> cancelled;
     std::map<std::uint64_t, TaskId> puzzles;   ///< asked, not answered yet
@@ -356,6 +357,12 @@ public:
             return t;
         }
         ResolverEvent e;
+        if (downHosts.contains(host)) {
+            e.kind = ResolverEvent::Kind::Failed;
+            e.code = QStringLiteral("network");
+            later(t, e);
+            return t;
+        }
         e.kind = ResolverEvent::Kind::Account;
         e.valid = true;
         e.premium = premiumHosts.contains(host);
@@ -2174,6 +2181,32 @@ private slots:
         // checked again only after hours, not on every dialog
         QVERIFY(r.join->checkLinks({none}));
         QCOMPARE(r.resolver.accountChecks, 2);
+    }
+
+    /// a check that gets no answer says nothing of the login: premium stays, the failure shows
+    void account_aFailedCheckKeepsWhatIsKnown()
+    {
+        Rig r;
+        const QString prem = QStringLiteral("prem.example");
+        r.resolver.hosts += prem;
+        r.resolver.premiumHosts = {prem};
+        r.prefs.accounts = {{prem, QStringLiteral("u"), QStringLiteral("p")}};
+        QVERIFY(r.start(true));
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->accountTier(prem), 2, 10000);
+        r.resolver.downHosts = {prem};
+        const auto error = [&] { return r.join->loginCheck(prem, QStringLiteral("u")).error; };
+        r.join->checkAccount(prem, QStringLiteral("u"), {});
+        QTRY_COMPARE_WITH_TIMEOUT(error(), QStringLiteral("network"), 10000);
+        QCOMPARE(r.join->accountTier(prem), 2);
+        QVERIFY(r.join->ownAccount(prem)->known);
+        // not of another password
+        r.join->checkAccount(prem, QStringLiteral("u"), QStringLiteral("other"));
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->ownAccount(prem)->known, 10000);
+        // an answer clears it
+        r.resolver.downHosts.clear();
+        r.join->checkAccount(prem, QStringLiteral("u"), {});
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->accountTier(prem), 2, 10000);
+        QVERIFY(error().isEmpty());
     }
 
     /// streams per hoster: a premium account JD's limit (capped by maxStreams), a free one 1

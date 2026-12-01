@@ -162,7 +162,7 @@ protected:
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
-    [[nodiscard]] bool sharedGone(const Shared& s) const override;
+    [[nodiscard]] GoneCheck goneCheck(const Shared& s) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
     /// members and manifests go under the set's key (hops.md §1)

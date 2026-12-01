@@ -994,12 +994,17 @@ enum class IpcMsgType : int {
     AnswerEd3kFriendRequest = 1004,
     /// [withRequest: bool, name: string] -> [ok, link: string]
     GetEd3kMyFriendLink     = 1005,
-    /// [node, text] -> [ok, ids: array]; each id ends as PushEd3kChatSent / _Failed
+    /// [node, text, edits (an own message's id, 0 none), retract] -> [ok, ids: array] (chat.md §2); each id ends as PushEd3kChatSent / _Failed
     SendEd3kChat            = 1006,
-    /// [node] -> [ok] — the chat window closed
+    /// [node, clear: bool] -> [ok] — the chat window closed; clear: its log goes too
     EndEd3kChat             = 1007,
     /// [key, enabled: bool] -> [ok] — the friend slot (one for both networks: clears the eD2K one)
     SetEd3kFriendSlot       = 1008,
+    /// [node] -> [ok, {editSecs, retractSecs, messages: [entry]}], oldest first. node "": [ok, {chats:
+    ///   [{node, name, last: entry, arrivals: [at]}]}], arrivals: of the messages received. The core's log of
+    ///   this run (memory only). entry: {at (ms, unique, rising), id, mine, text, state (0 sending, 1 sent,
+    ///   2 failed), why: ED3K_ASK_*, retryAfter: s, whole (can be changed), edited, retracted}
+    GetEd3kChatLog          = 1009,
 
     // ed3k readable names and websites (1010-1019, src/daemon/Ed3kNamesBridge.cpp, name.md).
     // Zones/keys as hex. Failure: [false, {error: ed3k::Error}] (0: no node).
@@ -1333,7 +1338,8 @@ enum class IpcMsgType : int {
     ///   notAdmitted (a member answered ROOM_MEMBER since the last join)}], invites: [{id, room,
     ///   title, author, authorId, nick, sent, key}] (open private chat invites), privateMessages}]
     GetEd3kRooms            = 1120,
-    /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo}]]
+    /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo,
+    ///   edited, retracted (room.md §2.8, only when true)}]]
     GetEd3kRoomPosts        = 1121,
     /// [title, about, flags (ED3K_ROOM_PRIVATE 1, _CLOSED 2, _MODERATED 4), nick] -> [ok, {room, link}]
     CreateEd3kRoom          = 1122,
@@ -1341,7 +1347,9 @@ enum class IpcMsgType : int {
     JoinEd3kRoom            = 1123,
     /// [room, dropRoomKey (owner: also delete the room key)] -> [ok]
     LeaveEd3kRoom           = 1124,
-    /// [room, text, replyTo (hex, "" none), withoutInfo] -> [ok, ids: array]; shown as
+    /// [room, text, replyTo (hex, "" none), withoutInfo, edits (hex, "" none), retract] -> [ok, ids: array];
+    ///   edits: an own post whose text it changes, or with retract takes back (§2.8); rows carry
+    ///   editSecs, retractSecs (how long, 0 not). Shown as
     ///   PushEd3kRoomPost. Fails with waitsInfo: true while a room with a secret has no room info
     ///   (room.md §2.1): ask the user, then post with withoutInfo
     PostEd3kRoom            = 1125,
@@ -1680,7 +1688,7 @@ enum class IpcMsgType : int {
     PushEd3kStatus         = 1050,
     /// [] — the ed3k friend list, a name, an address or a request changed
     PushEd3kFriendsChanged = 1051,
-    /// [node, name, text, id] — a chat message to show once
+    /// [node, name, text, id, edits (the message it changes, 0 none), retract] — a chat message to show once
     PushEd3kChatMessage    = 1052,
     /// [node, id] — the peer's node has the message (ChatAck)
     PushEd3kChatSent       = 1053,
@@ -1690,6 +1698,8 @@ enum class IpcMsgType : int {
     PushEd3kFriendRequest  = 1055,
     /// [node, ChatConnectProgress] — a send waits for a look of the friend
     PushEd3kChatState      = 1056,
+    /// [node, name, entry, isNew: bool] — the log (GetEd3kChatLog) grew or an entry changed; entry {}: cleared
+    PushEd3kChatLog        = 1058,
     /// [{id, name, zone, label, links, how, howA, howB, howTitle, warnings: [{zone, how, howA,
     ///   howB}], ties: [zone], confirm, webDisagree, viaSite}] — show how it was resolved,
     /// ask when confirm or how is DNS-unverified, then OpenEd3kName. viaSite: typed in the
@@ -1762,9 +1772,9 @@ enum class IpcMsgType : int {
     /// [] — the rooms, an info, a nick or a room's state changed (a state push): GetEd3kRooms
     PushEd3kRoomsChanged   = 1160,
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo, media: {root, size,
-    ///   type, name, width, height, state} (§2.6, only with media)}] — a post to show once
+    ///   type, name, width, height, state} (§2.6, only with media), edited, retracted}] — a post to show, new or changed
     PushEd3kRoomPost       = 1161,
-    /// [room, ids: array] — posts dropped by a ban
+    /// [room, ids: array] — posts dropped by a ban, or changes folded into their post
     PushEd3kRoomPostsRemoved = 1162,
     /// [room, member key, nick, left: bool, member id: hex, invites: bool (§2.7)]
     PushEd3kRoomPresence   = 1163,

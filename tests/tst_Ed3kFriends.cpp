@@ -220,6 +220,59 @@ void tst_Ed3kFriends::friendsByLinkAndChatBothWays()
     QTRY_VERIFY_WITH_TIMEOUT(sentA.count() >= 1, 30000);
     QTRY_VERIFY_WITH_TIMEOUT(std::ranges::any_of(pushes, [](const IpcMessage& m) { return m.type() == IpcMsgType::PushEd3kChatSent; }), 5000);
 
+    // the log (1009): sent, one entry, pushed as it changed
+    const auto logOf = [&](const QString& node) {
+        IpcMessage m(IpcMsgType::GetEd3kChatLog, 9);
+        m.append(node);
+        return ask(m).fieldMap(1);
+    };
+    const QString bHex = QString::fromLatin1(nodeBytes(b).toHex());
+    const auto entryOf = [&](qsizetype i) { return logOf(bHex).value(QStringLiteral("messages")).toArray().at(i).toMap(); };
+    QCOMPARE(logOf(bHex).value(QStringLiteral("editSecs")).toInteger(), 900);
+    QCOMPARE(logOf(bHex).value(QStringLiteral("messages")).toArray().size(), 1);
+    QCOMPARE(entryOf(0).value(QStringLiteral("text")).toString(), QStringLiteral("hello B"));
+    QCOMPARE(entryOf(0).value(QStringLiteral("state")).toInteger(), 1);
+    QVERIFY(entryOf(0).value(QStringLiteral("mine")).toBool() && entryOf(0).value(QStringLiteral("whole")).toBool());
+    QCOMPARE(entryOf(0).value(QStringLiteral("id")).toInteger(), sendReply.fieldArray(1).first().toInteger());
+    const auto logPush = std::ranges::find_if(pushes, [](const IpcMessage& m) { return m.type() == IpcMsgType::PushEd3kChatLog; });
+    QVERIFY(logPush != pushes.end());
+    QCOMPARE(logPush->fieldString(0), bHex);
+    QVERIFY(logPush->fieldBool(3));
+    QVERIFY(std::ranges::any_of(pushes, [](const IpcMessage& m) { return m.type() == IpcMsgType::PushEd3kChatLog && !m.fieldBool(3); }));
+    QCOMPARE(fb.chatLog(*a.nodeId()).size(), std::size_t(1));
+    QVERIFY(!fb.chatLog(*a.nodeId()).front().mine);
+
+    // A changes it, then takes it back (chat.md §2); a change of a message never sent is none
+    const auto change = [&](qint64 id, const QString& text, bool retract) {
+        IpcMessage m(IpcMsgType::SendEd3kChat, 9);
+        m.append(QString::fromLatin1(nodeBytes(b).toHex()));
+        m.append(text);
+        m.append(id);
+        m.append(retract);
+        return ask(m);
+    };
+    const quint64 taken = got.first().at(3).toULongLong();
+    got.clear();
+    // the id of the send reply, also when it went out again after the look
+    const qint64 first = sendReply.fieldArray(1).first().toInteger();
+    QVERIFY(change(first, QStringLiteral("hello, B"), false).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(got.count() >= 1, 30000);
+    QCOMPARE(got.first().at(2).toString(), QStringLiteral("hello, B"));
+    QCOMPARE(got.first().at(4).toULongLong(), taken);
+    QCOMPARE(got.first().at(5).toBool(), false);
+    QCOMPARE(fb.chatLog(*a.nodeId()).front().text, QStringLiteral("hello, B"));
+    QTRY_VERIFY_WITH_TIMEOUT(entryOf(0).value(QStringLiteral("edited")).toBool(), 10000);
+    QCOMPARE(entryOf(0).value(QStringLiteral("text")).toString(), QStringLiteral("hello, B"));
+    QVERIFY(change(first, {}, true).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(got.count() >= 2, 30000);
+    QCOMPARE(got.at(1).at(4).toULongLong(), taken);
+    QCOMPARE(got.at(1).at(5).toBool(), true);
+    QVERIFY(fb.chatLog(*a.nodeId()).front().retracted);
+    QTRY_VERIFY_WITH_TIMEOUT(entryOf(0).value(QStringLiteral("retracted")).toBool(), 10000);
+    QVERIFY(change(12345, QStringLiteral("other"), false).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(got.count() >= 3, 30000);
+    QCOMPARE(got.at(2).at(4).toULongLong(), quint64(0));
+
     // B → A, B's name for A unknown (no dn): the open connection carries it
     QSignalSpy gotA(&fa, &Ed3kFriends::chatMessage);
     QVERIFY(fb.sendChat(*a.nodeId(), QStringLiteral("hi A")).has_value());
@@ -233,6 +286,12 @@ void tst_Ed3kFriends::friendsByLinkAndChatBothWays()
     QCOMPARE(msg->fieldString(0), QString::fromLatin1(nodeBytes(b).toHex()));
     QCOMPARE(msg->fieldString(1), QStringLiteral("Bob"));
     QCOMPARE(msg->fieldString(2), QStringLiteral("hi A"));
+    // the list of chats
+    const QCborArray chats = logOf({}).value(QStringLiteral("chats")).toArray();
+    QCOMPARE(chats.size(), 1);
+    QCOMPARE(chats.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Bob"));
+    QCOMPARE(chats.at(0).toMap().value(QStringLiteral("last")).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("hi A"));
+    QCOMPARE(chats.at(0).toMap().value(QStringLiteral("arrivals")).toArray().size(), 1);
 
     // the message filter (eD2K "Filter messages containing") drops one
     Ed3kFriends::ChatOptions o;
@@ -244,6 +303,7 @@ void tst_Ed3kFriends::friendsByLinkAndChatBothWays()
     QTRY_VERIFY_WITH_TIMEOUT(sentB.count() >= 1, 30000);
     QTest::qWait(200);
     QCOMPARE(gotA.count(), 0);
+    QCOMPARE(logOf(bHex).value(QStringLiteral("messages")).toArray().size(), 2);   // not in the log either
 
     // removal over IPC; the name file follows
     IpcMessage remove(IpcMsgType::RemoveEd3kFriend, 9);
@@ -253,6 +313,14 @@ void tst_Ed3kFriends::friendsByLinkAndChatBothWays()
     IpcMessage end(IpcMsgType::EndEd3kChat, 10);
     end.append(QString::fromLatin1(nodeBytes(b).toHex()));
     QVERIFY(ask(end).fieldBool(0));
+    QCOMPARE(logOf(bHex).value(QStringLiteral("messages")).toArray().size(), 2);
+    pushes.clear();
+    end.append(true);
+    QVERIFY(ask(end).fieldBool(0));
+    QVERIFY(logOf(bHex).value(QStringLiteral("messages")).toArray().isEmpty());
+    QVERIFY(logOf({}).value(QStringLiteral("chats")).toArray().isEmpty());
+    QCOMPARE(pushes.size(), 1);
+    QVERIFY(pushes.first().fieldMap(2).isEmpty());
 }
 
 

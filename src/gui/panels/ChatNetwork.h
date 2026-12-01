@@ -24,8 +24,11 @@ public:
     virtual ~ChatNetwork() = default;
 
     [[nodiscard]] virtual FriendNetwork network() const = 0;
-    /// Sends @p text in the chat @p key; @p done(ok) once the daemon took it.
-    virtual void send(const QString& key, const QString& text, std::function<void(bool)> done) = 0;
+    /// Sends @p text in the chat @p key; @p done(ok, id) once the daemon took it; id: the message's
+    /// when it can be changed, else 0.
+    virtual void send(const QString& key, const QString& text, std::function<void(bool, quint64)> done) = 0;
+    /// Changes the own message @p id, or takes it back (ed3k, chat.md §2).
+    virtual void change(const QString& key, quint64 id, const QString& text, bool retract, std::function<void(bool)> done);
     /// The chat window of @p key closed.
     virtual void endSession(const QString& key) = 0;
     /// Drops the friend @p row.
@@ -52,7 +55,7 @@ class Ed2kChatNetwork final : public ChatNetwork {
 public:
     using ChatNetwork::ChatNetwork;
     [[nodiscard]] FriendNetwork network() const override { return FriendNetwork::Ed2k; }
-    void send(const QString& key, const QString& text, std::function<void(bool)> done) override;
+    void send(const QString& key, const QString& text, std::function<void(bool, quint64)> done) override;
     void endSession(const QString& key) override;
     void removeFriend(const FriendRow& row, std::function<void()> done) override;
     void setFriendSlot(const FriendRow& row, bool on, std::function<void()> done) override;
@@ -65,7 +68,8 @@ class Ed3kChatNetwork final : public ChatNetwork {
 public:
     using ChatNetwork::ChatNetwork;
     [[nodiscard]] FriendNetwork network() const override { return FriendNetwork::Ed3k; }
-    void send(const QString& key, const QString& text, std::function<void(bool)> done) override;
+    void send(const QString& key, const QString& text, std::function<void(bool, quint64)> done) override;
+    void change(const QString& key, quint64 id, const QString& text, bool retract, std::function<void(bool)> done) override;
     void endSession(const QString& key) override;
     void removeFriend(const FriendRow& row, std::function<void()> done) override;
     void setFriendSlot(const FriendRow& row, bool on, std::function<void()> done) override;

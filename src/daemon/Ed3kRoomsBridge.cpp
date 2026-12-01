@@ -82,6 +82,10 @@ QCborMap postToCbor(const Rooms& rooms, const Rooms::Post& p)
         {QStringLiteral("text"), p.text},
         {QStringLiteral("replyTo"), p.replyTo ? hexOf(*p.replyTo) : QString()},
     };
+    if (p.edited)
+        m.insert(QStringLiteral("edited"), true);
+    if (p.retracted)
+        m.insert(QStringLiteral("retracted"), true);
     // §2.6: never the file key
     if (p.media)
         m.insert(QStringLiteral("media"), QCborMap{
@@ -178,6 +182,8 @@ QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)
         {QStringLiteral("mediaMax"), qint64(r.mediaMax)},
         {QStringLiteral("keepHours"), qint64(r.keepHours)},
         {QStringLiteral("keepPosts"), qint64(r.keepPosts)},
+        {QStringLiteral("editSecs"), qint64(r.editLimits.editSecs)},
+        {QStringLiteral("retractSecs"), qint64(r.editLimits.retractSecs)},
         {QStringLiteral("files"), r.files},
         {QStringLiteral("listed"), r.listedUntil > std::uint64_t(QDateTime::currentSecsSinceEpoch())},   // §5.1
         {QStringLiteral("listWanted"), r.listWanted},
@@ -355,7 +361,7 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
     }
     case IpcMsgType::GetEd3kRoomPosts: {
         QCborArray posts;
-        for (const auto& p : rooms.find(*room)->posts)
+        for (const auto& p : Rooms::shownPosts(*rooms.find(*room)))
             posts.append(postToCbor(rooms, p));
         ok(posts);
         break;
@@ -373,6 +379,17 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
             }
             replyTo.emplace();
             std::copy(b.cbegin(), b.cend(), reinterpret_cast<char*>(replyTo->data()));
+        }
+        bool bad = false;
+        if (const auto target = replyOf(msg.fieldString(4), &bad); target || bad) {   // §2.8
+            const bool retract = msg.fieldBool(5);
+            const auto id = bad ? ffi::Result<ffi::PostId>(std::unexpected(ffi::Error::Argument))
+                                : rooms.changePost(*room, *target, retract ? std::nullopt : std::optional(msg.fieldString(1)));
+            if (id)
+                ok(QCborArray{hexOf(*id)});
+            else
+                fail(id.error());
+            break;
         }
         if (msg.fieldBool(3))
             (void)rooms.postWithoutInfo(*room);
@@ -566,15 +583,14 @@ void connectPushes(ed3k::Ed3kRooms& rooms, std::function<void(const IpcMessage&)
         const Rooms::Room* view = key ? r->find(*key) : nullptr;
         if (!view)
             return;
-        // the newest is at the end
-        const auto it = std::ranges::find_if(view->posts.rbegin(), view->posts.rend(), [&](const Rooms::Post& p) {
-            return QByteArray(reinterpret_cast<const char*>(p.id.data()), 16) == id;
-        });
-        if (it == view->posts.rend())
+        bool bad = false;
+        const auto postId = replyOf(hex(id), &bad);
+        const auto post = postId ? Rooms::shownPost(*view, *postId) : std::nullopt;
+        if (!post)
             return;
         IpcMessage m(IpcMsgType::PushEd3kRoomPost, 0);
         m.append(hex(room));
-        m.append(postToCbor(*r, *it));
+        m.append(postToCbor(*r, *post));
         broadcast(m);
     });
     QObject::connect(&rooms, &Rooms::postsRemoved, &rooms, [broadcast, hex](const QByteArray& room, const QList<QByteArray>& ids) {

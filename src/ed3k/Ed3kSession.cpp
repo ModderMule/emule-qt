@@ -83,7 +83,6 @@ Ed3kSession::Ed3kSession(QObject* parent)
     : QObject(parent)
     , m_hide(std::make_unique<Ed3kHide>(*this))
 {
-    m_readPool.setMaxThreadCount(2);
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &Ed3kSession::onTimer);

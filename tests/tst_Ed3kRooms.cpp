@@ -195,6 +195,8 @@ private slots:
     void starFollowsCurrentMods();
     // batch 13
     void replyRoundTripShowsTheQuotedLine();
+    void postEditedAndDeleted();
+    void changeWithoutItsTargetIsNotShown();
     void muteIsKeptAndHidesPosts();
     void roomMemberShowsTheMemberKey();
     void anonymousRoomKeepsItsKey();
@@ -648,6 +650,122 @@ void tst_Ed3kRooms::replyRoundTripShowsTheQuotedLine()
     tab->setReplyTo(questionId);
     QCOMPARE(tab->takeReplyTo(), questionId);
     QVERIFY(tab->replyTo().isEmpty());
+}
+
+// §2.8: an own post edited, then taken back: one line at both, kept across a restart
+void tst_Ed3kRooms::postEditedAndDeleted()
+{
+    thePrefs.setEd3kRoomHistoryStore(true);
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Talk"), 1, QStringLiteral("alice"));   // private: sealed
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room.has_value());
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(connectTo(rb, *room, a));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room)->joined, 30000);
+    // a tab at B fed by the pushes
+    auto tab = tabOf(*room);
+    Ed3kRoomsBridge::connectPushes(rb, [&](const IpcMessage& m) {
+        const IpcMessage r = roundTrip(m);
+        if (r.type() == IpcMsgType::PushEd3kRoomPost)
+            tab->addPost(eMule::Ed3kRoomTab::postFrom(r.fieldMap(1)));
+    });
+    const IpcMessage posted = post(ra, *room, QStringLiteral("helo"));
+    QVERIFY(posted.fieldBool(0));
+    const QString id = posted.fieldArray(1).first().toString();
+    QTRY_VERIFY_WITH_TIMEOUT(tab->posts().size() == 1, 30000);
+    const auto change = [&](Ed3kRooms& rooms, const QString& text, bool retract) {
+        IpcMessage m(IpcMsgType::PostEd3kRoom, 4);
+        m.append(hexOf(*room));
+        m.append(text);
+        m.append(QString());
+        m.append(false);
+        m.append(id);
+        m.append(retract);
+        return ask(&rooms, m);
+    };
+    QCOMPARE(rowOf(ra, *room).value(QStringLiteral("editSecs")).toInteger(), 900);
+    QCOMPARE(rowOf(ra, *room).value(QStringLiteral("retractSecs")).toInteger(), 3600);
+    // not B's
+    QVERIFY(!change(rb, QStringLiteral("mine"), false).fieldBool(0));
+    QVERIFY(change(ra, QStringLiteral("hello"), false).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(tab->posts().first().text == QStringLiteral("hello"), 30000);
+    QVERIFY(tab->posts().first().edited);
+    QCOMPARE(tab->posts().size(), 1);
+    QVERIFY2(tab->log()->toPlainText().contains(QStringLiteral("hello (edited)")), qPrintable(tab->log()->toPlainText()));
+    QCOMPARE(postsOf(ra, *room).size(), 1);
+    QCOMPARE(postsOf(ra, *room).first().text, QStringLiteral("hello"));
+    // own posts only, in time
+    auto tabA = tabOf(*room);
+    tabA->setRow(rowOf(ra, *room));
+    auto own = postsOf(ra, *room).first();
+    QVERIFY(tabA->canChange(own, false) && tabA->canChange(own, true));
+    own.sent -= 901;
+    QVERIFY(!tabA->canChange(own, false) && tabA->canChange(own, true));
+    own.sent -= 3600;
+    QVERIFY(!tabA->canChange(own, true));
+    tab->setRow(rowOf(rb, *room));
+    QVERIFY(!tab->canChange(tab->posts().first(), true));
+
+    QVERIFY(change(ra, {}, true).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(tab->posts().first().retracted, 30000);
+    QVERIFY(tab->posts().first().text.isEmpty());
+    QCOMPARE(tab->posts().size(), 1);
+    QVERIFY(tab->log()->toPlainText().contains(QStringLiteral("Message deleted")));
+    QVERIFY(!tab->log()->toPlainText().contains(QStringLiteral("hello")));
+    // final
+    QVERIFY(!change(ra, QStringLiteral("back"), false).fieldBool(0));
+
+    const std::uint16_t bPort = b.udpPort();
+    b.stop();
+    eMule::ed3k::flushBlobWrites();
+    QVERIFY(b.start(loopback(db.path(), bPort)));
+    const auto again = postsOf(rb, *room);
+    QCOMPARE(again.size(), 1);
+    QVERIFY(again.first().retracted);
+}
+
+// §2.8: a change is shown as a post only while its target is held and it doesn't count
+void tst_Ed3kRooms::changeWithoutItsTargetIsNotShown()
+{
+    Ed3kRooms::Room r;
+    const auto add = [&r](std::uint8_t id, const char* text, std::uint8_t edits, bool counted, std::uint64_t sent) {
+        Ed3kRooms::Post p;
+        p.id[0] = id;
+        p.sent = sent;
+        p.text = QString::fromUtf8(text);
+        if (edits != 0) {
+            p.edits.emplace();
+            (*p.edits)[0] = edits;
+        }
+        p.counted = counted;
+        r.posts.push_back(p);
+        r.postIds.insert(p.id);
+    };
+    const auto texts = [&r] {
+        QStringList out;
+        for (const auto& p : Ed3kRooms::shownPosts(r))
+            out << p.text;
+        return out;
+    };
+    add(5, "late", 1, false, 2000);
+    QCOMPARE(texts(), QStringList());
+    QVERIFY(!Ed3kRooms::shownPost(r, r.posts.front().id));
+    add(1, "first", 0, false, 1000);
+    QCOMPARE(texts(), (QStringList{QStringLiteral("late"), QStringLiteral("first")}));
+    // of one second the higher id
+    add(7, "seven", 1, true, 1001);
+    add(6, "six", 1, true, 1001);
+    QCOMPARE(texts(), (QStringList{QStringLiteral("late"), QStringLiteral("seven")}));
+    // the target leaves first
+    r.postIds.erase(r.posts[1].id);
+    r.posts.erase(r.posts.begin() + 1);
+    QCOMPARE(texts(), QStringList());
 }
 
 // §6: a member muted here alone, kept across a restart (joined.cbor); its posts not drawn

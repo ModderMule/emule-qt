@@ -477,10 +477,10 @@ std::optional<Ed3kJoinBase::FileRead> Ed3kOwnSets::sharedRead(const Shared& s, s
     return FileRead{it->second.first, offset, len, qint64(it->second.second), -1};
 }
 
-bool Ed3kOwnSets::sharedGone(const Shared& s) const
+Ed3kJoinBase::GoneCheck Ed3kOwnSets::goneCheck(const Shared& s) const
 {
     const auto it = m_serve.find(s.member);
-    return it == m_serve.end() || !QFileInfo::exists(it->second.first);
+    return it == m_serve.end() ? GoneCheck{true, {}} : GoneCheck{false, {it->second.first}};
 }
 
 bool Ed3kOwnSets::hasOwner(const QString& owner) const

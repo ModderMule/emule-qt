@@ -94,6 +94,10 @@ constexpr qint64 kAccountTtlMs = 6 * 3600 * 1000;
 constexpr qint64 kShownAccountTtlMs = 3600 * 1000;
 /// a multi-hoster's hosts and quotas (links per day) are asked again after this
 constexpr qint64 kDebridTtlMs = 30 * 60 * 1000;
+/// after a check that got no answer
+constexpr qint64 kFailedAccountTtlMs = 30 * 60 * 1000;
+/// what the last answer said counts this long while later checks fail
+constexpr qint64 kKeepAccountMs = 24 * 3600 * 1000;
 /// a multi-hoster that failed for a hoster is skipped for it this long (JD's MultiHosterManagement
 /// default); one that does not take the hoster, or a login refused, longer
 constexpr qint64 kDebridBlockMs = 10 * 60 * 1000;
@@ -993,9 +997,8 @@ Ed3kHosterJoin::LoginCheck Ed3kHosterJoin::loginCheck(const QString& host, const
     LoginCheck out;
     out.checking = std::ranges::any_of(m_accountChecks, [&](const auto& c) { return c.second.host == host && c.second.user == user; });
     if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end()) {
-        out.at = it->second.at / 1000;
-        if (!it->second.known)
-            out.error = it->second.error;
+        out.at = std::max(it->second.at, it->second.failedAt) / 1000;
+        out.error = it->second.error;
     }
     return out;
 }
@@ -2329,16 +2332,29 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         }
         m_accountChecks.erase(it);
         AccountStatus& st = m_accountStatus[host + QLatin1Char('|') + user];
+        // a check that got no answer (hoster down, timeout) says nothing of the login
+        // was: any failed one cleared it, with its premium, until the next check
+        const QString failure = ev.kind == K::Account ? QString() : ev.code.isEmpty() ? QStringLiteral("failed") : ev.code;
+        if (!failure.isEmpty() && failure != QLatin1StringView("login") && st.known && st.checkedPassword == password
+            && nowMs() - st.at < kKeepAccountMs) {
+            st.error = failure;
+            st.failedAt = nowMs();
+            emit accountChecked(host, user, ev);
+            return;
+        }
         const QByteArray state = st.state;   // a failed check keeps the session it had
         const QString statePassword = st.password;
         st = AccountStatus{};
         st.at = nowMs();
         st.state = state;
         st.password = statePassword;
-        if (ev.kind != K::Account)
-            st.error = ev.code.isEmpty() ? QStringLiteral("failed") : ev.code;
+        if (ev.kind != K::Account) {
+            st.error = failure;
+            st.failedAt = st.at;
+        }
         if (ev.kind == K::Account) {
             st.known = true;
+            st.checkedPassword = password;
             st.valid = ev.valid;
             st.premium = ev.premium;
             st.expires = ev.expires;
@@ -3678,8 +3694,13 @@ void Ed3kHosterJoin::checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs)
 {
     if (a.host.isEmpty() || a.password.isEmpty())
         return;
-    if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end() && nowMs() - it->second.at < ttlMs)
-        return;
+    if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end()) {
+        const AccountStatus& st = it->second;
+        // failed: again sooner
+        const bool failed = !st.error.isEmpty();
+        if (nowMs() - (failed ? st.failedAt : st.at) < (failed ? std::min(ttlMs, kFailedAccountTtlMs) : ttlMs))
+            return;
+    }
     const AccountCheck key{a.host, a.user, a.password};
     if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
         return;

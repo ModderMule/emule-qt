@@ -218,6 +218,9 @@ public:
     /// replyTo: a post id (hex), empty none -> ids
     int postEd3kRoom(const QString& room, const QString& text, const QString& replyTo = {},
                      ResponseCallback callback = nullptr, bool withoutInfo = false);
+    /// Changes the own post @p target, or takes it back (room.md §2.8)
+    int changeEd3kRoomPost(const QString& room, const QString& target, const QString& text, bool retract,
+                           ResponseCallback callback = nullptr);
     int setEd3kRoomNick(const QString& room, const QString& nick, ResponseCallback callback = nullptr);
     /// Owner: flags _CLOSED 2, _MODERATED 4; mods: member keys
     int setEd3kRoomInfo(const QString& room, const QString& title, const QString& about, int flags,
