@@ -145,6 +145,15 @@ bool volumeMissing(const QString& path)
     if (path.isEmpty())
         return false;
     QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#if defined(Q_OS_WIN)
+    // "//server/share/…": the climb below ends at "/", the current drive's root, which exists
+    if (probe.startsWith(QLatin1String("//")) && !probe.startsWith(QLatin1String("//?/"))
+        && !probe.startsWith(QLatin1String("//./"))) {
+        const qsizetype server = probe.indexOf(u'/', 2);
+        const qsizetype share = server < 0 ? -1 : probe.indexOf(u'/', server + 1);
+        return !QFileInfo::exists(share < 0 ? probe : probe.left(share));
+    }
+#endif
     while (!QFileInfo::exists(probe)) {
         const QString parent = QFileInfo(probe).absolutePath();
         if (parent == probe)

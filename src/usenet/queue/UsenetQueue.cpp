@@ -5830,6 +5830,14 @@ void UsenetQueue::noteRefetchResolved(ItemRuntime& rt, int fileIndex, int segmen
 
 void UsenetQueue::refreshDiskState(bool force)
 {
+    // The checks below are syscalls and the tick runs four times a second; a stat
+    // on an offline share can block for seconds.
+    if (!force && m_diskCheckClock.isValid()
+        && m_diskCheckClock.elapsed() < kDiskCheckIntervalMs) {
+        return;
+    }
+    m_diskCheckClock.start();
+
     // an unplugged disk parks the queue even with the space check off: every article
     // written there fails, and a failed item reports a good release as bad
     if (!thePrefs.checkDiskspace() && !eMule::volumeMissing(thePrefs.usenetTempDir())) {
@@ -5841,13 +5849,6 @@ void UsenetQueue::refreshDiskState(bool force)
         }
         return;
     }
-
-    // QStorageInfo is a syscall and the tick runs four times a second.
-    if (!force && m_diskCheckClock.isValid()
-        && m_diskCheckClock.elapsed() < kDiskCheckIntervalMs) {
-        return;
-    }
-    m_diskCheckClock.start();
 
     const QString dir = thePrefs.usenetTempDir();
     const qint64 floor = thePrefs.checkDiskspace() ? qint64(thePrefs.minFreeDiskSpace()) : 0;

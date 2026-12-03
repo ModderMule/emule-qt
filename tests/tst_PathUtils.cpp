@@ -303,6 +303,49 @@ private slots:
         QVERIFY2(drift < (std::uint64_t{1} << 30), "answered for a different volume");
     }
 
+    /// Windows: a drive letter or share gone is a missing volume, a folder not made yet is not.
+    void aMissingDriveOrShareIsAMissingVolume()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("drive letters and UNC shares");
+#else
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        QVERIFY(!eMule::volumeMissing(tmp.path()));
+        QVERIFY(!eMule::volumeMissing(tmp.filePath(QStringLiteral("not/made/yet"))));
+        QVERIFY(!eMule::volumeMissing(QDir::toNativeSeparators(tmp.filePath(QStringLiteral("not/made")))));
+
+        QString drive;
+        for (const char16_t c : u"ZYXWVUTSRQPONMLKJIHGFED") {
+            if (c && !QFileInfo::exists(QString(QChar(c)) + QStringLiteral(":/"))) {
+                drive = QString(QChar(c)) + u':';
+                break;
+            }
+        }
+        if (drive.isEmpty())
+            QSKIP("every drive letter is in use");
+        QVERIFY(eMule::volumeMissing(drive + QStringLiteral("/")));
+        QVERIFY(eMule::volumeMissing(drive + QStringLiteral("/Downloads/sub")));
+        QVERIFY(eMule::volumeMissing(drive + QStringLiteral("\\Downloads\\sub")));
+        QVERIFY(!eMule::tryFreeDiskSpace(drive + QStringLiteral("/Downloads")).has_value());
+
+        // .invalid never resolves (RFC 2606): fails fast
+        const QString share = QStringLiteral("//emuleqt-no-such-host.invalid/share");
+        QVERIFY(eMule::volumeMissing(share));
+        QVERIFY(eMule::volumeMissing(share + QStringLiteral("/dir/sub")));
+        QVERIFY(eMule::volumeMissing(QDir::toNativeSeparators(share + QStringLiteral("/dir"))));
+        QVERIFY(!eMule::tryFreeDiskSpace(share + QStringLiteral("/dir")).has_value());
+
+        // a share that is there (admin share, when reachable): a folder not made yet on it
+        const QString live = QStringLiteral("//localhost/") + QDir::tempPath().left(1) + u'$';
+        if (QFileInfo::exists(live)) {
+            QVERIFY(!eMule::volumeMissing(live));
+            QVERIFY(!eMule::volumeMissing(live + QStringLiteral("/emuleqt-no-such-dir/sub")));
+            QVERIFY(eMule::tryFreeDiskSpace(live + QStringLiteral("/emuleqt-no-such-dir/sub")).has_value());
+        }
+#endif
+    }
+
     /// Windows builds put the binaries in the build root, beside build/hoster-resolver/: the
     /// build-tree file is looked for in the app dir itself too, not only above it.
     void bundledFileInTheAppDirsBuildTree()
