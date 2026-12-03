@@ -109,6 +109,7 @@
 #include "Ed3kUsenetJoin.h"
 #include "Ed3kTorrentJoin.h"
 #include "Ed3kCandidateSearch.h"
+#include "Ed3kAliasHelpers.h"
 #include "Ed3kCandidates.h"
 #include "Ed3kEd2kJoin.h"
 #include "MetaRowFiles.h"
@@ -856,6 +857,7 @@ bool DaemonApp::start()
         m_ed2kJoin->setEnabled(thePrefs.ed3kJointDownloads());
         m_ed2kJoin->setAnonKey(thePrefs.ed3kAnonEd2k());
         Ed3kBridge::setEd2kJoin(m_ed2kJoin.get());
+        Ed3kDownloadsBridge::setEd2kJoin(m_ed2kJoin.get());
         m_ed2kJoin->setRootTaken([d = m_ed3kDownloads.get()](const ::ed3k::Root& root) { return d && d->contains(root); });
         theApp.ed3kHint = [j = m_ed2kJoin.get()](UpDownClient& client, bool wait) { return j->offerHint(client, wait); };
         // queued: the verdict may come from a part file being destroyed
@@ -1289,6 +1291,7 @@ bool DaemonApp::start()
     applyI2pRouter(BtBridge::settingsFromPrefs());
 #endif
     startEd3kCandidates();   // after both sessions
+    startEd3kAliasHelpers();
 #if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_BITTORRENT)
     // after both sessions; the node may run already (statusChanged was before this)
     m_torrentJoin = std::make_unique<ed3k::Ed3kTorrentJoin>(*m_ed3kSession, *m_btSession, thePrefs.configDir());
@@ -1461,6 +1464,12 @@ void DaemonApp::stop()
         m_archiveContents->stop();
     m_archiveContents.reset();
     Ed3kBridge::setEd2kJoin(nullptr);
+    Ed3kDownloadsBridge::setEd2kJoin(nullptr);
+    if (m_aliasHelpers && m_hosterJoin) {
+        m_hosterJoin->setForeignTasksOf(m_aliasHelpers.get(), {});
+        m_hosterJoin->setForeignOpensOf(m_aliasHelpers.get(), {});
+    }
+    m_aliasHelpers.reset();     // its hidden torrents and grabs while their sessions run
     m_ed3kCandidates.reset();   // while the queue and libtorrent still run
     if (m_ed2kJoin)
         m_ed2kJoin->stop();
@@ -2112,6 +2121,9 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
         m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
     }
+    // ed3kJoinAskFiles: no restart (ed3kJoinPremiumHostersOnly is read by the gate)
+    if (m_aliasHelpers)
+        m_aliasHelpers->setAskFiles(thePrefs.ed3kJoinAskFiles());
     // ed3kShareUsenetPosts: a change restarts the usenet join (kept lists and records follow)
     if (m_usenetJoin)
         m_usenetJoin->setHoldBack(!thePrefs.ed3kShareUsenetPosts());
@@ -2218,6 +2230,134 @@ void DaemonApp::startEd3kCandidates()
 #endif
     m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
     m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
+#endif
+}
+
+void DaemonApp::startEd3kAliasHelpers()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!m_ed3kSession || !m_ed3kDownloads)
+        return;
+    // beside the part files, on their volume, like the candidates' folder
+    const QString dir = QDir(DownloadQueue::defaultTempDir()).filePath(QStringLiteral("ed3k-helpers"));
+    m_aliasHelpers = std::make_unique<ed3k::Ed3kAliasHelpers>(*m_ed3kSession, *m_ed3kDownloads, thePrefs.configDir(), dir);
+    using Net = ed3k::Ed3kAliasHelpers::Network;
+    // hops.md §1: under the anonymous key only the networks whose own switch says so
+    m_aliasHelpers->setAllowed([this](Net net, ::ed3k::KeyKind key) {
+        const bool anon = key == ::ed3k::KeyKind::Anon;
+        switch (net) {
+        case Net::Torrent:
+#ifdef EMULE_HAVE_BITTORRENT
+            return m_btSession && m_btSession->isRunning() && (!anon || thePrefs.ed3kAnonTorrent());
+#else
+            return false;
+#endif
+        case Net::Usenet: {
+            const auto servers = thePrefs.usenetServers();
+            const bool any = std::ranges::any_of(servers, [](const NewsServer& s) { return s.enabled && s.isValid(); });
+            return any && (!anon || thePrefs.ed3kAnonUsenet());
+        }
+        case Net::Hoster:
+            return m_hosterJoin && m_hosterJoin->resolver() && m_hosterJoin->resolver()->available()
+                && (!anon || thePrefs.ed3kAnonHoster());
+        }
+        return false;
+    });
+    // no second download of a root the network's own join holds (a torrent of the user's …)
+    m_aliasHelpers->setRootTaken([this](const ::ed3k::Root& root, Net net) {
+        const QString tag = net == Net::Torrent ? QStringLiteral("torrent") : net == Net::Usenet ? QStringLiteral("usenet") : QStringLiteral("hoster");
+        const auto jobs = ed3k::Ed3kJoinBase::aliasJobsAt(*m_ed3kSession, root);
+        return std::ranges::any_of(jobs, [&tag](const auto& j) { return j.tag == tag; });
+    });
+    m_aliasHelpers->setHosterGate([this](const QString& link) {
+        if (!thePrefs.ed3kJoinPremiumHostersOnly())
+            return true;
+        // 2: a premium login of its own or a multi-hoster's
+        return m_hosterJoin && m_hosterJoin->accountTier(QUrl(link).host().toLower()) >= 2;
+    });
+    m_aliasHelpers->setOpenFeed([this](const ed3k::Ed3kAliasHelpers::Helper& h, const QString& dir) -> std::unique_ptr<ed3k::Ed3kCandidateFeed> {
+        switch (h.network) {
+        case Net::Torrent: {
+#ifdef EMULE_HAVE_BITTORRENT
+            if (!m_btSession || !m_btSession->isRunning())
+                return nullptr;
+            const QByteArray magnet = !h.torrent.btih.isEmpty()
+                ? QByteArray("magnet:?xt=urn:btih:") + h.torrent.btih.toHex()
+                : QByteArray("magnet:?xt=urn:btmh:1220") + h.torrent.btmh.toHex();
+            return std::make_unique<ed3k::BtCandidateFeed>(*m_btSession, [magnet](const auto& done) { done(magnet); }, h.size,
+                                                           h.name, dir, h.member);
+#else
+            return nullptr;
+#endif
+        }
+        case Net::Usenet: {
+            QList<NewsServer> servers = thePrefs.usenetServers();
+            auto* queue = m_usenetSession ? m_usenetSession->queue() : nullptr;
+            for (NewsServer& s : servers)
+                if (queue && queue->isOverQuota(s))
+                    s.enabled = false;
+            auto feed = std::make_unique<ed3k::UsenetHelperFeed>(std::move(servers), toNetworkProxy(thePrefs.usenetProxySettings()),
+                                                                 h.name, h.size, h.post.ids, dir);
+            // charged like the queue's own reads
+            connect(feed.get(), &ed3k::UsenetHelperFeed::bytesUsed, this, [this](const QString& account, qint64 bytes) {
+                if (auto* q = m_usenetSession ? m_usenetSession->queue() : nullptr)
+                    q->chargeUsage(account, bytes);
+            });
+            return feed;
+        }
+        case Net::Hoster: {
+            auto* r = m_hosterJoin ? m_hosterJoin->resolver() : nullptr;
+            if (!r)
+                return nullptr;
+            return std::make_unique<ed3k::HosterHelperFeed>(*r, h.links, [hj = QPointer(m_hosterJoin.get())](const QString& host) {
+                return hj ? hj->loginFor(host) : std::nullopt;
+            }, h.size, dir);
+        }
+        }
+        return nullptr;
+    });
+    // the helpers' resolver tasks are theirs (no puzzles to the user) and count at the hoster
+    if (m_hosterJoin) {
+        m_hosterJoin->setForeignTasksOf(m_aliasHelpers.get(), [](ed3k::Ed3kResolver::TaskId t) { return ed3k::HosterHelperFeed::ownsTask(t); });
+        m_hosterJoin->setForeignOpensOf(m_aliasHelpers.get(), [hj = QPointer(m_hosterJoin.get())](const QString& site) {
+            return ed3k::HosterHelperFeed::opens([&](const QString& host) { return hj && hj->hosterSite(host) == site; });
+        });
+    }
+    // a claim beats a guess: the candidates leave the downloads the helpers feed
+    if (m_ed3kCandidates)
+        m_ed3kCandidates->setRootServed([h = m_aliasHelpers.get()](const ::ed3k::Root& root) { return h->serves(root); });
+    connect(m_aliasHelpers.get(), &ed3k::Ed3kAliasHelpers::askFiles, this,
+            [this](const ::ed3k::Root& root, const QString& name, const ::ed3k::Root& set, const QString& title,
+                   const QStringList& networks, const std::vector<ed3k::Ed3kSetEntry>& files) {
+                if (!m_ipcServer)
+                    return;
+                const auto hex = [](const auto& bytes) {
+                    return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())).toHex());
+                };
+                QCborArray nets;
+                for (const QString& n : networks)
+                    nets.append(n);
+                QCborArray list;
+                for (const ed3k::Ed3kSetEntry& f : files) {
+                    if (f.isSet || f.isSealed())
+                        continue;
+                    list.append(QCborMap{{QStringLiteral("path"), f.path},
+                                         {QStringLiteral("size"), qint64(f.size)},
+                                         {QStringLiteral("root"), hex(f.root.bytes)},
+                                         {QStringLiteral("ed2k"), QString::fromLatin1(f.ed2k.toHex())}});
+                }
+                IpcMessage m(IpcMsgType::PushEd3kJoinFiles, 0);
+                m.append(hex(root.bytes));
+                m.append(name);
+                m.append(hex(set.bytes));
+                m.append(title);
+                m.append(nets);
+                m.append(list);
+                m_ipcServer->broadcast(m);
+            });
+    m_aliasHelpers->setAskFiles(thePrefs.ed3kJoinAskFiles());
+    if (m_ed3kSession->isRunning())
+        m_aliasHelpers->start();
 #endif
 }
 

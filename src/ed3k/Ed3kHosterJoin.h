@@ -351,9 +351,25 @@ public:
     [[nodiscard]] QString siteOfOpen(Ed3kResolver::TaskId task) const;
     /// Resolver tasks @p foreign names are someone else's (the hoster proxy): never taken here,
     /// so their puzzles and codes never reach the user.
-    void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { m_foreignTask = std::move(foreign); }
+    // was: one predicate (the proxy's); now one per owner, the proxy's under nullptr
+    void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { setForeignTasksOf(nullptr, std::move(foreign)); }
     /// Opens the hoster proxy runs at a site (they count against the hoster's streams).
-    void setForeignOpens(std::function<int(const QString& site)> opens) { m_foreignOpens = std::move(opens); }
+    void setForeignOpens(std::function<int(const QString& site)> opens) { setForeignOpensOf(nullptr, std::move(opens)); }
+    /// The same for another owner of resolver tasks (ed3k download helpers); empty: removed.
+    void setForeignTasksOf(const void* owner, std::function<bool(Ed3kResolver::TaskId)> foreign)
+    {
+        if (foreign)
+            m_foreignTasks[owner] = std::move(foreign);
+        else
+            m_foreignTasks.erase(owner);
+    }
+    void setForeignOpensOf(const void* owner, std::function<int(const QString& site)> opens)
+    {
+        if (opens)
+            m_foreignOpens[owner] = std::move(opens);
+        else
+            m_foreignOpens.erase(owner);
+    }
     /// What the last check of a multi-hoster login found (Options status).
     struct DebridSummary {
         QString host;
@@ -783,7 +799,8 @@ private:
     std::map<Ed3kResolver::TaskId, ProxyCheck> m_proxyChecks;
     std::unique_ptr<OwnFetcher> m_ownFetcher;
     std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
-    std::function<int(const QString&)> m_foreignOpens;
+    // was: std::function<int(const QString&)> m_foreignOpens;
+    std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
@@ -869,7 +886,8 @@ private:
     QSet<QString> m_skipSites;
     QTimer m_tick;
     HosterCounters* m_counters = nullptr;
-    std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;   ///< setForeignTasks
+    // was: std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;
+    std::map<const void*, std::function<bool(Ed3kResolver::TaskId)>> m_foreignTasks;   ///< setForeignTasksOf
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
 };
 

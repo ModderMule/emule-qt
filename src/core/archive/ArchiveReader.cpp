@@ -301,6 +301,7 @@ struct ArchiveReader::Impl {
 
     std::vector<Entry> entries;
     QStringList extracted;        ///< what the last extractAll*() wrote
+    QStringList failed;           ///< of those: cut short or bad data
     ProgressSink sink;            ///< optional; see setProgressSink()
     std::unique_ptr<LiveClient> live;
     std::unique_ptr<DeviceClient> device; ///< open(QIODevice&)
@@ -587,6 +588,11 @@ QString ArchiveReader::formatName() const
 QStringList ArchiveReader::extractedFiles() const
 {
     return m_impl->extracted;
+}
+
+QStringList ArchiveReader::failedFiles() const
+{
+    return m_impl->failed;
 }
 
 QStringList ArchiveReader::rejectedEntries() const
@@ -1039,6 +1045,7 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
 {
     m_impl->rejected.clear();
     m_impl->extracted.clear();
+    m_impl->failed.clear();
     QDir().mkpath(destDir);
 
     bool allOk = true;
@@ -1144,6 +1151,7 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
 
         qint64 written = 0;
         qint64 reported = -1;
+        bool entryOk = true;
 
         // Flush, then report. The other way round advertises bytes that are
         // still in QFile's buffer, and a reader that trusts the number gets a
@@ -1169,6 +1177,7 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                                         liveWhere(m_impl->live.get())));
                 }
                 allOk = false;
+                entryOk = false;
                 break;
             }
             if (readSize == 0)
@@ -1178,6 +1187,7 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
             const auto put = outFile.write(buf, readSize);
             if (put != readSize) {
                 allOk = false;
+                entryOk = false;
                 break;
             }
             written += put;
@@ -1215,6 +1225,8 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
         if (m_impl->sink)
             m_impl->sink(entryIndex, rawName, destPath, written, entrySize, /*finished*/ true);
         m_impl->extracted.append(destPath);
+        if (!entryOk)
+            m_impl->failed.append(destPath);
     }
 
     // Same trap as scanEntries(): the loop condition swallowed every reason the

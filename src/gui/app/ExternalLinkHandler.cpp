@@ -14,6 +14,7 @@
 #include "app/Ed3kLinkActions.h"
 #include "app/Ed3kLiveWatch.h"
 #include "app/Ed3kNameOpener.h"
+#include "dialogs/Ed3kJoinFilesDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
 #include "app/IpcClient.h"
 #include "app/MainWindow.h"
@@ -85,6 +86,7 @@ void ExternalLinkHandler::setIpcClient(IpcClient* ipc)
         // member slot: UniqueConnection asserts on a lambda
         connect(ipc, &IpcClient::ed3kSetOffered, this, &ExternalLinkHandler::onEd3kSetOffered,
                 Qt::UniqueConnection);
+        connect(ipc, &IpcClient::ed3kJoinFilesAsked, this, &ExternalLinkHandler::askEd3kJoinFiles, Qt::UniqueConnection);
         connect(ipc, &IpcClient::ed3kSetVersion, this, &ExternalLinkHandler::tellEd3kSetVersion, Qt::UniqueConnection);
         // subscription.md §5.1: a bought pass of several scopes waits for the user's word
         connect(ipc, &IpcClient::ed3kPaidScopesWarn, this, &ExternalLinkHandler::askEd3kPassScopes, Qt::UniqueConnection);
@@ -537,6 +539,13 @@ void ExternalLinkHandler::watchEd3kLive(const QString& link)
 void ExternalLinkHandler::onEd3kSetOffered(const Ipc::IpcMessage& msg)
 {
     openEd3kSet(msg.fieldString(0), true);
+}
+
+void ExternalLinkHandler::askEd3kJoinFiles(const Ipc::IpcMessage& msg)
+{
+    // non-modal: found in the background, answered when the user likes
+    auto* dlg = new Ed3kJoinFilesDialog(m_ipc, msg, m_mainWindow);
+    dlg->show();
 }
 
 void ExternalLinkHandler::askEd3kPassScopes(const Ipc::IpcMessage& msg)

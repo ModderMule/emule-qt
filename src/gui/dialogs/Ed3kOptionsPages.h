@@ -238,6 +238,9 @@ private:
     QTreeWidgetItem* m_anonTorrentItem = nullptr;
     QTreeWidgetItem* m_anonUsenetItem = nullptr;
     QTreeWidgetItem* m_anonHosterItem = nullptr;
+    /// Other networks of a download's sets: ed3kJoinAskFiles, ed3kJoinPremiumHostersOnly
+    QTreeWidgetItem* m_joinAskFilesItem = nullptr;
+    QTreeWidgetItem* m_joinPremiumItem = nullptr;
 
     // General
     QLabel* m_runningLabel = nullptr;

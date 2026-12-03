@@ -34,6 +34,8 @@ enum class IncomingRefusal : uint8;
 
 namespace eMule {
 
+class Server;
+
 class ClientCredits;
 class ClientReqSocket;
 class UpDownClient;
@@ -127,7 +129,10 @@ public:
     /// host-order value out of an Endpoint, so it never matched) and could not
     /// represent an IPv6 peer at all. Do not reintroduce a uint32 overload.
     [[nodiscard]] UpDownClient* findByEndpoint_UDP(const Address& addr, uint16 udpPort) const;
-    [[nodiscard]] UpDownClient* findByServerID(uint32 serverIP, uint32 ed2kUserID) const;
+    /// A LowID names a peer only together with the server that issued it: with
+    /// @p serverPort set, a server on the same IP but another port does not match.
+    [[nodiscard]] UpDownClient* findByServerID(uint32 serverIP, uint32 ed2kUserID,
+                                               uint16 serverPort = 0) const;
     [[nodiscard]] UpDownClient* findByUserID_KadPort(uint32 clientID, uint16 kadPort) const;
     [[nodiscard]] UpDownClient* findByIP_KadPort(uint32 ip, uint16 kadPort) const;
 
@@ -261,11 +266,14 @@ public:
     void removeConnectingClient(const UpDownClient* client);
     void processConnectingClients();
     /// Server answered an empty OP_CALLBACK_FAIL: Kad fallback for the pending server callback.
-    void serverCallbackFailed();
+    /// @p server is the server that answered: only callbacks asked of it are its to fail
+    /// (null: any, for a caller with a single server).
+    void serverCallbackFailed(const Server* server = nullptr);
     /// Server refused our OP_IPV6_CALLBACK_REQUEST or OP_CALLBACKREQUEST for @p targetID
     /// (5-byte OP_CALLBACK_FAIL, IPV6CB_REFUSED_* @p reason): that source goes on to its
-    /// next route at once.
-    void serverCallbackRefused(uint32 targetID, uint8 reason);
+    /// next route at once. LowIDs are per server, so @p targetID only names a source of
+    /// @p server (null: any).
+    void serverCallbackRefused(uint32 targetID, uint8 reason, const Server* server = nullptr);
 
     // -- Banned clients -----------------------------------------------------
 

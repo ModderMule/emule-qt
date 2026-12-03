@@ -1207,6 +1207,12 @@ enum class IpcMsgType : int {
     CreateArchivePreview    = 1237,
     /// [id] -> [ok]
     DropArchiveCopy         = 1238,
+    /// [kind, id, fileIndex, transfer: bool, entries: [name], folder] -> [ok, {files: [{path
+    /// (under the folder), size, transfer on: id}]}] or error. The named entries, unpacked: a
+    /// download in progress from its preview file (CreateArchivePreview). transfer off: into
+    /// folder, a client on the core's disk (error 412: no such folder there); on: each file for
+    /// ReadStream(id) as CreateArchivePreview's
+    ExtractArchive          = 1239,
 
     // -- ed3k set options (Ed3kSetsBridge.cpp; the rest of the sets at 1110-1119)
     /// [id, exts ([ext]; null: back to the author's or the default)] -> [ok] — the file types a
@@ -1811,6 +1817,9 @@ enum class IpcMsgType : int {
     PushEd3kLiveChanged    = 1157,
     /// [link] — the user opened a set that is no website (name.md §6.1): offer it for download
     PushEd3kSetOffer       = 1158,
+    /// [root, name, set, title, [network], [{path, size, root, ed2k}]] — an ed3k download is in
+    /// a torrent/post/hoster set with other files (ed3kJoinAskFiles): which to download too
+    PushEd3kJoinFiles      = 1169,
 
     // -- ed3k paid subscriptions (batch 13), see GetEd3kPaid
     /// [{...GetEd3kPaid...}] — a subscription, offer or pass changed (a state push)

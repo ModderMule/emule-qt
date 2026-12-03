@@ -155,6 +155,7 @@ void tst_IpcProtocol::msgTypeEnum_values()
     QCOMPARE(static_cast<int>(IpcMsgType::GetArchiveListing), 1236);
     QCOMPARE(static_cast<int>(IpcMsgType::CreateArchivePreview), 1237);
     QCOMPARE(static_cast<int>(IpcMsgType::DropArchiveCopy), 1238);
+    QCOMPARE(static_cast<int>(IpcMsgType::ExtractArchive), 1239);
     QCOMPARE(static_cast<int>(IpcMsgType::Handshake), 100);
     QCOMPARE(static_cast<int>(IpcMsgType::GetDownloads), 110);
     QCOMPARE(static_cast<int>(IpcMsgType::RenameDownload), 118);

@@ -10,6 +10,7 @@
 #include "dialogs/ArchivePreviewPanel.h"
 #include "prefs/Preferences.h"
 #include "utils/ArchivePreviewFile.h"
+#include "utils/IpcFeedback.h"
 
 #include <QCborArray>
 #include <QEvent>
@@ -47,6 +48,15 @@ ArchivePreviewLoader::ArchivePreviewLoader(ArchivePreviewPanel* panel, IpcClient
     connect(m_panel, &ArchivePreviewPanel::previewFileRequested, this, [this] {
         ArchivePreviewFile::createAndOpen(m_ipc, m_kind, m_id, m_index, remoteDisk(), m_panel);
     });
+    // the core unpacks: its files may not be here
+    m_panel->setExtractable(true);
+    connect(m_panel, &ArchivePreviewPanel::extractRequested, this, [this](const QStringList& entries, int leftOut) {
+        if (m_id.isEmpty() || !IpcFeedback::requireConnection(m_ipc, tr("Extract")))
+            return;
+        ArchivePreviewFile::extract(m_ipc, {.kind = m_kind, .id = m_id, .index = m_index, .archiveName = m_name,
+                                            .entries = entries, .leftOut = leftOut},
+                                    remoteDisk(), m_panel);
+    });
 }
 
 void ArchivePreviewLoader::setSubject(const QString& kind, const QString& id, int index)
@@ -59,6 +69,7 @@ void ArchivePreviewLoader::setSubject(const QString& kind, const QString& id, in
     m_asked = false;
     m_waiting = false;
     m_notHere = false;
+    m_name.clear();
     m_shown.clear();
     m_timer->stop();
 }
@@ -91,6 +102,7 @@ void ArchivePreviewLoader::apply(const QCborMap& reply)
 {
     const ArchiveSource source = ArchiveSource::fromCbor(reply);
     m_waiting = source.waiting && !source.skipped;
+    m_name = source.name;
     const bool scannedThere = reply.contains(QStringLiteral("listing"));
     // any one that is here: the panel scans the set
     const auto here = std::ranges::find_if(source.volumes, [](const auto& v) { return !v.path.isEmpty(); });

@@ -5719,6 +5719,10 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kAnonUsenet(val.toBool());
     else if (key == QStringLiteral("ed3kAnonHoster"))
         thePrefs.setEd3kAnonHoster(val.toBool());
+    else if (key == QStringLiteral("ed3kJoinAskFiles"))
+        thePrefs.setEd3kJoinAskFiles(val.toBool());
+    else if (key == QStringLiteral("ed3kJoinPremiumHostersOnly"))
+        thePrefs.setEd3kJoinPremiumHostersOnly(val.toBool());
     else if (key == QStringLiteral("ed3kUdpPort"))
         thePrefs.setEd3kUdpPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("ed3kCreditRpc"))

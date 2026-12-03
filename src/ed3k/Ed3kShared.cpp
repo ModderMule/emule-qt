@@ -1021,7 +1021,6 @@ void Ed3kShared::publishFile(File& f, const ffi::Root& root, std::uint64_t size)
     const std::string name = utf8(f.entry.name);
     const bool anon = keyOf(root) == ffi::KeyKind::Anon;
     const auto ed2k = anon ? std::nullopt : ed2kOf(f.entry);
-    const auto t = m_session.now();
     // sources 1: this node, the file held complete (Protocol.md §10.7)
     // was: const ffi::FileInfo info{h.root, h.size, name, ed2k, 1, 0, 0, 0, 0, 0};
     ffi::FileInfo info{root, size, name, ed2k, 1, 0, f.entry.duration, f.entry.bitrate, 0, 0};
@@ -1067,12 +1066,24 @@ void Ed3kShared::publishFile(File& f, const ffi::Root& root, std::uint64_t size)
     // alias.md §3: the root is shared here and both names come from these bytes; never for a
     // file of the anonymous key (ffi.md: eD2K is never anonymous)
     // was: if (!m_holdBack) {
-    if (!m_holdBack && !anon && !declined && ed2kOf(f.entry)) {
-        f.alias = ed2kAlias(f.entry.md4, size, root, f.entry.name);
-        if (auto ok = e->publishAlias(t, std::span{&f.alias, 1}); !ok) {
-            logDebug([&]() -> QString { return QStringLiteral("ed2k record of \"%1\" not published (error %2)").arg(f.entry.name, errorName(ok.error())); });
-            f.alias.clear();
-        }
+    if (!m_holdBack && !anon && !declined && ed2kOf(f.entry))
+        publishEd2kAlias(f, root, size);
+}
+
+void Ed3kShared::publishEd2kAlias(File& f, const ffi::Root& root, std::uint64_t size)
+{
+    auto* e = m_session.engine();
+    f.aliasWaits = false;
+    if (!e || !f.alias.empty())
+        return;
+    const ffi::Bytes alias = ed2kAlias(f.entry.md4, size, root, f.entry.name);
+    if (auto ok = e->publishAlias(m_session.now(), std::span{&alias, 1}); ok) {
+        f.alias = alias;
+    } else {
+        // a known eD2K hash always gets its record out: refused now (Busy, State), once a minute
+        // again (refreshPriorities); a malformed one never will
+        logDebug([&]() -> QString { return QStringLiteral("ed2k record of \"%1\" not published (error %2)").arg(f.entry.name, errorName(ok.error())); });
+        f.aliasWaits = ok.error() != ffi::Error::Malformed && ok.error() != ffi::Error::TooLarge;
     }
 }
 
@@ -1302,6 +1313,10 @@ void Ed3kShared::refreshPriorities()
                 publishAliasOnly(f, c->second);
         if (!f.shared)
             continue;
+        // as publishFile: an ed2k record refused before, the gates checked again
+        if (f.aliasWaits && !f.aliasOnly && !m_holdBack && !f.declined)
+            if (const auto c = m_cache.find(md4); c != m_cache.end() && keyOf(c->second.root) != ffi::KeyKind::Anon)
+                publishEd2kAlias(f, c->second.root, c->second.size);
         const auto e = m_source.find(md4);
         if (!e)
             continue;

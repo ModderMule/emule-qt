@@ -4,46 +4,92 @@
 <context>
     <name>ArchivePreviewFile</name>
     <message>
-        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+41"/>
+        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+46"/>
         <source>Archive Preview</source>
         <translation>压缩包预览</translation>
     </message>
     <message>
-        <location line="+38"/>
-        <location line="+58"/>
-        <location line="+19"/>
-        <location line="+78"/>
+        <location line="+75"/>
+        <location line="+50"/>
+        <location line="+22"/>
+        <location line="+104"/>
+        <location line="+122"/>
         <source>Cannot write %1</source>
         <translation>无法写入 %1</translation>
     </message>
     <message>
-        <location line="-152"/>
+        <location line="-253"/>
+        <source>The core no longer has the file.</source>
+        <translation>核心已不再有该文件。</translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Getting the preview file from the core...</source>
         <translation>正在从核心获取预览文件...</translation>
     </message>
+    <message numerus="yes">
+        <location line="+11"/>
+        <source>%n file(s) extracted to %1.</source>
+        <translation>
+            <numerusform>已将 %n 个文件解压到 %1。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n file(s) could not be extracted.</source>
+        <translation>
+            <numerusform>有 %n 个文件无法解压。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n file(s) have not arrived whole yet and were left out.</source>
+        <translation>
+            <numerusform>有 %n 个文件尚未完整到达，已略过。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+0"/>
+        <location line="+45"/>
+        <source>The extracted files have %1. Get them from the core?</source>
+        <translation>解压的文件共 %1。从核心获取吗？</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Getting the extracted files from the core...</source>
+        <translation>正在从核心获取解压的文件...</translation>
+    </message>
+    <message>
+        <location line="+72"/>
+        <source>Extracted</source>
+        <translation>已解压</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Extract to</source>
+        <translation>解压到</translation>
+    </message>
+    <message>
+        <location line="-377"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+52"/>
         <location line="+21"/>
         <source>The connection to the core was lost.</source>
         <translation>与核心的连接已断开。</translation>
     </message>
     <message>
-        <location line="-1"/>
         <source>The core no longer has the preview file.</source>
-        <translation>核心已没有该预览文件。</translation>
+        <translation type="vanished">核心已没有该预览文件。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+138"/>
         <source>No program is set up to open %1.</source>
         <translation>没有设置用于打开 %1 的程序。</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-13"/>
         <source>The preview file has %1. Get it from the core?</source>
         <translation>预览文件大小为 %1。要从核心获取吗?</translation>
     </message>
@@ -2834,7 +2880,12 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::ArchivePreviewLoader</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+109"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+54"/>
+        <source>Extract</source>
+        <translation>解压</translation>
+    </message>
+    <message>
+        <location line="+67"/>
         <source>This file is not selected for download.</source>
         <translation>此文件未被选择下载。</translation>
     </message>
@@ -2880,19 +2931,19 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">正在扫描...</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+161"/>
-        <location line="+97"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+162"/>
+        <location line="+104"/>
         <source>Archive type: --</source>
         <translation>压缩包类型：--</translation>
     </message>
     <message>
-        <location line="-96"/>
-        <location line="+100"/>
+        <location line="-103"/>
+        <location line="+107"/>
         <source>Ready</source>
         <translation>就绪</translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-77"/>
         <source>Archive type: %1</source>
         <translation>压缩包类型：%1</translation>
     </message>
@@ -2910,7 +2961,7 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">创建预览副本</translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-101"/>
         <source>Scanning archive...</source>
         <translation>正在扫描压缩包...</translation>
     </message>
@@ -2950,14 +3001,24 @@ There is already a friend with same IP address and port available.</source>
         <translation>未找到目录。</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+63"/>
         <source>(unknown/unsupported)</source>
         <translation>(未知/不支持)</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+80"/>
         <source>Create preview file</source>
         <translation>创建预览文件</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Extract...</source>
+        <translation>解压...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Extract the selected files, or all of them, that have arrived whole</source>
+        <translation>解压已完整到达的所选文件（或全部）</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -2990,17 +3051,23 @@ There is already a friend with same IP address and port available.</source>
         <translation>最后修改</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
+        <source>Help</source>
+        <translation>帮助</translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>Info:</source>
         <translation>信息:</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+14"/>
+        <location line="+38"/>
         <source>Archive Preview</source>
         <translation>压缩包预览</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-37"/>
         <source>File attributes can contain:
 
 P	file is password protected
@@ -3023,8 +3090,13 @@ M	压缩数据尚未完全下载
 </translation>
     </message>
     <message>
-        <location line="-189"/>
-        <location line="+148"/>
+        <location line="+37"/>
+        <source>None of these files has arrived whole yet.</source>
+        <translation>这些文件都尚未完整到达。</translation>
+    </message>
+    <message>
+        <location line="-268"/>
+        <location line="+164"/>
         <source>Comment</source>
         <translation>评论</translation>
     </message>
@@ -7264,6 +7336,34 @@ Make a new anonymous key?</source>
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kJoinFilesDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kJoinFilesDialog.cpp" line="+39"/>
+        <source>Other files of the set</source>
+        <translation>该集合中的其他文件</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&quot;%1&quot; is also downloaded over %2. It is part of &quot;%3&quot;, which has more files. Check the ones to download too.</source>
+        <translation>&quot;%1&quot; 也通过 %2 下载。它属于 &quot;%3&quot;，其中还有其他文件。勾选也要下载的文件。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Download</source>
+        <translation>下载</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kKadContactsModel</name>
     <message>
         <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+102"/>
@@ -7967,7 +8067,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 节点使用“常规”页面中的昵称：%1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+575"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+581"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -8118,13 +8218,13 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>Chain ID：</translation>
     </message>
     <message>
-        <location line="+1779"/>
+        <location line="+1791"/>
         <location line="+34"/>
         <source>Not valid</source>
         <translation>无效</translation>
     </message>
     <message>
-        <location line="-712"/>
+        <location line="-724"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>账户每日流量中提供给他人的比例。</translation>
     </message>
@@ -8161,7 +8261,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 少量分块会再下载一次：您自己的高级账户还有流量时从网盘下载，否则从其他网络的代理下载。发送了不同字节的代理将永不再使用。</translation>
     </message>
     <message>
-        <location line="+450"/>
+        <location line="+462"/>
         <source>Premium until %1</source>
         <translation>高级会员至 %1</translation>
     </message>
@@ -8217,7 +8317,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">转发器：</translation>
     </message>
     <message>
-        <location line="-2069"/>
+        <location line="-2081"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>同时通过 ed3k 共享 Usenet 帖子</translation>
     </message>
@@ -8345,12 +8445,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1599"/>
+        <location line="+1611"/>
         <source> credits/MiB</source>
         <translation> 信用/MiB</translation>
     </message>
     <message>
-        <location line="-1606"/>
+        <location line="-1618"/>
         <source>Never pay (receipts only)</source>
         <translation>从不支付（仅收据）</translation>
     </message>
@@ -8595,12 +8695,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1472"/>
+        <location line="+1484"/>
         <source>not read yet</source>
         <translation>尚未读取</translation>
     </message>
     <message>
-        <location line="-1468"/>
+        <location line="-1480"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>账户已透支：唯一的出路是新的信用密钥。</translation>
     </message>
@@ -9032,12 +9132,42 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>未检查</translation>
     </message>
     <message>
-        <location line="+898"/>
+        <location line="+679"/>
+        <source>Other networks of a download</source>
+        <translation>下载的其他网络</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An ed3k download whose file is also in a torrent, a Usenet post or at a file hoster fetches it there too, that file only. Every byte is checked under its ed3k hash.</source>
+        <translation>若 ed3k 下载的文件也存在于种子、Usenet 帖子或文件托管站中，也会从那里获取，仅限该文件。每个字节都会按其 ed3k 哈希校验。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Ask which other files of the set to download</source>
+        <translation>询问要下载集合中的哪些其他文件</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>When the file is found in a set with other files (the rest of a torrent or post), ask which of them to download too. Off: that file only.</source>
+        <translation>当文件出现在包含其他文件的集合中（种子或帖子的其余部分）时，询问也要下载哪些。关闭：仅该文件。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hoster links only with a premium account</source>
+        <translation>仅在有高级账户时使用托管链接</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uses the hoster links of a set only at hosters with a premium or multi-hoster account set up under Hoster. Free downloads wait and ask for puzzles, which these background downloads never show.</source>
+        <translation>仅在“托管”中设置了高级或多托管账户的托管站使用集合的托管链接。免费下载需要等待并要求验证码，而这些后台下载从不显示验证码。</translation>
+    </message>
+    <message>
+        <location line="+224"/>
         <source>Not reachable</source>
         <translation>无法连接</translation>
     </message>
     <message>
-        <location line="-856"/>
+        <location line="-868"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>单一传输模式 (仅 ed3k)</translation>
     </message>
@@ -9148,7 +9278,7 @@ A few pieces are downloaded a second time from a proxy in another network. One t
         <translation type="vanished">在 eD2K 未关闭时，在 ed3k 握手中设置 eD2K 位。对方的客户端详情 ed3k 标签页随后显示“eD2K：是”。</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+157"/>
         <source>Log in at %1</source>
         <translation>登录 %1</translation>
     </message>
@@ -9252,7 +9382,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-606"/>
         <source>Download through these multi-hosters</source>
         <translation>通过这些多网盘服务下载</translation>
     </message>
@@ -9561,7 +9691,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>正在识别登录验证码...</translation>
     </message>
     <message>
-        <location line="+389"/>
+        <location line="+401"/>
         <source>No password stored</source>
         <translation>未保存密码</translation>
     </message>
@@ -9571,7 +9701,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>登录验证码未解决：请再次检查，或添加验证码识别服务</translation>
     </message>
     <message>
-        <location line="-244"/>
+        <location line="-256"/>
         <source>Kad publishing</source>
         <translation>Kad 发布</translation>
     </message>
@@ -9616,7 +9746,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="vanished">为您下载的内容签署收据（上传者由此获得积分），并允许高速下载和代理下载。除非您选择，否则不会付费。上传始终获得积分。</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+65"/>
         <source>What credits show to others</source>
         <translation>积分会向他人显示什么</translation>
     </message>
@@ -9631,7 +9761,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation>有效，但不下载其他网盘</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-278"/>
         <source>Warning: Do not change these settings unless you know what you are doing. Otherwise you can easily make things worse for yourself. eMule will run fine without adjusting any of these settings.</source>
         <translation>警告：除非您知道自己在做什么，否则请勿更改这些设置。否则可能会导致问题。eMule 无需调整这些设置即可正常运行。</translation>
     </message>
@@ -9759,7 +9889,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>只有网盘能看到本机下载了什么（并可能交出其日志）；没有公开列表记录它。其下载链接不会在匿名密钥下分发。</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+35"/>
         <source>Autostart highspeed download</source>
         <translation>自动开始高速下载</translation>
     </message>
@@ -9833,7 +9963,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>高速下载未运行。余额：%1</translation>
     </message>
     <message>
-        <location line="-1131"/>
+        <location line="-1143"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -13070,7 +13200,7 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+216"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+218"/>
         <source>Magnet Link</source>
         <translation>磁力链接</translation>
     </message>
@@ -13131,7 +13261,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+48"/>
+        <location line="+55"/>
         <source>ed3k set</source>
         <translation>ed3k 集合</translation>
     </message>
@@ -13160,12 +13290,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">作为网站打开</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-55"/>
         <source>The set could not be followed.</source>
         <translation>无法关注该集合。</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+100"/>
         <location line="+3"/>
         <location line="+12"/>
         <source>ed3k node</source>
@@ -16664,7 +16794,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1429"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1432"/>
         <source>The core&apos;s certificate changed</source>
         <translation>核心的证书已更改</translation>
     </message>
@@ -28216,13 +28346,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <location line="+1362"/>
         <location line="+21"/>
         <location line="+627"/>
-        <location line="+1656"/>
+        <location line="+1660"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-3648"/>
+        <location line="-3652"/>
         <source>Close All Searches</source>
         <translation>关闭所有搜索</translation>
     </message>
@@ -28385,7 +28515,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>编解码器：</translation>
     </message>
     <message>
-        <location line="+3261"/>
+        <location line="+3265"/>
         <source>ed3k download added: %1</source>
         <translation>已添加 ed3k 下载：%1</translation>
     </message>
@@ -28399,7 +28529,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">最小比特率 [kbps]：</translation>
     </message>
     <message>
-        <location line="-3254"/>
+        <location line="-3258"/>
         <source>Min. Length [s]:</source>
         <translation>最小时长 [秒]：</translation>
     </message>
@@ -28614,13 +28744,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+107"/>
-        <location line="+2283"/>
+        <location line="+2287"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2283"/>
-        <location line="+2283"/>
+        <location line="-2287"/>
+        <location line="+2287"/>
         <source>Paused</source>
         <translation>已暂停</translation>
     </message>
@@ -28633,7 +28763,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">下载种子</translation>
     </message>
     <message>
-        <location line="-2421"/>
+        <location line="-2425"/>
         <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
@@ -28911,7 +29041,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>“%1”已在下载中。</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+13"/>
+        <source>Download added (eD2K + ed3k): %1</source>
+        <translation>已添加下载 (eD2K + ed3k)：%1</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>ed3k Filter</source>
         <translation>ed3k 过滤</translation>
     </message>
@@ -28973,7 +29108,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>显示被过滤列表隐藏的行</translation>
     </message>
     <message>
-        <location line="-2020"/>
+        <location line="-2024"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -29024,7 +29159,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+45"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+46"/>
         <source>Fake</source>
         <translation>伪造</translation>
     </message>
@@ -29191,14 +29326,19 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>本地文件夹</translation>
     </message>
     <message numerus="yes">
-        <location line="+366"/>
+        <location line="+387"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1（%n 个来源）</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
+        <source>Also found on eD2K:</source>
+        <translation>也在 eD2K 上找到：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Also found as a torrent:</source>
         <translation>也作为种子找到：</translation>
     </message>

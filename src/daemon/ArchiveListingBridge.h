@@ -2,7 +2,7 @@
 
 /// @file ArchiveListingBridge.h
 /// @brief Archive Preview for every network (GetArchiveListing 1236, CreateArchivePreview 1237,
-///        DropArchiveCopy 1238), over IPC and for the web server.
+///        DropArchiveCopy 1238, ExtractArchive 1239), over IPC and for the web server.
 
 #include "IpcMessage.h"
 #include "archive/ArchiveListing.h"

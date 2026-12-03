@@ -151,6 +151,9 @@ public:
     /// anonymous key); @p waits: true while ed3k still looks for its set (§4.2). Null: none.
     void setTorrents(bt::BtSession* bt, std::function<bool(const bt::BtTorrentRow&)> allowed = {},
                      std::function<bool(const QString&)> waits = {});
+    /// ed3k downloads a helper of another network feeds already (Ed3kAliasHelpers: a claim
+    /// beats a guess, and one download needs no second hidden one); null: none.
+    void setRootServed(std::function<bool(const ::ed3k::Root&)> served) { m_rootServed = std::move(served); }
     /// The target of file @p fileIndex of torrent @p id (current(), stepOf() …).
     [[nodiscard]] static QByteArray torrentTarget(const QString& id, int fileIndex);
     /// AppContext::partVerdict, queued by the daemon (after Ed3kEd2kJoin's).
@@ -297,6 +300,7 @@ private:
     QPointer<bt::BtSession> m_bt;
     std::function<bool(const bt::BtTorrentRow&)> m_torrentAllowed;
     std::function<bool(const QString&)> m_torrentWaits;
+    std::function<bool(const ::ed3k::Root&)> m_rootServed;
     struct TorrentFile {
         int index = 0;
         QString name;

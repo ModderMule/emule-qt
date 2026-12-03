@@ -128,6 +128,7 @@ private slots:
     void queue_serverCapWithoutFlagTriesMore();
     void startSearch_metaWithoutAServerIsRefused();
     void addMetaSearchResult_skipsTheTypeFilterAndAClosedTab();
+    void ed3kRow_takesTheEd2kHashOfALaterRecord();
 
     // SeenFileIndex
     void seenIndex_remembersAcrossAReopen();
@@ -1762,6 +1763,34 @@ void tst_SearchList::addMetaSearchResult_skipsTheTypeFilterAndAClosedTab()
     list.removeResults(metaSearch);
     list.addMetaSearchResult(metaSearch, row(3));
     QVERIFY(!list.hasSearch(metaSearch));
+}
+
+void tst_SearchList::ed3kRow_takesTheEd2kHashOfALaterRecord()
+{
+    SearchList list;
+    const uint32 id = list.reserveSearch();
+    const QByteArray root(32, char(0x5a));
+    const QByteArray md4(16, char(0x0f));
+    auto record = [&](const QByteArray& ed2k) {
+        auto* file = new SearchFile;
+        file->setFileHash(reinterpret_cast<const uint8*>(root.constData()));
+        file->setFileName(QStringLiteral("eMuleQt-v0.8.5-win64-setup.exe"), true);
+        file->setFileSize(66064394);
+        file->setEd3k(root, ed2k);
+        return file;
+    };
+    // the first node's record has no eD2K hash, the second's has
+    list.addMetaSearchResult(id, record({}));
+    QVERIFY(list.ed3kEd2kOf(reinterpret_cast<const uint8*>(root.constData())).isEmpty());
+    list.addMetaSearchResult(id, record(md4));
+    QCOMPARE(list.resultCount(id), uint32{1});
+    QCOMPARE(list.ed3kEd2kOf(reinterpret_cast<const uint8*>(root.constData())), md4);
+    const SearchFile* row = list.searchFileByHash(reinterpret_cast<const uint8*>(root.constData()), id);
+    QVERIFY(row);
+    QCOMPARE(row->ed3kEd2k(), md4);
+    // one without it after: kept
+    list.addMetaSearchResult(id, record({}));
+    QCOMPARE(row->ed3kEd2k(), md4);
 }
 
 namespace {

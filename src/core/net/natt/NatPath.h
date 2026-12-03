@@ -73,6 +73,11 @@ protected:
     /// Logged in to a server and @p peer is a LowID on that same server.
     [[nodiscard]] bool peerOnOurServer(const PeerInfo& peer) const;
 
+    /// @p attempt is for the peer the current server names @p id. A server ID is only
+    /// unique per server, so an attempt whose peer came from another server is not it;
+    /// one whose server is unknown (a Kad or foreign peer) still matches by ID.
+    [[nodiscard]] bool attemptForServerID(const Attempt& attempt, uint32 id) const;
+
     /// Server-logged ID of ours on the current server, 0 when offline.
     [[nodiscard]] uint32 ourID() const;
 

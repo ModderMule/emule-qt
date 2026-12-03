@@ -16,7 +16,9 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QFile>
+#include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -64,6 +66,10 @@ private slots:
     void aRemotePreviewFileComesOverTheLink();
     void aCopyThatGoesIsNotOpened();
     void anUnsafeNameIsNotOpened();
+    void extractTakesTheWholeChosenFiles();
+    void aLocalExtractGoesIntoTheFolder();
+    void aRemoteExtractComesOverTheLink();
+    void theFolderIsNamedAsTheArchive();
 
 private:
     [[nodiscard]] QStringList labels() const;
@@ -75,6 +81,8 @@ private:
     std::unique_ptr<ArchivePreviewPanel> m_panel;
     ArchivePreviewLoader* m_loader = nullptr;
     QStringList m_opened;
+    QStringList m_shownFolders;
+    QString m_picked;
 };
 
 void tst_ArchivePreviewLoader::initTestCase()
@@ -90,11 +98,18 @@ void tst_ArchivePreviewLoader::initTestCase()
         m_opened << path;
         return true;
     };
+    ArchivePreviewFile::folderOpener() = [this](const QString& folder) {
+        m_shownFolders << folder;
+        return true;
+    };
+    ArchivePreviewFile::folderPicker() = [this](QWidget*, const QString&) { return m_picked; };
 }
 
 void tst_ArchivePreviewLoader::init()
 {
     m_opened.clear();
+    m_shownFolders.clear();
+    m_picked.clear();
     m_core = std::make_unique<MockCore>();
     QVERIFY(m_core->listen());
     m_ipc = std::make_unique<IpcClient>();
@@ -324,6 +339,117 @@ void tst_ArchivePreviewLoader::anUnsafeNameIsNotOpened()
     QTRY_COMPARE(m_core->count(IpcMsgType::DropArchiveCopy), 1);
     QCOMPARE(m_core->count(IpcMsgType::ReadStream), 0);
     QVERIFY(m_opened.isEmpty());
+}
+
+// None chosen: all; a chosen folder: what is in it; never what has not arrived whole
+void tst_ArchivePreviewLoader::extractTakesTheWholeChosenFiles()
+{
+    auto* button = m_panel->findChild<QPushButton*>(QStringLiteral("extractArchive"));
+    QVERIFY(button);
+    QVERIFY(!button->isEnabled());
+    ArchiveListing listing;
+    listing.status = ArchiveListing::Status::Incomplete;
+    listing.rows = {{.name = QStringLiteral("dir"), .directory = true},
+                    {.name = QStringLiteral("dir\\a.bin"), .size = 1},
+                    {.name = QStringLiteral("dir\\b.bin"), .size = 1, .complete = false},
+                    {.name = QStringLiteral("director.bin"), .size = 1},
+                    {.name = QStringLiteral("c.bin"), .size = 1}};
+    m_panel->setListing(listing);
+    QVERIFY(button->isEnabled());
+    QSignalSpy spy(m_panel.get(), &ArchivePreviewPanel::extractRequested);
+    button->click();
+    QCOMPARE(spy.size(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(),
+             (QStringList{QStringLiteral("dir\\a.bin"), QStringLiteral("director.bin"), QStringLiteral("c.bin")}));
+    QCOMPARE(spy.at(0).at(1).toInt(), 1);
+
+    auto* view = m_panel->findChild<QTreeView*>();
+    view->sortByColumn(0, Qt::AscendingOrder);
+    const QModelIndexList found = view->model()->match(view->model()->index(0, 0), Qt::DisplayRole, QStringLiteral("dir"), 1, Qt::MatchExactly);
+    QCOMPARE(found.size(), 1);
+    view->selectionModel()->select(found.first(), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    button->click();
+    QCOMPARE(spy.size(), 2);
+    QCOMPARE(spy.at(1).at(0).toStringList(), QStringList{QStringLiteral("dir\\a.bin")});
+    QCOMPARE(spy.at(1).at(1).toInt(), 1);
+}
+
+void tst_ArchivePreviewLoader::aLocalExtractGoesIntoTheFolder()
+{
+    m_picked = m_dir.filePath(QStringLiteral("pick-local"));
+    QVERIFY(QDir().mkpath(m_picked));
+    m_core->onRequest = [this](const IpcMessage& m) {
+        m_core->reply(m, QCborMap{{QStringLiteral("files"), QCborArray{QCborMap{{QStringLiteral("path"), QStringLiteral("a.bin")},
+                                                                                 {QStringLiteral("size"), 1}}}}});
+    };
+    emit m_panel->extractRequested({QStringLiteral("a.bin")}, 0);
+    const QString folder = QDir(m_picked).filePath(QStringLiteral("Extracted"));
+    QTRY_COMPARE(m_shownFolders, QStringList{folder});
+    QVERIFY(QFileInfo(folder).isDir());
+    const IpcMessage req = m_core->last(IpcMsgType::ExtractArchive);
+    QCOMPARE(req.fieldString(0), QStringLiteral("ed2k"));
+    QCOMPARE(req.fieldString(1), QString(32, u'a'));
+    QVERIFY(!req.fieldBool(3));
+    QCOMPARE(req.fieldArray(4).toVariantList(), QVariantList{QStringLiteral("a.bin")});
+    QCOMPARE(req.fieldString(5), folder);
+    QCOMPARE(m_core->count(IpcMsgType::ReadStream), 0);
+
+    // again: a folder of its own, nothing overwritten
+    emit m_panel->extractRequested({QStringLiteral("a.bin")}, 0);
+    QTRY_COMPARE(m_shownFolders.size(), 2);
+    QCOMPARE(m_shownFolders.at(1), QDir(m_picked).filePath(QStringLiteral("Extracted (2)")));
+}
+
+// A core in a container answers 412 for the folder: the files come over the link instead
+void tst_ArchivePreviewLoader::aRemoteExtractComesOverTheLink()
+{
+    m_picked = m_dir.filePath(QStringLiteral("pick-remote"));
+    QVERIFY(QDir().mkpath(m_picked));
+    QByteArray one(2 * 1024 * 1024 + 77, Qt::Uninitialized);
+    for (qsizetype i = 0; i < one.size(); ++i)
+        one[i] = char(i * 13 + (i >> 9));
+    const QHash<QString, QByteArray> data{{QStringLiteral("copy-a"), one}, {QStringLiteral("copy-c"), {}}};
+    m_core->onRequest = [&](const IpcMessage& m) {
+        if (m.type() == IpcMsgType::ExtractArchive) {
+            if (!m.fieldBool(3)) {
+                m_core->push(IpcMessage::makeError(m.seqId(), 412, QStringLiteral("No such folder")));
+                return;
+            }
+            const auto file = [](const char* id, const char* path, qint64 size) {
+                return QCborMap{{QStringLiteral("id"), QLatin1StringView(id)}, {QStringLiteral("path"), QLatin1StringView(path)},
+                                {QStringLiteral("size"), size}};
+            };
+            m_core->reply(m, QCborMap{{QStringLiteral("files"), QCborArray{file("copy-a", "sub/one.bin", one.size()),
+                                                                           file("copy-b", "../evil.bin", 3),
+                                                                           file("copy-c", "empty.txt", 0)}}});
+        } else if (m.type() == IpcMsgType::ReadStream) {
+            const qint64 length = std::max<qint64>(1, m.fieldInt(2) / 2);
+            m_core->reply(m, QCborMap{{QStringLiteral("data"), data.value(m.fieldString(0)).mid(m.fieldInt(1), length)}});
+        } else {
+            m_core->reply(m);
+        }
+    };
+    emit m_panel->extractRequested({QStringLiteral("sub/one.bin"), QStringLiteral("empty.txt")}, 0);
+    const QString folder = QDir(m_picked).filePath(QStringLiteral("Extracted"));
+    QTRY_COMPARE_WITH_TIMEOUT(m_shownFolders, QStringList{folder}, 15000);
+    QFile f(QDir(folder).filePath(QStringLiteral("sub/one.bin")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(f.readAll() == one);
+    QVERIFY(QFileInfo(QDir(folder).filePath(QStringLiteral("empty.txt"))).isFile());
+    QVERIFY(!QFileInfo::exists(QDir(m_picked).filePath(QStringLiteral("evil.bin"))));
+    QCOMPARE(m_core->count(IpcMsgType::ExtractArchive), 2);
+    QTRY_COMPARE(m_core->count(IpcMsgType::DropArchiveCopy), 3);   // each, the refused one too
+}
+
+void tst_ArchivePreviewLoader::theFolderIsNamedAsTheArchive()
+{
+    using ArchivePreviewFile::folderName;
+    QCOMPARE(folderName(QStringLiteral("Some.Release.2020.part01.rar")), QStringLiteral("Some.Release.2020"));
+    QCOMPARE(folderName(QStringLiteral("x.7z.001")), QStringLiteral("x"));
+    QCOMPARE(folderName(QStringLiteral("x.tar.gz")), QStringLiteral("x"));
+    QCOMPARE(folderName(QStringLiteral("dir\\a:b.zip")), QStringLiteral("a_b"));
+    QCOMPARE(folderName(QStringLiteral("..")), QStringLiteral("Extracted"));
+    QCOMPARE(folderName(QString()), QStringLiteral("Extracted"));
 }
 
 QTEST_MAIN(tst_ArchivePreviewLoader)

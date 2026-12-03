@@ -1822,6 +1822,13 @@ public:
     void setEd3kAnonUsenet(bool val);
     [[nodiscard]] bool ed3kAnonHoster() const;
     void setEd3kAnonHoster(bool val);
+    /// An ed3k download also joins the torrent, post and hoster links of its sets: ask which
+    /// other files of a found set to add too (Extended; off: that file only).
+    [[nodiscard]] bool ed3kJoinAskFiles() const;
+    void setEd3kJoinAskFiles(bool val);
+    /// Those hoster links only at hosters with a premium (or multi-hoster) account.
+    [[nodiscard]] bool ed3kJoinPremiumHostersOnly() const;
+    void setEd3kJoinPremiumHostersOnly(bool val);
 
     /// JSON-RPC endpoints of the credit ledger / the chaintube chain (https, or http to
     /// a loopback node); operator n of a call is the n-th. Empty = calls answered failed.

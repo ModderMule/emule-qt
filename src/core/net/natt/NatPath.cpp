@@ -29,6 +29,19 @@ bool NatPath::peerOnOurServer(const PeerInfo& peer) const
         || (peer.serverAddress.isNull() && server->ipAddress().isIPv6());
 }
 
+bool NatPath::attemptForServerID(const Attempt& attempt, uint32 id) const
+{
+    if (id == 0 || attempt.peer.clientID != id)
+        return false;
+    const Server* server = env().currentServer();
+    const PeerInfo& peer = attempt.peer;
+    if (!server || peer.serverPort == 0)
+        return true;
+    if (server->port() != peer.serverPort)
+        return false;
+    return peer.serverAddress.isNull() || server->hasAddress(peer.serverAddress);
+}
+
 uint32 NatPath::ourID() const
 {
     return env().currentServer() ? env().ourClientID() : 0;

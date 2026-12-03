@@ -1994,7 +1994,7 @@ ServerSocket* ServerConnect::createServerSocket(bool manualSingleConnect)
     // Only the live session's callbacks are ours to attribute.
     connect(socket, &ServerSocket::callbackFailed, this, [this, socket] {
         if (socket == m_connectedSocket && theApp.clientList)
-            theApp.clientList->serverCallbackFailed();
+            theApp.clientList->serverCallbackFailed(socket->currentServer());
     });
 
     // A refused OP_IPV6_CALLBACK_REQUEST (ed2k-server#62) or OP_CALLBACKREQUEST (#63).
@@ -2011,7 +2011,7 @@ ServerSocket* ServerConnect::createServerSocket(bool manualSingleConnect)
                         live->setIPv6CallbackOffered(false);
                 }
                 if (theApp.clientList)
-                    theApp.clientList->serverCallbackRefused(targetID, reason);
+                    theApp.clientList->serverCallbackRefused(targetID, reason, socket->currentServer());
             });
 
     connect(socket, &ServerSocket::callbackRequested, this,

@@ -97,6 +97,7 @@ private slots:
     void hideRelatedContentHidesOtherFiles();
     void completeOnlyHidesIncompleteFiles();
     void ed2kAndTorrentRowsOfOneFileAreOneRow();
+    void ed3kRowTakesTorrentAndEd2kTwins();
     void webAndContainerRows();
     void webLinksDialog_longNamesLeaveStatusInView();   // first: needs no saved column layout
     void webLinksDialog_keepsColumnLayout();
@@ -510,6 +511,62 @@ void tst_MetaSearchGui::ed2kAndTorrentRowsOfOneFileAreOneRow()
     thePrefs.setEd3kEnabled(ed3k);
     thePrefs.setBtEnabled(bt);
     thePrefs.setEd3kCandidates(cand);
+}
+
+// an ed3k row takes torrent rows too, and eD2K rows while its MD4 is unknown; Usenet rows never
+void tst_MetaSearchGui::ed3kRowTakesTorrentAndEd2kTwins()
+{
+    const bool ed3k = thePrefs.ed3kEnabled(), bt = thePrefs.btEnabled(), cand = thePrefs.ed3kCandidates(),
+               noEd2k = thePrefs.disableEd2k();
+    thePrefs.setEd3kEnabled(true);
+    thePrefs.setBtEnabled(true);
+    thePrefs.setEd3kCandidates(true);
+    thePrefs.setDisableEd2k(false);
+    const auto named = [](const QString& name, int metaKind, int n, int64_t size) {
+        SearchResultRow r = row(name, metaKind);
+        r.hash = QStringLiteral("%1").arg(n, 32, 16, QLatin1Char('A'));
+        r.fileSize = size;
+        if (r.isEd3k())
+            r.ed3kRoot = QStringLiteral("%1").arg(n, 64, 16, QLatin1Char('B'));
+        return r;
+    };
+    std::vector<SearchResultRow> rows;
+    rows.push_back(named(QStringLiteral("Some Movie 2026.mkv"), 7, 0, 700'000'000));         // ed3k, MD4 unknown
+    rows.push_back(named(QStringLiteral("some.movie.2026.1080p.mkv"), 1, 1, 700'000'000));   // torrent
+    rows.push_back(named(QStringLiteral("Some.Movie.2026.mkv"), 0, 2, 700'000'000));         // eD2K
+    rows.push_back(named(QStringLiteral("some.movie.2026.mkv"), 3, 3, 700'000'000));         // Usenet: no candidates
+    rows.push_back(named(QStringLiteral("Other Film 2026.mkv"), 7, 4, 800'000'000));         // ed3k, MD4 known
+    rows.back().ed3kEd2k = QStringLiteral("%1").arg(9, 32, 16, QLatin1Char('C'));
+    rows.push_back(named(QStringLiteral("other.film.2026.mkv"), 0, 5, 800'000'000));         // eD2K: stays
+    rows.push_back(named(QStringLiteral("other.film.2026.x264.mkv"), 2, 6, 800'000'000));    // torrent
+
+    SearchResultsModel model;
+    model.setResults(rows);
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    QCOMPARE(proxy.rowCount(), 4);
+    QVERIFY(model.isMergedTwin(1));
+    QVERIFY(model.isMergedTwin(2));
+    QVERIFY(!model.isMergedTwin(3));
+    QVERIFY(!model.isMergedTwin(5));
+    QVERIFY(model.isMergedTwin(6));
+    QCOMPARE(model.twinsOf(*model.resultAt(0)).size(), std::size_t(2));
+    const QString tip = model.data(model.index(0, SearchResultsModel::ColFileName), Qt::ToolTipRole).toString();
+    QVERIFY(tip.contains(rows[1].fileName) && tip.contains(rows[2].fileName));
+    // the known-MD4 ed3k row took the torrent, not its eD2K neighbour
+    QCOMPARE(model.twinsOf(*model.resultAt(4)).size(), std::size_t(1));
+    QVERIFY(model.twinsOf(*model.resultAt(5)).empty());
+
+    // eD2K off: its rows stay apart, torrents still merge
+    thePrefs.setDisableEd2k(true);
+    model.setResults(rows);
+    QVERIFY(!model.isMergedTwin(2));
+    QVERIFY(model.isMergedTwin(1));
+
+    thePrefs.setEd3kEnabled(ed3k);
+    thePrefs.setBtEnabled(bt);
+    thePrefs.setEd3kCandidates(cand);
+    thePrefs.setDisableEd2k(noEd2k);
 }
 
 void tst_MetaSearchGui::networkFilterHidesForeignRows()

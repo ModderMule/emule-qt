@@ -69,6 +69,9 @@ public:
     /// Replaces the status line (an ed3k download's Kad answer after contentsNotFound()).
     void setStatusText(const QString& text);
 
+    /// Offer "Extract..." (extractRequested()).
+    void setExtractable(bool extractable);
+
 signals:
     void scanFinished(int entryCount);
     /// The scan found no list of contents in the data here (no table of contents).
@@ -76,6 +79,9 @@ signals:
     /// "Create preview file": rebuild a readable archive from what has arrived
     /// (MFC CArchiveRecovery::recover, ArchivePreviewDlg.cpp:323-332).
     void previewFileRequested();
+    /// "Extract...": @p entries, the chosen files (none chosen: all) whose data is all here;
+    /// @p leftOut chosen ones are not.
+    void extractRequested(const QStringList& entries, int leftOut);
 
 public:
     /// What a scan found, in words. Public for the tests.
@@ -93,11 +99,17 @@ private:
     void applyScan(const ArchiveListing& listing);
     void fillList(const ArchiveListing& output);
     void buildUi();
+    /// What the attribute letters mean (MFC "?" button and Help)
+    void explain();
+    /// The chosen files that are here, for extractRequested()
+    void requestExtract();
+    void updateExtractButton();
 
     QLabel*             m_archiveTypeLabel = nullptr;
     QLabel*             m_statusLabel      = nullptr;
     QPushButton*        m_updateBtn        = nullptr;
     QPushButton*        m_previewCopyBtn   = nullptr;
+    QPushButton*        m_extractBtn       = nullptr;
     QTreeView*          m_treeView         = nullptr;
     QStandardItemModel* m_model            = nullptr;
     QProgressBar*       m_progressBar      = nullptr;

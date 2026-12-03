@@ -328,6 +328,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushEd3kHideChanged:  return QStringLiteral("PushEd3kHideChanged");
     case T::PushEd3kLiveFileWatched: return QStringLiteral("PushEd3kLiveFileWatched");
     case T::PushEd3kSetOffer:     return QStringLiteral("PushEd3kSetOffer");
+    case T::PushEd3kJoinFiles:    return QStringLiteral("PushEd3kJoinFiles");
     case T::GetEd3kPaid:          return QStringLiteral("GetEd3kPaid");
     case T::BuyEd3kPass:          return QStringLiteral("BuyEd3kPass");
     case T::ConfirmEd3kPaidAnon:  return QStringLiteral("ConfirmEd3kPaidAnon");
@@ -387,6 +388,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetArchiveListing:    return QStringLiteral("GetArchiveListing");
     case T::CreateArchivePreview: return QStringLiteral("CreateArchivePreview");
     case T::DropArchiveCopy:      return QStringLiteral("DropArchiveCopy");
+    case T::ExtractArchive:       return QStringLiteral("ExtractArchive");
     case T::GetIpcIdentity:       return QStringLiteral("GetIpcIdentity");
     case T::RegisterTunnelPeer:   return QStringLiteral("RegisterTunnelPeer");
     case T::GetTunnelPeers:       return QStringLiteral("GetTunnelPeers");
@@ -872,7 +874,7 @@ void IpcClient::requestEd3kDownloads(const QObject* owner, ResponseCallback call
 }
 
 int IpcClient::addEd3kDownload(const QString& root, qint64 size, const QString& name, int category, bool paused,
-                               ResponseCallback callback)
+                               ResponseCallback callback, const QString& md4)
 {
     IpcMessage msg(IpcMsgType::AddEd3kDownload);
     msg.append(root);
@@ -880,6 +882,7 @@ int IpcClient::addEd3kDownload(const QString& root, qint64 size, const QString& 
     msg.append(name);
     msg.append(qint64(category));
     msg.append(paused);
+    msg.append(md4);
     return sendRequest(std::move(msg), std::move(callback));
 }
 
@@ -1722,6 +1725,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushEd3kOwnSetsChanged: emit ed3kOwnSetsChanged(msg); break;
     case IpcMsgType::PushProxyCache:         emit proxyCacheChanged(msg); break;
     case IpcMsgType::PushEd3kSetOffer:     emit ed3kSetOffered(msg); break;
+    case IpcMsgType::PushEd3kJoinFiles:    emit ed3kJoinFilesAsked(msg); break;
     case IpcMsgType::PushEd3kStakeClaims:  emit ed3kStakeClaimsChanged(msg); break;
     case IpcMsgType::PushEd3kStakeTx:      emit ed3kStakeTx(msg); break;
     case IpcMsgType::PushEd3kStakeLookup:  emit ed3kStakeLookup(msg); break;

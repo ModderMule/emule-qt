@@ -5,15 +5,21 @@
 /// only where allow() lets it, and says which bytes are on disk and passed its network's own
 /// hash. The reader checks them again under the download's own hash.
 
+#include "Ed3kResolver.h"
+#include "prefs/NewsServer.h"
 #include "utils/Types.h"
 
 #include <QByteArray>
 #include <QObject>
 #include <QPointer>
+#include <QNetworkProxy>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -87,7 +93,10 @@ class BtCandidateFeed : public Ed3kCandidateFeed {
 public:
     using Fetch = std::function<void(std::function<void(QByteArray)>)>;
 
-    BtCandidateFeed(bt::BtSession& bt, const Fetch& fetch, std::uint64_t size, const QString& name, const QString& dir);
+    /// @p member >= 0: the file is the torrent's member-th file without padding (a set's
+    /// member, torrent.md §2), its size checked; else found by size and name.
+    BtCandidateFeed(bt::BtSession& bt, const Fetch& fetch, std::uint64_t size, const QString& name, const QString& dir,
+                    int member = -1);
     ~BtCandidateFeed() override;
 
     [[nodiscard]] std::uint64_t unit() const override;
@@ -111,6 +120,7 @@ private:
     QString m_dir;
     QString m_path;
     std::uint64_t m_size = 0;
+    int m_member = -1;
     std::uint64_t m_offset = 0;       ///< of the file in the torrent
     std::uint64_t m_pieceLength = 0;
     int m_pieces = 0;
@@ -122,5 +132,80 @@ private:
     std::set<int> m_flushing;         ///< asked of libtorrent's cache
 };
 #endif
+
+/// A file of a Usenet post fetched article by article outside the queue (an ed3k download's
+/// helper, usenet.md §2): the articles of the allowed ranges, each at its decoded offset.
+class UsenetHelperFeed : public Ed3kCandidateFeed {
+    Q_OBJECT
+
+public:
+    /// @p ids: message IDs of parts 1 to n (no "<>"); @p size: the decoded file's.
+    UsenetHelperFeed(QList<NewsServer> servers, const QNetworkProxy& proxy, const QString& name, std::uint64_t size,
+                     const QStringList& ids, const QString& dir);
+    ~UsenetHelperFeed() override;
+
+    [[nodiscard]] std::uint64_t unit() const override;
+    void allow(const std::vector<CandidateRange>& ranges) override;
+    [[nodiscard]] std::vector<CandidateRange> ready() override;
+    [[nodiscard]] QString path() const override;
+    [[nodiscard]] std::uint64_t received() const override;
+    [[nodiscard]] bool alive() const override;
+
+signals:
+    /// Raw bytes read from @p accountId's server (charged to its meter).
+    void bytesUsed(const QString& accountId, qint64 bytes);
+
+private:
+    class Grab;
+    std::unique_ptr<Grab> m_grab;
+    std::uint64_t m_size = 0;
+    std::uint64_t m_part = 0;       ///< decoded bytes per article, as the first part's (§2)
+    int m_parts = 0;
+    QString m_note;                 ///< why it cannot run
+};
+
+/// A hoster link opened through the resolver into its own folder (an ed3k download's helper,
+/// hoster.md §5): the file grows from its front; the next link when one fails. Never asks the
+/// user: a puzzle no solver took is skipped. Its tasks are foreign to Ed3kHosterJoin (ownsTask).
+class HosterHelperFeed : public Ed3kCandidateFeed {
+    Q_OBJECT
+
+public:
+    using Login = std::function<std::optional<ResolverAccount>(const QString& host)>;
+
+    HosterHelperFeed(Ed3kResolver& resolver, const QStringList& links, Login login, std::uint64_t size, const QString& dir);
+    ~HosterHelperFeed() override;
+
+    [[nodiscard]] std::uint64_t unit() const override;
+    void allow(const std::vector<CandidateRange>& ranges) override;
+    [[nodiscard]] std::vector<CandidateRange> ready() override;
+    [[nodiscard]] QString path() const override;
+    [[nodiscard]] std::uint64_t received() const override;
+    [[nodiscard]] bool alive() const override;
+    /// The link being fetched (tests).
+    [[nodiscard]] QString link() const { return m_index < m_links.size() ? m_links.at(m_index) : QString(); }
+
+    /// A task of a helper (Ed3kHosterJoin::setForeignTasksOf).
+    [[nodiscard]] static bool ownsTask(Ed3kResolver::TaskId task);
+    /// Opens of helpers at the hosts @p match takes.
+    [[nodiscard]] static int opens(const std::function<bool(const QString& host)>& match);
+
+private:
+    void openNext();
+    void onEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
+
+    QPointer<Ed3kResolver> m_resolver;
+    QStringList m_links;
+    Login m_login;
+    std::uint64_t m_size = 0;
+    QString m_dir;
+    qsizetype m_index = -1;
+    Ed3kResolver::TaskId m_task = 0;
+    QString m_path;
+    std::uint64_t m_bytes = 0;      ///< on disk from the front
+    bool m_muxed = false;           ///< bytes only with the done
+    bool m_done = false;
+    bool m_dead = false;
+};
 
 } // namespace eMule::ed3k

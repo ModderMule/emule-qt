@@ -148,7 +148,9 @@ QString NatRendezvous::peerKey(const PeerInfo& peer)
     // A foreign requester (ID 0, no hash) is known by its address alone.
     if (peer.clientID == 0 && !peer.kadEndpoint.address().isNull())
         return QStringLiteral("ep:%1").arg(peer.kadEndpoint.address().toString());
-    return QStringLiteral("id:%1:%2").arg(argStr(peer.serverAddress.toString()), argStr(peer.clientID));
+    // A LowID is per server, and two servers may share an IP.
+    return QStringLiteral("id:%1:%2:%3").arg(argStr(peer.serverAddress.toString()), argStr(peer.serverPort),
+                                             argStr(peer.clientID));
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +278,8 @@ Attempt* NatRendezvous::findForPeer(const PeerInfo& peer) const
         if (peer.hashKnown && a.peer.hashKnown)
             return a.peer.hash == peer.hash;
         return peer.clientID != 0 && a.peer.clientID == peer.clientID
-            && a.peer.serverAddress == peer.serverAddress;
+            && a.peer.serverAddress == peer.serverAddress
+            && (a.peer.serverPort == 0 || peer.serverPort == 0 || a.peer.serverPort == peer.serverPort);
     });
 }
 

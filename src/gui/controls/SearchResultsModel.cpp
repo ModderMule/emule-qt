@@ -31,6 +31,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <functional>
 #include <limits>
 #include "utils/DateTimeFormat.h"
 
@@ -882,28 +883,49 @@ void SearchResultsModel::updateTwins()
 {
     QHash<quintptr, QList<quintptr>> twins;
     QSet<quintptr> merged;
-    // the download is eD2K's; candidate files (core) take the torrent's bytes beside it
-    if (thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates() && thePrefs.btEnabled()) {
-        QMultiHash<int64_t, size_t> ed2kBySize;
+    // the download is the eD2K or ed3k row's; candidate files (core) take the twins' bytes beside
+    // it. Twins: torrent rows; eD2K rows too for an ed3k row of unknown MD4 (an ed3k download
+    // takes eD2K candidates). Usenet, hoster and web rows: no candidates
+    if (thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates()) {
+        const auto big = [](const SearchResultRow& r) { return !r.inDirectory && r.fileSize >= static_cast<int64_t>(kCandidateMinSize); };
+        const auto alike = [](const SearchResultRow& e, const SearchResultRow& t) {
+            return candidateNameMatches(e.fileName, t.fileName)
+                || std::ranges::any_of(e.children, [&t](const SearchChildRow& c) { return candidateNameMatches(c.fileName, t.fileName); });
+        };
+        // targets by size: ed3k rows first (a torrent like both goes into the ed3k row)
+        QMultiHash<int64_t, size_t> ed3kBySize, ed2kBySize;
         for (size_t i = 0; i < m_rows.size(); ++i) {
             const SearchResultRow& e = m_rows[i];
-            if (!e.isMeta() && !e.inDirectory && e.fileSize >= static_cast<int64_t>(kCandidateMinSize))
+            if (!big(e))
+                continue;
+            if (e.isEd3k() && !e.ed3kRoot.isEmpty())
+                ed3kBySize.insert(e.fileSize, i);
+            else if (!e.isMeta())
                 ed2kBySize.insert(e.fileSize, i);
         }
-        if (!ed2kBySize.isEmpty())
+        const auto mergeInto = [&](const QMultiHash<int64_t, size_t>& targets, const SearchResultRow& t,
+                                   const std::function<bool(const SearchResultRow&)>& takes) {
+            for (auto it = targets.constFind(t.fileSize); it != targets.cend() && it.key() == t.fileSize; ++it) {
+                const SearchResultRow& e = m_rows[it.value()];
+                if (takes(e) && !merged.contains(e.uid) && alike(e, t)) {
+                    twins[e.uid].append(t.uid);
+                    merged.insert(t.uid);
+                    return true;
+                }
+            }
+            return false;
+        };
+        // eD2K rows into ed3k rows whose MD4 is unknown (a known one is another file, or this one)
+        if (!thePrefs.disableEd2k() && !ed3kBySize.isEmpty())
+            for (auto it = ed2kBySize.cbegin(); it != ed2kBySize.cend(); ++it)
+                (void)mergeInto(ed3kBySize, m_rows[it.value()], [](const SearchResultRow& e) { return e.ed3kEd2k.isEmpty(); });
+        if (thePrefs.btEnabled() && !(ed3kBySize.isEmpty() && ed2kBySize.isEmpty()))
             for (const SearchResultRow& t : m_rows) {
                 if (!t.isTorrent() || t.fileSize <= 0)
                     continue;
-                for (auto it = ed2kBySize.constFind(t.fileSize); it != ed2kBySize.cend() && it.key() == t.fileSize; ++it) {
-                    const SearchResultRow& e = m_rows[it.value()];
-                    const bool alike = candidateNameMatches(e.fileName, t.fileName)
-                        || std::ranges::any_of(e.children, [&t](const SearchChildRow& c) { return candidateNameMatches(c.fileName, t.fileName); });
-                    if (alike) {
-                        twins[e.uid].append(t.uid);
-                        merged.insert(t.uid);
-                        break;
-                    }
-                }
+                const auto any = [](const SearchResultRow&) { return true; };
+                if (!mergeInto(ed3kBySize, t, any))
+                    (void)mergeInto(ed2kBySize, t, any);
             }
     }
     if (twins == m_twins && merged == m_merged)
@@ -923,11 +945,15 @@ void SearchResultsModel::updateTwins()
 
 QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const
 {
-    QStringList lines;
+    QStringList ed2k, torrents;
     for (const SearchResultRow* t : twinsOf(r))
-        lines << tr("%1 (%n source(s))", nullptr, static_cast<int>(t->sourceCount)).arg(t->fileName);
-    return tr("Also found as a torrent:") + u'\n' + lines.join(u'\n') + u'\n'
-        + tr("Its data is used for this download too (candidate files).");
+        (t->isTorrent() ? torrents : ed2k) << tr("%1 (%n source(s))", nullptr, static_cast<int>(t->sourceCount)).arg(t->fileName);
+    QString text;
+    if (!ed2k.isEmpty())
+        text += tr("Also found on eD2K:") + u'\n' + ed2k.join(u'\n') + u'\n';
+    if (!torrents.isEmpty())
+        text += tr("Also found as a torrent:") + u'\n' + torrents.join(u'\n') + u'\n';
+    return text + tr("Its data is used for this download too (candidate files).");
 }
 
 /// MFC GetSearchItemColor: a part file in PS_PAUSED.

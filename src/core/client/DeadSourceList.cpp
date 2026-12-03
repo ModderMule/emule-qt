@@ -20,7 +20,10 @@ bool operator==(const DeadSourceKey& a, const DeadSourceKey& b) noexcept
     if (a.userID != 0 && a.userID == b.userID) {
         bool portMatch = (a.port != 0 && a.port == b.port)
                       || (a.kadPort != 0 && a.kadPort == b.kadPort);
-        bool serverMatch = (a.serverAddress == b.serverAddress) || !isLowID(a.userID);
+        // The hash keys a LowID by server IP only, so the port may only narrow this.
+        bool serverMatch = !isLowID(a.userID)
+                        || (a.serverAddress == b.serverAddress
+                            && (a.serverPort == 0 || b.serverPort == 0 || a.serverPort == b.serverPort));
         if (portMatch && serverMatch)
             return true;
     }

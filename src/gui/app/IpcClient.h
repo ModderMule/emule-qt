@@ -280,9 +280,10 @@ public:
     /// -> {running, downloads: [{root, name, size, done, rate, sources, transferring, state,
     ///     priority, category, owner, path, addedOn, completedOn, error}]}
     void requestEd3kDownloads(const QObject* owner, ResponseCallback callback);
-    /// A search row's file -> {root}
+    /// A search row's file -> {root}; @p md4 (hex) its eD2K hash if known: then one eD2K
+    /// download fed from ed3k too -> {root, ed2k}
     int addEd3kDownload(const QString& root, qint64 size, const QString& name, int category, bool paused,
-                        ResponseCallback callback = nullptr);
+                        ResponseCallback callback = nullptr, const QString& md4 = {});
     /// An ed3k:file link without bt= -> {root}
     int addEd3kDownloadLink(const QString& link, int category, bool paused, ResponseCallback callback = nullptr);
     /// action 0 pause, 1 resume, 2 cancel, 3 priority (value kPr*), 4 category (value), 5 clear completed
@@ -517,6 +518,8 @@ signals:
     void proxyCacheChanged(const Ipc::IpcMessage& msg);
     /// [link] — a set opened as a website is no website: offer it for download.
     void ed3kSetOffered(const Ipc::IpcMessage& msg);
+    /// PushEd3kJoinFiles: which other files of a download's set to download too
+    void ed3kJoinFilesAsked(const Ipc::IpcMessage& msg);
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo}] — a post.
     void ed3kRoomPost(const Ipc::IpcMessage& msg);
     /// [room, ids] — posts dropped by a ban.

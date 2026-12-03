@@ -604,6 +604,15 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         for (const auto& server : fileOwner->servers())
             parent->addServer(server);
 
+        // ed3k: one publisher's record may lack the eD2K hash another's has (§14.4 join);
+        // a wrong one is caught by the join's pair check
+        if (fileOwner->isEd3kResult() && fileOwner->ed3kEd2k().size() == 16) {
+            if (parent->ed3kEd2k().size() != 16)
+                parent->setEd3k(parent->ed3kRoot(), fileOwner->ed3kEd2k());
+            if (matchingChild && matchingChild->ed3kEd2k().size() != 16)
+                matchingChild->setEd3k(matchingChild->ed3kRoot(), fileOwner->ed3kEd2k());
+        }
+
         if (matchingChild) {
             // Two answers for one name disagreeing on the AICH root: trust neither, and
             // remember it so a third cannot bring one back (MFC SearchList.cpp:489-503).
@@ -764,6 +773,16 @@ QByteArray SearchList::ed3kRootOf(const uint8* hash) const
                 return file->ed3kRoot();
     const SearchFile* restored = restoredFile(hash);
     return restored && restored->isEd3kResult() ? restored->ed3kRoot() : QByteArray();
+}
+
+QByteArray SearchList::ed3kEd2kOf(const uint8* hash) const
+{
+    for (const auto& entry : m_fileLists)
+        for (const auto& file : entry.files)
+            if (file->isEd3kResult() && md4equ(file->fileHash(), hash) && file->ed3kEd2k().size() == 16)
+                return file->ed3kEd2k();
+    const SearchFile* restored = restoredFile(hash);
+    return restored && restored->isEd3kResult() ? restored->ed3kEd2k() : QByteArray();
 }
 
 SearchFile* SearchList::adoptRestoredFile(std::unique_ptr<SearchFile> file)

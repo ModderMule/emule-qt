@@ -15,8 +15,10 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRandomGenerator>
+#include <QSet>
 #include <QTimer>
 
+#include <algorithm>
 #include <array>
 
 namespace eMule::ArchiveCopies {
@@ -28,6 +30,7 @@ constexpr QLatin1StringView kFolderPrefix{"emule-archive-preview-"};
 
 struct Copy {
     QString path;
+    QString folder;
     const QObject* owner = nullptr;
     QTimer* idle = nullptr;
 };
@@ -49,8 +52,11 @@ void remove(const QString& id)
 {
     const Copy copy = copies().take(id);
     delete copy.idle;
-    if (!copy.path.isEmpty())
-        discard(QFileInfo(copy.path).path());
+    if (copy.folder.isEmpty())
+        return;
+    // extracted files share one
+    if (std::ranges::none_of(copies(), [&](const Copy& other) { return other.folder == copy.folder; }))
+        discard(copy.folder);
 }
 
 void removeOf(const QObject* owner)
@@ -90,7 +96,7 @@ void discard(const QString& folder)
         logWarning(QStringLiteral("Archive preview copy not deleted: %1").arg(folder));
 }
 
-QString add(const QString& path, QObject* owner)
+QString add(const QString& path, QObject* owner, const QString& folder)
 {
     const QString id = kIdPrefix + randomHex();
     auto* idle = new QTimer(qApp);
@@ -101,8 +107,15 @@ QString add(const QString& path, QObject* owner)
         QMetaObject::invokeMethod(qApp, [id] { remove(id); }, Qt::QueuedConnection);
     });
     idle->start();
-    copies().insert(id, {path, owner, idle});
-    QObject::connect(owner, &QObject::destroyed, qApp, [owner] { removeOf(owner); });
+    copies().insert(id, {path, folder.isEmpty() ? QFileInfo(path).path() : folder, owner, idle});
+    static QSet<const QObject*> s_watched;
+    if (!s_watched.contains(owner)) {
+        s_watched.insert(owner);
+        QObject::connect(owner, &QObject::destroyed, qApp, [owner] {
+            s_watched.remove(owner);
+            removeOf(owner);
+        });
+    }
     return id;
 }
 

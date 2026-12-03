@@ -3,11 +3,15 @@
 
 #include "Ed3kEd2kJoin.h"
 
+#include "Ed3kDecline.h"
+#include "Ed3kHide.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
 
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
+#include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/Opcodes.h"
 #include "utils/ArgStr.h"
@@ -116,6 +120,37 @@ void Ed3kEd2kJoin::setEnabled(bool on)
         stop();
     else
         start();
+}
+
+std::expected<bool, QString> Ed3kEd2kJoin::addDownload(const ffi::Root& root, const QByteArray& md4, std::uint64_t size,
+                                                       const QString& name, int category, bool paused)
+{
+    // hiding: eD2K is never anonymous (ffi.md); a declined file keeps the plain path's handling
+    if (!m_enabled || md4.size() != 16 || size == 0 || thePrefs.disableEd2k()
+        || m_session.hide().keyFor(root) == ffi::KeyKind::Anon || m_session.declined().listsFile(root, md4)
+        || (m_rootTaken && m_rootTaken(root)))
+        return false;
+    const auto* hash = reinterpret_cast<const uint8*>(md4.constData());
+    if (m_queue.fileByID(hash))
+        return std::unexpected(tr("\"%1\" is downloading already.").arg(name));
+    if (m_queue.isFileExisting(hash))
+        return std::unexpected(tr("You share \"%1\" already.").arg(name));
+    // before the add: its fileAdded syncs at once
+    m_seeded[md4] = root;
+    if (!m_queue.addDownloadFromED2KLink(ed2kFileLink(name, size, QString::fromLatin1(md4.toHex())), {}, uint32(std::max(0, category)),
+                                         paused)) {
+        m_seeded.erase(md4);
+        return std::unexpected(tr("The eD2K download could not be added."));
+    }
+    logInfo(QStringLiteral("\"%1\": ed3k file added as eD2K download %2, fed from ed3k root %3")
+                .arg(argStr(name), argStr(QString::fromLatin1(md4.toHex())), argStr(hexOf(root.bytes))));
+    return true;
+}
+
+std::optional<ffi::Root> Ed3kEd2kJoin::seededRoot(const QByteArray& md4) const
+{
+    const auto it = m_seeded.find(md4);
+    return it == m_seeded.end() ? std::nullopt : std::optional(it->second);
 }
 
 AppContext::Ed3kHint Ed3kEd2kJoin::offerHint(UpDownClient& client, bool wait)
@@ -639,6 +674,18 @@ Ed3kEd2kJoin::File* Ed3kEd2kJoin::ensureFile(PartFile& pf)
         f.md4 = md4;
         f.size = uint64(pf.fileSize());
         f.name = pf.fileName();
+        // addDownload: the root its FileInfo named, no alias search first
+        if (const auto s = m_seeded.find(md4); s != m_seeded.end()) {
+            const ffi::Root root = s->second;
+            m_seeded.erase(s);
+            if (!fileOfRoot(root) && !(m_rootTaken && m_rootTaken(root))) {
+                f.root = root;
+                f.pair = Pair::Unknown;
+                openRoot(f);
+                if (!f.root)
+                    f.nextSearch = 0;   // refused: the alias search at once
+            }
+        }
     }
     return &f;
 }

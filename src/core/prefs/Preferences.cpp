@@ -912,6 +912,8 @@ struct Preferences::Data {
     bool ed3kAnonTorrent = false;      // torrent joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonUsenet = true;        // usenet joins under the anonymous key while hiding (hops.md §1)
     bool ed3kAnonHoster = true;        // hoster joins under the anonymous key while hiding (hops.md §1)
+    bool ed3kJoinAskFiles = false;     // a set found for an ed3k download: ask which other files to add
+    bool ed3kJoinPremiumHostersOnly = true;   // its hoster links only with a premium account
     QStringList ed3kCreditRpc{Ed3kCreditPrefs::kPublicRpc};   // JSON-RPC endpoints; empty = off
     QStringList ed3kDeclineUrls;       // decline lists fetched from URLs; empty = none
     QStringList ed3kChaintubeRpc;
@@ -3004,6 +3006,10 @@ bool Preferences::ed3kAnonUsenet() const { return get(&Data::ed3kAnonUsenet); }
 void Preferences::setEd3kAnonUsenet(bool val) { set(&Data::ed3kAnonUsenet, val); }
 bool Preferences::ed3kAnonHoster() const { return get(&Data::ed3kAnonHoster); }
 void Preferences::setEd3kAnonHoster(bool val) { set(&Data::ed3kAnonHoster, val); }
+bool Preferences::ed3kJoinAskFiles() const { return get(&Data::ed3kJoinAskFiles); }
+void Preferences::setEd3kJoinAskFiles(bool val) { set(&Data::ed3kJoinAskFiles, val); }
+bool Preferences::ed3kJoinPremiumHostersOnly() const { return get(&Data::ed3kJoinPremiumHostersOnly); }
+void Preferences::setEd3kJoinPremiumHostersOnly(bool val) { set(&Data::ed3kJoinPremiumHostersOnly, val); }
 bool Preferences::ed3kOwnSetsWatch() const { return get(&Data::ed3kOwnSetsWatch); }
 void Preferences::setEd3kOwnSetsWatch(bool val) { set(&Data::ed3kOwnSetsWatch, val); }
 
@@ -4757,6 +4763,8 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kAnonTorrent"), ed3kAnonTorrent());
     prefs.insert(QStringLiteral("ed3kAnonUsenet"), ed3kAnonUsenet());
     prefs.insert(QStringLiteral("ed3kAnonHoster"), ed3kAnonHoster());
+    prefs.insert(QStringLiteral("ed3kJoinAskFiles"), ed3kJoinAskFiles());
+    prefs.insert(QStringLiteral("ed3kJoinPremiumHostersOnly"), ed3kJoinPremiumHostersOnly());
     prefs.insert(QStringLiteral("ed3kCreditRpc"), ed3kCreditRpc().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("ed3kChaintubeRpc"), ed3kChaintubeRpc().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("ed3kExtOff"), ed3kExtOff().join(QLatin1Char(' ')));
@@ -5223,6 +5231,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kAnonTorrent = p.value(QStringLiteral("ed3kAnonTorrent")).toBool(m_data->ed3kAnonTorrent);
     m_data->ed3kAnonUsenet = p.value(QStringLiteral("ed3kAnonUsenet")).toBool(m_data->ed3kAnonUsenet);
     m_data->ed3kAnonHoster = p.value(QStringLiteral("ed3kAnonHoster")).toBool(m_data->ed3kAnonHoster);
+    m_data->ed3kJoinAskFiles = p.value(QStringLiteral("ed3kJoinAskFiles")).toBool(m_data->ed3kJoinAskFiles);
+    m_data->ed3kJoinPremiumHostersOnly = p.value(QStringLiteral("ed3kJoinPremiumHostersOnly")).toBool(m_data->ed3kJoinPremiumHostersOnly);
     m_data->ed3kCreditRpc = rpcUrlList(p.value(QStringLiteral("ed3kCreditRpc")));
     m_data->ed3kChaintubeRpc = rpcUrlList(p.value(QStringLiteral("ed3kChaintubeRpc")));
     m_data->ed3kExtOff = rpcUrlList(p.value(QStringLiteral("ed3kExtOff")));
@@ -6763,6 +6773,8 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kAnonTorrent = e3["anonTorrent"].as<bool>(m_data->ed3kAnonTorrent);
             m_data->ed3kAnonUsenet = e3["anonUsenet"].as<bool>(m_data->ed3kAnonUsenet);
             m_data->ed3kAnonHoster = e3["anonHoster"].as<bool>(m_data->ed3kAnonHoster);
+            m_data->ed3kJoinAskFiles = e3["joinAskFiles"].as<bool>(m_data->ed3kJoinAskFiles);
+            m_data->ed3kJoinPremiumHostersOnly = e3["joinPremiumHostersOnly"].as<bool>(m_data->ed3kJoinPremiumHostersOnly);
             const auto urls = [](const YAML::Node& n) {
                 QStringList out;
                 if (n && n.IsSequence())
@@ -8400,6 +8412,8 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "anonTorrent" << YAML::Value << m_data->ed3kAnonTorrent;
     out << YAML::Key << "anonUsenet" << YAML::Value << m_data->ed3kAnonUsenet;
     out << YAML::Key << "anonHoster" << YAML::Value << m_data->ed3kAnonHoster;
+    out << YAML::Key << "joinAskFiles" << YAML::Value << m_data->ed3kJoinAskFiles;
+    out << YAML::Key << "joinPremiumHostersOnly" << YAML::Value << m_data->ed3kJoinPremiumHostersOnly;
     out << YAML::Key << "udpPort" << YAML::Value << static_cast<int>(m_data->ed3kUdpPort);
     out << YAML::Key << "lan" << YAML::Value << m_data->ed3kLan;
     out << YAML::Key << "forceOpen" << YAML::Value << m_data->ed3kForceOpen;

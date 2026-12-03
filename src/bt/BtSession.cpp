@@ -1014,6 +1014,10 @@ struct BtSession::Impl {
     /// addCandidate(): hidden, not kept across a restart
     QSet<QString> candidates;
     QHash<QString, QList<int>> candidateWanted;   ///< setCandidatePieces()
+    /// magnet candidates: files at 0 (default_dont_download) until the first setCandidatePieces()
+    QSet<QString> candidateMagnet;
+    /// pieces held back while the files go back to the default (file_prio_alert), upload mode meanwhile
+    QHash<QString, std::vector<lt::download_priority_t>> candidateHeld;
     QSet<QString> candidateFinished;   ///< all of them here: libtorrent left the seeds
     QSet<QString> candidateI2p;        ///< has or had I2P peers: no endpoint to dial them by
     QSet<QString> candidateRevive;     ///< asked for its resume data, to get its peers
@@ -1038,6 +1042,8 @@ struct BtSession::Impl {
     void forgetCandidate(const QString& id)
     {
         candidateWanted.remove(id);
+        candidateMagnet.remove(id);
+        candidateHeld.remove(id);
         candidateFinished.remove(id);
         candidateI2p.remove(id);
         candidateRevive.remove(id);
@@ -1722,10 +1728,15 @@ BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QSt
     // every file at the default priority (no part file), no piece until setCandidatePieces()
     if (atp->ti)
         atp->piece_priorities.assign(static_cast<std::size_t>(atp->ti->num_pieces()), lt::dont_download);
+    const bool magnet = !atp->ti;
+    if (magnet)   // nothing wanted when the metadata comes, else every file runs until the feed asks
+        atp->flags |= lt::torrent_flags::default_dont_download;
     d->candidates.insert(id);
     const BtAddResult r = d->add(*this, std::move(*atp), savePath, false, std::nullopt, false, {}, {});
     if (r.outcome != BtAddOutcome::Added)
         d->candidates.remove(id);
+    else if (magnet)
+        d->candidateMagnet.insert(id);
     return r;
 }
 
@@ -1747,7 +1758,18 @@ bool BtSession::setCandidatePieces(const QString& id, const QList<int>& pieces, 
     for (const int p : first)
         if (p >= 0 && p < ti->num_pieces())
             prio[static_cast<std::size_t>(p)] = lt::top_priority;
-    h.prioritize_pieces(prio);
+    if (d->candidateMagnet.remove(id)) {
+        // files at 0 keep their bytes in the part file: back to the default first. That job
+        // resets the piece priorities when it returns, so the pieces wait for file_prio_alert,
+        // no request meanwhile (upload mode)
+        h.set_flags(lt::torrent_flags::upload_mode);
+        h.prioritize_files(std::vector<lt::download_priority_t>(static_cast<std::size_t>(ti->num_files()), lt::default_priority));
+        d->candidateHeld.insert(id, prio);
+    } else if (const auto held = d->candidateHeld.find(id); held != d->candidateHeld.end()) {
+        *held = prio;
+    } else {
+        h.prioritize_pieces(prio);
+    }
     // what is really asked of libtorrent: in range, @p first too
     QList<int>& wanted = d->candidateWanted[id];
     wanted.clear();
@@ -2915,6 +2937,13 @@ void BtSession::drainAlerts()
             const QString id = BtTorrentView::idOf(fp->handle.info_hashes());
             d->filePrioritiesApplied(id);
             d->applyPreviewPieces(fp->handle, id);
+            // a magnet candidate's files are back at the default: now its pieces
+            if (const auto held = d->candidateHeld.find(id); held != d->candidateHeld.end()) {
+                lt::torrent_handle h = fp->handle;
+                h.prioritize_pieces(held.value());
+                h.unset_flags(lt::torrent_flags::upload_mode);
+                d->candidateHeld.erase(held);
+            }
             if (fp->error)
                 logWarning(QStringLiteral("BitTorrent: %1").arg(message(a)));
         } else if (auto* sm = lt::alert_cast<lt::storage_moved_alert>(a)) {

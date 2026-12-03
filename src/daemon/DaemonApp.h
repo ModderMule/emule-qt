@@ -53,7 +53,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -301,6 +301,8 @@ private:
     std::unique_ptr<ed3k::Ed3kEd2kJoin> m_ed2kJoin;
     /// candidate files (pref ed3kCandidates); dies before the join, the downloads and both sessions
     std::unique_ptr<ed3k::Ed3kCandidates> m_ed3kCandidates;
+    /// an ed3k download's torrent, Usenet post and hoster links (its sets)
+    std::unique_ptr<ed3k::Ed3kAliasHelpers> m_aliasHelpers;
     /// followed sets (their members through m_ed3kDownloads) and live streams (on the website
     /// server's port, Ed3kSetsBridge); die before the downloads and the website server
     /// paid subscriptions (Ed3kPaidBridge); the sets follow paid sets there: dies after them
@@ -364,6 +366,8 @@ private:
     void applyTorrentArchiveContents();
     /// Ed3kCandidates with its searches and hidden downloads
     void startEd3kCandidates();
+    /// m_aliasHelpers, after the candidates (they leave its downloads alone)
+    void startEd3kAliasHelpers();
     /// ed3kAnonEd2k/Torrent/Usenet/Hoster into the joins (hops.md §1): a change restarts the join
     void applyJoinKeys();
     /// eD2K/Usenet/BitTorrent share of the global limits; after both sessions

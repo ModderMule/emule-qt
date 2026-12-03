@@ -466,6 +466,9 @@
     <ClCompile Include="dialogs\AddNzbFilesDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\Ed3kJoinFilesDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\NzbFileChooserDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1145,6 +1148,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\AddNzbFilesDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\Ed3kJoinFilesDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\NzbFileChooserDialog.h">

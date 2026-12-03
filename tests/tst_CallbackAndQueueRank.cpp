@@ -30,6 +30,7 @@
 #include "prefs/Preferences.h"
 #include "protocol/Tag.h"
 #include "search/SearchList.h"
+#include "server/Server.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "utils/OtherFunctions.h"
@@ -441,6 +442,7 @@ private slots:
     void serverCallbackFail_fallsBackToKadBuddy();
     void ipv6CallbackFail_movesOnlyTheNamedSourceOn();
     void classicCallbackRefusal_movesOnlyTheNamedSourceOn();
+    void callbackRefusal_sameLowIdOtherServer_untouched();
     void incomingHello_unknownPeer_staysSeparateClient();
     // Inbound OP_EMULEINFO — MFC ListenSocket.cpp:274-275
     void incomingHello_legacyEmulePeer_receivesEmuleInfo();
@@ -1697,6 +1699,59 @@ void tst_CallbackAndQueueRank::classicCallbackRefusal_movesOnlyTheNamedSourceOn(
     QCOMPARE(b->connectingState(), ConnectingState::ServerCallback);
 
     for (auto* x : {a, b, c}) {
+        m_clientList->removeConnectingClient(x);
+        x->setReqFile(nullptr);
+        m_clientList->removeClient(x);
+        delete x;
+    }
+}
+
+// A LowID is only unique per server: with two server sessions the same number names two
+// peers. A refusal from one server must leave the other server's source alone.
+void tst_CallbackAndQueueRank::callbackRefusal_sameLowIdOtherServer_untouched()
+{
+    const uint8 fileHash[16] = {0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+                                0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F};
+    PartFile partFile;
+    partFile.setFileSize(EMFileSize(1024 * 1024));
+    partFile.setFileHash(fileHash);
+
+    const Server serverA(Address::fromHostOrder(0x0A000001).toNetworkUint32(), 4661);
+    const Server serverB(Address::fromHostOrder(0x0A000002).toNetworkUint32(), 4242);
+    // Same IP, other port: a second server on one host is a different ID space too.
+    const Server serverA2(Address::fromHostOrder(0x0A000001).toNetworkUint32(), 4662);
+
+    auto makeSource = [&](const Server& server) {
+        auto* c = new UpDownClient();
+        c->setUserIDHybrid(4445);
+        c->setServerAddress(server.ipAddress());
+        c->setServerPort(server.port());
+        c->setReqFile(&partFile);
+        c->setConnectingState(ConnectingState::ServerCallback);
+        c->setDownloadState(DownloadState::WaitCallback);
+        m_clientList->addClient(c);
+        m_clientList->addConnectingClient(c);
+        return c;
+    };
+    auto* a = makeSource(serverA);
+    auto* b = makeSource(serverB);
+    auto* a2 = makeSource(serverA2);
+
+    m_clientList->serverCallbackRefused(4445, IPV6CB_REFUSED_UNREACHABLE, &serverA);
+    qDebug() << "input: refusal 7 for 4445 from server A, output: a" << static_cast<int>(a->connectingState())
+             << "b" << static_cast<int>(b->connectingState())
+             << "a2" << static_cast<int>(a2->connectingState());
+    QCOMPARE(a->connectingState(), ConnectingState::None);
+    QCOMPARE(b->connectingState(), ConnectingState::ServerCallback);
+    QCOMPARE(a2->connectingState(), ConnectingState::ServerCallback);
+
+    m_clientList->serverCallbackRefused(4445, IPV6CB_REFUSED_UNREACHABLE, &serverB);
+    qDebug() << "input: refusal 7 for 4445 from server B, output: b" << static_cast<int>(b->connectingState())
+             << "a2" << static_cast<int>(a2->connectingState());
+    QCOMPARE(b->connectingState(), ConnectingState::None);
+    QCOMPARE(a2->connectingState(), ConnectingState::ServerCallback);
+
+    for (auto* x : {a, b, a2}) {
         m_clientList->removeConnectingClient(x);
         x->setReqFile(nullptr);
         m_clientList->removeClient(x);
