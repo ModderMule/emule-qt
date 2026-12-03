@@ -6,6 +6,7 @@
 #include "add/BtAddSource.h"
 #include "session/BtSettingsMap.h"
 #include "torrent/BtTorrentView.h"
+#include "prefs/Preferences.h"
 
 #include <libtorrent/i2p_stream.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -14,6 +15,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,6 +40,8 @@ private slots:
     void i2pSettingsMap();
     void proxySettingsMap();
     void i2pAddPolicy();
+    void defaultTrackersPolicy();
+    void defaultTrackersOnAdd();
     void stopAfterMetadataPolicy();
     void i2pPeerAddress();
     void i2pTrackerErrorText();
@@ -360,6 +364,100 @@ void tst_BtSmoke::proxySettingsMap()
     s.proxyHost.clear();
     p = BtSettingsMap::toPack(s);
     QCOMPARE(p.get_int(lt::settings_pack::proxy_type), int(lt::settings_pack::none));
+}
+
+void tst_BtSmoke::defaultTrackersPolicy()
+{
+    namespace lt = libtorrent;
+    const QString kDef1 = QStringLiteral("udp://default1.example:6969/announce");
+    const QString kDef2 = QStringLiteral("http://default2.example/announce");
+    const QByteArray info = QByteArray("6:lengthi10e4:name1:a12:piece lengthi16384e6:pieces20:") + QByteArray(20, 'x');
+    const QByteArray pub = QByteArray("d8:announce27:http://tracker.example/annc4:infod") + info + QByteArray("ee");
+    const QByteArray priv = QByteArray("d8:announce27:http://tracker.example/annc4:infod") + info
+                          + QByteArray("7:privatei1eee");
+    BtSettings s;
+
+    // empty list (the default): nothing changes, nothing waits
+    auto atp = *BtAddSource::fromTorrentFile(pub);
+    QVERIFY(!BtAddSource::applyDefaultTrackers(atp, s));
+    QCOMPARE(atp.trackers.size(), std::size_t(1));
+
+    // public .torrent: added after its own tracker, own tiers, duplicates skipped
+    s.defaultTrackers = {QStringLiteral("http://tracker.example/annc"), kDef1, kDef2};
+    atp = *BtAddSource::fromTorrentFile(pub);
+    QVERIFY(!BtAddSource::applyDefaultTrackers(atp, s));
+    QCOMPARE(atp.trackers.size(), std::size_t(3));
+    QCOMPARE(atp.trackers[0], std::string("http://tracker.example/annc"));
+    QCOMPARE(atp.trackers[1], kDef1.toStdString());
+    QCOMPARE(atp.trackers[2], kDef2.toStdString());
+    QCOMPARE(atp.tracker_tiers, (std::vector<int>{0, 1, 2}));
+
+    // private (ALT): none
+    atp = *BtAddSource::fromTorrentFile(priv);
+    QVERIFY(atp.ti && atp.ti->priv());
+    QVERIFY(!BtAddSource::applyDefaultTrackers(atp, s));
+    QCOMPARE(atp.trackers.size(), std::size_t(1));
+
+    // I2P torrent: none
+    atp = *BtAddSource::fromTorrentFile(pub);
+    atp.flags |= lt::torrent_flags::i2p_torrent;
+    QVERIFY(!BtAddSource::applyDefaultTrackers(atp, s));
+    QCOMPARE(atp.trackers.size(), std::size_t(1));
+
+    // magnet: private unknown, waits for metadata
+    atp = *BtAddSource::fromMagnet(QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"));
+    QVERIFY(BtAddSource::applyDefaultTrackers(atp, s));
+    QVERIFY(atp.trackers.empty());
+
+    // mixed mode: the I2P trackers stay in tiers after the clearnet defaults
+    atp = *BtAddSource::fromTorrentFile(pub);
+    atp.trackers.push_back("http://x.example.i2p/a");
+    atp.tracker_tiers = {0, 1};
+    QVERIFY(!BtAddSource::applyDefaultTrackers(atp, s));
+    QCOMPARE(atp.trackers.size(), std::size_t(4));
+    QCOMPARE(atp.trackers[1], std::string("http://x.example.i2p/a"));
+    QVERIFY(atp.tracker_tiers[1] > atp.tracker_tiers[3]);
+
+    QVERIFY(eMule::Preferences::badAnnounceUrl({kDef1, kDef2}).isEmpty());
+    QCOMPARE(eMule::Preferences::badAnnounceUrl({kDef1, QStringLiteral("ftp://x.example/a")}),
+             QStringLiteral("ftp://x.example/a"));
+    QCOMPARE(eMule::Preferences::badAnnounceUrl({QStringLiteral("not a url")}), QStringLiteral("not a url"));
+}
+
+void tst_BtSmoke::defaultTrackersOnAdd()
+{
+    QTemporaryDir dir;
+    BtSettings s;
+    s.listenPort = 0;
+    s.dht = false;
+    s.lsd = false;
+    s.stateDir = dir.filePath(QStringLiteral("BT"));
+    s.downloadDir = dir.filePath(QStringLiteral("Incoming"));
+    s.defaultTrackers = {QStringLiteral("udp://default1.example:6969/announce")};
+    BtSession session;
+    session.start(s);
+
+    const QByteArray torrent = QByteArray("d8:announce27:http://tracker.example/annc4:infod6:lengthi10e4:name1:a"
+                                          "12:piece lengthi16384e6:pieces20:")
+                             + QByteArray(20, 'x') + QByteArray("ee");
+    const auto added = session.addTorrentFile(torrent, {}, true);
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_COMPARE(session.trackers(added.id).size(), 2);
+
+    // a magnet waits for its metadata, on disk across restarts
+    const auto mag = session.addMagnet(
+        QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&tr=http%3A%2F%2Ftracker.example.org%2Fa"),
+        {}, true, false);
+    QCOMPARE(mag.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY(session.options(mag.id).has_value());
+    QCOMPARE(session.trackers(mag.id).size(), 1);
+    const QString waitFile = QDir(s.stateDir).filePath(QStringLiteral("default-trackers-wait.json"));
+    QTRY_VERIFY(QFileInfo::exists(waitFile));
+
+    // removed: the wait goes too
+    QVERIFY(session.remove(mag.id, false));
+    QTRY_VERIFY(!QFileInfo::exists(waitFile));
+    session.stop();
 }
 
 void tst_BtSmoke::i2pAddPolicy()

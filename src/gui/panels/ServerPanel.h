@@ -162,6 +162,7 @@ private:
     // My Info section
     QTextBrowser* m_infoView = nullptr;   ///< wraps at its own width; a label in a scroll area clipped
     QString m_infoHtml;                   ///< last text set, skips identical refreshes
+    QString m_infoCopyHtml;               ///< m_infoHtml without the VPN pitch, for Copy Info
 
     // Log widget (bottom area with Server Info / Log / Verbose tabs)
     LogWidget* m_logWidget = nullptr;

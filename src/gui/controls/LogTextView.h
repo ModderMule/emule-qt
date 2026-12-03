@@ -19,6 +19,7 @@
 #include <QTextCursor>
 
 #include <algorithm>
+#include <functional>
 
 class QMenu;
 
@@ -68,6 +69,9 @@ public:
     /// The "Autoscroll" entry of the pane's own menu, for a pane that builds its menu itself.
     void addAutoScrollAction(QMenu* menu);
 
+    /// Adds "Clear Log" to the context menu; @p handler empties the pane (and the owner's state).
+    void setClearHandler(std::function<void()> handler) { m_clearHandler = std::move(handler); }
+
 protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
 
@@ -78,6 +82,7 @@ private:
     void captureAnchor();
     [[nodiscard]] int anchoredValue() const;
 
+    std::function<void()> m_clearHandler;
     bool m_autoScroll = true;
     bool m_follow = true;
     bool m_settingValue = false;   ///< our own setValue, not the user's

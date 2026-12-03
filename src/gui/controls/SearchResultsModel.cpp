@@ -18,6 +18,7 @@
 #include "utils/RatingIcons.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
+#include "utils/CandidateName.h"
 
 #include <QColor>
 #include <QDateTime>
@@ -452,6 +453,8 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         return ed3kVerdictTooltip(r);
     if (role == Qt::ToolTipRole && index.column() == ColConfidence)
         return confidenceTooltip(r.confidence, r.fakeScore, r.fakeReasons);
+    if (role == Qt::ToolTipRole && index.column() == ColFileName && m_twins.contains(r.uid))
+        return twinsTooltip(r);
 
     if (role == Qt::DecorationRole && index.column() == ColFileName) {
         // Spam takes the rating mark's place rather than sitting beside it --
@@ -476,6 +479,8 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
             network = QStringLiteral(":/icons/DLC.ico");
         else if (r.isEd3k())
             network = QStringLiteral(":/icons/Ed3k.ico");  // ed3k: Mars + donkey (no MFC original)
+        else if (m_twins.contains(r.uid))
+            network = QStringLiteral(":/icons/Torrent.ico");   // #300: a torrent of it in this row
         else if (r.webOrigin)
             network = QStringLiteral(":/icons/WebEd2k.ico");
         else if (r.kadOrigin)
@@ -672,6 +677,7 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
         reindexRows();
         endResetModel();
         updateHasMeta();
+        updateTwins();
         return;
     }
 
@@ -720,6 +726,7 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
         endInsertRows();
     }
     updateHasMeta();
+    updateTwins();
 }
 
 bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
@@ -767,6 +774,7 @@ bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
         endInsertRows();
     }
     updateHasMeta();
+    updateTwins();
     return true;
 }
 
@@ -821,6 +829,7 @@ void SearchResultsModel::removeRow(int row)
     reindexRows();
     endRemoveRows();
     updateHasMeta();
+    updateTwins();
 }
 
 void SearchResultsModel::removeChild(int row, int childRow)
@@ -853,6 +862,72 @@ void SearchResultsModel::updateHasMeta()
     if (!m_rows.empty())
         emit dataChanged(index(0, ColFileName), index(resultCount() - 1, ColFileName),
                          {Qt::DecorationRole});
+}
+
+std::vector<const SearchResultRow*> SearchResultsModel::twinsOf(const SearchResultRow& r) const
+{
+    std::vector<const SearchResultRow*> out;
+    for (const quintptr uid : m_twins.value(r.uid))
+        if (const int row = rowOfUid(uid); row >= 0)
+            out.push_back(&m_rows[static_cast<size_t>(row)]);
+    return out;
+}
+
+bool SearchResultsModel::isMergedTwin(int row) const
+{
+    return row >= 0 && row < static_cast<int>(m_rows.size()) && m_merged.contains(m_rows[static_cast<size_t>(row)].uid);
+}
+
+void SearchResultsModel::updateTwins()
+{
+    QHash<quintptr, QList<quintptr>> twins;
+    QSet<quintptr> merged;
+    // the download is eD2K's; candidate files (core) take the torrent's bytes beside it
+    if (thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates() && thePrefs.btEnabled()) {
+        QMultiHash<int64_t, size_t> ed2kBySize;
+        for (size_t i = 0; i < m_rows.size(); ++i) {
+            const SearchResultRow& e = m_rows[i];
+            if (!e.isMeta() && !e.inDirectory && e.fileSize >= static_cast<int64_t>(kCandidateMinSize))
+                ed2kBySize.insert(e.fileSize, i);
+        }
+        if (!ed2kBySize.isEmpty())
+            for (const SearchResultRow& t : m_rows) {
+                if (!t.isTorrent() || t.fileSize <= 0)
+                    continue;
+                for (auto it = ed2kBySize.constFind(t.fileSize); it != ed2kBySize.cend() && it.key() == t.fileSize; ++it) {
+                    const SearchResultRow& e = m_rows[it.value()];
+                    const bool alike = candidateNameMatches(e.fileName, t.fileName)
+                        || std::ranges::any_of(e.children, [&t](const SearchChildRow& c) { return candidateNameMatches(c.fileName, t.fileName); });
+                    if (alike) {
+                        twins[e.uid].append(t.uid);
+                        merged.insert(t.uid);
+                        break;
+                    }
+                }
+            }
+    }
+    if (twins == m_twins && merged == m_merged)
+        return;
+    QSet<quintptr> touched;
+    for (auto it = m_twins.cbegin(); it != m_twins.cend(); ++it)
+        touched.insert(it.key());
+    for (auto it = twins.cbegin(); it != twins.cend(); ++it)
+        touched.insert(it.key());
+    m_twins = std::move(twins);
+    m_merged = std::move(merged);
+    for (const quintptr uid : touched)
+        if (const int row = rowOfUid(uid); row >= 0)
+            emit dataChanged(index(row, ColFileName), index(row, ColFileName), {Qt::DecorationRole, Qt::ToolTipRole});
+    emit twinsChanged();
+}
+
+QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const
+{
+    QStringList lines;
+    for (const SearchResultRow* t : twinsOf(r))
+        lines << tr("%1 (%n source(s))", nullptr, static_cast<int>(t->sourceCount)).arg(t->fileName);
+    return tr("Also found as a torrent:") + u'\n' + lines.join(u'\n') + u'\n'
+        + tr("Its data is used for this download too (candidate files).");
 }
 
 /// MFC GetSearchItemColor: a part file in PS_PAUSED.

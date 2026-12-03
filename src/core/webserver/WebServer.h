@@ -348,6 +348,7 @@ private:
     void addHosterOperations();    // WebServerEd3k.cpp: hoster downloads
     void addHosterProxyOperations();   // same file: hoster proxy, both sides
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
+    void addIndexerAccountOperations();   // WebServerIndexer.cpp: add/edit/remove/test accounts
     void registerApiRoutes();
     void registerEventRoute();
     void registerDocsRoutes();

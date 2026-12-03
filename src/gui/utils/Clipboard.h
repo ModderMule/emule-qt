@@ -11,6 +11,7 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
@@ -34,6 +35,13 @@ inline void setText(const QString& text)
     // Record first: dataChanged may fire synchronously inside setText()
     detail::lastOwnText() = text.trimmed();
     QGuiApplication::clipboard()->setText(text);
+}
+
+/// Puts @p data (takes ownership) on the clipboard; its text() counts as our own copy.
+inline void setMimeData(QMimeData* data)
+{
+    detail::lastOwnText() = data->text().trimmed();
+    QGuiApplication::clipboard()->setMimeData(data);
 }
 
 /// True when @p trimmedText is what the app itself copied last.

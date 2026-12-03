@@ -20,6 +20,7 @@
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/load_torrent.hpp>
 
+#include <QBitArray>
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -462,6 +463,10 @@ private slots:
     void aRevivedCandidateIsNotKept();
     void aFeedOutlivesItsTorrentSession();
 
+    void anEd2kFileFeedsATorrent();
+    void aWrongEd2kFileFailsATorrentPiece();
+    void openResultsAtOnceNetworksAfterTheWarmUp();
+
     void anEd2kPartNextToACandidateBlockProvesNothing();
     void anEd2kPartNextToAnEd3kBlockProvesNothing();
     void aHeldFileOfACandidateGoesLater();
@@ -482,6 +487,12 @@ private:
     /// BitTorrent feeds over @p leech; the seeder is connected by @p magnetOf's x.pe.
     void useTorrents(World& w, bt::BtSession& leech);
     static CandidateHit torrentHit(const QByteArray& torrent, const QByteArray& hash, std::uint64_t size, quint16 port);
+    /// A torrent of a readme and @p data (not at a piece start), 256 KiB pieces, nobody seeds it.
+    QByteArray unseeded(const QByteArray& data, const QString& tag);
+    /// The movie's index in the torrent's files (pad files count).
+    static int movieIndex(const bt::BtSession& bt, const QString& id);
+    /// A torrent of @p data added to @p bt to an empty folder, checked; its id.
+    QString addUserTorrent(bt::BtSession& bt, const QByteArray& torrent);
 
     QTemporaryDir m_dir;
     std::unique_ptr<ClientList> m_clients;
@@ -1254,6 +1265,132 @@ void tst_Ed3kCandidates::aFeedOutlivesItsTorrentSession()
     seeder.stop();
 }
 
+// -- a torrent as the download (#300) --------------------------------------------
+
+void tst_Ed3kCandidates::anEd2kFileFeedsATorrent()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    bt::BtSession leech;
+    leech.start(btSettings(m_dir.filePath(QStringLiteral("feeds-torrent"))));
+    const QString id = addUserTorrent(leech, unseeded(data, QStringLiteral("feeds")));
+    QVERIFY(!id.isEmpty());
+    w.cand->setTorrents(&leech);
+    const Ed2k ed2k = ed2kOf(data);
+    w.finds[Ed3kCandidates::Step::Memory] = {ed2kHit(ed2k.hash, kThreeParts)};
+    const QByteArray target = Ed3kCandidates::torrentTarget(id, movieIndex(leech, id));
+    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
+    PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
+    QVERIFY(hidden && hidden->isCandidate());
+    QVERIFY(hidden->fileIdentifier().setMD4HashSet(ed2k.parts));
+    // unproven: the parts of two pieces
+    int allowed = 0;
+    uint32 first = hidden->partCount();
+    for (uint32 p = 0; p < hidden->partCount(); ++p)
+        if (hidden->isPartAllowed(p)) {
+            ++allowed;
+            first = std::min(first, p);
+        }
+    QVERIFY(allowed >= 1 && allowed <= 2);
+    give(hidden, data, std::uint64_t(first) * PARTSIZE, std::min<std::uint64_t>(std::uint64_t(first + allowed) * PARTSIZE, kThreeParts));
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !confirmed.isEmpty(); }));
+    QCOMPARE(confirmed.first().at(0).toByteArray(), target);
+    // proven: every piece wholly inside the file, judged by libtorrent
+    give(hidden, data, 0, kThreeParts);
+    const auto layout = leech.layout(id);
+    QVERIFY(layout);
+    const auto& file = layout->files[movieIndex(leech, id)];
+    const qint64 L = layout->pieceLength;
+    const qint64 end = file.offset + file.size;
+    const int firstWhole = int((file.offset + L - 1) / L);
+    const int last = end == layout->total ? layout->pieces - 1 : int(end / L) - 1;
+    QVERIFY(flushUntil([&] {
+        w.cand->tick();
+        const QBitArray have = leech.havePieces(id);
+        for (int p = firstWhole; p <= last; ++p)
+            if (p >= have.size() || !have.testBit(p))
+                return false;
+        return true;
+    }));
+    // the piece shared with the readme needs BitTorrent peers
+    QVERIFY(firstWhole == 0 || !leech.havePieces(id).testBit(firstWhole - 1));
+    QVERIFY(last == layout->pieces - 1 || !leech.havePieces(id).testBit(last + 1));
+    QVERIFY(w.cand->bytesOf(target) > 0);
+    QVERIFY(m_done.isEmpty());   // the hidden eD2K download never finishes on its own
+    w.cand.reset();
+    leech.stop();
+}
+
+void tst_Ed3kCandidates::aWrongEd2kFileFailsATorrentPiece()
+{
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const QByteArray other = payload(kThreeParts, 2);
+    bt::BtSession leech;
+    leech.start(btSettings(m_dir.filePath(QStringLiteral("wrong-torrent"))));
+    const QString id = addUserTorrent(leech, unseeded(data, QStringLiteral("wrong")));
+    QVERIFY(!id.isEmpty());
+    w.cand->setTorrents(&leech);
+    const Ed2k ed2k = ed2kOf(other);
+    const auto hit = ed2kHit(ed2k.hash, kThreeParts);
+    w.finds[Ed3kCandidates::Step::Memory] = {hit};
+    const QByteArray target = Ed3kCandidates::torrentTarget(id, movieIndex(leech, id));
+    QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
+    PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
+    QVERIFY(hidden && hidden->isCandidate());
+    QVERIFY(hidden->fileIdentifier().setMD4HashSet(ed2k.parts));
+    give(hidden, other, 0, kThreeParts);   // passes its own MD4s
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !refused.isEmpty(); }));
+    QVERIFY(w.cand->isRefused(target, hit));
+    QVERIFY(!w.cand->current(target));
+    QCOMPARE(leech.havePieces(id).count(true), 0);
+    w.cand->tick();
+    QVERIFY(!m_queue->fileByID(u8(ed2k.hash)));
+    QTRY_VERIFY_WITH_TIMEOUT(w.hiddenEmpty(), 10000);
+    w.cand.reset();
+    leech.stop();
+}
+
+void tst_Ed3kCandidates::openResultsAtOnceNetworksAfterTheWarmUp()
+{
+    using Step = Ed3kCandidates::Step;
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    w.cand->setDelays(60'000, 60'000);
+    const QByteArray data = payload(kThreeParts, 1);
+    bt::BtSession leech;
+    leech.start(btSettings(m_dir.filePath(QStringLiteral("warmup-torrent"))));
+    const QString id = addUserTorrent(leech, unseeded(data, QStringLiteral("warmup")));
+    QVERIFY(!id.isEmpty());
+    // the torrent's set search first
+    bool setSearching = true;
+    w.cand->setTorrents(&leech, {}, [&](const QString&) { return setSearching; });
+    w.finds[Step::Torrents] = {};
+    QTest::qWait(300);
+    w.cand->tick();
+    QVERIFY(w.asked.empty());
+    setSearching = false;
+    // the open results at once, a torrent's file asks eD2K Kad, never ed3k Kad
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), !w.asked.empty()), 10000);
+    QCOMPARE(w.asked, std::vector<Step>{Step::Memory});
+    QTest::qWait(300);
+    w.cand->tick();
+    QCOMPARE(w.asked, std::vector<Step>{Step::Memory});
+    w.cand->setDelays(0, 60'000);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.asked.size() >= 4), 10000);
+    QCOMPARE(w.asked, (std::vector<Step>{Step::Memory, Step::Ed2kKad, Step::Torrents, Step::Server}));
+    // the next lookup after the ladder's first step, not at once
+    QTest::qWait(300);
+    w.cand->tick();
+    QCOMPARE(w.asked.size(), std::size_t(4));
+    w.cand.reset();
+    leech.stop();
+}
+
 // -- the rest --------------------------------------------------------------------
 
 void tst_Ed3kCandidates::anEd2kPartNextToACandidateBlockProvesNothing()
@@ -1517,6 +1654,45 @@ CandidateHit tst_Ed3kCandidates::torrentHit(const QByteArray& torrent, const QBy
                    .arg(QString::fromLatin1(QByteArray(v1.data(), v1.size()).toHex())).arg(port);
     h.fetch = [magnet = h.magnet.toUtf8()](const auto& done) { done(magnet); };
     return h;
+}
+
+QByteArray tst_Ed3kCandidates::unseeded(const QByteArray& data, const QString& tag)
+{
+    const QString dir = m_dir.filePath(QStringLiteral("unseeded-%1-%2").arg(tag).arg(++m_serial));
+    const QString set = dir + QStringLiteral("/Release.%1").arg(tag);
+    if (!QDir().mkpath(set) || !writeFile(set + QStringLiteral("/a readme.txt"), QByteArray(12345, 'x'))
+        || !writeFile(set + QStringLiteral("/some.long.movie.2026.bin"), data))
+        return {};
+    lt::create_torrent t(lt::list_files(set.toStdString()), 256 * 1024, lt::create_torrent::v1_only);
+    lt::set_piece_hashes(t, dir.toStdString());
+    const std::vector<char> buf = t.generate_buf();
+    return QByteArray(buf.data(), qsizetype(buf.size()));
+}
+
+int tst_Ed3kCandidates::movieIndex(const bt::BtSession& bt, const QString& id)
+{
+    const auto layout = bt.layout(id);
+    for (int i = 0; layout && i < layout->files.size(); ++i)
+        if (layout->files[i].path.endsWith(QStringLiteral("some.long.movie.2026.bin")))
+            return i;
+    return -1;
+}
+
+QString tst_Ed3kCandidates::addUserTorrent(bt::BtSession& bt, const QByteArray& torrent)
+{
+    if (torrent.isEmpty())
+        return {};
+    const QString save = m_dir.filePath(QStringLiteral("user-%1").arg(++m_serial));
+    QDir().mkpath(save);
+    const auto r = bt.addTorrentFile(torrent, save);
+    if (r.outcome != bt::BtAddOutcome::Added)
+        return {};
+    if (!QTest::qWaitFor([&] {
+            const auto row = bt.torrent(r.id);
+            return row && row->state == bt::BtState::Downloading && bt.filesChecked(r.id) && bt.layout(r.id).has_value();
+        }, 30000))
+        return {};
+    return r.id;
 }
 
 QTEST_MAIN(tst_Ed3kCandidates)

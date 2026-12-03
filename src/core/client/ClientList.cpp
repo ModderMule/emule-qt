@@ -912,6 +912,7 @@ void ClientList::process()
 {
     cleanUpBannedList();
     cleanUpTrackedList();
+    repeatChunks.prune();
     processConnectingClients();
     processKadList();
 

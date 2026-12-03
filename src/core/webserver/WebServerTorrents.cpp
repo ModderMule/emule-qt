@@ -8,12 +8,18 @@
 
 #ifdef EMULE_HAVE_BITTORRENT
 
+#include "prefs/PreferenceSchema.h"
+#include "webserver/ApiBackend.h"
+#include "prefs/Preferences.h"
+
+#include <QCborArray>
 #include <QHttpServerRequest>
 #include <QJsonDocument>
 #include <QUrl>
 #include <QUrlQuery>
 
 #include <cmath>
+#include <expected>
 
 #endif
 
@@ -205,6 +211,28 @@ const QStringList& actionNames()
     return out;
 }
 
+[[nodiscard]] Result prefsUnavailable()
+{
+    return error(503, s("Preferences not available"));
+}
+
+/// Announce URLs of a JSON array: trimmed, deduped. Error: an English reason.
+[[nodiscard]] std::expected<QStringList, QString> announceUrls(const QJsonValue& v, const char* field)
+{
+    if (!v.isArray())
+        return std::unexpected(s("\"%1\" must be an array of announce URLs").arg(s(field)));
+    QStringList out;
+    for (const QJsonValue& item : v.toArray()) {
+        if (!item.isString())
+            return std::unexpected(s("\"%1\" holds a value that is no string").arg(s(field)));
+        if (const QString url = item.toString().trimmed(); !url.isEmpty() && !out.contains(url))
+            out.append(url);
+    }
+    if (const QString bad = Preferences::badAnnounceUrl(out); !bad.isEmpty())
+        return std::unexpected(s("Not an announce URL: %1").arg(bad));
+    return out;
+}
+
 } // namespace
 
 void WebServer::addTorrentOperations()
@@ -234,6 +262,96 @@ void WebServer::addTorrentOperations()
             if (!m_torrentBackend)
                 return error(503, s("BitTorrent engine not available"));
             return ok(m_torrentBackend->status().toJsonObject());
+        };
+        add(op);
+    }
+    // --- Default trackers (#302): before /torrents/{id}, the first matching route wins ---
+    const auto defaultTrackers = [this] {
+        return ok(QJsonObject{{s("items"), QJsonArray::fromStringList(m_preferences->btDefaultTrackers())}});
+    };
+    // stored as a GUI save does; the engine picks the list up for the next torrent
+    const auto storeDefaultTrackers = [this, defaultTrackers](const QStringList& urls) -> Result {
+        if (urls != m_preferences->btDefaultTrackers()) {
+            const ApiBackend::PrefApplyReport report =
+                m_apiBackend->applyPreferences({{s("btDefaultTrackers"), QCborArray::fromStringList(urls)}});
+            if (!report.status.ok())
+                return error(report.status.code, report.status.message);
+        }
+        return defaultTrackers();
+    };
+    const QString defaultTrackersNote = s(
+        "Added to new public torrents (.torrent files and magnet links, from the GUI or "
+        "here): each URL in a tier of its own after the torrent's trackers, duplicates "
+        "skipped. Private (ALT) and I2P torrents get none; a magnet gets them once its "
+        "metadata shows it is public. Torrents already in the list stay as they are. "
+        "Announce URLs: http, https or udp. One bad URL and nothing is changed. The "
+        "reply holds the list now.");
+    {
+        Operation op = make("torrents.defaultTrackers", Method::Get, "/api/v1/torrents/default-trackers",
+                            "Default trackers for new torrents");
+        op.description = defaultTrackersNote;
+        op.flags = ReadOnly;
+        op.mcpTool = s("torrents_default_trackers");
+        op.handler = [this, defaultTrackers](const Call&) {
+            return m_preferences ? defaultTrackers() : prefsUnavailable();
+        };
+        add(op);
+    }
+    {
+        Operation op = make("torrents.setDefaultTrackers", Method::Put, "/api/v1/torrents/default-trackers",
+                            "Replace the default trackers");
+        op.description = defaultTrackersNote + s(" An empty array clears the list.");
+        op.mcpTool = s("torrents_default_trackers_set");
+        op.params = {bodyArray(s("trackers"), s("Announce URLs, in order.")).req().range(0, 1000).of(ParamType::String)};
+        op.handler = [this, storeDefaultTrackers](const Call& c) -> Result {
+            if (!m_preferences || !m_apiBackend)
+                return prefsUnavailable();
+            const auto urls = announceUrls(c.args.value(L("trackers")), "trackers");
+            if (!urls)
+                return error(400, urls.error());
+            return storeDefaultTrackers(*urls);
+        };
+        add(op);
+    }
+    {
+        Operation op = make("torrents.editDefaultTrackers", Method::Patch, "/api/v1/torrents/default-trackers",
+                            "Add or remove default trackers");
+        op.description = defaultTrackersNote + s(" Added URLs go to the end of the list.");
+        op.mcpTool = s("torrents_default_trackers_edit");
+        op.params = {
+            bodyArray(s("add"), s("Announce URLs to add.")).of(ParamType::String),
+            bodyArray(s("remove"), s("Announce URLs to remove.")).of(ParamType::String),
+        };
+        op.handler = [this, storeDefaultTrackers](const Call& c) -> Result {
+            if (!m_preferences || !m_apiBackend)
+                return prefsUnavailable();
+            const QJsonValue addArg = c.args.value(L("add"));
+            const QJsonValue removeArg = c.args.value(L("remove"));
+            const auto added = addArg.isUndefined() ? QStringList{} : announceUrls(addArg, "add");
+            if (!added)
+                return error(400, added.error());
+            const QStringList removed = stringList(removeArg);
+            if (added->isEmpty() && removed.isEmpty())
+                return error(400, s("Nothing to change"));
+            QStringList list = m_preferences->btDefaultTrackers();
+            list.removeIf([&removed](const QString& u) { return removed.contains(u); });
+            for (const QString& url : *added)
+                if (!list.contains(url))
+                    list.append(url);
+            return storeDefaultTrackers(list);
+        };
+        add(op);
+    }
+    {
+        Operation op = make("torrents.clearDefaultTrackers", Method::Delete, "/api/v1/torrents/default-trackers",
+                            "Clear the default trackers");
+        op.description = s("New torrents get no trackers but their own. Torrents already in the "
+                           "list keep theirs. The reply holds the (empty) list.");
+        op.mcpTool = s("torrents_default_trackers_clear");
+        op.handler = [this, storeDefaultTrackers](const Call&) -> Result {
+            if (!m_preferences || !m_apiBackend)
+                return prefsUnavailable();
+            return storeDefaultTrackers({});
         };
         add(op);
     }
@@ -502,12 +620,8 @@ void WebServer::addTorrentOperations()
                 const QStringList removed = stringList(c.args.value(L("remove")));
                 if (added.isEmpty() && removed.isEmpty())
                     return error(400, s("Nothing to change"));
-                for (const QString& url : added) {
-                    const QUrl u(url);
-                    if (!u.isValid() || u.host().isEmpty()
-                        || !QStringList{s("http"), s("https"), s("udp")}.contains(u.scheme()))
-                        return error(400, s("Not an announce URL: %1").arg(url));
-                }
+                if (const QString bad = Preferences::badAnnounceUrl(added); !bad.isEmpty())
+                    return error(400, s("Not an announce URL: %1").arg(bad));
                 if (!added.isEmpty() && !m_torrentBackend->addTrackers(id, added))
                     return error(409, s("The engine refused the trackers"));
                 if (!removed.isEmpty() && !m_torrentBackend->removeTrackers(id, removed))

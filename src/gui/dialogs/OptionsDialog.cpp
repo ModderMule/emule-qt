@@ -6,6 +6,8 @@
 #include "utils/FolderLister.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
+#include "dialogs/TrackerListDialog.h"
+#include "utils/MenuUtils.h"
 #include "dialogs/IntegrationsPage.h"
 #include "dialogs/UploadsPage.h"
 #include "utils/ClientIcons.h"
@@ -6432,6 +6434,22 @@ QWidget* OptionsDialog::createBitTorrentPage()
            "in the listed torrent.\n\n"
            "The Details window lets you choose the files either way."));
     addLayout->addWidget(m_btSelectedFileOnlyCheck);
+    {
+        auto* row = new QHBoxLayout;
+        m_btDefaultTrackersLabel = new QLabel(addGroup);
+        auto* edit = new QPushButton(tr("Default Trackers..."), addGroup);
+        const QString tip = tr("Added to new public torrents, .torrent files and magnet links. Private "
+                               "tracker torrents (ALT) and I2P torrents get none; a magnet link gets "
+                               "them once its file list shows it is public. Torrents already in the "
+                               "list keep their trackers.");
+        m_btDefaultTrackersLabel->setToolTip(tip);
+        edit->setToolTip(tip);
+        connect(edit, &QPushButton::clicked, this, &OptionsDialog::editBtDefaultTrackers);
+        row->addWidget(m_btDefaultTrackersLabel, 1);
+        row->addWidget(edit);
+        addLayout->addLayout(row);
+        updateBtDefaultTrackersLabel();
+    }
     mainLayout->addWidget(addGroup);
 
     // -- Queue --------------------------------------------------------------
@@ -8521,6 +8539,8 @@ void OptionsDialog::saveSettings()
         req.append(m_btDownloadDirEdit->text().trimmed());
         req.append(QStringLiteral("btStopAfterMetadata"));
         req.append(m_btStopAfterMetadataCheck->isChecked());
+        req.append(QStringLiteral("btDefaultTrackers"));
+        req.append(QCborArray::fromStringList(m_btDefaultTrackers));
         req.append(QStringLiteral("btShareMode"));
         req.append(qint64(m_btShareGroup->checkedId()));
         req.append(QStringLiteral("btMetaSelectedFileOnly"));
@@ -9569,6 +9589,8 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
                                    .toInteger(Preferences::kDefaultBtListenPort)));
     m_btDownloadDirEdit->setText(prefs.value(QStringLiteral("btDownloadDir")).toString());
     m_btStopAfterMetadataCheck->setChecked(prefs.value(QStringLiteral("btStopAfterMetadata")).toBool(false));
+    m_btDefaultTrackers = Preferences::rpcUrlList(prefs.value(QStringLiteral("btDefaultTrackers")));
+    updateBtDefaultTrackersLabel();
     if (auto* r = m_btShareGroup->button(int(prefs.value(QStringLiteral("btShareMode")).toInteger(2))))
         r->setChecked(true);
     m_btSelectedFileOnlyCheck->setChecked(prefs.value(QStringLiteral("btMetaSelectedFileOnly")).toBool(true));
@@ -10851,6 +10873,32 @@ void OptionsDialog::refreshDateFormatSamples()
         .arg(dateFormatSample(DateFormatMode::Language, lang, now)));
     m_dateFormatCombo->setItemText(2, tr("ISO 8601 (%1)")
         .arg(dateFormatSample(DateFormatMode::Iso, lang, now)));
+}
+
+void OptionsDialog::editBtDefaultTrackers()
+{
+    TrackerListDialog dlg({tr("Default Trackers"),
+                           tr("Added to new public torrents (not private, not I2P), each in a tier of its "
+                              "own after the torrent's trackers. One per line:"),
+                           QStringLiteral("udp://tracker.example.org:6969/announce"),
+                           QStringLiteral("DefaultTrackersDialog"), {}, {}},
+                          menuIcon("Server.ico"), m_btDefaultTrackers, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    if (const QStringList list = dlg.trackers(); list != m_btDefaultTrackers) {
+        m_btDefaultTrackers = list;
+        updateBtDefaultTrackersLabel();
+        markDirty();
+    }
+}
+
+void OptionsDialog::updateBtDefaultTrackersLabel()
+{
+    if (m_btDefaultTrackersLabel)
+        m_btDefaultTrackersLabel->setText(
+            m_btDefaultTrackers.isEmpty()
+                ? tr("Default trackers: none")
+                : tr("Default trackers: %n", nullptr, int(m_btDefaultTrackers.size())));
 }
 
 } // namespace eMule

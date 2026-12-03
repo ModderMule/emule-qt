@@ -5659,6 +5659,8 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtI2pTrackers(Preferences::rpcUrlList(val));
     else if (key == QStringLiteral("btPublicTrackers"))
         thePrefs.setBtPublicTrackers(Preferences::rpcUrlList(val));
+    else if (key == QStringLiteral("btDefaultTrackers"))
+        thePrefs.setBtDefaultTrackers(Preferences::rpcUrlList(val));
     else if (key == QStringLiteral("btI2pRouterPort"))
         thePrefs.setBtI2pRouterPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("btI2pShare"))
@@ -6146,14 +6148,6 @@ void IpcClientHandler::handleGetIndexers(const IpcMessage& msg)
 void IpcClientHandler::handleSetIndexers(const IpcMessage& msg)
 {
     const QCborArray incoming = msg.fieldArray(0);
-    if (incoming.size() > Preferences::kMaxIndexers) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false,
-            QCborValue(tr("At most %1 indexers can be configured.")
-                           .arg(Preferences::kMaxIndexers))));
-        return;
-    }
-
     QHash<QString, QString> storedKeys;
     for (const auto& existing : thePrefs.indexers())
         storedKeys.insert(existing.key(), existing.apiKey);
@@ -6165,48 +6159,16 @@ void IpcClientHandler::handleSetIndexers(const IpcMessage& msg)
             continue;
         const QCborMap map = value.toMap();
         IndexerConfig config = indexerConfigFromCbor(map);
-
-        if (config.name.isEmpty()) {
-            sendMessage(IpcMessage::makeResult(
-                msg.seqId(), false, QCborValue(tr("An indexer needs a name."))));
-            return;
-        }
-        if (!config.apiUrl().isValid()) {
-            sendMessage(IpcMessage::makeResult(
-                msg.seqId(), false,
-                QCborValue(tr("\"%1\" is not a usable URL for %2.")
-                               .arg(config.url, config.name))));
-            return;
-        }
-
         if (map.contains(QStringLiteral("apiKey")))
             config.apiKey = map.value(QStringLiteral("apiKey")).toString();
         else
             config.apiKey = storedKeys.value(config.key());
-
         configs.append(config);
     }
 
-    // Drop the caps sidecar of an account the user removed, so a later account
-    // that happens to reuse the name does not inherit a stranger's categories.
-    for (const auto& existing : thePrefs.indexers()) {
-        const bool stillThere = std::ranges::any_of(configs,
-                                                    [&existing](const IndexerConfig& kept) {
-                                                        return kept.key() == existing.key();
-                                                    });
-        if (!stillThere) {
-            indexer::IndexerCapsStore::remove(existing);
-            if (indexer::theIndexerSearchList) {
-                indexer::theIndexerSearchList->passwordFlags()->forget(
-                    indexer::slugForSource(existing.displayName()));
-            }
-        }
-    }
-
-    thePrefs.setIndexers(configs);
-    if (!thePrefs.save()) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false, QCborValue(tr("Could not write preferences.yml."))));
+    // shared with the REST API: count, name, URL, unique names
+    if (const QString error = saveIndexerConfigs(configs); !error.isEmpty()) {
+        sendMessage(IpcMessage::makeResult(msg.seqId(), false, QCborValue(error)));
         return;
     }
 
@@ -6366,12 +6328,6 @@ void IpcClientHandler::handleShowIndexerFeed(const IpcMessage& msg)
 
 void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)
 {
-    if (!indexer::theIndexerSearchList) {
-        sendMessage(IpcMessage::makeResult(msg.seqId(), false,
-                                           QCborValue(tr("The daemon is still starting."))));
-        return;
-    }
-
     const QCborMap map = msg.fieldMap(0);
     IndexerConfig config = indexerConfigFromCbor(map);
 
@@ -6389,41 +6345,22 @@ void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)
         }
     }
 
-    if (!config.apiUrl().isValid()) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false,
-            QCborValue(tr("\"%1\" is not a usable URL.").arg(config.url))));
-        return;
-    }
-
     // QPointer, not this: the probe is a network round trip and the client may
     // disconnect during it. Same reasoning as handleTestNewsServer.
     QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
 
-    indexer::theIndexerSearchList->probeCaps(
-        config, [self, seqId](bool ok, const indexer::IndexerCaps& caps,
-                              const QString& error) {
+    const QString error = testIndexerAccount(config, [self, seqId](const IndexerTestOutcome& out) {
         if (!self)
             return;
-
         QCborArray payload;
-        payload.append(ok);
-        if (ok) {
-            // What the indexer calls itself plus what it can do — enough for a
-            // user to see that the right account answered.
-            payload.append(caps.serverTitle.isEmpty()
-                               ? tr("Connected. %1 categories.").arg(caps.categories.size())
-                               : tr("%1 — %2 categories.")
-                                     .arg(argStr(caps.serverTitle),
-                                          argStr(caps.categories.size())));
-            payload.append(QString{});
-        } else {
-            payload.append(QString{});
-            payload.append(error);
-        }
+        payload.append(out.ok);
+        payload.append(out.message);
+        payload.append(out.error);
         self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(payload)));
     });
+    if (!error.isEmpty())
+        sendMessage(IpcMessage::makeResult(seqId, false, QCborValue(error)));
 }
 
 void IpcClientHandler::handleGetIndexerCaps(const IpcMessage& msg)
@@ -6622,6 +6559,13 @@ void IpcClientHandler::handleInspectIndexerResult(const IpcMessage& msg)
             } else {
                 out.insert(QStringLiteral("content"), payload);
                 out.insert(QStringLiteral("fileName"), name);
+            }
+            // a torrent's info hashes: Copy Magnet Link on a row with a .torrent
+            if (torrent) {
+                QString inspectError;
+                const QCborMap info = BtBridge::inspectTorrent(payload, inspectError);
+                for (const auto* key : {"infoHashV1", "infoHashV2", "name"})
+                    out.insert(QLatin1StringView(key), info.value(QLatin1StringView(key)));
             }
             self->sendMessage(IpcMessage::makeResult(seqId, true, out));
             return;

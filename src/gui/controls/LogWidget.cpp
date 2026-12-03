@@ -25,6 +25,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 
 namespace eMule {
@@ -169,6 +170,26 @@ LogWidget::LogWidget(QWidget* parent)
     for (LogTextView* view : {m_verboseBrowser, m_torrentVerboseBrowser, m_hosterVerboseBrowser,
                               m_ed3kVerboseBrowser, m_ipcLogBrowser})
         SkinColors::bind(view, verboseKey);
+
+    // "Clear Log" in each pane's menu empties that pane only (MFC CHTRichEditCtrl Reset)
+    const std::pair<LogTextView*, QList<qint64>*> panes[] = {
+        {m_serverInfoBrowser, nullptr}, {m_logBrowser, &m_logSeqIds},
+        {m_verboseBrowser, &m_verboseSeqIds}, {m_leecherBrowser, &m_leecherSeqIds},
+        {m_kadBrowser, &m_kadSeqIds}, {m_usenetBrowser, &m_usenetSeqIds},
+        {m_torrentBrowser, &m_torrentSeqIds}, {m_torrentVerboseBrowser, &m_torrentVerboseSeqIds},
+        {m_hosterBrowser, &m_hosterSeqIds}, {m_hosterVerboseBrowser, &m_hosterVerboseSeqIds},
+        {m_ed3kBrowser, &m_ed3kSeqIds}, {m_ed3kVerboseBrowser, &m_ed3kVerboseSeqIds},
+        {m_ed3kKadBrowser, &m_ed3kKadSeqIds}, {m_ipcLogBrowser, nullptr}};
+    for (const auto& [view, seqIds] : panes) {
+        view->setClearHandler([this, view, seqIds] {
+            view->clear();
+            if (seqIds)
+                seqIds->clear();
+            const int index = m_stack->indexOf(view);
+            m_unseenTabs.remove(index);
+            m_tabBar->setTabTextColor(index, QColor{});
+        });
+    }
 
     // Clear a tab's highlight once the user actually looks at it.
     connect(m_tabBar, &QTabBar::currentChanged, this, [this](int index) {

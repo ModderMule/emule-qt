@@ -177,6 +177,7 @@ void ServerConnect::connectToAnyServer(size_t startAt, bool prioSort,
     disconnect();
     m_connecting = true;
     m_singleConnecting = false;
+    m_preferredRetriedId = 0;   // one preferred-server redial per pass
     emit stateChanged();
 
     m_tryObfuscated = m_config.cryptLayerPreferred && !noCrypt;
@@ -423,8 +424,19 @@ void ServerConnect::connectionEstablished(ServerSocket* sender)
             }
         }
 
+        if (const Server* entry = cserver ? listEntryFor(cserver) : nullptr)
+            m_lastLoginServerId = entry->serverId();
+        m_preferredRetriedId = 0;
+
         emit stateChanged();
         emit connectedToServer(cserver ? listEntryFor(cserver) : nullptr);
+
+        // #156: kept a LowID although the port was seen open: ask this server again
+        if (isLowID() && portSeenOpen())
+            QTimer::singleShot(0, this, [this] {
+                if (m_connected && isLowID())
+                    requestHighIdRecheck(QStringLiteral("port was seen open"));
+            });
 
         // LowID over IPv4 on a dual-stack server: we are online now, move to IPv6
         // in the background. Deferred: we are inside this socket's packet handler.
@@ -1232,11 +1244,35 @@ void ServerConnect::onLoginReceived(ServerSocket* socket, uint32 clientID, uint3
     // which the old post-promotion ordering had already cleared — so a manual
     // single-server connect is honoured and never wanders to another server.
     // The IPv6 handover login is the same server by choice: never bounced elsewhere
+    //
+    // #156 (not MFC): a network change disarms it (noteNetworkChanged: the port of a
+    // fresh interface opens late, another server would not help), and port open
+    // evidence arms it once (the port is open, so this server's test failed). A
+    // preferred server (High priority, last login) gets one more dial before the next.
     const bool handover = socket == m_handoverSocket;
     if (m_config.smartLowIdCheck && !handover) {
         if (!eMule::isLowID(clientID)) {
             m_smartIdState = 1;                       // armed: saw a HighID this run
-        } else if (m_smartIdState > 0) {
+            m_evidenceArmed = false;
+        } else if (m_smartIdState == 0 && !m_evidenceArmed && portSeenOpen()) {
+            m_smartIdState = 1;
+            m_evidenceArmed = true;
+            logInfo(QStringLiteral("Smart LowID: port was seen open (%1 s ago), the server's test failed")
+                        .arg((m_elapsedTimer.elapsed() - m_portOpenAtMs) / 1000));
+        }
+        if (eMule::isLowID(clientID) && m_smartIdState > 0) {
+            Server* entry = listEntryFor(socket->currentServer());
+            if (!socket->isManualSingleConnect() && entry && isPreferredServer(entry)
+                && m_preferredRetriedId != entry->serverId()) {
+                m_preferredRetriedId = entry->serverId();
+                logInfo(QStringLiteral("Smart LowID: got LowID from %1, trying it once more")
+                            .arg(entry->name()));
+                socket->requestLowIDBounce();
+                destroySocket(socket);
+                m_connecting = true;
+                connectToServer(entry, true, !m_tryObfuscated);
+                return;                                // do NOT commit this LowID
+            }
             const bool firstRetry = (m_smartIdState == 1);
             ++m_smartIdState;
             m_smartIdState = (m_smartIdState > 2) ? 0 : m_smartIdState;  // 1→2, 2→0
@@ -1594,6 +1630,32 @@ bool ServerConnect::isRecheckPending() const
 {
     return m_recheckAnswerTimer.isActive()
         || (m_handoverSocket && m_handoverReason == HandoverReason::HighIdRecheck);
+}
+
+void ServerConnect::noteNetworkChanged()
+{
+    if (m_smartIdState != 0)
+        logDebug(QStringLiteral("Smart LowID: network changed, earlier HighID no longer counts"));
+    m_smartIdState = 0;
+    m_evidenceArmed = false;
+    m_preferredRetriedId = 0;
+    m_portOpenAtMs = -1;
+    m_netChangedAtMs = m_elapsedTimer.elapsed();
+}
+
+bool ServerConnect::notePortReachable(const QString& why)
+{
+    const qint64 now = m_elapsedTimer.elapsed();
+    m_portOpenAtMs = now;
+    // The watch (pref) rechecks at other times; this only covers a late port after a change
+    if (!m_connected || !isLowID() || m_netChangedAtMs < 0 || now - m_netChangedAtMs > kNetChangeWindowMs)
+        return false;
+    return requestHighIdRecheck(why);
+}
+
+bool ServerConnect::portSeenOpen() const
+{
+    return m_portOpenAtMs >= 0 && m_elapsedTimer.elapsed() - m_portOpenAtMs <= kPortOpenEvidenceMs;
 }
 
 uint16 ServerConnect::loginTcpPort() const
@@ -2039,6 +2101,12 @@ bool ServerConnect::sendIPv6Update(const Address& addr, const QString& why)
                 .arg(m_connectedSocket->currentServer()->name(), why,
                      addr.isNull() ? QStringLiteral("none") : addr.toString()));
     return sendPacket(std::move(packet));
+}
+
+bool ServerConnect::isPreferredServer(const Server* entry) const
+{
+    return entry && (entry->preference() == ServerPriority::High
+                     || (m_lastLoginServerId != 0 && entry->serverId() == m_lastLoginServerId));
 }
 
 } // namespace eMule

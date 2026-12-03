@@ -24,6 +24,7 @@ private slots:
     void exactReplaces();
     void exactEmptyDropsAll();
     void noChange();
+    void addOwnTiers();
 };
 
 void tst_BtTrackerList::addGoesToLastTier()
@@ -67,6 +68,16 @@ void tst_BtTrackerList::noChange()
     const QList<BtTrackerEntry> cur{{kA, 0}, {kB, 1}};
     QCOMPARE(editTrackerList(cur, {{kA}, {kC}, false}), cur);
     QCOMPARE(editTrackerList(cur, {{kA, kB}, {}, true}), cur);
+}
+
+void tst_BtTrackerList::addOwnTiers()
+{
+    // #302 default trackers: each after the torrent's, in a tier of its own
+    const QList<BtTrackerEntry> cur{{kA, 0}, {kB, 2}};
+    BtTrackerEdit e{{kB, kC, kD}, {}, false};
+    e.ownTiers = true;
+    QCOMPARE(editTrackerList(cur, e), (QList<BtTrackerEntry>{{kA, 0}, {kB, 2}, {kC, 3}, {kD, 4}}));
+    QCOMPARE(editTrackerList({}, e), (QList<BtTrackerEntry>{{kB, 0}, {kC, 1}, {kD, 2}}));
 }
 
 QTEST_GUILESS_MAIN(tst_BtTrackerList)

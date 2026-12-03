@@ -7,7 +7,9 @@
 
 #include "Ed3kFfi.h"
 
+#include <QAbstractSocket>
 #include <QHostAddress>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -51,5 +53,9 @@ struct NodesSource {
 /// operator declared open (forceOpen): without it the engine has no IPv4 endpoint until 3
 /// sites reported one (§9.2). Null: none, several, or behind NAT.
 [[nodiscard]] QHostAddress publicIPv4();
+/// The addresses of a family on the up, non-loopback interfaces, sorted; IPv6 as /64 prefixes
+/// (privacy addresses rotate within one): a change under a wildcard socket is a host address
+/// change the engine does not see (ed3k_local_net_changed).
+[[nodiscard]] QList<QHostAddress> hostAddresses(QAbstractSocket::NetworkLayerProtocol family);
 
 } // namespace eMule::ed3k

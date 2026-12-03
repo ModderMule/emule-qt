@@ -89,6 +89,10 @@ struct Ed3kCreditPrefs {
     static constexpr uint32 kAutoFactorMin = 20;
     static constexpr uint32 kAutoFactorMax = 500;
     static constexpr uint64 kAutoThresholdMin = 200;
+    /// YAML only: the balance is read this often (s) while a GUI shows it, else every 10 min
+    uint32 visibleReadS = 60;
+    static constexpr uint32 kVisibleReadMin = 10;
+    static constexpr uint32 kVisibleReadMax = 600;
     /// credits per MiB → tenths, rounded and held to 2.0..50.0
     [[nodiscard]] static uint32 autoFactorOf(double credits)
     {
@@ -802,7 +806,7 @@ public:
     [[nodiscard]] bool useCreditSystem() const;
     void setUseCreditSystem(bool val);
 
-    /// Ban a peer that asks again for a part it already got from us twice in full.
+    /// Ban a peer that asks again for a part it already got from us twice in full within 12 h.
     /// YAML only (transfer.banRepeatChunkRequests), no GUI.
     [[nodiscard]] bool banRepeatChunkRequests() const;
     void setBanRepeatChunkRequests(bool val);
@@ -1660,6 +1664,9 @@ public:
     /// Torrent Creator's public tracker drop-down: defaults + user-added, minus removed.
     [[nodiscard]] QStringList btPublicTrackers() const;
     void setBtPublicTrackers(const QStringList& val);
+    /// Announce URLs added to new public torrents (not private/ALT, not I2P); empty by default.
+    [[nodiscard]] QStringList btDefaultTrackers() const;
+    void setBtDefaultTrackers(const QStringList& val);
     /// Announce URLs added to I2P torrents (and to all while mixed).
     [[nodiscard]] QStringList btI2pTrackers() const;
     void setBtI2pTrackers(const QStringList& val);
@@ -1692,6 +1699,8 @@ public:
     [[nodiscard]] static QStringList defaultBtI2pTrackers();
     /// Public clearnet trackers offered by the Torrent Creator, most reliable first.
     [[nodiscard]] static QStringList defaultBtPublicTrackers();
+    /// First URL of @p urls that is no http/https/udp announce URL with a host; empty = all fine.
+    [[nodiscard]] static QString badAnnounceUrl(const QStringList& urls);
 
     static constexpr int kBtI2pOff = 0;
     static constexpr int kBtI2pBundled = 1;

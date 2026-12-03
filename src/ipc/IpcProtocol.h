@@ -976,7 +976,8 @@ enum class IpcMsgType : int {
     ///           mature, overdrawn, lastTxWhat, lastTxState, lastTxRevert, lastTx,
     ///           receiptsSigned, kibSigned, receiptsTaken, kibTaken, slotHints, lateBids,
     ///           pendingReceipts, pending (µ, not settled yet, estimate), coin (gas of a settlement:
-    ///           0 not read, 1 too little, 2 enough),
+    ///           0 not read, 1 too little, 2 enough), spent (µ signed, not settled), nextSettle
+    ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
     ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]}}]
     GetEd3kStatus           = 1000,
@@ -1069,6 +1070,9 @@ enum class IpcMsgType : int {
     /// [[hash], mode, factor (tenths, mode 2)] -> [ok, {set: n}]. Failure: [false, {error: 1 not
     ///   in use, 2 overdrawn, 3 not enough credits, 4 autostart running (mode 0), needed (µ, 3)}]
     SetEd3kCreditFiles      = 1223,   // was 1029: AnswerEd3kPaidScopes'
+    /// [] -> [ok] — a GUI shows the HighSpeed Credits counter: sent every 30 s while it does; the
+    ///   core reads the balance every ed3k.credit.visibleReadS (YAML) until 75 s after the last
+    WatchEd3kCredits        = 1225,
 
     // ed3k plumbing (1030-1039): node list sources (bootstrap.md §3), Ed3kBridge.cpp
     /// [link: string (ed3k:nodes?url=…&key=…)] -> [ok, {ask}]; PushEd3kBootstrapAsk follows.
@@ -1724,6 +1728,11 @@ enum class IpcMsgType : int {
     /// [{id, found (false: never made or paid), paid (not found: it was made), failed (the read
     ///   failed), to, amount (uint256 hex), readyAt, kept}] — show it; ClaimEd3kStake when found and ready
     PushEd3kStakeLookup    = 1078,
+    /// [{configured, problem, balance (µ, -1 unknown), pending (µ earned, not settled), spent (µ
+    ///   signed, not settled), pendingReceipts, coin, nextSettle (unix s, 0 none), settling,
+    ///   viaRelay, earnRate (µ/h), overdrawn, ledgerDown}] — the counters moved (at most 1/s);
+    ///   the same keys are in GetEd3kStatus "credit"
+    PushEd3kCredits        = 1071,
     PushEd3kBootstrapAsk   = 1080,
     /// [{...GetEd3kStatus "hide"...}] — hiding started or stopped, paths built or lost, or a
     /// file moved key (a state push): the status, Shared Files and ed3k transfers' Key column

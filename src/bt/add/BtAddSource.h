@@ -53,6 +53,12 @@ public:
     static bool applyI2p(libtorrent::add_torrent_params& atp, const BtSettings& s, std::optional<bool> i2pOnly,
                          I2pListWait* wait = nullptr);
 
+    /// The settings' default trackers on a new public torrent (#302), each in a tier of
+    /// its own after the torrent's; duplicates skipped. Private and I2P torrents get none.
+    /// Call after applyI2p. Returns true for a magnet without metadata: private unknown,
+    /// the list waits for metadata (BtSession adds it then).
+    static bool applyDefaultTrackers(libtorrent::add_torrent_params& atp, const BtSettings& s);
+
     /// Stop after metadata, so files can be picked before anything downloads. When asked
     /// (@p stop; nullopt = the settings' stopAfterMetadata): a magnet without metadata
     /// skips every file until it arrives (default_dont_download) and true is returned,

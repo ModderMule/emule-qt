@@ -96,6 +96,7 @@ private slots:
     void networkFilterHidesForeignRows();
     void hideRelatedContentHidesOtherFiles();
     void completeOnlyHidesIncompleteFiles();
+    void ed2kAndTorrentRowsOfOneFileAreOneRow();
     void webAndContainerRows();
     void webLinksDialog_longNamesLeaveStatusInView();   // first: needs no saved column layout
     void webLinksDialog_keepsColumnLayout();
@@ -383,6 +384,7 @@ void tst_MetaSearchGui::hideRelatedContentHidesOtherFiles()
     rows.push_back(bt(u"Keygen.zip"_s, u"0100"_s));
     rows.push_back(row(u"Keygen.zip"_s, 0));   // an eD2K file is never filtered here
     rows.back().hash = u"0123456789ABCDEF0123456789ABCDEF"_s;
+    rows.back().fileSize = 123'456;   // not the torrent's Keygen.zip (#300 would show that in this row)
     QVERIFY(rows[1].isMetaFileRow());
     QVERIFY(!rows[0].isMetaFileRow());
     QVERIFY(!rows[3].isMetaFileRow());
@@ -455,6 +457,59 @@ void tst_MetaSearchGui::completeOnlyHidesIncompleteFiles()
         const QString name = model.resultAt(proxy.mapToSource(proxy.index(r, 0)).row())->fileName;
         QVERIFY2(!name.startsWith(QLatin1Char('x')), qPrintable(name));
     }
+}
+
+// #300: with candidate files on, a torrent of the same file shows in the eD2K row
+void tst_MetaSearchGui::ed2kAndTorrentRowsOfOneFileAreOneRow()
+{
+    const bool ed3k = thePrefs.ed3kEnabled(), bt = thePrefs.btEnabled(), cand = thePrefs.ed3kCandidates();
+    thePrefs.setEd3kEnabled(true);
+    thePrefs.setBtEnabled(true);
+    thePrefs.setEd3kCandidates(true);
+    const auto named = [](const QString& name, int metaKind, int n, int64_t size) {
+        SearchResultRow r = row(name, metaKind);
+        r.hash = QStringLiteral("%1").arg(n, 32, 16, QLatin1Char('A'));
+        r.fileSize = size;
+        return r;
+    };
+    std::vector<SearchResultRow> rows;
+    rows.push_back(named(QStringLiteral("Some Movie 2026.mkv"), 0, 0, 700'000'000));
+    rows.push_back(named(QStringLiteral("some.movie.2026.1080p.mkv"), 1, 1, 700'000'000));   // the twin
+    rows.push_back(named(QStringLiteral("some.movie.2026.1080p.mkv"), 1, 2, 700'000'001));   // another size
+    rows.push_back(named(QStringLiteral("holiday pictures.mkv"), 1, 3, 700'000'000));        // another name
+    rows.push_back(named(QStringLiteral("Small 2026.mkv"), 0, 4, 1000));
+    rows.push_back(named(QStringLiteral("small 2026.mkv"), 1, 5, 1000));                     // too small to tell
+
+    SearchResultsModel model;
+    model.setResults(rows);
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    QCOMPARE(proxy.rowCount(), 5);
+    QCOMPARE(proxy.hiddenCount(), 0);
+    QVERIFY(model.isMergedTwin(1));
+    const auto twins = model.twinsOf(*model.resultAt(0));
+    QCOMPARE(twins.size(), std::size_t(1));
+    QCOMPARE(twins.front()->hash, rows[1].hash);
+    QVERIFY(model.data(model.index(0, SearchResultsModel::ColFileName), Qt::ToolTipRole).toString().contains(rows[1].fileName));
+    QVERIFY(!model.data(model.index(0, SearchResultsModel::ColFileName), Qt::DecorationRole).value<QIcon>().isNull());
+
+    // a twin that arrives later goes into the row too; removing the eD2K row shows it again
+    model.setResults({rows[0], rows[2]});
+    QCOMPARE(proxy.rowCount(), 2);
+    QVERIFY(model.mergeResults({rows[1]}));
+    QCOMPARE(proxy.rowCount(), 2);
+    model.removeRow(0);
+    QCOMPARE(proxy.rowCount(), 2);
+
+    // candidate files off: one row each
+    thePrefs.setEd3kCandidates(false);
+    model.setResults(rows);
+    QCOMPARE(proxy.rowCount(), 6);
+    QVERIFY(model.twinsOf(*model.resultAt(0)).empty());
+
+    thePrefs.setEd3kEnabled(ed3k);
+    thePrefs.setBtEnabled(bt);
+    thePrefs.setEd3kCandidates(cand);
 }
 
 void tst_MetaSearchGui::networkFilterHidesForeignRows()

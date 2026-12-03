@@ -70,6 +70,10 @@ public:
     /// ed3k node / anonymous key running; "Move to ... ed3k Key" is greyed without them.
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
     void setCreditStatus(const QCborMap& credit);
+    /// PushEd3kCredits: the counters alone.
+    void setCreditCounters(const QCborMap& counters);
+    /// Whether the HighSpeed Credits counter is on screen (the core reads the balance more often).
+    [[nodiscard]] bool creditsShown() const;
     void setEd3kKeyState(const Ed3kKeyState& st) { m_ed3kKeyState = st; }
 
     /// Switch the bottom pane by index (0=Uploading, 1=Downloading, 2=On Queue, 3=Known, 4=Forwarding).

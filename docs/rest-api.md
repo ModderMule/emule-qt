@@ -121,7 +121,7 @@ and on each row of a torrent's file table.
 | `/usenet` | Usenet queue | Usenet on |
 | `/torrents` | BitTorrent | a BitTorrent build, BitTorrent on |
 | `/hoster` | hoster/web-link downloads: list, add links (optional package), DLC/RSDF/CCF container (base64), pause/resume/retry, remove; `/hoster/{id}/proxy` (GET details, POST proxy download with `confirm`, plus `allowPrivateLink` for a `linkLooksPrivate` row) and `/proxy/stop`; `/hoster-proxy/cache` (list) and `/{link}/seed`, `/remove`, `/export` | ed3k on + hoster resolver |
-| `/indexers`, `/indexer/searches` | newznab (Usenet) and torznab (torrent) indexer searches: list accounts, search, results, download, stop, remove | an indexer in Options |
+| `/indexers`, `/indexer/searches` | newznab (Usenet) and torznab (torrent) indexers: list, add, edit, remove and test accounts; search, results, download, stop, remove | accounts: always; searches: an indexer configured |
 
 A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared file, sets its
 upload priority or your comment and rating; `POST /downloads/{hash}/move` moves an unfinished
@@ -136,6 +136,15 @@ A torrent row of such a search also carries `metaSeeders` and `metaPeers`: the c
 seeder and leecher counts (`metaPeers` excludes seeders). A field is left out when the catalogue
 sent no count — it sends none for 0, so absent means unknown or 0. `sourceCount` is unchanged.
 
+Default trackers for new torrents (`btDefaultTrackers`, empty by default; Options › BitTorrent ›
+New torrents): `GET /torrents/default-trackers` reads the list, `PUT` with `trackers` replaces it
+(`[]` clears), `PATCH` with `add` / `remove` edits it, `DELETE` clears it. Each answers with the list
+as `items`. Announce URLs are http, https or udp: one bad URL is `400` and nothing changes. New
+public torrents (.torrent and magnet, GUI or REST) get the list, each URL in a tier of its own after
+the torrent's, duplicates skipped; private (ALT) and I2P torrents get none, a magnet gets it once its
+metadata says public. Torrents already listed keep theirs: edit those with
+`PATCH /torrents/{id}/trackers`.
+
 Indexer searches have their own ids (the GUI's own searches are listed too).
 `POST /indexer/searches` takes `query`, `network` (`usenet` or `torrent`), `mode`
 (`search`, `tvsearch`, `movie`) with `season`/`episode`/`imdb`, newznab `categories`, size
@@ -145,6 +154,17 @@ search's `running` is false. `POST /indexer/searches/{id}/download` with the row
 `result` fetches its .nzb, .torrent or magnet (one of the indexer's daily grabs) and adds it to
 the Usenet queue or Torrents; `409` with an `outcome` is "already downloaded", which `force`
 answers; `502` is a failed fetch. API keys and download URLs never leave the daemon.
+
+Accounts are managed like Options › Indexers, with the same checks. `POST /indexers` takes
+`name`, `url`, `network` (`usenet`/`newznab`, `torrent`/`torznab` or `both`), `enabled` and
+`apiKey`; `409` when the name is taken (case ignored), `422` when the URL is unusable or the
+16-account list is full. `PATCH /indexers/{name}` changes only the fields sent (`newName` renames):
+no `apiKey` keeps the stored key, `""` clears it. `DELETE /indexers/{name}` drops the account with
+its key and cached categories. Keys are write-only; rows show `hasApiKey`.
+`POST /indexers/test` reads the indexer's capabilities and answers `200` with `ok` plus `message`
+(server title, category count) or `error`. Send `name` alone to test a stored account, or `url`
+(and `network`, `apiKey`) to check one before adding it; the stored key is used only against the
+stored URL.
 
 ## Preferences
 

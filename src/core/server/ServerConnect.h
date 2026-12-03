@@ -210,6 +210,24 @@ public:
     bool requestHighIdRecheck(const QString& why, bool portChanged = false);
     /// A recheck was sent or a recheck re-login runs.
     [[nodiscard]] bool isRecheckPending() const;
+
+    // -- Port opens late after a network change (#156) -------------------------
+
+    /// Port open evidence counts this long for the smart-LowID choice.
+    static constexpr qint64 kPortOpenEvidenceMs = 5 * 60 * 1000;
+    /// After a network change, evidence rechecks a LowID even without the watch pref.
+    static constexpr qint64 kNetChangeWindowMs = 10 * 60 * 1000;
+
+    /// Interface changed or internet came back: the port (VPN forward) may open only a
+    /// while later. Drops the HighID seen before: a LowID now is our port, not the
+    /// server's test, so it is kept (no smart-LowID bounce) and rechecked on evidence.
+    void noteNetworkChanged();
+    /// Something got in from outside (inbound peer, Kad, port test). Remembered for the
+    /// smart-LowID choice; with a LowID shortly after a network change it rechecks.
+    /// @return true when a recheck started
+    bool notePortReachable(const QString& why);
+    /// Port open evidence in the last kPortOpenEvidenceMs, since the last network change.
+    [[nodiscard]] bool portSeenOpen() const;
     /// The TCP port the login advertises: the router's mapped port, else ours.
     [[nodiscard]] uint16 loginTcpPort() const;
 
@@ -292,6 +310,8 @@ private:
     // -- Smart LowID ----------------------------------------------------------
     void onLoginReceived(ServerSocket* socket, uint32 clientID, uint32 tcpFlags,
                          uint32 serverReportedIP);
+    /// High priority or the server of our last login: one more try before moving on.
+    [[nodiscard]] bool isPreferredServer(const Server* entry) const;
 
     // -- Learned-metadata handlers (#14–#18) ----------------------------------
     /// Resolve the persistent ServerList entry backing this socket's connected
@@ -405,6 +425,11 @@ private:
     bool m_connected = false;
     bool m_tryObfuscated = false;
     uint8 m_smartIdState = 0;  // 0=idle, 1=got HighID once, 2=retrying after LowID
+    bool m_evidenceArmed = false;          ///< port evidence armed the smart-LowID once
+    uint32 m_lastLoginServerId = 0;        ///< list entry of the last login, 0 = none
+    uint32 m_preferredRetriedId = 0;       ///< preferred server already redialed this pass
+    qint64 m_netChangedAtMs = -1;          ///< m_elapsedTimer time; -1 = none this run
+    qint64 m_portOpenAtMs = -1;            ///< last port open evidence; -1 = none
 
     ServerConnectConfig m_config;
 };

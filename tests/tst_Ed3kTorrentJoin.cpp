@@ -715,6 +715,7 @@ void tst_Ed3kTorrentJoin::aFirstSetSearchThatFindsNothingEnds()
     BtSession bt;
     bt.start(btSettings(dir));
     Ed3kTorrentJoin join(node, bt, dir);
+    join.setSetRetryDelays({500});
     join.start();   // search on: the join's set search is the node's first
 
     const BtAddResult added = bt.addTorrentFile(m_torrent, dir + QStringLiteral("/Incoming"));
@@ -723,6 +724,9 @@ void tst_Ed3kTorrentJoin::aFirstSetSearchThatFindsNothingEnds()
     // the peer has no records: the lookups end and AliasFound follows
     QTest::qWait(3000);
     QVERIFY(join.hasJoin(added.id));
+    QVERIFY(!join.info(added.id)->manifest);
+    // #300: searched again later (a set published after the first search is found)
+    QTRY_VERIFY_WITH_TIMEOUT(join.setRetries(added.id) >= 2, 120000);   // each empty lookup takes ~25 s here
     QVERIFY(!join.info(added.id)->manifest);
 
     join.stop();

@@ -3673,6 +3673,19 @@ QString WebServer::buildSearchPage(bool isAdmin)
             line[QStringLiteral("ResultSize")] = formatByteSize(f->fileSize());
             line[QStringLiteral("ResultHash")] = md4str(f->fileHash());
             line[QStringLiteral("ResultSources")] = QString::number(f->sourceCount());
+            // for the row menu: data attributes, never script literals. Meta rows have no
+            // eD2K link (a pseudo-hash); torrents the server's magnet, if any.
+            QString ed2kLink;
+            if (!f->isMetaResult()) {
+                ED2KFileLink link;
+                link.name = f->fileName();
+                link.size = f->fileSize();
+                std::memcpy(link.hash.data(), f->fileHash(), link.hash.size());
+                ed2kLink = link.toLink({});
+            }
+            line[QStringLiteral("ResultED2kLink")] = htmlText(ed2kLink);
+            line[QStringLiteral("ResultMagnet")] =
+                htmlText(f->isMetaResult() && f->meta().isTorrent() ? f->meta().magnet : QString());
             const FakeFileVerdict& verdict = f->fakeVerdict();
             const QString band = f->hasFakeVerdict() ? confidenceId(verdict.band) : QString();
             line[QStringLiteral("ResultConfidence")] = htmlText(confidenceText(band, verdict.score));

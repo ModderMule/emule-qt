@@ -223,6 +223,8 @@ public:
                 prefs->setPort(static_cast<uint16>(value.toInteger()));
             else if (key == QLatin1StringView("udpPort"))
                 prefs->setUdpPort(static_cast<uint16>(value.toInteger()));
+            else if (key == QLatin1StringView("btDefaultTrackers"))
+                prefs->setBtDefaultTrackers(Preferences::rpcUrlList(value));
         }
         return nextPrefReport;
     }
@@ -496,6 +498,24 @@ public:
             done({.error = QStringLiteral("The indexer returned no NZB.")});
         else
             done({.ok = true, .target = QStringLiteral("usenet"), .id = QStringLiteral("item-1"), .usenetOutcome = 0});
+    }
+    QString saveAccounts(const QList<IndexerConfig>& configs) override
+    {
+        for (const IndexerConfig& c : configs)
+            if (!c.apiUrl().isValid() || c.url.contains(QStringLiteral("bad")))
+                return QStringLiteral("not a usable URL");
+        thePrefs.setIndexers(configs);   // no save: the test restores the list
+        return {};
+    }
+    IndexerConfig tested;
+    QString testAccount(const IndexerConfig& config, std::function<void(const TestResult&)> done) override
+    {
+        tested = config;
+        if (config.url.contains(QStringLiteral("down")))
+            done({.error = QStringLiteral("connection refused")});
+        else
+            done({.ok = true, .message = QStringLiteral("Fake — 3 categories.")});
+        return {};
     }
 };
 
@@ -893,6 +913,7 @@ private slots:
     void restHosterProxyRoutes();
     void restEd3kRoutes();
     void restIndexerRoutes();
+    void restIndexerAccounts();
     void restSharedEditChecksInput();
     void theUsenetTemplateHasItsSections();
 
@@ -902,6 +923,7 @@ private slots:
     void restTorrentsGetAndLists();
     void restTorrentsActionsAndRemove();
     void restTorrentsEditOptionsFilesTrackers();
+    void restTorrentsDefaultTrackers();
     void restTorrentsAdd();
     void restTorrentsOffOrWithoutBackend();
 #else
@@ -1096,8 +1118,8 @@ tst_WebServer::Response tst_WebServer::sendRequest(
         reply = m_nam.get(req);
     else if (method == QByteArrayLiteral("POST"))
         reply = m_nam.post(req, body);
-    else if (method == QByteArrayLiteral("PATCH"))
-        reply = m_nam.sendCustomRequest(req, QByteArrayLiteral("PATCH"), body);
+    else if (method == QByteArrayLiteral("PATCH") || method == QByteArrayLiteral("PUT"))
+        reply = m_nam.sendCustomRequest(req, method, body);
     else if (method == QByteArrayLiteral("DELETE"))
         reply = m_nam.deleteResource(req);
     else if (method == QByteArrayLiteral("OPTIONS"))
@@ -5693,6 +5715,74 @@ void tst_WebServer::restIndexerRoutes()
     QCOMPARE(sendRequest("DELETE", base + QStringLiteral("/8")).statusCode, 404);
 }
 
+void tst_WebServer::restIndexerAccounts()
+{
+    const QList<IndexerConfig> before = thePrefs.indexers();
+    const auto restore = qScopeGuard([this, before] {
+        thePrefs.setIndexers(before);
+        m_webServer->setIndexerBackend(nullptr);
+    });
+    thePrefs.setIndexers({});
+    const QString list = QStringLiteral("/api/v1/indexers");
+    QCOMPARE(sendRequest("POST", list, "{\"name\":\"a\",\"url\":\"https://a.example\"}").statusCode, 503);
+
+    FakeIndexerBackend fake;
+    m_webServer->setIndexerBackend(&fake);
+
+    Response r = sendRequest("POST", list,
+        "{\"name\":\"Prowl\",\"url\":\"https://p.example\",\"network\":\"both\",\"apiKey\":\"k1\"}");
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(r.json.object().value(QStringLiteral("network")).toString(), QStringLiteral("both"));
+    QVERIFY(r.json.object().value(QStringLiteral("hasApiKey")).toBool());
+    QVERIFY(!r.json.object().contains(QStringLiteral("apiKey")));
+    QCOMPARE(sendRequest("POST", list, "{\"name\":\"prowl\",\"url\":\"https://x.example\"}").statusCode, 409);
+    QCOMPARE(sendRequest("POST", list, "{\"name\":\"B\",\"url\":\"https://bad.example\"}").statusCode, 422);
+    QCOMPARE(sendRequest("POST", list, "{\"name\":\"B\"}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", list,
+        "{\"name\":\"Tz\",\"url\":\"https://t.example\",\"network\":\"torznab\",\"enabled\":false}").statusCode, 200);
+
+    r = sendRequest("GET", list);
+    QCOMPARE(r.json.array().size(), 2);
+    QCOMPARE(r.json.array().at(1).toObject().value(QStringLiteral("network")).toString(), QStringLiteral("torrent"));
+    QVERIFY(!r.json.array().at(1).toObject().value(QStringLiteral("enabled")).toBool());
+
+    // omitted key kept, rename, enable
+    r = sendRequest("PATCH", list + QStringLiteral("/Tz"), "{\"enabled\":true,\"newName\":\"Torz\"}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(r.json.object().value(QStringLiteral("enabled")).toBool());
+    QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"url\":\"https://p2.example\"}").statusCode, 200);
+    QCOMPARE(thePrefs.indexers().at(0).apiKey, QStringLiteral("k1"));
+    QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"newName\":\"torz\"}").statusCode, 409);
+    QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/nope"), "{\"enabled\":true}").statusCode, 404);
+    r = sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"apiKey\":\"\"}");
+    QVERIFY(!r.json.object().value(QStringLiteral("hasApiKey")).toBool());
+    QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"apiKey\":\"k2\"}").statusCode, 200);
+
+    // test: stored account; the stored key never goes to another URL
+    r = sendRequest("POST", list + QStringLiteral("/test"), "{\"name\":\"Prowl\"}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(r.json.object().value(QStringLiteral("ok")).toBool());
+    QCOMPARE(fake.tested.apiKey, QStringLiteral("k2"));
+    QCOMPARE(sendRequest("POST", list + QStringLiteral("/test"),
+                         "{\"name\":\"Prowl\",\"url\":\"https://evil.example\"}").statusCode, 200);
+    QVERIFY(fake.tested.apiKey.isEmpty());
+    r = sendRequest("POST", list + QStringLiteral("/test"), "{\"url\":\"https://down.example\",\"apiKey\":\"z\"}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(!r.json.object().value(QStringLiteral("ok")).toBool());
+    QCOMPARE(r.json.object().value(QStringLiteral("error")).toString(), QStringLiteral("connection refused"));
+    QCOMPARE(sendRequest("POST", list + QStringLiteral("/test"), "{}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", list + QStringLiteral("/test"), "{\"name\":\"nope\"}").statusCode, 404);
+
+    QCOMPARE(sendRequest("DELETE", list + QStringLiteral("/torz")).statusCode, 200);
+    QCOMPARE(sendRequest("DELETE", list + QStringLiteral("/torz")).statusCode, 404);
+    QCOMPARE(sendRequest("GET", list).json.array().size(), 1);
+
+    r = sendRequest("GET", QStringLiteral("/api/v1/capabilities"));
+    const QJsonArray ops = r.json.object().value(QStringLiteral("operations")).toArray();
+    for (const char* id : {"indexers.add", "indexers.edit", "indexers.delete", "indexers.test"})
+        QVERIFY2(ops.contains(QString::fromLatin1(id)), id);
+}
+
 void tst_WebServer::restSharedEditChecksInput()
 {
     const QString item = QStringLiteral("/api/v1/shared/") + QString(32, QLatin1Char('0'));
@@ -5811,6 +5901,51 @@ void tst_WebServer::restTorrentsActionsAndRemove()
     QVERIFY(!fake.calls.contains(QStringLiteral("remove:%1:true").arg(id)));
     QCOMPARE(sendRequest("DELETE", base + QStringLiteral("?deleteFiles=true&confirm=true")).statusCode, 200);
     QVERIFY(fake.calls.contains(QStringLiteral("remove:%1:true").arg(id)));
+}
+
+void tst_WebServer::restTorrentsDefaultTrackers()
+{
+    // #302: no engine needed, a preference; the literal route wins over /torrents/{id}
+    const QString path = QStringLiteral("/api/v1/torrents/default-trackers");
+    const QString a = QStringLiteral("udp://a.example:6969/announce");
+    const QString b = QStringLiteral("https://b.example/announce");
+    const auto items = [](const Response& r) {
+        QStringList out;
+        for (const QJsonValue& v : r.json.object().value(QStringLiteral("items")).toArray())
+            out << v.toString();
+        return out;
+    };
+    m_preferences->setBtDefaultTrackers({});
+    const auto reset = qScopeGuard([this] { m_preferences->setBtDefaultTrackers({}); });
+
+    QCOMPARE(sendRequest("GET", path, {}, /*includeAuth*/ false).statusCode, 401);
+    Response r = sendRequest("GET", path);
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(items(r).isEmpty());
+
+    r = sendRequest("PUT", path, QStringLiteral("{\"trackers\":[\"%1\",\"%2\",\"%1\"]}").arg(a, b).toUtf8());
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(items(r), (QStringList{a, b}));
+    QCOMPARE(m_preferences->btDefaultTrackers(), (QStringList{a, b}));
+
+    // one bad URL: 400, the list unchanged
+    QCOMPARE(sendRequest("PUT", path, QStringLiteral("{\"trackers\":[\"%1\",\"ftp://x/a\"]}").arg(a).toUtf8())
+                 .statusCode, 400);
+    QCOMPARE(sendRequest("PATCH", path, QByteArrayLiteral("{\"add\":[\"no url\"]}")).statusCode, 400);
+    QCOMPARE(sendRequest("PATCH", path, QByteArrayLiteral("{}")).statusCode, 400);
+    QCOMPARE(sendRequest("PATCH", QStringLiteral("/api/v1/preferences"),
+                         QByteArrayLiteral("{\"btDefaultTrackers\":\"udp://ok.example:1/a mailto:x\"}")).statusCode, 400);
+    QCOMPARE(m_preferences->btDefaultTrackers(), (QStringList{a, b}));
+
+    const QString c = QStringLiteral("http://c.example/announce");
+    r = sendRequest("PATCH", path, QStringLiteral("{\"add\":[\"%1\",\"%2\"],\"remove\":[\"%3\"]}").arg(c, b, a).toUtf8());
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(items(r), (QStringList{b, c}));
+
+    r = sendRequest("DELETE", path);
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(items(r).isEmpty());
+    QVERIFY(m_preferences->btDefaultTrackers().isEmpty());
 }
 
 void tst_WebServer::restTorrentsEditOptionsFilesTrackers()

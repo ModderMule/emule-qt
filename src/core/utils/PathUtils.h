@@ -71,6 +71,10 @@ enum class AppDir {
 /// full, and only the caller knows which way it wants to be wrong.
 [[nodiscard]] std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path);
 
+/// The volume of @p path is gone: an external disk unplugged (/Volumes/X, /media/user/X,
+/// /mnt/X), a drive letter or share missing. A folder not made yet on a present volume is not.
+[[nodiscard]] bool volumeMissing(const QString& path);
+
 /// QStorageInfo::rootPath() of @p dir, cached per path for the process, any thread.
 /// QStorageInfo stats every path element (canonicalFilePath): seconds on a busy
 /// or sleeping disk, so the main thread asks this instead (report 39). Empty when

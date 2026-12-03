@@ -1203,6 +1203,20 @@ void SharedFileList::clearED2KPublishFlags()
     m_lastPublishED2KMs = 0;
 }
 
+void SharedFileList::clearKadSourcePublish()
+{
+    // set outside the lock, as unpublishAllED2K: the setter emits fileChanged
+    std::vector<KnownFile*> files;
+    {
+        QMutexLocker locker(&m_mutex);
+        files.reserve(m_map.size());
+        for (auto& [key, file] : m_map)
+            files.push_back(file);
+    }
+    for (KnownFile* file : files)
+        file->setLastPublishTimeKadSrc(0, 0);
+}
+
 void SharedFileList::unpublishAllED2K()
 {
     // Set outside the lock: each setter emits fileChanged, and a listener that

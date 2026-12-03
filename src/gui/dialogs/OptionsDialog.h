@@ -169,6 +169,9 @@ private:
     QWidget* createGeneralPage();
     QWidget* createDisplayPage();
     void refreshDateFormatSamples();   // combo texts show the current time per mode
+    /// BitTorrent › New torrents: edit the default trackers (#302)
+    void editBtDefaultTrackers();
+    void updateBtDefaultTrackersLabel();
     QWidget* createConnectionPage();
     QWidget* createProxyPage();
     QWidget* createServerPage();
@@ -676,6 +679,8 @@ private:
     QLineEdit*      m_btDownloadDirEdit = nullptr;
     QCheckBox*      m_btStopAfterMetadataCheck = nullptr;
     QCheckBox*      m_btSelectedFileOnlyCheck = nullptr;
+    QLabel*         m_btDefaultTrackersLabel = nullptr;
+    QStringList     m_btDefaultTrackers;   ///< btDefaultTrackers, edited in TrackerListDialog
     QButtonGroup*   m_btShareGroup = nullptr;   ///< btShareMode: ids 0 none, 1 public, 2 all
     QPushButton*    m_btDownloadDirBrowse = nullptr;
     QSpinBox*       m_btMaxDownSpin = nullptr;

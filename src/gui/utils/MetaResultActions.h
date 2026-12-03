@@ -107,7 +107,8 @@ public:
     /// Save the .torrent/.nzb behind indexer rows for another client (InspectIndexerResult
     /// raw): a file dialog for one, a folder for several. A magnet-only answer is copied.
     void saveIndexerFiles(quint32 searchID, const QList<IndexerFile>& rows);
-    /// Magnet-only indexer rows: their magnets to the clipboard (one fetch a row, no dialog).
+    /// Torrent indexer rows: their magnets to the clipboard, all in one copy (one fetch a
+    /// row, no dialog). A row with a .torrent: the magnet of its info hash.
     void copyIndexerMagnets(quint32 searchID, const QList<IndexerFile>& rows);
 
     /// Details of a torrent (not magnet-only) or Usenet row: the daemon fetches
@@ -140,6 +141,8 @@ private:
     void fetchAndAddTorrent(quint32 searchID, const Row& row);
     void fetchAndOpenContainer(quint32 searchID, const Row& row);
     void fetchAndSaveIndexer(quint32 searchID, const IndexerFile& row, const QString& path, bool pathIsDir);
+    /// InspectIndexerResult raw for @p row: @p done gets its magnet, empty when none.
+    void fetchIndexerMagnet(quint32 searchID, const IndexerFile& row, std::function<void(const QString&)> done);
 
     /// Handle an auth failure: open (or reuse) the server's dialog, retry on accept,
     /// @p onCancel on reject. Returns false when @p meta is no auth problem.

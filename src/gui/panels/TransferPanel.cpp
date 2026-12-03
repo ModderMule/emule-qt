@@ -95,6 +95,17 @@ using namespace Ipc;
 
 namespace {
 
+/// Preview of an unfinished archive shows what it holds (Archive Preview tab), never the
+/// player: MFC CPartFile::PreviewFile runs archive recovery here. Network jobs have no Details.
+bool previewsAsArchive(const DownloadRow* d)
+{
+    if (!d || d->isComplete() || d->isNetworkJob())
+        return false;
+    const QString type = getFileTypeByName(d->fileName);
+    return type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
+        || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0;
+}
+
 /// Cancel on this row deletes the finished file (DownloadQueue::cancelFile; ed3k: action 7)
 bool cancelDeletesFile(const DownloadRow* d)
 {
@@ -538,7 +549,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             sendDownloadActionBatch(allHashes, 1);
         });
         bool canResume = std::any_of(selectedDls.begin(), selectedDls.end(), [](const DownloadRow* d) {
-            return d->isPaused || d->isStopped;
+            return d->isPaused || d->isStopped || d->status == QStringLiteral("error");
         });
         resumeAct->setEnabled(hasSel && canResume);
     }
@@ -569,7 +580,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
 
     // Advanced mode: a Preview submenu with the per-file preview settings
     // (MFC DownloadListCtrl.cpp:1903-1913)
-    const bool canPreview = singleSel && dl && dl->isPreviewPossible;
+    const bool canPreview = singleSel && dl && (dl->isPreviewPossible || previewsAsArchive(dl));
     QMenu* previewHost = m_downloadMenu;
     if (ext)
         previewHost = m_downloadMenu->addMenu(menuIcon("Preview.ico"), tr("Preview"));
@@ -1380,6 +1391,16 @@ QWidget* TransferPanel::createBottomPane()
 void TransferPanel::setCreditStatus(const QCborMap& credit)
 {
     m_creditsLabel->setCredit(credit);
+}
+
+void TransferPanel::setCreditCounters(const QCborMap& counters)
+{
+    m_creditsLabel->setCounters(counters);
+}
+
+bool TransferPanel::creditsShown() const
+{
+    return m_creditsLabel->isShown();
 }
 
 void TransferPanel::setDownloadToolbarShown(bool shown)
@@ -2298,6 +2319,11 @@ void TransferPanel::sendPreview(const QString& hash)
             previewWith(hash, app);
             return;
         }
+        // an archive has nothing to play: what it holds (as torrents)
+        if (previewsAsArchive(dl)) {
+            fetchAndShowFileDetails(hash, FileDetailDialog::ArchivePreview);
+            return;
+        }
     }
 
     const QString url = streamUrl(hash);
@@ -2860,7 +2886,7 @@ void TransferPanel::updateActionStates()
         return !d->isStopped && d->status != QStringLiteral("complete");
     });
     const bool canResume = std::any_of(selectedDls.begin(), selectedDls.end(), [](const DownloadRow* d) {
-        return d->isPaused || d->isStopped;
+        return d->isPaused || d->isStopped || d->status == QStringLiteral("error");   // completion error, unplugged disk: MFC CanResumeFile
     });
 
     m_actPause->setEnabled(hasSelection && canPause);

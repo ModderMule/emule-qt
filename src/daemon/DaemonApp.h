@@ -14,6 +14,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QSet>
 #include <QTimer>
 
 #include <cstdint>
@@ -144,6 +145,9 @@ public:
 private:
     /// CoreSession::loaded: start what had to wait for the file lists.
     void onCoreLoaded();
+    /// temp dirs gone at load (disk unplugged): looked for each minute, their downloads
+    /// (eD2K, ed3k, hoster) taken up once back
+    void watchTempDirs();
     /// The first start wizard is done: start ed3k, BT, Usenet and hosters as it chose.
     void releaseEngines();
     /// --autoupdate: create and start the AutoUpdater.
@@ -310,6 +314,9 @@ private:
     /// live broadcasting from an HLS folder (Ed3kSetsBridge)
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
+    QTimer* m_tempDirWatch = nullptr;
+    QSet<QString> m_tempDirsGone;   ///< temp dirs missing at the last look
+    bool m_tempDirLooking = false;
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
     std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
     std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)

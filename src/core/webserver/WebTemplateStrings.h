@@ -72,6 +72,7 @@ inline constexpr const char* kWebTemplateStrings[] = {
     QT_TRANSLATE_NOOP("eMule::WebServer", "Contacts"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Contents"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Copy ED2K Link"),
+    QT_TRANSLATE_NOOP("eMule::WebServer", "Copy Magnet Link"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Could not apply that to the category: %1"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Could not reach the eMule core."),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Credit Proxies"),

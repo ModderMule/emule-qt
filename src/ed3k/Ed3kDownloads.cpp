@@ -908,6 +908,11 @@ void Ed3kDownloads::openEntry(Entry& e)
         verify(e);   // every block came before the last stop
         return;
     }
+    // disk unplugged: failed, the bitmap kept for when it is back (a new download makes it)
+    if ((e.info.done > 0 || e.wholeAt > 0) && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(e.info.partPath).absolutePath()));
+        return;
+    }
     // a part file gone since: what the bitmap says is not there any more
     if ((e.info.done > 0 || e.wholeAt > 0) && !QFile::exists(e.info.partPath)) {
         logWarning(QStringLiteral("part file of \"%1\" is gone: downloaded again").arg(e.info.name));
@@ -927,6 +932,10 @@ void Ed3kDownloads::openEntry(Entry& e)
 
 void Ed3kDownloads::verify(Entry& e)
 {
+    if (e.info.size > 0 && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(e.info.partPath).absolutePath()));
+        return;
+    }
     e.info.state = Ed3kDownloadInfo::State::Verifying;
     e.info.rate = 0;
     webDetach(e);
@@ -947,7 +956,13 @@ void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash
     Entry* e = entryOf(root);
     if (!e || e->info.state != Ed3kDownloadInfo::State::Verifying)
         return;   // cancelled meanwhile
-    if (!hashed || hashed->root != root || hashed->size != e->info.size) {
+    // a read failed (disk unplugged): no verdict, the blocks stay
+    if (!hashed) {
+        endCompletion(*e);
+        fail(*e, QStringLiteral("cannot read %1").arg(e->info.partPath));
+        return;
+    }
+    if (hashed->root != root || hashed->size != e->info.size) {
         // every block was verified on arrival: the part file changed on disk since
         logWarning(QStringLiteral("\"%1\" does not hash to its root: downloaded again").arg(e->info.name));
         endCompletion(*e);
@@ -1101,6 +1116,11 @@ bool Ed3kDownloads::storeBlock(Entry& e, std::uint64_t offset, std::span<const s
     if (index >= e.have.size() || e.have[std::size_t(index)])
         return false;
     const QString path = e.info.partPath;
+    // blocks already written: a gone folder is an unplugged disk, never made anew
+    if ((e.info.done > 0 || e.wholeAt > 0) && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(path).absolutePath()));
+        return false;
+    }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::ReadWrite) || !f.seek(qint64(offset))
@@ -1530,6 +1550,11 @@ void Ed3kDownloads::setFocus(Entry& e, std::uint64_t at, std::uint64_t length, b
     if (auto* engine = m_session.engine())
         (void)engine->downloadFocus(m_session.now(), root, at);
     requestBlocks(root);
+}
+
+bool Ed3kDownloads::tempFolderGone(const Entry& e)
+{
+    return !QFileInfo(QFileInfo(e.info.partPath).absolutePath()).isDir();
 }
 
 } // namespace eMule::ed3k

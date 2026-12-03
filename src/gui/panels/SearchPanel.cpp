@@ -1655,7 +1655,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 anyMagnetOnly |= !row->isUsenet && !row->hasFile;
             }
         }
-        const auto saveIndexer = [this](int which) {   // 3 nzb, 1 torrent, 0 magnet-only
+        const auto saveIndexer = [this](int which) {   // 3 nzb, 1 torrent
             auto* tab = currentTab();
             if (!tab || !tab->isIndexer())
                 return;
@@ -1668,10 +1668,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 if (kind == which)
                     rows.append({r->id, r->title, r->isUsenet});
             }
-            if (which == 0)
-                metaActions()->copyIndexerMagnets(tab->searchID, rows);
-            else
-                metaActions()->saveIndexerFiles(tab->searchID, rows);
+            metaActions()->saveIndexerFiles(tab->searchID, rows);
         };
         if (anyNzb)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Usenet.ico")), tr("Save NZB File...")),
@@ -1680,9 +1677,20 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
                                              tr("Save Torrent File...")),
                     &QAction::triggered, this, [saveIndexer] { saveIndexer(1); });
-        if (anyMagnetOnly)
+        // any torrent row: a magnet-only one's magnet, else the .torrent's info hash
+        if (anyTorrentFile || anyMagnetOnly)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")), tr("Copy Magnet Link")),
-                    &QAction::triggered, this, [saveIndexer] { saveIndexer(0); });
+                    &QAction::triggered, this, [this] {
+                        auto* tab = currentTab();
+                        if (!tab || !tab->isIndexer())
+                            return;
+                        QList<MetaResultActions::IndexerFile> rows;
+                        for (const auto& idx : selectedResultRows())
+                            if (const auto* r = tab->indexerModel->resultAt(tab->proxy->mapToSource(idx).row());
+                                r && !r->isUsenet)
+                                rows.append({r->id, r->title, false});
+                        metaActions()->copyIndexerMagnets(tab->searchID, rows);
+                    });
 
         // Details: the fetched .torrent/.nzb. Extended controls only, like the eD2K sheet.
         if (thePrefs.showExtControls()) {
@@ -1729,7 +1737,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     bool anyEd3k = false;
     bool anyUsenet = false;
     bool anyTorrent = false;    ///< with a .torrent to fetch
-    bool anyMagnetOnly = false;
+    bool anyTorrentMagnet = false;   ///< torrent rows with a magnet
     bool anyWeb = false;
     bool allWeb = !selection.isEmpty();
     bool anyContainer = false;
@@ -1761,7 +1769,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         anyEd2kLink |= !result->ed2kHash().isEmpty();
         anyUsenet |= result->isUsenet();
         anyTorrent |= result->isTorrent() && !result->isMagnetOnly();
-        anyMagnetOnly |= result->isMagnetOnly();
+        anyTorrentMagnet |= result->isTorrent() && !result->magnet.isEmpty();
         anyWeb |= result->isWeb();
         allWeb &= result->isWeb();
         anyContainer |= result->isContainer();
@@ -1831,14 +1839,14 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                                                        tr("Save Torrent File..."));
         connect(torrentAction, &QAction::triggered, this, [this] { saveMetaFiles(1); });
     }
-    // a magnet-only torrent has no .torrent: its magnet is what there is
-    if (anyMagnetOnly) {
+    // any torrent row with a magnet, with or without a .torrent
+    if (anyTorrentMagnet) {
         auto* copyAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
                                                     tr("Copy Magnet Link"));
         connect(copyAction, &QAction::triggered, this, [this] {
             QList<MetaResultActions::Row> rows;
             for (const auto& idx : selectedResultRows())
-                if (const auto* r = refAt(idx).row; r && r->isMagnetOnly())
+                if (const auto* r = refAt(idx).row; r && r->isTorrent() && !r->magnet.isEmpty())
                     rows.append(metaRow(*r));
             MetaResultActions::copyMagnets(rows);
         });

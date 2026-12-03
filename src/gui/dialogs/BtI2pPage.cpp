@@ -5,7 +5,7 @@
 #include "dialogs/BtI2pPage.h"
 
 #include "app/IpcClient.h"
-#include "dialogs/RememberedSizeDialog.h"
+#include "dialogs/TrackerListDialog.h"
 #include "prefs/Preferences.h"
 #include "utils/ClientIcons.h"
 #include "utils/Log.h"
@@ -37,55 +37,6 @@ namespace eMule {
 
 using Ipc::IpcMessage;
 using Ipc::IpcMsgType;
-
-namespace {
-
-/// The I2P tracker list: one announce URL per line.
-class I2pTrackersDialog final : public RememberedSizeDialog {
-public:
-    I2pTrackersDialog(const QStringList& trackers, QWidget* parent)
-        : RememberedSizeDialog(parent)
-    {
-        setWindowTitle(BtI2pPage::tr("I2P Trackers"));
-        setWindowIcon(i2pIcon());
-        auto* layout = new QVBoxLayout(this);
-        auto* label = new QLabel(BtI2pPage::tr("Added to I2P torrents, and to all torrents in mixed mode. "
-                                                "One per line:"), this);
-        label->setWordWrap(true);
-        layout->addWidget(label);
-        m_edit = new QPlainTextEdit(this);
-        m_edit->setLineWrapMode(QPlainTextEdit::NoWrap);
-        m_edit->setPlaceholderText(QStringLiteral("http://tracker.example.i2p/announce"));
-        m_edit->setPlainText(trackers.join(QLatin1Char('\n')));
-        layout->addWidget(m_edit, 1);
-        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-        auto* defaults = buttons->addButton(BtI2pPage::tr("Reset Defaults"), QDialogButtonBox::ResetRole);
-        defaults->setToolTip(BtI2pPage::tr("The public I2P trackers this version ships with"));
-        connect(defaults, &QPushButton::clicked, this,
-                [this] { m_edit->setPlainText(Preferences::defaultBtI2pTrackers().join(QLatin1Char('\n'))); });
-        connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        layout->addWidget(buttons);
-        resize(560, 320);
-    }
-
-    [[nodiscard]] QStringList trackers() const
-    {
-        QStringList out;
-        for (const QString& line : m_edit->toPlainText().split(QLatin1Char('\n')))
-            if (const QString t = line.trimmed(); !t.isEmpty() && !out.contains(t))
-                out << t;
-        return out;
-    }
-
-protected:
-    [[nodiscard]] QString sizeKey() const override { return QStringLiteral("I2pTrackersDialog"); }
-
-private:
-    QPlainTextEdit* m_edit = nullptr;
-};
-
-} // namespace
 
 BtI2pPage::BtI2pPage(IpcClient* ipc, QWidget* parent)
     : QWidget(parent)
@@ -397,7 +348,13 @@ void BtI2pPage::updateEnabled()
 
 void BtI2pPage::editTrackers()
 {
-    I2pTrackersDialog dlg(m_trackers, this);
+    TrackerListDialog dlg({tr("I2P Trackers"),
+                           tr("Added to I2P torrents, and to all torrents in mixed mode. One per line:"),
+                           QStringLiteral("http://tracker.example.i2p/announce"),
+                           QStringLiteral("I2pTrackersDialog"),
+                           Preferences::defaultBtI2pTrackers(),
+                           tr("The public I2P trackers this version ships with")},
+                          i2pIcon(), m_trackers, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     const QStringList list = dlg.trackers();

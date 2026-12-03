@@ -4,13 +4,18 @@
 #include "IndexerGrab.h"
 
 #include "BtBridge.h"
+#include "IndexerCapsStore.h"
 #include "IndexerClient.h"
 #include "IndexerSearchList.h"
+#include "PasswordFlagStore.h"
 #include "UsenetBridge.h"
 #include "UsenetSession.h"
 #include "queue/UsenetQueue.h"
+#include "prefs/Preferences.h"
+#include "utils/ArgStr.h"
 
 #include <QCoreApplication>
+#include <QSet>
 
 #include <algorithm>
 #include <optional>
@@ -18,6 +23,12 @@
 namespace eMule {
 
 namespace {
+
+/// IPC's context, so the strings keep their translations
+QString trIpc(const char* text)
+{
+    return QCoreApplication::translate("eMule::IpcClientHandler", text);
+}
 
 void addTorrentPayload(const QByteArray& payload, const IndexerGrabRequest& request,
                        const std::function<void(const IndexerGrabOutcome&)>& done)
@@ -136,6 +147,64 @@ void grabIndexerResult(const IndexerGrabRequest& request,
         else
             addNzbPayload(payload, name, password, request, source, done);
     });
+}
+
+QString saveIndexerConfigs(const QList<IndexerConfig>& configs)
+{
+    if (configs.size() > Preferences::kMaxIndexers)
+        return trIpc("At most %1 indexers can be configured.").arg(Preferences::kMaxIndexers);
+
+    QSet<QString> seen;
+    for (const IndexerConfig& config : configs) {
+        if (config.name.trimmed().isEmpty())
+            return trIpc("An indexer needs a name.");
+        if (!config.apiUrl().isValid())
+            return trIpc("\"%1\" is not a usable URL for %2.").arg(config.url, config.name);
+        if (seen.contains(config.key()))
+            return trIpc("Two indexers are called \"%1\".").arg(config.name.trimmed());
+        seen.insert(config.key());
+    }
+
+    // Drop the caps sidecar of an account the user removed, so a later account
+    // that happens to reuse the name does not inherit a stranger's categories.
+    for (const auto& existing : thePrefs.indexers()) {
+        if (seen.contains(existing.key()))
+            continue;
+        indexer::IndexerCapsStore::remove(existing);
+        if (indexer::theIndexerSearchList)
+            indexer::theIndexerSearchList->passwordFlags()->forget(
+                indexer::slugForSource(existing.displayName()));
+    }
+
+    thePrefs.setIndexers(configs);
+    if (!thePrefs.save())
+        return trIpc("Could not write preferences.yml.");
+    return {};
+}
+
+QString testIndexerAccount(const IndexerConfig& config,
+                           std::function<void(const IndexerTestOutcome&)> done)
+{
+    if (!indexer::theIndexerSearchList)
+        return trIpc("The daemon is still starting.");
+    if (!config.apiUrl().isValid())
+        return trIpc("\"%1\" is not a usable URL.").arg(config.url);
+
+    indexer::theIndexerSearchList->probeCaps(
+        config, [done = std::move(done)](bool ok, const indexer::IndexerCaps& caps, const QString& error) {
+        IndexerTestOutcome out{.ok = ok};
+        if (!ok) {
+            out.error = error;
+        } else if (caps.serverTitle.isEmpty()) {
+            // what the indexer calls itself + what it can do: the right account answered
+            out.message = trIpc("Connected. %1 categories.").arg(caps.categories.size());
+        } else {
+            out.message = trIpc("%1 — %2 categories.")
+                              .arg(argStr(caps.serverTitle), argStr(caps.categories.size()));
+        }
+        done(out);
+    });
+    return {};
 }
 
 } // namespace eMule

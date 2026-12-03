@@ -363,6 +363,8 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushEd3kStakeTx:      return QStringLiteral("PushEd3kStakeTx");
     case T::ReadEd3kStakeClaim:   return QStringLiteral("ReadEd3kStakeClaim");
     case T::PushEd3kStakeLookup:  return QStringLiteral("PushEd3kStakeLookup");
+    case T::PushEd3kCredits:      return QStringLiteral("PushEd3kCredits");
+    case T::WatchEd3kCredits:     return QStringLiteral("WatchEd3kCredits");
     case T::GetEd3kFilters:       return QStringLiteral("GetEd3kFilters");
     case T::FollowEd3kFilter:     return QStringLiteral("FollowEd3kFilter");
     case T::UnfollowEd3kFilter:   return QStringLiteral("UnfollowEd3kFilter");
@@ -1723,6 +1725,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushEd3kStakeClaims:  emit ed3kStakeClaimsChanged(msg); break;
     case IpcMsgType::PushEd3kStakeTx:      emit ed3kStakeTx(msg); break;
     case IpcMsgType::PushEd3kStakeLookup:  emit ed3kStakeLookup(msg); break;
+    case IpcMsgType::PushEd3kCredits:      emit ed3kCreditsChanged(msg); break;
     case IpcMsgType::PushEd3kFiltersChanged: emit ed3kFiltersChanged(msg); break;
     case IpcMsgType::PushHosterItem:       emit hosterItemChanged(msg); break;
     case IpcMsgType::PushHosterItemRemoved: emit hosterItemRemoved(msg); break;

@@ -275,6 +275,8 @@ using Kind = PrefSpec::Kind;
     t << number("btI2pTunnelLength", 1, 7, "", "Hops per I2P tunnel. More = more anonymous, slower.");
     t << number("btI2pTunnelQuantity", 1, 16, "", "I2P tunnels each way.");
     t << text("btPublicTrackers", 16384, "Public trackers offered by the Torrent Creator, separated by spaces.");
+    t << text("btDefaultTrackers", 16384, "Trackers added to new public torrents (not private, not I2P), "
+              "separated by spaces. Magnets get them once their metadata shows they are public.");
     t << text("btI2pTrackers", 16384, "I2P trackers added to I2P torrents (and to all torrents in mixed "
               "mode), separated by spaces.");
     t << advanced(number("btI2pRouterPort", 1, 65535, "", "TCP and UDP port of the bundled I2P router."));
@@ -556,6 +558,9 @@ QString checkPreferencePatch(const QJsonObject& body, PrefChanges& out)
             value = value.toString().trimmed();
         if (const QString problem = preferenceProblem(*spec, value); !problem.isEmpty())
             return problem;
+        if (it.key() == QLatin1StringView("btDefaultTrackers"))
+            if (const QString bad = Preferences::badAnnounceUrl(Preferences::rpcUrlList(value)); !bad.isEmpty())
+                return QStringLiteral("Not an announce URL: %1").arg(bad);
         // JSON numbers arrive as doubles; the setters read integers
         if (spec->kind == Kind::Int && value.isDouble())
             value = static_cast<qint64>(value.toDouble());

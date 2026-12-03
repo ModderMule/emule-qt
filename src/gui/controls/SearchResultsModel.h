@@ -9,6 +9,8 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QHash>
+#include <QList>
+#include <QSet>
 #include <QString>
 
 #include <QAbstractItemModel>
@@ -262,9 +264,21 @@ public:
     /// Batch-update Usenet rows by release key (see usenetReleaseKey()).
     void updateUsenetKnownTypes(const QHash<QString, int>& typesByRelease);
 
+    /// #300, candidate files on: torrent rows of the same file as an eD2K row (equal size, like
+    /// name) are shown in that row; its download takes their bytes as candidates. Empty: none.
+    [[nodiscard]] std::vector<const SearchResultRow*> twinsOf(const SearchResultRow& r) const;
+    /// A torrent row shown in an eD2K row (twinsOf): left out of the list.
+    [[nodiscard]] bool isMergedTwin(int row) const;
+    /// Torrent rows shown in eD2K rows.
+    [[nodiscard]] int mergedTwinCount() const { return static_cast<int>(m_merged.size()); }
+
     /// hash → is that download paused or stopped (MFC Fg_DownloadStopped). Empty = never.
     using PausedLookup = std::function<bool(const QString& hash)>;
     void setPausedLookup(PausedLookup lookup);
+
+signals:
+    /// twinsOf / isMergedTwin changed: the proxy filters again.
+    void twinsChanged();
 
 private:
     [[nodiscard]] QVariant childData(const SearchResultRow& r, const SearchChildRow& c,
@@ -276,6 +290,9 @@ private:
     [[nodiscard]] int rowOfUid(quintptr uid) const { return m_rowByUid.value(uid, -1); }
     void reindexRows();
     [[nodiscard]] bool isDownloadPaused(const SearchResultRow& r) const;
+    /// Pairs eD2K and torrent rows of one file (twinsOf), while candidate files are on.
+    void updateTwins();
+    [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
 
     std::vector<SearchResultRow> m_rows;
     QHash<quintptr, int> m_rowByUid;
@@ -285,6 +302,9 @@ private:
     bool m_hasMeta = false;
 
     PausedLookup m_isPaused;
+    /// eD2K row uid → uids of its torrent twins; the twins themselves
+    QHash<quintptr, QList<quintptr>> m_twins;
+    QSet<quintptr> m_merged;
 };
 
 } // namespace eMule

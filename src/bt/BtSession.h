@@ -200,7 +200,8 @@ signals:
     void statusChanged();
     /// The info dictionary of a magnet arrived.
     void metadataReceived(const QString& id);
-    /// libtorrent's verdict on a piece of a torrent with a join attached.
+    /// libtorrent's verdict on a piece of a torrent (not of a hidden candidate).
+    // was: of a torrent with a join attached only
     void pieceResult(const QString& id, int piece, bool passed);
     /// libtorrent checked the files of a torrent with a join attached; follows the status
     /// update with the checked pieces, so havePieces is current.

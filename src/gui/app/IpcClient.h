@@ -535,6 +535,8 @@ signals:
     void ed3kStakeTx(const Ipc::IpcMessage& msg);
     /// [{id, found, paid, failed, to, amount, readyAt, kept}] — ReadEd3kStakeClaim answered (batch 13).
     void ed3kStakeLookup(const Ipc::IpcMessage& msg);
+    /// [{balance, pending, spent, nextSettle, ...}] — the HighSpeed Credits counters moved (at most 1/s).
+    void ed3kCreditsChanged(const Ipc::IpcMessage& msg);
     /// [] — filter lists or own verdicts changed: GetEd3kFilters.
     void ed3kFiltersChanged(const Ipc::IpcMessage& msg);
     /// [item] — a hoster download was added or changed.

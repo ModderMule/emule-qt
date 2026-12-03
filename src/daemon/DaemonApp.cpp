@@ -1727,7 +1727,7 @@ void DaemonApp::startWebServer()
         m_ed3kWebBackend = std::make_unique<DaemonEd3kWebBackend>();
     m_webServer->setEd3kBackend(m_ed3kWebBackend.get());
     if (!m_indexerWebBackend)
-        m_indexerWebBackend = std::make_unique<DaemonIndexerWebBackend>();
+        m_indexerWebBackend = std::make_unique<DaemonIndexerWebBackend>([this] { applyIndexerConfig(); });
     m_webServer->setIndexerBackend(m_indexerWebBackend.get());
     // Sonarr/Radarr Torznab searches and feed: kept across restarts like the backends
     if (!m_arrBridge)
@@ -2208,6 +2208,14 @@ void DaemonApp::startEd3kCandidates()
 #endif
         return nullptr;
     });
+#ifdef EMULE_HAVE_BITTORRENT
+    // #300: torrents as downloads too. Not under the anonymous key (the name search would tie
+    // the torrent to this node); its §4.2 set search goes first
+    if (m_btSession)
+        m_ed3kCandidates->setTorrents(
+            m_btSession.get(), [](const bt::BtTorrentRow&) { return !thePrefs.ed3kAnonTorrent(); },
+            [this](const QString& id) { return m_torrentJoin && m_torrentJoin->setSearching(id); });
+#endif
     m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
     m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
 #endif
@@ -2544,10 +2552,58 @@ void DaemonApp::connectIndexerPushes()
     });
 }
 
+void DaemonApp::watchTempDirs()
+{
+    constexpr int kTempDirLookMs = 60'000;
+    if (!m_tempDirWatch) {
+        m_tempDirWatch = new QTimer(this);
+        m_tempDirWatch->setInterval(kTempDirLookMs);
+        connect(m_tempDirWatch, &QTimer::timeout, this, &DaemonApp::watchTempDirs);
+        m_tempDirWatch->start();
+    }
+    if (m_tempDirLooking)
+        return;
+    m_tempDirLooking = true;
+    // stat calls of an offline share block: on a worker, the .part.met files of a dir back too
+    QThreadPool::globalInstance()->start([self = QPointer<DaemonApp>(this), dirs = thePrefs.tempDirs(),
+                                          gone = m_tempDirsGone] {
+        QSet<QString> nowGone;
+        QStringList back;
+        for (const QString& d : dirs) {
+            if (!QFileInfo(d).isDir())
+                nowGone.insert(d);
+            else if (gone.contains(d))
+                back << d;
+        }
+        std::vector<PartMetPreload> mets;
+        for (const QString& path : DownloadQueue::partMetFiles(back))
+            mets.push_back(PartMetPreload::read(path));
+        QMetaObject::invokeMethod(self.data(), [self, nowGone, back, mets = std::move(mets)] {
+            if (!self)
+                return;
+            self->m_tempDirLooking = false;
+            for (const QString& d : nowGone)
+                if (!self->m_tempDirsGone.contains(d))
+                    logWarning(QStringLiteral("Temp folder not available: %1").arg(d));
+            self->m_tempDirsGone = nowGone;
+            if (back.isEmpty())
+                return;
+            const int ed2k = theApp.downloadQueue ? theApp.downloadQueue->takeUpPartMets(mets) : 0;
+            logInfo(QStringLiteral("Temp folder available again: %1 — %2 eD2K download(s) taken up")
+                        .arg(back.join(QStringLiteral(", "))).arg(ed2k));
+            if (self->m_ed3kDownloads)
+                self->m_ed3kDownloads->rescanTempDirs();
+            if (self->m_hosterJoin)
+                self->m_hosterJoin->rescanTempDirs();
+        }, Qt::QueuedConnection);
+    });
+}
+
 void DaemonApp::onCoreLoaded()
 {
     logInfo(QStringLiteral("Core loaded — networks starting"));
     startWebServer();
+    watchTempDirs();
     s_loadStage.clear();
     // Ahead of the replay: the GUI should drop its "loading" notice before the
     // lists it was waiting for arrive

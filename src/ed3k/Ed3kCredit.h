@@ -20,6 +20,13 @@
 /// - The first credits: while the balance is 0, what is pending is settled 1 to 3 h (random, the
 ///   time is kept over a restart) after it is there, not after the 24 to 48 h of the core
 ///   (§6.2; §9: a random time hides single transfers). Without coin the core asks a peer (§4.3).
+///   The core settles sooner by itself with gas to spare (6-12 h) or 500 credits pending (1-3 h).
+/// - Settle to spend: a highspeed download (per file or the autostart) that the balance can't
+///   start but balance + pending can settles the receipts at least 30 min old, 2-10 min later
+///   (random), at most once per hour (§6.2: not right after a transfer).
+/// - Counters (balance, pending earned and spent, next settlement) go out within 1 s of a receipt
+///   as countersChanged (PushEd3kCredits); the core reads the balance every visibleReadS while a
+///   GUI shows it (setWatched).
 /// - Priority slots (always sold, with endpoints): the engine's queue policy (queueAuto, on from start) grants a
 ///   CreditSlotHint itself (ffi.md "The queue policy"); this class only counts them.
 /// - Bids: bidMaxPrice for every root of an ed3k download (FileStatus seen), 0 = none.
@@ -112,6 +119,11 @@ public:
         std::uint64_t kibTaken = 0;
         std::uint32_t pendingReceipts = 0;  ///< taken, not settled yet
         std::uint64_t pendingMicro = 0;     ///< µ they would bring (estimate)
+        std::uint64_t pendingSpent = 0;     ///< µ signed to uploaders, not settled yet (the balance loses it)
+        std::uint64_t nextSettle = 0;       ///< unix s of the next settlement; 0: none due
+        bool settling = false;              ///< a settlement is out
+        bool viaRelay = false;              ///< settled through a peer (no gas, §4.3)
+        std::uint64_t earnRate = 0;         ///< µ per hour over the last 15 min
         std::optional<bool> coin;           ///< gas for a settlement of its own; empty: not read yet
         std::uint64_t slotHints = 0;        ///< priority turns the lane gave
         std::uint64_t lateBids = 0;         ///< turns lost to late payment
@@ -230,14 +242,23 @@ public:
     ::ed3k::Result<> readClaim(std::uint64_t id);
     /// Reads every claim not paid again (creditStakeClaim); answers update the list.
     void refreshClaims();
+    /// A GUI shows the balance: the core reads it every visibleReadS (else every 10 min).
+    void setWatched(bool on);
+    /// A GUI shows the balance now (WatchEd3kCredits, sent every 30 s): watched for 75 s more.
+    void watchBeat();
+
+    /// Settle to spend: µ the highspeed downloads wanted now need at least; 0: none waits.
+    [[nodiscard]] std::uint64_t spendWanted() const;
     [[nodiscard]] std::vector<StakeClaim> claims() const { return m_status.claims; }
 
 signals:
     /// creditConfigure comes: the core drops its credit state (save it) / took it (give it back).
     void aboutToConfigure();
     void configured();
-    /// Status changed (at most once a second for the counters).
+    /// Status changed (keys, configuration, balance read, transactions).
     void statusChanged();
+    /// Counters moved (receipts, pending): at most once a second.
+    void countersChanged();
     /// The stake claims changed (added, read again, claimed, paid).
     void stakeChanged();
     /// A stake transaction moved: @p what ED3K_CREDIT_TX_BURN_FOR_STAKE / _CLAIM_STAKE,
@@ -280,6 +301,12 @@ private:
     bool readPending();
     /// The first credits (balance 0) after 1 to 3 h.
     void settleFirst();
+    /// Settle to spend: starts m_spendSettle when a wanted highspeed download waits for pending credits.
+    void checkSpendSettle();
+    void onSpendSettle();
+    void applyWatch();
+    /// A receipt taken: what it brings, for the earning rate.
+    void noteEarned(const ::ed3k::event::CreditAddress& issuer, std::uint32_t day, std::uint64_t kibNew, std::uint64_t spent);
     void onStakeEvent(const ::ed3k::Event& event);
     void loadClaims();
     void saveClaims() const;
@@ -315,6 +342,14 @@ private:
     QByteArray m_receiptsSaved;      ///< as last written
     QTimer m_saveSoon;               ///< a receipt was taken or signed
     qint64 m_settleAt = 0;           ///< unix s of the next settleFirst(); 0: none
+    QTimer m_spendSettle;            ///< settle to spend, after a random 2-10 min
+    qint64 m_spendSettledAt = 0;     ///< unix s of the last one
+    bool m_watched = false;          ///< a GUI shows the balance
+    QTimer m_watchExpiry;            ///< no watchBeat for 75 s: not watched
+    std::uint8_t m_sharePct = 50;    ///< the uploader's share as read (§6.2)
+    /// (issuer, day) → cumulative µ spent taken; (ms, µ) earned per receipt over 15 min
+    std::map<std::pair<::ed3k::event::CreditAddress, std::uint32_t>, std::uint64_t> m_spentTaken;
+    std::deque<std::pair<std::int64_t, std::uint64_t>> m_earned;
     /// (holder, day) → cumulative KiB signed (a receipt's kib is of the whole day)
     std::map<std::pair<::ed3k::event::CreditAddress, std::uint32_t>, std::uint64_t> m_kibSigned;
 };

@@ -390,6 +390,9 @@ private:
     void setIPv6Reachability(IPv6Reachability r, IPv6ProofSource src);
     /// Log a peer-gate flip; on open, fire onPublicIPv6Changed so connected peers learn it.
     void noteIPv6GateChange();
+    /// Kad source records carry the advertised IPv6 (TAG_IPV6): when it changes, every file
+    /// is due for a source publish again (aMule ShouldRepublishKadSources; not MFC).
+    void noteKadSourceIPv6();
     /// Distinct peers required before a candidate is adopted (>= 1).
     [[nodiscard]] std::size_t peerConfirmThreshold() const;
     /// Distinct servers required before a corroborated IPv4 is adopted (>= 1).
@@ -421,6 +424,8 @@ private:
     std::optional<uint16> m_listenUdpPort;
     /// Last effective address reported by noteEffectiveIPv6Change().
     Address m_publicIPv6Announced;
+    /// The IPv6 the Kad source records went out with, as noteKadSourceIPv6() saw it.
+    Address m_kadSourceIPv6;
 
     /// Peer-corroboration (tier 3): a candidate v6 is adopted once the number of distinct
     /// fresh peers claiming it reaches the configured threshold. Reelect mode — peer hellos

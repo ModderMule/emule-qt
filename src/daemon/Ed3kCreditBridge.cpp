@@ -195,6 +195,10 @@ void answer(const IpcMessage& msg, ed3k::Ed3kCredit& c, const std::function<void
     case IpcMsgType::SetEd3kCreditFiles:
         reply(setCreditFiles(msg, c));
         break;
+    case IpcMsgType::WatchEd3kCredits:
+        c.watchBeat();
+        reply(IpcMessage::makeResult(seq, true));
+        break;
     default:
         reply(IpcMessage::makeError(seq, 400, QStringLiteral("Unknown ed3k request")));
         break;
@@ -231,7 +235,8 @@ QCborMap chainStatusToCbor()
 bool isCreditRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return (t >= 1020 && t <= 1027) || type == IpcMsgType::GetEd3kCreditFiles || type == IpcMsgType::SetEd3kCreditFiles;
+    return (t >= 1020 && t <= 1027) || type == IpcMsgType::GetEd3kCreditFiles || type == IpcMsgType::SetEd3kCreditFiles
+           || type == IpcMsgType::WatchEd3kCredits;
 }
 
 bool carriesKey(IpcMsgType type)
@@ -245,7 +250,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     if (!isCreditRequest(msg.type()))
         return false;
     // ed3k off: nothing under config/ed3k is written
-    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::ExportEd3kCreditKey, IpcMsgType::GetEd3kStakeClaims, IpcMsgType::ReadEd3kStakeClaim, IpcMsgType::GetEd3kCreditFiles},
+    if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::ExportEd3kCreditKey, IpcMsgType::GetEd3kStakeClaims, IpcMsgType::ReadEd3kStakeClaim, IpcMsgType::GetEd3kCreditFiles,
+                                         IpcMsgType::WatchEd3kCredits},
                                       reply))
         return true;
 #ifdef EMULE_HAVE_ED3K
@@ -270,6 +276,33 @@ QCborArray peersToCbor()
                                 {QStringLiteral("proved"), p.proved}});
 #endif
     return out;
+}
+
+QCborMap countersToCbor()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_credit)
+        return {};
+    const auto st = s_credit->status();
+    const auto i64 = [](std::uint64_t v) { return qint64(std::min<std::uint64_t>(v, INT64_MAX)); };
+    return QCborMap{
+        {QStringLiteral("configured"), st.configured},
+        {QStringLiteral("problem"), st.problem},
+        {QStringLiteral("balance"), st.balance ? i64(*st.balance) : qint64(-1)},
+        {QStringLiteral("pending"), i64(st.pendingMicro)},
+        {QStringLiteral("spent"), i64(st.pendingSpent)},
+        {QStringLiteral("pendingReceipts"), i64(st.pendingReceipts)},
+        {QStringLiteral("coin"), st.coin ? (*st.coin ? 2 : 1) : 0},
+        {QStringLiteral("nextSettle"), i64(st.nextSettle)},
+        {QStringLiteral("settling"), st.settling},
+        {QStringLiteral("viaRelay"), st.viaRelay},
+        {QStringLiteral("earnRate"), i64(st.earnRate)},
+        {QStringLiteral("overdrawn"), st.overdrawn},
+        {QStringLiteral("ledgerDown"), st.ledgerDown},
+    };
+#else
+    return {};
+#endif
 }
 
 QCborMap statusToCbor()
@@ -309,6 +342,11 @@ QCborMap statusToCbor()
         {QStringLiteral("pendingReceipts"), i64(st.pendingReceipts)},
         {QStringLiteral("pending"), i64(st.pendingMicro)},
         {QStringLiteral("coin"), st.coin ? (*st.coin ? 2 : 1) : 0},
+        {QStringLiteral("spent"), i64(st.pendingSpent)},
+        {QStringLiteral("nextSettle"), i64(st.nextSettle)},
+        {QStringLiteral("settling"), st.settling},
+        {QStringLiteral("viaRelay"), st.viaRelay},
+        {QStringLiteral("earnRate"), i64(st.earnRate)},
         {QStringLiteral("slotHints"), i64(st.slotHints)},
         {QStringLiteral("lateBids"), i64(st.lateBids)},
         {QStringLiteral("wrongChain"), wrong},
@@ -342,6 +380,12 @@ void connectPushes(ed3k::Ed3kCredit& credit, std::function<void(const IpcMessage
 {
 #ifdef EMULE_HAVE_ED3K
     using C = ed3k::Ed3kCredit;
+    // the counters alone (at most 1/s): the HighSpeed Credits counter
+    QObject::connect(&credit, &C::countersChanged, &credit, [broadcast] {
+        IpcMessage m(IpcMsgType::PushEd3kCredits, 0);
+        m.append(countersToCbor());
+        broadcast(m);
+    });
     QObject::connect(&credit, &C::stakeChanged, &credit, [broadcast] {
         IpcMessage m(IpcMsgType::PushEd3kStakeClaims, 0);
         m.append(stakeToCbor());

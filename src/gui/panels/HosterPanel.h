@@ -68,6 +68,10 @@ public:
     void promptAddLinks(const QStringList& prefill = {});
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
     void setCreditStatus(const QCborMap& credit);
+    /// PushEd3kCredits: the counters alone.
+    void setCreditCounters(const QCborMap& counters);
+    /// Whether the HighSpeed Credits counter is on screen (the core reads the balance more often).
+    [[nodiscard]] bool creditsShown() const;
     [[nodiscard]] QAction* addLinksAction() const { return m_addAction; }
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
     void openContainerFiles(const QStringList& paths);

@@ -1748,6 +1748,9 @@ const Ed3kHosterAccount* Ed3kHosterJoin::accountEntry(const QString& host) const
 
 void Ed3kHosterJoin::begin(Entry& e)
 {
+    // disk unplugged: what is kept stays, Resume once it is back
+    if ((!e.have.empty() || e.wholeAt > 0) && failIfTempGone(e))
+        return;
     // verified blocks stay: the item goes on under its root from where it stood
     const bool keep = e.root && !e.have.empty() && QFileInfo(e.item.file).isFile();
     // rootless: the bytes kept stay too (startRootless hashes them again)
@@ -2005,6 +2008,8 @@ void Ed3kHosterJoin::startRootless(Entry& e)
     e.link = *link;
     if (e.item.file.isEmpty())
         e.item.file = partPathFor(e.key);
+    if (e.wholeAt > 0 && failIfTempGone(e))
+        return;
     QDir().mkpath(QFileInfo(e.item.file).path());
     // the bytes of an earlier run are hashed again and the link goes on there; else from 0
     if (e.wholeAt >= kMinResume && QFileInfo(e.item.file).size() >= qint64(e.wholeAt)) {
@@ -2683,6 +2688,8 @@ void Ed3kHosterJoin::resumeRootless(Entry& e)
             logInfo(QStringLiteral("%1: goes on at %2 of the bytes kept").arg(argStr(e->item.host), argStr(*at)));
             e->wholeAt = *at;
             e->item.done = *at;
+        } else if (failIfTempGone(*e)) {
+            return;   // unplugged meanwhile: the bytes stay
         } else {
             logWarning(QStringLiteral("%1: the bytes kept cannot be taken up, the link starts over").arg(e->item.host));
             QFile::remove(e->item.file);
@@ -5484,6 +5491,16 @@ void Ed3kHosterJoin::onProxyCheck(quint32 id, const QString& url, const Resolver
         e->item.name = safeName(ev.name, kNoName);
     changed(*e);
     tell();
+}
+
+bool Ed3kHosterJoin::failIfTempGone(Entry& e)
+{
+    const QString dir = QFileInfo(e.item.file.isEmpty() ? partPathFor(e.key) : e.item.file).absolutePath();
+    if (QFileInfo(dir).isDir())
+        return false;
+    release(e, true);
+    setState(e, State::Failed, Reason::WriteFailed, QStringLiteral("temp folder not available: %1").arg(dir));
+    return true;
 }
 
 } // namespace eMule::ed3k

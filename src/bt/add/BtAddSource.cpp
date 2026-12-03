@@ -1,4 +1,5 @@
 #include "add/BtAddSource.h"
+#include "BtTrackerList.h"
 
 #include <libtorrent/error_code.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -141,6 +142,33 @@ bool BtAddSource::applyI2p(lt::add_torrent_params& atp, const BtSettings& s, std
     }
     spreadI2pTiers(atp.trackers, atp.tracker_tiers);
     return i2p;
+}
+
+bool BtAddSource::applyDefaultTrackers(lt::add_torrent_params& atp, const BtSettings& s)
+{
+    if (s.defaultTrackers.isEmpty() || (atp.flags & lt::torrent_flags::i2p_torrent))
+        return false;
+    if (!atp.ti)
+        return true;
+    if (atp.ti->priv())
+        return false;
+    atp.tracker_tiers.resize(atp.trackers.size(), 0);
+    QList<BtTrackerEntry> current;
+    current.reserve(static_cast<qsizetype>(atp.trackers.size()));
+    for (std::size_t i = 0; i < atp.trackers.size(); ++i)
+        current.append({QString::fromStdString(atp.trackers[i]), atp.tracker_tiers[i]});
+    const QList<BtTrackerEntry> out = editTrackerList(current, {s.defaultTrackers, {}, false, true});
+    if (out.size() == current.size())
+        return false;
+    atp.trackers.clear();
+    atp.tracker_tiers.clear();
+    for (const BtTrackerEntry& e : out) {
+        atp.trackers.push_back(e.url.toStdString());
+        atp.tracker_tiers.push_back(e.tier);
+    }
+    // mixed mode: the I2P trackers stay after the clearnet ones
+    spreadI2pTiers(atp.trackers, atp.tracker_tiers);
+    return false;
 }
 
 bool BtAddSource::applyStopAfterMetadata(lt::add_torrent_params& atp, const BtSettings& s,

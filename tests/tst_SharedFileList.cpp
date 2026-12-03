@@ -91,6 +91,8 @@ private slots:
     // Incremental reload, hashing retries, the watcher
     void kadPublishTimes_surviveARestartUntilTheFilesChange();
     void kadPublishStore_roundTripAndDamage();
+    void kadSourcePublish_dueAgainWhenAdvertisedIPv6Changes();
+    void kadSourcePublish_dueAgainWhenKadIPv4Changes();
     void hashing_aFileChangedSinceTheScanIsNotAFailure();
     void hashFailure_givenUpSurvivesARestart();
     void hashOrder_coldStartTakesTheSmallFilesFirst();
@@ -1107,6 +1109,75 @@ void tst_SharedFileList::kadPublishTimes_surviveARestartUntilTheFilesChange()
         QVERIFY(shared.keywordIsDue(*holiday, now + 60));
         QVERIFY(!shared.keywordIsDue(*winter, now + 60));
     }
+}
+
+void tst_SharedFileList::kadSourcePublish_dueAgainWhenAdvertisedIPv6Changes()
+{
+    // source records carry our IPv6 (TAG_IPV6): a new one makes every file due (aMule)
+    ShareEnv env;
+    env.put(QStringLiteral("alpha.bin"), QByteArray(700, 'a'));
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+    KnownFile* file = nullptr;
+    shared.forEachFile([&](KnownFile* f) { file = f; });
+    QVERIFY(file);
+
+    const bool hadAssume = thePrefs.ipv6AssumeReachable();
+    SharedFileList* hadList = theApp.sharedFileList;
+    thePrefs.setIpv6AssumeReachable(true);
+    theApp.sharedFileList = &shared;
+    const auto restore = qScopeGuard([&] {
+        theApp.setPublicIPv6Override(Address{});
+        theApp.sharedFileList = hadList;
+        thePrefs.setIpv6AssumeReachable(hadAssume);
+    });
+
+    const time_t later = std::time(nullptr) + 3600;
+    const Address a = Address::fromString(QStringLiteral("2606:4700::42"));
+    theApp.setPublicIPv6Override(a);
+    file->setLastPublishTimeKadSrc(later);
+    theApp.setPublicIPv6Override(a);   // unchanged: stays published
+    QCOMPARE(file->lastPublishTimeKadSrc(), later);
+    theApp.setPublicIPv6Override(Address::fromString(QStringLiteral("2606:4700::43")));
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+    file->setLastPublishTimeKadSrc(later);
+    theApp.setPublicIPv6Override(Address{});   // withdrawn: the records name it, due too
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+}
+
+void tst_SharedFileList::kadSourcePublish_dueAgainWhenKadIPv4Changes()
+{
+    // the storing node keeps the IPv4 the publish came from: a new one makes every file due
+    ShareEnv env;
+    env.put(QStringLiteral("alpha.bin"), QByteArray(700, 'a'));
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+    KnownFile* file = nullptr;
+    shared.forEachFile([&](KnownFile* f) { file = f; });
+    QVERIFY(file);
+
+    SharedFileList* hadList = theApp.sharedFileList;
+    theApp.sharedFileList = &shared;
+    kad::Kademlia kad;
+    kad.start();
+    const auto restore = qScopeGuard([&] {
+        kad.getPrefs()->setIPAddress(0);
+        kad.stop();
+        theApp.sharedFileList = hadList;
+    });
+
+    const time_t later = std::time(nullptr) + 3600;
+    kad.getPrefs()->setIPAddress(0);
+    kad.getPrefs()->setIPAddress(0x2D010101);   // first address: nothing published yet
+    file->setLastPublishTimeKadSrc(later);
+    kad.getPrefs()->setIPAddress(0x2D010101);   // unchanged: stays published
+    QCOMPARE(file->lastPublishTimeKadSrc(), later);
+    kad.getPrefs()->setIPAddress(0x2D010102);
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
 }
 
 void tst_SharedFileList::kadPublishStore_roundTripAndDamage()

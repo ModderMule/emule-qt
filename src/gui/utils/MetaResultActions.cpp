@@ -16,8 +16,10 @@
 #include "enodemeta/LinkContainer.h"
 #include "prefs/Preferences.h"
 #include "utils/Ed2kLinkImporter.h"
+#include "utils/Log.h"
 #include "utils/NzbAdd.h"
 #include "utils/StatusBarNotifier.h"
+#include "utils/TorrentLinks.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -28,6 +30,7 @@
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUrl>
 
 namespace eMule {
 
@@ -239,8 +242,34 @@ void MetaResultActions::saveIndexerFiles(quint32 searchID, const QList<IndexerFi
 
 void MetaResultActions::copyIndexerMagnets(quint32 searchID, const QList<IndexerFile>& rows)
 {
-    for (const IndexerFile& row : rows)
-        fetchAndSaveIndexer(searchID, row, {}, true);   // no path: a magnet only
+    if (rows.isEmpty())
+        return;
+    // one clipboard copy once every row answered, in row order
+    struct Pending {
+        QStringList links;
+        qsizetype left = 0;
+    };
+    auto pending = std::make_shared<Pending>();
+    pending->links.resize(rows.size());
+    pending->left = rows.size();
+    QPointer<MetaResultActions> self(this);
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        fetchIndexerMagnet(searchID, rows.at(i), [self, pending, i, title = rows.at(i).title](const QString& magnet) {
+            pending->links[i] = magnet;
+            if (magnet.isEmpty())
+                logWarning(QStringLiteral("Search: no magnet link for \"%1\"").arg(title));
+            if (--pending->left > 0 || !self)
+                return;
+            QList<Row> found;
+            for (const QString& link : std::as_const(pending->links))
+                if (!link.isEmpty())
+                    found.append(Row{.magnet = link});
+            if (found.isEmpty())
+                self->warn(tr("The selected results have no magnet link."));
+            else
+                copyMagnets(found);
+        });
+    }
 }
 
 void MetaResultActions::manageAccount(const QString& serverAddr, const QString& serverName)
@@ -465,12 +494,15 @@ void MetaResultActions::fetchAndDownloadLinks(quint32 searchID, const Row& row)
 void MetaResultActions::fetchAndAddTorrent(quint32 searchID, const Row& row)
 {
     QPointer<MetaResultActions> self(this);
-    // the .torrent is gone or refused: the row's magnet still names it
-    const auto viaMagnet = [self, row](const QString&) {
-        return self && !row.magnet.isEmpty()
-            && Ed2kLinkImporter::sendTorrentLinks({row.magnet}, self->m_parent);
+    // the .torrent is gone or refused: the row's magnet still names it. Log only, no window.
+    const auto viaMagnet = [self, row](const QString& reason) {
+        if (!self || row.magnet.isEmpty() || !Ed2kLinkImporter::sendTorrentLinks({row.magnet}, self->m_parent))
+            return false;
+        logWarning(QStringLiteral("Search: no .torrent for \"%1\" from the server (%2), added via magnet link")
+                       .arg(row.name, reason));
+        return true;
     };
-    fetchMeta(searchID, row, tr("Could not download \"%1\": %2"), [self, row](const QCborMap& data) {
+    fetchMeta(searchID, row, tr("Could not download \"%1\": %2"), [self, row, viaMagnet](const QCborMap& data) {
         if (!self)
             return;
         const QByteArray content = data.value(QStringLiteral("content")).toByteArray();
@@ -485,7 +517,8 @@ void MetaResultActions::fetchAndAddTorrent(quint32 searchID, const Row& row)
             for (const QCborValue& v : data.value(QStringLiteral("rowFiles")).toArray())
                 wanted.append(int(v.toInteger(-1)));
         }
-        if (!Ed2kLinkImporter::sendTorrentFile(name, content, self->m_parent, wanted))
+        if (!Ed2kLinkImporter::sendTorrentFile(name, content, self->m_parent, wanted)
+            && !viaMagnet(QStringLiteral("empty torrent")))
             self->warn(tr("Could not add \"%1\": the torrent is empty.").arg(row.name));
     }, viaMagnet);
 }
@@ -556,6 +589,39 @@ void MetaResultActions::fetchAndSaveIndexer(quint32 searchID, const IndexerFile&
             return;
         }
         StatusBarNotifier::post(tr("Saved %1").arg(QDir::toNativeSeparators(target)));
+    });
+}
+
+void MetaResultActions::fetchIndexerMagnet(quint32 searchID, const IndexerFile& row,
+                                           std::function<void(const QString&)> done)
+{
+    if (!m_ipc || !m_ipc->isConnected()) {
+        done({});
+        return;
+    }
+    IpcMessage msg(IpcMsgType::InspectIndexerResult);
+    msg.append(static_cast<qint64>(searchID));
+    msg.append(row.resultId);
+    msg.append(true);   // raw: the magnet, or the .torrent's info hashes
+    m_ipc->sendRequest(std::move(msg), [row, done = std::move(done)](const IpcMessage& resp) {
+        if (!resp.isValid() || !resp.fieldBool(0)) {
+            done({});
+            return;
+        }
+        const QCborMap data = resp.fieldMap(1);
+        if (data.value(QStringLiteral("kind")).toString() == QLatin1String("magnet")) {
+            done(data.value(QStringLiteral("magnet")).toString());
+            return;
+        }
+        QString name = data.value(QStringLiteral("name")).toString();
+        if (name.isEmpty())
+            name = row.title;
+        QString magnet = eMule::gui::torrentMagnetLink(data.value(QStringLiteral("infoHashV1")).toString(), name);
+        const QString v2 = data.value(QStringLiteral("infoHashV2")).toString();
+        if (magnet.isEmpty() && !v2.isEmpty())   // v2-only torrent
+            magnet = QStringLiteral("magnet:?xt=urn:btmh:1220%1&dn=%2")
+                         .arg(v2, QString::fromUtf8(QUrl::toPercentEncoding(name)));
+        done(magnet);
     });
 }
 

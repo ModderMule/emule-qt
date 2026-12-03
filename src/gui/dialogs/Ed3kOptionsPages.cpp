@@ -296,7 +296,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_loading = true;
     m_enabledCheck->setChecked(p.value(QStringLiteral("ed3kEnabled")).toBool(true));
     m_jointDownloadsCheck->setChecked(p.value(QStringLiteral("ed3kJointDownloads")).toBool(true));
-    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(false));
+    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(true));
     m_shareUsenetCheck->setChecked(p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true));
     m_archiveContentsCheck->setChecked(p.value(QStringLiteral("ed3kArchiveContents")).toBool(true));
     m_ownSetsWatchCheck->setChecked(p.value(QStringLiteral("ed3kOwnSetsWatch")).toBool(true));
@@ -542,6 +542,7 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kCreditRpc(linesOf(m_creditRpcEdit));
     Ed3kCreditPrefs credit = creditPrefs();
     credit.useCredits = thePrefs.ed3kCredit().useCredits;   // YAML only
+    credit.visibleReadS = thePrefs.ed3kCredit().visibleReadS;   // YAML only
     thePrefs.setEd3kCredit(credit);
     Ed3kHosterPrefs h = hosterPrefs();
     // without a daemon the stored passwords are here: keep those not typed again, and the
@@ -679,13 +680,13 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     compatOuter->addWidget(m_jointDownloadsCheck);
     m_candidatesCheck = new QCheckBox(tr("Enable candidate files download"), compatGroup);
     m_candidatesCheck->setToolTip(
-        tr("<p>eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have "
-           "exactly the same size and a like name.</p>"
+        tr("<p>eD2K, ed3k and torrent downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that "
+           "have exactly the same size and a like name. Search results found on eD2K and as a torrent are shown as one row.</p>"
            "<p>This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, "
            "under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody "
            "says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. "
            "So ALIAS records are tried first.</p>"
-           "<p>The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to "
+           "<p>The hash you added always wins: a candidate may only fetch two parts (or pieces) until its data passes that hash. If it turns out to "
            "be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. "
            "Not used while hiding. eD2K downloads need the option above too.</p>"));
     compatOuter->addWidget(m_candidatesCheck);

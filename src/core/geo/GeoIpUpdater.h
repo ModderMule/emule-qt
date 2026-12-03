@@ -9,8 +9,9 @@
 ///
 /// DB-IP Country Lite (#100: MaxMind blocks CN) needs no account: a monthly
 /// dbip-country-lite-YYYY-MM.mmdb.gz; the current month falls back to the previous
-/// one while it isn't published yet. Each source has its own file; while the
-/// selected one is missing the other stays loaded.
+/// one while it isn't published yet. Each source has its own file; the one with
+/// the newest build is loaded (the selected source wins a tie), so a stale file
+/// of the selected source never hides a newer download or bundle of the other.
 ///
 /// Releases also ship a copy in config/; start() adopts it when its build is newer
 /// than the live one, so neither a release nor a download ever rolls the other back.
@@ -52,8 +53,8 @@ public:
     [[nodiscard]] QString databasePath() const;
     [[nodiscard]] QString databasePathFor(GeoIpSource source) const;
 
-    /// Open the selected source's file (the other one while it's missing) and drop
-    /// the failure back-off. Called after the source pref changed.
+    /// Open the newest build of both sources' files (selected one on a tie) and
+    /// drop the failure back-off. Called after the source pref changed.
     void reloadForSource();
 
     /// Tests point this at a local server; defaults to the MaxMind permalink.
@@ -77,7 +78,7 @@ signals:
 private:
     bool adoptBundledDatabase();
     bool openDatabase(const QString& path);
-    [[nodiscard]] bool selectedLoaded() const;
+    void openNewest();
     [[nodiscard]] QUrl dbIpUrl(int monthsBack) const;
     void startRequest(const QUrl& url);
     void onDownloaded(const HttpFileDownload::Result& r);

@@ -255,6 +255,8 @@ public:
     /// @p packageId an existing package: they join it instead (wins over @p package).
     /// @p passwords: archive passwords for the unpack (a container's)
     /// @p keptEntries: the archive entries to extract (Item::keptEntries)
+    /// a temp dir back (disk plugged in again): its items taken up
+    void rescanTempDirs() { scanTempDirs(); }
     QList<quint32> addMirrored(const QList<QStringList>& files, const QString& package = {},
                                quint32 packageId = 0, const QStringList& passwords = {},
                                const QHash<QString, QStringList>& keptEntries = {});
@@ -562,6 +564,8 @@ private:
 
     /// The steps of a pasted link.
     void begin(Entry& e);
+    /// temp folder gone (disk unplugged): Failed, the bytes kept for a Resume once it is back
+    bool failIfTempGone(Entry& e);
     void onMatched(Entry& e, const ResolverEvent& ev);
     void lookUp(Entry& e);
     void onAliasFound(const ::ed3k::event::AliasFound& found);

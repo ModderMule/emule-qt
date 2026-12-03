@@ -11,6 +11,7 @@
 #include <QHash>
 #include <QMutex>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QStorageInfo>
 
 #if defined(Q_OS_WIN)
@@ -139,9 +140,31 @@ std::uint64_t freeDiskSpace(const QString& path)
     return tryFreeDiskSpace(path).value_or(0);
 }
 
+bool volumeMissing(const QString& path)
+{
+    if (path.isEmpty())
+        return false;
+    QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    while (!QFileInfo::exists(probe)) {
+        const QString parent = QFileInfo(probe).absolutePath();
+        if (parent == probe)
+            return true;   // a drive or share root gone
+        probe = parent;
+        // the first folder that exists holds mounted volumes: the one below it is unplugged
+        static const QRegularExpression kMountParent(
+            QStringLiteral("^(/Volumes|/mnt|/media|/media/[^/]+|/run/media/[^/]+)$"));
+        if (kMountParent.match(probe).hasMatch())
+            return true;
+    }
+    return false;
+}
+
 std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path)
 {
     if (path.isEmpty())
+        return std::nullopt;
+    // the climb below would read the boot disk for an unplugged one
+    if (volumeMissing(path))
         return std::nullopt;
 
     // ⚠️ QStorageInfo answers for a path that does not exist by being *invalid*,

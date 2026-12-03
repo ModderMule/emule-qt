@@ -504,6 +504,9 @@
     <ClCompile Include="utils\FolderList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\CandidateName.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\PathUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1416,6 +1419,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FolderList.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CandidateName.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PathUtils.h">

@@ -20,10 +20,12 @@ struct BtTrackerEntry {
 };
 
 /// One tracker edit. @p exact: the list becomes @p add (in that order), @p remove ignored.
+/// @p ownTiers: each added URL in a tier of its own after the last (default trackers, #302).
 struct BtTrackerEdit {
     QStringList add;
     QStringList remove;
     bool exact = false;
+    bool ownTiers = false;
 };
 
 /// @p current with @p edit applied. URLs trimmed, empty and duplicate ones dropped.

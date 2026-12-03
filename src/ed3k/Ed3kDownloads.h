@@ -157,6 +157,8 @@ public:
     /// files without a target to @p incomingDir.
     void setDirs(const QStringList& tempDirs, const QString& incomingDir);
     void setDirs(const QString& tempDir, const QString& incomingDir) { setDirs(QStringList{tempDir}, incomingDir); }
+    /// a temp dir back (disk plugged in again): its downloads taken up
+    void rescanTempDirs() { scanTempDirs(); }
     /// The incoming dir of a category (eMule's categories); empty: the incoming dir.
     void setCategoryDir(std::function<QString(int)> dirOf) { m_categoryDir = std::move(dirOf); }
     /// After a file was verified and moved (and shared here).
@@ -358,6 +360,8 @@ private:
     /// The 4 MiB pieces held while it runs (with block values).
     void sharePieces(Entry& e);
     void fail(Entry& e, const QString& error);
+    /// the part file's folder gone (temp on an unplugged disk)
+    [[nodiscard]] static bool tempFolderGone(const Entry& e);
     /// A verified block into the part file; false: not taken.
     bool storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data);
 

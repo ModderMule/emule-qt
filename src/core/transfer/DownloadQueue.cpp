@@ -46,6 +46,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDirIterator>
+#include <QSet>
 #include <QTimer>
 
 #include <ctime>
@@ -174,6 +175,22 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
                       argStr(partFile->gapList().size()),
                       argStr(static_cast<uint64>(partFile->completedSize())),
                       argStr(static_cast<uint64>(partFile->fileSize()))));
+}
+
+int DownloadQueue::takeUpPartMets(const std::vector<PartMetPreload>& mets)
+{
+    QSet<QString> loaded;
+    for (const PartFile* f : m_items)
+        if (f)
+            loaded.insert(QFileInfo(f->fullName() + QStringLiteral(".met")).absoluteFilePath());
+    const qsizetype before = m_items.size();
+    for (const PartMetPreload& pre : mets)
+        if (!loaded.contains(QFileInfo(pre.metPath).absoluteFilePath()))
+            loadPartMet(pre.metPath, &pre);
+    const int added = int(m_items.size() - before);
+    if (added > 0)
+        sortByPriority();
+    return added;
 }
 
 // ===========================================================================

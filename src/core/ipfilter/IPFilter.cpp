@@ -15,6 +15,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <queue>
@@ -438,6 +440,115 @@ int IPFilter::loadFromFile(const QString& filePath)
     emit filterLoaded(entryCount());
     emit filterChanged();
     return entryCount();
+}
+
+// ---------------------------------------------------------------------------
+// List stamps — stated version / build date
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// Stamps sit in the header; don't scan millions of ranges for one
+constexpr qsizetype kStampScanBytes = 8192;
+constexpr int kStampScanLines = 64;
+
+/// "2026-11-01", "2026.11.01", "20261101", optionally "12:34[:56]" after it
+[[nodiscard]] QDateTime parseStampDate(const QString& text)
+{
+    static const QRegularExpression re(QStringLiteral(
+        R"((?<!\d)((?:19|20)\d\d)[-./]?(\d\d)[-./]?(\d\d)(?!\d)(?:[ T_]?(\d\d):?(\d\d)(?::?(\d\d))?)?)"));
+    if (const auto m = re.match(text); m.hasMatch()) {
+        const QDate date(m.captured(1).toInt(), m.captured(2).toInt(), m.captured(3).toInt());
+        const QTime time = m.captured(4).isEmpty()
+                               ? QTime(0, 0)
+                               : QTime(m.captured(4).toInt(), m.captured(5).toInt(),
+                                       m.captured(6).toInt());
+        if (date.isValid() && time.isValid())
+            return QDateTime(date, time, QTimeZone::UTC);
+    }
+    // "Sun, 01 Nov 2026 07:41:36 GMT"; Qt takes only numeric zones
+    QString rfcText = text.trimmed();
+    if (rfcText.endsWith(u" GMT") || rfcText.endsWith(u" UTC"))
+        rfcText = rfcText.chopped(3) + QStringLiteral("+0000");
+    const QDateTime rfc = QDateTime::fromString(rfcText, Qt::RFC2822Date);
+    return rfc.isValid() ? rfc.toUTC() : QDateTime();
+}
+
+} // namespace
+
+IPFilterListStamp IPFilter::listStamp(QByteArrayView data)
+{
+    static const QRegularExpression keyRe(QStringLiteral(
+        R"(^(?:#|//|;)\s*(version|ver|updated|last[ -]?updated|last[ -]?modified|modified|date|generated|built|build|created)\b\s*[:=]?\s*(.*)$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression numberRe(QStringLiteral(R"(^v?(\d{1,12})\b)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+
+    IPFilterListStamp stamp;
+    // PeerGuardian2 is binary: no comments
+    if (data.startsWith("\xFF\xFF\xFF\xFF"))
+        return stamp;
+    const QByteArrayView head = data.first(std::min(data.size(), kStampScanBytes));
+    int lines = 0;
+    for (qsizetype pos = 0; pos < head.size() && lines < kStampScanLines; ++lines) {
+        qsizetype end = head.indexOf('\n', pos);
+        if (end < 0)
+            end = head.size();
+        const QString line = QString::fromLatin1(head.sliced(pos, end - pos)).trimmed();
+        pos = end + 1;
+        if (line.isEmpty())
+            continue;
+        const auto m = keyRe.match(line);
+        if (!m.hasMatch()) {
+            if (line.front().isDigit())
+                break;   // ranges started: the header is over
+            continue;
+        }
+        const QString value = m.captured(2).trimmed();
+        if (const QDateTime built = parseStampDate(value); built.isValid()) {
+            if (!stamp.built.isValid() || built > stamp.built)
+                stamp.built = built;
+            continue;
+        }
+        if (m.captured(1).startsWith(u"ver", Qt::CaseInsensitive) && stamp.version < 0)
+            if (const auto n = numberRe.match(value); n.hasMatch())
+                stamp.version = n.captured(1).toLongLong();
+    }
+    return stamp;
+}
+
+IPFilterListStamp IPFilter::listStampOf(const QString& filePath)
+{
+    if (auto queued = BackgroundFileWriter::instance().pending(filePath))
+        return listStamp(*queued);
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return listStamp(file.read(kStampScanBytes));
+}
+
+int IPFilter::compareListStamps(const IPFilterListStamp& a, const IPFilterListStamp& b)
+{
+    if (a.built.isValid() && b.built.isValid())
+        return a.built == b.built ? 0 : (a.built > b.built ? 1 : -1);
+    if (a.version >= 0 && b.version >= 0)
+        return a.version == b.version ? 0 : (a.version > b.version ? 1 : -1);
+    return 0;
+}
+
+int IPFilter::compareListFiles(const QString& a, const QString& b)
+{
+    const IPFilterListStamp sa = listStampOf(a);
+    const IPFilterListStamp sb = listStampOf(b);
+    const bool comparable = (sa.built.isValid() && sb.built.isValid())
+                            || (sa.version >= 0 && sb.version >= 0);
+    if (comparable)
+        return compareListStamps(sa, sb);
+    const QDateTime ma = QFileInfo(a).lastModified(QTimeZone::UTC);
+    const QDateTime mb = QFileInfo(b).lastModified(QTimeZone::UTC);
+    if (!ma.isValid() || !mb.isValid() || ma == mb)
+        return 0;
+    return ma > mb ? 1 : -1;
 }
 
 // ---------------------------------------------------------------------------

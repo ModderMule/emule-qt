@@ -246,6 +246,7 @@ SOURCES += \
     utils/SidecarProcess.cpp \
     utils/FileRelocate.cpp \
     utils/FolderList.cpp \
+    utils/CandidateName.cpp \
     utils/PathUtils.cpp \
     utils/PerfLog.cpp \
     utils/SafeFile.cpp \
@@ -480,6 +481,7 @@ HEADERS += \
     utils/CreditsText.h \
     utils/HosterLinkPrivacy.h \
     utils/FolderList.h \
+    utils/CandidateName.h \
     utils/PathUtils.h \
     utils/SafeRemove.h \
     utils/FileTypeFilter.h \

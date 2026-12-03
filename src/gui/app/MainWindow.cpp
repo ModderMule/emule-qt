@@ -23,6 +23,7 @@
 #include "controls/TrayMeterIcon.h"
 #include "dialogs/SkinBrowserDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
+#include "utils/RichTextCopy.h"
 #include "dialogs/ImportDownloadsDialog.h"
 #include "dialogs/IPFilterDialog.h"
 #include "dialogs/FirstStartWizard.h"
@@ -127,6 +128,14 @@ namespace eMule {
 
 namespace {
 bool s_quitWithoutPrompt = false;   // set by quitWithoutPrompt()
+
+#ifdef Q_OS_MACOS
+// Qt's Cocoa tray deletes the entry from Notification Center after msecs; 0 keeps it (#303)
+constexpr int kPopupMs = 0;
+#else
+constexpr int kPopupMs = 5000;   // Linux D-Bus: 0 would mean "never expire"
+#endif
+constexpr qint64 kFreshPopupMs = 10000;   // mac: click this soon = the banner of the latest pop-up
 
 /// Files matching @p filters in @p dir and one folder below (downloaded skin bundles)
 QStringList skinFilesIn(const QString& dir, const QStringList& filters)
@@ -249,6 +258,14 @@ MainWindow::MainWindow(QWidget* parent)
         connect(m_trayIcon, &QSystemTrayIcon::activated,
                 this, &MainWindow::onTrayIconClicked);
         connect(m_trayIcon, &QSystemTrayIcon::messageClicked, this, [this]() {
+#ifdef Q_OS_MACOS
+            // Old entries stay in Notification Center and Qt can't say which was clicked:
+            // own action only for a fresh pop-up with no other one right before it
+            if (m_notificationClick
+                && (m_notificationOverlap || !m_notificationShownAt.isValid()
+                    || m_notificationShownAt.elapsed() >= kFreshPopupMs))
+                m_notificationClick = nullptr;
+#endif
             logDebug(QStringLiteral("Pop-up clicked (%1)")
                          .arg(m_notificationClick ? QStringLiteral("own action") : QStringLiteral("restore")));
             if (m_notificationClick)
@@ -592,6 +609,22 @@ void MainWindow::setIpcClient(IpcClient* ipc)
         connect(ipc, &IpcClient::disconnected, this, [this] { setEd3kStatus({}); });
         connect(ipc, &IpcClient::ed3kStatusChanged, this,
                 [this](const Ipc::IpcMessage& msg) { setEd3kStatus(msg.fieldMap(0)); });
+        // the HighSpeed Credits counters alone (at most 1/s)
+        connect(ipc, &IpcClient::ed3kCreditsChanged, this, [this](const Ipc::IpcMessage& msg) {
+            const QCborMap counters = msg.fieldMap(0);
+            if (m_transferPanel)
+                m_transferPanel->setCreditCounters(counters);
+            if (m_hosterPanel)
+                m_hosterPanel->setCreditCounters(counters);
+        });
+        // a new connection: told again at once
+        connect(ipc, &IpcClient::connected, this, [this] { m_creditsWatchSent.invalidate(); });
+        if (!m_creditsWatch) {
+            m_creditsWatch = new QTimer(this);
+            m_creditsWatch->setInterval(5000);
+            connect(m_creditsWatch, &QTimer::timeout, this, &MainWindow::checkCreditsWatch);
+            m_creditsWatch->start();
+        }
         if (ipc->isConnected())
             requestEd3kStatus();
     }
@@ -1113,7 +1146,11 @@ void MainWindow::showNotification(const QString& title, const QString& message,
     // (NIM_ADD before Explorer's tray was up), so re-add it first
     if (trayInUse() && QSystemTrayIcon::supportsMessages()) {
         if (ensureTrayIconShown()) {
-            m_trayIcon->showMessage(title, message, QSystemTrayIcon::Information, 5000);
+            // two pop-ups close together: a click may be on either, so no own action
+            m_notificationOverlap = m_notificationShownAt.isValid()
+                && m_notificationShownAt.elapsed() < kFreshPopupMs;
+            m_notificationShownAt.start();
+            m_trayIcon->showMessage(title, message, QSystemTrayIcon::Information, kPopupMs);
         } else if (!m_popupDropLogged) {
             m_popupDropLogged = true;
             logWarning(QStringLiteral("Pop-up not shown: tray icon not in the notification area"));
@@ -1939,8 +1976,18 @@ void MainWindow::onSubmitBugReport()
     QPointer<StatisticsPanel> stats = m_statsPanel;
     if (stats)
         stats->refreshTree();
+    // Network Information page, extended view, no VPN pitch; the reply lands before Submit
+    auto netInfo = std::make_shared<QString>();
+    if (m_ipc && m_ipc->isConnected()) {
+        m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetNetworkInfo),
+                           [netInfo](const Ipc::IpcMessage& resp) {
+            if (resp.isValid())
+                *netInfo = RichTextCopy::plainText(NetworkInfoDialog::infoHtml(resp.fieldMap(1), true, false));
+        });
+    }
     BugReportDialog dlg(m_serverPanel->logWidget(), m_ipc ? m_ipc->coreVersion() : QString(),
-                        [stats] { return stats ? stats->treeText(false) : QString(); }, this);
+                        [stats] { return stats ? stats->treeText(false) : QString(); },
+                        [netInfo] { return *netInfo; }, this);
     dlg.exec();
 }
 
@@ -2688,6 +2735,20 @@ void MainWindow::requestEd3kStatus()
         if (resp.isValid() && resp.fieldBool(0))
             setEd3kStatus(resp.fieldMap(1));
     });
+}
+
+void MainWindow::checkCreditsWatch()
+{
+    const bool shown = (m_transferPanel && m_transferPanel->creditsShown()) || (m_hosterPanel && m_hosterPanel->creditsShown());
+    if (!shown || !m_ipc || !m_ipc->isConnected()) {
+        m_creditsWatchSent.invalidate();
+        return;
+    }
+    // the core keeps reading for 75 s after the last one
+    if (m_creditsWatchSent.isValid() && m_creditsWatchSent.elapsed() < 30'000)
+        return;
+    m_creditsWatchSent.start();
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::WatchEd3kCredits));
 }
 
 void MainWindow::setupPages()

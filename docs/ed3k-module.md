@@ -123,7 +123,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `chaintubeRpc` | `[]` | IPC/REST `ed3kChaintubeRpc`: the same for chaintube's chain reads and writes |
 | `chain:` | | chaintube.md §4.2, no defaults: `chainId` (0 = none), `content`, `comment`, `vote` (0x + 40 hex; empty = none), `forwarder` (empty = none); IPC/REST `ed3kChainId` (decimal text), `ed3kChainContent`, `ed3kChainComment`, `ed3kChainVote`, `ed3kChainForwarder` (`Preferences::applyEd3kChainKey`). `Ed3kChain` calls `chainConfigure` at each node start and when they or `chaintubeRpc` change (no restart): only with a chain ID and the three contracts; providers per read 0 without endpoints, 1 when every endpoint is a local node, else 2 (held to the endpoints there are). One remote endpoint only (`Ed3kChain::singleRemote`): the §4.3 SHOULD of two agreeing providers can't be met, said once in the log and as a note under the endpoints (batch 12 #8). GUI: Options → ed3k → Connection → Chaintube |
 | `jointDownloads` | `true` | IPC `ed3kJointDownloads`: eD2K downloads also fetch from ed3k, dual peers over ed3k (`Ed3kEd2kJoin`) |
-| `candidates` | `false` | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"). GUI: Options → ed3k, "Enable candidate files download" |
+| `candidates` | `true` (was `false`; no migration, #300) | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"); also merges eD2K and torrent search rows of one file. GUI: Options → ed3k, "Enable candidate files download" |
 | `candidateSources` | `100` | YAML only: downloads with fewer sources look for candidates (1–100000) |
 | `candidateAliasPercent` | `50` | YAML only: share of the file proven under both hashes from which the `ed2k` ALIAS goes out before the download is complete; 0 = only when complete |
 | `shareFiles` | `true` | YAML only (no GUI/IPC): serve the shared files over ed3k (`Ed3kShared`); only while the node runs |
@@ -431,6 +431,10 @@ it before either session.
   (`refuseSet` → `aliasSearchBlame`, `aliasBan`), at most 3 tried; a second search with roots
   (hybrid) is tried after the first. packmule's `SetSearch` is not used: the engine's alias
   search does the same and does the Kad lookups.
+  **Again (#300):** a search that found no usable set, or could not start (engine busy, stopped),
+  runs again after 10 min, 30 min, 1 h, then every 6 h (`onSetSearchDone` → `scheduleSetRetry`,
+  `setSetRetryDelays` for tests; per run, not saved). Before, a torrent searched once per run: a set
+  published later was only found after a restart.
 - **ed3k data:** members with a root get ed3k downloads; blocks are written into the member
   files, `ed3kBlock` names the pieces they complete, those are read (`extents`, zeros
   between) and handed to libtorrent (`add_piece`), which hashes them as from a peer.
@@ -1455,9 +1459,10 @@ on ed3k search rows (done: batch 13, "Publishing", "Search rows" above).
 
 ## Candidate files (`Ed3kCandidates`)
 
-Pref `ed3kCandidates`, default off. A running eD2K or ed3k download with fewer than `candidateSources` (100) sources for 5 min
-also takes bytes of a file of another network: same size (≥ 1 MiB), same extension, ≥ 60 % of the
-shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
+Pref `ed3kCandidates`, default on since #300 (was off; a saved `false` stays). A running eD2K, ed3k or torrent
+download with fewer than `candidateSources` (100) sources also takes bytes of a file of another network: same
+size (≥ 1 MiB), same extension, ≥ 60 % of the shorter name's words (`utils/CandidateName`, core: the search
+rows use it too). A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
 
 | Download | Candidate | Fed by | Judge |
 |---|---|---|---|
@@ -1465,12 +1470,44 @@ shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Ho
 | eD2K | torrent file | `BtCandidateFeed` | MD4 of the part |
 | ed3k | eD2K file | `Ed2kCandidateFeed` | block values (`Ed3kDownloads::offerBlock`), else the root of the whole file |
 | ed3k | torrent file | `BtCandidateFeed` | the same |
+| torrent file | eD2K file | `Ed2kCandidateFeed` | the torrent's piece hashes: libtorrent (`add_piece`, `pieceResult`) |
+| torrent file | file of another torrent | `BtCandidateFeed` | the same |
 
-Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup) →
-open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k ones) → Meta API torrents → connected
+**Torrents as the download (#300).** `setTorrents(bt, allowed, waits)`; target `bt:<id>:<file index>`
+(`torrentTarget`). The 5 largest unfinished, wanted files (≥ 1 MiB) of a torrent that is downloading, has its
+metadata, is not private, not I2P, not under the anonymous key (`ed3kAnonTorrent`), and has an ETA over 15 min.
+Sources: connected peers. Its §4.2 set search goes first (`waits` = `Ed3kTorrentJoin::setSearching`).
+- Only pieces whose bytes are all in the file, or in padding files, can be judged: a v1 piece shared with a
+  neighbour file still needs BitTorrent peers.
+- Unproven: two neighbouring missing pieces at random (`unitPieces`); the feed is allowed their ranges
+  (one or two eD2K parts). Proven: every missing piece.
+- Read from the feed's file once its own network checked the bytes (`ready()`), padding as zeros, at most 16 MiB
+  per round, only after libtorrent checked the files (`filesChecked`, #264) and never a piece it has. libtorrent
+  hashes the piece as from a peer; `BtSession::pieceResult` now comes for every torrent but hidden candidates.
+- A passed piece proves the candidate; a failed one ends it (proven: the second failure). A piece without a
+  verdict for 2 min (add_piece ignored) is free again. Nothing goes into the torrent's files but through libtorrent.
+- Not: ed3k roots for a torrent's file (its ed3k peers come by its set); no early ALIAS (`btih` needs the
+  complete torrent).
+
+**When (#300).** Was: 5 min short of sources, then one lookup a day. Now: the open search results at once
+when the job starts (a row of another network the same search found: the merged rows below); the networks
+after `kWarmupMs` (30 s) short of sources, one job at a time; the next lookup after `kLookupLadderMs`
+(2, 5, 10, 20, 30, 60 min, 6 h, then `searchGap` 24 h), counted in `candidates.json` (`lookups`, `searched`).
+A lookup no network could run (none connected) is no lookup: again after 60 s. An ALIAS root without sources
+is still waited for 5 min (`kAliasWaitMs`).
+
+**Merged search rows (#300, GUI).** With candidate files, ed3k and BitTorrent on, a torrent row (file or
+single-file torrent) of the same size as an eD2K row (≥ 1 MiB) and a like name is left out of the list and
+shown in the eD2K row: torrent badge, tooltip with its name and sources (`SearchResultsModel::twinsOf`,
+`isMergedTwin`, `twinsChanged` → `SearchResultsProxy`). Downloading the row starts the eD2K download; its
+candidate job finds the torrent in the open search results at once. The pref is read when rows change.
+
+Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup; a
+torrent's set search) → open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k and torrent ones) →
+Meta API torrents → connected
 server, when its lane is free. Query: the two longest words, exact size (not for torrents: the Meta API
 bounds the release's total; row sizes are checked here). An ALIAS root without a source for 5 min counts as nothing found, for torrents only (one root per
-download). One lookup at a time, 24 h apart per file,
+download). One lookup at a time on the networks, spaced per file as in "When" above (was: 24 h apart),
 the download with the fewest sources first.
 No global sweep, no indexers.
 
@@ -1497,8 +1534,8 @@ No global sweep, no indexers.
   eD2K download has no root then and `btih` needs the complete torrent. Withdrawn with the pair, a pause or
   cancel; the finished file gets its own. Not while holding back, declined, anonymous, `shareFiles` off.
 - An unproven root is not shared on: its FileStatus would name an eD2K hash nobody vouches for (§7.4).
-- **Torrents as the download:** not a target. `Ed3kTorrentJoin` finds ed3k peers of a torrent by its `btih` /
-  `btmh` ALIAS; nothing looks for eD2K peers of a torrent.
+- **Torrents as the download:** was not a target; now one (#300, above). `Ed3kTorrentJoin` still finds ed3k
+  peers of a torrent by its `btih` / `btmh` ALIAS.
 - **Live test:** `tst_Ed3kCandidatesLive` (`EMULE_CANDIDATE_*` in `.env`, see `.env.example`).
 - libtorrent calls a torrent whose asked pieces are all here finished and meets its seeds again a minute
   later: the first unproven unit has top priority, so the proof comes while the second still runs.

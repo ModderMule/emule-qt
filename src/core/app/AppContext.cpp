@@ -11,6 +11,7 @@
 #include "prefs/Preferences.h"
 #include "server/ServerConnect.h"
 #include "server/ServerList.h"
+#include "files/SharedFileList.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/TimeUtils.h"
@@ -359,6 +360,8 @@ void AppContext::noteEffectiveIPv6Change()
                                            : QStringLiteral(", was %1").arg(previous.toString())));
     }
 
+    noteKadSourceIPv6();
+
     // Notify last, so an observer sees the new address already published. Fires for the
     // null case too — peers that were told an address deserve to learn it is gone.
     if (onPublicIPv6Changed)
@@ -630,12 +633,17 @@ void AppContext::noteInboundIPv6Peer(const Address& peer)
 
 void AppContext::noteInboundIPv4Peer(const Address& peer)
 {
-    if (!reachabilityWatch || !peer.isIPv4() || !peer.isPublicIP())
+    if (!peer.isIPv4() || !peer.isPublicIP())
         return;
     // the server's own login test is not a peer
     if (serverConnect && serverConnect->awaitingTestFromIP(peer.toNetworkUint32()))
         return;
-    reachabilityWatch->onReachable(QStringLiteral("inbound connection from %1").arg(peer.toString()));
+    const QString why = QStringLiteral("inbound connection from %1").arg(peer.toString());
+    // smart-LowID choice + late port after a network change; works without the watch pref
+    if (serverConnect)
+        serverConnect->notePortReachable(why);
+    if (reachabilityWatch)
+        reachabilityWatch->onReachable(why);
 }
 
 void AppContext::noteIPv6Pinhole(const Address& internal, bool ok)
@@ -681,6 +689,7 @@ void AppContext::noteIPv6GateChange()
     if (open == m_ipv6GateOpen)
         return;
     m_ipv6GateOpen = open;
+    noteKadSourceIPv6();
     const Address cur = publicIPv6();
     if (open) {
         logInfo(QStringLiteral("IPv6: %1 proven reachable — now advertising it to peers")
@@ -691,6 +700,21 @@ void AppContext::noteIPv6GateChange()
         logInfo(QStringLiteral("IPv6: %1 not proven reachable — no longer advertising it to "
                                "peers")
                     .arg(cur.isNull() ? QStringLiteral("our IPv6") : cur.toString()));
+    }
+}
+
+void AppContext::noteKadSourceIPv6()
+{
+    const Address published = shouldAdvertisePublicIPv6() ? publicIPv6() : Address{};
+    if (published == m_kadSourceIPv6)
+        return;
+    m_kadSourceIPv6 = published;
+    // the records out there name the old address (or none): republish them all now, as aMule
+    // does (AdvertisedIPv6.h ShouldRepublishKadSources); the publish budget spreads them
+    if (sharedFileList) {
+        sharedFileList->clearKadSourcePublish();
+        logInfo(QStringLiteral("Kad: advertised IPv6 now %1, republishing sources")
+                    .arg(published.isNull() ? QStringLiteral("none") : published.toString()));
     }
 }
 

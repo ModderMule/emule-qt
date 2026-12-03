@@ -158,6 +158,7 @@ private slots:
     void i2pOnlyDropsDirectPeers();
     void stopAfterMetadata();
     void magnetI2pListWaitsForMetadata();
+    void magnetDefaultTrackersWaitForMetadata();
     void addWithWantedFiles();
     void previewFetchesWhatIsRead();
     void seedLimitStopsPartialTorrent();
@@ -926,6 +927,53 @@ void tst_BtLocalSwarm::magnetI2pListWaitsForMetadata()
     QCOMPARE(added.outcome, BtAddOutcome::Added);
     QTest::qWait(3000);
     QVERIFY(!hasI2p(leecher, added.id));
+    leecher.stop();
+    seeder.stop();
+}
+
+void tst_BtLocalSwarm::magnetDefaultTrackersWaitForMetadata()
+{
+    const QString kDefault = QStringLiteral("udp://default.example:6969/announce");
+    const auto hasDefault = [&kDefault](const BtSession& s, const QString& id) {
+        const auto list = s.trackers(id);
+        return std::ranges::any_of(list, [&kDefault](const auto& t) { return t.url == kDefault; });
+    };
+    const QString ownTracker = QStringLiteral("&tr=http%3A%2F%2F127.0.0.1%3A9%2Fannounce");
+    BtSettings settings = settingsIn(m_dir, QStringLiteral("leechDefaultTrackers"));
+    settings.defaultTrackers = {kDefault};
+
+    // public: the defaults once metadata proves it, in a tier after the torrent's
+    {
+        BtSession seeder;
+        quint16 port = 0;
+        startSeeder(seeder, m_v1, port);
+        BtSession leecher;
+        leecher.start(settings);
+        QSignalSpy metadata(&leecher, &BtSession::metadataReceived);
+        const BtAddResult added = leecher.addMagnet(magnet(m_v1, port) + ownTracker, {}, false);
+        QCOMPARE(added.outcome, BtAddOutcome::Added);
+        QVERIFY(!hasDefault(leecher, added.id));
+        QTRY_VERIFY_WITH_TIMEOUT(metadata.count() > 0, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(hasDefault(leecher, added.id), 5000);
+        const auto list = leecher.trackers(added.id);
+        QCOMPARE(list.size(), 2);
+        QVERIFY(list.at(1).tier > list.at(0).tier);
+        leecher.remove(added.id, true);
+        leecher.stop();
+        seeder.stop();
+    }
+
+    // private: never
+    const Torrent priv = makeTorrent(m_seedDir + QStringLiteral("/payload.bin"), m_seedDir, lt::create_torrent::v1_only, true);
+    BtSession seeder;
+    quint16 port = 0;
+    startSeeder(seeder, priv, port);
+    BtSession leecher;
+    leecher.start(settings);
+    const BtAddResult added = leecher.addMagnet(magnet(priv, port) + ownTracker, {}, false);
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTest::qWait(3000);
+    QVERIFY(!hasDefault(leecher, added.id));
     leecher.stop();
     seeder.stop();
 }

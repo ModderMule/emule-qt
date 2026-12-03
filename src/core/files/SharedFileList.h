@@ -398,6 +398,8 @@ public:
 
     /// Reset publishedED2K flag on all files (e.g., on server reconnect).
     void clearED2KPublishFlags();
+    /// Every file is due for a Kad source publish at once (our advertised IPv6 changed).
+    void clearKadSourcePublish();
 
 signals:
     void fileAdded(eMule::KnownFile* file);

@@ -371,7 +371,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.3",
+        "version": "0.8.4",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -5031,6 +5031,362 @@
                     "Indexers"
                 ],
                 "x-mcp-tool": "indexers_list"
+            },
+            "post": {
+                "description": "A newznab (usenet), torznab (torrent) or \"both\" account, e.g. Prowlarr. 409 when the name is taken; 422 when the URL is unusable or the list is full.",
+                "operationId": "indexers.add",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "apiKey": {
+                                        "description": "Provider API key; write-only.",
+                                        "maxLength": 512,
+                                        "minLength": 0,
+                                        "type": "string"
+                                    },
+                                    "enabled": {
+                                        "default": true,
+                                        "description": "Used by searches.",
+                                        "type": "boolean"
+                                    },
+                                    "name": {
+                                        "description": "Display name; unique, case ignored.",
+                                        "maxLength": 100,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    },
+                                    "network": {
+                                        "default": "usenet",
+                                        "description": "usenet (newznab), torrent (torznab) or both.",
+                                        "enum": [
+                                            "usenet",
+                                            "torrent",
+                                            "both",
+                                            "newznab",
+                                            "torznab"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "API URL; a bare host gets /api appended.",
+                                        "maxLength": 2048,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "url"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Add an indexer",
+                "tags": [
+                    "Indexers"
+                ],
+                "x-mcp-tool": "indexer_add"
+            }
+        },
+        "/api/v1/indexers/test": {
+            "post": {
+                "description": "Reads the indexer's capabilities. With only a name: the stored account. Fields sent override it, so an account can be checked before it is added; no apiKey uses the stored one unless url changes. Answers 200 either way: ok says whether the indexer answered.",
+                "operationId": "indexers.test",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "apiKey": {
+                                        "description": "Provider API key; never echoed.",
+                                        "maxLength": 512,
+                                        "minLength": 0,
+                                        "type": "string"
+                                    },
+                                    "name": {
+                                        "description": "A stored account to test, or start from.",
+                                        "maxLength": 100,
+                                        "minLength": 0,
+                                        "type": "string"
+                                    },
+                                    "network": {
+                                        "description": "usenet (newznab), torrent (torznab) or both.",
+                                        "enum": [
+                                            "usenet",
+                                            "torrent",
+                                            "both",
+                                            "newznab",
+                                            "torznab"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "API URL; needed when no stored account is named.",
+                                        "maxLength": 2048,
+                                        "minLength": 0,
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": false
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Test an indexer connection",
+                "tags": [
+                    "Indexers"
+                ],
+                "x-mcp-tool": "indexer_test"
+            }
+        },
+        "/api/v1/indexers/{name}": {
+            "delete": {
+                "description": "Its stored API key and cached categories go too.",
+                "operationId": "indexers.delete",
+                "parameters": [
+                    {
+                        "description": "The indexer's name, as GET /indexers lists it.",
+                        "in": "path",
+                        "name": "name",
+                        "required": true,
+                        "schema": {
+                            "description": "The indexer's name, as GET /indexers lists it.",
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Remove an indexer",
+                "tags": [
+                    "Indexers"
+                ],
+                "x-mcp-tool": "indexer_delete"
+            },
+            "patch": {
+                "description": "Only the fields sent change. No apiKey keeps the stored one, an empty one clears it. A new name must not be taken (409).",
+                "operationId": "indexers.edit",
+                "parameters": [
+                    {
+                        "description": "The indexer's name, as GET /indexers lists it.",
+                        "in": "path",
+                        "name": "name",
+                        "required": true,
+                        "schema": {
+                            "description": "The indexer's name, as GET /indexers lists it.",
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "apiKey": {
+                                        "description": "Provider API key; write-only. Empty clears it.",
+                                        "maxLength": 512,
+                                        "minLength": 0,
+                                        "type": "string"
+                                    },
+                                    "enabled": {
+                                        "description": "Used by searches.",
+                                        "type": "boolean"
+                                    },
+                                    "network": {
+                                        "description": "usenet (newznab), torrent (torznab) or both.",
+                                        "enum": [
+                                            "usenet",
+                                            "torrent",
+                                            "both",
+                                            "newznab",
+                                            "torznab"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "newName": {
+                                        "description": "Rename to this.",
+                                        "maxLength": 100,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "API URL; a bare host gets /api appended.",
+                                        "maxLength": 2048,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": false
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Change an indexer",
+                "tags": [
+                    "Indexers"
+                ],
+                "x-mcp-tool": "indexer_edit"
             }
         },
         "/api/v1/kad": {

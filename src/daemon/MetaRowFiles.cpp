@@ -25,6 +25,7 @@ MetaRow metaRowOf(const SearchFile& f, const QByteArray& hash16)
     r.target = MetaSearchService::instance().targetForResult(f);
     r.fileIndex = f.meta().fileIndex;
     r.filePath = f.meta().filePath;
+    r.magnet = f.meta().magnet;
     return r;
 }
 

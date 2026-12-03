@@ -20,8 +20,13 @@
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
 
+#ifdef EMULE_HAVE_BITTORRENT
+#include "BtSession.h"
+#endif
+
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QBitArray>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,7 +34,6 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QRandomGenerator>
-#include <QRegularExpression>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -51,6 +55,11 @@ constexpr qint64 kIdleMs = 30 * 60 * 1000;
 constexpr qint64 kRepickMs = 5 * 60 * 1000;
 /// targets kept in candidates.json
 constexpr qsizetype kMaxStates = 2000;
+/// torrent target: bytes of pieces read per round (at least one piece)
+constexpr std::uint64_t kReadPieceBytes = 16 * 1024 * 1024;
+/// torrent target: a piece handed to libtorrent without a verdict this long is asked again
+/// (add_piece is ignored for a piece it has or while it checks)
+constexpr qint64 kVerdictWaitMs = 2 * 60 * 1000;
 const QString kStateFile = QStringLiteral("candidates.json");
 
 qint64 nowMs()
@@ -88,6 +97,49 @@ std::uint64_t offeredEnd(std::uint64_t off, std::uint64_t size)
     return std::min({(off / kBlock + 1) * kBlock, (off / std::uint64_t(PARTSIZE) + 1) * std::uint64_t(PARTSIZE), size});
 }
 
+/// Pieces of a file at @p off whose bytes are all in it or in padding (@p pads, sorted, torrent
+/// space): [first, last]; first > last: none.
+std::pair<int, int> usableRange(std::uint64_t off, std::uint64_t size, std::uint64_t pieceLength, std::uint64_t total,
+                                const std::vector<CandidateRange>& pads)
+{
+    if (pieceLength == 0 || size == 0)
+        return {1, 0};
+    const std::uint64_t end = off + size;
+    const auto padded = [&](std::uint64_t from, std::uint64_t to) {
+        for (const auto& [ps, pe] : pads)
+            if (ps <= from && pe > from)
+                from = pe;
+        return from >= to;
+    };
+    int first = int(off / pieceLength);
+    int last = int((end - 1) / pieceLength);
+    if (!padded(std::uint64_t(first) * pieceLength, off))
+        ++first;
+    if (!padded(end, std::min<std::uint64_t>((std::uint64_t(last) + 1) * pieceLength, total)))
+        --last;
+    return {first, last};
+}
+
+#ifdef EMULE_HAVE_BITTORRENT
+std::vector<CandidateRange> padsOf(const bt::BtLayout& layout)
+{
+    std::vector<CandidateRange> pads;
+    for (const auto& g : layout.files)
+        if (g.pad && g.size > 0)
+            pads.emplace_back(std::uint64_t(g.offset), std::uint64_t(g.offset + g.size));
+    return pads;
+}
+
+std::pair<int, int> usableOf(const bt::BtLayout& layout, int index)
+{
+    if (index < 0 || index >= layout.files.size() || layout.pieceLength <= 0 || layout.files[index].pad)
+        return {1, 0};
+    const auto& f = layout.files[index];
+    return usableRange(std::uint64_t(f.offset), std::uint64_t(std::max<qint64>(0, f.size)), std::uint64_t(layout.pieceLength),
+                       std::uint64_t(layout.total), padsOf(layout));
+}
+#endif
+
 QString networkOf(CandidateHit::Kind kind)
 {
     switch (kind) {
@@ -100,31 +152,7 @@ QString networkOf(CandidateHit::Kind kind)
 
 } // namespace
 
-QStringList candidateWords(const QString& name)
-{
-    static const QRegularExpression separators(QStringLiteral("[^\\p{L}\\p{N}]+"));
-    const qsizetype dot = name.lastIndexOf(u'.');
-    const QString base = (dot > 0 ? name.left(dot) : name).normalized(QString::NormalizationForm_KC).toCaseFolded();
-    QStringList words;
-    for (const QString& w : base.split(separators, Qt::SkipEmptyParts))
-        if (!words.contains(w))
-            words << w;
-    return words;
-}
-
-bool candidateNameMatches(const QString& a, const QString& b)
-{
-    if (QFileInfo(a).suffix().compare(QFileInfo(b).suffix(), Qt::CaseInsensitive) != 0)
-        return false;
-    const QStringList wa = candidateWords(a);
-    const QStringList wb = candidateWords(b);
-    const QStringList& shorter = wa.size() <= wb.size() ? wa : wb;
-    const QStringList& longer = wa.size() <= wb.size() ? wb : wa;
-    if (shorter.isEmpty())
-        return false;
-    const auto same = std::ranges::count_if(shorter, [&](const QString& w) { return longer.contains(w); });
-    return same * 10 >= shorter.size() * 6;
-}
+// was: candidateWords, candidateNameMatches here; now utils/CandidateName.cpp (the search rows use them too)
 
 Ed3kCandidates::Ed3kCandidates(Ed3kSession& session, DownloadQueue* queue, Ed3kEd2kJoin* join, Ed3kDownloads& downloads,
                                const QString& configDir, const QString& dir, QObject* parent)
@@ -180,6 +208,30 @@ void Ed3kCandidates::setEnabled(bool on)
     m_jobs.clear();
     if (m_join)
         m_join->withdrawCandidates();
+}
+
+void Ed3kCandidates::setTorrents(bt::BtSession* bt, std::function<bool(const bt::BtTorrentRow&)> allowed,
+                                 std::function<bool(const QString&)> waits)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    if (m_bt)
+        disconnect(m_bt, nullptr, this, nullptr);
+    m_bt = bt;
+    m_torrentAllowed = std::move(allowed);
+    m_torrentWaits = std::move(waits);
+    m_torrentPick.clear();
+    if (m_bt)
+        connect(m_bt, &bt::BtSession::pieceResult, this, [this](const QString& id, int piece, bool passed) { onPieceResult(id, piece, passed); });
+#else
+    Q_UNUSED(bt)
+    Q_UNUSED(allowed)
+    Q_UNUSED(waits)
+#endif
+}
+
+QByteArray Ed3kCandidates::torrentTarget(const QString& id, int fileIndex)
+{
+    return QStringLiteral("bt:%1:%2").arg(id).arg(fileIndex).toUtf8();
 }
 
 void Ed3kCandidates::setLimits(int sources, int aliasPercent)
@@ -287,13 +339,13 @@ bool Ed3kCandidates::active() const
 
 PartFile* Ed3kCandidates::partFile(const Job& job) const
 {
-    return m_queue && !job.ed3kTarget ? m_queue->userFileByID(reinterpret_cast<const uint8*>(job.target.constData())) : nullptr;
+    return m_queue && !job.ed3kTarget && !job.torrentTarget ? m_queue->userFileByID(reinterpret_cast<const uint8*>(job.target.constData())) : nullptr;
 }
 
 void Ed3kCandidates::collect(qint64 now)
 {
     std::set<QByteArray> live;
-    const auto add = [&](const QByteArray& target, bool ed3kTarget, const QString& name, std::uint64_t size) {
+    const auto add = [&](const QByteArray& target, bool ed3kTarget, const QString& name, std::uint64_t size) -> Job& {
         live.insert(target);
         auto [it, fresh] = m_jobs.try_emplace(target);
         Job& job = it->second;
@@ -311,6 +363,7 @@ void Ed3kCandidates::collect(qint64 now)
             job.since = now;
         }
         job.name = name;
+        return job;
     };
     if (m_join && m_join->isStarted() && m_queue) {
         for (const PartFile* pf : m_queue->files()) {
@@ -326,6 +379,57 @@ void Ed3kCandidates::collect(qint64 now)
             if (d.state == Ed3kDownloadInfo::State::Downloading && d.size >= kMinSize
                 && m_downloads->keyOfRoot(d.root) != ::ed3k::KeyKind::Anon)
                 add(rootBytes(d.root), true, d.name, d.size);
+#ifdef EMULE_HAVE_BITTORRENT
+    // #300: the largest unfinished files of a torrent being downloaded
+    std::set<QString> seen;
+    if (m_bt && m_bt->isRunning())
+        for (const bt::BtTorrentRow& row : m_bt->torrents()) {
+            // private: its tracker's rules; I2P: the name search would leave the tunnel
+            if (row.state != bt::BtState::Downloading || !row.hasMetadata || row.isPrivate || row.i2p
+                || (m_torrentAllowed && !m_torrentAllowed(row)))
+                continue;
+            // nearly done needs no guess; one that a candidate feeds is soon done because of it
+            const bool feeding = std::ranges::any_of(m_jobs, [&row](const auto& j) {
+                return j.second.torrentTarget && j.second.torrentId == row.id && j.second.current;
+            });
+            if (!feeding && row.eta >= 0 && row.eta < kTorrentNearlyDoneS)
+                continue;
+            seen.insert(row.id);
+            auto pick = m_torrentPick.find(row.id);
+            if (pick == m_torrentPick.end()) {
+                const auto layout = m_bt->layout(row.id);
+                if (!layout)
+                    continue;
+                std::vector<TorrentFile> files;
+                for (int i = 0; i < layout->files.size(); ++i) {
+                    const auto& f = layout->files[i];
+                    const auto [first, last] = usableOf(*layout, i);
+                    if (!f.pad && std::uint64_t(f.size) >= kMinSize && first <= last)
+                        files.push_back(TorrentFile{i, QFileInfo(f.path).fileName(), std::uint64_t(f.size)});
+                }
+                std::ranges::stable_sort(files, std::greater{}, &TorrentFile::size);
+                pick = m_torrentPick.emplace(row.id, std::move(files)).first;
+            }
+            // skipped or complete files are not looked for; the rows may come a second later
+            const QList<bt::BtFileRow> rows = m_bt->files(row.id);
+            int taken = 0;
+            for (const TorrentFile& f : pick->second) {
+                const auto fr = std::ranges::find(rows, f.index, &bt::BtFileRow::index);
+                if (fr != rows.end() && (fr->priority == 0 || fr->done >= fr->size))
+                    continue;
+                if (taken++ >= kTorrentFiles)
+                    break;
+                const QByteArray target = torrentTarget(row.id, f.index);
+                Job& job = add(target, false, f.name, f.size);
+                job.torrentTarget = true;
+                if (job.torrentId.isEmpty() && !setupTorrent(job, row.id, f.index)) {
+                    live.erase(target);   // ended below
+                    continue;
+                }
+            }
+        }
+    std::erase_if(m_torrentPick, [&](const auto& p) { return !seen.contains(p.first); });
+#endif
     std::vector<QByteArray> gone;
     for (const auto& [target, job] : m_jobs)
         if (!live.contains(target))
@@ -336,6 +440,13 @@ void Ed3kCandidates::collect(qint64 now)
 
 int Ed3kCandidates::sourcesOf(const Job& job) const
 {
+#ifdef EMULE_HAVE_BITTORRENT
+    if (job.torrentTarget) {
+        // connected peers: seeds and the others
+        const auto row = m_bt ? m_bt->torrent(job.torrentId) : std::nullopt;
+        return row ? row->peers : m_enoughSources;
+    }
+#endif
     if (job.ed3kTarget) {
         const auto d = m_downloads ? m_downloads->info(job.root) : std::nullopt;
         return d ? d->sources : m_enoughSources;
@@ -355,7 +466,9 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
     }
     if (job.searching)
         return;
-    const auto info = !job.ed3kTarget && m_join ? m_join->infoOf(job.target) : std::nullopt;
+    if (job.step == Step::Done)
+        job.ranNetwork = false;   // its lookup ended
+    const auto info = !job.ed3kTarget && !job.torrentTarget && m_join ? m_join->infoOf(job.target) : std::nullopt;
     if (!info || !info->root || info->sources > 0 || m_join->candidateOf(job.target))
         job.aliasIdle = 0;
     else if (job.aliasIdle == 0)
@@ -366,6 +479,24 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
     if (!job.hits.empty() && openNext(job, now))
         return;
     if (job.step != Step::Done) {
+        // the open search results went first; the networks once short of sources a while,
+        // the lookup's gap passed, and nobody else asks them
+        if (job.step != Step::Memory && !job.ranNetwork) {
+            // enough sources meanwhile: no guess needed
+            if (sourcesOf(job) >= m_enoughSources) {
+                job.since = now;
+                job.step = Step::Done;
+                return;
+            }
+            if (now - job.since < m_warmupMs)
+                return;
+            if (!gapPassed(job, now)) {
+                job.step = Step::Done;
+                return;
+            }
+            if (networkBusy(job))
+                return;
+        }
         runStep(job, now);
         return;
     }
@@ -388,30 +519,53 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
         job.since = now;
         return;
     }
-    if (now - job.since < m_warmupMs || now < kept.value(QLatin1String("searched")).toInteger() + m_searchGapMs)
+    // was: warm-up, then one lookup a day; the open search results now at once (#300: a row of
+    // another network the same search found), the networks on a ladder
+    // if (now - job.since < m_warmupMs || now < kept.value(QLatin1String("searched")).toInteger() + m_searchGapMs)
+    //     return;
+    if (now < job.retryAt || (job.memoryDone && !gapPassed(job, now)))
         return;
-    // one lookup at a time
-    if (std::ranges::any_of(m_jobs, [this](const auto& j) {
-            const Job& o = j.second;
-            return o.searching || (o.step != Step::Done && !o.current && mayTry(o));
-        }))
-        return;
-    changeState(job.target, [now](QJsonObject& s) { s[QLatin1String("searched")] = now; });
+    job.memoryDone = true;
     job.tried.clear();
+    job.ranNetwork = false;
     job.step = Step::Memory;
     runStep(job, now);
+}
+
+bool Ed3kCandidates::gapPassed(const Job& job, qint64 now) const
+{
+    const QJsonObject kept = stateOf(job.target);
+    const qint64 lookups = kept.value(QLatin1String("lookups")).toInteger();
+    const qint64 searched = kept.value(QLatin1String("searched")).toInteger();
+    if (searched == 0)
+        return true;
+    // an older state has a time but no count: a day as before
+    const qint64 ladder = lookups > 0 && lookups <= qint64(kLookupLadderMs.size()) ? kLookupLadderMs[std::size_t(lookups - 1)] : m_searchGapMs;
+    return now >= searched + std::min(ladder, m_searchGapMs);
+}
+
+bool Ed3kCandidates::networkBusy(const Job& job) const
+{
+    return std::ranges::any_of(m_jobs, [&job](const auto& j) {
+        const Job& o = j.second;
+        return &o != &job && o.ranNetwork && !o.current && (o.searching || o.step != Step::Done);
+    });
 }
 
 bool Ed3kCandidates::mayTry(const Job& job) const
 {
     if (job.ed3kTarget)
         return true;
+    // a torrent: its §4.2 set search first
+    if (job.torrentTarget)
+        return !m_torrentWaits || !m_torrentWaits(job.torrentId);
     if (!m_join)
         return false;
     if (m_join->wantsCandidate(job.target))
         return true;
     // an ALIAS whose publishers are gone gives nothing
-    return job.aliasIdle > 0 && nowMs() - job.aliasIdle >= m_warmupMs;
+    // was: m_warmupMs
+    return job.aliasIdle > 0 && nowMs() - job.aliasIdle >= m_aliasWaitMs;
 }
 
 void Ed3kCandidates::runStep(Job& job, qint64 now)
@@ -428,12 +582,14 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
     q.words = q.words.mid(0, 2);
     q.size = job.size;
     q.ed3kTarget = job.ed3kTarget;
+    q.torrentTarget = job.torrentTarget;
     const QByteArray target = job.target;
     while (job.step != Step::Done) {
         const Step step = job.step;
         job.step = Step(int(step) + 1);
-        // an eD2K download's other MD4 is another file, an ed3k one's other root too
-        if ((step == Step::Ed3kKad && job.ed3kTarget) || (step == Step::Ed2kKad && !job.ed3kTarget))
+        // an eD2K download's other MD4 is another file, an ed3k one's other root too; a
+        // torrent takes no ed3k root (its ed3k peers come by its set, Ed3kTorrentJoin)
+        if ((step == Step::Ed3kKad && (job.ed3kTarget || job.torrentTarget)) || (step == Step::Ed2kKad && !job.ed3kTarget && !job.torrentTarget))
             continue;
         // an ALIAS root without sources: no second root beside it, only torrents
         if (step == Step::Ed3kKad && !m_join->wantsCandidate(job.target))
@@ -450,11 +606,26 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
         const auto it = m_jobs.find(target);
         if (it == m_jobs.end() || &it->second != &job)
             return;
-        if (ran)
+        if (ran) {
+            // the first network asked makes it a lookup: the ladder counts from here
+            if (step != Step::Memory && !job.ranNetwork) {
+                job.ranNetwork = true;
+                changeState(target, [now](QJsonObject& s) {
+                    s[QLatin1String("searched")] = now;
+                    s[QLatin1String("lookups")] = s.value(QLatin1String("lookups")).toInteger() + 1;
+                });
+            }
             return;   // onFound() goes on (or did)
+        }
         job.searching = false;
+        // the networks on the next tick: warm-up, gap, one lookup at a time (advance)
+        if (step == Step::Memory)
+            return;
     }
-    Q_UNUSED(now)
+    // no network could run (none connected): soon again, not a day later
+    if (!job.ranNetwork)
+        job.retryAt = now + kOfflineRetryMs;
+    job.ranNetwork = false;
 }
 
 void Ed3kCandidates::onFound(const QByteArray& target, std::uint64_t generation, Hits hits)
@@ -497,11 +668,11 @@ bool Ed3kCandidates::wanted(const Job& job, const CandidateHit& hit) const
     if (hit.kind == Kind::Ed3k) {
         const auto root = rootOf(hit.id);
         // its publisher names another eD2K file: no guess needed to know
-        return root && !job.ed3kTarget && (hit.md4.isEmpty() || hit.md4 == job.target) && !declined.listsRoot(*root);
+        return root && !job.ed3kTarget && !job.torrentTarget && (hit.md4.isEmpty() || hit.md4 == job.target) && !declined.listsRoot(*root);
     }
     if (hit.kind == Kind::Ed2k) {
         ::ed3k::Ed2kHash md4{};
-        if (!job.ed3kTarget || hit.id.size() != qsizetype(md4.size()) || !m_queue)
+        if ((!job.ed3kTarget && !job.torrentTarget) || hit.id.size() != qsizetype(md4.size()) || !m_queue)
             return false;
         std::memcpy(md4.data(), hit.id.constData(), md4.size());
         // a download of the user's, or a candidate of another one
@@ -533,7 +704,7 @@ bool Ed3kCandidates::openNext(Job& job, qint64 now)
                 continue;
             // one of its own: the files of the last one may still be held (Windows)
             const QString dir = QDir(m_dir).filePath(QStringLiteral("%1-%2").arg(hexOf(job.target.left(16))).arg(++m_feedSerial));
-            job.feed = m_openFeed(hit, Query{job.name, {}, job.size, job.ed3kTarget}, dir);
+            job.feed = m_openFeed(hit, Query{job.name, {}, job.size, job.ed3kTarget, job.torrentTarget}, dir);
             if (!job.feed || !job.feed->alive()) {
                 job.feed.reset();
                 (void)removeDirTreeWhenFree(dir);
@@ -551,6 +722,8 @@ bool Ed3kCandidates::openNext(Job& job, qint64 now)
         job.units.clear();
         job.parts.clear();
         job.rootProven = false;
+        job.unitPieces.clear();
+        job.sent.clear();
         if (job.feed)
             allow(job);
         return true;
@@ -585,9 +758,13 @@ void Ed3kCandidates::pump(Job& job, qint64 now)
         dropCurrent(job, !job.isConfirmed);
         return;
     }
+    // pieces libtorrent never judged (it had them, or was checking): free to send again
+    std::erase_if(job.sent, [now](const auto& p) { return now - p.second > kVerdictWaitMs; });
     // nothing of the chosen units at its sources: others
-    if (!job.isConfirmed && received == 0 && now - job.openedAt > kRepickMs && (now - job.openedAt) % kRepickMs < kTickMs)
+    if (!job.isConfirmed && received == 0 && now - job.openedAt > kRepickMs && (now - job.openedAt) % kRepickMs < kTickMs) {
         job.units.clear();
+        job.unitPieces.clear();
+    }
     allow(job);
     publishAlias(job);
     readMore(job);
@@ -595,6 +772,10 @@ void Ed3kCandidates::pump(Job& job, qint64 now)
 
 void Ed3kCandidates::allow(Job& job)
 {
+    if (job.torrentTarget) {
+        allowTorrent(job);
+        return;
+    }
     std::vector<CandidateRange> ranges;
     if (job.ed3kTarget) {
         const auto missing = m_downloads ? m_downloads->missingBlocks(job.root) : std::vector<std::uint64_t>{};
@@ -648,6 +829,10 @@ void Ed3kCandidates::readMore(Job& job)
 {
     if (job.reading || job.hashing)
         return;
+    if (job.torrentTarget) {
+        readPieces(job);
+        return;
+    }
     const auto ready = job.feed->ready();
     const QString path = job.feed->path();
     if (ready.empty() || path.isEmpty())
@@ -865,6 +1050,8 @@ void Ed3kCandidates::dropCurrent(Job& job, bool unproven)
     job.both = 0;
     job.parts.clear();
     job.units.clear();
+    job.unitPieces.clear();
+    job.sent.clear();
     if (job.ed3kTarget && m_downloads)
         m_downloads->setFetchedElsewhere(job.root, {});
     if (hadFeed && unproven && !job.offered.empty())
@@ -887,6 +1074,201 @@ void Ed3kCandidates::endJob(const QByteArray& target)
         logEd3k(QStringLiteral("\"%1\": %2 bytes came from a candidate").arg(argStr(job.name), argStr(job.bytes)));
     dropCurrent(job, !job.isConfirmed);
     m_jobs.erase(it);
+}
+
+// -- torrent targets (#300) ----------------------------------------------------
+
+bool Ed3kCandidates::setupTorrent(Job& job, const QString& id, int fileIndex) const
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto layout = m_bt ? m_bt->layout(id) : std::nullopt;
+    if (!layout || fileIndex < 0 || fileIndex >= layout->files.size())
+        return false;
+    const auto& f = layout->files[fileIndex];
+    job.torrentId = id;
+    job.fileIndex = fileIndex;
+    job.fileOffset = std::uint64_t(f.offset);
+    job.pieceLength = std::uint64_t(layout->pieceLength);
+    job.pieceCount = layout->pieces;
+    job.torrentTotal = std::uint64_t(layout->total);
+    job.pads = padsOf(*layout);
+    const auto [first, last] = usablePieces(job);
+    return first <= last;
+#else
+    Q_UNUSED(job)
+    Q_UNUSED(id)
+    Q_UNUSED(fileIndex)
+    return false;
+#endif
+}
+
+std::pair<int, int> Ed3kCandidates::usablePieces(const Job& job) const
+{
+    return usableRange(job.fileOffset, job.size, job.pieceLength, job.torrentTotal, job.pads);
+}
+
+CandidateRange Ed3kCandidates::pieceInFile(const Job& job, int piece) const
+{
+    const std::uint64_t ps = std::uint64_t(piece) * job.pieceLength;
+    const std::uint64_t pe = std::min(ps + job.pieceLength, job.torrentTotal);
+    const std::uint64_t from = std::max(ps, job.fileOffset);
+    const std::uint64_t to = std::min(pe, job.fileOffset + job.size);
+    return from < to ? CandidateRange{from - job.fileOffset, to - job.fileOffset} : CandidateRange{0, 0};
+}
+
+std::vector<int> Ed3kCandidates::openPieces(const Job& job) const
+{
+    std::vector<int> out;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (!m_bt)
+        return out;
+    const QBitArray have = m_bt->havePieces(job.torrentId);
+    if (have.isEmpty())
+        return out;
+    const auto [first, last] = usablePieces(job);
+    for (int p = first; p <= last && p < have.size(); ++p)
+        if (!have.testBit(p) && !job.sent.contains(p))
+            out.push_back(p);
+#else
+    Q_UNUSED(job)
+#endif
+    return out;
+}
+
+void Ed3kCandidates::allowTorrent(Job& job)
+{
+    const std::vector<int> open = openPieces(job);
+    std::vector<int> pieces;
+    if (job.isConfirmed) {
+        pieces = open;
+    } else {
+        // what libtorrent got elsewhere since is no proof
+        std::erase_if(job.unitPieces, [&](int p) { return !std::ranges::binary_search(open, p) && !job.sent.contains(p); });
+        // two neighbours at random: mostly one eD2K part, a wrong guess costs no BitTorrent bytes
+        if (job.unitPieces.empty() && !open.empty()) {
+            auto it = std::next(open.begin(), QRandomGenerator::global()->bounded(qint64(open.size())));
+            if (std::next(it) == open.end() && it != open.begin())
+                --it;
+            for (; it != open.end() && job.unitPieces.size() < kUnproven; ++it)
+                job.unitPieces.insert(*it);
+        }
+        pieces.assign(job.unitPieces.begin(), job.unitPieces.end());
+    }
+    std::vector<CandidateRange> ranges;
+    for (const int p : pieces) {
+        const auto r = pieceInFile(job, p);
+        if (r.first >= r.second)
+            continue;
+        if (!ranges.empty() && ranges.back().second >= r.first)
+            ranges.back().second = std::max(ranges.back().second, r.second);
+        else
+            ranges.push_back(r);
+    }
+    job.feed->allow(ranges);
+}
+
+void Ed3kCandidates::readPieces(Job& job)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    // #264: nothing goes into a torrent before libtorrent checked its files
+    if (!m_bt || !m_bt->filesChecked(job.torrentId))
+        return;
+    const auto ready = job.feed->ready();
+    const QString path = job.feed->path();
+    if (ready.empty() || path.isEmpty())
+        return;
+    std::vector<int> open = openPieces(job);
+    if (!job.isConfirmed)
+        std::erase_if(open, [&](int p) { return !job.unitPieces.contains(p); });
+    struct Want {
+        int piece;
+        std::uint64_t size;          ///< of the piece
+        std::uint64_t at;            ///< where the file's bytes start in it
+        CandidateRange inFile;
+    };
+    std::vector<Want> want;
+    std::uint64_t bytes = 0;
+    for (const int p : open) {
+        const auto r = pieceInFile(job, p);
+        if (r.first >= r.second || !covered(ready, r.first, r.second))
+            continue;
+        const std::uint64_t ps = std::uint64_t(p) * job.pieceLength;
+        const std::uint64_t size = std::min(ps + job.pieceLength, job.torrentTotal) - ps;
+        if (!want.empty() && bytes + size > kReadPieceBytes)
+            break;
+        want.push_back(Want{p, size, job.fileOffset + r.first - ps, r});
+        bytes += size;
+    }
+    if (want.empty())
+        return;
+    job.reading = true;
+    QThreadPool::globalInstance()->start([self = QPointer(this), target = job.target, key = job.current->key(), path, want] {
+        std::vector<Piece> pieces;
+        QFile f(path);
+        const bool open = f.open(QIODevice::ReadOnly);
+        for (const Want& w : want) {
+            // padding is zeros
+            Piece pc{w.piece, QByteArray(qsizetype(w.size), '\0')};
+            const qint64 len = qint64(w.inFile.second - w.inFile.first);
+            if (!open || !f.seek(qint64(w.inFile.first)) || f.read(pc.data.data() + w.at, len) != len)
+                pc.data.clear();
+            pieces.push_back(std::move(pc));
+        }
+        QMetaObject::invokeMethod(qApp, [self, target, key, pieces = std::move(pieces)]() mutable {
+            if (self)
+                self->onPiecesRead(target, key, std::move(pieces));
+        }, Qt::QueuedConnection);
+    });
+#else
+    Q_UNUSED(job)
+#endif
+}
+
+void Ed3kCandidates::onPiecesRead(const QByteArray& target, const QString& key, std::vector<Piece> pieces)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto it = m_jobs.find(target);
+    if (it == m_jobs.end() || !it->second.reading)
+        return;
+    Job& job = it->second;
+    job.reading = false;
+    if (!job.current || !job.feed || job.current->key() != key || !m_bt || !m_bt->filesChecked(job.torrentId))
+        return;
+    const QBitArray have = m_bt->havePieces(job.torrentId);
+    const qint64 now = nowMs();
+    for (const Piece& pc : pieces) {
+        if (pc.data.isEmpty() || (pc.index < have.size() && have.testBit(pc.index)))
+            continue;
+        // libtorrent hashes it as from a peer; pieceResult judges the candidate
+        if (m_bt->addPiece(job.torrentId, pc.index, pc.data))
+            job.sent[pc.index] = now;
+    }
+#else
+    Q_UNUSED(target)
+    Q_UNUSED(key)
+    Q_UNUSED(pieces)
+#endif
+}
+
+void Ed3kCandidates::onPieceResult(const QString& id, int piece, bool passed)
+{
+    for (auto& [target, job] : m_jobs) {
+        if (!job.torrentTarget || job.torrentId != id || !job.current || !job.sent.contains(piece))
+            continue;
+        job.sent.erase(piece);
+        if (passed) {
+            const auto r = pieceInFile(job, piece);
+            job.bytes += r.second - r.first;
+            job.unitPieces.erase(piece);
+            if (!job.isConfirmed)
+                confirm(job);
+            continue;
+        }
+        // proven: a piece mixed with bad BitTorrent bytes may do this once
+        if (job.isConfirmed && ++job.lateFails < 2)
+            continue;
+        wrong(job, QStringLiteral("piece %1 failed its torrent hash").arg(piece));
+    }
 }
 
 bool Ed3kCandidates::load(int tries)

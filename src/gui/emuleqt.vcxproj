@@ -434,6 +434,7 @@
     <ClInclude Include="dialogs\PortTest.h" />
     <ClInclude Include="dialogs\RouterPage.h" />
     <ClInclude Include="dialogs\VpnPromo.h" />
+    <ClInclude Include="dialogs\TrackerListDialog.h" />
     <ClInclude Include="controls\LocalTextBrowser.h" />
     <ClInclude Include="utils\PlainMessageBox.h" />
     <ClInclude Include="controls\SortArrowStyle.h" />
@@ -482,6 +483,7 @@
     <ClInclude Include="dialogs\FindInListDialog.h" />
     <ClInclude Include="dialogs\MetadataPage.h" />
     <ClInclude Include="utils\Clipboard.h" />
+    <ClInclude Include="utils\RichTextCopy.h" />
     <ClInclude Include="utils\HosterLinkStatus.h" />
     <ClInclude Include="utils\IpcFeedback.h" />
     <ClInclude Include="app\Ed3kLiveWatch.h" />

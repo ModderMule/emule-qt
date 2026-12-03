@@ -43,6 +43,7 @@ constexpr qint64 kRateWindowMs = 10000;   // downRate() average
 
 const QString kBadFile = QStringLiteral("bad.dat");
 const QString kKadFile = QStringLiteral("kad.dat");
+const QString kKadStoreFile = QStringLiteral("kadstore.dat");   // records held for others (§10.3 "Restart")
 const QString kSetsFile = QStringLiteral("sets.dat");
 const QString kFriendFile = QStringLiteral("friend.dat");
 const QString kFilterFile = QStringLiteral("filter.dat");
@@ -92,6 +93,7 @@ Ed3kSession::Ed3kSession(QObject* parent)
     m_pinTimer.setInterval(5000);
     connect(&m_pinTimer, &QTimer::timeout, this, [this] {
         followIPv6Pin();
+        followHostAddresses();
         pump();
     });
     m_badSaveTimer.setSingleShot(true);
@@ -313,6 +315,7 @@ void Ed3kSession::stop()
     m_badSaveTimer.stop();
     m_roomsSaveTimer.stop();
     m_pinTimer.stop();
+    m_hostAddrsSeen = false;
     m_declineUrls->stop();
     m_declineWatch.disconnect(this);
     if (const QStringList watched = m_declineWatch.files() + m_declineWatch.directories(); !watched.isEmpty())
@@ -1174,6 +1177,7 @@ void Ed3kSession::loadState()
     put(ffi::State::Rooms, kRoomsFile);
     put(ffi::State::Names, kNamesFile);
     put(ffi::State::Paid, kPaidFile);
+    put(ffi::State::KadStore, kKadStoreFile);
     QByteArray friends = readBlob(filePath(kFriendFile));
     if (!friends.isEmpty()) {
         if (auto ok = m_engine->friendImportState(t, spanOf(friends)); !ok && ok.error() != ffi::Error::Unsupported)
@@ -1209,6 +1213,8 @@ void Ed3kSession::saveState(bool all)
     saveSlot(ffi::State::Rooms, kRoomsFile);
     saveSlot(ffi::State::Names, kNamesFile);
     saveSlot(ffi::State::Paid, kPaidFile);
+    // the records held for others, so they are not lost to the network until republished
+    saveSlot(ffi::State::KadStore, kKadStoreFile);
     saveFriends();
     // was: ToDo: filter and hops state (filterExportState, hopsExportState) once used (done:
     // filter.dat also on FilterChanged, hops.dat; loaded in loadState)
@@ -1262,6 +1268,42 @@ void Ed3kSession::followIPv6Pin()
         logEd3kWarning(QStringLiteral("ed3k: IPv6 address not set (error %1)").arg(errorName(ok.error())));
     else
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: IPv6 source %1").arg(pin.isNull() ? QStringLiteral("[::]") : pin.toString()); });
+}
+
+void Ed3kSession::followHostAddresses()
+{
+    if (!m_engine)
+        return;
+    const QHostAddress& bind = m_settings.bindAddress;
+    const bool any4 = bind == QHostAddress::Any || bind == QHostAddress::AnyIPv4;
+    const bool any6 = bind == QHostAddress::Any || bind == QHostAddress::AnyIPv6;
+    const auto addrs4 = any4 ? hostAddresses(QAbstractSocket::IPv4Protocol) : QList<QHostAddress>{};
+    const auto addrs6 = any6 ? hostAddresses(QAbstractSocket::IPv6Protocol) : QList<QHostAddress>{};
+    const bool seen = m_hostAddrsSeen;
+    const bool changed4 = addrs4 != m_hostAddrs4;
+    const bool changed6 = addrs6 != m_hostAddrs6;
+    m_hostAddrs4 = addrs4;
+    m_hostAddrs6 = addrs6;
+    m_hostAddrsSeen = true;
+    if (!seen)
+        return;   // the first look is the start's addresses
+    // none left: the offline watch covers a lost network, the next address is a change
+    if (changed4 && !addrs4.isEmpty()) {
+        const QHostAddress open4 = m_settings.forceOpen ? publicIPv4() : QHostAddress();
+        const auto ok = open4.isNull() ? m_engine->localNetChanged(now(), 4)
+                                       : m_engine->setLocalAddr(now(), 4, toAddress(open4, m_port));
+        if (!ok)
+            logEd3kWarning(QStringLiteral("ed3k: IPv4 address change not taken (error %1)").arg(errorName(ok.error())));
+        else
+            logEd3k(QStringLiteral("ed3k: host IPv4 addresses changed, testing reachability again"));
+    }
+    // a pinned v6 source is followed by followIPv6Pin
+    if (changed6 && !addrs6.isEmpty() && m_ipv6Source.isNull()) {
+        if (auto ok = m_engine->localNetChanged(now(), 6); !ok)
+            logEd3kWarning(QStringLiteral("ed3k: IPv6 address change not taken (error %1)").arg(errorName(ok.error())));
+        else
+            logEd3k(QStringLiteral("ed3k: host IPv6 addresses changed, testing reachability again"));
+    }
 }
 
 void Ed3kSession::writeDatagram(const char* data, qint64 len, const ffi::Address& to)

@@ -27,8 +27,10 @@ class BugReportDialog : public RememberedSizeDialog {
 public:
     /// @p coreVersion: the connected core's app version, empty if not known.
     /// @p statsText: the full statistics tree as text, read at submit time
+    /// @p networkInfoText: Network Information page as plain text, read at submit time
     explicit BugReportDialog(LogWidget* logWidget, const QString& coreVersion = {},
-                             std::function<QString()> statsText = {}, QWidget* parent = nullptr);
+                             std::function<QString()> statsText = {},
+                             std::function<QString()> networkInfoText = {}, QWidget* parent = nullptr);
 
 private slots:
     void onSubmitClicked();
@@ -44,6 +46,7 @@ private:
 
     QString m_coreVersion;
     std::function<QString()> m_statsText;
+    std::function<QString()> m_networkInfoText;
 
     QComboBox* m_typeCombo = nullptr;
     QLineEdit* m_titleEdit = nullptr;

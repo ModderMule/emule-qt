@@ -418,6 +418,8 @@ private:
     void updateAttachIndicator();   ///< status bar core attach/detach icon
     /// GetEd3kStatus once per connection; pushes keep it current.
     void requestEd3kStatus();
+    /// Every 5 s: a HighSpeed Credits counter on screen sends WatchEd3kCredits (at once, then every 30 s).
+    void checkCreditsWatch();
     void setupPages();
     void addPage(QWidget* page);
     void updateConnectButton();
@@ -540,6 +542,8 @@ private:
     QLabel* m_statusChat = nullptr;   ///< unread-message icon, MFC SBarChatMsg
     int m_statusChatState = 0;        ///< 0 none, 1 new, 2 pending (blink)
     QTimer* m_chatBlink = nullptr;    ///< status icon blink while any chat is unread
+    QTimer* m_creditsWatch = nullptr; ///< WatchEd3kCredits every 30 s while a credits counter is on screen
+    QElapsedTimer m_creditsWatchSent; ///< the last WatchEd3kCredits; invalid: none while shown
     bool m_chatBlinkOn = true;
     QSet<int> m_unreadTabs;           ///< Tab values with unread chat messages
     QElapsedTimer m_chatSoundClock;   ///< one chat sound per 2 s at most
@@ -577,6 +581,8 @@ private:
     QStringList m_lastNotification;   ///< title, text, sound — what was last asked for
     bool m_popupDropLogged = false;   ///< logged once that a pop-up had no tray icon
     std::function<void()> m_notificationClick;   ///< click on the last pop-up; empty = restore
+    QElapsedTimer m_notificationShownAt;   ///< last tray pop-up (mac: own click action only while fresh)
+    bool m_notificationOverlap = false;    ///< last pop-up came soon after another one
     QElapsedTimer m_lastLogNotify;    ///< when notifyLogEntry() last showed one
     QPointer<QMessageBox> m_coreProblemBox;
 

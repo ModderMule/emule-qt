@@ -64,14 +64,17 @@ QString hexOf(std::span<const std::uint8_t> bytes)
 constexpr std::uint64_t kPiece = 4 * 1024 * 1024;
 constexpr std::uint64_t kBlock = 256 * 1024;   ///< ed3k block (§12.2)
 
-/// The relay partners, read at most once a second (asked per row).
-const ed3k::Ed3kBuddies& buddies()
+/// The relay partners, read at most once a second (asked per row). By value (shared QHash):
+/// a caller looping over it calls buddyOf() per row, whose refresh freed the hash under the loop.
+ed3k::Ed3kBuddies buddies()
 {
     static ed3k::Ed3kBuddies cached;
     static const ed3k::Ed3kUploads* of = nullptr;
     static QElapsedTimer age;
-    if (!s_uploads)
-        return cached = {};
+    if (!s_uploads) {
+        cached = {};
+        return {};
+    }
     if (of != s_uploads || !age.isValid() || age.hasExpired(1000)) {
         cached = s_uploads->session().buddies();
         of = s_uploads;
@@ -581,7 +584,7 @@ void appendKnown([[maybe_unused]] QCborArray& clients)
             addJoin(it->second, tag);
         it->second.insert(QStringLiteral("downloadState"), s.holding ? QStringLiteral("Downloading") : QStringLiteral("OnQueue"));
     }
-    const ed3k::Ed3kBuddies& b = buddies();
+    const ed3k::Ed3kBuddies b = buddies();   // own copy: nodeRow() refreshes the cache
     for (const auto* nodes : {&b.served, &b.ours})
         for (const auto& [id, endpoint] : nodes->asKeyValueRange())
             if (const auto node = nodeIdOf(id); node && !rows.contains({::ed3k::KeyKind::Node, *node}))
@@ -719,7 +722,7 @@ QCborArray joinsOf([[maybe_unused]] const QByteArray& root)
     std::copy(root.begin(), root.end(), r.bytes.begin());
     const auto states = ed3k::Ed3kJoinBase::joinStatesAt(s_uploads->session(), r);
     // every network, also one whose join does not run (BitTorrent off, not built)
-    for (const QString tag : {QStringLiteral("ed2k"), QStringLiteral("torrent"), QStringLiteral("usenet"), QStringLiteral("hoster")}) {
+    for (const QString& tag : {QStringLiteral("ed2k"), QStringLiteral("torrent"), QStringLiteral("usenet"), QStringLiteral("hoster")}) {
         using Kind = ed3k::Ed3kJoinBase::JoinState::Kind;
         QCborMap row{{QStringLiteral("network"), tag}};
         const auto st = std::ranges::find(states, tag, &ed3k::Ed3kJoinBase::JoinState::tag);

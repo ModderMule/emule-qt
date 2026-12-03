@@ -371,7 +371,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         ch.widget = m_roomList;
         const int channels = findTab(QStringLiteral("__channels__"));
         const int idx = m_tabWidget->insertTab(channels >= 0 ? channels + 1 : 1, m_roomList,
-                                               skinIcon(QStringLiteral(":/icons/IRC.ico")), ch.name);
+                                               skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_tabWidget->tabBar()->setTabButton(idx, QTabBar::RightSide, nullptr);
         m_tabWidget->tabBar()->setTabButton(idx, QTabBar::LeftSide, nullptr);
         m_channels[kRoomListKey] = ch;
@@ -764,7 +764,7 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         ch.topicView = tab->topicView();
         ch.room = tab;
         tab->fillNicks(ch.nicks);
-        m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/IRC.ico")), ch.name);
+        m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_channels[Ed3kRoomTab::keyOf(room)] = ch;
         m_roomTabsClosed.removeAll(room);
         if (m_ipc)

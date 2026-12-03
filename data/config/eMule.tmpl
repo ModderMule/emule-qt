@@ -488,6 +488,17 @@ function sharedmenu(e,link,hash){
  document.getElementById('copyed2k').onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(link);hideMenu();return false;};
  showMenu(e,m);
 }
+function searchmenu(e,link,magnet){
+ if(!link&&!magnet)return;
+ var m=document.getElementById('searchmenu'),h='';
+ if(link)h+='<a class="menuitems" href="#" id="copysrched2k">'+ic('l_ed2klink')+esc('{{js:Copy ED2K Link}}')+'</a>';
+ if(magnet)h+='<a class="menuitems" href="#" id="copysrchmagnet">'+ic('h_torrent')+esc('{{js:Copy Magnet Link}}')+'</a>';
+ m.innerHTML=h;
+ var copy=function(t){return function(){if(navigator.clipboard)navigator.clipboard.writeText(t);hideMenu();return false;};};
+ if(link)document.getElementById('copysrched2k').onclick=copy(link);
+ if(magnet)document.getElementById('copysrchmagnet').onclick=copy(magnet);
+ showMenu(e,m);
+}
 </script>
 </head>
 <body>
@@ -1014,6 +1025,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 <div id="downmenu" class="popmenu"></div>
 <div id="servermenu" class="popmenu"></div>
 <div id="sharedmenu" class="popmenu"></div>
+<div id="searchmenu" class="popmenu"></div>
 <div id="usenetmenu" class="popmenu"></div>
 </body>
 </html>
@@ -2131,7 +2143,7 @@ function hosterProxy(f){
 
 
 <--TMPL_SEARCH_RESULT_LINE-->
-<tr>
+<tr data-link="[ResultED2kLink]" data-magnet="[ResultMagnet]" oncontextmenu="searchmenu(event,this.dataset.link,this.dataset.magnet)">
  <td class="left"><span class="icon icon-filetype_[ResultFileType]" style="vertical-align:middle"></span>&nbsp;[ResultName]</td>
  <td class="center opt">[ResultNetwork]</td>
  <td class="right">[ResultSize]</td>

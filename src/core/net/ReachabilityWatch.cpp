@@ -78,13 +78,13 @@ void ReachabilityWatch::onReachable(const QString& source)
     const State st = m_hooks.state();
     if (!needsWatch(st))
         return;
-    bool acted = false;
-    if (st.ed2kLowId && m_hooks.requestHighId)
-        acted = m_hooks.requestHighId(source, false);
-    if (st.kadRunning && st.kadTcpFirewalled)
-        acted = recheckKad(now()) || acted;
-    if (acted)
-        logInfo(QStringLiteral("Port looks reachable now (%1): rechecking").arg(source));
+    const bool server = st.ed2kLowId && m_hooks.requestHighId && m_hooks.requestHighId(source, false);
+    const bool kad = st.kadRunning && st.kadTcpFirewalled && recheckKad(now());
+    if (server || kad)
+        logInfo(QStringLiteral("Port looks reachable now (%1): rechecking %2")
+                    .arg(source, server && kad ? QStringLiteral("server HighID + Kad firewall")
+                                 : server      ? QStringLiteral("server HighID")
+                                               : QStringLiteral("Kad firewall")));
 }
 
 void ReachabilityWatch::onMappedPortChanged(uint16 externalPort)

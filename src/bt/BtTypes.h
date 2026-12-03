@@ -89,6 +89,8 @@ struct BtSettings {
     int i2pTunnelQuantity = 3;
     /// added to I2P torrents, and to all torrents while mixed
     QStringList i2pTrackers;
+    /// added to new public torrents (not private, not I2P); magnets at metadata (#302)
+    QStringList defaultTrackers;
 
     /// Torrent Verbose + btPeerConnectLog: peer connect failures and disconnects in the log
     bool peerConnectLog = false;

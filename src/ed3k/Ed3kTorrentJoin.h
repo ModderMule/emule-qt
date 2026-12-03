@@ -112,6 +112,10 @@ public:
     [[nodiscard]] int receivedBlocks(const QString& id, int member) const;
     /// Whether @p member's block values are there (own hash or a download's).
     [[nodiscard]] bool hasBlockValues(const QString& id, int member) const;
+    /// Delays of the §4.2 set search retries, the last repeated (tests shorten them).
+    void setSetRetryDelays(std::vector<int> ms) { m_setRetryMs = std::move(ms); }
+    /// Retries of the set search so far (tests).
+    [[nodiscard]] int setRetries(const QString& id) const;
 
 public slots:
     void onTorrentAdded(const QString& id);
@@ -142,6 +146,8 @@ protected:
     // was: onOtherEvent for the AliasFound of the set searches; now the base's
     [[nodiscard]] bool wantsSet(const QString& owner) const override;
     void onSetManifest(const QString& owner, const ::ed3k::Root& root, const QByteArray& data) override;
+    /// §4.2: no set found (or none passed): searched again later (scheduleSetRetry)
+    void onSetSearchDone(const QString& owner) override;
     /// in libtorrent, or maybe soon (BT off, or still resuming at start)
     [[nodiscard]] bool keepsOwner(const QString& owner) const override;
     /// not an I2P torrent while btI2pEd3kJoin is off; not before libtorrent has it (shared
@@ -201,6 +207,8 @@ private:
     bool takeBlock(const QString& id, int index, std::uint64_t offset, std::span<const std::byte> data);
     /// §4.2: ALIAS searches of the infohashes.
     void startSetSearch(const QString& id);
+    /// The next set search of a torrent with no set, after kSetRetryMs.
+    void scheduleSetRetry(const QString& id);
     /// adoptCreated: every piece passed under the torrent
     void passCreatedPieces(const QString& id);
     // was: tryNextSet, the next set a search names; now the base's
@@ -235,6 +243,7 @@ private:
     std::function<void(ArchiveListing)> m_publishContents;
     QStringList m_archivePasswords;
     QString m_externalTool;
+    std::vector<int> m_setRetryMs;
 };
 
 } // namespace eMule::ed3k

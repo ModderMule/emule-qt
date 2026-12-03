@@ -230,6 +230,9 @@ private slots:
     void smartLowId_unarmedKeepsFirstLowID();
     void smartLowId_armedBouncesTwiceThenKeeps();
     void smartLowId_manualConnectKeepsLowID();
+    void smartLowId_networkChangeKeepsLowID();
+    void smartLowId_portEvidenceArmsAndRetriesHighPriority();
+    void smartLowId_networkChangeEvidenceRechecks();
 
     // HighID recheck (#156)
     void recheck_opcodeGetsHighIdOnTheLiveSession();
@@ -2084,6 +2087,7 @@ void tst_ServerConnect::smartLowId_unarmedKeepsFirstLowID()
 }
 
 // After a HighID, two LowIDs in a row bounce to the next server; the third is kept.
+// A, the server of the last login, gets one more dial first (#156).
 void tst_ServerConnect::smartLowId_armedBouncesTwiceThenKeeps()
 {
     const bool hadLanFilter = thePrefs.filterLANIPs();
@@ -2105,8 +2109,9 @@ void tst_ServerConnect::smartLowId_armedBouncesTwiceThenKeeps()
     QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
     QVERIFY(!conn.isLowID());
 
-    // Reconnect from the top: A, then B give a LowID and are left
+    // Reconnect from the top: A (twice, last login), then B give a LowID and are left
     conn.connectToAnyServer();
+    QVERIFY(loginOn(a.listener, 0x00000042));
     QVERIFY(loginOn(a.listener, 0x00000042));
     QVERIFY(loginOn(b.listener, 0x00000043));
     QVERIFY(!conn.isConnected());
@@ -2146,6 +2151,102 @@ void tst_ServerConnect::smartLowId_manualConnectKeepsLowID()
     QVERIFY(conn.isLowID());
     QTest::qWait(300);
     QVERIFY(!b.listener.hasPendingConnections());
+    conn.disconnect();
+}
+
+// #156: after a network change the earlier HighID no longer arms: the LowID is kept.
+void tst_ServerConnect::smartLowId_networkChangeKeepsLowID()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    ServerList list;
+    ListedLoopback a(list, QStringLiteral("A"));
+    ListedLoopback b(list, QStringLiteral("B"));
+    QVERIFY(a.entry && b.entry);
+
+    ServerConnect conn(list);
+    conn.setConfig(makeSmartIdConfig());
+
+    conn.connectToAnyServer();
+    QVERIFY(loginOn(a.listener, 0x12345678));
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
+    conn.disconnect();
+    conn.noteNetworkChanged();
+
+    conn.connectToAnyServer();
+    QVERIFY(loginOn(a.listener, 0x00000042));
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
+    QVERIFY(connectedTo(conn, a));
+    QVERIFY(conn.isLowID());
+    QTest::qWait(300);
+    QVERIFY(!a.listener.hasPendingConnections());
+    QVERIFY(!b.listener.hasPendingConnections());
+    conn.disconnect();
+}
+
+// #156: the port was seen open, so a LowID is the server's test: bounce without a
+// HighID before. A High priority server gets one more dial before the next one.
+void tst_ServerConnect::smartLowId_portEvidenceArmsAndRetriesHighPriority()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    ServerList list;
+    ListedLoopback a(list, QStringLiteral("A"));
+    ListedLoopback b(list, QStringLiteral("B"));
+    ListedLoopback c(list, QStringLiteral("C"));
+    QVERIFY(a.entry && b.entry && c.entry);
+    a.entry->setPreference(ServerPriority::High);
+
+    ServerConnect conn(list);
+    conn.setConfig(makeSmartIdConfig());
+    conn.noteNetworkChanged();
+    QVERIFY(!conn.notePortReachable(QStringLiteral("test")));   // offline: only noted
+    QVERIFY(conn.portSeenOpen());
+
+    conn.connectToAnyServer();
+    QVERIFY(loginOn(a.listener, 0x00000042));   // armed by the evidence, retried
+    QVERIFY(loginOn(a.listener, 0x00000042));   // left
+    QVERIFY(loginOn(b.listener, 0x00000043));   // left: second bounce
+    QVERIFY(!conn.isConnected());
+
+    // evidence armed once only: kept
+    QVERIFY(loginOn(c.listener, 0x00000044));
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
+    QVERIFY(connectedTo(conn, c));
+    QVERIFY(conn.isLowID());
+    conn.disconnect();
+}
+
+static int recheckPortArrives(QTcpSocket* side);
+
+// #156: LowID kept after a network change; a peer getting in later asks the server again.
+void tst_ServerConnect::smartLowId_networkChangeEvidenceRechecks()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    ServerList list;
+    ListedLoopback a(list, QStringLiteral("A"));
+    QVERIFY(a.entry);
+    ServerConnect conn(list);
+    conn.setConfig(makeSmartIdConfig());
+    conn.noteNetworkChanged();
+
+    conn.connectToAnyServer();
+    QTcpSocket* side = acceptOn(a.listener);
+    QVERIFY(side && loginArrives(side));
+    side->readAll();
+    writeIdChange(side, 0x42, SrvTcpFlag::FirewallRecheck);
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
+    QVERIFY(conn.isLowID());
+
+    QVERIFY(conn.notePortReachable(QStringLiteral("test")));
+    QCOMPARE(recheckPortArrives(side), int(conn.loginTcpPort()));
     conn.disconnect();
 }
 

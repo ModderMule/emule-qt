@@ -36,6 +36,7 @@
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QUdpSocket>
+#include <QUrl>
 #include <QUuid>
 
 #include <algorithm>
@@ -866,6 +867,7 @@ struct Preferences::Data {
     int btMaxConnectionsPerTorrent = Preferences::kDefaultBtMaxConnectionsPerTorrent;
     bool btPortMapping = true;
     QStringList btPublicTrackers = Preferences::defaultBtPublicTrackers();   // Torrent Creator drop-down
+    QStringList btDefaultTrackers;     // added to new public torrents (#302)
     int btI2pMode = Preferences::kBtI2pOff;
     QString btI2pHost = QStringLiteral("127.0.0.1");
     uint16 btI2pPort = Preferences::kDefaultBtI2pSamPort;
@@ -898,7 +900,7 @@ struct Preferences::Data {
     int ed3kRoomMediaCacheMiB = 200;      // room media disk cache
     int ed3kRoomMediaPerHour = 60;        // media fetched by itself per room and hour
     bool ed3kJointDownloads = true;    // eD2K downloads from ed3k too (§14.4)
-    bool ed3kCandidates = false;       // bytes of same-size files of other networks (Ed3kCandidates)
+    bool ed3kCandidates = true;        // bytes of same-size files of other networks (Ed3kCandidates); was false (#300)
     int ed3kCandidateSources = 100;    // only downloads with fewer sources look for candidates
     int ed3kCandidateAliasPercent = 50;  // of the file proven under both hashes: ed2k ALIAS published; 0 = only when complete
     bool ed3kShareUsenetPosts = true;  // off = hold back, usenet.md §6
@@ -2821,6 +2823,27 @@ void Preferences::setBtPublicTrackers(const QStringList& val)
     set(&Data::btPublicTrackers, out);
 }
 
+QStringList Preferences::btDefaultTrackers() const { return get(&Data::btDefaultTrackers); }
+void Preferences::setBtDefaultTrackers(const QStringList& val)
+{
+    QStringList out;
+    for (const QString& u : val)
+        if (const QString t = u.trimmed(); !t.isEmpty() && !out.contains(t))
+            out << t;
+    set(&Data::btDefaultTrackers, out);
+}
+
+QString Preferences::badAnnounceUrl(const QStringList& urls)
+{
+    static const QStringList schemes{QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("udp")};
+    for (const QString& url : urls) {
+        const QUrl u(url.trimmed());
+        if (!u.isValid() || u.host().isEmpty() || !schemes.contains(u.scheme().toLower()))
+            return url;
+    }
+    return {};
+}
+
 QStringList Preferences::btI2pTrackers() const { return get(&Data::btI2pTrackers); }
 void Preferences::setBtI2pTrackers(const QStringList& val)
 {
@@ -4705,6 +4728,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("btI2pTunnelQuantity"), static_cast<qint64>(btI2pTunnelQuantity()));
     prefs.insert(QStringLiteral("btI2pTrackers"), btI2pTrackers().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("btPublicTrackers"), btPublicTrackers().join(QLatin1Char(' ')));
+    prefs.insert(QStringLiteral("btDefaultTrackers"), btDefaultTrackers().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("btI2pRouterPort"), static_cast<qint64>(btI2pRouterPort()));
     prefs.insert(QStringLiteral("btI2pShare"), static_cast<qint64>(btI2pShare()));
     prefs.insert(QStringLiteral("btI2pBrowserProxy"), btI2pBrowserProxy());
@@ -5161,6 +5185,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
             m_data->btI2pTrackers = rpcUrlList(p.value(QStringLiteral("btI2pTrackers")));
         if (p.contains(QStringLiteral("btPublicTrackers")))
             m_data->btPublicTrackers = rpcUrlList(p.value(QStringLiteral("btPublicTrackers")));
+        if (p.contains(QStringLiteral("btDefaultTrackers")))
+            m_data->btDefaultTrackers = rpcUrlList(p.value(QStringLiteral("btDefaultTrackers")));
         m_data->btI2pRouterPort = static_cast<uint16>(num("btI2pRouterPort", 0, 0, 65535));
         m_data->btI2pShare = int(num("btI2pShare", 50, 0, 100));
         m_data->btI2pBrowserProxy = p.value(QStringLiteral("btI2pBrowserProxy")).toBool(false);
@@ -5188,7 +5214,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
         p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000), kMinEd3kRoomHistoryMax, kMaxEd3kRoomHistoryMax));
     m_data->ed3kJointDownloads = p.value(QStringLiteral("ed3kJointDownloads")).toBool(true);
-    m_data->ed3kCandidates = p.value(QStringLiteral("ed3kCandidates")).toBool(false);
+    m_data->ed3kCandidates = p.value(QStringLiteral("ed3kCandidates")).toBool(true);
     m_data->ed3kShareUsenetPosts = p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true);
     m_data->ed3kArchiveContents = p.value(QStringLiteral("ed3kArchiveContents")).toBool(true);
     m_data->ed3kLanUnlimited = p.value(QStringLiteral("ed3kLanUnlimited")).toBool(m_data->ed3kLanUnlimited);
@@ -5224,6 +5250,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
         // defaults for a key an older daemon does not send
         Ed3kCreditPrefs c;
         c.useCredits = m_data->ed3kCredit.useCredits;   // YAML only
+        c.visibleReadS = m_data->ed3kCredit.visibleReadS;   // YAML only
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kCreditKey(c, it.key().toString(), it.value());
         m_data->ed3kCredit = c;
@@ -6654,6 +6681,14 @@ bool Preferences::load(const QString& filePath)
                         urls << u;
                 m_data->btPublicTrackers = urls;
             }
+            if (auto list = bt["defaultTrackers"]; list && list.IsSequence()) {
+                QStringList urls;
+                for (const auto& item : list)
+                    if (const QString u = QString::fromStdString(item.as<std::string>("")).trimmed();
+                        !u.isEmpty() && !urls.contains(u))
+                        urls << u;
+                m_data->btDefaultTrackers = urls;
+            }
             if (auto i2p = bt["i2p"]) {
                 m_data->btI2pMode = std::clamp(i2p["mode"].as<int>(m_data->btI2pMode), kBtI2pOff, kBtI2pExternal);
                 if (const QString host = QString::fromStdString(i2p["host"].as<std::string>("")).trimmed(); !host.isEmpty())
@@ -6772,6 +6807,8 @@ bool Preferences::load(const QString& filePath)
             if (auto cr = e3["credit"]) {
                 Ed3kCreditPrefs& c = m_data->ed3kCredit;
                 c.useCredits = cr["useCredits"].as<bool>(c.useCredits);
+                c.visibleReadS = std::clamp<uint32>(cr["visibleReadS"].as<uint32>(c.visibleReadS), Ed3kCreditPrefs::kVisibleReadMin,
+                                                    Ed3kCreditPrefs::kVisibleReadMax);
                 c.chainId = cr["chainId"].as<uint64>(c.chainId);
                 c.contract = QString::fromStdString(cr["contract"].as<std::string>(c.contract.toStdString())).trimmed();
                 c.quorum = std::clamp<uint32>(cr["quorum"].as<uint32>(c.quorum), 1, 16);
@@ -8308,6 +8345,10 @@ QByteArray Preferences::encode() const
     for (const QString& u : m_data->btPublicTrackers)
         out << u.toStdString();
     out << YAML::EndSeq;
+    out << YAML::Key << "defaultTrackers" << YAML::Value << YAML::BeginSeq;
+    for (const QString& u : m_data->btDefaultTrackers)
+        out << u.toStdString();
+    out << YAML::EndSeq;
     out << YAML::Key << "i2p" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "mode" << YAML::Value << m_data->btI2pMode;
     out << YAML::Key << "host" << YAML::Value << m_data->btI2pHost.toStdString();
@@ -8400,6 +8441,7 @@ QByteArray Preferences::encode() const
         const Ed3kCreditPrefs& c = m_data->ed3kCredit;
         out << YAML::Key << "credit" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "useCredits" << YAML::Value << c.useCredits;
+        out << YAML::Key << "visibleReadS" << YAML::Value << c.visibleReadS;
         out << YAML::Key << "chainId" << YAML::Value << c.chainId;
         out << YAML::Key << "contract" << YAML::Value << c.contract.toStdString();
         out << YAML::Key << "quorum" << YAML::Value << c.quorum;

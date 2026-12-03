@@ -232,6 +232,7 @@ private slots:
     void dbip_scheduleRunsWithoutCredentials();
     void dbip_reusesServerValidators();
     void dbip_sameBuildIsUpToDate();
+    void newestBuild_winsAcrossSources();
 
     void bundle_adoptedWhenLiveMissingOrInvalid();
     void bundle_adoptedWhenNewer();
@@ -652,6 +653,40 @@ void tst_IP2Country::dbip_sameBuildIsUpToDate()
     QCOMPARE(changed.count(), 0);
     QVERIFY2(message.contains(QStringLiteral("up to date")), qPrintable(message));
     QCOMPARE(m_db.countryCode(QHostAddress(QStringLiteral("81.2.69.160"))), QStringLiteral("GB"));
+}
+
+void tst_IP2Country::newestBuild_winsAcrossSources()
+{
+    // #299: DB-IP selected with an old file; the newer bundled GeoLite2 must win
+    const QByteArray newer = shiftedBuildEpoch(86400);
+    QVERIFY(!newer.isEmpty());
+    QVERIFY(QFile::copy(testDb(), dbIpPath()));
+    QVERIFY(writeFile(bundlePath(), newer));
+    thePrefs.setGeoIpSource(static_cast<int>(GeoIpSource::DbIp));
+
+    GeoIpUpdater updater(&m_db, m_dir.path());
+    updater.setBundleDir(m_bundle.path());
+    updater.start();
+    QCOMPARE(m_db.path(), livePath());
+    QCOMPARE(m_db.buildDate(), IP2Country::buildDateOf(bundlePath()));
+
+    // A newer DB-IP file takes over again
+    m_db.close();
+    QVERIFY(writeFile(dbIpPath(), shiftedBuildEpoch(2 * 86400)));
+    updater.reloadForSource();
+    QCOMPARE(m_db.path(), dbIpPath());
+
+    // An older DB-IP download installs but the newer GeoLite2 stays in use
+    QVERIFY(writeFile(livePath(), shiftedBuildEpoch(3 * 86400)));
+    FakeMaxMind server;
+    server.body = makeGz(readFile(testDb()));
+    updater.setDbIpUrlTemplate(server.dbIpTemplate());
+    bool ok = false;
+    QString message;
+    QVERIFY(runUpdate(updater, ok, message));
+    QVERIFY2(ok, qPrintable(message));
+    QCOMPARE(readFile(dbIpPath()), readFile(testDb()));
+    QCOMPARE(m_db.path(), livePath());
 }
 
 void tst_IP2Country::bundle_adoptedWhenLiveMissingOrInvalid()

@@ -706,6 +706,9 @@
     <ClInclude Include="dialogs\FindInListDialog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="dialogs\TrackerListDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="dialogs\MetadataPage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -791,6 +794,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="utils\Clipboard.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\RichTextCopy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\MassRenameAction.h">

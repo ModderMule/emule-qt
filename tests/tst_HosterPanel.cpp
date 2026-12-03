@@ -7,6 +7,8 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "controls/HighSpeedCreditsLabel.h"
+
+#include <QDateTime>
 #include "dialogs/HosterProxyDialog.h"
 #include "dialogs/HosterPuzzleDialog.h"
 #include "panels/HosterPanel.h"
@@ -194,12 +196,28 @@ private slots:
                                        {QStringLiteral("balance"), qint64(1'234'590'000)}});
         QVERIFY(!label->isHidden());
         QVERIFY(label->text().endsWith(QLocale().toString(1234.5, 'f', 1)));   // rounded down
-        // the tip's 2nd row: earned, not settled yet
-        QCOMPARE(label->toolTip().section(u'\n', 1), QStringLiteral("Pending: %1 credits").arg(QLocale().toString(0.0, 'f', 1)));
+        // the tip's 2nd row: earned and spent, not settled yet
+        const QString zero = QLocale().toString(0.0, 'f', 1);
+        QCOMPARE(label->toolTip().section(u'\n', 1, 1), QStringLiteral("Pending: %1 earned, %1 spent").arg(zero));
         panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(0)},
-                                       {QStringLiteral("pending"), qint64(560'000'000)}, {QStringLiteral("coin"), 1}});
-        QCOMPARE(label->toolTip().section(u'\n', 1),
-                 QStringLiteral("Pending: %1 credits, no gas to settle them").arg(QLocale().toString(560.0, 'f', 1)));
+                                       {QStringLiteral("pending"), qint64(560'000'000)}, {QStringLiteral("coin"), 1},
+                                       {QStringLiteral("pendingReceipts"), 3}});
+        QCOMPARE(label->toolTip().section(u'\n', 1, 1),
+                 QStringLiteral("Pending: %1 earned, %2 spent").arg(QLocale().toString(560.0, 'f', 1), zero));
+        QCOMPARE(label->toolTip().section(u'\n', 2, 2), QStringLiteral("No gas: a peer is asked to settle them"));
+        // the counter: balance and what is pending, earned less spent
+        QVERIFY(label->text().endsWith(QStringLiteral("(+%1 pending)").arg(QLocale().toString(560.0, 'f', 1))));
+        // PushEd3kCredits merges into the status
+        panel.setCreditCounters(QCborMap{{QStringLiteral("pending"), qint64(1'000'000)}, {QStringLiteral("spent"), qint64(3'500'000)},
+                                         {QStringLiteral("coin"), 2}, {QStringLiteral("nextSettle"),
+                                         QDateTime::currentSecsSinceEpoch() + 14 * 3600}});
+        QVERIFY(label->text().endsWith(QStringLiteral("(\u2212%1 pending)").arg(QLocale().toString(2.5, 'f', 1))));
+        QCOMPARE(label->toolTip().section(u'\n', 2, 2), QStringLiteral("Next settlement in about 14 h"));
+        // nothing pending: the balance alone
+        panel.setCreditCounters(QCborMap{{QStringLiteral("pending"), qint64(0)}, {QStringLiteral("spent"), qint64(0)}});
+        QVERIFY(label->text().endsWith(zero));
+        QCOMPARE(HighSpeedCreditsLabel::counterText(1'234'590'000, 56'000'000),
+                 QStringLiteral("HighSpeed Credits:   %1 (+%2 pending)").arg(QLocale().toString(1234.5, 'f', 1), QLocale().toString(56.0, 'f', 1)));
         panel.setCreditStatus({});
         QVERIFY(label->isHidden());
     }

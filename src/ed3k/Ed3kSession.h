@@ -367,6 +367,9 @@ private:
     void saveExport(const ::ed3k::Result<::ed3k::Buffer>& blob, const QString& file);
     /// The stable IPv6 source moved (IPv6SourcePin): local6 again.
     void followIPv6Pin();
+    /// Host address changes under a wildcard socket (Wi-Fi to mobile): the engine tests again
+    /// and catches up (ed3k_local_net_changed); with forceOpen the new public IPv4 is set.
+    void followHostAddresses();
     void writeDatagram(const char* data, qint64 len, const ::ed3k::Address& to);
     /// ED3K_ERR_DEAD: the engine is gone; ed3k off until the next start.
     void die(::ed3k::Error error);
@@ -379,6 +382,9 @@ private:
     std::unique_ptr<Ed3kHttp> m_http;
     std::unique_ptr<Ed3kLan> m_lan;
     Ed3kSettings m_settings;
+    QList<QHostAddress> m_hostAddrs4;   ///< followHostAddresses(): last seen, per family
+    QList<QHostAddress> m_hostAddrs6;
+    bool m_hostAddrsSeen = false;
     QHostAddress m_ipv6Source;   ///< advertised as local6 and sent from; null: the system's
     QTimer m_timer;
     QTimer m_badSaveTimer;

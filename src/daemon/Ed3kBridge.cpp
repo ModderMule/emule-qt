@@ -391,7 +391,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     // selling: 1033, 1034, 1040, 1041 (batch 14)
     if (Ed3kPaidSellerBridge::handleRequest(msg, reply))
         return true;
-    // credits: 1020-1027, 1222-1223
+    // credits: 1020-1027, 1222-1223, 1225
     if (Ed3kCreditBridge::handleRequest(msg, reply))
         return true;
     // filter lists: 1130-1139 (batch 12)

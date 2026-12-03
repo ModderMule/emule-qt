@@ -554,6 +554,16 @@ void HosterPanel::setCreditStatus(const QCborMap& credit)
     m_creditsLabel->setCredit(credit);
 }
 
+void HosterPanel::setCreditCounters(const QCborMap& counters)
+{
+    m_creditsLabel->setCounters(counters);
+}
+
+bool HosterPanel::creditsShown() const
+{
+    return m_creditsLabel->isShown();
+}
+
 void HosterPanel::grabLinks(const QString& text, const QString& source, bool clipboard)
 {
     if (m_grabberOn) {
