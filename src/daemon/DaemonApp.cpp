@@ -937,11 +937,14 @@ bool DaemonApp::start()
     theApp.ed3kSearchNotes = [s = m_ed3kSearch.get()](const QByteArray& root) { return s->searchNotes(root); };
     Ed3kDownloadsBridge::setSearch(m_ed3kSearch.get());
     // §14.4: a dual peer queued on ed3k gets no 2nd place in the eD2K upload queue
-    theApp.isEd3kUploadPeer = [u = m_ed3kUploads.get()](const uint8* hash) {
+    theApp.isEd3kUploadPeer = [u = m_ed3kUploads.get(), s = m_ed3kShared.get()](const uint8* hash, const uint8* fileHash) {
         ::ed3k::Ed2kHash h{};
         std::memcpy(h.data(), hash, h.size());
         const auto hint = ::ed3k::userHashHint(h);
-        return u && hint && u->hasNodeStarting(*hint);
+        if (!u || !hint || !u->hasNodeStarting(*hint))
+            return false;
+        // a file not shared on ed3k can only come over eD2K
+        return !s || s->rootOf(QByteArray(reinterpret_cast<const char*>(fileHash), 16)).has_value();
     };
     // filter lists (filter-list.md §3): mark judged rows, drop them only when a list hides
     m_ed3kSearch->setJudge([this](const ::ed3k::FoundFile& f) {
@@ -3162,6 +3165,8 @@ void DaemonApp::applyLogFilterRules()
     };
     own("emule.torrent", thePrefs.btVerboseLog());
     own("emule.hoster", thePrefs.hosterVerboseLog());
+    // hoster uploads: few lines, debug and the rest share one tab
+    own("emule.hoster.upload", true);
     own("emule.ed3k", thePrefs.ed3kVerboseLog());
     // Usenet's were always on: its rate-share line alone was the biggest pattern (#139)
     own("emule.usenet", thePrefs.usenetVerboseLog());

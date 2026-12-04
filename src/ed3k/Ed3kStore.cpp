@@ -110,6 +110,18 @@ std::optional<std::array<std::uint8_t, 16>> derivedUserHash(const QString& confi
     return ::ed3k::userHash(id);
 }
 
+std::optional<std::array<std::uint8_t, 16>> staleDerivedUserHash(const QString& configDir,
+                                                                   const std::array<std::uint8_t, 16>& current)
+{
+    // a random (legacy / imported) hash stays: only §14.2 hashes must match the node
+    if (!::ed3k::userHashHint(current))
+        return std::nullopt;
+    auto derived = derivedUserHash(configDir);
+    if (!derived || *derived == current)
+        return std::nullopt;
+    return derived;
+}
+
 std::optional<Seed> loadOrCreateSecret(const QString& dir, const QString& name,
                                        const std::function<bool(const Seed&)>& accept, QString* error)
 {

@@ -1482,7 +1482,7 @@ Considerare attendibile il nuovo certificato?</translation>
         <translation type="vanished">È stato aggiunto un nuovo download.</translation>
     </message>
     <message>
-        <location line="+401"/>
+        <location line="+403"/>
         <source>Message from %1</source>
         <translation>Messaggio da %1</translation>
     </message>
@@ -15881,7 +15881,7 @@ Verso di esso: %2</translation>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+162"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+163"/>
         <source>Finding a resolver</source>
         <translation>Ricerca di un resolver</translation>
     </message>
@@ -16178,7 +16178,7 @@ Verso di esso: %2</translation>
         <translation type="vanished">Download tramite proxy...</translation>
     </message>
     <message>
-        <location line="+880"/>
+        <location line="+901"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Il proxy viene a conoscere il link e il tuo indirizzo. Continuare?</translation>
     </message>
@@ -16273,7 +16273,7 @@ Continuare?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1528"/>
+        <location line="-1549"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nessun uploader premium trovato per questo hoster, si riproverà</translation>
     </message>
@@ -16294,7 +16294,7 @@ Continuare?</translation>
         <translation type="vanished">Il proxy non è raggiungibile, si riproverà</translation>
     </message>
     <message>
-        <location line="+928"/>
+        <location line="+949"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Attiva download tramite proxy a crediti...</translation>
     </message>
@@ -16384,7 +16384,7 @@ Continuare?</translation>
         <translation type="vanished">Opzioni...</translation>
     </message>
     <message>
-        <location line="-1154"/>
+        <location line="-1174"/>
         <source>File Name</source>
         <translation>Nome file</translation>
     </message>
@@ -16432,7 +16432,7 @@ Continuare?</translation>
         </translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+148"/>
         <location line="+41"/>
         <source>Hoster links</source>
         <translation>Link degli hoster</translation>
@@ -16551,7 +16551,7 @@ Continuare?</translation>
         <translation>Noto in ed3k: ogni blocco è verificato, i peer aiutano</translation>
     </message>
     <message>
-        <location line="-844"/>
+        <location line="-865"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Ricerca di proxy a crediti per questo hoster</translation>
     </message>
@@ -16629,7 +16629,22 @@ Continuare?</translation>
         <translation>Il proxy a crediti non è raggiungibile, si riproverà</translation>
     </message>
     <message>
-        <location line="+818"/>
+        <location line="+264"/>
+        <source>Uploads</source>
+        <translation>Upload</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Uploads (%1, %2 running)</source>
+        <translation>Upload (%1, %2 in corso)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uploads (%1)</source>
+        <translation>Upload (%1)</translation>
+    </message>
+    <message>
+        <location line="+570"/>
         <source>ed3k + credit proxy</source>
         <translation>ed3k + proxy a crediti</translation>
     </message>
@@ -16664,13 +16679,13 @@ Continuare?</translation>
         <translation>Riprendi</translation>
     </message>
     <message>
-        <location line="-643"/>
-        <location line="+674"/>
+        <location line="-663"/>
+        <location line="+694"/>
         <source>Remove</source>
         <translation>Rimuovi</translation>
     </message>
     <message>
-        <location line="-946"/>
+        <location line="-967"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>L&apos;archivio richiede una password (Imposta password…)</translation>
     </message>
@@ -16785,34 +16800,34 @@ Continuare?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1267"/>
+        <location line="+1288"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1253"/>
-        <location line="+760"/>
+        <location line="-1274"/>
+        <location line="+781"/>
         <source>Add Links...</source>
         <translation>Aggiungi link...</translation>
     </message>
     <message>
-        <location line="-759"/>
+        <location line="-780"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Link a file sugli hoster, uno per riga</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+758"/>
+        <location line="+779"/>
         <source>Open DLC...</source>
         <translation>Apri DLC...</translation>
     </message>
     <message>
-        <location line="-757"/>
+        <location line="-778"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Aggiunge i link di un contenitore di link (.dlc, .rsdf, .ccf); puoi anche trascinarlo qui</translation>
     </message>
     <message>
-        <location line="+632"/>
+        <location line="+653"/>
         <location line="+28"/>
         <source>not verified</source>
         <translation>non verificato</translation>
@@ -17273,6 +17288,261 @@ La finestra si chiude da sola se un servizio di captcha è più veloce.</transla
         <translation>
             <numerusform>%n secondo rimanente</numerusform>
             <numerusform>%n secondi rimanenti</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterUploadsPanel</name>
+    <message>
+        <location filename="../src/gui/panels/HosterUploadsPanel.cpp" line="+76"/>
+        <source>Queued</source>
+        <translation>In coda</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Packing</source>
+        <translation>Compressione</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Uploading</source>
+        <translation>Caricamento</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete</source>
+        <translation>Completato</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Paused</source>
+        <translation>In pausa</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Failed</source>
+        <translation>Non riuscito</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+317"/>
+        <source>Hoster uploads</source>
+        <translation>Upload sugli hoster</translation>
+    </message>
+    <message>
+        <location line="-306"/>
+        <source>File Name</source>
+        <translation>Nome file</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Dimensione</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Progress</source>
+        <translation>Avanzamento</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Status</source>
+        <translation>Stato</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Speed</source>
+        <translation>Velocità</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hosters</source>
+        <translation>Hoster</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Added</source>
+        <translation>Aggiunto</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
+        <location line="+121"/>
+        <source>off in the options</source>
+        <translation>disattivato nelle opzioni</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>automatic uploads on</source>
+        <translation>upload automatici attivi</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n job(s)</source>
+        <translation>
+            <numerusform>%n attività</numerusform>
+            <numerusform>%n attività</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n uploading</source>
+        <translation>
+            <numerusform>%n in caricamento</numerusform>
+            <numerusform>%n in caricamento</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 today</source>
+        <translation>%1 oggi</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+69"/>
+        <source>Uploading to %1</source>
+        <translation>Caricamento su %1</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-57"/>
+        <source>%n copy(ies) of each volume</source>
+        <translation>
+            <numerusform>%n copia di ogni volume</numerusform>
+            <numerusform>%n copie di ogni volume</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sealed</source>
+        <translation>Sigillato</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Zip</source>
+        <translation>Zip</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>automatic (%1)</source>
+        <translation>automatico (%1)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>kept on hosters</source>
+        <translation>mantenuto sugli hoster</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>links withdrawn</source>
+        <translation>link ritirati</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>links published</source>
+        <translation>link pubblicati</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>complete %1</source>
+        <translation>completato %1</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>%1 of %2 copies</source>
+        <translation>%1 di %2 copie</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 (offline)</source>
+        <translation>%1 (offline)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>refused by %1</source>
+        <translation>rifiutato da %1</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>&amp;Pause</source>
+        <translation>&amp;Pausa</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Resume</source>
+        <translation>&amp;Riprendi</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Re&amp;try</source>
+        <translation>&amp;Riprova</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Cancel</source>
+        <translation>&amp;Annulla</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>&amp;Keep on Hosters</source>
+        <translation>&amp;Mantieni sugli hoster</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Automatic uploads keep these files at the hosters</source>
+        <translation>Gli upload automatici mantengono questi file sugli hoster</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&amp;Copy Links</source>
+        <translation>&amp;Copia link</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Remove from &amp;List</source>
+        <translation>Rimuovi dall&apos;&amp;elenco</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Delete at Hosters...</source>
+        <translation>&amp;Elimina sugli hoster...</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Re&amp;fresh</source>
+        <translation>&amp;Aggiorna</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Remove from List</source>
+        <translation>Rimuovi dall&apos;elenco</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Remove %n upload(s) from the list? The files stay at the hosters; their links are no longer published.</source>
+        <translation>
+            <numerusform>Rimuovere %n upload dall&apos;elenco? I file restano sugli hoster; i loro link non vengono più pubblicati.</numerusform>
+            <numerusform>Rimuovere %n upload dall&apos;elenco? I file restano sugli hoster; i loro link non vengono più pubblicati.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Delete at Hosters</source>
+        <translation>Elimina sugli hoster</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Delete the files of %n upload(s) at the hosters and remove them from the list? This cannot be undone.</source>
+        <translation>
+            <numerusform>Eliminare sugli hoster i file di %n upload e rimuoverlo dall&apos;elenco? L&apos;operazione non può essere annullata.</numerusform>
+            <numerusform>Eliminare sugli hoster i file di %n upload e rimuoverli dall&apos;elenco? L&apos;operazione non può essere annullata.</numerusform>
         </translation>
     </message>
 </context>
@@ -17815,7 +18085,7 @@ Indicizzatore: Torznab, URL http://&lt;host&gt;:%1/torznab, chiave API = la stes
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1441"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1442"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Il certificato del core è cambiato</translation>
     </message>
@@ -20198,7 +20468,12 @@ Inviare comunque?</translation>
         <translation>Hoster dettagliato</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+4"/>
+        <source>Hoster Uploads</source>
+        <translation>Upload su hoster</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <location line="+2"/>
         <source>Kad</source>
         <translation>Kad</translation>
@@ -20225,7 +20500,7 @@ Inviare comunque?</translation>
         <translation>IPC</translation>
     </message>
     <message>
-        <location line="+567"/>
+        <location line="+589"/>
         <source>Click here to check if a new version is available</source>
         <translation>Fai clic qui per verificare se è disponibile una nuova versione</translation>
     </message>

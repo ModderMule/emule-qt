@@ -615,7 +615,8 @@ QVariant TorrentListModel::fileData(const TorrentRow& r, const TorrentFileRow& f
 {
     const qsizetype slash = f.path.lastIndexOf(QLatin1Char('/'));
     const QString name = slash >= 0 ? f.path.mid(slash + 1) : f.path;
-    const double share = f.size > 0 ? double(f.done) / double(f.size) : 1.0;
+    // #310: older cores sent done > size
+    const double share = f.size > 0 ? std::min(double(f.done) / double(f.size), 1.0) : 1.0;
     const bool complete = f.size > 0 && f.done >= f.size;
 
     if (column == ColProgress) {

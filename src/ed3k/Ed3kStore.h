@@ -33,6 +33,11 @@ using Seed = std::array<std::uint8_t, 32>;
 [[nodiscard]] std::optional<std::array<std::uint8_t, 16>> derivedUserHash(const QString& configDir,
                                                                          QString* error = nullptr);
 
+/// A derived-looking @p current hash that no longer names node.key (key lost or replaced
+/// later): the hash to use instead. nullopt: random hash, already right, or no key.
+[[nodiscard]] std::optional<std::array<std::uint8_t, 16>> staleDerivedUserHash(
+    const QString& configDir, const std::array<std::uint8_t, 16>& current);
+
 /// The same for any 32-byte secret file @p name in @p dir (credit.key ...): created from
 /// the CSPRNG until @p accept takes the bytes (null: any), 0600, never replaced here.
 [[nodiscard]] std::optional<Seed> loadOrCreateSecret(const QString& dir, const QString& name,

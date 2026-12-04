@@ -135,6 +135,12 @@ void logHosterWarning(const QString& msg);
 void logHosterError(const QString& msg);
 void logHosterDebug(const QString& msg);
 
+/// Hoster uploads: emule.hoster.upload, the Hoster Uploads tab (debug lines too) and the
+/// _HosterUpload file.
+void logHosterUpload(const QString& msg);
+void logHosterUploadWarning(const QString& msg);
+void logHosterUploadDebug(const QString& msg);
+
 /// libtorrent output: emule.torrent, the Torrent tab and the _Torrent file.
 void logTorrent(const QString& msg);
 void logTorrentWarning(const QString& msg);
@@ -294,13 +300,13 @@ void installConsoleMessagePattern(const QString& processTag);
 // Rotating log file sink
 // ---------------------------------------------------------------------------
 //
-// Nine files per process — `<baseName>.log`, `<baseName>_Verbose.log`,
+// Ten files per process — `<baseName>.log`, `<baseName>_Verbose.log`,
 // `<baseName>_Kad.log`, `<baseName>_Usenet.log`, `<baseName>_Ed3k.log`,
-// `<baseName>_Ed3kKad.log`, `<baseName>_Hoster.log`, `<baseName>_Torrent.log` and `<baseName>_Leecher.log` —
+// `<baseName>_Ed3kKad.log`, `<baseName>_Hoster.log`, `<baseName>_HosterUpload.log`, `<baseName>_Torrent.log` and `<baseName>_Leecher.log` —
 // mirroring the reference's theLog / theVerboseLog plus dedicated Kad, Usenet, ed3k, hoster, torrent and leecher logs. Both message
 // handlers feed it, so what lands on disk is what the GUI log tabs show.
 
-/// Open (or with @p enabled false, close) this process's nine log files in
+/// Open (or with @p enabled false, close) this process's ten log files in
 /// @p dir. Safe to call repeatedly — the settings are user-togglable.
 /// Reports an open failure via logError() and leaves the sink closed.
 void applyLogFileSink(const QString& dir, const QString& baseName,
@@ -308,7 +314,7 @@ void applyLogFileSink(const QString& dir, const QString& baseName,
 
 /// Append one line to the sink, or do nothing if it is closed. Thread-safe.
 /// emule.kad goes to the _Kad file, emule.usenet to _Usenet, emule.ed3k to _Ed3k and
-/// emule.ed3k.kad to _Ed3kKad, emule.hoster to _Hoster, emule.torrent to _Torrent and emule.leecher to _Leecher whatever the severity; of the rest,
+/// emule.ed3k.kad to _Ed3kKad, emule.hoster to _Hoster, emule.hoster.upload to _HosterUpload, emule.torrent to _Torrent and emule.leecher to _Leecher whatever the severity; of the rest,
 /// QtDebugMsg goes to the _Verbose file and every other severity to the main one.
 void writeToLogFileSink(QtMsgType type, const char* category, const QString& msg);
 

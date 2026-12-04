@@ -6,6 +6,7 @@
 #include "Ed3kEd2kJoin.h"
 #include "Ed3kSession.h"
 #include "Ed3kShared.h"
+#include "Ed3kStore.h"
 
 #include "app/AppContext.h"
 #include "client/ClientList.h"
@@ -128,6 +129,7 @@ private slots:
     void aQueuedSourceIsOfferedToEd3kWithoutADial();
     void aContradictedSizeIsNotJoinedAndACorrectedOneIsLookedUpAgain();
     void anEd3kFileOfKnownEd2kHashIsOneJointDownload();
+    void aJointDownloadKeepsItsRootOverARestart();
 
 private:
     /// B's eD2K part file for @p md4 of @p size (owned by the queue).
@@ -631,6 +633,51 @@ void tst_Ed3kEd2kJoin::anEd3kFileOfKnownEd2kHashIsOneJointDownload()
     QCOMPARE(pairSpy.first().at(1).value<Ed3kEd2kJoin::Pair>(), Ed3kEd2kJoin::Pair::Trusted);
     join.stop();
     shared.stop();
+}
+
+// the row's root is no ALIAS anybody publishes: a restart takes it from roots.tsv, no
+// alias search; gone with the download
+void tst_Ed3kEd2kJoin::aJointDownloadKeepsItsRootOverARestart()
+{
+    World w;
+    QVERIFY(w.up());
+    const QString name = QStringLiteral("kept-root.bin");
+    const QByteArray data = payload(kFileSize, 17);
+    const QByteArray md4 = md4Of(data);
+    ::ed3k::Root root{};
+    for (std::size_t i = 0; i < root.bytes.size(); ++i)
+        root.bytes[i] = std::uint8_t(i * 7 + 3);
+    {
+        IdleJoin join(w.b, *m_queue, w.db.path());
+        join.setSearchGap(60 * 60 * 1000);
+        join.start();
+        const auto added = join.addDownload(root, md4, std::uint64_t(data.size()), name, 0, false);
+        QVERIFY2(added.has_value() && *added, qPrintable(added.has_value() ? QString() : added.error()));
+        QCOMPARE(join.rootOf(md4), std::optional(root));
+        join.stop();
+    }
+    flushBlobWrites();
+
+    // the next run: the part file is there, the root at once
+    IdleJoin again(w.b, *m_queue, w.db.path());
+    again.setSearchGap(60 * 60 * 1000);
+    QCOMPARE(again.seededRoot(md4), std::optional(root));
+    again.start();
+    QCOMPARE(again.rootOf(md4), std::optional(root));
+    const auto info = again.infoOf(md4);
+    QVERIFY(info.has_value());
+    QVERIFY(!info->searching);
+
+    // removed: not kept any more
+    PartFile* pf = m_queue->fileByID(reinterpret_cast<const uint8*>(md4.constData()));
+    QVERIFY(pf);
+    m_queue->removeFile(pf);
+    delete pf;
+    QVERIFY(!again.seededRoot(md4).has_value());
+    again.stop();
+    flushBlobWrites();
+    IdleJoin third(w.b, *m_queue, w.db.path());
+    QVERIFY(!third.seededRoot(md4).has_value());
 }
 
 // ---------------------------------------------------------------------------

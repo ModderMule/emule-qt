@@ -152,4 +152,8 @@ inline constexpr auto kDlcMimeType = "application/x-dlc";
 /// They have to agree or the desktop cannot tie the window to its launcher.
 inline constexpr auto kDesktopId = "emuleqt";
 
+/// Hidden option in every handler command: a file-manager open, so torrents ask
+/// "removed before" like a drop; a script's command line does not.
+inline constexpr auto kShellOpenOption = "shell-open";
+
 } // namespace eMule::gui::FileAssociation

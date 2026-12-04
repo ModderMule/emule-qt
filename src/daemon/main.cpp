@@ -24,6 +24,7 @@
 #include "prefs/Preferences.h"
 #include "utils/BundleEnvironment.h"
 #include "utils/CrashHandler.h"
+#include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/SidecarProcess.h"
 #include "utils/StallWatchdog.h"
@@ -343,6 +344,20 @@ int main(int argc, char* argv[])
             eMule::thePrefs.save();
         }
     }
+
+#ifdef EMULE_HAVE_ED3K
+    // §14.2: a derived hash must name our node, else peers dial a node that is gone and
+    // never match us on ed3k (node.key lost or replaced after the hash was made)
+    if (const auto fresh = eMule::ed3k::staleDerivedUserHash(configDir, eMule::thePrefs.userHash())) {
+        const auto hex = [](const std::array<uint8_t, 16>& h) {
+            return eMule::encodeBase16(std::span<const uint8_t>(h.data(), h.size()));
+        };
+        eMule::logWarning(QStringLiteral("User hash %1 does not match the ed3k node; derived again: %2")
+                              .arg(hex(eMule::thePrefs.userHash()), hex(*fresh)));
+        eMule::thePrefs.setUserHash(*fresh);
+        eMule::thePrefs.save();
+    }
+#endif
 
     // One default core per user, wherever it was installed: the setup's per-user
     // config has a profile lock of its own. A --config profile or a portable copy

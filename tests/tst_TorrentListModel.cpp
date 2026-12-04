@@ -335,6 +335,13 @@ void tst_TorrentListModel::filesAsChildren()
                                                    file(2, QStringLiteral("Album/cover.jpg"), 15, 15, 7)});
     QCOMPARE(removed.count(), 0);
     QCOMPARE(model.rowCount(m2), 2);
+
+    // #310: done over size never shows past 100 %
+    model.setFiles(QStringLiteral("m"), QCborArray{file(0, QStringLiteral("Album/01.mp3"), 1000, 1052, 4),
+                                                   file(2, QStringLiteral("Album/cover.jpg"), 15, 15, 7)});
+    const QModelIndex over = model.index(0, TorrentListModel::ColProgress, m2);
+    QCOMPARE(over.data(kTorrentBarPercentRole).toDouble(), 100.0);
+    QCOMPARE(over.data(Qt::UserRole).toDouble(), 1.0);
     model.removeRow(QStringLiteral("m"));
     QCOMPARE(model.rowCount(), 0);
 }

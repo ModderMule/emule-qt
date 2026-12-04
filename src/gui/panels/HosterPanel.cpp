@@ -19,6 +19,7 @@
 #include "dialogs/HosterPuzzleDialog.h"
 #include "utils/HosterLinkPrivacy.h"
 #include "panels/LinkGrabberPanel.h"
+#include "panels/HosterUploadsPanel.h"
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
 #include "utils/ContainerDrop.h"
@@ -395,7 +396,7 @@ private:
 HosterPanel::HosterPanel(QWidget* parent)
     : QWidget(parent)
 {
-    // Downloads | Link Grabber, as the Kad window's tabs; one tab: no tab bar
+    // Downloads | Link Grabber | Uploads, as the Kad window's tabs; one tab: no tab bar
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
@@ -456,6 +457,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     setAcceptDrops(true);
 
     m_tree = new ListTreeWidget(this);
+    m_tree->setObjectName(QStringLiteral("hosterList"));
     m_tree->setColumnCount(ColCount);
     m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Progress"), tr("Speed"), tr("Hoster"), tr("Status"),
                              tr("Source")});
@@ -517,6 +519,17 @@ HosterPanel::HosterPanel(QWidget* parent)
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_tree, std::move(keys));
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    // Uploads: only in builds with hoster uploads; made last, the Downloads list stays the first child
+    m_uploads = new HosterUploadsPanel(this);
+    m_tabs->addTab(m_uploads, menuIcon("Upload.ico"), tr("Uploads"));
+    m_tabs->tabBar()->setVisible(true);
+    connect(m_uploads, &HosterUploadsPanel::countChanged, this, [this](int jobs, int running) {
+        if (const int i = m_tabs->indexOf(m_uploads); i >= 0)
+            m_tabs->setTabText(i, running > 0 ? tr("Uploads (%1, %2 running)").arg(jobs).arg(running)
+                                              : tr("Uploads (%1)").arg(jobs));
+    });
+#endif
 }
 
 HosterPanel::~HosterPanel() = default;
@@ -545,6 +558,9 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::hosterLinksExpanded, this, &HosterPanel::onLinks);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, [this](const IpcMessage& msg) { applyStatus(msg.fieldMap(0)); });
     m_grabber->setIpcClient(ipc);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_uploads->setIpcClient(ipc);
+#endif
     if (m_ipc->isConnected())
         refresh();
 }
@@ -592,6 +608,12 @@ void HosterPanel::showLinkGrabber()
 {
     if (const int i = m_tabs->indexOf(m_grabber); i >= 0)
         m_tabs->setCurrentIndex(i);
+}
+
+void HosterPanel::switchToSubTab(int index)
+{
+    if (index >= 0 && index < m_tabs->count())
+        m_tabs->setCurrentIndex(index);
 }
 
 void HosterPanel::applyDisplayOptions()
@@ -1687,7 +1709,7 @@ void HosterPanel::setGrabberOn(bool on)
         return;
     m_grabberOn = on;
     if (on) {
-        m_tabs->addTab(m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->linkCount()));
+        m_tabs->insertTab(1, m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->linkCount()));
     } else if (const int i = m_tabs->indexOf(m_grabber); i >= 0) {
         m_tabs->removeTab(i);
         m_grabber->hide();

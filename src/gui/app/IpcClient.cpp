@@ -425,6 +425,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetHosterFavicons:    return QStringLiteral("GetHosterFavicons");
     case T::PushHosterCatalog:    return QStringLiteral("PushHosterCatalog");
     case T::PushLinkGrabber:      return QStringLiteral("PushLinkGrabber");
+    case T::PushHosterUploads:    return QStringLiteral("PushHosterUploads");
     default:
         return QStringLiteral("Unknown(%1)").arg(static_cast<int>(type));
     }
@@ -1525,6 +1526,7 @@ void IpcClient::onMessageReceived(const IpcMessage& msg)
             m_lastKadId = m_lastUsenetId = m_lastServerId = m_lastLogId = m_lastVerboseId = 0;
             m_lastEd3kId = m_lastEd3kVerboseId = m_lastEd3kKadId = m_lastLeecherId = 0;
             m_lastTorrentId = m_lastHosterId = m_lastTorrentVerboseId = m_lastHosterVerboseId = 0;
+            m_lastHosterUploadId = 0;
             m_lastServerMsgId = 0;
             m_daemonToken = newToken;
         }
@@ -1748,6 +1750,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushHosterAccount:    emit hosterAccountChecked(msg); break;
     case IpcMsgType::PushHosterLinkCheck:  emit hosterLinkChecked(msg); break;
     case IpcMsgType::PushLinkGrabber:      emit linkGrabberChanged(msg); break;
+    case IpcMsgType::PushHosterUploads:    emit hosterUploadsChanged(msg); break;
     case IpcMsgType::PushHosterCatalog:    emit hosterCatalogChanged(msg); break;
     case IpcMsgType::PushSharedFileUpdate: emit sharedFileUpdated(msg); break;
     case IpcMsgType::PushSharedFileRemoved: emit sharedFileRemoved(msg); break;
@@ -1795,7 +1798,8 @@ void IpcClient::requestLogSync()
                                      m_lastLogId,  m_lastVerboseId, m_lastEd3kId,
                                      m_lastEd3kVerboseId, m_lastEd3kKadId, m_lastLeecherId,
                                      m_lastTorrentId, m_lastHosterId,
-                                     m_lastTorrentVerboseId, m_lastHosterVerboseId});
+                                     m_lastTorrentVerboseId, m_lastHosterVerboseId,
+                                     m_lastHosterUploadId});
     IpcMessage req(IpcMsgType::SyncLogs);
     req.append(static_cast<qint64>(fromId));
 
@@ -2111,6 +2115,8 @@ int64_t& IpcClient::lastLogId(const QString& cat, QtMsgType severity)
         return m_lastUsenetId;
     if (cat == QStringLiteral("emule.torrent"))
         return severity == QtDebugMsg ? m_lastTorrentVerboseId : m_lastTorrentId;
+    if (cat == QStringLiteral("emule.hoster.upload"))
+        return m_lastHosterUploadId;
     if (cat == QStringLiteral("emule.hoster"))
         return severity == QtDebugMsg ? m_lastHosterVerboseId : m_lastHosterId;
     if (cat == QStringLiteral("emule.server"))

@@ -153,9 +153,12 @@ void UpDownClient::setEd3kRoute(Ed3kRoute route)
     // unreachable / not found / WRONG_PEER: retried after a later eD2K contact
     m_ed3kFailedAt = route == Ed3kRoute::Failed ? getTickCount() : 0;
     if (m_connectingState != ConnectingState::Ed3kHint) {
-        // answered while queued on eD2K (hint from hello / UDP re-ask): ed3k only (§14.4).
-        // A running eD2K transfer is left alone.
-        if (route == Ed3kRoute::Preferred && m_downloadState == DownloadState::OnQueue)
+        // answered while queued or downloading on eD2K (hint from hello / UDP re-ask): ed3k
+        // only (§14.4 MUST), so a running eD2K transfer ends too
+        if (route == Ed3kRoute::Preferred && m_downloadState == DownloadState::Downloading)
+            sendCancelTransfer();
+        if (route == Ed3kRoute::Preferred
+            && (m_downloadState == DownloadState::OnQueue || m_downloadState == DownloadState::Downloading))
             setDownloadState(DownloadState::None);
         return;
     }

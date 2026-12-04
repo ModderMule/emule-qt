@@ -30,6 +30,7 @@ private slots:
     void sharedSocketCarriesBothProtocols();
     void peerFilterDropsBothWays();
     void derivedUserHashIsTheNodes();
+    void staleDerivedUserHashDerivedAgain();
     void stateSavedOnStopAndLoaded();
     void brokenKadStoreDoesNotStopTheStart();
     void brokenKeyFileIsNotReplaced();
@@ -205,6 +206,30 @@ void tst_Ed3kSession::derivedUserHashIsTheNodes()
     QVERIFY(hint.has_value());
     QVERIFY(std::equal(hint->begin(), hint->end(), id->bytes.begin()));
     s.stop();
+}
+
+// a derived hash of a lost / replaced node.key is derived again; a random one stays
+void tst_Ed3kSession::staleDerivedUserHashDerivedAgain()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto mine = derivedUserHash(dir.path());
+    QVERIFY(mine.has_value());
+    QVERIFY(!staleDerivedUserHash(dir.path(), *mine).has_value());
+
+    // another node's hash: what is left after node.key was replaced
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    const auto old = derivedUserHash(other.path());
+    QVERIFY(old.has_value() && *old != *mine);
+    const auto fresh = staleDerivedUserHash(dir.path(), *old);
+    QVERIFY(fresh.has_value());
+    QCOMPARE(*fresh, *mine);
+
+    // legacy random hash (no §14.2 marker): kept
+    std::array<std::uint8_t, 16> legacy{};
+    legacy.fill(0x42);
+    QVERIFY(!staleDerivedUserHash(dir.path(), legacy).has_value());
 }
 
 void tst_Ed3kSession::stateSavedOnStopAndLoaded()

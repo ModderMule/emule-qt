@@ -3,7 +3,7 @@
 /// @file HosterPanel.h
 /// @brief The Hoster tab: downloads from links at file hosters (hoster.md).
 ///
-/// A standalone tab like TorrentPanel; rows come from the core as CBOR (Ed3kHosterBridge,
+/// A standalone tab like TorrentPanel (tabs: Downloads, Link Grabber, Uploads with hoster uploads); rows come from the core as CBOR (Ed3kHosterBridge,
 /// 1100-1109 and the pushes 1150-1154). Image puzzles of the resolver are shown here in a
 /// dialog of their own, whichever tab is open. No MFC original: laid out like the Torrents tab.
 /// Items of a package (a search row, a named batch of links, a folder link) are children of
@@ -38,6 +38,7 @@ class HosterHostsDelegate;
 class HosterPuzzleDialog;
 class IpcClient;
 class LinkGrabberPanel;
+class HosterUploadsPanel;
 class PanelPoller;
 class FilterEdit;
 class ElidedLabel;
@@ -101,6 +102,8 @@ public:
     [[nodiscard]] bool linkGrabberOn() const { return m_grabberOn; }
     [[nodiscard]] LinkGrabberPanel* linkGrabber() const { return m_grabber; }
     void showLinkGrabber();
+    /// Shows tab @p index of Downloads, Link Grabber, Uploads (--subtab); out of range: none.
+    void switchToSubTab(int index);
     /// The daemon's stream token, for Preview (MainWindow::setStreamToken).
     void setStreamToken(const QString& token) { m_streamToken = token; }
 
@@ -202,6 +205,7 @@ private:
     QSet<qint64> m_grabTokens;  ///< copied links of this GUI the core crawls (GrabLinks ask)
     QTabWidget* m_tabs = nullptr;
     LinkGrabberPanel* m_grabber = nullptr;
+    HosterUploadsPanel* m_uploads = nullptr;   ///< builds with hoster uploads only
     bool m_grabberOn = false;
     bool m_grabAll = false;
     bool m_watchClipboard = false;

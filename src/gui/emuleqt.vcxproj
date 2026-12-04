@@ -243,6 +243,7 @@
     <ClCompile Include="panels\TorrentPanel.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
     <ClCompile Include="panels\HosterPanel.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="panels\LinkGrabberPanel.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
+    <ClCompile Include="panels\HosterUploadsPanel.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="dialogs\HosterPuzzleDialog.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="dialogs\HosterProxyDialog.cpp" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClCompile Include="utils\PriorityText.cpp" />
@@ -651,6 +652,7 @@
     <QtMoc Include="panels\TorrentPanel.h" Condition="'$(EmuleBitTorrent)'=='true'" />
     <QtMoc Include="panels\HosterPanel.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="panels\LinkGrabberPanel.h" Condition="'$(EmuleHosterJd)'=='true'" />
+    <QtMoc Include="panels\HosterUploadsPanel.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="dialogs\HosterPuzzleDialog.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="dialogs\HosterProxyDialog.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <QtMoc Include="dialogs\WebLinksDialog.h" />

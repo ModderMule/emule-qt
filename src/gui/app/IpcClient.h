@@ -561,6 +561,8 @@ signals:
     void hosterLinkChecked(const Ipc::IpcMessage& msg);
     /// PushLinkGrabber: the Link Grabber list changed
     void linkGrabberChanged(const Ipc::IpcMessage& msg);
+    /// PushHosterUploads: hoster upload jobs changed (the GetHosterUploads data)
+    void hosterUploadsChanged(const Ipc::IpcMessage& msg);
 
     /// [searchId, rows] — a batch of indexer results, as each indexer answers.
     void indexerResultsReceived(const Ipc::IpcMessage& msg);
@@ -665,6 +667,7 @@ private:
     int64_t m_lastHosterId  = 0;    // Hoster tab
     int64_t m_lastTorrentVerboseId = 0;   // Torrent Verbose / Hoster Verbose tabs
     int64_t m_lastHosterVerboseId = 0;
+    int64_t m_lastHosterUploadId = 0;    // Hoster Uploads tab
     int64_t m_lastServerId  = 0;
     int64_t m_lastLogId     = 0;  // Log tab
     int64_t m_lastVerboseId = 0;

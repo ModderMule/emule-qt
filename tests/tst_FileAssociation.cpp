@@ -108,7 +108,7 @@ void tst_FileAssociation::theDesktopEntryQuotesAnExecPathWithSpaces()
         QStringLiteral("/home/u/.local/share"), kNzb);
 
     const QString desktop = contentsOf(files, QStringLiteral("emuleqt.desktop"));
-    QVERIFY2(desktop.contains(QStringLiteral("Exec=\"/home/u/My Apps/eMule Qt/emuleqt\" %U")),
+    QVERIFY2(desktop.contains(QStringLiteral("Exec=\"/home/u/My Apps/eMule Qt/emuleqt\" --shell-open %U")),
              qPrintable(desktop));
 }
 
@@ -163,7 +163,7 @@ void tst_FileAssociation::theOpenCommandPassesTheDroppedFile()
     // Both quoted: the executable because its path has spaces, and %1 because
     // the file being opened may too. And %1 has to survive verbatim -- it is
     // Windows' placeholder, and it collides with QString::arg's.
-    QCOMPARE(command, QStringLiteral("\"C:\\Program Files\\eMule Qt\\emuleqt.exe\" \"%1\""));
+    QCOMPARE(command, QStringLiteral("\"C:\\Program Files\\eMule Qt\\emuleqt.exe\" --shell-open \"%1\""));
 }
 
 void tst_FileAssociation::macOsIsNotReappliedAtStart()
@@ -293,7 +293,7 @@ void tst_FileAssociation::theMagnetSchemeIsAUrlProtocol()
             torrentProgId = value.value;
     }
     QVERIFY(urlProtocol);
-    QCOMPARE(command, QStringLiteral("\"C:\\Program Files\\eMule Qt\\emuleqt.exe\" \"%1\""));
+    QCOMPARE(command, QStringLiteral("\"C:\\Program Files\\eMule Qt\\emuleqt.exe\" --shell-open \"%1\""));
     // ed3k is the ed2k switch's (Ed2kSchemeHandler), never the torrent one's
     QVERIFY(std::ranges::none_of(values, [](const FileAssociation::RegistryValue& v) {
         return v.key.startsWith(QStringLiteral("ed3k"));
@@ -312,7 +312,7 @@ void tst_FileAssociation::theEd2kSwitchClaimsBothLinkSchemes()
                  qPrintable(scheme));
         QVERIFY(std::ranges::any_of(values, [&](const FileAssociation::RegistryValue& v) {
             return v.key == scheme + QStringLiteral("/shell/open/command")
-                   && v.value == QStringLiteral("\"C:\\Apps\\emuleqt.exe\" \"%1\"");
+                   && v.value == QStringLiteral("\"C:\\Apps\\emuleqt.exe\" --shell-open \"%1\"");
         }));
     }
     // nothing else comes with it

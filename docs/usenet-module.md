@@ -1805,7 +1805,7 @@ it. ⚠️ Read `QFileOpenEvent::file()`, never `url()`: an `ed2k:` URL comes ba
 empty through `url()`, and this code path has been bitten by that before.
 
 **The command line.** A positional argument may be an `ed2k:` link, a `.nzb`
-path, or a `file://` URL — a desktop launcher runs `Exec=… %U`, so the same
+path, or a `file://` URL — a desktop launcher runs `Exec=… --shell-open %U`, so the same
 argument arrives one way from a file manager and another from a shell. Links keep
 their old first-one-only behaviour; every `.nzb` is queued, because opening a
 selection of them is an ordinary thing to do. The daemon has `--add-nzb` beside

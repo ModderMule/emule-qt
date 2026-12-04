@@ -138,7 +138,7 @@ QList<DesktopFile> desktopFiles(const QString& exePath, const QString& dataHome,
         "Type=Application\n"
         "Name=eMule Qt\n"
         "Comment=Peer-to-peer and Usenet client\n"
-        "Exec=%1 %U\n"
+        "Exec=%1 --shell-open %U\n"
         "Icon=emuleqt\n"
         "StartupWMClass=emuleqt\n"
         "Terminal=false\n"
@@ -335,7 +335,7 @@ QList<RegistryValue> registryValues(const QString& exePath, FileTypes types)
     // Built by concatenation, not arg(): the literal "%1" Windows substitutes
     // the dropped filename into would otherwise be competing with QString's
     // own placeholder of the same name.
-    const QString command = QLatin1Char('"') + native + QStringLiteral("\" \"%1\"");
+    const QString command = QLatin1Char('"') + native + QStringLiteral("\" --shell-open \"%1\"");
     const QString icon = QStringLiteral("\"%1\",0").arg(native);
 
     // Everything is relative to HKEY_CURRENT_USER\Software\Classes. HKLM would

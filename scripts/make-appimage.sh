@@ -102,7 +102,7 @@ cat > "$APPDIR/emuleqt.desktop" <<'DESKTOP'
 Type=Application
 Name=eMule Qt
 Comment=Peer-to-peer and Usenet client
-Exec=emuleqt %U
+Exec=emuleqt --shell-open %U
 Icon=emuleqt
 StartupWMClass=emuleqt
 Terminal=false

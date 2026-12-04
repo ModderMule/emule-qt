@@ -507,7 +507,7 @@ void Ed3kHosterUpload::runAutoRules()
             j->why = why;
         }
         ++m_dayAutoJobs;
-        logInfo(QStringLiteral("hoster upload: %1 goes up by itself (%2)").arg(c.name, why));
+        logHosterUpload(QStringLiteral("hoster upload: %1 goes up by itself (%2)").arg(c.name, why));
     }
     save();
 }
@@ -629,7 +629,7 @@ void Ed3kHosterUpload::tick()
     if (m_prefs.withdraw && m_lookup)
         for (UploadJob& j : m_jobs)
             if (j.state == UploadState::Done && !j.withdrawn && !m_lookup(j.md4)) {
-                logInfo(QStringLiteral("hoster upload: %1 is no longer shared, links withdrawn").arg(j.name));
+                logHosterUpload(QStringLiteral("hoster upload: %1 is no longer shared, links withdrawn").arg(j.name));
                 withdraw(j);
                 save();
             }
@@ -649,7 +649,7 @@ void Ed3kHosterUpload::startPack(UploadJob& job)
         if (const QString e = checkFits(SourceFile{job.path, job.name, job.size, job.mtime}, job.mode, hosts); !e.isEmpty()) {
             job.state = UploadState::Failed;
             job.error = e;
-            logWarning(QStringLiteral("hoster upload: %1 failed: %2").arg(job.name, e));
+            logHosterUploadWarning(QStringLiteral("hoster upload: %1 failed: %2").arg(job.name, e));
             save();
             emit changed();
             return;
@@ -677,7 +677,7 @@ void Ed3kHosterUpload::startPack(UploadJob& job)
     const QString command = m_prefs.archiverCommand;
     const QPointer<Ed3kHosterUpload> self(this);
     const QString id = job.id;
-    logInfo(QStringLiteral("hoster upload: packing %1 (%2 MiB volumes)").arg(name).arg(job.partBytes >> 20));
+    logHosterUpload(QStringLiteral("hoster upload: packing %1 (%2 MiB volumes)").arg(name).arg(job.partBytes >> 20));
     QThreadPool::globalInstance()->start([self, id, o, input, name, external, command, cancel, oldRoots] {
         std::vector<UploadVolume> out;
         QString error;
@@ -753,7 +753,7 @@ void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolum
             j->state = error == QLatin1StringView("cancelled") ? UploadState::Paused : UploadState::Failed;
             j->error = error;
         }
-        logWarning(QStringLiteral("hoster upload: packing %1 failed: %2").arg(j->name, error));
+        logHosterUploadWarning(QStringLiteral("hoster upload: packing %1 failed: %2").arg(j->name, error));
         save();
         emit changed();
         return;
@@ -775,7 +775,7 @@ void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolum
     }
     if (j->state == UploadState::Packing)
         j->state = UploadState::Uploading;
-    logInfo(QStringLiteral("hoster upload: %1 packed into %2 volume(s)").arg(j->name).arg(j->volumes.size()));
+    logHosterUpload(QStringLiteral("hoster upload: %1 packed into %2 volume(s)").arg(j->name).arg(j->volumes.size()));
     shareVolumes(*j);
     save();
     emit changed();
@@ -865,7 +865,7 @@ void Ed3kHosterUpload::startUpload(UploadJob& job, int volume, const QString& ho
     if (!task)
         return;
     m_running[task] = Running{job.id, volume, host, 0, session.has_value()};
-    logInfo(QStringLiteral("hoster upload: %1 → %2").arg(v.name, host));
+    logHosterUpload(QStringLiteral("hoster upload: %1 → %2").arg(v.name, host));
     emit changed();
 }
 
@@ -889,14 +889,14 @@ void Ed3kHosterUpload::onUploaded(quint64 task, const lockerup::UploadResult& r)
             v.digest = r.digest;
         } else if (v.digest != r.digest) {
             // one key, one ciphertext: a differing digest means a broken worker
-            logWarning(QStringLiteral("hoster upload: %1 at %2: ciphertext digest differs, link dropped").arg(v.name, run.host));
+            logHosterUploadWarning(QStringLiteral("hoster upload: %1 at %2: ciphertext digest differs, link dropped").arg(v.name, run.host));
             v.refused[run.host] = QStringLiteral("digest");
             save();
             return;
         }
     }
     v.links.push_back(UploadLink{run.host, r.url, r.deleteUrl, r.fileId, nowMs(), nowMs(), false});
-    logInfo(QStringLiteral("hoster upload: %1 at %2: %3").arg(v.name, run.host, r.url));
+    logHosterUpload(QStringLiteral("hoster upload: %1 at %2: %3").arg(v.name, run.host, r.url));
     // republished with the new link once the job is done
     j->published = false;
     save();
@@ -916,7 +916,7 @@ void Ed3kHosterUpload::onFailed(quint64 task, const QString& code, const QString
         return;
     j->sentNow = 0;
     UploadVolume& v = j->volumes[std::size_t(run.volume)];
-    logWarning(QStringLiteral("hoster upload: %1 at %2 failed: %3 %4").arg(v.name, run.host, code, message));
+    logHosterUploadWarning(QStringLiteral("hoster upload: %1 at %2 failed: %3 %4").arg(v.name, run.host, code, message));
     if (code == QLatin1StringView("cancelled"))
         return;
     if (code == QLatin1StringView("needSession"))
@@ -977,7 +977,7 @@ void Ed3kHosterUpload::onSessionFailed(quint64 ask, const QString& code, const Q
         return;
     const Running run = it->second;
     m_waitingSession.erase(it);
-    logWarning(QStringLiteral("hoster upload: no login session for %1: %2 %3").arg(run.host, code, message));
+    logHosterUploadWarning(QStringLiteral("hoster upload: no login session for %1: %2 %3").arg(run.host, code, message));
     if (UploadJob* j = findJob(run.job); j && run.volume >= 0 && std::size_t(run.volume) < j->volumes.size()) {
         if (code == QLatin1StringView("unavailable"))
             m_hostPausedUntil[run.host] = nowMs() + kRetryMs * 5;
@@ -1011,14 +1011,14 @@ void Ed3kHosterUpload::finishIfDone(UploadJob& job)
             }
         job.state = UploadState::Failed;
         job.error = why.join(QStringLiteral("; "));
-        logWarning(QStringLiteral("hoster upload: %1 failed: %2").arg(job.name, job.error));
+        logHosterUploadWarning(QStringLiteral("hoster upload: %1 failed: %2").arg(job.name, job.error));
         save();
         emit changed();
         return;
     }
     job.state = UploadState::Done;
     job.doneAt = nowMs();
-    logInfo(QStringLiteral("hoster upload: %1 is on the hosters").arg(job.name));
+    logHosterUpload(QStringLiteral("hoster upload: %1 is on the hosters").arg(job.name));
     publish(job);
     // plain volumes need not stay: the links serve them (sealed ones carry the key in their SOURCE record)
     if (!m_prefs.keepVolumes && job.mode == 0) {
@@ -1067,7 +1067,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
                 sources.push_back(std::move(s));
             }
             if (auto ok = eng->linkShareSources(root, sources); !ok)
-                logDebug(QStringLiteral("hoster upload: sealed links of %1 not shared (error %2)").arg(v.name).arg(int(ok.error())));
+                logHosterUploadDebug(QStringLiteral("hoster upload: sealed links of %1 not shared (error %2)").arg(v.name).arg(int(ok.error())));
         } else {
             std::vector<std::string> urls;
             std::vector<ffi::Bytes> aliases;
@@ -1079,7 +1079,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
                         aliases.push_back(std::move(*a));
             }
             if (auto ok = eng->linkShare(root, urls); !ok)
-                logDebug(QStringLiteral("hoster upload: links of %1 not shared (error %2)").arg(v.name).arg(int(ok.error())));
+                logHosterUploadDebug(QStringLiteral("hoster upload: links of %1 not shared (error %2)").arg(v.name).arg(int(ok.error())));
             if (!aliases.empty())
                 (void)publishAliasRecords(aliases);
         }
@@ -1106,7 +1106,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
     std::copy_n(reinterpret_cast<const std::uint8_t*>(job.seed.constData()), 32, seed.begin());
     auto manifest = ffi::setManifestWrite(std::uint64_t(nowMs() / 1000), seed, fields, members);
     if (!manifest) {
-        logWarning(QStringLiteral("hoster upload: no volumes manifest for %1 (error %2)").arg(job.name).arg(int(manifest.error())));
+        logHosterUploadWarning(QStringLiteral("hoster upload: no volumes manifest for %1 (error %2)").arg(job.name).arg(int(manifest.error())));
         return;
     }
     const auto mb = manifest->bytes();
@@ -1114,7 +1114,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
     const QString manifestName = job.name + QStringLiteral(".volumes");
     const auto manifestRoot = shareBlob(manifestBytes, manifestName, std::nullopt);
     if (!manifestRoot) {
-        logWarning(QStringLiteral("hoster upload: volumes manifest of %1 not shared").arg(job.name));
+        logHosterUploadWarning(QStringLiteral("hoster upload: volumes manifest of %1 not shared").arg(job.name));
         return;
     }
     job.manifestRoot = bytesOf(*manifestRoot);
@@ -1126,7 +1126,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
                                  job.name.toStdString(), job.password.toStdString(), manifestName.toStdString());
         !ok) {
         // the file not shared whole here, or the node not ready: the tick tries again
-        logDebug(QStringLiteral("hoster upload: PACKED of %1 not published (error %2)").arg(job.name).arg(int(ok.error())));
+        logHosterUploadDebug(QStringLiteral("hoster upload: PACKED of %1 not published (error %2)").arg(job.name).arg(int(ok.error())));
         return;
     }
     // 4. what the archive holds (§6.1), keyed by the first volume
@@ -1139,7 +1139,7 @@ void Ed3kHosterUpload::publish(UploadJob& job)
         (void)m_contents->publishListing(listing);
     }
     job.published = true;
-    logInfo(QStringLiteral("hoster upload: %1 published (PACKED, %2 volume(s))").arg(job.name).arg(job.volumes.size()));
+    logHosterUpload(QStringLiteral("hoster upload: %1 published (PACKED, %2 volume(s))").arg(job.name).arg(job.volumes.size()));
 }
 
 void Ed3kHosterUpload::withdraw(UploadJob& job)
@@ -1239,7 +1239,7 @@ void Ed3kHosterUpload::onResolverEvent(quint64 task, bool online)
         if (online)
             break;
         l.offline = true;
-        logInfo(QStringLiteral("hoster upload: %1 at %2 is offline").arg(v.name, l.host));
+        logHosterUpload(QStringLiteral("hoster upload: %1 at %2 is offline").arg(v.name, l.host));
         j->published = false;
         // the NeoLoader rule: the own dead link goes up again, to the same host
         if (m_prefs.reupload && !j->withdrawn) {
@@ -1261,7 +1261,7 @@ void Ed3kHosterUpload::ensureWorker()
         if (!m_binary.isEmpty())
             m_worker->setBinary(m_binary);
         connect(m_worker.get(), &lockerup::Worker::ready, this, [this](int protocol, const QString& version) {
-            logInfo(QStringLiteral("hoster upload: lockerup %1 (protocol %2)").arg(version).arg(protocol));
+            logHosterUpload(QStringLiteral("hoster upload: lockerup %1 (protocol %2)").arg(version).arg(protocol));
             m_hostsAsked = false;
         });
         connect(m_worker.get(), &lockerup::Worker::hostsListed, this, [this](quint64, const QList<lockerup::HostInfo>& hosts) {
@@ -1292,15 +1292,15 @@ void Ed3kHosterUpload::ensureWorker()
             if (it != m_deletes.end())
                 m_deletes.erase(it);
             if (ok)
-                logInfo(QStringLiteral("hoster upload: removed %1").arg(what));
+                logHosterUpload(QStringLiteral("hoster upload: removed %1").arg(what));
             else
-                logWarning(QStringLiteral("hoster upload: removing %1 failed: %2").arg(what, message));
+                logHosterUploadWarning(QStringLiteral("hoster upload: removing %1 failed: %2").arg(what, message));
         });
         connect(m_worker.get(), &lockerup::Worker::exited, this, [this](const QString& why) {
-            logWarning(QStringLiteral("hoster upload: lockerup ended: %1").arg(why));
+            logHosterUploadWarning(QStringLiteral("hoster upload: lockerup ended: %1").arg(why));
             m_hostsAsked = false;
         });
-        connect(m_worker.get(), &lockerup::Worker::logLine, this, [this](const QString& line) { logDebug(QStringLiteral("lockerup: ") + line); });
+        connect(m_worker.get(), &lockerup::Worker::logLine, this, [this](const QString& line) { logHosterUploadDebug(QStringLiteral("lockerup: ") + line); });
     }
     if (!m_worker->isRunning()) {
         if (!m_worker->start())
@@ -1393,7 +1393,7 @@ QString Ed3kHosterUpload::checkFits(const SourceFile& file, int mode, QStringLis
         return QStringLiteral("volumes of %1 MiB are too large (%2): choose a smaller volume size")
             .arg(argStr(body >> 20), refused.join(QStringLiteral(", ")));
     if (!refused.isEmpty())
-        logInfo(QStringLiteral("hoster upload: %1 skips %2").arg(argStr(file.name), refused.join(QStringLiteral(", "))));
+        logHosterUpload(QStringLiteral("hoster upload: %1 skips %2").arg(argStr(file.name), refused.join(QStringLiteral(", "))));
     return {};
 }
 
@@ -1410,7 +1410,7 @@ void Ed3kHosterUpload::learnTooLarge(const QString& domain, std::uint64_t bytes)
         l = limit;
     if (info && (!info->maxSize || limit < info->maxSize))
         info->maxSize = limit;
-    logWarning(QStringLiteral("hoster upload: %1 takes less than %2 MiB per file, larger volumes skip it")
+    logHosterUploadWarning(QStringLiteral("hoster upload: %1 takes less than %2 MiB per file, larger volumes skip it")
                    .arg(argStr(domain), argStr(bytes >> 20)));
     // the uploading jobs drop it now (nextHostFor skips it), ending the ones nothing else takes
     for (UploadJob& j : m_jobs)

@@ -163,6 +163,10 @@ public:
     /// before each slot decision (MFC) and every kWaiterPurgeMs from process() (not MFC).
     void purgeStaleWaiters(uint64 curTick);
     static constexpr uint32 kWaiterPurgeMs = 10'000;
+    /// The peer waits / holds a slot on ed3k and its file is shared there (§14.4).
+    [[nodiscard]] bool servedOverEd3k(const UpDownClient* client) const;
+    /// §14.4: ends eD2K slots of peers served over ed3k. Every kWaiterPurgeMs.
+    void dropSlotsServedOverEd3k();
     [[nodiscard]] bool isSlotCoolingDown(const UpDownClient* client, uint64 curTick) const;
     /// #150: a LowID callback slot may be asked for now (line has room, pacing). Non-const:
     /// forgets addresses asked longer than kCallbackRetryMs ago.

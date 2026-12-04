@@ -23,6 +23,9 @@ emuleqt-*tar.gz
 emuleqt-*.zip
 .cache
 
+# Rust (cargo) build output
+target/
+
 # Logs
 logs/
 *.log

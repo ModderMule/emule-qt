@@ -2,7 +2,7 @@
 
 /// @file LogWidget.h
 /// @brief Tabbed log display matching the MFC "Server Info | Log | Verbose" tabs,
-/// plus Leecher, Usenet, Torrent, Hoster, Kad, the three ed3k tabs and IPC.
+/// plus Leecher, Usenet, Torrent, Hoster, Hoster Uploads, Kad, the three ed3k tabs and IPC.
 ///
 /// Installs a Qt message handler to capture qCInfo/qCWarning/qCDebug output
 /// from the core logging categories and routes them to the appropriate tabs.
@@ -23,7 +23,7 @@ namespace eMule {
 class LogTextView;
 
 /// Tabbed log widget with Server Info, Log, Verbose, Leecher, Usenet, Torrent, Torrent Verbose,
-/// Hoster, Hoster Verbose, Kad, ed3k, ed3k Verbose, ed3k Kad and IPC tabs. Captures Qt logging
+/// Hoster, Hoster Verbose, Hoster Uploads, Kad, ed3k, ed3k Verbose, ed3k Kad and IPC tabs. Captures Qt logging
 /// category output from the core layer. The Leecher tab follows antiLeecher, the Usenet tab
 /// usenetEnabled + showUsenetLog, the Torrent tab btEnabled, the Hoster tab hosterDownloadsOn, the
 /// ed3k tabs ed3kEnabled, the IPC tab enableIpcLog. A network's Verbose tab also needs its switch
@@ -99,6 +99,11 @@ public:
     /// Hoster tab when shown, else to Log/Verbose by severity.
     void routeHoster(QtMsgType type, const QString& colored,
                      const QString& ts = {}, qint64 seqId = 0);
+
+    /// The Hoster Uploads tab: every emule.hoster.upload line, debug ones too. Shown only in a
+    /// build with hoster uploads (EMULE_HAVE_HOSTER_UPLOAD); without, lines go to Log/Verbose.
+    void routeHosterUpload(QtMsgType type, const QString& colored,
+                           const QString& ts = {}, qint64 seqId = 0);
 
     /// The ed3k tabs: emule.ed3k (debug lines in ed3k Verbose) and emule.ed3k.kad.
     void appendEd3k(const QString& msg, const QString& ts = {}, qint64 seqId = 0);
@@ -217,6 +222,7 @@ private:
     LogTextView* m_torrentVerboseBrowser = nullptr;
     LogTextView* m_hosterBrowser = nullptr;
     LogTextView* m_hosterVerboseBrowser = nullptr;
+    LogTextView* m_hosterUploadBrowser = nullptr;
     LogTextView* m_ed3kBrowser = nullptr;
     LogTextView* m_ed3kVerboseBrowser = nullptr;
     LogTextView* m_ed3kKadBrowser = nullptr;
@@ -231,6 +237,7 @@ private:
     bool m_hosterTabVisible = true;
     int m_hosterVerboseTabIndex = -1;
     bool m_hosterVerboseVisible = false;
+    bool m_hosterUploadVisible = false;
     int m_leecherTabIndex = -1;
     bool m_leecherTabVisible = true;
     bool m_usenetTabVisible = true;
@@ -253,6 +260,7 @@ private:
     QList<qint64> m_torrentVerboseSeqIds;
     QList<qint64> m_hosterSeqIds;
     QList<qint64> m_hosterVerboseSeqIds;
+    QList<qint64> m_hosterUploadSeqIds;
     QList<qint64> m_ed3kSeqIds;
     QList<qint64> m_ed3kVerboseSeqIds;
     QList<qint64> m_ed3kKadSeqIds;

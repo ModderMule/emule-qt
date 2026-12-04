@@ -20,6 +20,10 @@
 /// An ed3k file whose eD2K hash is known (search row, link: FileInfo's `ed2k`) is added here as
 /// one eD2K download (addDownload): eD2K sources from servers/Kad, ed3k ones by its root, tried
 /// at once (pair Unknown, trusted as an ALIAS-found one).
+///
+/// The root in use (addDownload's, ALIAS-found, trusted guess) is kept in ed2k/roots.tsv until
+/// the download completes, is removed or the pair turns false: a restart takes it again, no
+/// alias search (none may publish an `ed2k` ALIAS for it).
 
 #include "Ed3kJoinBase.h"
 
@@ -71,7 +75,8 @@ public:
     /// ed3k download of the root): the caller adds a plain ed3k download. Error: refused.
     std::expected<bool, QString> addDownload(const ffi::Root& root, const QByteArray& md4, std::uint64_t size,
                                              const QString& name, int category, bool paused);
-    /// The root addDownload seeded for @p md4, not taken yet (the download paused, join stopped).
+    /// The root addDownload seeded or a former run used for @p md4, not taken yet (the download
+    /// paused, join stopped).
     [[nodiscard]] std::optional<ffi::Root> seededRoot(const QByteArray& md4) const;
 
     /// AppContext::ed3kHint: a download source about to be asked (§14.2).
@@ -215,6 +220,12 @@ private:
     void releaseHint(Hint& h, Ed3kRoute route);
     void releaseHints(File& f);
     void shareVerified(File& f);
+    /// roots.tsv: md4 → root kept over a restart
+    void loadSavedRoots();
+    void saveRoot(const QByteArray& md4, const ffi::Root& root);
+    void unsaveRoot(const QByteArray& md4);
+    void writeSavedRoots() const;
+    [[nodiscard]] QString savedRootsPath() const;
     [[nodiscard]] bool blockServable(const File& f, const PartFile& pf, std::uint64_t off) const;
     [[nodiscard]] std::uint64_t blockEnd(const File& f, std::uint64_t off) const;
 
@@ -224,6 +235,8 @@ private:
     std::map<QByteArray, File> m_files;
     /// addDownload: md4 → root, taken when the file is tracked (ensureFile)
     std::map<QByteArray, ffi::Root> m_seeded;
+    /// roots in use, kept over a restart (roots.tsv)
+    std::map<QByteArray, ffi::Root> m_saved;
     std::map<std::uint32_t, QByteArray> m_searches;
     QTimer m_tick;
     int m_aliasPercent = 0;

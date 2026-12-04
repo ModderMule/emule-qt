@@ -3,12 +3,16 @@
 #include "utils/FileAssociation.h"
 #include "app/Ed2kSchemeHandler.h"
 #include "app/MainWindow.h"
+#ifdef EMULE_HAVE_HOSTER_JD
+#include "panels/HosterPanel.h"
+#endif
 /// @file CommandLineExec.cpp
 /// @brief Command-line parsing and execution for the GUI application.
 
 #include "CommandLineExec.h"
 #include "ExternalLinkHandler.h"
 #include "app/IpcClient.h"
+#include "app/SingleInstance.h"
 #include "dialogs/DetailDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
 #include "dialogs/OptionsDialog.h"
@@ -60,6 +64,8 @@ void CommandLineExec::parse(QApplication& app)
     m_parser.addOption(m_corePortOption);
     m_afterUpdateOption.setFlags(QCommandLineOption::HiddenFromHelp);
     m_parser.addOption(m_afterUpdateOption);
+    m_shellOpenOption.setFlags(QCommandLineOption::HiddenFromHelp);
+    m_parser.addOption(m_shellOpenOption);
     m_parser.addOption(m_registerTypesOption);
     m_parser.addOption(m_unregisterTypesOption);
 
@@ -75,6 +81,7 @@ void CommandLineExec::parse(QApplication& app)
     m_screenshotPath = m_parser.value(m_screenshotOption);
     m_newInstance = m_parser.isSet(m_newInstanceOption);
     m_afterUpdate = m_parser.isSet(m_afterUpdateOption);
+    m_shellOpen = m_parser.isSet(m_shellOpenOption);
     m_screenshotDelay = m_parser.value(m_delayOption).toInt();
     m_clientDetailsHash = m_parser.value(m_clientDetailsOption);
     m_networkInfo = m_parser.isSet(m_networkInfoOption);
@@ -207,6 +214,10 @@ void CommandLineExec::applyTabArgs(MainWindow& mainWindow) const
         else if (m_activeTab == MainWindow::TabTorrents && mainWindow.torrentPanel())
             mainWindow.torrentPanel()->switchToSubTab(m_subtab);
 #endif
+#ifdef EMULE_HAVE_HOSTER_JD
+        else if (m_activeTab == MainWindow::TabHoster && mainWindow.hosterPanel())
+            mainWindow.hosterPanel()->switchToSubTab(m_subtab);
+#endif
     }
 
     // After --subtab: the two Transfers panes cannot show the same list, and the top
@@ -335,11 +346,24 @@ void CommandLineExec::setupScreenshotTimer(QApplication& app, MainWindow& mainWi
 
 void CommandLineExec::handleOpenArguments(ExternalLinkHandler& linkHandler) const
 {
-    openArguments(m_positionalArgs, linkHandler);
+    openArguments(m_positionalArgs, linkHandler, m_shellOpen);
 }
 
-void CommandLineExec::openArguments(const QStringList& args, ExternalLinkHandler& linkHandler)
+QStringList CommandLineExec::forwardedArgs() const
 {
+    QStringList args = SingleInstance::absoluteArgs(m_positionalArgs);
+    if (m_shellOpen)
+        args.prepend(QStringLiteral("--") + QLatin1String(gui::FileAssociation::kShellOpenOption));
+    return args;
+}
+
+void CommandLineExec::openArguments(QStringList args, ExternalLinkHandler& linkHandler, bool shellOpen)
+{
+    // forwarded by a second start: the marker comes as an argument
+    if (args.removeAll(QStringLiteral("--") + QLatin1String(gui::FileAssociation::kShellOpenOption)) > 0)
+        shellOpen = true;
+    // a script's command line adds without the "removed before" question
+    const bool askKnown = shellOpen;
     bool linkTaken = false;
 
     for (const QString& arg : args) {
@@ -354,9 +378,8 @@ void CommandLineExec::openArguments(const QStringList& args, ExternalLinkHandler
 
         // Every BitTorrent magnet and ed3k link; the handler routes a torrent one to
         // the Torrents tab (or, built without BitTorrent, reports it invalid)
-        // no "removed before" question for a torrent from the command line (scripts)
         if (gui::isBitTorrentMagnet(arg) || arg.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive)) {
-            linkHandler.open(arg, false);
+            linkHandler.open(arg, askKnown);
             continue;
         }
 
@@ -374,7 +397,7 @@ void CommandLineExec::openArguments(const QStringList& args, ExternalLinkHandler
 
         // Every .nzb / .torrent, not just the first: opening a selection of them is an
         // ordinary thing to do from a file manager.
-        linkHandler.openFile(path, false);
+        linkHandler.openFile(path, askKnown);
     }
 }
 
