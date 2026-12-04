@@ -1947,7 +1947,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5671"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5725"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -7202,6 +7202,44 @@ Make a new anonymous key?</source>
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kIssueCertDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+278"/>
+        <source>Issue Certificate</source>
+        <translation>인증서 발급</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A certificate lets the author post parts to sets that name your issuer key. The author sends you the key of their part.</source>
+        <translation>인증서가 있으면 작성자는 당신의 발급자 키를 지정한 세트에 파트를 추가할 수 있습니다. 작성자가 자신의 파트 키를 보내 줍니다.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Author key:</source>
+        <translation>작성자 키:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Name:</source>
+        <translation>이름:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> days</source>
+        <translation> 일</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>no end</source>
+        <translation>무기한</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Valid for:</source>
+        <translation>유효 기간:</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kIssuePassDialog</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="+197"/>
@@ -7333,6 +7371,64 @@ Make a new anonymous key?</source>
         <location line="+2"/>
         <source>Enter the buyer&apos;s pass key, or make a voucher.</source>
         <translation>구매자의 패스 키를 입력하거나 바우처를 만드세요.</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kJoinCoOwnerDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+21"/>
+        <source>Join as Co-owner</source>
+        <translation>공동 소유자로 참여</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send your co-owner key to the owner of the set. Their invitation names it; with it you publish new versions of their set from a folder here.</source>
+        <translation>공동 소유자 키를 세트 소유자에게 보내세요. 소유자의 초대장에 그 키가 들어 있으며, 그것으로 여기 폴더에서 세트의 새 버전을 게시합니다.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your co-owner key:</source>
+        <translation>내 공동 소유자 키:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Invitation:</source>
+        <translation>초대장:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Title:</source>
+        <translation>제목:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A folder on the computer of the core</source>
+        <translation>코어가 실행되는 컴퓨터의 폴더</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Browse...</source>
+        <translation>찾아보기...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Folder of the Set</source>
+        <translation>세트 폴더</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Folder:</source>
+        <translation>폴더:</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Please paste the invitation and choose a folder.</source>
+        <translation>초대장을 붙여 넣고 폴더를 선택하세요.</translation>
     </message>
 </context>
 <context>
@@ -10380,7 +10476,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
 <context>
     <name>eMule::Ed3kOwnSetDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+99"/>
+        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+100"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k 세트 만들기...</translation>
     </message>
@@ -10391,12 +10487,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+177"/>
+        <location line="+191"/>
         <source>Shared (%1)</source>
         <translation>공유됨 (%1)</translation>
     </message>
     <message>
-        <location line="-173"/>
+        <location line="-187"/>
         <location line="+30"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
@@ -10426,12 +10522,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+149"/>
+        <location line="+163"/>
         <source>ed3k Set (%1)</source>
         <translation>ed3k 세트 (%1)</translation>
     </message>
     <message>
-        <location line="-127"/>
+        <location line="-141"/>
         <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
         <translation>이 폴더 아래의 모든 파일이 세트에 포함됩니다. 숨김 파일은 제외됩니다. &quot;새 버전 게시&quot;는 그 시점의 폴더 상태를 사용합니다.</translation>
     </message>
@@ -10471,12 +10567,32 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>지급됨</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Part of another&apos;s set</source>
+        <translation>다른 사람 세트의 파트</translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Terms...</source>
         <translation>조건...</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+14"/>
+        <source>Set link:</source>
+        <translation>세트 링크:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3kcert:… (only when the set wants one)</source>
+        <translation>ed3kcert:… (세트가 요구할 때만)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Certificate:</source>
+        <translation>인증서:</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>File types for followers:</source>
         <translation>팔로워용 파일 형식:</translation>
     </message>
@@ -10501,7 +10617,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>취소</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+83"/>
         <source>Only who has the link finds and reads the set; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
         <translation>링크가 있는 사람만 세트를 찾고 읽을 수 있습니다. 파일은 봉인된 상태로 공유됩니다. 링크는 키입니다: 가져야 할 사람에게만 주세요.</translation>
     </message>
@@ -10509,6 +10625,11 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <location line="+3"/>
         <source>Everyone sees the list and the price; the files are sealed, buyers with a pass open them. Passes are issued in Options → ed3k → Selling.</source>
         <translation>누구나 목록과 가격을 볼 수 있습니다. 파일은 봉인되어 있으며 패스가 있는 구매자가 엽니다. 패스는 옵션 → ed3k → 판매에서 발급합니다.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your files appear in the other author&apos;s set, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
+        <translation>파일은 다른 작성자의 세트에서 그가 파트용으로 연 폴더 아래에 나타납니다. 파트에는 자체 키가 있으며 소유자가 차단할 수 있습니다.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10523,8 +10644,10 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     <message>
         <location line="+10"/>
         <location line="+4"/>
-        <location line="+17"/>
-        <location line="+11"/>
+        <location line="+4"/>
+        <location line="+20"/>
+        <location line="+10"/>
+        <location line="+7"/>
         <location line="+3"/>
         <location line="+20"/>
         <location line="+7"/>
@@ -10532,7 +10655,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>ed3k 세트</translation>
     </message>
     <message>
-        <location line="-62"/>
+        <location line="-75"/>
         <source>Please enter a name for the set.</source>
         <translation>세트 이름을 입력하세요.</translation>
     </message>
@@ -10542,12 +10665,22 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>세트가 비어 있습니다. 먼저 파일을 추가하세요.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+4"/>
+        <source>Please paste the link of the set your part goes to.</source>
+        <translation>파트를 추가할 세트의 링크를 붙여 넣으세요.</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>The set was not published: %1</source>
         <translation>세트가 게시되지 않았습니다: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
+        <source>Your part is being published. Followers of the set see it after their next check.</source>
+        <translation>파트를 게시하는 중입니다. 세트 팔로워는 다음 확인 후에 보게 됩니다.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>The set is being published. Its link was copied to the clipboard:
 %1</source>
         <translation>세트를 게시하는 중입니다. 링크가 클립보드에 복사되었습니다:
@@ -10576,7 +10709,7 @@ Sell it from My ed3k Sets.</source>
 <context>
     <name>eMule::Ed3kOwnSetsView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+45"/>
+        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+46"/>
         <source>Hidden</source>
         <translation>숨김</translation>
     </message>
@@ -10584,6 +10717,11 @@ Sell it from My ed3k Sets.</source>
         <location line="+2"/>
         <source>Paid</source>
         <translation>지급됨</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Part</source>
+        <translation>파트</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10639,12 +10777,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+122"/>
+        <location line="+161"/>
         <source>Copy Link</source>
         <translation>링크 복사</translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-160"/>
         <source>Rename...</source>
         <translation>이름 바꾸기...</translation>
     </message>
@@ -10670,12 +10808,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+197"/>
+        <location line="+236"/>
         <source>Stop Selling</source>
         <translation>판매 중지</translation>
     </message>
     <message>
-        <location line="-192"/>
+        <location line="-231"/>
         <source>Share Under Anonymous Key...</source>
         <translation>익명 키로 공유...</translation>
     </message>
@@ -10685,9 +10823,55 @@ Sell it from My ed3k Sets.</source>
         <translation>노드 키로 공유...</translation>
     </message>
     <message>
+        <location line="+7"/>
+        <source>Certificate...</source>
+        <translation>인증서...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copy Author Key</source>
+        <translation>작성자 키 복사</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Visitor Parts...</source>
+        <translation>방문자 파트...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Co-owners...</source>
+        <translation>공동 소유자...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Hand Over Folder...</source>
+        <translation>폴더 넘기기...</translation>
+    </message>
+    <message>
         <location line="+3"/>
+        <location line="+342"/>
+        <source>Take Back Folder</source>
+        <translation>폴더 되찾기</translation>
+    </message>
+    <message>
+        <location line="-334"/>
         <source>Unpublish...</source>
         <translation>게시 취소...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Issue Certificate...</source>
+        <translation>인증서 발급...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Join as Co-owner...</source>
+        <translation>공동 소유자로 참여...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>My Author Keys...</source>
+        <translation>내 작성자 키...</translation>
     </message>
     <message>
         <location line="+27"/>
@@ -10710,12 +10894,22 @@ Sell it from My ed3k Sets.</source>
         <translation>%1 (실패)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
+        <source>%1 (co-owner)</source>
+        <translation>%1 (공동 소유자)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 (shared)</source>
+        <translation>%1 (공유)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>%1 (anonymous)</source>
         <translation>%1 (익명)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Not sold</source>
         <translation>판매 안 함</translation>
     </message>
@@ -10832,6 +11026,117 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <location line="+6"/>
         <source>The set was not moved to the other key.</source>
         <translation>세트가 다른 키로 이동되지 않았습니다.</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>The rules of visitor parts were not set.</source>
+        <translation>방문자 파트 규칙을 설정하지 못했습니다.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+26"/>
+        <source>Co-owners</source>
+        <translation>공동 소유자</translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the set on their own. Empty: you alone.</source>
+        <translation>공동 소유자 키, 한 줄에 하나씩 (각자 &apos;내 작성자 키&apos;에서 확인). 각 공동 소유자는 혼자서 세트의 새 버전을 게시합니다. 비우면: 당신만.</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>The co-owners were not set.</source>
+        <translation>공동 소유자를 설정하지 못했습니다.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The invitation was copied to the clipboard. Send it to the co-owners; they open it with Join as Co-owner.</source>
+        <translation>초대장을 클립보드에 복사했습니다. 공동 소유자에게 보내면 &apos;공동 소유자로 참여&apos;로 엽니다.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The folder was not handed over.</source>
+        <translation>폴더를 넘기지 못했습니다.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Take back &quot;%1&quot;? It leaves the set with the next version.</source>
+        <translation>&quot;%1&quot;을(를) 되찾을까요? 다음 버전에서 세트에서 빠집니다.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The folder was not taken back.</source>
+        <translation>폴더를 되찾지 못했습니다.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Certificate</source>
+        <translation>인증서</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No certificate yet.</source>
+        <translation>아직 인증서가 없습니다.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Certified as &quot;%1&quot;.</source>
+        <translation>&quot;%1&quot;(으)로 인증됨.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send the issuer your author key (Copy Author Key), then paste the certificate here. Empty: none.</source>
+        <translation>발급자에게 작성자 키(&apos;작성자 키 복사&apos;)를 보낸 다음 인증서를 여기에 붙여 넣으세요. 비우면: 없음.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The certificate was not taken.</source>
+        <translation>인증서를 받아들이지 않았습니다.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No certificate was issued.</source>
+        <translation>발급된 인증서가 없습니다.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issue Certificate</source>
+        <translation>인증서 발급</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The certificate was copied to the clipboard. Send it to the author.</source>
+        <translation>인증서를 클립보드에 복사했습니다. 작성자에게 보내세요.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The set was not joined.</source>
+        <translation>세트에 참여하지 못했습니다.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The keys are not available.</source>
+        <translation>키를 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Co-owner key: %1</source>
+        <translation>공동 소유자 키: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Issuer key: %1</source>
+        <translation>발급자 키: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>My Author Keys</source>
+        <translation>내 작성자 키</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Owners add your co-owner key; sets name your issuer key to take authors you certify. Copy:</source>
+        <translation>소유자는 당신의 공동 소유자 키를 추가하고, 세트는 당신이 인증한 작성자를 받기 위해 발급자 키를 지정합니다. 복사:</translation>
     </message>
 </context>
 <context>
@@ -11944,15 +12249,159 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kSetMountDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="-126"/>
+        <source>Hand Over Folder</source>
+        <translation>폴더 넘기기</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A folder of this set shows another author&apos;s set: whatever they publish there appears in yours. Download their set first; the version you hold is named.</source>
+        <translation>이 세트의 폴더에 다른 작성자의 세트를 표시합니다. 그가 거기에 게시하는 것은 당신의 세트에 나타납니다. 먼저 그 세트를 다운로드하세요. 보유한 버전이 지정됩니다.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>e.g. music/live</source>
+        <translation>예: music/live</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder:</source>
+        <translation>폴더:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Their set&apos;s link:</source>
+        <translation>상대 세트 링크:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Size limit:</source>
+        <translation>크기 제한:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File limit:</source>
+        <translation>파일 수 제한:</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kSetRulesDialog</name>
+    <message>
+        <location line="-218"/>
+        <location line="+8"/>
+        <source>no limit</source>
+        <translation>제한 없음</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Visitor Parts of &quot;%1&quot;</source>
+        <translation>&quot;%1&quot;의 방문자 파트</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Others may add parts to this set</source>
+        <translation>다른 사람이 이 세트에 파트를 추가할 수 있음</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Each author publishes their part under their own key; followers see it below the folder named here. Authors you ban or limit lose their parts with the next version.</source>
+        <translation>각 작성자는 자기 키로 파트를 게시하며, 팔로워는 여기 지정한 폴더 아래에서 봅니다. 차단하거나 제한한 작성자는 다음 버전에서 파트를 잃습니다.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>e.g. guestbook</source>
+        <translation>예: guestbook</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder of the parts:</source>
+        <translation>파트 폴더:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Size per part:</source>
+        <translation>파트당 크기:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Files per part:</source>
+        <translation>파트당 파일 수:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issuers (empty: anyone may post)</source>
+        <translation>발급자 (비우면: 누구나 게시 가능)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Issuer Key</source>
+        <translation>발급자 키</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+23"/>
+        <source>Size (MiB)</source>
+        <translation>크기 (MiB)</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+23"/>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Authors (bans and limits)</source>
+        <translation>작성자 (차단 및 제한)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Node ID</source>
+        <translation>노드 ID</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Banned</source>
+        <translation>차단됨</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Refuse Versions Below</source>
+        <translation>다음 미만 버전 거부</translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>Please name the folder of the parts.</source>
+        <translation>파트 폴더 이름을 입력하세요.</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kSetsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+109"/>
-        <location line="+1324"/>
+        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+112"/>
+        <location line="+1337"/>
         <source>ed3k Sets</source>
         <translation>ed3k 세트</translation>
     </message>
     <message>
-        <location line="-1313"/>
+        <location line="-1326"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
@@ -12021,12 +12470,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     <message>
         <location line="+4"/>
         <location line="+53"/>
-        <location line="+569"/>
+        <location line="+582"/>
         <source>Buy Pass...</source>
         <translation>패스 구매...</translation>
     </message>
     <message>
-        <location line="-620"/>
+        <location line="-633"/>
         <source>Enter Pass...</source>
         <translation>패스 입력...</translation>
     </message>
@@ -12112,12 +12561,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+597"/>
+        <location line="+610"/>
         <source>Sell...</source>
         <translation>판매...</translation>
     </message>
     <message>
-        <location line="-596"/>
+        <location line="-609"/>
         <source>Sells this channel as a paid subscription: every segment is sealed, viewers need a pass.</source>
         <translation>이 채널을 유료 구독으로 판매합니다: 모든 세그먼트가 봉인되며 시청자에게 패스가 필요합니다.</translation>
     </message>
@@ -12127,7 +12576,7 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>라이브 스트림</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+74"/>
         <source>(hidden)</source>
         <translation>(숨김)</translation>
     </message>
@@ -12496,7 +12945,7 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>폴더:</translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-947"/>
         <source>New files:</source>
         <translation>새 파일:</translation>
     </message>
@@ -12518,7 +12967,17 @@ Download automatically: new files of the chosen file types download as they come
         <translation>폴더 변경...</translation>
     </message>
     <message>
-        <location line="+272"/>
+        <location line="+86"/>
+        <source>How to broadcast and watch live streams (emule-qt.org)</source>
+        <translation>라이브 스트림 방송 및 시청 방법 (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How to follow and publish ed3k sets (emule-qt.org)</source>
+        <translation>ed3k 세트를 팔로우하고 게시하는 방법 (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+198"/>
         <source>Download automatically</source>
         <translation>자동 다운로드</translation>
     </message>
@@ -16794,7 +17253,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1432"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1437"/>
         <source>The core&apos;s certificate changed</source>
         <translation>코어 인증서가 변경되었습니다</translation>
     </message>
@@ -22341,12 +22800,12 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+40"/>
-        <location line="+6905"/>
+        <location line="+6906"/>
         <source>Core</source>
         <translation>코어</translation>
     </message>
     <message>
-        <location line="-6918"/>
+        <location line="-6919"/>
         <source>Address:</source>
         <translation>주소:</translation>
     </message>
@@ -22481,12 +22940,12 @@ Are you sure you want to continue?</source>
         <translation>원본 eMule 아이콘 사용</translation>
     </message>
     <message>
-        <location line="+9123"/>
+        <location line="+9124"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>각 릴리스에는 데이터베이스가 포함되어 있습니다. 선택 사항인 무료 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; 계정을 사용하면 릴리스 사이에도 최신 상태로 유지됩니다. 이 제품에는 MaxMind에서 만든 GeoLite2 데이터가 포함되어 있습니다.</translation>
     </message>
     <message>
-        <location line="-9070"/>
+        <location line="-9071"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>CPU &amp;&amp; 메모리 사용량 절약</translation>
     </message>
@@ -22684,12 +23143,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="-4892"/>
-        <location line="+8823"/>
+        <location line="+8824"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-8817"/>
+        <location line="-8818"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -22743,22 +23202,22 @@ Are you sure you want to continue?</source>
     <message>
         <location line="+4"/>
         <location line="+2020"/>
-        <location line="+6334"/>
+        <location line="+6335"/>
         <source>Any</source>
         <translation>모든</translation>
     </message>
     <message>
-        <location line="-8352"/>
+        <location line="-8353"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>이 네트워크 인터페이스(예: VPN 터널)만 사용합니다. 목록에서 선택하거나 IP 주소 또는 10.64.0.0/10 같은 서브넷(해당 범위의 주소를 가진 인터페이스)을 입력하십시오. 프록시를 통한 연결은 바인딩되지 않습니다.</translation>
     </message>
     <message>
-        <location line="+8249"/>
+        <location line="+8250"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>선택한 인터페이스를 사용할 수 없는 동안에는 모든 P2P, Usenet 및 업데이트 연결이 닫힌 상태로 유지됩니다.</translation>
     </message>
     <message>
-        <location line="-8235"/>
+        <location line="-8236"/>
         <source>Max. Sources/File</source>
         <translation>최대 소스/파일</translation>
     </message>
@@ -24448,12 +24907,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <location line="+65"/>
         <location line="+4595"/>
         <location line="+2167"/>
-        <location line="+2895"/>
+        <location line="+2896"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9092"/>
+        <location line="-9093"/>
         <source>Show download progress on the Dock icon</source>
         <translation>Dock 아이콘에 다운로드 진행률 표시</translation>
     </message>
@@ -24951,12 +25410,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6181"/>
+        <location line="+6182"/>
         <source>Off</source>
         <translation>꺼짐</translation>
     </message>
     <message>
-        <location line="-6178"/>
+        <location line="-6179"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>몇 분 전에 게시된 릴리스는 아직 제공업체에 도달하지 않았을 수 있어 기사가 누락된 것처럼 보입니다. 가장 최근 게시물이 이만큼 지날 때까지 대기열에서 기다린 후 다운로드합니다.</translation>
     </message>
@@ -25320,7 +25779,7 @@ Enter what your provider&apos;s control panel says, or 0 to start again.</source
         <translation>연결 중…</translation>
     </message>
     <message>
-        <location line="+5736"/>
+        <location line="+5737"/>
         <source>Default Trackers</source>
         <translation>기본 트래커</translation>
     </message>
@@ -25346,7 +25805,7 @@ Enter what your provider&apos;s control panel says, or 0 to start again.</source
         <translation type="vanished">검색 인덱서는 키워드 검색에 답하고 NZB를 돌려줍니다. 뉴스 서버와는 별개입니다. Usenet에서는 다운로드하는 제공업체와 검색하는 서비스가 서로 다른 사업자입니다.</translation>
     </message>
     <message>
-        <location line="-5438"/>
+        <location line="-5439"/>
         <source>Detect per release</source>
         <translation>릴리스별로 감지</translation>
     </message>
@@ -25366,7 +25825,7 @@ Enter what your provider&apos;s control panel says, or 0 to start again.</source
         <translation>네트워크:</translation>
     </message>
     <message>
-        <location line="+5112"/>
+        <location line="+5113"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>프록시 사용 중 조회 안 함: 이름의 국기 없음</translation>
     </message>
@@ -25459,7 +25918,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         </translation>
     </message>
     <message>
-        <location line="-5514"/>
+        <location line="-5515"/>
         <location line="+19"/>
         <location line="+446"/>
         <location line="+584"/>
@@ -26350,7 +26809,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>&quot;%1&quot;은(는) DNS over HTTPS URL(https://host/path)이 아닙니다. 대신 기본값 %2을(를) 사용합니다.</translation>
     </message>
     <message>
-        <location line="+1983"/>
+        <location line="+1984"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>이 인터페이스에는 기본 경로가 없습니다(스플릿 터널 VPN?). 서브넷 밖의 서버와 피어에 연결할 수 없습니다. 모든 트래픽을 이 인터페이스로 보내거나 다른 인터페이스를 선택하세요.</translation>
     </message>
@@ -26433,7 +26892,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="vanished">TCP와 UDP 모두에 사용됩니다. eD2K 포트와 달라야 합니다.</translation>
     </message>
     <message>
-        <location line="-3955"/>
+        <location line="-3956"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>수신 포트 (TCP/UDP):</translation>
     </message>
@@ -26577,7 +27036,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>다운로드는 항상 검사되고 기록됩니다. 공유 파일은 시작할 때마다 다시 검사됩니다.</translation>
     </message>
     <message>
-        <location line="+2177"/>
+        <location line="+2178"/>
         <source>Could not update the file associations: %1</source>
         <translation>파일 연결을 업데이트할 수 없습니다: %1</translation>
     </message>
@@ -26660,8 +27119,8 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">라우터 페이지 열기</translation>
     </message>
     <message>
-        <location line="-9692"/>
-        <location line="+9611"/>
+        <location line="-9693"/>
+        <location line="+9612"/>
         <location line="+63"/>
         <source>Directories</source>
         <translation>폴더</translation>
@@ -26732,12 +27191,12 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3672"/>
+        <location line="-3673"/>
         <source>Disabled</source>
         <translation>비활성화됨</translation>
     </message>
     <message>
-        <location line="+1358"/>
+        <location line="+1359"/>
         <source>Theme</source>
         <translation>테마</translation>
     </message>
@@ -26781,7 +27240,7 @@ Create it?</source>
         <translation type="vanished">실행 중에만 eD2K 링크 자동 수락</translation>
     </message>
     <message>
-        <location line="-3544"/>
+        <location line="-3545"/>
         <source>Use credit system (reward uploaders)</source>
         <translation>크레딧 시스템 사용(업로더 보상)</translation>
     </message>
@@ -27405,7 +27864,7 @@ News server connections switch over immediately.</source>
     </message>
     <message>
         <location line="-7204"/>
-        <location line="+7816"/>
+        <location line="+7817"/>
         <source>Web Interface</source>
         <translation>웹 인터페이스</translation>
     </message>
@@ -27478,7 +27937,7 @@ News server connections switch over immediately.</source>
         <translation>기본값으로 재설정</translation>
     </message>
     <message>
-        <location line="-9093"/>
+        <location line="-9094"/>
         <location line="+30"/>
         <location line="+758"/>
         <location line="+2164"/>
@@ -27486,12 +27945,12 @@ News server connections switch over immediately.</source>
         <location line="+169"/>
         <location line="+1875"/>
         <location line="+406"/>
-        <location line="+2584"/>
+        <location line="+2585"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-7825"/>
+        <location line="-7826"/>
         <source>Remove %1</source>
         <translation>%1 제거</translation>
     </message>
@@ -27879,7 +28338,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <location line="+1105"/>
         <location line="+169"/>
         <location line="+2216"/>
-        <location line="+2644"/>
+        <location line="+2645"/>
         <source>Add</source>
         <translation>추가</translation>
     </message>
@@ -27892,7 +28351,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">값 입력:</translation>
     </message>
     <message>
-        <location line="-2587"/>
+        <location line="-2588"/>
         <source>Edit Value</source>
         <translation>값 편집</translation>
     </message>
@@ -27920,7 +28379,7 @@ Restart eMule for all connections to use the new proxy settings.</source>
         <translation>언어 변경은 애플리케이션을 재시작한 후 적용됩니다.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Core connection settings will take effect after restarting the application.</source>
         <translation>코어 연결 설정은 애플리케이션을 재시작한 후 적용됩니다.</translation>
     </message>
@@ -30052,19 +30511,19 @@ ED2K 해시:	%2
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1772"/>
+        <location line="+1773"/>
         <location line="+591"/>
         <source>Open Folder</source>
         <translation>폴더 열기</translation>
     </message>
     <message>
-        <location line="-2351"/>
+        <location line="-2352"/>
         <source>Rename...</source>
         <translation>이름 바꾸기...</translation>
     </message>
     <message>
         <location line="+217"/>
-        <location line="+2176"/>
+        <location line="+2177"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K 링크 복사</translation>
     </message>
@@ -30077,13 +30536,13 @@ ED2K 해시:	%2
         <translation type="vanished">새 파일 이름:</translation>
     </message>
     <message>
-        <location line="-2374"/>
-        <location line="+2336"/>
+        <location line="-2375"/>
+        <location line="+2337"/>
         <source>Delete From Disk</source>
         <translation>디스크에서 삭제</translation>
     </message>
     <message>
-        <location line="-1118"/>
+        <location line="-1119"/>
         <source>Delete File</source>
         <translation>파일 삭제</translation>
     </message>
@@ -30113,31 +30572,31 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="-1232"/>
-        <location line="+2316"/>
+        <location line="+2317"/>
         <source>Priority (Upload)</source>
         <translation>우선순위(업로드)</translation>
     </message>
     <message>
-        <location line="-2301"/>
-        <location line="+2318"/>
+        <location line="-2302"/>
+        <location line="+2319"/>
         <source>Very Low</source>
         <translation>매우 낮음</translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>Low</source>
         <translation>낮음</translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>Normal</source>
         <translation>보통</translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>High</source>
         <translation>높음</translation>
     </message>
@@ -30146,13 +30605,13 @@ The file will remain on disk.</source>
         <translation type="vanished">매우 높음</translation>
     </message>
     <message>
-        <location line="-2315"/>
-        <location line="+2317"/>
+        <location line="-2316"/>
+        <location line="+2318"/>
         <source>Auto</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-2283"/>
+        <location line="-2284"/>
         <source>Collection</source>
         <translation>컬렉션</translation>
     </message>
@@ -30189,24 +30648,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2187"/>
+        <location line="+2188"/>
         <source>Details...</source>
         <translation>상세...</translation>
     </message>
     <message>
-        <location line="-2180"/>
-        <location line="+2183"/>
+        <location line="-2181"/>
+        <location line="+2184"/>
         <source>Comments...</source>
         <translation>댓글...</translation>
     </message>
     <message>
-        <location line="-2167"/>
-        <location line="+2173"/>
+        <location line="-2168"/>
+        <location line="+2174"/>
         <source>eD2K Links...</source>
         <translation>eD2K 링크...</translation>
     </message>
     <message>
-        <location line="-2107"/>
+        <location line="-2108"/>
         <source>Find...</source>
         <translation>찾기...</translation>
     </message>
@@ -30329,7 +30788,7 @@ The file will remain on disk.</source>
         <translation>해당 파일의 공유를 해제할 수 없습니다</translation>
     </message>
     <message>
-        <location line="+599"/>
+        <location line="+600"/>
         <source>Share Directory</source>
         <translation>디렉터리 공유</translation>
     </message>
@@ -30362,7 +30821,7 @@ The file will remain on disk.</source>
         <translation>파일 열기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
     </message>
     <message>
-        <location line="-1105"/>
+        <location line="-1106"/>
         <source>Content</source>
         <translation>콘텐츠</translation>
     </message>
@@ -30388,12 +30847,12 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2318"/>
+        <location line="+2319"/>
         <source>Release</source>
         <translation>릴리스</translation>
     </message>
     <message>
-        <location line="-2270"/>
+        <location line="-2271"/>
         <location line="+1605"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k 세트 만들기...</translation>
@@ -30416,7 +30875,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1570"/>
+        <location line="+1571"/>
         <location line="+604"/>
         <source>Create Torrent...</source>
         <translation>토렌트 만들기...</translation>
@@ -30437,7 +30896,7 @@ The file will remain on disk.</source>
         <translation>토렌트를 토렌트 목록에서 제거하고 시딩을 멈춥니다. 파일은 디스크와 공유 파일에 남습니다.</translation>
     </message>
     <message>
-        <location line="-2429"/>
+        <location line="-2430"/>
         <source>Add To IRC Clipboard</source>
         <translation>IRC 클립보드에 추가</translation>
     </message>
@@ -30595,7 +31054,7 @@ The files will remain on disk.</source>
         <translation>선택한 %2개 파일 중 처음 %1개의 eD2K 링크를 표시합니다.</translation>
     </message>
     <message>
-        <location line="+275"/>
+        <location line="+276"/>
         <source>Add UNC Share...</source>
         <translation>UNC 공유 추가...</translation>
     </message>
@@ -37740,21 +38199,21 @@ A password is set for this release.</source>
         <translation>주소</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4610"/>
-        <location line="+4408"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4663"/>
+        <location line="+4461"/>
         <location line="+49"/>
         <location line="+10"/>
         <source>Session expired — log in again</source>
         <translation>세션이 만료되었습니다 — 다시 로그인하세요</translation>
     </message>
     <message>
-        <location line="-4463"/>
+        <location line="-4516"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+82"/>
         <source>Guests cannot add downloads</source>
         <translation>게스트는 다운로드를 추가할 수 없습니다</translation>
     </message>
     <message>
-        <location line="+827"/>
+        <location line="+880"/>
         <source>Looking for comments on Kad</source>
         <translation>Kad에서 코멘트 검색 중</translation>
     </message>

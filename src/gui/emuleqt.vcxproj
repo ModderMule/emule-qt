@@ -337,6 +337,7 @@
     <ClCompile Include="dialogs\Ed3kFilterPage.cpp" />
     <ClCompile Include="dialogs\Ed3kDeclineDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp" />
+    <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellPage.cpp" />
     <ClCompile Include="dialogs\Ed3kStakeGroup.cpp" />
@@ -615,6 +616,7 @@
     <QtMoc Include="dialogs\Ed3kFilterPage.h" />
     <QtMoc Include="dialogs\Ed3kDeclineDialog.h" />
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h" />
+    <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h" />
     <QtMoc Include="dialogs\Ed3kSellDialogs.h" />
     <QtMoc Include="dialogs\Ed3kSellPage.h" />
     <QtMoc Include="dialogs\Ed3kStakeGroup.h" />

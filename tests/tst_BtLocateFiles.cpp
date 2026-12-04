@@ -155,6 +155,7 @@ private slots:
     void removeWithFilesKeepsTheOriginal();
     void linkSurvivesARestart();
     void heldWhileSaveFolderGone();
+    void stopBeforeSaveFolderProbe();
     void wipedResumeIsRechecked();
 };
 
@@ -414,6 +415,39 @@ void tst_BtLocateFiles::heldWhileSaveFolderGone()
     QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->state != BtState::Error
                                  && session.torrent(id)->progress >= 1.0, kTimeoutMs);
     QCOMPARE(get(QDir(save).filePath(QStringLiteral("a.bin"))), data);
+    session.stop();
+}
+
+/// save folders probed on a worker at start: listed meanwhile, a stop first keeps the resume data
+void tst_BtLocateFiles::stopBeforeSaveFolderProbe()
+{
+    QTemporaryDir dir;
+    const QByteArray data = noise(kPiece * 3 + 9, 13);
+    put(dir.filePath(QStringLiteral("src/a.bin")), data);
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/a.bin")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString save = dir.filePath(QStringLiteral("save"));
+    put(QDir(save).filePath(QStringLiteral("a.bin")), data);
+    const BtSettings settings = sessionSettings(dir.filePath(QStringLiteral("state")), save);
+    const QString id = seedAndStop(settings, bytes, save);
+    QVERIFY(!id.isEmpty());
+    const QString resume = resumeFile(settings.stateDir);
+    const QByteArray saved = get(resume);
+    {
+        BtSession session;
+        session.start(settings);
+        QVERIFY(session.isResuming(id));
+        // a second add of it while the probe runs: already listed
+        QCOMPARE(session.addTorrentFile(bytes, save).outcome, BtAddOutcome::Duplicate);
+        session.stop();
+        QVERIFY(!session.isResuming(id));
+        QTest::qWait(300);   // the probe's answer comes to a stopped session
+        QVERIFY(!session.torrent(id).has_value());
+    }
+    QCOMPARE(get(resume), saved);
+
+    BtSession session;
+    session.start(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->progress >= 1.0, kTimeoutMs);
     session.stop();
 }
 

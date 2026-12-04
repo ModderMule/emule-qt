@@ -1807,7 +1807,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5671"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5725"/>
         <source>Bytes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6561,6 +6561,44 @@ Make a new anonymous key?</source>
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kIssueCertDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+278"/>
+        <source>Issue Certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A certificate lets the author post parts to sets that name your issuer key. The author sends you the key of their part.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Author key:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Name:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> days</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>no end</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Valid for:</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kIssuePassDialog</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="+197"/>
@@ -6691,6 +6729,64 @@ Make a new anonymous key?</source>
     <message>
         <location line="+2"/>
         <source>Enter the buyer&apos;s pass key, or make a voucher.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kJoinCoOwnerDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+21"/>
+        <source>Join as Co-owner</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send your co-owner key to the owner of the set. Their invitation names it; with it you publish new versions of their set from a folder here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your co-owner key:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Invitation:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Title:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A folder on the computer of the core</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Browse...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Folder of the Set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Folder:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Please paste the invitation and choose a folder.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -9347,7 +9443,7 @@ Files already shared keep their key; move them in Shared Files.</source>
 <context>
     <name>eMule::Ed3kOwnSetDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+99"/>
+        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+100"/>
         <source>Create ed3k Set...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9358,12 +9454,12 @@ Files already shared keep their key; move them in Shared Files.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+177"/>
+        <location line="+191"/>
         <source>Shared (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-173"/>
+        <location line="-187"/>
         <location line="+30"/>
         <source>File Name</source>
         <translation type="unfinished"></translation>
@@ -9393,12 +9489,12 @@ Files already shared keep their key; move them in Shared Files.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+149"/>
+        <location line="+163"/>
         <source>ed3k Set (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-127"/>
+        <location line="-141"/>
         <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9438,12 +9534,32 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Part of another&apos;s set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Terms...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+14"/>
+        <source>Set link:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3kcert:… (only when the set wants one)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Certificate:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>File types for followers:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9468,13 +9584,18 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+83"/>
         <source>Only who has the link finds and reads the set; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Everyone sees the list and the price; the files are sealed, buyers with a pass open them. Passes are issued in Options → ed3k → Selling.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your files appear in the other author&apos;s set, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9490,8 +9611,10 @@ Files already shared keep their key; move them in Shared Files.</source>
     <message>
         <location line="+10"/>
         <location line="+4"/>
-        <location line="+17"/>
-        <location line="+11"/>
+        <location line="+4"/>
+        <location line="+20"/>
+        <location line="+10"/>
+        <location line="+7"/>
         <location line="+3"/>
         <location line="+20"/>
         <location line="+7"/>
@@ -9499,7 +9622,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-62"/>
+        <location line="-75"/>
         <source>Please enter a name for the set.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9509,12 +9632,22 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+4"/>
+        <source>Please paste the link of the set your part goes to.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>The set was not published: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
+        <source>Your part is being published. Followers of the set see it after their next check.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>The set is being published. Its link was copied to the clipboard:
 %1</source>
         <translation type="unfinished"></translation>
@@ -9540,13 +9673,18 @@ Sell it from My ed3k Sets.</source>
 <context>
     <name>eMule::Ed3kOwnSetsView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+45"/>
+        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+46"/>
         <source>Hidden</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Paid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Part</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9603,12 +9741,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+122"/>
+        <location line="+161"/>
         <source>Copy Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-160"/>
         <source>Rename...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9634,12 +9772,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+197"/>
+        <location line="+236"/>
         <source>Stop Selling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-192"/>
+        <location line="-231"/>
         <source>Share Under Anonymous Key...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9649,8 +9787,54 @@ Sell it from My ed3k Sets.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+7"/>
+        <source>Certificate...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copy Author Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Visitor Parts...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Co-owners...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Hand Over Folder...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+3"/>
+        <location line="+342"/>
+        <source>Take Back Folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-334"/>
         <source>Unpublish...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Issue Certificate...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Join as Co-owner...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>My Author Keys...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9674,12 +9858,22 @@ Sell it from My ed3k Sets.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
+        <source>%1 (co-owner)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 (shared)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>%1 (anonymous)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Not sold</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9791,6 +9985,117 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
     <message>
         <location line="+6"/>
         <source>The set was not moved to the other key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>The rules of visitor parts were not set.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+26"/>
+        <source>Co-owners</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the set on their own. Empty: you alone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>The co-owners were not set.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The invitation was copied to the clipboard. Send it to the co-owners; they open it with Join as Co-owner.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The folder was not handed over.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Take back &quot;%1&quot;? It leaves the set with the next version.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The folder was not taken back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No certificate yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Certified as &quot;%1&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send the issuer your author key (Copy Author Key), then paste the certificate here. Empty: none.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The certificate was not taken.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No certificate was issued.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issue Certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The certificate was copied to the clipboard. Send it to the author.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The set was not joined.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The keys are not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Co-owner key: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Issuer key: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>My Author Keys</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Owners add your co-owner key; sets name your issuer key to take authors you certify. Copy:</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -10888,15 +11193,159 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kSetMountDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="-126"/>
+        <source>Hand Over Folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A folder of this set shows another author&apos;s set: whatever they publish there appears in yours. Download their set first; the version you hold is named.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>e.g. music/live</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Their set&apos;s link:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Size limit:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File limit:</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kSetRulesDialog</name>
+    <message>
+        <location line="-218"/>
+        <location line="+8"/>
+        <source>no limit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Visitor Parts of &quot;%1&quot;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Others may add parts to this set</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Each author publishes their part under their own key; followers see it below the folder named here. Authors you ban or limit lose their parts with the next version.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>e.g. guestbook</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder of the parts:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Size per part:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Files per part:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issuers (empty: anyone may post)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Issuer Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+23"/>
+        <source>Size (MiB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+23"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Authors (bans and limits)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Node ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Banned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Refuse Versions Below</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>Please name the folder of the parts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kSetsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+109"/>
-        <location line="+1324"/>
+        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+112"/>
+        <location line="+1337"/>
         <source>ed3k Sets</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1313"/>
+        <location line="-1326"/>
         <source>Name</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10961,12 +11410,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     <message>
         <location line="+4"/>
         <location line="+53"/>
-        <location line="+569"/>
+        <location line="+582"/>
         <source>Buy Pass...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-620"/>
+        <location line="-633"/>
         <source>Enter Pass...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11052,12 +11501,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+597"/>
+        <location line="+610"/>
         <source>Sell...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-596"/>
+        <location line="-609"/>
         <source>Sells this channel as a paid subscription: every segment is sealed, viewers need a pass.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11067,7 +11516,17 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+13"/>
+        <source>How to broadcast and watch live streams (emule-qt.org)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How to follow and publish ed3k sets (emule-qt.org)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>(hidden)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11427,7 +11886,7 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-947"/>
         <source>New files:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11448,7 +11907,7 @@ Download automatically: new files of the chosen file types download as they come
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+272"/>
+        <location line="+285"/>
         <source>Download automatically</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15355,7 +15814,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1432"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1437"/>
         <source>The core&apos;s certificate changed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20541,12 +21000,12 @@ Download it again?</source>
         <location line="+65"/>
         <location line="+4595"/>
         <location line="+2167"/>
-        <location line="+2895"/>
+        <location line="+2896"/>
         <source>BitTorrent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9523"/>
+        <location line="-9524"/>
         <source>User Name</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20663,12 +21122,12 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+40"/>
-        <location line="+6905"/>
+        <location line="+6906"/>
         <source>Core</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6918"/>
+        <location line="-6919"/>
         <source>Address:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20819,12 +21278,12 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9118"/>
+        <location line="+9119"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9070"/>
+        <location line="-9071"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20974,12 +21433,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="-4892"/>
-        <location line="+8823"/>
+        <location line="+8824"/>
         <source>TCP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8817"/>
+        <location line="-8818"/>
         <source>UDP</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21716,7 +22175,7 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3459"/>
+        <location line="+3460"/>
         <source>Downloading the DB-IP country database...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21736,7 +22195,7 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3907"/>
+        <location line="-3908"/>
         <source>Set on the Connection page.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21771,13 +22230,13 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2177"/>
+        <location line="+2178"/>
         <source>Could not update the file associations: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8424"/>
-        <location line="+9611"/>
+        <location line="-8425"/>
+        <location line="+9612"/>
         <location line="+63"/>
         <source>Directories</source>
         <translation type="unfinished"></translation>
@@ -21883,7 +22342,7 @@ Create it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7522"/>
+        <location line="-7523"/>
         <source>Connect to help channel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22238,22 +22697,22 @@ Create it?</source>
     <message>
         <location line="+4"/>
         <location line="+2020"/>
-        <location line="+6334"/>
+        <location line="+6335"/>
         <source>Any</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8352"/>
+        <location line="-8353"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8249"/>
+        <location line="+8250"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8184"/>
+        <location line="-8185"/>
         <source>Use IPv6 privacy address</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23348,12 +23807,12 @@ With this on, an automatic download waits for you to press Resume, so a feed pro
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6181"/>
+        <location line="+6182"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6178"/>
+        <location line="-6179"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23764,7 +24223,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3751"/>
+        <location line="+3752"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23833,7 +24292,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         </translation>
     </message>
     <message>
-        <location line="-5514"/>
+        <location line="-5515"/>
         <location line="+19"/>
         <location line="+446"/>
         <location line="+584"/>
@@ -24868,7 +25327,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1983"/>
+        <location line="+1984"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24916,7 +25375,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         </translation>
     </message>
     <message>
-        <location line="-4440"/>
+        <location line="-4441"/>
         <source>Active downloads:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24998,7 +25457,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3686"/>
+        <location line="+3687"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25008,7 +25467,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3686"/>
+        <location line="-3687"/>
         <source>Disabled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25328,7 +25787,7 @@ News server connections switch over immediately.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+147"/>
+        <location line="+148"/>
         <source>Theme</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25348,8 +25807,8 @@ News server connections switch over immediately.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7364"/>
-        <location line="+7816"/>
+        <location line="-7365"/>
+        <location line="+7817"/>
         <source>Web Interface</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25475,7 +25934,7 @@ Rehash all shared files now?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9175"/>
+        <location line="-9176"/>
         <location line="+30"/>
         <location line="+758"/>
         <location line="+2164"/>
@@ -25483,12 +25942,12 @@ Rehash all shared files now?</source>
         <location line="+169"/>
         <location line="+1875"/>
         <location line="+406"/>
-        <location line="+2584"/>
+        <location line="+2585"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7445"/>
+        <location line="-7446"/>
         <source>New eMule Qt version detected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25685,12 +26144,12 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <location line="+1105"/>
         <location line="+169"/>
         <location line="+2216"/>
-        <location line="+2644"/>
+        <location line="+2645"/>
         <source>Add</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2587"/>
+        <location line="-2588"/>
         <source>Edit Value</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25712,7 +26171,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Core connection settings will take effect after restarting the application.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27780,30 +28239,30 @@ Folder:	%13</source>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1772"/>
+        <location line="+1773"/>
         <location line="+591"/>
         <source>Open Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2351"/>
+        <location line="-2352"/>
         <source>Rename...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+217"/>
-        <location line="+2176"/>
+        <location line="+2177"/>
         <source>Copy eD2K Links</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2374"/>
-        <location line="+2336"/>
+        <location line="-2375"/>
+        <location line="+2337"/>
         <source>Delete From Disk</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1118"/>
+        <location line="-1119"/>
         <source>Delete File</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27841,42 +28300,42 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+38"/>
-        <location line="+2316"/>
+        <location line="+2317"/>
         <source>Priority (Upload)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2301"/>
-        <location line="+2318"/>
+        <location line="-2302"/>
+        <location line="+2319"/>
         <source>Very Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>Normal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2317"/>
-        <location line="+2318"/>
+        <location line="-2318"/>
+        <location line="+2319"/>
         <source>High</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2315"/>
-        <location line="+2317"/>
+        <location line="-2316"/>
+        <location line="+2318"/>
         <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2283"/>
+        <location line="-2284"/>
         <source>Collection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27925,24 +28384,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2187"/>
+        <location line="+2188"/>
         <source>Details...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2180"/>
-        <location line="+2183"/>
+        <location line="-2181"/>
+        <location line="+2184"/>
         <source>Comments...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2167"/>
-        <location line="+2173"/>
+        <location line="-2168"/>
+        <location line="+2174"/>
         <source>eD2K Links...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2153"/>
+        <location line="-2154"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27953,7 +28412,7 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1570"/>
+        <location line="+1571"/>
         <location line="+604"/>
         <source>Create Torrent...</source>
         <translation type="unfinished"></translation>
@@ -27974,7 +28433,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2429"/>
+        <location line="-2430"/>
         <source>Add To IRC Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28156,7 +28615,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+485"/>
+        <location line="+486"/>
         <source>Add UNC Share...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28282,7 +28741,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         </translation>
     </message>
     <message>
-        <location line="-1859"/>
+        <location line="-1860"/>
         <source>Content</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28298,12 +28757,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-810"/>
-        <location line="+2318"/>
+        <location line="+2319"/>
         <source>Release</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1968"/>
+        <location line="-1969"/>
         <source>Rescan the shared directories. Hold %1 to re-read the media information of all shared files instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34847,21 +35306,21 @@ A password is set for this release.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4610"/>
-        <location line="+4408"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4663"/>
+        <location line="+4461"/>
         <location line="+49"/>
         <location line="+10"/>
         <source>Session expired — log in again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4463"/>
+        <location line="-4516"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+82"/>
         <source>Guests cannot add downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+755"/>
+        <location line="+808"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+170"/>
         <source>Torrent</source>
         <translation type="unfinished"></translation>

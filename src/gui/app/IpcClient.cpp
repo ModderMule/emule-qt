@@ -351,6 +351,9 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PublishEd3kOwnSet:    return QStringLiteral("PublishEd3kOwnSet");
     case T::Ed3kOwnSetControl:    return QStringLiteral("Ed3kOwnSetControl");
     case T::GetEd3kOwnSetLink:    return QStringLiteral("GetEd3kOwnSetLink");
+    case T::GetEd3kAuthorKeys:    return QStringLiteral("GetEd3kAuthorKeys");
+    case T::IssueEd3kCert:        return QStringLiteral("IssueEd3kCert");
+    case T::JoinEd3kCoOwner:      return QStringLiteral("JoinEd3kCoOwner");
     case T::GetEd3kFileLinks:     return QStringLiteral("GetEd3kFileLinks");
     case T::PushEd3kOwnSetsChanged: return QStringLiteral("PushEd3kOwnSetsChanged");
     case T::GetProxyCache:        return QStringLiteral("GetProxyCache");
@@ -1324,7 +1327,7 @@ int IpcClient::requestEd3kOwnSets(ResponseCallback callback)
 }
 
 int IpcClient::publishEd3kOwnSet(const QString& folder, const QStringList& files, const QString& title, int kind,
-                                 const QStringList& exts, ResponseCallback callback)
+                                 const QStringList& exts, ResponseCallback callback, const QCborMap& part)
 {
     IpcMessage msg(IpcMsgType::PublishEd3kOwnSet);
     msg.append(folder);
@@ -1332,6 +1335,8 @@ int IpcClient::publishEd3kOwnSet(const QString& folder, const QStringList& files
     msg.append(title);
     msg.append(qint64(kind));
     msg.append(QCborArray::fromStringList(exts));
+    if (!part.isEmpty())
+        msg.append(part);
     return sendRequest(std::move(msg), std::move(callback));
 }
 

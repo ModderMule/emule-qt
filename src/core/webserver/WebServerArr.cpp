@@ -236,7 +236,7 @@ QHttpServerResponse WebServer::handleQBit(const QString& group, const QString& n
         qint64 down = 0;
         if (m_downloadQueue) {
             for (const auto& f : m_downloadQueue->files())
-                down += qint64(f->datarate());
+                down += qint64(f->shownDatarate());
         }
         return json(QJsonDocument(QJsonObject{{s("dl_info_speed"), down}, {s("up_info_speed"), 0},
                                               {s("connection_status"), s("connected")}}));
@@ -509,13 +509,13 @@ QJsonObject WebServer::qbitTorrentJson(const PartFile& file) const
     state.hashing = file.status() == PartFileStatus::Hashing || file.status() == PartFileStatus::WaitingForHash;
     state.error = file.status() == PartFileStatus::Error || file.status() == PartFileStatus::Insufficient;
     state.paused = file.isPaused() || file.isStopped();
-    state.datarate = qint64(file.datarate());
+    state.datarate = qint64(file.shownDatarate());
     state.sources = int(file.sourceCount());
 
     const qint64 size = qint64(file.fileSize());
     const qint64 done = complete ? size : qint64(file.completedSize());
     const double progress = size > 0 ? double(done) / double(size) : 0.0;
-    const qint64 remaining = file.timeRemaining();
+    const qint64 remaining = file.shownTimeRemaining();
     const QString hash = md4Hex(file);
     const int cat = int(file.category());
     const QString catTitle = cat > 0 && cat < thePrefs.categoryCount() ? thePrefs.category(cat).title : QString();

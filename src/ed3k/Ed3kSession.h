@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <tuple>
 #include <memory>
@@ -330,6 +331,9 @@ signals:
     /// declined() changed and went to the engine: joins withdraw or publish again, search
     /// rows are judged again.
     void declinedChanged();
+    /// Body bytes an HTTP source's request just received (live rate; its fetch ends with
+    /// the whole body later).
+    void httpSourceBytes(std::uint64_t source, std::uint64_t bytes);
 
 private:
     void onReadyRead();
@@ -385,6 +389,9 @@ private:
     QList<QHostAddress> m_hostAddrs4;   ///< followHostAddresses(): last seen, per family
     QList<QHostAddress> m_hostAddrs6;
     bool m_hostAddrsSeen = false;
+    /// kadstore.dat (up to the store cap) read on a worker while start() goes on; loadState takes it
+    std::future<QByteArray> m_kadStoreRead;
+    QHostAddress m_open4;   ///< forceOpen: the public IPv4 set as local4; null: 0.0.0.0
     QHostAddress m_ipv6Source;   ///< advertised as local6 and sent from; null: the system's
     QTimer m_timer;
     QTimer m_badSaveTimer;

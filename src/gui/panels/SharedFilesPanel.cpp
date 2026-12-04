@@ -2262,6 +2262,7 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
             ->setEnabled(m_ipc && m_ipc->isConnected());
         menu.addAction(tr("Publish New Version..."), this, [this] { m_ownSetsView->choosePublishNewVersion(this); })
             ->setEnabled(m_ipc && m_ipc->isConnected());
+        m_ownSetsView->addPanelActions(&menu, this);
         menu.exec(m_folderTree->viewport()->mapToGlobal(pos));
         return;
     }

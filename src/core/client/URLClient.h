@@ -9,6 +9,7 @@
 
 #include "client/UpDownClient.h"
 
+#include <QElapsedTimer>
 #include <QUrl>
 #include <QList>
 
@@ -121,6 +122,10 @@ protected:
     /// next address of the name; a request written to it is gone.
     virtual void connectAttemptDropped() {}
 
+    /// A player's seek moves this source's range (streamWantsUs). False: a source of
+    /// one fixed range (HTTP Cache).
+    [[nodiscard]] virtual bool followsSeeks() const { return true; }
+
 private:
     void sendHelloPacket() override {} // no-op for HTTP
     void connectToHost(); // create socket and initiate TCP connection
@@ -131,6 +136,13 @@ private:
 
     /// TCP to the server came up on the current socket (for https: the relay's leg).
     [[nodiscard]] bool serverReached() const;
+
+    /// A player waits for bytes this range does not bring soon (a seek), and nobody
+    /// else fetches them. Looked at once per kStreamCheckMs.
+    [[nodiscard]] bool streamWantsUs(const PartFile& file);
+    /// HTTP cannot cancel a range: drop this one and ask anew on a new connection,
+    /// where getNextHttpRange starts at the player's byte.
+    void reaimAtStream();
 
     HostResolver* m_hostResolver = nullptr;   // created on first hostname connect
     std::deque<Address> m_nextAddresses;      ///< resolved, not dialled yet, in resolver order
@@ -149,6 +161,10 @@ private:
     uint64 m_reqStart = 0;            // the range of the request in flight, inclusive
     uint64 m_reqEnd = 0;
     int m_redirected = 0;
+    QElapsedTimer m_streamCheck;      // streamWantsUs
+    static constexpr qint64 kStreamCheckMs = 1000;
+    static constexpr uint64 kStreamSoonSecs = 5;               // this range gets there anyway
+    static constexpr uint64 kStreamSoonMin = 2 * 1024 * 1024;
 };
 
 } // namespace eMule

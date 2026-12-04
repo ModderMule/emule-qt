@@ -1811,15 +1811,9 @@ void DownloadQueue::process()
         m_averageDRList.pop_front();
     }
 
-    // Average rates across the window
-    if (m_averageDRList.size() > 1) {
-        uint64 sum = 0;
-        for (const auto& s : m_averageDRList)
-            sum += s.dataLen;
-        m_datarate = static_cast<uint32>(sum / m_averageDRList.size());
-    } else {
-        m_datarate = 0;
-    }
+    // Shown rate over the last 2 s only: per-file rates are already averaged (3 s per
+    // source), so the 10 s list (kept for datarateOver) would add 10 s of lag on top.
+    m_datarate = m_averageDRList.size() > 1 ? datarateOver(2000) : 0;
 
     m_udCounter = (m_udCounter + 1) % 10;
     uint32 curTickRate = 0;

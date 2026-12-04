@@ -573,8 +573,11 @@ void UpDownClient::updateUploadingStatisticsData()
         }
     }
 
-    const uint32 sentBytesFile = sentBytesCompleteFile + sentBytesPartFile;
+    addUpRateSample(sentBytesCompleteFile + sentBytesPartFile, curTick);
+}
 
+void UpDownClient::addUpRateSample(uint32 sentBytesFile, uint64 curTick)
+{
     // MFC gating: only add sample when data was sent, list is empty, or 1s gap
     if (sentBytesFile > 0 || m_averageUDR.empty() ||
         curTick >= m_averageUDR.back().timestamp + 1000)

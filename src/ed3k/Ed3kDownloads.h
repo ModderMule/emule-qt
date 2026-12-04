@@ -201,8 +201,9 @@ public:
     /// A player reads from @p offset (preview stream, "Enable seeking in downloads"): end
     /// (exclusive) of the blocks held from there; nullopt: no such download. Less than
     /// PartFile::kStreamLead ahead: the blocks from the first missing one go first, their
-    /// hash values too (downloadFocus), for PartFile::kStreamFocusMs.
-    std::optional<std::uint64_t> playFrom(const ::ed3k::Root& root, std::uint64_t offset);
+    /// hash values too (downloadFocus), for PartFile::kStreamFocusMs. @p steer false (an older
+    /// player of the file, WebServer::steersPlayer): the end only, the focus stays.
+    std::optional<std::uint64_t> playFrom(const ::ed3k::Root& root, std::uint64_t offset, bool steer = true);
     /// A listing (Archive Preview) reads the first range not held of @p ranges (inclusive
     /// ends): as PartFile::fetchFirst. False: all held, or nothing to fetch.
     bool fetchFirst(const ::ed3k::Root& root, const std::vector<std::pair<std::uint64_t, std::uint64_t>>& ranges);
@@ -290,6 +291,8 @@ protected:
     /// eMule's kPr* as the turn order at a source shared by several downloads.
     [[nodiscard]] int downloadPriority(const Download& d) const override;
     [[nodiscard]] int downloadSourceLimit(const Download& d) const override;
+    /// A player waits (playFrom focus, pref ed3kPlayFewRanges): its media rate.
+    [[nodiscard]] std::optional<std::uint64_t> playingMediaRate(const Download& d) const override;
     /// Plain ed3k downloads follow the hiding switch (hops.md §1).
     [[nodiscard]] bool anonCapable() const override { return true; }
     /// HTTP source events (Ed3kDownloadsWeb.cpp)
@@ -302,6 +305,7 @@ private:
         int urlIndex = 0;                ///< webUrls entry in use
         std::optional<std::uint64_t> fetch;
         std::uint64_t fetchAt = 0;       ///< offset of @c fetch
+        std::uint64_t fetchLen = 0;      ///< bytes of @c fetch (peers ask for them last)
         bool whole = false;              ///< read whole from 0, checked at the end
         std::uint64_t wholeNext = 0;     ///< next offset of the whole read
         int failures = 0;                ///< fetches failed in a row
@@ -309,6 +313,7 @@ private:
         bool loggedAnon = false;
         bool resuming = false;           ///< bytes of an earlier whole read hashed again, no fetch yet
         bool resumed = false;            ///< whole read went on from a checkpoint
+        QDeadlineTimer active;           ///< bytes came lately: transferring until then
     };
     struct Entry {
         Ed3kDownloadInfo info;
@@ -328,6 +333,10 @@ private:
         std::uint64_t focusLength = 0;
         bool focusPlayer = false;             ///< playFrom(), not a listing (fetchFirst)
         QDeadlineTimer focusUntil;       ///< focus ends (onTick)
+        std::uint64_t mediaRate = 0;     ///< bytes of file per second of media (probeMediaRate); 0: not known
+        int mediaTries = 0;
+        bool mediaReading = false;
+        QDeadlineTimer mediaRetry;
         QStringList webUrls;             ///< ws= HTTP sources (kept in the .met)
         QStringList webHashUrls;         ///< wh= hash body URLs (kept in the .met)
         /// whole read: bytes [0, wholeAt) on disk, root not checked yet (kept in the .met)
@@ -349,7 +358,8 @@ private:
     void openEntry(Entry& e);
     /// Every block held: hash on a worker, then finish().
     void verify(Entry& e);
-    void verified(const ::ed3k::Root& root, const std::optional<FileHash>& hashed);
+    /// @p step: the verify's own; another (cancelled, verified again since): dropped
+    void verified(const ::ed3k::Root& root, const std::optional<FileHash>& hashed, const std::shared_ptr<FileStep>& step);
     /// Moves the part file to its target; the path taken, empty on failure.
     /// Free final path of @p e, its folder made.
     QString targetOf(const Entry& e);
@@ -362,8 +372,9 @@ private:
     void fail(Entry& e, const QString& error);
     /// the part file's folder gone (temp on an unplugged disk)
     [[nodiscard]] static bool tempFolderGone(const Entry& e);
-    /// A verified block into the part file; false: not taken.
-    bool storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data);
+    /// A verified block into the part file; false: not taken. @p counted: its bytes went to
+    /// the rate already (an HTTP source's, onHttpSourceBytes).
+    bool storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data, bool counted = false);
 
     // -- HTTP sources (Ed3kDownloadsWeb.cpp) ----------------------------------
     /// URLs new to @p list: kept; true when one was added.
@@ -382,6 +393,9 @@ private:
     void webUnverified(Entry& e, std::uint64_t offset, const ::ed3k::Bytes& data);
     void webWhole(Entry& e, bool ok);
     void webDropped(Entry& e, std::uint32_t code);
+    /// Body bytes of an HTTP source as they arrive (Ed3kSession::httpSourceBytes): rate,
+    /// transferred and the transferring count; the fetch delivers them whole later.
+    void onHttpSourceBytes(std::uint64_t source, std::uint64_t bytes);
     /// A whole read of an earlier run goes on: its bytes on disk hashed again (Hasher::checkpoint).
     void webResume(Entry& e);
     void webResumed(const ffi::Root& root, std::uint64_t source, const std::optional<HashCheckpoint>& cp);
@@ -393,6 +407,9 @@ private:
     void markChanged();
     /// The blocks of @p length from @p at before all else, for PartFile::kStreamFocusMs.
     void setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player);
+    /// The media rate of a played download from its container header (file size / length),
+    /// read on a worker once its first block is held; a few tries.
+    void probeMediaRate(Entry& e);
     /// The entry changed: its .met is written at the next save.
     void touch(Entry& e);
     void onTick();

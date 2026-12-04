@@ -131,6 +131,11 @@ private:
         QStringLiteral("network-info"),
         QStringLiteral("Open Network Info once the core is connected (with --screenshot).")};
 
+    QCommandLineOption m_ed3kSetsOption{
+        QStringLiteral("ed3k-sets"),
+        QStringLiteral("Open ed3k Sets at a tab (sets, live) once the core is connected (with --screenshot)."),
+        QStringLiteral("tab")};
+
     QCommandLineOption m_searchOption{
         QStringLiteral("search"),
         QStringLiteral("Start a search for <terms> once the core is connected (with --screenshot)."),
@@ -190,6 +195,7 @@ private:
     int m_optionsPage = -1;
     QString m_clientDetailsHash;
     bool m_networkInfo = false;
+    int m_ed3kSetsTab = -1;   // Ed3kSetsDialog::Tab; -1 = not asked
     QString m_searchTerms;
     int m_searchMethod = -1;
     MainWindow::Tab m_activeTab = MainWindow::TabKad;

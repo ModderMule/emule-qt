@@ -68,7 +68,7 @@ Source fromFile(const QString& path, const QString& name, bool complete)
 Source ed3kSource(const QString& root, qint64 offset, bool seeking)
 {
     if (seeking) {
-        const UsenetStreamSource src = Ed3kDownloadsBridge::streamFrom(root, offset);
+        const UsenetStreamSource src = Ed3kDownloadsBridge::streamFrom(root, offset, true);
         if (src.found && !src.pieces.isEmpty()) {
             Source s;
             s.found = true;

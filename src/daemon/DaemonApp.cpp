@@ -827,6 +827,13 @@ bool DaemonApp::start()
     m_ed3kOwnSets->setHeldElsewhere([s = m_ed3kShared.get(), d = m_ed3kDownloads.get()](const ::ed3k::Root& root) {
         return (s && s->holdsRoot(root)) || (d && d->contains(root));
     });
+    // multi-author-set.md §2: a mount names the version of a set followed here
+    m_ed3kOwnSets->setHeldVersion([s = m_ed3kSets.get()](const ::ed3k::Key32& key, const QByteArray& id) {
+        std::optional<ed3k::Ed3kOwnSets::HeldVersion> out;
+        if (const auto v = s ? s->heldVersion(key, id) : std::nullopt)
+            out = ed3k::Ed3kOwnSets::HeldVersion{v->root, v->size, v->files, v->total};
+        return out;
+    });
     Ed3kOwnSetsBridge::setOwnSets(m_ed3kOwnSets.get());
     Ed3kPaidSellerBridge::setOwnSets(m_ed3kOwnSets.get());
     Ed3kOwnSetsBridge::connectPushes(*m_ed3kOwnSets, [this](const IpcMessage& msg) {
@@ -860,6 +867,11 @@ bool DaemonApp::start()
         Ed3kDownloadsBridge::setEd2kJoin(m_ed2kJoin.get());
         m_ed2kJoin->setRootTaken([d = m_ed3kDownloads.get()](const ::ed3k::Root& root) { return d && d->contains(root); });
         theApp.ed3kHint = [j = m_ed2kJoin.get()](UpDownClient& client, bool wait) { return j->offerHint(client, wait); };
+        // the file row's speed counts its ed3k sources too
+        theApp.jointDatarate = [](const PartFile& file) -> uint32 {
+            const QByteArray root = Ed3kBridge::jointRoot(QByteArray(reinterpret_cast<const char*>(file.fileHash()), 16));
+            return root.isEmpty() ? 0 : uint32(std::min<std::uint64_t>(Ed3kUploadsBridge::downloadRate(root), UINT32_MAX));
+        };
         // queued: the verdict may come from a part file being destroyed
         theApp.partVerdict = [this, j = QPointer<ed3k::Ed3kEd2kJoin>(m_ed2kJoin.get())](PartFile& file, uint32 part, bool ok) {
             const QByteArray md4(reinterpret_cast<const char*>(file.fileHash()), 16);
@@ -1451,6 +1463,7 @@ void DaemonApp::stop()
     // the joins first: save themselves and close their downloads while the engines run
     theApp.ed3kHint = {};
     theApp.partVerdict = {};
+    theApp.jointDatarate = {};
     theApp.isEd3kUploadPeer = {};
     theApp.ed3kConnected = {};
     theApp.ed3kSearchNotes = {};
@@ -2226,7 +2239,7 @@ void DaemonApp::startEd3kCandidates()
     if (m_btSession)
         m_ed3kCandidates->setTorrents(
             m_btSession.get(), [](const bt::BtTorrentRow&) { return !thePrefs.ed3kAnonTorrent(); },
-            [this](const QString& id) { return m_torrentJoin && m_torrentJoin->setSearching(id); });
+            [this](const QString& id) { return m_torrentJoin && m_torrentJoin->setSearchFirst(id); });
 #endif
     m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
     m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());

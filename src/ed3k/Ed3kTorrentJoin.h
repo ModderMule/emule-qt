@@ -116,6 +116,9 @@ public:
     void setSetRetryDelays(std::vector<int> ms) { m_setRetryMs = std::move(ms); }
     /// Retries of the set search so far (tests).
     [[nodiscard]] int setRetries(const QString& id) const;
+    /// The candidates wait (#300): joined or about to be, and the §4.2 set search not yet
+    /// done (searching, trying a set, or not started).
+    [[nodiscard]] bool setSearchFirst(const QString& id) const;
 
 public slots:
     void onTorrentAdded(const QString& id);
@@ -244,6 +247,7 @@ private:
     QStringList m_archivePasswords;
     QString m_externalTool;
     std::vector<int> m_setRetryMs;
+    std::uint64_t m_joinGeneration = 0;   ///< Join::generation of the last join made
 };
 
 } // namespace eMule::ed3k

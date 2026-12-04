@@ -91,7 +91,7 @@ struct Ed3kCreditPrefs {
     static constexpr uint64 kAutoThresholdMin = 200;
     /// YAML only: the balance is read this often (s) while a GUI shows it, else every 10 min
     uint32 visibleReadS = 60;
-    static constexpr uint32 kVisibleReadMin = 10;
+    static constexpr uint32 kVisibleReadMin = 60;   // credit.md §11: at most once a minute
     static constexpr uint32 kVisibleReadMax = 600;
     /// credits per MiB → tenths, rounded and held to 2.0..50.0
     [[nodiscard]] static uint32 autoFactorOf(double credits)
@@ -1861,6 +1861,11 @@ public:
     /// the node. IPC/REST key `ed3kForceOpen`.
     [[nodiscard]] bool ed3kForceOpen() const;
     void setEd3kForceOpen(bool val);
+    /// While a player waits on an ed3k download (preview, seeking): few block requests per
+    /// source, by its rate and the media bitrate, so a seek isn't stuck behind 16 old ranges
+    /// (Protocol.md §12.6). YAML `ed3k.playFewRanges` only, no GUI. Default on.
+    [[nodiscard]] bool ed3kPlayFewRanges() const;
+    void setEd3kPlayFewRanges(bool val);
     /// Dial the index node an eD2K server names (ST_ED3K, ed3k §11) on its own. Default off:
     /// kept only. Live; off again drops a dialled one at a node restart. IPC/REST `ed3kAutoIndexNode`.
     [[nodiscard]] bool ed3kAutoIndexNode() const;

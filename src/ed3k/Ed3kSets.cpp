@@ -365,6 +365,32 @@ QString Ed3kSets::ownerOf(std::uint32_t id)
     return QStringLiteral("set:%1").arg(id);
 }
 
+std::optional<std::pair<ffi::Key32, QByteArray>> Ed3kSets::openSetOf(const QString& link)
+{
+    const auto l = parseLink(link.trimmed());
+    if (!l || l->hidden || l->id.isEmpty())
+        return std::nullopt;
+    return std::pair{l->key, l->id};
+}
+
+std::optional<Ed3kSets::HeldVersion> Ed3kSets::heldVersion(const ffi::Key32& key, const QByteArray& id) const
+{
+    for (const auto& [n, s] : m_sets) {
+        if (s.parsed.hidden || s.parsed.key != key || s.parsed.id != id || !s.applied)
+            continue;
+        HeldVersion v;
+        v.root = s.applied->root;
+        v.size = std::uint64_t(s.applied->file.size());
+        if (const auto m = Ed3kSetManifest::parse(s.applied->file)) {
+            v.files = std::uint32_t(m->files.size());
+            for (const auto& f : m->files)
+                v.total += f.size;
+        }
+        return v;
+    }
+    return std::nullopt;
+}
+
 QString Ed3kSets::setLink(const ffi::Key32& key, const QByteArray& id, const QString& name)
 {
     QString link = QStringLiteral("ed3k:set?key=%1&id=%2")

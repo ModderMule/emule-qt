@@ -304,6 +304,11 @@ void Ed3kSiteServer::onRequest(const QHttpServerRequest& req, QHttpServerRespond
         answer(resp, gate ? gate->status : 421, {}, kPlain);
         return;
     }
+    // ToDo: visitor parts (§6.6); until then every POST is a set without open (405)
+    if (req.method() == QHttpServerRequest::Method::Post) {
+        answer(resp, 405, {}, kPlain);
+        return;
+    }
     auto p = std::make_unique<Pending>(std::move(resp));
     p->head = req.method() == QHttpServerRequest::Method::Head;
     p->user = gate->user;

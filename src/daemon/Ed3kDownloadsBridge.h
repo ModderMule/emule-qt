@@ -56,8 +56,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 
 /// Preview with seeking on: the download of @p hexRoot read by a player from @p offset —
 /// its file, size and the end of the bytes held from there (Ed3kDownloads::playFrom, which
-/// fetches the blocks there first). `found` false: none, failed, or no node.
-[[nodiscard]] UsenetStreamSource streamFrom(const QString& hexRoot, qint64 offset);
+/// fetches the blocks there first when @p steer). `found` false: none, failed, or no node.
+[[nodiscard]] UsenetStreamSource streamFrom(const QString& hexRoot, qint64 offset, bool steer);
 /// The download of @p hexRoot as the Archive Preview reads it. nullopt: none, failed, or no node.
 [[nodiscard]] std::optional<ArchiveSource> archiveSource(const QString& hexRoot);
 /// A listing reads the first of @p ranges not held (Ed3kDownloads::fetchFirst).

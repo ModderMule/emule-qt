@@ -10,6 +10,7 @@
 #include "ExternalLinkHandler.h"
 #include "app/IpcClient.h"
 #include "dialogs/DetailDialog.h"
+#include "dialogs/Ed3kSetsDialog.h"
 #include "dialogs/OptionsDialog.h"
 #include "panels/IrcPanel.h"
 #include "panels/KadPanel.h"
@@ -49,6 +50,7 @@ void CommandLineExec::parse(QApplication& app)
     m_parser.addOption(m_optionsOption);
     m_parser.addOption(m_clientDetailsOption);
     m_parser.addOption(m_networkInfoOption);
+    m_parser.addOption(m_ed3kSetsOption);
     m_parser.addOption(m_searchOption);
     m_parser.addOption(m_searchMethodOption);
     m_parser.addOption(m_configOption);
@@ -76,6 +78,10 @@ void CommandLineExec::parse(QApplication& app)
     m_screenshotDelay = m_parser.value(m_delayOption).toInt();
     m_clientDetailsHash = m_parser.value(m_clientDetailsOption);
     m_networkInfo = m_parser.isSet(m_networkInfoOption);
+    if (m_parser.isSet(m_ed3kSetsOption))
+        m_ed3kSetsTab = m_parser.value(m_ed3kSetsOption).compare(QLatin1String("live"), Qt::CaseInsensitive) == 0
+                            ? Ed3kSetsDialog::TabLive
+                            : Ed3kSetsDialog::TabSets;
     m_searchTerms = m_parser.value(m_searchOption);
     if (m_parser.isSet(m_searchMethodOption)) {
         // SearchType values
@@ -235,6 +241,18 @@ void CommandLineExec::setupScreenshotTimer(QApplication& app, MainWindow& mainWi
         else if (ipc)
             QObject::connect(ipc, &IpcClient::connected, &mainWindow, open,
                              Qt::SingleShotConnection);
+    }
+    if (m_ed3kSetsTab >= 0) {
+        // non-modal; a moment after connect so its lists have answered
+        IpcClient* ipc = mainWindow.ipcClient();
+        const auto tab = Ed3kSetsDialog::Tab(m_ed3kSetsTab);
+        auto open = [&mainWindow, ipc, tab] {
+            QTimer::singleShot(1500, &mainWindow, [&mainWindow, ipc, tab] { Ed3kSetsDialog::showDialog(&mainWindow, ipc, tab); });
+        };
+        if (ipc && ipc->isConnected())
+            open();
+        else if (ipc)
+            QObject::connect(ipc, &IpcClient::connected, &mainWindow, open, Qt::SingleShotConnection);
     }
     if (!m_searchTerms.isEmpty() && mainWindow.searchPanel()) {
         // after connect, plus a moment for the state sync; same path as the Start button

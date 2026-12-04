@@ -525,6 +525,24 @@ QCborArray downloadSources(const QByteArray& root)
     return out;
 }
 
+std::uint64_t downloadRate(const QByteArray& root)
+{
+    std::uint64_t rate = 0;
+#ifdef EMULE_HAVE_ED3K
+    ::ed3k::Root r;
+    if (!s_uploads || root.size() != qsizetype(r.bytes.size()))
+        return rate;
+    std::copy(root.begin(), root.end(), r.bytes.begin());
+    // as sourceToCbor's datarate: only a held slot for this file moves bytes
+    for (const auto& s : ed3k::Ed3kJoinBase::sourcesAt(s_uploads->session(), r))
+        if (s.holding && !s.otherFile)
+            rate += s_uploads->downRate(s.key, s.node);
+#else
+    (void)root;
+#endif
+    return rate;
+}
+
 void appendDownloading(QCborArray& out)
 {
 #ifdef EMULE_HAVE_ED3K

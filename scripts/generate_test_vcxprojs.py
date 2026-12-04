@@ -343,6 +343,8 @@ TEST_EXTRAS: dict[str, TestExtras] = {
                                    deps=(EMULEBT_GUID,), folder="BitTorrent"),
     "tst_Ed3kCandidatesLive": replace(ED3K_EXTRAS, defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;" + ED3K_EXTRAS.defines),
     "tst_Ed3kEd2kJoinLive": replace(ED3K_EXTRAS, defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;" + ED3K_EXTRAS.defines),
+    # runs 3 emulecored over IPC + REST; no ed3k lib of its own
+    "tst_Ed3kLiveStreamLive": TestExtras(defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;", folder="Ed3k"),
     "tst_Ed3kTorrentJoin": replace(ED3K_EXTRAS, folder="BitTorrent"),
     "tst_Ed3kSession": ED3K_EXTRAS,
     "tst_Ed3kUsenetJoin": ED3K_EXTRAS,
@@ -355,6 +357,7 @@ TEST_EXTRAS: dict[str, TestExtras] = {
     "tst_TorrentDetailsGui": TestExtras(includes=GUI_INCLUDES, defines=BT_DEFINES, widgets=True,
                                         sources=TORRENT_DETAILS_SOURCES, folder="BitTorrent"),
     "tst_Ed3kShared": ED3K_EXTRAS,
+    "tst_Ed3kEndgame": ED3K_EXTRAS,
     # hoster links: the join with a fake resolver, the JD resolver's and Java lookup's parts
     "tst_Ed3kHoster": ED3K_EXTRAS,
     "tst_HosterSolvers": ED3K_EXTRAS,
@@ -528,7 +531,8 @@ TEST_EXTRAS: dict[str, TestExtras] = {
     "tst_Ed3kOwnSetDialog": TestExtras(includes=GUI_INCLUDES, widgets=True,
                                        sources=("src/gui/dialogs/Ed3kOwnSetDialog.cpp", "src/gui/panels/Ed3kOwnSetsView.cpp",
                                                 "src/gui/app/SkinColors.cpp", "src/gui/utils/Appearance.cpp",
-                                                "src/gui/dialogs/Ed3kSellDialogs.cpp", "src/gui/utils/MenuUtils.cpp",
+                                                "src/gui/dialogs/Ed3kSellDialogs.cpp", "src/gui/dialogs/Ed3kSetAuthorDialogs.cpp",
+                                                "src/gui/utils/MenuUtils.cpp",
                                                 "src/gui/utils/SharedFilesFetch.cpp", "src/gui/app/IpcClient.cpp",
                                                 "src/gui/app/KnownCores.cpp")),
     "tst_IpcTls": TestExtras(includes=GUI_INCLUDES + ("src/daemon",), widgets=True,

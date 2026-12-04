@@ -1241,6 +1241,17 @@ enum class IpcMsgType : int {
     ///   host (the mirror it fetches, "" the file's own link)}]}]
     GetHosterProxyBuy       = 1244,
 
+    // -- sets with several authors (multi-author-set.md, 2026-12-04), Ed3kOwnSetsBridge.cpp
+    /// [] -> [ok, {coOwnerKey, issuerKey}] — this node's keys (base32), made once: an owner adds the
+    /// co-owner key, a set's rules name the issuer key
+    GetEd3kAuthorKeys       = 1245,
+    /// [authorKey (base32 or hex), name, days (0: no end)] -> [ok, {cert}] — "ed3kcert:…" of this
+    /// node's issuer key for the author (§3.2)
+    IssueEd3kCert           = 1246,
+    /// [invite ("ed3kgrant:…"), title, folder ("" = files), files: [path]] -> [ok, {id}] — joins
+    /// another's set as a co-owner with this node's co-owner key (§1)
+    JoinEd3kCoOwner         = 1247,
+
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
     // GUI words it), reasonArg (technical, not localized), waitUntil (ms), verified, file, root,
@@ -1525,14 +1536,24 @@ enum class IpcMsgType : int {
     // "Anonymous", "" none yet), offerKey (hops.md §1: a version was refused for files under that
     // key; action 4 shares the set there after the user agreed, "" none), exts (file types
     // suggested to followers, file-set.md §5.3)}.
+    // multi-author-set.md (2026-12-04): kind 4 a part of another's open set; a set also has open
+    // ({dir, maxSize, maxFiles, issuers: [{key (base32), name, maxSize, maxFiles}], changes:
+    // [{author (32 hex), banned, below, maxSize, maxFiles}]}; absent: no open parts), mounts:
+    // [{path, link, maxSize, maxFiles}], coOwners: [base32, this node's first], coOwned (joined as
+    // a co-owner), partOf (a part: the set's link), authorKey (a part: base32), certName.
     /// [] -> [ok, {running, sets: [set]}]
     GetEd3kOwnSets          = 1145,
     /// [folder ("" = files), files: [path], title, kind, exts: [ext]] -> [ok, {id, link}] — published at once
     /// (a paid one waits for SellEd3k); link "" for a hidden set
+    /// kind 4 (a part): + field 5 {link (the open set's), cert ("ed3kcert:…", "" none)}
     PublishEd3kOwnSet       = 1146,
     /// [action (1 publish a new version: folder scanned again, seq + 1; 2 unpublish; 3 retitle;
     /// 4 share under key: title = "Node" / "Anonymous"; 5 file types: [ext] in place of title),
     /// id, title (3, 4)] -> [ok]
+    /// multi-author-set.md: 6 open parts: {open} (a map without dir: none); 7 co-owners: [base32
+    /// keys of others] -> [ok, {invite}]; 8 add a mount: {path, link, maxSize, maxFiles}; 9 remove
+    /// the mount at path (text); 10 a part's certificate (text, "" none); 11 [ok, {invite}] the
+    /// co-owners' invitation ("ed3kgrant:…")
     Ed3kOwnSetControl       = 1147,
     /// [id] -> [ok, {link, hidden}] — a hidden set's carries `s` (a credential: never logged)
     GetEd3kOwnSetLink       = 1148,

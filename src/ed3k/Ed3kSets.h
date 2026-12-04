@@ -176,6 +176,17 @@ public:
     [[nodiscard]] static QString ownerOf(std::uint32_t id);
     /// `ed3k:set?key=…&id=…` of a set (base32, file-set.md §5.4).
     [[nodiscard]] static QString setLink(const ::ed3k::Key32& key, const QByteArray& id, const QString& name = {});
+    /// The key and id of an `ed3k:set` link of an open set; nullopt: none, or hidden.
+    [[nodiscard]] static std::optional<std::pair<::ed3k::Key32, QByteArray>> openSetOf(const QString& link);
+    /// The version applied of the followed set (@p key, @p id) (multi-author-set.md §2: what a
+    /// mount names): manifest root and size, files and their size; nullopt: none held.
+    struct HeldVersion {
+        ::ed3k::Root root;
+        std::uint64_t size = 0;
+        std::uint32_t files = 0;
+        std::uint64_t total = 0;
+    };
+    [[nodiscard]] std::optional<HeldVersion> heldVersion(const ::ed3k::Key32& key, const QByteArray& id) const;
     [[nodiscard]] QString statePath() const;
 
 signals:

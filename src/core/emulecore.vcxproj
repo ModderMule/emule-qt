@@ -508,6 +508,7 @@
     <ClInclude Include="files\CollectionFile.h" />
     <ClInclude Include="files\CollectionKeys.h" />
     <ClInclude Include="utils\ArgStr.h" />
+    <ClInclude Include="utils\CounterRate.h" />
     <ClInclude Include="utils\CreditsText.h" />
     <ClInclude Include="utils\HosterLinkPrivacy.h" />
     <ClInclude Include="utils\ContainerUtils.h" />
@@ -575,6 +576,7 @@
     <ClInclude Include="files\LocalCopyWalk.h" />
     <ClInclude Include="transfer\UploadQueueStore.h" />
     <ClInclude Include="transfer\BandwidthSplit.h" />
+    <ClInclude Include="transfer\EndgameTrim.h" />
     <ClInclude Include="transfer\QueuePositions.h" />
     <QtMoc Include="chat\IrcClient.h" />
     <ClInclude Include="chat\IrcEmuleProto.h" />

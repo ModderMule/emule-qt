@@ -9,6 +9,7 @@
 
 #include "files/KnownFile.h"
 #include "files/SourceIndex.h"
+#include "transfer/EndgameTrim.h"
 #include "files/SourceSaver.h"
 #include "search/FakeFileDetector.h"
 #include "crypto/AICHHashSet.h"
@@ -314,7 +315,9 @@ public:
     /// A player reads from @p offset: end (exclusive) of the bytes on disk from there,
     /// == @p offset when none. When less than kStreamLead follows, the parts from the
     /// first missing byte go first (kStreamFocusMs) and buffered bytes are flushed.
-    uint64 playFrom(uint64 offset);
+    /// @p steer false (an older player of this file, WebServer::steersPlayer): the end
+    /// only, the focus stays where the newest player wants it.
+    uint64 playFrom(uint64 offset, bool steer = true);
     /// A listing (Archive Preview) reads the first range not on disk of @p ranges (inclusive
     /// ends): it goes first for kStreamFocusMs, unless a player has the focus. False: all are
     /// on disk.
@@ -323,6 +326,14 @@ public:
     [[nodiscard]] std::vector<Gap> missingOnDisk() const;
     /// The first byte the parts are fetched from while a player streams; none: normal order.
     [[nodiscard]] std::optional<uint64> streamFocus() const;
+    /// The first byte a playing player waits for (in its focus, not here yet), and who
+    /// asked for it. None: no player waits.
+    struct StreamWait {
+        uint64 at = 0;
+        bool fetched = false;     ///< some source has it reserved
+        bool fetchedBy = false;   ///< ... and the one asked about is among them
+    };
+    [[nodiscard]] std::optional<StreamWait> streamWait(const UpDownClient* by) const;
 
     /// KnownFile::dataFilePath — the `.part` data file, i.e. fullName() (which is
     /// the `.part.met`) with the `.met` suffix removed. Once complete, the `.part`
@@ -353,11 +364,14 @@ public:
     /// Never more than two holders per block; a healthy holder keeps it to itself.
     enum class EndPhase { Normal, Late, Endgame };
     [[nodiscard]] EndPhase endPhase() const;
-    static constexpr int ENDGAME_BLOCK_THRESHOLD = 3;
+    static constexpr int ENDGAME_BLOCK_THRESHOLD = int(endgame::kBlocksLeft);
     static constexpr uint32 kStalledBlockMs = 15'000;   // holder delivered nothing for this long
-    static constexpr uint32 kSlowSourceFactor = 5;      // "much slower / faster"
+    static constexpr uint32 kSlowSourceFactor = uint32(endgame::kSlowFactor);   // "much slower / faster"
     static constexpr uint32 kSlowReservationSecs = 10;  // a slow source reserves this much time
     static constexpr uint64 kMinSlowReservation = 16 * 1024;
+    /// Endgame source trim (endgame::toDrop): sources to stop downloading from, slowest
+    /// first. Sources younger than endgame::kGraceMs and HTTP sources stay.
+    [[nodiscard]] std::vector<UpDownClient*> endgameSourcesToDrop(uint64 now) const;
     [[nodiscard]] EMFileSize completedSize() const { return m_completedSize; }
     [[nodiscard]] float percentCompleted() const { return m_percentCompleted; }
     [[nodiscard]] uint64 compressionGain() const { return m_compressionGain; }
@@ -555,6 +569,8 @@ public:
     [[nodiscard]] uint32 dlActiveTime() const;
     /// Seconds until done, -1 = unknown (MFC getTimeRemaining).
     [[nodiscard]] int64 timeRemaining() const;
+    /// timeRemaining() at shownDatarate().
+    [[nodiscard]] int64 shownTimeRemaining() const;
     /// The rule behind timeRemaining(): size/rate, or with @p advanced the smaller of
     /// that and the average over @p activeSecs; -1 past 15 days or without data.
     [[nodiscard]] static int64 estimateTimeRemaining(uint64 left, uint64 done, uint32 rate,
@@ -669,6 +685,9 @@ public:
     [[nodiscard]] SourceSaver& sourceSaver() { return m_sourceSaver; }
 
     [[nodiscard]] uint32 datarate() const { return m_datarate; }
+    /// datarate() plus the ed3k bytes of a joint download (AppContext::jointDatarate). For
+    /// display only: bandwidth accounting counts ed3k on its own.
+    [[nodiscard]] uint32 shownDatarate() const;
     [[nodiscard]] uint64 transferred() const { return m_transferred; }
 
     // -- Persistence ----------------------------------------------------------
@@ -870,6 +889,8 @@ private:
     /// May @p sender take [start, end] although another source holds it? See EndPhase.
     [[nodiscard]] bool maySecondSourceTake(const UpDownClient* sender, uint64 start, uint64 end,
                                            EndPhase phase) const;
+    /// Cancel the transfers endgameSourcesToDrop() names.
+    void trimEndgameSources(uint64 now);
 
     // -- Private members ------------------------------------------------------
 
@@ -976,6 +997,7 @@ private:
     mutable Confidence m_fakeLoggedBand = Confidence::Caution;   // worst band logged; Caution = none
     uint64 m_lastFakeCheckTick = 0;
     uint64 m_lastNameCheckTick = 0;
+    uint64 m_lastEndgameTrimTick = 0;
     bool m_nameLocked = false;
     QStringList m_webSeeds;                      // FT_WEBSEED
     uint64 m_lastWebSeedCheckTick = 0;           // 0 = first active tick restores at once

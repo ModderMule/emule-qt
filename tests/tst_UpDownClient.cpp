@@ -30,10 +30,12 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QThread>
 #include "utils/Exceptions.h"
 
 #include <QTest>
@@ -208,6 +210,8 @@ private slots:
     // Phase 3 tests — download
     void setDownloadState_emitsSignalPhase3();
     void calculateDownloadRate_computation();
+    void calculateDownloadRate_catchesUpWithinFiveSeconds();
+    void upDatarateRecent_catchesUpWithinFiveSeconds();
     void clearDownloadBlockRequests_cleansUp();
     void unzip_decompresses();
     void unzip_capsABomb();
@@ -2417,6 +2421,40 @@ void tst_UpDownClient::calculateDownloadRate_computation()
     // Without any data, rate should be 0
     const uint32 rate = client.calculateDownloadRate();
     QCOMPARE(rate, 0u);
+}
+
+void tst_UpDownClient::calculateDownloadRate_catchesUpWithinFiveSeconds()
+{
+    // New source: 2 s of nothing (requests, slow start), then 10 KB per 100 ms tick
+    struct Exposer : UpDownClient { using UpDownClient::accumulateDownBytes; };
+    Exposer client;
+    QElapsedTimer t;
+    t.start();
+    uint32 rate = 0;
+    while (t.elapsed() < 5000) {
+        if (t.elapsed() >= 2000)
+            client.accumulateDownBytes(10'000);
+        rate = client.calculateDownloadRate();
+        QThread::msleep(100);
+    }
+    // ~100 KB/s minus sleep overshoot; the old 50 s window gave ~60 %
+    QVERIFY2(rate > 85'000 && rate < 110'000, qPrintable(QString::number(rate)));
+}
+
+void tst_UpDownClient::upDatarateRecent_catchesUpWithinFiveSeconds()
+{
+    // 20 KB/s for 3 s, then 100 KB/s for 5 s (10 KB per 100 ms tick)
+    struct Exposer : UpDownClient { using UpDownClient::addUpRateSample; };
+    Exposer client;
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 8000) {
+        client.addUpRateSample(t.elapsed() < 3000 ? 2'000 : 10'000, getTickCount());
+        QThread::msleep(100);
+    }
+    const uint32 rate = client.upDatarateRecent();
+    // ~100 KB/s minus sleep overshoot; the 10 s window of upDatarate() is still ~70 %
+    QVERIFY2(rate > 85'000 && rate < 110'000, qPrintable(QString::number(rate)));
 }
 
 void tst_UpDownClient::clearDownloadBlockRequests_cleansUp()

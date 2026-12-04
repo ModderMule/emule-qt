@@ -561,7 +561,8 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
 #endif
 }
 
-UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] qint64 offset)
+UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] qint64 offset,
+                              [[maybe_unused]] bool steer)
 {
     UsenetStreamSource src;
 #ifdef EMULE_HAVE_ED3K
@@ -571,7 +572,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     const auto info = s_downloads->info(*r);
     if (!info || info->state == ed3k::Ed3kDownloadInfo::State::Failed || info->path.isEmpty())
         return src;
-    const auto held = s_downloads->playFrom(*r, std::uint64_t(offset));
+    const auto held = s_downloads->playFrom(*r, std::uint64_t(offset), steer);
     if (!held)
         return src;
     src.found = true;

@@ -1,6 +1,7 @@
 #include <QTest>
 
 #include "TestHelpers.h"
+#include "utils/CounterRate.h"
 #include "utils/TimeUtils.h"
 
 #include <QDateTime>
@@ -16,6 +17,33 @@ class TimeUtilsTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void testCounterRateCatchesUpWithinFiveSeconds()
+    {
+        // 2 s silent, then 100 KB/s, sampled once a second: 5 s on it reads the full rate
+        eMule::CounterRate r;
+        QVERIFY(!r.rate());
+        std::int64_t total = 0;
+        for (std::int64_t ms = 0; ms <= 5000; ms += 1000) {
+            if (ms > 2000)
+                total += 100'000;
+            r.add(ms, total);
+        }
+        QCOMPARE(r.rate().value_or(-1), 100'000);
+    }
+
+    void testCounterRateIgnoresRepeatsAndRestarts()
+    {
+        eMule::CounterRate r;
+        r.add(0, 1000);
+        r.add(1000, 2000);
+        r.add(1000, 9000);   // same time: ignored
+        QCOMPARE(r.rate().value_or(-1), 1000);
+        r.add(2000, 100);    // counter restarted: one sample, no rate
+        QVERIFY(!r.rate());
+        r.add(3000, 600);
+        QCOMPARE(r.rate().value_or(-1), 500);
+    }
+
     void testGetTickCountMonotonicity()
     {
         const auto t1 = eMule::getTickCount();

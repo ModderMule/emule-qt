@@ -86,6 +86,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <ranges>
 #include <limits>
 #include <chrono>
 #include <cstring>
@@ -1249,12 +1250,14 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     const QByteArray rangeHeader = req.headers().combinedValue(QByteArrayLiteral("Range"));
     const bool seeking = m_preferences && m_preferences->downloadSeeking();
     auto pending = std::make_shared<QHttpServerResponder>(std::move(responder));
-    auto drop = connectionDropper(req);
+    auto drop = streamConnection(req);
 
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
-        auto probe = [this, hash](qint64 offset) {
-            return m_ed3kStreamResolver ? m_ed3kStreamResolver(hash, offset) : UsenetStreamSource{};
+        auto probe = [this, hash, claim = claimPlayer(hash)](qint64 offset) {
+            return m_ed3kStreamResolver
+                ? m_ed3kStreamResolver(hash, offset, steersPlayer(hash, claim.get()))
+                : UsenetStreamSource{};
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
                            QStringLiteral("ed3k preview"), std::move(drop));
@@ -1290,7 +1293,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     // Looked up anew on every poll — the download may finish or go meanwhile.
     if (const auto* download = m_downloadQueue->fileByID(hashBytes.data());
         seeking && download && download->status() != PartFileStatus::Complete) {
-        auto probe = [this, hashBytes](qint64 offset) {
+        auto probe = [this, hashBytes, hash, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src;
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
             if (!f)
@@ -1300,7 +1303,8 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             src.fileName = f->fileName();
             src.totalSize = static_cast<qint64>(static_cast<uint64>(f->fileSize()));
             src.complete = complete;
-            src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset))));
+            src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset)),
+                                                                steersPlayer(hash, claim.get())));
             src.pieces = {{f->dataFilePath(), 0, 0, src.totalSize}};
             return src;
         };
@@ -1364,7 +1368,7 @@ void WebServer::handleTorrentPreviewStream(const QString& id, const QString& fil
     };
     serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
                          rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Torrent preview"), true,
-                         connectionDropper(req));
+                         streamConnection(req));
 }
 
 void WebServer::handleHosterPreviewStream(const QString& id, const QHttpServerRequest& req,
@@ -1384,7 +1388,7 @@ void WebServer::handleHosterPreviewStream(const QString& id, const QHttpServerRe
     };
     serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
                          rangeHeader, kDownloadStreamWaitMs, QStringLiteral("Hoster preview"), true,
-                         connectionDropper(req));
+                         streamConnection(req));
 }
 
 void WebServer::handleUsenetPreviewStream(const QString& itemId, const QString& fileIndexText,
@@ -1449,13 +1453,13 @@ void WebServer::handleUsenetPreviewStream(const QString& itemId, const QString& 
     };
     serveDownloadPreview(std::make_shared<QHttpServerResponder>(std::move(responder)), std::move(resolve),
                          rangeHeader, kStreamWaitMs, QStringLiteral("Usenet preview"), true,
-                         connectionDropper(req));
+                         streamConnection(req));
 }
 
 void WebServer::serveDownloadPreview(std::shared_ptr<QHttpServerResponder> responder,
                                      std::function<UsenetStreamSource(bool fetch, qint64 offset)> resolve,
                                      const QByteArray& rangeHeader, int waitMs, const QString& what,
-                                     bool alwaysFetch, std::function<void()> dropConnection)
+                                     bool alwaysFetch, StreamConnection conn)
 {
     const bool seeking = alwaysFetch || (m_preferences && m_preferences->downloadSeeking());
     auto probe = [resolve = std::move(resolve), seeking](qint64 offset) {
@@ -1467,13 +1471,13 @@ void WebServer::serveDownloadPreview(std::shared_ptr<QHttpServerResponder> respo
         return src;
     };
     serveWhenAvailable(std::move(responder), std::move(probe), rangeHeader, waitMs, what,
-                       std::move(dropConnection));
+                       std::move(conn));
 }
 
 void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> responder,
                                    std::function<UsenetStreamSource(qint64 offset)> probe,
                                    const QByteArray& rangeHeader, int waitMs, const QString& what,
-                                   std::function<void()> dropConnection)
+                                   StreamConnection conn)
 {
     const qint64 wantStart = parseRangeStart(rangeHeader);
 
@@ -1483,7 +1487,7 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
     // for the whole timeout. A start at or past the end is answered at once
     // too: planRange turns it into the EOF 416 a player probes for.
     // True: answered.
-    auto answer = [this, responder, probe, rangeHeader, wantStart, waitMs, what, dropConnection](
+    auto answer = [this, responder, probe, rangeHeader, wantStart, waitMs, what, conn](
                       const UsenetStreamSource& now, bool timedOut) -> bool {
         if (!now.found) {
             logDebug([&]() -> QString { return QStringLiteral("%1: 404 — file gone").arg(what); });
@@ -1500,7 +1504,7 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
         }
         const bool pastEnd = now.totalSize > 0 && wantStart >= now.totalSize;
         if (now.availableEnd > wantStart || pastEnd) {
-            streamWindow(*responder, now, probe, rangeHeader, waitMs, what, dropConnection);
+            streamWindow(*responder, now, probe, rangeHeader, waitMs, what, conn);
             return true;
         }
         if (!timedOut)
@@ -1529,7 +1533,18 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
     const QDeadlineTimer deadline(waitMs);
 
     connect(timer, &QTimer::timeout, this,
-            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, deadline] {
+            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, deadline,
+             alive = conn.alive, responder, what] {
+        // The player hung up (a seek opens a new request): stop, or this probe keeps
+        // asking for the old position for the rest of the wait
+        if (alive && !alive()) {
+            logDebug([&]() -> QString { return QStringLiteral("%1: player gone while waiting for byte %2")
+                           .arg(argStr(what), argStr(wantStart)); });
+            responder->sendResponse(rangeNotSatisfiable(0));
+            timer->stop();
+            timer->deleteLater();
+            return;
+        }
         if (!answer(probe(wantStart), deadline.hasExpired()))
             return;
         timer->stop();
@@ -1542,7 +1557,7 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
 void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStreamSource& now,
                              const std::function<UsenetStreamSource(qint64 offset)>& probe,
                              const QByteArray& rangeHeader, int waitMs, const QString& what,
-                             std::function<void()> dropConnection)
+                             StreamConnection conn)
 {
     PreviewWindow w = planRange(now.pieces, now.fileName, now.totalSize, now.availableEnd, rangeHeader);
     if (w.error) {
@@ -1567,7 +1582,7 @@ void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStream
     };
     const qint64 length = w.end - w.start + 1;
     auto* device = new PreviewStreamDevice(std::move(guarded), std::move(first), w.start, length,
-                                           w.fileSize, waitMs, what, std::move(dropConnection));
+                                           w.fileSize, waitMs, what, std::move(conn.drop));
     device->open(QIODevice::ReadOnly);
 
     QHttpHeaders headers;
@@ -1752,12 +1767,25 @@ QHttpServerResponse WebServer::serveRange(const QList<UsenetStreamPiece>& pieces
     return resp;
 }
 
-std::function<void()> WebServer::connectionDropper(const QHttpServerRequest& req)
+StreamConnection WebServer::streamConnection(const QHttpServerRequest& req)
 {
+    StreamConnection conn;
+    // The socket as it is now; none found (another Qt layout): alive stays unknown
+    if (m_server) {
+        const auto sockets = m_server->findChildren<QTcpSocket*>();
+        for (QTcpSocket* s : sockets) {
+            if (s->peerPort() == req.remotePort() && s->peerAddress().isEqual(req.remoteAddress())) {
+                conn.alive = [sock = QPointer<QTcpSocket>(s)] {
+                    return sock && sock->state() == QAbstractSocket::ConnectedState;
+                };
+                break;
+            }
+        }
+    }
     // Queued: the transfer still has to send what it has. disconnectFromHost, not
     // abort: abort would drop those bytes. No socket found (another Qt layout): the
     // keep-alive timeout closes it.
-    return [self = QPointer<WebServer>(this), addr = req.remoteAddress(), port = req.remotePort()] {
+    conn.drop = [self = QPointer<WebServer>(this), addr = req.remoteAddress(), port = req.remotePort()] {
         if (!self)
             return;
         QMetaObject::invokeMethod(self.data(), [self, addr, port] {
@@ -1772,6 +1800,32 @@ std::function<void()> WebServer::connectionDropper(const QHttpServerRequest& req
             }
         }, Qt::QueuedConnection);
     };
+    return conn;
+}
+
+std::shared_ptr<const int> WebServer::claimPlayer(const QString& key)
+{
+    // forget players that are done
+    for (auto it = m_playerClaims.begin(); it != m_playerClaims.end();) {
+        std::erase_if(it->second, [](const std::weak_ptr<const int>& c) { return c.expired(); });
+        it = it->second.empty() ? m_playerClaims.erase(it) : std::next(it);
+    }
+    auto claim = std::make_shared<const int>(0);
+    m_playerClaims[key].push_back(claim);
+    return claim;
+}
+
+bool WebServer::steersPlayer(const QString& key, const int* claim) const
+{
+    const auto it = m_playerClaims.find(key);
+    if (it == m_playerClaims.end())
+        return true;
+    // the newest one still running
+    for (const auto& weak : std::views::reverse(it->second)) {
+        if (const auto c = weak.lock())
+            return c.get() == claim;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -3458,7 +3512,7 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
             lineVars[QStringLiteral("DownloadFileSize")] = formatByteSize(file->fileSize());
             lineVars[QStringLiteral("DownloadFileHash")] = md4str(file->fileHash());
             lineVars[QStringLiteral("DownloadCompleted")] = formatByteSize(file->completedSize());
-            lineVars[QStringLiteral("DownloadSpeed")] = formatByteRate(file->datarate());
+            lineVars[QStringLiteral("DownloadSpeed")] = formatByteRate(file->shownDatarate());
             lineVars[QStringLiteral("DownloadSources")] = QString::number(file->sourceCount());
             lineVars[QStringLiteral("DownloadPriority")] = QString::number(file->downPriority());
 

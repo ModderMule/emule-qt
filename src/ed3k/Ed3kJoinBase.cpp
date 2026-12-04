@@ -8,6 +8,7 @@
 #include "Ed3kStore.h"
 
 #include "files/PartFile.h"
+#include "transfer/EndgameTrim.h"
 #include "prefs/Preferences.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/FileRelocate.h"
@@ -336,6 +337,8 @@ Ed3kJoinBase::Ed3kJoinBase(Ed3kSession& session, const QString& configDir, QStri
     connect(&m_saveTimer, &QTimer::timeout, this, &Ed3kJoinBase::saveDirty);
     m_researchTimer.setInterval(kResearchMs);
     connect(&m_researchTimer, &QTimer::timeout, this, &Ed3kJoinBase::onResearchTimer);
+    m_endgameTimer.setInterval(int(endgame::kIntervalMs));
+    connect(&m_endgameTimer, &QTimer::timeout, this, &Ed3kJoinBase::onEndgameTimer);
     m_deletedTimer.setInterval(kDeletedTimerMs);
     connect(&m_deletedTimer, &QTimer::timeout, this, &Ed3kJoinBase::onDeletedTimer);
     // was: connect(&m_session, &Ed3kSession::eventPolled, this, &Ed3kJoinBase::onEventPolled, Qt::DirectConnection);
@@ -519,14 +522,7 @@ void Ed3kJoinBase::requestBlocks(const ffi::Root& root)
     if (d.copying)
         return;
 
-    std::vector<std::uint64_t> wanted;
-    if (d.inMemory) {
-        for (std::uint64_t off = 0; off < d.size; off += kBlock)
-            if (!d.got.contains(off))
-                wanted.push_back(off);
-    } else {
-        wanted = wantedBlocks(d);
-    }
+    std::vector<std::uint64_t> wanted = stillWanted(d);
     std::erase_if(wanted, [&](std::uint64_t off) { return d.outstanding.contains(off); });
     // nothing left for another stream: an idle slot goes to a download waiting for its node
     if (wanted.empty()) {
@@ -548,14 +544,23 @@ void Ed3kJoinBase::requestBlocks(const ffi::Root& root)
     // was: std::clamp<std::size_t>(e->rangesHint(std::uint32_t(granted)), 1, 16) (each download
     // alone); now the session's depth shared by priority: a higher one asks deeper
     const std::size_t perStream = rangesPerStream(d, granted);
+    // §12.6: a player waits, few ranges per source by its rate and the media rate
+    const std::optional<std::uint64_t> mediaRate = playingMediaRate(d);
+    const qint64 nowMs = mediaRate ? QDateTime::currentMSecsSinceEpoch() : 0;
+    std::uint64_t rate = 0;
+    if (mediaRate)
+        for (const auto& [stream, slot] : d.streams)
+            rate += slot ? streamRate(d, stream, nowMs) : 0;
     auto next = wanted.begin();
     const auto t = m_session.now();
     for (const auto& [stream, slot] : d.streams) {
         if (!slot)
             continue;
         const auto busy = std::size_t(std::ranges::count_if(d.outstanding, [s = stream](const auto& o) { return o.second == s; }));
+        const std::size_t depth =
+            mediaRate ? playRanges(streamRate(d, stream, nowMs), rate, *mediaRate, perStream) : perStream;
         std::vector<ffi::Range> ranges;
-        for (; next != wanted.end() && busy + ranges.size() < perStream; ++next)
+        for (; next != wanted.end() && busy + ranges.size() < depth; ++next)
             ranges.push_back(ffi::Range{*next, std::uint32_t(std::min<std::uint64_t>(kBlock, d.size - *next))});
         if (ranges.empty())
             continue;
@@ -904,6 +909,54 @@ std::vector<std::uint8_t> Ed3kJoinBase::pieceAvailability(const Download& d)
         }
     }
     return out;
+}
+
+std::uint64_t Ed3kJoinBase::streamRate(const Download& d, std::uint64_t stream, qint64 nowMs)
+{
+    const auto r = d.rates.find(stream);
+    if (r == d.rates.end())
+        return 0;
+    std::uint64_t bytes = 0;
+    for (const auto& [at, n] : r->second.got)
+        if (nowMs - at <= kRateWindowMs)
+            bytes += n;
+    // a slot younger than the window: over its own age
+    const qint64 span = std::clamp<qint64>(nowMs - r->second.slotSince, 1000, kRateWindowMs);
+    return bytes * 1000 / std::uint64_t(span);
+}
+
+std::vector<std::uint64_t> Ed3kJoinBase::endgameDrops(const Download& d, std::span<const std::uint64_t> wanted,
+                                                      qint64 nowMs)
+{
+    constexpr std::uint64_t kPiece = 16 * kBlock;
+    if (wanted.empty() || d.size == 0)
+        return {};
+    std::set<std::uint64_t> pieces;
+    for (const auto off : wanted)
+        pieces.insert(off / kPiece);
+
+    std::uint64_t total = 0;
+    std::vector<endgame::Candidate<std::uint64_t>> settled;
+    for (const auto& [stream, slot] : d.streams) {
+        if (!slot)
+            continue;
+        const std::uint64_t rate = streamRate(d, stream, nowMs);
+        total += rate;
+        const auto r = d.rates.find(stream);
+        const auto have = d.sourceHave.find(stream);
+        if (r == d.rates.end() || nowMs - r->second.slotSince < qint64(endgame::kGraceMs) || have == d.sourceHave.end())
+            continue;   // rate not settled, or pieces not known
+        // missing bits are 1 (Protocol.md FileStatus.have); empty: the whole file
+        const auto& bits = have->second;
+        const bool hasAll = std::ranges::all_of(pieces, [&](std::uint64_t p) {
+            return p / 8 >= bits.size() || ((bits[p / 8] >> (p % 8)) & 1u) != 0;
+        });
+        settled.push_back({stream, rate, hasAll, true});
+    }
+    const std::uint64_t left = std::min<std::uint64_t>(std::uint64_t(wanted.size()) * kBlock, d.size);
+    if (!endgame::reached(left, d.size, total, kBlock))
+        return {};
+    return endgame::toDrop(std::move(settled), wanted.size());
 }
 
 int Ed3kJoinBase::priorityWeight(const Download& d) const
@@ -2113,6 +2166,7 @@ void Ed3kJoinBase::beginStart()
     m_started = true;
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     m_researchTimer.start();
+    m_endgameTimer.start();
 }
 
 void Ed3kJoinBase::closeAll()
@@ -2124,6 +2178,7 @@ void Ed3kJoinBase::closeAll()
     m_reads.clear();   // their results are dropped (the cancel flag)
     m_saveTimer.stop();
     m_researchTimer.stop();
+    m_endgameTimer.stop();
     m_deletedTimer.stop();
     m_dirty.clear();
     if (auto* e = m_session.engine()) {
@@ -2191,7 +2246,33 @@ QString Ed3kJoinBase::hexOf(std::span<const std::uint8_t> bytes)
 
 QString Ed3kJoinBase::errorName(ffi::Error e)
 {
-    return QString::number(static_cast<int>(e));
+    // was: the bare code (-16 for Busy) in the log
+    // return QString::number(static_cast<int>(e));
+    const auto name = [e]() -> const char* {
+        switch (e) {
+        case ffi::Error::Null:           return "null";
+        case ffi::Error::Argument:       return "argument";
+        case ffi::Error::Dead:           return "dead";
+        case ffi::Error::Panic:          return "panic";
+        case ffi::Error::BufferTooSmall: return "buffer too small";
+        case ffi::Error::Malformed:      return "malformed";
+        case ffi::Error::TooLarge:       return "too large";
+        case ffi::Error::Crypto:         return "crypto";
+        case ffi::Error::Unsupported:    return "unsupported";
+        case ffi::Error::Stale:          return "stale";
+        case ffi::Error::State:          return "state";
+        case ffi::Error::Busy:           return "busy";
+        case ffi::Error::Denied:         return "denied";
+        case ffi::Error::NotFound:       return "not found";
+        case ffi::Error::Overflow:       return "overflow";
+        case ffi::Error::Config:         return "config";
+        case ffi::Error::Entropy:        return "entropy";
+        case ffi::Error::Io:             return "io";
+        }
+        return nullptr;
+    }();
+    const auto code = static_cast<int>(e);
+    return name ? QStringLiteral("%1 (%2)").arg(QLatin1StringView(name), QString::number(code)) : QString::number(code);
 }
 
 std::span<const std::byte> Ed3kJoinBase::spanOf(const QByteArray& b)
@@ -2268,6 +2349,10 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (const auto d = m_downloads.find(root); d != m_downloads.end()) {
                 auto& slot = d->second->streams[q->stream];
                 turnEnded = slot && q->rank > 0;
+                if (!slot && q->rank == 0)
+                    d->second->rates[q->stream] = {QDateTime::currentMSecsSinceEpoch(), {}};
+                else if (q->rank > 0)
+                    d->second->rates.erase(q->stream);
                 slot = q->rank == 0;
             }
             // the turn ended, still connected: the next file waiting for this node asks now
@@ -2330,6 +2415,7 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (const auto d = m_downloads.find(root); d != m_downloads.end()) {
                 d->second->streams.erase(sc->stream);
                 d->second->sourceHave.erase(sc->stream);
+                d->second->rates.erase(sc->stream);
                 std::erase_if(d->second->outstanding, [&](const auto& o) { return o.second == sc->stream; });
                 // was: ToDo: search sources again when the last stream closed (done: searchSourcesAgain)
                 if (d->second->streams.empty())
@@ -2382,6 +2468,7 @@ void Ed3kJoinBase::hideChanged(bool hiding)
             d->streams.clear();
             d->outstanding.clear();
             d->sourceHave.clear();
+            d->rates.clear();
             d->asked.clear();
             d->anonOpened = false;
         }
@@ -2562,6 +2649,12 @@ void Ed3kJoinBase::onBlock(const ffi::event::Block& b)
         return;
     Download& d = *it->second;
     d.outstanding.erase(b.offset);
+    if (const auto r = d.rates.find(b.stream); r != d.rates.end()) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        r->second.got.emplace_back(now, b.data.size());
+        while (!r->second.got.empty() && now - r->second.got.front().first > kRateWindowMs)
+            r->second.got.pop_front();
+    }
     // per-peer bytes (client details): the holder of this stream
     for (const auto& [node, h] : turns().holders)
         if (h.join == this && h.stream == b.stream) {
@@ -3250,6 +3343,7 @@ bool Ed3kJoinBase::switchTurn(const ffi::Root& root, std::uint64_t stream)
         return false;
     }
     d.sourceHave.erase(stream);
+    d.rates.erase(stream);
     // back in line for the node
     t.waiting[*node].push_back(NodeTurns::Want{this, root, holder.source, downloadPriority(d), ++t.seq});
     logDebug([&]() -> QString { return QStringLiteral("%1 gave its turn at %2 to the next file").arg(hexOf(root.bytes), hexOf(node->second.bytes)); });
@@ -3369,6 +3463,29 @@ std::size_t Ed3kJoinBase::rangesPerStream(const Download& d, std::size_t granted
     return std::clamp<std::size_t>(std::size_t(share), 1, 16);
 }
 
+std::size_t Ed3kJoinBase::playRanges(std::uint64_t streamRate, std::uint64_t rate, std::uint64_t mediaRate,
+                                     std::size_t depth)
+{
+    constexpr std::size_t kMin = 2;   // §12.6: one sent, one next
+    if (depth <= kMin)
+        return depth;
+    if (streamRate == 0)   // a new slot: not measured yet
+        return kMin;
+    // lag in ms a seek may wait behind the ranges out, enough to cover a round trip: 0.75 s
+    // not knowing the media rate; else 0.5 s with 2x headroom, up to 1.5 s near 1x (an
+    // empty pipe stalls the player then)
+    // was: 0.5 s at 3x up to 2 s at 1.2x, 1 s not knowing: the jumps of a live seek test
+    // waited mostly for the ranges out
+    qint64 lagMs = 750;
+    if (mediaRate > 0) {
+        const double headroom = double(rate) / double(mediaRate);
+        const double t = std::clamp((headroom - 1.0) / (2.0 - 1.0), 0.0, 1.0);
+        lagMs = qint64(1500.0 - t * 1000.0);
+    }
+    const std::uint64_t bytes = streamRate * std::uint64_t(lagMs) / 1000;
+    return std::clamp<std::size_t>(std::size_t((bytes + kBlock - 1) / kBlock), kMin, depth);
+}
+
 bool Ed3kJoinBase::refreshStream(const ffi::Root& root, const ffi::Source& source)
 {
     auto& t = turns();
@@ -3438,14 +3555,7 @@ std::optional<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::holderInfo(const TurnNode&
     constexpr std::uint64_t kPiece = 16 * kBlock;
     if (d.size > 0) {
         s.ownPieces.assign(std::size_t((d.size + kPiece - 1) / kPiece), true);
-        std::vector<std::uint64_t> wanted;
-        if (d.inMemory) {
-            for (std::uint64_t off = 0; off < d.size; off += kBlock)
-                if (!d.got.contains(off))
-                    wanted.push_back(off);
-        } else {
-            wanted = wantedBlocks(d);
-        }
+        const std::vector<std::uint64_t> wanted = stillWanted(d);
         for (const auto off : wanted)
             if (const auto p = std::size_t(off / kPiece); p < s.ownPieces.size())
                 s.ownPieces[p] = false;
@@ -3582,6 +3692,41 @@ void Ed3kJoinBase::withdrawSet(const QString& owner)
             // was: logInfo(... "set of %1 withdrawn: a member went to the anonymous key (hops.md §1)")
             // skipRoot told the user already
             logDebug([&]() -> QString { return QStringLiteral("set of %1 withdrawn: a file of it went to the anonymous key").arg(owner); });
+}
+
+void Ed3kJoinBase::onEndgameTimer()
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    std::vector<std::pair<ffi::Root, std::uint64_t>> drops;
+    for (const auto& [root, d] : m_downloads) {
+        if (d->copying || d->streams.size() < 2)
+            continue;
+        for (const auto stream : endgameDrops(*d, stillWanted(*d), now))
+            drops.emplace_back(root, stream);
+    }
+    // StreamClosed hands their ranges to the streams left
+    for (const auto& [root, stream] : drops) {
+        logDebug([&]() -> QString {
+            return QStringLiteral("%1 endgame: stream %2 dropped").arg(hexOf(root.bytes), QString::number(stream));
+        });
+        (void)e->streamClose(m_session.now(), stream);
+    }
+    if (!drops.empty())
+        pumpSession();
+}
+
+std::vector<std::uint64_t> Ed3kJoinBase::stillWanted(const Download& d) const
+{
+    if (!d.inMemory)
+        return wantedBlocks(d);
+    std::vector<std::uint64_t> wanted;
+    for (std::uint64_t off = 0; off < d.size; off += kBlock)
+        if (!d.got.contains(off))
+            wanted.push_back(off);
+    return wanted;
 }
 
 } // namespace eMule::ed3k

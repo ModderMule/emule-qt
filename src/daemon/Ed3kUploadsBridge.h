@@ -13,6 +13,7 @@
 #include <QCborMap>
 #include <QString>
 
+#include <cstdint>
 #include <optional>
 
 namespace eMule {
@@ -43,6 +44,8 @@ void appendRows(QCborArray& uploading, QCborArray& waiting);
 /// fields with `network: "ed3k"`, `userHash` = details() key, `sourcePartMap` per 4 MiB
 /// piece. Empty: none, or no ed3k.
 [[nodiscard]] QCborArray downloadSources(const QByteArray& root);
+/// Bytes/s @p root (32 B) gets from its ed3k sources: the sum of their rows' `datarate`.
+[[nodiscard]] std::uint64_t downloadRate(const QByteArray& root);
 /// GetDownloadClients rows of the ed3k sources holding a slot for us (every join).
 void appendDownloading(QCborArray& out);
 

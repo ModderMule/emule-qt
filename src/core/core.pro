@@ -448,6 +448,7 @@ HEADERS += \
     stats/SaveFolderSpace.h \
     stats/StatsSnapshot.h \
     transfer/BandwidthSplit.h \
+    transfer/EndgameTrim.h \
     transfer/QueuePositions.h \
     transfer/DownloadQueue.h \
     transfer/ImportParts.h \
@@ -467,6 +468,7 @@ HEADERS += \
     utils/OwnerOnly.h \
     utils/SystemMemory.h \
     utils/BackgroundFileWriter.h \
+    utils/CounterRate.h \
     utils/DiskLoadLimiter.h \
     utils/ReadOnceHint.h \
     utils/StallWatchdog.h \

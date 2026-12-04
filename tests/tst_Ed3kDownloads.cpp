@@ -846,7 +846,7 @@ void tst_Ed3kDownloads::aListingsRangesComeFirst()
     const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(a.root.bytes.data()),
                                                        qsizetype(a.root.bytes.size())).toHex());
     const auto src = Ed3kDownloadsBridge::archiveSource(hex);
-    QVERIFY(src && !src->complete && !src->canRecover);
+    QVERIFY(src && !src->complete && src->canRecover);   // part held: Extract recovers from a copy
     QCOMPARE(src->size, qint64(size));
     const QList<qint64> gaps = src->volumes.first().gapPairs;
     QVERIFY(!gaps.isEmpty() && gaps.size() % 2 == 0);

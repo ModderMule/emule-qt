@@ -4,6 +4,7 @@
 #include "Ed3kCandidateSearch.h"
 
 #include "app/AppContext.h"
+#include "enodemeta/MetaHash.h"
 #include "kademlia/Kademlia.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
@@ -78,6 +79,9 @@ Ed3kCandidates::Hits candidateHits(const SearchList& list, uint32 searchID, cons
             hit.md4 = f->ed3kEd2k();
         } else if (f->isMetaResult()) {
             if (!f->meta().isTorrent() || !torrent)
+                return;
+            // the job's own torrent: its Meta fetch would end as a duplicate
+            if (std::ranges::any_of(q.ownTorrent, [f](const QByteArray& ih) { return enodemeta::verifyIdentity(f->fileHash(), ih); }))
                 return;
             hit.kind = CandidateHit::Kind::Torrent;
             hit.id = QByteArray(reinterpret_cast<const char*>(f->fileHash()), 16);

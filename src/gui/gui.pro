@@ -176,6 +176,7 @@ SOURCES += \
     dialogs/Ed3kFilterPage.cpp \
     dialogs/Ed3kDeclineDialog.cpp \
     dialogs/Ed3kOwnSetDialog.cpp \
+    dialogs/Ed3kSetAuthorDialogs.cpp \
     dialogs/Ed3kSellDialogs.cpp \
     dialogs/Ed3kSellPage.cpp \
     dialogs/Ed3kStakeGroup.cpp \
@@ -345,6 +346,7 @@ HEADERS += \
     dialogs/Ed3kFilterPage.h \
     dialogs/Ed3kDeclineDialog.h \
     dialogs/Ed3kOwnSetDialog.h \
+    dialogs/Ed3kSetAuthorDialogs.h \
     dialogs/Ed3kSellDialogs.h \
     dialogs/Ed3kSellPage.h \
     dialogs/Ed3kStakeGroup.h \

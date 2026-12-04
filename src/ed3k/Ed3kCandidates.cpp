@@ -583,6 +583,15 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
     q.size = job.size;
     q.ed3kTarget = job.ed3kTarget;
     q.torrentTarget = job.torrentTarget;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (job.torrentTarget && m_bt) {
+        if (const auto row = m_bt->torrent(job.torrentId)) {
+            for (const QString& hex : {row->hashV1, row->hashV2})
+                if (!hex.isEmpty())
+                    q.ownTorrent.append(QByteArray::fromHex(hex.toLatin1()));
+        }
+    }
+#endif
     const QByteArray target = job.target;
     while (job.step != Step::Done) {
         const Step step = job.step;
@@ -1125,9 +1134,12 @@ std::vector<int> Ed3kCandidates::openPieces(const Job& job) const
     const QBitArray have = m_bt->havePieces(job.torrentId);
     if (have.isEmpty())
         return out;
+    // pieces with peer blocks: add_piece keeps those, so a pass or a fail would not be the
+    // candidate's alone
+    const QBitArray partial = m_bt->partialPieces(job.torrentId);
     const auto [first, last] = usablePieces(job);
     for (int p = first; p <= last && p < have.size(); ++p)
-        if (!have.testBit(p) && !job.sent.contains(p))
+        if (!have.testBit(p) && !job.sent.contains(p) && !(p < partial.size() && partial.testBit(p)))
             out.push_back(p);
 #else
     Q_UNUSED(job)
@@ -1172,6 +1184,10 @@ void Ed3kCandidates::readPieces(Job& job)
 #ifdef EMULE_HAVE_BITTORRENT
     // #264: nothing goes into a torrent before libtorrent checked its files
     if (!m_bt || !m_bt->filesChecked(job.torrentId))
+        return;
+    // the download queue for the next look; none yet: unknown which pieces peers started
+    m_bt->requestPartialPieces(job.torrentId);
+    if (m_bt->partialPieces(job.torrentId).isEmpty())
         return;
     const auto ready = job.feed->ready();
     const QString path = job.feed->path();
@@ -1235,9 +1251,13 @@ void Ed3kCandidates::onPiecesRead(const QByteArray& target, const QString& key, 
     if (!job.current || !job.feed || job.current->key() != key || !m_bt || !m_bt->filesChecked(job.torrentId))
         return;
     const QBitArray have = m_bt->havePieces(job.torrentId);
+    const QBitArray partial = m_bt->partialPieces(job.torrentId);
     const qint64 now = nowMs();
     for (const Piece& pc : pieces) {
         if (pc.data.isEmpty() || (pc.index < have.size() && have.testBit(pc.index)))
+            continue;
+        // peers started it while it was read: not the candidate's alone
+        if (pc.index < partial.size() && partial.testBit(pc.index))
             continue;
         // libtorrent hashes it as from a peer; pieceResult judges the candidate
         if (m_bt->addPiece(job.torrentId, pc.index, pc.data))

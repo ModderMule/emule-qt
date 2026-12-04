@@ -167,6 +167,11 @@ public:
     [[nodiscard]] std::optional<BtLayout> layout(const QString& id) const;
     /// Hands a whole piece to libtorrent (it hashes it as if a peer had sent it).
     bool addPiece(const QString& id, int piece, const QByteArray& data);
+    /// Asks libtorrent for its download queue (async); partialPieces() has it a moment later.
+    void requestPartialPieces(const QString& id);
+    /// Pieces with blocks from peers (received or being written) at the last
+    /// requestPartialPieces() answer; empty: no answer yet.
+    [[nodiscard]] QBitArray partialPieces(const QString& id) const;
     /// Asks peers for these pieces first (a held piece waits for them).
     void raisePieces(const QString& id, const QList<int>& pieces);
     /// File @p fileIndex of @p id (-1: the largest playable, else the largest) for a player

@@ -265,8 +265,9 @@ public:
     int requestEd3kOwnSets(ResponseCallback callback);
     /// @p folder (every file below it) or @p files -> {id, link} (a paid one: SellEd3k next)
     /// @p exts: file types suggested to followers (file-set.md §5.3)
+    /// @p part: kind 4 (a part of another's set): {link, cert}
     int publishEd3kOwnSet(const QString& folder, const QStringList& files, const QString& title, int kind,
-                          const QStringList& exts, ResponseCallback callback = nullptr);
+                          const QStringList& exts, ResponseCallback callback = nullptr, const QCborMap& part = {});
     /// action 1 new version, 2 unpublish, 3 retitle (@p title)
     int controlEd3kOwnSet(int action, const QString& id, const QString& title = {}, ResponseCallback callback = nullptr);
     /// action 5: the file types suggested to followers (a published set gets a new version)

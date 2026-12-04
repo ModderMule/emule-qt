@@ -4,6 +4,8 @@
 #include "Ed3kOwnSets.h"
 #include "Ed3kSetManifest.h"
 
+#include "Ed3kNames.h"
+#include "Ed3kPlumbing.h"
 #include "Ed3kSealedOpener.h"
 #include "Ed3kSession.h"
 #include "Ed3kSets.h"
@@ -23,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <set>
@@ -92,6 +95,39 @@ QString keyName(const QString& idHex)
 QString secretName(const QString& idHex)
 {
     return idHex + QStringLiteral(".secret");
+}
+
+/// this node's keys of multi-author-set.md: secrets in own-sets/
+const QString kCoOwnerKey = QStringLiteral("coowner.key");
+const QString kIssuerKey = QStringLiteral("issuer.key");
+/// the text forms handed between users (local, not links of the spec)
+const QString kCertPrefix = QStringLiteral("ed3kcert:");
+const QString kGrantPrefix = QStringLiteral("ed3kgrant:");
+/// multi-author-set.md §1.1: keys of a grant at most
+constexpr int kGrantKeysMax = 8;
+
+ffi::Bytes rawBytes(std::span<const std::byte> b)
+{
+    return ffi::Bytes(b.begin(), b.end());
+}
+
+/// `<prefix><base32>` → bytes; nullopt: not that form
+std::optional<QByteArray> fromText(const QString& text, const QString& prefix)
+{
+    const QString t = text.trimmed();
+    if (!t.startsWith(prefix, Qt::CaseInsensitive))
+        return std::nullopt;
+    return fromBase32(t.mid(prefix.size()));
+}
+
+QString toText(const QByteArray& b, const QString& prefix)
+{
+    return prefix + base32(std::span(reinterpret_cast<const std::uint8_t*>(b.constData()), std::size_t(b.size())));
+}
+
+QString keyText(const ffi::Key32& k)
+{
+    return base32(k);
 }
 
 } // namespace
@@ -392,6 +428,296 @@ std::expected<void, QString> Ed3kOwnSets::shareUnderKey(const QString& id, ffi::
     return {};
 }
 
+// -- several authors (multi-author-set.md) ------------------------------------
+
+std::expected<QString, QString> Ed3kOwnSets::createPart(const QString& setLink, const QString& title, const QString& folder,
+                                                        const QStringList& files, const QString& cert)
+{
+    if (!m_started || !m_session.isRunning())
+        return std::unexpected(tr("ed3k is not running."));
+    const auto of = Ed3kSets::openSetOf(setLink);
+    if (!of)
+        return std::unexpected(tr("This is no link of an open ed3k set."));
+    Set s;
+    s.kind = Kind::Part;
+    s.partOwner = of->first;
+    s.partSetId = of->second;
+    s.folder = folder.isEmpty() ? QString() : QDir(folder).absolutePath();
+    for (const QString& f : files)
+        s.files << QFileInfo(f).absoluteFilePath();
+    if (!s.folder.isEmpty() && !QFileInfo(s.folder).isDir())
+        return std::unexpected(tr("The folder is not there."));
+    if (scan(s).empty())
+        return std::unexpected(tr("There are no files to publish."));
+    s.title = title.trimmed();
+    if (s.title.isEmpty())
+        s.title = s.folder.isEmpty() ? QFileInfo(s.files.value(0)).completeBaseName() : QFileInfo(s.folder).fileName();
+    s.created = m_session.now().unixS;
+    const auto id = randomBytes<kIdBytes>();
+    s.id = QByteArray(reinterpret_cast<const char*>(id.data()), kIdBytes);
+    const QString idHex = QString::fromLatin1(s.id.toHex());
+    QDir().mkpath(ownDir());
+    // §3.3: a key made for this part (the node key would tie it to the node): a secret
+    auto seed = loadOrCreateSecret(ownDir(), keyName(idHex), {});
+    if (!seed)
+        return std::unexpected(tr("The key of the set could not be made."));
+    const auto author = ffi::keyPublic(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    if (!cert.trimmed().isEmpty()) {
+        const auto raw = fromText(cert, kCertPrefix);
+        const auto read = raw && author ? ffi::setCertRead(spanOf(*raw), *author, m_session.now().unixS)
+                                        : ffi::Result<ffi::SetCert>(std::unexpected(ffi::Error::Malformed));
+        if (!read) {
+            QFile::remove(QDir(ownDir()).filePath(keyName(idHex)));
+            return std::unexpected(tr("The certificate is not valid for this part's key."));
+        }
+        s.cert = *raw;
+    }
+    auto [it, inserted] = m_sets.emplace(s.id, std::move(s));
+    logEd3k(QStringLiteral("ed3k: own part %1 created (%2)").arg(idHex, it->second.title));
+    save();
+    startBuild(it->second, false);
+    markChanged();
+    return idHex;
+}
+
+std::expected<void, QString> Ed3kOwnSets::setPartCert(const QString& id, const QString& cert)
+{
+    Set* s = find(id);
+    if (!s || s->kind != Kind::Part)
+        return std::unexpected(tr("This is no part of yours."));
+    QByteArray raw;
+    if (!cert.trimmed().isEmpty()) {
+        const auto parsed = fromText(cert, kCertPrefix);
+        const auto author = publicKeyOf(*s);
+        if (!parsed || !author || !ffi::setCertRead(spanOf(*parsed), *author, m_session.now().unixS))
+            return std::unexpected(tr("The certificate is not valid for this part's key."));
+        raw = *parsed;
+    }
+    if (raw == s->cert)
+        return {};
+    s->cert = raw;
+    s->newVersionDue = true;
+    save();
+    if (s->published && m_started)
+        return publishNewVersion(id);
+    markChanged();
+    return {};
+}
+
+std::expected<void, QString> Ed3kOwnSets::setOpen(const QString& id, const std::optional<OpenRules>& rules)
+{
+    Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    // multi-author-set.md §7: parts of a hidden set are not defined; a part holds files only
+    if (s->kind == Kind::Hidden || s->kind == Kind::Part)
+        return std::unexpected(tr("Only an open or paid set takes parts of others."));
+    if (rules && rules->dir.trimmed().isEmpty())
+        return std::unexpected(tr("The folder of the parts needs a name."));
+    s->open = rules;
+    if (s->open)
+        s->open->dir = s->open->dir.trimmed().remove(QRegularExpression(QStringLiteral("^/+|/+$")));
+    s->newVersionDue = true;
+    save();
+    if (s->published && m_started)
+        return publishNewVersion(id);
+    markChanged();
+    return {};
+}
+
+std::expected<void, QString> Ed3kOwnSets::addMount(const QString& id, const QString& path, const QString& setLink, std::uint64_t maxSize,
+                                                   std::uint32_t maxFiles)
+{
+    Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    if (s->kind == Kind::Hidden || s->kind == Kind::Part)
+        return std::unexpected(tr("Only an open or paid set hands folders to others."));
+    const auto of = Ed3kSets::openSetOf(setLink);
+    if (!of)
+        return std::unexpected(tr("This is no link of an open ed3k set."));
+    const QString p = QString(path).trimmed().remove(QRegularExpression(QStringLiteral("^/+|/+$")));
+    if (p.isEmpty())
+        return std::unexpected(tr("The folder needs a name."));
+    // §2: root MUST name a version: one of the sets followed here
+    if (!m_heldVersion || !m_heldVersion(of->first, of->second))
+        return std::unexpected(tr("Download that set first (Download ed3k Set): a folder is handed over with a version of it."));
+    std::erase_if(s->mounts, [&](const MountRule& m) { return m.path == p; });
+    s->mounts.push_back(MountRule{p, of->first, of->second, maxSize, maxFiles});
+    s->newVersionDue = true;
+    save();
+    if (s->published && m_started)
+        return publishNewVersion(id);
+    markChanged();
+    return {};
+}
+
+std::expected<void, QString> Ed3kOwnSets::removeMount(const QString& id, const QString& path)
+{
+    Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    if (std::erase_if(s->mounts, [&](const MountRule& m) { return m.path == path; }) == 0)
+        return {};
+    s->newVersionDue = true;
+    save();
+    if (s->published && m_started)
+        return publishNewVersion(id);
+    markChanged();
+    return {};
+}
+
+std::expected<void, QString> Ed3kOwnSets::setCoOwners(const QString& id, const QStringList& keys)
+{
+    Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    if (s->kind != Kind::Open)
+        return std::unexpected(tr("Only an open set has co-owners."));
+    const auto own = publicKeyOf(*s);
+    const auto owner = ownerKeyOf(*s);
+    if (!own || !owner || *own != *owner)
+        return std::unexpected(tr("Only the owner of the set chooses its co-owners."));
+    // §1.1: this node's key first (it keeps publishing), no two equal, at most 8
+    std::vector<ffi::Key32> list{*own};
+    for (const QString& k : keys) {
+        const auto key = Ed3kNames::keyFromText(k);
+        if (!key)
+            return std::unexpected(tr("\"%1\" is no key.").arg(k.trimmed()));
+        if (std::ranges::find(list, *key) == list.end())
+            list.push_back(*key);
+    }
+    if (list.size() > std::size_t(kGrantKeysMax))
+        return std::unexpected(tr("A set has at most %1 co-owners.").arg(kGrantKeysMax - 1));
+    // one author, never a grant: nothing to sign
+    if (list.size() == 1 && s->grant.isEmpty())
+        return {};
+    std::uint64_t number = 1;
+    if (!s->grant.isEmpty())
+        if (const auto g = ffi::setGrantRead(spanOf(s->grant)))
+            number = g->number + 1;
+    auto seed = keyOf(*s);
+    if (!seed)
+        return std::unexpected(tr("The key of the set is missing."));
+    const Secret key(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    // required 1: every co-owner publishes alone (more: ToDo in the header)
+    auto grant = ffi::setGrantSign(key.expose(), rawBytes(spanOf(s->id)), number, list, 1);
+    if (!grant)
+        return std::unexpected(tr("The grant could not be signed (error %1).").arg(errorName(grant.error())));
+    s->grant = qbytes(grant->bytes());
+    s->newVersionDue = true;
+    logEd3k(QStringLiteral("ed3k: own set %1 has %2 co-owner(s), grant %3").arg(id).arg(list.size() - 1).arg(number));
+    save();
+    if (s->published && m_started)
+        return publishNewVersion(id);
+    markChanged();
+    return {};
+}
+
+std::expected<QString, QString> Ed3kOwnSets::coOwnerInvite(const QString& id) const
+{
+    const Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    if (s->grant.isEmpty())
+        return std::unexpected(tr("The set has no co-owners."));
+    return toText(s->grant, kGrantPrefix);
+}
+
+std::expected<QString, QString> Ed3kOwnSets::joinCoOwner(const QString& invite, const QString& title, const QString& folder,
+                                                         const QStringList& files)
+{
+    if (!m_started || !m_session.isRunning())
+        return std::unexpected(tr("ed3k is not running."));
+    const auto raw = fromText(invite, kGrantPrefix);
+    const auto grant = raw ? ffi::setGrantRead(spanOf(*raw)) : ffi::Result<ffi::SetGrant>(std::unexpected(ffi::Error::Malformed));
+    if (!grant)
+        return std::unexpected(tr("This is no invitation to be a co-owner."));
+    auto seed = nodeKey(kCoOwnerKey);
+    if (!seed)
+        return std::unexpected(tr("The co-owner key could not be made."));
+    const auto mine = ffi::keyPublic(*seed);
+    if (!mine || std::ranges::find(grant->keys, *mine) == grant->keys.end()) {
+        wipe(std::span<std::uint8_t>{*seed});
+        return std::unexpected(tr("The invitation does not name this node's co-owner key."));
+    }
+    Set s;
+    s.id = QByteArray(reinterpret_cast<const char*>(grant->id.data()), qsizetype(grant->id.size()));
+    if (s.id.size() != kIdBytes || m_sets.contains(s.id)) {
+        wipe(std::span<std::uint8_t>{*seed});
+        return std::unexpected(s.id.size() != kIdBytes ? tr("This set cannot be joined here (its id is not 16 bytes).")
+                                                       : tr("This set is here already."));
+    }
+    s.kind = Kind::Open;
+    s.grant = *raw;
+    s.folder = folder.isEmpty() ? QString() : QDir(folder).absolutePath();
+    for (const QString& f : files)
+        s.files << QFileInfo(f).absoluteFilePath();
+    if (!s.folder.isEmpty() && !QFileInfo(s.folder).isDir()) {
+        wipe(std::span<std::uint8_t>{*seed});
+        return std::unexpected(tr("The folder is not there."));
+    }
+    s.title = title.trimmed().isEmpty() ? (s.folder.isEmpty() ? QFileInfo(s.files.value(0)).completeBaseName() : QFileInfo(s.folder).fileName())
+                                        : title.trimmed();
+    s.created = m_session.now().unixS;
+    const QString idHex = QString::fromLatin1(s.id.toHex());
+    QDir().mkpath(ownDir());
+    // the set's key file holds this node's co-owner key (a secret)
+    const bool kept = replaceSecret(ownDir(), keyName(idHex), *seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    if (!kept)
+        return std::unexpected(tr("The key of the set could not be made."));
+    auto [it, inserted] = m_sets.emplace(s.id, std::move(s));
+    logEd3k(QStringLiteral("ed3k: joined set %1 as a co-owner (%2)").arg(idHex, it->second.title));
+    save();
+    startBuild(it->second, false);
+    markChanged();
+    return idHex;
+}
+
+QString Ed3kOwnSets::coOwnerKey()
+{
+    auto seed = nodeKey(kCoOwnerKey);
+    if (!seed)
+        return {};
+    const auto key = ffi::keyPublic(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    return key ? keyText(*key) : QString();
+}
+
+QString Ed3kOwnSets::issuerKey()
+{
+    auto seed = nodeKey(kIssuerKey);
+    if (!seed)
+        return {};
+    const auto key = ffi::keyPublic(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    return key ? keyText(*key) : QString();
+}
+
+std::expected<QString, QString> Ed3kOwnSets::issueCert(const QString& authorKey, const QString& name, int days)
+{
+    const auto author = Ed3kNames::keyFromText(authorKey);
+    if (!author)
+        return std::unexpected(tr("The author key is no key."));
+    const QByteArray n = name.trimmed().toUtf8();
+    if (n.isEmpty() || n.size() > 64)
+        return std::unexpected(tr("The name needs 1 to 64 bytes."));
+    auto seed = nodeKey(kIssuerKey);
+    if (!seed)
+        return std::unexpected(tr("The issuer key could not be made."));
+    const Secret key(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    const std::uint64_t expires = days > 0 ? m_session.now().unixS + std::uint64_t(days) * 86400 : 0;
+    auto cert = ffi::setCertSign(key.expose(), *author, std::string_view(n.constData(), std::size_t(n.size())), expires);
+    if (!cert)
+        return std::unexpected(tr("The certificate could not be signed (error %1).").arg(errorName(cert.error())));
+    logEd3k(QStringLiteral("ed3k: certificate issued for \"%1\"").arg(name.trimmed()));
+    return toText(qbytes(cert->bytes()), kCertPrefix);
+}
+
 bool Ed3kOwnSets::has(const QString& id) const
 {
     return find(id) != nullptr;
@@ -421,11 +747,11 @@ QString Ed3kOwnSets::linkOf(const QString& id) const
         return {};
     if (s->kind == Kind::Hidden)
         return hiddenLink(*s);
-    auto seed = keyOf(*s);
-    if (!seed)
-        return {};
-    const auto key = ffi::keyPublic(*seed);
-    wipe(std::span<std::uint8_t>{*seed});
+    // a part: the set it belongs to (it has no link of its own, multi-author-set.md §3.3)
+    if (s->kind == Kind::Part)
+        return s->partOwner ? Ed3kSets::setLink(*s->partOwner, s->partSetId) : QString();
+    // was: auto seed = keyOf(*s); ... ffi::keyPublic(*seed)
+    const auto key = ownerKeyOf(*s);
     return key ? Ed3kSets::setLink(*key, s->id, s->title) : QString();
 }
 
@@ -555,7 +881,8 @@ void Ed3kOwnSets::startBuild(Set& s, bool restore)
     static quint64 gens = 0;
     auto b = std::make_unique<Build>();
     b->gen = ++gens;
-    b->restore = restore && s.seq > 0;
+    // rules, mounts, co-owners or a certificate changed: not the version kept
+    b->restore = restore && s.seq > 0 && !s.newVersionDue;
     if (s.kind == Kind::Paid) {
         auto key = (m_seller && !s.scope.isEmpty()) ? m_seller->sealKey(s.scope) : std::nullopt;
         if (!key) {
@@ -861,12 +1188,47 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
             return true;
         }
         const QString name = safeName(s.title, QStringLiteral("set")) + QStringLiteral(".ed3kset");
+        // a part or a joint head: under the node key only (no anonymous twins yet, see the header)
+        if ((s.kind == Kind::Part || !s.grant.isEmpty()) && setKey == ffi::KeyKind::Anon) {
+            logDebug([&]() -> QString { return QStringLiteral("set %1: a part or co-owned set goes under the node key only").arg(idHex); });
+            return false;
+        }
         // was: const auto root = shareBlob(file, name, std::nullopt);
         const auto root = shareBlob(file, name, std::nullopt, setKey);
         if (!root)
             return false;
+        if (s.kind == Kind::Part) {
+            // multi-author-set.md §3.4: its PART record, stored at once and every 24 h
+            auto part = s.partOwner ? e->setPartPublish(t, spanOf(file), *root, utf8(name), key.expose(), *s.partOwner, spanOf(s.partSetId),
+                                                        spanOf(s.cert))
+                                    : ffi::Result<ffi::Target>(std::unexpected(ffi::Error::State));
+            if (!part) {
+                keyState = keyState || part.error() == ffi::Error::State;
+                logDebug([&]() -> QString { return QStringLiteral("part %1 not published (error %2)").arg(idHex, errorName(part.error())); });
+                if (root != s.manifest)
+                    unshare(*root);
+                return false;
+            }
+            s.manifest = root;
+            s.head.reset();
+            return true;
+        }
         // was: auto head = e->setPublish(t, spanOf(file), *root, utf8(name), ffi::SetSigner::Seed, &key.expose());
-        auto head = e->setPublish(t, spanOf(file), *root, utf8(name), ffi::SetSigner::Seed, &key.expose(), setKey);
+        auto head = [&]() -> ffi::Result<std::optional<ffi::Topic>> {
+            if (s.grant.isEmpty())
+                return e->setPublish(t, spanOf(file), *root, utf8(name), ffi::SetSigner::Seed, &key.expose(), setKey);
+            // §1.3: a joint head cosigned by this node's key alone (required 1)
+            const auto index = signerIndex(s);
+            if (!index)
+                return std::unexpected(ffi::Error::Denied);
+            auto cosig = ffi::setCosignHead(spanOf(file), *root, utf8(name), key.expose(), *index);
+            if (!cosig)
+                return std::unexpected(cosig.error());
+            auto joint = e->setPublishJoint(t, spanOf(file), *root, utf8(name), key.expose(), cosig->bytes());
+            if (!joint)
+                return std::unexpected(joint.error());
+            return std::optional<ffi::Topic>(*joint);
+        }();
         if (!head) {
             keyState = keyState || head.error() == ffi::Error::State;
             logDebug([&]() -> QString { return QStringLiteral("set %1 not published (error %2)").arg(idHex, errorName(head.error())); });
@@ -889,12 +1251,13 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
             return true;
     }
 
-    // a new version: seq + 1 (file-set.md §5.1)
+    // a new version: seq + 1 (file-set.md §5.1); co-owners: at least the time, so that one who
+    // published last does not leave another behind (local)
     ffi::SetFields f;
     f.title = utf8(s.title);
     f.created = s.created;
-    f.id = bytesOf(s.id);
-    f.seq = s.seq + 1;
+    f.id = s.kind == Kind::Part ? ffi::Bytes{} : bytesOf(s.id);
+    f.seq = s.grant.isEmpty() ? s.seq + 1 : std::max<std::uint64_t>(s.seq + 1, t.unixS);
     f.offer = bytesOf(offer);
     for (const QString& e : s.exts)
         f.exts.push_back(e.toStdString());
@@ -909,16 +1272,20 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
         x.sealed = m.sealed;
         in.push_back(std::move(x));
     }
-    auto manifest = ffi::setManifestWrite(t.unixS, key.expose(), f, in);
-    if (!manifest) {
-        *error = manifest.error() == ffi::Error::TooLarge ? tr("The set is too large (file-set limits).")
-                                                          : tr("The set could not be written (error %1).").arg(errorName(manifest.error()));
+    if (auto added = addRules(s, f, in); !added) {
+        *error = added.error();
         return false;
     }
-    QByteArray file = qbytes(manifest->bytes());
+    // was: auto manifest = ffi::setManifestWrite(t.unixS, key.expose(), f, in);
+    auto manifest = writeManifest(s, key, f, in);
+    if (!manifest) {
+        *error = manifest.error();
+        return false;
+    }
+    QByteArray file = *manifest;
     if (s.kind == Kind::Hidden) {
         // hidden-set.md §4.1: the manifest sealed with the link's k_data, a fresh nonce
-        auto sealed = ffi::hiddenSealManifest(utf8(link), randomBytes<12>(), manifest->bytes());
+        auto sealed = ffi::hiddenSealManifest(utf8(link), randomBytes<12>(), spanOf(*manifest));
         if (!sealed) {
             *error = tr("The set could not be sealed (error %1).").arg(errorName(sealed.error()));
             return false;
@@ -938,6 +1305,7 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
     }
     s.seq = f.seq;
     s.offer = offer;
+    s.newVersionDue = false;
     QDir().mkpath(ownDir());
     if (!writeBlob(manifestPath, spanOf(file)))
         logWarning(QStringLiteral("set %1: the manifest was not kept").arg(idHex));
@@ -1073,14 +1441,32 @@ Ed3kOwnSets::Info Ed3kOwnSets::infoOf(const Set& s) const
             i.sold = !sale->stopped;
             i.stopped = sale->stopped;
         }
-    // a hidden set's link is a credential: linkOf() only
-    if (s.kind != Kind::Hidden)
+    // a hidden set's link is a credential: linkOf() only; a part has none of its own
+    if (s.kind != Kind::Hidden && s.kind != Kind::Part)
         i.link = linkOf(i.id);
     i.error = s.error;
     if (s.key)
         i.key = Ed3kHide::keyName(*s.key);
     if (s.offerKey)
         i.offerKey = Ed3kHide::keyName(*s.offerKey);
+    i.open = s.open;
+    i.mounts = s.mounts;
+    if (!s.grant.isEmpty())
+        if (const auto g = ffi::setGrantRead(spanOf(s.grant))) {
+            for (const auto& k : g->keys)
+                i.coOwners << keyText(k);
+            const auto own = publicKeyOf(s);
+            i.coOwned = own && *own != g->owner;
+        }
+    if (s.kind == Kind::Part) {
+        i.partOf = linkOf(i.id);
+        if (const auto k = publicKeyOf(s))
+            i.authorKey = keyText(*k);
+        if (!s.cert.isEmpty())
+            if (const auto k = publicKeyOf(s))
+                if (const auto c = ffi::setCertRead(spanOf(s.cert), *k, m_session.now().unixS))
+                    i.certName = QString::fromStdString(c->name);
+    }
     return i;
 }
 
@@ -1159,7 +1545,8 @@ void Ed3kOwnSets::load()
         for (const auto& f : o.value(QStringLiteral("files")).toArray())
             s.files << f.toString();
         const int kind = o.value(QStringLiteral("kind")).toInt(1);
-        s.kind = kind == 2 ? Kind::Hidden : kind == 3 ? Kind::Paid : Kind::Open;
+        s.kind = kind == 2 ? Kind::Hidden : kind == 3 ? Kind::Paid : kind == 4 ? Kind::Part : Kind::Open;
+        loadAuthors(s, o);
         s.seq = std::uint64_t(o.value(QStringLiteral("seq")).toInteger());
         s.created = std::uint64_t(o.value(QStringLiteral("created")).toInteger());
         s.scope = o.value(QStringLiteral("scope")).toString();
@@ -1224,6 +1611,7 @@ void Ed3kOwnSets::save() const
             {QStringLiteral("members"), members},
             {QStringLiteral("key"), !s.key ? QString() : *s.key == ffi::KeyKind::Anon ? QStringLiteral("anon") : QStringLiteral("node")},
         });
+        saveAuthors(s, *(sets.end() - 1));
     }
     const QByteArray out = QJsonDocument(QJsonObject{{QStringLiteral("sets"), sets}}).toJson(QJsonDocument::Compact);
     QDir().mkpath(stateDir(m_configDir));
@@ -1357,6 +1745,193 @@ bool Ed3kOwnSets::filesChanged(const Set& s) const
         const QFileInfo fi(pf.second);
         return m->fileSize != fi.size() || m->mtimeMs != fi.lastModified().toMSecsSinceEpoch();
     });
+}
+
+std::optional<ffi::Key32> Ed3kOwnSets::publicKeyOf(const Set& s) const
+{
+    auto seed = keyOf(s);
+    if (!seed)
+        return std::nullopt;
+    const auto key = ffi::keyPublic(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
+    return key ? std::optional(*key) : std::nullopt;
+}
+
+std::optional<ffi::Key32> Ed3kOwnSets::ownerKeyOf(const Set& s) const
+{
+    if (!s.grant.isEmpty())
+        if (const auto g = ffi::setGrantRead(spanOf(s.grant)))
+            return g->owner;
+    return publicKeyOf(s);
+}
+
+std::optional<std::uint32_t> Ed3kOwnSets::signerIndex(const Set& s) const
+{
+    const auto g = ffi::setGrantRead(spanOf(s.grant));
+    const auto own = publicKeyOf(s);
+    if (!g || !own)
+        return std::nullopt;
+    const auto it = std::ranges::find(g->keys, *own);
+    return it == g->keys.end() ? std::nullopt : std::optional(std::uint32_t(it - g->keys.begin()));
+}
+
+std::expected<QByteArray, QString> Ed3kOwnSets::writeManifest(const Set& s, const Secret& key, const ffi::SetFields& f,
+                                                              const std::vector<ffi::SetMemberIn>& in) const
+{
+    const auto t = m_session.now();
+    ffi::Result<ffi::Buffer> manifest = std::unexpected(ffi::Error::State);
+    if (s.kind == Kind::Part) {
+        // multi-author-set.md §3.3: files only, under the part id of the set
+        if (!s.partOwner)
+            return std::unexpected(tr("The set of this part is missing."));
+        manifest = ffi::setPartWrite(key.expose(), *s.partOwner, spanOf(s.partSetId), f, in, spanOf(s.cert));
+    } else if (!s.grant.isEmpty()) {
+        // §1.2: cosigned by this node's key in the grant
+        const auto index = signerIndex(s);
+        if (!index)
+            return std::unexpected(tr("This node's key is not in the set's grant any more."));
+        manifest = ffi::setManifestWriteJoint(key.expose(), *index, spanOf(s.grant), f, in);
+    } else {
+        manifest = ffi::setManifestWrite(t.unixS, key.expose(), f, in);
+    }
+    if (!manifest)
+        return std::unexpected(manifest.error() == ffi::Error::TooLarge ? tr("The set is too large (file-set limits).")
+                                                                        : tr("The set could not be written (error %1).").arg(errorName(manifest.error())));
+    return qbytes(manifest->bytes());
+}
+
+std::expected<void, QString> Ed3kOwnSets::addRules(const Set& s, ffi::SetFields& f, std::vector<ffi::SetMemberIn>& in) const
+{
+    if (s.open) {
+        ffi::SetOpen o;
+        o.dir = utf8(s.open->dir);
+        o.maxSize = s.open->maxSize;
+        o.maxFiles = s.open->maxFiles;
+        for (const IssuerRule& i : s.open->issuers)
+            o.issuers.push_back(ffi::SetIssuer{i.key, utf8(i.name), i.maxSize, i.maxFiles});
+        for (const AuthorRule& c : s.open->changes) {
+            ffi::SetChange ch;
+            if (c.author.size() != qsizetype(ch.author.bytes.size()))
+                continue;
+            std::memcpy(ch.author.bytes.data(), c.author.constData(), ch.author.bytes.size());
+            (ch.banned = c.banned, ch.below = c.below, ch.maxSize = c.maxSize, ch.maxFiles = c.maxFiles);
+            o.changes.push_back(ch);
+        }
+        f.open = std::move(o);
+    }
+    for (const MountRule& m : s.mounts) {
+        // §2: the version followed here now
+        const auto held = m_heldVersion ? m_heldVersion(m.key, m.id) : std::nullopt;
+        if (!held)
+            return std::unexpected(tr("The set handed the folder \"%1\" is not downloaded here any more.").arg(m.path));
+        ffi::SetMemberIn x;
+        x.root = held->root;
+        x.size = held->size;
+        x.path = utf8(m.path);
+        x.inner = std::pair{held->files, held->total};
+        x.mount = ffi::SetMountIn{m.key, bytesOf(m.id), m.maxSize, m.maxFiles};
+        in.push_back(std::move(x));
+    }
+    return {};
+}
+
+std::optional<Seed> Ed3kOwnSets::nodeKey(const QString& file) const
+{
+    QDir().mkpath(ownDir());
+    return loadOrCreateSecret(ownDir(), file, {});
+}
+
+void Ed3kOwnSets::loadAuthors(Set& s, const QJsonObject& o)
+{
+    if (const QJsonObject r = o.value(QStringLiteral("open")).toObject(); !r.isEmpty()) {
+        OpenRules rules;
+        rules.dir = r.value(QStringLiteral("dir")).toString();
+        rules.maxSize = std::uint64_t(r.value(QStringLiteral("maxSize")).toInteger());
+        rules.maxFiles = std::uint32_t(r.value(QStringLiteral("maxFiles")).toInteger());
+        for (const auto& v : r.value(QStringLiteral("issuers")).toArray()) {
+            const QJsonObject io = v.toObject();
+            const auto key = fromHex<32>(io.value(QStringLiteral("key")).toString());
+            if (!key)
+                continue;
+            rules.issuers.push_back(IssuerRule{*key, io.value(QStringLiteral("name")).toString(),
+                                               std::uint64_t(io.value(QStringLiteral("maxSize")).toInteger()),
+                                               std::uint32_t(io.value(QStringLiteral("maxFiles")).toInteger())});
+        }
+        for (const auto& v : r.value(QStringLiteral("changes")).toArray()) {
+            const QJsonObject co = v.toObject();
+            AuthorRule c;
+            c.author = QByteArray::fromHex(co.value(QStringLiteral("author")).toString().toLatin1());
+            c.banned = co.value(QStringLiteral("banned")).toBool();
+            c.below = std::uint64_t(co.value(QStringLiteral("below")).toInteger());
+            c.maxSize = std::uint64_t(co.value(QStringLiteral("maxSize")).toInteger());
+            c.maxFiles = std::uint32_t(co.value(QStringLiteral("maxFiles")).toInteger());
+            if (c.author.size() == 16)
+                rules.changes.push_back(c);
+        }
+        s.open = rules;
+    }
+    for (const auto& v : o.value(QStringLiteral("mounts")).toArray()) {
+        const QJsonObject mo = v.toObject();
+        const auto key = fromHex<32>(mo.value(QStringLiteral("key")).toString());
+        if (!key)
+            continue;
+        s.mounts.push_back(MountRule{mo.value(QStringLiteral("path")).toString(), *key,
+                                     QByteArray::fromHex(mo.value(QStringLiteral("id")).toString().toLatin1()),
+                                     std::uint64_t(mo.value(QStringLiteral("maxSize")).toInteger()),
+                                     std::uint32_t(mo.value(QStringLiteral("maxFiles")).toInteger())});
+    }
+    s.grant = QByteArray::fromBase64(o.value(QStringLiteral("grant")).toString().toLatin1());
+    if (const auto owner = fromHex<32>(o.value(QStringLiteral("partOwner")).toString()))
+        s.partOwner = ffi::Key32(*owner);
+    s.partSetId = QByteArray::fromHex(o.value(QStringLiteral("partSetId")).toString().toLatin1());
+    s.cert = QByteArray::fromBase64(o.value(QStringLiteral("cert")).toString().toLatin1());
+    s.newVersionDue = o.value(QStringLiteral("newVersionDue")).toBool();
+}
+
+void Ed3kOwnSets::saveAuthors(const Set& s, QJsonValueRef out)
+{
+    QJsonObject o = out.toObject();
+    if (s.open) {
+        QJsonArray issuers;
+        for (const IssuerRule& i : s.open->issuers)
+            issuers.append(QJsonObject{{QStringLiteral("key"), hex(i.key)},
+                                       {QStringLiteral("name"), i.name},
+                                       {QStringLiteral("maxSize"), qint64(i.maxSize)},
+                                       {QStringLiteral("maxFiles"), qint64(i.maxFiles)}});
+        QJsonArray changes;
+        for (const AuthorRule& c : s.open->changes)
+            changes.append(QJsonObject{{QStringLiteral("author"), QString::fromLatin1(c.author.toHex())},
+                                       {QStringLiteral("banned"), c.banned},
+                                       {QStringLiteral("below"), qint64(c.below)},
+                                       {QStringLiteral("maxSize"), qint64(c.maxSize)},
+                                       {QStringLiteral("maxFiles"), qint64(c.maxFiles)}});
+        o.insert(QStringLiteral("open"), QJsonObject{{QStringLiteral("dir"), s.open->dir},
+                                                     {QStringLiteral("maxSize"), qint64(s.open->maxSize)},
+                                                     {QStringLiteral("maxFiles"), qint64(s.open->maxFiles)},
+                                                     {QStringLiteral("issuers"), issuers},
+                                                     {QStringLiteral("changes"), changes}});
+    }
+    if (!s.mounts.empty()) {
+        QJsonArray mounts;
+        for (const MountRule& m : s.mounts)
+            mounts.append(QJsonObject{{QStringLiteral("path"), m.path},
+                                      {QStringLiteral("key"), hex(m.key)},
+                                      {QStringLiteral("id"), QString::fromLatin1(m.id.toHex())},
+                                      {QStringLiteral("maxSize"), qint64(m.maxSize)},
+                                      {QStringLiteral("maxFiles"), qint64(m.maxFiles)}});
+        o.insert(QStringLiteral("mounts"), mounts);
+    }
+    if (!s.grant.isEmpty())
+        o.insert(QStringLiteral("grant"), QString::fromLatin1(s.grant.toBase64()));
+    if (s.partOwner) {
+        o.insert(QStringLiteral("partOwner"), hex(*s.partOwner));
+        o.insert(QStringLiteral("partSetId"), QString::fromLatin1(s.partSetId.toHex()));
+    }
+    if (!s.cert.isEmpty())
+        o.insert(QStringLiteral("cert"), QString::fromLatin1(s.cert.toBase64()));
+    if (s.newVersionDue)
+        o.insert(QStringLiteral("newVersionDue"), true);
+    out = o;
 }
 
 } // namespace eMule::ed3k

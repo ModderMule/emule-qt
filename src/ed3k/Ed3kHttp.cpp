@@ -91,6 +91,7 @@ struct Ed3kHttp::Request {
     bool noBody = false;
     bool chunkTrailer = false;
     qsizetype trailerBytes = 0;
+    qsizetype reported = 0;  ///< body bytes told to Answers::progress
 
     ~Request()
     {
@@ -339,7 +340,8 @@ void Ed3kHttp::onReadyRead(std::uint64_t id)
         return;
     Request& r = *it->second;
     r.in.append(r.socket->readAll());
-    parse(r, false);
+    if (parse(r, false))
+        reportProgress(r);
 }
 
 void Ed3kHttp::onSocketError(std::uint64_t id)
@@ -518,6 +520,7 @@ void Ed3kHttp::finish(std::uint64_t id)
     const auto it = m_requests.find(id);
     if (it == m_requests.end())
         return;
+    reportProgress(*it->second);
     std::unique_ptr<Request> r = std::move(it->second);
     m_requests.erase(it);
     if (!r->rpc) {
@@ -539,6 +542,7 @@ void Ed3kHttp::fail(std::uint64_t id)
     const auto it = m_requests.find(id);
     if (it == m_requests.end())
         return;
+    reportProgress(*it->second);   // bytes of a broken transfer came in all the same
     std::unique_ptr<Request> r = std::move(it->second);
     m_requests.erase(it);
     if (!r->rpc)
@@ -550,6 +554,15 @@ void Ed3kHttp::fail(std::uint64_t id)
 void Ed3kHttp::drop(std::uint64_t id)
 {
     m_requests.erase(id);
+}
+
+void Ed3kHttp::reportProgress(Request& r)
+{
+    if (r.rpc || !m_answers.progress || (r.status != 200 && r.status != 206) || r.body.size() <= r.reported)
+        return;
+    const auto bytes = std::uint64_t(r.body.size() - r.reported);
+    r.reported = r.body.size();
+    m_answers.progress(r.ev.id, bytes);
 }
 
 QByteArray Ed3kHttp::requestBytes(const Request& r) const

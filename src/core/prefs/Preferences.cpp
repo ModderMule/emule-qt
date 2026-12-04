@@ -921,6 +921,7 @@ struct Preferences::Data {
     bool ed3kLan = false;              // LAN discovery
     bool ed3kAutoIndexNode = false;    // dial eD2K servers' ST_ED3K index nodes
     bool ed3kForceOpen = false;        // operator: node reachable, no NAT tests (§9.2 first nodes)
+    bool ed3kPlayFewRanges = true;     // a player waits: few block requests outstanding (§12.6), YAML only
     bool ed3kHide = false;             // hiding (hops.md §1): new searches, downloads, shares anonymous
     bool ed3kAnonHttp = false;         // HTTP sources of anonymous downloads through the report proxy
     int ed3kHops = 1;                  // 0 to 3, every use (0: deniable, hops.md §2.6)
@@ -3025,6 +3026,8 @@ bool Preferences::ed3kLan() const { return get(&Data::ed3kLan); }
 void Preferences::setEd3kLan(bool val) { set(&Data::ed3kLan, val); }
 bool Preferences::ed3kForceOpen() const { return get(&Data::ed3kForceOpen); }
 void Preferences::setEd3kForceOpen(bool val) { set(&Data::ed3kForceOpen, val); }
+bool Preferences::ed3kPlayFewRanges() const { return get(&Data::ed3kPlayFewRanges); }
+void Preferences::setEd3kPlayFewRanges(bool val) { set(&Data::ed3kPlayFewRanges, val); }
 bool Preferences::ed3kAutoIndexNode() const { return get(&Data::ed3kAutoIndexNode); }
 void Preferences::setEd3kAutoIndexNode(bool val) { set(&Data::ed3kAutoIndexNode, val); }
 bool Preferences::ed3kHide() const { return get(&Data::ed3kHide); }
@@ -6790,6 +6793,7 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kDeclineUrls = urls(e3["declineUrls"]);
             m_data->ed3kLan = e3["lan"].as<bool>(m_data->ed3kLan);
             m_data->ed3kForceOpen = e3["forceOpen"].as<bool>(m_data->ed3kForceOpen);
+            m_data->ed3kPlayFewRanges = e3["playFewRanges"].as<bool>(m_data->ed3kPlayFewRanges);
             m_data->ed3kAutoIndexNode = e3["autoIndexNode"].as<bool>(m_data->ed3kAutoIndexNode);
             m_data->ed3kHide = e3["hide"].as<bool>(m_data->ed3kHide);
             m_data->ed3kAnonHttp = e3["anonHttp"].as<bool>(m_data->ed3kAnonHttp);
@@ -8417,6 +8421,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "udpPort" << YAML::Value << static_cast<int>(m_data->ed3kUdpPort);
     out << YAML::Key << "lan" << YAML::Value << m_data->ed3kLan;
     out << YAML::Key << "forceOpen" << YAML::Value << m_data->ed3kForceOpen;
+    out << YAML::Key << "playFewRanges" << YAML::Value << m_data->ed3kPlayFewRanges;
     out << YAML::Key << "autoIndexNode" << YAML::Value << m_data->ed3kAutoIndexNode;
     out << YAML::Key << "hide" << YAML::Value << m_data->ed3kHide;
     out << YAML::Key << "anonHttp" << YAML::Value << m_data->ed3kAnonHttp;

@@ -49,11 +49,11 @@ constexpr qint64 kSettleFirstMaxS = 3 * 3600;
 /// below 1 credit nothing is minted that a relay or the gas grant takes (§4.3, §6.6)
 constexpr std::uint64_t kSettleFirstMicro = 1'000'000;
 /// settle to spend: 2 to 10 min after it is wanted, at most once per hour, receipts at least
-/// 30 min old (§6.2: not right after a transfer)
+/// 1 h old (§6.2 Minimum age)
 constexpr int kSpendSettleMinMs = 2 * 60'000;
 constexpr int kSpendSettleMaxMs = 10 * 60'000;
 constexpr qint64 kSpendSettleGapS = 3600;
-constexpr std::uint64_t kSpendMinAgeS = 30 * 60;
+constexpr std::uint64_t kSpendMinAgeS = 3600;
 /// the earning rate's window
 constexpr std::int64_t kEarnWindowMs = 15 * 60'000;
 /// §9.1: the anonymous credit key (a secret) and the anonymous node ID it belongs to (hex)
@@ -1274,7 +1274,7 @@ void Ed3kCredit::settleFirst()
     if (now < m_settleAt)
         return;
     m_settleAt = 0;   // again after another wait, while nothing came of it
-    const auto ok = engine->creditSettle(m_session.now());
+    const auto ok = engine->creditSettleAged(m_session.now(), kSpendMinAgeS);   // §6.2 Minimum age
     logEd3k(QStringLiteral("ed3k: credits: settling %1 receipt(s)%2%3")
                 .arg(argStr(m_status.pendingReceipts), *m_status.coin ? QString() : QStringLiteral(" through a peer: no gas"),
                      ok ? QString() : QStringLiteral(" failed (error %1)").arg(int(ok.error()))));

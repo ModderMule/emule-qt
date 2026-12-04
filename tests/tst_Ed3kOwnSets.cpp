@@ -6,9 +6,12 @@
 /// catalogue's members sealed into .sealed/ (no plain root shared), a voucher holder opens one;
 /// a restart publishes the version kept; unpublish ends the head (setUnpublish); hops.md §1: a set
 /// goes under its files' key, mixed keys refused, a file of the other key offers that key, a set of
-/// a hiding node goes out under the anonymous key.
+/// a hiding node goes out under the anonymous key. multi-author-set.md: a co-owner on B joins
+/// with the invitation and publishes the set (seq the time), a follower takes it; open parts with
+/// an issuer, a part made on B certified by A's issuer key, seen by a follower.
 
 #include "Ed3kDownloads.h"
+#include "Ed3kNames.h"
 #include "Ed3kOwnSets.h"
 #include "Ed3kOwnSetsBridge.h"
 #include "Ed3kPaid.h"
@@ -176,6 +179,8 @@ private slots:
     void aHidingNodePublishesUnderTheAnonymousKey();
     void shareUnderKeyMovesTheFilesAlong();
     void aChangedFolderPublishesANewVersion();
+    void aCoOwnerPublishesTheSet();
+    void aCertifiedPartIsSeenByAFollower();
     void cleanupTestCase();
     void cleanup() { QTest::qWait(10); }
 
@@ -510,7 +515,8 @@ void tst_Ed3kOwnSets::theIpcListsPublishesAndRetitles()
     QVERIFY(seen);
     // an unknown id, an unknown action
     IpcMessage bad(IpcMsgType::Ed3kOwnSetControl);
-    bad.append(qint64(9));
+    // was: bad.append(qint64(9)); (9 is now "remove a mount", multi-author-set.md)
+    bad.append(qint64(99));
     bad.append(id);
     QVERIFY(!ask(&Ed3kOwnSetsBridge::handleRequest, std::move(bad)).fieldBool(0));
     IpcMessage none(IpcMsgType::GetEd3kOwnSetLink);
@@ -727,4 +733,137 @@ void tst_Ed3kOwnSets::aChangedFolderPublishesANewVersion()
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kOwnSets)
+// multi-author-set.md §1: the owner names B's co-owner key; B joins with the invitation and
+// publishes its own folder as the set (one signature, required 1); a follower takes B's version
+void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
+{
+    // B publishes here: its lookups need it connected (it only held records so far)
+    const ::ed3k::Node aNode = nodeOf(m_a);
+    m_b.post([aNode](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&aNode, 1}); });
+    QTRY_VERIFY_WITH_TIMEOUT(m_b.contactCount() > 0, 20000);
+    QTest::qWait(2000);
+    QTemporaryDir coDir;
+    Ed3kOwnSets co(m_b, coDir.path());
+    QVERIFY(co.isStarted());
+    const QString coKey = co.coOwnerKey();
+    QCOMPARE(coKey.size(), 52);
+    QCOMPARE(co.coOwnerKey(), coKey);   // made once
+    const QString link = m_own->info(m_openId)->link;
+    QVERIFY(!link.isEmpty());
+    const std::uint64_t before = m_own->info(m_openId)->seq;
+    auto r = m_own->setCoOwners(m_openId, {coKey});
+    QVERIFY2(r, qPrintable(r ? QString() : r.error()));
+    QVERIFY(waitVersion(m_openId));
+    auto info = m_own->info(m_openId);
+    QCOMPARE(info->coOwners.size(), 2);
+    QVERIFY(!info->coOwned);
+    // the link still names the owner; the version is at least the time
+    QCOMPARE(info->link, link);
+    QVERIFY(info->seq > before);
+    const auto invite = m_own->coOwnerInvite(m_openId);
+    QVERIFY(invite && invite->startsWith(QStringLiteral("ed3kgrant:")));
+    // an invitation naming another key is refused
+    QTemporaryDir otherDir;
+    Ed3kOwnSets other(m_b, otherDir.path());
+    QVERIFY(!other.joinCoOwner(*invite, QStringLiteral("x"), m_folder, {}));
+    QVERIFY(!co.joinCoOwner(QStringLiteral("ed3kgrant:abc"), QStringLiteral("x"), m_folder, {}));
+
+    const QString coFolder = QDir(m_files.path()).filePath(QStringLiteral("CoOwned"));
+    QVERIFY(writeFile(QDir(coFolder).filePath(QStringLiteral("co.bin")), payload(40 * 1024 + 7, 41)));
+    QSignalSpy done(&co, &Ed3kOwnSets::versionDone);
+    // seq is the time in seconds: within the owner's second both versions would tie
+    QTest::qWait(1100);
+    const auto joined = co.joinCoOwner(*invite, QStringLiteral("Holiday"), coFolder, {});
+    QVERIFY2(joined, qPrintable(joined ? QString() : joined.error()));
+    QCOMPARE(*joined, m_openId);
+    QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), 60000);
+    QVERIFY(done.at(0).at(2).toBool());
+    const auto coInfo = co.info(*joined);
+    QVERIFY(coInfo && coInfo->coOwned && coInfo->published);
+    QCOMPARE(coInfo->link, link);
+    QVERIFY(coInfo->seq > info->seq);
+    QCOMPARE(coInfo->files, 1);
+
+    Follower d;
+    QVERIFY(d.start(m_dd.path(), nodeOf(m_a)));
+    QTRY_VERIFY_WITH_TIMEOUT(d.session->contactCount() > 0, 20000);
+    const auto did = d.sets->follow(link, Ed3kSets::Policy::Download, QStringList{});
+    QVERIFY2(did, qPrintable(did ? QString() : did.error()));
+    // the newest version of either author: B's
+    QTRY_VERIFY_WITH_TIMEOUT(d.sets->info(*did)->seq == coInfo->seq, 120000);
+    QTRY_VERIFY_WITH_TIMEOUT(readFile(QDir(d.sets->info(*did)->dir).filePath(QStringLiteral("co.bin"))) == payload(40 * 1024 + 7, 41),
+                             120000);
+    d.stop();
+    // one author again: the owner publishes without a grant next
+    r = m_own->setCoOwners(m_openId, {});
+    QVERIFY(r);
+}
+
+// §3: rules of open parts naming A's issuer key; a part made on B, certified by A, a follower
+// finds it below the parts' folder
+void tst_Ed3kOwnSets::aCertifiedPartIsSeenByAFollower()
+{
+    // a new set of A's with open parts
+    const QString folder = QDir(m_files.path()).filePath(QStringLiteral("Guestbook"));
+    QVERIFY(writeFile(QDir(folder).filePath(QStringLiteral("index.html")), payload(2 * 1024 + 1, 51)));
+    const auto id = m_own->create(QStringLiteral("Guestbook"), folder, {}, Ed3kOwnSets::Kind::Open);
+    QVERIFY(id);
+    QVERIFY(waitVersion(*id));
+    const QString issuer = m_own->issuerKey();
+    QCOMPARE(issuer.size(), 52);
+    Ed3kOwnSets::OpenRules rules;
+    rules.dir = QStringLiteral("/guests/");
+    rules.maxFiles = 4;
+    rules.issuers.push_back(Ed3kOwnSets::IssuerRule{*Ed3kNames::keyFromText(issuer), QStringLiteral("club"), 0, 0});
+    auto r = m_own->setOpen(*id, rules);
+    QVERIFY2(r, qPrintable(r ? QString() : r.error()));
+    QVERIFY(waitVersion(*id));
+    QCOMPARE(m_own->info(*id)->open->dir, QStringLiteral("guests"));
+    // a hidden set takes no parts
+    const QString link = m_own->info(*id)->link;
+
+    // the part on B: its own key, then the certificate of that key
+    QTemporaryDir partDir;
+    Ed3kOwnSets author(m_b, partDir.path());
+    const QString partFolder = QDir(m_files.path()).filePath(QStringLiteral("Visitor"));
+    QVERIFY(writeFile(QDir(partFolder).filePath(QStringLiteral("hello.txt")), payload(1024 + 3, 52)));
+    QVERIFY(!author.createPart(QStringLiteral("ed3k:set?s=abc"), {}, partFolder, {}));
+    QSignalSpy done(&author, &Ed3kOwnSets::versionDone);
+    const auto part = author.createPart(link, QStringLiteral("Hello"), partFolder, {});
+    QVERIFY2(part, qPrintable(part ? QString() : part.error()));
+    QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), 60000);
+    QVERIFY(done.at(0).at(2).toBool());
+    const QString authorKey = author.info(*part)->authorKey;
+    QCOMPARE(authorKey.size(), 52);
+    QCOMPARE(author.info(*part)->kind, Ed3kOwnSets::Kind::Part);
+    // a certificate of another key is refused
+    const auto wrong = m_own->issueCert(issuer, QStringLiteral("Alice"), 30);
+    QVERIFY(wrong);
+    QVERIFY(!author.setPartCert(*part, *wrong));
+    const auto cert = m_own->issueCert(authorKey, QStringLiteral("Alice"), 30);
+    QVERIFY2(cert, qPrintable(cert ? QString() : cert.error()));
+    QVERIFY(cert->startsWith(QStringLiteral("ed3kcert:")));
+    done.clear();
+    r = author.setPartCert(*part, *cert);
+    QVERIFY2(r, qPrintable(r ? QString() : r.error()));
+    QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), 60000);
+    QVERIFY(done.at(0).at(2).toBool());
+    QCOMPARE(author.info(*part)->certName, QStringLiteral("Alice"));
+    QCOMPARE(author.info(*part)->seq, std::uint64_t(2));
+
+    // a follower of the set finds the part (its first version with rules searches them)
+    QTemporaryDir followDir;
+    Follower f;
+    QVERIFY(f.start(followDir.path(), nodeOf(m_a)));
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    const auto fid = f.sets->follow(link, Ed3kSets::Policy::Browse);
+    QVERIFY2(fid, qPrintable(fid ? QString() : fid.error()));
+    QTRY_VERIFY_WITH_TIMEOUT(!f.sets->info(*fid)->parts.empty(), 120000);
+    const auto p = f.sets->info(*fid)->parts.front();
+    QCOMPARE(p.seq, std::uint64_t(2));
+    QCOMPARE(p.files, 1);
+    f.stop();
+}
+
 #include "tst_Ed3kOwnSets.moc"
+

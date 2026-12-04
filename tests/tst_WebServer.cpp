@@ -794,6 +794,7 @@ private slots:
     void previewTakesAPieceWithNoLengthFromTheFileOnDisk();
     void previewEndProbeIsNotWaitedOut();
     void ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn();
+    void ed3kPreviewSeekSteersFromTheNewestPlayerOnly();
     void ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff();
     void torrentPreviewWaitsAndFetches();
     void torrentPreviewOfASkippedFileIsRefused();
@@ -2690,7 +2691,7 @@ void tst_WebServer::ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn()
     QElapsedTimer since;
     since.start();
     QList<qint64> offsets;
-    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset) {
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool) {
         offsets << offset;
         UsenetStreamSource src;
         src.found = true;
@@ -2717,11 +2718,72 @@ void tst_WebServer::ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn()
     QVERIFY(std::ranges::all_of(offsets, [](qint64 o) { return o >= kSeek; }));
 }
 
+void tst_WebServer::ed3kPreviewSeekSteersFromTheNewestPlayerOnly()
+{
+    // VLC seeks: it hangs up and asks again from elsewhere. The old wait stops, and
+    // while two requests run only the newest steers what is fetched first.
+    constexpr qint64 kSize = 64 * 1024 * 1024;
+    constexpr qint64 kOld = 1024;
+    constexpr qint64 kNew = 32 * 1024 * 1024;
+    QList<std::pair<qint64, bool>> calls;
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool steer) {
+        calls.append({offset, steer});
+        UsenetStreamSource src;
+        src.found = true;
+        src.fileName = QStringLiteral("movie.mkv");
+        src.totalSize = kSize;
+        src.pieces = {{QStringLiteral("/nonexistent"), 0, 0, kSize}};
+        src.availableEnd = offset;   // never there
+        return src;
+    });
+    m_preferences->setDownloadSeeking(true);
+    const auto restore = qScopeGuard([this] {
+        m_preferences->setDownloadSeeking(false);
+        m_webServer->setEd3kStreamResolver({});
+    });
+
+    const QString root(64, QLatin1Char('c'));
+    const QByteArray path = QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                .arg(root, m_webServer->streamToken()).toUtf8();
+    auto open = [&](qint64 from) {
+        auto* sock = new QTcpSocket(this);
+        sock->connectToHost(QHostAddress::LocalHost, m_port);
+        if (!sock->waitForConnected(3000))
+            return sock;
+        sock->write("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes="
+                    + QByteArray::number(from) + "-\r\n\r\n");
+        sock->flush();
+        return sock;
+    };
+    auto asked = [&](qint64 offset, bool steer) {
+        return std::ranges::count(calls, std::pair{offset, steer});
+    };
+
+    QTcpSocket* a = open(kOld);
+    QTRY_VERIFY(asked(kOld, true) >= 2);
+    QTcpSocket* b = open(kNew);
+    QTRY_VERIFY(asked(kNew, true) >= 2);
+    // a still waits, but steers no more
+    QTRY_VERIFY(asked(kOld, false) >= 2);
+
+    // a hangs up: its wait ends
+    a->abort();
+    a->deleteLater();
+    QTest::qWait(600);
+    const auto oldCalls = asked(kOld, false) + asked(kOld, true);
+    QTest::qWait(1000);
+    QCOMPARE(asked(kOld, false) + asked(kOld, true), oldCalls);
+    // b goes on steering
+    QVERIFY(asked(kNew, false) == 0);
+    b->abort();
+    b->deleteLater();
+}
+
 void tst_WebServer::ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff()
 {
     // Off (the default): the file resolver serves the part file as it is
     bool asked = false;
-    m_webServer->setEd3kStreamResolver([&](const QString&, qint64) {
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64, bool) {
         asked = true;
         return UsenetStreamSource{};
     });

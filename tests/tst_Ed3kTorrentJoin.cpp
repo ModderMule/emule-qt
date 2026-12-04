@@ -721,6 +721,8 @@ void tst_Ed3kTorrentJoin::aFirstSetSearchThatFindsNothingEnds()
     const BtAddResult added = bt.addTorrentFile(m_torrent, dir + QStringLiteral("/Incoming"));
     QCOMPARE(added.outcome, BtAddOutcome::Added);
     QTRY_VERIFY_WITH_TIMEOUT(join.hasJoin(added.id), kTimeoutMs);
+    // the candidates' name lookups wait for the first set search (#300)
+    QVERIFY(join.setSearchFirst(added.id));
     // the peer has no records: the lookups end and AliasFound follows
     QTest::qWait(3000);
     QVERIFY(join.hasJoin(added.id));

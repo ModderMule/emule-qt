@@ -380,7 +380,12 @@ void URLClient::sendCancelTransfer()
 
 void URLClient::checkDownloadTimeout()
 {
-    // Use base class timeout checking with HTTP-specific behavior
+    // a player seeked: its bytes over a new connection first, even while this range stalls
+    if (const PartFile* file = reqFile(); file && followsSeeks() && socket()
+        && !pendingBlocks().empty() && streamWantsUs(*file)) {
+        reaimAtStream();
+        return;
+    }
     UpDownClient::checkDownloadTimeout();
 }
 
@@ -645,6 +650,39 @@ bool URLClient::dialNextAddress(EMSocket* failed, const QString& reason)
             connectToHost();
     }, Qt::QueuedConnection);
     return true;
+}
+
+bool URLClient::streamWantsUs(const PartFile& file)
+{
+    if (m_rangeStart == kNoRange
+        || (m_streamCheck.isValid() && !m_streamCheck.hasExpired(kStreamCheckMs)))
+        return false;
+    m_streamCheck.start();
+    const std::optional<PartFile::StreamWait> wait = file.streamWait(this);
+    if (!wait || (!completeSource() && !isPartAvailable(static_cast<uint32>(wait->at / PARTSIZE))))
+        return false;
+    const uint64 soon = std::max<uint64>(uint64{downDatarate()} * kStreamSoonSecs, kStreamSoonMin);
+    if (wait->fetchedBy)   // ahead in this range
+        return wait->at > m_rangeStart && wait->at - m_rangeStart > soon;
+    if (wait->fetched)     // another source brings it
+        return false;
+    // nobody: unless this range ends soon and the next one starts there
+    return m_reqEnd >= m_rangeStart && m_reqEnd - m_rangeStart > soon;
+}
+
+void URLClient::reaimAtStream()
+{
+    logDebug([&]() -> QString { return QStringLiteral("URLClient: %1 leaves byte %2 for a player's seek")
+                 .arg(argStr(m_urlHost), argStr(m_rangeStart)); });
+    releaseSocket(/*destroy*/ true);
+    clearDownloadBlockRequests();
+    m_rangeStart = kNoRange;
+    setConnectingState(ConnectingState::DirectTCP);
+    // queued: the old socket is still in its read
+    QMetaObject::invokeMethod(this, [this] {
+        if (!socket() && connectingState() == ConnectingState::DirectTCP)
+            connectToHost();
+    }, Qt::QueuedConnection);
 }
 
 bool URLClient::serverReached() const

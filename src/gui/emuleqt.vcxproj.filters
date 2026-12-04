@@ -448,6 +448,9 @@
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\Ed3kSellDialogs.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1130,6 +1133,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\Ed3kSellDialogs.h">

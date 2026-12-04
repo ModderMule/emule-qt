@@ -950,6 +950,9 @@
     <ClInclude Include="utils\ArgStr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\CounterRate.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\CreditsText.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1086,6 +1089,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="geo\IP2Country.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="transfer\EndgameTrim.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="transfer\ImportParts.h">

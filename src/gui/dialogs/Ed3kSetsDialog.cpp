@@ -57,6 +57,9 @@ using Ipc::IpcMsgType;
 namespace {
 
 QPointer<Ed3kSetsDialog> s_dialog;
+// feature pages behind Help, by tab
+constexpr auto kSetsHelpUrl = "https://emule-qt.org/features/ed3k-sets/";
+constexpr auto kLiveHelpUrl = "https://emule-qt.org/features/live-streaming/";
 
 enum SetCol { SetName = 0, SetAuthor, SetVersion, SetFiles, SetSize, SetPolicy, SetState };
 enum MemberCol { MemberName = 0, MemberSize, MemberState };
@@ -216,9 +219,22 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
     liveLayout->addLayout(liveSide);
     m_tabs->addTab(livePage, tr("Live Streams"));
 
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    // Help in the box: HelpRole keeps the platform order (macOS left, Windows after Close)
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close | QDialogButtonBox::Help, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
+    connect(buttons, &QDialogButtonBox::helpRequested, this, [this, livePage] {
+        QDesktopServices::openUrl(QUrl(QString::fromLatin1(m_tabs->currentWidget() == livePage ? kLiveHelpUrl : kSetsHelpUrl)));
+    });
     layout->addWidget(buttons);
+    // one Help, the page of the tab shown
+    QPushButton* help = buttons->button(QDialogButtonBox::Help);
+    help->setObjectName(QStringLiteral("ed3kSetsHelp"));
+    const auto helpTip = [this, help, livePage] {
+        help->setToolTip(m_tabs->currentWidget() == livePage ? tr("How to broadcast and watch live streams (emule-qt.org)")
+                                                             : tr("How to follow and publish ed3k sets (emule-qt.org)"));
+    };
+    connect(m_tabs, &QTabWidget::currentChanged, this, helpTip);
+    helpTip();
 
     connect(m_sets, &QTreeWidget::currentItemChanged, this, &Ed3kSetsDialog::onSetChanged);
     connect(m_follow, &QPushButton::clicked, this, &Ed3kSetsDialog::followLink);

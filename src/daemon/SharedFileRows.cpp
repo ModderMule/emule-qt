@@ -67,7 +67,7 @@ std::unordered_map<MD4Key, SharedFileLoad> sharedFileLoads()
         ++loads[MD4Key(c->reqUpFileId())].queuedClients;
     });
     theApp.uploadQueue->forEachUploading([&](UpDownClient* c) {
-        loads[MD4Key(c->reqUpFileId())].uploadDataRate += c->upDatarate();
+        loads[MD4Key(c->reqUpFileId())].uploadDataRate += c->upDatarateRecent();
     });
     return loads;
 }
@@ -83,7 +83,7 @@ SharedFileLoad sharedFileLoad(const uint8* fileHash)
     });
     theApp.uploadQueue->forEachUploading([&](UpDownClient* c) {
         if (md4equ(c->reqUpFileId(), fileHash))
-            load.uploadDataRate += c->upDatarate();
+            load.uploadDataRate += c->upDatarateRecent();
     });
     return load;
 }

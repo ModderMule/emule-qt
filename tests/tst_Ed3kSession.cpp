@@ -31,11 +31,13 @@ private slots:
     void peerFilterDropsBothWays();
     void derivedUserHashIsTheNodes();
     void stateSavedOnStopAndLoaded();
+    void brokenKadStoreDoesNotStopTheStart();
     void brokenKeyFileIsNotReplaced();
     void httpAnswersFromLiteralAddress_data();
     void httpAnswersFromLiteralAddress();
     void httpResolvesNameAndAsksFirst();
     void httpAnonReportsGoOnlyThroughTheReportProxy();
+    void httpProgressCountsBodyBytesAsTheyCome();
     void rpcUrlRule();
     void rpcCancelDropsTheCall();
     void rpcPostedToTheConfiguredEndpoint();
@@ -230,6 +232,27 @@ void tst_Ed3kSession::stateSavedOnStopAndLoaded()
     b.stop();
 }
 
+// kadstore.dat is read on a worker during start(): a blob that does not parse is dropped
+void tst_Ed3kSession::brokenKadStoreDoesNotStopTheStart()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QDir().mkpath(stateDir(dir.path())));
+    QFile store(QDir(stateDir(dir.path())).filePath(QStringLiteral("kadstore.dat")));
+    QVERIFY(store.open(QIODevice::WriteOnly));
+    store.write(QByteArray(4096, '\x5a'));
+    store.close();
+
+    Ed3kSession s;
+    QVERIFY(s.start(loopback(dir.path())));
+    QVERIFY(s.isRunning());
+    s.stop();
+    // started again with no file left behind by a broken one: still fine
+    Ed3kSession again;
+    QVERIFY(again.start(loopback(dir.path())));
+    again.stop();
+}
+
 void tst_Ed3kSession::brokenKeyFileIsNotReplaced()
 {
     QTemporaryDir dir;
@@ -403,6 +426,49 @@ void tst_Ed3kSession::httpAnonReportsGoOnlyThroughTheReportProxy()
     QTRY_VERIFY_WITH_TIMEOUT(proxied.contains("CONNECT 127.0.0.1:"), 5000);
     QVERIFY(!target.hasPendingConnections());
     http.clear();
+}
+
+// the live rate of an HTTP source: body bytes reported as they arrive, all of them before
+// the answer, never the headers
+void tst_Ed3kSession::httpProgressCountsBodyBytesAsTheyCome()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTcpSocket* peer = nullptr;
+    connect(&server, &QTcpServer::newConnection, this, [&] { peer = server.nextPendingConnection(); });
+    std::uint64_t progressed = 0;
+    std::uint64_t atAnswer = 0;
+    QByteArray body;
+    Ed3kHttp::Answers answers{[](std::uint64_t, const ::ed3k::Address&) { return true; }, [](std::uint64_t) {},
+                              [&](std::uint64_t, std::uint16_t, const QByteArray&, const QByteArray& b) {
+                                  atAnswer = progressed;
+                                  body = b;
+                              },
+                              [](std::uint64_t) {}};
+    answers.progress = [&](std::uint64_t id, std::uint64_t bytes) {
+        QCOMPARE(id, std::uint64_t(21));
+        progressed += bytes;
+    };
+    Ed3kHttp http(answers, QStringLiteral("eMuleQt/test"));
+    ::ed3k::event::HttpRequest req{};
+    req.id = 21;
+    req.method = ED3K_HTTP_GET;
+    req.url = "http://127.0.0.1:" + std::to_string(server.serverPort()) + "/f";
+    req.addr = ::ed3k::Address::v4(127, 0, 0, 1, server.serverPort());
+    req.port = server.serverPort();
+    req.maxLen = 1 << 20;
+    req.timeoutS = 10;
+    http.start(req);
+    QTRY_VERIFY_WITH_TIMEOUT(peer != nullptr, 5000);
+    const QByteArray first(3000, 'a');
+    const QByteArray second(5000, 'b');
+    peer->write("HTTP/1.1 206 Partial Content\r\nContent-Length: 8000\r\n\r\n" + first);
+    QTRY_COMPARE_WITH_TIMEOUT(progressed, std::uint64_t(first.size()), 5000);   // before the rest is there
+    QVERIFY(body.isEmpty());
+    peer->write(second);
+    QTRY_COMPARE_WITH_TIMEOUT(body.size(), qsizetype(8000), 5000);
+    QCOMPARE(atAnswer, std::uint64_t(8000));
+    QCOMPARE(progressed, std::uint64_t(8000));
 }
 
 void tst_Ed3kSession::rpcUrlRule()

@@ -629,6 +629,8 @@ if(EMULE_ED3K)
     # PowerShare on ed3k: the lane, source counts by root, requesters and uploaded bytes
     emule_add_test(tst_Ed3kPowerShare FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kPowerShare PROPERTIES TIMEOUT 400)
+    # endgame trim of ed3k downloads: slow and incomplete streams go (Ed3kJoinBase::endgameDrops)
+    emule_add_test(tst_Ed3kEndgame FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     # filter lists (Ed3kFilters: follow, a FilterFetch answered, judging) and their IPC
     emule_add_test(tst_Ed3kFilters FOLDER "Ed3k"
         SOURCES tst_Ed3kFilters.cpp
@@ -797,6 +799,13 @@ if(EMULE_ED3K)
         target_compile_definitions(tst_Ed3kEd2kJoinLive PRIVATE EMULECORED_PATH=$<TARGET_FILE:emulecored>)
         set_tests_properties(tst_Ed3kEd2kJoinLive PROPERTIES LABELS "live" TIMEOUT 2400 RESOURCE_LOCK ed2k_port)
         set_property(TEST tst_Ed3kEd2kJoinLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=2100000")
+        # live streams end to end: 3 cores on a private ed3k network, ffmpeg HLS, channel search,
+        # ffprobe of the played stream (EMULE_ED3K_STREAM_LIVE=1)
+        emule_add_test(tst_Ed3kLiveStreamLive FOLDER "Ed3k" LIBRARIES eMule::Ipc)
+        add_dependencies(tst_Ed3kLiveStreamLive emulecored)
+        target_compile_definitions(tst_Ed3kLiveStreamLive PRIVATE EMULECORED_PATH=$<TARGET_FILE:emulecored>)
+        set_tests_properties(tst_Ed3kLiveStreamLive PROPERTIES LABELS "live" TIMEOUT 900)
+        set_property(TEST tst_Ed3kLiveStreamLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=840000")
     endif()
 endif()
 
@@ -1049,6 +1058,7 @@ emule_add_test(tst_Ed3kOwnSetDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellDialogs.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSetAuthorDialogs.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"

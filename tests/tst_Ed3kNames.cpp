@@ -450,7 +450,10 @@ void tst_Ed3kNames::theGateRefusesOtherHostsAndSites()
     QCOMPARE(request(port, "evil.example:" + p, "/", kUser).status, 421);      // DNS rebinding
     QCOMPARE(request(port, "127.0.0.1:" + p, "/", kUser).status, 421);
     QCOMPARE(request(port, host.left(host.size() - p.size()) + "1", "/", kUser).status, 421);   // another port
-    QCOMPARE(request(port, host, "/", kUser, "POST").status, 405);
+    // QCOMPARE(request(port, host, "/", kUser, "POST").status, 405); (before §6.6)
+    QCOMPARE(request(port, host, "/", kUser, "POST").status, 403);   // POST only same-origin
+    QCOMPARE(request(port, host, "/", "Sec-Fetch-Site: same-origin\r\n", "POST").status, 405);   // no open
+    QCOMPARE(request(port, host, "/", kUser, "PUT").status, 405);
     QCOMPARE(request(port, host, "/", "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: no-cors\r\n").status, 403);
     QCOMPARE(request(port, host, "/", {}).status, 403);   // no Sec-Fetch-Site
     // a readable host only for the user: a page cannot make the client resolve a name
