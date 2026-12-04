@@ -66,6 +66,9 @@
     <ClCompile Include="archive\ExternalUnpacker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="archive\ArchiveVolumeWriter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="archive\ArchiveUnpack.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -885,6 +888,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="archive\ExternalUnpacker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="archive\ArchiveVolumeWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="net\HttpDefaults.h">

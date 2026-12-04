@@ -593,6 +593,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     src.totalSize = qint64(info->size);
     src.availableEnd = qint64(*held);
     src.complete = info->state == ed3k::Ed3kDownloadInfo::State::Complete;
+    src.progress = qint64(info->done);
     src.pieces = {{info->path, 0, 0, qint64(info->size)}};
 #endif
     return src;

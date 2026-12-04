@@ -741,18 +741,21 @@ void UpDownClient::clearDownloadBlockRequests()
 // createBlockRequests
 // ===========================================================================
 
-void UpDownClient::createBlockRequests(int blockCount)
+void UpDownClient::createBlockRequests(int blockCount, int maxPending)
 {
     if (!m_reqFile || blockCount <= 0)
         return;
 
     // eMule 2026 bandwidth: 3x headroom for deep pipelines on fast links. MFC default: 2 * blockCount
-    if (static_cast<int>(m_pendingBlocks.size()) > 3 * blockCount)
+    const int pending = static_cast<int>(m_pendingBlocks.size());
+    if (maxPending < 0 && pending > 3 * blockCount)
         return;
 
     // Subtract unqueued (not-yet-sent) blocks from request count
-    for (const auto* pending : m_pendingBlocks)
-        blockCount -= static_cast<int>(pending->queued == 0);
+    for (const auto* p : m_pendingBlocks)
+        blockCount -= static_cast<int>(p->queued == 0);
+    if (maxPending >= 0)
+        blockCount = std::min(blockCount, maxPending - pending);
 
     if (blockCount <= 0)
         return;
@@ -814,7 +817,17 @@ void UpDownClient::sendBlockRequests()
     else
         blockCount = 3;
 
-    createBlockRequests(blockCount);
+    // A player waits for bytes (PartFile::playerWindow): ask ~1.5 s of this source
+    // ahead, not 3 × blockCount. eD2K cannot take a request back, so whatever was
+    // asked before a seek arrives before the seek's bytes do.
+    int maxPending = -1;
+    if (const std::optional<Gap> play = m_reqFile->playerWindow()) {
+        const int playBlocks = static_cast<int>(downDatarate() * 3 / 2 / EMBLOCKSIZE) + 1;
+        blockCount = std::min(blockCount, std::max(2, playBlocks));
+        maxPending = blockCount;
+        dropUnsentBlocksOutside(*play);
+    }
+    createBlockRequests(blockCount, maxPending);
 
     // Gated: this runs once per completed block, straight out of the socket read
     // path, and every line costs a write(2) plus an IPC broadcast frame to each
@@ -1308,6 +1321,31 @@ void UpDownClient::addPayloadDown(uint64 bytes)
     if (bytes > 0 && m_reqFile) {
         if (AnalyzerRecord* r = analyzerRecord())
             r->addDownloaded(bytes, !m_completeSource, m_reqFile->sourceCount());
+    }
+}
+
+// ===========================================================================
+// dropUnsentBlocksOutside (private)
+// ===========================================================================
+
+void UpDownClient::dropUnsentBlocksOutside(const Gap& window)
+{
+    // only if this source can serve the window; else its blocks would just come back
+    const uint32 part = static_cast<uint32>(window.start / PARTSIZE);
+    if (!m_reqFile || !(m_completeSource || isPartAvailable(part)))
+        return;
+    for (auto it = m_pendingBlocks.begin(); it != m_pendingBlocks.end();) {
+        Pending_Block_Struct* p = *it;
+        const bool outside = p->block
+            && (p->block->endOffset < window.start || p->block->startOffset > window.end);
+        if (p->queued || !outside) {
+            ++it;
+            continue;
+        }
+        it = m_pendingBlocks.erase(it);
+        m_reqFile->removeBlockFromList(p->block);
+        clearPendingBlockRequest(p);
+        delete p;
     }
 }
 

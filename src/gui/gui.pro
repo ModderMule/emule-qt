@@ -146,6 +146,8 @@ SOURCES += \
     dialogs/AddFriendDialog.cpp \
     dialogs/IntegrationsPage.cpp \
     dialogs/UploadsPage.cpp \
+    dialogs/Ed3kHosterUploadDialog.cpp \
+    dialogs/Ed3kHosterUploadPage.cpp \
     dialogs/CategoryDialog.cpp \
     dialogs/ArchivePreviewPage.cpp \
     dialogs/ArchivePreviewLoader.cpp \
@@ -313,6 +315,8 @@ HEADERS += \
     dialogs/AddFriendDialog.h \
     dialogs/IntegrationsPage.h \
     dialogs/UploadsPage.h \
+    dialogs/Ed3kHosterUploadDialog.h \
+    dialogs/Ed3kHosterUploadPage.h \
     dialogs/CategoryDialog.h \
     dialogs/ArchivePreviewPage.h \
     dialogs/ArchivePreviewLoader.h \

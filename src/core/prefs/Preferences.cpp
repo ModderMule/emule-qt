@@ -189,6 +189,91 @@ bool savePrivate(const QString& path, const QByteArray& data)
     return true;
 }
 
+
+QStringList yamlStrings(const YAML::Node& n, const QStringList& fallback)
+{
+    if (!n || !n.IsSequence())
+        return fallback;
+    QStringList out;
+    for (const auto& v : n)
+        if (const QString t = QString::fromStdString(v.as<std::string>("")).trimmed(); !t.isEmpty() && !out.contains(t))
+            out.append(t);
+    return out;
+}
+
+/// `ed3k: hoster: upload:` (docs/hoster-upload.local.md §6.7)
+void readHosterUpload(const YAML::Node& up, Ed3kHosterUploadPrefs& u)
+{
+    const auto num = [&up](const char* key, int cur, int lo, int hi) { return std::clamp(up[key].as<int>(cur), lo, hi); };
+    const auto text = [&up](const char* key, const QString& cur) { return QString::fromStdString(up[key].as<std::string>(cur.toStdString())); };
+    u.enabled = up["enabled"].as<bool>(u.enabled);
+    u.partSize = num("partSize", u.partSize, Ed3kHosterUploadPrefs::kPartSizeMin, Ed3kHosterUploadPrefs::kPartSizeMax);
+    u.mode = num("mode", u.mode, 0, 1);
+    u.archiver = num("archiver", u.archiver, 0, 1);
+    u.archiverCommand = text("archiverCommand", u.archiverCommand).trimmed();
+    u.password = text("password", u.password);
+    u.hosts = yamlStrings(up["hosts"], u.hosts);
+    u.copies = num("copies", u.copies, 1, 8);
+    u.maxParallel = num("maxParallel", u.maxParallel, 1, 8);
+    u.maxRate = num("maxRate", u.maxRate, 0, 1 << 22);
+    u.rateShare = num("rateShare", u.rateShare, 1, 100);
+    u.dayCapGB = num("dayCapGB", u.dayCapGB, 0, 1 << 20);
+    u.keepVolumes = up["keepVolumes"].as<bool>(u.keepVolumes);
+    u.reupload = up["reupload"].as<bool>(u.reupload);
+    u.withdraw = up["withdraw"].as<bool>(u.withdraw);
+    u.autoUpload = up["auto"].as<bool>(u.autoUpload);
+    u.autoChosen = up["autoChosen"].as<bool>(u.autoChosen);
+    u.autoCategories = yamlStrings(up["autoCategories"], u.autoCategories);
+    u.autoPopular = up["autoPopular"].as<bool>(u.autoPopular);
+    u.autoMinRequests = num("autoMinRequests", u.autoMinRequests, 1, 1 << 20);
+    u.autoDays = num("autoDays", u.autoDays, 1, 90);
+    u.autoMaxSources = num("autoMaxSources", u.autoMaxSources, 0, 1 << 16);
+    u.autoMinSizeMB = num("autoMinSizeMB", u.autoMinSizeMB, 0, 1 << 22);
+    u.autoMaxSizeGB = num("autoMaxSizeGB", u.autoMaxSizeGB, 0, 1 << 14);
+    u.autoMinAgeHours = num("autoMinAgeHours", u.autoMinAgeHours, 0, 24 * 365);
+    u.autoExclude = text("autoExclude", u.autoExclude).trimmed();
+    u.autoMaxJobs = num("autoMaxJobs", u.autoMaxJobs, 1, 1000);
+}
+
+void writeHosterUpload(YAML::Emitter& out, const Ed3kHosterUploadPrefs& u)
+{
+    const auto strings = [&out](const char* key, const QStringList& list) {
+        out << YAML::Key << key << YAML::Value << YAML::BeginSeq;
+        for (const QString& t : list)
+            out << t.toStdString();
+        out << YAML::EndSeq;
+    };
+    out << YAML::Key << "upload" << YAML::Value << YAML::BeginMap;
+    out << YAML::Key << "enabled" << YAML::Value << u.enabled;
+    out << YAML::Key << "partSize" << YAML::Value << u.partSize;
+    out << YAML::Key << "mode" << YAML::Value << u.mode;
+    out << YAML::Key << "archiver" << YAML::Value << u.archiver;
+    out << YAML::Key << "archiverCommand" << YAML::Value << u.archiverCommand.toStdString();
+    out << YAML::Key << "password" << YAML::Value << u.password.toStdString();
+    strings("hosts", u.hosts);
+    out << YAML::Key << "copies" << YAML::Value << u.copies;
+    out << YAML::Key << "maxParallel" << YAML::Value << u.maxParallel;
+    out << YAML::Key << "maxRate" << YAML::Value << u.maxRate;
+    out << YAML::Key << "rateShare" << YAML::Value << u.rateShare;
+    out << YAML::Key << "dayCapGB" << YAML::Value << u.dayCapGB;
+    out << YAML::Key << "keepVolumes" << YAML::Value << u.keepVolumes;
+    out << YAML::Key << "reupload" << YAML::Value << u.reupload;
+    out << YAML::Key << "withdraw" << YAML::Value << u.withdraw;
+    out << YAML::Key << "auto" << YAML::Value << u.autoUpload;
+    out << YAML::Key << "autoChosen" << YAML::Value << u.autoChosen;
+    strings("autoCategories", u.autoCategories);
+    out << YAML::Key << "autoPopular" << YAML::Value << u.autoPopular;
+    out << YAML::Key << "autoMinRequests" << YAML::Value << u.autoMinRequests;
+    out << YAML::Key << "autoDays" << YAML::Value << u.autoDays;
+    out << YAML::Key << "autoMaxSources" << YAML::Value << u.autoMaxSources;
+    out << YAML::Key << "autoMinSizeMB" << YAML::Value << u.autoMinSizeMB;
+    out << YAML::Key << "autoMaxSizeGB" << YAML::Value << u.autoMaxSizeGB;
+    out << YAML::Key << "autoMinAgeHours" << YAML::Value << u.autoMinAgeHours;
+    out << YAML::Key << "autoExclude" << YAML::Value << u.autoExclude.toStdString();
+    out << YAML::Key << "autoMaxJobs" << YAML::Value << u.autoMaxJobs;
+    out << YAML::EndMap;
+}
+
 } // namespace
 
 // The SMTP password is stored AES-256-CBC encrypted in the YAML; the cipher now
@@ -3206,10 +3291,126 @@ QCborArray hosterAccountsToCbor(const QList<Ed3kHosterAccount>& list, bool proxy
     return out;
 }
 
+QStringList stringsFromCbor(const QCborValue& val)
+{
+    QStringList out;
+    for (const QCborValue& v : val.toArray())
+        if (const QString t = v.toString().trimmed(); !t.isEmpty() && !out.contains(t))
+            out.append(t);
+    return out;
+}
+
+QCborArray stringsToCbor(const QStringList& list)
+{
+    QCborArray out;
+    for (const QString& t : list)
+        out.append(t);
+    return out;
+}
+
+/// ed3kHosterUpload* keys (docs/hoster-upload.local.md §6.7); false: not one of them
+bool applyHosterUploadKey(Ed3kHosterUploadPrefs& u, QStringView key, const QCborValue& val)
+{
+    const auto num = [&val](int cur, int lo, int hi) { return int(std::clamp<qint64>(val.toInteger(cur), lo, hi)); };
+    if (key == u"Enabled")
+        u.enabled = val.toBool(u.enabled);
+    else if (key == u"PartSize")
+        u.partSize = num(u.partSize, Ed3kHosterUploadPrefs::kPartSizeMin, Ed3kHosterUploadPrefs::kPartSizeMax);
+    else if (key == u"Mode")
+        u.mode = num(u.mode, 0, 1);
+    else if (key == u"Archiver")
+        u.archiver = num(u.archiver, 0, 1);
+    else if (key == u"ArchiverCommand")
+        u.archiverCommand = val.toString().trimmed();
+    else if (key == u"Password")
+        u.password = val.toString();
+    else if (key == u"Hosts")
+        u.hosts = stringsFromCbor(val);
+    else if (key == u"Copies")
+        u.copies = num(u.copies, 1, 8);
+    else if (key == u"MaxParallel")
+        u.maxParallel = num(u.maxParallel, 1, 8);
+    else if (key == u"MaxRate")
+        u.maxRate = num(u.maxRate, 0, 1 << 22);
+    else if (key == u"RateShare")
+        u.rateShare = num(u.rateShare, 1, 100);
+    else if (key == u"DayCap")
+        u.dayCapGB = num(u.dayCapGB, 0, 1 << 20);
+    else if (key == u"KeepVolumes")
+        u.keepVolumes = val.toBool(u.keepVolumes);
+    else if (key == u"Reupload")
+        u.reupload = val.toBool(u.reupload);
+    else if (key == u"Withdraw")
+        u.withdraw = val.toBool(u.withdraw);
+    else if (key == u"Auto")
+        u.autoUpload = val.toBool(u.autoUpload);
+    else if (key == u"AutoChosen")
+        u.autoChosen = val.toBool(u.autoChosen);
+    else if (key == u"AutoCategories")
+        u.autoCategories = stringsFromCbor(val);
+    else if (key == u"AutoPopular")
+        u.autoPopular = val.toBool(u.autoPopular);
+    else if (key == u"AutoMinRequests")
+        u.autoMinRequests = num(u.autoMinRequests, 1, 1 << 20);
+    else if (key == u"AutoDays")
+        u.autoDays = num(u.autoDays, 1, 90);
+    else if (key == u"AutoMaxSources")
+        u.autoMaxSources = num(u.autoMaxSources, 0, 1 << 16);
+    else if (key == u"AutoMinSize")
+        u.autoMinSizeMB = num(u.autoMinSizeMB, 0, 1 << 22);
+    else if (key == u"AutoMaxSize")
+        u.autoMaxSizeGB = num(u.autoMaxSizeGB, 0, 1 << 14);
+    else if (key == u"AutoMinAge")
+        u.autoMinAgeHours = num(u.autoMinAgeHours, 0, 24 * 365);
+    else if (key == u"AutoExclude")
+        u.autoExclude = val.toString().trimmed();
+    else if (key == u"AutoMaxJobs")
+        u.autoMaxJobs = num(u.autoMaxJobs, 1, 1000);
+    else
+        return false;
+    return true;
+}
+
+void insertHosterUploadPrefs(QCborMap& prefs, const Ed3kHosterUploadPrefs& u)
+{
+    const auto put = [&prefs](const char* key, const QCborValue& v) {
+        prefs.insert(QStringLiteral("ed3kHosterUpload") + QLatin1StringView(key), v);
+    };
+    put("Enabled", u.enabled);
+    put("PartSize", u.partSize);
+    put("Mode", u.mode);
+    put("Archiver", u.archiver);
+    put("ArchiverCommand", u.archiverCommand);
+    put("Password", u.password);
+    put("Hosts", stringsToCbor(u.hosts));
+    put("Copies", u.copies);
+    put("MaxParallel", u.maxParallel);
+    put("MaxRate", u.maxRate);
+    put("RateShare", u.rateShare);
+    put("DayCap", u.dayCapGB);
+    put("KeepVolumes", u.keepVolumes);
+    put("Reupload", u.reupload);
+    put("Withdraw", u.withdraw);
+    put("Auto", u.autoUpload);
+    put("AutoChosen", u.autoChosen);
+    put("AutoCategories", stringsToCbor(u.autoCategories));
+    put("AutoPopular", u.autoPopular);
+    put("AutoMinRequests", u.autoMinRequests);
+    put("AutoDays", u.autoDays);
+    put("AutoMaxSources", u.autoMaxSources);
+    put("AutoMinSize", u.autoMinSizeMB);
+    put("AutoMaxSize", u.autoMaxSizeGB);
+    put("AutoMinAge", u.autoMinAgeHours);
+    put("AutoExclude", u.autoExclude);
+    put("AutoMaxJobs", u.autoMaxJobs);
+}
+
 } // namespace
 
 bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, const QCborValue& val)
 {
+    if (static constexpr QLatin1StringView up{"ed3kHosterUpload"}; key.startsWith(up))
+        return applyHosterUploadKey(h.upload, QStringView{key}.mid(up.size()), val);
     if (key == QLatin1StringView("ed3kHosterEnabled"))
         h.enabled = val.toBool(h.enabled);
     else if (key == QLatin1StringView("ed3kHosterSingleTransfer"))
@@ -4845,6 +5046,7 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterSolvers"), hosterAccountsToCbor(h.solvers));
         prefs.insert(QStringLiteral("ed3kHosterDebridEnabled"), h.debridEnabled);
         prefs.insert(QStringLiteral("ed3kHosterDebrid"), hosterAccountsToCbor(h.debrid));
+        insertHosterUploadPrefs(prefs, h.upload);
     }
 
     // Statistics
@@ -6916,6 +7118,8 @@ bool Preferences::load(const QString& filePath)
                     h.proxyBuyDayCap = pb["dayCap"].as<quint64>(h.proxyBuyDayCap);
                     h.proxyBuySamples = pb["samples"].as<bool>(h.proxyBuySamples);
                 }
+                if (auto up = ho["upload"]; up && up.IsMap())
+                    readHosterUpload(up, h.upload);
             }
         }
 
@@ -8553,6 +8757,7 @@ QByteArray Preferences::encode() const
         out << YAML::Key << "dayCap" << YAML::Value << h.proxyBuyDayCap;
         out << YAML::Key << "samples" << YAML::Value << h.proxyBuySamples;
         out << YAML::EndMap;
+        writeHosterUpload(out, h.upload);
         out << YAML::EndMap;
     }
     out << YAML::EndMap;

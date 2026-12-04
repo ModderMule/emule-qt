@@ -134,6 +134,8 @@ Ed3kJdResolver::Ed3kJdResolver(QObject* parent)
     m_idle.setSingleShot(true);
     m_idle.setInterval(kIdleStopMs);
     connect(&m_idle, &QTimer::timeout, this, &Ed3kJdResolver::onIdle);
+    // first receiver: upload session tasks end as their own signal
+    connect(this, &Ed3kResolver::taskEvent, this, &Ed3kJdResolver::onOwnTaskEvent);
     m_connectTimer.setSingleShot(true);
     m_connectTimer.setInterval(kConnectTimeoutMs);
     connect(&m_connectTimer, &QTimer::timeout, this, &Ed3kJdResolver::onConnectTimeout);
@@ -508,6 +510,23 @@ Ed3kResolver::TaskId Ed3kJdResolver::accountCheck(const QString& host, const Res
     if (account.askLogin)
         req.insert(QStringLiteral("askLogin"), true);
     return request(req, true);
+}
+
+quint64 Ed3kJdResolver::uploadSession(const QString& host, const QString& user, const QString& password,
+                                      const QByteArray& state)
+{
+    if (!available() || (running() && !m_uploadSessionOp) || host.isEmpty() || user.isEmpty())
+        return 0;
+    ResolverAccount a;
+    a.user = user;
+    a.password = password;
+    a.state = state;
+    const TaskId id = request({{QStringLiteral("op"), QStringLiteral("uploadSession")},
+                               {QStringLiteral("host"), host},
+                               {QStringLiteral("account"), accountJson(a)}},
+                              true);
+    m_uploadSessions.insert(id);
+    return id;
 }
 
 Ed3kResolver::TaskId Ed3kJdResolver::accountHosts()
@@ -1058,6 +1077,7 @@ void Ed3kJdResolver::handleLine(const QByteArray& line)
             m_revision = rev;
         m_deep = o.value(QStringLiteral("deep")).toBool();
         m_debrid = o.value(QStringLiteral("debrid")).toBool();
+        m_uploadSessionOp = o.value(QStringLiteral("uploadSession")).toBool();
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: <- hello, protocol %1, JD r%2, %3 hosters, %4 decrypters")
                            .arg(argStr(proto),
                                 argStr(o.value(QStringLiteral("jdRevision")).toString()),
@@ -1074,6 +1094,24 @@ void Ed3kJdResolver::handleLine(const QByteArray& line)
         // not a task's: one ask for every waiting task
         logHoster(QStringLiteral("hoster: the resolver needs ffmpeg + ffprobe (HLS/DASH)"));
         emit toolsNeeded();
+        return;
+    }
+    if (o.value(QStringLiteral("ev")).toString() == QLatin1StringView("session")) {
+        const auto id = static_cast<TaskId>(o.value(QStringLiteral("id")).toInteger(0));
+        if (!m_uploadSessions.erase(id) || !m_pending.erase(id))
+            return;
+        m_progressLogged.erase(id);
+        if (m_pending.empty())
+            m_idle.start();
+        QJsonObject session = o;
+        session.remove(QStringLiteral("id"));
+        session.remove(QStringLiteral("ev"));
+        // counts only: cookie values and props are secrets
+        logHosterDebug([&]() -> QString { return QStringLiteral("hoster: <- session for task %1, %2, %3 cookie(s)%4")
+                           .arg(argStr(id), argStr(session.value(QStringLiteral("host")).toString()),
+                                argStr(session.value(QStringLiteral("cookies")).toArray().size()),
+                                argStr(session.contains(QStringLiteral("apiKey")) ? QStringLiteral(", API key") : QString())); });
+        emit uploadSessionReady(id, session);
         return;
     }
     auto parsed = parseEvent(line);
@@ -1351,6 +1389,20 @@ void Ed3kJdResolver::logEvent(TaskId id, const QString& ev, const ResolverEvent&
         break;
     }
     logHosterDebug([&]() -> QString { return QStringLiteral("hoster: <- task %1 %2%3").arg(argStr(id), argStr(ev), argStr(d.isEmpty() ? QString() : QStringLiteral(": ") + d)); });
+}
+
+void Ed3kJdResolver::onOwnTaskEvent(TaskId id, const ResolverEvent& e)
+{
+    if (!e.isFinal() || !m_uploadSessions.erase(id))
+        return;
+    QString code = e.code;
+    if (e.kind == ResolverEvent::Kind::Cancelled)
+        code = QStringLiteral("cancelled");
+    else if (e.kind == ResolverEvent::Kind::NeedsUser)
+        code = e.text == QLatin1StringView("login") ? QStringLiteral("login") : QStringLiteral("captcha");
+    else if (code.isEmpty())
+        code = QStringLiteral("failed");
+    emit uploadSessionFailed(id, code, e.text);
 }
 
 } // namespace eMule::ed3k

@@ -354,8 +354,9 @@ void CommandLineExec::openArguments(const QStringList& args, ExternalLinkHandler
 
         // Every BitTorrent magnet and ed3k link; the handler routes a torrent one to
         // the Torrents tab (or, built without BitTorrent, reports it invalid)
+        // no "removed before" question for a torrent from the command line (scripts)
         if (gui::isBitTorrentMagnet(arg) || arg.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive)) {
-            linkHandler.open(arg);
+            linkHandler.open(arg, false);
             continue;
         }
 
@@ -373,7 +374,7 @@ void CommandLineExec::openArguments(const QStringList& args, ExternalLinkHandler
 
         // Every .nzb / .torrent, not just the first: opening a selection of them is an
         // ordinary thing to do from a file manager.
-        linkHandler.openFile(path);
+        linkHandler.openFile(path, false);
     }
 }
 

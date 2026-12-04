@@ -12,6 +12,10 @@ file(GLOB_RECURSE ED3K_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
 if(NOT EMULE_HOSTER_JD)
     list(FILTER ED3K_SOURCES EXCLUDE REGEX "/(Ed3kJdResolver|Ed3kJavaRuntime|Ed3kFfmpegTool|Ed3kResolverUpdater)\\.(cpp|h)$")
 endif()
+# EMULE_HOSTER_UPLOAD off: no uploads to hosters (the files are guarded too, for qmake/MSBuild)
+if(NOT EMULE_HOSTER_UPLOAD)
+    list(FILTER ED3K_SOURCES EXCLUDE REGEX "/Ed3kHosterUpload[A-Za-z]*\\.(cpp|h)$")
+endif()
 
 add_library(emuleed3k STATIC ${ED3K_SOURCES})
 add_library(eMule::Ed3k ALIAS emuleed3k)
@@ -39,6 +43,11 @@ target_link_libraries(emuleed3k
 
 # ed3k.hpp: Event conversion + poll bodies only in Ed3kFfiImpl.cpp, not inline in every TU
 target_compile_definitions(emuleed3k PUBLIC ED3K_HPP_EXTERN_EVENTS)
+
+# Ed3kHosterUpload: the lockerup worker's Qt binding (libs/lockerup/bindings/qt)
+if(EMULE_HOSTER_UPLOAD AND TARGET lockerup::qt)
+    target_link_libraries(emuleed3k PUBLIC lockerup::qt)
+endif()
 
 # Ed3kTorrentJoin: the torrent join (torrent-join.md Part C); ed3k -> bt only
 if(TARGET eMule::Bt)

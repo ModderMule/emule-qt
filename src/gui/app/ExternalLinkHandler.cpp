@@ -115,7 +115,7 @@ void ExternalLinkHandler::setIpcClient(IpcClient* ipc)
     flushPending();
 }
 
-void ExternalLinkHandler::open(const QString& link)
+void ExternalLinkHandler::open(const QString& link, bool askKnown)
 {
     if (link.isEmpty())
         return;
@@ -126,14 +126,14 @@ void ExternalLinkHandler::open(const QString& link)
                              || link.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive)
                              || link.startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive);
     if (needsDaemon && !canOpenNow()) {
-        queueForLater({link, false});
+        queueForLater({link, false, askKnown});
         return;
     }
 
-    openNow(link);
+    openNow(link, askKnown);
 }
 
-void ExternalLinkHandler::openFile(const QString& path)
+void ExternalLinkHandler::openFile(const QString& path, bool askKnown)
 {
     if (path.isEmpty())
         return;
@@ -141,11 +141,11 @@ void ExternalLinkHandler::openFile(const QString& path)
     // No needsDaemon test, unlike open(): the file's bytes go to the daemon, so there
     // is nothing useful to do with one without it.
     if (!canOpenNow()) {
-        queueForLater({path, true});
+        queueForLater({path, true, askKnown});
         return;
     }
 
-    openFileNow(path);
+    openFileNow(path, askKnown);
 }
 
 bool ExternalLinkHandler::eventFilter(QObject* watched, QEvent* event)
@@ -189,7 +189,7 @@ bool ExternalLinkHandler::eventFilter(QObject* watched, QEvent* event)
     return QObject::eventFilter(watched, event);
 }
 
-void ExternalLinkHandler::openNow(const QString& link)
+void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
 {
     if (link == QStringLiteral("emuleqt:versioncheck")) {
         // The reference opens the version-check page in a browser rather than checking
@@ -223,7 +223,7 @@ void ExternalLinkHandler::openNow(const QString& link)
             return;
         m_mainWindow->switchToTab(MainWindow::TabTorrents);
         // was: if (thePrefs.bringToFrontOnLinkClick()) m_mainWindow->restoreWindow();
-        panel->addMagnets({link});
+        panel->addMagnets({link}, askKnown);
         return;
     }
 #endif
@@ -367,7 +367,7 @@ void ExternalLinkHandler::openNow(const QString& link)
         window && window->searchPanel() ? window->searchPanel()->downloadCategory() : 0);
 }
 
-void ExternalLinkHandler::openFileNow(const QString& path)
+void ExternalLinkHandler::openFileNow(const QString& path, bool askKnown)
 {
     // a link container (.dlc): the Hoster tab
     if (gui::isContainerFilePath(path)) {
@@ -410,7 +410,7 @@ void ExternalLinkHandler::openFileNow(const QString& path)
         if (!m_mainWindow->requireBitTorrent())
             return;
         m_mainWindow->switchToTab(MainWindow::TabTorrents);
-        torrents->addTorrentFiles({path});
+        torrents->addTorrentFiles({path}, askKnown);
         return;
     }
 #endif
@@ -436,9 +436,9 @@ void ExternalLinkHandler::flushPending()
 
     m_pending.release([this](const PendingOpen& item) {
         if (item.isFile)
-            openFileNow(item.value);
+            openFileNow(item.value, item.askKnown);
         else
-            openNow(item.value);
+            openNow(item.value, item.askKnown);
     });
 }
 

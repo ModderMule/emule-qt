@@ -530,7 +530,10 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         return pause(ask, std::uint64_t(m_budget.nextDay(site, now)));
     // a claim: nothing is dropped for it before the Check told the size
     // was: makeRoom, so any claimed size emptied the cache
-    if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
+    // never fits the cache (§10.1): TOO_LARGE, not BUSY, so the buyer doesn't come back
+    if (size && m_store->cap() > 0 && *size > m_store->cap())
+        return refuse(ask, kTooLarge);
+    if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }, true))
         return refuse(ask, kBusy);
     // §4: link checks of http-source.md §5 before Check: http(s), a host, no login in it
     const QUrl url(link, QUrl::StrictMode);
@@ -643,6 +646,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
         resumable = true;
     if (!resumable && m_prefs.proxyMaxSize > 0 && size > m_prefs.proxyMaxSize)
         return refuse(a.ask, kTooLarge);
+    // whole blobs only in the cache: a file above the cap never fits (§10.1)
+    if (!whole && m_store->cap() > 0 && size > m_store->cap())
+        return refuse(a.ask, kTooLarge);
     // §2: one non-resumable link reserved at a time, queued ones count
     // a queued one can lose its place to a higher bid (§3): the engine ends it at proxyChecked
     const bool others = !resumable && std::ranges::any_of(m_reserves, [&id](const auto& r) { return r.first != id; });
@@ -658,7 +664,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     }
     const std::uint64_t need = size - (blob ? std::min(size, blob->held()) : 0);
     const auto used = [this](const Ed3kProxyStore::Blob& b) { return inUse(b); };
-    if (!(other ? m_store->hasRoom(need, nowS(), used) : m_store->makeRoom(need, nowS(), used)))
+    // hasRoom first: a file that doesn't fit evicts nothing
+    // §10.1: pinned blobs may go early for it
+    if (!m_store->hasRoom(need, nowS(), used, true) || (!other && !m_store->makeRoom(need, nowS(), used, true)))
         return refuse(a.ask, kBusy);
     Ed3kProxyBudget::Traffic traffic;
     const auto limits = limitsOf(a.site, &traffic);
@@ -1477,8 +1485,10 @@ void Ed3kProxy::publishAds()
             const auto told = m_toldResume.constFind(site);
             ad.resumable = resumableOf(told == m_toldResume.cend() ? std::nullopt : std::optional<bool>(*told),
                                        m_budget.resume(site, now));
-            // the size cap is for what can't resume (§2)
+            // the size cap is for what can't resume (§2); the cache cap for all (§10.1)
             ad.maxSize = ad.resumable ? 0 : m_prefs.proxyMaxSize;
+            if (const std::uint64_t cap = m_store ? m_store->cap() : 0; cap > 0 && (ad.maxSize == 0 || cap < ad.maxSize))
+                ad.maxSize = cap;
             // §9: one per host name of the hoster
             for (const QString& host : m_hoster->hostsOf(site))
                 ads[host] = ad;

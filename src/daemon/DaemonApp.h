@@ -23,6 +23,7 @@
 
 namespace eMule {
 class ArchiveFill;
+class PinnedRelay;
 class KnownFile;
 
 class BandwidthCoordinator;
@@ -53,7 +54,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -320,6 +321,11 @@ private:
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    /// uploads to hosters (docs/hoster-upload.local.md §6) and the relay that pins lockerup to a bound interface
+    std::unique_ptr<ed3k::Ed3kHosterUpload> m_hosterUpload;
+    std::unique_ptr<PinnedRelay> m_uploadRelay;
+#endif
     std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
     std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)
     /// archive contents records (hoster.md §6.1, ArchiveContentsBridge); readers of the
@@ -358,6 +364,8 @@ private:
     // Outside the ed3k guard: callers sit under EMULE_HAVE_HOSTER_JD too; no-ops without ed3k
     /// The hoster prefs into the join, the resolver and the Java lookup
     void applyHosterConfig();
+    /// hoster uploads: prefs, accounts, network (proxy or pinned relay), rate
+    void applyHosterUpload();
     /// Stops the ed3k node and its joins (restart: applyEd3kConfig()).
     void stopEd3kNode();
     /// A finished torrent's archive sets: read on a worker, contents records published

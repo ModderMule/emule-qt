@@ -66,6 +66,8 @@ SOURCES += \
     Ed3kProxyPlan.cpp \
     Ed3kProxyStore.cpp \
     Ed3kHosterJoin.cpp \
+    Ed3kHosterUpload.cpp \
+    Ed3kHosterUploadJobs.cpp \
     Ed3kHosterCatalog.cpp \
     Ed3kLinkGrabber.cpp \
     Ed3kHosterUnpack.cpp \
@@ -125,6 +127,8 @@ HEADERS += \
     Ed3kProxyStore.h \
     Ed3kProto.h \
     Ed3kHosterJoin.h \
+    Ed3kHosterUpload.h \
+    Ed3kHosterUploadJobs.h \
     Ed3kHosterCatalog.h \
     Ed3kLinkGrabber.h \
     Ed3kHosterUnpack.h \

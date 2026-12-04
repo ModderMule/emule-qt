@@ -14,6 +14,7 @@
 #include "Ed3kNamesBridge.h"
 #include "Ed3kOwnSetsBridge.h"
 #include "Ed3kProxyBridge.h"
+#include "Ed3kHosterUploadBridge.h"
 #include "Ed3kRoomsBridge.h"
 #include "Ed3kSetsBridge.h"
 #include "Ed3kUploadsBridge.h"
@@ -253,6 +254,22 @@ void appendJointCounts([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QB
         row.insert(QLatin1StringView("ed3kSources"), info->sources);
     if (info->a4af > 0)
         row.insert(QLatin1StringView("ed3kA4af"), info->a4af);
+    // file bar: ed3k peers count as sources of the parts they hold (was: eD2K sources only → red)
+    if (!info->partSources.empty()) {
+        const auto& extra = info->partSources;
+        QCborArray freq = row.value(QLatin1StringView("partFreq")).toArray();
+        for (qsizetype p = 0; p < freq.size() && std::size_t(p) < extra.size(); ++p)
+            freq[p] = freq[p].toInteger() + extra[std::size_t(p)];
+        row.insert(QLatin1StringView("partFreq"), freq);
+        // partMap: 0 complete, 1 no sources, 2..254 sources + 1, 255 downloading (buildPartMap)
+        QCborArray map = row.value(QLatin1StringView("partMap")).toArray();
+        for (qsizetype p = 0; p < map.size() && std::size_t(p) < extra.size(); ++p) {
+            const qint64 v = map[p].toInteger();
+            if (v >= 1 && v <= 254 && extra[std::size_t(p)] > 0)
+                map[p] = std::clamp<qint64>(v + extra[std::size_t(p)], 2, 254);
+        }
+        row.insert(QLatin1StringView("partMap"), map);
+    }
 #endif
 }
 
@@ -353,8 +370,9 @@ bool isEd3kRequest(IpcMsgType type)
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
     // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
+    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge)
     return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259)
-           || (t >= 1242 && t <= 1249);
+           || (t >= 1242 && t <= 1249) || (t >= 1260 && t <= 1264);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -363,6 +381,9 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         return false;
     // hoster proxy store: 1242-1243
     if (Ed3kProxyBridge::handleRequest(msg, reply))
+        return true;
+    // hoster uploads: 1260-1264
+    if (Ed3kHosterUploadBridge::handleRequest(msg, reply))
         return true;
     // file links: 1149, inside the downloads' block, so first
     if (msg.type() == IpcMsgType::GetEd3kFileLinks) {

@@ -20,6 +20,12 @@
 /// holds already (no double download); hoster links the gate refuses (premium only, by
 /// default). No lookup under the anonymous key: there is no anonymous member search.
 ///
+/// Hoster links found otherwise (hoster.md §2, §6), under the same gates: links riding on the
+/// root's own SOURCE records (sourceLinks), and archives that hold the file: a PACKED search
+/// (scheme b3) when no ed3k source delivers, its volumes manifest fetched, every volume with a
+/// link the gate lets through → the volumes fetched and the file unpacked (PackedHosterFeed),
+/// judged under the root as a whole. Not under the anonymous key.
+///
 /// Extended option (setAskFiles): a set found with other files asks the user which of them to
 /// add as ed3k downloads too (askFiles); each of those gets its own helpers.
 
@@ -62,6 +68,10 @@ public:
         Ed3kSetTorrent torrent;       ///< Torrent
         Ed3kArticlePost post;         ///< Usenet
         QStringList links;            ///< Hoster: those the gate let through
+        /// Hoster, an archive that holds it (PACKED): its volumes in order; then links is empty
+        std::vector<PackedHosterFeed::Volume> volumes;
+        QString entry;                ///< the archive's member (empty: by size)
+        QString password;
         [[nodiscard]] QString key() const;
     };
     /// The hidden download of a helper; null: cannot be opened now.
@@ -117,6 +127,12 @@ public:
     [[nodiscard]] std::uint64_t bytesOf(const ::ed3k::Root& root) const;
     /// Member searches started (tests).
     [[nodiscard]] int lookups() const { return m_lookupCount; }
+    /// A source lookup of @p root gave plain links of the whole file (Ed3kJoinBase::sourceLinksFound).
+    void sourceLinks(const ::ed3k::Root& root, const QStringList& links);
+    /// A PACKED record found otherwise (tests): its manifest fetched and read like one of a search.
+    bool tryPacked(const ::ed3k::Root& download, const ::ed3k::Root& manifest, std::uint64_t size, const QString& password = {});
+    /// PACKED searches started (tests).
+    [[nodiscard]] int packedLookups() const { return m_packedCount; }
     /// A set found otherwise (tests, a link): fetched and read like one of a lookup.
     bool trySet(const ::ed3k::Root& download, const ::ed3k::Root& set, std::uint64_t size);
     /// Everything due now (also on a timer).
@@ -146,11 +162,17 @@ private:
     /// member codes of the blobs: manifest of set i, article list of set i
     static constexpr int kManifestBase = 1000;
     static constexpr int kListBase = 2000;
+    static constexpr int kPackedBase = 3000;
 
     struct SetCandidate {
         ::ed3k::Root root;
         std::uint64_t size = 0;
         std::vector<::ed3k::Key32> publishers;
+    };
+    struct PackedCandidate {
+        ::ed3k::Root root;                   ///< the volumes manifest
+        std::uint64_t size = 0;
+        QString password;
     };
     struct Feed {
         Helper helper;
@@ -186,6 +208,12 @@ private:
         std::map<Network, Feed> feeds;
         std::set<QString> refused;           ///< helper keys (this run)
         std::set<QByteArray> asked;          ///< sets the user was asked about
+        std::optional<std::uint32_t> packedSearch;
+        std::deque<PackedCandidate> packedSets;
+        std::optional<PackedCandidate> packedFetch;
+        qint64 packedSince = 0;
+        int packedIndex = 0;
+        bool delivering = false;             ///< an ed3k source sends bytes now
         std::uint64_t bytes = 0;
     };
 
@@ -198,6 +226,12 @@ private:
     void endLookup(Job& job, qint64 now);
     void onManifest(Job& job, const ::ed3k::Root& set, const QByteArray& data);
     void onArticleList(Job& job, const QByteArray& data);
+    void lookUpPacked(Job& job);
+    void onPackedFound(std::uint32_t search);
+    void fetchPacked(Job& job, qint64 now);
+    void endPacked(Job& job);
+    void onPackedManifest(Job& job, const ::ed3k::Root& manifest, const QByteArray& data);
+    [[nodiscard]] QStringList gated(const QStringList& links) const;
     void addFound(Job& job, Helper helper);
     void openFeeds(Job& job, qint64 now);
     void pump(Job& job, Feed& f, qint64 now);
@@ -223,10 +257,12 @@ private:
     qint64 m_lookupMs = 0;                  ///< tests: fixed gap; 0: the ladder
     int m_provisionalMs = 60 * 1000;
     int m_lookupCount = 0;
+    int m_packedCount = 0;
     std::uint64_t m_feedSerial = 0;
     QTimer m_tick;
     std::map<::ed3k::Root, Job> m_jobs;
     std::map<std::uint32_t, ::ed3k::Root> m_searches;
+    std::map<std::uint32_t, ::ed3k::Root> m_packedSearches;
 };
 
 } // namespace eMule::ed3k

@@ -48,6 +48,7 @@ class Ed3kOptionsPages;
 class BtI2pPage;
 class IntegrationsPage;
 class UploadsPage;
+class Ed3kHosterUploadPage;
 class IpcClient;
 class StatisticsPanel;
 
@@ -108,7 +109,8 @@ public:
         PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage)
         PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
         PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab)
-        PageUploads,        // PowerShare (UploadsPage); last: stored indices stay put
+        PageUploads,        // PowerShare (UploadsPage)
+        PageEd3kHosterUpload, // uploads to hosters (Ed3kHosterUploadPage); empty slot without EMULE_HAVE_HOSTER_UPLOAD; last: stored indices stay put
         PageCount
     };
 
@@ -355,6 +357,7 @@ private:
     QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds
     IntegrationsPage* m_integrationsPage = nullptr;   ///< Advanced > Integrations
     UploadsPage* m_uploadsPage = nullptr;             ///< Advanced > Uploads
+    Ed3kHosterUploadPage* m_hosterUploadPage = nullptr;   ///< ed3k > Hoster Upload; null without EMULE_HAVE_HOSTER_UPLOAD
 
     // General page controls
     QLineEdit* m_nickEdit = nullptr;

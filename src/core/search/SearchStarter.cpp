@@ -312,7 +312,9 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
     backend.resolve = [](const SearchParams& params) -> std::optional<SearchType> {
         if (params.type != SearchType::Automatic)
             return params.type;
-        return resolveAutomaticSearchType(gatherAutoSearchState());
+        AutoSearchState state = gatherAutoSearchState();
+        state.hashTerm = hasEd2kHashTerm(params.expression);
+        return resolveAutomaticSearchType(state);
     };
 
     backend.waitReason = [](SearchType type) -> QString {

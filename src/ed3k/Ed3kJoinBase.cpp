@@ -2709,6 +2709,15 @@ void Ed3kJoinBase::onKadFound(const ffi::event::KadFound& found, ffi::KeyKind ke
     const ffi::Root root = it->second;
     for (const auto& s : found.sources)
         addSource(root, s);
+    // links at hosters riding on the records (hoster.md §2): whole file, plain only
+    QStringList links;
+    const auto d = m_downloads.find(root);
+    const std::uint64_t size = d == m_downloads.end() ? 0 : d->second->size;
+    for (const auto& l : found.links)
+        if (l.sealed.empty() && l.offset == 0 && (l.len == 0 || l.len == size) && !l.url.empty())
+            links << QString::fromStdString(l.url);
+    if (!links.isEmpty() && key == ffi::KeyKind::Node)
+        emit sourceLinksFound(root, links);
     // anonymous sources (hops.md §4): the ID alone, reached through their gates; only the
     // anonymous node asks them (ffi.md: ed3k_anon_file_request)
     if (key == ffi::KeyKind::Anon)

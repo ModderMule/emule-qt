@@ -10,6 +10,7 @@
 
 #include "IpcMessage.h"
 
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -66,6 +67,21 @@ struct BtAddReply {
 /// @p done gets whether a torrent was added, once.
 void sendTorrentAdd(IpcClient* ipc, QWidget* parent, const QString& title,
                     Ipc::IpcMessage request, std::function<void(bool added)> done = {});
+
+/// One torrent to check before adding: a magnet or a .torrent's bytes, and its name.
+struct KnownTorrentItem {
+    QString magnet;      ///< empty: data is a .torrent
+    QByteArray data;
+    QString title;
+};
+
+/// Asks the core which of @p items were removed before (GetTorrentKnownTypes, kept while
+/// "remember cancelled downloads"), then the user whether to add those again; a No drops
+/// only them. @p done gets the indexes to add, off the reply's stack; all of them when the
+/// core has no answer. Not called when @p parent went away meanwhile.
+void confirmKnownTorrents(IpcClient* ipc, QWidget* parent, const QString& boxTitle,
+                          const QList<KnownTorrentItem>& items,
+                          std::function<void(const QList<qsizetype>& keep)> done);
 
 } // namespace gui
 } // namespace eMule

@@ -31,6 +31,7 @@
 #include <QTimer>
 
 #include <map>
+#include <set>
 #include <vector>
 
 class QTcpServer;
@@ -158,6 +159,13 @@ public:
     void setBindAddress(const QString& address);
     /// No ffmpeg comes (download refused or failed): the tasks waiting for it end with @p error
     void toolsFailed(const QString& error);
+    /// Plugin login for a hoster upload (hoster-upload.local.md §6.2): its session comes as
+    /// uploadSessionReady, else uploadSessionFailed. Puzzles/codes of the login go as taskEvent.
+    /// 0: no sidecar can run, or the running one has no uploadSession (hello)
+    quint64 uploadSession(const QString& host, const QString& user, const QString& password,
+                          const QByteArray& state = {});
+    /// Until a sidecar said hello: assumed
+    [[nodiscard]] bool canUploadSession() const { return m_uploadSessionOp; }
 
     /// Parses one event line of the sidecar (tests). nullopt: not an event of a task.
     [[nodiscard]] static std::optional<std::pair<TaskId, ResolverEvent>> parseEvent(const QByteArray& line);
@@ -168,6 +176,10 @@ signals:
     /// An HLS/DASH link needs ffmpeg + ffprobe and the sidecar has none: find or fetch them,
     /// then setConfig() with the paths, or toolsFailed()
     void toolsNeeded();
+    /// @p session: {host, cookies:[{name,value,domain,path}], userAgent?, props, apiKey?, state}
+    void uploadSessionReady(quint64 id, const QJsonObject& session);
+    /// @p code: noPlugin, login, captcha, browserLogin, defect, cancelled, unavailable, ...
+    void uploadSessionFailed(quint64 id, const QString& code, const QString& message);
 
 private:
     /// Sends @p req with a new id; starts the sidecar first.
@@ -209,6 +221,8 @@ private:
     static QString describeRequest(const QJsonObject& req);
     /// Hoster Verbose: one received event, its safe fields
     void logEvent(TaskId id, const QString& ev, const ResolverEvent& e);
+    /// A final taskEvent of an uploadSession task → uploadSessionFailed
+    void onOwnTaskEvent(TaskId id, const ResolverEvent& e);
 
     JdResolverConfig m_config;
     SidecarProcess m_sidecar;
@@ -225,6 +239,8 @@ private:
     QString m_revision;   ///< JD revision number: the root's revision.txt or the sidecar's hello
     bool m_deep = true;   ///< the sidecar crawls pages (hello "deep"; older ones do not say)
     bool m_debrid = true; ///< the sidecar downloads via multi-hosters (hello "debrid")
+    bool m_uploadSessionOp = true;   ///< hello "uploadSession"
+    std::set<TaskId> m_uploadSessions;   ///< open uploadSession tasks
     TaskId m_nextId = 1;
     /// open tasks; pure requests (hello, setProxy) are not counted
     std::map<TaskId, bool> m_pending;

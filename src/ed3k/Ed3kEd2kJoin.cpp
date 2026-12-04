@@ -22,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <limits>
 
 namespace eMule::ed3k {
 
@@ -306,6 +307,20 @@ std::optional<Ed3kEd2kJoin::FileInfo> Ed3kEd2kJoin::infoOf(const QByteArray& md4
         if (const Download* d = downloadOf(*f.root)) {
             i.sources = int(d->streams.size());
             i.transferring = int(std::ranges::count_if(d->streams, [](const auto& s) { return s.second; }));
+            // file bar: a part the ed3k peers hold is not "no sources"
+            if (const auto avail = pieceAvailability(*d); !avail.empty() && f.size > 0) {
+                constexpr std::uint64_t kPiece = 16 * kBlock;
+                const auto parts = std::size_t((f.size + PARTSIZE - 1) / PARTSIZE);
+                i.partSources.assign(parts, 0);
+                for (std::size_t p = 0; p < parts; ++p) {
+                    const std::uint64_t from = std::uint64_t(p) * PARTSIZE;
+                    const std::uint64_t to = std::min<std::uint64_t>(from + PARTSIZE, f.size);
+                    std::uint16_t n = std::numeric_limits<std::uint16_t>::max();
+                    for (auto q = std::size_t(from / kPiece); q <= std::size_t((to - 1) / kPiece); ++q)
+                        n = std::min<std::uint16_t>(n, q < avail.size() ? avail[q] : 0);
+                    i.partSources[p] = n;
+                }
+            }
         }
     }
     return i;

@@ -13,6 +13,16 @@ namespace eMule {
 
 std::optional<SearchType> resolveAutomaticSearchType(const AutoSearchState& state)
 {
+    // ed2k::<hash> is a server-only search; Kad would split it into junk words.
+    // Kad only: the UDP sweep asks the servers instead. Neither: wait for one.
+    if (state.hashTerm) {
+        if (state.serverConnected)
+            return SearchType::Ed2kServer;
+        if (state.kadConnected)
+            return SearchType::Ed2kGlobal;
+        return std::nullopt;
+    }
+
     // Easy if only one network is up.
     if (!state.serverConnected && state.kadConnected)
         return SearchType::Kademlia;

@@ -98,13 +98,18 @@ struct AutoSearchState {
     uint32 serverUsers     = 0;       ///< users reported by the connected server
     uint32 serverFiles     = 0;       ///< files reported by the connected server
     size_t serverCount     = 0;       ///< size of our whole server list
+    bool   hashTerm        = false;   ///< expression has ed2k::<hash>: servers only
 };
 
 /// Resolve SearchType::Automatic down to the one network the search will use.
 ///
 /// Returns std::nullopt when neither network is available — the caller reports
 /// that to the user and starts nothing (MFC shows IDS_NOTCONNECTEDANY).
-/// The result is never Automatic, Ed2kGlobal, ContentDB or a Meta type.
+/// A hash term (state.hashTerm) never gives Kad, which cannot answer it (MFC picks
+/// Kad, then refuses the search): Ed2kServer, or Ed2kGlobal (UDP sweep) when only
+/// Kad is up.
+/// The result is never Automatic, ContentDB or a Meta type, and Ed2kGlobal only
+/// for a hash term.
 ///
 /// **It is never UsenetIndexer either, and that is deliberate.** This function
 /// picks between networks that cost nothing to ask; an indexer search spends a

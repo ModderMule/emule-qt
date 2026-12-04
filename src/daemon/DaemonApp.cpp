@@ -128,6 +128,11 @@
 #include "Ed3kJdResolver.h"
 #include "Ed3kResolverUpdater.h"
 #endif
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+#include "Ed3kHosterUpload.h"
+#include "Ed3kHosterUploadBridge.h"
+#include "net/PinnedRelay.h"
+#endif
 #endif
 #include "net/ProxySettings.h"
 #include "IndexerClient.h"
@@ -176,6 +181,24 @@
 namespace eMule {
 
 using namespace Ipc;
+
+namespace {
+
+/// The app proxy as a URL for helpers that run their own HTTP (JD sidecar, lockerup); empty: none
+QString appProxyUrl()
+{
+    const ProxySettings p = thePrefs.proxySettings();
+    if (!p.useProxy || p.host.isEmpty())
+        return {};
+    const QString scheme = p.type == PROXYTYPE_HTTP10 || p.type == PROXYTYPE_HTTP11 ? QStringLiteral("http") : QStringLiteral("socks5");
+    const QString auth = p.enablePassword && !p.user.isEmpty()
+                             ? QString::fromLatin1(QUrl::toPercentEncoding(p.user)) + QLatin1Char(':')
+                                   + QString::fromLatin1(QUrl::toPercentEncoding(p.password)) + QLatin1Char('@')
+                             : QString();
+    return QStringLiteral("%1://%2%3:%4").arg(argStr(scheme), argStr(auth), argStr(p.host), argStr(p.port));
+}
+
+} // namespace
 
 DaemonApp* DaemonApp::s_instance = nullptr;
 QtMessageHandler DaemonApp::s_previousHandler = nullptr;
@@ -371,6 +394,8 @@ bool DaemonApp::start()
         if (m_jdResolver)
             m_jdResolver->setBindAddress(BindAddress::sourceAddress());
 #endif
+        // lockerup leaves through the relay of the new binding
+        applyHosterUpload();
         // the ed3k node's own socket is pinned at start: once the eD2K sockets are back
         if (!suspended)
             applyEd3kConfig();
@@ -959,6 +984,57 @@ bool DaemonApp::start()
     m_archiveContents = std::make_unique<ed3k::Ed3kArchiveContents>(*m_ed3kSession, thePrefs.configDir());
     m_archiveContents->setPublish(thePrefs.ed3kArchiveContents());
     applyTorrentArchiveContents();
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    // uploads to hosters (docs/hoster-upload.local.md §6): packs, uploads through lockerup, publishes
+    if (m_ed3kShared) {
+        m_hosterUpload = std::make_unique<ed3k::Ed3kHosterUpload>(*m_ed3kSession, *m_ed3kShared, thePrefs.configDir());
+        m_hosterUpload->setArchiveContents(m_archiveContents.get());
+        m_hosterUpload->setFileLookup([](const QByteArray& md4) -> std::optional<ed3k::Ed3kHosterUpload::SourceFile> {
+            if (md4.size() != 16 || !theApp.sharedFileList)
+                return std::nullopt;
+            const KnownFile* f = theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(md4.constData()));
+            if (!f || f->isPartFile() || f->filePath().isEmpty())
+                return std::nullopt;
+            return ed3k::Ed3kHosterUpload::SourceFile{f->filePath(), f->fileName(), std::uint64_t(f->fileSize()), qint64(f->utcFileDate())};
+        });
+        m_hosterUpload->setCandidates([this]() {
+            std::vector<ed3k::UploadCandidate> out;
+            if (!theApp.sharedFileList)
+                return out;
+            // a category's incoming folder names its files' category
+            QList<QPair<QString, QString>> cats;
+            for (int i = 1; i < thePrefs.categoryCount(); ++i)
+                cats.append({QDir::cleanPath(thePrefs.incomingDirForCategory(i)), thePrefs.category(i).title});
+            const qint64 now = QDateTime::currentSecsSinceEpoch();
+            theApp.sharedFileList->forEachFile([&](KnownFile* f) {
+                if (!f || f->isPartFile())
+                    return;
+                ed3k::UploadCandidate c;
+                c.md4 = QByteArray(reinterpret_cast<const char*>(f->fileHash()), 16);
+                c.name = f->fileName();
+                c.size = std::uint64_t(f->fileSize());
+                c.requests = f->statistic.allTimeRequests();
+                c.completeSources = f->completeSourcesCount();
+                // shared since: the file's date stands in (no share time is kept)
+                c.sharedSecs = now - qint64(f->utcFileDate());
+                const QString dir = QDir::cleanPath(f->path());
+                for (const auto& [path, title] : cats)
+                    if (dir == path)
+                        c.category = title;
+                if (m_ed3kShared)
+                    if (const auto key = m_ed3kShared->keyOfFile(c.md4); key && *key == ::ed3k::KeyKind::Anon)
+                        c.anon = true;
+                out.push_back(std::move(c));
+            });
+            return out;
+        });
+        Ed3kHosterUploadBridge::setUpload(m_hosterUpload.get());
+        connect(m_hosterUpload.get(), &ed3k::Ed3kHosterUpload::changed, this, [this] {
+            if (m_ipcServer)
+                Ed3kHosterUploadBridge::pushChanged(*m_ipcServer);
+        });
+    }
+#endif
     m_archiveCancel->store(false);
     // a tap per set an unpack reads: hashed on that read, published here once it is good
     setArchiveContentsHook([ac = QPointer<ed3k::Ed3kArchiveContents>(m_archiveContents.get()),
@@ -1224,6 +1300,10 @@ bool DaemonApp::start()
         m_hosterJoin->start();
         if (m_hosterProxy)
             m_hosterProxy->start();
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        if (m_hosterUpload)
+            m_hosterUpload->start();
+#endif
     }
 #endif
 
@@ -1364,6 +1444,22 @@ bool DaemonApp::start()
 #ifdef EMULE_HAVE_ED3K
     m_bandwidth->setEd3k(m_ed3kSession.get());
 #endif
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    // hoster uploads last on the upload line, borrowing what the others leave idle
+    if (m_hosterUpload) {
+        m_bandwidth->setHosterUpload(
+            [this] {
+                return m_hosterUpload ? std::pair{m_hosterUpload->uploading(), quint64(m_hosterUpload->sentBytes())}
+                                      : std::pair{false, quint64(0)};
+            },
+            [this](quint64 bps) {
+                if (m_hosterUpload)
+                    m_hosterUpload->setRate(bps);
+            });
+        const Ed3kHosterUploadPrefs u = thePrefs.ed3kHoster().upload;
+        m_bandwidth->setHosterLimits(u.rateShare, u.maxRate);
+    }
+#endif
     m_bandwidth->start();
 
     // the scheduler's pause / resume of the other networks; the scheduler may come later
@@ -1497,6 +1593,10 @@ void DaemonApp::stop()
     setArchiveContentsHook({});
     ArchiveContentsBridge::setTargets(nullptr, nullptr, nullptr, nullptr);
     m_archiveFill.reset();   // before the contents service it looks up with
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    if (m_hosterUpload)
+        m_hosterUpload->setArchiveContents(nullptr);
+#endif
     if (m_archiveContents)
         m_archiveContents->stop();
     m_archiveContents.reset();
@@ -1596,6 +1696,13 @@ void DaemonApp::stop()
         m_hosterProxy->stop();
     m_hosterProxy.reset();
     Ed3kHosterBridge::setHoster(nullptr, nullptr, nullptr);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    Ed3kHosterUploadBridge::setUpload(nullptr);
+    if (m_hosterUpload)
+        m_hosterUpload->stop();
+    m_hosterUpload.reset();
+    m_uploadRelay.reset();
+#endif
     if (m_hosterJoin) {
         m_hosterJoin->setCounters(nullptr);   // banked already
         m_hosterJoin->stop();
@@ -2119,6 +2226,10 @@ void DaemonApp::applyEd3kConfig()
                 m_hosterJoin->start();
             if (m_hosterProxy && m_ed3kSession->isRunning())
                 m_hosterProxy->start();
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+            if (m_hosterUpload && m_ed3kSession->isRunning())
+                m_hosterUpload->start();
+#endif
         } else {
             logWarning(QStringLiteral("ed3k: the bind address %1 does not resolve; the node is not started")
                            .arg(thePrefs.bindAddress()));
@@ -2300,7 +2411,7 @@ void DaemonApp::startEd3kAliasHelpers()
             return any && (!anon || thePrefs.ed3kAnonUsenet());
         }
         case Net::Hoster:
-            return m_hosterJoin && m_hosterJoin->resolver() && m_hosterJoin->resolver()->available()
+            return thePrefs.hosterDownloadsOn() && m_hosterJoin && m_hosterJoin->resolver() && m_hosterJoin->resolver()->available()
                 && (!anon || thePrefs.ed3kAnonHoster());
         }
         return false;
@@ -2351,9 +2462,11 @@ void DaemonApp::startEd3kAliasHelpers()
             auto* r = m_hosterJoin ? m_hosterJoin->resolver() : nullptr;
             if (!r)
                 return nullptr;
-            return std::make_unique<ed3k::HosterHelperFeed>(*r, h.links, [hj = QPointer(m_hosterJoin.get())](const QString& host) {
-                return hj ? hj->loginFor(host) : std::nullopt;
-            }, h.size, dir);
+            auto login = [hj = QPointer(m_hosterJoin.get())](const QString& host) { return hj ? hj->loginFor(host) : std::nullopt; };
+            // an archive that holds the file (hoster.md §6): its volumes, then unpacked
+            if (!h.volumes.empty())
+                return std::make_unique<ed3k::PackedHosterFeed>(*r, h.volumes, login, h.size, h.entry, h.password, dir);
+            return std::make_unique<ed3k::HosterHelperFeed>(*r, h.links, login, h.size, dir);
         }
         }
         return nullptr;
@@ -2420,6 +2533,10 @@ void DaemonApp::stopEd3kNode()
         m_hosterProxy->stop();
     if (m_hosterJoin)
         m_hosterJoin->stop();
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    if (m_hosterUpload)
+        m_hosterUpload->stop();
+#endif
     if (m_proxyBuyer)
         m_proxyBuyer->stopAll();
     if (m_archiveContents)
@@ -2456,6 +2573,7 @@ void DaemonApp::applyHosterConfig()
     }
     if (m_linkGrabber)
         m_linkGrabber->setEnabled(h.linkGrabber, h.grabAll);
+    applyHosterUpload();
     // the GUI shows the Link Grabber tab and watches the clipboard by these: tell it now
     if (const int flags = (h.clipboard ? 1 : 0) | (h.linkGrabber ? 2 : 0) | (h.grabAll ? 4 : 0); flags != m_hosterUiFlags) {
         const bool first = m_hosterUiFlags < 0;
@@ -2503,16 +2621,7 @@ void DaemonApp::applyHosterConfig()
         m_javaLookedFor = key;
         m_javaRuntime->locate(h.java);
     }
-    QString proxy;
-    if (const ProxySettings p = thePrefs.proxySettings(); p.useProxy && !p.host.isEmpty()) {
-        const QString scheme = p.type == PROXYTYPE_HTTP10 || p.type == PROXYTYPE_HTTP11 ? QStringLiteral("http")
-                                                                                        : QStringLiteral("socks5");
-        const QString auth = p.enablePassword && !p.user.isEmpty()
-                                 ? QString::fromLatin1(QUrl::toPercentEncoding(p.user)) + QLatin1Char(':')
-                                       + QString::fromLatin1(QUrl::toPercentEncoding(p.password)) + QLatin1Char('@')
-                                 : QString();
-        proxy = QStringLiteral("%1://%2%3:%4").arg(argStr(scheme), argStr(auth), argStr(p.host), argStr(p.port));
-    }
+    const QString proxy = appProxyUrl();
     ed3k::JdResolverConfig cfg;
     if (const auto rt = m_javaRuntime->runtime())
         cfg.java = rt->java;
@@ -2547,6 +2656,44 @@ void DaemonApp::applyHosterConfig()
     cfg.enabled = on;
     m_jdResolver->setConfig(cfg);
 #endif
+#endif
+}
+
+void DaemonApp::applyHosterUpload()
+{
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    if (!m_hosterUpload)
+        return;
+    const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
+    const Ed3kHosterUploadPrefs& u = h.upload;
+    m_hosterUpload->setConfig(u, h.accounts, thePrefs.tempDirs(), h.recheckHours);
+#ifdef EMULE_HAVE_HOSTER_JD
+    m_hosterUpload->setResolver(m_jdResolver.get());
+#endif
+    // same network as every HTTP client here: the app proxy, else a bound interface through the
+    // pinned relay (interface-pin), else direct
+    QString proxy = appProxyUrl();
+    const BindAddress::Resolution bind = BindAddress::current();
+    if (proxy.isEmpty() && bind.state == BindAddress::State::Bound) {
+        if (!m_uploadRelay)
+            m_uploadRelay = std::make_unique<PinnedRelay>();
+        const QNetworkProxy p = m_uploadRelay->proxy();
+        proxy = QStringLiteral("socks5h://%1:%2@%3:%4")
+                    .arg(argStr(QString::fromLatin1(QUrl::toPercentEncoding(p.user()))),
+                         argStr(QString::fromLatin1(QUrl::toPercentEncoding(p.password()))), argStr(p.hostName()), argStr(p.port()));
+    } else if (bind.state != BindAddress::State::Bound) {
+        m_uploadRelay.reset();
+    }
+    m_hosterUpload->setNetwork(proxy, BindAddress::sourceAddress(), bind.state == BindAddress::State::Blocked);
+    // was: a fixed rate, own limit or rateShare of maxUpload; now the bandwidth coordinator's
+    // split (eD2K > BitTorrent > hosters): rateShare is a floor, idle line is borrowed
+    // std::uint64_t rate = std::uint64_t(u.maxRate) * 1024;
+    // if (rate == 0)
+    //     if (const uint32 up = thePrefs.maxUpload(); up > 0 && up != UNLIMITED)
+    //         rate = std::uint64_t(up) * 1024 * std::uint64_t(u.rateShare) / 100;
+    // m_hosterUpload->setRate(rate);
+    if (m_bandwidth)
+        m_bandwidth->setHosterLimits(u.rateShare, u.maxRate);
 #endif
 }
 

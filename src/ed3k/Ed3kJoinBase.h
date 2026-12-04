@@ -91,6 +91,9 @@ signals:
     /// The kept set and ALIAS records of @p owner were published again after a start
     /// (@p aliases: records taken; 0 while holding back).
     void keptRecordsPublished(const QString& owner, int aliases);
+    /// A source lookup of @p root answered plain links at hosters for the whole file
+    /// (hoster.md §2: riders of SOURCE records; sealed and partial ones left out).
+    void sourceLinksFound(const ::ed3k::Root& root, const QStringList& links);
 
 public:
     /// Whether this node serves @p root (a member or a blob) now.

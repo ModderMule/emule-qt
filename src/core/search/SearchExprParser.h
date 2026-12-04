@@ -82,6 +82,11 @@ struct ParseResult {
 /// Checked by the GUI before sending (as MFC does) and again by the daemon.
 [[nodiscard]] QString searchExpressionError(const QString& expression, SearchType type);
 
+/// True when @p expression holds a file-hash term (`ed2k::<32 hex>`, also what a
+/// pasted ed2k:// file link becomes). Only servers answer those: Kad has no
+/// hash keyword, so Automatic sends such a search to the server.
+[[nodiscard]] bool hasEd2kHashTerm(const QString& expression);
+
 /// MFC IDS_KAD_SEARCH_KEYWORD_TOO_SHORT, translated.
 [[nodiscard]] QString kadKeywordTooShortError();
 

@@ -2067,6 +2067,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         return;
     }
     if (activeStreams() >= int(m_prefs.maxStreams)) {
+        logDebug([&]() -> QString { return QStringLiteral("%1: queued, %2 stream(s) open").arg(argStr(e.item.name), argStr(activeStreams())); });
         e.nextAskAt = nowMs() + 5000;
         setState(e, State::Queued);
         return;
@@ -2077,6 +2078,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     // one after the blocks held from 0
     if (auto ok = eng->linkAsk(m_session.now(), e.link, ED3K_LINK_OPEN, resumeOffset(e)); !ok) {
         if (ok.error() == ffi::Error::Busy) {
+            logDebug([&]() -> QString { return QStringLiteral("%1: queued, the core has %2 busy").arg(argStr(e.item.name), argStr(e.item.host)); });
             // the hoster's streams in use: a peer's link elsewhere may go now
             if (tryPeerLink(e))
                 return;

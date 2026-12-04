@@ -1581,6 +1581,16 @@ served root. Transfers row stays the ed3k download; each helper is hidden and fe
   the user); tasks go through `Ed3kHosterJoin::setForeignTasksOf` / `setForeignOpensOf`.
   Pref `ed3kJoinPremiumHostersOnly` (default on): links only at hosters with a premium or
   multi-hoster account (`accountTier` ≥ 2).
+- Hoster links of the file itself (hoster.md §2): plain whole-file links riding on the root's own
+  `SOURCE` records (`KadFound.links` → `Ed3kJoinBase::sourceLinksFound`) → a `HosterHelperFeed`
+  under the same gate. Sealed and partial links are left out.
+- Archives that hold the file (hoster.md §6 "Searcher"): with each lookup, while no ed3k source
+  delivers, an alias search `b3` / `ED3K_REL_PACKED` of the root; an archive bigger than what is
+  missing (+⅛) only without a delivering source. The volumes manifest is fetched; every volume needs
+  a link the gate lets through (sealed volumes: ed3k clients only, skipped). `PackedHosterFeed`
+  fetches the volumes in order (a `HosterHelperFeed` each), unpacks the member (`ArchiveReader`, the
+  file's name, else its size) on a thread, then offers the whole file. Needs hoster downloads on
+  (`hosterDownloadsOn`), not the upload build switch.
 - Judge: block values (`Ed3kDownloads::offerBlock`), else the whole file under the root. Unproven
   helper gets 2 units; a wrong block drops it for the run.
 - Gates: network running; under the anonymous key only per `ed3kAnonTorrent`/`Usenet`/`Hoster`, and

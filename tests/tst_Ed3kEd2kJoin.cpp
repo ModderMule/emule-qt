@@ -219,6 +219,11 @@ void tst_Ed3kEd2kJoin::anEd2kDownloadIsFedFromEd3k()
         QCOMPARE(info->bytes, join.ed3kBytes(md4));
         QVERIFY(info->bytes > 0);
         QVERIFY(info->transferring <= info->sources);
+        // file bar: the seeder holds every part, none may read "no sources"
+        if (!info->partSources.empty()) {
+            QCOMPARE(info->partSources.size(), std::size_t(pf->partCount()));
+            QVERIFY(std::ranges::all_of(info->partSources, [](std::uint16_t n) { return n >= 1; }));
+        }
     }
     QVERIFY(!join.infoOf(md4Of(payload(kFileSize, 9))).has_value());   // not a download here
     join.stop();

@@ -4,6 +4,7 @@
 #include "Ed3kCandidateFeeds.h"
 
 #include "Ed3kCandidates.h"
+#include "archive/ArchiveReader.h"
 
 #include "files/PartFile.h"
 #include "nzb/NzbInfo.h"
@@ -19,6 +20,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QPointer>
+#include <QThread>
 #include <QUrl>
 
 #include <algorithm>
@@ -610,6 +612,158 @@ void HosterHelperFeed::onEvent(Ed3kResolver::TaskId task, const ResolverEvent& e
         openNext();
         break;
     }
+}
+
+// ---------------------------------------------------------------------------
+// PackedHosterFeed
+// ---------------------------------------------------------------------------
+
+PackedHosterFeed::PackedHosterFeed(Ed3kResolver& resolver, std::vector<Volume> volumes, HosterHelperFeed::Login login,
+                                   std::uint64_t size, const QString& entry, const QString& password, const QString& dir)
+    : m_resolver(&resolver)
+    , m_volumes(std::move(volumes))
+    , m_login(std::move(login))
+    , m_size(size)
+    , m_entry(entry)
+    , m_password(password)
+    , m_dir(dir)
+{
+    m_timer = new QTimer(this);
+    m_timer->setInterval(1000);
+    connect(m_timer, &QTimer::timeout, this, &PackedHosterFeed::onTick);
+    m_timer->start();
+    next();
+}
+
+PackedHosterFeed::~PackedHosterFeed() = default;
+
+std::uint64_t PackedHosterFeed::unit() const
+{
+    return std::max<std::uint64_t>(m_size, 1);   // only the whole file
+}
+
+void PackedHosterFeed::allow(const std::vector<CandidateRange>& ranges)
+{
+    Q_UNUSED(ranges)   // the volumes are read whole
+}
+
+std::vector<CandidateRange> PackedHosterFeed::ready()
+{
+    return m_ready ? std::vector<CandidateRange>{{0, m_size}} : std::vector<CandidateRange>{};
+}
+
+QString PackedHosterFeed::path() const
+{
+    return m_ready ? m_out : QString();
+}
+
+std::uint64_t PackedHosterFeed::received() const
+{
+    return m_doneBytes + (m_volume ? m_volume->received() : 0) + (m_ready ? 1 : 0);
+}
+
+bool PackedHosterFeed::alive() const
+{
+    return !m_dead && m_resolver;
+}
+
+QString PackedHosterFeed::unpack(const QStringList& volumes, const QString& entry, const QString& password, std::uint64_t size,
+                                 const QString& out)
+{
+    QFile::remove(out);   // nothing of an earlier try is taken
+    ArchiveReader reader;
+    if (!password.isEmpty())
+        reader.setPassphrase(password);
+    if (!reader.open(volumes))
+        return QStringLiteral("not an archive: %1").arg(reader.lastError());
+    int pick = -1;
+    int files = 0;
+    int bySize = -1;
+    for (int i = 0; i < reader.entryCount(); ++i) {
+        if (reader.entryIsDir(i))
+            continue;
+        ++files;
+        const QString name = reader.entryName(i);
+        if (!entry.isEmpty() && (name == entry || name.section(QLatin1Char('/'), -1) == entry))
+            pick = i;
+        if (bySize < 0 && reader.entrySize(i) == size)
+            bySize = i;
+    }
+    if (pick < 0)
+        pick = bySize;
+    if (pick < 0)
+        return files == 0 ? QStringLiteral("the archive is empty") : QStringLiteral("no member of the file's size");
+    if (!reader.extractEntry(pick, out))
+        return QStringLiteral("unpacking failed: %1").arg(reader.lastError());
+    if (std::uint64_t(QFileInfo(out).size()) != size) {
+        QFile::remove(out);
+        return QStringLiteral("the unpacked member has another size");
+    }
+    return {};
+}
+
+void PackedHosterFeed::next()
+{
+    if (m_volume) {
+        m_doneBytes += m_volumes.at(std::size_t(m_paths.size())).size;
+        m_paths << m_volume->path();
+        // the helper is dropped, its file stays: its folder is below ours
+        m_volume.reset();
+    }
+    if (std::size_t(m_paths.size()) >= m_volumes.size()) {
+        startUnpack();
+        return;
+    }
+    if (!m_resolver) {
+        m_dead = true;
+        return;
+    }
+    const Volume& v = m_volumes.at(std::size_t(m_paths.size()));
+    const QString dir = QDir(m_dir).filePath(QStringLiteral("v%1").arg(m_paths.size()));
+    m_volume = std::make_unique<HosterHelperFeed>(*m_resolver, v.links, m_login, v.size, dir);
+    logEd3kDebug([&]() -> QString { return QStringLiteral("packed helper: volume %1 of %2 (%3)").arg(m_paths.size() + 1).arg(m_volumes.size()).arg(v.name); });
+}
+
+void PackedHosterFeed::onTick()
+{
+    if (m_dead || m_ready || m_unpacking)
+        return;
+    if (!m_volume)
+        return;
+    if (!m_volume->alive()) {
+        logEd3kDebug([&]() -> QString { return QStringLiteral("packed helper: no link of volume %1 delivered").arg(m_paths.size() + 1); });
+        m_volume.reset();
+        m_dead = true;
+        return;
+    }
+    const auto r = m_volume->ready();
+    const std::uint64_t want = m_volumes.at(std::size_t(m_paths.size())).size;
+    if (!r.empty() && r.front().first == 0 && r.front().second >= want && !m_volume->path().isEmpty())
+        next();
+}
+
+void PackedHosterFeed::startUnpack()
+{
+    m_unpacking = true;
+    m_out = QDir(m_dir).filePath(QStringLiteral("file"));
+    auto error = std::make_shared<QString>();
+    QThread* t = QThread::create([volumes = m_paths, entry = m_entry, password = m_password, size = m_size, out = m_out, error] {
+        *error = unpack(volumes, entry, password, size, out);
+    });
+    connect(t, &QThread::finished, t, &QObject::deleteLater);
+    connect(t, &QThread::finished, this, [this, error] {
+        m_unpacking = false;
+        if (!error->isEmpty()) {
+            logEd3kDebug([&]() -> QString { return QStringLiteral("packed helper: %1").arg(*error); });
+            m_dead = true;
+            return;
+        }
+        // the volumes are spent
+        for (const QString& p : std::as_const(m_paths))
+            QFile::remove(p);
+        m_ready = true;
+    });
+    t->start();
 }
 
 } // namespace eMule::ed3k

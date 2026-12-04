@@ -184,6 +184,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kJavaRuntime.cpp" />
     <ClCompile Include="Ed3kResolverUpdater.cpp" />
     <ClCompile Include="Ed3kHosterJoin.cpp" />
+    <ClCompile Include="Ed3kHosterUpload.cpp" />
+    <ClCompile Include="Ed3kHosterUploadJobs.cpp" />
     <ClCompile Include="Ed3kHosterCatalog.cpp" />
     <ClCompile Include="Ed3kLinkGrabber.cpp" />
     <ClCompile Include="Ed3kHosterUnpack.cpp" />
@@ -236,6 +238,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClInclude Include="Ed3kFfi.h" />
     <ClInclude Include="Ed3kCandidateSearch.h" />
     <ClInclude Include="Ed3kDecline.h" />
+    <ClInclude Include="Ed3kHosterUploadJobs.h" />
     <ClInclude Include="Ed3kDriveReads.h" />
     <ClInclude Include="Ed3kPlumbing.h" />
     <ClInclude Include="Ed3kStore.h" />
@@ -263,6 +266,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kJavaRuntime.h" />
     <QtMoc Include="Ed3kResolverUpdater.h" />
     <QtMoc Include="Ed3kHosterJoin.h" />
+    <QtMoc Include="Ed3kHosterUpload.h" />
     <QtMoc Include="Ed3kHosterCatalog.h" />
     <QtMoc Include="Ed3kLinkGrabber.h" />
     <QtMoc Include="Ed3kHosterUnpack.h" />

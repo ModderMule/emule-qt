@@ -64,8 +64,9 @@ public:
     ///
     /// Handles the panes' "emuleqt:versioncheck" sentinel, eD2K and magnet links
     /// (BitTorrent magnets go to the Torrents tab), and
-    /// hands anything else to the desktop's browser.
-    void open(const QString& link);
+    /// hands anything else to the desktop's browser. @p askKnown false (command line): a
+    /// torrent removed before is added without asking.
+    void open(const QString& link, bool askKnown = true);
 
     /// Queue @p path, a .nzb (Usenet panel), .torrent (Torrents panel), .dlc/.rsdf/.ccf (Hoster
     /// panel) or .ed3knod (ed3k node
@@ -76,13 +77,13 @@ public:
     /// Both routes in land early on a cold start: a Finder double-click arrives during
     /// the splash screen, with no main window yet, and a command-line argument is read
     /// on the line after the *asynchronous* connectToDaemon().
-    void openFile(const QString& path);
+    void openFile(const QString& path, bool askKnown = true);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void openNow(const QString& link);
+    void openNow(const QString& link, bool askKnown = true);
     /// PushEd3kBootstrapAsk: the user decides whether an ed3k:nodes link adds its source.
     void askBootstrapSource(const Ipc::IpcMessage& msg);
     /// An ed3k:set link (also PushEd3kSetOffer): follow and download, open as website, or not.
@@ -99,7 +100,7 @@ private:
     void askEd3kPassScopes(const Ipc::IpcMessage& msg);
     /// name.md §6.6: a page of a website posted as the user: publish it (AnswerEd3kSitePost)?
     void askEd3kSitePost(const Ipc::IpcMessage& msg);
-    void openFileNow(const QString& path);
+    void openFileNow(const QString& path, bool askKnown = true);
     /// An ed3k:friend link (friend.md §2, §3): the Add dialog of the Messages tab, filled in;
     /// added on the user's Add only. An `s` link is a credential: never logged.
     void openEd3kFriend(const QString& link);

@@ -733,6 +733,11 @@ if(EMULE_ED3K)
                 "${CMAKE_SOURCE_DIR}/src/ed3k/Ed3kProxyStore.h"
                 "${CMAKE_SOURCE_DIR}/src/ed3k/Ed3kProxyBudget.cpp")
     target_include_directories(tst_Ed3kProxyStore PRIVATE "${CMAKE_SOURCE_DIR}/src/ed3k")
+    # hoster uploads (docs/hoster-upload.local.md §6): zip volumes, job rules; local builds only
+    if(EMULE_HOSTER_UPLOAD)
+        emule_add_test(tst_HosterUpload FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+        target_include_directories(tst_HosterUpload PRIVATE "${CMAKE_SOURCE_DIR}/src/ed3k")
+    endif()
     # the hoster proxy service on a loopback node: no files while no hoster can proxy
     emule_add_test(tst_Ed3kProxy FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kProxy PROPERTIES TIMEOUT 120)

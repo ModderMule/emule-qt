@@ -7,6 +7,7 @@
 
 #include "Ed3kHosterBridge.h"
 #include "Ed3kProxyBridge.h"
+#include "Ed3kHosterUploadBridge.h"
 #include "IpcMessage.h"
 
 #include <QCborMap>
@@ -67,6 +68,43 @@ QString DaemonHosterWebBackend::proxyCacheAction(CacheAction action, const QStri
 {
     const auto r = askBridge(Ed3kProxyBridge::handleRequest, IpcMsgType::ProxyCacheAction,
                              {qint64(action), link, size, folder});
+    return r ? QString() : r.error();
+}
+
+std::optional<QCborMap> DaemonHosterWebBackend::uploads() const
+{
+    const auto r = askBridge(Ed3kHosterUploadBridge::handleRequest, IpcMsgType::GetHosterUploads, {});
+    return r ? std::optional(r->toMap()) : std::nullopt;
+}
+
+std::optional<QCborMap> DaemonHosterWebBackend::uploadHosts() const
+{
+    const auto r = askBridge(Ed3kHosterUploadBridge::handleRequest, IpcMsgType::GetHosterUploadHosts, {});
+    return r ? std::optional(r->toMap()) : std::nullopt;
+}
+
+std::expected<QStringList, QString> DaemonHosterWebBackend::startUpload(const QStringList& md4s, const QStringList& hosts, int mode)
+{
+    const auto r = askBridge(Ed3kHosterUploadBridge::handleRequest, IpcMsgType::StartHosterUpload,
+                             {QCborArray::fromStringList(md4s), QCborArray::fromStringList(hosts), qint64(mode)});
+    if (!r)
+        return std::unexpected(r.error());
+    QStringList ids;
+    for (const QCborValue& v : r->toMap().value(QStringLiteral("ids")).toArray())
+        ids.append(v.toString());
+    return ids;
+}
+
+QString DaemonHosterWebBackend::uploadAction(const QString& id, const QString& op)
+{
+    const auto r = askBridge(Ed3kHosterUploadBridge::handleRequest, IpcMsgType::HosterUploadAction, {id, op});
+    return r ? QString() : r.error();
+}
+
+QString DaemonHosterWebBackend::uploadKeep(const QStringList& md4s, bool keep)
+{
+    const auto r = askBridge(Ed3kHosterUploadBridge::handleRequest, IpcMsgType::SetHosterUploadKeep,
+                             {QCborArray::fromStringList(md4s), keep});
     return r ? QString() : r.error();
 }
 

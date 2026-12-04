@@ -81,6 +81,7 @@ SOURCES += \
     archive/ArchiveScan.cpp \
     archive/ArchiveContentsHook.cpp \
     archive/ExternalUnpacker.cpp \
+    archive/ArchiveVolumeWriter.cpp \
     archive/ArchiveRecovery.cpp \
     archive/ArchiveUnpack.cpp \
     chat/IrcClient.cpp \
@@ -287,6 +288,7 @@ HEADERS += \
     archive/ArchiveScan.h \
     archive/ArchiveContentsHook.h \
     archive/ExternalUnpacker.h \
+    archive/ArchiveVolumeWriter.h \
     archive/ArchiveRecovery.h \
     archive/ArchiveUnpack.h \
     chat/IrcClient.h \

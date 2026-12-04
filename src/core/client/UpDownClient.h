@@ -47,6 +47,7 @@ class StreamTransport;
 class Friend;
 class KnownFile;
 class PartFile;
+struct Gap;
 class AbstractFile;
 class Packet;
 class SafeMemFile;
@@ -1105,7 +1106,8 @@ public:
     void processAcceptUpload();
     bool addRequestForAnotherFile(PartFile* file);
     void clearDownloadBlockRequests();
-    void createBlockRequests(int blockCount);
+    /// @p maxPending: most blocks asked and not yet in; -1 = 3 × @p blockCount
+    void createBlockRequests(int blockCount, int maxPending = -1);
     virtual void sendBlockRequests();
     virtual void processBlockPacket(const uint8* data, uint32 size,
                                     bool packed, bool i64Offsets);
@@ -1403,6 +1405,9 @@ private:
     // -- Phase 3 — private helpers ------------------------------------------
     int filePrioAsNumber() const;
     void clearPendingBlockRequest(const Pending_Block_Struct* pending);
+    /// A player waits (PartFile::playerWindow): blocks reserved but never asked, outside
+    /// @p window, go back to the file
+    void dropUnsentBlocksOutside(const Gap& window);
     bool doSwap(PartFile* swapTo, bool removeCompletely, const QString& reason);
     bool swapToRightFile(PartFile* swapTo, PartFile* curFile, bool ignoreSuspensions,
                          bool swapToIsNNP, bool curFileIsNNP,

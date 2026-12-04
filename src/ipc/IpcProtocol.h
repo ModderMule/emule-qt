@@ -1425,6 +1425,22 @@ enum class IpcMsgType : int {
     ///   [1, invite id, nick ("" the shared room's)] -> [ok, {room}] — accept; [2, invite id] -> [ok] — decline
     Ed3kRoomPrivateChat     = 1259,
 
+    // -- hoster uploads (docs/hoster-upload.local.md §6.8), daemon/Ed3kHosterUploadBridge.cpp; builds
+    // without EMULE_HAVE_HOSTER_UPLOAD answer [false, {error}]. Failure: [false, {error}]
+    /// [] -> [ok, {enabled, auto, dayBytes, keep: [md4 hex], jobs: [{id, md4, root, name, size, mode
+    ///   ("plain"|"sealed"), partSize, hosts, copies, state, created, uploaded, error?, auto?, why?,
+    ///   doneAt?, manifest?, published?, withdrawn?, running?: [{volume, host}], volumes: [{name, size,
+    ///   root?, digest?, refused?, links: [{host, url, at, fileId?, checkedAt?, offline?}]}]}]}]
+    GetHosterUploads        = 1260,
+    /// [md4 hex list, hosts ([] the prefs'), mode (-1 the prefs', 0 plain, 1 sealed)] -> [ok, {ids}]
+    StartHosterUpload       = 1261,
+    /// [job id, action: pause|resume|retry|cancel|remove|deleteRemote] -> [ok]
+    HosterUploadAction      = 1262,
+    /// [md4 hex list, keep] -> [ok] — "Keep on hosters" marks (automatic uploads)
+    SetHosterUploadKeep     = 1263,
+    /// [] -> [ok, {ready, hosts: [{host, domains, login (api|web|none), maxSize, account, chosen}]}]
+    GetHosterUploadHosts    = 1264,
+
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as
     // their blocks above.
     /// [title, on: bool] -> [ok, {link}] — publish the own filter list as a set (filter-list
@@ -1838,6 +1854,9 @@ enum class IpcMsgType : int {
     // -- hoster proxy store, see GetProxyCache
     /// [{...GetProxyCache...}] — a blob was added, changed or removed (a state push)
     PushProxyCache         = 1167,
+    // -- hoster uploads, see GetHosterUploads
+    /// [{...GetHosterUploads...}] — jobs changed (a state push, coalesced)
+    PushHosterUploads      = 1171,
 
     // -- My ed3k Sets (batch 15), see GetEd3kOwnSets
     /// [{...GetEd3kOwnSets...}] — own sets, their versions or sales changed (a state push)

@@ -10,6 +10,7 @@
 #include "utils/MenuUtils.h"
 #include "dialogs/IntegrationsPage.h"
 #include "dialogs/UploadsPage.h"
+#include "dialogs/Ed3kHosterUploadPage.h"
 #include "utils/ClientIcons.h"
 #include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
@@ -815,6 +816,8 @@ void OptionsDialog::setupSidebar()
         // {PageEd3kCredits,    QT_TR_NOOP("Credits"),    QStyle::SP_DialogApplyButton,     "Rating.ico"},
         {PageEd3kAutoCredits, QT_TR_NOOP("Credits"),   QStyle::SP_DialogApplyButton,     "Rating.ico"},
         {PageEd3kHoster,     QT_TR_NOOP("Hoster"),     QStyle::SP_ArrowDown,             "Hoster.ico"},
+        // only in builds with EMULE_HAVE_HOSTER_UPLOAD (hasPage)
+        {PageEd3kHosterUpload, QT_TR_NOOP("Hoster Upload"), QStyle::SP_ArrowUp,          "Upload.ico"},
         {PageEd3kNames,      QT_TR_NOOP("Names"),      QStyle::SP_FileDialogContentsView, "Friends1.ico"},
         {PageEd3kFilters,    QT_TR_NOOP("Filters"),    QStyle::SP_MessageBoxWarning,     "IPFilter.ico"},
         {PageEd3kExtended,   QT_TR_NOOP("Extended"),   QStyle::SP_DialogCancelButton,    "Tweak.ico"},
@@ -850,6 +853,10 @@ void OptionsDialog::setupSidebar()
     const auto fill = [this, useOriginal](const QString& title, const auto& table) {
         const int group = m_sidebar->addGroup(title);
         for (const PageDef& def : table) {
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+            if (def.id == PageEd3kHosterUpload)
+                continue;   // not in this build
+#endif
             QIcon qicon;
             if (def.id == PageBtI2p)
                 qicon = i2pIcon();
@@ -962,6 +969,13 @@ void OptionsDialog::setupPages()
     m_uploadsPage = new UploadsPage(this);
     connect(m_uploadsPage, &UploadsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageUploads,        m_uploadsPage);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadPage = new Ed3kHosterUploadPage(this);
+    connect(m_hosterUploadPage, &Ed3kHosterUploadPage::changed, this, &OptionsDialog::markDirty);
+    addPage(PageEd3kHosterUpload, m_hosterUploadPage);
+#else
+    addPage(PageEd3kHosterUpload, new QWidget(this));   // empty slot, not in the sidebar (hasPage)
+#endif
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -8585,6 +8599,9 @@ void OptionsDialog::saveSettings()
 
         m_integrationsPage->appendTo(req);
         m_uploadsPage->appendTo(req);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        m_hosterUploadPage->appendTo(req);
+#endif
 
         // Web Interface page
         req.append(QStringLiteral("webServerEnabled"));
@@ -9617,6 +9634,9 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
 #endif
     m_integrationsPage->load(prefs);
     m_uploadsPage->load(prefs);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadPage->load(prefs);
+#endif
 #ifdef EMULE_HAVE_BITTORRENT
     m_btMaxConnSpin->setValue(int(prefs.value(QStringLiteral("btMaxConnections"))
                                       .toInteger(Preferences::kDefaultBtMaxConnections)));
@@ -10375,6 +10395,10 @@ bool OptionsDialog::hasPage(int page) const
         return false;
     if (page == PageFeeds)   // a tab of PageIndexers now
         return false;
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+    if (page == PageEd3kHosterUpload)
+        return false;   // empty slot
+#endif
     return page >= 0 && page < m_pages->count();
 }
 

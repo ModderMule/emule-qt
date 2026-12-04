@@ -113,6 +113,7 @@ SOURCES += \
     Ed3kPaidSellerBridge.cpp \
     Ed3kOwnSetsBridge.cpp \
     Ed3kProxyBridge.cpp \
+    Ed3kHosterUploadBridge.cpp \
     Ed3kFiltersBridge.cpp \
     Ed3kUploadsBridge.cpp \
     SingleTransfer.cpp \
@@ -173,6 +174,7 @@ HEADERS += \
     Ed3kPaidSellerBridge.h \
     Ed3kOwnSetsBridge.h \
     Ed3kProxyBridge.h \
+    Ed3kHosterUploadBridge.h \
     Ed3kFiltersBridge.h \
     Ed3kUploadsBridge.h \
     SingleTransfer.h \

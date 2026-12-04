@@ -70,6 +70,7 @@ Ed3kAliasHelpers::Ed3kAliasHelpers(Ed3kSession& session, Ed3kDownloads& download
         (void)removeDirTree(m_dir);
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kAliasHelpers::tick);
+    connect(&m_downloads, &Ed3kJoinBase::sourceLinksFound, this, &Ed3kAliasHelpers::sourceLinks);
 }
 
 Ed3kAliasHelpers::~Ed3kAliasHelpers()
@@ -133,6 +134,39 @@ std::uint64_t Ed3kAliasHelpers::bytesOf(const ::ed3k::Root& root) const
     return it == m_jobs.end() ? 0 : it->second.bytes;
 }
 
+void Ed3kAliasHelpers::sourceLinks(const ::ed3k::Root& root, const QStringList& links)
+{
+    if (!active())
+        return;
+    collect(nowMs());
+    const auto it = m_jobs.find(root);
+    if (it == m_jobs.end())
+        return;
+    Job& job = it->second;
+    const QStringList usable = gated(links);
+    if (usable.isEmpty()) {
+        logDebug([&]() -> QString { return QStringLiteral("\"%1\": %2 hoster link(s) from sources, none may be used").arg(job.name).arg(links.size()); });
+        return;
+    }
+    // the file itself at the hoster: its own root names the helper
+    addFound(job, Helper{Network::Hoster, job.root, job.name, job.size, -2, {}, {}, usable, {}, {}, {}});
+}
+
+bool Ed3kAliasHelpers::tryPacked(const ::ed3k::Root& download, const ::ed3k::Root& manifest, std::uint64_t size, const QString& password)
+{
+    if (!active())
+        return false;
+    const qint64 now = nowMs();
+    collect(now);
+    const auto it = m_jobs.find(download);
+    if (it == m_jobs.end())
+        return false;
+    it->second.packedSets.push_back(PackedCandidate{manifest, size, password});
+    if (!it->second.packedFetch)
+        fetchPacked(it->second, now);
+    return true;
+}
+
 bool Ed3kAliasHelpers::trySet(const ::ed3k::Root& download, const ::ed3k::Root& set, std::uint64_t size)
 {
     if (!active())
@@ -174,6 +208,12 @@ void Ed3kAliasHelpers::tick()
             stopDownload(job.fetching->root);
             job.fetching.reset();
             fetchNext(job, now);
+        }
+        if (job.packedFetch && now - job.packedSince > kFetchTimeoutMs) {
+            logInfo(QStringLiteral("volumes manifest %1 of \"%2\" not fetched in time").arg(shortHex(job.packedFetch->root), job.name));
+            stopDownload(job.packedFetch->root);
+            job.packedFetch.reset();
+            fetchPacked(job, now);
         }
         if (job.listFetch && now - job.fetchSince > kFetchTimeoutMs) {
             stopDownload(job.listFetch->second);
@@ -223,6 +263,15 @@ void Ed3kAliasHelpers::onBlobFetched(const QString& owner, int member, const ::e
     if (!job)
         return;
     const qint64 now = nowMs();
+    if (member >= kPackedBase) {
+        if (job->packedFetch && job->packedFetch->root == root) {
+            job->packedFetch.reset();
+            onPackedManifest(*job, root, data);
+            if (!job->packedFetch)
+                fetchPacked(*job, now);
+        }
+        return;
+    }
     if (member >= kListBase) {
         if (job->listFetch && job->listFetch->second == root)
             onArticleList(*job, data);
@@ -250,6 +299,8 @@ void Ed3kAliasHelpers::onOtherEvent(const ::ed3k::Event& event)
 {
     if (const auto* sets = std::get_if<::ed3k::event::MemberSets>(&event))
         onMemberSets(sets->search, sets->sets);
+    else if (const auto* found = std::get_if<::ed3k::event::AliasFound>(&event); found && m_packedSearches.contains(found->search))
+        onPackedFound(found->search);
 }
 
 bool Ed3kAliasHelpers::hasOwner(const QString& owner) const
@@ -288,6 +339,7 @@ void Ed3kAliasHelpers::collect(qint64 now)
         }
         job.name = d.name;
         job.key = m_downloads.keyOfRoot(d.root);
+        job.delivering = d.rate > 0 || d.transferring > 0;
     }
     std::vector<::ed3k::Root> gone;
     for (const auto& [root, job] : m_jobs)
@@ -307,6 +359,7 @@ void Ed3kAliasHelpers::lookUp(Job& job, qint64 now)
     auto* e = m_session.engine();
     if (!e || !m_searchEnabled || job.key == ::ed3k::KeyKind::Anon)
         return;
+    lookUpPacked(job);
     auto s = e->memberSearchStart(m_session.now(), job.root);
     if (!s) {
         logDebug([&]() -> QString { return QStringLiteral("no set lookup of \"%1\" (error %2)").arg(job.name, errorName(s.error())); });
@@ -405,7 +458,7 @@ void Ed3kAliasHelpers::onManifest(Job& job, const ::ed3k::Root& set, const QByte
     QStringList networks;
     if (m->torrent) {
         networks << networkName(Network::Torrent);
-        addFound(job, Helper{Network::Torrent, set, name, job.size, index, *m->torrent, {}, {}});
+        addFound(job, Helper{Network::Torrent, set, name, job.size, index, *m->torrent, {}, {}, {}, {}, {}});
     }
     if (m->usenet) {
         networks << networkName(Network::Usenet);
@@ -416,20 +469,17 @@ void Ed3kAliasHelpers::onManifest(Job& job, const ::ed3k::Root& set, const QByte
         // usenet.md §3: member i is file i of the article list
         if (wanted && !taken && !have && !job.listFetch && m->usenet->listSize <= kListMax
             && fetchBlob(m->usenet->list, m->usenet->listSize, job.owner, kListBase, kListMax)) {
-            job.listFetch = std::pair{Helper{Network::Usenet, set, name, job.size, index, {}, {}, {}}, m->usenet->list};
+            job.listFetch = std::pair{Helper{Network::Usenet, set, name, job.size, index, {}, {}, {}, {}, {}, {}}, m->usenet->list};
             job.fetchSince = nowMs();
         }
     }
     if (!entry.links.isEmpty()) {
         networks << networkName(Network::Hoster);
-        QStringList links;
-        for (const QString& l : entry.links)
-            if (!m_hosterGate || m_hosterGate(l))
-                links << l;
+        const QStringList links = gated(entry.links);
         if (links.isEmpty())
             logInfo(QStringLiteral("\"%1\": no hoster link of set %2 may be used (premium hosters only)").arg(job.name, shortHex(set)));
         else
-            addFound(job, Helper{Network::Hoster, set, name, job.size, index, {}, {}, links});
+            addFound(job, Helper{Network::Hoster, set, name, job.size, index, {}, {}, links, {}, {}, {}});
     }
     if (networks.isEmpty())
         return;
@@ -675,7 +725,10 @@ void Ed3kAliasHelpers::endJob(const ::ed3k::Root& root)
         stopDownload(job.fetching->root);
     if (job.listFetch)
         stopDownload(job.listFetch->second);
+    if (job.packedFetch)
+        stopDownload(job.packedFetch->root);
     endLookup(job, 0);
+    endPacked(job);
     QStringList dirs;
     for (const auto& [net, f] : job.feeds)
         dirs << f.dir;
@@ -684,6 +737,115 @@ void Ed3kAliasHelpers::endJob(const ::ed3k::Root& root)
     m_jobs.erase(it);
     for (const QString& dir : dirs)
         (void)removeDirTreeWhenFree(dir);
+}
+
+void Ed3kAliasHelpers::lookUpPacked(Job& job)
+{
+    // hoster.md §6 "Searcher": only while no source delivers; the hosters must be usable
+    auto* e = m_session.engine();
+    if (!e || job.delivering || job.packedSearch || job.packedFetch || !job.packedSets.empty())
+        return;
+    if ((m_allowed && !m_allowed(Network::Hoster, job.key)) || (m_rootTaken && m_rootTaken(job.root, Network::Hoster)))
+        return;
+    auto s = e->aliasSearchStart(m_session.now(), "b3", std::span<const std::uint8_t>(job.root.bytes.data(), job.root.bytes.size()),
+                                 ED3K_REL_PACKED);
+    if (!s) {
+        logDebug([&]() -> QString { return QStringLiteral("no archive lookup of \"%1\" (error %2)").arg(job.name, errorName(s.error())); });
+        return;
+    }
+    ++m_packedCount;
+    job.packedSearch = *s;
+    m_packedSearches[*s] = job.root;
+    logDebug([&]() -> QString { return QStringLiteral("looking up archives that hold \"%1\"").arg(job.name); });
+}
+
+void Ed3kAliasHelpers::onPackedFound(std::uint32_t search)
+{
+    const auto s = m_packedSearches.find(search);
+    if (s == m_packedSearches.end())
+        return;
+    const auto it = m_jobs.find(s->second);
+    auto* e = m_session.engine();
+    if (it == m_jobs.end() || !e)
+        return;
+    Job& job = it->second;
+    const auto missing = std::uint64_t(m_downloads.missingBlocks(job.root).size()) * kBlock;
+    for (int i = 0; i < kMaxSets; ++i) {
+        auto next = e->aliasSearchNext(search);
+        if (!next || !*next)
+            break;
+        const auto& c = **next;
+        if (c.rel != ED3K_REL_PACKED || c.size == 0)
+            continue;
+        // §6: an archive bigger than what is missing (an eighth more) only without a delivering source
+        if (job.delivering && c.setSize > missing + missing / 8)
+            continue;
+        job.packedSets.push_back(PackedCandidate{c.root, c.size, QString::fromStdString(c.password)});
+    }
+    logDebug([&]() -> QString { return QStringLiteral("\"%1\" is in %2 archive(s)").arg(job.name).arg(job.packedSets.size()); });
+    if (!job.packedFetch)
+        fetchPacked(job, nowMs());
+}
+
+void Ed3kAliasHelpers::fetchPacked(Job& job, qint64 now)
+{
+    while (!job.packedSets.empty()) {
+        PackedCandidate c = std::move(job.packedSets.front());
+        job.packedSets.pop_front();
+        if (fetchBlob(c.root, c.size, job.owner, kPackedBase + job.packedIndex++)) {
+            job.packedFetch = std::move(c);
+            job.packedSince = now;
+            return;
+        }
+    }
+    endPacked(job);
+}
+
+void Ed3kAliasHelpers::endPacked(Job& job)
+{
+    if (!job.packedSearch)
+        return;
+    if (auto* e = m_session.engine())
+        (void)e->aliasSearchEnd(*job.packedSearch);
+    m_packedSearches.erase(*job.packedSearch);
+    job.packedSearch.reset();
+}
+
+void Ed3kAliasHelpers::onPackedManifest(Job& job, const ::ed3k::Root& manifest, const QByteArray& data)
+{
+    const QString password = job.packedFetch ? job.packedFetch->password : QString();
+    const auto m = Ed3kSetManifest::parse(data);
+    if (!m || m->files.empty())
+        return;
+    std::vector<PackedHosterFeed::Volume> volumes;
+    for (const Ed3kSetEntry& f : m->files) {
+        if (f.isSet)
+            return;
+        if (f.isSealed()) {
+            logInfo(QStringLiteral("\"%1\": archive %2 has sealed volumes, only ed3k clients fetch those").arg(job.name, shortHex(manifest)));
+            return;
+        }
+        const QStringList links = gated(f.links);
+        if (links.isEmpty()) {
+            logInfo(QStringLiteral("\"%1\": volume %2 of archive %3 has no hoster link that may be used (premium hosters only)")
+                        .arg(job.name, f.path, shortHex(manifest)));
+            return;
+        }
+        volumes.push_back(PackedHosterFeed::Volume{f.path.section(QLatin1Char('/'), -1), f.size, links});
+    }
+    logInfo(QStringLiteral("\"%1\" is packed in archive %2 (%3 volume(s) at hosters)").arg(job.name, shortHex(manifest)).arg(volumes.size()));
+    Helper h{Network::Hoster, manifest, job.name, job.size, -1, {}, {}, {}, std::move(volumes), job.name, password};
+    addFound(job, std::move(h));
+    endPacked(job);
+}
+
+QStringList Ed3kAliasHelpers::gated(const QStringList& links) const
+{
+    QStringList out;
+    for (const QString& l : links)
+        if (!m_hosterGate || m_hosterGate(l))
+            out << l;
+    return out;
 }
 
 Ed3kAliasHelpers::Job* Ed3kAliasHelpers::jobOf(const QString& owner)

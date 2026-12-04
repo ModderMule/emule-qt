@@ -78,6 +78,19 @@ BandwidthCoordinator::~BandwidthCoordinator()
     stop();
 }
 
+void BandwidthCoordinator::setHosterUpload(HosterSample sample, HosterRate rate)
+{
+    m_hosterSample = std::move(sample);
+    m_hosterRate = std::move(rate);
+    m_hosterSent.clear();
+}
+
+void BandwidthCoordinator::setHosterLimits(int sharePercent, qint64 maxKb)
+{
+    m_hosterShare = sharePercent;
+    m_hosterMaxKb = std::max<qint64>(0, maxKb);
+}
+
 void BandwidthCoordinator::start()
 {
     s_instance = this;
@@ -102,6 +115,11 @@ void BandwidthCoordinator::stop()
         theApp.uploadQueue->setForeignSlots(0);
     if (theApp.uploadBandwidthThrottler)
         theApp.uploadBandwidthThrottler->setOwnFloor(0);
+    if (m_hosterRate) {
+        // the line, or its own cap
+        const uint32 line = UploadQueue::lineCapKB();
+        m_hosterRate(quint64(tighter(line == UNLIMITED ? 0 : line, m_hosterMaxKb)) * 1024);
+    }
 #ifdef EMULE_HAVE_ED3K
     if (m_ed3k) {
         m_ed3k->setUploadSlots(0);   // from its upload limit again
@@ -202,11 +220,18 @@ void BandwidthCoordinator::tick()
     // -- Upload -----------------------------------------------------------------
     const uint32 line = UploadQueue::lineCapKB();
     s.uploadLineKb = line == UNLIMITED ? 0 : line;
-    const UploadPlan up = planUpload(s.uploadLineKb, thePrefs.btUploadSharePercent(), ed2kUp,
-                                     btUp, &m_upState);
+    // was: eD2K against BitTorrent; hoster uploads had a fixed share of the limit
+    // const UploadPlan up = planUpload(s.uploadLineKb, thePrefs.btUploadSharePercent(), ed2kUp,
+    //                                  btUp, &m_upState);
+    const EngineDemand hosterUp = sampleHoster();
+    const UploadPlan up = planUpload(s.uploadLineKb, thePrefs.btUploadSharePercent(), m_hosterShare, ed2kUp,
+                                     btUp, hosterUp, &m_upState);
     thePrefs.setEd2kUploadBudget(up.ed2kBudgetKb);
     s.ed2kUpKb = up.ed2kBudgetKb >= 0 ? up.ed2kBudgetKb : s.uploadLineKb;
     s.btUpKb = tighter(up.btCapKb, thePrefs.btMaxUploadKb());
+    s.hosterUpKb = tighter(up.hosterCapKb, m_hosterMaxKb);
+    if (m_hosterRate)
+        m_hosterRate(quint64(s.hosterUpKb) * 1024);
 
 #ifdef EMULE_HAVE_BITTORRENT
     if (m_bt)
@@ -250,7 +275,7 @@ void BandwidthCoordinator::tick()
     };
     s.contended = held(ed2kDown, s.ed2kDownKb, downLine) || held(usenetDown, s.usenetDownKb, downLine)
         || held(btDown, down.btCapKb, downLine) || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
-        || held(btUp, up.btCapKb, s.uploadLineKb);
+        || held(btUp, up.btCapKb, s.uploadLineKb) || held(hosterUp, up.hosterCapKb, s.uploadLineKb);
 
     m_snapshot = s;
     logChange();
@@ -298,6 +323,30 @@ bool BandwidthCoordinator::sampleEd3k()
 #else
     return false;
 #endif
+}
+
+EngineDemand BandwidthCoordinator::sampleHoster()
+{
+    if (!m_hosterSample)
+        return {};
+    const auto [active, sent] = m_hosterSample();
+    if (!m_hosterClock.isValid())
+        m_hosterClock.start();
+    const qint64 now = m_hosterClock.elapsed();
+    // a restarted counter starts the window again
+    if (!m_hosterSent.empty() && sent < m_hosterSent.back().second)
+        m_hosterSent.clear();
+    m_hosterSent.emplace_back(now, sent);
+    while (m_hosterSent.size() > 1 && now - m_hosterSent.front().first > qint64(kRateWindowMs))
+        m_hosterSent.pop_front();
+    // lockerup reports progress about once a second: the recent window is 1 s, not 0.5
+    const auto rateOver = [&](qint64 windowMs) -> qint64 {
+        const auto from = std::ranges::find_if(m_hosterSent, [&](const auto& p) { return now - p.first <= windowMs; });
+        if (from == m_hosterSent.end() || now <= from->first)
+            return 0;
+        return qint64((sent - from->second) * 1000 / quint64(now - from->first));
+    };
+    return {active, rateOver(kRateWindowMs), rateOver(1000)};
 }
 
 std::uint32_t BandwidthCoordinator::ed3kSlotsFor(qint64 upKb, int ed2kHeld)
@@ -373,7 +422,8 @@ void BandwidthCoordinator::logChange()
         || movedMaterially(m_logged.usenetDownKb, s.usenetDownKb)
         || movedMaterially(m_logged.btDownKb, s.btDownKb)
         || movedMaterially(m_logged.ed2kUpKb, s.ed2kUpKb)
-        || movedMaterially(m_logged.btUpKb, s.btUpKb);
+        || movedMaterially(m_logged.btUpKb, s.btUpKb)
+        || movedMaterially(m_logged.hosterUpKb, s.hosterUpKb);
     if (!changed)
         return;
     if (m_logClock.isValid() && m_logClock.elapsed() < kLogMinIntervalMs)
@@ -384,9 +434,9 @@ void BandwidthCoordinator::logChange()
         logDebug([&]() -> QString {
             return QStringLiteral("Bandwidth: limits shared — download %1 KB/s: eD2K up to %2, "
                                   "Usenet up to %3, BitTorrent up to %4; upload %5 KB/s: eD2K up "
-                                  "to %6, BitTorrent up to %7 (0 = unlimited)")
+                                  "to %6, BitTorrent up to %7, hosters up to %8 (0 = unlimited)")
                 .arg(s.maxDownloadKb).arg(s.ed2kDownKb).arg(s.usenetDownKb).arg(s.btDownKb)
-                .arg(s.uploadLineKb).arg(s.ed2kUpKb).arg(s.btUpKb);
+                .arg(s.uploadLineKb).arg(s.ed2kUpKb).arg(s.btUpKb).arg(s.hosterUpKb);
         });
     } else {
         logDebug(QStringLiteral("Bandwidth: limits no longer shared — each engine may use all of them"));

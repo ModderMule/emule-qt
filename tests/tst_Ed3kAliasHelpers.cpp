@@ -11,6 +11,7 @@
 #include "Ed3kSession.h"
 
 #include "BtSession.h"
+#include "archive/ArchiveVolumeWriter.h"
 #include "FakeNntpServer.h"
 #include "decode/YencDecoder.h"
 #include "prefs/Preferences.h"
@@ -360,6 +361,9 @@ private slots:
     void aTorrentOfTheSetFeedsThatFileOnly();
     void aUsenetPostOfTheSetFeedsThatFileOnly();
     void hosterLinksOfTheSetOnlyAtPremiumHosters();
+    void packedUnpacksTheMemberFromSplitVolumes();
+    void sourceLinksOfTheFileFeedIt();
+    void anArchiveAtPremiumHostersFeedsTheFile();
 
 private:
     QTemporaryDir m_dir;
@@ -593,6 +597,124 @@ void tst_Ed3kAliasHelpers::hosterLinksOfTheSetOnlyAtPremiumHosters()
     QVERIFY(w.helpers->bytesOf(root) > 0 || !w.helpers->serves(root));
     // no task of a helper is left once it is done
     QVERIFY(!HosterHelperFeed::ownsTask(1));
+}
+
+void tst_Ed3kAliasHelpers::packedUnpacksTheMemberFromSplitVolumes()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray movie = payload(3 * 256 * 1024 + 77, 5);
+    const QString in = dir.filePath(kMovie);
+    QVERIFY(writeFile(in, movie));
+    QDir().mkpath(dir.filePath(QStringLiteral("vol")));
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.filePath(QStringLiteral("vol"));
+    o.baseName = kMovie;
+    o.partBytes = 300 * 1024;
+    const auto r = ArchiveVolumeWriter::writeZip({{in, kMovie}}, o);
+    QVERIFY2(r.ok(), qPrintable(r.error));
+    QVERIFY(r.volumes.size() > 1);
+    QStringList volumes;
+    for (const auto& v : r.volumes)
+        volumes << v.path;
+    const QString out = dir.filePath(QStringLiteral("out"));
+    // by name, and by size alone
+    QCOMPARE(PackedHosterFeed::unpack(volumes, kMovie, {}, std::uint64_t(movie.size()), out), QString());
+    QCOMPARE(md5(readFile(out)), md5(movie));
+    QCOMPARE(PackedHosterFeed::unpack(volumes, {}, {}, std::uint64_t(movie.size()), out), QString());
+    QCOMPARE(md5(readFile(out)), md5(movie));
+    // no member of that size: nothing left behind
+    QVERIFY(!PackedHosterFeed::unpack(volumes, {}, {}, std::uint64_t(movie.size()) + 1, out).isEmpty());
+    QVERIFY(!QFileInfo::exists(out));
+}
+
+void tst_Ed3kAliasHelpers::sourceLinksOfTheFileFeedIt()
+{
+    World w;
+    QVERIFY(w.up());
+    const QByteArray movie = payload(4 * 256 * 1024 + 5, 6);
+    const QString free = QStringLiteral("https://free.example/f/9");
+    const QString premium = QStringLiteral("https://premium.example/f/9");
+    FakeResolver resolver;
+    resolver.files[free] = movie;
+    resolver.files[premium] = movie;
+    w.helpers->setHosterGate([](const QString& link) { return QUrl(link).host() == QStringLiteral("premium.example"); });
+    w.helpers->setOpenFeed([&](const Ed3kAliasHelpers::Helper& h, const QString& dir) -> std::unique_ptr<Ed3kCandidateFeed> {
+        if (h.network != Ed3kAliasHelpers::Network::Hoster || !h.volumes.empty())
+            return nullptr;
+        return std::make_unique<HosterHelperFeed>(resolver, h.links, HosterHelperFeed::Login{}, h.size, dir);
+    });
+    w.helpers->setAllowed([](Ed3kAliasHelpers::Network, ::ed3k::KeyKind) { return true; });
+    QSignalSpy done(w.downloads.get(), &Ed3kDownloads::completed);
+    QVERIFY(w.download(movie));
+    const auto root = hashOf(movie).root;
+    // what a source lookup's answer carries (Ed3kJoinBase::sourceLinksFound)
+    emit w.downloads->sourceLinksFound(root, {free, premium});
+    QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), kTimeoutMs);
+    QCOMPARE(md5(readFile(done.first().at(1).toString())), md5(movie));
+    QCOMPARE(resolver.opened, QStringList{premium});
+}
+
+void tst_Ed3kAliasHelpers::anArchiveAtPremiumHostersFeedsTheFile()
+{
+    World w;
+    QVERIFY(w.up());
+    QTemporaryDir pack;
+    QVERIFY(pack.isValid());
+    const QByteArray movie = payload(6 * 256 * 1024 + 321, 7);
+    const QString in = pack.filePath(kMovie);
+    QVERIFY(writeFile(in, movie));
+    ArchiveVolumeWriter::Options o;
+    o.dir = pack.path();
+    o.baseName = QStringLiteral("packed");
+    o.partBytes = 700 * 1024;
+    const auto r = ArchiveVolumeWriter::writeZip({{in, kMovie}}, o);
+    QVERIFY2(r.ok(), qPrintable(r.error));
+    QVERIFY(r.volumes.size() >= 2);
+    // the packer: the volumes at hosters (a free one only for the first), their manifest, PACKED
+    FakeResolver resolver;
+    std::vector<Member> members;
+    for (std::size_t i = 0; i < r.volumes.size(); ++i) {
+        const QByteArray data = readFile(r.volumes[i].path);
+        const QString name = QFileInfo(r.volumes[i].path).fileName();
+        const QString premium = QStringLiteral("https://premium.example/v/%1").arg(i);
+        const QString free = QStringLiteral("https://free.example/v/%1").arg(i);
+        resolver.files[premium] = data;
+        resolver.files[free] = data;
+        members.push_back(Member{data, name, i == 0 ? QStringList{free, premium} : QStringList{premium}});
+    }
+    const QByteArray volumes = manifest(QStringLiteral("packed"), members, {});
+    const auto movieRoot = w.share(movie, kMovie.toStdString());
+    const auto manifestRoot = w.share(volumes, "packed.volumes");
+    bool owned = false;
+    std::vector<std::uint32_t> idx(r.volumes.size());
+    for (std::uint32_t i = 0; i < idx.size(); ++i)
+        idx[i] = i;
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        w.a.post([&](::ed3k::Engine& e, ::ed3k::Now now) {
+            owned = e.packedOwn(now, movieRoot, std::uint64_t(movie.size()),
+                                std::span{reinterpret_cast<const std::byte*>(volumes.constData()), std::size_t(volumes.size())}, idx,
+                                kMovie.toStdString(), "", "packed.volumes").has_value();
+        });
+        w.a.pump();
+        return owned;
+    }()), 10000);
+    Q_UNUSED(manifestRoot)
+    w.helpers->setHosterGate([](const QString& link) { return QUrl(link).host() == QStringLiteral("premium.example"); });
+    w.helpers->setOpenFeed([&](const Ed3kAliasHelpers::Helper& h, const QString& dir) -> std::unique_ptr<Ed3kCandidateFeed> {
+        if (h.network != Ed3kAliasHelpers::Network::Hoster || h.volumes.empty())
+            return nullptr;
+        return std::make_unique<PackedHosterFeed>(resolver, h.volumes, HosterHelperFeed::Login{}, h.size, h.entry, h.password, dir);
+    });
+    w.helpers->setAllowed([](Ed3kAliasHelpers::Network, ::ed3k::KeyKind) { return true; });
+    QSignalSpy done(w.downloads.get(), &Ed3kDownloads::completed);
+    QVERIFY(w.download(movie));
+    QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), kTimeoutMs);
+    QCOMPARE(md5(readFile(done.first().at(1).toString())), md5(movie));
+    QVERIFY(w.helpers->packedLookups() > 0);
+    // every volume from the premium hoster, none from the free one
+    QCOMPARE(resolver.opened.size(), qsizetype(r.volumes.size()));
+    QVERIFY(std::ranges::all_of(resolver.opened, [](const QString& l) { return l.contains(QStringLiteral("premium.example")); }));
 }
 
 QTEST_MAIN(tst_Ed3kAliasHelpers)

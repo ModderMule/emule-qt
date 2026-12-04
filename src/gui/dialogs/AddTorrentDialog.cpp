@@ -12,7 +12,6 @@
 #include "utils/TorrentLinks.h"
 #include "utils/ScrollMessageBox.h"
 
-#include <QCborArray>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -145,54 +144,26 @@ void AddTorrentDialog::onAccepted()
 void AddTorrentDialog::confirmAndSend(const QStringList& keys, const QHash<QString, QByteArray>& fileData)
 {
     const bool files = m_mode == Mode::Files;
-    QCborArray items;
-    for (const QString& key : keys)
-        items.append(files ? QCborValue(fileData.value(key)) : QCborValue(key));
-    Ipc::IpcMessage msg(Ipc::IpcMsgType::GetTorrentKnownTypes);
-    msg.append(QCborValue(items));
-
+    QList<gui::KnownTorrentItem> items;
+    for (const QString& key : keys) {
+        items.append(files ? gui::KnownTorrentItem{{}, fileData.value(key), QFileInfo(key).fileName()}
+                           : gui::KnownTorrentItem{key, {}, gui::magnetDisplayName(key)});
+    }
     setBusy(true);
     const QPointer<AddTorrentDialog> self(this);
-    m_ipc->sendRequest(std::move(msg), [self, keys, fileData, files](const Ipc::IpcMessage& resp) {
-        // no answer (older core, lost connection): added as before
-        const QCborArray types = resp.fieldBool(0) ? resp.fieldArray(1) : QCborArray{};
-        // off the reply's stack before anything modal opens (NzbAdd.h)
-        QTimer::singleShot(0, qApp, [self, keys, fileData, files, types] {
-            if (!self)
-                return;
-            self->setBusy(false);
-            QStringList fresh;
-            QStringList seen;
-            QStringList lines;
-            for (qsizetype i = 0; i < keys.size(); ++i) {
-                const qint64 t = i < types.size() ? types.at(i).toInteger() : 0;
-                if (t != 3 && t != 4) {   // KnownType Downloaded / Cancelled
-                    fresh << keys.at(i);
-                    continue;
-                }
-                seen << keys.at(i);
-                const QString title = files ? QFileInfo(keys.at(i)).fileName() : gui::magnetDisplayName(keys.at(i));
-                lines << (t == 3 ? tr("%1 (downloaded before)") : tr("%1 (cancelled before)")).arg(title);
-            }
-            QStringList send = keys;
-            if (!seen.isEmpty()) {
-                const auto answer = ScrollMessageBox::question(
-                    self, self->windowTitle(),
-                    tr("You have already downloaded or cancelled the following torrent(s). "
-                       "Download them again?\n\n%1").arg(lines.join(QLatin1Char('\n'))),
-                    QMessageBox::Yes | QMessageBox::No);
-                if (!self)
-                    return;
-                // No drops only these: the rest of the paste still goes
-                if (answer != QMessageBox::Yes)
-                    send = fresh;
-            }
-            if (send.isEmpty()) {
-                self->accept();
-                return;
-            }
-            self->sendAll(send, fileData);
-        });
+    gui::confirmKnownTorrents(m_ipc, this, windowTitle(), items,
+                              [self, keys, fileData](const QList<qsizetype>& keep) {
+        if (!self)
+            return;
+        self->setBusy(false);
+        QStringList send;
+        for (const qsizetype i : keep)
+            send << keys.at(i);
+        if (send.isEmpty()) {
+            self->accept();
+            return;
+        }
+        self->sendAll(send, fileData);
     });
 }
 

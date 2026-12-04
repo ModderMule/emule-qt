@@ -156,6 +156,10 @@ struct UsenetStreamSource {
 
     bool complete = false;
 
+    /// Bytes of the download so far; growing renews a player's wait (no 416 while
+    /// the download moves on). 0: not tracked, the wait runs out as before.
+    qint64 progress = 0;
+
     QList<UsenetStreamPiece> pieces;
 
     /// Set when the release can never be streamed: a compressed, solid or
@@ -355,6 +359,9 @@ private:
     void addEd3kOperations();      // WebServerEd3k.cpp: ed3k downloads
     void addHosterOperations();    // WebServerEd3k.cpp: hoster downloads
     void addHosterProxyOperations();   // same file: hoster proxy, both sides
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    void addHosterUploadOperations();  // same file: uploads to hosters (local builds)
+#endif
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
     void addIndexerAccountOperations();   // WebServerIndexer.cpp: add/edit/remove/test accounts
     void registerApiRoutes();

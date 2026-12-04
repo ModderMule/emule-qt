@@ -793,6 +793,7 @@ private slots:
     void previewRefusesAnUnstreamableReleaseAtOnce();
     void previewTakesAPieceWithNoLengthFromTheFileOnDisk();
     void previewEndProbeIsNotWaitedOut();
+    void previewWaitGoesOnWhileTheDownloadGrows();
     void ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn();
     void ed3kPreviewSeekSteersFromTheNewestPlayerOnly();
     void ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff();
@@ -2649,6 +2650,35 @@ void tst_WebServer::hosterPreviewRefusesWhatNoPlayerTakes()
     resp = sendRanged(QStringLiteral("/api/v1/hoster/1/preview"), QByteArrayLiteral("bytes=0-"));
     QVERIFY(resp.statusCode == 401 || resp.statusCode == 403);
     m_webServer->setHosterStreamResolver({});
+}
+
+void tst_WebServer::previewWaitGoesOnWhileTheDownloadGrows()
+{
+    // A seek's bytes may queue behind what the sources were asked before it. While the
+    // download gains bytes the player is held, not sent the 416 that stops it for good.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), 1024);
+    QElapsedTimer since;
+    since.start();
+    constexpr qint64 kThere = 17000;   // past the 15 s Usenet wait
+    m_webServer->setUsenetStreamResolver([&](const UsenetStreamRequest&) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.pieces = {{path, 0, 0, 1024}};
+        src.fileName = QStringLiteral("movie.mkv");
+        src.totalSize = 1024;
+        src.progress = since.elapsed();
+        src.availableEnd = since.elapsed() > kThere ? 1024 : 512;
+        return src;
+    });
+    const auto restore = qScopeGuard([this] { m_webServer->setUsenetStreamResolver({}); });
+    const auto resp = sendRanged(
+        QStringLiteral("/api/v1/usenet/item/0/preview?token=%1").arg(m_webServer->streamToken()),
+        QByteArrayLiteral("bytes=700-"));
+    QCOMPARE(resp.statusCode, 206);
+    QVERIFY(since.elapsed() >= kThere);
+    QCOMPARE(resp.rawBody.size(), qsizetype(1024 - 700));
 }
 
 void tst_WebServer::previewEndProbeIsNotWaitedOut()
@@ -7326,6 +7356,16 @@ void tst_WebServer::api_checkedInOpenApiIsCurrent()
             tags.append(tag);
     }
     generated.insert(QStringLiteral("tags"), tags);
+#endif
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    // hoster uploads are local builds only: not in the public contract
+    {
+        QJsonObject p = generated.value(QStringLiteral("paths")).toObject();
+        for (const QString& key : p.keys())
+            if (key.startsWith(QLatin1StringView("/api/v1/hoster/upload")))
+                p.remove(key);
+        generated.insert(QStringLiteral("paths"), p);
+    }
 #endif
 
     if (qEnvironmentVariableIsSet("EMULE_WRITE_OPENAPI")) {

@@ -334,6 +334,9 @@ public:
         bool fetchedBy = false;   ///< ... and the one asked about is among them
     };
     [[nodiscard]] std::optional<StreamWait> streamWait(const UpDownClient* by) const;
+    /// The bytes a player waits for are fetched first (playFrom): that window. None: no
+    /// player waits (a listing's fetchFirst is no player).
+    [[nodiscard]] std::optional<Gap> playerWindow() const;
 
     /// KnownFile::dataFilePath — the `.part` data file, i.e. fullName() (which is
     /// the `.part.met`) with the `.met` suffix removed. Once complete, the `.part`

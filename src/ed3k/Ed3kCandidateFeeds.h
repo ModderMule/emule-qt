@@ -15,6 +15,7 @@
 #include <QNetworkProxy>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <cstdint>
 #include <functional>
@@ -205,6 +206,59 @@ private:
     std::uint64_t m_bytes = 0;      ///< on disk from the front
     bool m_muxed = false;           ///< bytes only with the done
     bool m_done = false;
+    bool m_dead = false;
+};
+
+/// The volumes of an archive that holds the file (a PACKED record, hoster.md §6), fetched from
+/// their hoster links one after another, then the file unpacked from them: ready only as a
+/// whole, judged under the root by the reader. Each volume through a HosterHelperFeed.
+class PackedHosterFeed : public Ed3kCandidateFeed {
+    Q_OBJECT
+
+public:
+    struct Volume {
+        QString name;
+        std::uint64_t size = 0;
+        QStringList links;   ///< those the gate let through
+    };
+
+    /// @p entry: the archive's member to take; empty: the only file, else one of @p size.
+    PackedHosterFeed(Ed3kResolver& resolver, std::vector<Volume> volumes, HosterHelperFeed::Login login, std::uint64_t size,
+                     const QString& entry, const QString& password, const QString& dir);
+    ~PackedHosterFeed() override;
+
+    [[nodiscard]] std::uint64_t unit() const override;
+    void allow(const std::vector<CandidateRange>& ranges) override;
+    [[nodiscard]] std::vector<CandidateRange> ready() override;
+    [[nodiscard]] QString path() const override;
+    [[nodiscard]] std::uint64_t received() const override;
+    [[nodiscard]] bool alive() const override;
+    /// Volumes complete (tests).
+    [[nodiscard]] int volumesDone() const { return int(m_paths.size()); }
+
+    /// Unpacks @p entry (see the constructor) of @p volumes into @p out; empty: done, else why not.
+    [[nodiscard]] static QString unpack(const QStringList& volumes, const QString& entry, const QString& password,
+                                        std::uint64_t size, const QString& out);
+
+private:
+    void next();
+    void onTick();
+    void startUnpack();
+
+    QPointer<Ed3kResolver> m_resolver;
+    std::vector<Volume> m_volumes;
+    HosterHelperFeed::Login m_login;
+    std::uint64_t m_size = 0;
+    QString m_entry;
+    QString m_password;
+    QString m_dir;
+    std::unique_ptr<HosterHelperFeed> m_volume;   ///< the volume being fetched
+    QStringList m_paths;                          ///< the complete ones, in order
+    std::uint64_t m_doneBytes = 0;
+    QString m_out;
+    QTimer* m_timer = nullptr;
+    bool m_unpacking = false;
+    bool m_ready = false;
     bool m_dead = false;
 };
 

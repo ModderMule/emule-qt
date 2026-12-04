@@ -94,6 +94,8 @@ public:
         int transferring = 0;     ///< of them holding a slot
         int a4af = 0;             ///< peers serving another file first (§12.5)
         std::uint64_t size = 0;   ///< size of the ed2k alias (md4 ‖ size) looked up
+        /// ed3k streams holding each eD2K part (every 4 MiB piece it spans); empty: no FileStatus yet
+        std::vector<std::uint16_t> partSources;
     };
     /// nullopt: not tracked (paused, stopped, complete, join off).
     [[nodiscard]] std::optional<FileInfo> infoOf(const QByteArray& md4) const;

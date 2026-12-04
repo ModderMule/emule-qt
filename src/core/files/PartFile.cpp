@@ -450,6 +450,14 @@ std::optional<uint64> PartFile::streamFocus() const
     return m_streamFocus;
 }
 
+std::optional<Gap> PartFile::playerWindow() const
+{
+    const std::optional<uint64> focus = streamFocus();
+    if (!focus || !m_streamFocusPlayer)
+        return std::nullopt;
+    return Gap{*focus, std::min(*focus + m_streamFocusLength, static_cast<uint64>(fileSize())) - 1};
+}
+
 std::optional<PartFile::StreamWait> PartFile::streamWait(const UpDownClient* by) const
 {
     const std::optional<uint64> focus = streamFocus();

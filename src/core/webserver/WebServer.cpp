@@ -317,8 +317,9 @@ UsenetStreamSource wholeFileSource(const QString& path, const QString& fileName)
 /// without a Range (GStreamer) learns the real size instead of one 4 MiB slice.
 /// Reads ahead on the pool what @p probe says is on disk; at the write head it
 /// polls @p probe at the read offset (which also renews a download's stream focus
-/// or a Usenet boost) and hands out more once it is there. No bytes for @p waitMs,
-/// or the file gone: ends short and calls @p giveUp, which drops the connection.
+/// or a Usenet boost) and hands out more once it is there. No bytes for @p waitMs
+/// while the download gains none either, or the file gone: ends short and calls
+/// @p giveUp, which drops the connection.
 /// Not sequential: QHttpServerResponder sends size() as Content-Length and waits
 /// for readyRead while a read returns 0.
 class PreviewStreamDevice : public QIODevice     // no Q_OBJECT: adds no signals
@@ -332,7 +333,8 @@ public:
     PreviewStreamDevice(Probe probe, UsenetStreamSource now, qint64 start, qint64 length,
                         qint64 fileSize, int waitMs, QString what, std::function<void()> giveUp)
         : m_probe(std::move(probe)), m_src(std::move(now)), m_start(start), m_length(length),
-          m_fileSize(fileSize), m_waitMs(waitMs), m_what(std::move(what)), m_giveUp(std::move(giveUp))
+          m_fileSize(fileSize), m_waitMs(waitMs), m_what(std::move(what)), m_giveUp(std::move(giveUp)),
+          m_progress(m_src.progress)
     {
         m_poll.setInterval(kStreamPollMs);
         QObject::connect(&m_poll, &QTimer::timeout, &m_poll, [this] { onPoll(); });
@@ -432,6 +434,12 @@ private:
     {
         m_src = m_probe(readHead());
         m_sinceProbe.restart();
+        // the download moves on: the stall clock starts over (no cut while it does)
+        if (m_src.progress > m_progress) {
+            m_progress = m_src.progress;
+            if (m_waiting)
+                m_stall = QDeadlineTimer(m_waitMs);
+        }
         if (!m_src.found || !m_src.notSeekableReason.isEmpty()) {
             fail(m_src.found ? m_src.notSeekableReason : QStringLiteral("file gone"));
             return false;
@@ -495,6 +503,7 @@ private:
     bool m_reading = false;
     bool m_waiting = false;          ///< no bytes since the stall clock started
     bool m_failed = false;
+    qint64 m_progress = 0;           ///< download bytes as last probed
 };
 
 QHttpServerResponse jsonError(int code, const QString& message)
@@ -1303,6 +1312,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             src.fileName = f->fileName();
             src.totalSize = static_cast<qint64>(static_cast<uint64>(f->fileSize()));
             src.complete = complete;
+            src.progress = static_cast<qint64>(static_cast<uint64>(f->completedSize()));
             src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset)),
                                                                 steersPlayer(hash, claim.get())));
             src.pieces = {{f->dataFilePath(), 0, 0, src.totalSize}};
@@ -1518,7 +1528,8 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
         return true;
     };
 
-    if (answer(probe(wantStart), false))
+    const UsenetStreamSource first = probe(wantStart);
+    if (answer(first, false))
         return;
 
     // Playback has caught up with the write head, or a seek went past it. Hold
@@ -1530,10 +1541,16 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
     // responder is held instead and answered from the poll.
     auto* timer = new QTimer(this);
     timer->setInterval(kStreamPollMs);
-    const QDeadlineTimer deadline(waitMs);
+    // A download still gaining bytes renews the wait: a 416 stops the player for good,
+    // and a seek's bytes may queue behind what the sources were already asked for
+    struct Wait {
+        QDeadlineTimer deadline;
+        qint64 progress;
+    };
+    auto wait = std::make_shared<Wait>(Wait{QDeadlineTimer(waitMs), first.progress});
 
     connect(timer, &QTimer::timeout, this,
-            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, deadline,
+            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, wait, waitMs,
              alive = conn.alive, responder, what] {
         // The player hung up (a seek opens a new request): stop, or this probe keeps
         // asking for the old position for the rest of the wait
@@ -1545,7 +1562,12 @@ void WebServer::serveWhenAvailable(std::shared_ptr<QHttpServerResponder> respond
             timer->deleteLater();
             return;
         }
-        if (!answer(probe(wantStart), deadline.hasExpired()))
+        const UsenetStreamSource now = probe(wantStart);
+        if (now.progress > wait->progress) {
+            wait->progress = now.progress;
+            wait->deadline.setRemainingTime(waitMs);
+        }
+        if (!answer(now, wait->deadline.hasExpired()))
             return;
         timer->stop();
         timer->deleteLater();

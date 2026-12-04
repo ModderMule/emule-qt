@@ -526,6 +526,9 @@ final class Jd {
         return null;
     }
 
+    /** An account a plugin found unusable for a while without telling how long: an hour, as JD. */
+    private static final long ACCOUNT_UNAVAILABLE_S = 3600;
+
     /** Maps a plugin failure to an event of the protocol (hoster-resolver.local.md §4). */
     static Map<String, Object> failure(final long id, final Throwable t) {
         for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
@@ -561,8 +564,19 @@ final class Jd {
                 return Out.event(id, "gone");
             case LinkStatus.ERROR_CAPTCHA:
                 return needsUser(id, puzzleKind(id));
-            case LinkStatus.ERROR_PREMIUM:
-                return needsUser(id, "login");
+            case LinkStatus.ERROR_PREMIUM: {
+                if (pe.getValue() != PluginException.VALUE_ID_PREMIUM_TEMP_DISABLE) {
+                    return needsUser(id, "login");
+                }
+                // the account is fine, only unusable for a while (a download limit reached):
+                // the hoster's quota, as JD's temporary account disable
+                final long out = pe instanceof jd.plugins.AccountUnavailableException
+                        ? ((jd.plugins.AccountUnavailableException) pe).getTimeout() : 0;
+                final Map<String, Object> m = Out.event(id, "wait");
+                m.put("seconds", out > 0 ? (out + 999) / 1000 : ACCOUNT_UNAVAILABLE_S);
+                m.put("reason", "quota");
+                return m;
+            }
             case LinkStatus.ERROR_IP_BLOCKED:
             case LinkStatus.ERROR_TEMPORARILY_UNAVAILABLE:
             case LinkStatus.ERROR_HOSTER_TEMPORARILY_UNAVAILABLE: {

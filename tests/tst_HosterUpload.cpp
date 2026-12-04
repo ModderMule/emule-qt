@@ -1,0 +1,426 @@
+/// @file tst_HosterUpload.cpp
+/// @brief Hoster uploads without hosters: zip volumes, the job rules, what is kept
+/// (docs/hoster-upload.local.md §6).
+
+#include "archive/ArchiveVolumeWriter.h"
+#include "Ed3kHosterUploadJobs.h"
+#include "prefs/Preferences.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QJsonDocument>
+#include <QThread>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <archive.h>
+#include <archive_entry.h>
+
+using namespace eMule;
+using namespace eMule::ed3k;
+
+namespace {
+
+QByteArray pattern(qint64 n)
+{
+    QByteArray b(n, Qt::Uninitialized);
+    for (qint64 i = 0; i < n; ++i)
+        b[i] = char((i * 31 + i / 7) & 0xff);
+    return b;
+}
+
+QByteArray readAll(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+/// the one entry of the zip made of @p volumes (joined), read back by libarchive
+QByteArray unzip(const std::vector<ArchiveVolumeWriter::Volume>& volumes, QString* name, const QString& password = {})
+{
+    QByteArray joined;
+    for (const auto& v : volumes)
+        joined += readAll(v.path);
+    std::unique_ptr<struct archive, decltype(&archive_read_free)> a(archive_read_new(), &archive_read_free);
+    archive_read_support_format_zip(a.get());
+    if (!password.isEmpty())
+        archive_read_add_passphrase(a.get(), password.toUtf8().constData());
+    if (archive_read_open_memory(a.get(), joined.constData(), std::size_t(joined.size())) != ARCHIVE_OK)
+        return {};
+    struct archive_entry* e = nullptr;
+    if (archive_read_next_header(a.get(), &e) != ARCHIVE_OK)
+        return {};
+    *name = QString::fromUtf8(archive_entry_pathname_utf8(e));
+    QByteArray out;
+    char buf[65536];
+    for (;;) {
+        const la_ssize_t n = archive_read_data(a.get(), buf, sizeof buf);
+        if (n < 0)
+            return {};
+        if (n == 0)
+            break;
+        out.append(buf, n);
+    }
+    return out;
+}
+
+UploadJob jobWith(const QStringList& hosts, int copies)
+{
+    UploadJob j;
+    j.hosts = hosts;
+    j.copies = copies;
+    return j;
+}
+
+} // namespace
+
+class tst_HosterUpload : public QObject {
+    Q_OBJECT
+
+private slots:
+    void zip_splitsIntoEqualVolumes();
+    void zip_singleVolumeIsPlainZip();
+    void zip_isDeterministic();
+    void zip_withPassword();
+    void zip_cancel();
+    void expandCommand_dropsPasswordToken();
+    void volumeName_numbers();
+    void nextHostFor_copiesAndRefusals();
+    void nextHostFor_sizeLimit();
+    void autoReason_rules();
+    void excludedName_wildcards();
+    void job_jsonRoundTrip();
+    void prefs_partBytesClamped();
+};
+
+void tst_HosterUpload::zip_splitsIntoEqualVolumes()
+{
+    QTemporaryDir dir;
+    const QByteArray data = pattern(5 * 1024 * 1024 + 123);
+    const QString in = dir.filePath(QStringLiteral("input.bin"));
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(data);
+    f.close();
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.path();
+    o.baseName = QStringLiteral("Movie.mkv");
+    o.partBytes = 2 * 1024 * 1024;
+    o.mtime = 1700000000;
+    QByteArray fromSink;
+    std::vector<qint64> sinkPerVolume;
+    const auto sink = [&](int index, const char* d, std::int64_t n) {
+        if (int(sinkPerVolume.size()) <= index)
+            sinkPerVolume.resize(std::size_t(index) + 1);
+        sinkPerVolume[std::size_t(index)] += n;
+        fromSink.append(d, n);
+    };
+    const auto r = ArchiveVolumeWriter::writeZip({{in, QStringLiteral("Movie.mkv")}}, o, sink, nullptr);
+    QVERIFY2(r.ok(), qPrintable(r.error));
+    QCOMPARE(r.volumes.size(), std::size_t(3));
+    // every volume but the last one is the part size: copies from other hosters fit
+    QCOMPARE(r.volumes[0].size, o.partBytes);
+    QCOMPARE(r.volumes[1].size, o.partBytes);
+    QVERIFY(r.volumes[2].size > 0 && r.volumes[2].size < o.partBytes);
+    QVERIFY(r.volumes[0].path.endsWith(QStringLiteral("Movie.mkv.zip.001")));
+    QVERIFY(r.volumes[2].path.endsWith(QStringLiteral("Movie.mkv.zip.003")));
+    // the sink saw exactly the bytes written, per volume
+    for (std::size_t i = 0; i < r.volumes.size(); ++i)
+        QCOMPARE(std::uint64_t(sinkPerVolume[i]), r.volumes[i].size);
+    QByteArray joined;
+    for (const auto& v : r.volumes)
+        joined += readAll(v.path);
+    QCOMPARE(fromSink, joined);
+    QString name;
+    QCOMPARE(unzip(r.volumes, &name), data);
+    QCOMPARE(name, QStringLiteral("Movie.mkv"));
+}
+
+void tst_HosterUpload::zip_singleVolumeIsPlainZip()
+{
+    QTemporaryDir dir;
+    const QString in = dir.filePath(QStringLiteral("small.txt"));
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(pattern(1000));
+    f.close();
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.path();
+    o.baseName = QStringLiteral("small.txt");
+    o.partBytes = 1024 * 1024;
+    const auto r = ArchiveVolumeWriter::writeZip({{in, QStringLiteral("small.txt")}}, o, {}, nullptr);
+    QVERIFY2(r.ok(), qPrintable(r.error));
+    QCOMPARE(r.volumes.size(), std::size_t(1));
+    QVERIFY(r.volumes[0].path.endsWith(QStringLiteral("small.txt.zip")));
+    QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("small.txt.zip.001"))));
+    QString name;
+    QCOMPARE(unzip(r.volumes, &name), pattern(1000));
+}
+
+void tst_HosterUpload::zip_isDeterministic()
+{
+    // a lost volume is packed again: the bytes must come out the same
+    QTemporaryDir dir;
+    const QString in = dir.filePath(QStringLiteral("in.bin"));
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(pattern(3 * 1024 * 1024));
+    f.close();
+    QByteArray first;
+    for (int round = 0; round < 2; ++round) {
+        const QString sub = dir.filePath(QString::number(round));
+        QVERIFY(QDir().mkpath(sub));
+        ArchiveVolumeWriter::Options o;
+        o.dir = sub;
+        o.baseName = QStringLiteral("in.bin");
+        o.partBytes = 1024 * 1024;
+        o.mtime = 1600000000;
+        const auto r = ArchiveVolumeWriter::writeZip({{in, QStringLiteral("in.bin")}}, o, {}, nullptr);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QByteArray all;
+        for (const auto& v : r.volumes)
+            all += readAll(v.path);
+        const QByteArray digest = QCryptographicHash::hash(all, QCryptographicHash::Sha256);
+        if (round == 0)
+            first = digest;
+        else
+            QCOMPARE(digest, first);
+        if (round == 0)
+            QThread::msleep(1100);   // a clock in the headers would show now
+    }
+}
+
+void tst_HosterUpload::zip_withPassword()
+{
+    if (!ArchiveVolumeWriter::supportsPassword())
+        QSKIP("this libarchive writes no encrypted zip");
+    QTemporaryDir dir;
+    const QString in = dir.filePath(QStringLiteral("secret.bin"));
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(pattern(300000));
+    f.close();
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.path();
+    o.baseName = QStringLiteral("secret.bin");
+    o.partBytes = 100000;
+    o.password = QStringLiteral("pa ss");
+    const auto r = ArchiveVolumeWriter::writeZip({{in, QStringLiteral("secret.bin")}}, o, {}, nullptr);
+    QVERIFY2(r.ok(), qPrintable(r.error));
+    QVERIFY(r.volumes.size() >= 3);
+    QString name;
+    QCOMPARE(unzip(r.volumes, &name, o.password), pattern(300000));
+}
+
+void tst_HosterUpload::zip_cancel()
+{
+    QTemporaryDir dir;
+    const QString in = dir.filePath(QStringLiteral("big.bin"));
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(pattern(4 * 1024 * 1024));
+    f.close();
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.path();
+    o.baseName = QStringLiteral("big.bin");
+    o.partBytes = 1024 * 1024;
+    std::atomic<bool> cancel{true};
+    const auto r = ArchiveVolumeWriter::writeZip({{in, QStringLiteral("big.bin")}}, o, {}, &cancel);
+    QVERIFY(!r.ok());
+    QCOMPARE(r.error, QStringLiteral("cancelled"));
+    // nothing half-written stays
+    QVERIFY(QDir(dir.path()).entryList({QStringLiteral("big.bin.zip*")}, QDir::Files).isEmpty());
+}
+
+void tst_HosterUpload::expandCommand_dropsPasswordToken()
+{
+    ArchiveVolumeWriter::Options o;
+    o.dir = QStringLiteral("/tmp/x");
+    o.baseName = QStringLiteral("My File.mkv");
+    o.partBytes = 200ULL << 20;
+    const QString tpl = QString::fromLatin1(Ed3kHosterUploadPrefs::kDefaultArchiverCommand);
+    const QStringList noPw = ArchiveVolumeWriter::expandCommand(tpl, QStringLiteral("/in/My File.mkv"), o);
+    QCOMPARE(noPw, (QStringList{QStringLiteral("rar"), QStringLiteral("a"), QStringLiteral("-m0"), QStringLiteral("-ep1"),
+                                QStringLiteral("-idq"), QStringLiteral("-v209715200b"), QStringLiteral("/tmp/x/My File.mkv.rar"),
+                                QStringLiteral("/in/My File.mkv")}));
+    o.password = QStringLiteral("abc");
+    const QStringList pw = ArchiveVolumeWriter::expandCommand(tpl, QStringLiteral("/in/My File.mkv"), o);
+    QVERIFY(pw.contains(QStringLiteral("-habc")) || pw.contains(QStringLiteral("-hpabc")));
+    QCOMPARE(ArchiveVolumeWriter::expandCommand(QStringLiteral("7z a -v{partMB}m {out}.7z {in}"), QStringLiteral("i"), o).at(2),
+             QStringLiteral("-v200m"));
+}
+
+void tst_HosterUpload::volumeName_numbers()
+{
+    QCOMPARE(ArchiveVolumeWriter::volumeName(QStringLiteral("a"), 0, 1), QStringLiteral("a.zip"));
+    QCOMPARE(ArchiveVolumeWriter::volumeName(QStringLiteral("a"), 0, 2), QStringLiteral("a.zip.001"));
+    QCOMPARE(ArchiveVolumeWriter::volumeName(QStringLiteral("a"), 11, 12), QStringLiteral("a.zip.012"));
+}
+
+void tst_HosterUpload::nextHostFor_copiesAndRefusals()
+{
+    const std::vector<UploadHostInfo> hosts{{QStringLiteral("rapidgator.net"), {QStringLiteral("rg.to")}, QStringLiteral("api"), 0},
+                                            {QStringLiteral("gofile.io"), {}, QStringLiteral("none"), 0},
+                                            {QStringLiteral("pixeldrain.com"), {}, QStringLiteral("api"), 0}};
+    // account under another domain of the host
+    UploadJob j = jobWith({QStringLiteral("rg.to"), QStringLiteral("gofile.io"), QStringLiteral("nothere.com"),
+                           QStringLiteral("pixeldrain.com")},
+                          2);
+    UploadVolume v;
+    v.size = 1000;
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("rg.to"));
+    QCOMPARE(nextHostFor(j, v, hosts, {QStringLiteral("rg.to")}), QStringLiteral("gofile.io"));
+    v.links.push_back({QStringLiteral("rg.to"), QStringLiteral("https://rg.to/file/1")});
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("gofile.io"));
+    v.refused[QStringLiteral("gofile.io")] = QStringLiteral("quota");
+    // a domain lockerup cannot drive is skipped
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("pixeldrain.com"));
+    v.links.push_back({QStringLiteral("pixeldrain.com"), QStringLiteral("https://pixeldrain.com/u/x")});
+    QVERIFY(nextHostFor(j, v, hosts, {}).isEmpty());   // two copies
+    // a dead link does not count
+    v.links.back().offline = true;
+    QCOMPARE(v.liveLinks(), 1);
+    // the own dead link goes up again, to the same host
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("pixeldrain.com"));
+}
+
+void tst_HosterUpload::nextHostFor_sizeLimit()
+{
+    const std::vector<UploadHostInfo> hosts{{QStringLiteral("small.host"), {}, QStringLiteral("api"), 1000},
+                                            {QStringLiteral("big.host"), {}, QStringLiteral("api"), 0}};
+    UploadJob j = jobWith({QStringLiteral("small.host"), QStringLiteral("big.host")}, 1);
+    UploadVolume v;
+    v.size = 1000;
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("small.host"));
+    // sealed: the ciphertext is longer than the host takes
+    j.mode = 1;
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("big.host"));
+}
+
+void tst_HosterUpload::autoReason_rules()
+{
+    Ed3kHosterUploadPrefs p;
+    p.autoMinSizeMB = 50;
+    p.autoMaxSizeGB = 20;
+    p.autoMinAgeHours = 24;
+    p.autoMinRequests = 20;
+    p.autoDays = 7;
+    p.autoMaxSources = 5;
+    p.autoCategories = {QStringLiteral("Movies")};
+    p.autoExclude = QStringLiteral("*sample*");
+    UploadCandidate c;
+    c.md4 = QByteArray(16, 'a');
+    c.name = QStringLiteral("Film.mkv");
+    c.size = 700ULL << 20;
+    c.sharedSecs = 48 * 3600;
+    c.requests = 130;
+    c.completeSources = 2;
+    const qint64 today = 1000;
+    RequestSamples s{{today - 10, 90}, {today - 7, 100}, {today - 3, 120}};
+    QCOMPARE(autoReason(c, p, s, today), QStringLiteral("popular"));   // 30 requests in 7 days
+    c.requests = 115;
+    QVERIFY(autoReason(c, p, s, today).isEmpty());
+    c.keep = true;
+    QCOMPARE(autoReason(c, p, s, today), QStringLiteral("chosen"));
+    c.keep = false;
+    c.category = QStringLiteral("movies");
+    QCOMPARE(autoReason(c, p, s, today), QStringLiteral("category"));
+    // hard limits beat every reason
+    c.keep = true;
+    for (const auto& change : std::initializer_list<std::function<void(UploadCandidate&)>>{
+             [](UploadCandidate& x) { x.anon = true; }, [](UploadCandidate& x) { x.partFile = true; },
+             [](UploadCandidate& x) { x.size = 10ULL << 20; }, [](UploadCandidate& x) { x.size = 30ULL << 30; },
+             [](UploadCandidate& x) { x.sharedSecs = 3600; }, [](UploadCandidate& x) { x.name = QStringLiteral("a-SAMPLE.mkv"); }}) {
+        UploadCandidate x = c;
+        change(x);
+        QVERIFY(autoReason(x, p, s, today).isEmpty());
+    }
+    // popular: too many complete sources
+    c.keep = false;
+    c.category.clear();
+    c.requests = 200;
+    c.completeSources = 9;
+    QVERIFY(autoReason(c, p, s, today).isEmpty());
+    // no samples yet: nothing to compare with
+    c.completeSources = 0;
+    QVERIFY(autoReason(c, p, {}, today).isEmpty());
+}
+
+void tst_HosterUpload::excludedName_wildcards()
+{
+    QVERIFY(excludedName(QStringLiteral("x.ISO"), QStringLiteral("*.iso; *sample*")));
+    QVERIFY(excludedName(QStringLiteral("my sample.avi"), QStringLiteral("*.iso;*sample*")));
+    QVERIFY(excludedName(QStringLiteral("ab"), QStringLiteral("a?")));
+    QVERIFY(!excludedName(QStringLiteral("abc"), QStringLiteral("a?")));
+    QVERIFY(!excludedName(QStringLiteral("film.mkv"), QString()));
+}
+
+void tst_HosterUpload::job_jsonRoundTrip()
+{
+    UploadJob j;
+    j.id = QStringLiteral("0123456789abcdef");
+    j.md4 = QByteArray(16, '\x11');
+    j.fileRoot = QByteArray(32, '\x22');
+    j.path = QStringLiteral("/share/f.mkv");
+    j.name = QStringLiteral("f.mkv");
+    j.size = 5ULL << 30;
+    j.mode = 1;
+    j.hosts = {QStringLiteral("rapidgator.net"), QStringLiteral("gofile.io")};
+    j.copies = 2;
+    j.state = UploadState::Packing;
+    j.seed = QByteArray(32, '\x33');
+    UploadVolume v;
+    v.name = QStringLiteral("f.mkv.zip.001");
+    v.size = 200ULL << 20;
+    v.root = QByteArray(32, '\x44');
+    v.key = QByteArray(32, '\x55');
+    v.iv = QByteArray(16, '\x66');
+    v.digest = QByteArray(32, '\x77');
+    v.links.push_back({QStringLiteral("rapidgator.net"), QStringLiteral("https://rapidgator.net/file/abc"),
+                       QStringLiteral("del"), QStringLiteral("abc"), 5, 6, false});
+    v.refused[QStringLiteral("gofile.io")] = QStringLiteral("tooLarge");
+    j.volumes.push_back(v);
+
+    // without secrets: no key, seed, delete URL
+    const QJsonObject pub = jobToJson(j, false);
+    const QByteArray pubText = QJsonDocument(pub).toJson();
+    QVERIFY(!pubText.contains(QByteArray(32, '\x55').toHex()));
+    QVERIFY(!pubText.contains(QByteArray(32, '\x33').toHex()));
+    QVERIFY(!pubText.contains("\"del\""));
+
+    const auto back = jobFromJson(jobToJson(j, true));
+    QVERIFY(back.has_value());
+    QCOMPARE(back->id, j.id);
+    QCOMPARE(back->md4, j.md4);
+    QCOMPARE(back->size, j.size);
+    QCOMPARE(back->mode, 1);
+    QCOMPARE(back->hosts, j.hosts);
+    QCOMPARE(back->seed, j.seed);
+    // a packing interrupted by a restart starts over
+    QCOMPARE(back->state, UploadState::Queued);
+    QCOMPARE(back->volumes.size(), std::size_t(1));
+    const UploadVolume& bv = back->volumes.front();
+    QCOMPARE(bv.key, v.key);
+    QCOMPARE(bv.iv, v.iv);
+    QCOMPARE(bv.digest, v.digest);
+    QCOMPARE(bv.links.size(), std::size_t(1));
+    QCOMPARE(bv.links.front().deleteUrl, QStringLiteral("del"));
+    QCOMPARE(bv.refused.at(QStringLiteral("gofile.io")), QStringLiteral("tooLarge"));
+}
+
+void tst_HosterUpload::prefs_partBytesClamped()
+{
+    Ed3kHosterUploadPrefs p;
+    QCOMPARE(p.partBytes(), 200ULL << 20);   // the default: 200 MB
+    p.partSize = 1;
+    QCOMPARE(p.partBytes(), quint64(Ed3kHosterUploadPrefs::kPartSizeMin) << 20);
+    p.partSize = 100000;
+    QCOMPARE(p.partBytes(), quint64(Ed3kHosterUploadPrefs::kPartSizeMax) << 20);
+    QVERIFY(!p.enabled);
+    QVERIFY(!p.autoUpload);
+    QCOMPARE(p.mode, 0);
+}
+
+QTEST_GUILESS_MAIN(tst_HosterUpload)
+#include "tst_HosterUpload.moc"

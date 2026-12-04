@@ -27,6 +27,7 @@ struct PendingOpen {
     /// The kind has to travel with the value: both are strings, and they are
     /// replayed through different doors.
     bool isFile = false;
+    bool askKnown = true;   ///< false: the command line, added without the "removed before" question
 };
 
 /// The waiting items, oldest first.
