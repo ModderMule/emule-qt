@@ -173,7 +173,7 @@ QByteArray makeSxBody(uint16 declaredCount, int recordCount, uint8 version)
         appendU32(b, Address::fromString(QStringLiteral("1.2.3.4")).toNetworkUint32());
         appendU16(b, 4661);
         if (version >= 2)
-            b.append(16, char(0xEE));
+            b.append(16, '\xEE');
         if (version >= 4)
             b.append(char(0x01));
     }
@@ -758,7 +758,7 @@ void tst_SourceExchange::parse_dropsLowIdSourcesWhenFirewalled()
         appendU16(body, 4662);
         appendU32(body, Address::fromString(QStringLiteral("1.2.3.4")).toNetworkUint32());
         appendU16(body, 4661);
-        body.append(16, char(0xEE));
+        body.append(16, '\xEE');
         body.append(char(0x00));
     }
 

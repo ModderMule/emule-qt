@@ -23,7 +23,7 @@ namespace {
 QByteArray answerFor(const QByteArray& query, const QList<QHostAddress>& addrs, quint16 rcode = 0)
 {
     QByteArray m = query;
-    m[2] = char(0x81);                 // QR + RD
+    m[2] = '\x81';                 // QR + RD
     m[3] = char(0x80 | rcode);         // RA + rcode
     const quint16 qtype = quint16((quint8(query.at(query.size() - 4)) << 8) | quint8(query.at(query.size() - 3)));
     // a CNAME first, as public resolvers send for aliases
@@ -60,7 +60,7 @@ QByteArray answerFor(const QByteArray& query, const QList<QHostAddress>& addrs, 
 QByteArray txtAnswerFor(const QByteArray& query, const QList<QList<QByteArray>>& records, quint32 ttl, quint16 rcode = 0)
 {
     QByteArray m = query;
-    m[2] = char(0x81);
+    m[2] = '\x81';
     m[3] = char(0x80 | rcode);
     m[6] = char(records.size() >> 8);
     m[7] = char(records.size() & 0xFF);
@@ -154,7 +154,7 @@ void tst_DohResolver::parse_errorAndGarbage()
         (void)dns::parseAddresses(full.left(n));
     // a pointer loop is no name: label length with reserved bits
     QByteArray bad = full;
-    bad[12] = char(0x80);
+    bad[12] = '\x80';
     QVERIFY(dns::parseAddresses(bad).isEmpty());
 }
 

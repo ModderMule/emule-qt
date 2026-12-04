@@ -102,7 +102,7 @@ private:
     void requestNetworkInfo();
     /// Back to "not connected" when the daemon link drops.
     void resetConnectionState();
-    void parseAndAddServersFromMet(const QByteArray& data);
+    void parseAndAddServersFromMet(const QByteArray& metData);
 
     /// One server's IPC identity. addr keys an IPv6 server, whose numericIp is 0.
     struct ServerKey {

@@ -324,13 +324,13 @@ struct World {
             if (!search)
                 return std::nullopt;
             bool ended = false;
-            const auto c = QObject::connect(&a, &Ed3kSession::eventPolled, [&](const ::ed3k::Event& ev, bool*) {
+            const auto conn = QObject::connect(&a, &Ed3kSession::eventPolled, [&](const ::ed3k::Event& ev, bool*) {
                 if (const auto* f = std::get_if<::ed3k::event::AliasFound>(&ev); f && f->search == *search)
                     ended = true;
             });
             a.pump();
             (void)QTest::qWaitFor([&] { return ended; }, 5000);
-            QObject::disconnect(c);
+            QObject::disconnect(conn);
             if (auto next = a.engine()->aliasSearchNext(*search); next && *next)
                 found = (*next)->root;
             (void)a.engine()->aliasSearchEnd(*search);

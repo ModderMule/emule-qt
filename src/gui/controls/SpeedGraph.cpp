@@ -149,14 +149,14 @@ void SpeedGraph::drawGrid(QPainter& p, const QRect& area, const QColor& color)
 }
 
 void SpeedGraph::drawHalf(QPainter& p, const QRect& area,
-                          const std::deque<double>& data,
+                          const std::deque<double>& samples,
                           double yMax, const QColor& color, const QColor& textColor,
                           bool isUpload, const QString& rateText)
 {
     if (area.width() < 4 || area.height() < 4)
         return;
 
-    const int n = static_cast<int>(data.size());
+    const int n = static_cast<int>(samples.size());
 
     // Arrow + rate label at top-left
     QFont labelFont;
@@ -204,7 +204,7 @@ void SpeedGraph::drawHalf(QPainter& p, const QRect& area,
     points.reserve(n + 2);
     for (int i = 0; i < n; ++i) {
         const double x = area.left() + i * xStep;
-        const double yFrac = std::clamp(data[static_cast<size_t>(i)] / yMax, 0.0, 1.0);
+        const double yFrac = std::clamp(samples[static_cast<size_t>(i)] / yMax, 0.0, 1.0);
         const double y = area.bottom() - yFrac * area.height();
         points.append(QPointF(x, y));
     }

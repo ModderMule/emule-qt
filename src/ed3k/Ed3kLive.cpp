@@ -71,10 +71,10 @@ void answerPlain(QHttpServerResponder& r, QHttpServerResponder::StatusCode code,
 QByteArray fillerOf(const QString& media)
 {
     if (media.contains(QLatin1String("mp2t"), Qt::CaseInsensitive)) {
-        QByteArray ts(188, char(0xFF));
+        QByteArray ts(188, '\xFF');
         ts[0] = char(0x47);
         ts[1] = char(0x1F);
-        ts[2] = char(0xFF);
+        ts[2] = '\xFF';
         ts[3] = char(0x10);
         return ts;
     }

@@ -316,7 +316,7 @@ private:
     /// A picked file posted with the input line as caption (room.md §2.6).
     void attachToRoom();
     /// @p data (a file or a pasted image) posted to @p tab; false: refused with a message.
-    bool postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const QString& name);
+    bool postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& media, const QString& name);
     void onEd3kRoomMedia(const Ipc::IpcMessage& msg);
     /// §2.5: the next post of @p tab answers @p postId.
     void replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId);

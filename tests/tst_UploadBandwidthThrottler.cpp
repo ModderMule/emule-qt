@@ -409,7 +409,8 @@ void tst_UploadBandwidthThrottler::trickleIsPacedOnACappedLine()
         UploadBandwidthThrottler throttler;
         for (int i = 0; i < 5; ++i)
             throttler.addToStandardList(i, &socks[i]);
-        QTest::qWaitFor([&] { return socks[4].neededCalls.load() > 0; }, 1000);
+        // timeout: pace stays UINT32_MAX, caught by the QCOMPAREs below
+        (void)QTest::qWaitFor([&] { return socks[4].neededCalls.load() > 0; }, 1000);
         const uint32 pace = socks[4].lastPace.load();   // UINT32_MAX = never trickled
         for (auto& s : socks)
             throttler.removeFromAllQueues(static_cast<ThrottledFileSocket*>(&s));

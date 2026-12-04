@@ -82,9 +82,9 @@ void tst_Ed3kSearch::aFoundFileIsAnEd3kRow()
     QVERIFY(row);
     QVERIFY(row->isEd3kResult());
     QVERIFY(!row->isMetaResult());
-    QCOMPARE(row->ed3kRoot(), QByteArray(32, char(0xa1)));
+    QCOMPARE(row->ed3kRoot(), QByteArray(32, '\xA1'));
     QVERIFY(row->ed3kEd2k().isEmpty());
-    QCOMPARE(QByteArray(reinterpret_cast<const char*>(row->fileHash()), 16), QByteArray(16, char(0xa1)));
+    QCOMPARE(QByteArray(reinterpret_cast<const char*>(row->fileHash()), 16), QByteArray(16, '\xA1'));
     QCOMPARE(row->fileName(), QStringLiteral("summer song.mp3"));
     QCOMPARE(static_cast<uint64>(row->fileSize()), uint64(123456));
     // sources: the complete ones; partial on top

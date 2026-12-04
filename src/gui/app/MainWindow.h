@@ -486,7 +486,7 @@ private:
     void pollSpeedHistory();
     /// Apply one GetSpeedHistory reply, clearing the widget first if what we hold is
     /// no longer a prefix of the daemon's history.
-    void applySpeedHistory(const QCborMap& data);
+    void applySpeedHistory(const QCborMap& snapshot);
 
     QStackedWidget* m_pages = nullptr;
     QToolBar* m_toolbar = nullptr;

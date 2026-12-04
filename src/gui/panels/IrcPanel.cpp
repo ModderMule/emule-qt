@@ -195,18 +195,18 @@ bool IrcPanel::eventFilter(QObject* obj, QEvent* event)
             const QMimeData* mime = QApplication::clipboard()->mimeData();
             const IrcChannel* ch = activeChannel();
             if (mime && mime->hasImage() && !mime->hasText() && ch && ch->room && ch->room->mediaMax() > 0) {
-                QByteArray data;
+                QByteArray media;
                 for (const QString& f : {QStringLiteral("image/gif"), QStringLiteral("image/webp")})
                     if (mime->hasFormat(f)) {
-                        data = mime->data(f);   // animated stays animated
+                        media = mime->data(f);   // animated stays animated
                         break;
                     }
-                if (data.isEmpty()) {
-                    QBuffer buf(&data);
+                if (media.isEmpty()) {
+                    QBuffer buf(&media);
                     buf.open(QIODevice::WriteOnly);
                     qvariant_cast<QImage>(mime->imageData()).save(&buf, "PNG");
                 }
-                postMediaToRoom(ch->room, data, QStringLiteral("pasted.png"));
+                postMediaToRoom(ch->room, media, QStringLiteral("pasted.png"));
                 return true;
             }
         }

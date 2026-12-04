@@ -206,7 +206,7 @@ void tst_Ed3kShared::cleanup()
 // alias.md §2: id = MD4 ‖ size as 8 B big endian; Alias fields 1, 2, 4, 5, 6 (rel SAME left out)
 void tst_Ed3kShared::ed2kAliasIsMd4AndSizeBigEndian()
 {
-    const QByteArray md4(16, char(0xab));
+    const QByteArray md4(16, '\xAB');
     ::ed3k::Root root;
     root.bytes.fill(0x11);
     const auto a = Ed3kShared::ed2kAlias(md4, 0x0102030405ULL, root, QStringLiteral("x"));

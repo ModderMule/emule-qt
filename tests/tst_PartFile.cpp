@@ -467,7 +467,7 @@ void tst_PartFile::moveTo_takesAStarvedFileAndItsBufferToAnotherFolder()
     QFile part(to + u'/' + pf.partMetFileName().chopped(4));
     QVERIFY(part.open(QIODevice::ReadOnly));
     QVERIFY(part.seek(0));
-    QCOMPARE(part.read(100), QByteArray(100, char(0xCD)));
+    QCOMPARE(part.read(100), QByteArray(100, '\xCD'));
 }
 
 void tst_PartFile::moveTo_refusesWhileMoving()

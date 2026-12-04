@@ -117,7 +117,8 @@ void tst_PortTestReport::ed2kKadAndServerProof()
     t.remove(QStringLiteral("peerTcp"));
     const QCborMap noServer{{QStringLiteral("network"), 3}, {QStringLiteral("tcpPort"), 4662},
                             {QStringLiteral("udpPort"), 4672}, {QStringLiteral("targets"), QCborArray{t}}};
-    QVERIFY(!(NetworkTest::reportText(noServer, &all), all));
+    (void)NetworkTest::reportText(noServer, &all);
+    QVERIFY(!all);
 }
 
 void tst_PortTestReport::boundInterfaceNote()

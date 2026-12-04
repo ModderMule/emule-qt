@@ -25,7 +25,7 @@ using namespace eMule;
 namespace {
 
 /// A fake i2pd. @p mode: "serve" opens the SAM port, "exit" ends at once with code 3.
-QString writeFakeRouter(const QTemporaryDir& dir, const QByteArray& mode)
+[[maybe_unused]] QString writeFakeRouter(const QTemporaryDir& dir, const QByteArray& mode)
 {
     const QString path = dir.filePath(QStringLiteral("emuleqt-i2pd"));
     QFile f(path);
@@ -49,7 +49,7 @@ QString writeFakeRouter(const QTemporaryDir& dir, const QByteArray& mode)
     return path;
 }
 
-I2pRouter::Config configIn(const QTemporaryDir& dir)
+[[maybe_unused]] I2pRouter::Config configIn(const QTemporaryDir& dir)
 {
     I2pRouter::Config c;
     c.dataDir = dir.filePath(QStringLiteral("I2P"));
@@ -60,7 +60,7 @@ I2pRouter::Config configIn(const QTemporaryDir& dir)
 }
 
 /// A release-like tar.gz in @p dir: emuleqt-i2pd (no exec bit), certificates/, LICENSE.
-I2pdInstaller::Asset writeFakeRelease(const QTemporaryDir& dir)
+[[maybe_unused]] I2pdInstaller::Asset writeFakeRelease(const QTemporaryDir& dir)
 {
     const QString src = dir.filePath(QStringLiteral("src"));
     QDir().mkpath(src + QStringLiteral("/certificates/reseed"));
@@ -204,7 +204,7 @@ void tst_I2pRouter::readyOnceSamAnswers()
 {
 #ifdef Q_OS_WIN
     QSKIP("the fake router is a shell script");
-#endif
+#else
     QTemporaryDir dir;
     const QString bin = writeFakeRouter(dir, "serve");
     qputenv("EMULE_I2PD", bin.toLocal8Bit());
@@ -229,13 +229,14 @@ void tst_I2pRouter::readyOnceSamAnswers()
     router.stop();
     QCOMPARE(router.state(), I2pRouter::State::Stopped);
     qunsetenv("EMULE_I2PD");
+#endif
 }
 
 void tst_I2pRouter::crashRestartsWithPause()
 {
 #ifdef Q_OS_WIN
     QSKIP("the fake router is a shell script");
-#endif
+#else
     QTemporaryDir dir;
     qputenv("EMULE_I2PD", writeFakeRouter(dir, "exit").toLocal8Bit());
     I2pRouter router;
@@ -249,13 +250,14 @@ void tst_I2pRouter::crashRestartsWithPause()
     router.stop();
     QCOMPARE(router.state(), I2pRouter::State::Stopped);
     qunsetenv("EMULE_I2PD");
+#endif
 }
 
 void tst_I2pRouter::stopEndsIt()
 {
 #ifdef Q_OS_WIN
     QSKIP("the fake router is a shell script");
-#endif
+#else
     QTemporaryDir dir;
     qputenv("EMULE_I2PD", writeFakeRouter(dir, "serve").toLocal8Bit());
     auto router = std::make_unique<I2pRouter>();
@@ -270,13 +272,14 @@ void tst_I2pRouter::stopEndsIt()
     };
     QTRY_VERIFY_WITH_TIMEOUT(portFree(), 5000);
     qunsetenv("EMULE_I2PD");
+#endif
 }
 
 void tst_I2pRouter::installerUnpacksAndStamps()
 {
 #ifdef Q_OS_WIN
     QSKIP("the fake release is a shell script");
-#endif
+#else
     QTemporaryDir dir;
     const I2pdInstaller::Asset asset = writeFakeRelease(dir);
     QVERIFY(!asset.name.isEmpty());
@@ -299,13 +302,14 @@ void tst_I2pRouter::installerUnpacksAndStamps()
     // no archive or temp folder left
     QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("I2P/i2pd-test.tar.gz"))));
     QVERIFY(!QFileInfo::exists(inst.dir() + QStringLiteral(".tmp")));
+#endif
 }
 
 void tst_I2pRouter::installerBadHashKeepsOld()
 {
 #ifdef Q_OS_WIN
     QSKIP("the fake release is a shell script");
-#endif
+#else
     QTemporaryDir dir;
     I2pdInstaller::Asset asset = writeFakeRelease(dir);
     QVERIFY(!asset.name.isEmpty());
@@ -322,6 +326,7 @@ void tst_I2pRouter::installerBadHashKeepsOld()
     QVERIFY(!done.first().first().toBool());
     QVERIFY(inst.error().contains(QStringLiteral("SHA-256")));
     QVERIFY(!inst.binary().isEmpty());
+#endif
 }
 
 void tst_I2pRouter::installerLive()

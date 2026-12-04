@@ -596,9 +596,9 @@ void tst_Ed3kProxy::notResumableCutShortIsDropped()
     QVERIFY(r.blob());
     QCOMPARE(r.proxy->reservedAt(site), r.size);
     for (int i = 1; i < 3; ++i) {
-        const auto id = r.proxy->m_fetches.begin()->first;
-        QVERIFY(r.proxy->openFetch(id));
-        emit r.hoster.taskEvent(r.proxy->m_fetches.at(id).task, e);
+        const auto fetchId = r.proxy->m_fetches.begin()->first;
+        QVERIFY(r.proxy->openFetch(fetchId));
+        emit r.hoster.taskEvent(r.proxy->m_fetches.at(fetchId).task, e);
     }
     QVERIFY(!r.blob());
     QVERIFY(r.proxy->m_reserves.empty());

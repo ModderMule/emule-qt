@@ -371,7 +371,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.4",
+        "version": "0.8.6",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -6223,7 +6223,7 @@
                 "x-mcp-tool": "search_list"
             },
             "post": {
-                "description": "Returns a searchID at once; results arrive over the next seconds — fetch them with GET /search/{id}/results until state is \"finished\". 202 means the search is queued and goes out by itself once a network is connected. \"automatic\" picks the best network available and is the right choice unless one is wanted. \"usenetServer\", \"torrentServer\" and \"webServer\" ask an eD2K server's own catalogue for Usenet, torrent or web releases (keywords and NOT only); their results have metaKind set; POST /search/{id}/download hands such a release to its own queue (Usenet, Torrents, Hoster). \"ed3k\" asks the ed3k network (metaKind \"ed3k\", ed3kRoot set).",
+                "description": "Returns a searchID at once; results arrive over the next seconds — fetch them with GET /search/{id}/results until state is \"finished\". 202 means the search is queued and goes out by itself once a network is connected. \"automatic\" picks the best network available and is the right choice unless one is wanted. \"usenetServer\", \"torrentServer\" and \"webServer\" ask an eD2K server's own catalogue for Usenet, torrent or web releases (keywords and NOT only); their results have metaKind set; POST /search/{id}/download hands such a release to its own queue (Usenet, Torrents, Hoster). \"ed3k\" asks the ed3k network (metaKind \"ed3k\", ed3kRoot set); \"ed3kLive\" its live channels (channel files, ed3kRoot and fileSize to watch).",
                 "operationId": "search.start",
                 "requestBody": {
                     "content": {
@@ -6314,7 +6314,8 @@
                                             "usenetServer",
                                             "torrentServer",
                                             "webServer",
-                                            "ed3k"
+                                            "ed3k",
+                                            "ed3kLive"
                                         ],
                                         "type": "string"
                                     }

@@ -765,29 +765,29 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
             update(*b);
             return;
         }
-    } else if (const auto* s = std::get_if<ev::ProxyStatus>(&event)) {
-        onStatus(s->stream, *s);
-    } else if (const auto* c = std::get_if<ev::ProxyCommit>(&event)) {
-        const auto it = m_streams.find(c->stream);
+    } else if (const auto* pst = std::get_if<ev::ProxyStatus>(&event)) {
+        onStatus(pst->stream, *pst);
+    } else if (const auto* cm = std::get_if<ev::ProxyCommit>(&event)) {
+        const auto it = m_streams.find(cm->stream);
         Buy* b = it == m_streams.end() ? nullptr : buy(it->second.id);
         if (!b)
             return;
         Ed3kProxyPlan::Commit k;
-        k.index = c->commit.index;
-        k.day = c->commit.day;
-        k.cv = c->commit.cv;
-        k.blocks = c->commit.blocks;
-        k.sig = QByteArray(reinterpret_cast<const char*>(c->commit.sig.data()), qsizetype(c->commit.sig.size()));
+        k.index = cm->commit.index;
+        k.day = cm->commit.day;
+        k.cv = cm->commit.cv;
+        k.blocks = cm->commit.blocks;
+        k.sig = QByteArray(reinterpret_cast<const char*>(cm->commit.sig.data()), qsizetype(cm->commit.sig.size()));
         const From from{it->second.node, it->second.link};
         const bool known = b->plan.compared(from.link);
         k.at = now();
         apply(*b, b->plan.commit(from, k));
         // its first piece fits the proven root: verified from here on
-        if (b->root && !known && m_streams.contains(c->stream) && b->plan.compared(from.link))
-            (void)m_engine->rooted(c->stream, *b->root, std::span<const ffi::Key32>(b->cvs));
+        if (b->root && !known && m_streams.contains(cm->stream) && b->plan.compared(from.link))
+            (void)m_engine->rooted(cm->stream, *b->root, std::span<const ffi::Key32>(b->cvs));
         emit progressed(b->id);
-    } else if (const auto* p = std::get_if<ev::ProxyBlock>(&event)) {
-        onBlock(p->stream, *p);
+    } else if (const auto* blk = std::get_if<ev::ProxyBlock>(&event)) {
+        onBlock(blk->stream, *blk);
     } else if (const auto* bad = std::get_if<ev::ProxyBad>(&event)) {
         const auto it = m_streams.find(bad->stream);
         if (Buy* b = it == m_streams.end() ? nullptr : buy(it->second.id)) {

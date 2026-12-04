@@ -1710,7 +1710,7 @@ struct HandoverRig {
     static QByteArray tokenTag(const QByteArray& token = {})
     {
         QByteArray tag("\x01\x01\x00", 3);
-        tag.append(char(ST_NATT_TOKEN));
+        tag.append(byteChar(ST_NATT_TOKEN));
         tag.append(token);
         return tag;
     }
@@ -2509,7 +2509,7 @@ static QByteArray ipv6UpdateArrives(QTcpSocket* side, int timeoutMs = 5000)
 {
     QByteArray got;
     QByteArray addr;
-    QTest::qWaitFor([&] {
+    (void)QTest::qWaitFor([&] {   // timeout: addr stays empty
         got += side->readAll();
         while (got.size() >= 6) {
             const qint32 size = qint32(uint8(got[1]) | (uint8(got[2]) << 8) | (uint8(got[3]) << 16) | (uint8(got[4]) << 24));

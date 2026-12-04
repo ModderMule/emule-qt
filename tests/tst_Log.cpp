@@ -524,8 +524,10 @@ void tst_Log::hashKeyOwn_defaultZero()
 
 void tst_Log::emuleException_what()
 {
+    volatile bool doThrow = true;   // opaque: keeps the no-throw path reachable
     try {
-        throw EmuleException("test error");
+        if (doThrow)
+            throw EmuleException("test error");
     } catch (const std::runtime_error& e) {
         QCOMPARE(std::string(e.what()), std::string("test error"));
         return;
@@ -545,7 +547,8 @@ void tst_Log::clientException_shouldDelete()
 
 void tst_Log::ioException_thrown()
 {
-    QVERIFY_THROWS_EXCEPTION(IOException, throw IOException("io error"));
+    volatile bool doThrow = true;   // opaque: keeps the macro's no-throw path reachable
+    QVERIFY_THROWS_EXCEPTION(IOException, if (doThrow) throw IOException("io error"));
 }
 
 // ---------------------------------------------------------------------------

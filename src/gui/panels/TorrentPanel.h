@@ -50,7 +50,7 @@ public:
 
     /// Add one .torrent's bytes without asking (a search row). @p name for messages.
     /// @p wantedFiles: the file indices to download; empty = all.
-    void addTorrentData(const QString& name, const QByteArray& data, const QList<int>& wantedFiles = {});
+    void addTorrentData(const QString& name, const QByteArray& torrent, const QList<int>& wantedFiles = {});
 
     /// Add BitTorrent magnets without asking (a clicked or pasted link).
     void addMagnets(const QStringList& magnets);
@@ -63,7 +63,7 @@ public:
     void promptAddTorrentFiles();
 
     /// One .torrent's bytes (an ed3k room post) in the Add Torrent dialog; nothing added without OK.
-    void promptAddTorrentData(const QString& name, const QByteArray& data);
+    void promptAddTorrentData(const QString& name, const QByteArray& torrentBytes);
 
     /// Take every local .torrent in @p mime. False when there was none.
     bool acceptTorrentDrop(const QMimeData* mime);

@@ -1659,7 +1659,7 @@ int main(int argc, char* argv[])
                                   && (!screenshot || *weOwnDaemon);
             if (stopCore && ipcClient.isConnected()) {
                 eMule::logInfo(QStringLiteral("Shutting down daemon (attached)..."));
-                const qint64 corePid = ipcClient.corePid();
+                [[maybe_unused]] const qint64 corePid = ipcClient.corePid();   // used off Windows only
                 ipcClient.sendShutdown();
 #ifndef Q_OS_WIN
                 // SIGTERM too: a core whose event loop is stuck never reads the request,

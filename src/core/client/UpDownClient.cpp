@@ -63,7 +63,6 @@
 #include <QTimer>
 #include <QPointer>
 #include <QImageReader>
-#include <QVarLengthArray>
 #include <QRandomGenerator>
 
 #include <algorithm>
@@ -1279,7 +1278,8 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
     bool bPrTag = false;
     QString dlpTagReason;
     bool dlpMd4Tag = false;
-    QVarLengthArray<HelloTagSeen, 16> seenTags;
+    std::vector<HelloTagSeen> seenTags;   // not QVarLengthArray: its growth path trips MSVC C4702 in qnumeric.h
+    seenTags.reserve(tagCount);
     uint32 rawEmuleVersion = 0;
 
     for (uint32 i = 0; i < tagCount; ++i) {
@@ -1935,7 +1935,8 @@ void UpDownClient::processMuleInfoPacket(const uint8* data, uint32 size)
     // Read tags
     const uint32 tagCount = readTagCount(file, kMaxWireTags);
     QString dlpTagReason;
-    QVarLengthArray<HelloTagSeen, 16> seenTags;
+    std::vector<HelloTagSeen> seenTags;
+    seenTags.reserve(tagCount);
 
     for (uint32 i = 0; i < tagCount; ++i) {
         // Not UTF-8: MFC BaseClient.cpp:772 reads EMULEINFO tags as plain strings.

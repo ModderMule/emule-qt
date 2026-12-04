@@ -64,7 +64,7 @@ private:
     void setBusy(bool busy);
     void loadSettings();
     void saveSettings() const;
-    void saveTorrent(const QByteArray& data, const QString& name);
+    void saveTorrent(const QByteArray& torrent, const QString& name);
     [[nodiscard]] QCborMap params() const;
     [[nodiscard]] QString trackerText() const;
     void rememberCustomTrackers();

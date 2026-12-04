@@ -1302,7 +1302,7 @@ void ServerPanel::requestNetworkInfo()
 // We extract: IP, port, server name (ST_SERVERNAME=0x01), dynamic IP (ST_DYNIP=0x85)
 // ---------------------------------------------------------------------------
 
-void ServerPanel::parseAndAddServersFromMet(const QByteArray& data)
+void ServerPanel::parseAndAddServersFromMet(const QByteArray& metData)
 {
     // Tag type constants (from Opcodes.h)
     constexpr uint8_t kTagTypeString  = 0x02;
@@ -1324,7 +1324,7 @@ void ServerPanel::parseAndAddServersFromMet(const QByteArray& data)
     constexpr uint8_t kStDynIP        = 0x85;
     constexpr uint8_t kStIPv6         = 0x99;   // local extension, see ST_IPV6 in Opcodes.h
 
-    QDataStream stream(data);
+    QDataStream stream(metData);
     stream.setByteOrder(QDataStream::LittleEndian);
 
     // Read header

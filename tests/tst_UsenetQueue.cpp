@@ -4588,7 +4588,7 @@ void tst_UsenetQueue::aWriteFailureFailsLocallyAndNeverBlamesTheServer()
     // setPermissions() cannot make a directory unwritable here: the read-only
     // attribute is ignored for directories and the rest would take an ACL.
     QSKIP("no chmod-style read-only directory on Windows");
-#endif
+#else
     ScopedStatistics stats;
     const QByteArray whole = payload(kPartSize * 4);
 
@@ -4643,6 +4643,7 @@ void tst_UsenetQueue::aWriteFailureFailsLocallyAndNeverBlamesTheServer()
     QFile::setPermissions(locked, QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                       | QFileDevice::ExeOwner);
     queue.stop();
+#endif
 }
 
 // Five levels are only worth having if the queue acts on all five. The

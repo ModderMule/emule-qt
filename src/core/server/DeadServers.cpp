@@ -80,7 +80,7 @@ bool DeadServers::unblock(const Server& server)
 {
     bool any = false;
     for (const QString& k : keysOf(server))
-        any = m_blocked.remove(k) > 0 || any;
+        any = m_blocked.remove(k) || any;
     return any;
 }
 

@@ -321,8 +321,8 @@ bool Ed3kRoomTab::canChange(const Post& p, bool retract) const
 QString Ed3kRoomTab::postIdAt(const QPoint& pos) const
 {
     const QTextBlock block = log()->cursorForPosition(pos).block();
-    const auto* data = dynamic_cast<const PostBlock*>(block.userData());
-    return data ? data->id : QString();
+    const auto* post = dynamic_cast<const PostBlock*>(block.userData());
+    return post ? post->id : QString();
 }
 
 QString Ed3kRoomTab::memberIdOf(const QString& key)

@@ -696,19 +696,19 @@ void HosterPanel::openContainerFiles(const QStringList& paths)
     }
 }
 
-void HosterPanel::openContainerData(const QString& name, const QByteArray& data)
+void HosterPanel::openContainerData(const QString& name, const QByteArray& containerData)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Open DLC"), tr("Not connected to the eMule core."));
         return;
     }
-    if (data.isEmpty() || data.size() > kMaxContainerBytes) {
+    if (containerData.isEmpty() || containerData.size() > kMaxContainerBytes) {
         QMessageBox::warning(this, tr("Open DLC"), tr("Cannot read %1.").arg(name));
         return;
     }
     IpcMessage req(IpcMsgType::OpenHosterContainer);
     req.append(name);
-    req.append(QCborValue(data));
+    req.append(QCborValue(containerData));
     QPointer<HosterPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (self && r.isValid() && !r.fieldBool(0))
