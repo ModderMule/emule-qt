@@ -2731,10 +2731,12 @@ void DaemonApp::watchTempDirs()
             const int ed2k = theApp.downloadQueue ? theApp.downloadQueue->takeUpPartMets(mets) : 0;
             logInfo(QStringLiteral("Temp folder available again: %1 — %2 eD2K download(s) taken up")
                         .arg(back.join(QStringLiteral(", "))).arg(ed2k));
+#ifdef EMULE_HAVE_ED3K
             if (self->m_ed3kDownloads)
                 self->m_ed3kDownloads->rescanTempDirs();
             if (self->m_hosterJoin)
                 self->m_hosterJoin->rescanTempDirs();
+#endif
         }, Qt::QueuedConnection);
     });
 }

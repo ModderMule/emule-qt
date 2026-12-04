@@ -229,6 +229,9 @@ private:
     std::unique_ptr<IpcServer> m_ipcServer;
     std::unique_ptr<IpcListenWatch> m_ipcListenWatch;   ///< only for a host name listen value
     std::unique_ptr<CoreNotifierBridge> m_notifierBridge;
+    QTimer* m_tempDirWatch = nullptr;
+    QSet<QString> m_tempDirsGone;   ///< temp dirs missing at the last look
+    bool m_tempDirLooking = false;
     /// Declared before m_webServer so the server that points at it dies first.
     std::unique_ptr<DaemonUsenetWebBackend> m_usenetWebBackend;
 #ifdef EMULE_HAVE_BITTORRENT
@@ -316,9 +319,6 @@ private:
     /// live broadcasting from an HLS folder (Ed3kSetsBridge)
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
-    QTimer* m_tempDirWatch = nullptr;
-    QSet<QString> m_tempDirsGone;   ///< temp dirs missing at the last look
-    bool m_tempDirLooking = false;
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
     std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
     std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)
