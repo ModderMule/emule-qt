@@ -1531,7 +1531,7 @@ void tst_SharedFileList::hashFailure_isRetriedThenRememberedUntilTheFileChanges(
 {
 #ifdef Q_OS_WIN
     QSKIP("needs POSIX permissions to make a file unreadable");
-#endif
+#else
     ShareEnv env;
     const QString locked = env.put(QStringLiteral("locked.bin"), QByteArray(400, 'l'));
     QVERIFY(QFile::setPermissions(locked, QFileDevice::Permissions{}));
@@ -1565,6 +1565,7 @@ void tst_SharedFileList::hashFailure_isRetriedThenRememberedUntilTheFileChanges(
     RESCAN(shared, reload());
     QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
     QVERIFY(!shared.m_hashFailures.contains(key));
+#endif
 }
 
 void tst_SharedFileList::hashing_aFileChangedSinceTheScanIsNotAFailure()

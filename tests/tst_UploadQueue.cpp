@@ -2312,9 +2312,9 @@ void tst_UploadQueue::endOfDownload_releasesOnlyForTheServedFile()
             Q_ARG(uint8, uint8(OP_END_OF_DOWNLOAD)), Q_ARG(uint8, uint8(OP_EDONKEYPROT))));
     };
 
-    deliver(QByteArray(16, char(0x99)));     // some other file
+    deliver(QByteArray(16, '\x99'));     // some other file
     QVERIFY(queue.isDownloading(client));
-    deliver(QByteArray(4, char(0x99)));      // too short to name a file
+    deliver(QByteArray(4, '\x99'));      // too short to name a file
     QVERIFY(queue.isDownloading(client));
 
     deliver(QByteArray(reinterpret_cast<const char*>(env.veryHigh()->fileHash()), 16));

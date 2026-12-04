@@ -283,10 +283,8 @@ void YencDecoder::decodeInto(QByteArrayView line)
             if (m_sink)
                 m_sink(decoded);
         }
-        return;
     }
-#endif
-
+#else
     for (qsizetype i = 0; i < line.size(); ++i) {
         auto ch = static_cast<quint8>(line[i]);
 
@@ -317,6 +315,7 @@ void YencDecoder::decodeInto(QByteArrayView line)
     m_decodedBytes += produced;
     if (m_sink)
         m_sink(decoded);
+#endif
 }
 
 void YencDecoder::setLineModeForTests(bool on)

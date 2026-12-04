@@ -619,7 +619,7 @@ void tst_ServerSocket::shortPacket_doesNotDesyncTheStream()
     QByteArray both;
     const auto append = [&](uint32 len) {
         const uint32 packetLen = len + 1;
-        both.append(char(OP_EDONKEYPROT));
+        both.append(eMule::testing::byteChar(OP_EDONKEYPROT));
         both.append(reinterpret_cast<const char*>(&packetLen), 4);
         both.append(char(OP_SERVERSTATUS));
         both.append(payload, len);

@@ -50,22 +50,22 @@ public:
     static QString formatPercent(qint64 part, qint64 whole);
 
     /// Apply one GetUsenetStats reply to the Usenet branch. Public for tests.
-    void applyUsenetStats(const class QCborMap& data);
+    void applyUsenetStats(const class QCborMap& stats);
 
     /// Apply one GetKadStats reply to the Kademlia branch. Public for tests.
-    void applyKadStats(const class QCborMap& data);
+    void applyKadStats(const class QCborMap& stats);
 
     /// Apply one GetBtStats reply to the BitTorrent branch. Public for tests.
-    void applyBtStats(const class QCborMap& data);
+    void applyBtStats(const class QCborMap& stats);
 
     /// Apply one GetHosterStats reply to the Hoster branch. Public for tests.
-    void applyHosterStats(const class QCborMap& data);
+    void applyHosterStats(const class QCborMap& stats);
 
     /// Apply one GetEd3kStatus map to the ed3k branch (hidden when not built in). Public for tests.
     void applyEd3kStatus(const class QCborMap& status);
 
     /// Apply one GetClientStats reply to Clients > Session / Cumulative. Public for tests.
-    void applyClientStats(const class QCborMap& data);
+    void applyClientStats(const class QCborMap& stats);
 
     /// Fetch every branch once, also while the panel is hidden (bug report).
     void refreshTree() { requestStats(); }
@@ -102,7 +102,7 @@ private:
     void requestGraphHistory();
     /// Apply one GetStatsHistory reply, clearing the graphs first if what we hold is
     /// no longer a prefix of the daemon's history.
-    void applyGraphHistory(const class QCborMap& data);
+    void applyGraphHistory(const class QCborMap& snapshot);
 
     // Context menu actions
     /// Build the tree menu, shared by the right-click and the header-bar button.

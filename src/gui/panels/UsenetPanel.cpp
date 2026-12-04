@@ -181,7 +181,7 @@ void UsenetPanel::addNzbFile(const QString& path, const NzbAddChoices& choices)
                              tr("Cannot read %1.").arg(QFileInfo(path).fileName()));
         return;
     }
-    const QByteArray data = file.readAll();
+    const QByteArray nzb = file.readAll();
     file.close();
 
     // The file's contents travel, not its path: the daemon may be on another
@@ -192,9 +192,9 @@ void UsenetPanel::addNzbFile(const QString& path, const NzbAddChoices& choices)
     // drop, a Finder open and the command line — so this one call gives all five
     // the "you already downloaded this, again?" question.
     gui::sendNzbAdd(m_ipc, this, name,
-        [data, name, choices](bool force) {
+        [nzb, name, choices](bool force) {
             Ipc::IpcMessage msg(Ipc::IpcMsgType::AddNzb);
-            msg.append(QCborValue(data));
+            msg.append(QCborValue(nzb));
             msg.append(name);
             msg.append(false);   // automatic — a person asked for this one
             msg.append(force);
@@ -780,7 +780,7 @@ void UsenetPanel::onAddNzb()
     confirmAddNzbFiles(paths);
 }
 
-void UsenetPanel::promptAddNzbData(const QString& name, const QByteArray& data)
+void UsenetPanel::promptAddNzbData(const QString& name, const QByteArray& nzbBytes)
 {
     // the dialog and its file chooser read paths: a temp copy while it is up
     QTemporaryDir dir;
@@ -788,7 +788,7 @@ void UsenetPanel::promptAddNzbData(const QString& name, const QByteArray& data)
     if (!base.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive))
         base += QStringLiteral(".nzb");
     QFile f(dir.filePath(base));
-    if (!dir.isValid() || !f.open(QIODevice::WriteOnly) || f.write(data) != data.size()) {
+    if (!dir.isValid() || !f.open(QIODevice::WriteOnly) || f.write(nzbBytes) != nzbBytes.size()) {
         QMessageBox::warning(this, tr("Add NZB"), tr("Cannot read %1.").arg(base));
         return;
     }

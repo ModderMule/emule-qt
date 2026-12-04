@@ -19,6 +19,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <cctype>
 #include <queue>
 
 
@@ -222,6 +223,64 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
     return true;
 }
 
+/// sscanf-like cursor (C locale): num3 = "%3u", skipWs = ' ' in a format
+struct LineScan {
+    const char* begin;
+    const char* p;
+
+    explicit LineScan(const char* s) : begin(s), p(s) {}
+
+    void skipWs()
+    {
+        while (*p && std::isspace(static_cast<unsigned char>(*p)))
+            ++p;
+    }
+
+    bool lit(char c)
+    {
+        if (*p != c)
+            return false;
+        ++p;
+        return true;
+    }
+
+    bool num3(unsigned& v)
+    {
+        skipWs();
+        const char* const s = p;
+        unsigned r = 0;
+        while (p - s < 3 && std::isdigit(static_cast<unsigned char>(*p)))
+            r = r * 10 + static_cast<unsigned>(*p++ - '0');
+        if (p == s)
+            return false;
+        v = r;
+        return true;
+    }
+
+    /// "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u"; false unless all 8 parsed
+    bool v4Range(uint32& ip1, uint32& ip2)
+    {
+        unsigned u[8];
+        for (int i = 0; i < 8; ++i) {
+            if (!num3(u[i]))
+                return false;
+            if (i == 3) {
+                skipWs();
+                if (!lit('-'))
+                    return false;
+                skipWs();
+            } else if (i != 7 && !lit('.')) {
+                return false;
+            }
+        }
+        ip1 = (u[0] << 24) | (u[1] << 16) | (u[2] << 8) | u[3];
+        ip2 = (u[4] << 24) | (u[5] << 16) | (u[6] << 8) | u[7];
+        return true;
+    }
+
+    [[nodiscard]] size_t pos() const { return static_cast<size_t>(p - begin); }
+};
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -384,19 +443,14 @@ int IPFilter::loadFromFile(const QString& filePath)
                         line.erase(0, lastGt + 1);
                 }
 
-                unsigned u1, u2, u3, u4, u5, u6, u7, u8;
-                if (std::sscanf(line.c_str(),
-                        "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u",
-                        &u1, &u2, &u3, &u4, &u5, &u6, &u7, &u8) == 8) {
+                uint32 ipA = 0, ipB = 0;
+                if (LineScan(line.c_str()).v4Range(ipA, ipB)) {
                     fileType = FileType::FilterDat;
                 } else {
                     auto colon = line.find(':');
                     if (colon != std::string::npos) {
-                        if (std::sscanf(line.c_str() + colon + 1,
-                                "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u",
-                                &u1, &u2, &u3, &u4, &u5, &u6, &u7, &u8) == 8) {
+                        if (LineScan(line.c_str() + colon + 1).v4Range(ipA, ipB))
                             fileType = FileType::PeerGuardian;
-                        }
                     }
                 }
                 // Format still unknown — skip this line and try detection on the next
@@ -798,30 +852,30 @@ void IPFilter::sortAndMerge()
 bool IPFilter::parseFilterDatLine(const std::string& line, uint32& ip1,
                                   uint32& ip2, uint32& level, std::string& desc)
 {
-    unsigned u1, u2, u3, u4, u5, u6, u7, u8;
-    unsigned uLevel = kDefaultFilterLevel;
-    int descStart = 0;
-
-    const int items = std::sscanf(line.c_str(),
-        "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u , %3u , %n",
-        &u1, &u2, &u3, &u4, &u5, &u6, &u7, &u8, &uLevel, &descStart);
-
-    if (items < 8)
+    // "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u , %3u , %n"
+    LineScan sc(line.c_str());
+    // Store in host byte order (big-endian IP to uint32)
+    if (!sc.v4Range(ip1, ip2))
         return false;
 
-    // Store in host byte order (big-endian IP to uint32)
-    ip1 = (u1 << 24) | (u2 << 16) | (u3 << 8) | u4;
-    ip2 = (u5 << 24) | (u6 << 16) | (u7 << 8) | u8;
-
-    if (items == 8) {
+    unsigned uLevel = kDefaultFilterLevel;
+    sc.skipWs();
+    if (!sc.lit(',') || !sc.num3(uLevel)) {
         level = kDefaultFilterLevel;
         return true;
     }
 
     level = uLevel;
 
-    if (descStart > 0 && descStart < static_cast<int>(line.size())) {
-        desc = line.substr(static_cast<size_t>(descStart));
+    size_t descStart = 0;
+    sc.skipWs();
+    if (sc.lit(',')) {
+        sc.skipWs();
+        descStart = sc.pos();
+    }
+
+    if (descStart > 0 && descStart < line.size()) {
+        desc = line.substr(descStart);
         // Trim trailing control chars
         while (!desc.empty() && static_cast<unsigned char>(desc.back()) < ' ')
             desc.pop_back();
@@ -900,15 +954,9 @@ bool IPFilter::parsePeerGuardianLine(const std::string& line, uint32& ip1,
     while (!desc.empty() && (desc.front() == ' ' || desc.front() == '\t'))
         desc.erase(desc.begin());
 
-    unsigned u1, u2, u3, u4, u5, u6, u7, u8;
-    if (std::sscanf(line.c_str() + colon + 1,
-            "%3u.%3u.%3u.%3u - %3u.%3u.%3u.%3u",
-            &u1, &u2, &u3, &u4, &u5, &u6, &u7, &u8) != 8) {
+    if (!LineScan(line.c_str() + colon + 1).v4Range(ip1, ip2))
         return false;
-    }
 
-    ip1 = (u1 << 24) | (u2 << 16) | (u3 << 8) | u4;
-    ip2 = (u5 << 24) | (u6 << 16) | (u7 << 8) | u8;
     level = kDefaultFilterLevel;
 
     return true;

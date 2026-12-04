@@ -198,7 +198,7 @@ void TorrentDetailsDialog::setDetails(const QCborMap& details)
     QByteArray avail = details.value(QStringLiteral("availabilityMap")).toByteArray();
     // libtorrent stops counting once we seed: every piece is here, so it is available
     if (avail.isEmpty() && m_seedBuckets > 0)
-        avail = QByteArray(m_seedBuckets, char(255));
+        avail = QByteArray(m_seedBuckets, '\xFF');
     m_grid->setAvailabilityMap(avail);
     const QCborMap options = details.value(QStringLiteral("options")).toMap();
     if (!options.isEmpty())
@@ -283,7 +283,7 @@ void TorrentDetailsDialog::setRow(const TorrentRow& row)
     m_ratio->setText(ratio == kShareRatioInfinite ? QStringLiteral("∞") : ratio < 0 ? na() : QString::number(ratio, 'f', 2));
     if (m_error->toPlainText() != row.error)
         m_error->setPlainText(row.error);
-    m_grid->setProgressMap(row.isComplete() && row.pieceMap.isEmpty() ? QByteArray(1, char(255))
+    m_grid->setProgressMap(row.isComplete() && row.pieceMap.isEmpty() ? QByteArray(1, '\xFF')
                                                                       : row.pieceMap);
     m_seedBuckets = row.isComplete() ? std::max<int>(1, int(row.pieceMap.size())) : 0;
 

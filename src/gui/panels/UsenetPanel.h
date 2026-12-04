@@ -67,7 +67,7 @@ public:
     /// offer — a drop is a quick action, and the context menu can set it after.
     void addNzbFile(const QString& path, const NzbAddChoices& choices = {});
     /// An .nzb's bytes (an ed3k room's file): the Add NZB dialog first, nothing queued without OK.
-    void promptAddNzbData(const QString& name, const QByteArray& data);
+    void promptAddNzbData(const QString& name, const QByteArray& nzbBytes);
 
     [[nodiscard]] QStringList categoryChoices() const;
 

@@ -178,12 +178,12 @@ MainWindow::MainWindow(QWidget* parent)
         });
     // .torrent files fetched for search rows, likewise
     Ed2kLinkImporter::setTorrentFileHandler(
-        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& data,
+        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& torrentData,
                                             const QList<int>& wantedFiles, QWidget*) {
             if (!self || !self->m_torrentPanel || !self->requireBitTorrent())
                 return;
             self->switchToTab(TabTorrents);
-            self->m_torrentPanel->addTorrentData(name, data, wantedFiles);
+            self->m_torrentPanel->addTorrentData(name, torrentData, wantedFiles);
         });
     // search rows hand torrents over only while the engine runs
     Ed2kLinkImporter::setTorrentsReady([self = QPointer<MainWindow>(this)] {
@@ -205,11 +205,11 @@ MainWindow::MainWindow(QWidget* parent)
         });
     // container search rows: the fetched .dlc opens in the Hoster tab
     Ed2kLinkImporter::setHosterContainerHandler(
-        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& data, QWidget*) {
+        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& containerData, QWidget*) {
             if (!self || !self->m_hosterPanel)
                 return;
             self->switchToTab(TabHoster);
-            self->m_hosterPanel->openContainerData(name, data);
+            self->m_hosterPanel->openContainerData(name, containerData);
         });
 #endif
 
@@ -3187,12 +3187,12 @@ void MainWindow::pollSpeedHistory()
     });
 }
 
-void MainWindow::applySpeedHistory(const QCborMap& data)
+void MainWindow::applySpeedHistory(const QCborMap& snapshot)
 {
     const auto epoch = static_cast<quint32>(
-        data.value(QStringLiteral("epoch")).toInteger());
+        snapshot.value(QStringLiteral("epoch")).toInteger());
     const auto oldestSeq = static_cast<quint32>(
-        data.value(QStringLiteral("oldestSeq")).toInteger());
+        snapshot.value(QStringLiteral("oldestSeq")).toInteger());
 
     // What we hold is only usable if it is still a prefix of the daemon's history:
     // a different epoch means the daemon restarted or statistics were reset, and an
@@ -3203,7 +3203,7 @@ void MainWindow::applySpeedHistory(const QCborMap& data)
         m_speedEpoch = epoch;
     }
 
-    const QCborArray samples = data.value(QStringLiteral("samples")).toArray();
+    const QCborArray samples = snapshot.value(QStringLiteral("samples")).toArray();
     for (const auto& v : samples) {
         const QCborArray s = v.toArray();
         if (s.size() < 3)

@@ -4665,7 +4665,7 @@ QByteArray WebServer::gzipCompress(const QByteArray& data)
     for (int i = 0; i < data.size(); ++i) {
         crc ^= static_cast<quint8>(data[i]);
         for (int j = 0; j < 8; ++j)
-            crc = (crc >> 1) ^ (0xEDB88320U & (-(crc & 1)));
+            crc = (crc >> 1) ^ (0xEDB88320U & (0U - (crc & 1)));
     }
     crc = ~crc;
 

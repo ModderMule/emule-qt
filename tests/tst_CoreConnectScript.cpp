@@ -181,7 +181,7 @@ void tst_CoreConnectScript::bashSyntaxOnEveryShell()
 {
 #ifdef Q_OS_WIN
     QSKIP("no bash on Windows");
-#endif
+#else
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = dir.filePath(QStringLiteral("connect.sh"));
@@ -207,6 +207,7 @@ void tst_CoreConnectScript::bashSyntaxOnEveryShell()
     QFile written(path);
     QVERIFY(written.open(QIODevice::ReadOnly));
     QVERIFY(!written.readAll().contains('\r'));
+#endif
 }
 
 void tst_CoreConnectScript::bashRunsAppWithTokenInEnv_data()
@@ -222,7 +223,7 @@ void tst_CoreConnectScript::bashRunsAppWithTokenInEnv()
 {
 #ifdef Q_OS_WIN
     QSKIP("no bash on Windows");
-#endif
+#else
     QFETCH(QString, host);
     QFETCH(QString, token);
     QTemporaryDir dir;
@@ -253,13 +254,14 @@ void tst_CoreConnectScript::bashRunsAppWithTokenInEnv()
                               .arg(CoreConnectScript::normalizedHost(host)));
     QCOMPARE(lines.at(1), token);
     QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("pwned"))));
+#endif
 }
 
 void tst_CoreConnectScript::bashEmptyTokenWithoutTtyFails()
 {
 #ifndef Q_OS_LINUX
     QSKIP("macOS would pop an osascript dialog");
-#endif
+#else
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString out = dir.filePath(QStringLiteral("out.txt"));
@@ -282,6 +284,7 @@ void tst_CoreConnectScript::bashEmptyTokenWithoutTtyFails()
     QCOMPARE(p.exitCode(), 1);
     QVERIFY(p.readAllStandardError().contains("No token given."));
     QVERIFY(!QFile::exists(out));
+#endif
 }
 
 // ---------------------------------------------------------------------------

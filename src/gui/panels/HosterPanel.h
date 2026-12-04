@@ -76,7 +76,7 @@ public:
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
     void openContainerFiles(const QStringList& paths);
     /// Sends one container's bytes (@p name: its file name, for the format) to the core.
-    void openContainerData(const QString& name, const QByteArray& data);
+    void openContainerData(const QString& name, const QByteArray& containerData);
     /// A file dialog for link containers, then openContainerFiles().
     void promptOpenContainer();
     /// Opens the container files of a drop (the main window's too). False: none in it.

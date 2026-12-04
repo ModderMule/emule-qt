@@ -234,10 +234,10 @@ void CoreScriptDialog::save()
         .appPath = target == CoreConnectScript::nativeTarget() ? CoreConnectScript::currentAppPath()
                                                                : QString{},
     };
-    const QByteArray data = CoreConnectScript::generate(CoreConnectScript::kindOf(target), params);
+    const QByteArray scriptBytes = CoreConnectScript::generate(CoreConnectScript::kindOf(target), params);
 
     QSaveFile file(path);
-    const bool written = file.open(QIODevice::WriteOnly) && file.write(data) == data.size()
+    const bool written = file.open(QIODevice::WriteOnly) && file.write(scriptBytes) == scriptBytes.size()
                       && file.commit();
     if (!written) {
         QMessageBox::warning(this, windowTitle(),

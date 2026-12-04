@@ -136,7 +136,12 @@ QStringList probeStreams(const QString& ffprobe, const QString& file)
                       QStringLiteral("-of"), QStringLiteral("csv=p=0"), file});
     if (!p.waitForFinished(30000))
         return {};
-    return QString::fromUtf8(p.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    // CRLF on Windows: lines trimmed
+    QStringList lines;
+    for (const QString& l : QString::fromUtf8(p.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+        if (const QString t = l.trimmed(); !t.isEmpty())
+            lines << t;
+    return lines;
 }
 
 /// video frames ffprobe decodes from @p file

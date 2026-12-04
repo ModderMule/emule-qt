@@ -517,7 +517,7 @@ std::expected<void, QString> Ed3kOwnSets::setOpen(const QString& id, const std::
         return std::unexpected(tr("The folder of the parts needs a name."));
     s->open = rules;
     if (s->open)
-        s->open->dir = s->open->dir.trimmed().remove(QRegularExpression(QStringLiteral("^/+|/+$")));
+        s->open->dir = s->open->dir.trimmed().replace(QLatin1Char('\\'), QLatin1Char('/')).remove(QRegularExpression(QStringLiteral("^/+|/+$")));
     s->newVersionDue = true;
     save();
     if (s->published && m_started)
@@ -537,7 +537,8 @@ std::expected<void, QString> Ed3kOwnSets::addMount(const QString& id, const QStr
     const auto of = Ed3kSets::openSetOf(setLink);
     if (!of)
         return std::unexpected(tr("This is no link of an open ed3k set."));
-    const QString p = QString(path).trimmed().remove(QRegularExpression(QStringLiteral("^/+|/+$")));
+    // "music\live" typed on Windows: set paths use '/'
+    const QString p = QString(path).trimmed().replace(QLatin1Char('\\'), QLatin1Char('/')).remove(QRegularExpression(QStringLiteral("^/+|/+$")));
     if (p.isEmpty())
         return std::unexpected(tr("The folder needs a name."));
     // §2: root MUST name a version: one of the sets followed here
@@ -1259,8 +1260,8 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
     f.id = s.kind == Kind::Part ? ffi::Bytes{} : bytesOf(s.id);
     f.seq = s.grant.isEmpty() ? s.seq + 1 : std::max<std::uint64_t>(s.seq + 1, t.unixS);
     f.offer = bytesOf(offer);
-    for (const QString& e : s.exts)
-        f.exts.push_back(e.toStdString());
+    for (const QString& ext : s.exts)
+        f.exts.push_back(ext.toStdString());
     std::vector<ffi::SetMemberIn> in;
     in.reserve(b.members.size());
     for (const Member& m : b.members) {

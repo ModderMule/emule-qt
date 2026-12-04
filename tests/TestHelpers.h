@@ -87,6 +87,12 @@ inline QByteArray randomBytes(int size)
     return data;
 }
 
+/// Opcode/byte constant (0x80..0xFF) as a raw char, without a truncating constant cast.
+constexpr char byteChar(std::uint8_t v) noexcept
+{
+    return static_cast<char>(v);
+}
+
 /// Generate a 16-byte MD4-sized hash filled with a pattern.
 inline QByteArray fakeHash16(std::uint8_t pattern = 0xAB)
 {

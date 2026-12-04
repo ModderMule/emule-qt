@@ -347,9 +347,9 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
 {
     if (!reply.isValid() || !reply.fieldBool(0))
         return;
-    const QCborMap data = reply.fieldMap(1);
-    const QCborArray rooms = data.value(QStringLiteral("rooms")).toArray();
-    if (!data.value(QStringLiteral("running")).toBool()) {
+    const QCborMap state = reply.fieldMap(1);
+    const QCborArray rooms = state.value(QStringLiteral("rooms")).toArray();
+    if (!state.value(QStringLiteral("running")).toBool()) {
         // no node: neither the list nor a room
         QStringList keys;
         for (auto it = m_channels.cbegin(); it != m_channels.cend(); ++it)
@@ -435,7 +435,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         removeChannelTab(k);
     m_roomTabsClosed.removeIf([&](const QString& r) { return !present.contains(r); });
     updateNickList();
-    showEd3kInvites(data.value(QStringLiteral("invites")).toArray());
+    showEd3kInvites(state.value(QStringLiteral("invites")).toArray());
 
     // links that came before the list: a member's tab just shows, the rest are asked now
     for (const QString& link : std::exchange(m_pendingRoomLinks, {})) {
@@ -727,9 +727,9 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         tab->setMediaLoader([this, tab = QPointer<Ed3kRoomTab>(tab)](const QString& root) {
             if (!m_ipc)
                 return;
-            m_ipc->getEd3kRoomMedia(root, [tab, root](bool ok, const QString&, const QByteArray& data) {
+            m_ipc->getEd3kRoomMedia(root, [tab, root](bool ok, const QString&, const QByteArray& bytes) {
                 if (tab)
-                    tab->setMediaBytes(root, ok ? data : QByteArray());
+                    tab->setMediaBytes(root, ok ? bytes : QByteArray());
             });
         });
         connect(tab, &Ed3kRoomTab::mediaFetchRequested, this, [this, room](const QString& root) {
@@ -883,19 +883,19 @@ void IrcPanel::attachToRoom()
     postMediaToRoom(ch->room, f.readAll(), QFileInfo(path).fileName());
 }
 
-bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const QString& name)
+bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& media, const QString& name)
 {
     if (!tab || !m_ipc || !m_ipc->isConnected())
         return false;
     // by the bytes (room.md §6): only what members show
-    const QString type = MediaSniff::type(data);
-    if (type.isEmpty() && !(tab->takesFiles() && MediaSniff::fileKind(data, name) != MediaSniff::FileKind::None)) {
+    const QString type = MediaSniff::type(media);
+    if (type.isEmpty() && !(tab->takesFiles() && MediaSniff::fileKind(media, name) != MediaSniff::FileKind::None)) {
         QMessageBox::information(this, tr("ed3k room"),
                                  tab->takesFiles() ? tr("Only PNG, JPEG, GIF and WebP images, MP4 and WebM videos and text, NZB, DLC and torrent files can be sent.")
                                                    : tr("Only PNG, JPEG, GIF and WebP images and MP4 and WebM videos can be sent."));
         return false;
     }
-    if (data.size() > tab->mediaMax()) {
+    if (media.size() > tab->mediaMax()) {
         QMessageBox::information(this, tr("ed3k room"), tr("This room takes files up to %1.")
                                      .arg(QLocale().formattedDataSize(tab->mediaMax(), 1, QLocale::DataSizeTraditionalFormat)));
         return false;
@@ -903,7 +903,7 @@ bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const Q
     QSize size;
     if (MediaSniff::isImage(type)) {
         QBuffer buf;
-        buf.setData(data);
+        buf.setData(media);
         buf.open(QIODevice::ReadOnly);
         size = QImageReader(&buf).size();
     }
@@ -912,7 +912,7 @@ bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const Q
     m_input->clear();
     const QString key = Ed3kRoomTab::keyOf(tab->room());
     appendInfo(key, tr("* Sending %1...").arg(name), IrcRouting::LineColor::Notice);
-    m_ipc->postEd3kRoomMedia(tab->room(), caption, tab->takeReplyTo(), data, name, size.isValid() ? size.width() : 0,
+    m_ipc->postEd3kRoomMedia(tab->room(), caption, tab->takeReplyTo(), media, name, size.isValid() ? size.width() : 0,
                              size.isValid() ? size.height() : 0, [self = QPointer<IrcPanel>(this), key](const IpcMessage& r) {
                                  if (self && (!r.isValid() || !r.fieldBool(0)))
                                      self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),

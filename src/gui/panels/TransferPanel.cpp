@@ -2834,7 +2834,7 @@ void TransferPanel::applyViews(int topId, int clientView, Pane priority)
         m_toolbar2->setButtonEnabled(v, v != topClient && !isListDisabled(v));
         m_toolbar1->setButtonEnabled(TopView::TopClientFirst + v, !isListDisabled(v));
     }
-    m_toolbar1->setButtonShown(TopView::TopClientFirst + Forwarding, thePrefs.showExtControls());
+    m_toolbar1->setButtonShown(TopView::TopClientFirst + int(Forwarding), thePrefs.showExtControls());
     m_toolbar2->setButtonShown(Forwarding, thePrefs.showExtControls());
 
     // Both belong to the download list and mean nothing while it is off screen.

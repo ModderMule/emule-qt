@@ -465,8 +465,8 @@ void takeFromDisk(const QCborMap& target, const QCborArray& archives, const QStr
                 if (((pkg != 0 && it.packageId == pkg) || (one != 0 && it.id == one))
                     && it.state != ed3k::Ed3kHosterJoin::State::Complete && volumes.contains(it.name.section(u'/', -1).toLower()))
                     ids.push_back(it.id);
-            for (const quint32 id : ids)
-                s_hoster->remove(id, true);
+            for (const quint32 hosterId : ids)
+                s_hoster->remove(hosterId, true);
             skipped = int(ids.size());
         }
         out.insert(QStringLiteral("skipped"), skipped);

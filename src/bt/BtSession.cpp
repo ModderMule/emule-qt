@@ -1303,7 +1303,7 @@ struct BtSession::Impl {
     /// @p id back to what it had before it was strict; no-op when it is not
     void leaveI2pOnly(const QString& id, const lt::torrent_handle& h);
     BtAddResult add(BtSession& q, lt::add_torrent_params atp, const QString& savePath, bool paused,
-                    std::optional<bool> i2pOnly, std::optional<bool> stopAfterMetadata,
+                    std::optional<bool> i2pOnlyArg, std::optional<bool> stopAfterMetadata,
                     const QString& link = {}, const QList<int>& wanted = {});
     /// switch @p wanted files of a listed torrent on, the others as they are
     void wantFiles(const lt::torrent_handle& h, const QString& id, const QList<int>& wanted);
@@ -3003,16 +3003,16 @@ void BtSession::drainAlerts()
         } else if (auto* fps = lt::alert_cast<lt::file_priorities_alert>(a)) {
             if (auto dt = d->details.find(BtTorrentView::idOf(fps->handle.info_hashes())); dt != d->details.end())
                 dt->second.priorities.assign(fps->priorities.begin(), fps->priorities.end());
-        } else if (auto* pi = lt::alert_cast<lt::peer_info_alert>(a)) {
-            if (const QString id = BtTorrentView::idOf(pi->handle.info_hashes()); d->candidates.contains(id))
-                for (auto& known = d->candidatePeers[id]; const lt::peer_info& p : pi->peer_info) {
+        } else if (auto* pia = lt::alert_cast<lt::peer_info_alert>(a)) {
+            if (const QString id = BtTorrentView::idOf(pia->handle.info_hashes()); d->candidates.contains(id))
+                for (auto& known = d->candidatePeers[id]; const lt::peer_info& p : pia->peer_info) {
                     if (p.flags & lt::peer_info::i2p_socket)
                         d->candidateI2p.insert(id);
                     else if ((p.flags & lt::peer_info::outgoing_connection) && known.size() < Impl::kMaxCandidatePeers)
                         known.insert(p.remote_endpoint());
                 }
-            if (auto dt = d->details.find(BtTorrentView::idOf(pi->handle.info_hashes())); dt != d->details.end()) {
-                dt->second.peers = pi->peer_info;
+            if (auto dt = d->details.find(BtTorrentView::idOf(pia->handle.info_hashes())); dt != d->details.end()) {
+                dt->second.peers = pia->peer_info;
                 dt->second.peersAt = d->rateNow();
             }
         } else if (auto* tl = lt::alert_cast<lt::tracker_list_alert>(a)) {
@@ -3188,7 +3188,7 @@ void BtSession::tick()
 }
 
 BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const QString& savePath, bool paused,
-                                 std::optional<bool> i2pOnly, std::optional<bool> stopAfterMetadata, const QString& link,
+                                 std::optional<bool> i2pOnlyArg, std::optional<bool> stopAfterMetadata, const QString& link,
                                  const QList<int>& wanted)
 {
     const lt::info_hash_t hashes = atp.ti ? atp.ti->info_hashes() : atp.info_hashes;
@@ -3229,9 +3229,9 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
     }
     defaultConnections(atp);
     I2pListWait listWait;
-    const bool i2p = BtAddSource::applyI2p(atp, settings, i2pOnly, &listWait);
+    const bool i2p = BtAddSource::applyI2p(atp, settings, i2pOnlyArg, &listWait);
     // asked for I2P only (not just an .i2p tracker): strict, also while the session mixes
-    const bool strict = i2p && i2pOnly.value_or(settings.i2pEnabled && settings.i2pOnlyNew);
+    const bool strict = i2p && i2pOnlyArg.value_or(settings.i2pEnabled && settings.i2pOnlyNew);
     std::optional<I2pOnly> strictOf;
     if (strict) {
         strictOf.emplace();
@@ -3280,7 +3280,7 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         saveI2pListWait();
     }
     if (strictOf) {
-        this->i2pOnly[id] = std::move(*strictOf);   // the member, not the parameter
+        i2pOnly[id] = std::move(*strictOf);
         i2pOnlySweep.insert(id);
         peerGate.setStrict(hashes, true);
         saveI2pOnly();

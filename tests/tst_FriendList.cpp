@@ -311,7 +311,7 @@ void tst_FriendList::load_badHeader()
     // Write a file with a bad header byte
     QFile f(filePath);
     QVERIFY(f.open(QIODevice::WriteOnly));
-    char bad = 0xFF;
+    char bad = '\xFF';
     f.write(&bad, 1);
     f.close();
 

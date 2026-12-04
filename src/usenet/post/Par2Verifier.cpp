@@ -200,12 +200,12 @@ public:
         m_blocksAtRepair = int(missingblockcount);
     }
 
-    void SigProgress(int progress) override
+    void SigProgress(int perMille) override
     {
         // Per mille, not per cent: par2repairer.cpp prints newfraction/10 with
         // one decimal. Reporting it raw would peg every progress bar at 100%.
         if (m_progress)
-            m_progress(qBound(0, progress / 10, 100), m_currentFile);
+            m_progress(qBound(0, perMille / 10, 100), m_currentFile);
 
         if (m_cancelCheck && m_cancelCheck())
             cancelled = true;   // honoured at the next checkpoint in the scan

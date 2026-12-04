@@ -362,7 +362,7 @@ void tst_ClientUDPSocket::natRendezvous_handoffAndPunchReachTheHub()
     QVERIFY(a);
 
     QByteArray dgram;
-    dgram.append(char(OP_UDPRESERVEDPROT2));
+    dgram.append(eMule::testing::byteChar(OP_UDPRESERVEDPROT2));
     dgram.append(char(OP_NATT_FRAME_IPV6HANDOFF));
     dgram.append(natt::test::handoff(info.hash, 9, 5555));
     peer.writeDatagram(dgram, QHostAddress::LocalHost, sock.connectedPort());
@@ -375,8 +375,8 @@ void tst_ClientUDPSocket::natRendezvous_handoffAndPunchReachTheHub()
     natt::Attempt* b = g.hub->acceptNotice(natt::PathKind::Ed2kServer, info, Endpoint(loop, 1), 0);
     QVERIFY(b);
     QByteArray punch;
-    punch.append(char(OP_EMULEPROT));
-    punch.append(char(OP_HOLEPUNCH));
+    punch.append(eMule::testing::byteChar(OP_EMULEPROT));
+    punch.append(eMule::testing::byteChar(OP_HOLEPUNCH));
     peer.writeDatagram(punch, QHostAddress::LocalHost, sock.connectedPort());
     QTRY_COMPARE(b->peerUdp, Endpoint(loop, peer.localPort()));
 }
@@ -489,8 +489,8 @@ void tst_ClientUDPSocket::natRendezvous_undecodableFromPunchedPeerEchoes()
 
     // the peer keyed with an IP we don't see it on
     QByteArray buf(32 + 2, '\0');
-    buf[32] = char(OP_EMULEPROT);
-    buf[33] = char(OP_HOLEPUNCH);
+    buf[32] = eMule::testing::byteChar(OP_EMULEPROT);
+    buf[33] = eMule::testing::byteChar(OP_HOLEPUNCH);
     const auto ours = thePrefs.userHash();
     const uint32 len = EncryptedDatagramSocket::encryptSendClient(
         reinterpret_cast<uint8*>(buf.data()) + 32 - EncryptedDatagramSocket::encryptOverheadSize(false), 2,

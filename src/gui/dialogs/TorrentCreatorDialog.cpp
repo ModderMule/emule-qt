@@ -553,10 +553,10 @@ void TorrentCreatorDialog::saveSettings() const
     ui.setTorrentCreatorValue(kSource, m_source->text());
 }
 
-void TorrentCreatorDialog::saveTorrent(const QByteArray& data, const QString& name)
+void TorrentCreatorDialog::saveTorrent(const QByteArray& torrent, const QString& name)
 {
     QSaveFile f(m_savePath);
-    if (data.isEmpty() || !f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+    if (torrent.isEmpty() || !f.open(QIODevice::WriteOnly) || f.write(torrent) != torrent.size() || !f.commit()) {
         AsyncMessageBox::warning(this, tr("Torrent creation failed"),
                                  tr("Could not write \"%1\": %2").arg(QDir::toNativeSeparators(m_savePath), f.errorString()));
         return;

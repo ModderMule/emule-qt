@@ -2,6 +2,7 @@
 /// @brief Wire formats of the Lugdunum, eNode-go PR_NAT and Kad buddy rendezvous paths.
 
 #include "NatTestEnv.h"
+#include "TestHelpers.h"
 
 #include "app/AppContext.h"
 #include "crypto/MD5Hash.h"
@@ -62,7 +63,7 @@ void logInLugdunum(HubFixture& f)
 QByteArray serverDatagram(uint8 opcode, const QByteArray& payload)
 {
     QByteArray b;
-    b.append(char(OP_EDONKEYPROT));
+    b.append(eMule::testing::byteChar(OP_EDONKEYPROT));
     b.append(char(opcode));
     b.append(payload);
     return b;
@@ -1474,8 +1475,8 @@ void tst_NatRendezvousPaths::kad_buddyRelay_sendsHint()
     QCOMPARE(h.size(), 56);
     QCOMPARE(uint8(h[0]), uint8{1});
     QCOMPARE(h.mid(1, 16), hashBytes(served.hash));
-    QCOMPARE(h.mid(17, 16), QByteArray(16, char(0xB0)));
-    QCOMPARE(h.mid(33, 16), QByteArray(16, char(0xF0)));
+    QCOMPARE(h.mid(17, 16), QByteArray(16, '\xB0'));
+    QCOMPARE(h.mid(33, 16), QByteArray(16, '\xF0'));
     QCOMPARE(Address::fromNetworkOrder(peekUInt32(bytes(h) + 49)), kPeerIP);
     QCOMPARE(peekUInt16(bytes(h) + 53), kPeerUdp);
     QCOMPARE(uint8(h[55]), uint8{CONNECT_OPT_CRYPT_SUPPORTED});
@@ -1526,7 +1527,7 @@ void tst_NatRendezvousPaths::kad_servedRefresh_hintsAgainWhenMoved()
     auto hints = f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT);
     QCOMPARE(hints.size(), size_t{1});
     QCOMPARE(hints[0].to, requester);
-    QCOMPARE(hints[0].payload.mid(17, 16), QByteArray(16, char(0xB0)));
+    QCOMPARE(hints[0].payload.mid(17, 16), QByteArray(16, '\xB0'));
     QCOMPARE(peekUInt16(bytes(hints[0].payload) + 53), uint16{40000});
     kad->onServedRefresh(moved);
     QCOMPARE(f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT).size(), size_t{1});
