@@ -8034,10 +8034,11 @@ void OptionsDialog::saveSettings()
         }
     }
 
-    // Start with OS: register/unregister autostart
-    if (m_startWithOSCheck->isChecked() != thePrefs.startWithOS()) {
-        thePrefs.setStartWithOS(m_startWithOSCheck->isChecked());
-        eMule::setAutoStart(m_startWithOSCheck->isChecked());
+    // Start with OS: also when only the entry is off, e.g. starts another copy (#305)
+    if (const bool startWithOS = m_startWithOSCheck->isChecked();
+        startWithOS != thePrefs.startWithOS() || startWithOS != eMule::isAutoStartEnabled()) {
+        thePrefs.setStartWithOS(startWithOS);
+        eMule::setAutoStart(startWithOS);
     }
 
     // Trusted cores: removals only; the next connect pins afresh
