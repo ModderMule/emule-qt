@@ -343,6 +343,7 @@
     <ClCompile Include="dialogs\Ed3kHidingGroup.cpp" />
     <ClCompile Include="dialogs\Ed3kSetsDialog.cpp" />
     <ClCompile Include="dialogs\AddNzbFilesDialog.cpp" />
+    <ClCompile Include="dialogs\Ed3kJoinFilesDialog.cpp" />
     <ClCompile Include="dialogs\NzbFileChooserDialog.cpp" />
     <ClCompile Include="dialogs\AddNzbUrlDialog.cpp" />
     <ClCompile Include="dialogs\MetaAccountDialog.cpp" />
@@ -620,6 +621,7 @@
     <QtMoc Include="dialogs\Ed3kHidingGroup.h" />
     <QtMoc Include="dialogs\Ed3kSetsDialog.h" />
     <QtMoc Include="dialogs\AddNzbFilesDialog.h" />
+    <QtMoc Include="dialogs\Ed3kJoinFilesDialog.h" />
     <QtMoc Include="dialogs\NzbFileChooserDialog.h" />
     <QtMoc Include="dialogs\AddNzbUrlDialog.h" />
     <QtMoc Include="dialogs\MetaAccountDialog.h" />

@@ -429,6 +429,7 @@ DeadSourceKey UpDownClient::deadSourceKey() const
         key.port = m_userPort;
     } else if (!hasLowID() || !m_serverAddress.isNull()) {
         key.serverAddress = m_serverAddress;
+        key.serverPort = hasLowID() ? m_serverPort : uint16{0};
         key.userID = m_userIDHybrid;
         key.port = m_userPort;
         key.kadPort = hasLowID() ? uint16{0} : m_kadPort;

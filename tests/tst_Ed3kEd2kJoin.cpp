@@ -126,6 +126,7 @@ private slots:
     void anUnansweredHintFallsBackToEd2k();
     void aClientWaitsForEd3kThenFallsBack();
     void aContradictedSizeIsNotJoinedAndACorrectedOneIsLookedUpAgain();
+    void anEd3kFileOfKnownEd2kHashIsOneJointDownload();
 
 private:
     /// B's eD2K part file for @p md4 of @p size (owned by the queue).
@@ -499,6 +500,74 @@ void tst_Ed3kEd2kJoin::aContradictedSizeIsNotJoinedAndACorrectedOneIsLookedUpAga
     QTRY_VERIFY_WITH_TIMEOUT(join.rootOf(md4s[0]).has_value() && join.rootOf(md4s[1]).has_value(), 30000);
     QCOMPARE(*join.rootOf(md4s[0]), *shared.rootOf(md4s[0]));
     QCOMPARE(*join.rootOf(md4s[1]), *shared.rootOf(md4s[1]));
+    join.stop();
+    shared.stop();
+}
+
+// §14.4 "sources from both networks feed one download": an ed3k search row (or link) whose
+// FileInfo names its eD2K hash (A published the `ed2k` ALIAS) is added as an eD2K download,
+// so servers/Kad are asked for eD2K sources, and the row's root is used at once over ed3k
+void tst_Ed3kEd2kJoin::anEd3kFileOfKnownEd2kHashIsOneJointDownload()
+{
+    World w;
+    QVERIFY(w.up());
+    const QString name = QStringLiteral("eMuleQt-v0.8.5-win64-setup.exe");
+    const QByteArray data = payload(kFileSize, 11);
+    const QByteArray md4 = md4Of(data);
+    const QString path = QDir(w.da.path()).filePath(name);
+    QVERIFY(writeFile(path, data));
+    FakeSource src;
+    src.entries.push_back(SharedEntry{md4, path, name, std::uint64_t(data.size())});
+    Ed3kShared shared(w.a, src, w.da.path());
+    QSignalSpy sharedSpy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(sharedSpy.count(), 1, 20000);
+    QVERIFY(shared.aliasPublished(md4));
+    const ::ed3k::Root root = *shared.rootOf(md4);
+
+    Ed3kEd2kJoin join(w.b, *m_queue, w.db.path());
+    join.setSearchGap(60 * 60 * 1000);   // the root comes from the row, not an alias search
+    hookVerdicts(join);
+    QSignalSpy pairSpy(&join, &Ed3kEd2kJoin::pairChanged);
+    join.start();
+    // a plain ed3k download of the root here: not joined, the caller adds it on ed3k
+    bool plainHeld = true;
+    join.setRootTaken([&](const ::ed3k::Root& r) { return plainHeld && r == root; });
+    {
+        const auto r = join.addDownload(root, md4, std::uint64_t(data.size()), name, 0, false);
+        QVERIFY(r.has_value() && !*r);
+    }
+    QVERIFY(!m_queue->fileByID(reinterpret_cast<const uint8*>(md4.constData())));
+    plainHeld = false;
+    // no eD2K hash known: nothing for the eD2K side
+    {
+        const auto r = join.addDownload(root, QByteArray(), std::uint64_t(data.size()), name, 0, false);
+        QVERIFY(r.has_value() && !*r);
+    }
+
+    const auto added = join.addDownload(root, md4, std::uint64_t(data.size()), name, 0, false);
+    QVERIFY2(added.has_value(), qPrintable(added.has_value() ? QString() : added.error()));
+    QVERIFY(*added);
+    PartFile* pf = m_queue->fileByID(reinterpret_cast<const uint8*>(md4.constData()));
+    QVERIFY(pf);
+    QCOMPARE(uint64(pf->fileSize()), std::uint64_t(data.size()));
+    QCOMPARE(pf->fileName(), name);
+    // eD2K looks for sources of it: a running download, not paused or stopped
+    QVERIFY(!pf->isPaused() && !pf->isStopped());
+    // the row's root at once, no alias search first
+    const auto info = join.infoOf(md4);
+    QVERIFY(info.has_value() || pf->isComplete(0));
+    if (info) {
+        QCOMPARE(info->root, std::optional(root));
+        QVERIFY(!info->searching);
+    }
+    // a second add: refused, it is downloading already
+    QVERIFY(!join.addDownload(root, md4, std::uint64_t(data.size()), name, 0, false).has_value());
+
+    // the bytes come over ed3k into the eD2K part file; MD4 passes: the pair is trusted
+    QVERIFY(flushUntil([&] { return join.pairOf(md4) == Ed3kEd2kJoin::Pair::Trusted || !m_queue->fileByID(reinterpret_cast<const uint8*>(md4.constData())) || pf->isComplete(0); }, 60000));
+    QTRY_VERIFY_WITH_TIMEOUT(!pairSpy.isEmpty(), 5000);
+    QCOMPARE(pairSpy.first().at(1).value<Ed3kEd2kJoin::Pair>(), Ed3kEd2kJoin::Pair::Trusted);
     join.stop();
     shared.stop();
 }

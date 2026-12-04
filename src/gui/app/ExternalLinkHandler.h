@@ -89,6 +89,8 @@ private:
     void openEd3kSet(const QString& link, bool noWebsite);
     /// PushEd3kSetOffer: a set a website pointed at, not opened as one.
     void onEd3kSetOffered(const Ipc::IpcMessage& msg);
+    /// PushEd3kJoinFiles: the other files of a download's torrent/post/hoster set, picked by the user.
+    void askEd3kJoinFiles(const Ipc::IpcMessage& msg);
     /// An ed3k:live link: watched, opened in the system's player (local core).
     void watchEd3kLive(const QString& link);
     /// PushEd3kSetVersion: a new version of a set with policy browse waits for the user.

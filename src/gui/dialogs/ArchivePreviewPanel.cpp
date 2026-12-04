@@ -13,6 +13,7 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStandardItemModel>
@@ -167,6 +168,7 @@ void ArchivePreviewPanel::clear()
     m_listing = {};
     m_shown = false;
     m_updateBtn->setEnabled(m_update || !m_filePath.isEmpty());
+    updateExtractButton();
 }
 
 void ArchivePreviewPanel::applyScan(const ArchiveListing& listing)
@@ -194,6 +196,7 @@ void ArchivePreviewPanel::applyScan(const ArchiveListing& listing)
     // Files only: a folder is not a file (MFC uArchiveFileEntries)
     m_fileCountLabel->setText(tr("Files: %1").arg(output.fileCount));
     m_needsData = output.needsData;
+    updateExtractButton();
     emit scanFinished(output.fileCount);
     if (listing.status == ArchiveListing::Status::NoContents)
         emit contentsNotFound();
@@ -202,6 +205,11 @@ void ArchivePreviewPanel::applyScan(const ArchiveListing& listing)
 void ArchivePreviewPanel::setStatusText(const QString& text)
 {
     m_statusLabel->setText(text);
+}
+
+void ArchivePreviewPanel::setExtractable(bool extractable)
+{
+    m_extractBtn->setVisible(extractable);
 }
 
 void ArchivePreviewPanel::fillList(const ArchiveListing& output)
@@ -269,6 +277,15 @@ void ArchivePreviewPanel::buildUi()
     connect(m_previewCopyBtn, &QPushButton::clicked, this, &ArchivePreviewPanel::previewFileRequested);
     topRow->addWidget(m_previewCopyBtn);
 
+    // not in MFC: the files that arrived whole, unpacked by us, no archive program needed
+    m_extractBtn = new QPushButton(tr("Extract..."), this);
+    m_extractBtn->setObjectName(QStringLiteral("extractArchive"));
+    m_extractBtn->setToolTip(tr("Extract the selected files, or all of them, that have arrived whole"));
+    m_extractBtn->setVisible(false);
+    m_extractBtn->setEnabled(false);
+    connect(m_extractBtn, &QPushButton::clicked, this, &ArchivePreviewPanel::requestExtract);
+    topRow->addWidget(m_extractBtn);
+
     m_updateBtn = new QPushButton(tr("Update"), this);
     m_updateBtn->setEnabled(false);
     connect(m_updateBtn, &QPushButton::clicked, this, [this] { m_update ? m_update() : startScan(); });
@@ -298,6 +315,25 @@ void ArchivePreviewPanel::buildUi()
     // Name, Size, CRC, Attributes, Last Modified, Comment.
     treeView->bindColumns(QStringLiteral("archivePreview"),
         {280, 90, 90, 90, 130, 160});
+    // Update and Help on the list (MFC OnContextMenu, ArchivePreviewDlg.cpp:1175-1184), with the
+    // preview file beside them while that button shows
+    m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_treeView, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QMenu menu(this);
+        QAction* update = menu.addAction(m_updateBtn->text(), m_updateBtn, &QPushButton::click);
+        update->setEnabled(m_updateBtn->isEnabled());
+        if (m_previewCopyBtn->isVisible()) {
+            QAction* copy = menu.addAction(m_previewCopyBtn->text(), m_previewCopyBtn, &QPushButton::click);
+            copy->setEnabled(m_previewCopyBtn->isEnabled());
+        }
+        if (m_extractBtn->isVisible()) {
+            QAction* extract = menu.addAction(m_extractBtn->text(), m_extractBtn, &QPushButton::click);
+            extract->setEnabled(m_extractBtn->isEnabled());
+        }
+        menu.addSeparator();
+        menu.addAction(tr("Help"), this, &ArchivePreviewPanel::explain);
+        menu.exec(m_treeView->viewport()->mapToGlobal(pos));
+    });
     mainLayout->addWidget(m_treeView, 1);
 
     // Progress bar (hidden by default)
@@ -319,19 +355,63 @@ void ArchivePreviewPanel::buildUi()
     bottomRow->addWidget(m_infoLabel, 1);
     auto* explainBtn = new QPushButton(QStringLiteral("?"), this);
     explainBtn->setFixedWidth(28);
-    connect(explainBtn, &QPushButton::clicked, this, [this] {
-        QMessageBox::information(this, tr("Archive Preview"),
-            tr("File attributes can contain:\n\n"
-               "P\tfile is password protected\n"
-               "D\tis a directory\n"
-               "C\tComment\n"
-               "Lx\tCompression level x\n"
-               "M\tcompressed data not completely downloaded yet\n"
-               "<\tfile continued from previous volume\n"
-               ">\tfile continues in next volume\n"));
-    });
+    connect(explainBtn, &QPushButton::clicked, this, &ArchivePreviewPanel::explain);
     bottomRow->addWidget(explainBtn);
     mainLayout->addLayout(bottomRow);
+}
+
+void ArchivePreviewPanel::explain()
+{
+    // MFC IDS_ARCHPREV_ATTRIBINFO
+    QMessageBox::information(this, tr("Archive Preview"),
+        tr("File attributes can contain:\n\n"
+           "P\tfile is password protected\n"
+           "D\tis a directory\n"
+           "C\tComment\n"
+           "Lx\tCompression level x\n"
+           "M\tcompressed data not completely downloaded yet\n"
+           "<\tfile continued from previous volume\n"
+           ">\tfile continues in next volume\n"));
+}
+
+void ArchivePreviewPanel::requestExtract()
+{
+    QStringList chosen;   // none: all
+    for (const QModelIndex& index : m_treeView->selectionModel()->selectedRows(ColName)) {
+        QString name = m_model->itemFromIndex(index)->text().replace(u'\\', u'/');
+        while (name.endsWith(u'/'))
+            name.chop(1);
+        chosen << name;
+    }
+    const auto isChosen = [&chosen](QString name) {
+        name.replace(u'\\', u'/');
+        // a chosen folder takes what is in it
+        return chosen.isEmpty() || std::ranges::any_of(chosen, [&name](const QString& c) {
+            return name == c || (name.startsWith(c) && name.size() > c.size() && name.at(c.size()) == u'/');
+        });
+    };
+    QStringList entries;
+    int leftOut = 0;
+    for (const ArchiveListing::Row& row : std::as_const(m_listing.rows)) {
+        if (row.directory || !isChosen(row.name))
+            continue;
+        if (row.complete)
+            entries << row.name;
+        else
+            ++leftOut;
+    }
+    if (entries.isEmpty()) {
+        QMessageBox::information(this, tr("Archive Preview"), tr("None of these files has arrived whole yet."));
+        return;
+    }
+    emit extractRequested(entries, leftOut);
+}
+
+void ArchivePreviewPanel::updateExtractButton()
+{
+    m_extractBtn->setEnabled(std::ranges::any_of(m_listing.rows, [](const ArchiveListing::Row& row) {
+        return !row.directory && row.complete;
+    }));
 }
 
 } // namespace eMule

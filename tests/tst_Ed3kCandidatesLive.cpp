@@ -12,6 +12,7 @@
 ///   EMULE_CANDIDATE_MIN (default 25) is the time given, EMULE_CANDIDATE_LOG a file for the core's log. Free ports, the own profile untouched.
 ///   Nothing is left behind, but the link's file name reaches the searched networks.
 
+#include "LiveCore.h"
 #include "TestHelpers.h"
 
 #include "Ed3kCandidates.h"
@@ -52,28 +53,13 @@
 
 using namespace eMule;
 using namespace eMule::ed3k;
+using eMule::testing::freePort;
 
 namespace {
 
 QString env(const char* name)
 {
     return qEnvironmentVariable(name).trimmed();
-}
-
-/// A port free for TCP and UDP, below the ephemeral range: nobody gets it meanwhile.
-int freePort()
-{
-    static std::set<int> given;
-    for (int i = 0; i < 200; ++i) {
-        const int port = int(QRandomGenerator::global()->bounded(20000, 32000));
-        QTcpServer tcp;
-        QUdpSocket udp;
-        if (!given.contains(port) && tcp.listen(QHostAddress::Any, quint16(port)) && udp.bind(QHostAddress::Any, quint16(port))) {
-            given.insert(port);
-            return port;
-        }
-    }
-    return 0;
 }
 
 /// eD2K part hashes of a file.
@@ -410,16 +396,7 @@ void tst_Ed3kCandidatesLive::live_aCoreLooksForCandidates()
 
 QJsonObject tst_Ed3kCandidatesLive::api(int port, const QString& path, const QJsonObject& body, int* status)
 {
-    QNetworkAccessManager net;
-    QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1%2").arg(port).arg(path)));
-    req.setRawHeader("X-Api-Key", kKey);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    req.setTransferTimeout(10000);
-    std::unique_ptr<QNetworkReply> reply(body.isEmpty() ? net.get(req) : net.post(req, QJsonDocument(body).toJson()));
-    (void)QTest::qWaitFor([&] { return reply->isFinished(); }, 15000);
-    if (status)
-        *status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    return QJsonDocument::fromJson(reply->readAll()).object();
+    return eMule::testing::coreApi(port, kKey, path, body, status);
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kCandidatesLive)

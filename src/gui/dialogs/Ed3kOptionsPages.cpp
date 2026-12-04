@@ -326,6 +326,8 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_extTree->setChecked(m_anonTorrentItem, p.value(QStringLiteral("ed3kAnonTorrent")).toBool(false));
     m_extTree->setChecked(m_anonUsenetItem, p.value(QStringLiteral("ed3kAnonUsenet")).toBool(true));
     m_extTree->setChecked(m_anonHosterItem, p.value(QStringLiteral("ed3kAnonHoster")).toBool(true));
+    m_extTree->setChecked(m_joinAskFilesItem, p.value(QStringLiteral("ed3kJoinAskFiles")).toBool(false));
+    m_extTree->setChecked(m_joinPremiumItem, p.value(QStringLiteral("ed3kJoinPremiumHostersOnly")).toBool(true));
     m_hiding->load(p);
     m_sitePortSpin->setValue(int(p.value(QStringLiteral("ed3kSitePort")).toInteger(0)));
     m_nodeListsEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kNodeLists"))));
@@ -448,6 +450,8 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kAnonTorrent", m_extTree->isChecked(m_anonTorrentItem));
     put("ed3kAnonUsenet", m_extTree->isChecked(m_anonUsenetItem));
     put("ed3kAnonHoster", m_extTree->isChecked(m_anonHosterItem));
+    put("ed3kJoinAskFiles", m_extTree->isChecked(m_joinAskFilesItem));
+    put("ed3kJoinPremiumHostersOnly", m_extTree->isChecked(m_joinPremiumItem));
     m_hiding->appendTo(req);
     put("ed3kSitePort", qint64(m_sitePortSpin->value()));
     put("ed3kNodeLists", linesOf(m_nodeListsEdit).join(QLatin1Char(' ')));
@@ -533,6 +537,8 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kAnonTorrent(m_extTree->isChecked(m_anonTorrentItem));
     thePrefs.setEd3kAnonUsenet(m_extTree->isChecked(m_anonUsenetItem));
     thePrefs.setEd3kAnonHoster(m_extTree->isChecked(m_anonHosterItem));
+    thePrefs.setEd3kJoinAskFiles(m_extTree->isChecked(m_joinAskFilesItem));
+    thePrefs.setEd3kJoinPremiumHostersOnly(m_extTree->isChecked(m_joinPremiumItem));
     m_hiding->saveLocal();
     if (m_sitePortSpin->value() > 0)
         thePrefs.setEd3kSitePort(uint16(m_sitePortSpin->value()));
@@ -2497,6 +2503,18 @@ QWidget* Ed3kOptionsPages::buildExtended(QWidget* parent)
                                        "logs); nothing public lists it. Its download links are not handed out "
                                        "under the anonymous key."));
     m_extTree->setChecked(m_anonHosterItem, true);
+    // an ed3k download also takes the torrent, Usenet post and hoster links of its sets
+    QTreeWidgetItem* joins = m_extTree->addGroup(tr("Other networks of a download"), skinIcon(QStringLiteral(":/icons/Ed3k.ico")));
+    joins->setToolTip(0, tr("An ed3k download whose file is also in a torrent, a Usenet post or at a file hoster "
+                            "fetches it there too, that file only. Every byte is checked under its ed3k hash."));
+    m_joinAskFilesItem = m_extTree->addCheck(joins, tr("Ask which other files of the set to download"));
+    m_joinAskFilesItem->setToolTip(0, tr("When the file is found in a set with other files (the rest of a torrent or "
+                                         "post), ask which of them to download too. Off: that file only."));
+    m_joinPremiumItem = m_extTree->addCheck(joins, tr("Hoster links only with a premium account"));
+    m_joinPremiumItem->setToolTip(0, tr("Uses the hoster links of a set only at hosters with a premium or "
+                                        "multi-hoster account set up under Hoster. Free downloads wait and ask for "
+                                        "puzzles, which these background downloads never show."));
+    m_extTree->setChecked(m_joinPremiumItem, true);
     connect(m_extTree, &OptionsTree::changed, this, [this] {
         if (!m_loading)
             emit changed();

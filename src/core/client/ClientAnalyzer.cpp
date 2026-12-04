@@ -194,8 +194,14 @@ float AnalyzerRecord::score(bool hasSomethingForUs, uint32 reaskTimeMs) const
 
     // A peer with nothing for us keeps an even score [SEPPL]
     if (hasSomethingForUs) {
-        s += static_cast<float>(chunks(downloadedWeighted())) * kMidPunish;
-        s -= static_cast<float>(chunks(uploadedWeighted())) * kMidPunish;
+        const uint64 dl = downloadedWeighted();
+        const uint64 ul = uploadedWeighted();
+        float balance = (static_cast<float>(chunks(dl)) - static_cast<float>(chunks(ul))) * kMidPunish;
+        // Not eMuleFuture: the linear deficit is unbounded, so a 90 % giver over 800 chunks
+        // hit the floor like a leecher. Cap the penalty at 1 - DL/UL of the weighted bytes.
+        if (balance < 0.0f && ul > 0)
+            balance = std::max(balance, static_cast<float>(static_cast<double>(dl) / static_cast<double>(ul)) - 1.0f);
+        s += balance;
         // ClientAnalyzer adds +0.025 per week a peer keeps its user hash. Dropped on
         // purpose: an age bonus grows without bound and pays a hash merely for existing.
     }

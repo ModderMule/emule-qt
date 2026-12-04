@@ -1501,6 +1501,10 @@ single-file torrent) of the same size as an eD2K row (≥ 1 MiB) and a like name
 shown in the eD2K row: torrent badge, tooltip with its name and sources (`SearchResultsModel::twinsOf`,
 `isMergedTwin`, `twinsChanged` → `SearchResultsProxy`). Downloading the row starts the eD2K download; its
 candidate job finds the torrent in the open search results at once. The pref is read when rows change.
+- ed3k rows too: a like torrent row goes into the ed3k row first (was: eD2K rows only); an eD2K row goes
+  into an ed3k row whose MD4 is unknown (a known one: the eD2K row is another file, or the download's own
+  join), not with `disableEd2k`. Tooltip lists eD2K and torrent twins. A merged eD2K row takes no twins.
+- Usenet, hoster and web rows never merge: no candidates of those networks.
 
 Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup; a
 torrent's set search) → open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k and torrent ones) →
@@ -1555,6 +1559,37 @@ No global sweep, no indexers.
 - **Why discarded:** expensive. Every hit costs an article of paid quota before anything is known, most
   releases are expected to be unusable (not measured). Reopen: sample Meta API releases by their first
   article, count the unpacked and stored ones.
+
+## Other networks of a download (`Ed3kAliasHelpers`)
+
+A plain ed3k download also takes bytes from the torrent, Usenet post and hoster links of the sets
+that list its root (file-set.md §6, torrent.md §1, usenet.md §3, hoster.md §5). Claims, not guesses:
+helpers run beside the candidates, and `Ed3kCandidates::setRootServed` keeps the candidates off a
+served root. Transfers row stays the ed3k download; each helper is hidden and fetches **that file only**.
+
+- Way: member search of the root → top 3 sets by sites → manifest fetched, `ed3k_member_search_check`
+  (a set not listing the root bans its publishers) → `FileSet` field 9 (torrent), 10 (post, its
+  article list `ed3knzb\x01` fetched too), `Member.links` field 11.
+- Torrent: `BtCandidateFeed` with `member` = non-pad file index (size checked); other files skipped.
+  A magnet candidate (`BtSession::addCandidate`) starts with `default_dont_download`; the first
+  `setCandidatePieces` puts the files back to the default in upload mode and sets the pieces on
+  `file_prio_alert` (files at 0 keep their bytes in `.parts`; before, every file ran meanwhile).
+- Usenet: `UsenetHelperFeed`, own NNTP pool (`UsenetArticleGrab`), only the post's article ids, only
+  the parts the download wants; charged to the queue's quota.
+- Hoster: `HosterHelperFeed` opens the links in turn through the resolver; puzzles skipped (never asks
+  the user); tasks go through `Ed3kHosterJoin::setForeignTasksOf` / `setForeignOpensOf`.
+  Pref `ed3kJoinPremiumHostersOnly` (default on): links only at hosters with a premium or
+  multi-hoster account (`accountTier` ≥ 2).
+- Judge: block values (`Ed3kDownloads::offerBlock`), else the whole file under the root. Unproven
+  helper gets 2 units; a wrong block drops it for the run.
+- Gates: network running; under the anonymous key only per `ed3kAnonTorrent`/`Usenet`/`Hoster`, and
+  no lookup at all (no anonymous member search); a root another join of that network holds
+  (`aliasJobsAt` tags) is left alone; a torrent the user has → `Duplicate`, no helper.
+- Lookups again after 10 min / 1 h / 6 h / 24 h when nothing was found.
+- Extended pref `ed3kJoinAskFiles` (default off): a set found with other files pushes
+  `PushEd3kJoinFiles` (1169); `Ed3kJoinFilesDialog` adds the checked ones as ed3k downloads.
+- Hidden downloads under `<temp>/ed3k-helpers`, wiped at start and per job end.
+- Tests: `tst_Ed3kAliasHelpers` (loopback: 3 sessions, libtorrent seeder, `FakeNntpServer`, fake resolver).
 
 ## Local copies (#224)
 

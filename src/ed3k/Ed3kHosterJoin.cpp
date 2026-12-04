@@ -2158,8 +2158,8 @@ void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
 void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev)
 {
     using K = ResolverEvent::Kind;
-    // the hoster proxy's tasks: its own handler answers them
-    if (m_foreignTask && m_foreignTask(task))
+    // the hoster proxy's tasks (and the ed3k helpers'): their own handlers answer them
+    if (std::ranges::any_of(m_foreignTasks, [task](const auto& f) { return f.second(task); }))
         return;
     if (ev.kind == K::PuzzleEnd) {
         if (const auto it = m_puzzles.find(ev.puzzle); it != m_puzzles.end()) {
@@ -5302,7 +5302,10 @@ bool Ed3kHosterJoin::ownCan(quint32 id) const
     // hoster.md §3: the user's own downloads and the proxy's buyers come first
     const QString host = QUrl(l->url).host().toLower();
     const QString site = siteOf(host);
-    return runningOpens(site) + (m_foreignOpens ? m_foreignOpens(site) : 0) < streamsAt(host)
+    int foreign = 0;
+    for (const auto& [owner, opens] : m_foreignOpens)
+        foreign += opens(site);
+    return runningOpens(site) + foreign < streamsAt(host)
         && activeStreams() + int(m_ownSamples.size()) < int(m_prefs.maxStreams);
 }
 

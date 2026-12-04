@@ -316,7 +316,7 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
     // A foreign requester's 0x37 had none: match its address.
     if (Attempt* woken = hub().findAttempt([&](const Attempt& a) {
             return a.path == kind() && a.role == Role::Target && a.awaitingInfo
-                && ((peerID != 0 && a.peer.clientID == peerID) || (a.peer.hashKnown && a.peer.hash == hash)
+                && (attemptForServerID(a, peerID) || (a.peer.hashKnown && a.peer.hash == hash)
                     || (a.foreignWake && a.peerUdp.address() == udp.address()));
         })) {
         apply(*woken);
@@ -329,7 +329,7 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
         if (a.path != kind() || a.role != Role::Requester)
             return false;
         if (peerID != 0)
-            return a.peer.clientID == peerID;
+            return attemptForServerID(a, peerID);
         return a.peer.hashKnown && a.peer.hash == hash;
     });
     if (!mine && peerID == 0) {
@@ -360,7 +360,7 @@ void Ed2kServerHolePunchPath::onFail(const uint8* data, uint32 size)
     // A refusal only rules out this server's punch: Lugdunum, Kad buddy or direct UDP
     // may still reach the peer.
     if (Attempt* a = hub().findAttempt([&](const Attempt& x) {
-            return x.path == kind() && x.role == Role::Requester && x.peer.clientID == target;
+            return x.path == kind() && x.role == Role::Requester && attemptForServerID(x, target);
         }))
         hub().failOrNext(*a, QStringLiteral("server refused (0x62 reason %1)").arg(reason));
 }

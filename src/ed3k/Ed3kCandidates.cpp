@@ -377,7 +377,7 @@ void Ed3kCandidates::collect(qint64 now)
     if (m_downloads && m_downloads->isStarted())
         for (const Ed3kDownloadInfo& d : m_downloads->list())
             if (d.state == Ed3kDownloadInfo::State::Downloading && d.size >= kMinSize
-                && m_downloads->keyOfRoot(d.root) != ::ed3k::KeyKind::Anon)
+                && m_downloads->keyOfRoot(d.root) != ::ed3k::KeyKind::Anon && !(m_rootServed && m_rootServed(d.root)))
                 add(rootBytes(d.root), true, d.name, d.size);
 #ifdef EMULE_HAVE_BITTORRENT
     // #300: the largest unfinished files of a torrent being downloaded

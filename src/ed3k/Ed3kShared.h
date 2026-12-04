@@ -292,7 +292,7 @@ private:
         bool declined = false;   ///< shared, not published: declined (decline.txt)
         int rehashTries = 0;    ///< hashes that failed (unreadable)
         bool aliasOnly = false; ///< only its `ed2k` ALIAS (setAliasOnlyFiles), never served here
-        bool aliasWaits = false;   ///< alias-only: its root not shared yet, tried again
+        bool aliasWaits = false;   ///< ALIAS refused (alias-only: its root not shared yet), tried again
         int aliasTries = 0;        ///< alias-only: refused for that; the first retry is soon
     };
 
@@ -313,6 +313,8 @@ private:
     void share(File& f, Hashed& h);
     /// The records of shared @p f: source and keywords, note, `ed2k` ALIAS (none when declined).
     void publishFile(File& f, const ::ed3k::Root& root, std::uint64_t size);
+    /// The `ed2k` ALIAS of a shared file; refused: aliasWaits, tried again each minute.
+    void publishEd2kAlias(File& f, const ::ed3k::Root& root, std::uint64_t size);
     /// Alias-only @p f: its `ed2k` ALIAS of @p h (no hash for eD2K: nothing). Its root not
     /// shared (yet): tried again by the priority timer.
     void publishAliasOnly(File& f, const Hashed& h);

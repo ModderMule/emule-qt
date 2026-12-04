@@ -4,46 +4,98 @@
 <context>
     <name>ArchivePreviewFile</name>
     <message>
-        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+41"/>
+        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+46"/>
         <source>Archive Preview</source>
         <translation>Предпросмотр архива</translation>
     </message>
     <message>
-        <location line="+38"/>
-        <location line="+58"/>
-        <location line="+19"/>
-        <location line="+78"/>
+        <location line="+75"/>
+        <location line="+50"/>
+        <location line="+22"/>
+        <location line="+104"/>
+        <location line="+122"/>
         <source>Cannot write %1</source>
         <translation>Не удаётся записать %1</translation>
     </message>
     <message>
-        <location line="-152"/>
+        <location line="-253"/>
+        <source>The core no longer has the file.</source>
+        <translation>У ядра больше нет этого файла.</translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Getting the preview file from the core...</source>
         <translation>Получение файла предпросмотра от ядра...</translation>
     </message>
+    <message numerus="yes">
+        <location line="+11"/>
+        <source>%n file(s) extracted to %1.</source>
+        <translation>
+            <numerusform>Извлечён %n файл в %1.</numerusform>
+            <numerusform>Извлечено %n файла в %1.</numerusform>
+            <numerusform>Извлечено %n файлов в %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n file(s) could not be extracted.</source>
+        <translation>
+            <numerusform>Не удалось извлечь %n файл.</numerusform>
+            <numerusform>Не удалось извлечь %n файла.</numerusform>
+            <numerusform>Не удалось извлечь %n файлов.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n file(s) have not arrived whole yet and were left out.</source>
+        <translation>
+            <numerusform>%n файл ещё не получен целиком и пропущен.</numerusform>
+            <numerusform>%n файла ещё не получены целиком и пропущены.</numerusform>
+            <numerusform>%n файлов ещё не получены целиком и пропущены.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+0"/>
+        <location line="+45"/>
+        <source>The extracted files have %1. Get them from the core?</source>
+        <translation>Извлечённые файлы занимают %1. Получить их от ядра?</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Getting the extracted files from the core...</source>
+        <translation>Получение извлечённых файлов от ядра...</translation>
+    </message>
+    <message>
+        <location line="+72"/>
+        <source>Extracted</source>
+        <translation>Извлечённое</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Extract to</source>
+        <translation>Извлечь в</translation>
+    </message>
+    <message>
+        <location line="-377"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+52"/>
         <location line="+21"/>
         <source>The connection to the core was lost.</source>
         <translation>Соединение с ядром потеряно.</translation>
     </message>
     <message>
-        <location line="-1"/>
         <source>The core no longer has the preview file.</source>
-        <translation>У ядра больше нет файла предпросмотра.</translation>
+        <translation type="vanished">У ядра больше нет файла предпросмотра.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+138"/>
         <source>No program is set up to open %1.</source>
         <translation>Не настроена программа для открытия %1.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-13"/>
         <source>The preview file has %1. Get it from the core?</source>
         <translation>Размер файла предпросмотра: %1. Получить его от ядра?</translation>
     </message>
@@ -2775,7 +2827,12 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::ArchivePreviewLoader</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+109"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+54"/>
+        <source>Extract</source>
+        <translation>Извлечь</translation>
+    </message>
+    <message>
+        <location line="+67"/>
         <source>This file is not selected for download.</source>
         <translation>Этот файл не выбран для загрузки.</translation>
     </message>
@@ -2817,7 +2874,7 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::ArchivePreviewPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+95"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+96"/>
         <source>Scanning archive...</source>
         <translation>Сканирование архива...</translation>
     </message>
@@ -2833,12 +2890,12 @@ There is already a friend with same IP address and port available.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+148"/>
+        <location line="+164"/>
         <source>Comment</source>
         <translation>Комментарий</translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-173"/>
         <source>Archive scanned.</source>
         <translation>Архив просканирован.</translation>
     </message>
@@ -2864,18 +2921,18 @@ There is already a friend with same IP address and port available.</source>
     </message>
     <message>
         <location line="+31"/>
-        <location line="+97"/>
+        <location line="+104"/>
         <source>Archive type: --</source>
         <translation>Тип архива: --</translation>
     </message>
     <message>
-        <location line="-96"/>
-        <location line="+100"/>
+        <location line="-103"/>
+        <location line="+107"/>
         <source>Ready</source>
         <translation>Готов</translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-77"/>
         <source>Archive type: %1</source>
         <translation>Тип архива: %1</translation>
     </message>
@@ -2890,9 +2947,19 @@ There is already a friend with same IP address and port available.</source>
         <translation>Файлов: %1</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+77"/>
         <source>Create preview file</source>
         <translation>Создать файл предпросмотра</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Extract...</source>
+        <translation>Извлечь...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Extract the selected files, or all of them, that have arrived whole</source>
+        <translation>Извлечь выбранные файлы (или все), полученные целиком</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -2925,17 +2992,23 @@ There is already a friend with same IP address and port available.</source>
         <translation>Изменён</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
+        <source>Help</source>
+        <translation>Помощь</translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>Info:</source>
         <translation>Инфо:</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+14"/>
+        <location line="+38"/>
         <source>Archive Preview</source>
         <translation>Предпросмотр архива</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-37"/>
         <source>File attributes can contain:
 
 P	file is password protected
@@ -2956,6 +3029,11 @@ M	сжатые данные ещё не полностью приняты
 &lt;	файл продолжается из предыдущего тома
 &gt;	файл продолжается в следующем томе
 </translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>None of these files has arrived whole yet.</source>
+        <translation>Ни один из этих файлов ещё не получен целиком.</translation>
     </message>
 </context>
 <context>
@@ -7064,6 +7142,34 @@ Make a new anonymous key?</source>
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kJoinFilesDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kJoinFilesDialog.cpp" line="+39"/>
+        <source>Other files of the set</source>
+        <translation>Другие файлы набора</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&quot;%1&quot; is also downloaded over %2. It is part of &quot;%3&quot;, which has more files. Check the ones to download too.</source>
+        <translation>«%1» также загружается через %2. Он входит в «%3», где есть и другие файлы. Отметьте те, которые тоже нужно загрузить.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>File</source>
+        <translation>Файл</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Размер</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Download</source>
+        <translation>Скачать</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kKadContactsModel</name>
     <message>
         <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+102"/>
@@ -7771,7 +7877,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">Узел ed3k использует ник со страницы «Общие»: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+575"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+581"/>
         <location line="+11"/>
         <location line="+576"/>
         <location line="+23"/>
@@ -7922,13 +8028,13 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>Chain ID:</translation>
     </message>
     <message>
-        <location line="+1779"/>
+        <location line="+1791"/>
         <location line="+34"/>
         <source>Not valid</source>
         <translation>Недействительно</translation>
     </message>
     <message>
-        <location line="-712"/>
+        <location line="-724"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>Доля дневного трафика аккаунта, предлагаемая другим.</translation>
     </message>
@@ -7965,7 +8071,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 Несколько частей загружаются второй раз: с файлообменника через ваш премиум-аккаунт, пока у него есть трафик, иначе через прокси в другой сети. Прокси, приславший другие байты, больше не используется.</translation>
     </message>
     <message>
-        <location line="+450"/>
+        <location line="+462"/>
         <source>Premium until %1</source>
         <translation>Премиум до %1</translation>
     </message>
@@ -8021,7 +8127,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">Пересыльщик:</translation>
     </message>
     <message>
-        <location line="-2069"/>
+        <location line="-2081"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Также раздавать публикации Usenet через ed3k</translation>
     </message>
@@ -8149,12 +8255,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1599"/>
+        <location line="+1611"/>
         <source> credits/MiB</source>
         <translation> кредитов/MiB</translation>
     </message>
     <message>
-        <location line="-1606"/>
+        <location line="-1618"/>
         <source>Never pay (receipts only)</source>
         <translation>Никогда не платить (только квитанции)</translation>
     </message>
@@ -8399,12 +8505,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1472"/>
+        <location line="+1484"/>
         <source>not read yet</source>
         <translation>ещё не прочитано</translation>
     </message>
     <message>
-        <location line="-1468"/>
+        <location line="-1480"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>Счёт в минусе: выход — новый кредитный ключ.</translation>
     </message>
@@ -8836,12 +8942,42 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>Не проверено</translation>
     </message>
     <message>
-        <location line="+898"/>
+        <location line="+679"/>
+        <source>Other networks of a download</source>
+        <translation>Другие сети загрузки</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An ed3k download whose file is also in a torrent, a Usenet post or at a file hoster fetches it there too, that file only. Every byte is checked under its ed3k hash.</source>
+        <translation>Загрузка ed3k, чей файл есть также в торренте, посте Usenet или на файлообменнике, берёт его и оттуда — только этот файл. Каждый байт проверяется по его хешу ed3k.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Ask which other files of the set to download</source>
+        <translation>Спрашивать, какие ещё файлы набора загрузить</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>When the file is found in a set with other files (the rest of a torrent or post), ask which of them to download too. Off: that file only.</source>
+        <translation>Если файл найден в наборе с другими файлами (остаток торрента или поста), спрашивать, какие из них тоже загрузить. Выкл.: только этот файл.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hoster links only with a premium account</source>
+        <translation>Ссылки файлообменников только с премиум-аккаунтом</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uses the hoster links of a set only at hosters with a premium or multi-hoster account set up under Hoster. Free downloads wait and ask for puzzles, which these background downloads never show.</source>
+        <translation>Использует ссылки файлообменников из набора только там, где в разделе «Хостеры» настроен премиум- или мультихостер-аккаунт. Бесплатные загрузки ждут и требуют капчу, которую эти фоновые загрузки никогда не показывают.</translation>
+    </message>
+    <message>
+        <location line="+224"/>
         <source>Not reachable</source>
         <translation>Недоступен</translation>
     </message>
     <message>
-        <location line="-856"/>
+        <location line="-868"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>Режим единой передачи (только ed3k)</translation>
     </message>
@@ -8952,7 +9088,7 @@ A few pieces are downloaded a second time from a proxy in another network. One t
         <translation type="vanished">Устанавливает бит eD2K в приветствии ed3k, пока eD2K не отключён. Пиры тогда показывают «eD2K: Да» на вкладке ed3k в сведениях о клиенте.</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+157"/>
         <source>Log in at %1</source>
         <translation>Вход в %1</translation>
     </message>
@@ -9060,7 +9196,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-606"/>
         <source>Download through these multi-hosters</source>
         <translation>Загружать через эти мультихостеры</translation>
     </message>
@@ -9369,7 +9505,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>Решается капча входа...</translation>
     </message>
     <message>
-        <location line="+389"/>
+        <location line="+401"/>
         <source>No password stored</source>
         <translation>Пароль не сохранён</translation>
     </message>
@@ -9379,7 +9515,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>Капча входа не решена: повторите проверку или добавьте сервис решения капчи</translation>
     </message>
     <message>
-        <location line="-244"/>
+        <location line="-256"/>
         <source>Kad publishing</source>
         <translation>Публикация в Kad</translation>
     </message>
@@ -9424,7 +9560,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="vanished">Подписывает квитанции за загруженное (так отдающие зарабатывают кредиты) и разрешает скоростные загрузки и загрузки через прокси. Без вашего выбора ничего не платится. Отдача всегда приносит кредиты.</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+65"/>
         <source>What credits show to others</source>
         <translation>Что кредиты показывают другим</translation>
     </message>
@@ -9439,7 +9575,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation>Действителен, но не скачивает с других хостеров</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-278"/>
         <source>Warning: Do not change these settings unless you know what you are doing. Otherwise you can easily make things worse for yourself. eMule will run fine without adjusting any of these settings.</source>
         <translation>Внимание: не изменяйте эти настройки, если не знаете, что делаете. Иначе вы легко можете ухудшить себе работу. eMule отлично работает и без изменения этих настроек.</translation>
     </message>
@@ -9567,7 +9703,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>Только хостер видит, что скачал этот компьютер (и может передать свои журналы); публично это нигде не перечислено. Его ссылки для скачивания не раздаются под анонимным ключом.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+35"/>
         <source>Autostart highspeed download</source>
         <translation>Автозапуск скоростной загрузки</translation>
     </message>
@@ -9641,7 +9777,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>Скоростная загрузка не работает. Баланс: %1</translation>
     </message>
     <message>
-        <location line="-1131"/>
+        <location line="-1143"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -12908,7 +13044,7 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+216"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+218"/>
         <source>Magnet Link</source>
         <translation>Magnet-ссылка</translation>
     </message>
@@ -12971,7 +13107,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+48"/>
+        <location line="+55"/>
         <source>ed3k set</source>
         <translation>Набор ed3k</translation>
     </message>
@@ -13000,12 +13136,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">Открыть как сайт</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-55"/>
         <source>The set could not be followed.</source>
         <translation>Не удалось подписаться на набор.</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+100"/>
         <location line="+3"/>
         <location line="+12"/>
         <source>ed3k node</source>
@@ -16444,7 +16580,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1429"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1432"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Сертификат ядра изменился</translation>
     </message>
@@ -27905,13 +28041,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <location line="+1362"/>
         <location line="+21"/>
         <location line="+627"/>
-        <location line="+1656"/>
+        <location line="+1660"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location line="-3648"/>
+        <location line="-3652"/>
         <source>Close All Searches</source>
         <translation>Закрыть все поиски</translation>
     </message>
@@ -28366,13 +28502,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2283"/>
+        <location line="+2287"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2283"/>
-        <location line="+2283"/>
+        <location line="-2287"/>
+        <location line="+2287"/>
         <source>Paused</source>
         <translation>Пауза</translation>
     </message>
@@ -28385,7 +28521,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">Загрузить торрент</translation>
     </message>
     <message>
-        <location line="-2425"/>
+        <location line="-2429"/>
         <location line="+161"/>
         <source>Save Torrent File...</source>
         <translation>Сохранить торрент-файл...</translation>
@@ -28629,7 +28765,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>«%1» уже загружается.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
+        <source>Download added (eD2K + ed3k): %1</source>
+        <translation>Загрузка добавлена (eD2K + ed3k): %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>ed3k download added: %1</source>
         <translation>Загрузка ed3k добавлена: %1</translation>
     </message>
@@ -28704,7 +28845,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+45"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+46"/>
         <source>Fake</source>
         <translation>Подделка</translation>
     </message>
@@ -28873,7 +29014,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Локальная папка</translation>
     </message>
     <message numerus="yes">
-        <location line="+366"/>
+        <location line="+387"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1 (%n источник)</numerusform>
@@ -28882,7 +29023,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         </translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
+        <source>Also found on eD2K:</source>
+        <translation>Также найдено в eD2K:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Also found as a torrent:</source>
         <translation>Также найдено как торрент:</translation>
     </message>

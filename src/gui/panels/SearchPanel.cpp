@@ -3890,12 +3890,16 @@ void SearchPanel::downloadEd3kResults(const std::vector<const SearchResultRow*>&
             if (reply.type() == IpcMsgType::Result && reply.fieldBool(0)) {
                 if (model)
                     model->updateKnownTypes({{hash, 2}});   // Downloading
-                StatusBarNotifier::post(tr("ed3k download added: %1").arg(name), 4000);
+                // §14.4: a known eD2K hash makes it one eD2K download fed from ed3k too
+                if (reply.fieldMap(1).contains(QStringLiteral("ed2k")))
+                    StatusBarNotifier::post(tr("Download added (eD2K + ed3k): %1").arg(name), 4000);
+                else
+                    StatusBarNotifier::post(tr("ed3k download added: %1").arg(name), 4000);
                 return;
             }
             const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
             StatusBarNotifier::post(why.isEmpty() ? tr("The ed3k download could not be added.") : why, 6000);
-        });
+        }, r->ed3kEd2k);
     }
 }
 

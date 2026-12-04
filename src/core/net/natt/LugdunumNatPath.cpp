@@ -207,7 +207,7 @@ void LugdunumNatPath::onNotice(const Endpoint& /*from*/, const uint8* data, uint
 
     // The mutual-callback answer to our own request.
     if (Attempt* mine = hub().findAttempt([&](const Attempt& a) {
-            return a.path == kind() && a.role == Role::Requester && a.peer.clientID == requesterID;
+            return a.path == kind() && a.role == Role::Requester && attemptForServerID(a, requesterID);
         })) {
         onAnswer(*mine, *n);
         return;

@@ -39,6 +39,17 @@ namespace {
 void le16(QByteArray& b, quint16 v) { b.append(char(v & 0xFF)).append(char(v >> 8)); }
 void le32(QByteArray& b, quint32 v) { le16(b, quint16(v & 0xFFFF)); le16(b, quint16(v >> 16)); }
 
+quint32 crc32Of(const QByteArray& data)
+{
+    quint32 crc = 0xFFFFFFFFu;
+    for (const char c : data) {
+        crc ^= quint8(c);
+        for (int k = 0; k < 8; ++k)
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
 /// A stored ZIP: alpha.bin, beta.bin; its central directory's offset in @p directory
 QByteArray makeZip(qsizetype size, qint64* directory)
 {
@@ -50,7 +61,7 @@ QByteArray makeZip(qsizetype size, qint64* directory)
         le16(common, 0);
         le16(common, 0);
         le32(common, 0x5B496000);
-        le32(common, 0);
+        le32(common, crc32Of(QByteArray(size, name.at(0))));
         le32(common, quint32(size));
         le32(common, quint32(size));
         le16(common, quint16(name.size()));
@@ -101,6 +112,8 @@ private slots:
     void aRemoteCopyIsReadAndDropped();
     void aCopyGoesWithItsClient();
     void onlyOneAtATime();
+    void aSharedFileIsExtractedInPlace();
+    void aDownloadsWholeFilesAreExtractedForTransfer();
 
 private:
     std::optional<IpcMessage> ask(IpcMessage msg, QObject* owner = nullptr);
@@ -408,6 +421,84 @@ void tst_ArchiveListingBridge::onlyOneAtATime()
         const auto dropped = ask(drop);
         QVERIFY(dropped && dropped->fieldBool(0));
     }
+    QCOMPARE(tempEntries(), m_before);
+}
+
+namespace {
+
+IpcMessage extract(const QString& hash, bool transfer, const QStringList& entries, const QString& folder = {})
+{
+    IpcMessage msg(IpcMsgType::ExtractArchive);
+    msg.append(QStringLiteral("ed2k"));
+    msg.append(hash);
+    msg.append(qint64(0));
+    msg.append(transfer);
+    msg.append(QCborArray::fromStringList(entries));
+    msg.append(folder);
+    return msg;
+}
+
+} // namespace
+
+// Beside the core: into the client's folder, only what was asked
+void tst_ArchiveListingBridge::aSharedFileIsExtractedInPlace()
+{
+    const QString folder = m_dir.filePath(QStringLiteral("out"));
+    auto r = ask(extract(m_sharedHash, false, {QStringLiteral("beta.bin")}, folder));
+    QVERIFY(r && r->type() == IpcMsgType::Error);
+    QCOMPARE(r->fieldInt(0), 412);   // not on the core's disk
+    QVERIFY(QDir().mkpath(folder));
+    r = ask(extract(m_sharedHash, false, {}, folder));
+    QVERIFY(r && r->type() == IpcMsgType::Error);
+
+    r = ask(extract(m_sharedHash, false, {QStringLiteral("beta.bin")}, folder));
+    QVERIFY(r && r->fieldBool(0));
+    const QCborArray files = r->fieldMap(1).value(QStringLiteral("files")).toArray();
+    QCOMPARE(files.size(), 1);
+    QCOMPARE(files.at(0).toMap().value(QStringLiteral("path")).toString(), QStringLiteral("beta.bin"));
+    QVERIFY(!files.at(0).toMap().contains(QStringLiteral("id")));
+    QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList{QStringLiteral("beta.bin")});
+    QFile f(QDir(folder).filePath(QStringLiteral("beta.bin")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), QByteArray(300'000, 'b'));
+    QCOMPARE(tempEntries(), m_before);
+}
+
+// A download in progress, for a client elsewhere: from its preview file, then read and dropped
+void tst_ArchiveListingBridge::aDownloadsWholeFilesAreExtractedForTransfer()
+{
+    // the second file has not arrived whole
+    auto r = ask(extract(m_partHash, true, {QStringLiteral("beta.bin")}));
+    QVERIFY(r && r->type() == IpcMsgType::Error);
+    QTRY_COMPARE(tempEntries(), m_before);
+
+    r = ask(extract(m_partHash, true, {QStringLiteral("alpha.bin"), QStringLiteral("beta.bin")}));
+    QVERIFY(r && r->fieldBool(0));
+    const QCborArray files = r->fieldMap(1).value(QStringLiteral("files")).toArray();
+    QCOMPARE(files.size(), 1);
+    const QCborMap file = files.at(0).toMap();
+    QCOMPARE(file.value(QStringLiteral("path")).toString(), QStringLiteral("alpha.bin"));
+    QCOMPARE(file.value(QStringLiteral("size")).toInteger(), 300'000);
+    const QString id = file.value(QStringLiteral("id")).toString();
+    QByteArray got;
+    while (got.size() < 300'000) {
+        IpcMessage read(IpcMsgType::ReadStream);
+        read.append(id);
+        read.append(qint64(got.size()));
+        read.append(qint64(100'000));
+        r = ask(read);
+        QVERIFY(r && r->fieldBool(0));
+        const QByteArray data = r->fieldMap(1).value(QStringLiteral("data")).toByteArray();
+        QVERIFY(!data.isEmpty());
+        got += data;
+    }
+    QCOMPARE(got, QByteArray(300'000, 'a'));
+    QVERIFY(tempEntries() != m_before);   // only the files' folder; the preview file went
+    QCOMPARE(tempEntries().size(), m_before.size() + 1);
+    IpcMessage drop(IpcMsgType::DropArchiveCopy);
+    drop.append(id);
+    r = ask(drop);
+    QVERIFY(r && r->fieldBool(0));
     QCOMPARE(tempEntries(), m_before);
 }
 

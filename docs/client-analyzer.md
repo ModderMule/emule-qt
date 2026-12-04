@@ -25,6 +25,7 @@ the credit ratio (eMuleFuture replaced the credits; we don't). Also in
 | failed download sessions in a row > 2 | −0.1 × count |
 | only while it has something for us (we download from it): chunks got | +0.1 each |
 | — " —: chunks sent | −0.1 each |
+| — " —: net deficit cap (not eMuleFuture, #306) | at most −(1 − got/sent), weighted bytes |
 
 Weights: full-file downloads 1.5×, rare-file (< 25 sources) downloads +1×, part-file uploads 1.5×;
 80 % of a chunk counts as one. The +0.025 per week of a kept hash is **dropped on purpose**

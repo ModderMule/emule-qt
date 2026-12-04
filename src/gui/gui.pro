@@ -182,6 +182,7 @@ SOURCES += \
     dialogs/Ed3kHidingGroup.cpp \
     dialogs/Ed3kSetsDialog.cpp \
     dialogs/AddNzbFilesDialog.cpp \
+    dialogs/Ed3kJoinFilesDialog.cpp \
     dialogs/NzbFileChooserDialog.cpp \
     dialogs/AddNzbUrlDialog.cpp \
     dialogs/MetaAccountDialog.cpp \
@@ -350,6 +351,7 @@ HEADERS += \
     dialogs/Ed3kHidingGroup.h \
     dialogs/Ed3kSetsDialog.h \
     dialogs/AddNzbFilesDialog.h \
+    dialogs/Ed3kJoinFilesDialog.h \
     dialogs/NzbFileChooserDialog.h \
     dialogs/AddNzbUrlDialog.h \
     dialogs/MetaAccountDialog.h \

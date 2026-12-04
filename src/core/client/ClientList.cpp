@@ -15,6 +15,7 @@
 #include "utils/OtherFunctions.h"
 #include "net/ClientReqSocket.h"
 #include "net/ListenSocket.h"
+#include "server/Server.h"
 #include "server/ServerList.h"
 #include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadBuddyStore.h"
@@ -38,6 +39,19 @@ namespace {
 /// How long a peer may claim us as its buddy without connecting. A pending claim holds no
 /// slot (as MFC), this is cleanup; a real firewalled node dials within seconds.
 constexpr std::time_t kIncomingBuddyTimeoutSecs = 5 * 60;
+
+/// Whether @p client's server ID was issued by @p server. A LowID is only unique per
+/// server, so with two server sessions the same number names two different peers. A null
+/// @p server matches any; so does a source whose server is unknown. Sources from an IPv6
+/// session carry no IPv4 server address (cf. ServerConnect::isLocalServer).
+bool sourceOfServer(const UpDownClient& client, const Server* server)
+{
+    if (!server || client.serverPort() == 0)
+        return true;
+    if (client.serverPort() != server->port())
+        return false;
+    return client.serverAddress().isNull() || server->hasAddress(client.serverAddress());
+}
 } // namespace
 
 // ===========================================================================
@@ -263,13 +277,14 @@ UpDownClient* ClientList::findByEndpoint_UDP(const Address& addr, uint16 udpPort
     return nullptr;
 }
 
-UpDownClient* ClientList::findByServerID(uint32 serverIP, uint32 ed2kUserID) const
+UpDownClient* ClientList::findByServerID(uint32 serverIP, uint32 ed2kUserID, uint16 serverPort) const
 {
     // Convert ED2K user ID to hybrid format (matches MFC ntohl conversion)
     const uint32 hybridID = ntohl(ed2kUserID);
 
     for (auto* c : m_items) {
-        if (c->serverAddress().toNetworkUint32() == serverIP && c->userIDHybrid() == hybridID)
+        if (c->serverAddress().toNetworkUint32() == serverIP && c->userIDHybrid() == hybridID
+            && (serverPort == 0 || c->serverPort() == 0 || c->serverPort() == serverPort))
             return c;
     }
     return nullptr;
@@ -1163,13 +1178,15 @@ void ClientList::processConnectingClients()
     }
 }
 
-void ClientList::serverCallbackRefused(uint32 targetID, uint8 reason)
+void ClientList::serverCallbackRefused(uint32 targetID, uint8 reason, const Server* server)
 {
     // The 5-byte form names the target, so several requests may be pending at once.
     // It answers either request (ed2k-server#62, #63): the source's state says which.
+    // The ID is the answering server's: the same LowID on another server is someone else.
     std::vector<UpDownClient*> refused;
     for (const auto& cc : m_connectingClients) {
-        if (!isValidClient(cc.client) || cc.client->userIDHybrid() != targetID)
+        if (!isValidClient(cc.client) || cc.client->userIDHybrid() != targetID
+            || !sourceOfServer(*cc.client, server))
             continue;
         const ConnectingState state = cc.client->connectingState();
         if (state == ConnectingState::ServerIPv6Callback || state == ConnectingState::ServerCallback)
@@ -1187,15 +1204,16 @@ void ClientList::serverCallbackRefused(uint32 targetID, uint8 reason)
     }
 }
 
-void ClientList::serverCallbackFailed()
+void ClientList::serverCallbackFailed(const Server* server)
 {
     // The empty OP_CALLBACK_FAIL carries no ID; only attributable with exactly one request
-    // pending. (The 5-byte form does: serverCallbackRefused.)
+    // pending at the answering server. (The 5-byte form does: serverCallbackRefused.)
     // With more, each pending one falls back on its own timeout instead.
     UpDownClient* pending = nullptr;
     for (const auto& cc : m_connectingClients) {
         if (!isValidClient(cc.client)
-            || cc.client->connectingState() != ConnectingState::ServerCallback)
+            || cc.client->connectingState() != ConnectingState::ServerCallback
+            || !sourceOfServer(*cc.client, server))
             continue;
         if (pending)
             return;

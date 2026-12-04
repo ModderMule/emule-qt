@@ -134,6 +134,7 @@ private slots:
     void lugdunum_requestIsObfuscatedToObfPort();
     void lugdunum_tcpNotice_targetAnswersMutually();
     void lugdunum_noticeWithHash();
+    void lugdunum_sameIdOtherServer_notOurAnswer();
     void lugdunum_udpNotice_plainAndObfuscated();
     void lugdunum_otherServerDatagram_notConsumed();
     void lugdunum_selfNotice_ignored();
@@ -319,6 +320,32 @@ void tst_NatRendezvousPaths::lugdunum_noticeWithHash()
     logInLugdunum(g);
     g.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 55, 0x01).left(10));
     QVERIFY(g.hub->attempts().empty());
+}
+
+// A LowID is only unique per server: an 0xA7 from another server naming the same number
+// is a different peer calling us, not the answer to our own 0xA6.
+void tst_NatRendezvousPaths::lugdunum_sameIdOtherServer_notOurAnswer()
+{
+    HubFixture f;
+    logInLugdunum(f);
+    QVERIFY(f.hub->start(f.peerOnServer(77, false)));
+    QCOMPARE(f.hub->attempts().size(), size_t{1});
+
+    // The notice arrives on a session with another server (same IP, another port).
+    Server& other = f.env->logIn(kServerIP, kServerPort + 1, SrvTcpFlag::LugdunumNat);
+    other.setIdChangeLength(24);
+    other.setObfuscationPortUDP(kObfPort);
+    other.setUDPFlags(SrvUdpFlag::UdpObfuscation);
+    other.setServerKeyUDP(kServerKey);
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 77, 0x01)));
+
+    const auto list = f.hub->attempts();
+    qDebug() << "input: our 0xA6 for 77 on :4661, 0xA7 for 77 from :4662; output: attempts" << list.size();
+    QCOMPARE(list.size(), size_t{2});
+    QCOMPARE(list[0]->role, Role::Requester);
+    QCOMPARE(list[0]->state, Attempt::State::Requested);   // not answered by the stranger
+    QCOMPARE(list[1]->role, Role::Target);
+    QCOMPARE(list[1]->peer.serverPort, uint16(kServerPort + 1));
 }
 
 void tst_NatRendezvousPaths::lugdunum_udpNotice_plainAndObfuscated()

@@ -22,6 +22,7 @@ namespace eMule {
 namespace ed3k {
 class Ed3kDownloads;
 class Ed3kSearch;
+class Ed3kEd2kJoin;
 } // namespace ed3k
 
 struct UsenetStreamSource;
@@ -32,6 +33,9 @@ namespace Ed3kDownloadsBridge {
 void setDownloads(ed3k::Ed3kDownloads* downloads);
 /// The notes search (Comments of a download's Details); null when absent.
 void setSearch(ed3k::Ed3kSearch* search);
+/// An add whose eD2K hash is known (request field 5, the link's `ed2k`, else the search row
+/// of the root) goes there: one eD2K download fed from both networks (§14.4).
+void setEd2kJoin(ed3k::Ed3kEd2kJoin* join);
 /// "Search Kad" of a download's Details (or its File Names / Metadata tab opened): its notes
 /// and the names and media tags others publish for it. False: neither started.
 [[nodiscard]] bool searchKad(const QByteArray& root);
