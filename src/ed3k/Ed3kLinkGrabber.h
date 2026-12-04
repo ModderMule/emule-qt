@@ -69,6 +69,8 @@ public:
                                      const QStringList& passwords)> add;
         /// whether @p url is a hoster download already
         std::function<bool(const QString& url)> isItem;
+        /// whether the user removed @p url from the downloads (the clipboard skips it)
+        std::function<bool(const QString& url)> wasRemoved;
     };
 
     /// How grab() delivers what it found.
@@ -177,6 +179,7 @@ private:
         QString package;
         QStringList passwords;
         Mode mode = Mode::List;
+        bool clipboard = false;        ///< skips links listed or removed
         int open = 0;                  ///< its crawls not answered yet
         QList<ResolverLink> found;     ///< Mode::Ask: collected
         QString code;                  ///< the last failure
@@ -188,6 +191,8 @@ private:
     };
 
     void onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
+    /// a download already, or removed by the user: a copied link of it is no news
+    [[nodiscard]] bool knownToBackend(const QString& url) const;
     void pump();
     void crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code);
     /// The package for a link of @p source: @p name, or one of that name made now.

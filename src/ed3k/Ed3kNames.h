@@ -28,6 +28,11 @@
 ///   nor unfollowed here (the core has one follow per set).
 ///   (was: a site held at start is followed once the user shows it again)
 ///
+/// - Visitor parts (§6.5): the part manifests of a site followed (`SetPart`) kept in memory by
+///   author; siteParts() gives those the core shows now (setPartsShown: a newer version's rules
+///   drop parts without an event). A request for a site asks for a `PART` round (setPartsCheck,
+///   at most every 10 min in the core).
+///
 /// Petnames and pins never leave the node but as §4.3 says; nothing here is a secret.
 
 #include "Ed3kJoinBase.h"
@@ -187,6 +192,21 @@ public:
     void keepUserSets(Ed3kSets* sets);
     /// A manifest held of a set (tests; a version kept): siteChanged() follows.
     void setSiteManifest(const ::ed3k::Key32& key, const QByteArray& id, const QByteArray& manifest);
+    /// A visitor's part of a site (§6.5): its record and manifest.
+    struct SitePart {
+        ::ed3k::Key32 author{};
+        std::uint64_t seq = 0;
+        ::ed3k::Root root;
+        std::optional<::ed3k::Key32> issuer;
+        QString name;          ///< certified name; empty: none
+        QByteArray file;       ///< its manifest
+    };
+    /// The parts of a site shown now, by author (§6.5); empty: none, or not followed.
+    [[nodiscard]] std::vector<SitePart> siteParts(const ::ed3k::Key32& key, const QByteArray& id) const;
+    /// When the last `PART` round of the site ended (Unix seconds); 0: none yet.
+    [[nodiscard]] std::uint64_t sitePartsChecked(const ::ed3k::Key32& key, const QByteArray& id) const;
+    /// A part as the core shows it (tests; as a `SetPart` event of a site followed).
+    void addSitePart(const ::ed3k::Key32& key, const QByteArray& id, const SitePart& part);
     /// The bytes of a website member when kept (in memory, else on disk); nullopt: not here.
     [[nodiscard]] std::optional<QByteArray> siteMember(const ::ed3k::Root& root);
     /// @p len bytes of a member at @p offset from verified blocks only (§6.3 ranges): the member
@@ -218,6 +238,8 @@ signals:
     /// §6.1: the head of a site followed was checked; @p newer: a newer manifest comes
     /// (siteChanged), else the one held is the newest.
     void siteHeadChecked(const QByteArray& key, const QByteArray& id, bool newer);
+    /// A part of a site came or changed (§6.5).
+    void sitePartsChanged(const QByteArray& key, const QByteArray& id);
     /// A website member is in (siteMember()).
     void siteMemberReady(const QByteArray& root);
     /// A block of a website member being fetched is in, verified (siteMemberRange()).
@@ -241,6 +263,8 @@ private:
         QByteArray manifest;
         qint64 shownAt = 0;   ///< ms since the epoch of the last request (§6.1)
         bool headPending = false;   ///< §6.1: held, followed anew, its head not checked yet
+        /// §6.5: visitor parts by author (the engine says which are shown)
+        std::map<::ed3k::Key32, SitePart> parts;
     };
 
     void onNameEvent(const ::ed3k::Event& event, bool* handled);

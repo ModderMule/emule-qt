@@ -106,6 +106,7 @@ SOURCES += \
     files/AbstractFile.cpp \
     files/CollectionFile.cpp \
     files/KnownFile.cpp \
+    files/DownloadHistory.cpp \
     files/KnownFileList.cpp \
     files/PartFile.cpp \
     files/PartFileConvert.cpp \
@@ -312,6 +313,7 @@ HEADERS += \
     files/AbstractFile.h \
     files/CollectionFile.h \
     files/KnownFile.h \
+    files/DownloadHistory.h \
     files/KnownFileList.h \
     files/HashProgress.h \
     files/SideHasher.h \

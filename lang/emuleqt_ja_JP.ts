@@ -2501,7 +2501,7 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::AddTorrentDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddTorrentDialog.cpp" line="+32"/>
+        <location filename="../src/gui/dialogs/AddTorrentDialog.cpp" line="+33"/>
         <source>Add Magnet Links</source>
         <translation>マグネットリンクを追加</translation>
     </message>
@@ -2602,8 +2602,27 @@ There is already a friend with same IP address and port available.</source>
         <source>Please add at most %1 torrents at a time.</source>
         <translation>一度に追加できる Torrent は最大 %1 件です。</translation>
     </message>
+    <message>
+        <location line="+40"/>
+        <source>%1 (downloaded before)</source>
+        <translation>%1 (ダウンロード済み)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>%1 (cancelled before)</source>
+        <translation>%1 (キャンセル済み)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>You have already downloaded or cancelled the following torrent(s). Download them again?
+
+%1</source>
+        <translation>次のトレントは既にダウンロードまたはキャンセルされています。もう一度ダウンロードしますか?
+
+%1</translation>
+    </message>
     <message numerus="yes">
-        <location line="+42"/>
+        <location line="+50"/>
         <source>Added %n torrent(s).</source>
         <translation>
             <numerusform>%n 件の Torrent を追加しました。</numerusform>
@@ -13659,7 +13678,7 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+218"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+222"/>
         <source>Magnet Link</source>
         <translation>マグネットリンク</translation>
     </message>
@@ -13720,7 +13739,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+55"/>
+        <location line="+100"/>
         <source>ed3k set</source>
         <translation>ed3k セット</translation>
     </message>
@@ -13749,12 +13768,60 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">ウェブサイトとして開く</translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-100"/>
         <source>The set could not be followed.</source>
         <translation>セットをフォローできませんでした。</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+61"/>
+        <source>A page of the ed3k website &quot;%1&quot; wants to publish a post as you:</source>
+        <translation>ed3k ウェブサイト「%1」のページが、あなたとして投稿を公開しようとしています:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>(no title)</source>
+        <translation>(タイトルなし)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>It is signed with a new key of its own for this site.</source>
+        <translation>このサイト専用の新しい鍵で署名されます。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>It is signed with your author key for this site:
+%1</source>
+        <translation>このサイト用のあなたの作者鍵で署名されます:
+%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Certified name: %1</source>
+        <translation>認証された名前: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The files are shared and found by everyone who opens the site. Publish it?</source>
+        <translation>ファイルは共有され、サイトを開いた全員が見つけられます。公開しますか?</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Post to an ed3k website</source>
+        <translation>ed3k ウェブサイトへの投稿</translation>
+    </message>
+    <message>
+        <location line="-13"/>
+        <source>Publish</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Discard</source>
+        <translation>破棄</translation>
+    </message>
+    <message>
+        <location line="+72"/>
         <location line="+3"/>
         <location line="+12"/>
         <source>ed3k node</source>
@@ -17253,7 +17320,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1437"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1441"/>
         <source>The core&apos;s certificate changed</source>
         <translation>コアの証明書が変更されました</translation>
     </message>

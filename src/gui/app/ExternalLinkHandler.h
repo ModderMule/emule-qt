@@ -97,6 +97,8 @@ private:
     void tellEd3kSetVersion(const Ipc::IpcMessage& msg);
     /// PushEd3kPaidScopesWarn: a bought pass covers more subscriptions (subscription.md §5.1).
     void askEd3kPassScopes(const Ipc::IpcMessage& msg);
+    /// name.md §6.6: a page of a website posted as the user: publish it (AnswerEd3kSitePost)?
+    void askEd3kSitePost(const Ipc::IpcMessage& msg);
     void openFileNow(const QString& path);
     /// An ed3k:friend link (friend.md §2, §3): the Add dialog of the Messages tab, filled in;
     /// added on the user's Add only. An `s` link is a credential: never logged.

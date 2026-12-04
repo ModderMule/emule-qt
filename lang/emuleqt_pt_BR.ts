@@ -2529,7 +2529,7 @@ Já existe um amigo com o mesmo endereço IP e a mesma porta.</translation>
 <context>
     <name>eMule::AddTorrentDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddTorrentDialog.cpp" line="+32"/>
+        <location filename="../src/gui/dialogs/AddTorrentDialog.cpp" line="+33"/>
         <source>Add Magnet Links</source>
         <translation>Adicionar links magnet</translation>
     </message>
@@ -2630,8 +2630,27 @@ Já existe um amigo com o mesmo endereço IP e a mesma porta.</translation>
         <source>Please add at most %1 torrents at a time.</source>
         <translation>Adicione no máximo %1 torrents por vez.</translation>
     </message>
+    <message>
+        <location line="+40"/>
+        <source>%1 (downloaded before)</source>
+        <translation>%1 (baixado antes)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>%1 (cancelled before)</source>
+        <translation>%1 (cancelado antes)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>You have already downloaded or cancelled the following torrent(s). Download them again?
+
+%1</source>
+        <translation>Você já baixou ou cancelou os seguintes torrents. Baixá-los novamente?
+
+%1</translation>
+    </message>
     <message numerus="yes">
-        <location line="+42"/>
+        <location line="+50"/>
         <source>Added %n torrent(s).</source>
         <translation>
             <numerusform>%n torrent adicionado.</numerusform>
@@ -13720,7 +13739,7 @@ Continuar?</translation>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+218"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+222"/>
         <source>Magnet Link</source>
         <translation>Link magnet</translation>
     </message>
@@ -13782,7 +13801,7 @@ Seus arquivos vão para uma pasta própria do conjunto, dentro da pasta Incoming
     </message>
     <message>
         <location line="+22"/>
-        <location line="+55"/>
+        <location line="+100"/>
         <source>ed3k set</source>
         <translation>Set ed3k</translation>
     </message>
@@ -13811,12 +13830,60 @@ Seus arquivos vão para a pasta de recebidos, dentro de uma pasta própria do se
         <translation type="vanished">Abrir como site</translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-100"/>
         <source>The set could not be followed.</source>
         <translation>Não foi possível seguir o set.</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+61"/>
+        <source>A page of the ed3k website &quot;%1&quot; wants to publish a post as you:</source>
+        <translation>Uma página do site ed3k &quot;%1&quot; quer publicar uma postagem em seu nome:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>(no title)</source>
+        <translation>(sem título)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>It is signed with a new key of its own for this site.</source>
+        <translation>Ela é assinada com uma nova chave própria para este site.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>It is signed with your author key for this site:
+%1</source>
+        <translation>Ela é assinada com sua chave de autor para este site:
+%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Certified name: %1</source>
+        <translation>Nome certificado: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The files are shared and found by everyone who opens the site. Publish it?</source>
+        <translation>Os arquivos são compartilhados e encontrados por todos que abrirem o site. Publicar?</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Post to an ed3k website</source>
+        <translation>Postagem em um site ed3k</translation>
+    </message>
+    <message>
+        <location line="-13"/>
+        <source>Publish</source>
+        <translation>Publicar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Discard</source>
+        <translation>Descartar</translation>
+    </message>
+    <message>
+        <location line="+72"/>
         <location line="+3"/>
         <location line="+12"/>
         <source>ed3k node</source>
@@ -17333,7 +17400,7 @@ Indexador: Torznab, URL http://&lt;host&gt;:%1/torznab, chave de API = a mesma c
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1437"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1441"/>
         <source>The core&apos;s certificate changed</source>
         <translation>O certificado do núcleo mudou</translation>
     </message>

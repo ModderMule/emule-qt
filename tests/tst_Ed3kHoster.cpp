@@ -1360,6 +1360,47 @@ private slots:
         QVERIFY(r.join->items().isEmpty());
     }
 
+    /// #307: removed links, complete or not, are remembered over a restart while "remember
+    /// cancelled downloads" (off forgets); added again, they are no longer removed
+    void removedLinks_remembered()
+    {
+        const bool keepCancelled = thePrefs.rememberCancelledFiles();
+        const bool keepDownloaded = thePrefs.rememberDownloadedFiles();
+        thePrefs.setRememberCancelledFiles(true);
+        thePrefs.setRememberDownloadedFiles(true);
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString unfinished = QStringLiteral("https://fake.example/f/cancel");
+        const QString done = QStringLiteral("https://fake.example/f/done");
+        QVERIFY(!r.join->wasRemoved(unfinished));
+        const auto a = r.join->addLinks(unfinished);
+        r.join->remove(a[0], false);
+        QVERIFY(r.join->wasRemoved(unfinished));
+        const auto b = r.join->addLinks(done);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(b[0]), Ed3kHosterJoin::State::Complete, 60000);
+        r.join->remove(b[0], true);
+
+        QVERIFY(r.restart());
+        QVERIFY(r.join->wasRemoved(unfinished));
+        QVERIFY(r.join->wasRemoved(done));
+        QVERIFY(!r.join->wasRemoved(QStringLiteral("https://fake.example/f/other")));
+        thePrefs.setRememberDownloadedFiles(false);   // not the governing pref
+        QVERIFY(r.join->wasRemoved(done));
+        thePrefs.setRememberDownloadedFiles(true);
+        thePrefs.setRememberCancelledFiles(false);
+        QVERIFY(!r.join->wasRemoved(unfinished));
+        QVERIFY(!r.join->wasRemoved(done));
+        thePrefs.setRememberCancelledFiles(true);
+
+        r.join->addLinks(done);
+        QVERIFY(!r.join->wasRemoved(done));
+        QVERIFY(r.restart());
+        QVERIFY(!r.join->wasRemoved(done));
+        QVERIFY(r.join->wasRemoved(unfinished));
+        thePrefs.setRememberCancelledFiles(keepCancelled);
+        thePrefs.setRememberDownloadedFiles(keepDownloaded);
+    }
+
     /// a package: one id and name for its items, its own folder under incoming, kept over a
     /// restart; joining by id, never nested; the folder goes with its last file
     void packages_groupAndFolder()

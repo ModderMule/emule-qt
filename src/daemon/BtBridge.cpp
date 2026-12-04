@@ -5,6 +5,7 @@
 #include "Ed3kUploadsBridge.h"
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
+#include "files/DownloadHistory.h"
 #include "geo/CdnRanges.h"
 #include "geo/HostCountryResolver.h"
 #include "geo/IP2Country.h"
@@ -45,6 +46,21 @@ using Ipc::IpcMsgType;
 namespace {
 
 bt::BtSession* s_session = nullptr;
+
+/// Torrents that left the list, by id: BT/history.met. Cancelled unfinished, or
+/// downloaded (no known list keeps a torrent, unlike eD2K's known.met).
+class BtHistory final : public DownloadHistory {
+public:
+    BtHistory() : DownloadHistory(5000) {}
+    void add(const QString& id, bool complete) { record(id.toLatin1(), complete ? State::Downloaded : State::Cancelled); }
+    [[nodiscard]] std::optional<State> of(const QString& id) const { return stateOf(id.toLatin1()); }
+};
+
+BtHistory& history()
+{
+    static BtHistory h;
+    return h;
+}
 
 #ifdef EMULE_HAVE_BITTORRENT
 /// "ip:port" / "[v6]:port" → host and port; I2P peers have none
@@ -390,6 +406,26 @@ QCborMap peerClientRow(const QString& id, const bt::BtPeerRow& p)
 void setSession(bt::BtSession* session)
 {
     s_session = session;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (!session)
+        return;
+    history().load(QDir(thePrefs.configDir()).filePath(QStringLiteral("BT/history.met")));
+    QObject::connect(session, &bt::BtSession::torrentLeft, session, [](const QString& id, bool complete) {
+        history().add(id, complete);   // prefs gated there
+        history().save();
+    });
+#endif
+}
+
+int knownTypeOf([[maybe_unused]] const QString& id)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    if (s_session && s_session->torrent(id))
+        return 2;   // SearchFile::KnownType::Downloading
+    if (const auto state = history().of(id))
+        return *state == DownloadHistory::State::Downloaded ? 3 : 4;   // Downloaded / Cancelled
+#endif
+    return 0;
 }
 
 bt::BtSession* session()
@@ -481,15 +517,7 @@ void appendUploading(QCborArray& out, const QString& id)
 }
 
 #ifdef EMULE_HAVE_BITTORRENT
-namespace {
-
-bool isComplete(const bt::BtTorrentRow& t)
-{
-    return t.state == bt::BtState::Seeding || t.state == bt::BtState::Finished
-           || (t.hasMetadata && t.size > 0 && t.done >= t.size);
-}
-
-} // namespace
+using bt::isComplete;
 #endif
 
 std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& id)
@@ -696,6 +724,17 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     }
     if (msg.type() == IpcMsgType::GetBtStats) {
         reply(IpcMessage::makeResult(seq, true, statsToCbor()));
+        return true;
+    }
+    if (msg.type() == IpcMsgType::GetTorrentKnownTypes) {
+        // history works with the engine off too
+        QCborArray types;
+        for (const QCborValue& v : msg.fieldArray(0)) {
+            const QString id = bt::BtSession::idOf(v.isByteArray() ? v.toByteArray() : v.toString().toUtf8());
+            const int t = id.isEmpty() ? 0 : knownTypeOf(id);
+            types.append(t != 0 ? t : 5);   // 5: SearchFile::KnownType::Unknown
+        }
+        reply(IpcMessage::makeResult(seq, true, types));
         return true;
     }
     if (!s_session || !s_session->isRunning()) {

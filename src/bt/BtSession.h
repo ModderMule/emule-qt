@@ -87,6 +87,9 @@ public:
     /// Reads a .torrent without adding it; works with the engine stopped.
     /// Error: an English reason.
     [[nodiscard]] static std::expected<BtTorrentPreview, QString> inspectTorrentFile(const QByteArray& data);
+    /// The id a magnet (or ed3k:file link with bt=) or .torrent would be added under; empty:
+    /// unreadable. Works with the engine stopped.
+    [[nodiscard]] static QString idOf(const QByteArray& torrentOrMagnet);
     /// Adds a BitTorrent magnet link.
     BtAddResult addMagnet(const QString& uri, const QString& savePath = {}, bool paused = false,
                           std::optional<bool> i2pOnly = std::nullopt,
@@ -200,6 +203,8 @@ signals:
     void torrentAdded(const QString& id);
     void torrentChanged(const QString& id);
     void torrentRemoved(const QString& id);
+    /// Before torrentRemoved, a user torrent only (no candidate): whether it was complete.
+    void torrentLeft(const QString& id, bool complete);
     /// every wanted byte is there
     void torrentFinished(const QString& id);
     void statusChanged();

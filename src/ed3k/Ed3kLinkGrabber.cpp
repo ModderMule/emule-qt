@@ -119,6 +119,9 @@ quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool d
     // already in the list: nothing to crawl (a folder link is crawled again: it may have grown)
     if (mode == Mode::List)
         urls.removeIf([this](const QString& u) { return m_byUrl.contains(u); });
+    // the clipboard (also at start: a link copied before the restart): not what is or was a download
+    if (clipboard)
+        urls.removeIf([this](const QString& u) { return knownToBackend(u); });
     if (urls.isEmpty() || m_queue.size() + urls.size() > kMaxQueuedCrawls)
         return 0;
     const quint64 token = m_nextToken++;
@@ -127,6 +130,7 @@ quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool d
     g.package = cleanName(package);
     g.passwords = cleanPasswords(passwords);
     g.mode = mode;
+    g.clipboard = clipboard;
     g.open = int(urls.size());
     m_grabs[token] = g;
     for (const QString& u : std::as_const(urls))
@@ -625,10 +629,13 @@ void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links,
     --g.open;
     if (!code.isEmpty())
         g.code = code;
+    QList<ResolverLink> fresh = links;
+    if (g.clipboard)   // a copied folder link: its files already listed or removed stay out
+        fresh.removeIf([this](const ResolverLink& l) { return knownToBackend(l.url); });
     if (g.mode == Mode::List)
-        add(links, g.source, g.package, g.passwords);
+        add(fresh, g.source, g.package, g.passwords);
     else
-        for (const ResolverLink& l : links)
+        for (const ResolverLink& l : std::as_const(fresh))
             if (std::none_of(g.found.cbegin(), g.found.cend(), [&l](const ResolverLink& f) { return f.url == l.url; })) {
                 ResolverLink x = l;
                 if (x.package.isEmpty())
@@ -643,6 +650,11 @@ void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links,
     if (done.mode == Mode::Ask)
         emit grabbed(token, done.source, done.found, done.found.isEmpty() ? done.code : QString());
     m_emit.start();
+}
+
+bool Ed3kLinkGrabber::knownToBackend(const QString& url) const
+{
+    return (m_backend.isItem && m_backend.isItem(url)) || (m_backend.wasRemoved && m_backend.wasRemoved(url));
 }
 
 quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, const QStringList& passwords)

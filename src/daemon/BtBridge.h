@@ -36,6 +36,10 @@ namespace BtBridge {
 void setSession(bt::BtSession* session);
 [[nodiscard]] bt::BtSession* session();
 
+/// Torrent @p id ("bt:v1:<hex>") in SearchFile::KnownType numbering: 2 in the list, 3 removed
+/// complete, 4 removed unfinished (both while rememberCancelledFiles); 0: none.
+[[nodiscard]] int knownTypeOf(const QString& id);
+
 /// "Move to" (#187): torrent @p id's data to @p dir. Empty: started; else why not.
 [[nodiscard]] QString moveTo(const QString& id, const QString& dir);
 

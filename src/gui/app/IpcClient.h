@@ -519,6 +519,8 @@ signals:
     void proxyCacheChanged(const Ipc::IpcMessage& msg);
     /// [link] — a set opened as a website is no website: offer it for download.
     void ed3kSetOffered(const Ipc::IpcMessage& msg);
+    /// name.md §6.6: a website posted; [post] (GetEd3kSitePosts), answered with AnswerEd3kSitePost
+    void ed3kSitePost(const Ipc::IpcMessage& msg);
     /// PushEd3kJoinFiles: which other files of a download's set to download too
     void ed3kJoinFilesAsked(const Ipc::IpcMessage& msg);
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo}] — a post.

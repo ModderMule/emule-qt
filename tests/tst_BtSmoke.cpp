@@ -196,6 +196,11 @@ void tst_BtSmoke::magnets()
     QVERIFY(ok.has_value());
     QCOMPARE(QString::fromStdString(ok->name), QStringLiteral("hello"));
     QVERIFY(!BtAddSource::fromMagnet(QStringLiteral("magnet:?xt=urn:btih:zz")).has_value());
+    // the id it would be added under (GetTorrentKnownTypes), engine stopped
+    QCOMPARE(BtSession::idOf("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=hello"),
+             QStringLiteral("bt:v1:0123456789ABCDEF0123456789ABCDEF01234567"));
+    QVERIFY(BtSession::idOf("magnet:?xt=urn:btih:zz").isEmpty());
+    QVERIFY(BtSession::idOf("not a torrent").isEmpty());
 
     // an ed3k:file link of a torrent set (torrent.md §7): added as a magnet of its bt=
     const QString hash = QStringLiteral("0123456789abcdef0123456789abcdef01234567");

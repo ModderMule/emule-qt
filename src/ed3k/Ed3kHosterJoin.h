@@ -30,6 +30,7 @@
 #include "Ed3kJoinBase.h"
 #include "Ed3kProxyBuyer.h"
 #include "Ed3kResolver.h"
+#include "files/DownloadHistory.h"
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
 
@@ -51,6 +52,26 @@
 #include <set>
 
 namespace eMule::ed3k {
+
+/// Removed hoster links: hoster/removed.met, url + mirrors + tried of each item.
+class HosterRemovedLinks final : public DownloadHistory {
+public:
+    HosterRemovedLinks() : DownloadHistory(5000) {}
+    void add(const QStringList& urls, bool complete)
+    {
+        for (const QString& u : urls)
+            record(u.trimmed().toUtf8(), complete ? State::Downloaded : State::Cancelled);
+    }
+    [[nodiscard]] bool contains(const QString& url) const { return stateOf(url.trimmed().toUtf8()).has_value(); }
+    /// True: any was there.
+    bool remove(const QStringList& urls)
+    {
+        bool any = false;
+        for (const QString& u : urls)
+            any = forget(u.trimmed().toUtf8()) || any;
+        return any;
+    }
+};
 
 class Ed3kHosterJoin : public Ed3kJoinBase {
     Q_OBJECT
@@ -299,6 +320,10 @@ public:
     bool setArchivePassword(quint32 id, const QString& password);
     /// Removes the item; its unfinished file always, a complete one only with @p deleteFile.
     void remove(quint32 id, bool deleteFile);
+    /// @p url (or a mirror) was removed by the user, complete or not, while
+    /// rememberCancelledFiles (DownloadHistory).
+    /// The clipboard watcher skips such links; an explicit add takes them back.
+    [[nodiscard]] bool wasRemoved(const QString& url) const;
     /// Empty @p text skips; @p skipHoster also skips every later puzzle of that hoster until
     /// retry() of an item with a link there.
     void answerPuzzle(quint64 puzzle, const QString& text, bool skipHoster = false);
@@ -785,6 +810,9 @@ private:
     void count(uint64 HosterCounters::* field, uint64 n = 1);
     [[nodiscard]] QString itemsFile() const;
     [[nodiscard]] QString workDir(quint32 id) const;
+    void rememberRemoved(const Item& it, bool complete);
+    /// added again: no longer "removed"
+    void forgetRemoved(const QStringList& urls);
 
     QPointer<Ed3kResolver> m_resolver;
     Ed3kHosterUnpack m_unpack;
@@ -798,6 +826,7 @@ private:
     };
     std::map<Ed3kResolver::TaskId, ProxyCheck> m_proxyChecks;
     std::unique_ptr<OwnFetcher> m_ownFetcher;
+    HosterRemovedLinks m_removed;   ///< see wasRemoved()
     std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
     // was: std::function<int(const QString&)> m_foreignOpens;
     std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf

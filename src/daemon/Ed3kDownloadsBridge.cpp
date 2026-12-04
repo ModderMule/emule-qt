@@ -375,6 +375,19 @@ bool downloadOf([[maybe_unused]] const QByteArray& root, bool& inProgress, QStri
 #endif
 }
 
+bool wasCancelled([[maybe_unused]] const QByteArray& root)
+{
+#ifdef EMULE_HAVE_ED3K
+    ffi::Root r;
+    if (!s_downloads || root.size() != qsizetype(r.bytes.size()))
+        return false;
+    std::memcpy(r.bytes.data(), root.constData(), r.bytes.size());
+    return s_downloads->wasCancelled(r);
+#else
+    return false;
+#endif
+}
+
 bool fileOf([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] QString& path, [[maybe_unused]] QString& name)
 {
 #ifdef EMULE_HAVE_ED3K

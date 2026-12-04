@@ -50,6 +50,7 @@
 /// the streams opened per download.)
 
 #include "Ed3kJoinBase.h"
+#include "files/DownloadHistory.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -135,6 +136,22 @@ struct Ed3kDownloadInfo {
     bool copying = false;          ///< Verifying: hashed, being copied to another volume
 };
 
+/// ed3k downloads cancelled unfinished, by root: ed3k/cancelled.met. eD2K's cancelled.met
+/// keys MD4s; a complete one is in known.met / known_ed3k.met.
+class Ed3kCancelledFiles final : public DownloadHistory {
+public:
+    Ed3kCancelledFiles() : DownloadHistory(0) {}
+    void add(const ::ed3k::Root& root) { record(view(root), State::Cancelled); }
+    [[nodiscard]] bool contains(const ::ed3k::Root& root) const { return stateOf(view(root)).has_value(); }
+    bool remove(const ::ed3k::Root& root) { return forget(view(root)); }
+
+private:
+    static QByteArrayView view(const ::ed3k::Root& root)
+    {
+        return {reinterpret_cast<const char*>(root.bytes.data()), qsizetype(root.bytes.size())};
+    }
+};
+
 class Ed3kDownloads : public Ed3kJoinBase {
     Q_OBJECT
 
@@ -182,9 +199,11 @@ public:
     /// worker; a running or failed download goes on there. All data in: it completes into
     /// @p dir instead. Empty: started; else why not (English).
     [[nodiscard]] QString moveTo(const ::ed3k::Root& root, const QString& dir);
-    /// Unfinished: stopped, its part file deleted. Complete: leaves the list and the own share
-    /// (the file stays).
+    /// Unfinished: stopped, its part file deleted, the root remembered (wasCancelled). Complete:
+    /// leaves the list and the own share (the file stays).
     bool cancel(const ::ed3k::Root& root);
+    /// Cancelled unfinished before, while rememberCancelledFiles (eD2K's cancelled.met).
+    [[nodiscard]] bool wasCancelled(const ::ed3k::Root& root) const { return m_cancelled.contains(root); }
     bool setPriority(const ::ed3k::Root& root, int priority);
     bool setCategory(const ::ed3k::Root& root, int category);
     /// Rename (Mass Rename): an unfinished download's file name to be, a complete one's file
@@ -433,6 +452,7 @@ private:
     [[nodiscard]] static QString freePath(const QString& path);
 
     std::map<::ed3k::Root, Entry> m_entries;
+    Ed3kCancelledFiles m_cancelled;
     int m_nextId = 0;
     QStringList m_tempDirs;
     QString m_incomingDir;

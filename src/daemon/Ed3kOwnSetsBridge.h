@@ -16,6 +16,7 @@ namespace eMule {
 
 namespace ed3k {
 class Ed3kOwnSets;
+class Ed3kSiteServer;
 } // namespace ed3k
 
 namespace Ed3kOwnSetsBridge {
@@ -31,6 +32,12 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 
 /// GetEd3kOwnSets, also what PushEd3kOwnSetsChanged carries.
 [[nodiscard]] QCborMap ownSetsToCbor();
+
+/// The website server whose posts (name.md §6.6, IPC 1248/1249, push 1082) are answered here; null when absent.
+void setSites(ed3k::Ed3kSiteServer* sites);
+
+/// Broadcasts PushEd3kSitePost for as long as @p sites lives.
+void connectPostPushes(ed3k::Ed3kSiteServer& sites, std::function<void(const Ipc::IpcMessage&)> broadcast);
 
 /// Broadcasts PushEd3kOwnSetsChanged for as long as @p sets lives.
 void connectPushes(ed3k::Ed3kOwnSets& sets, std::function<void(const Ipc::IpcMessage&)> broadcast);

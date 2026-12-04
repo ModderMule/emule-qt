@@ -370,6 +370,8 @@ bool Ed3kDownloads::cancel(const ffi::Root& root)
         else
             QFile::remove(e.info.partPath);
         removeState(e);
+        m_cancelled.add(root);   // rememberCancelledFiles gated there
+        m_cancelled.save();
         logInfo(QStringLiteral("download of \"%1\" cancelled").arg(e.info.name));
     } else if (isShared(root)) {
         // a complete file leaves the own share (its reads name the row); the share list
@@ -1257,6 +1259,7 @@ void Ed3kDownloads::onTick()
 
 void Ed3kDownloads::load()
 {
+    m_cancelled.load(joinDir(QStringLiteral("cancelled.met")));
     const QByteArray raw = readBlob(statePath());
     if (raw.isEmpty())
         return;
@@ -1571,6 +1574,8 @@ void Ed3kDownloads::dropSharedDuplicate(const ffi::Root& root)
     if (const Entry* e = entryOf(root))
         logInfo(QStringLiteral("download of \"%1\" dropped: the file is shared already").arg(e->info.name));
     (void)cancel(root);
+    if (m_cancelled.remove(root))   // not the user's cancel
+        m_cancelled.save();
 }
 
 void Ed3kDownloads::setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player)

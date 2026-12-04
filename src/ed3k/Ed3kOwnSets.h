@@ -43,8 +43,15 @@
 ///   node's issuer key (issueCert, §3.2).
 ///
 /// ToDo: kind 3 of subscription.md §2 (a paid hidden set, `paid=1`) is not offered.
-/// ToDo: co-owners with `required` above 1 (cosignatures collected outside ed3k, §1.2, §1.3).
-/// ToDo: a part under the anonymous key (no anonymous twin of setPartPublish yet).
+/// ToDo: co-owners with `required` above 1 in the GUI (packmule has it: setManifestWriteJoint
+/// gives a draft, setManifestCosign / setJointStatus; the draft and head cosignatures go
+/// between the co-owners outside ed3k, §1.2, §1.3).
+/// - was: ToDo: a part under the anonymous key (no anonymous twin of setPartPublish yet).
+///   (done: a part and a co-owned set publish under either key, setPartPublish /
+///   setPublishJoint with the set's key)
+/// - Posts from websites (name.md §6.6): postAuthor() says what a post would be published as,
+///   post() writes the posted files into the part's folder (a new part: own-sets/posts/<part
+///   id>, its own key) and publishes a new version.
 /// - was: ToDo: members are not watched: a changed folder needs "Publish New Version" (or a
 ///   restart) (done: setWatchFolders, pref ed3kOwnSetsWatch: the folders of published sets and
 ///   their subfolders on a SharedDirWatcher; a change whose scan differs publishes a new version).
@@ -212,6 +219,25 @@ public:
     /// A certificate of this node's issuer key for @p authorKey (base32 or hex) and @p name,
     /// valid @p days (0: no end), as text to hand to the author (`ed3kcert:…`).
     std::expected<QString, QString> issueCert(const QString& authorKey, const QString& name, int days);
+    /// What a post from a website of the set (@p owner, @p setId) would be published as
+    /// (name.md §6.6): this node's part of it, if any.
+    struct PostAuthor {
+        bool canPost = true;          ///< false: @c why (a part of a list of files, not running)
+        QString why;
+        QString partId;               ///< empty: none yet, made at the first post
+        std::optional<::ed3k::Key32> key;      ///< the part's author key
+        QString keyText;                       ///< it in base32
+        std::optional<::ed3k::Key32> issuer;   ///< of its certificate (valid now)
+        QString certName;
+        std::uint64_t nextSeq = 1;
+        std::map<QString, std::uint64_t> files;   ///< path → size of the version held
+    };
+    [[nodiscard]] PostAuthor postAuthor(const ::ed3k::Key32& owner, const QByteArray& setId) const;
+    /// The user said yes to a post (§6.6): @p files (path in the part, data) written into the
+    /// part's folder (a posted path replacing the file there), a new version published; no part
+    /// yet: one made in own-sets/posts/<hex> titled @p title. The part's id.
+    std::expected<QString, QString> post(const ::ed3k::Key32& owner, const QByteArray& setId, const QString& title,
+                                         const std::vector<std::pair<QString, QByteArray>>& files);
     /// A new version: the folder scanned again (or the files), seq + 1. A set unpublished is
     /// published again.
     std::expected<void, QString> publishNewVersion(const QString& id);

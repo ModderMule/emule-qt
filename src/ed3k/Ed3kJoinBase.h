@@ -851,6 +851,10 @@ private:
     bool waitTurn(const ffi::Root& root, const ffi::Source& source);
     /// The node a stream of this join holds.
     [[nodiscard]] std::optional<TurnNode> nodeHeldBy(std::uint64_t stream) const;
+    /// A hint source's stream answered from @p node: its turn re-keyed from the hint bytes to the node.
+    void nodeAnswered(std::uint64_t stream, const ffi::NodeId& node);
+    /// @p source as the node a turn is held at when its hint bytes match one, else unchanged.
+    [[nodiscard]] ffi::Source heldNodeOf(const ffi::Root& root, const ffi::Source& source) const;
     /// @p node under the key the download of @p root is under.
     [[nodiscard]] TurnNode turnNode(const ffi::Root& root, const ffi::NodeId& node) const;
     /// The node is free: the next waiting download takes it (its FileRequest replaces an

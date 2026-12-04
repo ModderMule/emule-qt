@@ -478,18 +478,25 @@ const Ed3kJoinBase::Download* Ed3kJoinBase::downloadOf(const ffi::Root& root) co
     return it == m_downloads.end() ? nullptr : it->second.get();
 }
 
-void Ed3kJoinBase::addSource(const ffi::Root& root, const ffi::Source& source)
+void Ed3kJoinBase::addSource(const ffi::Root& root, const ffi::Source& hinted)
 {
     auto* e = m_session.engine();
     const auto it = m_downloads.find(root);
     if (!e || it == m_downloads.end())
         return;
     Download& d = *it->second;
+    // a hint of a node held already (its Kad source came first): that node's stream, not a 2nd one
+    const ffi::Source source = heldNodeOf(root, hinted);
     // was: ToDo: turns at a source node (§12.5) for the anonymous node's downloads (done:
     // NodeTurns by key and node, the anonymous node's downloads take turns like the node's)
     // a node streaming this file already: e.g. a leaf with new relays since it was asked
-    if (refreshStream(root, source))
+    if (refreshStream(root, source)) {
+        // the hint's client is told by the stream it joined
+        if (hinted.hint && !source.hint)
+            if (const auto h = turns().holders.find(turnNode(root, source.id)); h != turns().holders.end())
+                onStreamOpened(root, h->second.stream, hinted);
         return;
+    }
     // was: if (d.streams.size() >= kMaxStreams || d.asked.contains(source.id)) (now by priority)
     if (d.streams.size() >= streamCap(d) || d.asked.contains(source.id))
         return;
@@ -2397,6 +2404,9 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
         const bool ours = m_streams.contains(fs->stream);
         if (ours && !fs->usable)
             (void)m_session.engine()->streamClose(m_session.now(), fs->stream);
+        // a hint source (§14.2): its turn goes under the node ID that answered
+        if (ours && fs->usable)
+            nodeAnswered(fs->stream, fs->node);
         if (ours)
             onStreamStatus(*fs);
     } else if (const auto* sc = std::get_if<ev::StreamClosed>(&event)) {
@@ -3727,6 +3737,52 @@ std::vector<std::uint64_t> Ed3kJoinBase::stillWanted(const Download& d) const
         if (!d.got.contains(off))
             wanted.push_back(off);
     return wanted;
+}
+
+void Ed3kJoinBase::nodeAnswered(std::uint64_t stream, const ffi::NodeId& node)
+{
+    const auto held = nodeHeldBy(stream);
+    if (!held || held->second == node)
+        return;
+    auto& t = turns();
+    const auto h = t.holders.find(*held);
+    // a Kad source of the same peer holds the node already: left as it is
+    const TurnNode real{held->first, node};
+    if (h == t.holders.end() || !h->second.source.hint || t.holders.contains(real))
+        return;
+    // keyed by the 12 hint bytes, its Hello / bytes / buddy were never found (rows showed "ed3k")
+    NodeTurns::Holder holder = std::move(h->second);
+    t.holders.erase(h);
+    holder.source.id = node;
+    holder.source.hint = false;
+    if (const auto d = m_downloads.find(holder.root); d != m_downloads.end())
+        d->second->asked.insert(node);
+    t.holders.emplace(real, std::move(holder));
+    if (auto w = t.waiting.extract(*held)) {
+        auto& q = t.waiting[real];
+        std::ranges::move(w.mapped(), std::back_inserter(q));
+    }
+    if (auto sw = t.queuedSwitch.extract(*held); sw && !t.queuedSwitch.contains(real)) {
+        sw.key() = real;
+        t.queuedSwitch.insert(std::move(sw));
+    }
+}
+
+ffi::Source Ed3kJoinBase::heldNodeOf(const ffi::Root& root, const ffi::Source& source) const
+{
+    if (!source.hint)
+        return source;
+    constexpr std::size_t kHintBytes = 12;   // userHashHint()
+    const ffi::KeyKind key = turnNode(root, source.id).first;
+    for (const auto& [node, h] : turns().holders)
+        if (node.first == key && !(node.second == source.id)
+            && std::equal(source.id.bytes.begin(), source.id.bytes.begin() + kHintBytes, node.second.bytes.begin())) {
+            ffi::Source full = source;
+            full.id = node.second;
+            full.hint = false;
+            return full;
+        }
+    return source;
 }
 
 } // namespace eMule::ed3k

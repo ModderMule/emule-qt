@@ -441,8 +441,54 @@ bool Ed3kNames::siteHeadPending(const ffi::Key32& key, const QByteArray& id) con
 
 void Ed3kNames::siteShown(const ffi::Key32& key, const QByteArray& id)
 {
-    if (const auto it = m_sites.find(siteKey(key, id)); it != m_sites.end())
-        it->second.shownAt = QDateTime::currentMSecsSinceEpoch();
+    const auto it = m_sites.find(siteKey(key, id));
+    if (it == m_sites.end())
+        return;
+    it->second.shownAt = QDateTime::currentMSecsSinceEpoch();
+    // §6.5: parts fresh while the site is open (the core: a round at most every 10 min; none
+    // without open parts)
+    auto* e = m_session.engine();
+    if (e && m_started && it->second.topic)
+        if (const auto started = e->setPartsCheck(m_session.now(), *it->second.topic); started && *started)
+            pumpSession();
+}
+
+std::vector<Ed3kNames::SitePart> Ed3kNames::siteParts(const ffi::Key32& key, const QByteArray& id) const
+{
+    std::vector<SitePart> out;
+    const auto it = m_sites.find(siteKey(key, id));
+    auto* e = m_session.engine();
+    if (it == m_sites.end() || it->second.parts.empty())
+        return out;
+    // the core's rules over the newest version; a site not followed shows none it has not dropped
+    std::optional<std::vector<ffi::Engine::PartShown>> shown;
+    if (e && it->second.topic)
+        if (auto s = e->setPartsShown(*it->second.topic))
+            shown = std::move(*s);
+    for (const auto& [author, p] : it->second.parts) {
+        if (shown && std::ranges::none_of(*shown, [&](const auto& x) { return x.author == author && x.root == p.root; }))
+            continue;
+        out.push_back(p);
+    }
+    return out;
+}
+
+std::uint64_t Ed3kNames::sitePartsChecked(const ffi::Key32& key, const QByteArray& id) const
+{
+    const auto it = m_sites.find(siteKey(key, id));
+    auto* e = m_session.engine();
+    if (it == m_sites.end() || !it->second.topic || !e)
+        return 0;
+    return e->setPartsChecked(*it->second.topic).value_or(0);
+}
+
+void Ed3kNames::addSitePart(const ffi::Key32& key, const QByteArray& id, const SitePart& part)
+{
+    Site& s = m_sites[siteKey(key, id)];
+    s.key = key;
+    s.id = id;
+    s.parts[part.author] = part;
+    emit sitePartsChanged(toBytes(key), id);
 }
 
 void Ed3kNames::setSiteShownMs(qint64 ms)
@@ -466,6 +512,7 @@ void Ed3kNames::expireSites()
         m_siteTopics.erase(*s.topic);
         s.topic.reset();
         s.manifest.clear();   // neither followed nor held: fetched again when shown again
+        s.parts.clear();      // and its parts with the next head check
         logEd3kDebug(QStringLiteral("ed3k: website set no longer shown nor held, unfollowed"));
     }
     pumpSession();
@@ -654,6 +701,15 @@ void Ed3kNames::onNameEvent(const ffi::Event& ev, bool* handled)
             *handled = true;
             onSiteManifest(sm->set, sm->file);
         }
+    } else if (const auto* sp = std::get_if<e::SetPart>(&ev)) {
+        // §6.5: a part of a site (not handled: Ed3kSets may follow the same set)
+        if (const auto t = m_siteTopics.find(sp->set); t != m_siteTopics.end())
+            if (const auto it = m_sites.find(t->second); it != m_sites.end()) {
+                SitePart part{sp->author, sp->seq, sp->root, sp->issuer, textOf(sp->name),
+                              QByteArray(reinterpret_cast<const char*>(sp->file.data()), qsizetype(sp->file.size()))};
+                it->second.parts[sp->author] = std::move(part);
+                emit sitePartsChanged(toBytes(it->second.key), it->second.id);
+            }
     } else if (const auto* sr = std::get_if<e::SetManifestRefused>(&ev)) {
         if (m_siteTopics.contains(sr->set)) {
             *handled = true;

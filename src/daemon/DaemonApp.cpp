@@ -840,6 +840,27 @@ bool DaemonApp::start()
         if (m_ipcServer)
             m_ipcServer->broadcast(msg);
     });
+    // name.md §6.5, §6.6: visitor parts of websites; a post is published as this node's part
+    m_ed3kSites->setPostAuthor([this](const ::ed3k::Key32& owner, const QByteArray& id) {
+        if (!m_ed3kOwnSets)
+            return ed3k::Ed3kOwnSets::PostAuthor{false, QStringLiteral("ed3k is not running")};
+        return m_ed3kOwnSets->postAuthor(owner, id);
+    });
+    // authors a followed filter list marks (bad verdicts), or the user's own list, are left out
+    m_ed3kSites->setAuthorHidden([this](const ::ed3k::Key32& author) {
+        if (!m_ed3kFilters)
+            return false;
+        const auto j = m_ed3kFilters->judgeOne(::ed3k::FilterSubject::Author, ::ed3k::nodeIdOfKey(author).bytes);
+        if (!j || j->shown)
+            return false;
+        const auto bad = [](::ed3k::FilterVerdict v) { return v != ::ed3k::FilterVerdict::None && v != ::ed3k::FilterVerdict::Good; };
+        return j->hide || j->refuse || (j->own && bad(j->own->first)) || std::ranges::any_of(j->said, [&](const auto& x) { return bad(x.verdict); });
+    });
+    Ed3kOwnSetsBridge::setSites(m_ed3kSites.get());
+    Ed3kOwnSetsBridge::connectPostPushes(*m_ed3kSites, [this](const IpcMessage& msg) {
+        if (m_ipcServer)
+            m_ipcServer->broadcast(msg);
+    });
     Ed3kSetsBridge::setBroadcast(m_ed3kLiveBroadcast.get());
     Ed3kSetsBridge::connectBroadcastPushes(*m_ed3kLiveBroadcast, [this](const IpcMessage& msg) {
         if (m_ipcServer)
@@ -1164,8 +1185,11 @@ bool DaemonApp::start()
             };
             b.isItem = [join](const QString& url) {
                 const auto items = join->items();
-                return std::any_of(items.cbegin(), items.cend(), [&url](const auto& it) { return it.url == url; });
+                return std::any_of(items.cbegin(), items.cend(), [&url](const auto& it) {
+                    return it.url == url || it.mirrors.contains(url);
+                });
             };
+            b.wasRemoved = [join](const QString& url) { return join->wasRemoved(url); };
             m_linkGrabber->setBackend(std::move(b));
         }
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::linkChecked, m_linkGrabber.get(),
@@ -1502,6 +1526,11 @@ void DaemonApp::stop()
     Ed3kSetsBridge::setBroadcast(nullptr);
     Ed3kPaidSellerBridge::setOwnSets(nullptr);
     Ed3kOwnSetsBridge::setOwnSets(nullptr);
+    Ed3kOwnSetsBridge::setSites(nullptr);
+    if (m_ed3kSites) {
+        m_ed3kSites->setPostAuthor({});
+        m_ed3kSites->setAuthorHidden({});
+    }
     if (m_ed3kOwnSets)
         m_ed3kOwnSets->stop();
     m_ed3kOwnSets.reset();

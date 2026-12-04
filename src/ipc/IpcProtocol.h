@@ -96,6 +96,7 @@ enum class IpcMsgType : int {
     /// [searchID: int] → bool. Next page of a finished Usenet / torrent (Server)
     /// search whose PushSearchState said hasMore; false when it has none.
     SearchMore           = 157,
+    /// hashes: MD4 hex, ed3k "<root>[:<md4>]", or a torrent id "bt:v1:<hex>" (list, else BT history)
     GetKnownTypes        = 156,  ///< [hashes: QCborArray of strings] → [types: QCborArray of ints, localFolders: QCborArray of strings]
     /// [afterHash?, limit?] -> {files: [row], more, total}. Rows in hash order behind
     /// afterHash; no fields = all rows in one reply (may not fit a frame for a large share).
@@ -950,7 +951,10 @@ enum class IpcMsgType : int {
     /// (inclusive), complete, skipped (not selected for download), canRecover}] or error.
     /// What Preview of a torrent file opens; fetch: its first and last pieces come first.
     GetTorrentFilePreview   = 824,
-    // 825 free (was RecoverTorrentArchive, now CreateArchivePreview 1237)
+    /// [items: array of magnet strings or .torrent bytes] -> [ok, types: array of int]. Each in
+    /// GetKnownTypes numbering: 2 in the list, 3 removed complete, 4 removed unfinished (BT
+    /// history, rememberCancelledFiles), 5 none or unreadable. Engine off: history only.
+    GetTorrentKnownTypes    = 825,   // was RecoverTorrentArchive, now CreateArchivePreview 1237
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //
@@ -1221,7 +1225,7 @@ enum class IpcMsgType : int {
     /// [id, dir ("" the default)] -> [ok] — refused once a file of the set is downloaded
     SetEd3kSetFolder        = 1241,
 
-    // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; 1245-1249 free for it
+    // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; (was: 1245-1249 free for it; now multi-author sets)
     /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
     ///   (pieces), total, lastUse (s), pinnedUntil (s), seed, whole, root (hex, "" unknown),
     ///   sold}]}]
@@ -1251,6 +1255,13 @@ enum class IpcMsgType : int {
     /// [invite ("ed3kgrant:…"), title, folder ("" = files), files: [path]] -> [ok, {id}] — joins
     /// another's set as a co-owner with this node's co-owner key (§1)
     JoinEd3kCoOwner         = 1247,
+    /// [] -> [ok, {posts: [post]}] — posts from websites waiting for the user's yes (name.md §6.6);
+    /// post = {id, link (of the set), title, files: [{path, size}], authorKey (base32; "" = a new
+    /// key at the yes), certName}
+    GetEd3kSitePosts        = 1248,
+    /// [id, yes] -> [ok, {partId}] — the user's answer to a post: yes publishes it as a new version
+    /// of this node's part of the set (Ed3kOwnSets::post), no drops it; [false, {error}]: gone or failed
+    AnswerEd3kSitePost      = 1249,
 
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
@@ -1764,6 +1775,9 @@ enum class IpcMsgType : int {
     /// [{...GetEd3kStatus "hide"...}] — hiding started or stopped, paths built or lost, or a
     /// file moved key (a state push): the status, Shared Files and ed3k transfers' Key column
     PushEd3kHideChanged    = 1081,
+    /// [post] — a website posted (name.md §6.6): ask the user, answer with AnswerEd3kSitePost
+    /// (post as GetEd3kSitePosts)
+    PushEd3kSitePost       = 1082,
 
     // hoster links (1150-1159)
     /// [item] — added or changed; coalesced on the id

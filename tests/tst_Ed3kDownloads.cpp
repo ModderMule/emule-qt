@@ -149,6 +149,7 @@ private slots:
     void pauseAndResume();
     void aCopyToAnotherVolumeRunsOnAWorker();
     void aPartFileIsTakenUpAfterARestart();
+    void aCancelledRootIsRememberedAfterARestart();
     void blockValuesOutliveTwoRestarts_data();
     void blockValuesOutliveTwoRestarts();
     void uncheckedHttpBytesAreCheckedByPeerValues();
@@ -301,6 +302,40 @@ void tst_Ed3kDownloads::pauseAndResume()
     QVERIFY(!d.contains(a.root));
     QVERIFY(QFile::exists(QDir(db.path()).filePath(QStringLiteral("in/p.bin"))));
     d.stop();
+}
+
+// ed3k/cancelled.met: eD2K's cancelled.met for roots, rememberCancelledFiles governs it
+void tst_Ed3kDownloads::aCancelledRootIsRememberedAfterARestart()
+{
+    const bool was = thePrefs.rememberCancelledFiles();
+    thePrefs.setRememberCancelledFiles(true);
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = QDir(db.path()).filePath(QStringLiteral("temp"));
+    const QString in = QDir(db.path()).filePath(QStringLiteral("in"));
+    ::ed3k::Root root;
+    root.bytes.fill(0x5A);
+    ::ed3k::Root other;
+    other.bytes.fill(0x5B);
+    {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        QVERIFY(d.add({root, 5 * kBlock, QStringLiteral("c.bin"), {}, {}, 0, true, 1}).has_value());
+        QVERIFY(!d.wasCancelled(root));
+        QVERIFY(d.cancel(root));
+        QVERIFY(d.wasCancelled(root));
+        QVERIFY(!d.wasCancelled(other));
+        d.stop();
+    }
+    Ed3kDownloads d(b, db.path());
+    QVERIFY(d.wasCancelled(root));
+    QVERIFY(!d.wasCancelled(other));
+    thePrefs.setRememberCancelledFiles(false);   // off forgets
+    QVERIFY(!d.wasCancelled(root));
+    thePrefs.setRememberCancelledFiles(was);
 }
 
 void tst_Ed3kDownloads::aPartFileIsTakenUpAfterARestart()

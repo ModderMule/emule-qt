@@ -322,7 +322,7 @@ QString localFolderOf(const uint8* hash)
 
 /// determineKnownType() for an ed3k row: its 16 B hash is half the root, no MD4. An ed3k
 /// download of the root, else the MD4 (the row's alias, or a shared file hashed to that
-/// root) through the eD2K lists. @p sharedRoots: Ed3kBridge::sharedRootIndex(), built lazily.
+/// root) through the eD2K lists, else ed3k's own cancelled list. @p sharedRoots: Ed3kBridge::sharedRootIndex(), built lazily.
 SearchFile::KnownType determineEd3kKnownType(const QByteArray& root, QByteArray md4,
                                              std::optional<QHash<QByteArray, QByteArray>>& sharedRoots,
                                              QString& folder)
@@ -350,6 +350,8 @@ SearchFile::KnownType determineEd3kKnownType(const QByteArray& root, QByteArray 
         folder = dlFolder;
         return SearchFile::KnownType::Downloaded;
     }
+    if (Ed3kDownloadsBridge::wasCancelled(root))
+        return SearchFile::KnownType::Cancelled;
     return SearchFile::KnownType::Unknown;
 }
 
@@ -1713,6 +1715,11 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
             QString folder;
             types.append(static_cast<int>(determineEd3kKnownType(root, md4, sharedRoots, folder)));
             folders.append(folder);
+        } else if (hashStr.startsWith(QStringLiteral("bt:"))) {
+            // torrent id: in the list, or its history (BtBridge::knownTypeOf)
+            const int t = BtBridge::knownTypeOf(hashStr);
+            types.append(t != 0 ? t : static_cast<int>(SearchFile::KnownType::Unknown));
+            folders.append(QString());
         } else if (hexToHash(hashStr, hashBuf)) {
             types.append(static_cast<int>(determineKnownType(hashBuf)));
             folders.append(localFolderOf(hashBuf));

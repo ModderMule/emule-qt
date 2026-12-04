@@ -329,6 +329,14 @@ void tst_Ed3kEd2kJoin::aHintedSourceIsUsedOverEd3k()
     // QTRY counts steps, not wall time, and retries on failure: well under the 300 s watchdog
     QTRY_COMPARE_WITH_TIMEOUT(client->ed3kRoute(), Ed3kRoute::Preferred, 30000);
     QCOMPARE(client->downloadStateDisplayString(), QStringLiteral("ViaEd3k"));
+    // its source row goes by the node that answered, not the 12 hint bytes: Hello (agent) found
+    const auto root = *join.rootOf(md4);
+    const auto node = *w.a.nodeId();
+    QTRY_VERIFY_WITH_TIMEOUT(std::ranges::any_of(join.sourcesOf(root), [&](const auto& s) { return s.node == node; }), 10000);
+    QVERIFY(std::ranges::none_of(join.sourcesOf(root), [&](const auto& s) { return !(s.node == node); }));
+    const auto hello = w.b.engine()->peerHello(node);
+    QVERIFY(hello.has_value());
+    QVERIFY(!hello->agent.empty());
 
     // a legacy hash is no hint
     auto legacy = std::make_unique<UpDownClient>();

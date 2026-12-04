@@ -6,6 +6,7 @@
 /// Manages known.met and cancelled.met persistence, hash-based lookup
 /// of completed files. Thread-safe for read operations.
 
+#include "files/DownloadHistory.h"
 #include "utils/Types.h"
 
 #include <QString>
@@ -113,14 +114,10 @@ public:
 
 private:
     bool loadKnownFiles();
-    bool loadCancelledFiles();
     /// What reading one .met file came to. Entries read before damage stay loaded.
     enum class MetRead { Ok, Missing, Damaged };
     /// @p ed3kOnly: known_ed3k.met (root ahead of each record)
     MetRead readKnownMet(const QString& filePath, bool ed3kOnly = false);
-    MetRead readCancelledMet(const QString& filePath);
-    void saveCancelledFiles();
-    MD4Key makeCancelledKey(const uint8* hash) const;
 
     std::unordered_map<MD4Key, KnownFile*> m_filesMap;
     /// Same records by file size, for findKnownFile(): a scan asks once per file on
@@ -128,8 +125,7 @@ private:
     std::unordered_multimap<uint64, KnownFile*> m_bySize;
     void indexBySize(KnownFile* file);
     void unindexBySize(const KnownFile* file);
-    std::unordered_set<MD4Key> m_cancelledFiles;
-    uint32 m_cancelledSeed = 0;
+    Ed2kCancelledFiles m_cancelled;   ///< cancelled.met
     uint32 m_lastSaveTime = 0;
     uint32 m_dirtySince = 0;   ///< first unsaved record's time, 0 = clean
     QString m_configDir;

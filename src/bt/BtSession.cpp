@@ -1800,6 +1800,16 @@ std::expected<BtTorrentPreview, QString> BtSession::inspectTorrentFile(const QBy
     return BtTorrentView::preview(*atp);
 }
 
+QString BtSession::idOf(const QByteArray& torrentOrMagnet)
+{
+    const bool link = torrentOrMagnet.startsWith("magnet:") || torrentOrMagnet.startsWith("ed3k:");
+    const auto atp = link ? BtAddSource::fromMagnet(QString::fromUtf8(torrentOrMagnet))
+                          : BtAddSource::fromTorrentFile(torrentOrMagnet);
+    if (!atp)
+        return {};
+    return BtTorrentView::idOf(atp->ti ? atp->ti->info_hashes() : atp->info_hashes);
+}
+
 BtAddResult BtSession::addMagnet(const QString& uri, const QString& savePath, bool paused, std::optional<bool> i2pOnly,
                                  std::optional<bool> stopAfterMetadata)
 {
@@ -1885,6 +1895,8 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     if (!d->ses || (!h.is_valid() && pending == d->adding.end()))
         return false;
     const lt::info_hash_t hashes = d->hashesOf(id);
+    const auto leaving = d->rows.find(id);
+    const bool complete = leaving != d->rows.end() && isComplete(leaving->second);
     d->cancelLocate(id);
     d->storageHeld.remove(id);
     lt::remove_flags_t flags = deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{};
@@ -1950,6 +1962,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         return true;
     }
     BackgroundFileWriter::instance().removeWithBak(d->resumePath(id));
+    emit torrentLeft(id, complete);
     emit torrentRemoved(id);
     return true;
 }

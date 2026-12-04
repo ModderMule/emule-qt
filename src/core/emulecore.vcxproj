@@ -279,6 +279,7 @@
     <ClCompile Include="kademlia\KadUInt128.cpp" />
     <ClCompile Include="kademlia\Kademlia.cpp" />
     <ClCompile Include="files\KnownFile.cpp" />
+    <ClCompile Include="files\DownloadHistory.cpp" />
     <ClCompile Include="files\KnownFileList.cpp" />
     <ClCompile Include="net\LastCommonRouteFinder.cpp" />
     <ClCompile Include="net\ListenSocket.cpp" />
@@ -636,6 +637,7 @@
     <ClInclude Include="kademlia\KadUInt128.h" />
     <QtMoc Include="kademlia\Kademlia.h" />
     <QtMoc Include="files\KnownFile.h" />
+    <ClInclude Include="files\DownloadHistory.h" />
     <ClInclude Include="files\KnownFileList.h" />
     <QtMoc Include="net\LastCommonRouteFinder.h" />
     <QtMoc Include="net\ListenSocket.h" />

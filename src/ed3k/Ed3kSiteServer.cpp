@@ -3,13 +3,16 @@
 
 #include "Ed3kSiteServer.h"
 
+#include "Ed3kJoinBase.h"
 #include "Ed3kSession.h"
+#include "Ed3kSetManifest.h"
 #include "Ed3kSets.h"
 
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QHttpHeaders>
 #include <QHttpServer>
 #include <QHttpServerRequest>
@@ -173,6 +176,39 @@ RangeAsk parseRange(const QByteArray& header, std::uint64_t size)
     return {RangeAsk::One, first, last};
 }
 
+/// Bytes [first, first + len) of a file, read only: the body of a member on disk. Not
+/// sequential: QHttpServerResponder sends Content-Length and reads it in steps as the
+/// socket drains (a large file never whole in memory).
+class FileWindow final : public QIODevice {
+public:
+    FileWindow(std::unique_ptr<QFile> file, std::uint64_t first, std::uint64_t len) : m_f(file.release()), m_first(first), m_len(len)
+    {
+        m_f->setParent(this);   // owned as a child
+        QIODevice::open(QIODevice::ReadOnly);
+    }
+    [[nodiscard]] bool isSequential() const override { return false; }
+    [[nodiscard]] qint64 size() const override { return qint64(m_len); }
+    bool seek(qint64 pos) override { return pos >= 0 && std::uint64_t(pos) <= m_len && QIODevice::seek(pos); }
+
+protected:
+    qint64 readData(char* data, qint64 maxSize) override
+    {
+        const std::uint64_t at = std::uint64_t(pos());
+        if (at >= m_len)
+            return 0;
+        const qint64 n = qint64(std::min<std::uint64_t>(std::uint64_t(maxSize), m_len - at));
+        if (!m_f->seek(qint64(m_first + at)))
+            return -1;
+        return m_f->read(data, n);
+    }
+    qint64 writeData(const char*, qint64) override { return -1; }
+
+private:
+    QFile* m_f = nullptr;
+    std::uint64_t m_first = 0;
+    std::uint64_t m_len = 0;
+};
+
 } // namespace
 
 Ed3kSiteServer::Ed3kSiteServer(Ed3kSession& session, Ed3kNames& names, QObject* parent)
@@ -234,6 +270,21 @@ QString Ed3kSiteServer::originUrl(const ffi::Key32& key, const QByteArray& id, c
 void Ed3kSiteServer::setFetchingSince(const ffi::Key32& key, const QByteArray& id, qint64 secs)
 {
     m_fetching[fetchKey(key, id)] = secs;
+}
+
+std::vector<Ed3kSiteServer::Post> Ed3kSiteServer::posts() const
+{
+    return m_posts;
+}
+
+std::optional<Ed3kSiteServer::Post> Ed3kSiteServer::takePost(quint64 id)
+{
+    const auto it = std::ranges::find_if(m_posts, [&](const Post& p) { return p.id == id; });
+    if (it == m_posts.end())
+        return std::nullopt;
+    Post p = std::move(*it);
+    m_posts.erase(it);
+    return p;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,9 +355,13 @@ void Ed3kSiteServer::onRequest(const QHttpServerRequest& req, QHttpServerRespond
         answer(resp, gate ? gate->status : 421, {}, kPlain);
         return;
     }
-    // ToDo: visitor parts (§6.6); until then every POST is a set without open (405)
+    // was: ToDo: visitor parts (§6.6); until then every POST is a set without open (405)
+    // (done: servePost; a name's host has no parts: 405)
     if (req.method() == QHttpServerRequest::Method::Post) {
-        answer(resp, 405, {}, kPlain);
+        if (kind != ED3K_SITE_HOST_SET)
+            answer(resp, 405, {}, kPlain);
+        else
+            servePost(req, resp, host->key, QByteArray(host->text.data(), qsizetype(host->text.size())));
         return;
     }
     auto p = std::make_unique<Pending>(std::move(resp));
@@ -372,8 +427,13 @@ void Ed3kSiteServer::onRequest(const QHttpServerRequest& req, QHttpServerRespond
 void Ed3kSiteServer::servePage(std::unique_ptr<Pending> p, const QByteArray& manifest)
 {
     const QByteArray path = p->path.toLatin1();
-    const auto page = ffi::sitePage(std::span(reinterpret_cast<const std::uint8_t*>(manifest.constData()), std::size_t(manifest.size())),
-                                    viewOf(path), true);
+    const auto mspan = std::span(reinterpret_cast<const std::uint8_t*>(manifest.constData()), std::size_t(manifest.size()));
+    // §6.5: below Open.dir the visitors' parts
+    if (const auto where = ffi::sitePartPath(mspan, viewOf(path)); where && where->kind != ED3K_SITE_PART_OWNER) {
+        servePart(std::move(p), manifest, *where);
+        return;
+    }
+    const auto page = ffi::sitePage(mspan, viewOf(path), true);
     if (!page) {
         // §6.1: a set that is no website is shown as a set, for download
         // was: ToDo: offer the set for download in the GUI (file-set.md §2.3) (done: setOffered →
@@ -383,6 +443,12 @@ void Ed3kSiteServer::servePage(std::unique_ptr<Pending> p, const QByteArray& man
         answer(p->responder, page.error() == ffi::Error::NotFound ? 404 : 502, "not a website\n", kPlain, p->head);
         return;
     }
+    serveMember(std::move(p), manifest, *page, Ed3kNames::kSiteMemberMax);
+}
+
+void Ed3kSiteServer::serveMember(std::unique_ptr<Pending> p, const QByteArray& manifest, const ffi::SitePage& pg, std::uint64_t fetchMax)
+{
+    const ffi::SitePage* page = &pg;
     const QByteArray headers = QByteArray::fromStdString(page->headers);
     if (!page->member) {
         answer(p->responder, page->status, {}, headers, p->head);
@@ -418,6 +484,17 @@ void Ed3kSiteServer::servePage(std::unique_ptr<Pending> p, const QByteArray& man
         answer(p->responder, page->status, *bytes, member, p->head);
         return;
     }
+    // a whole copy here (shared: the user downloaded that part, the user's own file, a folder
+    // scan; verified when hashed): read from disk, never fetched
+    // was: ToDo: a part file above 1 MiB the user downloaded is served from the site cache
+    // only (done: localCopyPath, serveFromDisk)
+    if (serveFromDisk(*p, *page, member, ask.kind == RangeAsk::One ? std::optional{std::pair{ask.first, ask.last}} : std::nullopt))
+        return;
+    // §6.5: a part file above the size fetched without the user: the user downloads it first
+    if (page->size > fetchMax) {
+        answer(p->responder, 403, "This file of a visitor is large: download that part in eMuleQt first.\n", kPlain, p->head);
+        return;
+    }
     // only verified bytes are sent: the member is fetched first (§6.3)
     if (!m_names.fetchSiteMember(page->root, page->size)) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: website member of %1 B not fetched").arg(page->size); });
@@ -438,6 +515,142 @@ void Ed3kSiteServer::servePage(std::unique_ptr<Pending> p, const QByteArray& man
             return;
     }
     park(std::move(p));
+}
+
+void Ed3kSiteServer::servePart(std::unique_ptr<Pending> p, const QByteArray& manifest, const ffi::SitePartPath& where)
+{
+    const auto owner = std::span(reinterpret_cast<const std::uint8_t*>(manifest.constData()), std::size_t(manifest.size()));
+    std::vector<Ed3kNames::SitePart> parts = m_names.siteParts(p->key, p->id);
+    if (m_authorHidden)
+        std::erase_if(parts, [&](const Ed3kNames::SitePart& x) { return m_authorHidden(x.author); });
+    switch (where.kind) {
+    case ED3K_SITE_PART_LISTING: {
+        std::vector<ffi::SiteListedPart> listed;
+        listed.reserve(parts.size());
+        std::vector<std::string> names;
+        names.reserve(parts.size());
+        for (const auto& x : parts) {
+            names.push_back(x.name.toStdString());
+            listed.push_back({x.author, x.issuer, names.back(), x.seq,
+                              std::span(reinterpret_cast<const std::uint8_t*>(x.file.constData()), std::size_t(x.file.size()))});
+        }
+        const auto l = ffi::siteListing(owner, m_names.sitePartsChecked(p->key, p->id), listed);
+        if (!l) {
+            answer(p->responder, 502, {}, kPlain, p->head);
+            return;
+        }
+        answer(p->responder, 200, QByteArray::fromStdString(l->json), QByteArray::fromStdString(l->headers), p->head);
+        return;
+    }
+    case ED3K_SITE_PART_FILE: {
+        const auto it = std::ranges::find_if(parts, [&](const auto& x) { return ffi::nodeIdOfKey(x.author) == where.author; });
+        if (it == parts.end()) {
+            answer(p->responder, 404, {}, kPlain, p->head);
+            return;
+        }
+        const auto page = ffi::sitePartPage(std::span(reinterpret_cast<const std::uint8_t*>(it->file.constData()), std::size_t(it->file.size())),
+                                            where.inner);
+        if (!page) {
+            answer(p->responder, 502, {}, kPlain, p->head);
+            return;
+        }
+        serveMember(std::move(p), manifest, *page, ED3K_SITE_PART_FETCH_MAX);
+        return;
+    }
+    case ED3K_SITE_PART_DIR:
+        answer(p->responder, 404, {}, kPlain, p->head);   // a GET there: nothing; a POST goes there
+        return;
+    default:
+        answer(p->responder, where.status ? where.status : 404, {}, kPlain, p->head);
+        return;
+    }
+}
+
+void Ed3kSiteServer::servePost(const QHttpServerRequest& req, QHttpServerResponder& resp, const ffi::Key32& key, const QByteArray& id)
+{
+    const QByteArray manifest = m_names.siteManifest(key, id);
+    const auto owner = std::span(reinterpret_cast<const std::uint8_t*>(manifest.constData()), std::size_t(manifest.size()));
+    const QByteArray path = req.url().path(QUrl::FullyEncoded).toLatin1();
+    // the path first: a set not held, without open parts, or another path: 405 (§6.6)
+    const auto where = manifest.isEmpty() ? ffi::Result<ffi::SitePartPath>(std::unexpected(ffi::Error::NotFound))
+                                          : ffi::sitePartPath(owner, viewOf(path));
+    if (!where || where->kind != ED3K_SITE_PART_DIR) {
+        answer(resp, 405, {}, kPlain);
+        return;
+    }
+    m_names.siteShown(key, id);
+    const qint64 now = nowMs();
+    std::erase_if(m_posts, [&](const Post& x) { return now - x.at > kPostKeepMs; });
+    if (std::ranges::any_of(m_posts, [&](const Post& x) { return x.key == key && x.setId == id; })) {
+        answer(resp, 429, "A post to this site waits for an answer in eMuleQt.\n", kPlain);
+        return;
+    }
+    const QByteArray body = req.body();
+    const auto read = ffi::sitePostRead(viewOf(req.value("content-type")), std::as_bytes(std::span(body.constData(), std::size_t(body.size()))));
+    if (!read) {
+        answer(resp, read.error() == ffi::Error::TooLarge ? 413 : 400, {}, kPlain);
+        return;
+    }
+    if (read->files.empty()) {
+        answer(resp, 400, "nothing posted\n", kPlain);
+        return;
+    }
+    if (!m_postAuthor) {
+        answer(resp, 503, {}, kPlain);
+        return;
+    }
+    const Ed3kOwnSets::PostAuthor a = m_postAuthor(key, id);
+    if (!a.canPost) {
+        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a post to a website refused (%1)").arg(a.why); });
+        answer(resp, 403, "This post cannot be published here: " + a.why.toUtf8() + "\n", kPlain);
+        return;
+    }
+    // the posted files over the version held (a posted path replaces the file there)
+    std::map<QString, std::uint64_t> files = a.files;
+    Post post;
+    for (const auto& [name, data] : read->files) {
+        const QString path = QString::fromStdString(name);
+        files[path] = std::uint64_t(data.size());
+        post.files.emplace_back(path, QByteArray(reinterpret_cast<const char*>(data.data()), qsizetype(data.size())));
+    }
+    std::uint64_t total = 0;
+    for (const auto& [path, size] : files)
+        total += size;
+    // a new author has no change of its own: any key not named stands for it
+    const ffi::Key32 author = a.key.value_or(ffi::Key32{});
+    const auto limits = ffi::sitePartLimits(owner, author, a.issuer, a.nextSeq);
+    if (!limits) {
+        answer(resp, 403,
+               limits.error() == ffi::Error::Denied && !a.issuer ? "This site takes posts of certified authors only.\n"
+                                                                  : "Your posts are not shown on this site.\n",
+               kPlain);
+        return;
+    }
+    if (total > limits->first || files.size() > limits->second) {
+        answer(resp, 413, {}, kPlain);
+        return;
+    }
+    post.id = m_nextPost++;
+    post.key = key;
+    post.setId = id;
+    if (const auto m = Ed3kSetManifest::parse(manifest))
+        post.title = m->title;
+    post.authorKey = a.keyText;
+    post.certName = a.certName;
+    post.at = now;
+    // _next: a path of this site only (§6.6); else 202
+    const QByteArray next = QByteArray::fromStdString(read->next);
+    const bool nextOk = next.startsWith('/') && !next.startsWith("//") && !next.contains('\r') && !next.contains('\n') && !next.contains('\\');
+    const QString base = originUrl(key, id);
+    m_posts.push_back(std::move(post));
+    logEd3k(QStringLiteral("ed3k: a website posted %1 file(s): waiting for the user's yes").arg(read->files.size()));
+    emit postWaiting(m_posts.back().id);
+    if (nextOk && !base.isEmpty()) {
+        const QByteArray location = base.toLatin1().chopped(1) + next;
+        answer(resp, 303, {}, kPlain + "Location: " + location + "\r\n");
+        return;
+    }
+    answer(resp, 202, {}, kPlain);
 }
 
 void Ed3kSiteServer::onSiteChanged(const QByteArray& key, const QByteArray& id)
@@ -645,6 +858,35 @@ void Ed3kSiteServer::answer(QHttpServerResponder& r, int status, const QByteArra
         r.write(h, code);
     else
         r.write(body, h, code);
+}
+
+bool Ed3kSiteServer::serveFromDisk(Pending& p, const ffi::SitePage& page, const QByteArray& headerLines,
+                                   const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range)
+{
+    const QString path = Ed3kJoinBase::localCopyPath(m_session, page.root, page.size);
+    if (path.isEmpty())
+        return false;
+    auto file = std::make_unique<QFile>(path);
+    // gone or changed since it was hashed: fetched as if not here
+    if (!file->open(QIODevice::ReadOnly) || std::uint64_t(file->size()) != page.size)
+        return false;
+    const std::uint64_t first = range ? range->first : 0;
+    const std::uint64_t len = range ? range->second - range->first + 1 : page.size;
+    QByteArray lines = headerLines;
+    int status = page.status;
+    if (range) {
+        status = 206;
+        lines += "Content-Range: bytes " + QByteArray::number(qulonglong(first)) + '-' + QByteArray::number(qulonglong(range->second)) + '/'
+                 + QByteArray::number(qulonglong(page.size)) + "\r\n";
+    }
+    logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: website member of %1 B from disk").arg(page.size); });
+    const auto code = static_cast<QHttpServerResponder::StatusCode>(status);
+    if (p.head || len == 0) {
+        p.responder.write(headersOf(lines + "Content-Length: " + QByteArray::number(qulonglong(len)) + "\r\n"), code);
+        return true;
+    }
+    p.responder.write(new FileWindow(std::move(file), first, len), headersOf(lines), code);
+    return true;
 }
 
 QHttpHeaders Ed3kSiteServer::headersOf(const QByteArray& headerLines)

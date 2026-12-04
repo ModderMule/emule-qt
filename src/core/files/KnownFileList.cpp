@@ -18,7 +18,6 @@
 #include "utils/ArgStr.h"
 
 #include <QFile>
-#include <QRandomGenerator>
 
 #include <span>
 #include <vector>
@@ -31,14 +30,7 @@ static constexpr uint32 kKnownFileListSaveInterval = MIN2S(11);
 // hash of a first session that ends early (crash, kill) and hashes it all again.
 static constexpr uint32 kKnownFileListDirtySaveDelay = MIN2S(1);
 
-// cancelled.met, MFC's layout (srchybrid/KnownFileList.cpp:44-48):
-//   <header 1><version 1><seed 4><count 4>[<keyedHash 16><tagCount 1>[tags] * count]
-// The tag count is always written as 0 and exists so a later version can add
-// fields without breaking this reader. An earlier port wrote 0xE1 with bare
-// 16-byte records; that file is dropped rather than migrated — see
-// loadCancelledFiles(), and note the seed bug meant its keys matched nothing.
-static constexpr uint8 kCancelledMetHeader = MET_HEADER_I64TAGS;
-static constexpr uint8 kCancelledMetVersion = 0x01;
+// cancelled.met: DownloadHistory (its layout is described there)
 // known_ed3k.met: ed3k-only records (KnownFile::isEd3kOnly), apart so known.met never
 // holds a key that is no eD2K hash (an older build would offer it)
 static constexpr uint8 kEd3kOnlyMetVersion = 0x01;
@@ -66,7 +58,8 @@ bool KnownFileList::init(const QString& configDir)
     bool ok = true;
     if (!loadKnownFiles())
         ok = false;
-    if (!loadCancelledFiles())
+    // off forgets, as in MFC (srchybrid/KnownFileList.cpp:126): DownloadHistory gates it
+    if (!m_cancelled.load(m_configDir + QStringLiteral("/cancelled.met")))
         ok = false;
     return ok;
 }
@@ -139,7 +132,7 @@ void KnownFileList::save()
         QFile::remove(tmpPath);
     }
 
-    saveCancelledFiles();
+    m_cancelled.save();
     m_lastSaveTime = static_cast<uint32>(std::time(nullptr));
     m_dirtySince = 0;
 }
@@ -151,8 +144,9 @@ void KnownFileList::save()
 std::size_t KnownFileList::memoryBytes() const
 {
     constexpr std::size_t kNode = sizeof(MD4Key) + 3 * sizeof(void*) + 16;
-    std::size_t n = (m_filesMap.size() + m_bySize.size() + m_cancelledFiles.size()) * kNode
-                  + (m_filesMap.bucket_count() + m_bySize.bucket_count() + m_cancelledFiles.bucket_count()) * sizeof(void*);
+    std::size_t n = (m_filesMap.size() + m_bySize.size()) * kNode
+                  + (m_filesMap.bucket_count() + m_bySize.bucket_count()) * sizeof(void*)
+                  + m_cancelled.memoryBytes();
     for (const auto& [key, file] : m_filesMap)
         n += file->memoryBytes();
     return n;
@@ -164,7 +158,7 @@ void KnownFileList::clear()
         delete file;
     m_filesMap.clear();
     m_bySize.clear();
-    m_cancelledFiles.clear();
+    m_cancelled.unload();
     totalTransferred = 0;
     totalRequested = 0;
     totalAccepted = 0;
@@ -393,46 +387,12 @@ bool KnownFileList::isFilePtrInList(const KnownFile* file) const
 
 void KnownFileList::addCancelledFileID(const uint8* hash)
 {
-    if (!thePrefs.rememberCancelledFiles())
-        return;
-    // Minted here, on the first insert, and never again — the seed is what every
-    // stored key was derived from, so generating it at save time (as this used to)
-    // wrote a header seed that disagreed with every record beneath it, and nothing
-    // matched after a restart. MFC mints it in the same place, and forces it
-    // non-zero for the same reason: 0 is the "not seeded yet" sentinel, so a
-    // genuinely zero seed would be re-minted on every call
-    // (srchybrid/KnownFileList.cpp:383-386).
-    if (m_cancelledSeed == 0)
-        m_cancelledSeed = (QRandomGenerator::global()->generate() % 0xFFFFFFFEu) + 1;
-    m_cancelledFiles.insert(makeCancelledKey(hash));
+    m_cancelled.add(hash);   // rememberCancelledFiles gated there
 }
 
 bool KnownFileList::isCancelledFileByID(const uint8* hash) const
 {
-    if (!thePrefs.rememberCancelledFiles())
-        return false;
-    return m_cancelledFiles.contains(makeCancelledKey(hash));
-}
-
-MD4Key KnownFileList::makeCancelledKey(const uint8* hash) const
-{
-    // The file stores MD5(seed || md4hash), never the hash itself, so reading it
-    // tells nobody which files were cancelled: without the seed a candidate hash
-    // cannot be tested, and two installations' files cannot be compared.
-    // Little-endian seed bytes, matching MFC's PokeUInt32.
-    uint8 seedLe[4];
-    seedLe[0] = static_cast<uint8>(m_cancelledSeed);
-    seedLe[1] = static_cast<uint8>(m_cancelledSeed >> 8);
-    seedLe[2] = static_cast<uint8>(m_cancelledSeed >> 16);
-    seedLe[3] = static_cast<uint8>(m_cancelledSeed >> 24);
-
-    MD4Key result;
-    QCryptographicHash md5(QCryptographicHash::Md5);
-    md5.addData(QByteArrayView(reinterpret_cast<const char*>(seedLe), 4));
-    md5.addData(QByteArrayView(reinterpret_cast<const char*>(hash), 16));
-    auto digest = md5.result();
-    std::memcpy(result.data.data(), digest.constData(), 16);
-    return result;
+    return m_cancelled.contains(hash);
 }
 
 // ---------------------------------------------------------------------------
@@ -464,75 +424,6 @@ bool KnownFileList::loadKnownFiles()
             return true;
     }
     return primary == MetRead::Missing; // no file at all is a first run
-}
-
-// ---------------------------------------------------------------------------
-// loadCancelledFiles
-// ---------------------------------------------------------------------------
-
-bool KnownFileList::loadCancelledFiles()
-{
-    const QString filePath = m_configDir + QStringLiteral("/cancelled.met");
-
-    // Off means forget, as it does in MFC (srchybrid/KnownFileList.cpp:126): the
-    // list is not read, and the next save writes it out empty.
-    if (!thePrefs.rememberCancelledFiles())
-        return true;
-
-    const MetRead primary = readCancelledMet(filePath);
-    if (primary == MetRead::Ok)
-        return true;
-
-    const QString bakPath = filePath + QStringLiteral(".bak");
-    if (QFileInfo(bakPath).size() > 0) {
-        logWarning(QStringLiteral("cancelled.met unusable, reading cancelled.met.bak"));
-        if (readCancelledMet(bakPath) == MetRead::Ok)
-            return true;
-    }
-    return primary == MetRead::Missing;
-}
-
-// ---------------------------------------------------------------------------
-// saveCancelledFiles
-// ---------------------------------------------------------------------------
-
-void KnownFileList::saveCancelledFiles()
-{
-    const QString filePath = m_configDir + QStringLiteral("/cancelled.met");
-    const QString tmpPath  = filePath + QStringLiteral(".tmp");
-    if (thePrefs.wantsFileSavingLog())
-        logDebug([&]() -> QString { return QStringLiteral("Saving cancelled files list file \"%1\"").arg(filePath); });
-
-    // No seed minting here: addCancelledFileID() owns that, so the header can never
-    // claim a seed the records below it were not derived from.
-    const bool remember = thePrefs.rememberCancelledFiles();
-
-    try {
-        QFile::remove(tmpPath);
-
-        {
-            SafeFile file(tmpPath, QIODevice::WriteOnly);
-            file.writeUInt8(kCancelledMetHeader);
-            file.writeUInt8(kCancelledMetVersion);
-            // Written whether or not the list is: an empty file that keeps its seed
-            // stays consistent with itself if the preference comes back on.
-            file.writeUInt32(m_cancelledSeed);
-            if (!remember) {
-                file.writeUInt32(0);
-            } else {
-                file.writeUInt32(static_cast<uint32>(m_cancelledFiles.size()));
-                for (const auto& key : m_cancelledFiles) {
-                    file.write(key.data.data(), 16);
-                    file.writeUInt8(0);   // tag count
-                }
-            }
-
-            commitAndReplace(file, tmpPath, filePath, theApp.commitFilesNow());
-        }
-    } catch (const std::exception& e) {
-        logError(QStringLiteral("Failed to save cancelled.met: %1").arg(QString::fromUtf8(e.what())));
-        QFile::remove(tmpPath);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -595,55 +486,6 @@ KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool
         return result;
     } catch (const std::exception& e) {
         logError(QStringLiteral("known.met load error: %1").arg(QString::fromUtf8(e.what())));
-        return MetRead::Damaged;
-    }
-}
-
-KnownFileList::MetRead KnownFileList::readCancelledMet(const QString& filePath)
-{
-    if (QFileInfo(filePath).size() <= 0)
-        return MetRead::Missing;
-
-    try {
-        SafeFile file(filePath, QIODevice::ReadOnly);
-
-        uint8 header = file.readUInt8();
-        if (header != kCancelledMetHeader) {
-            // Either MFC's pre-0x0F layout or this port's old 0xE1 one. Neither is
-            // worth converting: the 0xE1 files were written with a seed that never
-            // matched their own records, so there is nothing in them to recover.
-            logWarning(QStringLiteral("cancelled.met: unsupported header 0x%1, starting a new list")
-                           .arg(header, 2, 16, QChar(u'0')));
-            QFile::remove(filePath);
-            return MetRead::Ok;
-        }
-
-        uint8 version = file.readUInt8();
-        if (version > kCancelledMetVersion)
-            return MetRead::Damaged;
-
-        m_cancelledSeed = file.readUInt32();
-        if (m_cancelledSeed == 0) {
-            // An empty list written before anything was ever cancelled. Mint now so
-            // the first insert does not have to.
-            m_cancelledSeed = (QRandomGenerator::global()->generate() % 0xFFFFFFFEu) + 1;
-        }
-
-        uint32 count = file.readUInt32();
-        for (uint32 i = 0; i < count; ++i) {
-            MD4Key key;
-            file.read(key.data.data(), 16);
-            // Always 0 today. Read and discarded so a later version can add fields
-            // here without this reader losing its place.
-            for (uint8 t = file.readUInt8(); t > 0; --t)
-                Tag skipped(file, false);
-            m_cancelledFiles.insert(key);
-        }
-
-        logDebug(QStringLiteral("Loaded %1 cancelled file hashes").arg(m_cancelledFiles.size()));
-        return MetRead::Ok;
-    } catch (const std::exception& e) {
-        logError(QStringLiteral("cancelled.met load error: %1").arg(QString::fromUtf8(e.what())));
         return MetRead::Damaged;
     }
 }

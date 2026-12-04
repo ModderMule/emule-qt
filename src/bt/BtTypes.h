@@ -215,6 +215,13 @@ struct BtTorrentRow {
     int i2pMode = 0;
 };
 
+/// Every wanted byte is there (seeding, finished, or all done).
+[[nodiscard]] inline bool isComplete(const BtTorrentRow& t)
+{
+    return t.state == BtState::Seeding || t.state == BtState::Finished
+           || (t.hasMetadata && t.size > 0 && t.done >= t.size);
+}
+
 struct BtFileRow {
     int index = 0;
     /// relative to the save path, '/' separated

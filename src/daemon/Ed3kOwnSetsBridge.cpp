@@ -12,10 +12,12 @@
 #include "Ed3kOwnSets.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSets.h"
+#include "Ed3kSiteServer.h"
 
 #include <algorithm>
 
 #include <QObject>
+#include <QPointer>
 #endif
 
 namespace eMule::Ed3kOwnSetsBridge {
@@ -27,6 +29,7 @@ namespace {
 
 #ifdef EMULE_HAVE_ED3K
 ed3k::Ed3kOwnSets* s_sets = nullptr;
+QPointer<ed3k::Ed3kSiteServer> s_sites;
 #endif
 
 IpcMessage failure(int seqId, const QString& error)
@@ -40,6 +43,20 @@ using Own = ed3k::Ed3kOwnSets;
 QString b32(const ::ed3k::Key32& k)
 {
     return ed3k::base32(k);
+}
+
+/// a post waiting (§6.6), as GetEd3kSitePosts / PushEd3kSitePost carry it
+QCborMap postToCbor(const ed3k::Ed3kSiteServer::Post& p)
+{
+    QCborArray files;
+    for (const auto& [path, data] : p.files)
+        files.append(QCborMap{{QStringLiteral("path"), path}, {QStringLiteral("size"), qint64(data.size())}});
+    return QCborMap{{QStringLiteral("id"), qint64(p.id)},
+                    {QStringLiteral("link"), ed3k::Ed3kSets::setLink(p.key, p.setId)},
+                    {QStringLiteral("title"), p.title},
+                    {QStringLiteral("files"), files},
+                    {QStringLiteral("authorKey"), p.authorKey},
+                    {QStringLiteral("certName"), p.certName}};
 }
 
 QCborMap openToCbor(const Own::OpenRules& o)
@@ -285,6 +302,34 @@ void answer(const IpcMessage& msg, const std::function<void(const IpcMessage&)>&
             reply(failure(seq, r.error()));
         break;
     }
+    case IpcMsgType::GetEd3kSitePosts: {
+        QCborArray list;
+        if (s_sites)
+            for (const auto& p : s_sites->posts())
+                list.append(postToCbor(p));
+        ok(QCborMap{{QStringLiteral("posts"), list}});
+        break;
+    }
+    case IpcMsgType::AnswerEd3kSitePost: {
+        auto post = s_sites ? s_sites->takePost(quint64(msg.fieldInt(0))) : std::nullopt;
+        if (!post) {
+            reply(failure(seq, QCoreApplication::translate("eMule::Ed3kOwnSetsBridge", "This post is no longer waiting.")));
+            break;
+        }
+        if (!msg.fieldBool(1)) {
+            ok(QCborMap{{QStringLiteral("partId"), QString()}});
+            break;
+        }
+        // name.md §6.6: the client signs and publishes after the user's yes
+        const QString title = post->title.isEmpty() ? QCoreApplication::translate("eMule::Ed3kOwnSetsBridge", "My posts")
+                                                    : QCoreApplication::translate("eMule::Ed3kOwnSetsBridge", "My posts on %1").arg(post->title);
+        const auto r = sets.post(post->key, post->setId, title, post->files);
+        if (r)
+            ok(QCborMap{{QStringLiteral("partId"), *r}});
+        else
+            reply(failure(seq, r.error()));
+        break;
+    }
     case IpcMsgType::GetEd3kOwnSetLink: {
         // a hidden set's link is a credential: in this answer only, never logged
         const QString id = msg.fieldString(0);
@@ -318,7 +363,7 @@ bool isOwnSetsRequest(IpcMsgType type)
 {
     return type == IpcMsgType::GetEd3kOwnSets || type == IpcMsgType::PublishEd3kOwnSet || type == IpcMsgType::Ed3kOwnSetControl
            || type == IpcMsgType::GetEd3kOwnSetLink || type == IpcMsgType::GetEd3kAuthorKeys || type == IpcMsgType::IssueEd3kCert
-           || type == IpcMsgType::JoinEd3kCoOwner;
+           || type == IpcMsgType::JoinEd3kCoOwner || type == IpcMsgType::GetEd3kSitePosts || type == IpcMsgType::AnswerEd3kSitePost;
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -353,6 +398,32 @@ QCborMap ownSetsToCbor()
     }
 #endif
     return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("sets"), list}};
+}
+
+void setSites(ed3k::Ed3kSiteServer* sites)
+{
+#ifdef EMULE_HAVE_ED3K
+    s_sites = sites;
+#else
+    (void)sites;
+#endif
+}
+
+void connectPostPushes(ed3k::Ed3kSiteServer& sites, std::function<void(const IpcMessage&)> broadcast)
+{
+#ifdef EMULE_HAVE_ED3K
+    QObject::connect(&sites, &ed3k::Ed3kSiteServer::postWaiting, &sites, [broadcast, s = &sites](quint64 id) {
+        for (const auto& p : s->posts())
+            if (p.id == id) {
+                IpcMessage m(IpcMsgType::PushEd3kSitePost, 0);
+                m.append(postToCbor(p));
+                broadcast(m);
+            }
+    });
+#else
+    (void)sites;
+    (void)broadcast;
+#endif
 }
 
 void connectPushes(ed3k::Ed3kOwnSets& sets, std::function<void(const IpcMessage&)> broadcast)

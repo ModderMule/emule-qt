@@ -49,6 +49,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 /// An ed3k download of @p root (32 B): `inProgress` set true unless it is complete, `folder`
 /// to where its file is. false: none (or no node).
 [[nodiscard]] bool downloadOf(const QByteArray& root, bool& inProgress, QString& folder);
+/// @p root (32 B) was cancelled unfinished (Ed3kDownloads::wasCancelled).
+[[nodiscard]] bool wasCancelled(const QByteArray& root);
 
 /// The file of an ed3k download named by @p hexRoot (64 hex): the part file while unfinished,
 /// else the final one. false: none, failed, or no node. Backs preview and FlushDownload.

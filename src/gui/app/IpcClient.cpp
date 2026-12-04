@@ -221,6 +221,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::ExportTorrent:        return QStringLiteral("ExportTorrent");
     case T::GetBtStatus:          return QStringLiteral("GetBtStatus");
     case T::GetTorrentFilePreview: return QStringLiteral("GetTorrentFilePreview");
+    case T::GetTorrentKnownTypes: return QStringLiteral("GetTorrentKnownTypes");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");
@@ -354,6 +355,9 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetEd3kAuthorKeys:    return QStringLiteral("GetEd3kAuthorKeys");
     case T::IssueEd3kCert:        return QStringLiteral("IssueEd3kCert");
     case T::JoinEd3kCoOwner:      return QStringLiteral("JoinEd3kCoOwner");
+    case T::GetEd3kSitePosts:     return QStringLiteral("GetEd3kSitePosts");
+    case T::AnswerEd3kSitePost:   return QStringLiteral("AnswerEd3kSitePost");
+    case T::PushEd3kSitePost:     return QStringLiteral("PushEd3kSitePost");
     case T::GetEd3kFileLinks:     return QStringLiteral("GetEd3kFileLinks");
     case T::PushEd3kOwnSetsChanged: return QStringLiteral("PushEd3kOwnSetsChanged");
     case T::GetProxyCache:        return QStringLiteral("GetProxyCache");
@@ -1730,6 +1734,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushEd3kOwnSetsChanged: emit ed3kOwnSetsChanged(msg); break;
     case IpcMsgType::PushProxyCache:         emit proxyCacheChanged(msg); break;
     case IpcMsgType::PushEd3kSetOffer:     emit ed3kSetOffered(msg); break;
+    case IpcMsgType::PushEd3kSitePost:     emit ed3kSitePost(msg); break;
     case IpcMsgType::PushEd3kJoinFiles:    emit ed3kJoinFilesAsked(msg); break;
     case IpcMsgType::PushEd3kStakeClaims:  emit ed3kStakeClaimsChanged(msg); break;
     case IpcMsgType::PushEd3kStakeTx:      emit ed3kStakeTx(msg); break;

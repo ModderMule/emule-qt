@@ -16,6 +16,7 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -718,6 +719,82 @@ std::expected<QString, QString> Ed3kOwnSets::issueCert(const QString& authorKey,
     return toText(qbytes(cert->bytes()), kCertPrefix);
 }
 
+Ed3kOwnSets::PostAuthor Ed3kOwnSets::postAuthor(const ffi::Key32& owner, const QByteArray& setId) const
+{
+    PostAuthor a;
+    if (!m_started || !m_session.isRunning()) {
+        a.canPost = false;
+        a.why = QStringLiteral("ed3k is not running");
+        return a;
+    }
+    const auto it = std::ranges::find_if(m_sets, [&](const auto& kv) {
+        return kv.second.kind == Kind::Part && kv.second.partOwner == owner && kv.second.partSetId == setId;
+    });
+    if (it == m_sets.end())
+        return a;   // a new part, its key made at the first post (§6.6)
+    const Set& s = it->second;
+    a.partId = QString::fromLatin1(s.id.toHex());
+    a.key = publicKeyOf(s);
+    if (a.key)
+        a.keyText = keyText(*a.key);
+    a.nextSeq = s.seq + 1;
+    for (const Member& m : s.members)
+        a.files[m.path] = m.size;
+    if (!s.cert.isEmpty() && a.key)
+        if (const auto c = ffi::setCertRead(spanOf(s.cert), *a.key, m_session.now().unixS)) {
+            a.issuer = c->issuer;
+            a.certName = QString::fromStdString(c->name);
+        }
+    if (s.folder.isEmpty()) {
+        a.canPost = false;
+        a.why = QStringLiteral("the part here is a list of files, not a folder");
+    }
+    return a;
+}
+
+std::expected<QString, QString> Ed3kOwnSets::post(const ffi::Key32& owner, const QByteArray& setId, const QString& title,
+                                                  const std::vector<std::pair<QString, QByteArray>>& files)
+{
+    const PostAuthor a = postAuthor(owner, setId);
+    if (!a.canPost)
+        return std::unexpected(tr("The post cannot be published: %1.").arg(a.why));
+    if (files.empty())
+        return std::unexpected(tr("There are no files to publish."));
+    // the part's folder; a new part: one of its own below own-sets/posts
+    QString folder;
+    if (!a.partId.isEmpty()) {
+        const Set* s = find(a.partId);
+        folder = s ? s->folder : QString();
+    } else {
+        // a local name only: owner and id hashed
+        const QByteArray h = QCryptographicHash::hash(QByteArray(Ed3kNames::toBytes(owner) + setId), QCryptographicHash::Sha256);
+        folder = QDir(ownDir()).filePath(QStringLiteral("posts/") + QString::fromLatin1(h.toHex().left(32)));
+    }
+    if (folder.isEmpty())
+        return std::unexpected(tr("The part has no folder."));
+    const QDir dir(folder);
+    if (!dir.mkpath(QStringLiteral(".")))
+        return std::unexpected(tr("The folder %1 cannot be made.").arg(folder));
+    const QString root = QDir::cleanPath(dir.absolutePath()) + QLatin1Char('/');
+    for (const auto& [path, data] : files) {
+        // checked by the core already (file-set.md §2.2); never outside the folder
+        const QString target = QDir::cleanPath(dir.absoluteFilePath(path));
+        if (!target.startsWith(root) || path.startsWith(QLatin1Char('.')) || path.contains(QLatin1String("/.")))
+            return std::unexpected(tr("The path %1 is not allowed.").arg(path));
+        QDir().mkpath(QFileInfo(target).absolutePath());
+        QFile f(target);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(data) != data.size())
+            return std::unexpected(tr("%1 could not be written.").arg(target));
+    }
+    logEd3k(QStringLiteral("ed3k: a post of %1 file(s) for a website goes into %2").arg(files.size()).arg(folder));
+    if (!a.partId.isEmpty()) {
+        if (auto ok = publishNewVersion(a.partId); !ok)
+            return std::unexpected(ok.error());
+        return a.partId;
+    }
+    return createPart(Ed3kSets::setLink(owner, setId), title, folder, {});
+}
+
 bool Ed3kOwnSets::has(const QString& id) const
 {
     return find(id) != nullptr;
@@ -1188,11 +1265,12 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
             return true;
         }
         const QString name = safeName(s.title, QStringLiteral("set")) + QStringLiteral(".ed3kset");
-        // a part or a joint head: under the node key only (no anonymous twins yet, see the header)
-        if ((s.kind == Kind::Part || !s.grant.isEmpty()) && setKey == ffi::KeyKind::Anon) {
-            logDebug([&]() -> QString { return QStringLiteral("set %1: a part or co-owned set goes under the node key only").arg(idHex); });
-            return false;
-        }
+        // was: a part or a joint head under the node key only (no anonymous twins yet); now both
+        // keys (ed3k_set_anon_part_publish, ed3k_set_anon_publish_joint)
+        // if ((s.kind == Kind::Part || !s.grant.isEmpty()) && setKey == ffi::KeyKind::Anon) {
+        //     logDebug(... "set %1: a part or co-owned set goes under the node key only" ...);
+        //     return false;
+        // }
         // was: const auto root = shareBlob(file, name, std::nullopt);
         const auto root = shareBlob(file, name, std::nullopt, setKey);
         if (!root)
@@ -1200,7 +1278,7 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
         if (s.kind == Kind::Part) {
             // multi-author-set.md §3.4: its PART record, stored at once and every 24 h
             auto part = s.partOwner ? e->setPartPublish(t, spanOf(file), *root, utf8(name), key.expose(), *s.partOwner, spanOf(s.partSetId),
-                                                        spanOf(s.cert))
+                                                        spanOf(s.cert), setKey)
                                     : ffi::Result<ffi::Target>(std::unexpected(ffi::Error::State));
             if (!part) {
                 keyState = keyState || part.error() == ffi::Error::State;
@@ -1224,7 +1302,7 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
             auto cosig = ffi::setCosignHead(spanOf(file), *root, utf8(name), key.expose(), *index);
             if (!cosig)
                 return std::unexpected(cosig.error());
-            auto joint = e->setPublishJoint(t, spanOf(file), *root, utf8(name), key.expose(), cosig->bytes());
+            auto joint = e->setPublishJoint(t, spanOf(file), *root, utf8(name), key.expose(), cosig->bytes(), {}, setKey);
             if (!joint)
                 return std::unexpected(joint.error());
             return std::optional<ffi::Topic>(*joint);

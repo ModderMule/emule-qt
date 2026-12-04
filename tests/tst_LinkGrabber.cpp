@@ -102,6 +102,7 @@ ResolverLink link(const QString& name, std::uint64_t size = 1000, const QString&
 struct Backend {
     QSet<QString> offline;
     QSet<QString> items;   ///< hoster downloads there are
+    QSet<QString> removed; ///< removed by the user
     QList<std::tuple<QList<QStringList>, QString, QStringList>> added;
     bool answer = true;
     Ed3kLinkGrabber* grabber = nullptr;
@@ -124,6 +125,7 @@ struct Backend {
             return ids;
         };
         b.isItem = [this](const QString& url) { return items.contains(url); };
+        b.wasRemoved = [this](const QString& url) { return removed.contains(url); };
         return b;
     }
 };
@@ -407,6 +409,40 @@ private slots:
         QTRY_COMPARE(spy.size(), 1);
         QVERIFY(spy[0][2].value<QList<ResolverLink>>().isEmpty());
         QCOMPARE(spy[0][3].toString(), QStringLiteral("noPlugin"));
+    }
+
+    /// #307: a link still on the clipboard after a restart is not offered again when it is a
+    /// download or was removed; a folder's listed/removed files stay out, the new one is offered
+    void clipboardSkipsListedAndRemoved()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        FakeResolver r;
+        r.folders.insert(QStringLiteral("https://files.example/dir"),
+                         {link(QStringLiteral("x.bin")), link(QStringLiteral("y.bin")), link(QStringLiteral("z.bin"))});
+        Backend b;
+        b.grabber = &g;
+        b.items = {QStringLiteral("https://files.example/a"), QStringLiteral("https://files.example/x.bin")};
+        b.removed = {QStringLiteral("https://files.example/b"), QStringLiteral("https://files.example/y.bin")};
+        g.setResolver(&r);
+        g.setBackend(b.make());
+        QSignalSpy spy(&g, &Ed3kLinkGrabber::grabbed);
+        // nothing new: no crawl at all
+        QCOMPARE(g.grab(QStringLiteral("https://files.example/a\nhttps://files.example/b"), {}, false, {}, {},
+                        Ed3kLinkGrabber::Mode::Ask, true), quint64(0));
+        QVERIFY(r.expanded.isEmpty());
+
+        QVERIFY(g.grab(QStringLiteral("https://files.example/dir"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::Ask, true) != 0);
+        QTRY_COMPARE(spy.size(), 1);
+        const auto links = spy[0][2].value<QList<ResolverLink>>();
+        QCOMPARE(links.size(), 1);
+        QCOMPARE(links[0].name, QStringLiteral("z.bin"));
+
+        // a paste is no clipboard watch: removed links are crawled
+        spy.clear();
+        QVERIFY(g.grab(QStringLiteral("https://files.example/dir"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::Ask, false) != 0);
+        QTRY_COMPARE(spy.size(), 1);
+        QCOMPARE(spy[0][2].value<QList<ResolverLink>>().size(), 3);
     }
 
     void changesCoalesced()
