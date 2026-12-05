@@ -57,6 +57,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetSearchResults:     return QStringLiteral("GetSearchResults");
     case T::StopSearch:           return QStringLiteral("StopSearch");
     case T::SearchMore:           return QStringLiteral("SearchMore");
+    case T::FindSimilarFiles:     return QStringLiteral("FindSimilarFiles");
     case T::RemoveSearch:         return QStringLiteral("RemoveSearch");
     case T::ClearAllSearches:     return QStringLiteral("ClearAllSearches");
     case T::DownloadSearchFile:   return QStringLiteral("DownloadSearchFile");

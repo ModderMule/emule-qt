@@ -96,6 +96,10 @@ enum class IpcMsgType : int {
     /// [searchID: int] → bool. Next page of a finished Usenet / torrent (Server)
     /// search whose PushSearchState said hasMore; false when it has none.
     SearchMore           = 157,
+    /// [name, excludeHash?] → [{name, hash, size, folder, status (KnownType), score 0-100}]
+    /// Similar Files tab: names like this one among downloads, shared and known files,
+    /// best first. Scanned on demand in a worker, nothing indexed (no network search).
+    FindSimilarFiles     = 158,
     /// hashes: MD4 hex, ed3k "<root>[:<md4>]", or a torrent id "bt:v1:<hex>" (list, else BT history)
     GetKnownTypes        = 156,  ///< [hashes: QCborArray of strings] → [types: QCborArray of ints, localFolders: QCborArray of strings]
     /// [afterHash?, limit?] -> {files: [row], more, total}. Rows in hash order behind

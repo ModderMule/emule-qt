@@ -450,7 +450,7 @@
 <context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+33"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+35"/>
         <source>%1 s</source>
         <translation>%1 s</translation>
     </message>
@@ -1416,7 +1416,7 @@ Schakel de webinterface of REST API in onder Opties → Webinterface.</translati
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+821"/>
+        <location filename="../src/gui/app/main.cpp" line="+819"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -7728,7 +7728,7 @@ Een nieuwe anonieme sleutel maken?</translation>
         <translation>Doel</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
         <source>Target</source>
         <translation>Doel</translation>
     </message>
@@ -7853,8 +7853,8 @@ Een nieuwe anonieme sleutel maken?</translation>
         <translation>Alias</translation>
     </message>
     <message>
-        <location line="-64"/>
-        <location line="+65"/>
+        <location line="-69"/>
+        <location line="+70"/>
         <source>Name</source>
         <translation>Naam</translation>
     </message>
@@ -14117,7 +14117,7 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
 <context>
     <name>eMule::FileDetailDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+188"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+189"/>
         <source>File Details: %n files</source>
         <translation>
             <numerusform>Bestandsgegevens: %n bestand</numerusform>
@@ -14126,59 +14126,59 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
     </message>
     <message>
         <location line="+14"/>
-        <location line="+59"/>
+        <location line="+64"/>
         <location line="+7"/>
-        <location line="+169"/>
+        <location line="+170"/>
         <location line="+543"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-777"/>
-        <location line="+60"/>
+        <location line="-783"/>
+        <location line="+65"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+715"/>
         <source>Comments</source>
         <translation>Commentaren</translation>
     </message>
     <message>
-        <location line="-780"/>
-        <location line="+60"/>
+        <location line="-786"/>
+        <location line="+65"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+715"/>
         <source>Media Info</source>
         <translation>Media-info</translation>
     </message>
     <message>
-        <location line="-780"/>
-        <location line="+61"/>
+        <location line="-786"/>
+        <location line="+66"/>
         <location line="+7"/>
         <source>ED2K Link</source>
         <translation>ED2K-verwijzing</translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-36"/>
         <source>File Details: %1</source>
         <translation>Bestandsgegevens: %1</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+25"/>
         <location line="+7"/>
-        <location line="+712"/>
+        <location line="+713"/>
         <source>File Names</source>
         <translation>Bestandsnamen</translation>
     </message>
     <message>
-        <location line="-716"/>
+        <location line="-717"/>
         <location line="+7"/>
-        <location line="+718"/>
+        <location line="+719"/>
         <source>Metadata</source>
         <translation>Metadata</translation>
     </message>
     <message>
-        <location line="-707"/>
+        <location line="-708"/>
         <location line="+2"/>
-        <location line="+725"/>
+        <location line="+726"/>
         <source>Archive Preview</source>
         <translation>Archiefvoorbeeld</translation>
     </message>
@@ -14283,12 +14283,12 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Bestandspad</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-362"/>
         <source>%1   (%2 ago)</source>
         <translation>%1   (%2 geleden)</translation>
     </message>
     <message>
-        <location line="+351"/>
+        <location line="+357"/>
         <source>Name</source>
         <translation>Naam</translation>
     </message>
@@ -14689,12 +14689,12 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
     </message>
     <message>
         <location line="+29"/>
-        <location line="+123"/>
+        <location line="+125"/>
         <source>Copy to Clipboard</source>
         <translation>Naar klembord kopiëren</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-101"/>
         <source>No other names found in ed3k Kad yet. Opening this tab looks them up.</source>
         <translation>Nog geen andere namen gevonden in ed3k-Kad. Dit tabblad openen zoekt ze op.</translation>
     </message>
@@ -17712,7 +17712,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1442"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1443"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Het certificaat van de core is gewijzigd</translation>
     </message>
@@ -19002,7 +19002,12 @@ Toch versturen?</translation>
         <translation>Antwoord</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+11"/>
+        <source>Not sent by the asker: looked up by file hash</source>
+        <translation>Niet door de vrager verzonden: opgezocht via de bestandshash</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Bootstrap</source>
         <translation>Bootstrap</translation>
     </message>
@@ -19360,7 +19365,7 @@ Toch versturen?</translation>
 <context>
     <name>eMule::KadPanelBase</name>
     <message>
-        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+103"/>
+        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+104"/>
         <location line="+2"/>
         <source>▸ Contacts (0)</source>
         <translation>▸ Contacten (0)</translation>
@@ -19368,18 +19373,18 @@ Toch versturen?</translation>
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+260"/>
+        <location line="+262"/>
         <source>▸ Search Details</source>
         <translation>▸ Zoekdetails</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>▸ Outgoing Searches (0)</source>
         <translation>▸ Uitgaande zoekopdrachten (0)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+200"/>
+        <location line="+202"/>
         <source>▸ Incoming Searches (0)</source>
         <translation>▸ Inkomende zoekopdrachten (0)</translation>
     </message>
@@ -19395,7 +19400,17 @@ Toch versturen?</translation>
         <translation>▸ Zoekdetails (%1)</translation>
     </message>
     <message>
-        <location line="-117"/>
+        <location line="+115"/>
+        <source>Search Keyword</source>
+        <translation>Trefwoord zoeken</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Search Hash (Server)</source>
+        <translation>Hash zoeken (server)</translation>
+    </message>
+    <message>
+        <location line="-239"/>
         <source>▸ Outgoing Searches (%1)</source>
         <translation>▸ Uitgaande zoekopdrachten (%1)</translation>
     </message>
@@ -20397,7 +20412,7 @@ Router: %6</translation>
         <translation>Herstellen: sluit eMule Qt en de core af en kopieer de inhoud van de map over de configuratiemap.</translation>
     </message>
     <message>
-        <location line="+895"/>
+        <location line="+901"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation>Gebouwd zonder hoster-resolver, %1 kan niet worden geopend.</translation>
     </message>
@@ -20465,7 +20480,7 @@ Zet ze aan onder Opties → ed3k → Hoster en probeer het opnieuw.</translation
         <translation>Gebruikers: %1 | Bestanden: %2</translation>
     </message>
     <message>
-        <location line="-2716"/>
+        <location line="-2722"/>
         <source>Up: %1(%2)</source>
         <translation>Uit: %1(%2)</translation>
     </message>
@@ -20749,12 +20764,12 @@ Schakel hem in onder Opties → Webinterface en probeer het opnieuw.</translatio
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1996"/>
+        <location line="+2002"/>
         <source>Open Options</source>
         <translation>Opties openen</translation>
     </message>
     <message>
-        <location line="-1724"/>
+        <location line="-1730"/>
         <source>Main</source>
         <translation>Hoofdmenu</translation>
     </message>
@@ -20909,7 +20924,7 @@ Schakel hem in onder Opties → Webinterface en probeer het opnieuw.</translatio
         <translation type="vanished">Usenet staat uit. Zet het aan in Opties om %1 toe te voegen.</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+198"/>
         <source>Open DLC</source>
         <translation>DLC openen</translation>
     </message>
@@ -29035,12 +29050,12 @@ Zoek de &quot;standaardgateway&quot; op in de netwerkinstellingen van deze compu
 <context>
     <name>eMule::SearchDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+50"/>
         <source>Details: %1</source>
         <translation>Details: %1</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+25"/>
         <location line="+2"/>
         <source>Metadata</source>
         <translation>Metadata</translation>
@@ -29164,13 +29179,13 @@ Zoekwoord(en) in Kad-zoekuitdrukkingen moeten minimaal 3 tekens lang zijn.</tran
         <location line="+1362"/>
         <location line="+21"/>
         <location line="+627"/>
-        <location line="+1660"/>
+        <location line="+1661"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Downloaden</translation>
     </message>
     <message>
-        <location line="-3652"/>
+        <location line="-3653"/>
         <source>Close All Searches</source>
         <translation>Alle zoekopdrachten sluiten</translation>
     </message>
@@ -29625,13 +29640,13 @@ Zoekwoord(en) in Kad-zoekuitdrukkingen moeten minimaal 3 tekens lang zijn.</tran
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2287"/>
+        <location line="+2288"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2287"/>
-        <location line="+2287"/>
+        <location line="-2288"/>
+        <location line="+2288"/>
         <source>Paused</source>
         <translation>Gepauzeerd</translation>
     </message>
@@ -29644,7 +29659,7 @@ Zoekwoord(en) in Kad-zoekuitdrukkingen moeten minimaal 3 tekens lang zijn.</tran
         <translation type="vanished">Torrent downloaden</translation>
     </message>
     <message>
-        <location line="-2429"/>
+        <location line="-2430"/>
         <location line="+161"/>
         <source>Save Torrent File...</source>
         <translation>Torrentbestand opslaan...</translation>
@@ -29863,7 +29878,7 @@ Zoekwoord(en) in Kad-zoekuitdrukkingen moeten minimaal 3 tekens lang zijn.</tran
         <translation>Voorvertoning niet beschikbaar — webserver draait niet of streamtoken niet ontvangen.</translation>
     </message>
     <message>
-        <location line="+379"/>
+        <location line="+380"/>
         <source>Asking servers: %1 / %2</source>
         <translation>Servers bevragen: %1 / %2</translation>
     </message>
@@ -31520,6 +31535,73 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <location line="+5"/>
         <source>All</source>
         <translation>Alle</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SimilarFilesPanel</name>
+    <message>
+        <location filename="../src/gui/dialogs/SimilarFilesPanel.cpp" line="+64"/>
+        <location line="+2"/>
+        <source>Similar Files</source>
+        <translation>Vergelijkbare bestanden</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Loading similar files...</source>
+        <translation>Vergelijkbare bestanden laden...</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Not connected to the core.</source>
+        <translation>Niet verbonden met de core.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Could not compare with your files.</source>
+        <translation>Kon niet vergelijken met je bestanden.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You don&apos;t have any similar files on disk.</source>
+        <translation>Je hebt geen vergelijkbare bestanden op schijf.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This compares the name with your own downloads, shared files and download history. It does not search the network.</source>
+        <translation>Vergelijkt de naam met je eigen downloads, gedeelde bestanden en downloadgeschiedenis. Er wordt niet in het netwerk gezocht.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Similarity</source>
+        <translation>Gelijkenis</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>File Name</source>
+        <translation>Bestandsnaam</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Grootte</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Known</source>
+        <translation>Bekend</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Folder</source>
+        <translation>Map</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+32"/>
+        <source>%n of your files with a similar name. Not a network search.</source>
+        <translation>
+            <numerusform>%n van je bestanden met een vergelijkbare naam. Geen netwerkzoekopdracht.</numerusform>
+            <numerusform>%n van je bestanden met een vergelijkbare naam. Geen netwerkzoekopdracht.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -35685,7 +35767,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Netwerken</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+325"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -35693,7 +35775,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+110"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+111"/>
         <source>Tracker</source>
         <translation>Tracker</translation>
     </message>
@@ -35723,7 +35805,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Binnenkomend</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-560"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-561"/>
         <source>Skip</source>
         <translation>Overslaan</translation>
     </message>
@@ -35905,18 +35987,18 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
     </message>
     <message>
         <location line="+0"/>
-        <location line="+403"/>
+        <location line="+404"/>
         <source>Download</source>
         <translation>Downloaden</translation>
     </message>
     <message>
-        <location line="-403"/>
-        <location line="+394"/>
+        <location line="-404"/>
+        <location line="+395"/>
         <source>Priority</source>
         <translation>Prioriteit</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Availability</source>
         <translation>Beschikbaarheid</translation>
     </message>
@@ -36022,7 +36104,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Trackers (%1)</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+101"/>
         <source>Files (%1)</source>
         <translation>Bestanden (%1)</translation>
     </message>

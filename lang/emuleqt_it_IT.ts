@@ -450,7 +450,7 @@
 <context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+33"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+35"/>
         <source>%1 s</source>
         <translation>%1 s</translation>
     </message>
@@ -1440,7 +1440,7 @@ Abilita l&apos;interfaccia web o l&apos;API REST in Opzioni → Interfaccia web.
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+821"/>
+        <location filename="../src/gui/app/main.cpp" line="+819"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -8005,7 +8005,7 @@ Creare una nuova chiave anonima?</translation>
         <translation>Scopo</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
         <source>Target</source>
         <translation>Obiettivo</translation>
     </message>
@@ -8130,8 +8130,8 @@ Creare una nuova chiave anonima?</translation>
         <translation>Alias</translation>
     </message>
     <message>
-        <location line="-64"/>
-        <location line="+65"/>
+        <location line="-69"/>
+        <location line="+70"/>
         <source>Name</source>
         <translation>Nome</translation>
     </message>
@@ -14394,52 +14394,52 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
 <context>
     <name>eMule::FileDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+242"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+243"/>
         <source>File Details: %1</source>
         <translation>Dettagli file: %1</translation>
     </message>
     <message>
         <location line="-40"/>
-        <location line="+59"/>
+        <location line="+64"/>
         <location line="+7"/>
-        <location line="+169"/>
+        <location line="+170"/>
         <location line="+543"/>
         <source>General</source>
         <translation>Generale</translation>
     </message>
     <message>
-        <location line="-718"/>
+        <location line="-719"/>
         <location line="+7"/>
-        <location line="+712"/>
+        <location line="+713"/>
         <source>File Names</source>
         <translation>Nomi file</translation>
     </message>
     <message>
-        <location line="-778"/>
-        <location line="+60"/>
+        <location line="-784"/>
+        <location line="+65"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+715"/>
         <source>Comments</source>
         <translation>Commenti</translation>
     </message>
     <message>
-        <location line="-780"/>
-        <location line="+60"/>
+        <location line="-786"/>
+        <location line="+65"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+715"/>
         <source>Media Info</source>
         <translation>Info media</translation>
     </message>
     <message>
-        <location line="-720"/>
+        <location line="-721"/>
         <location line="+7"/>
-        <location line="+718"/>
+        <location line="+719"/>
         <source>Metadata</source>
         <translation>Metadati</translation>
     </message>
     <message>
-        <location line="-785"/>
-        <location line="+61"/>
+        <location line="-791"/>
+        <location line="+66"/>
         <location line="+7"/>
         <source>ED2K Link</source>
         <translation>Link ED2K</translation>
@@ -14447,7 +14447,7 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+725"/>
+        <location line="+726"/>
         <source>Archive Preview</source>
         <translation>Anteprima archivio</translation>
     </message>
@@ -14477,12 +14477,12 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
         <translation>Dimensione file</translation>
     </message>
     <message>
-        <location line="-296"/>
+        <location line="-302"/>
         <source>%1   (%2 ago)</source>
         <translation>%1   (%2 fa)</translation>
     </message>
     <message>
-        <location line="+240"/>
+        <location line="+246"/>
         <location line="+56"/>
         <source>%1 (%2 Bytes)</source>
         <translation>%1 (%2 Bytes)</translation>
@@ -14532,7 +14532,7 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
         <translation>Creato</translation>
     </message>
     <message numerus="yes">
-        <location line="-215"/>
+        <location line="-221"/>
         <source>File Details: %n files</source>
         <translation>
             <numerusform>Dettagli file: %n file</numerusform>
@@ -14540,7 +14540,7 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
         </translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+149"/>
         <location line="+62"/>
         <location line="+148"/>
         <location line="+7"/>
@@ -14966,12 +14966,12 @@ I suoi file vanno nella cartella dei file in arrivo, in una cartella propria del
     </message>
     <message>
         <location line="+29"/>
-        <location line="+123"/>
+        <location line="+125"/>
         <source>Copy to Clipboard</source>
         <translation>Copia negli appunti</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-101"/>
         <source>No other names found in ed3k Kad yet. Opening this tab looks them up.</source>
         <translation>Nessun altro nome trovato ancora in Kad ed3k. Aprire questa scheda li cerca.</translation>
     </message>
@@ -18085,7 +18085,7 @@ Indicizzatore: Torznab, URL http://&lt;host&gt;:%1/torznab, chiave API = la stes
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1442"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1443"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Il certificato del core è cambiato</translation>
     </message>
@@ -19383,7 +19383,12 @@ Inviare comunque?</translation>
         <translation>Risposta</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+11"/>
+        <source>Not sent by the asker: looked up by file hash</source>
+        <translation>Non inviato dal richiedente: trovato tramite l&apos;hash del file</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Bootstrap</source>
         <translation>Bootstrap</translation>
     </message>
@@ -19757,7 +19762,7 @@ Inviare comunque?</translation>
 <context>
     <name>eMule::KadPanelBase</name>
     <message>
-        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+103"/>
+        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+104"/>
         <location line="+2"/>
         <source>▸ Contacts (0)</source>
         <translation>▸ Contatti (0)</translation>
@@ -19765,18 +19770,18 @@ Inviare comunque?</translation>
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+260"/>
+        <location line="+262"/>
         <source>▸ Search Details</source>
         <translation>▸ Dettagli ricerca</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>▸ Outgoing Searches (0)</source>
         <translation>▸ Ricerche in uscita (0)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+200"/>
+        <location line="+202"/>
         <source>▸ Incoming Searches (0)</source>
         <translation>▸ Ricerche in entrata (0)</translation>
     </message>
@@ -19792,7 +19797,17 @@ Inviare comunque?</translation>
         <translation>▸ Dettagli ricerca (%1)</translation>
     </message>
     <message>
-        <location line="-117"/>
+        <location line="+115"/>
+        <source>Search Keyword</source>
+        <translation>Cerca parola chiave</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Search Hash (Server)</source>
+        <translation>Cerca hash (server)</translation>
+    </message>
+    <message>
+        <location line="-239"/>
         <source>▸ Outgoing Searches (%1)</source>
         <translation>▸ Ricerche in uscita (%1)</translation>
     </message>
@@ -20562,7 +20577,7 @@ Inviare comunque?</translation>
         <translation>Kad: Disconnesso</translation>
     </message>
     <message>
-        <location line="+833"/>
+        <location line="+839"/>
         <source>Usenet Disabled</source>
         <translation>Usenet disattivato</translation>
     </message>
@@ -20625,7 +20640,7 @@ Attivali in Opzioni → ed3k → Hoster, poi riprova.</translation>
         <translation>Utenti: %1 | File: %2</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2108"/>
         <source>Open Incoming Folder...</source>
         <translation>Apri cartella in arrivo...</translation>
     </message>
@@ -21107,12 +21122,12 @@ Abilitala in Opzioni → Interfaccia web, poi riprova.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1996"/>
+        <location line="+2002"/>
         <source>Open Options</source>
         <translation>Apri opzioni</translation>
     </message>
     <message>
-        <location line="-1910"/>
+        <location line="-1916"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -21305,7 +21320,7 @@ Abilitala in Opzioni → Interfaccia web, poi riprova.</translation>
         <translation type="vanished">Usenet è disattivato. Attivalo nelle Opzioni per aggiungere %1.</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+198"/>
         <source>Open DLC</source>
         <translation>Apri DLC</translation>
     </message>
@@ -29552,12 +29567,12 @@ Cerca il «gateway predefinito» nelle impostazioni di rete di questo computer e
 <context>
     <name>eMule::SearchDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+50"/>
         <source>Details: %1</source>
         <translation>Dettagli: %1</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+25"/>
         <location line="+2"/>
         <source>Metadata</source>
         <translation>Metadati</translation>
@@ -29676,13 +29691,13 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <location line="+1362"/>
         <location line="+21"/>
         <location line="+627"/>
-        <location line="+1660"/>
+        <location line="+1661"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-3652"/>
+        <location line="-3653"/>
         <source>Close All Searches</source>
         <translation>Chiudi tutte le ricerche</translation>
     </message>
@@ -29845,7 +29860,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>Codec:</translation>
     </message>
     <message>
-        <location line="+3265"/>
+        <location line="+3266"/>
         <source>ed3k download added: %1</source>
         <translation>Download ed3k aggiunto: %1</translation>
     </message>
@@ -29859,7 +29874,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation type="vanished">Bitrate min. [kbps]:</translation>
     </message>
     <message>
-        <location line="-3258"/>
+        <location line="-3259"/>
         <source>Min. Length [s]:</source>
         <translation>Durata min. [s]:</translation>
     </message>
@@ -30074,13 +30089,13 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
     </message>
     <message>
         <location line="+107"/>
-        <location line="+2287"/>
+        <location line="+2288"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2287"/>
-        <location line="+2287"/>
+        <location line="-2288"/>
+        <location line="+2288"/>
         <source>Paused</source>
         <translation>In pausa</translation>
     </message>
@@ -30093,7 +30108,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation type="vanished">Scarica torrent</translation>
     </message>
     <message>
-        <location line="-2425"/>
+        <location line="-2426"/>
         <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>Copia link magnet</translation>
@@ -30346,7 +30361,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>%1 non ha inviato alcuna anteprima</translation>
     </message>
     <message>
-        <location line="+397"/>
+        <location line="+398"/>
         <source>Asking servers: %1 / %2</source>
         <translation>Interrogazione server: %1 / %2</translation>
     </message>
@@ -30438,7 +30453,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>Mostra righe nascoste dalle liste di filtri</translation>
     </message>
     <message>
-        <location line="-2024"/>
+        <location line="-2025"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -32065,6 +32080,73 @@ Verranno pubblicati con l&apos;indirizzo di questo nodo: chiunque può vedere ch
         <location line="+5"/>
         <source>All</source>
         <translation>Tutti</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SimilarFilesPanel</name>
+    <message>
+        <location filename="../src/gui/dialogs/SimilarFilesPanel.cpp" line="+64"/>
+        <location line="+2"/>
+        <source>Similar Files</source>
+        <translation>File simili</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Loading similar files...</source>
+        <translation>Caricamento dei file simili...</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Not connected to the core.</source>
+        <translation>Non connesso al core.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Could not compare with your files.</source>
+        <translation>Impossibile confrontare con i tuoi file.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You don&apos;t have any similar files on disk.</source>
+        <translation>Non hai file simili sul disco.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This compares the name with your own downloads, shared files and download history. It does not search the network.</source>
+        <translation>Confronta il nome con i tuoi download, i file condivisi e la cronologia dei download. Non cerca nella rete.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Similarity</source>
+        <translation>Somiglianza</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>File Name</source>
+        <translation>Nome file</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Dimensione</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Known</source>
+        <translation>Conosciuto</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Folder</source>
+        <translation>Cartella</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+32"/>
+        <source>%n of your files with a similar name. Not a network search.</source>
+        <translation>
+            <numerusform>%n tuo file con un nome simile. Non è una ricerca in rete.</numerusform>
+            <numerusform>%n tuoi file con un nome simile. Non è una ricerca in rete.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -36470,7 +36552,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation>Reti</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+325"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -36478,7 +36560,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+110"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+111"/>
         <source>Tracker</source>
         <translation>Tracker</translation>
     </message>
@@ -36508,7 +36590,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation>In arrivo</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-560"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-561"/>
         <source>Skip</source>
         <translation>Salta</translation>
     </message>
@@ -36690,18 +36772,18 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
     </message>
     <message>
         <location line="+0"/>
-        <location line="+403"/>
+        <location line="+404"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-403"/>
-        <location line="+394"/>
+        <location line="-404"/>
+        <location line="+395"/>
         <source>Priority</source>
         <translation>Priorità</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Availability</source>
         <translation>Disponibilità</translation>
     </message>
@@ -36807,7 +36889,7 @@ Per un torrent privato lascia tutto deselezionato e usa sotto l&apos;URL del tra
         <translation>Tracker (%1)</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+101"/>
         <source>Files (%1)</source>
         <translation>File (%1)</translation>
     </message>

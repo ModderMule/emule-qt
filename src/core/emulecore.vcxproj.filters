@@ -357,6 +357,9 @@
     <ClCompile Include="files\DownloadHistory.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\SimilarNames.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\KnownFileList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1263,6 +1266,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="files\DownloadHistory.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\SimilarNames.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="files\KnownFileList.h">

@@ -28,6 +28,8 @@ KadPanel::KadPanel(QWidget* parent)
     m_networkTabs->setCurrentIndex(std::clamp(theUiState.kadNetworkTab(), 0, m_networkTabs->count() - 1));
     connect(m_networkTabs, &QTabWidget::currentChanged, this, [](int index) { theUiState.setKadNetworkTab(index); });
     connect(m_ed3k, &Ed3kKadPanel::editSourcesRequested, this, &KadPanel::editEd3kSourcesRequested);
+    for (KadPanelBase* page : {static_cast<KadPanelBase*>(m_ed2k), static_cast<KadPanelBase*>(m_ed3k)})
+        connect(page, &KadPanelBase::searchRequested, this, &KadPanel::searchRequested);
     layout->addWidget(m_networkTabs);
 }
 

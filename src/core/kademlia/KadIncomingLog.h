@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -62,6 +63,7 @@ struct IncomingRequest {
     UInt128 target;
     bool hasTarget = false;
     QString name;               ///< search words, file name; empty: unknown
+    bool nameLookedUp = false;  ///< name found by file hash, not sent by the asker
     uint32 ip = 0;              ///< host order
     uint16 port = 0;            ///< UDP
     int32_t contacts = -1;      ///< contacts sent back
@@ -95,7 +97,15 @@ public:
     [[nodiscard]] std::optional<IncomingRequest> find(uint64 id) const;
     void clear();
 
+    /// File name by file hash, for requests that carry the hash only (source and notes
+    /// searches, source publishes). Set once before requests come; none: names stay empty.
+    using NameResolver = std::function<QString(const UInt128& fileID)>;
+    void setNameResolver(NameResolver resolver) { m_nameResolver = std::move(resolver); }
+    /// Fill an empty name of a file hash request from the resolver.
+    void resolveName(IncomingRequest& request) const;
+
 private:
+    NameResolver m_nameResolver;
     mutable QMutex m_mutex;
     uint64 m_nextId = 0;
     std::deque<IncomingRequest> m_lookups;

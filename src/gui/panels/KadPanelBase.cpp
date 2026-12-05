@@ -21,6 +21,7 @@
 #include <QScrollBar>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QSignalBlocker>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
@@ -186,6 +187,8 @@ void KadPanelBase::buildLayout(QWidget* contacts, QWidget* controls, QWidget* se
         if (index.isValid())
             m_topTabWidget->setCurrentIndex(1);
     });
+    m_incomingView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_incomingView, &QWidget::customContextMenuRequested, this, &KadPanelBase::onIncomingContextMenu);
     // switching to the Search Details tab fetches its lookup
     connect(m_topTabWidget, &QTabWidget::currentChanged, this, [this](int index) {
         if (index == 1) {
@@ -478,6 +481,33 @@ void KadPanelBase::onSearchDoubleClicked(const QModelIndex& index)
     m_lookupGraph->setAutoShowLookups(false);
     m_topTabWidget->setCurrentIndex(1);
     requestLookupHistory();
+}
+
+void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
+{
+    const QModelIndex index = m_incomingView->indexAt(pos);
+    const auto* proxy = qobject_cast<const QSortFilterProxyModel*>(m_incomingView->model());
+    if (!index.isValid() || !proxy)
+        return;
+    const int row = proxy->mapToSource(index).row();
+    const QString keyword = m_incomingModel->keywordAt(row);
+    QMenu menu(this);
+    QAction* searchKeyword = menu.addAction(skinIcon(QStringLiteral(":/icons/KadFileSearch.ico")), tr("Search Keyword"));
+    searchKeyword->setEnabled(!keyword.isEmpty());
+    // eD2K source/notes rows: the target is a file hash, servers can search it
+    QAction* searchHash = nullptr;
+    QString hash;
+    if (m_network == KadIncomingModel::Network::Ed2k) {
+        hash = m_incomingModel->fileHashAt(row);
+        searchHash = menu.addAction(skinIcon(QStringLiteral(":/icons/Search.ico")), tr("Search Hash (Server)"));
+        searchHash->setEnabled(!hash.isEmpty());
+    }
+    QAction* chosen = menu.exec(m_incomingView->viewport()->mapToGlobal(pos));
+    // SearchType: Automatic 0 (a hash term goes to the server, or the global UDP sweep), Kademlia 3, Ed3k 9
+    if (chosen == searchKeyword)
+        emit searchRequested(keyword, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9);
+    else if (chosen && chosen == searchHash)
+        emit searchRequested(QStringLiteral("ed2k::") + hash, 0);
 }
 
 } // namespace eMule

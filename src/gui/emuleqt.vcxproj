@@ -212,6 +212,7 @@
     <ClCompile Include="dialogs\ArchivePreviewLoader.cpp" />
     <ClCompile Include="dialogs\ArchivePreviewPanel.cpp" />
     <ClCompile Include="dialogs\MediaInfoPanel.cpp" />
+    <ClCompile Include="dialogs\SimilarFilesPanel.cpp" />
     <ClCompile Include="dialogs\BugReportDialog.cpp" />
     <ClCompile Include="dialogs\RememberedSizeDialog.cpp" />
     <ClCompile Include="dialogs\FitDialog.cpp" />
@@ -542,6 +543,7 @@
     <QtMoc Include="dialogs\ArchivePreviewLoader.h" />
     <QtMoc Include="dialogs\ArchivePreviewPanel.h" />
     <QtMoc Include="dialogs\MediaInfoPanel.h" />
+    <QtMoc Include="dialogs\SimilarFilesPanel.h" />
     <QtMoc Include="dialogs\BugReportDialog.h" />
     <ClInclude Include="app\AutoStart.h" />
     <ClInclude Include="app\KnownCores.h" />

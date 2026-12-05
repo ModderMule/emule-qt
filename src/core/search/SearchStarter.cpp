@@ -73,9 +73,8 @@ SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const Search
         !error.isEmpty())
         return refusedDispatch(error);
 
-    // A Kad search is indexed under a single keyword. When the expression's first
-    // keyword is already the target of a running search, fall back to the next
-    // word long enough to be a keyword. With every keyword taken the search waits
+    // A Kad search is indexed under a single keyword, its longest word. When that
+    // is already the target of a running search, fall back to the next longest. With every keyword taken the search waits
     // for one of them to come free.
     const kad::KeywordSelection sel = selectKadKeyword(params.expression);
     if (sel.status == kad::KeywordStatus::TooShort)

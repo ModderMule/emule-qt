@@ -58,6 +58,7 @@ private slots:
     void construct_empty();
     void addKeyword_basic();
     void addKeyword_loadTracking();
+    void fileNameOf_keywordEntriesAndNotes();
     void addSources_basic();
     void addNotes_basic();
     void getFileKeyCount();
@@ -126,6 +127,32 @@ void tst_KadIndexed::addKeyword_loadTracking()
     QCOMPARE(indexed.m_totalIndexKeyword, uint32{10});
     // Load is (count * 100) / KADEMLIAMAXINDEX — with 10 entries out of 50000 it rounds to 0
     QVERIFY(load == 0); // 10/50000 * 100 = 0 in integer math, which is correct
+}
+
+void tst_KadIndexed::fileNameOf_keywordEntriesAndNotes()
+{
+    Indexed indexed;
+    uint8 load = 0;
+    const UInt128 keyed(uint32{201});
+    QVERIFY(indexed.addKeyword(UInt128(uint32{100}), keyed, makeKeyEntry(0x0A000001, QStringLiteral("a.mp3")), load));
+    QCOMPARE(indexed.fileNameOf(keyed), QStringLiteral("a.mp3"));
+
+    // a rejected entry (no size) names nothing
+    const UInt128 rejected(uint32{202});
+    auto* bad = makeKeyEntry(0x0A000002, QStringLiteral("b.mp3"), 0);
+    QVERIFY(!indexed.addKeyword(UInt128(uint32{100}), rejected, bad, load));
+    delete bad;
+    QVERIFY(indexed.fileNameOf(rejected).isEmpty());
+
+    // notes are keyed by the file hash
+    const UInt128 noted(uint32{203});
+    auto* note = new Entry();
+    note->m_address = Address::fromHostOrder(0x0A000003);
+    note->setFileName(QStringLiteral("c.iso"));
+    note->addTag(Tag(QByteArrayLiteral("comment"), QStringLiteral("ok")));
+    QVERIFY(indexed.addNotes(noted, UInt128(uint32{1}), note, load));
+    QCOMPARE(indexed.fileNameOf(noted), QStringLiteral("c.iso"));
+    QVERIFY(indexed.fileNameOf(UInt128(uint32{999})).isEmpty());
 }
 
 void tst_KadIndexed::addSources_basic()

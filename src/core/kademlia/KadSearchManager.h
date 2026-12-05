@@ -35,7 +35,7 @@ enum class KeywordStatus {
 struct KeywordSelection {
     KeywordStatus status = KeywordStatus::TooShort;
     QString keyword;            ///< Chosen DHT target keyword (empty unless Ok).
-    QString primaryKeyword;     ///< First word of the expression (empty on TooShort).
+    QString primaryKeyword;     ///< Longest word of the expression (empty on TooShort).
     bool isFallback = false;    ///< True when keyword != primaryKeyword.
 };
 
@@ -48,8 +48,8 @@ public:
 
     static Search* prepareLookup(SearchType type, bool start, const UInt128& id, const QString& guiName = QString());
 
-    /// Pick the keyword @p expression should be searched under: its first word
-    /// that is not already the target of a running search.
+    /// Pick the keyword @p expression should be searched under: its longest word
+    /// (first of equals) that is not already the target of a running search.
     static KeywordSelection selectKeyword(const QString& expression);
 
     /// Create (but do not start) a keyword search for @p expression.

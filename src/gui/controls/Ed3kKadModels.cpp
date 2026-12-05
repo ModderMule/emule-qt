@@ -4,7 +4,9 @@
 #include "utils/CountryFlags.h"
 #include "app/SkinIcons.h"
 
+#include <QApplication>
 #include <QDateTime>
+#include <QPalette>
 #include <QPainter>
 #include <QPixmap>
 #include <QStringList>
@@ -212,7 +214,13 @@ Ed3kKadLookupsModel::Ed3kKadLookupsModel(QObject* parent)
         {tr("Number"), [](const QCborMap& m) { return QString::number(number(m, "id")); },
          [](const QCborMap& m) { return QVariant(number(m, "id")); }},
         {tr("Purpose"), [](const QCborMap& m) { return value(m, "purpose"); }, {}},
-        {tr("Name"), [](const QCborMap& m) { return value(m, "name"); }, {}},
+        // looked up by file hash (not sent by the asker): bracketed and greyed
+        {tr("Name"),
+         [](const QCborMap& m) {
+             const QString name = value(m, "name");
+             return m.value(QStringLiteral("nameLookedUp")).toBool() ? QStringLiteral("[%1]").arg(name) : name;
+         },
+         {}},
         {tr("Target"), [](const QCborMap& m) { return value(m, "target"); }, {}},
         {tr("Kind"),
          [](const QCborMap& m) {
@@ -313,6 +321,12 @@ KadIncomingModel::KadIncomingModel(Network network, QObject* parent)
 
 QVariant KadIncomingModel::data(const QModelIndex& index, int role) const
 {
+    if (index.isValid() && index.column() == ColName && role == Qt::ForegroundRole && index.row() < count()
+        && row(index.row()).value(QStringLiteral("nameLookedUp")).toBool())
+        return QApplication::palette().color(QPalette::Disabled, QPalette::Text);
+    if (index.isValid() && index.column() == ColName && role == Qt::ToolTipRole && index.row() < count()
+        && row(index.row()).value(QStringLiteral("nameLookedUp")).toBool())
+        return tr("Not sent by the asker: looked up by file hash");
     if (index.isValid() && index.column() == ColFrom && index.row() < count()) {
         const QCborMap& m = row(index.row());
         if (role == Qt::DecorationRole && CountryFlags::showFlags())
@@ -364,6 +378,34 @@ QString KadIncomingModel::titleAt(int r) const
     const QString text = m_network == Network::Ed2k ? ed2kTypeText(type) : ed3kTypeText(type);
     const QString name = value(m, "name");
     return QStringLiteral("%1: %2").arg(text, name.isEmpty() ? value(m, "target").toUpper() : name);
+}
+
+QString KadIncomingModel::keywordAt(int r) const
+{
+    if (r < 0 || r >= count())
+        return {};
+    const QCborMap& m = row(r);
+    const int type = int(number(m, "type"));
+    const QString name = value(m, "name").trimmed();
+    if (isFileRow(r))
+        return name;   // file name: the search picks its keyword, the rest must match
+    // eD2K kad::IncomingType KeywordSearch 2 / PublishKeyword 5; ed3k kind Keyword 2 + 100 × op
+    const bool search = m_network == Network::Ed2k ? type == 2 : type == 102;
+    const bool store = m_network == Network::Ed2k ? type == 5 : type == 202;
+    if (search)
+        return name;
+    if (!store)
+        return {};
+    // store: "word: file name" (keywords hold no spaces); else the file name only
+    const qsizetype colon = name.indexOf(QStringLiteral(": "));
+    if (colon > 0 && !name.left(colon).contains(u' '))
+        return name.left(colon);
+    return name;
+}
+
+QString KadIncomingModel::fileHashAt(int r) const
+{
+    return isEd2kFileRow(r) ? value(row(r), "target").toLower() : QString();
 }
 
 QString KadIncomingModel::ed2kTypeText(int type)
@@ -442,6 +484,27 @@ QString KadIncomingModel::refusalText(int code, int arg)
     case 9: return tr("already a known client");
     default: return tr("reason %1").arg(code);
     }
+}
+
+bool KadIncomingModel::isFileRow(int r) const
+{
+    if (isEd2kFileRow(r))
+        return true;
+    if (m_network != Network::Ed3k || r < 0 || r >= count())
+        return false;
+    // ed3k kind Source 1, Note 3, Anon 11 (target root[0..16)), op search 1 / store 2
+    const int type = int(number(row(r), "type"));
+    const int kind = type % 100;
+    return (type / 100 == 1 || type / 100 == 2) && (kind == 1 || kind == 3 || kind == 11);
+}
+
+bool KadIncomingModel::isEd2kFileRow(int r) const
+{
+    if (m_network != Network::Ed2k || r < 0 || r >= count())
+        return false;
+    // kad::IncomingType SourceSearch 3, NotesSearch 4, PublishSource 6, PublishNotes 7: target = file hash
+    const int type = int(number(row(r), "type"));
+    return (type == 3 || type == 4 || type == 6 || type == 7) && value(row(r), "target").size() == 32;
 }
 
 } // namespace eMule

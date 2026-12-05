@@ -130,6 +130,7 @@ bool Indexed::addKeywordLocked(const UInt128& keyID, const UInt128& sourceID,
         || entry->getTagCount() == 0 || entry->m_lifetime < time(nullptr)) {
         return false;
     }
+    rememberFileNameLocked(sourceID, entry->getCommonFileName());
 
     // Get or create key hash entry
     HashKeyOwn hashKey(keyID.getData());
@@ -460,6 +461,18 @@ int Indexed::sendValidSourceResult(const UInt128& keyID, uint32 ip, uint16 port,
     // MFC runs Clean() at the end of SendValidSourceResult too (Indexed.cpp:766).
     cleanLocked();
     return std::max(count, 0);
+}
+
+QString Indexed::fileNameOf(const UInt128& fileID)
+{
+    QMutexLocker lock(&m_mutex);
+    // notes are stored under the file hash and name their file
+    if (auto it = m_notes.find(HashKeyOwn(fileID.getData())); it != m_notes.end())
+        for (auto* source : it->second->sourceList)
+            for (auto* entry : source->entryList)
+                if (const QString name = entry->getCommonFileName(); !name.isEmpty())
+                    return name;
+    return m_recentFileNames.value(QByteArray(reinterpret_cast<const char*>(fileID.getData()), 16));
 }
 
 int Indexed::sendValidNoteResult(const UInt128& keyID, uint32 ip, uint16 port,
@@ -885,6 +898,22 @@ void Indexed::cleanLocked()
     // Notes too: they carry a 24 h lifetime nothing else enforces, and the index is
     // capped in total, so entries that never expire end up locking it.
     cleanIndex(m_notes, now, m_totalIndexNotes);
+}
+
+void Indexed::rememberFileNameLocked(const UInt128& fileID, const QString& name)
+{
+    const QByteArray key(reinterpret_cast<const char*>(fileID.getData()), 16);
+    auto it = m_recentFileNames.find(key);
+    if (it != m_recentFileNames.end()) {
+        *it = name;   // keeps its place: refreshes are frequent, a move would scan the deque
+        return;
+    }
+    m_recentFileNames.insert(key, name);
+    m_recentFileOrder.push_back(key);
+    if (m_recentFileOrder.size() > kRecentFileNames) {
+        m_recentFileNames.remove(m_recentFileOrder.front());
+        m_recentFileOrder.pop_front();
+    }
 }
 
 } // namespace eMule::kad

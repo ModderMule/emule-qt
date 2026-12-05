@@ -153,6 +153,7 @@ QCborArray incomingToCbor(const std::vector<ed3k_kad_incoming_info>& all)
             {QStringLiteral("target"), hexOf(r.target)},
             {QStringLiteral("peer"), hexOf(r.peer)},
             {QStringLiteral("name"), QString::fromUtf8(n, qsizetype(strnlen(n, sizeof r.name)))},
+            {QStringLiteral("nameLookedUp"), r.name_looked_up != 0},
             {QStringLiteral("addr"), addr},
             {QStringLiteral("cc"), cc},
             {QStringLiteral("contacts"), qint64(r.contacts)},

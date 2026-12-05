@@ -31,7 +31,7 @@ private slots:
     void stopSearch_removesFromMap();
     void alreadySearchingFor_duplicate();
     void prepareFindKeywords_splits();
-    void selectKeyword_picksFirstFreeWord();
+    void selectKeyword_picksLongestFreeWord();
     void selectKeyword_allActive();
     void selectKeyword_tooShort();
     void prepareFindKeywords_fallbackTarget();
@@ -124,26 +124,34 @@ void tst_KadSearchManager::prepareFindKeywords_splits()
     delete search;
 }
 
-void tst_KadSearchManager::selectKeyword_picksFirstFreeWord()
+void tst_KadSearchManager::selectKeyword_picksLongestFreeWord()
 {
-    startKeywordSearch(QStringLiteral("ubuntu desktop"));
+    // longest word is the target, first of equals
+    auto sel = SearchManager::selectKeyword(QStringLiteral("the ubuntu desktop"));
+    QCOMPARE(sel.keyword, QStringLiteral("desktop"));
+    QVERIFY(!sel.isFallback);
+    sel = SearchManager::selectKeyword(QStringLiteral("ubuntu server"));
+    QCOMPARE(sel.keyword, QStringLiteral("ubuntu"));
 
-    // "ubuntu" is taken, so the next long-enough word becomes the target
-    const auto sel = SearchManager::selectKeyword(QStringLiteral("ubuntu server"));
+    startKeywordSearch(QStringLiteral("ubuntu desktop"));   // target "desktop"
+    startKeywordSearch(QStringLiteral("ubuntu"));
+
+    // "desktop" is taken, so the next longest free word becomes the target
+    sel = SearchManager::selectKeyword(QStringLiteral("live desktop server"));
     QCOMPARE(sel.status, KeywordStatus::Ok);
     QCOMPARE(sel.keyword, QStringLiteral("server"));
-    QCOMPARE(sel.primaryKeyword, QStringLiteral("ubuntu"));
+    QCOMPARE(sel.primaryKeyword, QStringLiteral("desktop"));
     QVERIFY(sel.isFallback);
 }
 
 void tst_KadSearchManager::selectKeyword_allActive()
 {
-    startKeywordSearch(QStringLiteral("ubuntu desktop"));
-    startKeywordSearch(QStringLiteral("server release"));
+    startKeywordSearch(QStringLiteral("ubuntu desktop"));   // target "desktop"
+    startKeywordSearch(QStringLiteral("server release"));   // target "release"
 
-    const auto sel = SearchManager::selectKeyword(QStringLiteral("ubuntu server"));
+    const auto sel = SearchManager::selectKeyword(QStringLiteral("desktop release"));
     QCOMPARE(sel.status, KeywordStatus::AllActive);
-    QCOMPARE(sel.primaryKeyword, QStringLiteral("ubuntu"));
+    QCOMPARE(sel.primaryKeyword, QStringLiteral("desktop"));
     QVERIFY(sel.keyword.isEmpty());
 }
 
@@ -157,7 +165,7 @@ void tst_KadSearchManager::selectKeyword_tooShort()
 
 void tst_KadSearchManager::prepareFindKeywords_fallbackTarget()
 {
-    startKeywordSearch(QStringLiteral("ubuntu desktop"));
+    startKeywordSearch(QStringLiteral("ubuntu"));
 
     // Without a keyword hint prepareFindKeywords selects one itself
     auto* search = SearchManager::prepareFindKeywords(

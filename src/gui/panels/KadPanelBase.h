@@ -45,6 +45,10 @@ public:
     /// 0 = Outgoing Searches, 1 = Incoming Searches.
     void switchToBottomTab(int index);
 
+signals:
+    /// "Search Keyword" / "Search Hash" in the Incoming Searches list; @p method is a SearchType.
+    void searchRequested(const QString& expression, int method);
+
 protected:
     explicit KadPanelBase(QWidget* parent = nullptr);
 
@@ -132,6 +136,7 @@ private:
     void requestIncomingGraph();
     void markIncomingRow();
     [[nodiscard]] std::uint64_t selectedIncomingId() const;
+    void onIncomingContextMenu(const QPoint& pos);
 };
 
 } // namespace eMule

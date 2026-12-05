@@ -72,6 +72,7 @@ private slots:
     void publishSource_routeRecordsNeedAReceiverKey();
     void searchKeyReq_brokenExpressionIsNotAnswered();
     void nodeLookupReq_notesAskerAndHandedContacts();
+    void fileHashReqs_nameLookedUpFromIndex();
 
     // Bootstrap
     void bootstrapRes_contactsStartUnverified();
@@ -998,6 +999,69 @@ void tst_KadUDPListener::nodeLookupReq_notesAskerAndHandedContacts()
     QVERIFY(found.has_value());
     QCOMPARE(found->handed.size(), r.handed.size());
     QVERIFY(!log.find(r.id + 1000).has_value());
+}
+
+// Source/notes requests carry the file hash only: the incoming log names the file from
+// the index (keyword entry, stored note) and marks the name as looked up.
+void tst_KadUDPListener::fileHashReqs_nameLookedUpFromIndex()
+{
+    eMule::testing::KadFixture kadFixture;
+    auto* indexed = Kademlia::getInstanceIndexed();
+    QTRY_VERIFY(indexed->isLoaded());
+
+    const UInt128 keyedFile(uint32{0x0A11CE});
+    auto* key = new KeyEntry();
+    key->m_address = Address::fromHostOrder(0x4D0A0B0C);
+    key->setFileName(QStringLiteral("holiday video.avi"));
+    key->m_size = 4096;
+    key->addTag(Tag(uint8{FT_FILETYPE}, QStringLiteral("Video")));
+    uint8 load = 0;
+    QVERIFY(indexed->addKeyword(UInt128(uint32{0x77}), keyedFile, key, load));
+
+    const UInt128 notedFile(uint32{0x0B0B});
+    auto* note = new Entry();
+    note->m_address = Address::fromHostOrder(0x4D0A0B0D);
+    note->setFileName(QStringLiteral("noted.iso"));
+    note->addTag(Tag(QByteArrayLiteral("comment"), QStringLiteral("fine")));
+    QVERIFY(indexed->addNotes(notedFile, UInt128(uint32{0x61}), note, load));
+
+    SafeMemFile src;
+    src.writeUInt8(KADEMLIA2_SEARCH_SOURCE_REQ);
+    io::writeUInt128(src, keyedFile);
+    src.writeUInt16(0);
+    src.writeUInt64(4096);
+    deliver(src.buffer(), kNodeIP);
+
+    SafeMemFile notes;
+    notes.writeUInt8(KADEMLIA2_SEARCH_NOTES_REQ);
+    io::writeUInt128(notes, notedFile);
+    notes.writeUInt64(0);
+    deliver(notes.buffer(), kNodeIP);
+
+    SafeMemFile unknown;
+    unknown.writeUInt8(KADEMLIA2_SEARCH_SOURCE_REQ);
+    io::writeUInt128(unknown, UInt128(uint32{0xDEAD}));
+    unknown.writeUInt16(0);
+    unknown.writeUInt64(0);
+    deliver(unknown.buffer(), kNodeIP);
+
+    const auto all = Kademlia::getInstanceUDPListener()->incomingLog().snapshot();
+    const auto byTarget = [&all](const UInt128& t) {
+        return std::ranges::find_if(all, [&t](const IncomingRequest& r) { return r.hasTarget && r.target == t; });
+    };
+    const auto s = byTarget(keyedFile);
+    QVERIFY(s != all.end());
+    QCOMPARE(s->type, IncomingType::SourceSearch);
+    QCOMPARE(s->name, QStringLiteral("holiday video.avi"));
+    QVERIFY(s->nameLookedUp);
+    const auto n = byTarget(notedFile);
+    QVERIFY(n != all.end());
+    QCOMPARE(n->name, QStringLiteral("noted.iso"));
+    QVERIFY(n->nameLookedUp);
+    const auto u = byTarget(UInt128(uint32{0xDEAD}));
+    QVERIFY(u != all.end());
+    QVERIFY(u->name.isEmpty());
+    QVERIFY(!u->nameLookedUp);
 }
 
 // A notes request is 24 bytes (MFC KademliaUDPListener.cpp:1457-1464).

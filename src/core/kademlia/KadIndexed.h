@@ -12,6 +12,8 @@
 #include "kademlia/KadUInt128.h"
 #include "utils/Types.h"
 
+#include <QByteArray>
+#include <QHash>
 #include <QMutex>
 #include <QObject>
 #include <QString>
@@ -19,6 +21,7 @@
 #include <atomic>
 #include <cstdint>
 #include <ctime>
+#include <deque>
 
 class QThread;
 
@@ -65,6 +68,10 @@ public:
                             uint64 fileSize, const KadUDPKey& senderKey);
     bool sendStoreRequest(const UInt128& keyID);
 
+    /// A file name for file hash @p fileID: a stored note of it, else a recent keyword
+    /// entry naming it (stored or loaded). Empty: unknown. For the Incoming Searches list.
+    [[nodiscard]] QString fileNameOf(const UInt128& fileID);
+
     /// Drop expired entries. Runs at most every 30 min unless @p force.
     void clean(bool force = false);
 
@@ -88,6 +95,8 @@ private:
     bool addKeywordLocked(const UInt128& keyID, const UInt128& sourceID,
                           KeyEntry* entry, uint8& outLoad, bool fromFile);
     bool addLoadLocked(const UInt128& keyID, time_t time);
+    /// Note a keyword entry's file name by file hash; caller holds m_mutex.
+    void rememberFileNameLocked(const UInt128& fileID, const QString& name);
 
     // Non-locking core of clean(): caller must already hold m_mutex. Called from
     // the serve paths (which hold the lock) as well as clean() itself. Splitting
@@ -129,6 +138,10 @@ private:
     SrcHashMap m_notes;
     LoadMap m_loads;
     QMutex m_mutex;
+    /// file hash -> name of recent keyword entries, oldest dropped first (fileNameOf)
+    static constexpr size_t kRecentFileNames = 4096;
+    QHash<QByteArray, QString> m_recentFileNames;
+    std::deque<QByteArray> m_recentFileOrder;
 
     QString m_configDir;                       // empty = not persistent
     QThread* m_loader = nullptr;

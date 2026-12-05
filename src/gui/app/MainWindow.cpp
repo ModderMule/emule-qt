@@ -2781,6 +2781,12 @@ void MainWindow::setupPages()
     connect(m_searchPanel, &SearchPanel::feedOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
 
+    // "Search Keyword" / "Search Hash" from the Kad Incoming Searches lists → SearchPanel
+    connect(m_kadPanel, &KadPanel::searchRequested, this, [this](const QString& expression, int method) {
+        m_searchPanel->startSearchFromExternal(expression, {}, method);
+        switchToTab(TabSearch);
+    });
+
     // Wire "Search Related Files" from TransferPanel → SearchPanel
     connect(m_transferPanel, &TransferPanel::searchRequested,
             this, [this](const QString& expression) {

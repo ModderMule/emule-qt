@@ -14,6 +14,8 @@
 #include "kademlia/KadStats.h"
 #include "utils/ArgStr.h"
 
+#include <algorithm>
+
 
 namespace eMule::kad {
 
@@ -98,11 +100,15 @@ KeywordSelection SearchManager::selectKeyword(const QString& expression)
     if (words.empty())
         return sel;   // status stays TooShort
 
+    // Longest word first (rarest target, least loaded node; ed3k rule too), ties
+    // in expression order. MFC takes the first word.
+    std::ranges::stable_sort(words, std::ranges::greater{},
+                             [](const QString& w) { return w.toUtf8().size(); });
     sel.primaryKeyword = words.front();
 
     // The Kad DHT indexes every keyword of a file individually, so any word of
-    // the expression is a valid target. Take the first one that is not already
-    // being searched for — otherwise "ubuntu desktop" would block "ubuntu server".
+    // the expression is a valid target. Take the longest one not already being
+    // searched for — otherwise "ubuntu desktop" would block "ubuntu desktops".
     for (const auto& word : words) {
         UInt128 target;
         getKeywordHash(word, target);

@@ -853,8 +853,8 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
         m_cancelBtn->setEnabled(true);
         m_statusLabel->setText(tabStatusText(m_tabs[static_cast<size_t>(m_tabBar->currentIndex())]));
 
-        // A Kad search is indexed under a single keyword; when the first one is
-        // already busy the daemon falls back to a later word of the expression.
+        // A Kad search is indexed under its longest word; when that one is
+        // already busy the daemon falls back to the next longest.
         const QString keyword = data.value(QStringLiteral("keyword")).toString();
         const QString primaryKeyword = data.value(QStringLiteral("primaryKeyword")).toString();
         if (!keyword.isEmpty() && keyword != primaryKeyword) {
@@ -3254,6 +3254,7 @@ void SearchPanel::fetchAndShowSearchDetails(uint32_t searchID, const QString& ha
             if (!resp.fieldBool(0))
                 return;
             auto* dlg = new SearchDetailDialog(resp.field(1).toMap(), page, this);
+            dlg->setIpc(m_ipc);   // Similar Files tab
 
             // Multi-field request, hence the factory overload rather than the opcode
             // one. The dialog is our child, so `this` outlives every use.
