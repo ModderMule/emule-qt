@@ -109,7 +109,7 @@ void SimilarFilesPanel::showRows(const QCborArray& rows)
     if (rows.isEmpty()) {
         showMessage(tr("You don't have any similar files on disk.") + QStringLiteral("\n\n")
             + tr("This compares the name with your own downloads, shared files and "
-                 "download history. It does not search the network."));
+                 "download history."));
         return;
     }
     auto* tree = new QTreeWidget;

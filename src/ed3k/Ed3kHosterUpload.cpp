@@ -1354,6 +1354,11 @@ bool Ed3kHosterUpload::dayCapReached() const
     return m_prefs.dayCapGB > 0 && m_dayBytes >= std::uint64_t(m_prefs.dayCapGB) << 30;
 }
 
+// Note: few hosters state a per-account size limit. Rapidgator (login reply upload.max_file_size)
+// and XFS web (upload page MAX_FILE_SIZE / max_upload_filesize) do; lockerup reads both only at
+// upload time. XFS API, K2S, Pixeldrain, Gofile, 1fichier and web hosters only document it or
+// reply tooLarge after the upload. A lockerup limits probe would cover just those two, so the
+// 200 MB default volume plus learning from tooLarge (learnTooLarge) is used.
 std::uint64_t Ed3kHosterUpload::hostLimit(const QString& domain) const
 {
     std::uint64_t limit = 0;

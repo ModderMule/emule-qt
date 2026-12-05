@@ -915,9 +915,15 @@ void SearchPanel::onSearchStatePush(const IpcMessage& msg)
         tab.waitReason = msg.fieldString(2);
         tab.failure = msg.fieldString(3);
         tab.hasMore = tab.runState == 2 && msg.fieldBool(7);
-        // "Automatic" is resolved when the search is sent, which may be now.
-        if (tab.runState == 1) {
-            tab.method = static_cast<int>(msg.fieldInt(4));
+        // "Automatic" is resolved when the search is sent, which may be now. Not only
+        // on Running: coalesced pushes can skip it and go straight to Finished.
+        if (const int method = static_cast<int>(msg.fieldInt(4));
+            method != static_cast<int>(SearchType::Automatic)) {
+            if (tab.method != method) {
+                tab.method = method;
+                // a queued Automatic tab got the Automatic icon; show the network used
+                m_tabBar->setTabIcon(static_cast<int>(i), tabIcon(tab));
+            }
             applyNetworkFilter(tab);
         }
 

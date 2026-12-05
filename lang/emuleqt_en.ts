@@ -13179,7 +13179,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="-40"/>
-        <location line="+64"/>
+        <location line="+63"/>
         <location line="+7"/>
         <location line="+170"/>
         <location line="+543"/>
@@ -13194,16 +13194,16 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-784"/>
-        <location line="+65"/>
+        <location line="-783"/>
+        <location line="+64"/>
         <location line="+7"/>
         <location line="+715"/>
         <source>Comments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-786"/>
-        <location line="+65"/>
+        <location line="-785"/>
+        <location line="+64"/>
         <location line="+7"/>
         <location line="+715"/>
         <source>Media Info</source>
@@ -13217,8 +13217,8 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-791"/>
-        <location line="+66"/>
+        <location line="-790"/>
+        <location line="+65"/>
         <location line="+7"/>
         <source>ED2K Link</source>
         <translation type="unfinished"></translation>
@@ -13306,7 +13306,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-321"/>
         <source>%1   (%2 ago)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13319,7 +13319,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         </translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+148"/>
         <location line="+62"/>
         <location line="+148"/>
         <location line="+7"/>
@@ -29664,7 +29664,7 @@ The files will remain on disk.</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>This compares the name with your own downloads, shared files and download history. It does not search the network.</source>
+        <source>This compares the name with your own downloads, shared files and download history.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

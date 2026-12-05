@@ -243,8 +243,7 @@ void FileDetailDialog::setDetails(const QCborMap& details)
     setWindowTitle(tr("File Details: %1")
         .arg(str(details, QLatin1StringView("fileName"))));
 
-    const bool download = details.contains(QLatin1StringView("downTransferred"));
-    m_similarName = download ? str(details, QLatin1StringView("fileName")) : QString();
+    m_similarName = str(details, QLatin1StringView("fileName"));   // downloads and shared files
     m_similarHash = str(details, QLatin1StringView("hash"));
     m_similarAdded = false;
 
