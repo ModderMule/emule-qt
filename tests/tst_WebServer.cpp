@@ -6683,13 +6683,15 @@ void tst_WebServer::api_preferenceSchemaHoldsNoSecrets()
     static const QRegularExpression secret(
         QStringLiteral("password|apikey|token|license|accountid|unpacker|certpath|keypath|templatepath"),
         QRegularExpression::CaseInsensitiveOption);
+    // Not secret: archive password is published with the PACKED record
+    static const QStringList publicByDesign{QStringLiteral("ed3kHosterUploadPassword")};
     for (const QJsonValue& v : rows) {
         const QJsonObject row = v.toObject();
         const QString key = row.value(QStringLiteral("key")).toString();
         // Read through the IPC map: a key that is not there has no value to show.
         QVERIFY2(all.contains(key), qPrintable(key));
         QVERIFY2(values.contains(key), qPrintable(key));
-        QVERIFY2(!secret.match(key).hasMatch(), qPrintable(key));
+        QVERIFY2(publicByDesign.contains(key) || !secret.match(key).hasMatch(), qPrintable(key));
         QVERIFY2(!row.value(QStringLiteral("description")).toString().isEmpty(), qPrintable(key));
         QCOMPARE(values.value(key), all.value(key).toJsonValue());
     }

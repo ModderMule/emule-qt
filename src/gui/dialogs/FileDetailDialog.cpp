@@ -927,12 +927,14 @@ QWidget* FileDetailDialog::createEd2kLinkTab(const QCborMap& d)
     auto* group = new QGroupBox(tr("Link Options"));
     auto* groupLayout = new QVBoxLayout(group);
 
-    m_chkHashset = new QCheckBox(tr("Include Hashset"));
-    m_chkHostname = new QCheckBox(tr("Include Hostname"));
+    // Parented at once: setVisible() on a parentless box opens it as a window for a moment,
+    // which took activation from the dialog on every walker step (macOS raised the main window)
+    m_chkHashset = new QCheckBox(tr("Include Hashset"), group);
+    m_chkHostname = new QCheckBox(tr("Include Hostname"), group);
     m_chkHostname->setToolTip(tr("Add your hostname or public IPv6 as a source"));
-    m_chkHtml = new QCheckBox(tr("HTML Format"));
+    m_chkHtml = new QCheckBox(tr("HTML Format"), group);
     // Advanced mode only; read by the core from the file, so complete files only
-    m_chkMediaInfo = new QCheckBox(tr("Include Media Info"));
+    m_chkMediaInfo = new QCheckBox(tr("Include Media Info"), group);
     m_chkMediaInfo->setToolTip(tr("Add a line with resolution, codecs, length and bitrate under "
                                   "the HTML link of a complete file"));
     m_chkMediaInfo->setVisible(thePrefs.showExtControls());

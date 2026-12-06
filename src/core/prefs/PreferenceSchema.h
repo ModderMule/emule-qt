@@ -35,6 +35,7 @@ struct PrefSpec {
     bool restartRequired = false;
     bool advanced = false;
     bool writable = true;           ///< false: shown, but not changeable remotely
+    bool urlList = false;           ///< String: also takes an array of strings (rpcUrlList)
 };
 
 [[nodiscard]] const QList<PrefSpec>& preferenceSchema();

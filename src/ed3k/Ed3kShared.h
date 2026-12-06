@@ -421,6 +421,7 @@ private:
     mutable QTimer m_recheckTimer;
     QTimer m_priorityTimer;
     QTimer m_aliasRetry;   ///< alias-only files whose join shares the root a moment later
+    bool m_aliasBusy = false;   ///< engine refused an ALIAS with Busy in this refreshPriorities pass
     QTimer m_stoppedSave;  ///< primeStopped: the index saved once a burst is over
     bool m_stoppedDirty = false;   ///< primeStopped changed the index, not saved yet
     bool m_cacheLoaded = false;   ///< loadCache() ran: m_cache holds the index (stop() keeps it)

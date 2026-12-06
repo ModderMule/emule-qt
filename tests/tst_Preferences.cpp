@@ -1428,6 +1428,16 @@ private slots:
         QVERIFY(!problem("btSeedMinSeeds", 1001).isEmpty());
         QVERIFY(!problem("btDht", 1).isEmpty());   // must be a bool
         QVERIFY(!problem("btDownloadDir", true).isEmpty());
+
+        // #312: Options and web API send tracker lists as arrays
+        const QCborValue trackers = QCborArray::fromStringList(
+            {QStringLiteral("udp://a.example:1337/announce"), QStringLiteral("https://b.example/announce")});
+        for (const char* key : {"btDefaultTrackers", "btPublicTrackers", "btI2pTrackers"}) {
+            QVERIFY2(problem(key, trackers).isEmpty(), key);
+            QVERIFY2(problem(key, QStringLiteral("udp://a.example:1337/announce")).isEmpty(), key);
+            QVERIFY2(!problem(key, QCborArray{1, 2}).isEmpty(), key);
+        }
+        QVERIFY(!problem("btDownloadDir", trackers).isEmpty());
     }
 
     // 0 = never disable a server; no Options value, but valid in the file

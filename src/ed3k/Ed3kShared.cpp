@@ -1084,6 +1084,7 @@ void Ed3kShared::publishEd2kAlias(File& f, const ffi::Root& root, std::uint64_t 
         // again (refreshPriorities); a malformed one never will
         logDebug([&]() -> QString { return QStringLiteral("ed2k record of \"%1\" not published (error %2)").arg(f.entry.name, errorName(ok.error())); });
         f.aliasWaits = ok.error() != ffi::Error::Malformed && ok.error() != ffi::Error::TooLarge;
+        m_aliasBusy = m_aliasBusy || ok.error() == ffi::Error::Busy;
     }
 }
 
@@ -1307,6 +1308,8 @@ void Ed3kShared::recheck()
 
 void Ed3kShared::refreshPriorities()
 {
+    // all lookups running: the rest would be refused too (#311: 20k retries a minute stalled the core)
+    m_aliasBusy = false;
     for (auto& [md4, f] : m_files) {
         if (f.aliasOnly && f.aliasWaits)
             if (const auto c = m_cache.find(md4); c != m_cache.end())
@@ -1314,7 +1317,7 @@ void Ed3kShared::refreshPriorities()
         if (!f.shared)
             continue;
         // as publishFile: an ed2k record refused before, the gates checked again
-        if (f.aliasWaits && !f.aliasOnly && !m_holdBack && !f.declined)
+        if (f.aliasWaits && !f.aliasOnly && !m_holdBack && !f.declined && !m_aliasBusy)
             if (const auto c = m_cache.find(md4); c != m_cache.end() && keyOf(c->second.root) != ffi::KeyKind::Anon)
                 publishEd2kAlias(f, c->second.root, c->second.size);
         const auto e = m_source.find(md4);

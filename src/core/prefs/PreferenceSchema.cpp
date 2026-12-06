@@ -6,6 +6,7 @@
 
 #include "prefs/Preferences.h"
 
+#include <QCborArray>
 #include <QCborMap>
 
 #include <cmath>
@@ -45,6 +46,13 @@ using Kind = PrefSpec::Kind;
     s.kind = Kind::String;
     s.max = maxLength;
     s.description = QString::fromUtf8(description);
+    return s;
+}
+
+// Space-separated URLs; GUI and web API send them as an array
+[[nodiscard]] PrefSpec urlList(PrefSpec s)
+{
+    s.urlList = true;
     return s;
 }
 
@@ -274,11 +282,11 @@ using Kind = PrefSpec::Kind;
     t << flag("btI2pEd3kJoin", "I2P torrents may join ed3k too (their info hash goes out over ed3k).");
     t << number("btI2pTunnelLength", 1, 7, "", "Hops per I2P tunnel. More = more anonymous, slower.");
     t << number("btI2pTunnelQuantity", 1, 16, "", "I2P tunnels each way.");
-    t << text("btPublicTrackers", 16384, "Public trackers offered by the Torrent Creator, separated by spaces.");
-    t << text("btDefaultTrackers", 16384, "Trackers added to new public torrents (not private, not I2P), "
-              "separated by spaces. Magnets get them once their metadata shows they are public.");
-    t << text("btI2pTrackers", 16384, "I2P trackers added to I2P torrents (and to all torrents in mixed "
-              "mode), separated by spaces.");
+    t << urlList(text("btPublicTrackers", 16384, "Public trackers offered by the Torrent Creator, separated by spaces."));
+    t << urlList(text("btDefaultTrackers", 16384, "Trackers added to new public torrents (not private, not I2P), "
+              "separated by spaces. Magnets get them once their metadata shows they are public."));
+    t << urlList(text("btI2pTrackers", 16384, "I2P trackers added to I2P torrents (and to all torrents in mixed "
+              "mode), separated by spaces."));
     t << advanced(number("btI2pRouterPort", 1, 65535, "", "TCP and UDP port of the bundled I2P router."));
     t << advanced(number("btI2pShare", 0, 100, "%", "Share of the bundled I2P router's bandwidth "
                          "used for other routers' tunnels."));
@@ -560,9 +568,16 @@ QString preferenceProblem(const PrefSpec& spec, const QCborValue& value)
         break;
     }
     case Kind::String: {
-        if (!value.isString())
+        if (spec.urlList && value.isArray()) {
+            for (const auto& v : value.toArray())
+                if (!v.isString())
+                    return QStringLiteral("'%1' must be a list of strings").arg(spec.key);
+        } else if (!value.isString()) {
             return QStringLiteral("'%1' must be a string").arg(spec.key);
-        const auto length = static_cast<double>(value.toString().trimmed().size());
+        }
+        const auto length = static_cast<double>(spec.urlList
+            ? Preferences::rpcUrlList(value).join(QLatin1Char(' ')).size()
+            : value.toString().trimmed().size());
         if ((spec.min && length < *spec.min) || (spec.max && length > *spec.max))
             return QStringLiteral("'%1' must be %2 to %3 characters long")
                 .arg(spec.key)
