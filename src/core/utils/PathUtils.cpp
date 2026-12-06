@@ -5,6 +5,7 @@
 #include "PathUtils.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -212,18 +213,26 @@ std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path)
 
 QString cachedVolumeRoot(const QString& dir)
 {
+    // Not mounted: remembered a short while only, the volume may come back
+    static constexpr qint64 kMissingRetryMs = 30'000;
+    struct Entry {
+        QString root;       // empty: not mounted
+        qint64 atMs = 0;
+    };
     static QMutex mutex;
-    static QHash<QString, QString> roots;
+    static QHash<QString, Entry> roots;
     const QString key = QDir::cleanPath(dir).toCaseFolded();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     {
         QMutexLocker locker(&mutex);
-        if (const auto it = roots.constFind(key); it != roots.constEnd())
-            return *it;
+        if (const auto it = roots.constFind(key); it != roots.constEnd()
+            && (!it->root.isEmpty() || nowMs - it->atMs < kMissingRetryMs))
+            return it->root;
     }
     const QStorageInfo info(dir);   // outside the lock: may take seconds
     const QString root = info.isValid() ? info.rootPath() : QString();
     QMutexLocker locker(&mutex);
-    roots.insert(key, root);
+    roots.insert(key, {root, nowMs});
     return root;
 }
 

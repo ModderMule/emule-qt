@@ -111,6 +111,7 @@ private slots:
     void reload_leavesUnchangedFilesAlone();
     void reload_aShiftedDateOnALocalTimeVolumeIsNotAChangedFile();
     void reload_followsDeleteChangeAndRename();
+    void reload_aVolumeGoneAndBackRejoinsWithoutHashing();
     void incomingTree_sharesSubfoldersButNotOwnOnes();
     void incomingTree_otherDirsStayFlat();
     void stillWriting_keepsATorrentOutUntilDone();
@@ -1351,6 +1352,41 @@ void tst_SharedFileList::reload_followsDeleteChangeAndRename()
     QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, grown) != nullptr, 10000);
     QVERIFY(QByteArray(reinterpret_cast<const char*>(sharedAt(shared, grown)->fileHash()), 16) != grownHash);
     QCOMPARE(shared.getCount(), 2);
+}
+
+// An external volume unmounted and mounted again: its files leave, then rejoin from
+// known.met, the same records, nothing hashed.
+void tst_SharedFileList::reload_aVolumeGoneAndBackRejoinsWithoutHashing()
+{
+    ShareEnv env;
+    const QString a = env.put(QStringLiteral("movie.mkv"), QByteArray(900, 'm'));
+    const QString b = env.put(QStringLiteral("song.mp3"), QByteArray(700, 's'));
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
+    KnownFile* const fileA = sharedAt(shared, a);
+    KnownFile* const fileB = sharedAt(shared, b);
+    QVERIFY(fileA && fileB);
+
+    // unmounted: the share directory is not there
+    const QString away = env.shareDir + QStringLiteral(" (unmounted)");
+    QVERIFY(QDir().rename(env.shareDir, away));
+    RESCAN(shared, reload());
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 0, 10000);
+    QCOMPARE(knownFiles.count(), size_t{2});   // the records stay
+
+    // mounted again
+    QSignalSpy added(&shared, &SharedFileList::fileAdded);
+    QVERIFY(QDir().rename(away, env.shareDir));
+    RESCAN(shared, rescanDirectory(env.shareDir));
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
+    QCOMPARE(sharedAt(shared, a), fileA);
+    QCOMPARE(sharedAt(shared, b), fileB);
+    QCOMPARE(shared.getHashingCount(), 0);
+    QCOMPARE(knownFiles.count(), size_t{2});
 }
 
 // #124: incoming shared with its subfolders; hidden and the app's own folders not. A

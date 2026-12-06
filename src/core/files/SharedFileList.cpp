@@ -1543,9 +1543,9 @@ QString SharedFileList::volumeKeyFor(const QString& directory)
     const QString dirKey = pathKey(directory);
     if (const auto it = m_volumeOfDir.constFind(dirKey); it != m_volumeOfDir.constEnd())
         return *it;
-    QString volume = m_volumeKeyFn ? m_volumeKeyFn(directory) : cachedVolumeRoot(directory);
+    const QString volume = m_volumeKeyFn ? m_volumeKeyFn(directory) : cachedVolumeRoot(directory);
     if (volume.isEmpty())
-        volume = QStringLiteral("/");   // not mounted or gone: any worker will do
+        return QStringLiteral("/");   // not mounted or gone: any worker will do, ask again later
     m_volumeOfDir.insert(dirKey, volume);
     return volume;
 }
