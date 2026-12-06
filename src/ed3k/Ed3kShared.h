@@ -294,6 +294,7 @@ private:
         bool aliasOnly = false; ///< only its `ed2k` ALIAS (setAliasOnlyFiles), never served here
         bool aliasWaits = false;   ///< ALIAS refused (alias-only: its root not shared yet), tried again
         int aliasTries = 0;        ///< alias-only: refused for that; the first retry is soon
+        bool aliasQueued = false;  ///< in m_aliasPending: its `ed2k` ALIAS goes out with a batch
     };
 
     /// File::mtimeMs not read yet: hashNext stats it (no disk on add, #200)
@@ -313,6 +314,11 @@ private:
     void share(File& f, Hashed& h);
     /// The records of shared @p f: source and keywords, note, `ed2k` ALIAS (none when declined).
     void publishFile(File& f, const ::ed3k::Root& root, std::uint64_t size);
+    /// The `ed2k` ALIAS of shared @p f queued: a share-list scan of thousands of files
+    /// published them all in one main-thread pass (report 82: 8 s core stall)
+    void queueEd2kAlias(File& f, const QByteArray& md4);
+    /// up to kAliasBatch queued ALIAS records out; the rest on the next turn
+    void drainEd2kAliases();
     /// The `ed2k` ALIAS of a shared file; refused: aliasWaits, tried again each minute.
     void publishEd2kAlias(File& f, const ::ed3k::Root& root, std::uint64_t size);
     /// Alias-only @p f: its `ed2k` ALIAS of @p h (no hash for eD2K: nothing). Its root not
@@ -422,6 +428,8 @@ private:
     QTimer m_priorityTimer;
     QTimer m_aliasRetry;   ///< alias-only files whose join shares the root a moment later
     bool m_aliasBusy = false;   ///< engine refused an ALIAS with Busy in this refreshPriorities pass
+    std::deque<QByteArray> m_aliasPending;   ///< MD4s of queueEd2kAlias, in order
+    QTimer m_aliasDrain;   ///< drainEd2kAliases, one batch per turn
     QTimer m_stoppedSave;  ///< primeStopped: the index saved once a burst is over
     bool m_stoppedDirty = false;   ///< primeStopped changed the index, not saved yet
     bool m_cacheLoaded = false;   ///< loadCache() ran: m_cache holds the index (stop() keeps it)

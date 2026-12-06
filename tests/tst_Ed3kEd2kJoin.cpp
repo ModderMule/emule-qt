@@ -195,7 +195,7 @@ void tst_Ed3kEd2kJoin::anEd2kDownloadIsFedFromEd3k()
     QSignalSpy sharedSpy(&shared, &Ed3kShared::fileShared);
     shared.start();
     QTRY_COMPARE_WITH_TIMEOUT(sharedSpy.count(), 1, 20000);
-    QVERIFY(shared.aliasPublished(md4));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);   // ALIAS queued
 
     PartFile* pf = addPartFile(md4, std::uint64_t(data.size()), QStringLiteral("both.bin"));
     QVERIFY(pf);
@@ -518,7 +518,7 @@ void tst_Ed3kEd2kJoin::aContradictedSizeIsNotJoinedAndACorrectedOneIsLookedUpAga
     QSignalSpy sharedSpy(&shared, &Ed3kShared::fileShared);
     shared.start();
     QTRY_COMPARE_WITH_TIMEOUT(sharedSpy.count(), 2, 30000);
-    QVERIFY(shared.aliasPublished(md4s[0]) && shared.aliasPublished(md4s[1]));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4s[0]) && shared.aliasPublished(md4s[1]), 5000);   // ALIAS queued
 
     PartFile* held = addWrongSizePartFile(data[0], QStringLiteral("held.bin"));
     PartFile* quick = addWrongSizePartFile(data[1], QStringLiteral("quick.bin"));
@@ -583,7 +583,7 @@ void tst_Ed3kEd2kJoin::anEd3kFileOfKnownEd2kHashIsOneJointDownload()
     });
     shared.start();
     QTRY_COMPARE_WITH_TIMEOUT(sharedSpy.count(), 1, 20000);
-    QVERIFY(shared.aliasPublished(md4));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);   // ALIAS queued
     const ::ed3k::Root root = *shared.rootOf(md4);
     QTRY_VERIFY_WITH_TIMEOUT(sourcesStored, 30000);
     QObject::disconnect(storedConn);

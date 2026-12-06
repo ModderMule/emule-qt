@@ -364,7 +364,7 @@ void tst_Ed3kHide::newSharesGoAnonymousOldOnesKeepTheirKey()
     shared.start();
     QTRY_VERIFY_WITH_TIMEOUT(shared.rootOf(md4Of('o')).has_value(), 20000);
     QCOMPARE(shared.keyOfFile(md4Of('o')), std::optional(::ed3k::KeyKind::Node));
-    QVERIFY(shared.aliasPublished(md4Of('o')));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4Of('o')), 5000);   // ALIAS queued
 
     // hiding on: the shared file keeps its key; a new one goes under the anonymous key
     s.setHideSettings(hidden());
@@ -452,7 +452,7 @@ void tst_Ed3kHide::movingAFileClosesItUnderTheOtherKey()
     // back to the node key by root
     QVERIFY(move(hexOf(root), false).fieldBool(0));
     QCOMPARE(*s.engine()->fileKey(root), std::optional(::ed3k::KeyKind::Node));
-    QVERIFY(shared.aliasPublished(md4Of('m')));
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4Of('m')), 5000);   // ALIAS queued
     shared.stop();
     s.stop();
 }

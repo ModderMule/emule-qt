@@ -776,16 +776,25 @@ int main(int argc, char* argv[])
     eMule::setDateFormat(eMule::dateFormatModeFromInt(eMule::theUiState.dateFormat()),
                          eMule::theUiState.language(eMule::thePrefs.language()));
 
-    // Load Qt's own translations (dialogs, standard buttons, etc.)
+    const QStringList translationPaths =
+        eMule::AppConfig::langCandidates(QCoreApplication::applicationDirPath());
+
+    // Qt's own translations (edit menus, dialogs, standard buttons): the bundles ship
+    // qtbase_*.qm in lang/ (windeployqt --no-translations, report 82: Cut/Copy/Paste in English);
+    // a dev build reads Qt's install
     QTranslator qtTranslator;
-    if (qtTranslator.load(appLocale, QStringLiteral("qt"), QStringLiteral("_"),
-                          QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+    bool qtLoaded = false;
+    for (const auto& path : translationPaths)
+        if ((qtLoaded = qtTranslator.load(appLocale, QStringLiteral("qtbase"), QStringLiteral("_"), path)))
+            break;
+    if (!qtLoaded)
+        qtLoaded = qtTranslator.load(appLocale, QStringLiteral("qt"), QStringLiteral("_"),
+                                     QLibraryInfo::path(QLibraryInfo::TranslationsPath));
+    if (qtLoaded)
         app.installTranslator(&qtTranslator);
 
     // Load application translations
     QTranslator appTranslator;
-    const QStringList translationPaths =
-        eMule::AppConfig::langCandidates(QCoreApplication::applicationDirPath());
     for (const auto& path : translationPaths) {
         if (appTranslator.load(appLocale, QStringLiteral("emuleqt"), QStringLiteral("_"), path)) {
             app.installTranslator(&appTranslator);

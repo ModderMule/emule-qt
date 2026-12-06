@@ -53,6 +53,9 @@ constexpr qsizetype kMediaTagMax = 128;
 constexpr qsizetype kCodecMax = 32;
 /// the index while hashing: rewritten at most this often (values are on disk at once)
 constexpr int kHashRunSaveDelayMs = 30'000;
+/// queued `ed2k` ALIAS records per main-thread turn, and the pause between turns
+constexpr int kAliasBatch = 32;
+constexpr int kAliasDrainMs = 20;
 /// unlisted cache entries checked for their file at most this often (off the main thread)
 constexpr qint64 kPruneEveryMs = 60 * 60 * 1000;
 /// the RAM check (a syscall) at most this often
@@ -159,6 +162,9 @@ Ed3kShared::Ed3kShared(Ed3kSession& session, SharedFileSource& source, const QSt
     });
     m_aliasRetry.setSingleShot(true);
     m_aliasRetry.setInterval(5000);
+    m_aliasDrain.setSingleShot(true);
+    m_aliasDrain.setInterval(kAliasDrainMs);
+    connect(&m_aliasDrain, &QTimer::timeout, this, &Ed3kShared::drainEd2kAliases);
     m_stoppedSave.setSingleShot(true);
     m_stoppedSave.setInterval(kHashRunSaveDelayMs);
     connect(&m_stoppedSave, &QTimer::timeout, this, &Ed3kShared::flushStoppedSave);
@@ -277,6 +283,8 @@ void Ed3kShared::start()
     m_hashRamSent.reset();
     applyHashRamBudget();
     m_priorityTimer.start();
+    if (!m_aliasPending.empty())
+        m_aliasDrain.start();
     pumpSession();
 }
 
@@ -287,6 +295,7 @@ void Ed3kShared::stop()
         return;
     m_priorityTimer.stop();
     m_aliasRetry.stop();
+    m_aliasDrain.stop();
     m_sideOn->store(false);
     saveCache();
     if (auto* e = m_session.engine()) {
@@ -303,6 +312,7 @@ void Ed3kShared::stop()
     }
     closeAll();
     m_files.clear();
+    m_aliasPending.clear();
     m_members.clear();
     m_hashQueues.clear();
     m_hashingVolumes.clear();
@@ -1066,8 +1076,9 @@ void Ed3kShared::publishFile(File& f, const ffi::Root& root, std::uint64_t size)
     // alias.md §3: the root is shared here and both names come from these bytes; never for a
     // file of the anonymous key (ffi.md: eD2K is never anonymous)
     // was: if (!m_holdBack) {
+    // was: publishEd2kAlias(f, root, size); (one engine call per file in the scan's pass)
     if (!m_holdBack && !anon && !declined && ed2kOf(f.entry))
-        publishEd2kAlias(f, root, size);
+        queueEd2kAlias(f, f.entry.md4);
 }
 
 void Ed3kShared::publishEd2kAlias(File& f, const ffi::Root& root, std::uint64_t size)
@@ -1086,6 +1097,44 @@ void Ed3kShared::publishEd2kAlias(File& f, const ffi::Root& root, std::uint64_t 
         f.aliasWaits = ok.error() != ffi::Error::Malformed && ok.error() != ffi::Error::TooLarge;
         m_aliasBusy = m_aliasBusy || ok.error() == ffi::Error::Busy;
     }
+}
+
+void Ed3kShared::queueEd2kAlias(File& f, const QByteArray& md4)
+{
+    // waits until the batch: refreshPriorities sees it as refused, and skips it while queued
+    f.aliasWaits = true;
+    if (f.aliasQueued || !f.alias.empty())
+        return;
+    f.aliasQueued = true;
+    m_aliasPending.push_back(md4);
+    if (m_started && !m_aliasDrain.isActive())
+        m_aliasDrain.start();
+}
+
+void Ed3kShared::drainEd2kAliases()
+{
+    int done = 0;
+    while (!m_aliasPending.empty() && done < kAliasBatch) {
+        const QByteArray md4 = std::move(m_aliasPending.front());
+        m_aliasPending.pop_front();
+        const auto it = m_files.find(md4);
+        if (it == m_files.end())
+            continue;
+        File& f = it->second;
+        f.aliasQueued = false;
+        // gates of publishFile again: shared, declined or held back meanwhile
+        if (!f.shared || f.aliasOnly || f.declined || m_holdBack || m_aliasBusy)
+            continue;
+        const auto c = m_cache.find(md4);
+        if (c == m_cache.end() || keyOf(c->second.root) == ffi::KeyKind::Anon)
+            continue;
+        publishEd2kAlias(f, c->second.root, c->second.size);
+        ++done;
+    }
+    if (done > 0)
+        pumpSession();
+    if (!m_aliasPending.empty())
+        m_aliasDrain.start();
 }
 
 void Ed3kShared::onDeclinedChanged()
@@ -1317,9 +1366,10 @@ void Ed3kShared::refreshPriorities()
         if (!f.shared)
             continue;
         // as publishFile: an ed2k record refused before, the gates checked again
+        // was: publishEd2kAlias(f, c->second.root, c->second.size); (all waiting ones in this pass)
         if (f.aliasWaits && !f.aliasOnly && !m_holdBack && !f.declined && !m_aliasBusy)
             if (const auto c = m_cache.find(md4); c != m_cache.end() && keyOf(c->second.root) != ffi::KeyKind::Anon)
-                publishEd2kAlias(f, c->second.root, c->second.size);
+                queueEd2kAlias(f, md4);
         const auto e = m_source.find(md4);
         if (!e)
             continue;
