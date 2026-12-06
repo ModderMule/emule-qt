@@ -221,7 +221,7 @@ void tst_HosterProxyLive::live_downloadsThroughAProxy()
     }
 
     // -- the end: the whole file, or enough of it --
-    const std::uint64_t fullMb = std::max(env("EMULE_HOSTER_PROXY_FULL_MB").toInt(), 0);
+    const auto fullMb = static_cast<std::uint64_t>(std::max(env("EMULE_HOSTER_PROXY_FULL_MB").toInt(), 0));
     if (size <= (fullMb > 0 ? fullMb : 150) << 20)
         QVERIFY2(down.wait(id, 1800000, whole), qPrintable(down.text(id)));
     const auto info = down.join->proxyInfo(id);

@@ -1027,6 +1027,7 @@ struct Preferences::Data {
     Ed3kCreditPrefs ed3kCredit = Ed3kCreditPrefs::publicLedger();   // credit.md
     Ed3kChainPrefs ed3kChain;          // chaintube.md §4.2; none set by default
     Ed3kHosterPrefs ed3kHoster;        // hoster.md; on by default
+    Ed3kMediaPrefs ed3kMedia;          // chaintube.md §5.6; off by default
 
     /// Runtime only — never loaded, never saved. -1 means "no split active", so
     /// maxDownloadForEd2k() falls back to the raw ceiling. Persisting it would
@@ -3229,6 +3230,53 @@ bool Preferences::applyEd3kChainKey(Ed3kChainPrefs& c, const QString& key, const
     return true;
 }
 
+Ed3kMediaPrefs Preferences::ed3kMedia() const { return get(&Data::ed3kMedia); }
+void Preferences::setEd3kMedia(const Ed3kMediaPrefs& val) { set(&Data::ed3kMedia, val); }
+
+namespace {
+
+/// a list as text (spaces, commas or new lines between) or a CBOR array of strings
+QStringList mediaList(const QCborValue& val)
+{
+    QStringList out;
+    const auto add = [&out](const QString& t) {
+        for (const QString& part : t.split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts))
+            if (!out.contains(part))
+                out << part;
+    };
+    if (val.isArray())
+        for (const QCborValue& v : val.toArray())
+            add(v.toString());
+    else
+        add(val.toString());
+    return out;
+}
+
+} // namespace
+
+bool Preferences::applyEd3kMediaKey(Ed3kMediaPrefs& m, const QString& key, const QCborValue& val)
+{
+    if (key == QLatin1StringView("ed3kMediaEnabled"))
+        m.enabled = val.toBool(m.enabled);
+    else if (key == QLatin1StringView("ed3kMediaPort"))
+        m.port = static_cast<uint16>(std::clamp<qint64>(val.toInteger(m.port), 0, 65535));
+    else if (key == QLatin1StringView("ed3kMediaBind"))
+        m.bind = mediaList(val);
+    else if (key == QLatin1StringView("ed3kMediaOrigins"))
+        m.origins = mediaList(val);
+    else if (key == QLatin1StringView("ed3kMediaHostNames"))
+        m.hostNames = mediaList(val);
+    else if (key == QLatin1StringView("ed3kMediaFetch"))
+        m.fetch = int(std::clamp<qint64>(val.toInteger(m.fetch), Ed3kMediaPrefs::kFetchNone, Ed3kMediaPrefs::kFetchAny));
+    else if (key == QLatin1StringView("ed3kMediaCacheMB"))
+        m.cacheMB = int(std::clamp<qint64>(val.toInteger(m.cacheMB), 64, 16 * 1024 * 1024));
+    else if (key == QLatin1StringView("ed3kMediaToken"))
+        m.token = val.toString().trimmed();
+    else
+        return false;
+    return true;
+}
+
 Ed3kHosterPrefs Preferences::ed3kHoster() const { return get(&Data::ed3kHoster); }
 bool Preferences::hosterDownloadsOn() const { return ed3kEnabled() && ed3kHoster().enabled; }
 bool Preferences::hosterSingleTransferOn() const { return hosterDownloadsOn() && ed3kHoster().singleTransfer; }
@@ -5012,6 +5060,17 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kChainForwarder"), c.forwarder);
     }
     {
+        const Ed3kMediaPrefs m = ed3kMedia();
+        prefs.insert(QStringLiteral("ed3kMediaEnabled"), m.enabled);
+        prefs.insert(QStringLiteral("ed3kMediaPort"), static_cast<qint64>(m.port));
+        prefs.insert(QStringLiteral("ed3kMediaBind"), m.bind.join(QLatin1Char(' ')));
+        prefs.insert(QStringLiteral("ed3kMediaOrigins"), m.origins.join(QLatin1Char(' ')));
+        prefs.insert(QStringLiteral("ed3kMediaHostNames"), m.hostNames.join(QLatin1Char(' ')));
+        prefs.insert(QStringLiteral("ed3kMediaFetch"), static_cast<qint64>(m.fetch));
+        prefs.insert(QStringLiteral("ed3kMediaCacheMB"), static_cast<qint64>(m.cacheMB));
+        prefs.insert(QStringLiteral("ed3kMediaToken"), m.token);
+    }
+    {
         const Ed3kHosterPrefs h = ed3kHoster();
         prefs.insert(QStringLiteral("ed3kHosterEnabled"), h.enabled);
         prefs.insert(QStringLiteral("ed3kHosterSingleTransfer"), h.singleTransfer);
@@ -5477,6 +5536,11 @@ void Preferences::updateFromCbor(const QCborMap& p)
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kHosterKey(h, it.key().toString(), it.value());
         m_data->ed3kHoster = h;
+        Ed3kMediaPrefs media;
+        media.followsPerMinute = m_data->ed3kMedia.followsPerMinute;   // YAML only
+        for (auto it = p.cbegin(); it != p.cend(); ++it)
+            applyEd3kMediaKey(media, it.key().toString(), it.value());
+        m_data->ed3kMedia = media;
     }
 
     // Statistics
@@ -7048,6 +7112,28 @@ bool Preferences::load(const QString& filePath)
                 c.vote = text("vote", c.vote);
                 c.forwarder = text("forwarder", c.forwarder);
             }
+            if (auto me = e3["media"]) {
+                Ed3kMediaPrefs& m = m_data->ed3kMedia;
+                const auto list = [](const YAML::Node& n, const QStringList& old) {
+                    if (!n || !n.IsSequence())
+                        return old;
+                    QStringList out;
+                    for (const auto& item : n)
+                        if (const QString t = QString::fromStdString(item.as<std::string>("")).trimmed(); !t.isEmpty() && !out.contains(t))
+                            out << t;
+                    return out;
+                };
+                m.enabled = me["enabled"].as<bool>(m.enabled);
+                const int port = me["port"].as<int>(m.port);
+                m.port = (port >= 0 && port <= 65535) ? static_cast<uint16>(port) : 0;
+                m.bind = list(me["bind"], m.bind);
+                m.origins = list(me["origins"], m.origins);
+                m.hostNames = list(me["hostNames"], m.hostNames);
+                m.fetch = std::clamp(me["fetch"].as<int>(m.fetch), Ed3kMediaPrefs::kFetchNone, Ed3kMediaPrefs::kFetchAny);
+                m.cacheMB = std::clamp(me["cacheMB"].as<int>(m.cacheMB), 64, 16 * 1024 * 1024);
+                m.token = QString::fromStdString(me["token"].as<std::string>(m.token.toStdString())).trimmed();
+                m.followsPerMinute = std::clamp(me["followsPerMinute"].as<int>(m.followsPerMinute), 1, 1000);
+            }
             if (auto ho = e3["hoster"]) {
                 Ed3kHosterPrefs& h = m_data->ed3kHoster;
                 h.enabled = ho["enabled"].as<bool>(h.enabled);
@@ -7354,6 +7440,14 @@ bool Preferences::load(const QString& filePath)
         const uint16 web = m_data->webServerPort;
         m_data->ed3kSitePort = randomPort([tcp, web](uint16 p) { return p != tcp && p != web && tcpPortFree(p); });
     }
+    // the media server's port: a web player's setting names it, so picked once and kept too
+    const bool ed3kMediaPortPicked = m_data->ed3kMedia.port == 0;
+    if (ed3kMediaPortPicked) {
+        const uint16 tcp = m_data->port;
+        const uint16 web = m_data->webServerPort;
+        const uint16 site = m_data->ed3kSitePort;
+        m_data->ed3kMedia.port = randomPort([tcp, web, site](uint16 p) { return p != tcp && p != web && p != site && tcpPortFree(p); });
+    }
 
     validate();
     resolveDefaultDirectories();
@@ -7363,10 +7457,12 @@ bool Preferences::load(const QString& filePath)
         m_autoPicked << QStringLiteral("ed3kUdpPort");
     if (ed3kSitePortPicked)
         m_autoPicked << QStringLiteral("ed3kSitePort");
+    if (ed3kMediaPortPicked)
+        m_autoPicked << QStringLiteral("ed3kMediaPort");
     if (i2pRouterPortPicked)
         m_autoPicked << QStringLiteral("btI2pRouterPort");
 
-    if ((ed3kPortPicked || ed3kSitePortPicked || i2pRouterPortPicked) && !hashGenerated && !saveImpl(m_filePath))
+    if ((ed3kPortPicked || ed3kSitePortPicked || ed3kMediaPortPicked || i2pRouterPortPicked) && !hashGenerated && !saveImpl(m_filePath))
         logWarning(QStringLiteral("ed3k UDP port could not be saved to %1").arg(m_filePath));
 
     // Persist now: otherwise the file keeps the empty hash until some later save
@@ -8684,6 +8780,23 @@ QByteArray Preferences::encode() const
         out << YAML::Key << "comment" << YAML::Value << c.comment.toStdString();
         out << YAML::Key << "vote" << YAML::Value << c.vote.toStdString();
         out << YAML::Key << "forwarder" << YAML::Value << c.forwarder.toStdString();
+        out << YAML::EndMap;
+    }
+    {
+        const Ed3kMediaPrefs& m = m_data->ed3kMedia;
+        out << YAML::Key << "media" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "enabled" << YAML::Value << m.enabled;
+        out << YAML::Key << "port" << YAML::Value << static_cast<int>(m.port);
+        for (const auto& [key, list] : {std::pair{"bind", &m.bind}, std::pair{"origins", &m.origins}, std::pair{"hostNames", &m.hostNames}}) {
+            out << YAML::Key << key << YAML::Value << YAML::BeginSeq;
+            for (const QString& v : *list)
+                out << v.toStdString();
+            out << YAML::EndSeq;
+        }
+        out << YAML::Key << "fetch" << YAML::Value << m.fetch;
+        out << YAML::Key << "cacheMB" << YAML::Value << m.cacheMB;
+        out << YAML::Key << "token" << YAML::Value << m.token.toStdString();
+        out << YAML::Key << "followsPerMinute" << YAML::Value << m.followsPerMinute;
         out << YAML::EndMap;
     }
     {

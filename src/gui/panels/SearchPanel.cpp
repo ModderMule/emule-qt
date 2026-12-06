@@ -1903,6 +1903,20 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
 
     m_contextMenu->addSeparator();
 
+    // Copy Name — one per line, view order (report 83)
+    auto* copyNameAction = m_contextMenu->addAction(menuIcon("Copy.ico"), tr("Copy &Name"));
+    copyNameAction->setEnabled(hasSelection);
+    connect(copyNameAction, &QAction::triggered, this, [this] {
+        QModelIndexList rows = selectedResultRows();
+        std::ranges::sort(rows, {}, &QModelIndex::row);
+        QStringList names;
+        for (const auto& i : rows)
+            if (const SearchResultRef ref = refAt(i); ref && !ref.fileName().isEmpty())
+                names << ref.fileName();
+        if (!names.isEmpty())
+            eMule::Clipboard::setText(names.join(QLatin1Char('\n')));
+    });
+
     // Copy eD2K Links
     // meta rows have no eD2K link to give (never mint ed2k:// for a pseudo-hash)
     auto* copyLinkAction = m_contextMenu->addAction(menuIcon("eD2kLink.ico"), tr("Copy eD2K Links"));

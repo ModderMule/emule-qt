@@ -530,7 +530,7 @@ private slots:
         const auto accepted = [&](const QString& path) {
             QMimeData mime;
             mime.setUrls({QUrl::fromLocalFile(path)});
-            QDragEnterEvent ev(tree->viewport()->rect().center(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QDragEnterEvent ev(QPointF(tree->viewport()->rect().center()), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(tree->viewport(), &ev);
             return ev.isAccepted();
         };

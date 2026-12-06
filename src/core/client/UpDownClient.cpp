@@ -5721,7 +5721,7 @@ void UpDownClient::setLastAskedForSourcesTime()
 {
     m_lastAskedForSources = getTickCount();
     // Our asks for files that are not rare: answers are expected (XS exploit check)
-    if (m_reqFile && m_reqFile->sourceCount() > AnalyzerRecord::kRareFile) {
+    if (m_reqFile && m_reqFile->sourceCount() > static_cast<int>(AnalyzerRecord::kRareFile)) {
         if (AnalyzerRecord* r = analyzerRecord(); r && r->incXsAsks() && thePrefs.logBannedClients())
             logLeecher(QStringLiteral("[CA] Reached XS exploiter level: %1 asks, %2 answers; %3")
                            .arg(r->xsAsks).arg(r->xsAnswers).arg(leecherLogInfo()));

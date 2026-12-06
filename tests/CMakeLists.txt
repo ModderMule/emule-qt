@@ -552,6 +552,12 @@ if(EMULE_ED3K)
         LIBRARIES eMule::Ed3k eMule::Ipc)
     target_include_directories(tst_Ed3kNames PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     set_tests_properties(tst_Ed3kNames PROPERTIES TIMEOUT 240)
+    # the media server (Ed3kMediaServer, chaintube.md §5.6): a pinned set version by path over
+    # loopback HTTP, CORS, Host check, ranges, fetch policy
+    emule_add_test(tst_Ed3kMedia FOLDER "Ed3k"
+        SOURCES tst_Ed3kMedia.cpp
+        LIBRARIES eMule::Ed3k)
+    set_tests_properties(tst_Ed3kMedia PROPERTIES TIMEOUT 240)
     # credits (Ed3kCredit: key file, ledger config through a fake JSON-RPC server) and
     # their IPC (Ed3kCreditBridge)
     emule_add_test(tst_Ed3kCredit FOLDER "Ed3k"

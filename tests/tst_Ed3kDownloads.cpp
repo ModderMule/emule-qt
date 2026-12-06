@@ -1249,7 +1249,7 @@ void tst_Ed3kDownloads::aFolderScanHashesOnlyFilesOfAWantedSize()
     QVERIFY(d.mkpath(QStringLiteral("a/deep")) && d.mkpath(QStringLiteral("b")));
     QVERIFY(writeFile(d.filePath(QStringLiteral("a/deep/movie.mkv")), data));
     QVERIFY(writeFile(d.filePath(QStringLiteral("a/deep/copy.mkv")), data));              // the root once only
-    QVERIFY(writeFile(d.filePath(QStringLiteral("b/decoy.bin")), payload(data.size(), 32)));   // same size
+    QVERIFY(writeFile(d.filePath(QStringLiteral("b/decoy.bin")), payload(int(data.size()), 32)));   // same size
     QVERIFY(writeFile(d.filePath(QStringLiteral("b/small.bin")), payload(100, 33)));
     QVERIFY(writeFile(d.filePath(QStringLiteral("b/movie.mkv.part")), data));              // unfinished: skipped
 

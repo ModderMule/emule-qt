@@ -5860,6 +5860,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kChain(chain);   // chaintube chain (chaintube.md §4.2): chainConfigure again
     else if (Ed3kHosterPrefs h = thePrefs.ed3kHoster(); Preferences::applyEd3kHosterKey(h, key, val))
         thePrefs.setEd3kHoster(h);   // hoster links (hoster.md): the join reconfigures
+    else if (Ed3kMediaPrefs m = thePrefs.ed3kMedia(); Preferences::applyEd3kMediaKey(m, key, val))
+        thePrefs.setEd3kMedia(m);   // media server (chaintube.md §5.6): rebinds
     else
         return false;
     return true;

@@ -336,6 +336,22 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_seedEd2kCheck->setChecked(p.value(QStringLiteral("ed3kSeedFromEd2k")).toBool(true));
     m_chaintubeRpcEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kChaintubeRpc"))));
     updateChainNote();
+    {
+        const Ed3kMediaPrefs dm;
+        const auto text = [&p](const char* key, const QStringList& def) {
+            const QCborValue v = p.value(QLatin1StringView(key));
+            return v.isUndefined() ? def.join(QLatin1Char(' ')) : v.toString();
+        };
+        m_mediaEnabledCheck->setChecked(p.value(QStringLiteral("ed3kMediaEnabled")).toBool(dm.enabled));
+        m_mediaPortSpin->setValue(int(p.value(QStringLiteral("ed3kMediaPort")).toInteger(0)));
+        m_mediaBindEdit->setText(text("ed3kMediaBind", dm.bind));
+        m_mediaOriginsEdit->setPlainText(text("ed3kMediaOrigins", dm.origins).split(QLatin1Char(' '), Qt::SkipEmptyParts).join(QLatin1Char('\n')));
+        m_mediaHostNamesEdit->setText(text("ed3kMediaHostNames", dm.hostNames));
+        m_mediaFetchCombo->setCurrentIndex(int(std::clamp<qint64>(p.value(QStringLiteral("ed3kMediaFetch")).toInteger(dm.fetch), 0, 2)));
+        m_mediaCacheSpin->setValue(int(std::max<qint64>(1, p.value(QStringLiteral("ed3kMediaCacheMB")).toInteger(dm.cacheMB) / 1024)));
+        m_mediaTokenEdit->setText(p.value(QStringLiteral("ed3kMediaToken")).toString());
+        updateMediaEnabled();
+    }
     // ToDo: decide whether the user may edit the chaintube chain in the UI (see buildConnection)
     // {
     //     Ed3kChainPrefs ch;
@@ -459,6 +475,17 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kNodeListMaxAgeDays", qint64(m_nodeListAgeSpin->value()));
     put("ed3kSeedFromEd2k", m_seedEd2kCheck->isChecked());
     put("ed3kChaintubeRpc", linesOf(m_chaintubeRpcEdit).join(QLatin1Char(' ')));
+    {
+        const Ed3kMediaPrefs m = mediaPrefs();
+        put("ed3kMediaEnabled", m.enabled);
+        put("ed3kMediaPort", qint64(m.port));
+        put("ed3kMediaBind", m.bind.join(QLatin1Char(' ')));
+        put("ed3kMediaOrigins", m.origins.join(QLatin1Char(' ')));
+        put("ed3kMediaHostNames", m.hostNames.join(QLatin1Char(' ')));
+        put("ed3kMediaFetch", qint64(m.fetch));
+        put("ed3kMediaCacheMB", qint64(m.cacheMB));
+        put("ed3kMediaToken", m.token);
+    }
     // ToDo: chaintube chain not in the UI for now: the daemon keeps what it has
     // {
     //     const Ed3kChainPrefs ch = chainPrefs();
@@ -544,6 +571,13 @@ void Ed3kOptionsPages::saveLocal() const
         thePrefs.setEd3kSitePort(uint16(m_sitePortSpin->value()));
     thePrefs.setEd3kNodeLists(linesOf(m_nodeListsEdit));
     thePrefs.setEd3kChaintubeRpc(linesOf(m_chaintubeRpcEdit));
+    {
+        Ed3kMediaPrefs m = mediaPrefs();
+        m.followsPerMinute = thePrefs.ed3kMedia().followsPerMinute;   // YAML only
+        if (m.port == 0)
+            m.port = thePrefs.ed3kMedia().port;   // Random: the one picked stays
+        thePrefs.setEd3kMedia(m);
+    }
     // thePrefs.setEd3kChain(chainPrefs());   // ToDo: chaintube chain not in the UI for now
     thePrefs.setEd3kCreditRpc(linesOf(m_creditRpcEdit));
     Ed3kCreditPrefs credit = creditPrefs();
@@ -887,6 +921,75 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     // for (QLineEdit* e : {m_ctChainIdEdit, m_ctContentEdit, m_ctCommentEdit, m_ctVoteEdit, m_ctForwarderEdit})
     //     connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
     layout->addWidget(chainGroup);
+
+    // chaintube.md §5.6: opt-in, off by default; the operator names the sites served
+    auto* mediaGroup = new QGroupBox(tr("Media server (chaintube host)"), page);
+    auto* mediaLayout = new QVBoxLayout(mediaGroup);
+    m_mediaEnabledCheck = new QCheckBox(tr("Serve videos and files of ed3k sets to the web players of these sites"), mediaGroup);
+    m_mediaEnabledCheck->setToolTip(tr("Pages of the sites below may play ed3k links through this node over HTTP. "
+                                       "Off by default."));
+    mediaLayout->addWidget(m_mediaEnabledCheck);
+    auto* mediaForm = new QFormLayout;
+    m_mediaOriginsEdit = new QPlainTextEdit(mediaGroup);
+    m_mediaOriginsEdit->setPlaceholderText(QStringLiteral("https://site.example\n*.site.example"));
+    m_mediaOriginsEdit->setToolTip(tr("One site per line: https://site.example (that address), site.example (http and "
+                                      "https) or *.site.example (its subdomains). Pages of other sites get nothing."));
+    m_mediaOriginsEdit->setFixedHeight(m_mediaOriginsEdit->fontMetrics().lineSpacing() * 3 + 12);
+    mediaForm->addRow(tr("Sites served:"), m_mediaOriginsEdit);
+    m_mediaPortSpin = new QSpinBox(mediaGroup);
+    m_mediaPortSpin->setRange(0, 65535);
+    m_mediaPortSpin->setSpecialValueText(tr("Random"));
+    m_mediaPortSpin->setToolTip(tr("TCP port of the media server. A web player's setting names it."));
+    mediaForm->addRow(tr("Port:"), m_mediaPortSpin);
+    m_mediaBindEdit = new QLineEdit(mediaGroup);
+    m_mediaBindEdit->setPlaceholderText(QStringLiteral("127.0.0.1 ::1"));
+    m_mediaBindEdit->setToolTip(tr("Addresses listened on, separated by spaces. 127.0.0.1 ::1 serves this computer only; "
+                                   "other addresses (* for all) make this node a public host."));
+    mediaForm->addRow(tr("Listen on:"), m_mediaBindEdit);
+    m_mediaHostNamesEdit = new QLineEdit(mediaGroup);
+    m_mediaHostNamesEdit->setPlaceholderText(QStringLiteral("media.site.example"));
+    m_mediaHostNamesEdit->setToolTip(tr("Names this server answers to besides its addresses and localhost, separated by "
+                                        "spaces: a public host reached by name. Other names are refused."));
+    mediaForm->addRow(tr("Host names:"), m_mediaHostNamesEdit);
+    m_mediaFetchCombo = new QComboBox(mediaGroup);
+    m_mediaFetchCombo->addItem(tr("Nobody: only what is held here"));
+    m_mediaFetchCombo->addItem(tr("The sites above and players on this computer"));
+    m_mediaFetchCombo->addItem(tr("Anyone"));
+    m_mediaFetchCombo->setToolTip(tr("Who may make this node download a set or file it does not hold yet."));
+    mediaForm->addRow(tr("Fetch for:"), m_mediaFetchCombo);
+    m_mediaCacheSpin = new QSpinBox(mediaGroup);
+    m_mediaCacheSpin->setRange(1, 16384);
+    m_mediaCacheSpin->setSuffix(tr(" GiB"));
+    m_mediaCacheSpin->setToolTip(tr("Disk space for sets fetched for players; the ones played longest ago go first. "
+                                    "They are shared while kept."));
+    mediaForm->addRow(tr("Cache:"), m_mediaCacheSpin);
+    m_mediaTokenEdit = new QLineEdit(mediaGroup);
+    m_mediaTokenEdit->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    m_mediaTokenEdit->setToolTip(tr("Asked of clients that are not on this computer (?token= or Authorization: Bearer). "
+                                    "Empty: none, any client may read."));
+    mediaForm->addRow(tr("Token:"), m_mediaTokenEdit);
+    mediaLayout->addLayout(mediaForm);
+    connect(m_mediaEnabledCheck, &QCheckBox::toggled, this, [this] {
+        updateMediaEnabled();
+        if (!m_loading)
+            emit changed();
+    });
+    for (QLineEdit* e : {m_mediaBindEdit, m_mediaHostNamesEdit, m_mediaTokenEdit})
+        connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
+    connect(m_mediaOriginsEdit, &QPlainTextEdit::textChanged, this, [this] {
+        if (!m_loading)
+            emit changed();
+    });
+    for (QSpinBox* sb : {m_mediaPortSpin, m_mediaCacheSpin})
+        connect(sb, &QSpinBox::valueChanged, this, [this] {
+            if (!m_loading)
+                emit changed();
+        });
+    connect(m_mediaFetchCombo, &QComboBox::currentIndexChanged, this, [this] {
+        if (!m_loading)
+            emit changed();
+    });
+    layout->addWidget(mediaGroup);
     layout->addStretch();
 
     for (QSpinBox* s : {m_udpPortSpin, m_sitePortSpin})
@@ -1494,6 +1597,37 @@ Ed3kCreditPrefs Ed3kOptionsPages::creditPrefs() const
     c.autoFactor = Ed3kCreditPrefs::autoFactorOf(m_autoFactorSpin->value());
     c.autoThreshold = uint64(m_autoThresholdSpin->value());
     return c;
+}
+
+Ed3kMediaPrefs Ed3kOptionsPages::mediaPrefs() const
+{
+    const auto words = [](const QString& t) {
+        QStringList out;
+        for (const QString& w : t.split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts))
+            if (!out.contains(w))
+                out << w;
+        return out;
+    };
+    Ed3kMediaPrefs m;
+    m.enabled = m_mediaEnabledCheck->isChecked();
+    m.port = uint16(m_mediaPortSpin->value());
+    m.bind = words(m_mediaBindEdit->text());
+    if (m.bind.isEmpty())
+        m.bind = Ed3kMediaPrefs{}.bind;   // loopback
+    m.origins = words(m_mediaOriginsEdit->toPlainText());
+    m.hostNames = words(m_mediaHostNamesEdit->text());
+    m.fetch = m_mediaFetchCombo->currentIndex();
+    m.cacheMB = m_mediaCacheSpin->value() * 1024;
+    m.token = m_mediaTokenEdit->text().trimmed();
+    return m;
+}
+
+void Ed3kOptionsPages::updateMediaEnabled()
+{
+    const bool on = m_mediaEnabledCheck->isChecked();
+    for (QWidget* w : std::initializer_list<QWidget*>{m_mediaOriginsEdit, m_mediaPortSpin, m_mediaBindEdit, m_mediaHostNamesEdit,
+                                                      m_mediaFetchCombo, m_mediaCacheSpin, m_mediaTokenEdit})
+        w->setEnabled(on);
 }
 
 // ToDo: back with the chaintube fields (buildConnection)

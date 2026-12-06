@@ -11,17 +11,21 @@
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ArgStr.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
+#include <QThreadPool>
 #include <QHostAddress>
 #include <QStringList>
 #include <QTime>
 #include <QTimeZone>
 #include <QtEndian>
+#include <QCoreApplication>
 
 namespace eMule {
 
@@ -160,30 +164,7 @@ bool SourceListFile::write(const QString& path, const std::vector<SavedSource>& 
         return false;
     }
 
-    QByteArray out;
-    // The first two lines are byte-identical to MorphXT (SourceSaver.cpp:286-287); the third
-    // is ours and is a comment to both readers.
-    out += "#format: a.b.c.d:port,expirationdate(yymmddhhmm);\r\n";
-    if (!ed2kLink.isEmpty())
-        out += '#' + ed2kLink.toUtf8() + "\r\n";
-    out += "#emuleqt-sls: 1\r\n";
-
-    // Public records first so a MorphXT reader hits them before the private tail.
-    QStringList publicLines;
-    QStringList privateLines;
-    for (const auto& rec : records) {
-        const QString line = formatRecord(rec);
-        // Never emit a blank line: MorphXT's reader calls CString::GetAt(0) unconditionally
-        // (SourceSaver.cpp:97), which asserts on an empty string in a debug build.
-        if (line.isEmpty())
-            continue;
-        (line.startsWith(kPrivatePrefix) ? privateLines : publicLines) << line;
-    }
-    for (const QString& line : publicLines)
-        out += line.toUtf8() + "\r\n";
-    for (const QString& line : privateLines)
-        out += line.toUtf8() + "\r\n";
-
+    const QByteArray out = encode(records, ed2kLink);
     const QString tmpPath = path + QStringLiteral(".tmp");
     QFile::remove(tmpPath);
 
@@ -209,6 +190,35 @@ bool SourceListFile::write(const QString& path, const std::vector<SavedSource>& 
         return false;
     }
     return true;
+}
+
+QByteArray SourceListFile::encode(const std::vector<SavedSource>& records,
+                                  const QString& ed2kLink)
+{
+    QByteArray out;
+    // The first two lines are byte-identical to MorphXT (SourceSaver.cpp:286-287); the third
+    // is ours and is a comment to both readers.
+    out += "#format: a.b.c.d:port,expirationdate(yymmddhhmm);\r\n";
+    if (!ed2kLink.isEmpty())
+        out += '#' + ed2kLink.toUtf8() + "\r\n";
+    out += "#emuleqt-sls: 1\r\n";
+
+    // Public records first so a MorphXT reader hits them before the private tail.
+    QStringList publicLines;
+    QStringList privateLines;
+    for (const auto& rec : records) {
+        const QString line = formatRecord(rec);
+        // Never emit a blank line: MorphXT's reader calls CString::GetAt(0) unconditionally
+        // (SourceSaver.cpp:97), which asserts on an empty string in a debug build.
+        if (line.isEmpty())
+            continue;
+        (line.startsWith(kPrivatePrefix) ? privateLines : publicLines) << line;
+    }
+    for (const QString& line : publicLines)
+        out += line.toUtf8() + "\r\n";
+    for (const QString& line : privateLines)
+        out += line.toUtf8() + "\r\n";
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -326,8 +336,13 @@ std::vector<SavedSource> SourceListFile::read(const QString& path, bool dropExpi
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return records;  // no list yet — the normal case on a fresh download
+    return parse(file.readAll(), dropExpired);
+}
 
-    const QString text = QString::fromUtf8(file.readAll());
+std::vector<SavedSource> SourceListFile::parse(const QByteArray& data, bool dropExpired)
+{
+    std::vector<SavedSource> records;
+    const QString text = QString::fromUtf8(data);
     for (QStringView line : QStringView(text).split(u'\n')) {
         auto rec = parseRecord(line);
         if (!rec)
@@ -420,19 +435,42 @@ bool SourceSaver::process(PartFile* file)
         return false;
     }
 
+    if (m_loadBusy)
+        return false;
+
     m_lastSaved = jittered(now);
+    const bool reload = static_cast<int64>(now - m_lastLoaded) > static_cast<int64>(kReloadTimeMs);
+    if (reload)
+        m_lastLoaded = jittered(now);
 
     // Read before overwriting: the previous set both tops up this save and is what gets
-    // re-injected, exactly as MorphXT does (SourceSaver.cpp:64-71).
-    const std::vector<SavedSource> previous = SourceListFile::read(path);
-    const bool written = saveList(file, path, previous);
-
-    if (static_cast<int64>(now - m_lastLoaded) > static_cast<int64>(kReloadTimeMs)) {
-        m_lastLoaded = jittered(now);
-        static_cast<void>(injectRecords(file, previous));
+    // re-injected, exactly as MorphXT does (SourceSaver.cpp:64-71). The file is read once;
+    // after that the cache is what it holds.
+    if (m_cache) {
+        loaded(file, *m_cache, reload);
+        return true;
     }
 
-    return written;
+    m_loadBusy = true;
+    // The notifier dies with the file: a removed download drops the result
+    QPointer<PartFileNotifier> alive(file->partNotifier());
+    QThreadPool::globalInstance()->start([file, alive, path, reload] {
+        const auto data = BackgroundFileWriter::readFile(path);   // queued copy first
+        auto records = data ? SourceListFile::parse(*data) : std::vector<SavedSource>{};
+        QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                  [file, alive, reload, records = std::move(records)]() mutable {
+            if (!alive)
+                return;
+            SourceSaver& self = file->sourceSaver();
+            self.m_loadBusy = false;
+            // Completed or cancelled meanwhile: its list was removed, keep it so
+            const auto st = file->status();
+            if (st == PartFileStatus::Completing || st == PartFileStatus::Complete)
+                return;
+            self.loaded(file, std::move(records), reload);
+        });
+    });
+    return true;
 }
 
 bool SourceSaver::saveNow(PartFile* file)
@@ -450,7 +488,11 @@ bool SourceSaver::saveNow(PartFile* file)
     }
 
     m_lastSaved = jittered(getTickCount());
-    return saveList(file, path, SourceListFile::read(path));
+    // Shutdown path: synchronous on purpose. A queued write must not land after this one.
+    BackgroundFileWriter::instance().discard(path);
+    const std::vector<SavedSource> previous = m_cache ? *m_cache : SourceListFile::read(path);
+    m_cache.reset();   // the next tick reads what was written
+    return saveList(file, path, previous);
 }
 
 int SourceSaver::loadAndInject(PartFile* file)
@@ -477,6 +519,7 @@ void SourceSaver::removeFile(const QString& tmpPath, const QString& partMetFilen
     if (path.isEmpty())
         return;
 
+    BackgroundFileWriter::instance().discard(path);   // a queued save must not bring it back
     QFile::remove(path);
     QFile::remove(path + QStringLiteral(".tmp"));  // a save interrupted mid-write
 }
@@ -518,14 +561,53 @@ bool SourceSaver::saveList(PartFile* file, const QString& path,
         return false;
     }
 
+    return SourceListFile::write(path, best, ed2kLinkFor(file));
+}
+
+QString SourceSaver::ed2kLinkFor(const PartFile* file)
+{
     // MorphXT stores the eD2K link as a met-recovery aid (SourceSaver.cpp:287). Neither
     // parser reads it back, so the canonical three-field form is enough.
-    const QString ed2kLink = QStringLiteral("ed2k://|file|%1|%2|%3|/")
-                                 .arg(urlEncode(stripInvalidFilenameChars(file->fileName())),
-                                      QString::number(static_cast<uint64>(file->fileSize())),
-                                      md4str(file->fileHash()));
+    return QStringLiteral("ed2k://|file|%1|%2|%3|/")
+        .arg(urlEncode(stripInvalidFilenameChars(file->fileName())),
+             QString::number(static_cast<uint64>(file->fileSize())),
+             md4str(file->fileHash()));
+}
 
-    return SourceListFile::write(path, best, ed2kLink);
+void SourceSaver::loaded(PartFile* file, std::vector<SavedSource> records, bool reload)
+{
+    m_cache = std::move(records);
+    std::vector<SavedSource> previous;
+    saveCached(file, previous);
+    if (reload)
+        static_cast<void>(injectRecords(file, previous));
+}
+
+void SourceSaver::saveCached(PartFile* file, std::vector<SavedSource>& previous)
+{
+    // The cache outlives the read's expiry filter: drop what has aged out since
+    previous = m_cache ? std::move(*m_cache) : std::vector<SavedSource>{};
+    const bool hadList = !previous.empty();
+    std::erase_if(previous, [](const SavedSource& s) { return SourceListFile::isExpired(s.expiration); });
+
+    std::vector<SavedSource> best = collectBestSources(file, kMaxSavedSourcesPerFile);
+    mergePrevious(best, previous, kMaxSavedSourcesPerFile);
+
+    const QString path = filePath(file->tmpPath(), file->partMetFileName());
+    m_cache = best;
+    // Nothing worth remembering and nothing remembered before: leave the disk alone
+    if (path.isEmpty() || (best.empty() && !hadList))
+        return;
+
+    // Empty: nothing worth remembering, the file goes (on the writer, in order)
+    const QByteArray data = best.empty() ? QByteArray() : SourceListFile::encode(best, ed2kLinkFor(file));
+    BackgroundFileWriter::instance().write(path, data, [](const QString& p, const QByteArray& bytes) {
+        if (bytes.isEmpty()) {
+            QFile::remove(p);
+            return true;
+        }
+        return BackgroundFileWriter::saveFile(p, bytes);
+    });
 }
 
 std::vector<SavedSource> SourceSaver::collectBestSources(const PartFile* file, int maxToSave)

@@ -71,7 +71,7 @@ void tst_ArchiveUnpack::harvest_leavesLinkedFoldersOut()
     const QString staging = tmp.filePath(QStringLiteral("stage"));
     const QString dest = tmp.filePath(QStringLiteral("dest"));
     QVERIFY(QDir().mkpath(outside) && QDir().mkpath(staging + QStringLiteral("/sub")) && QDir().mkpath(dest));
-    for (const QString& path : {outside + QStringLiteral("/secret.txt"), staging + QStringLiteral("/sub/a.txt")}) {
+    for (const QString& path : {QString(outside + QStringLiteral("/secret.txt")), QString(staging + QStringLiteral("/sub/a.txt"))}) {
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write("x") == 1);
     }

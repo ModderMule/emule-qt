@@ -63,15 +63,15 @@ struct SharedEntry {
     ::ed3k::UploadPriority priority = ::ed3k::UploadPriority::Normal;
     /// the user's own rating (0 none, 1..5) and comment: its NOTE record (Protocol.md §10.7)
     std::uint32_t rating = 0;
-    QString comment;
+    QString comment{};
     /// media length in seconds and kbit/s of its keyword record (FileInfo), 0 = unknown
     std::uint32_t duration = 0;
     std::uint32_t bitrate = 0;
     /// media tags of its keyword record (FileInfo §5.4, cut to 128 B, codec 32 B); empty = unknown
-    QString artist;
-    QString album;
-    QString title;
-    QString codec;
+    QString artist{};
+    QString album{};
+    QString title{};
+    QString codec{};
     /// hashed while eD2K was disabled (KnownFile::isEd3kOnly): no ed2k name, no ALIAS
     bool ed3kOnly = false;
     /// the share list's date of it (secs, stat'ed off the main thread); 0 = unknown
@@ -277,7 +277,7 @@ private:
         qint64 diskOffset = -1; ///< in shared-hashes.dat; -1: not stored
         quint32 diskLen = 0;
         QByteArray diskCheck;   ///< MD5 of the stored values (a torn write reads as a miss)
-        QByteArray ed2k;        ///< eD2K hash of a path-keyed entry, when hashed for it
+        QByteArray ed2k{};      ///< eD2K hash of a path-keyed entry, when hashed for it
     };
     struct File {
         SharedEntry entry;

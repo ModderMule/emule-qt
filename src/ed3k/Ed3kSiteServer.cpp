@@ -25,92 +25,9 @@ namespace eMule::ed3k {
 
 namespace ffi = ::ed3k;
 
-// A request answered later: a set's manifest, a member or a name is coming.
-struct Ed3kSiteServer::Pending {
-    explicit Pending(QHttpServerResponder&& r) : responder(std::move(r)) {}
-
-    QHttpServerResponder responder;
-    qint64 deadline = 0;   ///< ms since the epoch
-    bool head = false;
-    bool user = false;
-    QString path;          ///< percent-encoded, from "/"
-    QByteArray ifNoneMatch;
-    QByteArray range;     ///< Range of a GET (RFC 9110 §14.2), If-Range with it
-    QByteArray ifRange;
-    // a set's origin
-    ffi::Key32 key{};
-    QByteArray id;
-    QByteArray manifest;   ///< once there: waiting for a member
-    std::optional<ffi::Root> member;
-    /// a range parked for its blocks: offset, length (0: the whole member)
-    std::uint64_t rangeFirst = 0;
-    std::uint64_t rangeLen = 0;
-    // a readable host
-    std::optional<std::uint64_t> resolve;
-    // a set not held: waiting for its manifest (siteSetStatus), since parkedAt (ms)
-    bool setWait = false;
-    qint64 parkedAt = 0;
-    // a held site followed anew: waits for its head check (name.md §6.1, batch 15 #16)
-    bool headWait = false;
-    // a GET without Range streamed as its blocks verify (§6.3, batch 13 #12): chunked
-    bool stream = false;
-    bool started = false;     ///< the status line and headers are out
-    int status = 200;
-    QByteArray headerLines;
-    std::uint64_t size = 0;
-    std::uint64_t sent = 0;   ///< bytes out, in file order
-};
-
 namespace {
 
-QByteArray methodName(QHttpServerRequest::Method m)
-{
-    using M = QHttpServerRequest::Method;
-    switch (m) {
-    case M::Get: return "GET";
-    case M::Head: return "HEAD";
-    case M::Post: return "POST";
-    case M::Put: return "PUT";
-    case M::Delete: return "DELETE";
-    case M::Options: return "OPTIONS";
-    case M::Patch: return "PATCH";
-    case M::Connect: return "CONNECT";
-    case M::Trace: return "TRACE";
-    default: return "UNKNOWN";
-    }
-}
-
-/// The port of a Host header; 0: none or not a number.
-std::uint16_t hostPort(const QByteArray& host)
-{
-    const qsizetype bracket = host.lastIndexOf(']');
-    const qsizetype colon = host.lastIndexOf(':');
-    if (colon < 0 || colon < bracket)
-        return 0;
-    bool ok = false;
-    const uint p = host.mid(colon + 1).toUInt(&ok);
-    return ok && p > 0 && p <= 65535 ? std::uint16_t(p) : 0;
-}
-
-std::string_view viewOf(const QByteArray& b)
-{
-    return {b.constData(), std::size_t(b.size())};
-}
-
-QByteArray etagOf(const QByteArray& headerLines)
-{
-    for (const QByteArray& line : headerLines.split('\n')) {
-        const QByteArray l = line.trimmed();
-        if (l.toLower().startsWith("etag:"))
-            return l.mid(5).trimmed();
-    }
-    return {};
-}
-
-qint64 nowMs()
-{
-    return QDateTime::currentMSecsSinceEpoch();
-}
+using namespace http;
 
 qint64 nowS()
 {
@@ -122,111 +39,16 @@ QString fetchKey(const ::ed3k::Key32& key, const QByteArray& id)
     return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(key.data()), qsizetype(key.size())).toHex() + '/' + id.toHex());
 }
 
-/// what a stream sends at once at most: one block (each verified under the root)
-constexpr std::uint64_t kStreamBlock = 256 * 1024;
-
-const QByteArray kPlain = "Content-Type: text/plain; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n";
-
-/// What a Range header asks of a member of @p size bytes (RFC 9110 §14.1.2, §14.2).
-struct RangeAsk {
-    enum Kind { Whole, One, Unsatisfiable } kind = Whole;
-    std::uint64_t first = 0;
-    std::uint64_t last = 0;   ///< inclusive
-};
-
-/// One byte range only: several are answered with the whole member (a server MAY ignore
-/// Range, §14.2; no multipart/byteranges here). Not "bytes=" or not parsing: ignored too.
-RangeAsk parseRange(const QByteArray& header, std::uint64_t size)
-{
-    const QByteArray h = header.trimmed();
-    if (h.isEmpty() || !h.toLower().startsWith("bytes=") || size == 0)
-        return {};
-    const QByteArray set = h.mid(6).trimmed();
-    if (set.contains(','))
-        return {};
-    const qsizetype dash = set.indexOf('-');
-    if (dash < 0)
-        return {};
-    const QByteArray a = set.left(dash).trimmed();
-    const QByteArray b = set.mid(dash + 1).trimmed();
-    bool okA = false;
-    bool okB = false;
-    const auto digits = [](const QByteArray& t) { return !t.isEmpty() && std::ranges::all_of(t, [](char c) { return c >= '0' && c <= '9'; }); };
-    if (a.isEmpty()) {
-        // suffix: the last n bytes; 0 is unsatisfiable
-        const std::uint64_t n = digits(b) ? b.toULongLong(&okB) : 0;
-        if (!okB)
-            return {};
-        if (n == 0)
-            return {RangeAsk::Unsatisfiable};
-        return {RangeAsk::One, size - std::min(n, size), size - 1};
-    }
-    const std::uint64_t first = digits(a) ? a.toULongLong(&okA) : 0;
-    if (!okA)
-        return {};
-    std::uint64_t last = size - 1;
-    if (!b.isEmpty()) {
-        last = digits(b) ? b.toULongLong(&okB) : 0;
-        if (!okB || last < first)
-            return {};   // invalid: ignored (§14.1.1)
-        last = std::min(last, size - 1);
-    }
-    if (first >= size)
-        return {RangeAsk::Unsatisfiable};
-    return {RangeAsk::One, first, last};
-}
-
-/// Bytes [first, first + len) of a file, read only: the body of a member on disk. Not
-/// sequential: QHttpServerResponder sends Content-Length and reads it in steps as the
-/// socket drains (a large file never whole in memory).
-class FileWindow final : public QIODevice {
-public:
-    FileWindow(std::unique_ptr<QFile> file, std::uint64_t first, std::uint64_t len) : m_f(file.release()), m_first(first), m_len(len)
-    {
-        m_f->setParent(this);   // owned as a child
-        QIODevice::open(QIODevice::ReadOnly);
-    }
-    [[nodiscard]] bool isSequential() const override { return false; }
-    [[nodiscard]] qint64 size() const override { return qint64(m_len); }
-    bool seek(qint64 pos) override { return pos >= 0 && std::uint64_t(pos) <= m_len && QIODevice::seek(pos); }
-
-protected:
-    qint64 readData(char* data, qint64 maxSize) override
-    {
-        const std::uint64_t at = std::uint64_t(pos());
-        if (at >= m_len)
-            return 0;
-        const qint64 n = qint64(std::min<std::uint64_t>(std::uint64_t(maxSize), m_len - at));
-        if (!m_f->seek(qint64(m_first + at)))
-            return -1;
-        return m_f->read(data, n);
-    }
-    qint64 writeData(const char*, qint64) override { return -1; }
-
-private:
-    QFile* m_f = nullptr;
-    std::uint64_t m_first = 0;
-    std::uint64_t m_len = 0;
-};
-
 } // namespace
 
 Ed3kSiteServer::Ed3kSiteServer(Ed3kSession& session, Ed3kNames& names, QObject* parent)
-    : QObject(parent)
-    , m_session(session)
-    , m_names(names)
+    : Ed3kHttpServe(session, names, parent)
 {
     connect(&m_session, &Ed3kSession::statusChanged, this, &Ed3kSiteServer::onSessionStatus);
     connect(&m_names, &Ed3kNames::siteChanged, this, &Ed3kSiteServer::onSiteChanged);
     connect(&m_names, &Ed3kNames::siteHeadChecked, this, &Ed3kSiteServer::onHeadChecked, Qt::QueuedConnection);
-    connect(&m_names, &Ed3kNames::siteMemberReady, this, &Ed3kSiteServer::onMemberReady);
     connect(&m_names, &Ed3kNames::resolved, this, &Ed3kSiteServer::onResolved);
     connect(&m_names, &Ed3kNames::failed, this, &Ed3kSiteServer::onFailed);
-    // told from inside the engine's poll: answered after it
-    connect(&m_names, &Ed3kNames::siteMemberBlock, this, &Ed3kSiteServer::onMemberBlock, Qt::QueuedConnection);
-    connect(&m_names, &Ed3kNames::siteMemberBad, this, &Ed3kSiteServer::onMemberBad, Qt::QueuedConnection);
-    m_tick.setInterval(500);
-    connect(&m_tick, &QTimer::timeout, this, &Ed3kSiteServer::onTick);
     onSessionStatus();
 }
 
@@ -318,17 +140,13 @@ void Ed3kSiteServer::listen()
     }
     m_server = std::move(server);
     m_port = port;
-    m_tick.start();
+    startTick();
     logEd3k(QStringLiteral("ed3k: websites on http://localhost:%1 (loopback only)").arg(port));
 }
 
 void Ed3kSiteServer::close()
 {
-    m_tick.stop();
-    for (auto& p : m_pending)
-        if (!p->started)   // a stream under way is cut (destroyed below)
-            answer(p->responder, 503, "ed3k stopped\n", kPlain, p->head);
-    m_pending.clear();
+    dropAll("ed3k stopped\n");
     m_server.reset();
     m_port = 0;
 }
@@ -443,78 +261,23 @@ void Ed3kSiteServer::servePage(std::unique_ptr<Pending> p, const QByteArray& man
         answer(p->responder, page.error() == ffi::Error::NotFound ? 404 : 502, "not a website\n", kPlain, p->head);
         return;
     }
-    serveMember(std::move(p), manifest, *page, Ed3kNames::kSiteMemberMax);
+    serveSiteMember(std::move(p), manifest, *page, Ed3kNames::kSiteMemberMax);
 }
 
-void Ed3kSiteServer::serveMember(std::unique_ptr<Pending> p, const QByteArray& manifest, const ffi::SitePage& pg, std::uint64_t fetchMax)
+void Ed3kSiteServer::serveSiteMember(std::unique_ptr<Pending> p, const QByteArray& manifest, const ffi::SitePage& page, std::uint64_t fetchMax)
 {
-    const ffi::SitePage* page = &pg;
-    const QByteArray headers = QByteArray::fromStdString(page->headers);
-    if (!page->member) {
-        answer(p->responder, page->status, {}, headers, p->head);
-        return;
-    }
-    const QByteArray etag = etagOf(headers);
-    if (page->status == 200 && !etag.isEmpty() && p->ifNoneMatch == etag) {
-        answer(p->responder, 304, {}, headers, true);
+    if (!page.member) {
+        answer(p->responder, page.status, {}, QByteArray::fromStdString(page.headers), p->head);
         return;
     }
     // was: ToDo: Range requests from verified blocks (§6.3); the whole member for now
-    // (done: one range, 206/416, from the blocks verified so far; see parseRange)
-    const QByteArray member = headers + "Accept-Ranges: bytes\r\n";
-    // If-Range (§13.1.5): the range only while the ETag is the same (no dates: no Last-Modified)
-    const bool rangeOk = page->status == 200 && !p->range.isEmpty() && (p->ifRange.isEmpty() || p->ifRange == etag);
-    const RangeAsk ask = rangeOk ? parseRange(p->range, page->size) : RangeAsk{};
-    if (ask.kind == RangeAsk::Unsatisfiable) {
-        answer(p->responder, 416, {}, kPlain + "Content-Range: bytes */" + QByteArray::number(qulonglong(page->size)) + "\r\n", p->head);
-        return;
-    }
-    if (ask.kind == RangeAsk::One) {
-        const std::uint64_t len = ask.last - ask.first + 1;
-        if (const auto bytes = m_names.siteMemberRange(page->root, ask.first, len)) {
-            const QByteArray cr = "Content-Range: bytes " + QByteArray::number(qulonglong(ask.first)) + '-'
-                                  + QByteArray::number(qulonglong(ask.last)) + '/' + QByteArray::number(qulonglong(page->size)) + "\r\n";
-            answer(p->responder, 206, *bytes, member + cr, p->head);
-            return;
-        }
-        p->rangeFirst = ask.first;
-        p->rangeLen = len;
-    } else if (const auto bytes = m_names.siteMember(page->root)) {
-        // answer(p->responder, page->status, *bytes, headers, p->head);
-        answer(p->responder, page->status, *bytes, member, p->head);
-        return;
-    }
-    // a whole copy here (shared: the user downloaded that part, the user's own file, a folder
-    // scan; verified when hashed): read from disk, never fetched
+    // (done: one range, 206/416, from the blocks verified so far; see http::parseRange)
     // was: ToDo: a part file above 1 MiB the user downloaded is served from the site cache
-    // only (done: localCopyPath, serveFromDisk)
-    if (serveFromDisk(*p, *page, member, ask.kind == RangeAsk::One ? std::optional{std::pair{ask.first, ask.last}} : std::nullopt))
-        return;
-    // §6.5: a part file above the size fetched without the user: the user downloads it first
-    if (page->size > fetchMax) {
-        answer(p->responder, 403, "This file of a visitor is large: download that part in eMuleQt first.\n", kPlain, p->head);
-        return;
-    }
-    // only verified bytes are sent: the member is fetched first (§6.3)
-    if (!m_names.fetchSiteMember(page->root, page->size)) {
-        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: website member of %1 B not fetched").arg(page->size); });
-        answer(p->responder, 504, {}, kPlain, p->head);
-        return;
-    }
-    // a range waits for its blocks, the whole member for all (onTick, onMemberReady; 504 after 60 s)
-    p->manifest = manifest;
-    p->member = page->root;
+    // only (done: localCopyPath, Ed3kHttpServe::serveFromDisk)
     // was: ToDo: a GET without Range waits for the whole member (done: streamed in file order
     // as the blocks verify, chunked; 504 when no first byte within 60 s, cut on a bad block)
-    if (ask.kind != RangeAsk::One && !p->head) {
-        p->stream = true;
-        p->status = page->status;
-        p->headerLines = member;
-        p->size = page->size;
-        if (pumpStream(*p))
-            return;
-    }
-    park(std::move(p));
+    p->manifest = manifest;   // kept for resume()
+    serveMember(std::move(p), Member{page.root, page.size, page.status, QByteArray::fromStdString(page.headers)}, fetchMax);
 }
 
 void Ed3kSiteServer::servePart(std::unique_ptr<Pending> p, const QByteArray& manifest, const ffi::SitePartPath& where)
@@ -554,7 +317,7 @@ void Ed3kSiteServer::servePart(std::unique_ptr<Pending> p, const QByteArray& man
             answer(p->responder, 502, {}, kPlain, p->head);
             return;
         }
-        serveMember(std::move(p), manifest, *page, ED3K_SITE_PART_FETCH_MAX);
+        serveSiteMember(std::move(p), manifest, *page, ED3K_SITE_PART_FETCH_MAX);
         return;
     }
     case ED3K_SITE_PART_DIR:
@@ -685,32 +448,6 @@ void Ed3kSiteServer::onHeadChecked(const QByteArray& key, const QByteArray& id, 
     }
 }
 
-void Ed3kSiteServer::onMemberReady(const QByteArray& root)
-{
-    pumpStreams(root);   // the rest of a stream from the member held now
-    // for (auto& p : take([&](const Pending& x) { return x.member && Ed3kNames::toBytes(x.member->bytes) == root; })) {
-    for (auto& p : take([&](const Pending& x) { return !x.stream && x.member && Ed3kNames::toBytes(x.member->bytes) == root; })) {
-        const QByteArray manifest = p->manifest;
-        p->member.reset();
-        servePage(std::move(p), manifest);   // the member is held now
-    }
-}
-
-void Ed3kSiteServer::onMemberBlock(const QByteArray& root)
-{
-    pumpStreams(root);
-}
-
-void Ed3kSiteServer::onMemberBad(const QByteArray& root)
-{
-    // a stream under way is cut: its client must not take what comes as the member (batch 13
-    // #12); one not started yet waits on (the core asks again; 504 after 60 s)
-    for (auto& p : take([&](const Pending& x) { return x.stream && x.started && x.member && Ed3kNames::toBytes(x.member->bytes) == root; })) {
-        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a website member had a bad block: its stream is cut at %1 of %2 B").arg(p->sent).arg(p->size); });
-        cut(std::move(p));
-    }
-}
-
 void Ed3kSiteServer::onResolved(const Ed3kNames::Resolved& r)
 {
     for (auto& p : take([&](const Pending& x) { return x.resolve == r.id; })) {
@@ -741,30 +478,25 @@ void Ed3kSiteServer::onFailed(quint64 id, const QString& name, int why, const QL
         answer(p->responder, 404, "no such name\n", kPlain, p->head);
 }
 
-void Ed3kSiteServer::onTick()
+void Ed3kSiteServer::resume(std::unique_ptr<Pending> p)
 {
-    // a range whose blocks came in meanwhile (§6.3: sent as blocks pass under the root)
-    for (auto& p : take([&](const Pending& x) {
-             return x.member && x.rangeLen > 0 && m_names.siteMemberRange(*x.member, x.rangeFirst, x.rangeLen).has_value();
-         })) {
-        const QByteArray manifest = p->manifest;
-        p->member.reset();
-        servePage(std::move(p), manifest);
-    }
-    // streams: what came meanwhile (the events of blocks come too, this misses none)
-    for (auto it = m_pending.begin(); it != m_pending.end();)
-        it = (*it)->stream && pumpStream(**it) ? m_pending.erase(it) : std::next(it);
-    const qint64 now = nowMs();
-    for (auto& p : take([&](const Pending& x) { return x.deadline <= now; })) {
-        // a stream with no block for the whole wait is cut; no first byte: 504 (§6.3)
-        if (p->started)
-            cut(std::move(p));
-        // a set's manifest: asked again (504 once the core or the local wait says so)
-        else if (p->setWait && p->manifest.isEmpty())
-            waitForSet(std::move(p));
-        else
-            answer(p->responder, 504, {}, kPlain, p->head);
-    }
+    const QByteArray manifest = p->manifest;
+    servePage(std::move(p), manifest);   // the member (or its range) is held now
+}
+
+void Ed3kSiteServer::expired(std::unique_ptr<Pending> p)
+{
+    // a set's manifest: asked again (504 once the core or the local wait says so)
+    if (p->setWait && p->manifest.isEmpty())
+        waitForSet(std::move(p));
+    else
+        answer(p->responder, 504, {}, kPlain, p->head);
+}
+
+QByteArray Ed3kSiteServer::tooLargeText() const
+{
+    // §6.5: a part file above the size fetched without the user: the user downloads it first
+    return "This file of a visitor is large: download that part in eMuleQt first.\n";
 }
 
 void Ed3kSiteServer::waitForSet(std::unique_ptr<Pending> p)
@@ -787,118 +519,6 @@ void Ed3kSiteServer::waitForSet(std::unique_ptr<Pending> p)
     p->setWait = true;
     p->deadline = now + left;
     park(std::move(p));
-}
-
-bool Ed3kSiteServer::pumpStream(Pending& p)
-{
-    if (!p.member)
-        return false;
-    // verified blocks only, in file order (§6.3)
-    while (p.sent < p.size) {
-        const std::uint64_t len = std::min(kStreamBlock, p.size - p.sent);
-        const auto bytes = m_names.siteMemberRange(*p.member, p.sent, len);
-        if (!bytes)
-            break;
-        if (!p.started) {
-            p.responder.writeBeginChunked(headersOf(p.headerLines), static_cast<QHttpServerResponder::StatusCode>(p.status));
-            p.started = true;
-        }
-        p.responder.writeChunk(*bytes);
-        p.sent += len;
-        p.deadline = nowMs() + m_waitMs;   // from now on: the wait for the next block
-    }
-    if (!p.started || p.sent < p.size)
-        return false;
-    p.responder.writeEndChunked({});
-    return true;
-}
-
-void Ed3kSiteServer::pumpStreams(const QByteArray& root)
-{
-    for (auto it = m_pending.begin(); it != m_pending.end();) {
-        Pending& p = **it;
-        const bool ours = p.stream && p.member && Ed3kNames::toBytes(p.member->bytes) == root;
-        it = ours && pumpStream(p) ? m_pending.erase(it) : std::next(it);
-    }
-}
-
-void Ed3kSiteServer::cut(std::unique_ptr<Pending> p)
-{
-    // no last chunk: the responder goes unfinished, QHttpServer closes the connection; the
-    // client sees the body end early (tested: tst_Ed3kNames aBadBlockCutsTheStream)
-    p.reset();
-}
-
-void Ed3kSiteServer::park(std::unique_ptr<Pending> p)
-{
-    m_pending.push_back(std::move(p));
-}
-
-std::vector<std::unique_ptr<Ed3kSiteServer::Pending>> Ed3kSiteServer::take(const std::function<bool(const Pending&)>& match)
-{
-    std::vector<std::unique_ptr<Pending>> out;
-    for (auto it = m_pending.begin(); it != m_pending.end();) {
-        if (match(**it)) {
-            out.push_back(std::move(*it));
-            it = m_pending.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    return out;
-}
-
-void Ed3kSiteServer::answer(QHttpServerResponder& r, int status, const QByteArray& body, const QByteArray& headerLines, bool head)
-{
-    // QHttpHeaders h; for (line : headerLines.split('\n')) h.append(name, value);   (moved to headersOf)
-    const QHttpHeaders h = headersOf(headerLines);
-    const auto code = static_cast<QHttpServerResponder::StatusCode>(status);
-    // never a CORS header (§6.2); HEAD: the headers alone
-    if (head || status == 304 || body.isEmpty())
-        r.write(h, code);
-    else
-        r.write(body, h, code);
-}
-
-bool Ed3kSiteServer::serveFromDisk(Pending& p, const ffi::SitePage& page, const QByteArray& headerLines,
-                                   const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range)
-{
-    const QString path = Ed3kJoinBase::localCopyPath(m_session, page.root, page.size);
-    if (path.isEmpty())
-        return false;
-    auto file = std::make_unique<QFile>(path);
-    // gone or changed since it was hashed: fetched as if not here
-    if (!file->open(QIODevice::ReadOnly) || std::uint64_t(file->size()) != page.size)
-        return false;
-    const std::uint64_t first = range ? range->first : 0;
-    const std::uint64_t len = range ? range->second - range->first + 1 : page.size;
-    QByteArray lines = headerLines;
-    int status = page.status;
-    if (range) {
-        status = 206;
-        lines += "Content-Range: bytes " + QByteArray::number(qulonglong(first)) + '-' + QByteArray::number(qulonglong(range->second)) + '/'
-                 + QByteArray::number(qulonglong(page.size)) + "\r\n";
-    }
-    logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: website member of %1 B from disk").arg(page.size); });
-    const auto code = static_cast<QHttpServerResponder::StatusCode>(status);
-    if (p.head || len == 0) {
-        p.responder.write(headersOf(lines + "Content-Length: " + QByteArray::number(qulonglong(len)) + "\r\n"), code);
-        return true;
-    }
-    p.responder.write(new FileWindow(std::move(file), first, len), headersOf(lines), code);
-    return true;
-}
-
-QHttpHeaders Ed3kSiteServer::headersOf(const QByteArray& headerLines)
-{
-    QHttpHeaders h;
-    for (const QByteArray& line : headerLines.split('\n')) {
-        const QByteArray l = line.trimmed();
-        const qsizetype colon = l.indexOf(':');
-        if (colon > 0)
-            h.append(QByteArrayView(l.left(colon).trimmed()), QByteArrayView(l.mid(colon + 1).trimmed()));
-    }
-    return h;
 }
 
 } // namespace eMule::ed3k

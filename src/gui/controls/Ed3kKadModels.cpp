@@ -188,7 +188,10 @@ QVariant Ed3kKadContactsModel::data(const QModelIndex& index, int role) const
 
 QString Ed3kKadContactsModel::versionOf(const QString& agent)
 {
-    // last word that starts with a digit: "eMuleQt 0.7.25", "packmule-node 0.1.0"
+    // other clients keep their name: "OctoMX 5.10", "packmule-node 0.1.0"
+    if (!agent.startsWith(QLatin1String("eMuleQt "), Qt::CaseInsensitive))
+        return agent;
+    // eMuleQt: last word that starts with a digit, "eMuleQt 0.7.25" → "0.7.25"
     const QStringList words = agent.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (auto it = words.crbegin(); it != words.crend(); ++it)
         if (it->front().isDigit())

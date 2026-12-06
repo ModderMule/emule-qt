@@ -37,6 +37,8 @@ public:
 private:
     static void start(IpcClient* ipc, QWidget* parent, const QStringList& md4s, const QStringList& hosts, int mode);
     static void choose(IpcClient* ipc, QWidget* parent, const QStringList& md4s);
+    /// SetHosterUploadKeep: "Keep on hosters" mark of the files (automatic uploads)
+    static void setKeep(IpcClient* ipc, QWidget* parent, const QStringList& md4s, bool keep);
     static void updateHostInfo(QLabel* info, const QCborMap& h);
 
     QComboBox* m_hostCombo = nullptr;

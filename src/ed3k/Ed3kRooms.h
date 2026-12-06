@@ -100,13 +100,13 @@ public:
         std::map<::ed3k::Key32, QString> present;   ///< member key -> nick
         std::set<::ed3k::Key32> invitable;   ///< present members taking private chat invites (§2.7)
         /// a private chat (§2.7): the other's member key in the room it began in; empty: none
-        QString chatPeer;
-        QString chatFrom;   ///< that room (hex)
-        std::deque<Post> posts;    ///< the last historyMax(), in arrival order
-        std::set<::ed3k::PostId> postIds;   ///< ids of posts: network history repeats stored ones
+        QString chatPeer{};
+        QString chatFrom{}; ///< that room (hex)
+        std::deque<Post> posts{};  ///< the last historyMax(), in arrival order
+        std::set<::ed3k::PostId> postIds{}; ///< ids of posts: network history repeats stored ones
         /// ids from the posts file the core has not reported this run: maybe of the old formula
-        std::set<::ed3k::PostId> unconfirmed;
-        std::map<::ed3k::PostId, ::ed3k::PostId> renamed;   ///< old formula's id -> new one, this run
+        std::set<::ed3k::PostId> unconfirmed{};
+        std::map<::ed3k::PostId, ::ed3k::PostId> renamed{}; ///< old formula's id -> new one, this run
         bool joined = false;       ///< RoomJoined seen
         bool everJoined = false;   ///< RoomJoined seen once: the next is a re-join
         int neighbours = 0;
@@ -114,7 +114,7 @@ public:
         bool keyHeld = false;
         bool keyMissing = false;
         /// member IDs muted by the user (§6: local, for themselves alone); kept in joined.cbor
-        std::set<std::array<std::uint8_t, 16>> muted;
+        std::set<std::array<std::uint8_t, 16>> muted{};
         /// a member answered ROOM_MEMBER (§4.2 step 4): a closed room not admitted yet (#17)
         bool notAdmitted = false;
         /// the node it is joined under (hops.md §1), kept
@@ -128,7 +128,7 @@ public:
         /// other small files besides media (§2.6 `files`)
         bool files = false;
         /// seconds own posts may be edited, retracted (§2.8); 0 not
-        ::ed3k::RoomEditLimits editLimits;
+        ::ed3k::RoomEditLimits editLimits{};
         /// listed until (Unix) by the room info held (§5.1); 0 = not listed now
         std::uint64_t listedUntil = 0;
         /// `seq` of the room info held (kept); 0 = none known
@@ -283,8 +283,8 @@ private:
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;   ///< hops.md §1
         bool listWanted = false;    ///< owner: listed (§5.1)
         bool recommended = false;   ///< to friends (§5.2)
-        QString chatPeer;           ///< §2.7, as in Room
-        QString chatFrom;
+        QString chatPeer{};         ///< §2.7, as in Room
+        QString chatFrom{};
     };
 
     // was: void onEventPolled(const ::ed3k::Event& event, bool* handled);

@@ -168,6 +168,7 @@ void UiState::load(const QString& configDir)
         m_downloadStatusFilter = root["downloadStatusFilter"].as<int>(m_downloadStatusFilter);
         m_transferNetworkFilters = readIntList(root, "transferNetworkFilters");
         m_kadAutoShowLookups = root["kadAutoShowLookups"].as<bool>(m_kadAutoShowLookups);
+        m_kadListAutoScroll = root["kadListAutoScroll"].as<bool>(m_kadListAutoScroll);
         m_showDownloadToolbar = root["showDownloadToolbar"].as<bool>(m_showDownloadToolbar);
         m_toolbarButtonStyle = root["toolbarButtonStyle"].as<int>(m_toolbarButtonStyle);
         m_colorScheme = std::clamp(root["colorScheme"].as<int>(m_colorScheme), 0, 2);
@@ -328,6 +329,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "downloadStatusFilter" << YAML::Value << m_downloadStatusFilter;
     writeIntList(out, "transferNetworkFilters", m_transferNetworkFilters);
     out << YAML::Key << "kadAutoShowLookups" << YAML::Value << m_kadAutoShowLookups;
+    out << YAML::Key << "kadListAutoScroll" << YAML::Value << m_kadListAutoScroll;
     out << YAML::Key << "showDownloadToolbar" << YAML::Value << m_showDownloadToolbar;
     out << YAML::Key << "toolbarButtonStyle" << YAML::Value << m_toolbarButtonStyle;
     out << YAML::Key << "colorScheme" << YAML::Value << m_colorScheme;

@@ -40,6 +40,7 @@
 /// the site cache only, not from the download on disk: still 403. (done: serveFromDisk)
 /// ToDo: turning visitor content off per site (§6.5 MAY).
 
+#include "Ed3kHttpServe.h"
 #include "Ed3kNames.h"
 #include "Ed3kOwnSets.h"
 
@@ -64,13 +65,11 @@ namespace eMule::ed3k {
 
 class Ed3kSession;
 
-class Ed3kSiteServer : public QObject {
+/// Members, ranges, streams and parked requests: Ed3kHttpServe (shared with Ed3kMediaServer).
+class Ed3kSiteServer : public Ed3kHttpServe {
     Q_OBJECT
 
 public:
-    /// §6.3: a member not there within this long is answered 504.
-    static constexpr int kMemberWaitMs = 60'000;
-
     Ed3kSiteServer(Ed3kSession& session, Ed3kNames& names, QObject* parent = nullptr);
     ~Ed3kSiteServer() override;
 
@@ -82,8 +81,6 @@ public:
     [[nodiscard]] bool isListening() const { return port() != 0; }
     /// http://<id>.<key>.localhost:<port>/<path> of a set; empty while not listening.
     [[nodiscard]] QString originUrl(const ::ed3k::Key32& key, const QByteArray& id, const QString& path = {}) const;
-    /// How long a request waits for a manifest, a member or a name (tests shorten it).
-    void setWaitMs(int ms) { m_waitMs = ms; }
     /// Takes requests of hosts it knows before the sites do (true: taken, @p responder moved
     /// or answered). Live streams (Ed3kLive): `live-<stream hex>.localhost:<port>`.
     using HostHandler = std::function<bool(const QHttpServerRequest& request, QHttpServerResponder& responder)>;
@@ -124,18 +121,23 @@ signals:
     /// The user opened a set that is no website (§6.1): offer it for download (Ed3kSets).
     void setOffered(const QString& link);
 
-private:
-    struct Pending;
+protected:
+    /// A member or range parked for is there: the page again.
+    void resume(std::unique_ptr<Pending> p) override;
+    /// A set's manifest is asked again (504 once the core or the local wait says so).
+    void expired(std::unique_ptr<Pending> p) override;
+    [[nodiscard]] QByteArray tooLargeText() const override;
 
+private:
     void onSessionStatus();
     void listen();
     void close();
     void onRequest(const QHttpServerRequest& request, QHttpServerResponder& responder);
     /// A set's request with its manifest: the page, or a member fetch to wait for.
     void servePage(std::unique_ptr<Pending> p, const QByteArray& manifest);
-    /// A member of @p page (an owner's or a part's): from memory, or fetched when at most
-    /// @p fetchMax (else 403), ranges and streams as §6.3.
-    void serveMember(std::unique_ptr<Pending> p, const QByteArray& manifest, const ::ed3k::SitePage& page, std::uint64_t fetchMax);
+    /// A member of @p page (an owner's or a part's): Ed3kHttpServe::serveMember, fetched when
+    /// at most @p fetchMax (else 403).
+    void serveSiteMember(std::unique_ptr<Pending> p, const QByteArray& manifest, const ::ed3k::SitePage& page, std::uint64_t fetchMax);
     /// §6.5: a path below Open.dir.
     void servePart(std::unique_ptr<Pending> p, const QByteArray& manifest, const ::ed3k::SitePartPath& where);
     /// §6.6: a visitor's POST to a set's origin.
@@ -143,36 +145,14 @@ private:
     void onSiteChanged(const QByteArray& key, const QByteArray& id);
     /// §6.1: the requests parked for a held site's head check are served (the held manifest)
     void onHeadChecked(const QByteArray& key, const QByteArray& id, bool newer);
-    void onMemberReady(const QByteArray& root);
-    void onMemberBlock(const QByteArray& root);
-    void onMemberBad(const QByteArray& root);
     void onResolved(const Ed3kNames::Resolved& r);
     void onFailed(quint64 id, const QString& name, int why, const QList<QByteArray>& ties);
-    void onTick();
     /// A set not held (§6.3): wait for its manifest, or answer siteSetStatus's 504 / 503.
     void waitForSet(std::unique_ptr<Pending> p);
-    /// Sends what verified blocks follow; true: the stream is done (the last chunk out).
-    bool pumpStream(Pending& p);
-    void pumpStreams(const QByteArray& root);
-    /// Ends a stream under way without its last chunk: the client sees a cut body.
-    void cut(std::unique_ptr<Pending> p);
-    void park(std::unique_ptr<Pending> p);
-    /// Takes every parked request @p match accepts.
-    std::vector<std::unique_ptr<Pending>> take(const std::function<bool(const Pending&)>& match);
-    static void answer(QHttpServerResponder& r, int status, const QByteArray& body = {}, const QByteArray& headerLines = {},
-                       bool head = false);
-    [[nodiscard]] static QHttpHeaders headersOf(const QByteArray& headerLines);
-    /// A whole copy of @p page's member on disk (localCopyPath): answered from it, the whole
-    /// or the inclusive @p range (206); false: none here (or changed since hashed).
-    bool serveFromDisk(Pending& p, const ::ed3k::SitePage& page, const QByteArray& headerLines,
-                       const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range);
 
-    Ed3kSession& m_session;
-    Ed3kNames& m_names;
     std::unique_ptr<QHttpServer> m_server;
     std::uint16_t m_wantPort = 0;
     std::uint16_t m_port = 0;
-    int m_waitMs = kMemberWaitMs;
     bool m_toldFetchSite = false;
     HostHandler m_hostHandler;
     AuthorHidden m_authorHidden;
@@ -181,8 +161,6 @@ private:
     quint64 m_nextPost = 1;
     /// sets fetched for the user (§6.2) → when the fetch began (Unix seconds)
     std::map<QString, qint64> m_fetching;
-    std::list<std::unique_ptr<Pending>> m_pending;
-    QTimer m_tick;
 };
 
 } // namespace eMule::ed3k

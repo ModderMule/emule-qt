@@ -80,7 +80,7 @@ void PreviewImageView::setImages(const QList<Image>& images, const QString& empt
     m_strip->clear();
     m_current = -1;
     // covers first, then posted, then frames: what the poster chose leads
-    for (const QString kind : {QStringLiteral("cover"), QStringLiteral("posted"), QStringLiteral("frame")}) {
+    for (const QString& kind : {QStringLiteral("cover"), QStringLiteral("posted"), QStringLiteral("frame")}) {
         for (const Image& img : images) {
             if (img.kind != kind)
                 continue;

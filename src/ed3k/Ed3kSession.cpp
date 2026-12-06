@@ -858,6 +858,10 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         case ffi::State::Paid:
             saveSlot(ffi::State::Paid, kPaidFile);
             break;
+        case ffi::State::Gateway:
+        case ffi::State::GwRooms:
+        case ffi::State::KadStore:
+            break;   // not saved on change (KadStore: own timer)
         }
     } else if (std::holds_alternative<e::RoomPost>(ev)) {
         // held posts are in the rooms blob: a crash loses at most kRoomsSaveEvery of history

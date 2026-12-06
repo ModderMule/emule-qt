@@ -406,7 +406,7 @@ public:
         qint64 trafficLeft = -1;   ///< bytes; -1 = unlimited or unknown
         qint64 trafficMax = -1;
         bool unlimited = false;   ///< JD says unlimited traffic
-        QString unusable;     ///< ResolverEvent::unusable
+        QString unusable{};   ///< ResolverEvent::unusable
         qint64 checked = 0;   ///< unix seconds
         int hosts = 0;        ///< hosters it names
         int working = 0;      ///< of them usable now (working, quota left, not skipped)
@@ -552,13 +552,13 @@ private:
         qint64 trafficMax = -1;
         bool unlimited = false;
         bool noRefill = false;       ///< ResolverEvent::noRefill
-        QString unusable;
+        QString unusable{};
         int maxDownloads = 0;        ///< JD's downloads at once; -1 unlimited, 0 unknown
         qint64 at = 0;
         bool multi = false;          ///< a multi-hoster: hosts is what it downloads
-        QList<DebridHost> hosts;
-        QByteArray state;            ///< the plugin's session, handed back with the login
-        QString password;            ///< the login state came with (saved only for that one)
+        QList<DebridHost> hosts{};
+        QByteArray state{};          ///< the plugin's session, handed back with the login
+        QString password{};          ///< the login state came with (saved only for that one)
     };
     /// host|user of a stored login
     [[nodiscard]] static QString keyOf(const Ed3kHosterAccount& a) { return a.host + QLatin1Char('|') + a.user; }

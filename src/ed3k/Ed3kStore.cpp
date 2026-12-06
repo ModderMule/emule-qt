@@ -28,8 +28,6 @@ namespace eMule::ed3k {
 
 namespace {
 
-constexpr auto kOwnerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-
 /// Creates @p path exclusively with owner-only permissions and writes @p seed.
 bool createKeyFile(const QString& path, const Seed& seed, QString* error)
 {
@@ -70,7 +68,7 @@ bool createKeyFile(const QString& path, const Seed& seed, QString* error)
             *error = QStringLiteral("create %1: %2").arg(path, f.errorString());
         return false;
     }
-    f.setPermissions(kOwnerOnly);
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     if (!ownerOnly(path, error)) {
         f.close();
         f.remove();

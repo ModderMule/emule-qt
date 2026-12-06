@@ -36,6 +36,9 @@ joins.
 | `tests/tst_Ed3kRooms.cpp` | two nodes on loopback: an open room joined by link with posts both ways, a closed room with the admit round trip, a ban, the rooms across a restart; the IPC through CBOR frames; batch 13: a reply round trip and its quoted line in `Ed3kRoomTab`, a mute kept across a restart, `ROOM_MEMBER` showing the member key; posts stored across a restart with no member online; a private room's posts sealed (no plain text, damaged file or lost key refused) |
 | `src/ed3k/Ed3kNames.{h,cpp}` | `eMule::ed3k::Ed3kNames`: readable names (name.md): the DNS duty, name list files, resolving and opening, pins, petnames, followed lists; the sets and members of websites (see "Names and websites" below), derived from `Ed3kJoinBase` |
 | `src/ed3k/Ed3kSiteServer.{h,cpp}` | `eMule::ed3k::Ed3kSiteServer`: the local website server (name.md §6.2), its own `QHttpServer` on 127.0.0.1 and ::1 |
+| `src/ed3k/Ed3kHttpServe.{h,cpp}` | `eMule::ed3k::Ed3kHttpServe`: base of the site and media servers: members from memory, disk or a fetch, one range (206/416), streams of verified blocks, parked requests; `http::` helpers (Range, Host, answers) |
+| `src/ed3k/Ed3kMediaServer.{h,cpp}` | `eMule::ed3k::Ed3kMediaServer`: sets served by path over HTTP for chaintube web players (chaintube.md §5.6), opt-in, see "Media server" |
+| `tests/tst_Ed3kMedia.cpp` | the media server: a pinned set version by path over loopback (member fetched from a second node), CORS for the operator's sites, preflight with Private Network Access, 421, Range 206/416, ed3k/set, 404s, fetch policy, follow limit, off by default |
 | `src/ed3k/Ed3kSiteCache.{h,cpp}` | `eMule::ed3k::Ed3kSiteCache`: website manifests and members on disk across restarts (name.md §6.4), 2 GiB, LRU |
 | `src/daemon/Ed3kNamesBridge.{h,cpp}` | IPC 1010-1019 / pushes 1060-1063 of names and websites, reached through `Ed3kBridge` |
 | `src/gui/app/Ed3kNameOpener.{h,cpp}` | GUI: an `ed3k:name` link resolved, shown, confirmed and opened (`ExternalLinkHandler`) |
@@ -128,6 +131,15 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `candidateAliasPercent` | `50` | YAML only: share of the file proven under both hashes from which the `ed2k` ALIAS goes out before the download is complete; 0 = only when complete |
 | `shareFiles` | `true` | YAML only (no GUI/IPC): serve the shared files over ed3k (`Ed3kShared`); only while the node runs |
 | `sitePort` | `0` | IPC/REST `ed3kSitePort`: TCP port of the website server (name.md §6.2); 0 = a random free port, picked once at load and saved (it is part of every site's origin) |
+| `media.enabled` | `false` | IPC/REST `ed3kMediaEnabled`: run the media server (chaintube.md §5.6, "Media server"): an opt-in chaintube host |
+| `media.port` | `0` | IPC/REST `ed3kMediaPort`; 0 = a random free port, picked once at load and saved (a web player's setting names it) |
+| `media.bind` | `[127.0.0.1, ::1]` | IPC/REST `ed3kMediaBind` (separated by spaces): addresses listened on; `*` = all. Others than loopback make the node a public host |
+| `media.origins` | `[]` | IPC/REST `ed3kMediaOrigins`: the sites served (CORS): `https://site.example`, `site.example` (http and https, any port), `*.site.example` (subdomains). Empty: no web page gets anything |
+| `media.hostNames` | `[]` | IPC/REST `ed3kMediaHostNames`: names answered besides the bound addresses and `localhost` (a public host behind a name); others 421 |
+| `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins` and players on loopback (no Origin), 2 anyone |
+| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU) |
+| `media.token` | `""` | IPC/REST `ed3kMediaToken`: asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
+| `media.followsPerMinute` | `10` | YAML only: new pinned follows per minute (429 beyond) |
 | `extOff` | `[]` | IPC/REST `ed3kExtOff` (names separated by spaces): optional extensions turned off (`Preferences::ed3kExtensionNames()`: the names of `extensions/*.md`, `lan` = `lan-discovery`) → `Config::extOff`; unknown names are logged and ignored. A change restarts the node |
 | `lan` | `false` | IPC/REST `ed3kLan`: LAN discovery (`Ed3kLan`). A change restarts the node |
 | `forceOpen` | `false` | IPC/REST `ed3kForceOpen`: the operator declares the node open in both families, `ROUTER` without reach tests (Protocol.md §9.2 "The first nodes of a network"). Seed nodes only. A change restarts the node |
@@ -1384,6 +1396,36 @@ ToDo (names and websites):
   `Ed3kSiteCache`, see "Kept across restarts" above).
 - was: A set that is no website: offer it for download in the GUI (§6.1) (done: `setOffered`, "Sets and live").
 - was: the Names options page (pins, petnames, lists) uses the IpcClient calls above (done: Options → ed3k → Names, `Ed3kOptionsPages`).
+
+## Media server
+
+`Ed3kMediaServer` (DaemonApp, after `Ed3kSiteServer`; chaintube.md §5.6, plan
+`ChainTube/stream-daemon/docs/ed3k-first.md` phase 4): ed3k sets served by path over HTTP so a
+chaintube web player plays a link without IPFS. Opt-in: `ed3k.media.enabled` (off by default);
+GUI: Options → ed3k → Connection, "Media server (chaintube host)". Listens while the node runs,
+on `media.bind` at `media.port`. Shares `Ed3kHttpServe` with the website server (one code path
+for members, ranges, streams, parking).
+
+- **Routes:** `GET /ed3k/v1/status` → `{"v":1,"node":bool}`; `GET|HEAD /ed3k/v1/set/<b3>/<path>`
+  (a member at its manifest path, `ed3k/set` the manifest); `GET|HEAD /ed3k/v1/file/<root>?sz=`.
+  Roots base32 lower case. Answers: `ETag: "<root>"`, `Cache-Control: public, max-age=31536000,
+  immutable`, `Accept-Ranges`, `nosniff`, `Content-Security-Policy: sandbox`. Type from the first
+  16 bytes (JPEG, PNG, GIF, WebP, MP4 `ftyp`, HLS `#EXTM3U`), else octet-stream + attachment.
+- **Pinned versions:** `Ed3kNames::followPinned` (`setFollowPinned`: key, id, root, size checked
+  by the core) with `?key=&id=&sz=` of the link; manifests kept by root (`p<b3 hex>`) in
+  `media-cache/`, the follow dropped once in or refused (`pinnedReady` / `pinnedRefused` → 404).
+  A request waits 60 s (504). Members fetched for it (`fetchMediaMember`, owner `media`, at most
+  64 MiB) go to the media cache, shared while kept.
+- **Guards:** Host = a bound address (any literal on a wildcard), `localhost` or `hostNames`, else
+  421. An `Origin` not in `origins` → 403 (also the preflight); allowed: `Access-Control-Allow-
+  Origin` + `Vary: Origin`; preflight allows `Range`, answers `Access-Control-Allow-Private-Network`.
+  Token for non-loopback clients when set (401). `fetch` policy (403), `followsPerMinute` (429).
+
+ToDo (media server):
+- `ed3k/<root>` hash bodies (http-source.md §3.1): packmule has no tree builder over FFI; 404.
+- members above 64 MiB not on disk (a single-file video): 403 until a disk-backed fetch exists.
+- `setKeep` of members with an open request in the media cache (they are in memory meanwhile).
+- `b3`-only lookup (no key/id in the URL); phase 5 (site node next to the stream daemon).
 
 ## Filter lists
 

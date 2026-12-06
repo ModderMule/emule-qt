@@ -20,6 +20,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QSet>
 #include <QVBoxLayout>
 
 namespace eMule {
@@ -48,22 +49,35 @@ void Ed3kHosterUploadDialog::addMenu(QMenu* menu, IpcClient* ipc, QWidget* paren
     sub->setEnabled(canAsk);
     auto* defaultAct = sub->addAction(tr("Default Hosters"));
     auto* chooseAct = sub->addAction(tr("Choose Hoster..."));
+    sub->addSeparator();
+    // automatic uploads: files marked here stay on the hosters (IPC SetHosterUploadKeep)
+    auto* keepAct = sub->addAction(tr("Keep on Hosters"));
+    keepAct->setCheckable(true);
     defaultAct->setEnabled(false);
     chooseAct->setEnabled(false);
+    keepAct->setEnabled(false);
     connect(defaultAct, &QAction::triggered, parent, [ipc, parent, md4s] { start(ipc, parent, md4s, {}, -1); });
     connect(chooseAct, &QAction::triggered, parent, [ipc, parent, md4s] { choose(ipc, parent, md4s); });
+    connect(keepAct, &QAction::triggered, parent, [ipc, parent, md4s](bool keep) { setKeep(ipc, parent, md4s, keep); });
     if (!canAsk)
         return;
     // the chosen hosters name the default entry; the menu is open meanwhile, so it fills in
     ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetHosterUploadHosts),
-                     [defaultAct = QPointer<QAction>(defaultAct), chooseAct = QPointer<QAction>(chooseAct)](const Ipc::IpcMessage& resp) {
-        if (!defaultAct || !chooseAct)
+                     [defaultAct = QPointer<QAction>(defaultAct), chooseAct = QPointer<QAction>(chooseAct),
+                      keepAct = QPointer<QAction>(keepAct), md4s](const Ipc::IpcMessage& resp) {
+        if (!defaultAct || !chooseAct || !keepAct)
             return;
         const QCborMap data = resp.fieldMap(1);
         if (resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0)) {
             defaultAct->setText(data.value(QStringLiteral("error")).toString());
             return;
         }
+        // checked only when every selected file carries the mark
+        QSet<QString> kept;
+        for (const QCborValue& v : data.value(QStringLiteral("keep")).toArray())
+            kept.insert(v.toString().toLower());
+        keepAct->setChecked(std::ranges::all_of(md4s, [&kept](const QString& m) { return kept.contains(m.toLower()); }));
+        keepAct->setEnabled(true);
         QStringList chosen;
         bool any = false;
         for (const QCborValue& v : data.value(QStringLiteral("hosts")).toArray()) {
@@ -157,6 +171,24 @@ void Ed3kHosterUploadDialog::start(IpcClient* ipc, QWidget* parent, const QStrin
         }
         if (parent)
             QMessageBox::warning(parent, tr("Upload to Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
+    });
+}
+
+void Ed3kHosterUploadDialog::setKeep(IpcClient* ipc, QWidget* parent, const QStringList& md4s, bool keep)
+{
+    if (!ipc)
+        return;
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::SetHosterUploadKeep);
+    msg.append(QCborArray::fromStringList(md4s));
+    msg.append(keep);
+    ipc->sendRequest(std::move(msg), [parent = QPointer<QWidget>(parent), keep, n = int(md4s.size())](const Ipc::IpcMessage& resp) {
+        if (resp.type() == Ipc::IpcMsgType::Result && resp.fieldBool(0)) {
+            StatusBarNotifier::post(keep ? tr("%n file(s) kept on the hosters.", nullptr, n)
+                                         : tr("%n file(s) no longer kept on the hosters.", nullptr, n), 5000);
+            return;
+        }
+        if (parent)
+            QMessageBox::warning(parent, tr("Keep on Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 

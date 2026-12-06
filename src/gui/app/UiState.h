@@ -375,6 +375,17 @@ public:
         scheduleSave();
     }
 
+    /// Kad Outgoing/Incoming Searches lists follow new rows at their edge; off: rows never
+    /// move under the view. One switch for both lists of both pages.
+    [[nodiscard]] bool kadListAutoScroll() const { return m_kadListAutoScroll; }
+    void setKadListAutoScroll(bool on)
+    {
+        if (m_kadListAutoScroll == on)
+            return;
+        m_kadListAutoScroll = on;
+        scheduleSave();
+    }
+
     /// The command bar beside the download list (MFC ShowDownloadToolbar).
     [[nodiscard]] bool showDownloadToolbar() const { return m_showDownloadToolbar; }
     void setShowDownloadToolbar(bool on)
@@ -661,6 +672,7 @@ private:
     QList<int> m_transferNetworkFilters;
     bool m_showDownloadToolbar = true;
     bool m_kadAutoShowLookups = true;
+    bool m_kadListAutoScroll = true;
     int  m_colorScheme = 0;
     int  m_fontScalePercent = 100;
     int  m_speedGraphBackground = 0;

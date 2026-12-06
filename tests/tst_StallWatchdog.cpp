@@ -278,7 +278,7 @@ void tst_StallWatchdog::atomicFile_replacesWholeLeavesNoTemp()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = dir.filePath(QStringLiteral("state.dat"));
-    for (const QByteArray data : {QByteArray("first, the longer one"), QByteArray("second")}) {
+    for (const QByteArray& data : {QByteArray("first, the longer one"), QByteArray("second")}) {
         AtomicFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly));
         QCOMPARE(f.write(data), data.size());

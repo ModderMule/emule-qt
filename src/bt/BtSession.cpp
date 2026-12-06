@@ -3883,9 +3883,9 @@ void BtSession::locateCopyNext(const QString& id)
                 return;
             }
             // libtorrent hashes each piece again before it writes it
-            for (auto& [piece, file, bytes] : data) {
+            for (auto& [piece, file, pieceData] : data) {
                 it->second.copyWait[piece] = file;
-                h.add_piece(lt::piece_index_t(piece), std::move(bytes));
+                h.add_piece(lt::piece_index_t(piece), std::move(pieceData));
             }
             // add_piece says nothing while checking, or for a piece a peer brought meanwhile
             constexpr int kCopyWaitMs = 60000;

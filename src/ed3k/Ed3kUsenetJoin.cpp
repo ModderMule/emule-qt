@@ -1003,7 +1003,6 @@ void Ed3kUsenetJoin::onMemberVerified(const QString& itemId, int fileIndex, cons
     std::string name = m ? m->name : std::string{};
     if (name.empty() && item)
         name = item->bestFileName(fileIndex).toStdString();
-    const auto t = m_session.now();
 
     // §6: a member verified is shared at once
     const auto& hashes = post->members[std::size_t(fileIndex)].hashes;

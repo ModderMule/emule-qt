@@ -50,7 +50,7 @@ struct Ed3kHideSettings {
     int sharePercent = 25;    ///< of the upload limit for others' paths (§5)
     /// share reports under the anonymous key (subscription.md §5.3) go through this proxy
     /// alone; nullopt: none are sent (anonReports off)
-    std::optional<QNetworkProxy> reportProxy;
+    std::optional<QNetworkProxy> reportProxy{};
     /// HTTP sources (ws=/wh=) of anonymous downloads through reportProxy alone (never direct);
     /// off or no proxy: they are not used (hops.md §1)
     bool anonHttp = false;

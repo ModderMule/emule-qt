@@ -264,7 +264,7 @@ protected:
         std::uint32_t len = 0;
         qint64 size = -1;
         qint64 mtimeMs = -1;
-        QString fallback = {};   ///< read when path is not there
+        QString fallback = {}; ///< read when path is not there
     };
     /// A file as a worker found it.
     struct FileStat {
@@ -545,7 +545,7 @@ protected:
         ffi::Root root;
         std::uint64_t size = 0;
         ffi::Bytes hashes;
-        QByteArray ed2k;   ///< eD2K MD4 (16 B) when asked for, in the same read; else empty
+        QByteArray ed2k{}; ///< eD2K MD4 (16 B) when asked for, in the same read; else empty
     };
     /// Hashes @p path on a worker; @p done on this thread (nullopt: unreadable), not at
     /// all once stopped or destroyed. @p withEd2k: its eD2K hash too. @p step: its progress.

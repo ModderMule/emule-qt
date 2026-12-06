@@ -1064,7 +1064,7 @@ void UpDownClient::processBlockPacket(const uint8* data, uint32 size,
     if (m_credits)
         m_credits->addDownloaded(uTransferredFileDataSize, m_userAddress);
     if (AnalyzerRecord* r = m_reqFile ? analyzerRecord() : nullptr)
-        r->addDownloaded(uTransferredFileDataSize, !m_completeSource, m_reqFile->sourceCount());
+        r->addDownloaded(uTransferredFileDataSize, !m_completeSource, static_cast<uint32>(m_reqFile->sourceCount()));
 
     if (curBlock->zStreamError) {
         // Previous decompression error — discard and remove block
@@ -1323,7 +1323,7 @@ void UpDownClient::addPayloadDown(uint64 bytes)
         m_credits->addDownloaded(static_cast<uint32>(bytes), m_userAddress);
     if (bytes > 0 && m_reqFile) {
         if (AnalyzerRecord* r = analyzerRecord())
-            r->addDownloaded(bytes, !m_completeSource, m_reqFile->sourceCount());
+            r->addDownloaded(bytes, !m_completeSource, static_cast<uint32>(m_reqFile->sourceCount()));
     }
 }
 

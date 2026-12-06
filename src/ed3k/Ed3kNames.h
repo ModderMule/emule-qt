@@ -33,6 +33,12 @@
 ///   drop parts without an event). A request for a site asks for a `PART` round (setPartsCheck,
 ///   at most every 10 min in the core).
 ///
+/// - Pinned versions (chaintube.md §3.2, §5.6; Ed3kMediaServer): followPinned() follows a set
+///   pinned to the manifest root `b3` (setFollowPinned: key, id, root, size checked by the core);
+///   the manifest is kept by root in a cache of its own (Ed3kSiteCache under media-cache/, LRU,
+///   setMediaCacheMax), the follow dropped once it is in or refused. Members fetched for it
+///   (fetchMediaMember) go to that cache too; read back like website members (siteMember...).
+///
 /// Petnames and pins never leave the node but as §4.3 says; nothing here is a secret.
 
 #include "Ed3kJoinBase.h"
@@ -51,6 +57,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace eMule::ed3k {
@@ -217,6 +224,23 @@ public:
     /// Fetches a member into memory (siteMemberReady() when it is in). false: above the cap,
     /// not running, or refused.
     bool fetchSiteMember(const ::ed3k::Root& root, std::uint64_t size);
+    // -- pinned set versions (Ed3kMediaServer) -----------------------------
+
+    /// The media cache holds this much at most (pref ed3kMediaCacheMB); shrinks at once.
+    void setMediaCacheMax(std::uint64_t bytes);
+    [[nodiscard]] Ed3kSiteCache& mediaCache() { return *m_mediaCache; }
+    /// The manifest of the set version @p b3 when held; empty: not (yet).
+    [[nodiscard]] QByteArray pinnedManifest(const ::ed3k::Root& b3);
+    /// Follows the set (key, id) pinned to version @p b3 of @p sz bytes: pinnedReady() or
+    /// pinnedRefused() follows. true: held already or under way; false: not running, refused.
+    bool followPinned(const ::ed3k::Key32& key, const QByteArray& id, const ::ed3k::Root& b3, std::uint64_t sz);
+    /// Whether the version @p b3 is being followed.
+    [[nodiscard]] bool pinnedPending(const ::ed3k::Root& b3) const { return m_pinnedFollow.contains(b3); }
+    /// A manifest kept as version @p b3 (tests; as a `SetManifest` of a pinned follow).
+    void setPinnedManifest(const ::ed3k::Root& b3, const QByteArray& manifest);
+    /// As fetchSiteMember, kept in the media cache.
+    bool fetchMediaMember(const ::ed3k::Root& root, std::uint64_t size);
+
     /// A source of a member being fetched (tests: no Kad search).
     void addSiteSource(const ::ed3k::Root& root, const ::ed3k::Source& source) { addSource(root, source); }
 
@@ -246,6 +270,10 @@ signals:
     void siteMemberBlock(const QByteArray& root);
     /// A block of a website member being fetched did not verify (the core asks again).
     void siteMemberBad(const QByteArray& root);
+    /// The manifest of pinned version @p b3 is in (pinnedManifest()).
+    void pinnedReady(const QByteArray& b3);
+    /// Version @p b3 was refused (ed3k::ManifestRefusal, not Unavailable): not that set's.
+    void pinnedRefused(const QByteArray& b3, int why);
 
 protected:
     [[nodiscard]] std::vector<std::uint64_t> wantedBlocks(const Download& d) const override;
@@ -272,8 +300,13 @@ private:
     void onResolved(const ::ed3k::event::NameResolved& r);
     void onListFetch(const ::ed3k::event::NameListFetch& f);
     void onSiteManifest(const ::ed3k::Topic& topic, const ::ed3k::Bytes& file);
-    /// Keeps a member in memory (and on disk unless @p fromDisk) and shares it.
-    void keepMember(const ::ed3k::Root& root, const QByteArray& data, bool fromDisk = false);
+    /// Keeps a member in memory (and on disk unless @p fromDisk: the media cache for @p media)
+    /// and shares it.
+    void keepMember(const ::ed3k::Root& root, const QByteArray& data, bool fromDisk = false, bool media = false);
+    /// A `SetManifest` / `SetManifestRefused` of a pinned follow; true: taken (not a site's too).
+    bool onPinnedEvent(const ::ed3k::Event& ev);
+    /// Drops the follow of version @p b3.
+    void dropPinned(const ::ed3k::Root& b3);
     [[nodiscard]] static QString siteKey(const ::ed3k::Key32& key, const QByteArray& id);
     /// The manifests and members of the sets the user follows (Ed3kSiteCache::Keep).
     [[nodiscard]] Ed3kSiteCache::Keep userKeep() const;
@@ -295,6 +328,11 @@ private:
     std::uint64_t m_memberBytes = 0;
     /// manifests and members across restarts (§6.4)
     std::unique_ptr<Ed3kSiteCache> m_cache;
+    /// pinned versions and their members (Ed3kMediaServer), apart from the websites
+    std::unique_ptr<Ed3kSiteCache> m_mediaCache;
+    /// pinned follows: topic → versions waited for; version → its topic
+    std::map<::ed3k::Topic, std::set<::ed3k::Root>> m_pinnedTopics;
+    std::map<::ed3k::Root, ::ed3k::Topic> m_pinnedFollow;
     /// lookups of this run (the guard of their late answers)
     std::shared_ptr<int> m_dnsGen;
     /// §6.1: shown sites expire (expireSites)

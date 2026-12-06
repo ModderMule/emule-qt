@@ -3182,7 +3182,7 @@ void Ed3kHosterJoin::hashChecked(quint32 id, std::uint64_t link, const QString& 
     e->hashing = false;
     const auto held = std::exchange(e->heldVouch, std::nullopt);
     // CRCs are told with or without leading zeros
-    const auto norm = [this, e](QString h) {
+    const auto norm = [e](QString h) {
         h = h.trimmed().toLower();
         if (e->hashType.startsWith(u"crc"))
             h = h.rightJustified(8, QLatin1Char('0'));

@@ -192,11 +192,11 @@ int DownloadQueue::takeUpPartMets(const std::vector<PartMetPreload>& mets)
     for (const PartFile* f : m_items)
         if (f)
             loaded.insert(key(f->fullName() + QStringLiteral(".met")));
-    const qsizetype before = m_items.size();
+    const std::size_t before = m_items.size();
     for (const PartMetPreload& pre : mets)
         if (!loaded.contains(key(pre.metPath)))
             loadPartMet(pre.metPath, &pre);
-    const int added = int(m_items.size() - before);
+    const int added = static_cast<int>(m_items.size() - before);
     if (added > 0)
         sortByPriority();
     return added;

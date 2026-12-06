@@ -74,21 +74,21 @@ struct Ed3kDownloadSpec {
     std::uint64_t size = 0;
     QString name;
     /// final path of the file; empty: <incoming>/<name>
-    QString targetPath;
+    QString targetPath{};
     /// owner tag in the base (Config/ed3k/dl/<owner>/ keeps it); empty: Ed3kDownloads::kOwner
-    QString owner;
+    QString owner{};
     int category = 0;
     bool paused = false;
     /// eMule's download priority (kPr*: 0 low, 1 normal, 2 high, 3 very high, 4 very low)
     int priority = 1;
     /// the key it goes under (a followed set's, hops.md §1); nullopt: Ed3kHide::keyFor
-    std::optional<::ed3k::KeyKind> key;
+    std::optional<::ed3k::KeyKind> key{};
     /// the eD2K hash (16 B) the link names, if any (the anonymous-key exposure check)
-    QByteArray md4;
+    QByteArray md4{};
     /// `ws=` of the link: HTTP sources of the whole file (http-source.md §2)
-    QStringList webUrls;
+    QStringList webUrls{};
     /// `wh=` of the link: URLs of its hash body (http-source.md §3.1)
-    QStringList webHashUrls;
+    QStringList webHashUrls{};
 };
 
 /// One download as the list shows it.
@@ -103,9 +103,9 @@ struct Ed3kDownloadInfo {
     int priority = 1;
     State state = State::Downloading;
     QString partPath;
-    QString targetPath;
+    QString targetPath{};
     /// the file now: the part file, or the final path once complete
-    QString path;
+    QString path{};
     std::uint64_t done = 0;        ///< bytes held (verified blocks)
     std::uint64_t rate = 0;        ///< B/s over the last second
     std::uint64_t transferred = 0; ///< bytes received, all runs (MFC Transferred)
@@ -114,13 +114,13 @@ struct Ed3kDownloadInfo {
     int a4af = 0;                  ///< nodes held by another download of ours, this one waits (eD2K A4AF)
     qint64 addedOn = 0;            ///< s since the epoch
     qint64 completedOn = 0;
-    QString error;                 ///< Failed: why (not localized: a log line)
-    std::vector<bool> blocks;      ///< per 256 KiB block: held (verified)
-    std::vector<bool> pending;     ///< per block: asked for, not here yet; empty: not running
+    QString error{};               ///< Failed: why (not localized: a log line)
+    std::vector<bool> blocks{};    ///< per 256 KiB block: held (verified)
+    std::vector<bool> pending{};   ///< per block: asked for, not here yet; empty: not running
     /// HTTP source read whole: bytes [0, unchecked) on disk, root checked at the end (not in done/blocks)
     std::uint64_t unchecked = 0;
     /// per 4 MiB piece: open sources holding it (FileStatus.have, 255 at most); empty: none told
-    std::vector<std::uint8_t> availability;
+    std::vector<std::uint8_t> availability{};
     /// eMule's "Increase priority for preview parts": first and last part first
     bool previewPrio = false;
     /// eD2K's per-file source limit: streams it may open; 0: by priority

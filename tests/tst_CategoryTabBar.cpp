@@ -115,9 +115,9 @@ bool dropOn(CategoryTabBar& bar, int tab, const QStringList& hashes, const char*
     QMimeData mime;
     mime.setData(QLatin1String(mimeType), hashes.join(QLatin1Char('\n')).toUtf8());
     const QPointF pos = bar.tabRect(tab).center();
-    QDragEnterEvent enter(pos.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enter(pos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(&bar, &enter);
-    QDragMoveEvent move(pos.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragMoveEvent move(pos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(&bar, &move);
     if (!move.isAccepted())
         return false;

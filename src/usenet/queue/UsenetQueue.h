@@ -339,7 +339,7 @@ public:
     /// What one file is doing, for the GUI's icon and bar.
     struct FileView {
         UsenetFileWireState state = UsenetFileWireState::Queued;
-        QByteArray segmentMap;   ///< see buildSegmentMap(); often empty
+        QByteArray segmentMap{}; ///< see buildSegmentMap(); often empty
     };
 
     /// Parallel to the item's files; empty for an unknown item.

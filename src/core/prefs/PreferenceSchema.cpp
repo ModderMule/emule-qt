@@ -349,6 +349,21 @@ using Kind = PrefSpec::Kind;
     t << advanced(number("ed3kReportProxyPort", 0, 65535, "", "Port of the proxy for share reports under the anonymous key."));
     t << advanced(number("ed3kSitePort", 1, 65535, "", "TCP port of the local ed3k website server (loopback only). "
                                                       "Part of every site's address: a change loses what sites stored."));
+    // media server (chaintube.md §5.6): opt-in, loopback only unless other addresses are set
+    t << flag("ed3kMediaEnabled", "Serve ed3k sets by path over HTTP to the web players of the sites named in "
+                                  "ed3kMediaOrigins (a chaintube host). Default off.");
+    t << advanced(number("ed3kMediaPort", 1, 65535, "", "TCP port of the ed3k media server."));
+    t << advanced(text("ed3kMediaBind", 1024, "Addresses the media server listens on, separated by spaces. Default "
+                                              "127.0.0.1 ::1; other addresses make it a public host."));
+    t << text("ed3kMediaOrigins", 4096, "Sites the media server serves, separated by spaces: https://site.example, "
+                                        "site.example (http and https) or *.site.example (its subdomains).");
+    t << advanced(text("ed3kMediaHostNames", 1024, "Host names the media server answers to besides its addresses and "
+                                                   "localhost, separated by spaces (a public host behind a name)."));
+    t << advanced(number("ed3kMediaFetch", 0, 2, "", "Who may make the media server fetch a set it does not hold: "
+                                                     "0 = nobody, 1 = the sites above and local players, 2 = anyone."));
+    t << advanced(number("ed3kMediaCacheMB", 64, 16777216, "MiB", "Disk cache of the sets fetched for the media server."));
+    t << advanced(text("ed3kMediaToken", 256, "Token asked of clients that are not on this computer (?token= or "
+                                              "Authorization: Bearer); empty = none."));
     t << advanced(text("ed3kNodeLists", 8192, "Node list sources for the first ed3k contact (ed3k:nodes?url=...&key=... "
                                               "links, separated by spaces)."));
     t << flag("ed3kNodeListAuto", "Fetch ed3k node lists from the sources automatically when too few nodes answer.");

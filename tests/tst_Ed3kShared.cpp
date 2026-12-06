@@ -1362,7 +1362,7 @@ void tst_Ed3kShared::benchHashRun()
     // fresh files each row: the last row's reads are cached
     std::vector<std::unique_ptr<QTemporaryDir>> roots;
     FakeSource src;
-    std::vector<std::vector<SharedEntry>> byDisk(dirs.size());
+    std::vector<std::vector<SharedEntry>> byDisk(static_cast<std::size_t>(dirs.size()));
     static int seed = 100;
     for (int d = 0; d < dirs.size(); ++d) {
         roots.push_back(std::make_unique<QTemporaryDir>(QDir(dirs[d]).filePath(QStringLiteral("emuleqt-hashbench-XXXXXX"))));
@@ -1374,7 +1374,7 @@ void tst_Ed3kShared::benchHashRun()
             QByteArray md4(16, Qt::Uninitialized);
             for (int b = 0; b < 16; ++b)
                 md4[b] = char(seed * 7 + b);
-            byDisk[d].push_back(SharedEntry{md4, path, name, std::uint64_t(fileSize)});
+            byDisk[std::size_t(d)].push_back(SharedEntry{md4, path, name, std::uint64_t(fileSize)});
         }
     }
     const int total = int(dirs.size()) * perDir;
@@ -1426,8 +1426,8 @@ void tst_Ed3kShared::benchHashRun()
         w.join();
     const double gib = double(total) * double(fileSize) / double(1 << 30);
     qInfo("%s: %d disk(s) × %d × %lld MiB = %.1f GiB in %.1f s → %.0f MB/s, ed3k reads %d",
-          QTest::currentDataTag(), int(dirs.size()), perDir, fileSize >> 20, gib, ms / 1000.0,
-          double(total) * double(fileSize) / 1e6 / (ms / 1000.0), shared.hashCount());
+          QTest::currentDataTag(), int(dirs.size()), perDir, fileSize >> 20, gib, double(ms) / 1000.0,
+          double(total) * double(fileSize) / 1e6 / (double(ms) / 1000.0), shared.hashCount());
     QCOMPARE(int(ed2kDone), newFiles ? total : 0);
     shared.stop();
 }

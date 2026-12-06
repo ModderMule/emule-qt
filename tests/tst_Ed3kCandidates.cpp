@@ -1294,7 +1294,7 @@ void tst_Ed3kCandidates::anEd2kFileFeedsATorrent()
             first = std::min(first, p);
         }
     QVERIFY(allowed >= 1 && allowed <= 2);
-    give(hidden, data, std::uint64_t(first) * PARTSIZE, std::min<std::uint64_t>(std::uint64_t(first + allowed) * PARTSIZE, kThreeParts));
+    give(hidden, data, std::uint64_t(first) * PARTSIZE, std::min<std::uint64_t>((std::uint64_t(first) + std::uint64_t(allowed)) * PARTSIZE, kThreeParts));
     QVERIFY(flushUntil([&] { w.cand->tick(); return !confirmed.isEmpty(); }));
     QCOMPARE(confirmed.first().at(0).toByteArray(), target);
     // proven: every piece wholly inside the file, judged by libtorrent

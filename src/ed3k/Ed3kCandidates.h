@@ -126,7 +126,7 @@ public:
         std::uint64_t size = 0;
         bool ed3kTarget = false;
         bool torrentTarget = false;
-        QByteArrayList ownTorrent;   ///< torrentTarget: its infohashes (v1, v2), no hit of its own
+        QByteArrayList ownTorrent{}; ///< torrentTarget: its infohashes (v1, v2), no hit of its own
     };
     using Hits = std::vector<CandidateHit>;
     using Found = std::function<void(Hits)>;

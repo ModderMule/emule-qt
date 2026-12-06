@@ -348,7 +348,7 @@ void HosterUploadsPanel::fillVolumes(QTreeWidgetItem* row, const QCborMap& job)
             (l.value(QStringLiteral("offline")).toBool() ? offline : live) << str(l, "host");
             urls << str(l, "url");
         }
-        const double pct = std::min(100.0, live.size() * 100.0 / copies);
+        const double pct = std::min(100.0, static_cast<double>(live.size()) * 100.0 / copies);
         child->setText(ColProgress, formatPercent(pct) + QLatin1Char('%'));
         child->setData(ColProgress, Qt::UserRole, pct);
 

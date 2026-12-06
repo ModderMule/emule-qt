@@ -99,8 +99,8 @@ struct UsenetFileRow {
 
     /// Bar codes from the daemon; empty when the file is uniform, which its
     /// state then says for free. See usenetFileBar().
-    QByteArray segmentMap;
-    QString finalPath;
+    QByteArray segmentMap{};
+    QString finalPath{};
     bool isPar2 = false;
     int missingSegments = 0;
 
@@ -118,7 +118,7 @@ struct UsenetFileRow {
     /// compressed or encrypted archive can never be streamed, and a greyed-out
     /// menu entry with no explanation is the failure mode phase 6b set out to
     /// avoid. Empty when the answer is simply "not yet".
-    QString previewNote;
+    QString previewNote{};
 
     /// An archive or disc image the Archive Preview can list.
     bool archive = false;

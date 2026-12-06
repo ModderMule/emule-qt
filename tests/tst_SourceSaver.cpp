@@ -20,6 +20,7 @@
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/Opcodes.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/OtherFunctions.h"
 
 #include <QDateTime>
@@ -254,6 +255,7 @@ private slots:
     void firstProcessTickSaves();
     void secondProcessTickWithinWindowDoesNothing();
     void removeFileDeletesList();
+    void processMergesCachedListWithoutRereading();
 
 private:
     /// A PartFile backed by a real NNN.part.met in the shared temp dir.
@@ -1131,9 +1133,31 @@ void tst_SourceSaver::firstProcessTickSaves()
     attach(file.get(), owned, makeClient(QStringLiteral("77.77.77.77"), 4662, 4));
 
     // Both timers are pre-aged in the constructor, so the very first tick writes the list
-    // instead of waiting out the 10-minute window.
+    // instead of waiting out the 10-minute window. Read and write run off the main thread.
     QVERIFY(file->sourceSaver().process(file.get()));
-    QCOMPARE(SourceListFile::read(listPathFor(file.get())).size(), std::size_t(1));
+    QTRY_COMPARE(SourceListFile::read(listPathFor(file.get())).size(), std::size_t(1));
+}
+
+void tst_SourceSaver::processMergesCachedListWithoutRereading()
+{
+    QueueEnv env;
+    OwnedClients owned;
+    std::unique_ptr<PartFile> file(makePartFile(QStringLiteral("tick_cache.bin"), 0x24));
+    QVERIFY(file);
+    const QString path = listPathFor(file.get());
+
+    // An earlier run's list, read once by the first tick
+    QVERIFY(SourceListFile::write(path, {makeRecord(QStringLiteral("11.11.11.11"), 5001, 4)},
+                                  QString()));
+    attach(file.get(), owned, makeClient(QStringLiteral("77.77.77.77"), 4662, 4));
+    QVERIFY(file->sourceSaver().process(file.get()));
+    QTRY_COMPARE(SourceListFile::read(path).size(), std::size_t(2));
+
+    // The file is gone, the cache is not: the next save still tops up from it
+    BackgroundFileWriter::instance().flush();
+    QFile::remove(path);
+    QVERIFY(file->sourceSaver().saveNow(file.get()));
+    QCOMPARE(SourceListFile::read(path).size(), std::size_t(2));
 }
 
 void tst_SourceSaver::secondProcessTickWithinWindowDoesNothing()

@@ -16,9 +16,11 @@
 #include <QWidget>
 
 #include <cstdint>
+#include <functional>
 
 class QAbstractItemModel;
 class QLabel;
+class QMenu;
 class QSplitter;
 class QStackedWidget;
 class QTabWidget;
@@ -88,6 +90,8 @@ protected:
     [[nodiscard]] std::uint64_t selectedSearchId() const;
     /// Select the row of @p sourceRow in the searches list without the selection signal.
     void markSearchRow(int sourceRow);
+    /// Run @p update on the searches list's model; the scroll follows the Autoscroll switch.
+    void updateSearches(const std::function<void()>& update);
     [[nodiscard]] bool ipcReady() const;
 
     QTabWidget* m_topTabWidget = nullptr;
@@ -137,6 +141,14 @@ private:
     void markIncomingRow();
     [[nodiscard]] std::uint64_t selectedIncomingId() const;
     void onIncomingContextMenu(const QPoint& pos);
+    void onSearchesContextMenu(const QPoint& pos);
+    /// The shared "Autoscroll" entry (UiState kadListAutoScroll).
+    void addAutoScrollAction(QMenu* menu);
+    /// Run @p update on @p view's model. Autoscroll on: a view at its top or bottom edge
+    /// stays at that edge (follows new rows). Otherwise, and always while off, the top
+    /// visible row stays where it is. @p idAt: id of a source model row, 0 none.
+    static void updateKeepingScroll(QTreeView* view, const std::function<std::uint64_t(int)>& idAt,
+                                    const std::function<void()>& update);
 };
 
 } // namespace eMule

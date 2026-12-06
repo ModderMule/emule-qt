@@ -224,6 +224,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kPlumbing.cpp" />
     <ClCompile Include="Ed3kSession.cpp" />
     <ClCompile Include="Ed3kShared.cpp" />
+    <ClCompile Include="Ed3kHttpServe.cpp" />
+    <ClCompile Include="Ed3kMediaServer.cpp" />
     <ClCompile Include="Ed3kSiteCache.cpp" />
     <ClCompile Include="Ed3kSiteServer.cpp" />
     <ClCompile Include="Ed3kStore.cpp" />
@@ -298,6 +300,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kNames.h" />
     <QtMoc Include="Ed3kSession.h" />
     <QtMoc Include="Ed3kShared.h" />
+    <QtMoc Include="Ed3kHttpServe.h" />
+    <QtMoc Include="Ed3kMediaServer.h" />
     <QtMoc Include="Ed3kSiteServer.h" />
     <QtMoc Include="Ed3kCandidateFeeds.h" />
     <QtMoc Include="Ed3kCandidates.h" />

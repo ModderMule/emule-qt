@@ -52,6 +52,7 @@ namespace eMule {
 class IpcClient;
 struct Ed3kCreditPrefs;
 struct Ed3kChainPrefs;
+struct Ed3kMediaPrefs;
 class Ed3kFilterPage;
 class Ed3kSellPage;
 class Ed3kHidingGroup;
@@ -148,6 +149,10 @@ private:
     bool failed(const Ipc::IpcMessage& reply, const QString& what);
     [[nodiscard]] QStringList extOff() const;
     [[nodiscard]] Ed3kCreditPrefs creditPrefs() const;
+    /// The media server group (chaintube.md §5.6); followsPerMinute is YAML only.
+    [[nodiscard]] Ed3kMediaPrefs mediaPrefs() const;
+    /// The media server's fields follow its switch.
+    void updateMediaEnabled();
     // [[nodiscard]] Ed3kChainPrefs chainPrefs() const;   // ToDo: with the chaintube fields
     [[nodiscard]] bool keyActionsAllowed() const;
     [[nodiscard]] static QString notesText();
@@ -271,6 +276,15 @@ private:
     QLabel* m_chainSingleNote = nullptr;
     /// the last chain read/write the node refused (GetEd3kStatus "chain", batch 12 #6)
     QLabel* m_chainRefusedLabel = nullptr;
+    // media server (chaintube.md §5.6): opt-in chaintube host
+    QCheckBox* m_mediaEnabledCheck = nullptr;
+    QSpinBox* m_mediaPortSpin = nullptr;
+    QLineEdit* m_mediaBindEdit = nullptr;
+    QPlainTextEdit* m_mediaOriginsEdit = nullptr;   ///< the sites served, one per line
+    QLineEdit* m_mediaHostNamesEdit = nullptr;
+    QComboBox* m_mediaFetchCombo = nullptr;
+    QSpinBox* m_mediaCacheSpin = nullptr;           ///< GiB
+    QLineEdit* m_mediaTokenEdit = nullptr;
     // chaintube chain (chaintube.md §4.2). ToDo: decide whether the UI edits it
     // QLineEdit* m_ctChainIdEdit = nullptr;
     // QLineEdit* m_ctContentEdit = nullptr;

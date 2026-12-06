@@ -129,6 +129,30 @@ struct Ed3kChainPrefs {
     bool operator==(const Ed3kChainPrefs&) const = default;
 };
 
+/// The media server (Ed3kMediaServer, chaintube.md §5.6): sets served by path over HTTP to web
+/// players of the chaintube sites the operator names. YAML `ed3k: media:`, IPC keys `ed3kMedia*`.
+/// Opt-in: off by default, loopback only until other addresses are set.
+struct Ed3kMediaPrefs {
+    static constexpr int kFetchNone = 0;      ///< only what is held is served
+    static constexpr int kFetchOrigins = 1;   ///< pages of the origins below (and local players) start fetches
+    static constexpr int kFetchAny = 2;       ///< any request starts fetches
+    bool enabled = false;          ///< ed3kMediaEnabled: run the server (a chaintube host)
+    uint16 port = 0;               ///< ed3kMediaPort: 0 in the file = picked once at load, kept
+    /// ed3kMediaBind: addresses listened on; others than loopback make it a public host
+    QStringList bind{QStringLiteral("127.0.0.1"), QStringLiteral("::1")};
+    /// ed3kMediaOrigins: the sites served (CORS): `https://site.example`, `site.example` (http
+    /// and https), `*.site.example` (its subdomains); empty = no web page is served
+    QStringList origins;
+    /// ed3kMediaHostNames: names this server answers to besides its addresses and localhost
+    /// (a public host behind its own name); others get 421
+    QStringList hostNames;
+    int fetch = kFetchOrigins;     ///< ed3kMediaFetch: who starts fetching a set not held
+    int cacheMB = 20480;           ///< ed3kMediaCacheMB: disk cache of pinned sets and their members
+    QString token;                 ///< ed3kMediaToken: asked of non-loopback clients when set
+    int followsPerMinute = 10;     ///< YAML only: new sets fetched per minute at most
+    bool operator==(const Ed3kMediaPrefs&) const = default;
+};
+
 /// A login at a hoster (hoster.md §3): never sent to a peer, never logged. IPC sends it
 /// without the password; an entry without one keeps the stored password.
 struct Ed3kHosterAccount {
@@ -1983,6 +2007,11 @@ public:
     void setEd3kChain(const Ed3kChainPrefs& val);
     /// One `ed3kChain*` IPC key into @p c (unknown values keep the field). False: not one.
     static bool applyEd3kChainKey(Ed3kChainPrefs& c, const QString& key, const QCborValue& val);
+    /// The media server (chaintube.md §5.6); see Ed3kMediaPrefs. A change rebinds it.
+    [[nodiscard]] Ed3kMediaPrefs ed3kMedia() const;
+    void setEd3kMedia(const Ed3kMediaPrefs& val);
+    /// One `ed3kMedia*` IPC key into @p m (unknown values keep the field). False: not one.
+    static bool applyEd3kMediaKey(Ed3kMediaPrefs& m, const QString& key, const QCborValue& val);
     /// Hoster links (hoster.md); see Ed3kHosterPrefs. A change reconfigures the join (no restart).
     [[nodiscard]] Ed3kHosterPrefs ed3kHoster() const;
     /// Hoster downloads run: they are allowed and the ed3k node they run on is enabled

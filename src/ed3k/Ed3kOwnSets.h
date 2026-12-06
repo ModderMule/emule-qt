@@ -224,13 +224,13 @@ public:
     struct PostAuthor {
         bool canPost = true;          ///< false: @c why (a part of a list of files, not running)
         QString why;
-        QString partId;               ///< empty: none yet, made at the first post
-        std::optional<::ed3k::Key32> key;      ///< the part's author key
-        QString keyText;                       ///< it in base32
-        std::optional<::ed3k::Key32> issuer;   ///< of its certificate (valid now)
-        QString certName;
+        QString partId{};             ///< empty: none yet, made at the first post
+        std::optional<::ed3k::Key32> key{};    ///< the part's author key
+        QString keyText{};                     ///< it in base32
+        std::optional<::ed3k::Key32> issuer{}; ///< of its certificate (valid now)
+        QString certName{};
         std::uint64_t nextSeq = 1;
-        std::map<QString, std::uint64_t> files;   ///< path → size of the version held
+        std::map<QString, std::uint64_t> files{}; ///< path → size of the version held
     };
     [[nodiscard]] PostAuthor postAuthor(const ::ed3k::Key32& owner, const QByteArray& setId) const;
     /// The user said yes to a post (§6.6): @p files (path in the part, data) written into the
@@ -291,7 +291,7 @@ private:
         QString file;             ///< the plain file here
         qint64 fileSize = -1;
         qint64 mtimeMs = -1;
-        ::ed3k::Root root{};      ///< of the shared file (the sealed one when sealed)
+        ::ed3k::Root root{};    ///< of the shared file (the sealed one when sealed)
         std::uint64_t size = 0;
         std::optional<std::uint64_t> epoch;   ///< paid: sealed with this epoch's key
         bool sealed = false;      ///< hidden: sealed with the link's k_data

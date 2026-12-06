@@ -24,7 +24,7 @@ namespace eMule::ed3k {
 struct ResolverAccount {
     QString user;
     QString password;
-    QString via{};       ///< open only: the multi-hoster's domain; its plugin downloads the link with this login
+    QString via{};     ///< open only: the multi-hoster's domain; its plugin downloads the link with this login
     QByteArray state{};  ///< the plugin's session (JSON object) an Account event gave; empty: none
     bool askLogin = false;  ///< accountCheck only: a browser login the plugin needs goes to the user (Login event)
     bool premium = false;   ///< check only: the last account check said premium (what the plugin then resumes)
@@ -51,7 +51,7 @@ struct AccountHost {
     QString name;    ///< the plugin's name when not its host
     bool multi = false;    ///< a multi-hoster (debrid service)
     bool solver = false;   ///< a captcha solver service
-    QStringList subs;      ///< other names of its sites (aliases, subdomains): a server country behind a CDN
+    QStringList subs{};    ///< other names of its sites (aliases, subdomains): a server country behind a CDN
     bool operator==(const AccountHost&) const = default;
 };
 
@@ -81,7 +81,7 @@ struct ResolverLink {
     QString name;
     QString host;
     std::uint64_t size = 0;   ///< 0 = unknown
-    QString package{};        ///< a container's package name; empty: none
+    QString package{};      ///< a container's package name; empty: none
     QStringList passwords{};  ///< a container's archive passwords
 };
 
@@ -157,15 +157,15 @@ struct ResolverEvent {
     bool noRefill = false;        ///< accountCheck: bought traffic, never refilled by itself
     /// accountCheck, login worked but not usable: "free" (the plugin can't use free logins), "expired";
     /// "login": no session, only a browser login the user starts (Check) helps
-    QString unusable;
+    QString unusable{};
     int maxDownloads = 0;         ///< accountCheck: JD's downloads at once; -1 = unlimited, 0 = unknown
     double balance = -1;          ///< accountCheck of a solver service: its credit; -1 = none given
-    QString currency;             ///< of balance, ISO 4217; empty: unknown
-    QList<SolverAccountState> solvers;
+    QString currency{};           ///< of balance, ISO 4217; empty: unknown
+    QList<SolverAccountState> solvers{};
     bool multi = false;           ///< accountCheck: a multi-hoster account; hosts what it downloads
-    QList<DebridHost> hosts;
-    QByteArray state;             ///< accountCheck: the plugin's session (JSON object), for ResolverAccount::state
-    QList<AccountHost> accountHosts;
+    QList<DebridHost> hosts{};
+    QByteArray state{};           ///< accountCheck: the plugin's session (JSON object), for ResolverAccount::state
+    QList<AccountHost> accountHosts{};
 
     /// The last event of a task.
     [[nodiscard]] bool isFinal() const

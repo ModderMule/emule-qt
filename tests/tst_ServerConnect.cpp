@@ -1703,7 +1703,7 @@ struct HandoverRig {
         const uint32 tagCount = 1;
         body.append(reinterpret_cast<const char*>(&tagCount), 4);
         body.append(tokenTag(token));
-        writeRawPacket(sock, OP_EDONKEYPROT, OP_SERVERIDENT, body.constData(), body.size());
+        writeRawPacket(sock, OP_EDONKEYPROT, OP_SERVERIDENT, body.constData(), static_cast<uint32>(body.size()));
     }
 
     /// The token as an old-format hash tag: type, name length 1, id, 16 bytes.

@@ -87,7 +87,8 @@ QString clientSoftName(int sw)
     case ClientSoftware::URL:           return QStringLiteral("URL");
     default:
         if (sw == kEmuleQtSoft)
-            return kEmuleQtName;                            return QStringLiteral("Unknown");
+            return kEmuleQtName;
+        return QStringLiteral("Unknown");
     }
 }
 

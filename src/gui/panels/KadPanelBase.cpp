@@ -189,6 +189,8 @@ void KadPanelBase::buildLayout(QWidget* contacts, QWidget* controls, QWidget* se
     });
     m_incomingView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_incomingView, &QWidget::customContextMenuRequested, this, &KadPanelBase::onIncomingContextMenu);
+    m_searchesView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_searchesView, &QWidget::customContextMenuRequested, this, &KadPanelBase::onSearchesContextMenu);
     // switching to the Search Details tab fetches its lookup
     connect(m_topTabWidget, &QTabWidget::currentChanged, this, [this](int index) {
         if (index == 1) {
@@ -293,6 +295,11 @@ void KadPanelBase::markSearchRow(int sourceRow)
     m_searchesView->viewport()->update();
 }
 
+void KadPanelBase::updateSearches(const std::function<void()>& update)
+{
+    updateKeepingScroll(m_searchesView, [this](int row) { return searchIdAtRow(row); }, update);
+}
+
 bool KadPanelBase::ipcReady() const
 {
     return m_ipc && m_ipc->isConnected();
@@ -339,10 +346,10 @@ void KadPanelBase::requestIncoming()
             clearIncoming();
             return;
         }
-        const int scroll = m_incomingView->verticalScrollBar()->value();
-        m_incomingModel->setIncoming(resp.fieldArray(1));
-        markIncomingRow();   // the reset dropped the selection
-        m_incomingView->verticalScrollBar()->setValue(scroll);
+        updateKeepingScroll(m_incomingView, [this](int row) { return m_incomingModel->idAt(row); }, [&] {
+            m_incomingModel->setIncoming(resp.fieldArray(1));
+        });
+        markIncomingRow();
         m_bottomTabWidget->setTabText(1, tr("▸ Incoming Searches (%1)").arg(m_incomingModel->count()));
         autoPickIncoming();
         requestIncomingGraph();
@@ -485,12 +492,13 @@ void KadPanelBase::onSearchDoubleClicked(const QModelIndex& index)
 
 void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
 {
+    // empty space too: Autoscroll is still there
     const QModelIndex index = m_incomingView->indexAt(pos);
     const auto* proxy = qobject_cast<const QSortFilterProxyModel*>(m_incomingView->model());
-    if (!index.isValid() || !proxy)
+    if (!proxy)
         return;
-    const int row = proxy->mapToSource(index).row();
-    const QString keyword = m_incomingModel->keywordAt(row);
+    const int row = index.isValid() ? proxy->mapToSource(index).row() : -1;
+    const QString keyword = row >= 0 ? m_incomingModel->keywordAt(row) : QString();
     QMenu menu(this);
     QAction* searchKeyword = menu.addAction(skinIcon(QStringLiteral(":/icons/KadFileSearch.ico")), tr("Search Keyword"));
     searchKeyword->setEnabled(!keyword.isEmpty());
@@ -498,16 +506,76 @@ void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
     QAction* searchHash = nullptr;
     QString hash;
     if (m_network == KadIncomingModel::Network::Ed2k) {
-        hash = m_incomingModel->fileHashAt(row);
+        hash = row >= 0 ? m_incomingModel->fileHashAt(row) : QString();
         searchHash = menu.addAction(skinIcon(QStringLiteral(":/icons/Search.ico")), tr("Search Hash (Server)"));
         searchHash->setEnabled(!hash.isEmpty());
     }
+    addAutoScrollAction(&menu);
     QAction* chosen = menu.exec(m_incomingView->viewport()->mapToGlobal(pos));
     // SearchType: Automatic 0 (a hash term goes to the server, or the global UDP sweep), Kademlia 3, Ed3k 9
     if (chosen == searchKeyword)
         emit searchRequested(keyword, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9);
     else if (chosen && chosen == searchHash)
         emit searchRequested(QStringLiteral("ed2k::") + hash, 0);
+}
+
+void KadPanelBase::onSearchesContextMenu(const QPoint& pos)
+{
+    QMenu menu(this);
+    addAutoScrollAction(&menu);
+    menu.exec(m_searchesView->viewport()->mapToGlobal(pos));
+}
+
+void KadPanelBase::addAutoScrollAction(QMenu* menu)
+{
+    if (!menu->isEmpty())
+        menu->addSeparator();
+    QAction* autoScroll = menu->addAction(tr("Autoscroll"));
+    autoScroll->setCheckable(true);
+    autoScroll->setChecked(theUiState.kadListAutoScroll());
+    // flag only, no scrolling (as LogTextView); every Kad list reads it on its next poll
+    connect(autoScroll, &QAction::toggled, this, [](bool on) { theUiState.setKadListAutoScroll(on); });
+}
+
+void KadPanelBase::updateKeepingScroll(QTreeView* view, const std::function<std::uint64_t(int)>& idAt,
+                                       const std::function<void()>& update)
+{
+    const auto* proxy = qobject_cast<const QSortFilterProxyModel*>(view->model());
+    QScrollBar* bar = view->verticalScrollBar();
+    if (!proxy) {
+        update();
+        return;
+    }
+    const bool follow = theUiState.kadListAutoScroll();
+    const bool atTop = bar->value() <= bar->minimum();
+    const bool atBottom = bar->maximum() > bar->minimum() && bar->value() >= bar->maximum();
+    const QModelIndex top = view->indexAt(view->viewport()->rect().topLeft());
+    const std::uint64_t anchorId = top.isValid() ? idAt(proxy->mapToSource(top).row()) : 0;
+    const int anchorY = top.isValid() ? view->visualRect(top).top() : 0;
+    const int oldValue = bar->value();
+
+    update();
+
+    if (follow && (atTop || atBottom)) {
+        bar->setValue(atTop ? bar->minimum() : bar->maximum());
+        return;
+    }
+    QModelIndex anchor;
+    if (anchorId != 0) {
+        for (int r = 0; r < proxy->rowCount() && !anchor.isValid(); ++r) {
+            const QModelIndex idx = proxy->index(r, 0);
+            if (idAt(proxy->mapToSource(idx).row()) == anchorId)
+                anchor = idx;
+        }
+    }
+    if (!anchor.isValid()) {
+        bar->setValue(oldValue);   // the top row went: stay near where it was
+        return;
+    }
+    if (view->verticalScrollMode() == QAbstractItemView::ScrollPerItem)
+        bar->setValue(anchor.row());   // flat list: value = top row
+    else
+        bar->setValue(bar->value() + view->visualRect(anchor).top() - anchorY);
 }
 
 } // namespace eMule

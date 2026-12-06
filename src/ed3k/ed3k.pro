@@ -82,6 +82,8 @@ SOURCES += \
     Ed3kPlumbing.cpp \
     Ed3kSession.cpp \
     Ed3kShared.cpp \
+    Ed3kHttpServe.cpp \
+    Ed3kMediaServer.cpp \
     Ed3kSiteCache.cpp \
     Ed3kSiteServer.cpp \
     Ed3kStore.cpp \
@@ -143,6 +145,8 @@ HEADERS += \
     Ed3kPlumbing.h \
     Ed3kSession.h \
     Ed3kShared.h \
+    Ed3kHttpServe.h \
+    Ed3kMediaServer.h \
     Ed3kSiteCache.h \
     Ed3kSiteServer.h \
     Ed3kStore.h \

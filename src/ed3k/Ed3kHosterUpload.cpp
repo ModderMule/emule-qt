@@ -474,7 +474,10 @@ QJsonObject Ed3kHosterUpload::hostsJson() const
                                {QStringLiteral("account"), account},
                                {QStringLiteral("chosen"), m_prefs.hosts.contains(account.isEmpty() ? h.host : account)}});
     }
-    return {{QStringLiteral("hosts"), out}, {QStringLiteral("ready"), !m_hosts.empty()}};
+    QJsonArray keep;
+    for (const QByteArray& m : m_keep)
+        keep.append(QString::fromLatin1(m.toHex()));
+    return {{QStringLiteral("hosts"), out}, {QStringLiteral("ready"), !m_hosts.empty()}, {QStringLiteral("keep"), keep}};
 }
 
 void Ed3kHosterUpload::runAutoRules()
@@ -1300,7 +1303,7 @@ void Ed3kHosterUpload::ensureWorker()
             logHosterUploadWarning(QStringLiteral("hoster upload: lockerup ended: %1").arg(why));
             m_hostsAsked = false;
         });
-        connect(m_worker.get(), &lockerup::Worker::logLine, this, [this](const QString& line) { logHosterUploadDebug(QStringLiteral("lockerup: ") + line); });
+        connect(m_worker.get(), &lockerup::Worker::logLine, this, [](const QString& line) { logHosterUploadDebug(QStringLiteral("lockerup: ") + line); });
     }
     if (!m_worker->isRunning()) {
         if (!m_worker->start())

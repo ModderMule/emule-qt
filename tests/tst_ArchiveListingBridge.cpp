@@ -174,7 +174,7 @@ void tst_ArchiveListingBridge::initTestCase()
     m_part->setTmpPath(m_temp);
     QVERIFY(m_part->createPartFile(m_temp));
     QByteArray arrived = m_zip.left(450'000);
-    m_part->writeToBuffer(arrived.size(), reinterpret_cast<const uint8*>(arrived.constData()), 0,
+    m_part->writeToBuffer(static_cast<uint64>(arrived.size()), reinterpret_cast<const uint8*>(arrived.constData()), 0,
                           static_cast<uint64>(arrived.size() - 1), nullptr);
     m_part->flushBuffer();
     m_queue->addDownload(m_part);

@@ -136,8 +136,8 @@ struct TapClient {
         c.sizes.push_back(fi.size());
         c.total += fi.size();
     }
-    c.fed.assign(volumes.size(), 0);
-    c.ended.assign(volumes.size(), false);
+    c.fed.assign(static_cast<std::size_t>(volumes.size()), 0);
+    c.ended.assign(static_cast<std::size_t>(volumes.size()), false);
     c.buffer.resize(qsizetype(64 * 1024));
     return true;
 }

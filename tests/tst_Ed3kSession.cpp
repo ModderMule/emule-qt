@@ -880,7 +880,7 @@ void tst_Ed3kSession::declineUrlCacheMerged()
     QTRY_VERIFY_WITH_TIMEOUT(!s.declineUrls().status().at(0).error.isEmpty(), 10000);
     QVERIFY(s.declined().keywords.contains(QStringLiteral("thunder")));
     // the URL taken out: its list leaves, joins and search are told
-    const int before = changed.count();
+    const qsizetype before = changed.count();
     s.setDeclineUrls({});
     QCOMPARE(s.declined().keywords, QStringList{QStringLiteral("sleep")});
     QCOMPARE(changed.count(), before + 1);

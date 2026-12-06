@@ -5105,6 +5105,7 @@ void PartFile::finishRelocate()
         // The saved source list goes along (small, done here)
         const QString oldList = SourceSaver::filePath(oldTmp, oldMetName);
         const QString newList = SourceSaver::filePath(dir, metName);
+        BackgroundFileWriter::instance().discard(oldList);   // the cache rewrites it at newList
         if (QFile::exists(oldList)) {
             QDir().mkpath(QFileInfo(newList).absolutePath());
             QFile::remove(newList);

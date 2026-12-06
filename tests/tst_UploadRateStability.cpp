@@ -466,7 +466,7 @@ private:
     void requestBlocks(int n)
     {
         std::array<uint64, 3> s{}, e{};
-        for (int i = 0; i < n && i < 3; ++i) {
+        for (std::size_t i = 0; i < std::size_t(std::max(n, 0)) && i < 3; ++i) {
             if (m_next + EMBLOCKSIZE > m_fileSize)
                 m_next = 0;
             s[i] = m_next;
@@ -744,7 +744,7 @@ void tst_UploadRateStability::createSharedFile()
     QVERIFY(out.open(QIODevice::WriteOnly));
     uint64 written = 0;
     while (written < kSharedFileSize) {
-        const auto n = static_cast<qint64>(std::min<uint64>(chunk.size(), kSharedFileSize - written));
+        const auto n = static_cast<qint64>(std::min<uint64>(static_cast<uint64>(chunk.size()), kSharedFileSize - written));
         QCOMPARE(out.write(chunk.constData(), n), n);
         written += static_cast<uint64>(n);
     }
