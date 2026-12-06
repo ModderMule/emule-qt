@@ -995,6 +995,7 @@ QString UsenetQueue::moveItem(const QString& id, const QString& dir)
         pauseItem(id);
     rt->moving = true;
     rt->moveTarget = root;
+    rt->item->movePermille = 0;
     rt->item->stalledReason = tr("moving to %1").arg(root);
     emit itemChanged(id);
     logUsenet(QStringLiteral("Usenet: moving \"%1\" to %2").arg(rt->item->name, to));
@@ -5919,9 +5920,10 @@ void UsenetQueue::continueMove(const QString& id, int attempt)
     const QString from = QDir::cleanPath(rt->item->workDir(thePrefs.usenetTempDir()));
     const QString to = QDir(rt->moveTarget).filePath(id);
     const qint64 floor = thePrefs.checkDiskspace() ? qint64(thePrefs.minFreeDiskSpace()) : 0;
+    rt->moveProgress = std::make_shared<std::atomic<int>>(0);
     QPointer<UsenetQueue> self(this);
-    QThread* worker = QThread::create([self, id, from, to, floor] {
-        const QString error = relocateDir(from, to, std::uint64_t(floor));
+    QThread* worker = QThread::create([self, id, from, to, floor, progress = rt->moveProgress] {
+        const QString error = relocateDir(from, to, std::uint64_t(floor), progress.get());
         QMetaObject::invokeMethod(self.data(), [self, id, from, to, error] {
             if (self)
                 self->finishMove(id, from, to, error);
@@ -5929,6 +5931,19 @@ void UsenetQueue::continueMove(const QString& id, int attempt)
     });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
+    pollMoveProgress(id);
+}
+
+void UsenetQueue::pollMoveProgress(const QString& id)
+{
+    ItemRuntime* rt = runtimeFor(id);
+    if (!rt || !rt->moving || !rt->moveProgress)
+        return;
+    if (const int now = rt->moveProgress->load(std::memory_order_relaxed); now != rt->item->movePermille) {
+        rt->item->movePermille = now;
+        emit itemChanged(id);
+    }
+    QTimer::singleShot(500, this, [this, id] { pollMoveProgress(id); });
 }
 
 void UsenetQueue::finishMove(const QString& id, const QString& from, const QString& to, const QString& error)
@@ -5937,6 +5952,8 @@ void UsenetQueue::finishMove(const QString& id, const QString& from, const QStri
     if (!rt)
         return;
     rt->moving = false;
+    rt->moveProgress.reset();
+    rt->item->movePermille = -1;
     rt->item->stalledReason.clear();
     if (!error.isEmpty()) {
         logUsenetWarning(QStringLiteral("Usenet: cannot move \"%1\": %2").arg(rt->item->name, error));

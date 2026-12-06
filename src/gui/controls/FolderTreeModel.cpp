@@ -238,10 +238,12 @@ void FolderTreeModel::load(Node* node)
     if (node->fetched || node->fetching)
         return;
     node->fetching = true;
+    emit loading(indexOf(node), true);
     // nodes live as long as the model: a reset never drops them
     FolderLister::list(m_ipc, node->path, this, [this, node](bool, const QList<FolderEntry>& rows, const QString& home) {
         node->fetching = false;
         node->fetched = true;
+        emit loading(indexOf(node), false);
         if (node == m_root.get() && !home.isEmpty()) {
             m_home = home;
             emit homeKnown(home);

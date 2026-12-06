@@ -61,8 +61,10 @@ private slots:
         f.write("data");
         f.close();
         bool renamed = false;
-        QCOMPARE(eMule::relocateFile(src, dst, 0, false, &renamed), QString());
+        std::atomic<int> permille{0};
+        QCOMPARE(eMule::relocateFile(src, dst, 0, false, &renamed, 0, &permille), QString());
         QVERIFY(renamed);
+        QCOMPARE(permille.load(), 1000);   // a rename is done at once (the bar's 100 %)
         QVERIFY(!QFile::exists(src));
         QFile g(dst);
         QVERIFY(g.open(QIODevice::ReadOnly));
@@ -80,7 +82,9 @@ private slots:
         f.write("x");
         f.close();
         const QString to = tmp.filePath(QStringLiteral("other/job"));
-        QCOMPARE(eMule::relocateDir(from, to, 0), QString());
+        std::atomic<int> permille{0};
+        QCOMPARE(eMule::relocateDir(from, to, 0, &permille), QString());
+        QCOMPARE(permille.load(), 1000);
         QVERIFY(QFile::exists(to + QStringLiteral("/sub/f.bin")));
         QVERIFY(!QFileInfo::exists(from));
         QVERIFY(!eMule::relocateDir(from + QStringLiteral("2"), to, 0).isEmpty());   // target exists
@@ -156,6 +160,11 @@ private slots:
         QCOMPARE(tree.size(), 2);   // the link back up is walked no further
         QCOMPARE(eMule::folderTree(root, 1).size(), 1);
         QVERIFY(!eMule::folderRoots().isEmpty());
+
+        // IPC CheckFolders: the shared tree's gone-folder overlay
+        QCOMPARE(eMule::pathState(root + QStringLiteral("/a")), eMule::PathState::Folder);
+        QCOMPARE(eMule::pathState(root + QStringLiteral("/file.txt")), eMule::PathState::File);
+        QCOMPARE(eMule::pathState(root + QStringLiteral("/gone")), eMule::PathState::Missing);
     }
 
     void testExecutablePath()

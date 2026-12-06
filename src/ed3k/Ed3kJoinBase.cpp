@@ -1600,13 +1600,15 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
 }
 
 void Ed3kJoinBase::relocateInBackground(const QString& src, const QString& dst, std::uint64_t dataSize,
-                                        std::function<void(QString error)> done)
+                                        std::function<void(QString error)> done,
+                                        std::shared_ptr<std::atomic<int>> permille)
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
     const std::uint64_t floor = thePrefs.checkDiskspace() ? thePrefs.minFreeDiskSpace() : 0;
-    QThreadPool::globalInstance()->start([self, cancel, src, dst, dataSize, floor, done = std::move(done)]() mutable {
-        const QString error = relocateFile(src, dst, floor, /*removeSource*/ true, nullptr, dataSize);
+    QThreadPool::globalInstance()->start([self, cancel, src, dst, dataSize, floor, done = std::move(done),
+                                          permille = std::move(permille)]() mutable {
+        const QString error = relocateFile(src, dst, floor, /*removeSource*/ true, nullptr, dataSize, permille.get());
         QMetaObject::invokeMethod(
             self.data(),
             [self, cancel, error, done = std::move(done)] {

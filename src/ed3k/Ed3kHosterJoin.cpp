@@ -187,6 +187,7 @@ struct Ed3kHosterJoin::Entry {
     std::optional<std::pair<std::uint64_t, ffi::Root>> heldVouch;
     bool moving = false;                 ///< moveTo() runs
     bool resumeAfterMove = false;
+    std::shared_ptr<std::atomic<int>> moveProgress;   ///< written by the copy thread
     /// rootless: bytes [0, wholeAt) on disk, root not known yet (kept in the .met, a restart
     /// hashes them again and goes on there)
     std::uint64_t wholeAt = 0;
@@ -744,6 +745,8 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir)
         if (!e)
             return;
         e->moving = false;
+        e->moveProgress.reset();
+        e->item.movePermille = -1;
         if (!error.isEmpty()) {
             logWarning(QStringLiteral("cannot move \"%1\": %2").arg(e->item.name, error));
         } else {
@@ -765,7 +768,10 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir)
         return {};
     }
     logInfo(QStringLiteral("moving \"%1\" to %2").arg(e->item.name, target));
-    relocateInBackground(from, to, e->item.done, done);
+    e->moveProgress = std::make_shared<std::atomic<int>>(0);
+    e->item.movePermille = 0;
+    changed(*e);
+    relocateInBackground(from, to, e->item.done, done, e->moveProgress);
     return {};
 }
 
@@ -3355,6 +3361,12 @@ void Ed3kHosterJoin::onTick()
     std::uint64_t totalSpeed = 0;
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
+        if (e.moveProgress) {
+            if (const int moved = e.moveProgress->load(std::memory_order_relaxed); moved != e.item.movePermille) {
+                e.item.movePermille = moved;
+                changed(e);
+            }
+        }
         if (e.item.state == State::Downloading) {
             const std::uint64_t speed = e.item.done > e.lastDone ? (e.item.done - e.lastDone) * 1000 / kTickMs : 0;
             totalSpeed += speed;

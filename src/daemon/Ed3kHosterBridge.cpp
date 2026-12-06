@@ -81,7 +81,8 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("mirrorNo"), it.mirrorNo},
                     {QStringLiteral("mirrors"), qint64(it.mirrors.size())},
                     {QStringLiteral("packageId"), qint64(it.packageId)},
-                    {QStringLiteral("package"), it.package}};
+                    {QStringLiteral("package"), it.package},
+                    {QStringLiteral("movePermille"), it.movePermille}};
 }
 
 QCborArray linksToCbor(const QList<ed3k::ResolverLink>& links)

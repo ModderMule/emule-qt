@@ -8,6 +8,8 @@
 /// and logs it (report 20: the core went silent, nothing told why). Once the loop runs
 /// again, the stall's length is logged too. A thread asleep in the kernel answers the
 /// stack signal only once its call returns (#169): that stack is added to the file then.
+/// A watcher tick far later than due means the whole system slept: the beat restarts then,
+/// the sleep is not a stall (report 84: a 45 h "stall" after hibernate).
 
 #include <QString>
 
@@ -29,11 +31,14 @@ class StallWatchdog {
 public:
     /// Under the GUI's 10 s keepalive window: a GUI that drops the core finds a stack
     static constexpr std::chrono::milliseconds kDefaultLimit{8000};
+    /// A watcher tick this much late: the system slept (Windows' steady clock counts it), no stall
+    static constexpr std::chrono::milliseconds kDefaultSleepGap{20000};
     /// Stall files kept in the crash dir, newest first
     static constexpr int kKeptReports = 10;
 
-    /// Call on the main thread, after QCoreApplication exists.
-    explicit StallWatchdog(QString crashDir, std::chrono::milliseconds limit = kDefaultLimit);
+    /// Call on the main thread, after QCoreApplication exists. sleepGap 0: no sleep guard.
+    explicit StallWatchdog(QString crashDir, std::chrono::milliseconds limit = kDefaultLimit,
+                           std::chrono::milliseconds sleepGap = kDefaultSleepGap);
     ~StallWatchdog();
     StallWatchdog(const StallWatchdog&) = delete;
     StallWatchdog& operator=(const StallWatchdog&) = delete;
@@ -69,6 +74,7 @@ private:
 
     const QString m_crashDir;
     const std::chrono::milliseconds m_limit;
+    const std::chrono::milliseconds m_sleepGap;
     const std::shared_ptr<Beat> m_beat = std::make_shared<Beat>();
     std::atomic<int> m_stalls{0};
 

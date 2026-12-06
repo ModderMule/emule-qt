@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QSet>
 #include <QStorageInfo>
@@ -11,14 +12,20 @@ namespace eMule {
 
 namespace {
 
+// Iterator, not entryInfoList: that one costs ~1.6 ms per file on a USB disk, so a
+// folder of 150 subfolders holding 18k files took 30 s to expand (160 ms now)
 QFileInfoList visibleDirs(const QString& path)
 {
     QFileInfoList out;
-    const auto entries = QDir(path).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot,
-                                                  QDir::Name | QDir::IgnoreCase);
-    for (const QFileInfo& fi : entries)
-        if (!fi.fileName().startsWith(u'.') && fi.isReadable())
-            out.append(fi);
+    QDirIterator it(path, QDir::Dirs | QDir::NoDotAndDotDot);
+    while (it.hasNext()) {
+        it.next();
+        if (!it.fileName().startsWith(u'.') && it.fileInfo().isReadable())
+            out.append(it.fileInfo());
+    }
+    std::ranges::sort(out, [](const QFileInfo& a, const QFileInfo& b) {
+        return a.fileName().compare(b.fileName(), Qt::CaseInsensitive) < 0;
+    });
     return out;
 }
 
@@ -37,6 +44,14 @@ void walk(const QString& dir, QStringList& out, QSet<QString>& walked, int cap)
 
 } // namespace
 
+PathState pathState(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.exists())
+        return PathState::Missing;
+    return info.isDir() ? PathState::Folder : PathState::File;
+}
+
 QList<FolderEntry> folderRoots()
 {
     QList<FolderEntry> out;
@@ -47,7 +62,8 @@ QList<FolderEntry> folderRoots()
                                          QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo& fi : vols)
         if (fi.isReadable() && !fi.fileName().startsWith(u'.'))   // not .timemachine
-            out.append({fi.fileName(), fi.absoluteFilePath(), hasSubfolders(fi.absoluteFilePath())});
+            // arrow assumed like a drive: reading each one wakes a sleeping disk
+            out.append({fi.fileName(), fi.absoluteFilePath(), true});
 #else
     for (const QFileInfo& fi : QDir::drives()) {
         const QString path = fi.absoluteFilePath();
@@ -74,10 +90,13 @@ QList<FolderEntry> subfolders(const QString& path)
 
 bool hasSubfolders(const QString& path)
 {
-    const auto entries = QDir(path).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
-    return std::ranges::any_of(entries, [](const QFileInfo& fi) {
-        return !fi.fileName().startsWith(u'.') && fi.isReadable();
-    });
+    QDirIterator it(path, QDir::Dirs | QDir::NoDotAndDotDot);   // stops at the first
+    while (it.hasNext()) {
+        it.next();
+        if (!it.fileName().startsWith(u'.') && it.fileInfo().isReadable())
+            return true;
+    }
+    return false;
 }
 
 QStringList folderTree(const QString& root, int cap)

@@ -2046,7 +2046,8 @@ QString PartFile::moveTo(const QString& dir)
     const uint64 held = static_cast<uint64>(m_completedSize) + m_totalBufferData;   // sparse: what is really there
     m_relocateThread = QThread::create([this, notifier, result, src, dst, floor, held] {
         // the old .part goes once the new one is in use (finishRelocate)
-        result->error = relocateFile(src, dst, floor, /*removeSource*/ false, &result->renamed, held);
+        result->error = relocateFile(src, dst, floor, /*removeSource*/ false, &result->renamed, held,
+                                     &result->permille);
         result->ok = result->error.isEmpty();
         result->done = true;
         // queued on the notifier: dropped once the file is gone

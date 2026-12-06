@@ -657,6 +657,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::SetFileShared:        handleSetFileShared(msg); break;
     case IpcMsgType::BrowseDirectory:      handleBrowseDirectory(msg); break;
     case IpcMsgType::ListFolders:          handleListFolders(msg); break;
+    case IpcMsgType::CheckFolders:         handleCheckFolders(msg); break;
     case IpcMsgType::ListenIpcAddress:     handleListenIpcAddress(msg); break;
     case IpcMsgType::GetSharedDirState:    handleGetSharedDirState(msg); break;
     case IpcMsgType::GetCategories:        handleGetCategories(msg); break;
@@ -905,7 +906,7 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
         addEd3kSourceCounts(waiting, *power, sourceCounts);
     }
     addQueuePositions(uploading, waiting, ed2kScores);
-    // BitTorrent peers of joined torrents (all torrents in single transfer mode)
+    // BitTorrent peers of joined torrents (btPeersInTransfers), all torrents in single transfer mode
     Ed3kUploadsBridge::appendNetworkUploading(uploading);
     QCborMap result;
     result.insert(QStringLiteral("uploading"), uploading);
@@ -4065,6 +4066,29 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
 }
 
 // ---------------------------------------------------------------------------
+// handleCheckFolders — which shared/incoming folders are there, for a GUI anywhere
+// ---------------------------------------------------------------------------
+
+void IpcClientHandler::handleCheckFolders(const IpcMessage& msg)
+{
+    QStringList paths;
+    for (const QCborValue& v : msg.fieldArray(0))
+        paths.append(v.toString());
+    const QPointer<IpcClientHandler> self(this);
+    const int seqId = msg.seqId();
+    // off the core thread: a sleeping disk takes seconds
+    QThreadPool::globalInstance()->start([self, seqId, paths] {
+        QCborArray states;
+        for (const QString& p : paths)
+            states.append(static_cast<int>(pathState(p)));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seqId, states = std::move(states)] {
+            if (self)
+                self->sendMessage(IpcMessage::makeResult(seqId, true, states));
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
 // handleListenIpcAddress — where the IPC server listens; move it now
 // ---------------------------------------------------------------------------
 
@@ -5681,6 +5705,8 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtEnabled(val.toBool());
     else if (key == QStringLiteral("btSingleTransfer"))
         thePrefs.setBtSingleTransfer(val.toBool());
+    else if (key == QStringLiteral("btPeersInTransfers"))
+        thePrefs.setBtPeersInTransfers(val.toBool());
     else if (key == QStringLiteral("btListenPort"))
         thePrefs.setBtListenPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("btDownloadDir"))

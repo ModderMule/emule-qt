@@ -1811,6 +1811,7 @@ void TransferPanel::requestDownloads()
             row.fileOp            = static_cast<int>(m.value(QStringLiteral("fileOp")).toInteger());
             row.completionError   = static_cast<int>(m.value(QStringLiteral("completionError")).toInteger());
             row.completionPermille = static_cast<int>(m.value(QStringLiteral("completionPermille")).toInteger(-1));
+            row.movePermille      = static_cast<int>(m.value(QStringLiteral("movePermille")).toInteger(-1));
             row.category          = m.value(QStringLiteral("category")).toInteger();
             row.lastSeenComplete  = m.value(QStringLiteral("lastSeenComplete")).toInteger();
             row.completeSourcesLo = static_cast<int>(m.value(QStringLiteral("completeSourcesLo")).toInteger());

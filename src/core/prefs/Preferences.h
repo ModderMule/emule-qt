@@ -747,6 +747,9 @@ public:
     [[nodiscard]] uint32 maxLogLines() const;
     void setMaxLogLines(uint32 val);
 
+    /// YAML only (logging.stallSleepGapSecs): a stall-watchdog tick this late means the system slept
+    [[nodiscard]] uint32 stallSleepGapSecs() const;
+
 
     [[nodiscard]] bool logSourceExchange() const;
     /// MFC getters: the option counts only with verbose logging on.
@@ -1606,6 +1609,10 @@ public:
     void setBtSingleTransfer(bool val);
     /// btSingleTransfer in effect: BitTorrent and ed3k on too
     [[nodiscard]] bool btSingleTransferOn() const;
+    /// BitTorrent peers of torrents joined with ed3k in the Transfers client lists. Default off.
+    /// Always on while btSingleTransferOn.
+    [[nodiscard]] bool btPeersInTransfers() const;
+    void setBtPeersInTransfers(bool val);
     /// Jobs single transfer mode paused ("bt:<id>", "usenet:<id>"), resumed when it ends. YAML only.
     [[nodiscard]] QStringList singleTransferPaused() const;
     void setSingleTransferPaused(const QStringList& val);

@@ -55,6 +55,7 @@ enum TorrentBarRoles : int {
     kTorrentBarPausedRole,                   ///< muted palette
     kTorrentBarCompleteRole,                 ///< solid green
     kTorrentBarSourcesRole,                  ///< peers + seeds connected; 0 = red missing parts
+    kTorrentBarMoveRole,                     ///< moving: 0-100 moved, -1 = unknown; invalid = not moving
 };
 
 struct TorrentRow {
@@ -104,6 +105,7 @@ struct TorrentRow {
     qint64 haveBytes = 0;     ///< verified, of the whole torrent
     qint64 totalSize = 0;     ///< the whole torrent, wanted or not
     double availability = -1; ///< copies in the swarm, -1 = unknown
+    double moveProgress = -1; ///< 0..1 of a running move, -1 = unknown
 
     /// shareRatio() (qBittorrent rule): -1 = none yet, -2 = infinite.
     [[nodiscard]] double ratio() const;

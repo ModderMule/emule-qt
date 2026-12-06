@@ -288,6 +288,9 @@ enum class IpcMsgType : int {
     /// hasSubfolders]...], home: string] or [false, error]. Folder pickers and share trees
     /// for a GUI on another host. tree: path and every folder below it (labels empty).
     ListFolders             = 298,
+    /// [paths: [string]] → [ok, [state: int]] one per path: 0 missing, 1 folder, 2 file.
+    /// Read on a worker: a sleeping disk answers late, never stalls the core.
+    CheckFolders            = 159,
     /// [value: string] -> [ok, error, listen: string, addresses: [string], notOwn: bool]
     /// Moves the IPC server to ipc.listenAddress @p value now and saves it; "" only
     /// reports where it listens ("*" = dual stack). notOwn: @p value is no address of this machine.

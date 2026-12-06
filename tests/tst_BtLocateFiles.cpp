@@ -4,6 +4,7 @@
 
 #include "BtSession.h"
 #include "session/BtLocateFiles.h"
+#include "session/BtStorageCheck.h"
 
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -157,6 +158,7 @@ private slots:
     void heldWhileSaveFolderGone();
     void stopBeforeSaveFolderProbe();
     void wipedResumeIsRechecked();
+    void moveProgressFollowsCopyOrder();
 };
 
 void tst_BtLocateFiles::scanProvesAWholeFileV1()
@@ -485,6 +487,38 @@ void tst_BtLocateFiles::wipedResumeIsRechecked()
     QTRY_VERIFY_WITH_TIMEOUT(session.torrent(id).has_value(), kTimeoutMs);
     QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->progress >= 1.0, kTimeoutMs);
     session.stop();
+}
+
+void tst_BtLocateFiles::moveProgressFollowsCopyOrder()
+{
+    // libtorrent copies in file order, sources deleted at the end
+    QTemporaryDir dir;
+    const QString from = dir.filePath(QStringLiteral("from"));
+    const QString to = dir.filePath(QStringLiteral("to"));
+    constexpr int kSize = 256 * 1024;
+    const std::vector<BtMoveFile> files{{QStringLiteral("a.bin"), kSize},
+                                        {QStringLiteral("sub/b.bin"), kSize},
+                                        {QStringLiteral("c.bin"), kSize},
+                                        {QStringLiteral("d.bin"), kSize}};
+    for (const BtMoveFile& f : files)
+        put(QDir(from).filePath(f.path), noise(kSize, 1));
+    // d.bin there before the move: dont_replace keeps it, no progress
+    put(QDir(to).filePath(QStringLiteral("d.bin")), noise(kSize, 2));
+    const std::vector<bool> present = moveTargetsPresent(to, files);
+    QCOMPARE(present, (std::vector<bool>{false, false, false, true}));
+    QCOMPARE(moveProgress(from, to, files, present), 0.0);
+
+    put(QDir(to).filePath(QStringLiteral("a.bin")), noise(kSize, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.25);
+    // b half copied: a done, b by its allocated bytes
+    put(QDir(to).filePath(QStringLiteral("sub/b.bin")), noise(kSize / 2, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.375);
+    put(QDir(to).filePath(QStringLiteral("c.bin")), noise(kSize / 2, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.625);
+    // source gone (renamed on the same volume): that file is done
+    QVERIFY(QFile::remove(QDir(from).filePath(QStringLiteral("c.bin"))));
+    QCOMPARE(moveProgress(from, to, files, present), 0.75);
+    QCOMPARE(moveProgress(from, to, {}, {}), 0.0);
 }
 
 QTEST_MAIN(tst_BtLocateFiles)

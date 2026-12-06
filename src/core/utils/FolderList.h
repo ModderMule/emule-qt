@@ -17,6 +17,12 @@ struct FolderEntry {
     bool hasSubfolders = false; ///< draws the expand arrow
 };
 
+/// What a path is on disk (IPC CheckFolders sends the number)
+enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
+
+/// One stat of @p path; blocks on a sleeping disk
+[[nodiscard]] PathState pathState(const QString& path);
+
 /// The machine's tops: "/" and readable volumes on macOS, drives elsewhere
 [[nodiscard]] QList<FolderEntry> folderRoots();
 

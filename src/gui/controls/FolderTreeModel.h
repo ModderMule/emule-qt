@@ -67,6 +67,8 @@ signals:
     void checksChanged();
     /// The drives are in
     void rootsLoaded();
+    /// @p index's folders are being read (true) or are in (false); invalid = drives
+    void loading(const QModelIndex& index, bool loading);
 
 private:
     struct Node;

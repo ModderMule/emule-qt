@@ -568,6 +568,11 @@ public:
     /// @p dir instead. Empty: started (or nothing to do); else why not, in English.
     [[nodiscard]] QString moveTo(const QString& dir);
     [[nodiscard]] bool isRelocating() const { return m_relocating; }
+    /// moveTo()'s copy, 0-1000; -1 when not moving
+    [[nodiscard]] int movePermille() const
+    {
+        return m_relocating && m_relocateResult ? m_relocateResult->permille.load(std::memory_order_relaxed) : -1;
+    }
     /// Seconds this download has been running while connected (MFC GetDlActiveTime).
     [[nodiscard]] uint32 dlActiveTime() const;
     /// Seconds until done, -1 = unknown (MFC getTimeRemaining).
@@ -980,6 +985,7 @@ private:
     QPointer<QThread> m_relocateThread;
     struct RelocateResult {
         std::atomic<bool> done{false};
+        std::atomic<int> permille{0};
         bool ok = false;
         bool renamed = false;
         QString error, dir, metName;

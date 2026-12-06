@@ -2,7 +2,8 @@
 
 /// @file FolderLister.h
 /// @brief The core's folders for pickers and share trees: read here for a local core,
-/// asked over IPC (ListFolders) for one on another host.
+/// asked over IPC (ListFolders) for one on another host. Never on the GUI thread; a
+/// DiskWaitWatch on ctx or above it hears of every read.
 
 #include "utils/FolderList.h"
 
@@ -33,6 +34,16 @@ void list(IpcClient* ipc, const QString& path, QObject* ctx, Rows done);
 
 /// @p root and every folder below it (Ctrl+click share), as list()
 void tree(IpcClient* ipc, const QString& root, QObject* ctx, std::function<void(const QStringList&)> done);
+
+using States = std::function<void(bool ok, const QList<PathState>& states)>;
+
+/// What each of @p paths is on the core's disk, one state per path, as list().
+/// Not ok: no answer (states empty).
+void pathStates(IpcClient* ipc, const QStringList& paths, QObject* ctx, States done);
+
+/// Creates @p paths on this host's disk on a worker; @p done gets the first that
+/// failed, "" when all are there
+void makeLocalFolders(const QStringList& paths, QObject* ctx, std::function<void(const QString& failed)> done);
 
 /// Asks for a UNC folder (MFC OnBnClickedAddUNC). "//server/share/..." with '/'
 /// separators, "" when cancelled or refused.

@@ -33,4 +33,24 @@ namespace eMule::bt {
                                const std::vector<libtorrent::download_priority_t>& priorities,
                                const std::map<int, QString>& located = {});
 
+/// One file of a move_storage(), in libtorrent's copy order. Pad and absolute files left out.
+struct BtMoveFile {
+    QString path;    ///< relative to the save folder
+    qint64 size = 0;
+};
+
+/// The files a move of @p ti copies, in order; empty without metadata.
+[[nodiscard]] std::vector<BtMoveFile> moveFiles(const libtorrent::torrent_info* ti);
+
+/// Which of @p files are at @p to already: dont_replace keeps them, they are no progress.
+/// Blocking stat calls.
+[[nodiscard]] std::vector<bool> moveTargetsPresent(const QString& to, const std::vector<BtMoveFile>& files);
+
+/// Share 0..1 of a move from @p from to @p to done. libtorrent copies file by file in order
+/// (across volumes) and deletes the sources only at the end: files before the last one
+/// started at @p to are done, that one by its allocated bytes. @p present: moveTargetsPresent()
+/// at the start. Blocking stat calls.
+[[nodiscard]] double moveProgress(const QString& from, const QString& to, const std::vector<BtMoveFile>& files,
+                                  const std::vector<bool>& present);
+
 } // namespace eMule::bt

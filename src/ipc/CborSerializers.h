@@ -209,6 +209,8 @@ inline void insertFakeVerdict(QCborMap& m, const FakeFileVerdict& verdict)
         {QStringLiteral("fileOp"),               static_cast<int>(f.fileOp())},
         // That op's progress, 0-1000; -1 none
         {QStringLiteral("completionPermille"),   f.completionPermille()},
+        // Move to folder (#187): the copy, 0-1000; -1 none
+        {QStringLiteral("movePermille"),         f.movePermille()},
         {QStringLiteral("completionError"),      static_cast<int>(f.completionFailure())},
         {QStringLiteral("category"),             static_cast<qint64>(f.category())},
         {QStringLiteral("lastSeenComplete"),    static_cast<qint64>(f.lastSeenComplete())},

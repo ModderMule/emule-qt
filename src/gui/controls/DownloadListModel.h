@@ -118,6 +118,7 @@ struct DownloadRow {
     /// 4 cannot write, 5 cannot read.
     int completionError = 0;
     int completionPermille = -1;   ///< final hash/copy, 0-1000; -1 none
+    int movePermille = -1;         ///< Move to folder copy, 0-1000; -1 not moving
     bool isAutoDownPriority = false;
     int64_t category = 0;
     int64_t lastSeenComplete = 0;
@@ -211,6 +212,8 @@ public:
     static constexpr int A4afRole    = Qt::UserRole + 4;
     /// Percent of the final hash/copy on a file row's progress cell; invalid when none runs.
     static constexpr int CompletionPercentRole = Qt::UserRole + 5;
+    /// Percent of a Move to folder copy on a file row's progress cell; invalid when not moving.
+    static constexpr int MovePercentRole = Qt::UserRole + 6;
 
     enum Column {
         ColFileName = 0,

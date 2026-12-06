@@ -26,6 +26,8 @@ private slots:
     void unfinished_blocksTheWholeContent();
     void magnetWithoutMetadata_blocksNothing();
     void done_releasesTheTreeAndKeepsSkippedFilesOut();
+    void unfinished_completeFilesPassBelowTheRoot();
+    void unfinished_filesNotListedYet();
     void removed_keepsItsBlocks();
     void finished_listsCompleteFilesOnce();
     void restart_completedStaysSharedWhileChecked();
@@ -60,7 +62,7 @@ void tst_BtShareGuard::unfinished_blocksTheWholeContent()
     const auto c = guard.update(QStringLiteral("t"), row(QStringLiteral("/in"), QStringLiteral("Album"), 0.5, BtState::Downloading), files);
     QVERIFY(c.blockedMore);
     QVERIFY(c.released.isEmpty());
-    QCOMPARE(asked, 0);
+    QCOMPARE(asked, 1);   // its complete files, once
     QVERIFY(guard.blocks(QStringLiteral("/in/Album/CD1/01.mp3")));
     QVERIFY(guard.blocks(QStringLiteral("/IN/album/02.mp3")));   // any spelling (pathKey)
     QVERIFY(!guard.blocks(QStringLiteral("/in/Album 2/01.mp3")));
@@ -68,7 +70,7 @@ void tst_BtShareGuard::unfinished_blocksTheWholeContent()
     // a done torrent whose data is being checked is not done
     guard.update(QStringLiteral("t"), row(QStringLiteral("/in"), QStringLiteral("Album"), 1.0, BtState::CheckingFiles), files);
     QVERIFY(guard.blocks(QStringLiteral("/in/Album/02.mp3")));
-    QCOMPARE(asked, 0);
+    QCOMPARE(asked, 1);
 }
 
 void tst_BtShareGuard::magnetWithoutMetadata_blocksNothing()
@@ -114,7 +116,7 @@ void tst_BtShareGuard::done_releasesTheTreeAndKeepsSkippedFilesOut()
     };
     guard.update(QStringLiteral("t"), row(save, QStringLiteral("Album"), 0.9, BtState::Downloading), files);
     const auto c = guard.update(QStringLiteral("t"), row(save, QStringLiteral("Album"), 1.0, BtState::Seeding), files);
-    QCOMPARE(asked, 1);
+    QCOMPARE(asked, 2);
     QVERIFY(c.released.contains(QDir::cleanPath(save + QStringLiteral("/Album"))));
     QVERIFY2(c.released.contains(QDir::cleanPath(save)), "a single-file torrent's folder");
     QVERIFY(!guard.blocks(save + QStringLiteral("/Album/CD1/01.mp3")));
@@ -122,13 +124,86 @@ void tst_BtShareGuard::done_releasesTheTreeAndKeepsSkippedFilesOut()
 
     // seeding ticks: no file list each time
     const auto again = guard.update(QStringLiteral("t"), row(save, QStringLiteral("Album"), 1.0, BtState::Seeding), files);
-    QCOMPARE(asked, 1);
+    QCOMPARE(asked, 2);
     QVERIFY(again.released.isEmpty() && !again.blockedMore);
 
-    // a skipped file picked again: the whole torrent is out once more
+    // a skipped file picked again: the torrent is out once more, its complete files stay in
     const auto back = guard.update(QStringLiteral("t"), row(save, QStringLiteral("Album"), 0.95, BtState::Downloading), files);
     QVERIFY(back.blockedMore);
-    QVERIFY(guard.blocks(save + QStringLiteral("/Album/CD1/01.mp3")));
+    QVERIFY(!guard.blocks(save + QStringLiteral("/Album/CD1/01.mp3")));
+    QVERIFY(guard.blocks(save + QStringLiteral("/Album/extras.zip")));
+    QVERIFY(guard.blocks(save + QStringLiteral("/Album/CD1/02.mp3")));
+}
+
+void tst_BtShareGuard::unfinished_completeFilesPassBelowTheRoot()
+{
+    bool firstDone = true;
+    const auto files = [&firstDone] {
+        BtFileRow done;
+        done.path = QStringLiteral("Album/01.mp3");
+        done.size = 100;
+        done.done = firstDone ? 100 : 60;
+        BtFileRow half;
+        half.path = QStringLiteral("Album/02.mp3");
+        half.size = 100;
+        half.done = 40;
+        return QList<BtFileRow>{done, half};
+    };
+    const QString id = QStringLiteral("t");
+    BtShareGuard guard;
+    const auto c = guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.7, BtState::Paused), files);
+    QVERIFY(c.blockedMore);
+    QCOMPARE(c.completed, QStringList{QStringLiteral("/in/Album/01.mp3")});
+    QVERIFY(!guard.blocks(QStringLiteral("/IN/album/01.mp3")));
+    QVERIFY(guard.blocks(QStringLiteral("/in/Album/02.mp3")));
+    // listed once: later ticks carry it
+    QVERIFY(guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.7, BtState::Downloading), files).completed.isEmpty());
+
+    // one more done and on disk: let through once
+    QVERIFY(guard.fileDone(id, QStringLiteral("/in/Album/02.mp3")));
+    QVERIFY(!guard.fileDone(id, QStringLiteral("/in/Album/02.mp3")));
+    QVERIFY(!guard.blocks(QStringLiteral("/in/Album/02.mp3")));
+    QVERIFY(guard.blocks(QStringLiteral("/in/Album/03.mp3")));
+    QVERIFY(!guard.fileDone(QStringLiteral("other"), QStringLiteral("/in/x.mkv")));
+
+    // a check finds 01 incomplete: out again
+    firstDone = false;
+    guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.7, BtState::CheckingFiles), files);
+    const auto checked = guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.6, BtState::Downloading), files);
+    QVERIFY(checked.blockedMore);
+    QVERIFY(guard.blocks(QStringLiteral("/in/Album/01.mp3")));
+
+    // btShareMode Off keeps complete files out too
+    firstDone = true;
+    BtShareGuard off;
+    off.setShareMode(BtShareMode::Off);
+    off.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.7, BtState::Paused), files);
+    QVERIFY(off.blocks(QStringLiteral("/in/Album/01.mp3")));
+    QVERIFY(off.fileDone(id, QStringLiteral("/in/Album/02.mp3")));
+    QVERIFY(off.blocks(QStringLiteral("/in/Album/02.mp3")));
+}
+
+void tst_BtShareGuard::unfinished_filesNotListedYet()
+{
+    const QString id = QStringLiteral("t");
+    BtShareGuard guard;
+    bool ready = false;
+    const auto files = [&ready]() -> std::optional<QList<BtFileRow>> {
+        if (!ready)
+            return std::nullopt;
+        BtFileRow done;
+        done.path = QStringLiteral("Album/01.mp3");
+        done.size = done.done = 100;
+        return QList<BtFileRow>{done};
+    };
+    // new: the whole root blocked until the list comes
+    QVERIFY(guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.5, BtState::Downloading), files).blockedMore);
+    QVERIFY(guard.blocks(QStringLiteral("/in/Album/01.mp3")));
+    ready = true;
+    const auto c = guard.update(id, row(QStringLiteral("/in"), QStringLiteral("Album"), 0.5, BtState::Downloading), files);
+    QVERIFY(!c.blockedMore);
+    QCOMPARE(c.completed, QStringList{QStringLiteral("/in/Album/01.mp3")});
+    QVERIFY(!guard.blocks(QStringLiteral("/in/Album/01.mp3")));
 }
 
 void tst_BtShareGuard::removed_keepsItsBlocks()

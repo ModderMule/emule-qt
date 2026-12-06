@@ -213,6 +213,8 @@ struct BtTorrentRow {
     bool i2p = false;
     /// BtI2pMode the torrent runs in (Networks column, #261); set by BtSession::torrents()/torrent()
     int i2pMode = 0;
+    /// share 0..1 of a running move (moveStorage) done; -1 = no move or not measured yet
+    double moveProgress = -1;
 };
 
 /// Every wanted byte is there (seeding, finished, or all done).

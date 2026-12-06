@@ -207,6 +207,8 @@ signals:
     void torrentLeft(const QString& id, bool complete);
     /// every wanted byte is there
     void torrentFinished(const QString& id);
+    /// File @p path (absolute) of a user torrent is complete and on disk; before torrentFinished
+    void fileCompleted(const QString& id, const QString& path);
     void statusChanged();
     /// The info dictionary of a magnet arrived.
     void metadataReceived(const QString& id);

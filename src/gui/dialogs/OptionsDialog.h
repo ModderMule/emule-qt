@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 /// @file OptionsDialog.h
 /// @brief Options/Preferences dialog matching the MFC eMule Options window.
 ///
@@ -44,6 +46,7 @@ namespace eMule {
 class AccordionSidebar;
 class OptionsSearch;
 class FolderTreeModel;
+class DiskWaitWatch;
 class Ed3kOptionsPages;
 class BtI2pPage;
 class IntegrationsPage;
@@ -211,7 +214,13 @@ private:
     void loadSettings();
     void saveSettings();
     /// Incoming/temp fields: full paths, distinct, created on request. Fails on the page.
-    [[nodiscard]] bool validateDirectories();
+    /// Typed checks now; a local core's folders are looked at (and created) on a
+    /// worker, then @p onValid runs. Nothing runs when a check fails.
+    void validateDirectories(std::function<void()> onValid);
+    /// OK and Apply: checks, then saves; @p close for OK
+    void checkAndSave(bool close);
+    /// "Options -> group -> page", plus the disk wait while one lasts
+    void updateWindowTitle();
     /// The temp field's folders: "|" between them like MFC IDC_TEMPFILES, no blanks or twins
     [[nodiscard]] QStringList tempDirsFromEdit() const;
     /// The shared-folder tree's checks, local or remote model
@@ -350,6 +359,9 @@ private:
     QStackedWidget* m_pages = nullptr;
     QLabel* m_pageHeader = nullptr;
     QPushButton* m_applyBtn = nullptr;
+    QPushButton* m_okBtn = nullptr;
+    DiskWaitWatch* m_diskWait = nullptr;   ///< slow folder reads show in the title
+    bool m_checking = false;               ///< OK/Apply waits for the disk
     bool m_loading = false;              // true while IPC callback populates widgets
     bool m_linkingLimits = false;        // one limit slider is moving the other
     bool m_daemonSettingsLoaded = false;  // true after IPC GetPreferences callback
@@ -516,8 +528,7 @@ private:
     QLineEdit* m_incomingDirEdit = nullptr;
     QLineEdit* m_tempDirEdit = nullptr;
     QTreeView* m_sharedDirsTree = nullptr;
-    QAbstractItemModel* m_sharedDirsModel = nullptr;
-    FolderTreeModel* m_folderTreeModel = nullptr;   ///< shared tree of a remote core, or of Windows (UNC roots)
+    FolderTreeModel* m_folderTreeModel = nullptr;   ///< the core's folders, read off the GUI thread
 
     // Files page controls
     QCheckBox* m_addFilesPausedCheck = nullptr;
@@ -678,6 +689,7 @@ private:
     // -- BitTorrent page ----------------------------------------------------
     QCheckBox*      m_btEnabledCheck = nullptr;
     QCheckBox*      m_btSingleCheck = nullptr;   ///< btSingleTransfer
+    QCheckBox*      m_btPeersCheck = nullptr;    ///< btPeersInTransfers
     QSpinBox*       m_btPortSpin = nullptr;
     QLineEdit*      m_btDownloadDirEdit = nullptr;
     QCheckBox*      m_btStopAfterMetadataCheck = nullptr;

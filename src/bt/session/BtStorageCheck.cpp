@@ -3,7 +3,14 @@
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/torrent_info.hpp>
 
+#include <QDir>
 #include <QFileInfo>
+
+#include <algorithm>
+
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#endif
 
 namespace lt = libtorrent;
 
@@ -12,6 +19,20 @@ namespace eMule::bt {
 namespace {
 
 constexpr int kMaxStats = 256;   // an unplugged disk fails each fast; a big torrent stays cheap
+
+/// bytes on disk of @p path: allocated blocks (a sparse file has fewer); -1 = not there
+qint64 allocatedBytes(const QString& path)
+{
+#ifdef Q_OS_WIN
+    const QFileInfo fi(path);
+    return fi.exists() ? fi.size() : -1;
+#else
+    struct stat st {};
+    if (::stat(QFile::encodeName(path).constData(), &st) != 0)
+        return -1;
+    return qint64(st.st_blocks) * 512;
+#endif
+}
 
 } // namespace
 
@@ -82,6 +103,67 @@ bool storageGone(const QString& savePath, const lt::torrent_info* ti, const QBit
     }
     // nothing to look for: the folder is there, that is all we know
     return looked > 0 || !folder;
+}
+
+std::vector<BtMoveFile> moveFiles(const lt::torrent_info* ti)
+{
+    std::vector<BtMoveFile> out;
+    if (!ti || !ti->is_valid())
+        return out;
+    const lt::file_storage& fs = ti->layout();
+    for (const lt::file_index_t f : fs.file_range()) {
+        if (fs.pad_file_at(f) || fs.file_absolute_path(f))
+            continue;
+        out.push_back({QString::fromStdString(fs.file_path(f)), fs.file_size(f)});
+    }
+    return out;
+}
+
+std::vector<bool> moveTargetsPresent(const QString& to, const std::vector<BtMoveFile>& files)
+{
+    const QDir dir(to);
+    std::vector<bool> out(files.size(), false);
+    for (std::size_t i = 0; i < files.size(); ++i)
+        out[i] = QFileInfo::exists(dir.filePath(files[i].path));
+    return out;
+}
+
+double moveProgress(const QString& from, const QString& to, const std::vector<BtMoveFile>& files,
+                    const std::vector<bool>& present)
+{
+    qint64 total = 0;
+    for (const BtMoveFile& f : files)
+        total += f.size;
+    if (total <= 0)
+        return 0;
+    const QDir src(from);
+    const QDir dst(to);
+    // the newest copy: the last target there that the move made
+    qint64 before = 0;
+    qint64 doneBefore = 0;
+    std::size_t current = files.size();
+    qint64 currentAt = -1;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const bool kept = i < present.size() && present[i];
+        if (!kept) {
+            if (const qint64 at = allocatedBytes(dst.filePath(files[i].path)); at >= 0) {
+                current = i;
+                currentAt = at;
+                doneBefore = before;
+            }
+        }
+        before += files[i].size;
+    }
+    if (current == files.size())
+        return 0;
+    const BtMoveFile& f = files[current];
+    // a sparse source copies its data only: share of the source's allocated bytes
+    qint64 part = f.size;
+    if (const qint64 srcAt = allocatedBytes(src.filePath(f.path)); srcAt > 0)
+        part = qint64(double(f.size) * std::min(1.0, double(currentAt) / double(srcAt)));
+    else if (srcAt < 0)
+        part = f.size;   // source gone: renamed (same volume) or the move ends
+    return std::clamp(double(doneBefore + part) / double(total), 0.0, 1.0);
 }
 
 } // namespace eMule::bt

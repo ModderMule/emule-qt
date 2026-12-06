@@ -329,17 +329,21 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
     if (e->info.state == S::Downloading)
         pause(root);
     e->moving = true;
+    e->info.movePermille = 0;
     markChanged();
     logInfo(QStringLiteral("moving \"%1\" to %2").arg(e->info.name, target));
     if (!QFile::exists(from)) {   // nothing written yet
         relocated(*e, from, to, target);
         return {};
     }
+    e->moveProgress = std::make_shared<std::atomic<int>>(0);
     relocateInBackground(from, to, e->info.done, [this, root, from, to, target](const QString& error) {
         Entry* e = entryOf(root);
         if (!e)
             return;
         e->moving = false;
+        e->moveProgress.reset();
+        e->info.movePermille = -1;
         if (!error.isEmpty()) {
             logWarning(QStringLiteral("cannot move \"%1\": %2").arg(e->info.name, error));
             markChanged();
@@ -348,7 +352,7 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
             return;
         }
         relocated(*e, from, to, target);
-    });
+    }, e->moveProgress);
     return {};
 }
 
@@ -1242,6 +1246,13 @@ void Ed3kDownloads::onTick()
             e.info.rate = rate;
             m_changed = true;
         }
+        if (e.moveProgress) {
+            const int permille = e.moveProgress->load(std::memory_order_relaxed);
+            if (permille != e.info.movePermille) {
+                e.info.movePermille = permille;
+                m_changed = true;
+            }
+        }
         if (e.completion) {
             const int permille = e.completion->permille.load(std::memory_order_relaxed);
             if (permille != e.info.completionPermille) {
@@ -1455,6 +1466,8 @@ std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPat
 void Ed3kDownloads::relocated(Entry& e, const QString& from, const QString& to, const QString& dir)
 {
     e.moving = false;
+    e.moveProgress.reset();
+    e.info.movePermille = -1;
     const QString oldHashes = hashesPathOf(e);
     loadHashes(e);
     e.info.partPath = to;

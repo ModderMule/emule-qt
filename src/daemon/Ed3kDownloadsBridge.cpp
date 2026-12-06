@@ -152,6 +152,8 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
         // batch 15: "Node" / "Anonymous" (hops.md §1)
         {QStringLiteral("key"), s_downloads ? ed3k::Ed3kHide::keyName(s_downloads->keyOfRoot(i.root)) : QString()},
     };
+    if (i.movePermille >= 0)
+        m.insert(QStringLiteral("movePermille"), i.movePermille);
     if (i.completionPermille >= 0) {
         m.insert(QStringLiteral("completionPermille"), i.completionPermille);
         m.insert(QStringLiteral("copying"), i.copying);

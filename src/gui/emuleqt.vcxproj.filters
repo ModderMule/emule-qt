@@ -124,6 +124,9 @@
     <ClCompile Include="controls\FolderTreeModel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\TreeLoadSpinner.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\BarShader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -272,6 +275,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\Ed3kLinkMenu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\DiskWaitWatch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\FolderLister.cpp">
@@ -841,6 +847,9 @@
     <ClInclude Include="utils\Ed3kLinkMenu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\DiskWaitWatch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\FolderLister.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -977,6 +986,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\FolderTreeModel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\TreeLoadSpinner.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\DownloadProgressDelegate.h">

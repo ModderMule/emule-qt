@@ -15,6 +15,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QRandomGenerator>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -213,12 +214,20 @@ void tst_BtLocalSwarm::seedAndLeech()
     BtSession leecher;
     leecher.start(settingsIn(m_dir, QStringLiteral("leech")));
     QSignalSpy finished(&leecher, &BtSession::torrentFinished);
+    // the share takes each file once on disk, before the torrent ends
+    QSignalSpy fileDone(&leecher, &BtSession::fileCompleted);
+    int filesAtFinish = -1;
+    connect(&leecher, &BtSession::torrentFinished, this, [&] { filesAtFinish = int(fileDone.count()); });
     const BtAddResult added = leecher.addMagnet(magnet(m_hybrid, port));
     QCOMPARE(added.outcome, BtAddOutcome::Added);
     QVERIFY(added.id.startsWith(QStringLiteral("bt:v1:")));
     QCOMPARE(leecher.addMagnet(magnet(m_hybrid, port)).outcome, BtAddOutcome::Duplicate);
     QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, kTimeoutMs);
     QCOMPARE(finished.first().first().toString(), added.id);
+    QCOMPARE(filesAtFinish, 1);
+    QCOMPARE(fileDone.first().at(0).toString(), added.id);
+    const QString donePath = fileDone.first().at(1).toString();
+    QVERIFY2(donePath.endsWith(QStringLiteral("/payload.bin")) && QFileInfo(donePath).size() == kPayload, qPrintable(donePath));
     QCOMPARE(readDownloaded(leecher, added.id), m_payload);
     QTRY_VERIFY_WITH_TIMEOUT(leecher.torrent(added.id)->state == BtState::Seeding, 5000);
     QCOMPARE(leecher.files(added.id).size(), 1);

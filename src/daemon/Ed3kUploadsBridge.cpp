@@ -776,10 +776,11 @@ void appendNetworkDownloading([[maybe_unused]] QCborArray& out)
     // single transfer mode: every job fetching now (unjoined ones get paused), also joined ones
     // whose ed3k member is not open yet (set still searched) — as appendNetworkUploading
     QStringList torrents = thePrefs.btSingleTransferOn() ? BtBridge::jobIds(true) : QStringList();
+    const bool peers = thePrefs.btSingleTransferOn() || thePrefs.btPeersInTransfers();
     QStringList usenet = thePrefs.usenetSingleTransferOn() ? UsenetBridge::jobIds(true) : QStringList();
     QStringList hoster = thePrefs.hosterSingleTransferOn() ? Ed3kHosterBridge::owners() : QStringList();
     for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(s_uploads->session())) {
-        QStringList* ids = job.tag == QLatin1String("torrent") ? &torrents
+        QStringList* ids = job.tag == QLatin1String("torrent") ? (peers ? &torrents : nullptr)
                          : job.tag == QLatin1String("usenet")  ? &usenet
                          : job.tag == QLatin1String("hoster")  ? &hoster
                                                                : nullptr;
@@ -799,6 +800,9 @@ void appendNetworkUploading([[maybe_unused]] QCborArray& uploading)
 {
 #ifdef EMULE_HAVE_ED3K
     if (!s_uploads)
+        return;
+    // joined torrents' peers only with btPeersInTransfers; all torrents in single transfer mode
+    if (!thePrefs.btSingleTransferOn() && !thePrefs.btPeersInTransfers())
         return;
     QStringList ids = thePrefs.btSingleTransferOn() ? BtBridge::jobIds(false) : QStringList();
     for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(s_uploads->session()))

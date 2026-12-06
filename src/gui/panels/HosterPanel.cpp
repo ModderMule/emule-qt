@@ -1015,6 +1015,8 @@ void HosterPanel::updatePackage(qint64 id)
     int failed = 0;
     QStringList hosts;
     QList<std::pair<qint64, qint64>> parts;
+    double moveWeight = 0;   // items being moved, by size
+    double moveDone = 0;
     for (int i = 0; i < row->childCount(); ++i) {
         const QCborMap it = m_items.value(row->child(i)->data(ColName, kItemIdRole).toLongLong());
         const qint64 itemSize = it.value(QStringLiteral("size")).toInteger();
@@ -1028,6 +1030,11 @@ void HosterPanel::updatePackage(qint64 id)
         speed += it.value(QStringLiteral("speed")).toInteger();
         complete += state == kStateComplete ? 1 : 0;
         downloading += state == kStateDownloading ? 1 : 0;
+        if (const qint64 moved = it.value(QStringLiteral("movePermille")).toInteger(-1); moved >= 0) {
+            const double weight = double(std::max<qint64>(itemSize, 1));
+            moveWeight += weight;
+            moveDone += weight * double(moved) / 10.0;
+        }
         if (const QString host = it.value(QStringLiteral("host")).toString();
             !host.isEmpty() && !hosts.contains(host))
             hosts << host;
@@ -1040,6 +1047,8 @@ void HosterPanel::updatePackage(qint64 id)
     row->setData(ColProgress, Qt::UserRole, pct);
     // unfinished items all paused: muted; all failed: red
     setBar(row, parts, pct, complete == total, paused > 0 && paused + complete == total, failed + complete < total);
+    // items moving: the yellow bar over what they copied so far
+    row->setData(ColProgress, kTorrentBarMoveRole, moveWeight > 0 ? QVariant(moveDone / moveWeight) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
@@ -1048,7 +1057,9 @@ void HosterPanel::updatePackage(qint64 id)
     setHosterIcon(row, hosts.size() == 1 ? hosts.constFirst() : QString());
     QString status = complete == total ? stateText(kStateComplete)
                                        : tr("%1 of %2 complete").arg(complete).arg(total);
-    if (downloading > 0 && complete < total)
+    if (moveWeight > 0)
+        status = TorrentListModel::tr("Moving") + QStringLiteral(", ") + status;
+    else if (downloading > 0 && complete < total)
         status = stateText(kStateDownloading) + QStringLiteral(", ") + status;
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
@@ -1074,6 +1085,9 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setData(ColProgress, Qt::UserRole, pct);
     setBar(row, {{size, state == kStateComplete ? size : done}}, pct, state == kStateComplete, state == kStatePaused,
            state <= kStateComplete);
+    // Move to folder: the yellow bar, as Transfers
+    const int movePermille = int(it.value(QStringLiteral("movePermille")).toInteger(-1));
+    row->setData(ColProgress, kTorrentBarMoveRole, movePermille >= 0 ? QVariant(movePermille / 10.0) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
     row->setText(ColHoster, it.value(QStringLiteral("host")).toString());
@@ -1081,7 +1095,7 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     const qint64 mirrorNo = it.value(QStringLiteral("mirrorNo")).toInteger();
     const qint64 mirrorCount = mirrorNo + 1 + it.value(QStringLiteral("mirrors")).toInteger();
     row->setToolTip(ColHoster, mirrorCount > 1 ? tr("Mirror %1 of %2").arg(mirrorNo + 1).arg(mirrorCount) : QString());
-    QString status = stateText(state);
+    QString status = movePermille >= 0 ? TorrentListModel::tr("Moving") : stateText(state);
     const QString error = reasonText(int(it.value(QStringLiteral("reason")).toInteger()),
                                      it.value(QStringLiteral("reasonArg")).toString());
     if (const qint64 until = it.value(QStringLiteral("waitUntil")).toInteger(); until > 0) {

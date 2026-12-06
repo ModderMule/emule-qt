@@ -133,6 +133,8 @@ struct Ed3kDownloadInfo {
     int webDropped = 0;
     /// Verifying: the final hash or copy, 0-1000; -1 none
     int completionPermille = -1;
+    /// moveTo() copy, 0-1000; -1 not moving
+    int movePermille = -1;
     bool copying = false;          ///< Verifying: hashed, being copied to another volume
 };
 
@@ -347,6 +349,7 @@ private:
         std::uint64_t lastReceived = 0;
         std::deque<std::uint64_t> rateSamples;   ///< bytes per tick, newest last (rate average)
         bool moving = false;             ///< moveTo() runs
+        std::shared_ptr<std::atomic<int>> moveProgress;   ///< moveTo()'s copy, 0-1000
         bool resumeAfterMove = false;
         std::optional<std::uint64_t> focus;   ///< playFrom(): first byte fetched first
         std::uint64_t focusLength = 0;

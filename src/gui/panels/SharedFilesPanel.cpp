@@ -14,6 +14,8 @@
 #include "controls/AbstractListView.h"
 #include "controls/FilterEdit.h"
 #include "controls/HashProgressBar.h"
+#include "controls/TreeLoadSpinner.h"
+#include "utils/DiskWaitWatch.h"
 #include "controls/SharedFilesModel.h"
 #include "controls/SharedPartsDelegate.h"
 #include "controls/StatusFilterBar.h"
@@ -375,7 +377,8 @@ void SharedFilesPanel::rebuildCategoryNodes(const QList<std::pair<QString, QStri
 
     QTreeWidgetItem* reselect = nullptr;
     for (const QString& dir : nodes.incomingDirs) {
-        const bool accessible = QFileInfo::exists(dir);
+        // last known; checkFolderAccess() asks again below
+        const bool accessible = !m_noAccessKeys.contains(SharedDirState::dirKey(dir));
         // MFC labels these as top folders too (SharedDirsTreeCtrl.cpp:341)
         auto* item = new QTreeWidgetItem(m_incomingItem, {folderLabel(dir, true)});
         item->setToolTip(0, QDir::toNativeSeparators(dir));
@@ -400,6 +403,7 @@ void SharedFilesPanel::rebuildCategoryNodes(const QList<std::pair<QString, QStri
     }
     if (onCategoryNode)
         m_folderTree->setCurrentItem(reselect ? reselect : keptParent);
+    checkFolderAccess();
 }
 
 // ---------------------------------------------------------------------------
@@ -931,6 +935,14 @@ QWidget* SharedFilesPanel::createTopSection()
     headerRow->addWidget(m_headerLabel);
     m_hashProgress = new HashProgressBar;
     headerRow->addWidget(m_hashProgress);
+    // a sleeping or slow disk: the read runs on, the window says why nothing shows yet
+    m_diskWait = new DiskWaitWatch(this);
+    m_diskWaitLabel = new QLabel(tr("Waiting for disk..."));
+    m_diskWaitLabel->setFixedHeight(22);
+    m_diskWaitLabel->setContentsMargins(6, 0, 0, 0);
+    m_diskWaitLabel->hide();
+    headerRow->addWidget(m_diskWaitLabel);
+    connect(m_diskWait, &DiskWaitWatch::waitingChanged, m_diskWaitLabel, &QWidget::setVisible);
     headerRow->addStretch(1);
 
     // Files by the network they came from
@@ -992,6 +1004,7 @@ QWidget* SharedFilesPanel::createTopSection()
     // MFC's tree has no header; the filter box sits above it (emule.rc:417-430)
     m_folderTree->setHeaderHidden(true);
     m_folderTree->setIndentation(16);
+    m_folderSpinner = new TreeLoadSpinner(m_folderTree);
     // MFC SharedDirsTreeCtrl.cpp:180: SharedDirsTv*, else SharedFilesLv*
     SkinColors::bind(m_folderTree, {QStringLiteral("SharedDirsTv"), QStringLiteral("SharedFilesLv")});
 
@@ -1663,7 +1676,10 @@ void SharedFilesPanel::requestBrowseDirectory(const QString& dirPath)
 
     IpcMessage req(IpcMsgType::BrowseDirectory);
     req.append(dirPath);
-    m_ipc->sendRequest(std::move(req), [this, dirPath](const IpcMessage& resp) {
+    // the core lists the folder: a sleeping disk shows as a wait in the header
+    m_diskWait->begin();
+    const int seq = m_ipc->sendRequest(std::move(req), [this, dirPath](const IpcMessage& resp) {
+        m_diskWait->end();
         // The user may have clicked another folder while this was in flight.
         if (m_browseDir != dirPath)
             return;
@@ -1717,6 +1733,8 @@ void SharedFilesPanel::requestBrowseDirectory(const QString& dirPath)
         updateContentTab();
         updateEd2kTab();
     });
+    if (seq < 0)
+        m_diskWait->end();   // not sent: no answer comes
 }
 
 void SharedFilesPanel::sendSetFileShared(const QString& filePath, bool shared)
@@ -2094,16 +2112,36 @@ void SharedFilesPanel::updateContentTab()
         m_mediaInfoPanel->clear();
         m_archiveLoader->setIpc(m_ipc);
         m_archiveLoader->setSubject(QStringLiteral("ed2k"), f->hash);
-        // a download's .part and its missing ranges, files not on this disk: the core's to tell
-        if (m_ipc && (f->isPartFile || m_archiveLoader->remoteDisk() || !QFileInfo::exists(f->filePath))) {
-            m_archivePreview->setFile({}, static_cast<uint64_t>(f->fileSize));
+        const auto viaCore = [this, size = static_cast<uint64_t>(f->fileSize)] {
+            m_archivePreview->setFile({}, size);
             if (m_archivePreview->isVisible())
                 m_archiveLoader->activate();
+        };
+        const auto here = [this, filePath = f->filePath, size = static_cast<uint64_t>(f->fileSize)] {
+            m_archiveLoader->noteScanned();
+            m_archivePreview->setFile(filePath, size);
+            m_archivePreview->setAutoScan(thePrefs.autoArchivePreviewStart());   // else: its Update button
+        };
+        // a download's .part and its missing ranges, files not on this disk: the core's to tell
+        if (m_ipc && (f->isPartFile || m_archiveLoader->remoteDisk())) {
+            viaCore();
             return;
         }
-        m_archiveLoader->noteScanned();
-        m_archivePreview->setFile(f->filePath, static_cast<uint64_t>(f->fileSize));
-        m_archivePreview->setAutoScan(thePrefs.autoArchivePreviewStart());   // else: its Update button
+        if (!m_ipc) {
+            here();
+            return;
+        }
+        // is it on this disk? Asked on a worker: a sleeping disk must not hold the click
+        m_archivePreview->setFile({}, static_cast<uint64_t>(f->fileSize));
+        FolderLister::pathStates(nullptr, {f->filePath}, this,
+            [this, path, viaCore, here](bool, const QList<PathState>& states) {
+                if (m_shownContentPath != path)
+                    return;   // another file was picked meanwhile
+                if (!states.isEmpty() && states.constFirst() == PathState::File)
+                    here();
+                else
+                    viaCore();
+            });
     } else {
         m_contentStack->setCurrentIndex(0);
         m_mediaInfoPanel->setFile(f->filePath, f->fileSize);
@@ -2584,8 +2622,11 @@ void SharedFilesPanel::populateFilesystemChildren(QTreeWidgetItem* parentItem)
 
     // the core's disk: asked over IPC when it runs on another host. Symlinked folders
     // listed like MFC; the tree loads lazily, so a loop costs nothing.
+    const QPersistentModelIndex spun(TreeLoadSpinner::indexOf(m_folderTree, parentItem));
+    m_folderSpinner->setLoading(spun, true);
     FolderLister::list(m_ipc, parentPath, this,
-                       [this, parentPath](bool ok, const QList<FolderEntry>& rows, const QString&) {
+                       [this, parentPath, spun](bool ok, const QList<FolderEntry>& rows, const QString&) {
+        m_folderSpinner->setLoading(spun, false);
         QTreeWidgetItem* item = findFilesystemItem(parentPath);
         if (!item || !ok)
             return;   // gone; a failed ask keeps what is loaded
@@ -2819,7 +2860,6 @@ void SharedFilesPanel::rebuildSharedDirsNode()
 
     // Nested under the nearest shared folder above, as MFC's FilterTreeAddSubDirectories
     // (:277). Sorted, so a parent is always created before what goes under it.
-    const bool local = m_ipc && m_ipc->isLocalConnection();
     const auto parents = SharedDirState::nearestSharedParents(dirs);
     QHash<QString, QTreeWidgetItem*> items;
     QSet<QString> seenKeys;
@@ -2838,8 +2878,8 @@ void SharedFilesPanel::rebuildSharedDirsNode()
         item->setData(0, kRolePath, dir);
         item->setData(0, kRoleSharedDirItem, true);
         item->setToolTip(0, QDir::toNativeSeparators(clean));
-        // Only this host can tell whether the daemon's folder is there
-        const bool missing = local && !QDir(dir).exists();
+        // last known; checkFolderAccess() asks the core's disk again below
+        const bool missing = m_noAccessKeys.contains(key);
         item->setIcon(0, folderIcon(missing ? QStringLiteral(":/icons/NoAccessFolderOvl.ico")
                                             : QString()));
         items.insert(dir, item);
@@ -2859,6 +2899,57 @@ void SharedFilesPanel::rebuildSharedDirsNode()
     // The list was showing a folder that is no longer shared
     if (hadSelection && !reselect)
         onFolderSelectionChanged();
+    checkFolderAccess();
+}
+
+void SharedFilesPanel::checkFolderAccess()
+{
+    QStringList paths;
+    QList<QTreeWidgetItem*> pending{m_sharedDirsItem, m_incomingItem};
+    while (!pending.isEmpty()) {
+        QTreeWidgetItem* item = pending.takeLast();
+        if (!item)
+            continue;
+        for (int i = 0; i < item->childCount(); ++i) {
+            QTreeWidgetItem* child = item->child(i);
+            if (const QString path = child->data(0, kRolePath).toString(); !path.isEmpty())
+                paths.append(path);
+            pending.append(child);
+        }
+    }
+    paths.removeDuplicates();
+    if (paths.isEmpty())
+        return;
+    // a stat of a sleeping disk blocks for seconds: never here, and only the newest counts
+    const quint64 check = ++m_accessCheck;
+    FolderLister::pathStates(m_ipc, paths, this, [this, check, paths](bool ok, const QList<PathState>& states) {
+        if (!ok || check != m_accessCheck)
+            return;
+        m_noAccessKeys.clear();
+        for (qsizetype i = 0; i < paths.size(); ++i)
+            if (states.at(i) != PathState::Folder)
+                m_noAccessKeys.insert(SharedDirState::dirKey(paths.at(i)));
+        applyFolderAccess();
+    });
+}
+
+void SharedFilesPanel::applyFolderAccess()
+{
+    const auto mark = [this](QTreeWidgetItem* item) {
+        const bool missing = m_noAccessKeys.contains(SharedDirState::dirKey(item->data(0, kRolePath).toString()));
+        // MFC's warning overlay on a folder that is gone
+        item->setIcon(0, folderIcon(missing ? QStringLiteral(":/icons/NoAccessFolderOvl.ico") : QString()));
+    };
+    QList<QTreeWidgetItem*> pending{m_sharedDirsItem};
+    while (!pending.isEmpty()) {
+        QTreeWidgetItem* item = pending.takeLast();
+        for (int i = 0; item && i < item->childCount(); ++i) {
+            mark(item->child(i));
+            pending.append(item->child(i));
+        }
+    }
+    for (int i = 0; m_incomingItem && i < m_incomingItem->childCount(); ++i)
+        mark(m_incomingItem->child(i));
 }
 
 QStringList SharedFilesPanel::listedHashes() const

@@ -1348,12 +1348,24 @@ bool DaemonApp::start()
                 if (!m_btShareGuard.blocks(f) && !theApp.sharedFileList->shouldBeShared(QFileInfo(f).absolutePath(), f, false)
                     && !theApp.sharedFileList->addSingleSharedFile(f))
                     logDebug([&]() -> QString { return QStringLiteral("BitTorrent: %1 is not shared").arg(f); });
+            // complete files of an unfinished torrent (a restart): where a shared folder covers them
+            for (const QString& f : std::as_const(change.completed))
+                if (!m_btShareGuard.blocks(f))
+                    (void)theApp.sharedFileList->addFileInSharedLocation(f);
         };
         connect(m_btSession.get(), &bt::BtSession::torrentAdded, this, guard);
         connect(m_btSession.get(), &bt::BtSession::torrentChanged, this, guard);
         connect(m_btSession.get(), &bt::BtSession::torrentFinished, this, guard);
         connect(m_btSession.get(), &bt::BtSession::metadataReceived, this, guard);
         connect(m_btSession.get(), &bt::BtSession::torrentChecked, this, guard);
+        // a file of an unfinished torrent done and on disk: shared now if btShareMode allows;
+        // a known one (same name, size, date) is not hashed again
+        connect(m_btSession.get(), &bt::BtSession::fileCompleted, this, [this](const QString& id, const QString& path) {
+            if (!m_btShareGuard.fileDone(id, path) || m_btShareGuard.blocks(path) || !theApp.sharedFileList)
+                return;
+            if (!theApp.sharedFileList->shareCompletedFile(path))
+                logDebug([&]() -> QString { return QStringLiteral("BitTorrent: %1 is not shared").arg(path); });
+        });
     }
     {
         // #212: which torrents cover a shared file (torrent mark, Remove Torrent keeping files)
@@ -2093,11 +2105,13 @@ void DaemonApp::guardSavedTorrents()
 #ifdef EMULE_HAVE_BITTORRENT
     const bt::BtSettings settings = BtBridge::settingsFromPrefs();
     QStringList released;
+    QStringList completed;
     bool blockedMore = false;
     for (const bt::BtSavedTorrent& t : bt::BtSession::savedTorrents(settings.stateDir, settings.downloadDir)) {
         const auto change = m_btShareGuard.update(t.row.id, t.row, [&t] { return std::optional(t.files); });
         released += change.released;
         blockedMore = blockedMore || change.blockedMore;
+        completed += change.completed;
     }
     if (!theApp.sharedFileList)
         return;
@@ -2105,6 +2119,9 @@ void DaemonApp::guardSavedTorrents()
         theApp.sharedFileList->dropNeverShared();
     if (!released.isEmpty())
         theApp.sharedFileList->rescanTrees(released);
+    for (const QString& f : std::as_const(completed))
+        if (!m_btShareGuard.blocks(f))
+            (void)theApp.sharedFileList->addFileInSharedLocation(f);
 #endif
 }
 

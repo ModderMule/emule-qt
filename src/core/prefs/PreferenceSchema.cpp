@@ -241,6 +241,8 @@ using Kind = PrefSpec::Kind;
     t << flag("btEnabled", "Enable the BitTorrent engine.");
     t << flag("btSingleTransfer", "Single transfer mode (ed3k only): no Torrents window; torrents joined with "
                                   "ed3k show in Transfers, the others are paused. Needs ed3k.");
+    t << flag("btPeersInTransfers", "Show BitTorrent peers of torrents joined with ed3k in the Transfers "
+                                    "client lists. Always on in single transfer mode.");
     t << number("btListenPort", 1, 65535, "", "TCP and UDP port for BitTorrent peers.");
     t << text("btDownloadDir", 4096, "Folder torrents are saved to. Empty = the incoming folder.");
     t << number("btMaxDownloadKb", 0, kMaxU32, "KiB/s", "BitTorrent download limit. 0 = unlimited.");

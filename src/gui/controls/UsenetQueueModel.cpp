@@ -61,6 +61,7 @@ UsenetItemRow usenetRowFromCbor(const QCborMap& m)
     r.postPercent = int(m.value(QStringLiteral("postPercent")).toInteger(0));
     r.postDetail = m.value(QStringLiteral("postDetail")).toString();
     r.stalledReason = m.value(QStringLiteral("stalledReason")).toString();
+    r.movePermille = int(m.value(QStringLiteral("movePermille")).toInteger(-1));
     // -1 is the daemon's "not assessed", and the default here has to agree with
     // it: an older daemon sends no key at all, and 0 would render as 0% health.
     r.healthPercent = int(m.value(QStringLiteral("healthPercent")).toInteger(-1));
@@ -403,6 +404,7 @@ QVariant UsenetQueueModel::data(const QModelIndex& index, int role) const
         case kUsenetBarPausedRole:
             return it.status == UsenetRowStatus::Paused || it.status == UsenetRowStatus::Failed;
         case kUsenetBarCompleteRole: return it.status == UsenetRowStatus::Complete;
+        case kUsenetBarMoveRole:     return it.movePermille >= 0 ? QVariant(it.movePermille / 10.0) : QVariant();
         case Qt::ToolTipRole: {
             const QLocale locale;
             QString tip = tr("%1% — %2 of %3 articles")

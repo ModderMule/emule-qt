@@ -465,6 +465,9 @@ public:
     /// failed"; waiting for a billing day has failed nothing.
     QString stalledReason;
 
+    /// Move to folder (#187): the copy so far, 0-1000; -1 when not moving. Not persisted.
+    int movePermille = -1;
+
     /// Size the per-file state to match the parsed NZB. Safe to call twice.
     void initFileStates(const QString& tempRoot);
 };

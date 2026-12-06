@@ -354,7 +354,8 @@ void forwardAlert(const lt::alert* a)
             logTorrentDebug(line);
     } else if (cat & (lt::alert_category::error | lt::alert_category::performance_warning))
         logTorrentWarning(line);
-    else if (cat & (lt::alert_category::dht | lt::alert_category::ip_block))
+    // file_progress: one line per completed file, and the answers to post_file_progress
+    else if (cat & (lt::alert_category::dht | lt::alert_category::ip_block | lt::alert_category::file_progress))
         logTorrentDebug(line);
     else
         logTorrent(line);
@@ -746,6 +747,64 @@ struct BtSession::Impl {
     QSet<QString> metaStopped;
     /// moveStorage() runs (#187): an error left at the old place is cleared once moved
     QSet<QString> moving;
+    /// a move's progress: libtorrent reports none, the target is measured on a worker
+    struct MoveWatch {
+        QString from;
+        QString to;
+        std::vector<BtMoveFile> files;
+        std::vector<bool> present;   ///< at the target before the move; empty = not probed yet
+        double progress = -1;        ///< -1 = not measured yet
+        bool probing = false;
+        QElapsedTimer probed;
+    };
+    std::map<QString, MoveWatch> moveWatch;
+    static constexpr int kMoveProbeMs = 2000;
+    /// measures the move of @p id on a worker, every few seconds at most
+    void probeMove(BtSession* q, const QString& id)
+    {
+        const auto w = moveWatch.find(id);
+        if (w == moveWatch.end() || w->second.probing
+            || (w->second.probed.isValid() && w->second.probed.elapsed() < kMoveProbeMs))
+            return;
+        MoveWatch& m = w->second;
+        m.probing = true;
+        m.probed.start();
+        QPointer<BtSession> self(q);
+        QThreadPool::globalInstance()->start([self, id, from = m.from, to = m.to, files = m.files,
+                                              present = m.present] {
+            const std::vector<bool> kept = present.empty() ? bt::moveTargetsPresent(to, files) : present;
+            const double share = present.empty() ? 0.0 : bt::moveProgress(from, to, files, kept);
+            QMetaObject::invokeMethod(self.data(), [self, id, to, kept, share] {
+                if (self)
+                    self->d->moveProbed(self.data(), id, to, kept, share);
+            }, Qt::QueuedConnection);
+        });
+    }
+    void moveProbed(BtSession* q, const QString& id, const QString& to, const std::vector<bool>& present,
+                    double share)
+    {
+        const auto w = moveWatch.find(id);
+        if (w == moveWatch.end() || w->second.to != to)
+            return;   // done, or moved elsewhere since
+        MoveWatch& m = w->second;
+        m.probing = false;
+        if (m.present.empty()) {
+            m.present = present;
+            m.probed.invalidate();
+        } else {
+            m.progress = share;
+            if (const auto r = rows.find(id); r != rows.end() && r->second.state == BtState::Moving) {
+                r->second.moveProgress = share;
+                emit q->torrentChanged(id);
+            }
+        }
+        // a paused torrent gets no status update while it moves: the next probe on a timer
+        QPointer<BtSession> self(q);
+        QTimer::singleShot(m.probed.isValid() ? kMoveProbeMs : 0, q, [self, id] {
+            if (self)
+                self->d->probeMove(self.data(), id);
+        });
+    }
     /// save folder gone (disk unplugged): paused, resume data never rewritten (a check of the
     /// missing files would save no piece), continues once it is back
     struct Held {
@@ -804,6 +863,8 @@ struct BtSession::Impl {
         }
         h.flush_cache();
     }
+    /// files completed, their flush asked: fileCompleted once on disk (the share hashes them)
+    std::map<QString, QStringList> fileFlush;
     /// pieces passed since the last flush ask: pread_disk_io may hold them in memory
     std::map<QString, QSet<int>> unflushed;
     /// pieces of the flush asks not answered yet
@@ -1367,6 +1428,8 @@ struct BtSession::Impl {
                                                                           : kAllWanted);
         const qint64 base = sessionUpBase.try_emplace(r.id, r.uploaded).first->second;
         r.sessionUploaded = std::max<qint64>(0, r.uploaded - base);
+        if (const auto w = moveWatch.find(r.id); w != moveWatch.end() && r.state == BtState::Moving)
+            r.moveProgress = w->second.progress;
         return r;
     }
     /// unset or unlimited per-torrent connections → the configured default; IP filter on
@@ -1566,6 +1629,8 @@ void BtSession::stop()
     d->storageHeld.clear();
     d->heldProbing.clear();
     d->errorProbing.clear();
+    d->moving.clear();
+    d->moveWatch.clear();
     d->candidates.clear();
     d->candidateWanted.clear();
     d->candidateFinished.clear();
@@ -1573,6 +1638,7 @@ void BtSession::stop()
     d->candidateRevive.clear();
     d->candidatePeers.clear();
     d->finishFlush.clear();
+    d->fileFlush.clear();
     d->flushing.clear();
     d->unflushed.clear();
     d->flushingPieces.clear();
@@ -1929,6 +1995,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->limitOverride.remove(id);
     d->metaStopped.remove(id);
     d->finishFlush.remove(id);
+    d->fileFlush.erase(id);
     d->flushing.erase(id);
     d->unflushed.erase(id);
     d->flushingPieces.erase(id);
@@ -2179,6 +2246,14 @@ bool BtSession::moveStorage(const QString& id, const QString& dir)
         return false;
     }
     d->moving.insert(id);
+    // first probe: which targets are there before the move
+    const auto r = d->rows.find(id);
+    Impl::MoveWatch& w = d->moveWatch[id];
+    w = {};
+    w.from = r != d->rows.end() ? r->second.savePath : QString();
+    w.to = target;
+    w.files = bt::moveFiles(d->torrentFile(id).get());
+    d->probeMove(this, id);
     // files already at the target are taken as they are, never overwritten
     h.move_storage(toLtPath(target), lt::move_flags_t::dont_replace);
     h.post_status();
@@ -2805,6 +2880,8 @@ void BtSession::drainAlerts()
                     if (auto dt = d->details.find(id); dt != d->details.end())
                         dt->second.progressCurrent = false;
                 d->rows[id] = row;
+                if (row.state == BtState::Moving)
+                    d->probeMove(this, id);
                 // every status update asks for the pieces (all flags)
                 QBitArray& bits = d->have[id];
                 bits.resize(st.pieces.size());
@@ -2929,6 +3006,18 @@ void BtSession::drainAlerts()
                 d->finishFlush.insert(id);
                 d->flush(tf->handle, id);
             }
+        } else if (auto* fc = lt::alert_cast<lt::file_completed_alert>(a)) {
+            // shared once on disk: a later flush would change its date (rehash)
+            const QString id = BtTorrentView::idOf(fc->handle.info_hashes());
+            const auto row = d->rows.find(id);
+            if (d->candidates.contains(id) || !d->handles.contains(id) || row == d->rows.end())
+                continue;
+            const auto ti = d->torrentFile(id);
+            if (!ti || fc->index >= ti->layout().end_file() || ti->layout().pad_file_at(fc->index))
+                continue;
+            const QString rel = QString::fromStdString(ti->layout().file_path(fc->index));
+            d->fileFlush[id].append(QDir::cleanPath(row->second.savePath + u'/' + rel));
+            d->flush(fc->handle, id);
         } else if (auto* cf = lt::alert_cast<lt::cache_flushed_alert>(a)) {
             // also posted on removal: only a torrent still in the list
             const QString id = BtTorrentView::idOf(cf->handle.info_hashes());
@@ -2938,7 +3027,11 @@ void BtSession::drainAlerts()
             if (fl != d->flushing.end())
                 d->flushing.erase(fl);
             d->flushingPieces.erase(id);
+            const QStringList filesDone = d->fileFlush.contains(id) ? std::move(d->fileFlush[id]) : QStringList{};
+            d->fileFlush.erase(id);
             if (d->handles.contains(id)) {
+                for (const QString& path : filesDone)
+                    emit fileCompleted(id, path);
                 if (d->finishFlush.remove(id))
                     emit torrentFinished(id);
                 emit cacheFlushed(id);
@@ -3099,6 +3192,7 @@ void BtSession::drainAlerts()
         } else if (auto* sm = lt::alert_cast<lt::storage_moved_alert>(a)) {
             const QString id = BtTorrentView::idOf(sm->handle.info_hashes());
             const bool asked = d->moving.remove(id);
+            d->moveWatch.erase(id);
             logInfo(QStringLiteral("BitTorrent: %1").arg(message(a)));
             // a write error stays with the torrent until cleared: it restarts at the new place.
             // A full disk is no error to libtorrent: it seeds only (upload mode) for a while.
@@ -3141,6 +3235,7 @@ void BtSession::drainAlerts()
             }
         } else if (auto* mf = lt::alert_cast<lt::storage_moved_failed_alert>(a)) {
             d->moving.remove(BtTorrentView::idOf(mf->handle.info_hashes()));
+            d->moveWatch.erase(BtTorrentView::idOf(mf->handle.info_hashes()));
             logError(QStringLiteral("BitTorrent: %1").arg(message(a)));
             mf->handle.post_status();
         } else if (lt::alert_cast<lt::torrent_error_alert>(a) || lt::alert_cast<lt::file_error_alert>(a)) {

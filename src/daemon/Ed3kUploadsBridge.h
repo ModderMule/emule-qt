@@ -75,8 +75,9 @@ void appendKnown(QCborArray& clients);
 /// GetDownloadClients: the BitTorrent peers, news servers and hosters that torrent, usenet
 /// and hoster jobs joined with ed3k get bytes from now (Ed3kJoinBase::networkJobsAt); in single
 /// transfer mode those of every job of that network fetching now, its window is hidden.
+/// BitTorrent peers outside single transfer mode only with btPeersInTransfers.
 void appendNetworkDownloading(QCborArray& out);
-/// GetUploads: the BitTorrent peers torrents joined with ed3k send bytes to now; in single
+/// GetUploads: the BitTorrent peers torrents joined with ed3k send bytes to now (btPeersInTransfers); in single
 /// transfer mode (btSingleTransferOn) those of every torrent, the Torrents window is hidden.
 void appendNetworkUploading(QCborArray& uploading);
 

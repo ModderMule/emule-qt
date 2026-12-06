@@ -281,9 +281,10 @@ QString symbolizeFrames(const DWORD64* frames, int count)
 
 } // namespace
 
-StallWatchdog::StallWatchdog(QString crashDir, std::chrono::milliseconds limit)
+StallWatchdog::StallWatchdog(QString crashDir, std::chrono::milliseconds limit, std::chrono::milliseconds sleepGap)
     : m_crashDir(std::move(crashDir))
     , m_limit(limit)
+    , m_sleepGap(sleepGap)
 {
     m_beat->lastNs.store(nowNs());
 #ifdef Q_OS_WIN
@@ -341,9 +342,22 @@ void StallWatchdog::watch()
 {
     const auto tick = std::min<std::chrono::milliseconds>(std::chrono::seconds(1), m_limit / 4);
     int64_t stallFromNs = 0;   // != 0: a stall was reported, waiting for the loop to run
+    int64_t lastTickNs = nowNs();
     std::unique_lock lock(m_mutex);
     while (!m_cv.wait_for(lock, tick, [this] { return m_stop; })) {
         lock.unlock();
+        // this thread slept far past its tick: the system did (sleep, hibernate), the loop did not
+        // stall. Windows' steady clock counts the sleep, so the beat would look hours old.
+        const int64_t tickNs = nowNs();
+        const auto tickGap = std::chrono::milliseconds((tickNs - lastTickNs) / 1'000'000);
+        lastTickNs = tickNs;
+        if (m_sleepGap.count() > 0 && tickGap >= m_sleepGap && stallFromNs == 0) {
+            logInfo(QStringLiteral("Stall watchdog: system slept for %1 s, not counted as a stall")
+                        .arg(tickGap.count() / 1000));
+            m_beat->lastNs.store(tickNs);
+            lock.lock();
+            continue;
+        }
         const int64_t last = m_beat->lastNs.load();
         if (stallFromNs != 0 && last > stallFromNs) {
             const auto ms = (last - stallFromNs) / 1'000'000;

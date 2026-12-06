@@ -197,6 +197,8 @@ public:
         /// Complete, got through proxies and not proven to be the hoster's file: never shared,
         /// published or served (proxy.md §6.3)
         bool unverified = false;
+        /// Move to folder: the copy so far, 0-1000; -1 when not moving. Not saved
+        int movePermille = -1;
     };
 
     /// What a link check found. Values are sent over IPC: append only.

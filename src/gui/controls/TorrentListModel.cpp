@@ -146,6 +146,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.size = i64("size");
     r.done = i64("done");
     r.progress = m.value(QLatin1StringView("progress")).toDouble();
+    r.moveProgress = m.value(QLatin1StringView("moveProgress")).toDouble(-1);
     r.rateDown = i64("rateDown");
     r.rateUp = i64("rateUp");
     r.peers = i32("peers");
@@ -266,7 +267,7 @@ QVariant TorrentListModel::data(const QModelIndex& index, int role) const
     if (!r)
         return {};
 
-    if (index.column() == ColProgress && role >= kTorrentBarRole && role <= kTorrentBarSourcesRole)
+    if (index.column() == ColProgress && role >= kTorrentBarRole && role <= kTorrentBarMoveRole)
         return barData(*r, role);
 
     switch (role) {
@@ -595,6 +596,10 @@ QVariant TorrentListModel::barData(const TorrentRow& r, int role) const
                                          || r.state == TorrentState::Error;
     case kTorrentBarCompleteRole: return r.isComplete();
     case kTorrentBarSourcesRole:  return r.peers + r.seeds;
+    case kTorrentBarMoveRole:
+        if (r.state != TorrentState::Moving)
+            return {};
+        return r.moveProgress >= 0 ? r.moveProgress * 100.0 : -1.0;
     default:                      return {};
     }
 }

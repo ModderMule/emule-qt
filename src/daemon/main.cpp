@@ -463,7 +463,8 @@ int main(int argc, char* argv[])
     // A stuck event loop leaves its stack in crashes/ (report 20). After start():
     // loading the share may take long before the loop runs at all
     std::optional<eMule::StallWatchdog> stallWatchdog;
-    stallWatchdog.emplace(eMule::CrashHandler::crashDir());
+    stallWatchdog.emplace(eMule::CrashHandler::crashDir(), eMule::StallWatchdog::kDefaultLimit,
+                          std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
 
     // Second half of the eMule / aMule import: unfinished downloads of the old temp dirs.
     // Moved, not copied: no disk doubled, and the old client cannot run the same download.

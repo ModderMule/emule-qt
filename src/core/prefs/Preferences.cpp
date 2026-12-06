@@ -416,6 +416,7 @@ struct Preferences::Data {
     bool hosterVerboseLog = false;  // Hoster Verbose tab: emule.hoster debug lines
     bool ed3kVerboseLog = false;    // ed3k Verbose tab: emule.ed3k debug lines, packmule Verbose level
     uint32 maxLogLines = 5000;  // Max lines kept per log tab in the GUI
+    uint32 stallSleepGapSecs = 20;  // YAML only: watchdog tick this late = system slept, no stall report; 0 = off
     bool logSourceExchange = false;
     bool logBannedClients = true;
     bool logRatingDescReceived = true;
@@ -925,6 +926,7 @@ struct Preferences::Data {
     // -- BitTorrent -----------------------------------------------------------
     bool btEnabled = true;
     bool btSingleTransfer = false;      // Transfers window only (ed3k joins), Torrents tab hidden
+    bool btPeersInTransfers = false;    // joined torrents' peers in Transfers client lists
     bool usenetSingleTransfer = false;  // the same for Usenet
     QStringList singleTransferPaused;   // jobs those paused: "bt:<id>", "usenet:<id>"
     uint16 btListenPort = Preferences::kDefaultBtListenPort;
@@ -1687,6 +1689,7 @@ bool Preferences::ed3kVerboseLog() const { return get(&Data::ed3kVerboseLog); }
 void Preferences::setEd3kVerboseLog(bool val) { set(&Data::ed3kVerboseLog, val); }
 
 uint32 Preferences::maxLogLines() const { return get(&Data::maxLogLines); }
+uint32 Preferences::stallSleepGapSecs() const { return get(&Data::stallSleepGapSecs); }
 
 void Preferences::setMaxLogLines(uint32 val) { set(&Data::maxLogLines, val); }
 
@@ -2763,6 +2766,8 @@ void Preferences::setBtEnabled(bool val) { set(&Data::btEnabled, val); }
 bool Preferences::btSingleTransfer() const { return get(&Data::btSingleTransfer); }
 void Preferences::setBtSingleTransfer(bool val) { set(&Data::btSingleTransfer, val); }
 bool Preferences::btSingleTransferOn() const { return btSingleTransfer() && btEnabled() && ed3kEnabled(); }
+bool Preferences::btPeersInTransfers() const { return get(&Data::btPeersInTransfers); }
+void Preferences::setBtPeersInTransfers(bool val) { set(&Data::btPeersInTransfers, val); }
 bool Preferences::usenetSingleTransfer() const { return get(&Data::usenetSingleTransfer); }
 void Preferences::setUsenetSingleTransfer(bool val) { set(&Data::usenetSingleTransfer, val); }
 bool Preferences::usenetSingleTransferOn() const { return usenetSingleTransfer() && usenetEnabled() && ed3kEnabled(); }
@@ -4949,6 +4954,7 @@ QCborMap Preferences::toIpcMap() const
     // BitTorrent
     prefs.insert(QStringLiteral("btEnabled"), btEnabled());
     prefs.insert(QStringLiteral("btSingleTransfer"), btSingleTransfer());
+    prefs.insert(QStringLiteral("btPeersInTransfers"), btPeersInTransfers());
     prefs.insert(QStringLiteral("btListenPort"), static_cast<qint64>(btListenPort()));
     prefs.insert(QStringLiteral("btDownloadDir"), btDownloadDir());
     prefs.insert(QStringLiteral("btMaxDownloadKb"), static_cast<qint64>(configuredBtMaxDownloadKb()));
@@ -5415,6 +5421,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
         };
         m_data->btEnabled     = p.value(QStringLiteral("btEnabled")).toBool(true);
         m_data->btSingleTransfer = p.value(QStringLiteral("btSingleTransfer")).toBool(false);
+        m_data->btPeersInTransfers = p.value(QStringLiteral("btPeersInTransfers")).toBool(false);
         m_data->btListenPort  = static_cast<uint16>(
             num("btListenPort", kDefaultBtListenPort, 1, 65535));
         m_data->btDownloadDir = p.value(QStringLiteral("btDownloadDir")).toString();
@@ -6188,6 +6195,7 @@ bool Preferences::load(const QString& filePath)
             m_data->hosterVerboseLog = l["hosterVerboseLog"].as<bool>(m_data->hosterVerboseLog);
             m_data->ed3kVerboseLog = l["ed3kVerboseLog"].as<bool>(m_data->ed3kVerboseLog);
             m_data->maxLogLines = l["maxLogLines"].as<uint32>(m_data->maxLogLines);
+            m_data->stallSleepGapSecs = l["stallSleepGapSecs"].as<uint32>(m_data->stallSleepGapSecs);
             m_data->logSourceExchange = l["logSourceExchange"].as<bool>(m_data->logSourceExchange);
             m_data->logBannedClients = l["logBannedClients"].as<bool>(m_data->logBannedClients);
             m_data->logRatingDescReceived = l["logRatingDescReceived"].as<bool>(m_data->logRatingDescReceived);
@@ -6902,6 +6910,7 @@ bool Preferences::load(const QString& filePath)
         if (auto bt = root["bittorrent"]) {
             m_data->btEnabled = bt["enabled"].as<bool>(m_data->btEnabled);
             m_data->btSingleTransfer = bt["singleTransfer"].as<bool>(m_data->btSingleTransfer);
+            m_data->btPeersInTransfers = bt["peersInTransfers"].as<bool>(m_data->btPeersInTransfers);
             if (auto list = bt["singleTransferPaused"]; list && list.IsSequence()) {
                 QStringList ids;
                 for (const auto& item : list)
@@ -8004,6 +8013,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "hosterVerboseLog" << YAML::Value << m_data->hosterVerboseLog;
     out << YAML::Key << "ed3kVerboseLog" << YAML::Value << m_data->ed3kVerboseLog;
     out << YAML::Key << "maxLogLines" << YAML::Value << m_data->maxLogLines;
+    out << YAML::Key << "stallSleepGapSecs" << YAML::Value << m_data->stallSleepGapSecs;
     out << YAML::Key << "logSourceExchange" << YAML::Value << m_data->logSourceExchange;
     out << YAML::Key << "logBannedClients" << YAML::Value << m_data->logBannedClients;
     out << YAML::Key << "logRatingDescReceived" << YAML::Value << m_data->logRatingDescReceived;
@@ -8626,6 +8636,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "bittorrent" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "enabled" << YAML::Value << m_data->btEnabled;
     out << YAML::Key << "singleTransfer" << YAML::Value << m_data->btSingleTransfer;
+    out << YAML::Key << "peersInTransfers" << YAML::Value << m_data->btPeersInTransfers;
     if (!m_data->singleTransferPaused.isEmpty()) {
         out << YAML::Key << "singleTransferPaused" << YAML::Value << YAML::BeginSeq;
         for (const QString& id : m_data->singleTransferPaused)

@@ -8,6 +8,7 @@
 ///   - Right: file list (QTreeView) with sortable columns
 ///   - Bottom: tab widget with Statistics / Content / eD2K Links
 
+#include <QSet>
 #include <QStringList>
 #include <QWidget>
 
@@ -40,6 +41,8 @@ namespace eMule {
 class ArchivePreviewLoader;
 class ArchivePreviewPanel;
 struct FolderEntry;
+class DiskWaitWatch;
+class TreeLoadSpinner;
 class Ed3kOwnSetsView;
 class Ed3kProxyCacheView;
 class FilterEdit;
@@ -198,6 +201,9 @@ private:
     // Header
     QLabel* m_headerLabel = nullptr;
     HashProgressBar* m_hashProgress = nullptr;
+    QLabel* m_diskWaitLabel = nullptr;         ///< "Waiting for disk..." while a read is slow
+    DiskWaitWatch* m_diskWait = nullptr;       ///< reads of this panel (local worker or core)
+    TreeLoadSpinner* m_folderSpinner = nullptr;   ///< after a folder whose subfolders are slow to list
     QPushButton* m_reloadButton = nullptr;
     StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
     QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()
@@ -299,6 +305,8 @@ private:
     /// File path the Content tab is currently showing — re-setting the same one would
     /// restart the media/archive scan on every poll.
     QString m_shownContentPath;
+    QSet<QString> m_noAccessKeys;              ///< dirKey()s of folders last found gone
+    quint64 m_accessCheck = 0;                 ///< newest folder check; older answers drop
 
     /// Folders holding an individually shared file — bold in the tree like a shared one.
     QStringList m_singleSharedDirs;
@@ -310,6 +318,10 @@ private:
     void applyShareState(QTreeWidgetItem* item);
     /// The shared directories as children of "Shared Directories", nested like MFC.
     void rebuildSharedDirsNode();
+    /// Asks which shared/incoming folders are gone (worker or core), then sets icons
+    void checkFolderAccess();
+    /// The warning overlay on every folder node in m_noAccessKeys
+    void applyFolderAccess();
     void showSharedDirMenu(QTreeWidgetItem* item, const QPoint& globalPos);
     /// The folder a tree drag would share when dropped on @p target; empty when the
     /// drag is not a shareable unshared folder or the target does not take one.

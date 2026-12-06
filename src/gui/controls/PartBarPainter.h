@@ -11,6 +11,7 @@
 #include "controls/BarShader.h"
 #include "prefs/Preferences.h"
 #include "utils/Opcodes.h"
+#include "utils/StringUtils.h"
 
 #include <QByteArray>
 #include <QColor>
@@ -56,6 +57,22 @@ inline void paintSimpleBar(QPainter& painter, const QRect& rect, double percent,
     if (filled > 0)
         BarShader::fillBarRect(painter, QRect(rect.left(), rect.top(), filled, rect.height()),
                                progress, flat, barDepth3D());
+}
+
+/// A storage move: yellow up to @p percent on grey, all yellow when @p percent < 0 (unknown).
+inline void paintMoveBar(QPainter& painter, const QRect& rect, double percent)
+{
+    const bool flat = useFlatBar();
+    const QColor moved = flat ? QColor(220, 170, 0) : QColor(255, 210, 0);
+    if (percent < 0) {
+        BarShader::fillBarRect(painter, rect, moved, flat, barDepth3D());
+        return;
+    }
+    const int filled = std::clamp(int(rect.width() * percent / 100.0 + 0.5), 0, rect.width());
+    BarShader::fillBarRect(painter, rect, QColor(224, 224, 224), flat, barDepth3D());
+    if (filled > 0)
+        BarShader::fillBarRect(painter, QRect(rect.left(), rect.top(), filled, rect.height()), moved,
+                               flat, barDepth3D());
 }
 
 /// Fill @p rect with one slice per byte of @p parts, each coloured by
@@ -136,15 +153,23 @@ inline void paintChunkDots(QPainter& painter, const QRect& rect, uint64_t fileSi
 
 /// MFC's "show percentage" overlay: the cell text in white, centred on the bar.
 inline void paintPercentText(QPainter& painter, const QRect& rect, const QFont& font,
-                             const QString& text)
+                             const QString& text, const QColor& color = Qt::white)
 {
     if (text.isEmpty() || rect.width() <= 0)
         return;
 
     painter.setFont(font);
-    painter.setPen(Qt::white);
+    painter.setPen(color);
     const QString shown = painter.fontMetrics().elidedText(text, Qt::ElideRight, rect.width());
     painter.drawText(rect, Qt::AlignCenter | Qt::TextSingleLine, shown);
+}
+
+/// A moving file's cell: the yellow bar and its share in black, shown whatever the percentage pref
+inline void paintMoveCell(QPainter& painter, const QRect& rect, const QFont& font, double percent)
+{
+    paintMoveBar(painter, rect, percent);
+    paintPercentText(painter, rect, font, percent >= 0 ? QStringLiteral("%1%").arg(formatPercent(percent)) : QString(),
+                     Qt::black);
 }
 
 } // namespace eMule

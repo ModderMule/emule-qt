@@ -5656,7 +5656,9 @@ void tst_UsenetQueue::aRefetchedRangeIsAskedOfAnotherServer()
     thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
     thePrefs.setSharedDirs({});
 
-    NewsServer primary = serverConfig(mainPort, 2);
+    // One connection: parts go out in order, so none is pipelined behind the held
+    // part 4 (with 2, part 2 could be, and waited out the 60 s no-response timeout)
+    NewsServer primary = serverConfig(mainPort, 1);
     primary.level = 0;
     NewsServer block = serverConfig(fillPort, 2);
     block.level = 1;
