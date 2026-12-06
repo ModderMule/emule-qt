@@ -609,12 +609,12 @@ void Ed3kSiteServer::servePost(const QHttpServerRequest& req, QHttpServerRespond
     std::map<QString, std::uint64_t> files = a.files;
     Post post;
     for (const auto& [name, data] : read->files) {
-        const QString path = QString::fromStdString(name);
-        files[path] = std::uint64_t(data.size());
-        post.files.emplace_back(path, QByteArray(reinterpret_cast<const char*>(data.data()), qsizetype(data.size())));
+        const QString filePath = QString::fromStdString(name);
+        files[filePath] = std::uint64_t(data.size());
+        post.files.emplace_back(filePath, QByteArray(reinterpret_cast<const char*>(data.data()), qsizetype(data.size())));
     }
     std::uint64_t total = 0;
-    for (const auto& [path, size] : files)
+    for (const auto& [filePath, size] : files)
         total += size;
     // a new author has no change of its own: any key not named stands for it
     const ffi::Key32 author = a.key.value_or(ffi::Key32{});
