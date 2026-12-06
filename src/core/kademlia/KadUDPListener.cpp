@@ -22,6 +22,7 @@
 #include "kademlia/KadStats.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
+#include "crypto/AICHData.h"
 #include "files/KnownFileList.h"
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
@@ -1597,11 +1598,10 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_KEY_REQ(const uint8* data, u
                         // reference-counts it and we re-serve the popular one as
                         // TAG_KADAICHHASHRESULT. MFC KademliaUDPListener.cpp:1227-1240.
                         // AICH hashes are SHA-1 digests (20 bytes).
-                        constexpr qsizetype kAICHHashSize = 20;
                         // AICH is published as a BSOB (Kad has no BLOB); accept
                         // either in case a peer mislabels the payload.
                         const QByteArray hash = (tag.isBsob() || tag.isBlob()) ? tag.blobValue() : QByteArray();
-                        if (hash.size() == kAICHHashSize) {
+                        if (hash.size() == qsizetype(kAICHHashSize)) {
                             if (entry->aichHashCount() == 0)
                                 entry->addRemoveAICHHash(hash, true);
                             else

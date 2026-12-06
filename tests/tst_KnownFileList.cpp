@@ -517,11 +517,14 @@ void tst_KnownFileList::downloadHistory_statesPrefsCapAndFile()
         h.save();
         h.flush();
     }
-    QFile f(path);
-    QVERIFY(f.open(QIODevice::ReadOnly));
-    const QByteArray raw = f.readAll();
-    QCOMPARE(quint8(raw.at(0)), quint8(MET_HEADER_I64TAGS));   // cancelled.met's layout
-    QVERIFY(!raw.contains("host.example"));                    // keys only
+    {
+        // closed again before the next save: Windows can't remove an open file
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray raw = f.readAll();
+        QCOMPARE(quint8(raw.at(0)), quint8(MET_HEADER_I64TAGS));   // cancelled.met's layout
+        QVERIFY(!raw.contains("host.example"));                    // keys only
+    }
 
     {
         TestHistory h(3);

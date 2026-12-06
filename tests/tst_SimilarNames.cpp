@@ -91,7 +91,12 @@ void tst_SimilarNames::rank_largeListIsFast()
     const qint64 ms = t.elapsed();
     qInfo("rank over 200k names: %lld ms, %zu hits", ms, hits.size());
     QCOMPARE(hits.size(), std::size_t(100));
-    QVERIFY2(ms < 5000, qPrintable(QString::number(ms)));
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+    constexpr qint64 budgetMs = 20000; // MSVC debug iterators: ~7s here
+#else
+    constexpr qint64 budgetMs = 5000;
+#endif
+    QVERIFY2(ms < budgetMs, qPrintable(QString::number(ms)));
 }
 
 QTEST_GUILESS_MAIN(tst_SimilarNames)

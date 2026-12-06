@@ -750,15 +750,15 @@ void UpDownClient::createBlockRequests(int blockCount, int maxPending)
         return;
 
     // eMule 2026 bandwidth: 3x headroom for deep pipelines on fast links. MFC default: 2 * blockCount
-    const int pending = static_cast<int>(m_pendingBlocks.size());
-    if (maxPending < 0 && pending > 3 * blockCount)
+    const int pendingCount = static_cast<int>(m_pendingBlocks.size());
+    if (maxPending < 0 && pendingCount > 3 * blockCount)
         return;
 
     // Subtract unqueued (not-yet-sent) blocks from request count
     for (const auto* p : m_pendingBlocks)
         blockCount -= static_cast<int>(p->queued == 0);
     if (maxPending >= 0)
-        blockCount = std::min(blockCount, maxPending - pending);
+        blockCount = std::min(blockCount, maxPending - pendingCount);
 
     if (blockCount <= 0)
         return;
