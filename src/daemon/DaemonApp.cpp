@@ -1263,8 +1263,9 @@ bool DaemonApp::start()
             ed3k::Ed3kLinkGrabber::Backend b;
             auto* join = m_hosterJoin.get();
             b.check = [join](const QStringList& urls) { return join->checkLinks(urls); };
-            b.add = [join](const QList<QStringList>& files, const QString& package, const QStringList& passwords) {
-                return join->addMirrored(files, package, 0, passwords);
+            b.add = [join](const QList<QStringList>& files, const QString& package, const QStringList& passwords,
+                           bool paused, const QString& destDir) {
+                return join->addMirrored(files, package, 0, passwords, {}, paused, destDir);
             };
             b.isItem = [join](const QString& url) {
                 const auto items = join->items();

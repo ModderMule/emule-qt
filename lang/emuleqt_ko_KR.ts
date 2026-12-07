@@ -2360,6 +2360,59 @@ There is already a friend with same IP address and port available.</source>
     </message>
 </context>
 <context>
+    <name>eMule::AddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+37"/>
+        <source>Package Name:</source>
+        <translation>패키지 이름:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>optional</source>
+        <translation>선택 사항</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Archive passwords (one per line, optional):</source>
+        <translation>압축 파일 비밀번호 (한 줄에 하나, 선택 사항):</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download to:</source>
+        <translation>다운로드 위치:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The files are saved in this folder and shared from there. Empty: the incoming folder</source>
+        <translation>파일이 이 폴더에 저장되고 여기서 공유됩니다. 비어 있으면: 수신 폴더</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Choose a folder</source>
+        <translation>폴더 선택</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Add paused</source>
+        <translation>일시 정지 상태로 추가</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The downloads wait until you resume them</source>
+        <translation>다시 시작할 때까지 다운로드가 대기합니다</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Give the full path of the download folder.</source>
+        <translation>다운로드 폴더의 전체 경로를 입력하세요.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Download to</source>
+        <translation>다운로드 위치</translation>
+    </message>
+</context>
+<context>
     <name>eMule::AddNzbFilesDialog</name>
     <message>
         <location filename="../src/gui/dialogs/AddNzbFilesDialog.cpp" line="+15"/>
@@ -11810,7 +11863,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 <context>
     <name>eMule::Ed3kRoomFinder</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+60"/>
+        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+61"/>
         <source>Words of the room title</source>
         <translation>방 제목의 단어</translation>
     </message>
@@ -11828,6 +11881,16 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <location line="+1"/>
         <source>Search friends&apos; rooms</source>
         <translation>친구의 방 검색</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove the rooms found by searching. Rooms your friends recommend stay</source>
+        <translation>검색으로 찾은 방을 제거합니다. 친구가 추천한 방은 남습니다</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -11855,7 +11918,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>공개 기한</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+97"/>
         <source>(no title)</source>
         <translation>(제목 없음)</translation>
     </message>
@@ -11880,7 +11943,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>내 방</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>The ed3k node is not running</source>
         <translation>ed3k 노드가 실행 중이 아닙니다</translation>
     </message>
@@ -11890,7 +11953,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>3자 이상의 단어를 입력하세요</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+46"/>
         <source>A search for friends&apos; rooms is running</source>
         <translation>친구의 방을 검색하는 중입니다</translation>
     </message>
@@ -11945,7 +12008,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         </translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+30"/>
         <source>Open</source>
         <translation>개방</translation>
     </message>
@@ -15812,6 +15875,34 @@ Towards it: %2</source>
     </message>
 </context>
 <context>
+    <name>eMule::GrabberAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+32"/>
+        <source>Add links to the Link Grabber</source>
+        <translation>LinkGrabber에 링크 추가</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links, or text with links in it:</source>
+        <translation>링크 또는 링크가 포함된 텍스트:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All links found go into one package of this name</source>
+        <translation>찾은 모든 링크를 이 이름의 패키지 하나에 넣습니다</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Deep crawl: look for hoster links on the pages too</source>
+        <translation>심층 분석: 페이지에서도 호스터 링크 찾기</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
+        <translation>어떤 플러그인도 모르는 링크는 웹 페이지로 불러오고, 그 안의 모든 호스터 링크를 추가합니다. 시간이 더 걸립니다.</translation>
+    </message>
+</context>
+<context>
     <name>eMule::HashProgressBar</name>
     <message>
         <location filename="../src/gui/controls/HashProgressBar.cpp" line="+40"/>
@@ -15912,6 +16003,24 @@ Towards it: %2</source>
     <message>
         <source>Pending: %1 credits</source>
         <translation type="vanished">대기 중: %1 크레딧</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="-22"/>
+        <source>Add hoster links</source>
+        <translation>호스터 링크 추가</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links to files at hosters, one per line:</source>
+        <translation>호스터의 파일 링크(한 줄에 하나씩):</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The links download under one entry, into a folder of this name</source>
+        <translation>링크가 하나의 항목 아래 이 이름의 폴더로 다운로드됩니다</translation>
     </message>
 </context>
 <context>
@@ -16231,7 +16340,7 @@ Towards it: %2</source>
         <translation type="vanished">프록시 다운로드...</translation>
     </message>
     <message>
-        <location line="+904"/>
+        <location line="+897"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>프록시가 링크와 당신의 주소를 알게 됩니다. 계속할까요?</translation>
     </message>
@@ -16326,7 +16435,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1552"/>
+        <location line="-1545"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>이 호스터의 프리미엄 업로더를 찾지 못함, 다시 시도함</translation>
     </message>
@@ -16347,7 +16456,7 @@ Continue?</source>
         <translation type="vanished">프록시에 연결할 수 없습니다. 다시 시도합니다</translation>
     </message>
     <message>
-        <location line="+952"/>
+        <location line="+945"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>크레딧 프록시 다운로드 사용...</translation>
     </message>
@@ -16434,7 +16543,7 @@ Continue?</source>
         <translation type="vanished">옵션...</translation>
     </message>
     <message>
-        <location line="-1177"/>
+        <location line="-1170"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -16481,41 +16590,36 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+148"/>
-        <location line="+41"/>
+        <location line="+151"/>
+        <location line="+17"/>
         <source>Hoster links</source>
         <translation>호스터 링크</translation>
     </message>
     <message>
-        <location line="-28"/>
         <source>Add hoster links</source>
-        <translation>호스터 링크 추가</translation>
+        <translation type="vanished">호스터 링크 추가</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links to files at hosters, one per line:</source>
-        <translation>호스터의 파일 링크(한 줄에 하나씩):</translation>
+        <translation type="vanished">호스터의 파일 링크(한 줄에 하나씩):</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+1160"/>
+        <location line="+1155"/>
         <source>Package Name:</source>
         <translation>패키지 이름:</translation>
     </message>
     <message>
-        <location line="-1158"/>
         <source>optional</source>
-        <translation>선택 사항</translation>
+        <translation type="vanished">선택 사항</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+1160"/>
+        <location line="+3"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>링크가 하나의 항목 아래 이 이름의 폴더로 다운로드됩니다</translation>
     </message>
     <message>
-        <location line="-1144"/>
-        <location line="+11"/>
+        <location line="-1158"/>
+        <location line="+14"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
@@ -16527,12 +16631,12 @@ Continue?</source>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+985"/>
+        <location line="+996"/>
         <source>Open DLC</source>
         <translation>DLC 열기</translation>
     </message>
     <message>
-        <location line="-1050"/>
+        <location line="-1061"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1을(를) 읽을 수 없습니다.</translation>
@@ -16572,12 +16676,12 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+204"/>
+        <location line="+213"/>
         <source>%1 of %2 complete</source>
         <translation>%2개 중 %1개 완료</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
         <source>Mirror %1 of %2</source>
         <translation>미러 %1 / %2</translation>
     </message>
@@ -16598,7 +16702,7 @@ Continue?</source>
         <translation>ed3k에 알려짐: 모든 블록 검증, 피어 지원</translation>
     </message>
     <message>
-        <location line="-868"/>
+        <location line="-861"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>이 호스터의 크레딧 프록시를 찾는 중</translation>
     </message>
@@ -16690,7 +16794,7 @@ Continue?</source>
         <translation>업로드 (%1)</translation>
     </message>
     <message>
-        <location line="+573"/>
+        <location line="+566"/>
         <source>ed3k + credit proxy</source>
         <translation>ed3k + 크레딧 프록시</translation>
     </message>
@@ -16725,13 +16829,13 @@ Continue?</source>
         <translation>재개</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+697"/>
+        <location line="-659"/>
+        <location line="+690"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-970"/>
+        <location line="-963"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>압축 파일에 비밀번호가 필요합니다 (비밀번호 설정…)</translation>
     </message>
@@ -16845,34 +16949,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1291"/>
+        <location line="+1284"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1277"/>
-        <location line="+784"/>
+        <location line="-1270"/>
+        <location line="+777"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-783"/>
+        <location line="-776"/>
         <source>Links to files at hosters, one per line</source>
         <translation>호스터의 파일 링크, 한 줄에 하나씩</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+782"/>
+        <location line="+775"/>
         <source>Open DLC...</source>
         <translation>DLC 열기...</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-774"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>링크 컨테이너(.dlc, .rsdf, .ccf)의 링크를 추가합니다. 여기에 끌어다 놓을 수도 있습니다</translation>
     </message>
     <message>
-        <location line="+656"/>
+        <location line="+649"/>
         <location line="+28"/>
         <source>not verified</source>
         <translation>검증 안 됨</translation>
@@ -20133,23 +20237,23 @@ Post anyway?</source>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+119"/>
-        <location line="+15"/>
-        <location line="+366"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
+        <location line="+100"/>
+        <location line="+17"/>
+        <location line="+375"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-606"/>
-        <location line="+368"/>
+        <location line="-598"/>
+        <location line="+360"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-359"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>목록으로 분석할 링크, 한 줄에 하나씩</translation>
     </message>
@@ -20165,12 +20269,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>Clear</source>
         <translation>지우기</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-32"/>
         <source>Removes every link and stops the crawling</source>
         <translation>모든 링크를 제거하고 분석을 중지합니다</translation>
     </message>
@@ -20200,7 +20304,7 @@ Post anyway?</source>
         <translation>링크</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>LinkGrabber에서 모든 링크를 제거할까요?</translation>
     </message>
@@ -20210,47 +20314,39 @@ Post anyway?</source>
         <translation>클립보드</translation>
     </message>
     <message>
-        <location line="+28"/>
         <source>Add links to the Link Grabber</source>
-        <translation>LinkGrabber에 링크 추가</translation>
+        <translation type="vanished">LinkGrabber에 링크 추가</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links, or text with links in it:</source>
-        <translation>링크 또는 링크가 포함된 텍스트:</translation>
+        <translation type="vanished">링크 또는 링크가 포함된 텍스트:</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Package Name:</source>
-        <translation>패키지 이름:</translation>
+        <translation type="vanished">패키지 이름:</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>optional</source>
-        <translation>선택 사항</translation>
+        <translation type="vanished">선택 사항</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>All links found go into one package of this name</source>
-        <translation>찾은 모든 링크를 이 이름의 패키지 하나에 넣습니다</translation>
+        <translation type="vanished">찾은 모든 링크를 이 이름의 패키지 하나에 넣습니다</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Archive passwords (one per line, optional):</source>
-        <translation>압축 파일 비밀번호 (한 줄에 하나, 선택 사항):</translation>
+        <translation type="vanished">압축 파일 비밀번호 (한 줄에 하나, 선택 사항):</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Deep crawl: look for hoster links on the pages too</source>
-        <translation>심층 분석: 페이지에서도 호스터 링크 찾기</translation>
+        <translation type="vanished">심층 분석: 페이지에서도 호스터 링크 찾기</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
-        <translation>어떤 플러그인도 모르는 링크는 웹 페이지로 불러오고, 그 안의 모든 호스터 링크를 추가합니다. 시간이 더 걸립니다.</translation>
+        <translation type="vanished">어떤 플러그인도 모르는 링크는 웹 페이지로 불러오고, 그 안의 모든 호스터 링크를 추가합니다. 시간이 더 걸립니다.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+31"/>
         <source>Add Links</source>
         <translation>링크 추가</translation>
     </message>
@@ -20260,18 +20356,23 @@ Post anyway?</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+165"/>
         <source>Archive passwords: %1</source>
         <translation>압축 파일 비밀번호: %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+56"/>
+        <location line="+2"/>
+        <source>Download to: %1</source>
+        <translation>다운로드 위치: %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+60"/>
         <source>%1 online</source>
         <translation>온라인 %1</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-58"/>
         <source>%1 offline</source>
         <translation>오프라인 %1</translation>
     </message>
@@ -20281,7 +20382,7 @@ Post anyway?</source>
         <translation>확인 중 %1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Checking...</source>
         <translation>확인 중...</translation>
     </message>
@@ -36470,7 +36571,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-548"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-585"/>
+        <location line="+37"/>
         <source>Moving</source>
         <translation>이동 중</translation>
     </message>

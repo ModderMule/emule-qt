@@ -1401,6 +1401,20 @@ private slots:
         thePrefs.setRememberDownloadedFiles(keepDownloaded);
     }
 
+    /// Add paused: the item waits as Paused, Resume downloads it
+    void addPaused_waitsForResume()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const auto a = r.join->addMirrored({{QStringLiteral("https://fake.example/z/1")}}, {}, 0, {}, {}, true);
+        QCOMPARE(a.size(), 1);
+        QCOMPARE(r.state(a[0]), Ed3kHosterJoin::State::Paused);
+        QTest::qWait(300);
+        QCOMPARE(r.state(a[0]), Ed3kHosterJoin::State::Paused);
+        r.join->resume(a[0]);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(a[0]), Ed3kHosterJoin::State::Complete, 60000);
+    }
+
     /// a package: one id and name for its items, its own folder under incoming, kept over a
     /// restart; joining by id, never nested; the folder goes with its last file
     void packages_groupAndFolder()
@@ -1449,6 +1463,47 @@ private slots:
         QVERIFY(QFileInfo::exists(QDir(incoming).filePath(QStringLiteral("Pack_One"))));
         r.join->remove(b[0], true);
         QVERIFY(!QFileInfo::exists(QDir(incoming).filePath(QStringLiteral("Pack_One"))));
+    }
+
+    /// Add Links "Download to": the file lands there (its package folder in it) and is handed to
+    /// sharing; kept over a restart; joining a package takes its folder; incoming or a
+    /// relative path: incoming
+    void destDir_landsAndShares()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        QStringList shared;
+        r.join->setPublishedHook([&shared](const QStringList& f) { shared << f; });
+        const QString other = r.tmp.filePath(QStringLiteral("elsewhere"));
+        const QString incoming = r.tmp.filePath(QStringLiteral("incoming"));
+        const auto a = r.join->addMirrored({{QStringLiteral("https://fake.example/d/1")}}, QStringLiteral("Pk"), 0, {},
+                                           {}, false, other);
+        const auto b = r.join->addMirrored({{QStringLiteral("https://fake.example/d/2")}}, {},
+                                           r.join->item(a[0])->packageId);
+        const auto c = r.join->addMirrored({{QStringLiteral("https://fake.example/d/3")}}, {}, 0, {}, {}, false, other);
+        const auto d = r.join->addMirrored({{QStringLiteral("https://fake.example/d/4")}}, {}, 0, {}, {}, false,
+                                           QStringLiteral("relative/dir"));
+        const auto e = r.join->addMirrored({{QStringLiteral("https://fake.example/d/5")}}, {}, 0, {}, {}, false,
+                                           incoming);
+        QCOMPARE(r.join->item(b[0])->destDir, QDir::cleanPath(other));
+        QVERIFY(r.join->item(d[0])->destDir.isEmpty());
+        QVERIFY(r.join->item(e[0])->destDir.isEmpty());
+        for (const quint32 id : {a[0], b[0], c[0], d[0], e[0]})
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 60000);
+        const QString inPkg = QDir(other).filePath(QStringLiteral("Pk"));
+        QCOMPARE(QFileInfo(r.join->item(a[0])->file).absolutePath(), inPkg);
+        QCOMPARE(QFileInfo(r.join->item(b[0])->file).absolutePath(), inPkg);
+        QCOMPARE(QFileInfo(r.join->item(c[0])->file).absolutePath(), QDir(other).absolutePath());
+        QCOMPARE(QFileInfo(r.join->item(d[0])->file).absolutePath(), QDir(incoming).absolutePath());
+        QVERIFY(shared.contains(r.join->item(a[0])->file));
+        QVERIFY(shared.contains(r.join->item(c[0])->file));
+
+        QVERIFY(r.restart());
+        QCOMPARE(r.join->item(a[0])->destDir, QDir::cleanPath(other));
+        // the package folder goes with its last file, in its own place
+        r.join->remove(a[0], true);
+        r.join->remove(b[0], true);
+        QVERIFY(!QFileInfo::exists(inPkg));
     }
 
     /// an archive waits in Temp, what it holds goes to incoming/<package>/ and is handed to

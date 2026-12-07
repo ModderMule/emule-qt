@@ -2383,6 +2383,59 @@ Un ami avec la même adresse IP et le même port existe déjà.</translation>
     </message>
 </context>
 <context>
+    <name>eMule::AddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+37"/>
+        <source>Package Name:</source>
+        <translation>Nom du paquet :</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>optional</source>
+        <translation>facultatif</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Archive passwords (one per line, optional):</source>
+        <translation>Mots de passe d&apos;archive (un par ligne, facultatif) :</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download to:</source>
+        <translation>Télécharger dans :</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The files are saved in this folder and shared from there. Empty: the incoming folder</source>
+        <translation>Les fichiers sont enregistrés dans ce dossier et partagés depuis celui-ci. Vide : le dossier de réception</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Choose a folder</source>
+        <translation>Choisir un dossier</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Add paused</source>
+        <translation>Ajouter en pause</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The downloads wait until you resume them</source>
+        <translation>Les téléchargements attendent que vous les repreniez</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Give the full path of the download folder.</source>
+        <translation>Indiquez le chemin complet du dossier de téléchargement.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Download to</source>
+        <translation>Télécharger dans</translation>
+    </message>
+</context>
+<context>
     <name>eMule::AddNzbFilesDialog</name>
     <message>
         <location filename="../src/gui/dialogs/AddNzbFilesDialog.cpp" line="+15"/>
@@ -11860,7 +11913,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
 <context>
     <name>eMule::Ed3kRoomFinder</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+60"/>
+        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+61"/>
         <source>Words of the room title</source>
         <translation>Mots du titre du salon</translation>
     </message>
@@ -11878,6 +11931,16 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         <location line="+1"/>
         <source>Search friends&apos; rooms</source>
         <translation>Chercher les salons d&apos;amis</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Clear</source>
+        <translation>Effacer</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove the rooms found by searching. Rooms your friends recommend stay</source>
+        <translation>Retirer les salons trouvés par la recherche. Les salons recommandés par vos amis restent</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -11905,7 +11968,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         <translation>Listé jusqu&apos;au</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+97"/>
         <source>(no title)</source>
         <translation>(sans titre)</translation>
     </message>
@@ -11930,7 +11993,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         <translation>salon personnel</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>The ed3k node is not running</source>
         <translation>Le nœud ed3k n&apos;est pas en marche</translation>
     </message>
@@ -11940,7 +12003,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         <translation>Saisissez un mot d&apos;au moins 3 caractères</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+46"/>
         <source>A search for friends&apos; rooms is running</source>
         <translation>Une recherche des salons d&apos;amis est en cours</translation>
     </message>
@@ -11997,7 +12060,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         </translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+30"/>
         <source>Open</source>
         <translation>Ouvert</translation>
     </message>
@@ -15882,6 +15945,34 @@ Vers lui : %2</translation>
     </message>
 </context>
 <context>
+    <name>eMule::GrabberAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+32"/>
+        <source>Add links to the Link Grabber</source>
+        <translation>Ajouter des liens au LinkGrabber</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links, or text with links in it:</source>
+        <translation>Liens, ou texte contenant des liens :</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All links found go into one package of this name</source>
+        <translation>Tous les liens trouvés vont dans un paquet portant ce nom</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Deep crawl: look for hoster links on the pages too</source>
+        <translation>Analyse approfondie : chercher aussi des liens d&apos;hébergeurs dans les pages</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
+        <translation>Un lien qu&apos;aucun plugin ne connaît est chargé comme page web, et chaque lien d&apos;hébergeur qu&apos;elle contient est ajouté. Plus long.</translation>
+    </message>
+</context>
+<context>
     <name>eMule::HashProgressBar</name>
     <message>
         <location filename="../src/gui/controls/HashProgressBar.cpp" line="+40"/>
@@ -15982,6 +16073,24 @@ Vers lui : %2</translation>
     <message>
         <source>Pending: %1 credits</source>
         <translation type="vanished">En attente : %1 crédits</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="-22"/>
+        <source>Add hoster links</source>
+        <translation>Ajouter des liens d&apos;hébergeur</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links to files at hosters, one per line:</source>
+        <translation>Liens vers des fichiers sur des hébergeurs, un par ligne :</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The links download under one entry, into a folder of this name</source>
+        <translation>Les liens sont téléchargés sous une seule entrée, dans un dossier de ce nom</translation>
     </message>
 </context>
 <context>
@@ -16302,7 +16411,7 @@ Vers lui : %2</translation>
         <translation type="vanished">Téléchargement par proxy...</translation>
     </message>
     <message>
-        <location line="+904"/>
+        <location line="+897"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Le proxy apprend le lien et votre adresse. Continuer ?</translation>
     </message>
@@ -16397,7 +16506,7 @@ Continuer ?</translation>
         <translation>%1 : %2</translation>
     </message>
     <message>
-        <location line="-1552"/>
+        <location line="-1545"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Aucun uploader premium trouvé pour cet hébergeur, nouvel essai prévu</translation>
     </message>
@@ -16418,7 +16527,7 @@ Continuer ?</translation>
         <translation type="vanished">Le proxy est injoignable, nouvelle tentative à suivre</translation>
     </message>
     <message>
-        <location line="+952"/>
+        <location line="+945"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Activer le téléchargement par proxy à crédits...</translation>
     </message>
@@ -16508,7 +16617,7 @@ Continuer ?</translation>
         <translation type="vanished">Options...</translation>
     </message>
     <message>
-        <location line="-1177"/>
+        <location line="-1170"/>
         <source>File Name</source>
         <translation>Nom du fichier</translation>
     </message>
@@ -16556,41 +16665,36 @@ Continuer ?</translation>
         </translation>
     </message>
     <message>
-        <location line="+148"/>
-        <location line="+41"/>
+        <location line="+151"/>
+        <location line="+17"/>
         <source>Hoster links</source>
         <translation>Liens d&apos;hébergeur</translation>
     </message>
     <message>
-        <location line="-28"/>
         <source>Add hoster links</source>
-        <translation>Ajouter des liens d&apos;hébergeur</translation>
+        <translation type="vanished">Ajouter des liens d&apos;hébergeur</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links to files at hosters, one per line:</source>
-        <translation>Liens vers des fichiers sur des hébergeurs, un par ligne :</translation>
+        <translation type="vanished">Liens vers des fichiers sur des hébergeurs, un par ligne :</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+1160"/>
+        <location line="+1155"/>
         <source>Package Name:</source>
         <translation>Nom du paquet :</translation>
     </message>
     <message>
-        <location line="-1158"/>
         <source>optional</source>
-        <translation>facultatif</translation>
+        <translation type="vanished">facultatif</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+1160"/>
+        <location line="+3"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>Les liens sont téléchargés sous une seule entrée, dans un dossier de ce nom</translation>
     </message>
     <message>
-        <location line="-1144"/>
-        <location line="+11"/>
+        <location line="-1158"/>
+        <location line="+14"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
         <translation>Non connecté au noyau eMule.</translation>
@@ -16602,12 +16706,12 @@ Continuer ?</translation>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+985"/>
+        <location line="+996"/>
         <source>Open DLC</source>
         <translation>Ouvrir un DLC</translation>
     </message>
     <message>
-        <location line="-1050"/>
+        <location line="-1061"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Impossible de lire %1.</translation>
@@ -16649,12 +16753,12 @@ Continuer ?</translation>
         </translation>
     </message>
     <message>
-        <location line="+204"/>
+        <location line="+213"/>
         <source>%1 of %2 complete</source>
         <translation>%1 sur %2 terminés</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
         <source>Mirror %1 of %2</source>
         <translation>Miroir %1 sur %2</translation>
     </message>
@@ -16675,7 +16779,7 @@ Continuer ?</translation>
         <translation>Connu dans ed3k : chaque bloc est vérifié, les pairs aident</translation>
     </message>
     <message>
-        <location line="-868"/>
+        <location line="-861"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Recherche de proxys à crédits pour cet hébergeur</translation>
     </message>
@@ -16768,7 +16872,7 @@ Continuer ?</translation>
         <translation>Envois (%1)</translation>
     </message>
     <message>
-        <location line="+573"/>
+        <location line="+566"/>
         <source>ed3k + credit proxy</source>
         <translation>ed3k + proxy à crédits</translation>
     </message>
@@ -16803,13 +16907,13 @@ Continuer ?</translation>
         <translation>Reprendre</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+697"/>
+        <location line="-659"/>
+        <location line="+690"/>
         <source>Remove</source>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="-970"/>
+        <location line="-963"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>L&apos;archive nécessite un mot de passe (Définir le mot de passe…)</translation>
     </message>
@@ -16924,34 +17028,34 @@ Continuer ?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1291"/>
+        <location line="+1284"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1277"/>
-        <location line="+784"/>
+        <location line="-1270"/>
+        <location line="+777"/>
         <source>Add Links...</source>
         <translation>Ajouter des liens...</translation>
     </message>
     <message>
-        <location line="-783"/>
+        <location line="-776"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Liens vers des fichiers chez des hébergeurs, un par ligne</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+782"/>
+        <location line="+775"/>
         <source>Open DLC...</source>
         <translation>Ouvrir un DLC...</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-774"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Ajoute les liens d&apos;un conteneur de liens (.dlc, .rsdf, .ccf) ; vous pouvez aussi le déposer ici</translation>
     </message>
     <message>
-        <location line="+656"/>
+        <location line="+649"/>
         <location line="+28"/>
         <source>not verified</source>
         <translation>non vérifié</translation>
@@ -20232,23 +20336,23 @@ Envoyer quand même ?</translation>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+119"/>
-        <location line="+15"/>
-        <location line="+366"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
+        <location line="+100"/>
+        <location line="+17"/>
+        <location line="+375"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-606"/>
-        <location line="+368"/>
+        <location line="-598"/>
+        <location line="+360"/>
         <source>Add Links...</source>
         <translation>Ajouter des liens...</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-359"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>Liens à analyser dans la liste, un par ligne</translation>
     </message>
@@ -20264,12 +20368,12 @@ Envoyer quand même ?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>Clear</source>
         <translation>Effacer</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-32"/>
         <source>Removes every link and stops the crawling</source>
         <translation>Supprime tous les liens et arrête l&apos;analyse</translation>
     </message>
@@ -20299,7 +20403,7 @@ Envoyer quand même ?</translation>
         <translation>Lien</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>Supprimer tous les liens du LinkGrabber ?</translation>
     </message>
@@ -20309,47 +20413,39 @@ Envoyer quand même ?</translation>
         <translation>Presse-papiers</translation>
     </message>
     <message>
-        <location line="+28"/>
         <source>Add links to the Link Grabber</source>
-        <translation>Ajouter des liens au LinkGrabber</translation>
+        <translation type="vanished">Ajouter des liens au LinkGrabber</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links, or text with links in it:</source>
-        <translation>Liens, ou texte contenant des liens :</translation>
+        <translation type="vanished">Liens, ou texte contenant des liens :</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Package Name:</source>
-        <translation>Nom du paquet :</translation>
+        <translation type="vanished">Nom du paquet :</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>optional</source>
-        <translation>facultatif</translation>
+        <translation type="vanished">facultatif</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>All links found go into one package of this name</source>
-        <translation>Tous les liens trouvés vont dans un paquet portant ce nom</translation>
+        <translation type="vanished">Tous les liens trouvés vont dans un paquet portant ce nom</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Archive passwords (one per line, optional):</source>
-        <translation>Mots de passe d&apos;archive (un par ligne, facultatif) :</translation>
+        <translation type="vanished">Mots de passe d&apos;archive (un par ligne, facultatif) :</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Deep crawl: look for hoster links on the pages too</source>
-        <translation>Analyse approfondie : chercher aussi des liens d&apos;hébergeurs dans les pages</translation>
+        <translation type="vanished">Analyse approfondie : chercher aussi des liens d&apos;hébergeurs dans les pages</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
-        <translation>Un lien qu&apos;aucun plugin ne connaît est chargé comme page web, et chaque lien d&apos;hébergeur qu&apos;elle contient est ajouté. Plus long.</translation>
+        <translation type="vanished">Un lien qu&apos;aucun plugin ne connaît est chargé comme page web, et chaque lien d&apos;hébergeur qu&apos;elle contient est ajouté. Plus long.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+31"/>
         <source>Add Links</source>
         <translation>Ajouter des liens</translation>
     </message>
@@ -20359,18 +20455,23 @@ Envoyer quand même ?</translation>
         <translation>Non connecté au noyau eMule.</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+165"/>
         <source>Archive passwords: %1</source>
         <translation>Mots de passe d&apos;archive : %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+56"/>
+        <location line="+2"/>
+        <source>Download to: %1</source>
+        <translation>Télécharger dans : %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+60"/>
         <source>%1 online</source>
         <translation>%1 en ligne</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-58"/>
         <source>%1 offline</source>
         <translation>%1 hors ligne</translation>
     </message>
@@ -20380,7 +20481,7 @@ Envoyer quand même ?</translation>
         <translation>%1 en vérification</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Checking...</source>
         <translation>Vérification...</translation>
     </message>
@@ -36608,7 +36709,8 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-548"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-585"/>
+        <location line="+37"/>
         <source>Moving</source>
         <translation>Déplacement</translation>
     </message>

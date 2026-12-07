@@ -2231,6 +2231,59 @@ There is already a friend with same IP address and port available.</source>
     </message>
 </context>
 <context>
+    <name>eMule::AddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+37"/>
+        <source>Package Name:</source>
+        <translation>套件名稱：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>optional</source>
+        <translation>選填</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Archive passwords (one per line, optional):</source>
+        <translation>壓縮檔密碼（每行一個，選填）：</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download to:</source>
+        <translation>下載到:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The files are saved in this folder and shared from there. Empty: the incoming folder</source>
+        <translation>檔案儲存到此資料夾並從這裡分享。留空: 下載完成資料夾</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Choose a folder</source>
+        <translation>選擇資料夾</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Add paused</source>
+        <translation>以暫停狀態加入</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The downloads wait until you resume them</source>
+        <translation>下載將等待，直到您繼續它們</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Give the full path of the download folder.</source>
+        <translation>請填寫下載資料夾的完整路徑。</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Download to</source>
+        <translation>下載到</translation>
+    </message>
+</context>
+<context>
     <name>eMule::AddNzbFilesDialog</name>
     <message>
         <location filename="../src/gui/dialogs/AddNzbFilesDialog.cpp" line="+15"/>
@@ -11534,7 +11587,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 <context>
     <name>eMule::Ed3kRoomFinder</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+60"/>
+        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+61"/>
         <source>Words of the room title</source>
         <translation>聊天室標題中的字詞</translation>
     </message>
@@ -11552,6 +11605,16 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <location line="+1"/>
         <source>Search friends&apos; rooms</source>
         <translation>搜尋好友的聊天室</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove the rooms found by searching. Rooms your friends recommend stay</source>
+        <translation>移除搜尋找到的房間。好友推薦的房間保留</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -11579,7 +11642,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>列出至</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+97"/>
         <source>(no title)</source>
         <translation>（無標題）</translation>
     </message>
@@ -11604,7 +11667,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>自己的房間</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>The ed3k node is not running</source>
         <translation>ed3k 節點未執行</translation>
     </message>
@@ -11614,7 +11677,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>請輸入至少 3 個字元的字詞</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+46"/>
         <source>A search for friends&apos; rooms is running</source>
         <translation>正在搜尋好友的聊天室</translation>
     </message>
@@ -11669,7 +11732,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         </translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+30"/>
         <source>Open</source>
         <translation>開放</translation>
     </message>
@@ -15440,6 +15503,34 @@ Towards it: %2</source>
     </message>
 </context>
 <context>
+    <name>eMule::GrabberAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+32"/>
+        <source>Add links to the Link Grabber</source>
+        <translation>新增連結到 LinkGrabber</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links, or text with links in it:</source>
+        <translation>連結，或包含連結的文字：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All links found go into one package of this name</source>
+        <translation>找到的所有連結都放入一個此名稱的包</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Deep crawl: look for hoster links on the pages too</source>
+        <translation>深度解析：同時在網頁中尋找檔案空間連結</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
+        <translation>沒有外掛識別的連結會作為網頁載入，並加入其中的所有檔案空間連結。耗時較長。</translation>
+    </message>
+</context>
+<context>
     <name>eMule::HashProgressBar</name>
     <message>
         <location filename="../src/gui/controls/HashProgressBar.cpp" line="+40"/>
@@ -15540,6 +15631,24 @@ Towards it: %2</source>
     <message>
         <source>Pending: %1 credits</source>
         <translation type="vanished">待結算：%1 點數</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="-22"/>
+        <source>Add hoster links</source>
+        <translation>新增檔案空間連結</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links to files at hosters, one per line:</source>
+        <translation>檔案空間檔案連結,每行一個:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The links download under one entry, into a folder of this name</source>
+        <translation>這些連結以一個項目下載到以此命名的資料夾中</translation>
     </message>
 </context>
 <context>
@@ -15859,7 +15968,7 @@ Towards it: %2</source>
         <translation type="vanished">代理下載...</translation>
     </message>
     <message>
-        <location line="+904"/>
+        <location line="+897"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>代理會得知該連結和您的位址。繼續？</translation>
     </message>
@@ -15954,7 +16063,7 @@ Continue?</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-1552"/>
+        <location line="-1545"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>找不到此檔案空間的進階帳號上傳者，將重試</translation>
     </message>
@@ -15975,7 +16084,7 @@ Continue?</source>
         <translation type="vanished">無法連線至代理，將重試</translation>
     </message>
     <message>
-        <location line="+952"/>
+        <location line="+945"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>啟用點數代理下載...</translation>
     </message>
@@ -16062,7 +16171,7 @@ Continue?</source>
         <translation type="vanished">選項...</translation>
     </message>
     <message>
-        <location line="-1177"/>
+        <location line="-1170"/>
         <source>File Name</source>
         <translation>檔案名稱</translation>
     </message>
@@ -16109,41 +16218,36 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+148"/>
-        <location line="+41"/>
+        <location line="+151"/>
+        <location line="+17"/>
         <source>Hoster links</source>
         <translation>檔案空間連結</translation>
     </message>
     <message>
-        <location line="-28"/>
         <source>Add hoster links</source>
-        <translation>新增檔案空間連結</translation>
+        <translation type="vanished">新增檔案空間連結</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links to files at hosters, one per line:</source>
-        <translation>檔案空間檔案連結,每行一個:</translation>
+        <translation type="vanished">檔案空間檔案連結,每行一個:</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+1160"/>
+        <location line="+1155"/>
         <source>Package Name:</source>
         <translation>套件名稱：</translation>
     </message>
     <message>
-        <location line="-1158"/>
         <source>optional</source>
-        <translation>選填</translation>
+        <translation type="vanished">選填</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+1160"/>
+        <location line="+3"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>這些連結以一個項目下載到以此命名的資料夾中</translation>
     </message>
     <message>
-        <location line="-1144"/>
-        <location line="+11"/>
+        <location line="-1158"/>
+        <location line="+14"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
         <translation>未連線到 eMule 核心。</translation>
@@ -16155,12 +16259,12 @@ Continue?</source>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+985"/>
+        <location line="+996"/>
         <source>Open DLC</source>
         <translation>開啟 DLC</translation>
     </message>
     <message>
-        <location line="-1050"/>
+        <location line="-1061"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>無法讀取 %1。</translation>
@@ -16200,12 +16304,12 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+204"/>
+        <location line="+213"/>
         <source>%1 of %2 complete</source>
         <translation>已完成 %1/%2</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+38"/>
         <source>Mirror %1 of %2</source>
         <translation>鏡像 %1 / %2</translation>
     </message>
@@ -16226,7 +16330,7 @@ Continue?</source>
         <translation>ed3k 已知:每個區塊均經驗證,有節點協助</translation>
     </message>
     <message>
-        <location line="-868"/>
+        <location line="-861"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>正在尋找此檔案空間的點數代理</translation>
     </message>
@@ -16318,7 +16422,7 @@ Continue?</source>
         <translation>上傳 (%1)</translation>
     </message>
     <message>
-        <location line="+573"/>
+        <location line="+566"/>
         <source>ed3k + credit proxy</source>
         <translation>ed3k + 點數代理</translation>
     </message>
@@ -16353,13 +16457,13 @@ Continue?</source>
         <translation>繼續</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+697"/>
+        <location line="-659"/>
+        <location line="+690"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-970"/>
+        <location line="-963"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>壓縮檔需要密碼（設定密碼…）</translation>
     </message>
@@ -16473,34 +16577,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1291"/>
+        <location line="+1284"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1277"/>
-        <location line="+784"/>
+        <location line="-1270"/>
+        <location line="+777"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-783"/>
+        <location line="-776"/>
         <source>Links to files at hosters, one per line</source>
         <translation>檔案空間上檔案的連結，每行一個</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+782"/>
+        <location line="+775"/>
         <source>Open DLC...</source>
         <translation>開啟 DLC...</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-774"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>新增連結容器（.dlc、.rsdf、.ccf）中的連結；也可以將其拖放到此處</translation>
     </message>
     <message>
-        <location line="+656"/>
+        <location line="+649"/>
         <location line="+28"/>
         <source>not verified</source>
         <translation>未驗證</translation>
@@ -19733,23 +19837,23 @@ Post anyway?</source>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+119"/>
-        <location line="+15"/>
-        <location line="+366"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
+        <location line="+100"/>
+        <location line="+17"/>
+        <location line="+375"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-606"/>
-        <location line="+368"/>
+        <location line="-598"/>
+        <location line="+360"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-359"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>要解析到清單中的連結，每行一個</translation>
     </message>
@@ -19765,12 +19869,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-32"/>
         <source>Removes every link and stops the crawling</source>
         <translation>移除所有連結並停止解析</translation>
     </message>
@@ -19800,7 +19904,7 @@ Post anyway?</source>
         <translation>連結</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>要從 LinkGrabber 中移除所有連結嗎？</translation>
     </message>
@@ -19810,47 +19914,39 @@ Post anyway?</source>
         <translation>剪貼簿</translation>
     </message>
     <message>
-        <location line="+28"/>
         <source>Add links to the Link Grabber</source>
-        <translation>新增連結到 LinkGrabber</translation>
+        <translation type="vanished">新增連結到 LinkGrabber</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links, or text with links in it:</source>
-        <translation>連結，或包含連結的文字：</translation>
+        <translation type="vanished">連結，或包含連結的文字：</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Package Name:</source>
-        <translation>套件名稱：</translation>
+        <translation type="vanished">套件名稱：</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>optional</source>
-        <translation>選填</translation>
+        <translation type="vanished">選填</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>All links found go into one package of this name</source>
-        <translation>找到的所有連結都放入一個此名稱的包</translation>
+        <translation type="vanished">找到的所有連結都放入一個此名稱的包</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Archive passwords (one per line, optional):</source>
-        <translation>壓縮檔密碼（每行一個，選填）：</translation>
+        <translation type="vanished">壓縮檔密碼（每行一個，選填）：</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Deep crawl: look for hoster links on the pages too</source>
-        <translation>深度解析：同時在網頁中尋找檔案空間連結</translation>
+        <translation type="vanished">深度解析：同時在網頁中尋找檔案空間連結</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
-        <translation>沒有外掛識別的連結會作為網頁載入，並加入其中的所有檔案空間連結。耗時較長。</translation>
+        <translation type="vanished">沒有外掛識別的連結會作為網頁載入，並加入其中的所有檔案空間連結。耗時較長。</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+31"/>
         <source>Add Links</source>
         <translation>新增連結</translation>
     </message>
@@ -19860,18 +19956,23 @@ Post anyway?</source>
         <translation>未連線到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+165"/>
         <source>Archive passwords: %1</source>
         <translation>壓縮檔密碼：%1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+56"/>
+        <location line="+2"/>
+        <source>Download to: %1</source>
+        <translation>下載到: %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+60"/>
         <source>%1 online</source>
         <translation>在線上 %1</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-58"/>
         <source>%1 offline</source>
         <translation>離線 %1</translation>
     </message>
@@ -19881,7 +19982,7 @@ Post anyway?</source>
         <translation>檢查中 %1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Checking...</source>
         <translation>正在檢查...</translation>
     </message>
@@ -35686,7 +35787,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-548"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-585"/>
+        <location line="+37"/>
         <source>Moving</source>
         <translation>正在移動</translation>
     </message>

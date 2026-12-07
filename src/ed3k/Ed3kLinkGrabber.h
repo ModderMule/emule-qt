@@ -45,6 +45,8 @@ public:
         QStringList passwords;   ///< archive passwords for the unpack
         QString source;          ///< where its links came from (a page, a container, the clipboard)
         qint64 added = 0;        ///< ms since the epoch
+        bool paused = false;     ///< its downloads start paused (Add Links "Add paused")
+        QString destDir;         ///< Add Links "Download to"; empty: incoming
     };
 
     struct Link {
@@ -64,9 +66,10 @@ public:
     struct Backend {
         /// checks @p urls; the results come to onLinkChecked(). False: no check possible
         std::function<bool(const QStringList& urls)> check;
-        /// one download per entry of @p files in a new package; the ids
+        /// one download per entry of @p files in a new package (@p paused: waiting, @p destDir:
+        /// where they land, empty: incoming); the ids
         std::function<QList<quint32>(const QList<QStringList>& files, const QString& package,
-                                     const QStringList& passwords)> add;
+                                     const QStringList& passwords, bool paused, const QString& destDir)> add;
         /// whether @p url is a hoster download already
         std::function<bool(const QString& url)> isItem;
         /// whether the user removed @p url from the downloads (the clipboard skips it)
@@ -118,13 +121,16 @@ public:
 
     /// Crawls the http(s) links in @p text. @p clipboard: links no plugin takes are dropped
     /// first (no network). @p deep: every hoster link on the pages. @p package, @p passwords:
-    /// given to what is found. A token; 0: nothing to do (no links, too much, no resolver).
+    /// given to what is found. @p paused: their packages start their downloads paused.
+    /// @p destDir: their packages download there (empty: incoming).
+    /// A token; 0: nothing to do (no links, too much, no resolver).
     quint64 grab(const QString& text, const QString& source, bool deep, const QString& package,
-                 const QStringList& passwords, Mode mode, bool clipboard = false);
+                 const QStringList& passwords, Mode mode, bool clipboard = false, bool paused = false,
+                 const QString& destDir = {});
     /// Adds links found elsewhere (their own package and passwords win over @p package).
     /// The number added (dupes of the list skipped).
     int add(const QList<ResolverLink>& links, const QString& source, const QString& package = {},
-            const QStringList& passwords = {});
+            const QStringList& passwords = {}, bool paused = false, const QString& destDir = {});
 
     /// A link check's result (Ed3kHosterJoin::linkChecked); @p status a LinkStatus value.
     void onLinkChecked(const QString& url, int status, const QString& host, const QString& name, std::uint64_t size);
@@ -180,6 +186,8 @@ private:
         QStringList passwords;
         Mode mode = Mode::List;
         bool clipboard = false;        ///< skips links listed or removed
+        bool paused = false;           ///< Package::paused
+        QString destDir;               ///< Package::destDir
         int open = 0;                  ///< its crawls not answered yet
         QList<ResolverLink> found;     ///< Mode::Ask: collected
         QString code;                  ///< the last failure
@@ -196,7 +204,8 @@ private:
     void pump();
     void crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code);
     /// The package for a link of @p source: @p name, or one of that name made now.
-    quint32 packageFor(const QString& name, const QString& source, const QStringList& passwords);
+    quint32 packageFor(const QString& name, const QString& source, const QStringList& passwords,
+                       bool paused = false, const QString& destDir = {});
     void dropEmptyPackages();
     void touchLink(quint32 id);
     void touchPackage(quint32 id);

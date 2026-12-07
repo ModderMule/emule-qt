@@ -10,6 +10,7 @@
 #include "controls/AbstractListView.h"
 
 #include <QCborMap>
+#include <QHash>
 #include <QMap>
 #include <QPointer>
 #include <QWidget>
@@ -36,11 +37,13 @@ public:
     void setIpcClient(IpcClient* ipc);
     /// The resolver crawls pages: the Add Links dialog offers "Deep crawl".
     void setDeepCrawl(bool on) { m_deep = on; }
-    /// Asks for links (text, package, passwords, deep crawl); they are crawled into the list.
+    /// Asks for links (text, package, passwords, deep crawl, folder, paused); they are crawled into the list.
     void promptAddLinks(const QStringList& prefill = {});
     /// Crawls the http(s) links of @p text into the list. @p clipboard: only links a plugin takes.
+    /// @p paused: their downloads start paused. @p destDir: they download there (empty: incoming).
     void grab(const QString& text, const QString& source, bool deep = false, const QString& package = {},
-              const QStringList& passwords = {}, bool clipboard = false);
+              const QStringList& passwords = {}, bool clipboard = false, bool paused = false,
+              const QString& destDir = {});
     [[nodiscard]] int linkCount() const { return int(m_links.size()); }
 
 signals:
@@ -88,6 +91,8 @@ private:
     QMap<qint64, QCborMap> m_links;
     QMap<qint64, QTreeWidgetItem*> m_packageRows;
     QMap<qint64, QTreeWidgetItem*> m_linkRows;
+    /// packages the user expanded (true) or collapsed (false); the rest follow their link count
+    QHash<qint64, bool> m_userExpanded;
 };
 
 } // namespace eMule

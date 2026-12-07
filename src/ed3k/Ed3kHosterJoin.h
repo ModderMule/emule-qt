@@ -179,6 +179,8 @@ public:
         int mirrorNo = 0;            ///< which of the file's links url is (0: the first)
         quint32 packageId = 0;       ///< 0: no package; else the group it was added in
         QString package;             ///< the package's name; its folder under incoming
+        /// Add Links "Download to": where the file lands (its package folder in it); empty: incoming
+        QString destDir;
         QStringList passwords;       ///< archive passwords (a container's), tried by the unpack
         /// chosen archive entries (hoster.md §6.1): first volume's name, lower case → paths;
         /// the unpack writes only those. Empty: everything
@@ -270,19 +272,23 @@ public:
     void stop() override;
 
     /// Every http(s) link in @p text becomes an item (duplicates skipped); their ids.
-    /// @p package: see addMirrored().
-    QList<quint32> addLinks(const QString& text, const QString& package = {}, quint32 packageId = 0);
+    /// @p package, @p paused, @p destDir: see addMirrored().
+    QList<quint32> addLinks(const QString& text, const QString& package = {}, quint32 packageId = 0,
+                            bool paused = false, const QString& destDir = {});
     /// One item per entry of @p files: its first link, the others mirrors to go on with
     /// when that one fails or is stuck. An entry with any link already an item is skipped.
     /// @p package not empty: the items form a new package of that name (never nested).
     /// @p packageId an existing package: they join it instead (wins over @p package).
     /// @p passwords: archive passwords for the unpack (a container's)
     /// @p keptEntries: the archive entries to extract (Item::keptEntries)
+    /// @p paused: new items wait as Paused until resumed
+    /// @p destDir: an absolute folder the files land in (shared from there); empty: incoming
     /// a temp dir back (disk plugged in again): its items taken up
     void rescanTempDirs() { scanTempDirs(); }
     QList<quint32> addMirrored(const QList<QStringList>& files, const QString& package = {},
                                quint32 packageId = 0, const QStringList& passwords = {},
-                               const QHash<QString, QStringList>& keptEntries = {});
+                               const QHash<QString, QStringList>& keptEntries = {}, bool paused = false,
+                               const QString& destDir = {});
     /// The archive entries to extract of package @p packageId (0: item @p itemId alone), hoster.md
     /// §6.1; empty: everything. false: nothing matched, or its unpack ran or runs already.
     bool setKeptEntries(quint32 packageId, quint32 itemId, const QHash<QString, QStringList>& entries);

@@ -111,7 +111,8 @@ bool Ed3kLinkGrabber::canDeepCrawl() const
 }
 
 quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool deep, const QString& package,
-                              const QStringList& passwords, Mode mode, bool clipboard)
+                              const QStringList& passwords, Mode mode, bool clipboard, bool paused,
+                              const QString& destDir)
 {
     if (!m_resolver || text.size() > kMaxTextBytes)
         return 0;
@@ -131,6 +132,8 @@ quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool d
     g.passwords = cleanPasswords(passwords);
     g.mode = mode;
     g.clipboard = clipboard;
+    g.paused = paused;
+    g.destDir = destDir.trimmed();
     g.open = int(urls.size());
     m_grabs[token] = g;
     for (const QString& u : std::as_const(urls))
@@ -148,7 +151,7 @@ quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool d
 }
 
 int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source, const QString& package,
-                         const QStringList& passwords)
+                         const QStringList& passwords, bool paused, const QString& destDir)
 {
     const QString given = cleanName(package);
     const QStringList givenPw = cleanPasswords(passwords);
@@ -177,7 +180,8 @@ int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source
         }
         if (pkg.isEmpty())
             pkg = QUrl(k.url).host();
-        k.packageId = packageFor(pkg, source, mergePasswords(cleanPasswords(l.passwords), givenPw));
+        k.packageId =
+            packageFor(pkg, source, mergePasswords(cleanPasswords(l.passwords), givenPw), paused, destDir);
         m_byUrl.insert(k.url, k.id);
         m_links[k.id] = k;
         touchLink(k.id);
@@ -216,7 +220,7 @@ void Ed3kLinkGrabber::onLinkChecked(const QString& url, int status, const QStrin
         const auto p = m_packages.find(k.packageId);
         if (!want.isEmpty() && p != m_packages.end() && p->second.name != want) {
             const Package old = p->second;
-            k.packageId = packageFor(want, old.source, old.passwords);
+            k.packageId = packageFor(want, old.source, old.passwords, old.paused, old.destDir);
             touchPackage(old.id);
             touchPackage(k.packageId);
             dropEmptyPackages();
@@ -262,10 +266,15 @@ quint32 Ed3kLinkGrabber::moveLinks(const QList<quint32>& linkIds, quint32 packag
         // a new package: the passwords of the packages its links leave
         QStringList pw;
         QString source;
+        bool paused = false;
+        QString destDir;
         for (const quint32 id : linkIds)
             if (const Link* k = link(id))
                 if (const Package* p = package(k->packageId)) {
                     pw = mergePasswords(pw, p->passwords);
+                    paused = paused || p->paused;
+                    if (destDir.isEmpty())
+                        destDir = p->destDir;
                     if (source.isEmpty())
                         source = p->source;
                 }
@@ -273,6 +282,8 @@ quint32 Ed3kLinkGrabber::moveLinks(const QList<quint32>& linkIds, quint32 packag
         p.id = m_nextPackage++;
         p.name = n;
         p.passwords = pw;
+        p.paused = paused;
+        p.destDir = destDir;
         p.source = source;
         p.added = nowMs();
         m_packages[p.id] = p;
@@ -431,7 +442,8 @@ QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const 
         QList<QStringList> files;
         for (const quint32 id : ids)
             files.append(QStringList{m_links[id].url});
-        added += m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{});
+        added += m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{}, p && p->paused,
+                               p ? p->destDir : QString());
         done += ids;
         logHoster(QStringLiteral("link grabber: %1 link(s) of %2 start downloading")
                       .arg(ids.size())
@@ -510,6 +522,8 @@ void Ed3kLinkGrabber::load()
             p.passwords << pw.toString();
         p.source = o.value(QStringLiteral("source")).toString();
         p.added = o.value(QStringLiteral("added")).toInteger();
+        p.paused = o.value(QStringLiteral("paused")).toBool(false);
+        p.destDir = o.value(QStringLiteral("destDir")).toString();
         if (p.id == 0 || m_packages.contains(p.id))
             continue;
         m_packages[p.id] = p;
@@ -550,7 +564,9 @@ void Ed3kLinkGrabber::save()
                                 {QStringLiteral("name"), p.name},
                                 {QStringLiteral("passwords"), QJsonArray::fromStringList(p.passwords)},
                                 {QStringLiteral("source"), p.source},
-                                {QStringLiteral("added"), p.added}});
+                                {QStringLiteral("added"), p.added},
+                                {QStringLiteral("paused"), p.paused},
+                                {QStringLiteral("destDir"), p.destDir}});
     QJsonArray links;
     for (const auto& [id, k] : m_links) {
         QJsonObject o{{QStringLiteral("id"), qint64(id)},
@@ -633,7 +649,7 @@ void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links,
     if (g.clipboard)   // a copied folder link: its files already listed or removed stay out
         fresh.removeIf([this](const ResolverLink& l) { return knownToBackend(l.url); });
     if (g.mode == Mode::List)
-        add(fresh, g.source, g.package, g.passwords);
+        add(fresh, g.source, g.package, g.passwords, g.paused, g.destDir);
     else
         for (const ResolverLink& l : std::as_const(fresh))
             if (std::none_of(g.found.cbegin(), g.found.cend(), [&l](const ResolverLink& f) { return f.url == l.url; })) {
@@ -657,7 +673,8 @@ bool Ed3kLinkGrabber::knownToBackend(const QString& url) const
     return (m_backend.isItem && m_backend.isItem(url)) || (m_backend.wasRemoved && m_backend.wasRemoved(url));
 }
 
-quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, const QStringList& passwords)
+quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, const QStringList& passwords,
+                                    bool paused, const QString& destDir)
 {
     for (auto& [id, p] : m_packages)
         if (p.name.compare(name, Qt::CaseInsensitive) == 0) {
@@ -665,12 +682,17 @@ quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, 
                 p.passwords = pw;
                 touchPackage(id);
             }
+            p.paused = p.paused || paused;   // one paused add holds the whole package
+            if (!destDir.isEmpty())
+                p.destDir = destDir;         // the last "Download to" given wins
             return id;
         }
     Package p;
     p.id = m_nextPackage++;
     p.name = name;
     p.passwords = passwords;
+    p.paused = paused;
+    p.destDir = destDir;
     p.source = source.left(1024);
     p.added = nowMs();
     m_packages[p.id] = p;

@@ -5,7 +5,8 @@
 #include "panels/LinkGrabberPanel.h"
 
 #include "app/IpcClient.h"
-#include "dialogs/FitDialog.h"
+#include "app/UiState.h"
+#include "dialogs/AddLinksDialog.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterLinkStatus.h"
@@ -17,11 +18,10 @@
 
 #include <QApplication>
 #include <QCborArray>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -29,7 +29,6 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSet>
 #include <QTreeWidget>
@@ -134,6 +133,15 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
 
+    // the user's own expand/collapse wins over the link count rule
+    const auto userToggled = [this](QTreeWidgetItem* row, bool on) {
+        if (m_filling || row->parent())
+            return;
+        if (const qint64 id = row->data(ColName, kPackageIdRole).toLongLong(); id != 0)
+            m_userExpanded.insert(id, on);
+    };
+    connect(m_tree, &QTreeWidget::itemExpanded, this, [userToggled](QTreeWidgetItem* row) { userToggled(row, true); });
+    connect(m_tree, &QTreeWidget::itemCollapsed, this, [userToggled](QTreeWidgetItem* row) { userToggled(row, false); });
     connect(addBtn, &QPushButton::clicked, this, [this] { promptAddLinks(); });
     connect(m_startBtn, &QPushButton::clicked, this, [this] { confirm(m_packageRows.keys(), {}); });
     connect(m_clearBtn, &QPushButton::clicked, this, [this] {
@@ -181,44 +189,16 @@ void LinkGrabberPanel::setIpcClient(IpcClient* ipc)
 
 void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
 {
-    FitDialog dlg(this);
-    dlg.setWindowTitle(tr("Add links to the Link Grabber"));
-    auto* layout = new QVBoxLayout(&dlg);
-    layout->addWidget(new QLabel(tr("Links, or text with links in it:"), &dlg));
     // nothing handed in: the clipboard's http(s) links, if any
-    const QStringList links = prefill.isEmpty() ? Clipboard::httpLinksIn(Clipboard::text()) : prefill;
-    auto* edit = new QPlainTextEdit(links.join(QLatin1Char('\n')), &dlg);
-    edit->selectAll();
-    layout->addWidget(edit);
-    auto* packageRow = new QHBoxLayout;
-    packageRow->addWidget(new QLabel(tr("Package Name:"), &dlg));
-    auto* packageEdit = new QLineEdit(&dlg);
-    packageEdit->setPlaceholderText(tr("optional"));
-    packageEdit->setToolTip(tr("All links found go into one package of this name"));
-    packageRow->addWidget(packageEdit, 1);
-    layout->addLayout(packageRow);
-    layout->addWidget(new QLabel(tr("Archive passwords (one per line, optional):"), &dlg));
-    auto* passwordEdit = new QPlainTextEdit(&dlg);
-    passwordEdit->setMaximumHeight(60);
-    layout->addWidget(passwordEdit);
-    auto* deep = new QCheckBox(tr("Deep crawl: look for hoster links on the pages too"), &dlg);
-    deep->setToolTip(tr("A link no plugin knows is loaded as a web page, and every hoster link on it is "
-                        "added. Takes longer."));
-    deep->setVisible(m_deep);
-    layout->addWidget(deep);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
+    GrabberAddLinksDialog dlg(prefill.isEmpty() ? Clipboard::httpLinksIn(Clipboard::text()) : prefill, m_deep, m_ipc, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
-    grab(edit->toPlainText(), tr("Add Links"), m_deep && deep->isChecked(), packageEdit->text(),
-         lines(passwordEdit->toPlainText()));
+    grab(dlg.linksText(), tr("Add Links"), dlg.deepCrawl(), dlg.packageName(), dlg.passwords(), false,
+         dlg.addPaused(), dlg.downloadDir());
 }
 
 void LinkGrabberPanel::grab(const QString& text, const QString& source, bool deep, const QString& package,
-                            const QStringList& passwords, bool clipboard)
+                            const QStringList& passwords, bool clipboard, bool paused, const QString& destDir)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Link Grabber"), tr("Not connected to the eMule core."));
@@ -232,6 +212,8 @@ void LinkGrabberPanel::grab(const QString& text, const QString& source, bool dee
     req.append(QCborArray::fromStringList(passwords));
     req.append(false);   // into the list
     req.append(clipboard);
+    req.append(paused);
+    req.append(destDir);   // empty: incoming
     QPointer<LinkGrabberPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self, clipboard](const IpcMessage& r) {
         // the clipboard asks quietly: a copied text without new links is no error
@@ -305,8 +287,7 @@ void LinkGrabberPanel::upsertPackage(const QCborMap& p)
         row = new GrabberRow(m_tree);
         row->setData(ColName, kPackageIdRole, id);
         row->setIcon(ColName, menuIcon("FolderOpen.ico"));
-        row->setExpanded(true);
-        m_packageRows.insert(id, row);
+        m_packageRows.insert(id, row);   // expanded by updatePackage()
     }
     row->setToolTip(ColSource, p.value(QStringLiteral("source")).toString());
     row->setText(ColSource, p.value(QStringLiteral("source")).toString());
@@ -345,6 +326,7 @@ void LinkGrabberPanel::removeLink(qint64 id)
 void LinkGrabberPanel::removePackage(qint64 id)
 {
     m_packages.remove(id);
+    m_userExpanded.remove(id);
     QTreeWidgetItem* row = m_packageRows.take(id);
     if (!row)
         return;
@@ -382,7 +364,12 @@ void LinkGrabberPanel::updatePackage(qint64 id)
     m_filling = true;
     row->setText(ColName, QStringLiteral("%1 (%2)").arg(argStr(p.value(QStringLiteral("name")).toString()), argStr(row->childCount())));
     const QStringList pw = p.value(QStringLiteral("passwords")).toVariant().toStringList();
-    row->setToolTip(ColName, pw.isEmpty() ? QString() : tr("Archive passwords: %1").arg(pw.join(QStringLiteral(", "))));
+    QStringList tip;
+    if (!pw.isEmpty())
+        tip << tr("Archive passwords: %1").arg(pw.join(QStringLiteral(", ")));
+    if (const QString dest = p.value(QStringLiteral("destDir")).toString(); !dest.isEmpty())
+        tip << tr("Download to: %1").arg(QDir::toNativeSeparators(dest));
+    row->setToolTip(ColName, tip.join(QLatin1Char('\n')));
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
@@ -392,6 +379,10 @@ void LinkGrabberPanel::updatePackage(qint64 id)
     if (checking > 0)
         status += QStringLiteral(", ") + tr("%1 checking").arg(checking);
     row->setText(ColStatus, status);
+    // big packages start collapsed (uistate.yml grabberExpandMaxLinks)
+    const bool expand = m_userExpanded.value(id, row->childCount() <= theUiState.grabberExpandMaxLinks());
+    if (row->isExpanded() != expand)
+        row->setExpanded(expand);
     m_filling = was;
 }
 

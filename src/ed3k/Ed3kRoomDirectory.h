@@ -75,6 +75,8 @@ public:
     /// no word of 3 characters).
     bool search(const QString& words);
     [[nodiscard]] bool searching() const { return m_searching; }
+    /// Ends the search and drops what searches found (Kad, own matches); friends' rooms stay.
+    void clearSearch();
     /// Asks every friend but those setSkip() leaves out; State: no node, Busy: one runs or too
     /// soon, NotFound: no friend to ask.
     ::ed3k::Result<> askFriends();

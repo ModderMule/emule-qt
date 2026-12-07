@@ -104,6 +104,8 @@ struct Backend {
     QSet<QString> items;   ///< hoster downloads there are
     QSet<QString> removed; ///< removed by the user
     QList<std::tuple<QList<QStringList>, QString, QStringList>> added;
+    QList<bool> addedPaused;
+    QStringList addedDirs;
     bool answer = true;
     Ed3kLinkGrabber* grabber = nullptr;
 
@@ -117,8 +119,11 @@ struct Backend {
                                            offline.contains(u) ? QString() : QUrl(u).fileName(), 0);
             return true;
         };
-        b.add = [this](const QList<QStringList>& files, const QString& package, const QStringList& passwords) {
+        b.add = [this](const QList<QStringList>& files, const QString& package, const QStringList& passwords,
+                       bool paused, const QString& destDir) {
             added.append({files, package, passwords});
+            addedPaused.append(paused);
+            addedDirs.append(destDir);
             QList<quint32> ids;
             for (qsizetype i = 0; i < files.size(); ++i)
                 ids << quint32(100 + i);
@@ -316,6 +321,68 @@ private slots:
         // a single link
         g.confirm({}, {byName(g, QStringLiteral("o.mkv"))->id}, false);
         QCOMPARE(std::get<1>(b.added.last()), QStringLiteral("o"));
+    }
+
+    void pausedPackageStartsPaused()
+    {
+        QTemporaryDir tmp;
+        quint32 pid = 0;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("p.part1.rar"))}, {}, {}, {}, true);
+            g.add({link(QStringLiteral("q.mkv"))}, {});
+            pid = byName(g, QStringLiteral("p.part1.rar"))->packageId;
+            QVERIFY(g.package(pid)->paused);
+            QVERIFY(!g.package(byName(g, QStringLiteral("q.mkv"))->packageId)->paused);
+            // an unpaused add to the paused package keeps it paused
+            g.add({link(QStringLiteral("p.part2.rar"))}, {});
+            QVERIFY(g.package(pid)->paused);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        g.setBackend(b.make());
+        g.load();
+        QVERIFY(g.package(pid) && g.package(pid)->paused);
+        g.confirm({pid}, {}, true);
+        g.confirm({}, {byName(g, QStringLiteral("q.mkv"))->id}, true);
+        QCOMPARE(b.addedPaused, (QList<bool>{true, false}));
+    }
+
+    /// "Download to": kept with the package (over a load too), handed on at Start Downloads;
+    /// a later add with a folder moves the package there
+    void packageDownloadDir()
+    {
+        QTemporaryDir tmp;
+        const QString dir = QStringLiteral("/data/dl");
+        quint32 pid = 0;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("d.part1.rar"))}, {}, {}, {}, false, dir);
+            g.add({link(QStringLiteral("e.mkv"))}, {});
+            pid = byName(g, QStringLiteral("d.part1.rar"))->packageId;
+            QCOMPARE(g.package(pid)->destDir, dir);
+            QVERIFY(g.package(byName(g, QStringLiteral("e.mkv"))->packageId)->destDir.isEmpty());
+            g.add({link(QStringLiteral("d.part2.rar"))}, {});   // no folder: keeps the package's
+            QCOMPARE(g.package(pid)->destDir, dir);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        g.setBackend(b.make());
+        g.load();
+        QVERIFY(g.package(pid) && g.package(pid)->destDir == dir);
+        g.confirm({pid}, {}, true);
+        g.confirm({}, {byName(g, QStringLiteral("e.mkv"))->id}, true);
+        QCOMPARE(b.addedDirs, (QStringList{dir, QString()}));
     }
 
     void grabCrawlsIntoList()

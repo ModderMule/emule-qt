@@ -45,6 +45,8 @@ private:
     void setFound(const QCborArray& rooms);
     void search();
     void askFriends();
+    /// Drops the rooms searches found; friends' rooms stay.
+    void clearSearch();
     /// The friends button: greyed while a search runs and 5 min after, its tooltip says why.
     void updateButtons();
     void showMenu(const QPoint& pos);
@@ -55,6 +57,7 @@ private:
     QPushButton* m_search = nullptr;
     QPushButton* m_friends = nullptr;
     QLabel* m_status = nullptr;
+    QPushButton* m_clear = nullptr;   ///< shown while rows from a search are listed
     QTreeWidget* m_tree = nullptr;
     QTimer m_again;                ///< friends may be asked again then
     std::function<bool(const QString&)> m_isMember;

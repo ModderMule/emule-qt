@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "panels/HosterPanel.h"
+#include "dialogs/AddLinksDialog.h"
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/FitDialog.h"
 #include "utils/Log.h"
@@ -63,7 +64,6 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
-#include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QRadioButton>
@@ -631,7 +631,7 @@ void HosterPanel::addLinks(const QStringList& links, const QString& package)
 }
 
 void HosterPanel::addLinks(const QList<QStringList>& files, const QString& package, qint64 packageId,
-                           const QStringList& passwords)
+                           const QStringList& passwords, bool paused, const QString& destDir)
 {
     if (!m_ipc || files.isEmpty())
         return;
@@ -651,6 +651,9 @@ void HosterPanel::addLinks(const QList<QStringList>& files, const QString& packa
     req.append(package.trimmed());
     req.append(packageId);
     req.append(QCborArray::fromStringList(passwords));
+    req.append(QCborMap{});   // archive entries: all
+    req.append(paused);
+    req.append(destDir);   // empty: incoming
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
         if (!r.fieldBool(0))
             QMessageBox::warning(this, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
@@ -665,39 +668,18 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
         m_grabber->promptAddLinks(prefill);
         return;
     }
-    FitDialog dlg(this);
-    dlg.setWindowTitle(tr("Add hoster links"));
-    auto* layout = new QVBoxLayout(&dlg);
-    layout->addWidget(new QLabel(tr("Links to files at hosters, one per line:"), &dlg));
     // nothing handed in: the clipboard's http(s) links, if any
-    auto* edit = new QPlainTextEdit((prefill.isEmpty() ? clipboardLinks() : prefill).join(QLatin1Char('\n')), &dlg);
-    edit->selectAll();
-    layout->addWidget(edit);
-    // optional: the links download as one package, into a folder of that name
-    auto* packageRowLayout = new QHBoxLayout;
-    packageRowLayout->addWidget(new QLabel(tr("Package Name:"), &dlg));
-    auto* packageEdit = new QLineEdit(&dlg);
-    packageEdit->setPlaceholderText(tr("optional"));
-    packageEdit->setToolTip(tr("The links download under one entry, into a folder of this name"));
-    packageRowLayout->addWidget(packageEdit, 1);
-    layout->addLayout(packageRowLayout);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
+    HosterAddLinksDialog dlg(prefill.isEmpty() ? clipboardLinks() : prefill, m_ipc, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
-    QStringList links;
-    for (const QString& line : edit->toPlainText().split(QLatin1Char('\n'))) {
-        if (const QString t = line.trimmed(); !t.isEmpty())
-            links << t;
-    }
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Hoster links"), tr("Not connected to the eMule core."));
         return;
     }
-    addLinks(links, packageEdit->text());
+    QList<QStringList> files;
+    for (const QString& link : dlg.links())
+        files.append(QStringList{link});
+    addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
 }
 
 void HosterPanel::openContainerFiles(const QStringList& paths)

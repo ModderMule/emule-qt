@@ -62,10 +62,11 @@ public:
     /// One download per entry of @p files: its first link, the others mirrors the core
     /// goes on with when that one fails (web search rows). @p package not empty: a new
     /// package of that name; @p packageId not 0: join that package instead.
-    /// @p passwords: archive passwords for the unpack (a container's).
+    /// @p passwords: archive passwords for the unpack. @p paused: they wait as Paused.
+    /// @p destDir: they land and are shared there (empty: incoming).
     void addLinks(const QList<QStringList>& files, const QString& package = {}, qint64 packageId = 0,
-                  const QStringList& passwords = {});
-    /// Asks for links, one per line; @p prefill lands in the box.
+                  const QStringList& passwords = {}, bool paused = false, const QString& destDir = {});
+    /// Asks for links, package, passwords, folder, paused; @p prefill lands in the box.
     void promptAddLinks(const QStringList& prefill = {});
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
     void setCreditStatus(const QCborMap& credit);

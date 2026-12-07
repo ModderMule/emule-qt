@@ -1135,15 +1135,16 @@ enum class IpcMsgType : int {
     SetEd3kDeclined         = 1209,
 
     // -- Link Grabber (1210-1219, hoster.md "Link Grabber"), Ed3kHosterBridge.cpp. A package:
-    // {id, name, passwords: [string], source, added (ms)}; a link: {id, packageId, url, name, host,
+    // {id, name, passwords: [string], source, destDir (empty: incoming), added (ms)}; a link: {id, packageId, url, name, host,
     // size, status (Ed3kHosterJoin::LinkStatus: 0 checking, 1 online, 2 offline, 3 unknown),
     // enabled, dupe (a hoster download already)}. Failure: [false, {error}]
     /// [] -> [ok, {packages: [package], links: [link], crawling: int, deep: bool (crawls pages)}]
     GetLinkGrabber          = 1210,
     /// [text: string, source: string, deep: bool, package: string, passwords: [string], ask: bool,
-    ///  clipboard: bool] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
+    ///  clipboard: bool, paused?: bool, destDir?: string] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
     /// links come back as PushHosterLinks item 0 with {token, grab: true, clipboard, source, code}
-    /// (the GUI asks which to add); clipboard: links no plugin takes are dropped silently.
+    /// (the GUI asks which to add); clipboard: links no plugin takes are dropped silently;
+    /// paused: their packages start their downloads paused; destDir: they download there (empty: incoming).
     /// Failure while hoster downloads or the resolver are off, or with no links
     GrabLinks               = 1211,
     /// [packageIds: [int], name: string (empty: kept), passwords?: [string]] -> [ok]
@@ -1280,7 +1281,9 @@ enum class IpcMsgType : int {
     /// sources of the items joined with ed3k
     GetHosterItems          = 1100,
     /// [text: string (links, one per line), files?: [[url, mirror…]], package?: string,
-    ///  packageId?: int, passwords?: [string], entries?: {firstVolumeName: [path]}] -> [ok, {ids: [int]}];
+    ///  packageId?: int, passwords?: [string], entries?: {firstVolumeName: [path]}, paused?: bool,
+    ///  destDir?: string] -> [ok, {ids: [int]}]; paused: new items wait as Paused; destDir: an
+    /// absolute folder the files land in and are shared from (empty: incoming; joining a package: its folder);
     /// passwords: archive passwords for the unpack (a container's); entries: only these
     /// archive entries are extracted (hoster.md §6.1);
     /// files given: one item per file, its other links tried when the first fails or is
@@ -1418,7 +1421,8 @@ enum class IpcMsgType : int {
     /// [] -> [ok, {running, searching, asking, friendsNext (Unix s, 0 now), friendsAsked, friendsAnswered (last round), rooms: [{link, title, about,
     ///   moderated, media, until, kad, marked, friends: [name]}]}]
     GetEd3kRoomDirectory    = 1254,
-    /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come
+    /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come.
+    ///   [""] -> [ok] — clears: search stopped, rooms found by searches (kad, own) dropped; friends' rooms stay
     FindEd3kRooms           = 1255,
     /// [] -> [ok] — asks every friend for the rooms it recommends; -16 one runs or ran within 5 min,
     /// -18 no friends

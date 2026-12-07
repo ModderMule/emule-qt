@@ -269,7 +269,10 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
             ok(directoryToCbor(*s_directory, rooms.isRunning()));
         else if (msg.type() == IpcMsgType::AskEd3kFriendRooms)
             done(s_directory->askFriends());
-        else if (s_directory->search(msg.fieldString(0)))
+        else if (msg.fieldString(0).trimmed().isEmpty()) {
+            s_directory->clearSearch();
+            ok();
+        } else if (s_directory->search(msg.fieldString(0)))
             ok();
         else
             fail(ffi::Error::Argument);

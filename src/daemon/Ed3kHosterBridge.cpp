@@ -108,6 +108,7 @@ QCborMap grabberPackageToCbor(const ed3k::Ed3kLinkGrabber::Package& p)
                     {QStringLiteral("name"), p.name},
                     {QStringLiteral("passwords"), QCborArray::fromStringList(p.passwords)},
                     {QStringLiteral("source"), p.source},
+                    {QStringLiteral("destDir"), p.destDir},
                     {QStringLiteral("added"), p.added}};
 }
 
@@ -185,7 +186,7 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
             pw << v.toString();
         const quint64 token = g.grab(msg.fieldString(0), msg.fieldString(1), msg.field(2).toBool(), msg.fieldString(3),
                                      pw, ask ? ed3k::Ed3kLinkGrabber::Mode::Ask : ed3k::Ed3kLinkGrabber::Mode::List,
-                                     msg.field(6).toBool());
+                                     msg.field(6).toBool(), msg.field(7).toBool(), msg.fieldString(8));
         if (token == 0) {
             *error = QStringLiteral("no new links");
             return {};
@@ -771,8 +772,12 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         if (files.isEmpty() && (!passwords.isEmpty() || !kept.isEmpty()))
             for (const QString& url : ed3k::Ed3kHosterJoin::linksIn(msg.fieldString(0)))
                 files.append(QStringList{url});
-        const auto added = files.isEmpty() ? s_join->addLinks(msg.fieldString(0), package, packageId)
-                                           : s_join->addMirrored(files, package, packageId, passwords, kept);
+        // field 6: added paused; field 7: download folder (empty: incoming)
+        const bool paused = msg.field(6).toBool();
+        const QString destDir = msg.fieldString(7);
+        const auto added = files.isEmpty()
+                               ? s_join->addLinks(msg.fieldString(0), package, packageId, paused, destDir)
+                               : s_join->addMirrored(files, package, packageId, passwords, kept, paused, destDir);
         for (const quint32 id : added)
             ids.append(qint64(id));
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("ids"), ids}}));

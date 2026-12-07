@@ -336,6 +336,42 @@ public:
         m_showTorrentStatusFilter = on;
         scheduleSave();
     }
+    /// Add Links: "Add paused", last used (Hoster tab, Link Grabber)
+    [[nodiscard]] bool hosterAddPaused() const { return m_hosterAddPaused; }
+    void setHosterAddPaused(bool on)
+    {
+        if (m_hosterAddPaused == on)
+            return;
+        m_hosterAddPaused = on;
+        scheduleSave();
+    }
+    [[nodiscard]] bool grabberAddPaused() const { return m_grabberAddPaused; }
+    void setGrabberAddPaused(bool on)
+    {
+        if (m_grabberAddPaused == on)
+            return;
+        m_grabberAddPaused = on;
+        scheduleSave();
+    }
+    /// Add Links: "Download to", last typed (empty: incoming)
+    [[nodiscard]] QString hosterAddDir() const { return m_hosterAddDir; }
+    void setHosterAddDir(const QString& dir)
+    {
+        if (m_hosterAddDir == dir)
+            return;
+        m_hosterAddDir = dir;
+        scheduleSave();
+    }
+    [[nodiscard]] QString grabberAddDir() const { return m_grabberAddDir; }
+    void setGrabberAddDir(const QString& dir)
+    {
+        if (m_grabberAddDir == dir)
+            return;
+        m_grabberAddDir = dir;
+        scheduleSave();
+    }
+    /// Link Grabber: packages with more links start collapsed (yaml only, no GUI)
+    [[nodiscard]] int grabberExpandMaxLinks() const { return m_grabberExpandMaxLinks; }
     [[nodiscard]] bool showHosterStatusFilter() const { return m_showHosterStatusFilter; }
     void setShowHosterStatusFilter(bool on)
     {
@@ -668,6 +704,11 @@ private:
     QList<std::pair<int, Qt::SortOrder>> m_downloadSortHistoryKeys;
     bool m_showTorrentStatusFilter = true;
     bool m_showHosterStatusFilter = true;
+    bool m_hosterAddPaused = false;
+    bool m_grabberAddPaused = false;
+    QString m_hosterAddDir;
+    QString m_grabberAddDir;
+    int m_grabberExpandMaxLinks = 5;
     int m_downloadStatusFilter = 0;
     QList<int> m_transferNetworkFilters;
     bool m_showDownloadToolbar = true;

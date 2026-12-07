@@ -268,16 +268,17 @@ struct HubFixture {
 
 /// OP_NATT_FRAME_IPV6HANDOFF payload as a peer would send it.
 inline QByteArray handoff(const Hash16& hash, uint32 clientID, uint16 tcpPort,
-                          const Address& v6 = {}, bool answer = false)
+                          const Address& v6 = {}, bool answer = false, int quic = -1)
 {
+    // quic -1: old handoff without the caps flag; 0/1: caps flag, QUIC bit off/on
     QByteArray b;
     b.append(char(1));
-    b.append(char((v6.isIPv6() ? 0x01 : 0) | (answer ? 0x02 : 0)));
+    b.append(char((v6.isIPv6() ? 0x01 : 0) | (answer ? 0x02 : 0) | (quic >= 0 ? 0x04 : 0)));
     char id[4];
     pokeUInt32(id, clientID);
     b.append(id, 4);
     b.append(reinterpret_cast<const char*>(hash.data()), 16);
-    b.append(char(CONNECT_OPT_CRYPT_SUPPORTED));
+    b.append(char(CONNECT_OPT_CRYPT_SUPPORTED | (quic > 0 ? CONNECT_OPT_NATT_QUIC : 0)));
     char port[2];
     pokeUInt16(port, tcpPort);
     b.append(port, 2);

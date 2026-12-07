@@ -33,6 +33,7 @@ namespace {
 
 constexpr int kErrBusy = -16;
 constexpr int kErrNotFound = -18;
+constexpr int kSearchedRole = Qt::UserRole + 1;   ///< column 0: found by a search (Kad, own match)
 
 bool okReply(const IpcMessage& r)
 {
@@ -66,11 +67,16 @@ Ed3kRoomFinder::Ed3kRoomFinder(IpcClient* ipc, QWidget* parent)
     m_friends = new QPushButton(skinIcon(QStringLiteral(":/icons/Friends1.ico")), tr("Search friends' rooms"), this);
     m_friends->setObjectName(QStringLiteral("roomFinderFriends"));
     m_status = new QLabel(this);
+    m_clear = new QPushButton(tr("Clear"), this);
+    m_clear->setObjectName(QStringLiteral("roomFinderClear"));
+    m_clear->setToolTip(tr("Remove the rooms found by searching. Rooms your friends recommend stay"));
+    m_clear->hide();
     bar->addWidget(m_words, 1);
     bar->addWidget(m_search);
     bar->addWidget(m_friends);
     bar->addSpacing(8);
     bar->addWidget(m_status);
+    bar->addWidget(m_clear);
     bar->addStretch(1);
     layout->addLayout(bar);
 
@@ -90,6 +96,7 @@ Ed3kRoomFinder::Ed3kRoomFinder(IpcClient* ipc, QWidget* parent)
     connect(m_words, &QLineEdit::returnPressed, this, &Ed3kRoomFinder::search);
     connect(m_words, &QLineEdit::textChanged, this, &Ed3kRoomFinder::updateButtons);
     connect(m_friends, &QPushButton::clicked, this, &Ed3kRoomFinder::askFriends);
+    connect(m_clear, &QPushButton::clicked, this, &Ed3kRoomFinder::clearSearch);
     connect(tree, &QTreeWidget::itemDoubleClicked, this, [this] {
         if (const QString link = selectedLink(); !link.isEmpty())
             emit joinRequested(link);
@@ -191,6 +198,7 @@ void Ed3kRoomFinder::setFound(const QCborArray& rooms)
         if (r.value(QStringLiteral("kad")).toBool())
             source << QStringLiteral("Kad");
         item->setText(3, source.join(QStringLiteral(", ")));
+        item->setData(0, kSearchedRole, r.value(QStringLiteral("kad")).toBool() || r.value(QStringLiteral("own")).toBool());
         const qint64 until = r.value(QStringLiteral("until")).toInteger();
         item->setText(4, QLocale().toString(QDateTime::fromSecsSinceEpoch(until).date(), QLocale::ShortFormat));
         item->setData(4, SortRole, until);
@@ -246,6 +254,17 @@ void Ed3kRoomFinder::askFriends()
     });
 }
 
+void Ed3kRoomFinder::clearSearch()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_searched = false;
+    m_ipc->findEd3kRooms(QString(), [self = QPointer(this)](const IpcMessage&) {
+        if (self)
+            self->refresh();
+    });
+}
+
 void Ed3kRoomFinder::updateButtons()
 {
     m_search->setEnabled(!m_searching && !m_words->text().trimmed().isEmpty());
@@ -280,6 +299,11 @@ void Ed3kRoomFinder::updateButtons()
         m_status->setText(tr("No rooms found"));
     else
         m_status->clear();
+
+    bool searched = false;
+    for (int i = 0; i < count && !searched; ++i)
+        searched = m_tree->topLevelItem(i)->data(0, kSearchedRole).toBool();
+    m_clear->setVisible(searched);
 }
 
 void Ed3kRoomFinder::showMenu(const QPoint& pos)
