@@ -7133,8 +7133,8 @@ bool Preferences::load(const QString& filePath)
                     return out;
                 };
                 m.enabled = me["enabled"].as<bool>(m.enabled);
-                const int port = me["port"].as<int>(m.port);
-                m.port = (port >= 0 && port <= 65535) ? static_cast<uint16>(port) : 0;
+                const int mediaPort = me["port"].as<int>(m.port);
+                m.port = (mediaPort >= 0 && mediaPort <= 65535) ? static_cast<uint16>(mediaPort) : 0;
                 m.bind = list(me["bind"], m.bind);
                 m.origins = list(me["origins"], m.origins);
                 m.hostNames = list(me["hostNames"], m.hostNames);

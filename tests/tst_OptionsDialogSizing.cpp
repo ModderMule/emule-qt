@@ -82,10 +82,15 @@ constexpr int kPageBudget = 460;
 /// empty and not in the sidebar. ed3k Credits/Selling are built but hidden for now, Feeds
 /// is a slot only (a tab of Indexers/RSS) -- OptionsDialog hasPage
 constexpr int kBuiltPages = int(OptionsDialog::PageCount);
-#ifdef EMULE_HAVE_BITTORRENT
-constexpr int kSidebarPages = kBuiltPages - 3;   // ed3k Credits + Selling, Feeds
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+constexpr int kNoUploadPage = 0;
 #else
-constexpr int kSidebarPages = kBuiltPages - 5;
+constexpr int kNoUploadPage = 1;   // Hoster Upload: empty slot without lockerup
+#endif
+#ifdef EMULE_HAVE_BITTORRENT
+constexpr int kSidebarPages = kBuiltPages - 3 - kNoUploadPage;   // ed3k Credits + Selling, Feeds
+#else
+constexpr int kSidebarPages = kBuiltPages - 5 - kNoUploadPage;
 #endif
 /// A page the sidebar lists in this build.
 constexpr bool listed(int page)
@@ -93,6 +98,10 @@ constexpr bool listed(int page)
     if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling
         || page == OptionsDialog::PageFeeds)
         return false;
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+    if (page == OptionsDialog::PageEd3kHosterUpload)
+        return false;
+#endif
 #ifdef EMULE_HAVE_BITTORRENT
     return true;
 #else

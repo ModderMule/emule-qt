@@ -530,7 +530,12 @@ private slots:
         const auto accepted = [&](const QString& path) {
             QMimeData mime;
             mime.setUrls({QUrl::fromLocalFile(path)});
-            QDragEnterEvent ev(QPointF(tree->viewport()->rect().center()), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+            const QPointF at(tree->viewport()->rect().center());
+#else
+            const QPoint at = tree->viewport()->rect().center();   // QPointF from Qt 6.12 on
+#endif
+            QDragEnterEvent ev(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(tree->viewport(), &ev);
             return ev.isAccepted();
         };
