@@ -146,6 +146,7 @@ private slots:
     void markFileAsNotSpam_removesFromFilter();
     void saveAndLoadSpamFilter_roundTrip();
     void processSearchAnswer_truncatedKeepsWhatWasRead();
+    void lateServerAnswer_ofAStoppedSearchSkipsTheNextOne();
     void signal_resultAdded();
     void signal_resultUpdated();
     void clientSharedFiles_opensOwnTab();
@@ -953,6 +954,58 @@ void tst_SearchList::processSearchAnswer_truncatedKeepsWhatWasRead()
     QVERIFY(!more);
     QCOMPARE(addedSpy.count(), 2);
     QCOMPARE(list.resultCount(id), uint32{2});
+}
+
+// Report: a search stopped (or timed out) before the server answered, a new one sent;
+// the old answer came first and filled the new tab.
+void tst_SearchList::lateServerAnswer_ofAStoppedSearchSkipsTheNextOne()
+{
+    SearchList list;
+    const Endpoint server(Address::fromString(QStringLiteral("192.168.0.1")), 4661);
+    const auto answer = [&](int results, const QString& name) {
+        const QByteArray packet = buildTCPSearchPacket(results, nullptr, name);
+        return list.processSearchAnswer(reinterpret_cast<const uint8*>(packet.constData()),
+                                        static_cast<uint32>(packet.size()), true, server);
+    };
+    const auto send = [&](const QString& expression) {
+        const uint32 id = list.reserveSearch();
+        list.beginSearch(id, {}, /*ed2k*/ true, expression);
+        list.noteTcpSearchSent(id);
+        return id;
+    };
+
+    const uint32 first = send(QStringLiteral("emuleqt"));
+    list.releaseEd2kRouting(first);   // stopped, no answer yet
+    const uint32 second = send(QStringLiteral("plant garden"));
+
+    QVERIFY(answer(3, QStringLiteral("eMuleQt-setup")).stale);   // the first search's
+    QCOMPARE(list.resultCount(second), uint32{0});
+    QCOMPARE(list.resultCount(first), uint32{0});
+    QVERIFY(!answer(2, QStringLiteral("Plant in the Garden")).stale);   // its own
+    QCOMPARE(list.resultCount(second), uint32{2});
+
+    // A request the server never answered (flood limit): the next answer that reads
+    // as the running search's is its own, and the skipped one is forgotten.
+    const uint32 third = send(QStringLiteral("skipped"));
+    list.releaseEd2kRouting(third);
+    const uint32 fourth = send(QStringLiteral("holiday"));
+    QVERIFY(!answer(1, QStringLiteral("holiday_video")).stale);
+    QCOMPARE(list.resultCount(fourth), uint32{1});
+
+    // No words to tell by (empty answer): order decides.
+    const uint32 fifth = send(QStringLiteral("alpha"));
+    list.releaseEd2kRouting(fifth);
+    const uint32 sixth = send(QStringLiteral("beta"));
+    QVERIFY(answer(0, {}).stale);
+    QVERIFY(!answer(1, QStringLiteral("beta")).stale);
+    QCOMPARE(list.resultCount(sixth), uint32{1});
+
+    // A new session forgets requests sent on the old one.
+    list.noteTcpSearchSent(sixth);
+    list.resetTcpAnswerTracking();
+    const uint32 seventh = send(QStringLiteral("gamma"));
+    QVERIFY(!answer(1, QStringLiteral("other")).stale);
+    QCOMPARE(list.resultCount(seventh), uint32{1});
 }
 
 void tst_SearchList::processSearchAnswer_tcp()

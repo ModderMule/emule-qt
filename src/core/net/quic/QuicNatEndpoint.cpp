@@ -86,11 +86,23 @@ void QuicNatEndpoint::learnPeerHash(const Endpoint& ep, const Hash16& hash)
     if (isZero(hash))
         return;
     PeerState& p = peer(ep);
-    // the rendezvous names the peer: beats a key frame, which anyone can send
-    if (!p.hashKnown || p.hashFromKeyFrame) {
-        p.hash = hash;
-        p.hashKnown = true;
+    // the rendezvous names the peer of this attempt: beats a key frame (anyone can send one)
+    // and an older rendezvous (endpoint reused by a restart, CGNAT port, new DHCP lease) (#314)
+    if (p.hashKnown && p.hash == hash) {
         p.hashFromKeyFrame = false;
+        return;
+    }
+    const bool otherPeer = p.hashKnown && !p.hashFromKeyFrame;
+    p.hash = hash;
+    p.hashKnown = true;
+    p.hashFromKeyFrame = false;
+    if (otherPeer) {
+        // what we learnt about the old peer says nothing about this one
+        p.firstObfuscatedMs = 0;
+        p.heard = false;
+        p.plain = false;
+        p.fallbackToggle = false;
+        p.lastKeyFrameMs = 0;
     }
 }
 

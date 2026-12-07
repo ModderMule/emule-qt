@@ -777,6 +777,8 @@ void CoreSession::initServerConnect()
                 auto* srv = theApp.serverConnect ? theApp.serverConnect->currentServer() : nullptr;
                 const auto answer = theApp.searchList->processSearchAnswer(data, size, true,
                     srv ? Endpoint(theApp.serverConnect->sessionAddress(), srv->port()) : Endpoint());
+                if (answer.stale)
+                    return;   // a stopped search's: the running one still waits for its own
 
                 // The local server has answered — a global search may now start
                 // walking the rest of the list. MFC: CSearchResultsWnd::LocalEd2kSearchEnd
@@ -790,8 +792,10 @@ void CoreSession::initServerConnect()
 
     // A search asked for before the server was there goes out now.
     connect(m_serverConnect.get(), &ServerConnect::connectedToServer, this, [](Server*) {
-        if (theApp.searchList)
+        if (theApp.searchList) {
+            theApp.searchList->resetTcpAnswerTracking();
             theApp.searchList->queue().onServerConnected();
+        }
         // A new server knows other sources: every download asks it, whatever the
         // old one was asked and when (MFC srchybrid/ServerSocket.cpp:353).
         if (theApp.downloadQueue)
@@ -805,15 +809,19 @@ void CoreSession::initServerConnect()
                 if (theApp.globalSearch)
                     theApp.globalSearch->cancel();
                 // A server search still waiting for its answer asks the next server.
-                if (theApp.searchList)
+                if (theApp.searchList) {
+                    theApp.searchList->resetTcpAnswerTracking();
                     theApp.searchList->queue().onServerDisconnected();
+                }
             });
 
     // A server search sent on the IPv4 session is answered by nobody after the IPv6
     // handover: ask again on the new session.
     connect(m_serverConnect.get(), &ServerConnect::sessionHandedOver, this, [] {
-        if (theApp.searchList)
+        if (theApp.searchList) {
+            theApp.searchList->resetTcpAnswerTracking();
             theApp.searchList->queue().onServerDisconnected();
+        }
     });
 
     // 7. Wire UDP global search results → SearchList

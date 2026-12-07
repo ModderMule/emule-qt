@@ -20,6 +20,7 @@
 #include <QSet>
 #include <QStringList>
 
+#include <deque>
 #include <functional>
 #include <list>
 #include <memory>
@@ -147,6 +148,7 @@ public:
         bool moreResults = false;   ///< trailing "more results" flag set
         uint32 results = 0;         ///< records read
         uint32 newFiles = 0;        ///< of those, files the search did not have yet
+        bool stale = false;         ///< owed to a search that is over: dropped
     };
 
     /// Process TCP search results from a server.
@@ -311,6 +313,15 @@ public:
         }
     }
 
+    /// A TCP search request (or "more") went to the connected server for @p searchID.
+    /// eD2K answers carry no search id; the server answers in order, but may skip a
+    /// request (flood limit). An answer owed to a search that is over is dropped, not
+    /// filed under the newer one.
+    void noteTcpSearchSent(uint32 searchID);
+
+    /// New or lost server session: nothing sent on the old one is answered.
+    void resetTcpAnswerTracking() { m_owedTcpAnswers.clear(); }
+
     // --- Persistence ---
 
     /// Save the spam filter database (SearchSpam.met, MFC layout). No-op until it was
@@ -359,6 +370,11 @@ private:
     /// A new ED2K search took the server answers: forget who was asked and who answered.
     void resetUdpRequestTracking();
 
+    /// Pop the request the TCP answer @p files belongs to: the owed one whose keywords
+    /// the names match best, the oldest on a tie. Requests before it were skipped by the
+    /// server. False: the answer is owed to a search that is over.
+    [[nodiscard]] bool takeOwedTcpAnswer(const std::vector<std::unique_ptr<SearchFile>>& files);
+
     /// Compute the name-without-keywords for spam detection.
     static QString computeNameWithoutKeywords(const QString& name, const QString& fileType);
 
@@ -389,6 +405,14 @@ private:
     std::unordered_map<uint32, uint32> m_requestedUdpAnswers;
     std::unordered_map<uint32, uint32> m_receivedUdpAnswers;
     std::unordered_map<uint32, UDPServerRecord> m_udpServerRecords;
+
+    // TCP search requests not answered yet, oldest first
+    struct OwedTcpAnswer {
+        uint32 searchID = 0;
+        QSet<QString> keywords;   // kept: the tab may be closed before the answer
+    };
+    std::deque<OwedTcpAnswer> m_owedTcpAnswers;
+    static constexpr size_t kMaxOwedTcpAnswers = 16;
 
     // Spam filter databases
     std::unordered_map<MD4Key, bool> m_knownSpamHashes;

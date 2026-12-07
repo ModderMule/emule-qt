@@ -46,15 +46,20 @@ std::optional<bool> probeDisk(const QString& directory)
 bool isLocalTimeVolume(const QString& directory)
 {
     ProbeState& state = probeState();
-    QMutexLocker locker(&state.mutex);
-    if (state.probe)
-        return state.probe(directory);
-    if (const auto it = state.cache.constFind(directory); it != state.cache.constEnd())
-        return *it;
-    // an unplugged volume is not cached: it may be FAT once it is back
+    {
+        QMutexLocker locker(&state.mutex);
+        if (state.probe)
+            return state.probe(directory);
+        if (const auto it = state.cache.constFind(directory); it != state.cache.constEnd())
+            return *it;
+    }
+    // outside the lock: a sleeping disk must not hold up probes of other volumes.
+    // An unplugged volume is not cached: it may be FAT once it is back
     const std::optional<bool> local = probeDisk(directory);
-    if (local)
+    if (local) {
+        QMutexLocker locker(&state.mutex);
         state.cache.insert(directory, *local);
+    }
     return local.value_or(false);
 }
 

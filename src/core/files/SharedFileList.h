@@ -468,6 +468,16 @@ private:
     void rescan(const QStringList& onlyDirs, RescanFollowUps follow);
     /// A record matched a file whose date shifted without the file changing.
     void adoptDiskDate(KnownFile* file, time_t onDisk);
+    using DirListings = QList<QPair<QString, QList<ListedFile>>>;
+    /// A known file found on disk at @p entry shares from there; false: not added.
+    bool joinKnownFile(KnownFile* file, const DiskEntry& entry);
+    /// Known files of folders listed so far join ahead of the full pass.
+    void joinKnownEarly(const DirListings& listings);
+    /// Off-thread: @p dirs listed one thread per volume, so a sleeping disk does not
+    /// hold up the others. @p volumeDone gets each volume's listings but the last's,
+    /// from that volume's thread. Thread-safe.
+    [[nodiscard]] static DirListings listByVolume(const QStringList& dirs,
+                                                  const std::function<void(DirListings)>& volumeDone);
     /// What the watcher looks at: the scan roots plus the directories of files
     /// shared one by one.
     [[nodiscard]] QStringList watchRoots() const;

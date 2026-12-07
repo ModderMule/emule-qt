@@ -175,13 +175,14 @@ uint32 AppContext::publicIP(bool ignoreKadIP) const
     // MFC: CemuleApp::GetPublicIP() — Emule.cpp:1542, with the priority inverted:
     // Kad outranks the ED2K value here. KadPrefs::reportIPAddress() only commits an
     // address two different nodes agreed on, while a server's claim is one
-    // unverified assertion from a single host.
+    // unverified assertion from a single host. The address saved in preferencesKad.dat
+    // counts only once a node of this session reports it again (#314).
     if (!ignoreKadIP) {
         // Kad holds IPs with the first octet in the MSB; ED2K wants it in the LSB.
         // Same direction as the ipFilter calls in KadRoutingZone.cpp.
         auto* kadInst = kad::Kademlia::instance();
-        if (kadInst && kadInst->isConnected() && kadInst->getIPAddress() != 0)
-            return htonl(kadInst->getIPAddress());
+        if (kadInst && kadInst->isConnected() && kadInst->getConfirmedIPAddress() != 0)
+            return htonl(kadInst->getConfirmedIPAddress());
     }
     if (m_publicIP != 0)
         return m_publicIP;
@@ -202,8 +203,8 @@ void AppContext::setPublicIP(uint32 ip)
         // and validated against Kad's view and can never match. This log is how
         // that shows up.
         auto* kadInst = kad::Kademlia::instance();
-        if (kadInst && kadInst->isConnected() && kadInst->getIPAddress() != 0) {
-            const uint32 kadIP = htonl(kadInst->getIPAddress());
+        if (kadInst && kadInst->isConnected() && kadInst->getConfirmedIPAddress() != 0) {
+            const uint32 kadIP = htonl(kadInst->getConfirmedIPAddress());
             if (kadIP != ip)
                 logDebug([&]() -> QString { return QStringLiteral("Public IP reported by Kad (%1) differs from the "
                                         "ED2K-reported one (%2); Kad's takes precedence")

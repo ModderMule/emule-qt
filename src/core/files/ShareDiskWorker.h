@@ -7,8 +7,10 @@
 /// the tree walk, the move probe and the stats of files shared one by one run here; each job
 /// returns what to do with its result, which runs back on the owner's thread.
 /// Jobs run one at a time, in order. A job of a lane replaces one of that lane
-/// still waiting, so a busy share does not pile up work.
+/// still waiting, so a busy share does not pile up work. A job may hand part results
+/// back early through ShareDiskJobRunner::poster() (a sleeping disk among fast ones).
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 
@@ -23,6 +25,8 @@ namespace eMule {
 using ShareDiskApply = std::function<void()>;
 /// Runs on the disk thread; must not touch the owner.
 using ShareDiskJob = std::function<ShareDiskApply()>;
+/// Hands a part result to the owner's thread while the job still runs; any thread, until the job returns.
+using ShareDiskPost = std::function<void(ShareDiskApply)>;
 
 /// Runs the jobs; lives on ShareDiskWorker's thread.
 class ShareDiskJobRunner : public QObject {
@@ -32,9 +36,12 @@ public:
     using QObject::QObject;
 
     void run(const ShareDiskJob& job);
+    /// For the job running on the calling thread: posts its part results.
+    [[nodiscard]] static ShareDiskPost poster();
 
 signals:
     void done(const eMule::ShareDiskApply& apply);
+    void interim(const eMule::ShareDiskApply& apply);
 };
 
 class ShareDiskWorker : public QObject {
@@ -66,6 +73,7 @@ private:
     ShareDiskJobRunner* m_runner = nullptr;
     bool m_running = false;
     QString m_runningLane;
+    QElapsedTimer m_runningFor;
     std::deque<Queued> m_queue;
 };
 

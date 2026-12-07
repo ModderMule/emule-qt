@@ -27,6 +27,7 @@
 #include "files/SharedDirWatcher.h"
 #include "files/ShareDiskWorker.h"
 #include "transfer/DownloadQueue.h"
+#include "transfer/UploadDiskIOThread.h"
 #include "utils/FileDate.h"
 #include "utils/PathUtils.h"
 #include "utils/Log.h"
@@ -41,6 +42,8 @@
 #include <QPointer>
 #include <QTextStream>
 #include <QThreadPool>
+
+#include <thread>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -2232,7 +2235,6 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     for (auto it = onDisk.constBegin(); it != onDisk.constEnd(); ++it) {
         const QString& key = it.key();
         const DiskEntry& entry = *it;
-        const QString filePath = entry.directory + u'/' + entry.filename;
 
         if (KnownFile* existing = m_knownFiles
                 ? m_knownFiles->findKnownFile(entry.filename, entry.mtime, entry.size,
@@ -2241,16 +2243,7 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
             // allowed to pull that file's record over to itself.
             if (isFilePtrInList(existing))
                 continue;
-            adoptDiskDate(existing, entry.mtime);
-            existing->setPath(entry.directory);
-            existing->setFilePath(filePath);
-            if (!entry.sharedDirectory.isEmpty())
-                existing->setSharedDirectory(entry.sharedDirectory);
-            // Through the front door: writing m_map here would skip the duplicate
-            // check, the collection detection and addKeywords() — which is why a
-            // re-scanned known file used to be invisible to Kad keyword publishing.
-            // onlyAdd, because a bulk scan must not schedule one republish per file.
-            if (safeAddKFile(existing, /*onlyAdd=*/true))
+            if (joinKnownFile(existing, entry))
                 ++joined;
             if (needsEd2kHash(existing))
                 considerUnknown(key, entry);   // stays shared on ed3k meanwhile
@@ -2326,6 +2319,44 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
                     .arg(argStr(full ? QString() : QStringLiteral(" in ") + onlyDirs.join(QStringLiteral(", "))),
                          argStr(joined), argStr(leaving.size()), argStr(relocated), argStr(toHash.size())));
     emit scanned(full);
+}
+
+bool SharedFileList::joinKnownFile(KnownFile* file, const DiskEntry& entry)
+{
+    adoptDiskDate(file, entry.mtime);
+    file->setPath(entry.directory);
+    file->setFilePath(entry.directory + u'/' + entry.filename);
+    if (!entry.sharedDirectory.isEmpty())
+        file->setSharedDirectory(entry.sharedDirectory);
+    // Through the front door: writing m_map here would skip the duplicate
+    // check, the collection detection and addKeywords() — which is why a
+    // re-scanned known file used to be invisible to Kad keyword publishing.
+    // onlyAdd, because a bulk scan must not schedule one republish per file.
+    return safeAddKFile(file, /*onlyAdd=*/true);
+}
+
+void SharedFileList::joinKnownEarly(const DirListings& listings)
+{
+    // Known files of a volume that answered while another still spins up: shared
+    // now, not when the slowest disk is done. Only joins; what leaves, moves or
+    // needs hashing is the full pass's business, which finds these in place.
+    if (!m_knownFiles)
+        return;
+    QHash<QString, DiskEntry> onDisk;
+    for (const auto& [dir, listing] : listings)
+        addListed(listing, onDisk);
+    int joined = 0;
+    for (const DiskEntry& entry : std::as_const(onDisk)) {
+        KnownFile* existing = m_knownFiles->findKnownFile(entry.filename, entry.mtime, entry.size,
+                                                          isLocalTimeVolume(entry.directory));
+        if (existing && !isFilePtrInList(existing) && joinKnownFile(existing, entry))
+            ++joined;
+    }
+    if (joined == 0)
+        return;
+    m_republishED2K = true;
+    logInfo(QStringLiteral("Shared files: %1 joined from %2 folder(s) before slower drives answered")
+                .arg(argStr(joined), argStr(listings.size())));
 }
 
 bool SharedFileList::needsEd2kHash(const KnownFile* file)
@@ -3261,9 +3292,12 @@ void SharedFileList::listThenRescan(const QStringList& scopeDirs, const QStringL
     req.follow.statSingles = req.follow.statSingles || follow.statSingles;
 
     diskWorker()->run(lane, [this, req]() -> ShareDiskApply {
-        QList<QPair<QString, QList<ListedFile>>> listings;
-        for (const QString& dir : req.listDirs)
-            listings.append({dir, scanDirectory(dir)});
+        // A drive asleep took 40 s to answer and left the whole list empty meanwhile:
+        // known files of the volumes that answered join at once.
+        const ShareDiskPost post = ShareDiskJobRunner::poster();
+        DirListings listings = listByVolume(req.listDirs, [this, &post](DirListings done) {
+            post([this, done = std::move(done)] { joinKnownEarly(done); });
+        });
         return [this, req, listings = std::move(listings)] {
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             for (const auto& [dir, listing] : listings)
@@ -3271,6 +3305,50 @@ void SharedFileList::listThenRescan(const QStringList& scopeDirs, const QStringL
             rescan(req.full ? QStringList{} : req.scopeDirs, req.follow);
         };
     });
+}
+
+SharedFileList::DirListings SharedFileList::listByVolume(const QStringList& dirs,
+                                                         const std::function<void(DirListings)>& volumeDone)
+{
+    // grouped by volume, in the order given (incoming dirs first)
+    QList<QPair<QString, QStringList>> volumes;
+    for (const QString& dir : dirs) {
+        // mount table only: QStorageInfo statfs()es the path and woke each sleeping
+        // drive in turn before any listing began
+        const QString volume = UploadDiskIOThread::driveOf(dir);
+        const auto it = std::ranges::find(volumes, volume, &QPair<QString, QStringList>::first);
+        if (it != volumes.end())
+            it->second.append(dir);
+        else
+            volumes.append({volume, {dir}});
+    }
+    const auto listVolume = [](const QStringList& volumeDirs) {
+        DirListings out;
+        for (const QString& dir : volumeDirs)
+            out.append({dir, scanDirectory(dir)});
+        return out;
+    };
+    if (volumes.size() <= 1)
+        return listVolume(dirs);
+
+    QMutex mutex;
+    DirListings all;
+    qsizetype left = volumes.size();
+    {
+        std::vector<std::jthread> threads;
+        threads.reserve(volumes.size());
+        for (const auto& [volume, volumeDirs] : volumes)
+            threads.emplace_back([&, volumeDirs] {
+                DirListings mine = listVolume(volumeDirs);
+                QMutexLocker locker(&mutex);
+                all.append(mine);
+                if (--left > 0 && volumeDone) {
+                    locker.unlock();
+                    volumeDone(std::move(mine));
+                }
+            });
+    }   // joined: every listing is in
+    return all;
 }
 
 void SharedFileList::requestSingleStats()

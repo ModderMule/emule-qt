@@ -567,6 +567,16 @@ QSet<QString> searchKeywordTokens(const QString& expression)
     return words;
 }
 
+int keywordHits(const QString& name, const QSet<QString>& keywords)
+{
+    if (keywords.isEmpty())
+        return 0;
+    const QString words = paddedWords(name);
+    return static_cast<int>(std::ranges::count_if(keywords, [&words](const QString& keyword) {
+        return words.contains(keyword);
+    }));
+}
+
 int countNameGroups(const QStringList& names, const QSet<QString>& ignoredWords)
 {
     static const QRegularExpression episodeToken(QStringLiteral("^s\\d+e\\d+$"));

@@ -337,6 +337,11 @@ uint32 Kademlia::getIPAddress() const
     return m_prefs ? m_prefs->ipAddress() : 0;
 }
 
+uint32 Kademlia::getConfirmedIPAddress() const
+{
+    return m_prefs ? m_prefs->confirmedIPAddress() : 0;
+}
+
 void Kademlia::bootstrap(uint32 ip, uint16 port)
 {
     // Skip if already connected, and rate-limit to one manual bootstrap per 10 s

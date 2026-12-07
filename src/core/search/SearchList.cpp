@@ -9,6 +9,7 @@
 #include "transfer/DownloadQueue.h"
 #include "kademlia/KadSearch.h"
 #include "prefs/Preferences.h"
+#include "search/FakeFileDetector.h"
 #include "search/SeenFileIndex.h"
 #include "client/UpDownClient.h"
 #include "crypto/AICHData.h"
@@ -16,6 +17,7 @@
 #include "utils/SafeFile.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
+#include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
 
 #include <algorithm>
@@ -306,31 +308,19 @@ SearchList::TcpSearchAnswer SearchList::processSearchAnswer(const uint8* packet,
                                                             bool optUTF8, const Endpoint& server)
 {
     // SearchFile keeps the ed2k (IPv4) form; an IPv6 server records 0 there.
-    // The search this answers is over (or was closed): the results are nobody's.
-    if (m_currentEd2kSearchID == 0) {
-        logServerVerbose([&]() -> QString { return QStringLiteral("TCP search answer from %1 dropped — no server "
-                                        "search is waiting for one").arg(server.toString()); });
-        return {};
-    }
-
     const uint32 serverIP = server.address().toNetworkUint32();
     const uint16 serverPort = server.port();
     SafeMemFile data(packet, size);
 
     // A broken record ends the answer, not the server session: what was read so far
     // stays (MFC ServerSocket.cpp:586-600 keeps the connection for OP_SEARCHRESULT).
+    std::vector<std::unique_ptr<SearchFile>> files;
     uint32 resultCount = 0;
-    uint32 parsed = 0;
     bool moreResults = false;
-    const uint32 filesBefore = foundFiles(m_currentEd2kSearchID);
     try {
         resultCount = data.readUInt32();
-        for (; parsed < resultCount; ++parsed) {
-            auto* file = new SearchFile(data, optUTF8, serverIP, serverPort);
-            file->setSearchID(m_currentEd2kSearchID);
-            noteCatalogueSender(m_currentEd2kSearchID, *file, server.address());
-            addToList(file, false, 0);
-        }
+        while (files.size() < resultCount)
+            files.push_back(std::make_unique<SearchFile>(data, optUTF8, serverIP, serverPort));
 
         // Trailing "more results" flag: the server capped the result set. The caller
         // hands it to the queue, which offers the next page (#19). MFC routes the
@@ -339,8 +329,33 @@ SearchList::TcpSearchAnswer SearchList::processSearchAnswer(const uint8* packet,
             moreResults = data.readUInt8() != 0;
     } catch (const FileException& ex) {
         logDebug(QStringLiteral("Malformed search answer from %1 — kept %2 of %3 result(s): %4")
-                       .arg(argStr(server.toString()), argStr(parsed), argStr(resultCount),
+                       .arg(argStr(server.toString()), argStr(files.size()), argStr(resultCount),
                             QString::fromUtf8(ex.what())));
+    }
+
+    // An answer to a search stopped or timed out before it came: the server answers
+    // in order, so this is not the newer search's (report: old results in a new tab).
+    if (!takeOwedTcpAnswer(files)) {
+        logServerVerbose([&]() -> QString { return QStringLiteral("TCP search answer from %1 dropped — owed to "
+                                        "a search that is over").arg(server.toString()); });
+        TcpSearchAnswer stale;
+        stale.stale = true;
+        return stale;
+    }
+
+    // The search this answers is over (or was closed): the results are nobody's.
+    if (m_currentEd2kSearchID == 0) {
+        logServerVerbose([&]() -> QString { return QStringLiteral("TCP search answer from %1 dropped — no server "
+                                        "search is waiting for one").arg(server.toString()); });
+        return {};
+    }
+
+    const uint32 parsed = static_cast<uint32>(files.size());
+    const uint32 filesBefore = foundFiles(m_currentEd2kSearchID);
+    for (auto& file : files) {
+        file->setSearchID(m_currentEd2kSearchID);
+        noteCatalogueSender(m_currentEd2kSearchID, *file, server.address());
+        addToList(file.release(), false, 0);
     }
     if (moreResults) {
         logDebug(QStringLiteral("Server returned only part of the matches — more results "
@@ -1357,6 +1372,47 @@ void SearchList::resetUdpRequestTracking()
 {
     m_curED2KSentRequestsIPs.clear();
     m_curED2KAnsweredIPs.clear();
+}
+
+void SearchList::noteTcpSearchSent(uint32 searchID)
+{
+    OwedTcpAnswer owed;
+    owed.searchID = searchID;
+    if (const SearchListEntry* entry = findEntry(searchID))
+        owed.keywords = entry->keywords;
+    m_owedTcpAnswers.push_back(std::move(owed));
+    if (m_owedTcpAnswers.size() > kMaxOwedTcpAnswers)
+        m_owedTcpAnswers.pop_front();
+}
+
+bool SearchList::takeOwedTcpAnswer(const std::vector<std::unique_ptr<SearchFile>>& files)
+{
+    if (m_owedTcpAnswers.empty())
+        return true;   // nothing recorded: the current search's, as before
+
+    const auto score = [&files](const OwedTcpAnswer& owed) {
+        int hits = 0;
+        for (const auto& file : files) {
+            hits += keywordHits(file->fileName(), owed.keywords);
+            const auto hash = QByteArray::fromRawData(
+                reinterpret_cast<const char*>(file->fileHash()), 16).toHex();
+            if (owed.keywords.contains(QString::fromLatin1(hash)))
+                ++hits;   // ed2k::<hash> search
+        }
+        return hits;
+    };
+    size_t owner = 0;
+    int best = score(m_owedTcpAnswers.front());
+    for (size_t i = 1; i < m_owedTcpAnswers.size(); ++i) {
+        if (const int hits = score(m_owedTcpAnswers[i]); hits > best) {
+            best = hits;
+            owner = i;
+        }
+    }
+    const uint32 searchID = m_owedTcpAnswers[owner].searchID;
+    m_owedTcpAnswers.erase(m_owedTcpAnswers.begin(),
+                           m_owedTcpAnswers.begin() + static_cast<std::ptrdiff_t>(owner) + 1);
+    return searchID != 0 && searchID == m_currentEd2kSearchID;
 }
 
 bool SearchList::assess(SearchFile* file)

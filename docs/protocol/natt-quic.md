@@ -71,11 +71,14 @@ hash.
 
 Rules eMuleQt applies, per destination endpoint:
 
-1. A hash from the rendezvous wins over one from a key frame. A key frame never overwrites an
-   entry, it only refreshes it (as eMuleAI does). Entries expire after 10 min unused.
+1. A hash from the rendezvous wins over one from a key frame, and a newer rendezvous wins over
+   an older one (another user may now hold the endpoint); a new hash also resets the plain
+   fallback state. A key frame never overwrites an entry, it only refreshes it (as eMuleAI
+   does). Entries expire after 10 min unused.
 2. Obfuscate when the hash is known, the peer can read obfuscated datagrams (its crypt bits
    from the server say "supported", or are unknown), and we know our own public IP of the
-   destination's family (it is part of the key). A LowID learns its IPv4 from `OP_IDCHANGE`
+   destination's family (it is part of the key). The Kad IPv4 saved by the last run counts
+   only once a Kad node of this session reports it again. A LowID learns its IPv4 from `OP_IDCHANGE`
    bytes 12–15 (Lugdunum; ed2k-server ≥ 0.9.77, which sends 0 for a private source address),
    from Kad or from peers' `CT_MOD_YOUR_IP`. Without it every frame goes plain, and strict
    mode sends nothing.
