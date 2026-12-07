@@ -270,6 +270,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         m_model->clear();
         showFilesCount(0);
         m_hashProgress->reset();
+        updateRetryFailedButton();
     });
     connect(m_ipc, &IpcClient::sharedFileUpdated, this, &SharedFilesPanel::onSharedFilesPushed);
     // batch 15: a file moved key, or hiding moved: the ed3k Key column again
@@ -277,6 +278,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
     connect(m_ipc, &IpcClient::sharedFileRemoved, this, &SharedFilesPanel::onSharedFileRemovedPush);
     connect(m_ipc, &IpcClient::sharedHashingChanged, this, [this](int count, int percent, qint64 secondsLeft) {
         m_hashProgress->setProgress(count, percent, secondsLeft);
+        updateRetryFailedButton();
         if (m_browseDir.isEmpty())   // a browsed folder has its own header
             showFilesCount(m_haveSnapshot ? m_model->fileCount() : 0);
     });
@@ -964,6 +966,14 @@ QWidget* SharedFilesPanel::createTopSection()
     m_networkCountTimer->setSingleShot(true);
     m_networkCountTimer->setInterval(200);
     connect(m_networkCountTimer, &QTimer::timeout, this, &SharedFilesPanel::updateNetworkCounts);
+    // a gone folder (unmounted share, sleeping NAS) may come back: re-ask until none is gone
+    m_accessRecheckTimer = new QTimer(this);
+    m_accessRecheckTimer->setInterval(30'000);
+    connect(m_accessRecheckTimer, &QTimer::timeout, this, [this] {
+        if (isVisible())
+            checkFolderAccess();
+    });
+
     const auto recount = [this] {
         if (!m_networkCountTimer->isActive())
             m_networkCountTimer->start();
@@ -989,6 +999,15 @@ QWidget* SharedFilesPanel::createTopSection()
         onReloadClicked(QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier));
     });
     headerRow->addWidget(m_reloadButton);
+
+    m_retryFailedButton = new QPushButton;
+    m_retryFailedButton->setFlat(true);
+    m_retryFailedButton->setFixedHeight(22);
+    m_retryFailedButton->setToolTip(tr("Hash the files that could not be read again, e.g. after "
+                                       "a network share or disk was away."));
+    connect(m_retryFailedButton, &QPushButton::clicked, this, &SharedFilesPanel::onRetryFailedClicked);
+    headerRow->addWidget(m_retryFailedButton);
+    updateRetryFailedButton();
 
     layout->addLayout(headerRow);
 
@@ -1664,9 +1683,16 @@ void SharedFilesPanel::updateNetworkCounts()
 void SharedFilesPanel::showFilesCount(int files)
 {
     const int hashing = m_ipc ? m_ipc->sharedHashingCount() : 0;
-    m_headerLabel->setText(hashing > 0
-        ? tr("Shared Files (%1, Hashing %2)").arg(argStr(files), argStr(hashing))
-        : tr("Shared Files (%1)").arg(files));
+    const bool paused = m_ipc && m_ipc->sharedHashPausedVolumes() > 0;
+    if (hashing > 0 && paused)
+        m_headerLabel->setText(tr("Shared Files (%1, Hashing %2, paused)").arg(argStr(files), argStr(hashing)));
+    else if (hashing > 0)
+        m_headerLabel->setText(tr("Shared Files (%1, Hashing %2)").arg(argStr(files), argStr(hashing)));
+    else
+        m_headerLabel->setText(tr("Shared Files (%1)").arg(files));
+    m_headerLabel->setToolTip(paused ? tr("A network share failed a read: hashing there waits for it "
+                                          "to come back")
+                                     : QString());
 }
 
 void SharedFilesPanel::requestBrowseDirectory(const QString& dirPath)
@@ -2153,6 +2179,22 @@ void SharedFilesPanel::updateContentTab()
 // ---------------------------------------------------------------------------
 // Priority menu
 // ---------------------------------------------------------------------------
+
+void SharedFilesPanel::onRetryFailedClicked()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_retryFailedButton->setEnabled(false);   // until the next hashing push
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::RetryFailedHashes), [](const IpcMessage&) {});
+}
+
+void SharedFilesPanel::updateRetryFailedButton()
+{
+    const int failed = m_ipc && m_ipc->isConnected() ? m_ipc->sharedHashFailedCount() : 0;
+    m_retryFailedButton->setText(tr("Retry Failed (%1)").arg(failed));
+    m_retryFailedButton->setVisible(failed > 0);
+    m_retryFailedButton->setEnabled(true);
+}
 
 void SharedFilesPanel::onReloadClicked(bool rebuildMetaData)
 {
@@ -2918,8 +2960,11 @@ void SharedFilesPanel::checkFolderAccess()
         }
     }
     paths.removeDuplicates();
-    if (paths.isEmpty())
+    if (paths.isEmpty()) {
+        if (m_accessRecheckTimer)
+            m_accessRecheckTimer->stop();
         return;
+    }
     // a stat of a sleeping disk blocks for seconds: never here, and only the newest counts
     const quint64 check = ++m_accessCheck;
     FolderLister::pathStates(m_ipc, paths, this, [this, check, paths](bool ok, const QList<PathState>& states) {
@@ -2930,6 +2975,12 @@ void SharedFilesPanel::checkFolderAccess()
             if (states.at(i) != PathState::Folder)
                 m_noAccessKeys.insert(SharedDirState::dirKey(paths.at(i)));
         applyFolderAccess();
+        if (!m_accessRecheckTimer)
+            return;
+        if (m_noAccessKeys.isEmpty())
+            m_accessRecheckTimer->stop();
+        else if (!m_accessRecheckTimer->isActive())
+            m_accessRecheckTimer->start();
     });
 }
 

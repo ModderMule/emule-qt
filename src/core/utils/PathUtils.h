@@ -81,6 +81,19 @@ enum class AppDir {
 /// the volume could not be read; that answer is cached too.
 [[nodiscard]] QString cachedVolumeRoot(const QString& dir);
 
+/// cachedVolumeRoot() of @p path or, while it does not exist yet, of its nearest existing
+/// parent. Empty when its volume is missing (volumeMissing) or unreadable.
+[[nodiscard]] QString volumeRootOfPath(const QString& path);
+
+/// The temp dir of @p tempDirs on the volume of @p dir, list order; @p dir itself when it
+/// is one. Empty when none is there.
+[[nodiscard]] QString tempDirOnVolumeOf(const QStringList& tempDirs, const QString& dir);
+
+/// Where a new download's temp files go: the temp dir on the volume of @p destDir, its
+/// final folder, so completing is a rename and no copy; else the first temp dir whose
+/// volume is there; else the first. Empty when @p tempDirs is.
+[[nodiscard]] QString tempDirForDest(const QStringList& tempDirs, const QString& destDir);
+
 /// Bytes @p path actually takes on disk: a sparse .part counts only its written
 /// blocks (MFC GetDiskFileSize). 0 when it cannot be read.
 [[nodiscard]] std::uint64_t diskFileSize(const QString& path);

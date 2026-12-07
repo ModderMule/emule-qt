@@ -212,9 +212,12 @@ void HashingThread::run()
                 emit hashingDeferred(job.directory, job.filename, job.generation);
             else {
                 const QFileInfo fi(job.directory + u'/' + job.filename);
+                // still listed on a network share: more likely the mount than the file
+                const bool present = fi.isFile();
+                const bool volumeAway = present && SharedDirWatcher::isOnNetworkShare(job.directory);
                 emit hashingFailed(job.directory, job.filename, job.generation,
-                                   fi.isFile() ? fi.size() : -1,
-                                   fi.lastModified().toSecsSinceEpoch());
+                                   present ? fi.size() : -1,
+                                   fi.lastModified().toSecsSinceEpoch(), volumeAway);
             }
         }
     }
@@ -1450,6 +1453,10 @@ void SharedFileList::hashNextFile()
         Load& l = load[worker];
         while (!queue.empty() && hasRoom(l)) {
             UnknownFileEntry& entry = queue.front();
+            // its network volume is away: the worker waits (with more disks than
+            // workers, the volumes behind it on this queue wait too). No queue walk (#67)
+            if (!m_volumeHolds.isEmpty() && isVolumeHeld(entry.volume))
+                break;
             // a retry of a file still being written: no worker time (#122). Per popped
             // file only, no queue walk here (#67)
             if (isNeverShared(entry.directory + u'/' + entry.filename)) {
@@ -1626,7 +1633,10 @@ void SharedFileList::onHashingFinished(KnownFile* file, uint64 generation)
 
     {
         QMutexLocker hashLocker(&m_hashMutex);
-        static_cast<void>(takeHashing(pathKey(file->filePath())));   // its worker is free
+        const UnknownFileEntry hashed = takeHashing(pathKey(file->filePath()));   // its worker is free
+        // a file read OK: its volume is there (again)
+        if (!m_volumeHolds.isEmpty() && m_volumeHolds.remove(hashed.volume) > 0)
+            logInfo(QStringLiteral("Hashing on %1 goes on: a file was read").arg(hashed.volume));
         // Reject stale completions from a previous generation
         if (generation != m_generation) {
             delete file;
@@ -1747,7 +1757,7 @@ void SharedFileList::onPartFileRehashed(const QByteArray& fileHash, const QByteA
 }
 
 void SharedFileList::onHashingFailed(const QString& directory, const QString& filename, uint64 generation,
-                                     qint64 size, qint64 mtime)
+                                     qint64 size, qint64 mtime, bool volumeAway)
 {
     QMutexLocker hashLocker(&m_hashMutex);
 
@@ -1772,6 +1782,31 @@ void SharedFileList::onHashingFailed(const QString& directory, const QString& fi
     failure.queued = false;
     failure.size = size < 0 ? 0 : static_cast<uint64>(size);
     failure.mtime = static_cast<time_t>(mtime);
+
+    // A network share that dropped out fails every file in a row: the volume waits
+    // with a growing back-off instead of the files being given up. The file is to
+    // blame only when it fails again after the volume came back and hashed a file OK.
+    if (volumeAway) {
+        if (failure.entry.volume.isEmpty())
+            failure.entry.volume = volumeKeyFor(directory);
+        const QString& volume = failure.entry.volume;
+        const auto hold = m_volumeHolds.constFind(volume);
+        const bool held = hold != m_volumeHolds.constEnd() && hold->resumeAt != 0;
+        const bool volumeWorks = hold == m_volumeHolds.constEnd() || hold->okSinceResume;
+        if (held || !volumeWorks || !failure.volumeHeld) {
+            if (!held)
+                holdVolume(volume);
+            failure.volumeHeld = true;
+            failure.queued = true;
+            failure.retryAt = 0;
+            UnknownFileEntry entry = failure.entry;
+            entry.size = failure.size;
+            queueForHash(std::move(entry));   // at the back: the rest of the volume first
+            hashNextFile();
+            return;
+        }
+    }
+
     if (size < 0) {
         m_hashFailures.remove(key);   // gone: nothing to retry
     } else if (static_cast<size_t>(failure.attempts) < m_hashRetrySecs.size()) {
@@ -1986,10 +2021,14 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
 #else
     const QDir::Filters filters = QDir::Files | QDir::NoDotAndDotDot;
 #endif
+    // user list (Files page): other apps' unfinished downloads, never hashed
+    const QStringList skippedExts = thePrefs.skippedShareExtensions();
     QDirIterator it(dir, filters);
     while (it.hasNext()) {
         it.next();
         QFileInfo fi = it.fileInfo();
+        if (Preferences::hasSkippedExtension(fi.fileName(), skippedExts))
+            continue;
 
         QString sharedDirectory;
 #ifdef Q_OS_WIN
@@ -2393,6 +2432,21 @@ void SharedFileList::stepDeferredScans()
 {
     const time_t now = std::time(nullptr);
 
+    if (!m_volumeHolds.isEmpty()) {
+        QMutexLocker hashLocker(&m_hashMutex);
+        bool resumed = false;
+        for (auto it = m_volumeHolds.begin(); it != m_volumeHolds.end(); ++it) {
+            if (it->resumeAt == 0 || it->resumeAt > now)
+                continue;
+            it->resumeAt = 0;
+            it->okSinceResume = false;   // until a file is read OK
+            resumed = true;
+            logInfo(QStringLiteral("Hashing on network volume %1: trying again").arg(it.key()));
+        }
+        if (resumed)
+            hashNextFile();
+    }
+
     if (!m_hashFailures.isEmpty()) {
         QMutexLocker hashLocker(&m_hashMutex);
         for (HashFailure& failure : m_hashFailures) {
@@ -2458,6 +2512,42 @@ HashProgress SharedFileList::hashProgress() const
         progress.disks.push_back({worker, tally.done + reading, left - reading});
     }
     return progress;
+}
+
+int SharedFileList::failedHashCount() const
+{
+    return static_cast<int>(std::ranges::count_if(
+        m_hashFailures, [](const HashFailure& failure) { return failure.givenUp; }));
+}
+
+int SharedFileList::pausedHashVolumes() const
+{
+    QMutexLocker hashLocker(&m_hashMutex);
+    return static_cast<int>(std::ranges::count_if(
+        m_volumeHolds, [](const VolumeHold& hold) { return hold.resumeAt != 0; }));
+}
+
+int SharedFileList::retryFailedHashes()
+{
+    const time_t now = std::time(nullptr);
+    int count = 0;
+    for (HashFailure& failure : m_hashFailures) {
+        if (!failure.givenUp)
+            continue;
+        failure.givenUp = false;
+        failure.attempts = 0;
+        failure.volumeHeld = false;
+        failure.queued = false;
+        failure.retryAt = now;   // queued by stepDeferredScans()
+        failure.entry.size = failure.size;
+        ++count;
+    }
+    if (count == 0)
+        return 0;
+    logInfo(QStringLiteral("Hashing %1 failed files again").arg(count));
+    saveHashFailures();
+    stepDeferredScans();
+    return count;
 }
 
 // ---------------------------------------------------------------------------
@@ -3446,6 +3536,24 @@ void SharedFileList::finishContainerSlice(size_t tried, size_t stillUnresolved)
     // A part file gets its turn again on the next wrap, by which time the first part
     // may have landed.
     m_containerSweepSkip = (tried == stillUnresolved) ? m_containerSweepSkip + tried : 0;
+}
+
+void SharedFileList::holdVolume(const QString& volume)
+{
+    VolumeHold& hold = m_volumeHolds[volume];
+    const size_t step = std::min(static_cast<size_t>(hold.strikes), m_volumeHoldSecs.size() - 1);
+    const int secs = m_volumeHoldSecs[step];
+    ++hold.strikes;
+    hold.resumeAt = std::time(nullptr) + secs;
+    hold.okSinceResume = false;
+    logWarning(QStringLiteral("Network volume %1 failed a read: hashing there waits %2 s")
+                   .arg(argStr(volume), argStr(secs)));
+}
+
+bool SharedFileList::isVolumeHeld(const QString& volume) const
+{
+    const auto it = m_volumeHolds.constFind(volume);
+    return it != m_volumeHolds.constEnd() && it->resumeAt != 0;
 }
 
 } // namespace eMule

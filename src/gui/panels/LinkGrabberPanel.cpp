@@ -439,7 +439,7 @@ void LinkGrabberPanel::setCrawling(int n)
     m_statusLabel->setText(text);
     m_startBtn->setEnabled(!m_links.isEmpty());
     m_clearBtn->setEnabled(!m_links.isEmpty() || n > 0);
-    emit countChanged(int(m_links.size()), n);
+    emit countChanged(int(m_packages.size()), n);
 }
 
 void LinkGrabberPanel::showContextMenu(const QPoint& pos)

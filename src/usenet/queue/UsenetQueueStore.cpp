@@ -275,7 +275,7 @@ bool UsenetQueueStore::save(const UsenetQueueItem& item)
     // which is what keeps the first run after an upgrade quiet.
     if (!item.failedLadder.isEmpty())
         out.field("", "failedLadder", item.failedLadder);
-    if (!item.workRoot.isEmpty())   // optional: moved by "Move to" (#187)
+    if (!item.workRoot.isEmpty())   // optional: not the first temp dir (disk pick, "Move to" #187)
         out.field("", "workRoot", item.workRoot);
     // Archive entries to extract (hoster.md §6.1). Absent = everything.
     if (!item.keptEntries.isEmpty()) {

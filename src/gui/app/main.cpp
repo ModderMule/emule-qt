@@ -75,6 +75,7 @@ static void unixSignalHandler(int)
 #include "utils/SafeRemove.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/MessageBoxButtonOrder.h"
+#include "utils/SpinBoxWidth.h"
 #include "utils/CountryFlags.h"
 #include "utils/FileAssociation.h"
 #include "utils/StatusBarNotifier.h"
@@ -896,6 +897,10 @@ int main(int argc, char* argv[])
     eMule::MessageBoxButtonOrder messageBoxOrder;
     app.installEventFilter(&messageBoxOrder);
 
+    // Number fields of every dialog wide enough for their text, one width per dialog
+    eMule::SpinBoxWidth::DialogFilter spinBoxWidth;
+    app.installEventFilter(&spinBoxWidth);
+
     // Theme and font size (Options > Display), before any widget picks up the defaults
     eMule::applyColorScheme(eMule::theUiState.colorScheme(), true);
     eMule::applyFontScale(eMule::theUiState.fontScalePercent());
@@ -1546,11 +1551,13 @@ int main(int argc, char* argv[])
                 };
                 // Totals of every network: status bar, title, tray and MiniMule
                 const double upRate = val(QLatin1StringView("rateUp"))
-                                    + val(QLatin1StringView("rateUpBt"));
+                                    + val(QLatin1StringView("rateUpBt"))
+                                    + val(QLatin1StringView("rateUpHoster"));
                 const double downRate = val(QLatin1StringView("rateDown"))
                                       + val(QLatin1StringView("rateDownUsenet"))
                                       + val(QLatin1StringView("rateDownBt"))
-                                      + val(QLatin1StringView("rateDownEd3k"));
+                                      + val(QLatin1StringView("rateDownEd3k"))
+                                      + val(QLatin1StringView("rateDownHoster"));
                 mainWindow.updateTransferRates(
                     upRate, downRate,
                     val(QLatin1StringView("upOverheadRate")),

@@ -3,8 +3,12 @@
 package org.emuleqt.resolver;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import jd.controlling.AccountController;
+import jd.controlling.AccountFilter;
 
 /**
  * Login passed with a request; never logged. The JD account made of it is kept for this run, so a
@@ -69,6 +73,38 @@ final class Account {
             }
             return acc;
         });
+    }
+
+    /**
+     * toJd(@p host), also in JD's AccountController (memory only, Jd.accountsInMemory): plugins
+     * look a login up there in a link check, e.g. XFS's API key for its API checks, 50 links a
+     * request (JD's LinkChecker). A multi-hoster login (via) stays out, Debrid does its part.
+     */
+    jd.plugins.Account registered(final String host) {
+        final jd.plugins.Account acc = toJd(host);
+        if (this.host != null) {
+            return acc;
+        }
+        synchronized (Account.class) {
+            if (acc.getAccountController() != null) {
+                return acc;
+            }
+            final AccountController ac = AccountController.getInstance();
+            // the same user with an older password: this run's earlier login
+            final List<jd.plugins.Account> old = ac.listAccounts(new AccountFilter(host));
+            if (old != null) {
+                for (final jd.plugins.Account o : old) {
+                    if (o != acc && user.equals(o.getUser())) {
+                        ac.removeAccount(o);
+                    }
+                }
+            }
+            // JD checks an added account and refreshes it every 30 min: only the daemon's
+            // accountCheck logs in here. Checked "never too long ago": no JD login comes of it.
+            acc.setUpdateTime(Long.MAX_VALUE / 2);
+            ac.addAccount(acc, false);
+        }
+        return acc;
     }
 
     /** What a plugin keeps in @p acc between requests (session, token): plain values only. */

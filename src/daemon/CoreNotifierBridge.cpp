@@ -101,7 +101,9 @@ CoreNotifierBridge::CoreNotifierBridge(IpcServer* ipcServer, QObject* parent)
         if (theApp.sharedFileList) {
             const HashProgress progress = theApp.sharedFileList->hashProgress();
             m_hashEta.sample(progress, static_cast<qint64>(getTickCount()));
-            const std::array<qint64, 3> state{progress.files, progress.percent(), m_hashEta.secondsLeft()};
+            const std::array<qint64, 5> state{progress.files, progress.percent(), m_hashEta.secondsLeft(),
+                                              theApp.sharedFileList->failedHashCount(),
+                                              theApp.sharedFileList->pausedHashVolumes()};
             if (state != m_sharedHashingSent) {
                 m_sharedHashingSent = state;
                 IpcMessage msg(IpcMsgType::PushSharedHashing, 0);

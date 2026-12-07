@@ -156,8 +156,7 @@ bool SourceListFile::write(const QString& path, const std::vector<SavedSource>& 
     if (path.isEmpty())
         return false;
 
-    // A category can point a download at a temp dir that startup never saw, so the directory
-    // is created here as well as at startup.
+    // Created on the first save only: a temp dir without eD2K downloads gets no empty folder
     const QString dirPath = QFileInfo(path).absolutePath();
     if (!QDir().mkpath(dirPath)) {
         logError(QStringLiteral("SourceSaver: cannot create %1").arg(dirPath));
@@ -531,17 +530,6 @@ QString SourceSaver::filePath(const QString& tmpPath, const QString& partMetFile
 
     const QString listDir = QDir(tmpPath).filePath(QString::fromLatin1(kSourceListsDirName));
     return QDir(listDir).filePath(partMetFilename + QString::fromLatin1(kSourceListSuffix));
-}
-
-void SourceSaver::ensureDirectories(const QStringList& tempDirs)
-{
-    for (const QString& tempDir : tempDirs) {
-        if (tempDir.isEmpty())
-            continue;
-        const QString listDir = QDir(tempDir).filePath(QString::fromLatin1(kSourceListsDirName));
-        if (!QDir().mkpath(listDir))
-            logWarning(QStringLiteral("SourceSaver: cannot create %1").arg(listDir));
-    }
 }
 
 // ---------------------------------------------------------------------------

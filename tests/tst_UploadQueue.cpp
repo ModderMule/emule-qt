@@ -61,6 +61,7 @@ private slots:
     void process_flushesPendingIPChangeForWaitingClients();
     void purgeStaleWaiters_dropsSilentWaitersOnly();
     void ed3kPeer_servedOverEd3kOnly();
+    void ed3kPeer_addressFallbackPublicOnly();
 
     // UploadState::Connecting must not be a dead end — MFC BaseClient.cpp:1558-1565, :1118-1120
     void connectingSlot_activatedByHandshake();
@@ -1312,7 +1313,7 @@ void tst_UploadQueue::ed3kPeer_servedOverEd3kOnly()
     QVERIFY(queue.addClientToQueue(&plain));
 
     const auto prev = theApp.isEd3kUploadPeer;
-    theApp.isEd3kUploadPeer = [](const uint8* hash, const uint8*) {
+    theApp.isEd3kUploadPeer = [](const uint8* hash, const uint8*, std::span<const Address>) {
         return hash[0] == 0xF1 || hash[0] == 0x21 || hash[0] == 0x23;
     };
     queue.dropSlotsServedOverEd3k();
@@ -1326,6 +1327,37 @@ void tst_UploadQueue::ed3kPeer_servedOverEd3kOnly()
     QVERIFY(queue.isOnUploadQueue(&plain));
     QVERIFY(!latecomerAdded);
     QVERIFY(!queue.isOnUploadQueue(&latecomer));
+}
+
+// §14.4 without derived hash: the hook gets the peer's public addresses only, a LAN one none
+void tst_UploadQueue::ed3kPeer_addressFallbackPublicOnly()
+{
+    qRegisterMetaType<eMule::UpDownClient*>("eMule::UpDownClient*");
+    ClientList clientList;
+    GlobalClientList clientListGuard(&clientList);
+    UploadQueue queue;
+
+    UpDownClient pub, lan;
+    setupClient(pub, QStringLiteral("93.184.216.34"), 0x31, 4662);
+    setupClient(lan, QStringLiteral("10.20.30.50"), 0x32, 4663);
+    const Address queuedOnEd3k = Address::fromString(QStringLiteral("93.184.216.34"));
+
+    std::vector<Address> lanSeen{Address::fromString(QStringLiteral("1.2.3.4"))};
+    const auto prev = theApp.isEd3kUploadPeer;
+    theApp.isEd3kUploadPeer = [&](const uint8* hash, const uint8*, std::span<const Address> addrs) {
+        if (hash && hash[0] == 0x32)
+            lanSeen.assign(addrs.begin(), addrs.end());
+        return std::ranges::find(addrs, queuedOnEd3k) != addrs.end();
+    };
+    const bool pubAdded = queue.addClientToQueue(&pub);
+    const bool lanAdded = queue.addClientToQueue(&lan);
+    theApp.isEd3kUploadPeer = prev;
+
+    QVERIFY(!pubAdded);
+    QVERIFY(!queue.isOnUploadQueue(&pub));
+    QVERIFY(lanAdded);
+    QVERIFY(queue.isOnUploadQueue(&lan) || queue.isDownloading(&lan));
+    QVERIFY(lanSeen.empty());
 }
 
 // ---------------------------------------------------------------------------

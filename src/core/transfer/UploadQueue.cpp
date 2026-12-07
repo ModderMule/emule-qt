@@ -1880,8 +1880,21 @@ bool UploadQueue::underfillHasRoom() const
 
 bool UploadQueue::servedOverEd3k(const UpDownClient* client) const
 {
-    return theApp.isEd3kUploadPeer && client->hasValidHash()
-        && theApp.isEd3kUploadPeer(client->userHash(), client->reqUpFileId());
+    if (!theApp.isEd3kUploadPeer)
+        return false;
+    // fallback without derived hash: public addresses only, a shared LAN/NAT IP proves nothing
+    std::array<Address, 3> addrs;
+    size_t n = 0;
+    const auto add = [&](const Address& a) {
+        if (a.isPublicIP() && std::ranges::find(addrs.begin(), addrs.begin() + n, a) == addrs.begin() + n)
+            addrs[n++] = a;
+    };
+    if (const EMSocket* sock = client->socket())
+        add(Address::fromQHostAddress(sock->peerAddress()));
+    add(client->userAddress());
+    add(client->userIPv6());
+    return theApp.isEd3kUploadPeer(client->hasValidHash() ? client->userHash() : nullptr,
+                                   client->reqUpFileId(), std::span<const Address>(addrs.data(), n));
 }
 
 void UploadQueue::dropSlotsServedOverEd3k()

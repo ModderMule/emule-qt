@@ -166,6 +166,29 @@ private slots:
         list.proxy.setNetworkFilter(ClientFilterProxy::Ed3kClients);
         QCOMPARE(list.selected(), QStringList{});
     }
+
+    // hoster proxy upload: hoster icon right of the ed3k icon, Hoster in Networks
+    void ed3kProxyRow_showsHosterSecond()
+    {
+        ClientListModel model{ClientListMode::Uploading};
+        auto rows = clients({u"plain"_s, u"proxy"_s});
+        for (auto& r : rows)
+            r.network = ClientNetwork::Ed3k;
+        rows[1].ed3kProxy = true;
+        model.setClients(rows);
+
+        const auto iconWidth = [&model](int r) {
+            const auto icon = model.data(model.index(r, 0), Qt::DecorationRole).value<QIcon>();
+            const QList<QSize> sizes = icon.availableSizes();
+            return sizes.isEmpty() ? icon.actualSize(QSize(64, 16)).width() : sizes.constFirst().width();
+        };
+        QVERIFY(iconWidth(1) > iconWidth(0));
+        const int nets = model.networksColumn();
+        QVERIFY(nets >= 0);
+        QCOMPARE(model.data(model.index(0, nets), Qt::UserRole).toString(), u"ed3k"_s);
+        QVERIFY(model.data(model.index(1, nets), Qt::UserRole).toString().contains(u"Hoster"_s));
+        QVERIFY(model.data(model.index(1, 0), Qt::ToolTipRole).toString().contains(u"Hoster proxy"_s));
+    }
 };
 
 QTEST_MAIN(tst_ClientSelection)

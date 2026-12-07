@@ -130,6 +130,8 @@ QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)
         // the root belongs to a torrent/usenet/hoster join: the GUI badges the node icon
         {QStringLiteral("join"), s_uploads ? ed3k::Ed3kJoinBase::networkJoinAt(s_uploads->session(), r.root) : QString()},
         {QStringLiteral("buddy"), buddyOf(r.key, node)},
+        // hoster proxy stream (proxy.md): the GUI shows the hoster icon second
+        {QStringLiteral("proxy"), r.proxy},
     };
     // Uploaded / Downloaded columns: file bytes with the node this daemon run, the running turn too
     if (s_uploads) {
@@ -429,6 +431,24 @@ QCborMap sourcePart(const SourceInfo& s)
 void setUploads(ed3k::Ed3kUploads* uploads)
 {
     s_uploads = uploads;
+}
+
+QString nickOf(const QByteArray& node)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_uploads || node.size() != 16)
+        return {};
+    const auto same = [&node](const ed3k::Ed3kUploads::Row& r) {
+        return std::equal(r.node.bytes.begin(), r.node.bytes.end(), reinterpret_cast<const std::uint8_t*>(node.constData()));
+    };
+    for (const auto& list : {s_uploads->uploading(), s_uploads->waiting()})
+        for (const auto& r : list)
+            if (same(r) && !r.nick.isEmpty())
+                return r.nick;
+#else
+    (void)node;
+#endif
+    return {};
 }
 
 void appendRows(QCborArray& uploading, QCborArray& waiting)

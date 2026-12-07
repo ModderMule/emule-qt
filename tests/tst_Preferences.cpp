@@ -37,6 +37,32 @@ class tst_Preferences : public QObject {
 
 private slots:
     void isDynUpEnabled_impliedByUnknownCapacity();
+    // -- Portable paths (#317) -----------------------------------------------
+
+    void portablePaths_roundTripAndRebase()
+    {
+        const QString root = QStringLiteral("/E/Portable/eMule-Qt");
+        const QString old = QStringLiteral("/D/Apps/eMule-Qt");
+        // inside the folder: relative; outside: kept
+        QCOMPARE(Preferences::toPortablePath(root + QStringLiteral("/config"), root), QStringLiteral("config"));
+        QCOMPARE(Preferences::toPortablePath(root, root), QStringLiteral("."));
+        QCOMPARE(Preferences::toPortablePath(QStringLiteral("/E/Portable/eMule-Qt2/x"), root),
+                 QStringLiteral("/E/Portable/eMule-Qt2/x"));
+        QCOMPARE(Preferences::toPortablePath(root + QStringLiteral("/Temp"), QString()),
+                 root + QStringLiteral("/Temp"));
+        // relative back to absolute
+        QCOMPARE(Preferences::fromPortablePath(QStringLiteral("Incoming"), root, {}), root + QStringLiteral("/Incoming"));
+        QCOMPARE(Preferences::fromPortablePath(QStringLiteral("."), root, {}), root);
+        // older absolute file after a move: follows the folder
+        QCOMPARE(Preferences::fromPortablePath(old + QStringLiteral("/Temp"), root, old), root + QStringLiteral("/Temp"));
+        QCOMPARE(Preferences::fromPortablePath(old, root, old), root);
+        QCOMPARE(Preferences::fromPortablePath(QStringLiteral("/D/Apps/eMule-Qt-other"), root, old),
+                 QStringLiteral("/D/Apps/eMule-Qt-other"));
+        QCOMPARE(Preferences::fromPortablePath(QStringLiteral("/F/Downloads"), root, old), QStringLiteral("/F/Downloads"));
+        // not portable: untouched
+        QCOMPARE(Preferences::fromPortablePath(QStringLiteral("Incoming"), QString(), {}), QStringLiteral("Incoming"));
+    }
+
     // -- Defaults -------------------------------------------------------------
 
     void defaults_general()
@@ -1042,6 +1068,37 @@ private slots:
         QCOMPARE(mirror.ed3kHoster().proxyDeny, h.proxyDeny);
     }
 
+    // skip the bound interface: off by default, downloads (JD) and uploads (lockerup) apart
+    void hosterDirect_roundTrip()
+    {
+        const Ed3kHosterPrefs def;
+        QVERIFY(!def.direct);
+        QVERIFY(!def.upload.direct);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("direct.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            h.direct = true;
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        QVERIFY(loaded.ed3kHoster().direct);
+        QVERIFY(!loaded.ed3kHoster().upload.direct);
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QVERIFY(mirror.ed3kHoster().direct);
+        QVERIFY(!mirror.ed3kHoster().upload.direct);
+        // the upload one alone, as the upload page sends it
+        QCborMap up;
+        up.insert(QStringLiteral("ed3kHosterUploadDirect"), true);
+        mirror.updateFromCbor(up);
+        QVERIFY(mirror.ed3kHoster().upload.direct);
+        QVERIFY(mirror.toIpcMap().value(QStringLiteral("ed3kHosterUploadDirect")).toBool());
+    }
+
     // buying through hoster proxies: nothing is spent by itself unless the user says so
     void hosterProxyBuy_roundTrip()
     {
@@ -1207,6 +1264,7 @@ private slots:
         h.java = QStringLiteral("/opt/jdk/bin/java");
         h.autoJava = false;
         h.maxStreams = 3;
+        h.maxPerHoster = 2;
         h.askPuzzles = false;
         h.publishLinks = false;
         h.fromPeers = false;
@@ -1214,6 +1272,10 @@ private slots:
         h.autoUpdate = false;
         h.autoUpdateHours = 6;
         h.accounts = {{QStringLiteral("rapidgator.net"), QStringLiteral("me"), QStringLiteral("s3cret")}};
+        // the upload key (hoster uploads) is kept apart from the password, encrypted like it
+        h.accounts[0].uploadKey = QStringLiteral("upk3y");
+        h.accounts[0].hasUploadKey = true;
+        h.accounts[0].chunkedUpload = true;   // opt-in chunked uploads round-trip
         // a browser login's session (OAuth token) is kept, encrypted like the password
         h.debrid = {{QStringLiteral("real-debrid.com"), QStringLiteral("me"), QStringLiteral("pw"),
                      QByteArrayLiteral(R"({"rd_token":"t0k3n"})")}};
@@ -1228,6 +1290,8 @@ private slots:
         const QByteArray yaml = raw.readAll();
         QVERIFY(!yaml.contains("s3cret"));
         QVERIFY(!yaml.contains("t0k3n"));
+        QVERIFY(!yaml.contains("upk3y"));
+        QVERIFY(yaml.contains("uploadKeyEncrypted"));
         Preferences loaded;
         QVERIFY(loaded.load(file));
         QVERIFY(loaded.ed3kHoster() == h);
@@ -1240,6 +1304,32 @@ private slots:
         QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterAccounts"),
                                                 ipc.value(QStringLiteral("ed3kHosterAccounts"))));
         QCOMPARE(k.accounts.at(0).password, QStringLiteral("s3cret"));
+        // nor the upload key: only that one is set; absent keeps it, an empty one clears it
+        QVERIFY(!acc.contains(QStringLiteral("uploadKey")));
+        QVERIFY(acc.value(QStringLiteral("hasUploadKey")).toBool());
+        QCOMPARE(k.accounts.at(0).uploadKey, QStringLiteral("upk3y"));
+        {
+            Ed3kHosterPrefs gui;   // the GUI's copy: knows only that a key is stored
+            QVERIFY(Preferences::applyEd3kHosterKey(gui, QStringLiteral("ed3kHosterAccounts"),
+                                                    ipc.value(QStringLiteral("ed3kHosterAccounts"))));
+            QVERIFY(gui.accounts.at(0).uploadKey.isEmpty());
+            QVERIFY(gui.accounts.at(0).hasUploadKey);
+            QVERIFY(gui.accounts.at(0).chunkedUpload);
+            // absent keeps the choice, false turns it off
+            Ed3kHosterPrefs off = k;
+            QCborMap no = acc;
+            no.insert(QStringLiteral("chunkedUpload"), false);
+            QVERIFY(Preferences::applyEd3kHosterKey(off, QStringLiteral("ed3kHosterAccounts"), QCborArray{no}));
+            QVERIFY(!off.accounts.at(0).chunkedUpload);
+            QVERIFY(k.accounts.at(0).chunkedUpload);
+            Ed3kHosterPrefs cleared = k;
+            QCborMap rm = acc;
+            rm.insert(QStringLiteral("uploadKey"), QString());
+            QVERIFY(Preferences::applyEd3kHosterKey(cleared, QStringLiteral("ed3kHosterAccounts"), QCborArray{rm}));
+            QVERIFY(cleared.accounts.at(0).uploadKey.isEmpty());
+            QVERIFY(!cleared.accounts.at(0).hasUploadKey);
+            QCOMPARE(cleared.accounts.at(0).password, QStringLiteral("s3cret"));
+        }
         // IPC never carries the session; the unchanged login keeps it, a new password drops it
         QVERIFY(!ipc.value(QStringLiteral("ed3kHosterDebrid")).toArray().at(0).toMap().contains(QStringLiteral("session")));
         QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterDebrid"), ipc.value(QStringLiteral("ed3kHosterDebrid"))));
@@ -1250,6 +1340,12 @@ private slots:
         QVERIFY(k.debrid.at(0).session.isEmpty());
         QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterMaxStreams"), QCborValue(99)));
         QCOMPARE(k.maxStreams, uint32{16});
+        QCOMPARE(Ed3kHosterPrefs{}.maxPerHoster, uint32{0});   // off: only the global limit (JD default)
+        QCOMPARE(ipc.value(QStringLiteral("ed3kHosterMaxPerHoster")).toInteger(), qint64{2});
+        QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterMaxPerHoster"), QCborValue(99)));
+        QCOMPARE(k.maxPerHoster, uint32{16});
+        QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterMaxPerHoster"), QCborValue(0)));
+        QCOMPARE(k.maxPerHoster, uint32{0});
         QVERIFY(!Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kLan"), QCborValue(true)));
 
         QVERIFY(Preferences::applyEd3kHosterKey(k, QStringLiteral("ed3kHosterAutoUpdate"), QCborValue(true)));
@@ -2626,6 +2722,45 @@ private slots:
         QVERIFY(!p2.ircAllowEmuleAddFriend());
         QVERIFY(p2.ircIgnoreEmuleAddFriendMsgs());
         QVERIFY(p2.ircIgnoreEmuleSendLinkMsgs());
+    }
+
+    void skippedShareExtensions_defaultsNormalizeAndRoundTrip()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("skip_ext.yaml"));
+        {
+            Preferences p1;
+            p1.load(tmp.filePath(QStringLiteral("nonexistent_skip.yaml")));
+            QVERIFY(p1.skippedShareExtensions().contains(QStringLiteral(".dctmp")));
+            // dot added, lowered, blanks and repeats dropped
+            p1.setSkippedShareExtensions({QStringLiteral(" DcTmp "), QStringLiteral(".dctmp"), {},
+                                          QStringLiteral("."), QStringLiteral(".!ut")});
+            QCOMPARE(p1.skippedShareExtensions(), QStringList({QStringLiteral(".dctmp"), QStringLiteral(".!ut")}));
+            QVERIFY(p1.saveTo(file));
+        }
+        Preferences p2;
+        QVERIFY(p2.load(file));
+        QCOMPARE(p2.skippedShareExtensions(), QStringList({QStringLiteral(".dctmp"), QStringLiteral(".!ut")}));
+
+        // an emptied list stays empty, no defaults back
+        p2.setSkippedShareExtensions({});
+        QVERIFY(p2.saveTo(file));
+        Preferences p3;
+        QVERIFY(p3.load(file));
+        QVERIFY(p3.skippedShareExtensions().isEmpty());
+
+        const QStringList exts{QStringLiteral(".dctmp")};
+        QVERIFY(Preferences::hasSkippedExtension(QStringLiteral("Movie.mkv.DCTMP"), exts));
+        QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("dctmp.mkv"), exts));
+        QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("dctmp"), exts));
+
+        // whole-name entries
+        const QStringList names{QStringLiteral(".thumbs.db"), QStringLiteral(".ds_store")};
+        QVERIFY(Preferences::hasSkippedExtension(QStringLiteral("Thumbs.db"), names));
+        QVERIFY(Preferences::hasSkippedExtension(QStringLiteral(".DS_Store"), names));
+        QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("mythumbs.db"), names));
+        QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("music.db"), names));
+        QVERIFY(Preferences::defaultSkippedShareExtensions().contains(QStringLiteral(".desktop.ini")));
     }
 
     // -- Validation for new settings ------------------------------------------

@@ -624,7 +624,7 @@ final class Jd {
         return m;
     }
 
-    private static Map<String, Object> errorEvent(final long id, final String code, final String text) {
+    static Map<String, Object> errorEvent(final long id, final String code, final String text) {
         final Map<String, Object> m = Out.event(id, "error");
         m.put("code", code);
         if (text != null) {

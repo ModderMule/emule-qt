@@ -110,6 +110,10 @@ final class OpenTask extends Task {
         fp.setDownloadDirectory(dir.getAbsolutePath());
         fp.add(link);
         link.setInternalTmpFilename(DATA);
+        // one connection per file: the daemon reads data.part in order (resume, hashing, feed).
+        // Maybe later (not planned): several connections per file, only for hosters known to
+        // answer range requests, capped by the plugin's max chunks (k2s premium: up to 10).
+        // JD itself uses 1 by default (GeneralSettings.maxChunksPerFile = 1).
         link.setChunks(1);
         // have: the daemon wrote the front of data.part; JD resumes from the last byte index
         final File part = new File(dir, DATA + ".part");

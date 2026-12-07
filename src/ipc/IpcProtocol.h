@@ -116,6 +116,7 @@ enum class IpcMsgType : int {
                                 ///<   links[i] pairs with hashes[i]; a hash that no longer
                                 ///<   resolves yields an empty string, never an error.
     SetPowerShareMode    = 164, ///< [hash: string, mode: int] — PowerShareMode 0-2, -1 = as in the options
+    RetryFailedHashes    = 165, ///< [] → [count] — hash the given-up files again
     GetFriends           = 170,
     AddFriend            = 171,  ///< [hash, name, ip, port, addr: string] — addr wins if set
     RemoveFriend         = 172,  ///< [hash, addr: string, port] — addr+port when hash empty
@@ -1316,9 +1317,10 @@ enum class IpcMsgType : int {
     /// dialog of a web search row). PushHosterLinkCheck follows each, a fresh result at once.
     /// Failure while hoster downloads, the resolver or ed3kHosterCheckSearchLinks are off
     CheckHosterLinks        = 1108,
-    /// [fileName: string, data: bytes (at most 4 MiB)] -> [ok, {token}]; reads the links of a
-    /// link container (DLC, RSDF, CCF; the extension of fileName picks the plugin). DLC asks
-    /// JD's key service. PushHosterLinks follows with item 0 and its container map. Failure
+    /// [fileName: string, data: bytes (at most 4 MiB), grab: bool (optional)] -> [ok, {token}]; reads
+    /// the links of a link container (DLC, RSDF, CCF; the extension of fileName picks the plugin). DLC
+    /// asks JD's key service. PushHosterLinks follows with item 0 and its container map; grab (dropped
+    /// onto the Link Grabber) puts the links there while it is on, the map says grabbed. Failure
     /// while hoster downloads or the resolver are off
     OpenHosterContainer     = 1109,
     /// [urls: string (links, one per line), crypted: string, jk: string, k: string, package: string,
@@ -1449,7 +1451,7 @@ enum class IpcMsgType : int {
     HosterUploadAction      = 1262,
     /// [md4 hex list, keep] -> [ok] — "Keep on hosters" marks (automatic uploads)
     SetHosterUploadKeep     = 1263,
-    /// [] -> [ok, {ready, keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, account, chosen}]}]
+    /// [] -> [ok, {ready, keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, apiKey (takes an upload key), chunked (can upload in chunks), account, chosen}]}]
     GetHosterUploadHosts    = 1264,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as
@@ -1670,8 +1672,9 @@ enum class IpcMsgType : int {
     /// a GetSharedFiles row. Batched; a file is sent at most a few times a second.
     PushSharedFileUpdate = 460,
     PushSharedFileRemoved = 461,  ///< [hash] — no longer shared
-    /// [count, percent, secondsLeft] — files waiting for or in the hasher, how much of the
-    /// run is done (100 once count is 0), time left (-1: not known yet); sent on change
+    /// [count, percent, secondsLeft, failed, pausedVolumes] — files waiting for or in the
+    /// hasher, how much of the run is done (100 once count is 0), time left (-1: not known
+    /// yet), files given up on, network volumes waiting to come back; sent on change
     PushSharedHashing    = 462,
     PushUploadUpdate     = 470,
     PushKadUpdate        = 480,

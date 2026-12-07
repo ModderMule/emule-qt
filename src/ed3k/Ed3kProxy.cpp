@@ -58,6 +58,8 @@ constexpr int kReadTries = 5;                      ///< of a state file at the s
 constexpr int kReadRetries = 20;                   ///< a piece that could not be copied: again that often,
 constexpr int kReadRetryMs = 250;                  ///< this much later
 constexpr int kStateSaveMs = 2'000;                ///< paid pieces saved together
+constexpr qint64 kServedKeepMs = 60 * 60'000;      ///< a served row stays this long after its stream
+constexpr std::size_t kServedMax = 500;
 
 // ProxyState.State / Reason (proxy.md §4)
 constexpr std::uint32_t kPaused = 4;
@@ -132,6 +134,7 @@ Ed3kProxy::Ed3kProxy(Ed3kSession& session, Ed3kHosterJoin& hoster, const QString
     m_timer.setInterval(kTimerMs);
     connect(&m_timer, &QTimer::timeout, this, [this] {
         sweepAsks();
+        sweepServed();
         sweepStore();
         drainWaiting();
         loadState();
@@ -269,6 +272,13 @@ void Ed3kProxy::stop()
             m_ending[task] = a.probe ? workDir(QStringLiteral("probe-%1").arg(a.ask)) : QString();
         }
     m_asks.clear();
+    // servedEnded may erase: the asks first
+    std::vector<std::uint64_t> live;
+    for (const auto& [id, r] : m_served)
+        if (r.ask)
+            live.push_back(*r.ask);
+    for (const std::uint64_t ask : live)
+        servedEnded(ask);
     m_linkFilter->clear();
     m_waiting.clear();
     if (m_dns)
@@ -285,6 +295,30 @@ void Ed3kProxy::stop()
     saveBudget();
     if (m_store)
         (void)m_store->save();
+}
+
+QList<Ed3kProxy::ServedRow> Ed3kProxy::served() const
+{
+    QList<ServedRow> out;
+    out.reserve(qsizetype(m_served.size()));
+    for (const auto& [id, r] : m_served) {
+        ServedRow row{id, r.node, r.link, r.host, r.name, r.size, 0, ServedState::Checking};
+        const auto* blob = m_store && r.size > 0 ? m_store->find(r.linkId, r.size) : nullptr;
+        row.done = blob ? std::min(blob->held(), r.size) : 0;
+        const bool fetching = std::ranges::any_of(m_fetches, [&r](const auto& f) {
+            return f.second.linkId == r.linkId && f.second.size == r.size && f.second.task != 0 && !f.second.done;
+        });
+        if (!r.accepted)
+            row.state = ServedState::Checking;
+        else if (blob && blob->whole())
+            row.state = ServedState::Complete;
+        else if (fetching)
+            row.state = ServedState::Fetching;
+        else
+            row.state = r.ask ? ServedState::Waiting : ServedState::Ended;
+        out.append(row);
+    }
+    return out;
 }
 
 bool Ed3kProxy::removeBlob(const Key& linkId, std::uint64_t size)
@@ -327,6 +361,21 @@ std::uint64_t Ed3kProxy::quotaOf(const QString& host) const
     const auto limits = limitsOf(site, &t);
     // the engine takes off what it promised itself (open dues, paid pieces); reserves are here
     return limits ? m_budget.quota(site, *limits, t, QDateTime::currentDateTime(), reservedAt(site)) : 0;
+}
+
+std::optional<std::pair<QString, std::uint64_t>> Ed3kProxy::uploadOf(const Key& root) const
+{
+    if (m_store)
+        for (const auto* b : m_store->blobs())
+            if (b->linkId == root || (b->root && *b->root == root))
+                return std::pair{b->name, b->size};
+    // still checking: no blob yet
+    const auto asked = [&](const auto& m) {
+        return std::ranges::any_of(m, [&](const auto& kv) { return kv.second.linkId == root; });
+    };
+    if (asked(m_asks) || asked(m_fetches))
+        return std::pair{QString(), std::uint64_t(0)};
+    return std::nullopt;
 }
 
 bool Ed3kProxy::linkTargetAllowed(const QHostAddress& ip, bool namedNetwork)
@@ -412,6 +461,8 @@ void Ed3kProxy::onEvent(const PolledEvent& event, bool* handled)
     };
     if (const auto* a = std::get_if<ev::ProxyAsk>(&e)) {
         take();
+        servedAsked(a->ask, QByteArray(reinterpret_cast<const char*>(a->node.bytes.data()), int(a->node.bytes.size())),
+                    keyOf(a->linkId), QString::fromStdString(a->link), QString::fromStdString(a->host));
         onAsk(a->ask, keyOf(a->linkId), QString::fromStdString(a->link), QString::fromStdString(a->host), a->size);
     } else if (const auto* f = std::get_if<ev::ProxyFetch>(&e)) {
         take();
@@ -694,8 +745,10 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
         // reserved: the engine's own check against the quota sees it whole
         quota = std::max(quota, size);
     }
-    if (!other)
+    if (!other) {
         m_known[id] = Known{a.link, ev.name, a.host, a.site, checksum, resumable};
+        servedChecked(a.ask, ev.name, size);
+    }
     if (blob && !other) {
         m_store->touch(a.linkId, size, nowS());
         m_store->setChecksum(a.linkId, size, checksum);
@@ -1280,6 +1333,10 @@ void Ed3kProxy::givePiece(const Key& linkId, std::uint64_t size, std::uint32_t i
                                       std::span<const std::byte>(reinterpret_cast<const std::byte*>(plain.constData()),
                                                                  std::size_t(plain.size())));
         m_session.pump();
+        if (HosterCounters* c = ok && m_hoster ? m_hoster->counters() : nullptr) {
+            c->proxySentBytes += std::uint64_t(plain.size());
+            ++c->proxyPiecesSent;
+        }
         // §8: the piece changed at the hoster (its buyers got CHANGED): the blob goes
         if (!ok && ok.error() == ffi::Error::Malformed) {
             logHoster(QStringLiteral("proxy: a piece changed at the hoster, its cached copy goes"));
@@ -1593,6 +1650,7 @@ bool Ed3kProxy::inUse(const Ed3kProxyStore::Blob& b) const
 
 void Ed3kProxy::refuse(std::uint64_t ask, std::uint32_t reason, std::uint64_t resumeAt)
 {
+    servedEnded(ask);
     m_linkFilter->cancel(ask);
 #ifdef EMULE_PROXY_ENGINE
     if (auto* e = engine()) {
@@ -1608,6 +1666,7 @@ void Ed3kProxy::refuse(std::uint64_t ask, std::uint32_t reason, std::uint64_t re
 
 void Ed3kProxy::pause(std::uint64_t ask, std::uint64_t resumeAt)
 {
+    servedEnded(ask);
 #ifdef EMULE_PROXY_ENGINE
     if (auto* e = engine()) {
         (void)e->proxyPause(m_session.now(), ask, resumeAt);
@@ -1857,6 +1916,7 @@ void Ed3kProxy::tellQuota(const QString& site)
 
 void Ed3kProxy::onEnded(std::uint64_t ask)
 {
+    servedEnded(ask);
     m_linkFilter->cancel(ask);
     for (auto it = m_asks.begin(); it != m_asks.end(); ++it) {
         if (it->second.ask != ask)
@@ -1893,6 +1953,8 @@ void Ed3kProxy::countSold(const Fetch& f, std::uint64_t delta)
     }
     // was: what a reserve covered was in sold already
     m_budget.addSold(f.site, delta, QDateTime::currentDateTime());
+    if (HosterCounters* c = m_hoster ? m_hoster->counters() : nullptr)
+        c->proxyFetchedBytes += delta;
     tellQuota(f.site);
     if (m_store)
         m_store->addSold(f.linkId, f.size, delta);
@@ -1916,6 +1978,64 @@ qint64 Ed3kProxy::nowS()
 ::ed3k::Engine* Ed3kProxy::engine() const
 {
     return m_session.engine();
+}
+
+void Ed3kProxy::servedAsked(std::uint64_t ask, const QByteArray& node, const Key& linkId, const QString& link,
+                            const QString& host)
+{
+    auto it = std::ranges::find_if(m_served, [&](const auto& r) { return r.second.node == node && r.second.linkId == linkId; });
+    if (it == m_served.end())
+        it = m_served.emplace(m_nextServed++, Served{node, linkId, link, host, {}, 0, false, {}, 0}).first;
+    it->second.ask = ask;
+    it->second.endedAt = 0;
+}
+
+void Ed3kProxy::servedChecked(std::uint64_t ask, const QString& name, std::uint64_t size)
+{
+    for (auto& [id, r] : m_served) {
+        if (r.ask != ask)
+            continue;
+        r.name = name;
+        r.size = size;
+        r.accepted = true;
+        return;
+    }
+}
+
+void Ed3kProxy::servedEnded(std::uint64_t ask)
+{
+    for (auto it = m_served.begin(); it != m_served.end(); ++it) {
+        if (it->second.ask != ask)
+            continue;
+        // refused before its Check passed: no row
+        if (!it->second.accepted) {
+            m_served.erase(it);
+            return;
+        }
+        it->second.ask.reset();
+        it->second.endedAt = nowMs();
+        return;
+    }
+}
+
+void Ed3kProxy::sweepServed()
+{
+    const qint64 now = nowMs();
+    std::erase_if(m_served, [&](const auto& r) {
+        const Served& s = r.second;
+        // a fetch going on to the end keeps it (§8)
+        const bool fetching = std::ranges::any_of(m_fetches, [&s](const auto& f) {
+            return f.second.linkId == s.linkId && f.second.size == s.size && !f.second.done;
+        });
+        return !s.ask && !fetching && now - s.endedAt > kServedKeepMs;
+    });
+    // oldest ended first
+    while (m_served.size() > kServedMax) {
+        auto it = std::ranges::find_if(m_served, [](const auto& r) { return !r.second.ask; });
+        if (it == m_served.end())
+            break;
+        m_served.erase(it);
+    }
 }
 
 } // namespace eMule::ed3k

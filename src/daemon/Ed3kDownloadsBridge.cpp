@@ -635,13 +635,14 @@ void fetchFirst([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] const 
 #endif
 }
 
-QString moveTo([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] const QString& dir)
+QString moveTo([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] const QString& dir,
+               [[maybe_unused]] const QString& partDir)
 {
 #ifdef EMULE_HAVE_ED3K
     const auto r = rootOf(hexRoot);
     if (!s_downloads || !r)
         return QStringLiteral("no such download");
-    return s_downloads->moveTo(*r, dir);
+    return s_downloads->moveTo(*r, dir, partDir);
 #else
     return QStringLiteral("no ed3k downloads");
 #endif

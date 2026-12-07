@@ -49,6 +49,44 @@ private slots:
         QVERIFY(!eMule::isDriveRoot(QStringLiteral("//nas/a")));
     }
 
+    // temp dir of a new download / a "Move to": the one on the disk of its final folder
+    void tempDirForDest_sameDiskExactAndFallback()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString a = tmp.filePath(QStringLiteral("a"));
+        const QString b = tmp.filePath(QStringLiteral("b"));
+        QVERIFY(QDir().mkpath(a) && QDir().mkpath(b));
+        const QString gone = QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test/Temp");
+
+        QVERIFY(eMule::tempDirForDest({}, a).isEmpty());
+        QCOMPARE(eMule::tempDirForDest({gone}, a), gone);   // nothing to choose
+        // same disk: list order; a dest folder not made yet is asked by its parent
+        QCOMPARE(eMule::tempDirForDest({gone, a, b}, tmp.filePath(QStringLiteral("in/new/pkg"))), a);
+        QCOMPARE(eMule::tempDirOnVolumeOf({a, b}, b), b);   // the folder itself first
+        QVERIFY(eMule::tempDirOnVolumeOf({a, b}, gone).isEmpty());
+        // dest on a missing disk: first temp dir whose disk is there
+        QCOMPARE(eMule::tempDirForDest({gone, b}, QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test/In")), b);
+    }
+
+    void tempDirForDest_otherDiskNotTaken()
+    {
+#if defined(Q_OS_UNIX)
+        if (QStorageInfo(QStringLiteral("/dev")).rootPath() != QStringLiteral("/dev"))
+            QSKIP("/dev is no mount here");
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        if (QStorageInfo(tmp.path()).rootPath() == QStringLiteral("/dev"))
+            QSKIP("temp dir on /dev");
+        const QString dev = QStringLiteral("/dev/emuleqt-no-such-temp");
+        QCOMPARE(eMule::tempDirForDest({dev, tmp.path()}, tmp.filePath(QStringLiteral("in"))), tmp.path());
+        QCOMPARE(eMule::tempDirForDest({tmp.path(), dev}, QStringLiteral("/dev/emuleqt-in")), dev);
+        QVERIFY(eMule::tempDirOnVolumeOf({dev}, tmp.path()).isEmpty());
+#else
+        QSKIP("needs a second mount");
+#endif
+    }
+
     // FileRelocate (#187)
     void relocateFile_renamesAndReplacesTheTarget()
     {

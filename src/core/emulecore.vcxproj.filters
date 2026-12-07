@@ -492,6 +492,9 @@
     <ClCompile Include="utils\BackgroundFileWriter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\BlockFileWriter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\DiskLoadLimiter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1416,6 +1419,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\BackgroundFileWriter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\BlockFileWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="files\HashProgress.h">

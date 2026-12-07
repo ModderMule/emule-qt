@@ -216,6 +216,7 @@ protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
     /// #224: blocks of a local copy per background read
     static constexpr std::size_t kCopyBatch = 16;
+    static constexpr int kCopyWaitMs = 200;   ///< writesBehind(): next local copy batch after this
     /// Largest set manifest (file-set.md §2.1)
     static constexpr std::uint64_t kManifestMax = 4ULL * 1024 * 1024;
     /// member index of a set's manifest fetched into memory (set searches, links)
@@ -318,6 +319,8 @@ protected:
     /// #224: the local copy of @p d was read through, @p blocks taken; the network asks for the
     /// rest after this (the download may be gone already: complete).
     virtual void onLocalCopyDone(const Download& d, int blocks) { Q_UNUSED(d) Q_UNUSED(blocks) }
+    /// Writes of @p d's blocks queued past what the disk keeps up with: the local copy waits.
+    [[nodiscard]] virtual bool writesBehind(const Download& d) const { Q_UNUSED(d) return false; }
     /// Where the bytes of a shared member to serve are (read on a worker); nullopt: not
     /// servable (not verified, gone).
     [[nodiscard]] virtual std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const = 0;
@@ -563,9 +566,11 @@ protected:
         std::uint64_t offset = 0;
     };
     /// On a worker; @p done on this thread (nullopt: unreadable or no whole block), not at
-    /// all once stopped or destroyed.
+    /// all once stopped or destroyed. @p permille: the bytes hashed so far, 0-1000.
+    /// Own one-thread lane: never waits behind whole-file hashes (a download waits on it).
     void checkpointInBackground(const QString& path, std::uint64_t upTo,
-                                std::function<void(std::optional<HashCheckpoint>)> done);
+                                std::function<void(std::optional<HashCheckpoint>)> done,
+                                std::shared_ptr<std::atomic<int>> permille = {});
 
     /// "Move to" (#187): the part file @p src to @p dst on a worker (rename, else a copy
     /// that fits; the source then goes). @p done on this thread, empty = moved; not at all
@@ -707,7 +712,8 @@ protected:
     /// A plain file name for one directory, never a path; @p fallback when nothing is left.
     static QString safeName(QString name, const QString& fallback = {});
     /// Every file ending in @p suffix in @p dirs (each dir once), absolute paths.
-    static QStringList metFilesIn(const QStringList& dirs, QStringView suffix);
+    /// @p subfolders: also one level down (a hoster package's own folder).
+    static QStringList metFilesIn(const QStringList& dirs, QStringView suffix, bool subfolders = false);
 
     Ed3kSession& m_session;
     QString m_configDir;

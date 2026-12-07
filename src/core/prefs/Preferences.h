@@ -162,6 +162,13 @@ struct Ed3kHosterAccount {
     /// the plugin's session (JSON: an OAuth token, cookies) of this login, so a browser login
     /// is not asked again after a restart; encrypted like the password, never sent over IPC
     QByteArray session{};
+    /// upload key (hoster-upload.local.md §6.7): API key, user hash or account id that some hosters
+    /// want for uploads instead of the login password; encrypted like it, IPC only says whether one is set
+    QString uploadKey{};
+    /// GUI copy: the daemon holds an upload key (IPC `hasUploadKey`; the key itself never leaves it)
+    bool hasUploadKey = false;
+    /// upload in chunks where the hoster supports it (lockerup `chunked` hosts); off by default
+    bool chunkedUpload = false;
     // proxy for others (proxy.md §2, §3): accounts list only; effective while the resolver says premium
     bool proxy = true;                       ///< offer fetches of this hoster to ed3k downloaders
     int proxyShare = 50;                     ///< percent of trafficMax offered per budget day
@@ -197,6 +204,7 @@ struct Ed3kHosterUploadPrefs {
     bool keepVolumes = true;       ///< ed3kHosterUploadKeepVolumes: volumes stay shared after upload
     bool reupload = true;          ///< ed3kHosterUploadReupload: dead own links uploaded again
     bool withdraw = true;          ///< ed3kHosterUploadWithdraw: links withdrawn when the file is unshared
+    bool direct = false;           ///< ed3kHosterUploadDirect: lockerup skips the bound interface (VPN)
     bool autoUpload = false;       ///< ed3kHosterUploadAuto: automatic uploads
     bool autoChosen = true;        ///< ed3kHosterUploadAutoChosen: files marked "Keep on hosters"
     QStringList autoCategories;    ///< ed3kHosterUploadAutoCategories: files completing there are uploaded
@@ -223,8 +231,10 @@ struct Ed3kHosterPrefs {
     QString java;                  ///< ed3kHosterJava: path of `java`; empty = find one
     bool autoJava = true;          ///< ed3kHosterAutoJava: download a runtime when none is found
     uint32 maxStreams = 8;         ///< ed3kHosterMaxStreams: hoster streams at once, 1..16 (JD runs 8)
+    uint32 maxPerHoster = 0;       ///< ed3kHosterMaxPerHoster: downloads at once per hoster, 0 = off (only maxStreams; JD default)
     bool askPuzzles = true;        ///< ed3kHosterPuzzles: show image puzzles; off = skip them
     bool genericHttp = true;       ///< ed3kHosterGenericHttp: plain http(s) links no hoster plugin takes (#202)
+    bool direct = false;           ///< ed3kHosterDirect: JD sidecar + lockerup skip the bound interface (VPN), like JD itself
     bool publishLinks = true;      ///< ed3kHosterPublishLinks: publish and hand out vouched links (§4.1)
     bool fromPeers = true;         ///< ed3kHosterFromPeers: use links that peers name
     bool checkSearchLinks = true;  ///< ed3kHosterCheckSearchLinks: a web row's links dialog checks its links
@@ -237,6 +247,7 @@ struct Ed3kHosterPrefs {
     int checkMaxParallel = 30;     ///< YAML only: those link checks at once
     int checkMaxPerHost = 5;       ///< YAML only: of them at one hoster (its domains count as one)
     int recheckHours = 72;         ///< YAML only: a published link is checked again after this; 0: never
+    int hashSaveDelay = 60;        ///< YAML only: s before a rootless download's hash state is saved (restart: no rehash); 0: never
     int reportRecheckHours = 6;    ///< YAML only: 3 peers' dead-link reports check it at once, at most this often; 0: never
     QString sharedPluginDir;       ///< YAML only: resolver plugins, updates, Java once for several instances; empty: per instance
     bool autoUpdate = true;        ///< ed3kHosterAutoUpdate: fetch newer resolver.zip from the update manifest
@@ -595,6 +606,12 @@ public:
 
     [[nodiscard]] QString configDir() const;
     void setConfigDir(const QString& val);
+    /// Stored path -> absolute: relative ones hang off @p root, ones under
+    /// @p oldRoot (the folder before a move) are rebased onto @p root.
+    [[nodiscard]] static QString fromPortablePath(const QString& path, const QString& root,
+                                                  const QString& oldRoot);
+    /// Absolute path -> stored: relative when under @p root.
+    [[nodiscard]] static QString toPortablePath(const QString& path, const QString& root);
 
     [[nodiscard]] QString fileCommentsFilePath() const;
     void setFileCommentsFilePath(const QString& val);
@@ -855,6 +872,17 @@ public:
     /// (Usenet, hoster). Blanks and repeats are dropped.
     [[nodiscard]] QStringList archivePasswords() const;
     void setArchivePasswords(const QStringList& val);
+
+    /// Name endings never shared or hashed in shared/incoming dirs (".dctmp" ...).
+    /// Lower case, leading dot, no repeats.
+    [[nodiscard]] QStringList skippedShareExtensions() const;
+    void setSkippedShareExtensions(const QStringList& val);
+    /// Default list: unfinished downloads of other apps, sync placeholders.
+    [[nodiscard]] static QStringList defaultSkippedShareExtensions();
+    /// Trims, lowers, adds the dot; drops blanks and repeats.
+    [[nodiscard]] static QStringList normalizedExtensions(const QStringList& val);
+    /// Whether @p fileName ends in one of @p exts (as normalizedExtensions gives them).
+    [[nodiscard]] static bool hasSkippedExtension(const QString& fileName, const QStringList& exts);
 
     /// Archives that come out of an archive are unpacked too (a few levels deep).
     [[nodiscard]] bool archiveRecursiveExtract() const;
@@ -2922,8 +2950,12 @@ private:
     [[nodiscard]] static std::array<uint8, 16> newUserHash();
     void resolveDefaultVideoPlayer();
     bool saveImpl(const QString& filePath) const;
-    /// The YAML file's bytes; lock held.
-    [[nodiscard]] QByteArray encode() const;
+    /// The YAML file's bytes for @p filePath; lock held.
+    [[nodiscard]] QByteArray encode(const QString& filePath) const;
+
+    /// Data root of a portable copy whose own config @p prefsFile is, else empty.
+    /// Paths under it are stored relative so the folder can move (#317).
+    [[nodiscard]] static QString portableRoot(const QString& prefsFile);
 
     std::unique_ptr<Data> m_data;
     QString m_filePath;

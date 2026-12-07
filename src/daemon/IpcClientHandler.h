@@ -171,6 +171,7 @@ private:
     void handleSetSharedFilePriority(const Ipc::IpcMessage& msg);
     void handleSetPowerShareMode(const Ipc::IpcMessage& msg);
     void handleReloadSharedFiles(const Ipc::IpcMessage& msg);
+    void handleRetryFailedHashes(const Ipc::IpcMessage& msg);
     void handleRehashAllSharedFiles(const Ipc::IpcMessage& msg);
     void handleMigrateEd2kCompat(const Ipc::IpcMessage& msg);
     void handleGetEd2kLink(const Ipc::IpcMessage& msg);

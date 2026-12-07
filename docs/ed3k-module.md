@@ -1017,7 +1017,7 @@ downloads them with `AddEd3kDownload`.
 **Downloads:** `Ed3kDownloads` (owner `dl`, member = a stable id per download; made by
 `DaemonApp` after `Ed3kShared`):
 
-- `<temp>/<root hex>.ed3k.part` (first temp dir) while it runs: the plain file, each verified
+- `<temp>/<root hex>.ed3k.part` (temp dir on the disk of its final folder, else the first) while it runs: the plain file, each verified
   block written at its offset (sparse). Progress beside it in `<root hex>.ed3k.part.met`
   (`QDataStream` Qt_6_0, magic `E3PM`, v1: root, size, name, owner, category, priority, state,
   target kind + target, block bitmap, added, error), 5 s after a change and at stop. No absolute

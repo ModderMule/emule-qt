@@ -26,7 +26,7 @@ StatsHistory::StatsHistory(QObject* parent)
 
 void StatsHistory::sample(uint32 nowSecs)
 {
-    takeSpeedSample();
+    takeSpeedSample(nowSecs);
 
     const uint32 interval = thePrefs.graphsUpdateSec();
     if (interval == 0)
@@ -85,6 +85,19 @@ void StatsHistory::setEd3kRateSource(std::function<EngineRates()> source)
     m_ed3kRates = std::move(source);
 }
 
+void StatsHistory::setHosterUpSource(std::function<uint64()> source)
+{
+    m_hosterUpBytes = std::move(source);
+    m_hosterUp.clear();
+    m_hosterUpBase = 0;   // the source counts from its own start
+}
+
+uint64 StatsHistory::hosterUpBytes() const
+{
+    const uint64 now = m_hosterUpBytes ? m_hosterUpBytes() : 0;
+    return now >= m_hosterUpBase ? now - m_hosterUpBase : now;
+}
+
 QCborArray statsSampleToCbor(const StatsGraphSample& s)
 {
     // MFC's scope order plus the appended Usenet, BitTorrent and ed3k rates; new fields
@@ -107,7 +120,10 @@ QCborArray statsSampleToCbor(const StatsGraphSample& s)
                       static_cast<double>(s.btDown),
                       static_cast<double>(s.btUp),
                       static_cast<double>(s.ed3kDown),
-                      static_cast<double>(s.ed3kUp)};
+                      static_cast<double>(s.ed3kUp),
+                      static_cast<double>(s.hosterDown),
+                      static_cast<double>(s.hosterProxyDown),
+                      static_cast<double>(s.hosterProxyUp)};
 }
 
 std::optional<StatsGraphSample> statsSampleFromCbor(const QCborArray& a)
@@ -136,6 +152,9 @@ std::optional<StatsGraphSample> statsSampleFromCbor(const QCborArray& a)
     s.btUp = f(16);
     s.ed3kDown = f(17);   // 0 from a 17-field core
     s.ed3kUp = f(18);
+    s.hosterDown = f(19);   // 0 from a 19-field core
+    s.hosterProxyDown = f(20);
+    s.hosterProxyUp = f(21);
     return s;
 }
 
@@ -146,6 +165,10 @@ void StatsHistory::reset()
     m_statsSeq = 0;
     m_speedSeq = 0;
     m_lastStatsSampleTime = 0;
+    m_hosterAtSecs = 0;
+    m_hosterDown.clear();
+    m_hosterUp.clear();
+    m_hosterUpBase = m_hosterUpBytes ? m_hosterUpBytes() : 0;
     ++m_epoch;   // tells every viewer to drop its buffer rather than append
 }
 
@@ -207,13 +230,14 @@ void StatsHistory::takeStatsSample(uint32 nowSecs)
     const EngineRates e3 = clamped(m_ed3kRates);
     s.ed3kDown = e3.down;
     s.ed3kUp = e3.up;
+    hosterRates(s, nowSecs);
 
     m_stats.push_back(s);
     if (m_stats.size() > kStatsCapacity)
         m_stats.pop_front();
 }
 
-void StatsHistory::takeSpeedSample()
+void StatsHistory::takeSpeedSample(uint32 nowSecs)
 {
     SpeedSample s;
     s.seq = ++m_speedSeq;
@@ -230,6 +254,11 @@ void StatsHistory::takeSpeedSample()
     s.up += bt.up;
     // ed3k's sent file bytes are counted in eD2K's upload rate already (noteForeignBytesSent)
     s.down += clamped(m_ed3kRates).down;
+    // hoster: own and proxy fetches, lockerup uploads; proxy pieces to/from peers are
+    // ed3k file bytes already
+    sampleHosterRates(nowSecs);
+    s.down += m_hosterDown.rate;
+    s.up += m_hosterUp.rate;
 
     m_speed.push_back(s);
     if (m_speed.size() > kSpeedCapacity)
@@ -245,12 +274,71 @@ EngineRates StatsHistory::btRates() const
     return clamped(m_btRates);   // shared with ed3k
 }
 
+void StatsHistory::hosterRates(StatsGraphSample& s, uint32 nowSecs)
+{
+    const auto* st = theApp.statistics;
+    if (!st)
+        return;
+    const HosterCounters& h = st->hosterSession();
+    // peerBytes: ed3k peers, in the ed3k line already
+    const uint64 own = h.hosterBytes + h.proxyBytes;
+    if (m_hosterAtSecs != 0 && nowSecs == m_hosterAtSecs)
+        return;   // same second: the next sample takes these bytes
+    const uint32 secs = nowSecs - m_hosterAtSecs;
+    // a counter below its base: statistics were reset, start over
+    if (m_hosterAtSecs != 0 && nowSecs > m_hosterAtSecs && own >= m_hosterOwnAt
+        && h.proxyFetchedBytes >= m_hosterFetchedAt && h.proxySentBytes >= m_hosterSentAt) {
+        const auto rate = [secs](uint64 now, uint64 at) {
+            return static_cast<float>(static_cast<double>(now - at) / 1024.0 / secs);
+        };
+        s.hosterDown = rate(own, m_hosterOwnAt);
+        s.hosterProxyDown = rate(h.proxyFetchedBytes, m_hosterFetchedAt);
+        s.hosterProxyUp = rate(h.proxySentBytes, m_hosterSentAt);
+    }
+    m_hosterOwnAt = own;
+    m_hosterFetchedAt = h.proxyFetchedBytes;
+    m_hosterSentAt = h.proxySentBytes;
+    m_hosterAtSecs = nowSecs;
+}
+
+void StatsHistory::sampleHosterRates(uint32 nowSecs)
+{
+    if (const auto* st = theApp.statistics) {
+        const HosterCounters& h = st->hosterSession();
+        // from hosters only: peerBytes and proxyBytes came as ed3k file bytes, in the ed3k rate
+        m_hosterDown.add(nowSecs, h.hosterBytes + h.proxyFetchedBytes);
+    } else {
+        m_hosterDown.clear();
+    }
+    if (m_hosterUpBytes)
+        m_hosterUp.add(nowSecs, m_hosterUpBytes());
+    else
+        m_hosterUp.clear();
+}
+
 EngineRates StatsHistory::clamped(const std::function<EngineRates()>& source)
 {
     if (!source)
         return {};
     const EngineRates r = source();
     return {std::max(0.0f, r.down), std::max(0.0f, r.up)};
+}
+
+void StatsHistory::WindowRate::add(uint32 nowSecs, uint64 bytes)
+{
+    // a reset or a clock going back: start over
+    if (!at.empty() && (bytes < at.back().second || nowSecs < at.back().first))
+        at.clear();
+    if (at.empty() || nowSecs != at.back().first)
+        at.emplace_back(nowSecs, bytes);
+    else
+        at.back().second = bytes;
+    while (at.size() > 1 && nowSecs - at.front().first > kWindowSecs)
+        at.pop_front();
+    const auto& [fromSecs, fromBytes] = at.front();
+    rate = nowSecs > fromSecs
+        ? static_cast<float>(static_cast<double>(bytes - fromBytes) / 1024.0 / (nowSecs - fromSecs))
+        : 0.0f;
 }
 
 } // namespace eMule

@@ -30,6 +30,7 @@ Ed3kUploads::Ed3kUploads(Ed3kSession& session, QObject* parent)
     connect(&m_session, &Ed3kSession::eventPolled, this,
             [this](const ffi::Event& ev, bool* handled) { onEventPolled(ev, ffi::KeyKind::Node, handled); },
             Qt::DirectConnection);
+    connect(this, &Ed3kUploads::changed, this, [this] { m_peerAtClock.invalidate(); });
     connect(&m_session, &Ed3kSession::keyedEventPolled, this,
             [this](const ffi::Event& ev, ffi::KeyKind key, bool* handled) {
                 if (key == ffi::KeyKind::Anon)
@@ -54,6 +55,25 @@ bool Ed3kUploads::hasNodeStarting(const std::array<std::uint8_t, 12>& prefix) co
     const auto it = m_rows.lower_bound({ffi::KeyKind::Node, low});
     return it != m_rows.end() && it->first.first == ffi::KeyKind::Node
         && std::equal(prefix.begin(), prefix.end(), it->first.second.bytes.begin());
+}
+
+bool Ed3kUploads::hasPeerAt(const QHostAddress& address, const ffi::Root& root) const
+{
+    if (address.isNull())
+        return false;
+    // the upload purge asks once per eD2K waiter: one queueList per second
+    if (!m_peerAtClock.isValid() || m_peerAtClock.hasExpired(1000)) {
+        m_peerAt.clear();
+        if (auto* eng = m_session.engine())
+            if (auto list = eng->queueList(ffi::KeyKind::Node))
+                for (const auto& q : *list)
+                    if (q.endpoint)
+                        m_peerAt.emplace_back(toQHostAddress(*q.endpoint), q.root);
+        m_peerAtClock.start();
+    }
+    return std::ranges::any_of(m_peerAt, [&](const auto& e) {
+        return e.second == root && e.first.isEqual(address, QHostAddress::TolerantConversion);
+    });
 }
 
 std::pair<std::uint64_t, std::uint64_t> Ed3kUploads::peerBytes(ffi::KeyKind key, const ffi::NodeId& node) const
@@ -145,13 +165,9 @@ bool Ed3kUploads::appendListed(ffi::KeyKind key, std::vector<Row>& out) const
             row = it->second;   // name, LAN, due
         row.node = q.node;
         row.key = key;
-        if (row.root != q.root || (row.fileName.isEmpty() && m_names)) {
+        if (row.root != q.root || (row.fileName.isEmpty() && (m_names || m_proxies))) {
             row.root = q.root;
-            if (m_names)
-                if (const auto named = m_names(q.root)) {
-                    row.fileName = named->first;
-                    row.fileSize = named->second;
-                }
+            nameRow(row);
         }
         row.holding = q.slot;
         row.bytes = q.bytes;
@@ -197,13 +213,7 @@ void Ed3kUploads::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* ha
             row.root = r->root;
             row.have.clear();
             row.haveKnown = false;
-            row.fileName.clear();
-            row.fileSize = 0;
-            if (m_names)
-                if (const auto named = m_names(r->root)) {
-                    row.fileName = named->first;
-                    row.fileSize = named->second;
-                }
+            nameRow(row);
         }
         row.lan = r->lan;
         // absent: unchanged; a new stream's first without it: not told
@@ -294,6 +304,23 @@ std::uint64_t Ed3kUploads::sampleUpRate(const Row& row) const
     if (span < 500)
         return 0;
     return (s.at.back().second - s.at.front().second) * 1000 / std::uint64_t(span);
+}
+
+void Ed3kUploads::nameRow(Row& row) const
+{
+    row.fileName.clear();
+    row.fileSize = 0;
+    if (m_names)
+        if (const auto named = m_names(row.root)) {
+            row.fileName = named->first;
+            row.fileSize = named->second;
+        }
+    const auto proxied = m_proxies ? m_proxies(row.root) : std::nullopt;
+    row.proxy = proxied.has_value();
+    if (proxied && row.fileName.isEmpty()) {
+        row.fileName = proxied->first;
+        row.fileSize = proxied->second;
+    }
 }
 
 } // namespace eMule::ed3k

@@ -21,6 +21,7 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QHostAddress>
 #include <QObject>
 #include <QString>
 
@@ -54,6 +55,7 @@ public:
         bool holding = false;        ///< holds a slot (else waits)
         bool lan = false;
         bool due = false;            ///< the turn reached 16 MiB / 1 h (SlotUsed due)
+        bool proxy = false;          ///< hoster proxy stream: root is a link id or a proxy blob's (proxy.md)
         std::uint64_t bytes = 0;     ///< file bytes of the running turn
         std::uint64_t rate = 0;      ///< upload speed of the running turn, B/s (uploading() only)
         qint64 since = 0;            ///< ms since the epoch: entered the queue, or got the slot
@@ -74,6 +76,9 @@ public:
 
     /// Names files by root (DaemonApp: Ed3kShared); none: names stay empty.
     void setNameLookup(NameLookup lookup) { m_names = std::move(lookup); }
+    /// Roots served as hoster proxy (DaemonApp: Ed3kProxy::uploadOf): Row::proxy, and the name
+    /// when m_names knows none.
+    void setProxyLookup(NameLookup lookup) { m_proxies = std::move(lookup); }
     [[nodiscard]] Ed3kSession& session() const { return m_session; }
 
     [[nodiscard]] std::vector<Row> uploading() const;
@@ -88,6 +93,10 @@ public:
     /// Download speed from @p node in B/s (10 s average).
     [[nodiscard]] std::uint64_t downRate(::ed3k::KeyKind key, const ::ed3k::NodeId& node) const;
     [[nodiscard]] bool hasNodeStarting(const std::array<std::uint8_t, 12>& prefix) const;
+    /// A node at @p address waits or holds a slot at the node key for @p root (§14.4 fallback
+    /// for a peer without derived user hash). Reads the engine's queueList, cached 1 s;
+    /// no engine: false (event rows have no address).
+    [[nodiscard]] bool hasPeerAt(const QHostAddress& address, const ::ed3k::Root& root) const;
 
 signals:
     /// A row was added, changed or dropped.
@@ -103,11 +112,14 @@ private:
     void onEventPolled(const ::ed3k::Event& event, ::ed3k::KeyKind key, bool* handled);
     void onSessionStatus();
     [[nodiscard]] static qint64 nowMs();
+    /// fileName, fileSize and proxy of @p row's root
+    void nameRow(Row& row) const;
     /// The turn's bytes over the last 10 s (the GUI polls about once a second); 0 at first.
     [[nodiscard]] std::uint64_t sampleUpRate(const Row& row) const;
 
     Ed3kSession& m_session;
     NameLookup m_names;
+    NameLookup m_proxies;
     /// by (key, node): the two nodes' queues may hold the same downloader ID
     std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, Row> m_rows;
     /// sampleUpRate(): (ms, turn bytes) per holder, and when it was last asked
@@ -117,6 +129,9 @@ private:
     };
     mutable std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, UpSamples> m_upSamples;
     mutable QElapsedTimer m_upClock;
+    /// hasPeerAt(): (address, root) of the node key's queue; dropped on changed()
+    mutable std::vector<std::pair<QHostAddress, ::ed3k::Root>> m_peerAt;
+    mutable QElapsedTimer m_peerAtClock;
 };
 
 } // namespace eMule::ed3k

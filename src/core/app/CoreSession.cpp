@@ -1181,14 +1181,10 @@ void CoreSession::initDownloadQueue()
     // No setServerConnect() here: initServerConnect() runs after us and creates it,
     // so the pointer would still be null. It wires the queue itself (step 4).
 
-    // The "Source Lists" subfolder must exist before the first save (MorphXT does this in
-    // CPreferences::Init, Preferences.cpp:1084-1092). A category can still point a download
-    // at some other directory, which is why SourceListFile::write() also creates it.
+    // No "Source Lists" folders here (MorphXT makes them in CPreferences::Init):
+    // SourceListFile::write() creates one on its first save.
     // The core owns the data dirs; Preferences::load() no longer creates them (#104)
     ensureDataDirectories(thePrefs.incomingDir(), thePrefs.tempDirs());
-
-    if (thePrefs.useSaveLoadSources())
-        SourceSaver::ensureDirectories(thePrefs.tempDirs());
 
     // The .part files themselves are read by loadStep()
 }

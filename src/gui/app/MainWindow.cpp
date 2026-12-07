@@ -1059,14 +1059,14 @@ void MainWindow::updateTransferRates(double upKBs, double downKBs,
     m_cachedUpKBs = upKBs;
     m_cachedDownKBs = downKBs;
 
+    // Same unit + decimals as the lists: KB/s, MB/s past 1000 KB/s
+    const auto rate = [](double kbs) { return formatByteRate(kbs * 1024.0); };
     if (thePrefs.showOverhead()) {
-        m_statusUpLabel->setText(tr("Up: %1(%2)")
-            .arg(upKBs, 0, 'f', 1).arg(upOH, 0, 'f', 1));
-        m_statusDownLabel->setText(tr("Down: %1(%2)")
-            .arg(downKBs, 0, 'f', 1).arg(downOH, 0, 'f', 1));
+        m_statusUpLabel->setText(tr("Up: %1 (%2)").arg(rate(upKBs), rate(upOH)));
+        m_statusDownLabel->setText(tr("Down: %1 (%2)").arg(rate(downKBs), rate(downOH)));
     } else {
-        m_statusUpLabel->setText(tr("Up: %1").arg(upKBs, 0, 'f', 1));
-        m_statusDownLabel->setText(tr("Down: %1").arg(downKBs, 0, 'f', 1));
+        m_statusUpLabel->setText(tr("Up: %1").arg(rate(upKBs)));
+        m_statusDownLabel->setText(tr("Down: %1").arg(rate(downKBs)));
     }
     updateTransferStateIcon(upKBs > 0.0, downKBs > 0.0);
 
@@ -1099,8 +1099,8 @@ void MainWindow::updateWindowTitle()
     if (thePrefs.showRatesInTitle()) {
         if (isVisible())
             setWindowTitle(QStringLiteral("(U:%1 D:%2) %3")
-                               .arg(m_cachedUpKBs, 0, 'f', 1).arg(m_cachedDownKBs, 0, 'f', 1)
-                               .arg(plainTitle));
+                               .arg(formatByteRate(m_cachedUpKBs * 1024.0),
+                                    formatByteRate(m_cachedDownKBs * 1024.0), plainTitle));
     } else if (windowTitle() != plainTitle) {
         setWindowTitle(plainTitle);
     }
@@ -1115,8 +1115,8 @@ void MainWindow::updateTrayToolTip()
         ? tr("Connected") : tr("Disconnected");
     const QString text = tr("eMule Qt v%1 (%2)\nUp: %3 | Down: %4")
         .arg(QApplication::applicationVersion(), state)
-        .arg(m_cachedUpKBs, 0, 'f', 1)
-        .arg(m_cachedDownKBs, 0, 'f', 1);
+        .arg(formatByteRate(m_cachedUpKBs * 1024.0),
+             formatByteRate(m_cachedDownKBs * 1024.0));
 
     // Same reason as the icon: on Linux this is a DBus property write, once a second.
     if (text == m_trayToolTip)
@@ -1544,7 +1544,15 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
             return true;
         }
         if (obj == m_statusChat) {
-            switchToTab(!m_unreadTabs.contains(TabMessages) && m_unreadTabs.contains(TabIRC) ? TabIRC : TabMessages);
+            if (!m_unreadTabs.contains(TabMessages) && m_unreadTabs.contains(TabIRC)) {
+                if (m_ircPanel)
+                    m_ircPanel->showFirstUnread();
+                switchToTab(TabIRC);
+            } else {
+                if (m_messagesPanel)
+                    m_messagesPanel->showFirstUnread();
+                switchToTab(TabMessages);
+            }
             return true;
         }
         if (obj == m_statusSpeed) {
@@ -2624,12 +2632,12 @@ void MainWindow::setupStatusBar()
     udLayout->addWidget(m_statusUpDownIcon);
     updateTransferStateIcon(false, false);
 
-    m_statusUpLabel = new QLabel(tr("Up: 0.0"));
+    m_statusUpLabel = new QLabel(tr("Up: %1").arg(formatByteRate(0)));
     udLayout->addWidget(m_statusUpLabel);
 
     udLayout->addWidget(new QLabel(QStringLiteral("|")));
 
-    m_statusDownLabel = new QLabel(tr("Down: 0.0"));
+    m_statusDownLabel = new QLabel(tr("Down: %1").arg(formatByteRate(0)));
     udLayout->addWidget(m_statusDownLabel);
 
     m_statusUpDownWidget->installEventFilter(this);

@@ -128,6 +128,7 @@ private:
     /// Counts on the network filter buttons, for the selected folder and text filter.
     void updateNetworkCounts();
     /// "Shared Files (N)" or "Shared Files (N, Hashing M)" — MFC ShowFilesCount().
+    /// "Hashing M, paused" while a network volume is away.
     void showFilesCount(int files);
     /// Ask the daemon to share or unshare one file, then refetch.
     void sendSetFileShared(const QString& filePath, bool shared);
@@ -141,6 +142,10 @@ private:
     void updateEd2kTab();
     [[nodiscard]] static bool isArchiveFile(const QString& fileType, const QString& fileName);
     void onReloadClicked(bool rebuildMetaData = false);
+    /// Hash the files the core gave up on again
+    void onRetryFailedClicked();
+    /// "Retry Failed (N)", hidden at 0
+    void updateRetryFailedButton();
     void showPriorityMenu();
     void showFindDialog();
     void copyEd2kLink();
@@ -205,6 +210,7 @@ private:
     DiskWaitWatch* m_diskWait = nullptr;       ///< reads of this panel (local worker or core)
     TreeLoadSpinner* m_folderSpinner = nullptr;   ///< after a folder whose subfolders are slow to list
     QPushButton* m_reloadButton = nullptr;
+    QPushButton* m_retryFailedButton = nullptr;   ///< only while the core gave up on files
     StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
     QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()
 
@@ -307,6 +313,7 @@ private:
     QString m_shownContentPath;
     QSet<QString> m_noAccessKeys;              ///< dirKey()s of folders last found gone
     quint64 m_accessCheck = 0;                 ///< newest folder check; older answers drop
+    QTimer* m_accessRecheckTimer = nullptr;    ///< re-asks while a folder is gone (mount comes back)
 
     /// Folders holding an individually shared file — bold in the tree like a shared one.
     QStringList m_singleSharedDirs;

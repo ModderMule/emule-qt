@@ -174,8 +174,8 @@ private:
     MD4Key m_lastSharedRemoved{};   // a download leaving the queue unshares itself first
     QTimer m_sharedFlushTimer;
     QTimer m_sharedRatesTimer;
-    /// Last PushSharedHashing {count, percent, seconds}; count -1 = send again
-    std::array<qint64, 3> m_sharedHashingSent{-1, 0, 0};
+    /// Last PushSharedHashing {count, percent, seconds, failed, paused}; count -1 = send again
+    std::array<qint64, 5> m_sharedHashingSent{-1, 0, 0, 0, 0};
     HashEtaEstimator m_hashEta;
 };
 

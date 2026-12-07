@@ -9,6 +9,8 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "controls/TorrentListModel.h"
+#include "controls/TorrentProgressDelegate.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/ListActivation.h"
@@ -18,6 +20,7 @@
 
 #include <QCborArray>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -25,6 +28,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace eMule {
@@ -107,6 +111,26 @@ QStringList linksOf(const QCborMap& job)
     return out;
 }
 
+/// The TorrentProgressDelegate roles: @p buckets 0..255 each (a volume's share of its copies),
+/// @p pct the strip on top, @p ok false draws missing parts red (a failed job).
+void setBar(QTreeWidgetItem* row, const QByteArray& buckets, double pct, bool complete, bool paused, bool ok)
+{
+    row->setData(ColProgress, kTorrentBarRole, buckets);
+    row->setData(ColProgress, kTorrentBarPercentRole, pct);
+    row->setData(ColProgress, kTorrentBarCompleteRole, complete);
+    row->setData(ColProgress, kTorrentBarPausedRole, paused);
+    row->setData(ColProgress, kTorrentBarSourcesRole, ok ? 1 : 0);
+}
+
+/// A volume's live copies of @p copies as a 0..255 share.
+char share(const QCborMap& volume, int copies)
+{
+    int live = 0;
+    for (const QCborValue& l : volume.value(QStringLiteral("links")).toArray())
+        live += l.toMap().value(QStringLiteral("offline")).toBool() ? 0 : 1;
+    return char(std::clamp(live * 255 / std::max(1, copies), 0, 255));
+}
+
 QString when(double ms)
 {
     return ms > 0 ? QLocale().toString(QDateTime::fromMSecsSinceEpoch(qint64(ms)), QLocale::ShortFormat) : QString();
@@ -142,6 +166,8 @@ HosterUploadsPanel::HosterUploadsPanel(QWidget* parent)
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
     m_tree->bindColumns(QStringLiteral("hosterUploadList"), {280, 80, 70, 200, 80, 180, 60, 120});
+    // a part per volume: grey with all its copies up, blue while missing, red once the job failed
+    m_tree->setItemDelegateForColumn(ColProgress, new TorrentProgressDelegate(m_tree));
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &HosterUploadsPanel::showContextMenu);
@@ -280,6 +306,11 @@ void HosterUploadsPanel::fillJob(QTreeWidgetItem* row, const QCborMap& job)
     const double pct = state == u"done" ? 100.0 : target > 0 ? std::min(100.0, num(job, "uploaded") * 100.0 / target) : 0.0;
     row->setText(ColProgress, formatPercent(pct) + QLatin1Char('%'));
     row->setData(ColProgress, Qt::UserRole, pct);
+    QByteArray buckets;
+    const int copies = std::max(1, int(num(job, "copies")));
+    for (const QCborValue& v : job.value(QStringLiteral("volumes")).toArray())
+        buckets.append(share(v.toMap(), copies));
+    setBar(row, buckets, pct, state == u"done", state == u"paused", state != u"failed");
 
     QString status = stateText(state);
     QStringList to;
@@ -351,6 +382,8 @@ void HosterUploadsPanel::fillVolumes(QTreeWidgetItem* row, const QCborMap& job)
         const double pct = std::min(100.0, static_cast<double>(live.size()) * 100.0 / copies);
         child->setText(ColProgress, formatPercent(pct) + QLatin1Char('%'));
         child->setData(ColProgress, Qt::UserRole, pct);
+        const QString state = str(job, "state");
+        setBar(child, QByteArray(1, share(v, copies)), pct, live.size() >= copies, state == u"paused", state != u"failed");
 
         QStringList to;
         for (const QCborValue& r : running)
@@ -401,6 +434,8 @@ void HosterUploadsPanel::showContextMenu(const QPoint& pos)
     const bool hasLinks = any([](const QCborMap& j) { return !linksOf(j).isEmpty(); });
     auto* copy = menu.addAction(menuIcon("Copy.ico"), tr("&Copy Links"), this, &HosterUploadsPanel::copyLinks);
     copy->setEnabled(hasLinks);
+    auto* open = menu.addAction(menuIcon("Web.ico"), tr("&Open in Browser"), this, &HosterUploadsPanel::openLinks);
+    open->setEnabled(hasLinks);
     menu.addSeparator();
     auto* remove = menu.addAction(menuIcon("Delete.ico"), tr("Remove from &List"), this, [this] { act(QStringLiteral("remove")); });
     remove->setEnabled(!jobs.isEmpty());
@@ -464,6 +499,27 @@ void HosterUploadsPanel::setKeep(bool keep)
 
 void HosterUploadsPanel::copyLinks()
 {
+    if (const QStringList urls = selectedLinks(); !urls.isEmpty())
+        Clipboard::setText(urls.join(QLatin1Char('\n')));
+}
+
+void HosterUploadsPanel::openLinks()
+{
+    const QStringList urls = selectedLinks();
+    // a job of many volumes would open a tab each: ask first
+    constexpr qsizetype kAskAbove = 5;
+    if (urls.size() > kAskAbove
+        && QMessageBox::question(this, tr("Open in Browser"), tr("Open %n link(s) in the browser?", nullptr, int(urls.size())),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
+               != QMessageBox::Yes)
+        return;
+    for (const QString& u : urls)
+        if (const QUrl url(u); url.isValid() && (url.scheme() == u"https" || url.scheme() == u"http"))
+            QDesktopServices::openUrl(url);
+}
+
+QStringList HosterUploadsPanel::selectedLinks() const
+{
     QStringList urls;
     for (QTreeWidgetItem* row : m_tree->selectedItems()) {
         const QCborMap job = m_jobs.value(row->data(ColName, kJobIdRole).toString());
@@ -478,8 +534,7 @@ void HosterUploadsPanel::copyLinks()
                 urls << str(l.toMap(), "url");
     }
     urls.removeDuplicates();
-    if (!urls.isEmpty())
-        Clipboard::setText(urls.join(QLatin1Char('\n')));
+    return urls;
 }
 
 QStringList HosterUploadsPanel::selectedJobIds() const

@@ -96,6 +96,8 @@ struct UploadHostInfo {
     QStringList domains;
     QString login;               ///< api, web, none
     std::uint64_t maxSize = 0;   ///< 0: not known
+    bool apiKey = false;         ///< takes an upload key (the account's uploadKey, else its password)
+    bool chunked = false;        ///< can upload in chunks (the account's chunkedUpload)
 };
 [[nodiscard]] const UploadHostInfo* hostFor(const std::vector<UploadHostInfo>& hosts, const QString& domain);
 

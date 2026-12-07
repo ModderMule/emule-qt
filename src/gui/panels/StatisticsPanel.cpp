@@ -201,6 +201,8 @@ void StatisticsPanel::applySettings()
     m_graphDown->setSeriesColor(3, theUiState.statsColor(15));   // Usenet (not in MFC)
     m_graphDown->setSeriesColor(4, theUiState.statsColor(16));   // BitTorrent (not in MFC)
     m_graphDown->setSeriesColor(5, theUiState.statsColor(18));   // ed3k (not in MFC)
+    m_graphDown->setSeriesColor(6, theUiState.statsColor(20));   // Hoster (not in MFC)
+    m_graphDown->setSeriesColor(7, theUiState.statsColor(21));   // Hoster proxy (not in MFC)
 
     m_graphUp->setSeriesColor(0, theUiState.statsColor(7));      // Session average
     m_graphUp->setSeriesColor(1, theUiState.statsColor(6));      // Average
@@ -209,6 +211,7 @@ void StatisticsPanel::applySettings()
     m_graphUp->setSeriesColor(4, theUiState.statsColor(13));     // Friend slots
     m_graphUp->setSeriesColor(5, theUiState.statsColor(17));     // BitTorrent (not in MFC)
     m_graphUp->setSeriesColor(6, theUiState.statsColor(19));     // ed3k (not in MFC)
+    m_graphUp->setSeriesColor(7, theUiState.statsColor(22));     // Hoster proxy (not in MFC)
 
     m_graphConn->setSeriesColor(0, theUiState.statsColor(8));    // Active connections
     m_graphConn->setSeriesColor(1, theUiState.statsColor(10));   // Active uploads
@@ -302,7 +305,7 @@ void StatisticsPanel::setupUi()
 
     // Labels here, colours from applySettings() — which is also what a change in
     // Options re-runs, so the two can never disagree.
-    m_graphDown = new StatsGraph(6, this);
+    m_graphDown = new StatsGraph(8, this);
     m_graphDown->setSeriesInfo(0, tr("Session average"), theUiState.statsColor(4));
     const QString average = tr("Average (%1 mins)").arg(thePrefs.statsAverageMinutes());
     m_graphDown->setSeriesInfo(1, average, theUiState.statsColor(3));
@@ -310,10 +313,12 @@ void StatisticsPanel::setupUi()
     m_graphDown->setSeriesInfo(3, tr("Usenet"), theUiState.statsColor(15));
     m_graphDown->setSeriesInfo(4, tr("BitTorrent"), theUiState.statsColor(16));
     m_graphDown->setSeriesInfo(5, tr("ed3k"), theUiState.statsColor(18));
+    m_graphDown->setSeriesInfo(6, tr("Hoster"), theUiState.statsColor(20));
+    m_graphDown->setSeriesInfo(7, tr("Hoster proxy"), theUiState.statsColor(21));
     m_graphDown->setYUnits(tr("Download Speed"));
     graphSplitter->addWidget(m_graphDown);
 
-    m_graphUp = new StatsGraph(7, this);
+    m_graphUp = new StatsGraph(8, this);
     m_graphUp->setSeriesInfo(0, tr("Session average"), theUiState.statsColor(7));
     m_graphUp->setSeriesInfo(1, average, theUiState.statsColor(6));
     m_graphUp->setSeriesInfo(2, tr("Current"), theUiState.statsColor(5));
@@ -321,6 +326,7 @@ void StatisticsPanel::setupUi()
     m_graphUp->setSeriesInfo(4, tr("Friend upload"), theUiState.statsColor(13));
     m_graphUp->setSeriesInfo(5, tr("BitTorrent"), theUiState.statsColor(17));
     m_graphUp->setSeriesInfo(6, tr("ed3k"), theUiState.statsColor(19));
+    m_graphUp->setSeriesInfo(7, tr("Hoster proxy"), theUiState.statsColor(22));
     m_graphUp->setYUnits(tr("Upload Speed"));
     graphSplitter->addWidget(m_graphUp);
 
@@ -900,8 +906,8 @@ void StatisticsPanel::applyGraphHistory(const QCborMap& snapshot)
     }
 
     // Positional unpack of StatsGraphSample (statsSampleFromCbor): MFC's scope order
-    // (srchybrid/StatisticsDlg.cpp:569-600) plus the appended Usenet, BitTorrent and ed3k
-    // rates; a 17-field sample of an older core reads ed3k as 0.
+    // (srchybrid/StatisticsDlg.cpp:569-600) plus the appended Usenet, BitTorrent, ed3k and
+    // hoster rates; a sample of an older core reads the missing ones as 0.
     const QCborArray samples = snapshot.value(QStringLiteral("samples")).toArray();
     for (const auto& v : samples) {
         const auto sample = statsSampleFromCbor(v.toArray());
@@ -910,8 +916,10 @@ void StatisticsPanel::applyGraphHistory(const QCborMap& snapshot)
         const StatsGraphSample& s = *sample;
         m_statsSeq = s.seq;
 
-        m_graphDown->appendPoints({s.downAvgSession, s.downAvgTime, s.downCurrent, s.usenetDown, s.btDown, s.ed3kDown});
-        m_graphUp->appendPoints({s.upAvgSession, s.upAvgTime, s.upCurrent, s.upNoOverhead, s.upFriend, s.btUp, s.ed3kUp});
+        m_graphDown->appendPoints({s.downAvgSession, s.downAvgTime, s.downCurrent, s.usenetDown, s.btDown, s.ed3kDown,
+                                   s.hosterDown, s.hosterProxyDown});
+        m_graphUp->appendPoints({s.upAvgSession, s.upAvgTime, s.upCurrent, s.upNoOverhead, s.upFriend, s.btUp, s.ed3kUp,
+                                 s.hosterProxyUp});
         m_graphConn->appendPoints({static_cast<double>(s.connActive) / connectionsRatio(),
                                    static_cast<double>(s.upActive),
                                    static_cast<double>(s.upTotal),
@@ -1886,7 +1894,9 @@ void StatisticsPanel::applyHosterStats(const QCborMap& stats)
 
     const auto scopeValues = [&](const QString& scope, qint64 runtimeSecs) {
         QHash<QString, qint64> v = counterValues(stats.value(scope).toMap());
-        const qint64 total = v.value(QStringLiteral("hosterBytes")) + v.value(QStringLiteral("peerBytes"));
+        // own downloads only; fetched for proxy buyers is apart
+        const qint64 total = v.value(QStringLiteral("hosterBytes")) + v.value(QStringLiteral("peerBytes"))
+                             + v.value(QStringLiteral("proxyBytes"));
         const qint64 ms = v.value(QStringLiteral("downloadTimeMs"));
         v.insert(QStringLiteral("totalBytes"), total);
         v.insert(QStringLiteral("avgDownRate"), ms > 0 ? total * 1000 / ms : qint64(0));
@@ -2572,6 +2582,7 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::hosterCounterRows(
         {QT_TR_NOOP("Downloaded Data: %1"), "totalBytes", F::Bytes, nullptr, 1},
         {QT_TR_NOOP("From Hosters: %1 %2"), "hosterBytes", F::Bytes, "totalBytes", 2},
         {QT_TR_NOOP("From ed3k Peers: %1 %2"), "peerBytes", F::Bytes, "totalBytes", 2},
+        {QT_TR_NOOP("From Hoster Proxies: %1 %2"), "proxyBytes", F::Bytes, "totalBytes", 2},
 
         {QT_TR_NOOP("Links"), nullptr},
         {QT_TR_NOOP("Added: %1"), "linksAdded", F::Count, nullptr, 1},
@@ -2590,6 +2601,12 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::hosterCounterRows(
         {QT_TR_NOOP("Size of Completed Downloads: %1"), "completedBytes", F::Bytes, nullptr, 1},
         {QT_TR_NOOP("Failed Downloads: %1"), "failed", F::Count, nullptr, 1},
         {QT_TR_NOOP("Removed by the Hoster: %1"), "gone", F::Count, nullptr, 1},
+
+        // proxy.md: this node fetching for ed3k buyers, not in the own figures above
+        {QT_TR_NOOP("Proxy for Others"), nullptr},
+        {QT_TR_NOOP("Fetched From Hosters: %1"), "proxyFetchedBytes", F::Bytes, nullptr, 1},
+        {QT_TR_NOOP("Sent to Peers: %1"), "proxySentBytes", F::Bytes, nullptr, 1},
+        {QT_TR_NOOP("Pieces Sent: %1"), "proxyPiecesSent", F::Count, nullptr, 1},
     };
     return kRows;
 }

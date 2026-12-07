@@ -129,6 +129,9 @@ public:
     /// tab opens once the core lists it, so this waits up to 30 s for it.
     void switchToSubTab(int index);
 
+    /// Status bar message icon: the leftmost tab with unread messages comes on screen.
+    void showFirstUnread();
+
     /// Chat options changed (moderator star): the nick list and room logs drawn again.
     void applyChatPrefs();
 

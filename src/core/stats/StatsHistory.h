@@ -54,11 +54,15 @@ struct StatsGraphSample {
     float btUp   = 0.0f;       ///< KB/s, BitTorrent payload. Upload scope
     float ed3kDown = 0.0f;     ///< KB/s, ed3k wire rate (BandwidthCoordinator). Download scope
     float ed3kUp   = 0.0f;     ///< KB/s, ed3k wire rate. Upload scope
+    float hosterDown = 0.0f;       ///< KB/s, own hoster downloads (hosters + proxies). Download scope
+    float hosterProxyDown = 0.0f;  ///< KB/s, fetched from hosters for proxy buyers. Download scope
+    float hosterProxyUp = 0.0f;    ///< KB/s, pieces handed to proxy buyers. Upload scope
 };
 
 /// Fields of a StatsGraphSample on the wire (GetStatsHistory "samples"), positional in
-/// the order above. A sample of an older core has kStatsSampleFieldsOld (no ed3k).
-inline constexpr int kStatsSampleFields = 19;
+/// the order above. A sample of an older core has kStatsSampleFieldsOld (no ed3k)
+/// or 19 (no hoster).
+inline constexpr int kStatsSampleFields = 22;
 inline constexpr int kStatsSampleFieldsOld = 17;
 
 /// Down/up rate of an engine core cannot see, in KB/s.
@@ -70,13 +74,13 @@ struct EngineRates {
 /// One point of the toolbar download/upload graph.
 struct SpeedSample {
     uint32 seq  = 0;
-    float  down = 0.0f;   ///< KB/s, eD2K + Usenet + BitTorrent + ed3k
+    float  down = 0.0f;   ///< KB/s, eD2K + Usenet + BitTorrent + ed3k + hoster (own, proxy fetches)
     float  up   = 0.0f;   ///< KB/s, eD2K + BitTorrent
 };
 
 /// One sample as the positional array of GetStatsHistory (kStatsSampleFields).
 [[nodiscard]] QCborArray statsSampleToCbor(const StatsGraphSample& s);
-/// The array back; one of an older core (17 fields) reads ed3k as 0. nullopt: too short.
+/// The array back; one of an older core (17/19 fields) reads ed3k/hoster as 0. nullopt: too short.
 [[nodiscard]] std::optional<StatsGraphSample> statsSampleFromCbor(const QCborArray& a);
 
 /// Ring-buffered sample history for every graph in the UI.
@@ -139,11 +143,36 @@ public:
     /// only: ed3k's sent bytes are in eD2K's upload rate already (BandwidthCoordinator).
     void setEd3kRateSource(std::function<EngineRates()> source);
 
+    /// Hoster download KB/s at the last speed sample: own fetches and those for proxy
+    /// peers (Statistics' hoster counters, over the last few seconds). Status bar total.
+    [[nodiscard]] float hosterDownRate() const { return m_hosterDown.rate; }
+
+    /// Hoster uploads (lockerup): bytes sent since the daemon started. Cleared ({}) before
+    /// the uploader goes away. Unset reads as 0.
+    void setHosterUpSource(std::function<uint64()> source);
+    /// Hoster upload KB/s at the last speed sample; the toolbar and status bar add it
+    [[nodiscard]] float hosterUpRate() const { return m_hosterUp.rate; }
+    /// Hoster upload bytes this session (since the last reset())
+    [[nodiscard]] uint64 hosterUpBytes() const;
+
 private:
+    /// KB/s over the last few seconds of a growing byte counter: hoster data comes in bursts
+    struct WindowRate {
+        static constexpr uint32 kWindowSecs = 4;
+        std::deque<std::pair<uint32, uint64>> at;   ///< (secs, bytes)
+        float rate = 0.0f;
+        void add(uint32 nowSecs, uint64 bytes);
+        void clear() { at.clear(); rate = 0.0f; }
+    };
+
     void takeStatsSample(uint32 nowSecs);
-    void takeSpeedSample();
+    void takeSpeedSample(uint32 nowSecs);
+    /// m_hosterDown / m_hosterUp from the hoster counters' growth
+    void sampleHosterRates(uint32 nowSecs);
     [[nodiscard]] EngineRates btRates() const;   ///< clamped ≥ 0; {} without a source
     [[nodiscard]] static EngineRates clamped(const std::function<EngineRates()>& source);
+    /// Hoster rates from the Statistics counters since the last stats sample (KB/s).
+    void hosterRates(StatsGraphSample& s, uint32 nowSecs);
 
     std::deque<StatsGraphSample> m_stats;
     std::deque<SpeedSample> m_speed;
@@ -154,6 +183,16 @@ private:
     std::function<float()> m_usenetDownRate;
     std::function<EngineRates()> m_btRates;
     std::function<EngineRates()> m_ed3kRates;
+    // hoster counters at the last stats sample (own, for proxy buyers, to them)
+    uint64 m_hosterOwnAt = 0;
+    uint64 m_hosterFetchedAt = 0;
+    uint64 m_hosterSentAt = 0;
+    uint32 m_hosterAtSecs = 0;   ///< 0: no base yet
+    // speed samples: hoster bytes fetched (own, for proxy peers), uploaded by lockerup
+    WindowRate m_hosterDown;
+    WindowRate m_hosterUp;
+    std::function<uint64()> m_hosterUpBytes;
+    uint64 m_hosterUpBase = 0;   ///< source bytes at the last reset()
 };
 
 } // namespace eMule

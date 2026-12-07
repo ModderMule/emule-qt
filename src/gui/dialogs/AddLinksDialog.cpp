@@ -2,6 +2,8 @@
 #include "dialogs/AddLinksDialog.h"
 
 #include "app/UiState.h"
+#include "utils/FileTypeIcons.h"
+#include "utils/StringUtils.h"
 #include "dialogs/FolderPickerDialog.h"
 #include "prefs/Preferences.h"
 
@@ -11,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -125,6 +128,23 @@ void AddLinksDialog::addOption(QWidget* w)
     m_options->addWidget(w);
 }
 
+void AddLinksDialog::replaceLinksBox(QWidget* w)
+{
+    if (auto* item = layout()->replaceWidget(m_links, w))
+        delete item;
+    m_links->hide();
+}
+
+void AddLinksDialog::setPackageName(const QString& name)
+{
+    m_package->setText(name);
+}
+
+void AddLinksDialog::setPasswords(const QStringList& passwords)
+{
+    m_passwords->setPlainText(passwords.join(QLatin1Char('\n')));
+}
+
 void AddLinksDialog::browseDir()
 {
     const QString start = downloadDir().isEmpty() ? thePrefs.incomingDir() : downloadDir();
@@ -150,10 +170,63 @@ HosterAddLinksDialog::HosterAddLinksDialog(const QStringList& prefill, IpcClient
 {
 }
 
+HosterAddLinksDialog::HosterAddLinksDialog(const QString& title, const QString& linksLabel, IpcClient* ipc,
+                                           QWidget* parent)
+    : AddLinksDialog(title, linksLabel, tr("The links download under one entry, into a folder of this name"), {},
+                     theUiState.hosterAddPaused(), theUiState.hosterAddDir(), ipc, parent)
+{
+}
+
 void HosterAddLinksDialog::remember(bool paused, const QString& dir)
 {
     theUiState.setHosterAddPaused(paused);
     theUiState.setHosterAddDir(dir);
+}
+
+// -- HosterContainerLinksDialog ------------------------------------------------
+
+HosterContainerLinksDialog::HosterContainerLinksDialog(const QString& title, const QString& label,
+                                                       const QList<Link>& links, const QString& package,
+                                                       const QStringList& passwords, bool showPackages,
+                                                       IpcClient* ipc, QWidget* parent)
+    : HosterAddLinksDialog(title, label, ipc, parent)
+{
+    m_list = new QListWidget(this);
+    for (int i = 0; i < links.size(); ++i) {
+        const Link& l = links.at(i);
+        QString text = l.name.isEmpty() ? l.url : l.name;
+        if (l.size > 0)
+            text += QStringLiteral(" (%1)").arg(formatByteSize(l.size));
+        if (showPackages && !l.package.isEmpty())
+            text = QStringLiteral("[%1] %2").arg(l.package, text);
+        auto* row = new QListWidgetItem(fileTypeIconForName(l.name), text, m_list);
+        row->setData(Qt::UserRole, i);
+        row->setToolTip(l.url);
+        row->setCheckState(Qt::Checked);
+    }
+    replaceLinksBox(m_list);
+    setPackageName(package);
+    setPasswords(passwords);
+    resize(sizeHint().expandedTo(QSize(560, 0)));
+}
+
+QList<int> HosterContainerLinksDialog::checkedLinks() const
+{
+    QList<int> out;
+    for (int i = 0; i < m_list->count(); ++i)
+        if (m_list->item(i)->checkState() == Qt::Checked)
+            out << m_list->item(i)->data(Qt::UserRole).toInt();
+    return out;
+}
+
+void HosterContainerLinksDialog::done(int result)
+{
+    if (result == QDialog::Accepted && checkedLinks().isEmpty()) {
+        m_list->setFocus();
+        QMessageBox::warning(this, windowTitle(), tr("Check at least one link."));
+        return;
+    }
+    HosterAddLinksDialog::done(result);
 }
 
 // -- GrabberAddLinksDialog -----------------------------------------------------

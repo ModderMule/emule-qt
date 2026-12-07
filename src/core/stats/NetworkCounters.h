@@ -367,6 +367,7 @@ struct HosterCounters {
     // Traffic
     uint64 hosterBytes = 0;        ///< file data from hoster streams, as written
     uint64 peerBytes = 0;          ///< verified blocks ed3k peers sent for a hoster item
+    uint64 proxyBytes = 0;         ///< own downloads: pieces hoster proxies sent (proxy.md)
     uint64 downloadTimeMs = 0;     ///< time any item was downloading
     uint64 maxDownRate = 0;        ///< Max, all hoster streams together
 
@@ -388,11 +389,17 @@ struct HosterCounters {
     uint64 failed = 0;
     uint64 gone = 0;               ///< the hoster removed the file
 
+    // Proxy for others (proxy.md): apart from the own downloads above
+    uint64 proxyFetchedBytes = 0;  ///< hoster bytes fetched for ed3k buyers (sold)
+    uint64 proxySentBytes = 0;     ///< pieces handed to buyers, from the cache too
+    uint64 proxyPiecesSent = 0;
+
     template<class F> static constexpr void forEachField(F&& f)
     {
         using C = HosterCounters;
         f("hosterBytes", &C::hosterBytes, CounterAgg::Sum);
         f("peerBytes", &C::peerBytes, CounterAgg::Sum);
+        f("proxyBytes", &C::proxyBytes, CounterAgg::Sum);
         f("downloadTimeMs", &C::downloadTimeMs, CounterAgg::Sum);
         f("maxDownRate", &C::maxDownRate, CounterAgg::Max);
 
@@ -410,6 +417,10 @@ struct HosterCounters {
         f("completedVerified", &C::completedVerified, CounterAgg::Sum);
         f("failed", &C::failed, CounterAgg::Sum);
         f("gone", &C::gone, CounterAgg::Sum);
+
+        f("proxyFetchedBytes", &C::proxyFetchedBytes, CounterAgg::Sum);
+        f("proxySentBytes", &C::proxySentBytes, CounterAgg::Sum);
+        f("proxyPiecesSent", &C::proxyPiecesSent, CounterAgg::Sum);
     }
 
     bool operator==(const HosterCounters&) const = default;
