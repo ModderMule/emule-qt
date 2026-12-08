@@ -57,7 +57,18 @@ private slots:
         const QString a = tmp.filePath(QStringLiteral("a"));
         const QString b = tmp.filePath(QStringLiteral("b"));
         QVERIFY(QDir().mkpath(a) && QDir().mkpath(b));
-        const QString gone = QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test/Temp");
+#ifdef Q_OS_WIN
+        // "/Volumes/…" is on the current drive here: an unused drive letter is the gone disk
+        QString goneRoot;
+        for (char d = 'Z'; d >= 'D' && goneRoot.isEmpty(); --d)
+            if (const QString r = QStringLiteral("%1:/").arg(QLatin1Char(d)); !QFileInfo::exists(r))
+                goneRoot = r + QStringLiteral("NoSuchDisk_emuleqt_test");
+        if (goneRoot.isEmpty())
+            QSKIP("no free drive letter");
+#else
+        const QString goneRoot = QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test");
+#endif
+        const QString gone = goneRoot + QStringLiteral("/Temp");
 
         QVERIFY(eMule::tempDirForDest({}, a).isEmpty());
         QCOMPARE(eMule::tempDirForDest({gone}, a), gone);   // nothing to choose
@@ -66,7 +77,7 @@ private slots:
         QCOMPARE(eMule::tempDirOnVolumeOf({a, b}, b), b);   // the folder itself first
         QVERIFY(eMule::tempDirOnVolumeOf({a, b}, gone).isEmpty());
         // dest on a missing disk: first temp dir whose disk is there
-        QCOMPARE(eMule::tempDirForDest({gone, b}, QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test/In")), b);
+        QCOMPARE(eMule::tempDirForDest({gone, b}, goneRoot + QStringLiteral("/In")), b);
     }
 
     void tempDirForDest_otherDiskNotTaken()

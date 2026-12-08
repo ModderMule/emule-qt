@@ -2099,8 +2099,6 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
     while (it.hasNext()) {
         it.next();
         QFileInfo fi = it.fileInfo();
-        if (Preferences::hasSkippedExtension(fi.fileName(), skippedExts))
-            continue;
 
         QString sharedDirectory;
 #ifdef Q_OS_WIN
@@ -2115,6 +2113,9 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
                 continue;
         }
 #endif
+        // after link resolving: ".lnk" in the list must not kill resolveShellLinks (Windows)
+        if (Preferences::hasSkippedExtension(fi.fileName(), skippedExts))
+            continue;
         if (!isShareableFile(fi))
             continue;
         fi.lastModified();   // size and date cached for a reader on another thread
