@@ -547,6 +547,11 @@ void setHoster(ed3k::Ed3kHosterJoin* join, ed3k::Ed3kResolver* resolver, ed3k::E
     s_join = join;
     s_resolver = resolver;
     s_java = java;
+    // a login's 24 h peak of traffic left, kept in sites.json: the total when JD tells none
+    if (join)
+        join->setTrafficPeak([](const QString& host, const QString& user, qint64 left) {
+            return s_catalog ? s_catalog->trafficPeak(host, user, left) : left;
+        });
 #else
     Q_UNUSED(join) Q_UNUSED(resolver) Q_UNUSED(java)
 #endif

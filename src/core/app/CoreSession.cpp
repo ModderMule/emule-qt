@@ -1326,9 +1326,20 @@ void CoreSession::initClientUDP()
             // First 16 bytes = buddy ID, which picks the served node (MFC compares it
             // with its one buddy)
             auto* buddy = theApp.clientList->findServedBuddy(data);
-            if (!buddy || !buddy->allowBuddyRelay(
-                              relayedReaskSize(size, senderEP.address().isIPv6())))
+            // Not MFC: a rendezvous we do not relay gets a failure frame (aMule), so its
+            // requester stops waiting
+            if (!buddy) {
+                if (theApp.natRendezvous)
+                    theApp.natRendezvous->handleBuddyRelayRefused(senderEP, data, size,
+                                                                  natt::FailReason::UnknownTarget);
                 return;
+            }
+            if (!buddy->allowBuddyRelay(relayedReaskSize(size, senderEP.address().isIPv6()))) {
+                if (theApp.natRendezvous)
+                    theApp.natRendezvous->handleBuddyRelayRefused(senderEP, data, size,
+                                                                  natt::FailReason::Refused);
+                return;
+            }
             // Strip the 16-byte buddy ID and prepend the requester's address, producing the
             // OP_REASKCALLBACKTCP body processReaskCallbackTCP expects:
             //
@@ -1440,6 +1451,9 @@ void CoreSession::handleDirectCallbackRequest(const Endpoint& senderEP,
     if (!takeDirectCallbackBudget()) {
         logDebug([&]() -> QString { return QStringLiteral("Direct callback from %1 ignored: global limit reached")
                      .arg(senderAddr.toString()); });
+        // a NAT-T requester can stop waiting (aMule failure frame)
+        if ((connectOptions & CONNECT_OPT_NATT_QUIC) && theApp.natRendezvous)
+            theApp.natRendezvous->refuseDirectUdp(userHash, senderEP, connectOptions);
         return;
     }
     theApp.clientList->addTrackCallbackRequests(senderAddr);

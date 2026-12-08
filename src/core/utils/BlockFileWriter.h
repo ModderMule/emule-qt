@@ -44,6 +44,9 @@ public:
     void discard(const QString& path);
     /// Waits until everything queued for @p path is written and the file closed.
     void flush(const QString& path);
+    /// flush() without the wait: @p then runs once what is queued for @p path now is written
+    /// and the file closed. False, nothing queued: no then(), the caller goes on right away.
+    bool whenWritten(const QString& path, Done then);
     /// Bytes queued or being written for @p path.
     [[nodiscard]] std::uint64_t queuedBytes(const QString& path) const;
 
@@ -53,6 +56,7 @@ private:
         std::uint64_t offset = 0;
         QByteArray data;
         Done done;
+        bool barrier = false;   ///< no write: done() once the ones before it landed
     };
 
     void run();

@@ -1577,7 +1577,7 @@ bool Ed3kOwnSets::serveFile(const QString& owner, const ffi::Root& root, std::ui
                             std::span<const std::byte> hashes)
 {
     // eMule's share list serves it over ed3k already
-    if (m_sharedElsewhere && m_sharedElsewhere(root))
+    if (sharedElsewhere(root))
         return true;
     int id = 0;
     if (const auto it = m_serveOf.find(root); it != m_serveOf.end()) {

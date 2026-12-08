@@ -3,7 +3,7 @@
 Status 2026-10-26 (direct UDP path, Kad `nat` tag, LowID source exchange; foreign callback added, `PR_NAT` cross-server sweep retired, ed2k-server#40;
 `0x9F` session token and crypt "require" on the foreign path 2026-11-01, ed2k-server 0.9.87;
 `0x9F` token proof 2026-11-06, ed2k-server 0.9.88;
-QUIC data path since 2026-10-25): implemented in `src/core/net/natt/`. Two LowID peers learn each other's
+QUIC data path since 2026-10-25; [failure frame](#failure-frame) `0xB2`/`0x04` 2026-12-08, emule-qt#313): implemented in `src/core/net/natt/`. Two LowID peers learn each other's
 public UDP endpoint from an introducer, open their NAT mappings with `OP_HOLEPUNCH`, and swap
 IPv6 addresses over the opened path. With IPv6 on both sides the target then dials the
 requester over ordinary TCP/IPv6. Otherwise the requester dials the QUIC NAT-T transport
@@ -334,6 +334,11 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
   is reachable (or the IPv4 handoff already got through).
 - The requester accepts a hint only from the source's buddy endpoint, naming the buddy ID it
   sent to. The target's punch from the target's IP also gives the endpoint.
+- Buddy that does not relay a `0xA0` (no served node with that buddy ID, relay budget spent):
+  [failure frame](#failure-frame) reason 3 or 2. A stock reask gets nothing, as before.
+- Target that cannot serve a `0xA0`: no shared data path (QUIC on both sides, i.e. `0x40` in
+  the opts or tail hint 2; or the `0x01` block plus an IPv6 of our own for the handoff) → reason
+  1; a notice limit (32 attempts, 1 per IP per 5 s, 30 min after a failed one) → reason 2.
 - A firewalled source with a confident IPv6 publishes it next to its buddy, and the
   downloader dials it first. When that dial fails (the source's v6 inbound is firewalled),
   `UpDownClient::disconnected` drops the v6 route and re-asks the source the LowID way, which
@@ -363,6 +368,8 @@ publishes Kad type 6 (MFC). A firewalled downloader drops stock type 6 records (
 - Source: `OP_DIRECTCALLBACKREQ` with `0x40` while QUIC runs here and we are firewalled
   starts a target attempt at the sender's endpoint (QUIC armed). No TCP dial-back. Without
   `0x40` the stock handling is unchanged. The stock rate limit (one per IP per 3 min) still applies.
+  A `0x40` request past the stock limit that our global direct-callback budget or a notice
+  limit holds back gets [failure frame](#failure-frame) reason 2.
 
 ## Source exchange
 
@@ -425,7 +432,47 @@ NAT-T bits (0x40 = QUIC transport runs)
   does not need it.
 - `peerEndpointReady(hash, endpoint, role)` is still emitted once per attempt.
 
-`0x11` is not in use by the other `0xB2` frame types (`0x00`-`0x03`, `0xFF`: eMuleAI).
+`0x11` is not in use by the other `0xB2` frame types (`0x00`-`0x03`, `0xFF`: eMuleAI; `0x04`: aMule).
+
+## Failure frame
+
+`0xB2` frame type `0x04` (`OP_NATT_FRAME_FAILED`), aMule's (amule-org/amule#2762, spec:
+aMule `docs/NAT_T_Protocol.md` § Failure frame; reserved on eMuleAI#191, emule-qt#313). Tells a
+requester its NAT-T request will not be served, so it stops waiting instead of the 45 s timeout.
+Covers peers without the `0x11` handoff (aMule, eMuleAI), where fail-by-inference can't work.
+
+```
+<id 16><reason 1>     id: serving buddy ID in a buddy's frame, else the sender's user hash
+reason: 1 no shared NAT-T transport, 2 refused for now (a limit), 3 buddy serves no such node
+```
+
+Surplus bytes are read past; shorter, or a zero ID: dropped.
+
+| Sender | When | Reason | ID |
+| --- | --- | --- | --- |
+| Buddy | `0xA0` names a buddy ID we serve no connected node for | 3 | buddy ID |
+| Buddy | relay budget of the served node spent | 2 | buddy ID |
+| Served node | no shared data path (§ Kad serving buddy) | 1 | our hash |
+| Served node | notice limit holds it back | 2 | our hash |
+| Type 6 source | `0x40` request held back by the global budget or a notice limit | 2 | our hash |
+
+No frame for a filtered/banned/bad address, a malformed request, or a repeat joining the
+attempt in flight (or a late one within 10 s of its end).
+
+- Sending: obfuscated with the requester's hash when its opts carry crypt-supported (`0x01`),
+  else plain (dropped under strict NAT-T obfuscation, like every plain `0xB2`). At most one per
+  address every 3 s: a request's source can be forged. 19 bytes, smaller than the request.
+- Taking: only for a requester attempt on the Kad buddy or direct UDP path that has no handoff
+  from the peer and no connection up (TCP or QUIC). From the buddy endpoint we sent the `0xA0`
+  to, naming the buddy ID we sent; or from the target's IP (Kad endpoint or punched endpoint,
+  any port), naming its hash. Anything else is dropped, one log line a minute.
+- Reason 2 on the Kad buddy path, before the hint/punch: the attempt goes on while requests
+  are left (3, 5 s apart): each may pass once the limit window moves. After the last one, or
+  on the direct path (the stock limit drops repeats), it ends.
+- Ending: like a path failure, the next untried path while no endpoint is known, else failed.
+  Reason 1: peer not tried again this session, as after a timeout. Reasons 2, 3 and unknown
+  ones: cool-down of 10 min (`kRetryLaterMs`), then `PartFile::process` revives the
+  `LowToLowIP` source. A reason-2 attempt that times out later cools down the same way.
 
 ### Split TCP/UDP address (ed2k-server#40)
 
@@ -466,6 +513,8 @@ the IP the split side sees). Fix: a per-peer key IP, never our public IP, IPv4 o
 | concurrent attempts | 32 |
 | new target attempts per peer IP | 1 per 5 s |
 | failed requester attempt | peer not tried again this session; the source stays as `LowToLowIP` |
+| requester attempt ended by failure frame reason 2/3 | peer tried again after 10 min |
+| failure frames sent | 1 per address per 3 s |
 | failed target attempt | notices from that peer ignored for 30 min |
 | attempt ended (either way) | repeat notices and handoffs from that peer ignored for 10 s (ed2k-server re-sends `0x61` twice over ~3 s) |
 

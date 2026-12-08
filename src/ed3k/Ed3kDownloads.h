@@ -182,8 +182,6 @@ public:
     void setCategoryDir(std::function<QString(int)> dirOf) { m_categoryDir = std::move(dirOf); }
     /// After a file was verified and moved (and shared here).
     void setCompletedHook(std::function<void(const Ed3kDownloadInfo&)> hook) { m_completedHook = std::move(hook); }
-    /// Whether another sharer serves @p root already: a complete file is not shared again here.
-    void setSharedElsewhere(std::function<bool(const ::ed3k::Root&)> pred) { m_sharedElsewhere = std::move(pred); }
     /// hops.md §1 SHOULD: a download added under the anonymous key; the hook tells the user
     /// when the file is on another network too (eD2K queue, hoster). @p md4 may be empty.
     using AnonAddedHook = std::function<void(const ::ed3k::Root& root, const QByteArray& md4, const QString& name)>;
@@ -465,7 +463,6 @@ private:
     QStringList m_tempDirs;
     QString m_incomingDir;
     std::function<void(const Ed3kDownloadInfo&)> m_completedHook;
-    std::function<bool(const ::ed3k::Root&)> m_sharedElsewhere;
     AnonAddedHook m_anonAdded;
     std::function<QString(int)> m_categoryDir;
     QTimer m_tick;

@@ -123,6 +123,7 @@ private slots:
     void countries_noDnsBehindProxy();
     void countries_downloadServerFirst();
     void accounts_keptAcrossRuns();
+    void trafficPeak_keptAcrossRuns();
 };
 
 namespace {
@@ -470,6 +471,27 @@ void TestHosterCatalog::accounts_keptAcrossRuns()
     got = c.account(QStringLiteral("files.example"), QStringLiteral("me"));
     QCOMPARE(qint64(got.take(QStringLiteral("checked")).toDouble()), later);
     QCOMPARE(got, premium);
+}
+
+void TestHosterCatalog::trafficPeak_keptAcrossRuns()
+{
+    QTemporaryDir dir;
+    const QString host = QStringLiteral("files.example");
+    const QString me = QStringLiteral("me");
+    {
+        Ed3kHosterCatalog c(dir.path());
+        c.setDnsAllowed(false);
+        QCOMPARE(c.trafficPeak(host, me, -1), qint64(-1));   // unlimited/unknown: nothing kept
+        QCOMPARE(c.trafficPeak(host, me, 150), qint64(150));
+        QCOMPARE(c.trafficPeak(QStringLiteral("www.files.example"), me, 38), qint64(150));   // same site
+        QCOMPARE(c.trafficPeak(host, QStringLiteral("other"), 38), qint64(38));   // per login
+        c.keepAccounts({{host, me}});
+    }
+    BackgroundFileWriter::instance().flush();
+    Ed3kHosterCatalog c(dir.path());
+    QCOMPARE(c.trafficPeak(host, me, 30), qint64(150));
+    QCOMPARE(c.trafficPeak(host, me, 160), qint64(160));
+    QCOMPARE(c.trafficPeak(host, QStringLiteral("other"), 20), qint64(20));   // removed login forgotten
 }
 
 QTEST_GUILESS_MAIN(TestHosterCatalog)

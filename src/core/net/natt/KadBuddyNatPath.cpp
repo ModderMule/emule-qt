@@ -147,7 +147,7 @@ void KadBuddyNatPath::onEndpointHint(const uint8* data, uint32 size, const Endpo
 void KadBuddyNatPath::onBuddyRelay(const Endpoint& requester, const uint8* data, uint32 size,
                                    const ServedPeer& served)
 {
-    if (size < kEnvelopeSize || !isZeroHash(data + 16) || data[32] != OP_RENDEZVOUS)
+    if (!isRendezvousEnvelope(data, size))
         return;
     if (!(data[49] & CONNECT_OPT_NATT_ENDPOINT_HINT) || served.udp.port() == 0
         || !env().admit(requester.address()))
@@ -170,6 +170,18 @@ void KadBuddyNatPath::onBuddyRelay(const Endpoint& requester, const uint8* data,
         return x.requester == requester && x.servedHash == served.hash;
     });
     m_sentHints.push_back(h);
+}
+
+void KadBuddyNatPath::onRelayRefused(const Endpoint& requester, const uint8* data, uint32 size,
+                                     FailReason reason)
+{
+    // a stock reask has no failure frame; its requester waits as before
+    if (!isRendezvousEnvelope(data, size))
+        return;
+    log(QStringLiteral("rendezvous from %1 not relayed: %2")
+            .arg(requester.toString(), QLatin1StringView(failReasonName(static_cast<uint8>(reason)))));
+    // keyed with the requester's hash (data + 33) when its options take obfuscation
+    hub().sendFailure(requester, data, reason, (data[49] & CONNECT_OPT_CRYPT_SUPPORTED) ? data + 33 : nullptr);
 }
 
 void KadBuddyNatPath::onServedRefresh(const ServedPeer& served)
@@ -216,12 +228,32 @@ bool KadBuddyNatPath::onRendezvous(const Endpoint& requester, const uint8* data,
     log(QStringLiteral("rendezvous from %1%2").arg(udp.toString(),
         udp6.port() != 0 ? QStringLiteral(" / %1").arg(udp6.toString()) : QString()));
 
-    Attempt* a = hub().acceptNotice(kind(), peer, udp, 0);
+    // where a failure frame goes, keyed with the requester's hash when it takes obfuscation
+    const bool v4Usable = isGoodIP(udp.address()) && udp.port() != 0;
+    const Endpoint answerTo = v4Usable ? udp : (haveUdp6 ? udp6 : Endpoint());
+    const uint8* answerCrypt = (data[16] & CONNECT_OPT_CRYPT_SUPPORTED) ? peer.hash.data() : nullptr;
+    const Hash16 ours = env().ourHash();
+
+    // A data path needs QUIC on both sides (the opts bit, or an older eMule Qt's tail hint)
+    // or TCP/IPv6 via the 0x11 handoff: only an eMule Qt requester sends the 0x01 block, and
+    // only with an IPv6 of its own. An eMuleAI buddy forwards without checking.
+    const bool requesterQuic = (data[16] & CONNECT_OPT_NATT_QUIC)
+        || (size >= kRendezvousFull && data[kRendezvousFull - 1] == kTransportHintQuic);
+    if (!(env().quicAvailable() && requesterQuic) && !haveUdp6) {
+        log(QStringLiteral("rendezvous from %1 dropped: no shared transport").arg(udp.toString()));
+        hub().sendFailure(answerTo, ours.data(), FailReason::NoTransport, answerCrypt);
+        return false;
+    }
+
+    NatRendezvous::NoticeRefusal why = NatRendezvous::NoticeRefusal::None;
+    Attempt* a = hub().acceptNotice(kind(), peer, udp, 0, &why);
     // no usable IPv4 endpoint: the IPv6 one alone still works
-    if (!a && haveUdp6 && !isGoodIP(udp.address()))
-        a = hub().acceptNotice(kind(), peer, udp6, 0);
+    if (!a && haveUdp6 && !v4Usable)
+        a = hub().acceptNotice(kind(), peer, udp6, 0, &why);
     if (a && haveUdp6)
         hub().addPeerUdp6(*a, udp6);
+    if (!a && why == NatRendezvous::NoticeRefusal::Limit)
+        hub().sendFailure(answerTo, ours.data(), FailReason::Refused, answerCrypt);
     return a != nullptr;
 }
 
@@ -247,6 +279,11 @@ Endpoint KadBuddyNatPath::parseExtUdp6(const uint8* data, uint32 size)
         pos += len;
     }
     return found;
+}
+
+bool KadBuddyNatPath::isRendezvousEnvelope(const uint8* data, uint32 size)
+{
+    return size >= kEnvelopeSize && isZeroHash(data + 16) && data[32] == OP_RENDEZVOUS;
 }
 
 void KadBuddyNatPath::sendHint(const SentHint& h, uint8 connectOptions)

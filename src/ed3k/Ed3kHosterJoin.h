@@ -264,6 +264,10 @@ public:
     /// Tests: caps Busy/EndedEarly retry waits at @p seconds (0: none); hoster-told waits stay.
     void setRetryCapForTests(int seconds) { m_retryCap = seconds; }
 
+    /// Ed3kShared shares @p root now (eMule's share list hashed the file): it serves it from
+    /// here on, the join lets go without closing it. Like Ed3kDownloads::releaseShare.
+    void releaseShare(const ::ed3k::Root& root);
+
     /// A done file moved (moveTo): from @p from to @p to. The daemon moves its share along.
     void setRelocatedHook(std::function<void(const QString& from, const QString& to)> hook) { m_relocated = std::move(hook); }
 
@@ -401,6 +405,9 @@ public:
     void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { setForeignTasksOf(nullptr, std::move(foreign)); }
     /// Opens the hoster proxy runs at a site (they count against the hoster's streams).
     void setForeignOpens(std::function<int(const QString& site)> opens) { setForeignOpensOf(nullptr, std::move(opens)); }
+    /// Notes a login's traffic left (host, user, bytes), returns its recent peak: the total when
+    /// JD tells none (its max = left). Unset: none such.
+    void setTrafficPeak(std::function<qint64(const QString&, const QString&, qint64)> peak) { m_trafficPeak = std::move(peak); }
     /// The same for another owner of resolver tasks (ed3k download helpers); empty: removed.
     void setForeignTasksOf(const void* owner, std::function<bool(Ed3kResolver::TaskId)> foreign)
     {
@@ -494,6 +501,7 @@ protected:
     void onLocalCopyDone(const Download& d, int blocks) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
+    void onDownloadHashes(const Download& d, const ffi::Bytes& blob) override;
     void onOtherEvent(const ::ed3k::Event& event) override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
@@ -700,7 +708,7 @@ private:
 
     void onLinkBlock(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t offset, const ::ed3k::Bytes& data);
     void onLinkUnverified(std::uint64_t link, std::uint64_t offset, const ::ed3k::Bytes& data);
-    void onLinkRootless(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t size);
+    void onLinkRootless(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t size, ffi::Bytes blocks);
     void onLinkEnded(std::uint64_t link, std::uint32_t code, std::uint64_t bytes);
     void onLinkClaim(std::uint64_t link, const ::ed3k::Root& root, bool holds);
     void onLinkVouched(std::uint64_t link, const ::ed3k::Root& root);
@@ -739,6 +747,8 @@ private:
     void dropWrites(Entry& e);
     /// Waits for the item's queued writes: its file is read, renamed or served next.
     void settleWrites(Entry& e);
+    /// @p next once its queued writes landed; false, none queued: the caller goes on now
+    bool afterWrites(Entry& e, std::function<void(Entry&)> next);
     /// dropWrites() + the item's file removed.
     void removeFile(Entry& e);
     /// The writes of @p e lag the disk: feeds wait.
@@ -749,6 +759,8 @@ private:
     /// @p then once Complete.
     void finish(Entry& e, std::function<void(Entry&)> then = {});
     QString moveComplete(Entry& e, const QString& dir);
+    /// Its folder; joins the package of its name already there
+    void setDestDir(Entry& e, const QString& dir);
     void finishMoved(Entry& e, const QString& to, bool archive, bool vouched, const QStringList& mirrors);
     /// Rootless file whole: hashed off the main thread against the hoster's checksum, then
     /// finish(); false: no checksum to check, finish() now.
@@ -779,6 +791,12 @@ private:
     /// Extraction switched off: archives waiting in Temp go to incoming as they are.
     void releaseArchives();
     void published(const QStringList& files);
+    /// A done file (no archive: only what it holds is shared) on ed3k at once from its block
+    /// values, like a torrent's member at 100 %; eD2K's share list takes over once it hashed
+    /// it (releaseShare). Not when sharing is off, not proven, or without the values.
+    void shareDone(Entry& e);
+    /// shareDone's share of @p e closed (removed, deleted, sharing switched off)
+    void unshareDone(const Entry& e);
     /// The steps of an item bought through proxies: the hoster's checksum, an ALIAS root, the buy.
     void beginProxy(Entry& e);
     void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
@@ -892,6 +910,7 @@ private:
     std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
     // was: std::function<int(const QString&)> m_foreignOpens;
     std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf
+    std::function<qint64(const QString&, const QString&, qint64)> m_trafficPeak;   ///< setTrafficPeak
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;

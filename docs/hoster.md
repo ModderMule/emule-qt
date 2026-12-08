@@ -89,6 +89,13 @@ links checked online before unchecked ones, else the page's order. Pasted links 
 change and with a link check, at most every 6 h; the manual check in Options fills the same cache.
 In memory only. A login that failed to check counts as an account (1), one found not valid as none.
 
+**Traffic total**: JD's `getTrafficMax()` is `max(left, set max)`, so a plugin that finds no total
+(e.g. an API with only `traffic_left`, or a page layout the plugin predates) reports max = left
+("38 of 38 GB"). Each valid check notes its traffic left in `Ed3kHosterCatalog::trafficPeak`
+(per site and login, `sites.json` `peaks`: `[bytes, since]`); while max ≤ left the most left seen
+in the last 24 h stands in as the total (`Ed3kHosterJoin::setTrafficPeak`, wired in the bridge).
+A total the plugin tells always wins. Options, the proxy budget and `sites.json` see the result.
+
 **Streams per hoster** (`streamsAt`): tier 2 opens as many links at that hoster at once as JD
 allows the account (`maxDownloads` of the account check: `getMaxSimultanDownload`, i.e. what the
 plugin's `fetchAccountInfo` set, else `getMaxSimultanPremiumDownloadNum`), capped by `maxStreams`;
@@ -302,6 +309,14 @@ lacks it, so the GUI hides the box: `Ed3kResolver::canDeepCrawl`).
   `addFileInSharedLocation`, else `addSingleSharedFile`. Incoming is always shared with its
   subfolders (#124, no setting since #163), so a package subfolder is shared with incoming.
   Ed3kShared serves eD2K's list on ed3k.
+- ed3k at once: each file of a package is on ed3k the moment it is whole, like a torrent's
+  member at 100 %, not after eD2K's hash pass (on a busy disk hours later). `LinkRootless`
+  carries the block values the core hashed from the stream (`ed3k_ev_link.data`); a link under
+  a known root keeps those of its download (`onDownloadHashes`). `shareDone()` opens the root
+  (`shareMember`, read from the item's file) and publishes it; once eD2K hashed the file,
+  Ed3kShared opens it too and `releaseShare()` lets go (as Ed3kDownloads). Not for archives
+  (only what they hold), not proven proxy buys, not with `shareFiles` off (off closes them).
+  Not kept over a restart: eD2K's list takes it then.
 - `ed3kHosterShareFiles` (YAML `ed3k: hoster: shareFiles`, default on; Options → Hoster):
   off shares nothing that landed. The daemon remembers every landed file either way in
   `Config/ed3k/hoster/landed.txt` (`LandedFiles`, cap 200,000), and while off they are

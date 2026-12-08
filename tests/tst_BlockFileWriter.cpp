@@ -19,6 +19,7 @@ private slots:
     void write_failureIsTold();
     void discard_dropsQueuedWithoutDone();
     void flush_waitsAndCloses();
+    void whenWritten_tellsAfterTheQueuedOnes();
 };
 
 void TestBlockFileWriter::write_landsInOrderThenTellsOnTheContextThread()
@@ -86,6 +87,31 @@ void TestBlockFileWriter::flush_waitsAndCloses()
     w.flush(path);
     QCOMPARE(QFileInfo(path).size(), 16 * 1024);
     QVERIFY(QFile::rename(path, moved));   // closed: Windows renames an open file not
+}
+
+void TestBlockFileWriter::whenWritten_tellsAfterTheQueuedOnes()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("w.part"));
+    BlockFileWriter w(this);
+    // nothing queued: the caller goes on, no then()
+    QVERIFY(!w.whenWritten(path, [](const QString&) { QFAIL("nothing was queued"); }));
+    QList<int> order;
+    for (int i = 0; i < 4; ++i)
+        w.write(path, std::uint64_t(i) * 1024 * 1024, QByteArray(1024 * 1024, char('a' + i)), [&order, i](const QString&) { order << i; });
+    bool told = false;
+    qint64 sizeThen = -1;
+    QVERIFY(w.whenWritten(path, [&](const QString& error) {
+        QVERIFY(error.isEmpty());
+        told = true;
+        order << -1;
+        sizeThen = QFileInfo(path).size();
+    }));
+    QVERIFY(!told);   // never right away
+    QTRY_VERIFY(told);
+    QCOMPARE(order, (QList<int>{0, 1, 2, 3, -1}));
+    QCOMPARE(sizeThen, qint64(4 * 1024 * 1024));
+    QCOMPARE(w.queuedBytes(path), 0u);
 }
 
 QTEST_MAIN(TestBlockFileWriter)

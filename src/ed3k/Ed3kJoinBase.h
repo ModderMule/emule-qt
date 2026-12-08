@@ -98,6 +98,9 @@ signals:
 public:
     /// Whether this node serves @p root (a member or a blob) now.
     [[nodiscard]] bool sharesRoot(const ffi::Root& root) const { return m_shared.contains(root); }
+    /// Whether another sharer (eMule's share list over ed3k) serves @p root already: a
+    /// complete file is not opened here again.
+    void setSharedElsewhere(std::function<bool(const ffi::Root&)> pred) { m_sharedElsewhere = std::move(pred); }
     /// A set search of @p owner is running or has candidates left.
     [[nodiscard]] bool setSearching(const QString& owner) const;
     /// A priority switch at a node may happen now: with a slot always; queued, only 30 min after
@@ -214,6 +217,8 @@ public:
 
 protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
+    /// setSharedElsewhere says so
+    [[nodiscard]] bool sharedElsewhere(const ffi::Root& root) const { return m_sharedElsewhere && m_sharedElsewhere(root); }
     /// #224: blocks of a local copy per background read
     static constexpr std::size_t kCopyBatch = 16;
     static constexpr int kCopyWaitMs = 200;   ///< writesBehind(): next local copy batch after this
@@ -461,6 +466,12 @@ protected:
     void unshare(const ffi::Root& root);
     /// Forgets the share of @p root without closing it on the engine (another sharer took it).
     void forgetShare(const ffi::Root& root) { m_shared.erase(root); }
+    /// What this join serves under @p root; null: nothing
+    [[nodiscard]] const Shared* sharedOf(const ffi::Root& root) const
+    {
+        const auto it = m_shared.find(root);
+        return it == m_shared.end() ? nullptr : &it->second;
+    }
     /// uploadPriority() and powerShared() of @p root again (changed by the user).
     void updateUploadPriority(const ffi::Root& root);
     /// Every root of @p owner.
@@ -895,6 +906,7 @@ private:
 
     QString m_tag;
     std::map<ffi::Root, Shared> m_shared;
+    std::function<bool(const ffi::Root&)> m_sharedElsewhere;
     /// roots left out for the anonymous key (hops.md §1), not anonCapable() only
     std::map<ffi::Root, Skipped> m_skipped;
     std::map<ffi::Root, std::unique_ptr<Download>> m_downloads;

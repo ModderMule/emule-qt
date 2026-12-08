@@ -170,7 +170,7 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
         return std::unexpected(tr("This ed3k file is in the download list already."));
     }
     // a file of the share list: nothing to download (its engine record would be downgraded)
-    if ((spec.owner.isEmpty() || spec.owner == kOwner) && m_sharedElsewhere && m_sharedElsewhere(spec.root)) {
+    if ((spec.owner.isEmpty() || spec.owner == kOwner) && sharedElsewhere(spec.root)) {
         logInfo(QStringLiteral("download of %1 refused: shared already").arg(hexOf(spec.root.bytes)));
         return std::unexpected(tr("You share this ed3k file already."));
     }
@@ -868,7 +868,7 @@ QString Ed3kDownloads::keptMemberPath(const QString& owner, int member) const
 {
     const Entry* e = entryOfId(member);
     if (!e || e->info.owner != owner || e->info.state != Ed3kDownloadInfo::State::Complete || e->sharedByList
-        || (m_sharedElsewhere && m_sharedElsewhere(e->info.root)))
+        || sharedElsewhere(e->info.root))
         return {};
     return e->info.path;
 }
@@ -1101,8 +1101,8 @@ void Ed3kDownloads::shareComplete(Entry& e, std::span<const std::byte> hashes)
     auto* eng = m_session.engine();
     if (isShared(e.info.root))
         unshare(e.info.root);   // the part file's pieces; shared again whole below
-    if (!eng || (m_sharedElsewhere && m_sharedElsewhere(e.info.root))) {
-        e.sharedByList = m_sharedElsewhere && m_sharedElsewhere(e.info.root);
+    if (!eng || sharedElsewhere(e.info.root)) {
+        e.sharedByList = sharedElsewhere(e.info.root);
         return;
     }
     const QByteArray n = e.info.name.toUtf8();
@@ -1590,8 +1590,8 @@ QString Ed3kDownloads::freePath(const QString& path)
 
 bool Ed3kDownloads::isSharedDuplicate(const Entry& e) const
 {
-    return e.info.owner == kOwner && e.info.state != Ed3kDownloadInfo::State::Complete && m_sharedElsewhere
-        && m_sharedElsewhere(e.info.root);
+    return e.info.owner == kOwner && e.info.state != Ed3kDownloadInfo::State::Complete
+        && sharedElsewhere(e.info.root);
 }
 
 void Ed3kDownloads::dropSharedDuplicate(const ffi::Root& root)

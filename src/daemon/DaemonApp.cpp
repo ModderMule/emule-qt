@@ -1132,6 +1132,16 @@ bool DaemonApp::start()
             m_ed3kCredit->setOwnBid(root, on);
     });
     m_hosterJoin->setProxyBuyer(m_proxyBuyer.get());
+    // a done file is on ed3k at once (its block values); the share list takes it over once
+    // eD2K hashed it, like a plain ed3k download
+    if (m_ed3kShared) {
+        m_hosterJoin->setSharedElsewhere([s = m_ed3kShared.get()](const ::ed3k::Root& root) { return s->sharesRoot(root); });
+        connect(m_ed3kShared.get(), &ed3k::Ed3kShared::fileShared, m_hosterJoin.get(),
+                [s = m_ed3kShared.get(), h = m_hosterJoin.get()](const QByteArray& md4) {
+                    if (const auto root = s->rootOf(md4))
+                        h->releaseShare(*root);
+                });
+    }
     m_hosterJoin->setPublishedHook([this](const QStringList& files) {
         // remembered either way: switching sharing off later covers these too
         m_hosterLanded.add(files);

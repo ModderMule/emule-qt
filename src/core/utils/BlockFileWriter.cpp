@@ -54,6 +54,18 @@ void BlockFileWriter::flush(const QString& path)
     m_idle.wait(lock, [&] { return m_stop || (m_writing != path && !queued(path)); });
 }
 
+bool BlockFileWriter::whenWritten(const QString& path, Done then)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        if (m_stop || (m_writing != path && !queued(path)))
+            return false;
+        m_jobs.push_back(Job{path, 0, {}, std::move(then), true});
+    }
+    m_wake.notify_one();
+    return true;
+}
+
 std::uint64_t BlockFileWriter::queuedBytes(const QString& path) const
 {
     std::lock_guard lock(m_mutex);
@@ -73,7 +85,7 @@ void BlockFileWriter::run()
         m_writing = job.path;
         bool last = false;
         lock.unlock();
-        const QString error = writeJob(job);
+        const QString error = job.barrier ? QString() : writeJob(job);
         {
             std::lock_guard peek(m_mutex);
             last = !queued(job.path);
