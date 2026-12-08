@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QSet>
 #include <QStorageInfo>
+#include <QUrl>
 
 #ifdef Q_OS_MACOS
 #include <sys/mount.h>
@@ -16,6 +17,9 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
+#ifdef Q_OS_WIN
+#include <windows.h>
 #endif
 
 namespace eMule {
@@ -160,6 +164,18 @@ bool systemMountPath(const QString& path, const QString& home)
     return false;
 }
 
+// local mounts by name, then network shares by server and share
+void sortRoots(QList<FolderEntry>& roots)
+{
+    std::ranges::stable_sort(roots, [](const FolderEntry& a, const FolderEntry& b) {
+        if (a.server.isEmpty() != b.server.isEmpty())
+            return a.server.isEmpty();
+        if (const int c = a.server.compare(b.server, Qt::CaseInsensitive); c != 0)
+            return c < 0;
+        return a.label.compare(b.label, Qt::CaseInsensitive) < 0;
+    });
+}
+
 // network and FUSE mounts: stat may hang on a dead server; never a single-file bind
 bool remoteMountType(const QByteArray& type)
 {
@@ -184,23 +200,59 @@ QList<FolderEntry> linuxMountRoots(const QByteArray& procMounts, const QString& 
         if (path == u'/' || seen.contains(path))
             continue;
         QString label;
+        NetworkShare net;
         if (type == "fuse.gvfsd-fuse")
             label = QStringLiteral("GVfs");   // one mount, a folder per network share
         else if (systemMountType(type) || systemMountPath(path, home))
             continue;
-        else
+        else {
             label = QFileInfo(path).fileName();
+            net = networkShare(type, unescapeMount(f.at(0)));
+            if (!net.share.isEmpty())
+                label = net.share;
+        }
         if (label.isEmpty())
             continue;
         if (isFolder && !remoteMountType(type) && !isFolder(path))
             continue;   // container file bind (/etc/hosts style)
         seen.insert(path);
-        out.append({label, path, true});
+        out.append({label, path, true, net.server});
     }
-    std::ranges::sort(out, [](const FolderEntry& a, const FolderEntry& b) {
-        return a.label.compare(b.label, Qt::CaseInsensitive) < 0;
-    });
+    sortRoots(out);
     return out;
+}
+
+NetworkShare networkShare(const QByteArray& type, const QString& source)
+{
+    static const QSet<QByteArray> types{"smbfs", "afpfs", "cifs", "smb3", "nfs", "nfs4",
+                                        "webdav", "davfs", "fuse.sshfs", "sshfs"};
+    if (!types.contains(type) || source.isEmpty())
+        return {};
+    QString host;
+    QString rest;
+    if (source.startsWith(QLatin1String("//"))) {
+        // "//[domain;]user[:pw]@server/share/sub"
+        const qsizetype slash = source.indexOf(u'/', 2);
+        host = source.mid(2, slash < 0 ? -1 : slash - 2);
+        rest = slash < 0 ? QString() : source.mid(slash + 1);
+    } else if (source.contains(QLatin1String("://"))) {
+        const QUrl url(source);
+        host = url.host();
+        rest = url.path();
+    } else if (const qsizetype colon = source.indexOf(u':'); colon > 0) {
+        // nfs/sshfs "[user@]host:/path"; "[v6]:/path" kept in brackets
+        host = source.left(colon);
+        if (host.startsWith(u'[') && !host.endsWith(u']'))
+            host = source.left(source.indexOf(u']') + 1);
+        rest = source.mid(host.size() + 1);
+    }
+    host = host.mid(host.lastIndexOf(u'@') + 1);
+    if (host.isEmpty())
+        return {};
+    // the share as the server names it: its last path step, %20 decoded
+    QStringList steps = rest.split(u'/', Qt::SkipEmptyParts);
+    QString share = steps.isEmpty() ? host : QUrl::fromPercentEncoding(steps.constLast().toUtf8());
+    return {host, share};
 }
 
 PathState pathState(const QString& path)
@@ -234,12 +286,15 @@ QList<FolderEntry> folderRoots()
             label.chop(10);
         if (label.isEmpty() || label.startsWith(u'.'))
             continue;
+        // a NAS share goes under its server like Finder's Locations, wherever it is
+        // mounted: two NAS often share names ("Multimedia" on both)
+        const NetworkShare net = networkShare(QByteArray(m.f_fstypename), QString::fromUtf8(m.f_mntfromname));
+        if (!net.share.isEmpty())
+            label = net.share;
         // arrow assumed like a drive: reading each one wakes a sleeping disk
-        vols.append({label, path, true});
+        vols.append({label, path, true, net.server});
     }
-    std::ranges::sort(vols, [](const FolderEntry& a, const FolderEntry& b) {
-        return a.label.compare(b.label, Qt::CaseInsensitive) < 0;
-    });
+    sortRoots(vols);
     out.append(vols);
 #elif defined(Q_OS_LINUX)
     out.append({QStringLiteral("/"), QStringLiteral("/"), true});
@@ -266,8 +321,11 @@ QList<FolderEntry> folderRoots()
 QList<FolderEntry> subfolders(const QString& path)
 {
     QList<FolderEntry> out;
+    // network share: arrows unread, as Finder; an SMB folder's first read pulls its whole
+    // listing, 52 photo folders took 10 s for the arrows, 0.01 s for the names
+    const bool net = isOnNetworkShare(path);
     for (const DirName& d : visibleDirs(path))
-        out.append({d.name, d.path, hasSubfolders(d.path)});
+        out.append({d.name, d.path, net || hasSubfolders(d.path)});
     return out;
 }
 
@@ -279,6 +337,24 @@ bool hasSubfolders(const QString& path)
         return false;   // stops at the first
     });
     return found;
+}
+
+bool isOnNetworkShare(const QString& dir)
+{
+#ifdef Q_OS_WIN
+    if (dir.startsWith(QLatin1String("//")) || dir.startsWith(QLatin1String("\\\\")))
+        return true;
+    const QString root = QStorageInfo(dir).rootPath();
+    return !root.isEmpty()
+        && GetDriveTypeW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(root).utf16()))
+               == DRIVE_REMOTE;
+#else
+    static const QSet<QByteArray> kNetworkTypes{
+        "nfs", "nfs4", "smbfs", "cifs", "smb2", "smb3", "afpfs", "webdav", "davfs",
+        "fuse.sshfs", "sshfs", "9p", "ncpfs", "ceph", "glusterfs", "fuse.glusterfs",
+        "fuse.gvfsd-fuse"};   // desktop smb:// mounts (/run/user/<uid>/gvfs)
+    return kNetworkTypes.contains(QStorageInfo(dir).fileSystemType().toLower());
+#endif
 }
 
 QStringList folderTree(const QString& root, int cap)

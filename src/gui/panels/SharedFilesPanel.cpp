@@ -123,6 +123,8 @@ constexpr int kRolePath = Qt::UserRole + 1;
 constexpr int kRoleCategoryNode = Qt::UserRole + 4;
 /// Marks a UNC share root under "All Directories" (MFC m_aUNCshares)
 constexpr int kRoleUncRoot = Qt::UserRole + 5;
+/// A NAS under "All Directories" (its name): no folder, its mounted shares below (Finder)
+constexpr int kRoleServer = Qt::UserRole + 6;
 
 /// #124: a folder strictly below an incoming dir is shared by the core without being
 /// on the list (SharedFileList::inShareTree); not the BT dir (#131)
@@ -2742,6 +2744,10 @@ QTreeWidgetItem* SharedFilesPanel::findFilesystemItem(const QString& path) const
         QTreeWidgetItem* item = pending.takeLast();
         for (int i = 0; i < item->childCount(); ++i) {
             QTreeWidgetItem* child = item->child(i);
+            if (!child->data(0, kRoleServer).toString().isEmpty()) {
+                pending.append(child);
+                continue;
+            }
             const QString childKey = SharedDirState::dirKey(child->data(0, Qt::UserRole + 1).toString());
             if (childKey == key)
                 return child;
@@ -2839,6 +2845,18 @@ void SharedFilesPanel::syncSharedDirState()
 void SharedFilesPanel::applyShareState(QTreeWidgetItem* item)
 {
     const QString path = item->data(0, kRolePath).toString();
+    if (!item->data(0, kRoleServer).toString().isEmpty()) {
+        // a NAS is bold when a share of it is or holds something shared
+        const auto dirs = thePrefs.sharedDirs();
+        bool bold = false;
+        for (int i = 0; i < item->childCount() && !bold; ++i) {
+            const QString share = item->child(i)->data(0, kRolePath).toString();
+            bold = SharedDirState::isSharedDir(dirs, share) || SharedDirState::hasSharedSubdir(dirs, share)
+                || SharedDirState::hasDirAtOrBelow(m_singleSharedDirs, share);
+        }
+        setItemBold(item, bold);
+        return;
+    }
     if (path.isEmpty())
         return;
 
@@ -3438,16 +3456,36 @@ std::vector<const SharedFileRow*> SharedFilesPanel::rowsUnder(const QString& dir
     return out;
 }
 
-void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& rows)
+void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& allRows)
 {
+    // the drives: NAS shares go under a node of their server like Finder's Locations
+    QList<FolderEntry> rows;
+    QList<std::pair<QString, QList<FolderEntry>>> servers;
+    for (const FolderEntry& e : allRows) {
+        if (e.server.isEmpty() || parent != m_allDirsItem) {
+            rows.append(e);
+            continue;
+        }
+        auto it = std::ranges::find_if(servers, [&e](const auto& s) {
+            return s.first.compare(e.server, Qt::CaseInsensitive) == 0;
+        });
+        if (it == servers.end()) {
+            servers.append({e.server, {}});
+            it = servers.end() - 1;
+        }
+        it->second.append(e);
+    }
+    if (parent == m_allDirsItem)
+        mergeServerNodes(servers);
+
     QSet<QString> wanted;
     for (const FolderEntry& e : rows)
         wanted.insert(SharedDirState::dirKey(e.path));
 
-    // drop folders gone from disk; UNC roots are synced on their own
+    // drop folders gone from disk; UNC roots and servers are synced on their own
     for (int i = parent->childCount(); --i >= 0;) {
         QTreeWidgetItem* child = parent->child(i);
-        if (child->data(0, kRoleUncRoot).toBool()
+        if (child->data(0, kRoleUncRoot).toBool() || !child->data(0, kRoleServer).toString().isEmpty()
             || wanted.contains(SharedDirState::dirKey(child->data(0, kRolePath).toString())))
             continue;
         for (QTreeWidgetItem* c = m_folderTree->currentItem(); c; c = c->parent())
@@ -3461,7 +3499,8 @@ void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QL
     // kept rows stay in listing order, so a new one goes in where the walk stands
     QHash<QString, QTreeWidgetItem*> present;
     for (int i = 0; i < parent->childCount(); ++i)
-        if (QTreeWidgetItem* child = parent->child(i); !child->data(0, kRoleUncRoot).toBool())
+        if (QTreeWidgetItem* child = parent->child(i);
+            !child->data(0, kRoleUncRoot).toBool() && child->data(0, kRoleServer).toString().isEmpty())
             present.insert(SharedDirState::dirKey(child->data(0, kRolePath).toString()), child);
     int at = 0;
     for (const FolderEntry& e : rows) {
@@ -3475,6 +3514,50 @@ void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QL
             continue;
         }
         addFilesystemChild(parent, e.path, e.label, e.hasSubfolders, at++);
+    }
+}
+
+void SharedFilesPanel::mergeServerNodes(const QList<std::pair<QString, QList<FolderEntry>>>& servers)
+{
+    QHash<QString, QTreeWidgetItem*> present;
+    for (int i = m_allDirsItem->childCount(); --i >= 0;) {
+        QTreeWidgetItem* child = m_allDirsItem->child(i);
+        const QString name = child->data(0, kRoleServer).toString();
+        if (name.isEmpty())
+            continue;
+        const bool wanted = std::ranges::any_of(servers, [&name](const auto& s) {
+            return s.first.compare(name, Qt::CaseInsensitive) == 0;
+        });
+        if (wanted) {
+            present.insert(name.toCaseFolded(), child);
+            continue;
+        }
+        for (QTreeWidgetItem* c = m_folderTree->currentItem(); c; c = c->parent())
+            if (c == child) {
+                m_folderTree->setCurrentItem(m_allDirsItem);
+                break;
+            }
+        delete m_allDirsItem->takeChild(i);   // unmounted
+    }
+    for (const auto& [name, shares] : servers) {
+        QTreeWidgetItem* item = present.value(name.toCaseFolded());
+        if (!item) {
+            // after the drives, before the UNC roots
+            int at = m_allDirsItem->childCount();
+            while (at > 0 && m_allDirsItem->child(at - 1)->data(0, kRoleUncRoot).toBool())
+                --at;
+            item = new QTreeWidgetItem({name});
+            m_allDirsItem->insertChild(at, item);
+            item->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
+            item->setData(0, kRoleServer, name);
+            item->setIcon(0, QApplication::style()->standardIcon(QStyle::SP_ComputerIcon));
+            item->setToolTip(0, name);
+            item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+        }
+        mergeFilesystemChildren(item, shares);
+        for (int i = 0; i < item->childCount(); ++i)
+            item->child(i)->setIcon(0, QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon));
+        applyShareState(item);
     }
 }
 

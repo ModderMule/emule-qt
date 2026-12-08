@@ -667,7 +667,10 @@ private:
     /// Rootless: the core's hash state kept at release (Entry::keptHash) handed back, else
     /// the bytes kept by an earlier run hashed again (checkpointInBackground), then
     /// linkResume; the open waits for it.
-    void resumeRootless(Entry& e);
+    /// @p size: the item's file now (-1: missing), asked on the writer thread.
+    void resumeRootless(Entry& e, qint64 size);
+    /// Rootless from 0: the file, its hash state and the kept bytes dropped.
+    void startOver(Entry& e);
     /// Checking, with the rehash's percent while the kept bytes are hashed again.
     void setChecking(Entry& e);
     [[nodiscard]] static int resumePercent(const Entry& e);
@@ -744,13 +747,14 @@ private:
     /// #224: the local copy was read; the link opens once its blocks are written, unless whole.
     void openAfterCopy(quint32 id, int blocks);
     /// The item's queued writes dropped, those under way void: its file goes or moves next.
-    void dropWrites(Entry& e);
+    /// @p wait false: no wait for a write under way (a remove queued behind it).
+    void dropWrites(Entry& e, bool wait = true);
     /// Waits for the item's queued writes: its file is read, renamed or served next.
     void settleWrites(Entry& e);
     /// @p next once its queued writes landed; false, none queued: the caller goes on now
     bool afterWrites(Entry& e, std::function<void(Entry&)> next);
-    /// dropWrites() + the item's file removed.
-    void removeFile(Entry& e);
+    /// dropWrites() + the item's file removed on the writer thread, then @p rmdirs if empty.
+    void removeFile(Entry& e, QStringList rmdirs = {});
     /// The writes of @p e lag the disk: feeds wait.
     [[nodiscard]] bool writesBehind(const Entry& e) const;
     [[nodiscard]] bool writesBehind(const Download& d) const override;

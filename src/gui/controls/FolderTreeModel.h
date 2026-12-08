@@ -78,7 +78,7 @@ private:
     void load(Node* node);
     void stepReveal();
     void insertRoot(const QString& path, const QString& label);
-    [[nodiscard]] bool hasCheckedBelow(const QString& path) const;
+    [[nodiscard]] bool hasCheckedBelow(const Node* node) const;
 
     IpcClient* m_ipc;
     bool m_checkable;

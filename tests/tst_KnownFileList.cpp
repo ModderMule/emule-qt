@@ -64,6 +64,7 @@ private slots:
     void sameFileDate_rules();
     void findKnownFile_toleratesAShiftedDate();
     void load_dropsMorphXTSpreadbarTags();
+    void purgeUnseen_dropsOldRecordsAndStampsUndated();
 };
 
 void tst_KnownFileList::construct_default()
@@ -750,3 +751,28 @@ void tst_KnownFileList::load_dropsMorphXTSpreadbarTags()
 }
 
 #include "tst_KnownFileList.moc"
+
+// files.staleRecordDays: old records go, a record without a date starts its clock
+void tst_KnownFileList::purgeUnseen_dropsOldRecordsAndStampsUndated()
+{
+    KnownFileList list;
+    const time_t now = std::time(nullptr);
+    const auto add = [&](uint8 fill, time_t seen) -> KnownFile* {
+        auto* file = new KnownFile();
+        uint8 hash[16];
+        std::memset(hash, fill, 16);
+        file->setFileHash(hash);
+        file->setLastSeen(seen);
+        return list.safeAddKFile(file) ? file : nullptr;
+    };
+    add(0x01, now - DAY2S(400));
+    KnownFile* recent = add(0x02, now - DAY2S(10));
+    KnownFile* undated = add(0x03, 0);
+
+    QCOMPARE(list.purgeUnseen(now - DAY2S(365)), 1);
+    QCOMPARE(list.count(), size_t{2});
+    QVERIFY(list.isFilePtrInList(recent));
+    QVERIFY(list.isFilePtrInList(undated));
+    QVERIFY(undated->lastSeen() >= now);
+    QVERIFY(list.isDirty());
+}

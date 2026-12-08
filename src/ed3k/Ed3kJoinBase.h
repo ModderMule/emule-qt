@@ -33,6 +33,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -211,6 +212,14 @@ public:
     /// A whole file of @p root (@p size bytes) here: a shared one all servable, or a found
     /// copy; empty: none. No disk access (the read checks).
     [[nodiscard]] static QString localCopyPath(const Ed3kSession& session, const ffi::Root& root, std::uint64_t size);
+    /// Block values (hash blob) of @p root stored by a join of @p session, to @p done (now or
+    /// later, nullopt: unreadable); false: none stores them (hash a copy instead).
+    using HashesDone = std::function<void(std::optional<std::span<const std::byte>>)>;
+    static bool storedHashes(const Ed3kSession& session, const ffi::Root& root, const HashesDone& done);
+    /// Hashes @p path (blocking: a worker): its root, size and hash blob; nullopt: unreadable
+    /// or cancelled.
+    [[nodiscard]] static std::optional<std::tuple<ffi::Root, std::uint64_t, ffi::Bytes>> hashFileBlob(const QString& path,
+                                                                                                     const std::atomic<bool>& cancel);
     /// Hashes @p path (blocking: a worker); root and size, nullopt: unreadable or cancelled.
     [[nodiscard]] static std::optional<std::pair<ffi::Root, std::uint64_t>> hashFileRoot(const QString& path,
                                                                                       const std::atomic<bool>& cancel);
@@ -345,6 +354,8 @@ protected:
     /// event::WantHashes of a shared root opened with hashesStored: true when taken (answer
     /// later with hashesProvide / hashesFail, by @p id); false: failed for it.
     [[nodiscard]] virtual bool answerHashes(std::uint64_t id, const ffi::Root& root) { Q_UNUSED(id) Q_UNUSED(root) return false; }
+    /// The block values of @p root this join stores, to @p done (now or later); false: none.
+    virtual bool readHashes(const ffi::Root& root, const HashesDone& done) { Q_UNUSED(root) Q_UNUSED(done) return false; }
     /// event::HashesLost: the stored values of a shared root failed (hash it again).
     virtual void onHashesLost(const ffi::Root& root) { Q_UNUSED(root) }
     /// A file stream of a download was opened to @p source (FileRequest sent).
@@ -575,6 +586,8 @@ protected:
     struct HashCheckpoint {
         QByteArray blob;
         std::uint64_t offset = 0;
+        /// bytes after the last whole block, [offset, upTo): a short last block checked alone
+        QByteArray tail;
     };
     /// On a worker; @p done on this thread (nullopt: unreadable or no whole block), not at
     /// all once stopped or destroyed. @p permille: the bytes hashed so far, 0-1000.

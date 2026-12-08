@@ -1,5 +1,5 @@
 /// @file tst_BlockFileWriter.cpp
-/// @brief BlockFileWriter: ordered block writes off the main thread, discard, flush.
+/// @brief BlockFileWriter: ordered block writes off the main thread, discard, flush, remove, size.
 
 #include "utils/BlockFileWriter.h"
 
@@ -20,6 +20,11 @@ private slots:
     void discard_dropsQueuedWithoutDone();
     void flush_waitsAndCloses();
     void whenWritten_tellsAfterTheQueuedOnes();
+    void write_makesTheFolder();
+    void remove_dropsQueuedThenUnlinksInOrder();
+    void remove_runsWhenTheWriterGoes();
+    void discard_keepsAQueuedRemove();
+    void sizeOf_tellsAfterTheQueuedOnes();
 };
 
 void TestBlockFileWriter::write_landsInOrderThenTellsOnTheContextThread()
@@ -53,7 +58,11 @@ void TestBlockFileWriter::write_failureIsTold()
     BlockFileWriter w(this);
     QString told;
     bool called = false;
-    w.write(dir.filePath(QStringLiteral("no/such/dir/x.part")), 0, QByteArrayLiteral("x"), [&](const QString& error) {
+    // a file where its folder would be: no folder can be made
+    QFile blocker(dir.filePath(QStringLiteral("blocker")));
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    w.write(dir.filePath(QStringLiteral("blocker/x.part")), 0, QByteArrayLiteral("x"), [&](const QString& error) {
         told = error;
         called = true;
     });
@@ -112,6 +121,89 @@ void TestBlockFileWriter::whenWritten_tellsAfterTheQueuedOnes()
     QCOMPARE(order, (QList<int>{0, 1, 2, 3, -1}));
     QCOMPARE(sizeThen, qint64(4 * 1024 * 1024));
     QCOMPARE(w.queuedBytes(path), 0u);
+}
+
+void TestBlockFileWriter::write_makesTheFolder()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("new/sub/m.part"));
+    BlockFileWriter w(this);
+    QString told = QStringLiteral("none");
+    w.write(path, 0, QByteArrayLiteral("abc"), [&](const QString& error) { told = error; });
+    QTRY_VERIFY(told != QStringLiteral("none"));
+    QVERIFY(told.isEmpty());
+    QCOMPARE(QFileInfo(path).size(), 3);
+}
+
+void TestBlockFileWriter::remove_dropsQueuedThenUnlinksInOrder()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("pkg/r.part"));
+    const QString pkg = dir.filePath(QStringLiteral("pkg"));
+    BlockFileWriter w(this);
+    int dones = 0;
+    for (int i = 0; i < 32; ++i)
+        w.write(path, std::uint64_t(i) * 65536, QByteArray(65536, 'x'), [&dones](const QString&) { ++dones; });
+    w.remove(path, {pkg});   // no wait
+    // queued after the remove: the file is made anew from these
+    w.write(path, 0, QByteArrayLiteral("new"), {});
+    w.flush(path);
+    QCOMPARE(QFileInfo(path).size(), 3);
+    QCOMPARE(w.queuedBytes(path), 0u);
+    // the folder goes with the file once empty
+    w.remove(path, {pkg});
+    w.flush(path);
+    QVERIFY(!QFile::exists(path));
+    QVERIFY(!QFileInfo::exists(pkg));
+}
+
+void TestBlockFileWriter::remove_runsWhenTheWriterGoes()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("g.part"));
+    {
+        BlockFileWriter w(this);
+        for (int i = 0; i < 16; ++i)
+            w.write(path, std::uint64_t(i) * 65536, QByteArray(65536, 'x'), {});
+        w.flush(path);
+        w.write(path, 0, QByteArray(65536, 'y'), {});
+        w.remove(path);
+    }
+    QVERIFY(!QFile::exists(path));
+}
+
+void TestBlockFileWriter::discard_keepsAQueuedRemove()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("k.part"));
+    BlockFileWriter w(this);
+    w.write(path, 0, QByteArray(1024, 'x'), {});
+    w.flush(path);
+    w.remove(path);
+    w.discard(path);
+    w.flush(path);
+    QVERIFY(!QFile::exists(path));
+}
+
+void TestBlockFileWriter::sizeOf_tellsAfterTheQueuedOnes()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("s.part"));
+    BlockFileWriter w(this);
+    qint64 missing = 0;
+    bool otherThread = false;
+    w.sizeOf(path, [&](qint64 size) {
+        missing = size;
+        otherThread |= QThread::currentThread() != thread();
+    });
+    QTRY_COMPARE(missing, qint64(-1));
+    for (int i = 0; i < 4; ++i)
+        w.write(path, std::uint64_t(i) * 1024 * 1024, QByteArray(1024 * 1024, 'z'), {});
+    qint64 told = -2;
+    w.sizeOf(path, [&](qint64 size) { told = size; });
+    QCOMPARE(told, qint64(-2));   // never right away
+    QTRY_COMPARE(told, qint64(4 * 1024 * 1024));
+    QVERIFY(!otherThread);
 }
 
 QTEST_MAIN(TestBlockFileWriter)

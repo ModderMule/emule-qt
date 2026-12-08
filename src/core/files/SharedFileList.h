@@ -322,6 +322,11 @@ public:
     /// Persisted single-shared / excluded path lists (Config/sharedfiles.dat).
     void loadSharedFilesConfig();
     void saveSharedFilesConfig() const;
+    /// Drops sharedfiles.dat entries (shared and excluded) whose file has been missing
+    /// since before @p cutoff. Missing-since stamps live in sharedfiles_missing.dat; a
+    /// shared entry's clock starts at its known record's last-seen (@p recordSeen, by
+    /// pathKey), anything else at the first run that misses it. Disk checks off-thread.
+    void purgeUnseenEntries(time_t cutoff, QHash<QString, time_t> recordSeen);
     int getCount() const;
     uint64 getDataSize(uint64& largestOut) const;
 

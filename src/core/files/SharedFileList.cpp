@@ -40,6 +40,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QSaveFile>
 #include <QTextStream>
 #include <QThreadPool>
 
@@ -975,6 +976,77 @@ void SharedFileList::saveSharedFilesConfig() const
         out << p << QStringLiteral("\r\n");
     for (const QString& p : m_singleExcludedFiles)
         out << QLatin1Char('-') << p << QStringLiteral("\r\n");
+}
+
+// sharedfiles_missing.dat: UTF-8, one "<epoch s>\t<path>" line per sharedfiles.dat
+// entry whose file was missing at the last cleanup. Present files have no line.
+void SharedFileList::purgeUnseenEntries(time_t cutoff, QHash<QString, time_t> recordSeen)
+{
+    const QString storePath = QDir(thePrefs.configDir()).filePath(QStringLiteral("sharedfiles_missing.dat"));
+    diskWorker()->run(QStringLiteral("singles"),
+        [this, cutoff, storePath, recordSeen = std::move(recordSeen),
+         shared = m_singleSharedFiles, excluded = m_singleExcludedFiles]() -> ShareDiskApply {
+            QHash<QString, time_t> missingSince;
+            if (QFile in(storePath); in.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                while (!in.atEnd()) {
+                    const QString line = QString::fromUtf8(in.readLine()).trimmed();
+                    const qsizetype tab = line.indexOf(QLatin1Char('\t'));
+                    if (tab > 0)
+                        missingSince.insert(pathKey(line.mid(tab + 1)), line.left(tab).toLongLong());
+                }
+            }
+
+            const time_t now = std::time(nullptr);
+            QHash<QString, time_t> stillMissing;
+            QSet<QString> dropShared, dropExcluded;
+            const auto check = [&](const QHash<QString, QString>& entries, bool isShared,
+                                   QSet<QString>& drop) {
+                for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+                    if (QFileInfo::exists(it.value()))
+                        continue;
+                    time_t since = missingSince.value(it.key(), 0);
+                    if (since == 0) {
+                        // an exclusion's record is not stamped while excluded: own clock
+                        const time_t seen = isShared ? recordSeen.value(it.key(), 0) : 0;
+                        since = seen > 0 ? seen : now;
+                    }
+                    if (since < cutoff)
+                        drop.insert(it.key());
+                    else
+                        stillMissing.insert(it.value(), since);
+                }
+            };
+            check(shared, true, dropShared);
+            check(excluded, false, dropExcluded);
+
+            if (stillMissing.isEmpty()) {
+                QFile::remove(storePath);
+            } else {
+                QSaveFile out(storePath);
+                if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                    for (auto it = stillMissing.cbegin(); it != stillMissing.cend(); ++it)
+                        out.write(QStringLiteral("%1\t%2\n").arg(argStr(static_cast<qint64>(it.value())), it.key()).toUtf8());
+                    if (!out.commit())
+                        logWarning(QStringLiteral("Failed to save %1").arg(storePath));
+                }
+            }
+
+            return [this, dropShared = std::move(dropShared), dropExcluded = std::move(dropExcluded)] {
+                qsizetype removed = 0;
+                for (const QString& key : dropShared)
+                    removed += m_singleSharedFiles.remove(key);
+                for (const QString& key : dropExcluded)
+                    removed += m_singleExcludedFiles.remove(key);
+                if (removed == 0)
+                    return;
+                m_singleStats.removeIf([&](const auto& it) { return !m_singleSharedFiles.contains(it.key()); });
+                if (m_watcher)
+                    m_watcher->setRoots(watchRoots());
+                saveSharedFilesConfig();
+                logInfo(QStringLiteral("sharedfiles.dat: removed %1 entries not seen for %2 days")
+                            .arg(argStr(removed), argStr(thePrefs.staleRecordDays())));
+            };
+        });
 }
 
 // ---------------------------------------------------------------------------

@@ -356,6 +356,8 @@ private:
     /// Folders below @p parent become @p rows: gone ones drop, new ones slot in,
     /// kept ones keep their loaded subtree and expansion
     void mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& rows);
+    /// "All Directories": a node per NAS (name, its shares), gone ones dropped
+    void mergeServerNodes(const QList<std::pair<QString, QList<FolderEntry>>>& servers);
     /// The loaded "All Directories" item of @p path ("" = that node itself)
     [[nodiscard]] QTreeWidgetItem* findFilesystemItem(const QString& path) const;
     /// Another core: its disk replaces the loaded folders

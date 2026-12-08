@@ -222,7 +222,8 @@ struct Ed3kHosterJoin::Entry {
     /// hashes them again and goes on there)
     std::uint64_t wholeAt = 0;
     bool resuming = false;               ///< those bytes are hashed again, no open yet
-    bool openAfterResume = false;        ///< askOpen came while resuming
+    bool sizing = false;                 ///< startRootless asked its file's size, no open yet
+    bool openAfterResume = false;        ///< askOpen came while resuming or sizing
     std::shared_ptr<std::atomic<int>> resumeProgress;   ///< resuming: permille hashed, by the hash thread
     /// rootless: the core's hash over [0, keptAt) of keptUrl, taken at release (a move, a
     /// pause): the next run goes on from it without reading the file again
@@ -1040,17 +1041,17 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
     m_aliasPending.erase(id);
     release(*e, false);
     if (!complete) {
-        forgetBlobWrites(metPathOf(*e));   // a queued save lands after the remove otherwise
-        QFile::remove(metPathOf(*e));
+        removeBlobLater(metPathOf(*e));   // in order with a queued save
         resetWhole(*e);   // its .hash
     }
     if (!complete || deleteFile) {
-        removeFile(*e);
         // a package folder goes with its last file (rmdir only takes an empty one)
+        QStringList rmdirs;
         if (complete && !e->item.package.isEmpty())
-            QDir().rmdir(destDirOf(e->item));
+            rmdirs << destDirOf(e->item);
         if (complete)
-            QDir().rmdir(archiveDirOf(e->item));
+            rmdirs << archiveDirOf(e->item);
+        removeFile(*e, std::move(rmdirs));
     }
     removeDirTree(workDir(id));
     m_items.erase(id);
@@ -2181,8 +2182,7 @@ void Ed3kHosterJoin::startRooted(Entry& e, const ffi::Root& root, std::uint64_t 
     if (publisher)
         (void)eng->linkClaim(e.link, *publisher, true);
     if (e.item.file.isEmpty())
-        e.item.file = partPathFor(e);
-    QDir().mkpath(QFileInfo(e.item.file).path());
+        e.item.file = partPathFor(e);   // its folder made by the writer
     if (e.have.empty()) {
         e.item.done = 0;
         resetWhole(e);   // a root now: blocks are verified one by one
@@ -2220,15 +2220,37 @@ void Ed3kHosterJoin::startRootless(Entry& e)
         e.item.file = partPathFor(e);
     if (e.wholeAt > 0 && failIfTempGone(e))
         return;
-    QDir().mkpath(QFileInfo(e.item.file).path());
-    // the bytes of an earlier run are hashed again and the link goes on there; else from 0
-    if (e.wholeAt >= kMinResume && QFileInfo(e.item.file).size() >= qint64(e.wholeAt)) {
-        resumeRootless(e);
+    // the bytes of an earlier run are hashed again and the link goes on there; else from 0.
+    // Its size asked on the writer thread (a stat on a busy disk stalled the core): the
+    // open waits meanwhile, as for the rehash
+    if (e.wholeAt >= kMinResume) {
+        e.sizing = true;
+        const quint32 id = e.item.id;
+        const std::uint64_t link = e.link;
+        const QString file = e.item.file;
+        m_writer.sizeOf(file, [this, id, link, file](qint64 size) {
+            Entry* e = find(id);
+            if (!e || e->link != link || !e->sizing || e->item.file != file)
+                return;   // the item let go of the link meanwhile
+            e->sizing = false;
+            const bool open = std::exchange(e->openAfterResume, false);
+            if (size >= qint64(e->wholeAt))
+                resumeRootless(*e, size);
+            else
+                startOver(*e);
+            if (e->resuming && e->item.state == State::Checking)
+                setChecking(*e);   // the rehash's percent; the link's check may still run
+            touch(*e);
+            changed(*e);
+            if (open) {
+                if (e->resuming)
+                    e->openAfterResume = true;   // after the rehash
+                else
+                    askOpen(*e);
+            }
+        });
     } else {
-        removeFile(e);
-        resetWhole(e);
-        e.item.done = 0;
-        dropKeptHash(e);
+        startOver(e);
     }
     touch(e);
     // the core gave back a link a links dialog checks: the item goes on from it
@@ -2266,7 +2288,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     auto* eng = m_session.engine();
     if (!eng || !e.link)
         return;
-    if (e.resuming) {
+    if (e.resuming || e.sizing) {
         e.openAfterResume = true;   // the kept bytes are hashed first
         return;
     }
@@ -2893,7 +2915,19 @@ bool Ed3kHosterJoin::opened(Ask& a, const ResolverEvent& ev)
     return true;
 }
 
-void Ed3kHosterJoin::resumeRootless(Entry& e)
+void Ed3kHosterJoin::startOver(Entry& e)
+{
+    e.resuming = false;   // a rehash of an earlier link let go of is void
+    e.sizing = false;
+    e.openAfterResume = false;
+    e.resumeProgress.reset();
+    removeFile(e);
+    resetWhole(e);
+    e.item.done = 0;
+    dropKeptHash(e);
+}
+
+void Ed3kHosterJoin::resumeRootless(Entry& e, qint64 size)
 {
     e.resuming = false;
     e.openAfterResume = false;
@@ -2903,8 +2937,7 @@ void Ed3kHosterJoin::resumeRootless(Entry& e)
     const QByteArray kept = std::exchange(e.keptHash, {});
     const std::uint64_t keptAt = std::exchange(e.keptAt, 0);
     const QString keptUrl = std::exchange(e.keptUrl, {});
-    if (eng && !kept.isEmpty() && keptUrl == e.item.url && keptAt <= e.wholeAt
-        && QFileInfo(e.item.file).size() >= qint64(keptAt)) {
+    if (eng && !kept.isEmpty() && keptUrl == e.item.url && keptAt <= e.wholeAt && size >= qint64(keptAt)) {
         if (auto at = eng->linkResume(e.link, std::as_bytes(std::span{kept.constData(), std::size_t(kept.size())}))) {
             logInfo(QStringLiteral("%1: goes on at %2 of the bytes kept, hash state kept").arg(argStr(e.item.host), argStr(*at)));
             e.wholeAt = *at;
@@ -2996,9 +3029,7 @@ void Ed3kHosterJoin::resetWhole(Entry& e)
     e.candHash.clear();
     e.candAt = 0;
     if (std::exchange(e.savedAt, 0) > 0 && !e.item.file.isEmpty()) {
-        const QString path = hashPathOf(e.item.file);
-        forgetBlobWrites(path);   // a queued save lands after the remove otherwise
-        QFile::remove(path);
+        removeBlobLater(hashPathOf(e.item.file));   // in order with its saves, off the main thread
     }
 }
 
@@ -3014,19 +3045,26 @@ void Ed3kHosterJoin::saveHashState(Entry& e, qint64 now)
     // old enough: its bytes reached the disk by now (JD instead fsyncs the part, then writes
     // its .jdresume: BytesMappedFile::flushed() force(true))
     if (!e.candHash.isEmpty() && now - e.candTakenMs >= delayMs) {
-        if (QFileInfo(e.item.file).size() >= qint64(e.candAt)) {
-            QByteArray out;
-            QDataStream ds(&out, QIODevice::WriteOnly);
-            ds.setVersion(QDataStream::Qt_6_0);
-            ds << kHashFileMagic << e.item.url << quint64(e.candAt) << e.candHash;
-            writeBlobLater(hashPathOf(e.item.file), spanOf(out));
-            e.savedAt = e.candAt;
-        }
+        QByteArray out;
+        QDataStream ds(&out, QIODevice::WriteOnly);
+        ds.setVersion(QDataStream::Qt_6_0);
+        ds << kHashFileMagic << e.item.url << quint64(e.candAt) << e.candHash;
+        // only once the part holds those bytes; that stat on the writer thread (a busy disk
+        // stalled the core). Skipped: the state saved before stays, loadHashState checks it
+        const QString part = e.item.file;
+        const qint64 need = qint64(e.candAt);
+        BackgroundFileWriter::instance().write(hashPathOf(part), out, [part, need](const QString& p, const QByteArray& bytes) {
+            if (QFileInfo(part).size() < need)
+                return true;
+            QDir().mkpath(QFileInfo(p).absolutePath());
+            return writeBlob(p, std::as_bytes(std::span{bytes.constData(), std::size_t(bytes.size())}));
+        });
+        e.savedAt = e.candAt;
         e.candHash.clear();
         e.candAt = 0;
     }
     auto* eng = m_session.engine();
-    if (!e.candHash.isEmpty() || e.item.state != State::Downloading || !e.link || e.resuming || !eng || now < e.nextSampleMs)
+    if (!e.candHash.isEmpty() || e.item.state != State::Downloading || !e.link || e.resuming || e.sizing || !eng || now < e.nextSampleMs)
         return;
     e.nextSampleMs = now + kHashSampleMs;
     auto cp = eng->linkCheckpoint(e.link);
@@ -3472,9 +3510,9 @@ void Ed3kHosterJoin::writeAt(Entry& e, std::uint64_t offset, QByteArray data, st
     });
 }
 
-void Ed3kHosterJoin::dropWrites(Entry& e)
+void Ed3kHosterJoin::dropWrites(Entry& e, bool wait)
 {
-    if (!e.item.file.isEmpty())
+    if (wait && !e.item.file.isEmpty())
         m_writer.discard(e.item.file);
     ++e.writeGen;
     e.writing.clear();
@@ -3507,10 +3545,12 @@ bool Ed3kHosterJoin::afterWrites(Entry& e, std::function<void(Entry&)> next)
     });
 }
 
-void Ed3kHosterJoin::removeFile(Entry& e)
+void Ed3kHosterJoin::removeFile(Entry& e, QStringList rmdirs)
 {
-    dropWrites(e);
-    QFile::remove(e.item.file);
+    // unlinked on the writer thread after a write under way, no wait (stalled the core)
+    if (!e.item.file.isEmpty())
+        m_writer.remove(e.item.file, std::move(rmdirs));
+    dropWrites(e, false);
 }
 
 bool Ed3kHosterJoin::writesBehind(const Entry& e) const
@@ -3806,6 +3846,7 @@ void Ed3kHosterJoin::release(Entry& e, bool keepFile)
     if (e.link && eng)
         (void)eng->linkRemove(e.link);
     e.link = 0;
+    e.sizing = false;   // its size check is void
     e.task = 0;
     if (!keepFile && e.item.state != State::Complete)
         QFile::remove(e.item.file);
@@ -4870,7 +4911,7 @@ void Ed3kHosterJoin::writeMet(Entry& e)
     o.insert(QStringLiteral("format"), kMetFormat);
     o.insert(QStringLiteral("v"), kMetVersion);
     const QString path = metPathOf(e);
-    QDir().mkpath(QFileInfo(path).path());
+    // its folder made by the writer: mkpath here stalled the core on a busy disk
     writeBlobLater(path, spanOf(QJsonDocument(o).toJson(QJsonDocument::Indented)));   // the writer logs a failure
     e.metDirty = false;
 }

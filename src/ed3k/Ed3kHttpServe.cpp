@@ -206,6 +206,30 @@ Ed3kHttpServe::Ed3kHttpServe(Ed3kSession& session, Ed3kNames& names, QObject* pa
 
 Ed3kHttpServe::~Ed3kHttpServe() = default;
 
+void Ed3kHttpServe::serveBytes(Pending& p, const QByteArray& body, const QByteArray& headerLines)
+{
+    const QByteArray headers = headerLines + p.extra;
+    const QByteArray etag = etagOf(headerLines);
+    if (!etag.isEmpty() && p.ifNoneMatch == etag) {
+        answer(p.responder, 304, {}, headers, true);
+        return;
+    }
+    const QByteArray lines = headers + "Accept-Ranges: bytes\r\n";
+    const auto size = std::uint64_t(body.size());
+    const bool rangeOk = !p.range.isEmpty() && (p.ifRange.isEmpty() || p.ifRange == etag);
+    const RangeAsk ask = rangeOk ? parseRange(p.range, size) : RangeAsk{};
+    if (ask.kind == RangeAsk::Unsatisfiable) {
+        reply(p, 416, {}, kPlain + "Content-Range: bytes */" + QByteArray::number(qulonglong(size)) + "\r\n");
+        return;
+    }
+    if (ask.kind == RangeAsk::One) {
+        answer(p.responder, 206, body.mid(qsizetype(ask.first), qsizetype(ask.last - ask.first + 1)),
+               lines + contentRange(ask.first, ask.last, size), p.head);
+        return;
+    }
+    answer(p.responder, 200, body, lines, p.head);
+}
+
 void Ed3kHttpServe::serveMember(std::unique_ptr<Pending> p, const Member& m, std::uint64_t fetchMax)
 {
     p->rangeFirst = 0;   // a wait before (a range, the first bytes) is over
@@ -240,7 +264,8 @@ void Ed3kHttpServe::serveMember(std::unique_ptr<Pending> p, const Member& m, std
     if (serveFromDisk(*p, m, member, ask.kind == RangeAsk::One ? std::optional{std::pair{ask.first, ask.last}} : std::nullopt))
         return;
     if (m.size > fetchMax) {
-        reply(*p, 403, tooLargeText(), kPlain);
+        // was: reply(*p, 403, tooLargeText(), kPlain);
+        tooLarge(*p, m.root, m.size);
         return;
     }
     // only verified bytes are sent: the member is fetched first (§6.3)
@@ -276,6 +301,17 @@ bool Ed3kHttpServe::fetchMember(const ffi::Root& root, std::uint64_t size)
 QByteArray Ed3kHttpServe::tooLargeText() const
 {
     return "too large to fetch here\n";
+}
+
+void Ed3kHttpServe::tooLarge(Pending& p, const ffi::Root& root, std::uint64_t size)
+{
+    Q_UNUSED(root) Q_UNUSED(size)
+    reply(p, 403, tooLargeText(), kPlain);
+}
+
+QString Ed3kHttpServe::copyPath(const ffi::Root& root, std::uint64_t size) const
+{
+    return Ed3kJoinBase::localCopyPath(m_session, root, size);
 }
 
 void Ed3kHttpServe::reply(Pending& p, int status, const QByteArray& body, const QByteArray& headerLines)
@@ -404,7 +440,7 @@ void Ed3kHttpServe::pumpStreams(const QByteArray& root)
 bool Ed3kHttpServe::serveFromDisk(Pending& p, const Member& m, const QByteArray& headerLines,
                                   const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range)
 {
-    const QString path = Ed3kJoinBase::localCopyPath(m_session, m.root, m.size);
+    const QString path = copyPath(m.root, m.size);
     if (path.isEmpty())
         return false;
     auto file = std::make_unique<QFile>(path);

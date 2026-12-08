@@ -11,8 +11,22 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <mutex>
+#include <thread>
 #include <utility>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace eMule {
 
@@ -425,6 +439,110 @@ void installConsoleLogFilter(int level)
 int consoleLogLevel()
 {
     return s_consoleLevel;
+}
+
+// ---------------------------------------------------------------------------
+// Async console
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr qsizetype kAsyncConsoleMaxBytes = 8 * 1024 * 1024;
+
+/// Leaked on purpose: the worker is detached and may sit in a blocked write at exit.
+struct AsyncConsole {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::condition_variable drained;
+    std::deque<QByteArray> lines;
+    qsizetype bytes = 0;
+    qint64 dropped = 0;
+    bool writing = false;
+    QtMessageHandler previous = nullptr;
+};
+AsyncConsole* s_asyncConsole = nullptr;
+
+void asyncConsoleRun(AsyncConsole* c)
+{
+    std::unique_lock lock(c->mutex);
+    for (;;) {
+        c->wake.wait(lock, [c] { return !c->lines.empty() || c->dropped > 0; });
+        std::deque<QByteArray> batch;
+        batch.swap(c->lines);
+        c->bytes = 0;
+        const qint64 dropped = std::exchange(c->dropped, 0);
+        c->writing = true;
+        lock.unlock();
+        if (dropped > 0)
+            std::fprintf(stderr, "[%lld console lines dropped: terminal not reading]\n", dropped);
+        for (const QByteArray& line : batch)
+            std::fwrite(line.constData(), 1, size_t(line.size()), stderr);
+        std::fflush(stderr);
+        lock.lock();
+        c->writing = false;
+        if (c->lines.empty())
+            c->drained.notify_all();
+    }
+}
+
+void asyncConsoleHandler(QtMsgType type, const QMessageLogContext& context, const QString& msg)
+{
+    AsyncConsole* c = s_asyncConsole;
+    if (type == QtFatalMsg) {
+        flushAsyncConsole(1000);
+        c->previous(type, context, msg);
+        return;
+    }
+    // Formatted here: the time and thread are the caller's
+    QByteArray line = qFormatLogMessage(type, context, msg).toLocal8Bit();
+    line.append('\n');
+    std::lock_guard lock(c->mutex);
+    if (c->bytes + line.size() > kAsyncConsoleMaxBytes) {
+        ++c->dropped;
+        return;
+    }
+    c->bytes += line.size();
+    c->lines.push_back(std::move(line));
+    c->wake.notify_one();
+}
+
+/// Mirrors Qt's own test: stderr output only with a terminal (or forced).
+bool consoleWritesStderr()
+{
+    if (qEnvironmentVariableIntValue("QT_FORCE_STDERR_LOGGING"))
+        return true;
+#ifdef Q_OS_WIN
+    return GetConsoleWindow() != nullptr;
+#else
+    const int tty = ::open("/dev/tty", O_RDONLY);
+    if (tty < 0)
+        return false;
+    ::close(tty);
+    return true;
+#endif
+}
+
+} // namespace
+
+void installAsyncConsole()
+{
+    if (s_asyncConsole || !consoleWritesStderr())
+        return;
+    auto* c = new AsyncConsole;
+    s_asyncConsole = c;
+    std::thread(asyncConsoleRun, c).detach();
+    c->previous = qInstallMessageHandler(asyncConsoleHandler);
+    std::atexit([] { flushAsyncConsole(1000); });
+}
+
+void flushAsyncConsole(int timeoutMs)
+{
+    AsyncConsole* c = s_asyncConsole;
+    if (!c)
+        return;
+    std::unique_lock lock(c->mutex);
+    c->drained.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                        [c] { return c->lines.empty() && c->dropped == 0 && !c->writing; });
 }
 
 // ---------------------------------------------------------------------------

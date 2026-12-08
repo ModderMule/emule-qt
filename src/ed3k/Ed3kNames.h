@@ -38,6 +38,7 @@
 ///   the manifest is kept by root in a cache of its own (Ed3kSiteCache under media-cache/, LRU,
 ///   setMediaCacheMax), the follow dropped once it is in or refused. Members fetched for it
 ///   (fetchMediaMember) go to that cache too; read back like website members (siteMember...).
+///   Larger ones go to disk (mediaFiles(), Ed3kMediaFiles).
 ///
 /// Petnames and pins never leave the node but as §4.3 says; nothing here is a secret.
 
@@ -62,6 +63,7 @@
 
 namespace eMule::ed3k {
 
+class Ed3kMediaFiles;
 class Ed3kSession;
 class Ed3kSets;
 
@@ -238,8 +240,20 @@ public:
     [[nodiscard]] bool pinnedPending(const ::ed3k::Root& b3) const { return m_pinnedFollow.contains(b3); }
     /// A manifest kept as version @p b3 (tests; as a `SetManifest` of a pinned follow).
     void setPinnedManifest(const ::ed3k::Root& b3, const QByteArray& manifest);
-    /// As fetchSiteMember, kept in the media cache.
+    /// As fetchSiteMember, kept in the media cache; at most mediaMemberMax.
     bool fetchMediaMember(const ::ed3k::Root& root, std::uint64_t size);
+    /// Largest media member fetched (ed3k.media.fetchMaxMB); held in RAM while it comes.
+    void setMediaMemberMax(std::uint64_t bytes) { m_mediaMemberMax = bytes; }
+    [[nodiscard]] std::uint64_t mediaMemberMax() const { return m_mediaMemberMax; }
+    /// What the media cache keeps whatever its size: manifests (pinned b3) and members in use.
+    struct MediaInUse {
+        std::set<::ed3k::Root> manifests;
+        std::set<::ed3k::Root> members;
+    };
+    /// Asked when the media cache evicts (Ed3kMediaServer: open requests and seeds).
+    void setMediaInUse(std::function<MediaInUse()> inUse) { m_mediaInUse = std::move(inUse); }
+    /// Members above mediaMemberMax fetched to disk (bounded by setMediaCacheMax too).
+    [[nodiscard]] Ed3kMediaFiles& mediaFiles() { return *m_mediaFiles; }
 
     /// A source of a member being fetched (tests: no Kad search).
     void addSiteSource(const ::ed3k::Root& root, const ::ed3k::Source& source) { addSource(root, source); }
@@ -330,6 +344,10 @@ private:
     std::unique_ptr<Ed3kSiteCache> m_cache;
     /// pinned versions and their members (Ed3kMediaServer), apart from the websites
     std::unique_ptr<Ed3kSiteCache> m_mediaCache;
+    std::function<MediaInUse()> m_mediaInUse;
+    std::uint64_t m_mediaMemberMax = kSiteMemberMax;
+    /// large members for it, on disk (a join of its own)
+    std::unique_ptr<Ed3kMediaFiles> m_mediaFiles;
     /// pinned follows: topic → versions waited for; version → its topic
     std::map<::ed3k::Topic, std::set<::ed3k::Root>> m_pinnedTopics;
     std::map<::ed3k::Root, ::ed3k::Topic> m_pinnedFollow;

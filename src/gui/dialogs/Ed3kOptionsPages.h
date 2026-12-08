@@ -149,7 +149,7 @@ private:
     bool failed(const Ipc::IpcMessage& reply, const QString& what);
     [[nodiscard]] QStringList extOff() const;
     [[nodiscard]] Ed3kCreditPrefs creditPrefs() const;
-    /// The media server group (chaintube.md §5.6); followsPerMinute is YAML only.
+    /// The media server group (chaintube.md §5.6); followsPerMinute, fetchMaxMB are YAML only.
     [[nodiscard]] Ed3kMediaPrefs mediaPrefs() const;
     /// The media server's fields follow its switch.
     void updateMediaEnabled();

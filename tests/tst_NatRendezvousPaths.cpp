@@ -183,6 +183,7 @@ private slots:
     void foreign_answerHashWithoutFlag();
     void foreign_noFlagFails();
     void foreign_target_noReciprocalRequest();
+    void foreign_target_hashKeysPunchOnly();
     void foreign_target_plainBurstWithoutKey();
     void foreign_target_requestersKeptApart();
     void foreign_hashlessSourceFailsOnce();
@@ -1012,10 +1013,12 @@ void tst_NatRendezvousPaths::foreign_requestToPeersServer()
     QCOMPARE(req.size(), size_t{1});
     QCOMPARE(req[0].to, Endpoint(kForeignIP, kForeignObf));
     QCOMPARE(req[0].serverKey, kForeignKey);
-    QCOMPARE(req[0].payload.size(), qsizetype{9});
+    qDebug() << "foreign 0xA6 payload" << req[0].payload.toHex();
+    QCOMPARE(req[0].payload.size(), qsizetype{25});
     QCOMPARE(peekUInt32(bytes(req[0].payload)), 77u);
     QCOMPARE(peekUInt32(bytes(req[0].payload) + 4), 0u);   // we are not logged in there
     QCOMPARE(uint8(req[0].payload[8]), uint8{CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED});
+    QCOMPARE(req[0].payload.mid(9), hashBytes(f.env->hash));   // eNode-go#4: our hash follows
 
     // re-sent every 5 s, 3 times in all
     for (int i = 0; i < 4; ++i)
@@ -1227,6 +1230,49 @@ void tst_NatRendezvousPaths::foreign_target_noReciprocalRequest()
     QCOMPARE(f.env->udpWith(OP_EDONKEYPROT, OP_SERVER_NATT_KEEPALIVE).size(), size_t{9});
     f.advance(NatRendezvous::kQuicTargetFallbackMs + 1000);
     QVERIFY(f.env->quicDials.empty());
+}
+
+void tst_NatRendezvousPaths::foreign_target_hashKeysPunchOnly()
+{
+    // eNode-go#4: a 0x37 with requester ID 0 may carry the requester's hash (0x80 set). We
+    // require obfuscation: the punches are keyed with that hash, but the attempt stays keyed
+    // by the requester's address and never joins an attempt for that hash.
+    HubFixture f;
+    logInLugdunum(f);
+    f.env->connectOptions = CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    Hash16 claimed;
+    claimed.fill(0x42);
+    const uint8 flags = 0x80 | CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    const QByteArray body = notice(kPeerIP, kPeerUdp, 0, flags, &claimed);
+    qDebug() << "0x37 with hash" << body.toHex();
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, body));
+    auto list = f.hub->attempts();
+    QCOMPARE(list.size(), size_t{1});
+    QVERIFY(list[0]->foreignWake);
+    QVERIFY(!list[0]->peer.hashKnown);                        // not an identity
+    QVERIFY(list[0]->peer.cryptHashKnown);
+    QCOMPARE(list[0]->peer.cryptHash, claimed);
+    QCOMPARE(list[0]->startKey, QStringLiteral("ep:%1").arg(kPeerIP.toString()));
+    const auto punches = f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+    qDebug() << "punches" << punches.size() << "encrypted" << (punches.empty() ? false : punches[0].encrypted);
+    QCOMPARE(punches.size(), size_t{1});
+    QVERIFY(punches[0].encrypted);
+    QCOMPARE(punches[0].cryptHash, claimed);
+
+    // A second wake from another address naming the same hash is its own attempt.
+    const Address other = Address::fromString(QStringLiteral("8.8.8.8"));
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(other, kPeerUdp, 0, flags, &claimed)));
+    QCOMPARE(f.hub->attempts().size(), size_t{2});
+    QCOMPARE(f.hub->attempts()[0]->peerUdp, Endpoint(kPeerIP, kPeerUdp));   // not redirected
+
+    // Without a hash and with us requiring obfuscation, the punch stays plain as before.
+    HubFixture g;
+    logInLugdunum(g);
+    g.env->connectOptions = CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    QVERIFY(g.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 0, flags & 0x07)));
+    const auto plain = g.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+    QCOMPARE(plain.size(), size_t{1});
+    QVERIFY(!plain[0].encrypted);
 }
 
 void tst_NatRendezvousPaths::foreign_target_requestersKeptApart()

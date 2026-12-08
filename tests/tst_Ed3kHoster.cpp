@@ -1558,7 +1558,8 @@ private slots:
         r.join->remove(c[0], true);
         QVERIFY(QFileInfo::exists(QDir(incoming).filePath(QStringLiteral("Pack_One"))));
         r.join->remove(b[0], true);
-        QVERIFY(!QFileInfo::exists(QDir(incoming).filePath(QStringLiteral("Pack_One"))));
+        // removed on the writer thread
+        QTRY_VERIFY(!QFileInfo::exists(QDir(incoming).filePath(QStringLiteral("Pack_One"))));
     }
 
     /// Add Links "Download to": the file lands there (its package folder in it) and is handed to
@@ -1599,7 +1600,7 @@ private slots:
         // the package folder goes with its last file, in its own place
         r.join->remove(a[0], true);
         r.join->remove(b[0], true);
-        QVERIFY(!QFileInfo::exists(inPkg));
+        QTRY_VERIFY(!QFileInfo::exists(inPkg));   // removed on the writer thread
     }
 
     /// an archive waits in Temp, what it holds goes to incoming/<package>/ and is handed to
@@ -3092,8 +3093,9 @@ private slots:
                           b.tmp.filePath(QStringLiteral("incoming")));
         QCOMPARE(b.join->items().size(), 1);
         b.join->remove(bid, false);
-        QVERIFY(!QFileInfo::exists(it.file));
-        QVERIFY(!QFileInfo::exists(it.file + QStringLiteral(".met")));
+        // removed on the writer threads
+        QTRY_VERIFY(!QFileInfo::exists(it.file));
+        QTRY_VERIFY((eMule::BackgroundFileWriter::instance().flush(), !QFileInfo::exists(it.file + QStringLiteral(".met"))));
     }
 
     /// "Move to" (#187): a paused item's part and .met go to the new folder and stay paused;

@@ -3,6 +3,7 @@
 
 #include "Ed3kNames.h"
 
+#include "Ed3kMediaFiles.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
 #include "Ed3kSets.h"
@@ -86,6 +87,18 @@ Ed3kNames::Ed3kNames(Ed3kSession& session, const QString& configDir, QObject* pa
     m_cache = std::make_unique<Ed3kSiteCache>(joinDir(kSiteCacheDir), kSiteDiskMax);
     m_cache->setKeep([this] { return userKeep(); });
     m_mediaCache = std::make_unique<Ed3kSiteCache>(joinDir(kMediaCacheDir), kMediaDiskDefault);
+    // was: ToDo: setKeep of members with an open request (done: setMediaInUse, seeds too)
+    m_mediaCache->setKeep([this] {
+        Ed3kSiteCache::Keep keep;
+        if (!m_mediaInUse)
+            return keep;
+        MediaInUse use = m_mediaInUse();
+        for (const ffi::Root& b3 : use.manifests)
+            keep.sites.insert(pinnedKey(b3));
+        keep.members = std::move(use.members);
+        return keep;
+    });
+    m_mediaFiles = std::make_unique<Ed3kMediaFiles>(session, configDir);
     // §6.1: sites neither shown nor held are unfollowed
     m_siteTimer.setInterval(int(std::clamp<qint64>(m_siteShownMs / 2, 100, 60'000)));
     connect(&m_siteTimer, &QTimer::timeout, this, &Ed3kNames::expireSites);
@@ -602,6 +615,7 @@ bool Ed3kNames::fetchSiteMember(const ffi::Root& root, std::uint64_t size)
 void Ed3kNames::setMediaCacheMax(std::uint64_t bytes)
 {
     m_mediaCache->setMax(bytes);
+    m_mediaFiles->setMax(bytes);
 }
 
 QByteArray Ed3kNames::pinnedManifest(const ffi::Root& b3)
@@ -637,11 +651,11 @@ void Ed3kNames::setPinnedManifest(const ffi::Root& b3, const QByteArray& manifes
 
 bool Ed3kNames::fetchMediaMember(const ffi::Root& root, std::uint64_t size)
 {
-    if (!m_started || size == 0 || size > kSiteMemberMax)
+    if (!m_started || size == 0 || size > m_mediaMemberMax)
         return false;
     if (downloading(root))
         return true;
-    if (!fetchBlob(root, size, kMediaOwner, 0, kSiteMemberMax))
+    if (!fetchBlob(root, size, kMediaOwner, 0, m_mediaMemberMax))
         return false;
     pumpSession();
     return true;

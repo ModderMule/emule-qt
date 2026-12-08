@@ -534,12 +534,16 @@ bool NatRendezvous::applyPeerCrypt(Attempt& a, uint8 cryptOptions)
 
 const uint8* NatRendezvous::peerCryptHash(const Attempt& a, bool plainWhenUnknown) const
 {
-    if (!a.peer.hashKnown)
+    // An unverified hash (foreign wake) is only good as a key, until the peer's own arrives.
+    const uint8* hash = a.peer.hashKnown        ? a.peer.hash.data()
+                        : a.peer.cryptHashKnown ? a.peer.cryptHash.data()
+                                                : nullptr;
+    if (!hash)
         return nullptr;
     // Crypt bits from the server: obfuscate from the first packet iff the peer can read it.
     if (a.peer.cryptKnown)
-        return (a.peer.cryptOptions & CONNECT_OPT_CRYPT_SUPPORTED) ? a.peer.hash.data() : nullptr;
-    return plainWhenUnknown ? nullptr : a.peer.hash.data();
+        return (a.peer.cryptOptions & CONNECT_OPT_CRYPT_SUPPORTED) ? hash : nullptr;
+    return plainWhenUnknown ? nullptr : hash;
 }
 
 void NatRendezvous::sendPunch(Attempt& a)

@@ -110,6 +110,8 @@ protected:
         bool headWait = false;
         // a pinned set version not held (media server): waits for its manifest
         std::optional<::ed3k::Root> pinned;
+        // the hash body of a member being made (media server)
+        std::optional<::ed3k::Root> hashWait;
         // a GET without Range streamed as its blocks verify (§6.3): chunked
         bool stream = false;
         bool started = false;     ///< the status line and headers are out
@@ -140,7 +142,14 @@ protected:
     virtual bool fetchMember(const ::ed3k::Root& root, std::uint64_t size);
     /// The 403 text of a member above the fetch cap.
     [[nodiscard]] virtual QByteArray tooLargeText() const;
+    /// A member above the fetch cap, no copy here: answered (403 tooLargeText() here).
+    virtual void tooLarge(Pending& p, const ::ed3k::Root& root, std::uint64_t size);
+    /// A whole copy of @p root on disk (Ed3kJoinBase::localCopyPath here); empty: none.
+    [[nodiscard]] virtual QString copyPath(const ::ed3k::Root& root, std::uint64_t size) const;
 
+    /// @p body held whole in memory (immutable, an ETag in @p headerLines): 304, one range 206,
+    /// 416 beyond the end, else 200.
+    void serveBytes(Pending& p, const QByteArray& body, const QByteArray& headerLines);
     /// An answer to @p p with its extra header lines.
     void reply(Pending& p, int status, const QByteArray& body = {}, const QByteArray& headerLines = {});
     void park(std::unique_ptr<Pending> p);

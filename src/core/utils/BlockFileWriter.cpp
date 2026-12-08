@@ -4,7 +4,9 @@
 
 #include "utils/BlockFileWriter.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMetaObject>
 
 #include <algorithm>
@@ -22,7 +24,9 @@ BlockFileWriter::~BlockFileWriter()
     {
         std::lock_guard lock(m_mutex);
         m_stop = true;
-        m_jobs.clear();
+        // removes still run: a part file let go of must not stay
+        const auto dropped = std::ranges::remove_if(m_jobs, [](const Job& j) { return j.kind != Kind::Remove; });
+        m_jobs.erase(dropped.begin(), dropped.end());
     }
     m_wake.notify_all();
     if (m_thread.joinable())
@@ -34,7 +38,7 @@ void BlockFileWriter::write(const QString& path, std::uint64_t offset, QByteArra
     {
         std::lock_guard lock(m_mutex);
         m_bytes[path] += std::uint64_t(data.size());
-        m_jobs.push_back(Job{path, offset, std::move(data), std::move(done)});
+        m_jobs.push_back(Job{.path = path, .offset = offset, .data = std::move(data), .done = std::move(done)});
     }
     m_wake.notify_one();
 }
@@ -42,7 +46,10 @@ void BlockFileWriter::write(const QString& path, std::uint64_t offset, QByteArra
 void BlockFileWriter::discard(const QString& path)
 {
     std::unique_lock lock(m_mutex);
-    const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) { return j.path == path; });
+    // a queued remove or size check stays
+    const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) {
+        return j.path == path && (j.kind == Kind::Write || j.kind == Kind::Barrier);
+    });
     m_jobs.erase(dropped.begin(), dropped.end());
     m_idle.wait(lock, [&] { return m_writing != path; });
     m_bytes.erase(path);
@@ -60,10 +67,32 @@ bool BlockFileWriter::whenWritten(const QString& path, Done then)
         std::lock_guard lock(m_mutex);
         if (m_stop || (m_writing != path && !queued(path)))
             return false;
-        m_jobs.push_back(Job{path, 0, {}, std::move(then), true});
+        m_jobs.push_back(Job{.path = path, .done = std::move(then), .kind = Kind::Barrier});
     }
     m_wake.notify_one();
     return true;
+}
+
+void BlockFileWriter::remove(const QString& path, QStringList rmdirs)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) { return j.path == path && j.kind == Kind::Write; });
+        m_jobs.erase(dropped.begin(), dropped.end());
+        if (m_writing != path)
+            m_bytes.erase(path);
+        m_jobs.push_back(Job{.path = path, .kind = Kind::Remove, .rmdirs = std::move(rmdirs)});
+    }
+    m_wake.notify_one();
+}
+
+void BlockFileWriter::sizeOf(const QString& path, Sized sized)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_jobs.push_back(Job{.path = path, .kind = Kind::Size, .sized = std::move(sized)});
+    }
+    m_wake.notify_one();
 }
 
 std::uint64_t BlockFileWriter::queuedBytes(const QString& path) const
@@ -78,14 +107,15 @@ void BlockFileWriter::run()
     std::unique_lock lock(m_mutex);
     for (;;) {
         m_wake.wait(lock, [this] { return m_stop || !m_jobs.empty(); });
-        if (m_stop)
-            break;
+        if (m_jobs.empty())
+            break;   // a stop: only removes were kept
         Job job = std::move(m_jobs.front());
         m_jobs.pop_front();
         m_writing = job.path;
         bool last = false;
         lock.unlock();
-        const QString error = job.barrier ? QString() : writeJob(job);
+        qint64 size = -1;
+        const QString error = runJob(job, size);
         {
             std::lock_guard peek(m_mutex);
             last = !queued(job.path);
@@ -101,8 +131,12 @@ void BlockFileWriter::run()
             it->second -= std::min(it->second, std::uint64_t(job.data.size()));
         m_writing.reset();
         m_idle.notify_all();
+        if (m_stop)
+            continue;   // the context goes
         if (job.done)
             QMetaObject::invokeMethod(m_context, [done = std::move(job.done), error] { done(error); }, Qt::QueuedConnection);
+        if (job.sized)
+            QMetaObject::invokeMethod(m_context, [sized = std::move(job.sized), size] { sized(size); }, Qt::QueuedConnection);
     }
     lock.unlock();
     m_files.clear();   // worker only, closed without the lock
@@ -111,13 +145,39 @@ void BlockFileWriter::run()
     m_idle.notify_all();
 }
 
+QString BlockFileWriter::runJob(const Job& job, qint64& size)
+{
+    switch (job.kind) {
+    case Kind::Write:
+        return writeJob(job);
+    case Kind::Barrier:
+        return {};
+    case Kind::Remove:
+        m_files.erase(job.path);   // closed first (Windows: an open file is not removed)
+        if (QFile::exists(job.path) && !QFile::remove(job.path))
+            return QStringLiteral("cannot remove");
+        for (const QString& dir : job.rmdirs)
+            QDir().rmdir(dir);   // only an empty one
+        return {};
+    case Kind::Size:
+        if (const QFileInfo fi(job.path); fi.exists())
+            size = fi.size();
+        return {};
+    }
+    return {};
+}
+
 QString BlockFileWriter::writeJob(const Job& job)
 {
     auto& f = m_files[job.path];
     if (!f) {
         f = std::make_unique<QFile>(job.path);
         // unbuffered: done() means the bytes are with the OS, readable by other handles
-        if (!f->open(QIODevice::ReadWrite | QIODevice::Unbuffered)) {
+        const auto mode = QIODevice::ReadWrite | QIODevice::Unbuffered;
+        // the folder made here, not on the main thread (a stalled disk)
+        if (!f->open(mode) && QDir().mkpath(QFileInfo(job.path).absolutePath()))
+            (void)f->open(mode);
+        if (!f->isOpen()) {
             const QString error = f->errorString();
             m_files.erase(job.path);
             return error.isEmpty() ? QStringLiteral("cannot open") : error;

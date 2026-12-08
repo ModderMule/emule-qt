@@ -153,6 +153,7 @@ private slots:
     void blockValuesOutliveTwoRestarts_data();
     void blockValuesOutliveTwoRestarts();
     void uncheckedHttpBytesAreCheckedByPeerValues();
+    void aWholeReadWithKeptValuesGoesOnAfterARestart();
     void aCopiedPartFileGoesOnElsewhere();
     void aMovedPartFileGoesOnInItsNewFolder();
     void anOldStateFileMovesToMetFiles();
@@ -505,6 +506,59 @@ void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues()
     QVERIFY(readFile(d.info(a.root)->path) == data);
     // one signal per block from the peer, one for the 7 checked ones
     QVERIFY2(std::uint64_t(progress.count()) < blocks, qPrintable(QString::number(progress.count())));
+    d.stop();
+}
+
+// a whole HTTP read cut by a restart, block values kept: the bytes on disk are checked at
+// once (no source needed), only the rest is fetched
+void tst_Ed3kDownloads::aWholeReadWithKeptValuesGoesOnAfterARestart()
+{
+    const QByteArray data = payload(int(12 * kBlock + 99), 12);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("k.bin")));
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = QDir(db.path()).filePath(QStringLiteral("temp"));
+    const QString in = QDir(db.path()).filePath(QStringLiteral("in"));
+    QString part;
+    {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("k.bin"), {}, {}, 0, true, 1}).has_value());
+        part = d.info(a.root)->partPath;
+        d.stop();
+    }
+    // the whole file read, HttpWhole not come yet; values kept (.hashes)
+    const QString whole = QDir(db.path()).filePath(QStringLiteral("whole.bin"));
+    QVERIFY(writeFile(whole, data));
+    const std::atomic<bool> cancel{false};
+    const auto hashed = Ed3kJoinBase::hashFileBlob(whole, cancel);
+    QVERIFY(hashed);
+    const ffi::Bytes& blob = std::get<2>(*hashed);
+    QDir().mkpath(temp);
+    QVERIFY(writeFile(part, data));
+    QVERIFY(writeFile(part + QStringLiteral(".hashes"), QByteArray(reinterpret_cast<const char*>(blob.data()), qsizetype(blob.size()))));
+    const QString met = part + QStringLiteral(".met");
+    QTRY_VERIFY(QFile::exists(met));
+    QByteArray raw = readFile(met);
+    QVERIFY(raw.size() > 20);
+    QByteArray tail;
+    QDataStream(&tail, QIODevice::WriteOnly) << quint64(data.size());
+    raw.replace(raw.size() - 20, 8, tail);
+    QVERIFY(writeFile(met, raw));
+
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(temp, in);
+    d.start();
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+    QVERIFY(d.resume(a.root));
+    // no source: the kept bytes alone complete it
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 30000);
+    QVERIFY(readFile(d.info(a.root)->path) == data);
     d.stop();
 }
 

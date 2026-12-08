@@ -10,11 +10,20 @@
 #include "utils/PerfLog.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QLoggingCategory>
 #include <QRegularExpression>
 #include <QTest>
 #include <QTextStream>
+
+#include <atomic>
+#include <thread>
+
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 using namespace eMule;
 
@@ -49,6 +58,7 @@ private slots:
     void consoleLogLevel_allows();
     void repeatGate_dropsRepeatsWithinWindow();
     void lazyDebug_skipsMakerWhileDisabled();
+    void asyncConsole_unreadTerminalDoesNotBlock();
 
     // Opcodes compile-time checks
     void opcodes_partsize();
@@ -448,6 +458,65 @@ void tst_Log::lazyDebug_skipsMakerWhileDisabled()
     logDebug(make);
     QCOMPARE(calls, 1);
     QLoggingCategory::setFilterRules({});
+}
+
+void tst_Log::asyncConsole_unreadTerminalDoesNotBlock()
+{
+#ifdef Q_OS_WIN
+    QSKIP("pipe rig is POSIX");
+#else
+    // stderr into a pipe nobody reads yet: 64 KiB fills, a direct write would block
+    int fds[2];
+    QCOMPARE(::pipe(fds), 0);
+    std::fflush(stderr);
+    const int savedErr = ::dup(STDERR_FILENO);
+    ::dup2(fds[1], STDERR_FILENO);
+    ::close(fds[1]);
+    const QtMessageHandler qtest = qInstallMessageHandler(nullptr);
+    qInstallMessageHandler(qtest);
+    qputenv("QT_FORCE_STDERR_LOGGING", "1");
+    qInstallMessageHandler(nullptr);   // async wraps Qt's own, as in main()
+    installConsoleMessagePattern(QStringLiteral("test"));
+    installAsyncConsole();
+
+    const QByteArray pad(200, 'x');
+    QElapsedTimer timer;
+    timer.start();
+    for (int i = 0; i < 2000; ++i)
+        qInfo().noquote() << "async line" << i << pad;
+    qInfo().noquote() << "async last line";
+    QVERIFY2(timer.elapsed() < 2000, "logging waited on the unread pipe");
+
+    // now read: every line arrives, in order
+    QByteArray got;
+    std::atomic_bool stop{false};
+    std::thread reader([&] {
+        char buf[65536];
+        ::fcntl(fds[0], F_SETFL, O_NONBLOCK);
+        while (!stop) {
+            const ssize_t n = ::read(fds[0], buf, sizeof buf);
+            if (n > 0)
+                got.append(buf, n);
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+    flushAsyncConsole(5000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    stop = true;
+    reader.join();
+
+    std::fflush(stderr);
+    ::dup2(savedErr, STDERR_FILENO);
+    ::close(savedErr);
+    ::close(fds[0]);
+    qInstallMessageHandler(qtest);
+    qunsetenv("QT_FORCE_STDERR_LOGGING");
+
+    QVERIFY(got.contains("async line 0 "));
+    QVERIFY(got.contains("async line 1999 "));
+    QVERIFY(got.indexOf("async line 1999 ") < got.indexOf("async last line"));
+#endif
 }
 
 // ---------------------------------------------------------------------------

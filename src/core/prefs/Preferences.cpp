@@ -445,6 +445,8 @@ struct Preferences::Data {
     bool startNextPausedFileOnlySameCat = false;
     bool rememberDownloadedFiles = true;
     bool rememberCancelledFiles = true;
+    // Once per start: known.met / sharedfiles.dat records not seen this long go. YAML-only, 0 = keep all
+    uint32 staleRecordDays = 365;
     bool autoRenameToMajorityName = false;
     bool watchSharedDirs = true;   // OS file watcher on shared folders
     int sharedDirsPollMinutes = 5;   // network shares the watcher cannot see; 0 = never
@@ -4206,6 +4208,8 @@ uint32 Preferences::deadServerBlockDays() const { return get(&Data::deadServerBl
 
 void Preferences::setDeadServerBlockDays(uint32 val) { set(&Data::deadServerBlockDays, val); }
 
+uint32 Preferences::staleRecordDays() const { return get(&Data::staleRecordDays); }
+
 uint32 Preferences::globalSearchCatalogueServers() const { return get(&Data::globalSearchCatalogueServers); }
 
 void Preferences::setGlobalSearchCatalogueServers(uint32 val)
@@ -5640,6 +5644,10 @@ void Preferences::updateFromCbor(const QCborMap& p)
         m_data->ed3kHoster = h;
         Ed3kMediaPrefs media;
         media.followsPerMinute = m_data->ed3kMedia.followsPerMinute;   // YAML only
+        media.fetchMaxMB = m_data->ed3kMedia.fetchMaxMB;               // YAML only
+        media.fetchRetries = m_data->ed3kMedia.fetchRetries;           // YAML only
+        media.seed = m_data->ed3kMedia.seed;                           // YAML only
+        media.seedUrl = m_data->ed3kMedia.seedUrl;                     // YAML only
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kMediaKey(media, it.key().toString(), it.value());
         m_data->ed3kMedia = media;
@@ -5886,6 +5894,10 @@ void Preferences::validate()
 
     // deadServerRetries: max 99 (the Options spin box); 0 = never disable, left alone
     m_data->deadServerRetries = std::min<uint32>(m_data->deadServerRetries, 99);
+
+    // staleRecordDays: 0 = off; at least 30 days, at most 10 years
+    if (m_data->staleRecordDays != 0)
+        m_data->staleRecordDays = std::clamp<uint32>(m_data->staleRecordDays, 30, 3650);
 
     // deadServerBlockDays: max one year; 0 = removed servers may come back at once
     m_data->deadServerBlockDays = std::min<uint32>(m_data->deadServerBlockDays, 365);
@@ -6336,6 +6348,7 @@ bool Preferences::load(const QString& filePath)
             m_data->startNextPausedFileOnlySameCat = f["startNextPausedFileOnlySameCat"].as<bool>(m_data->startNextPausedFileOnlySameCat);
             m_data->rememberDownloadedFiles = f["rememberDownloadedFiles"].as<bool>(m_data->rememberDownloadedFiles);
             m_data->rememberCancelledFiles = f["rememberCancelledFiles"].as<bool>(m_data->rememberCancelledFiles);
+            m_data->staleRecordDays = f["staleRecordDays"].as<uint32>(m_data->staleRecordDays);
             m_data->autoRenameToMajorityName = f["autoRenameToMajorityName"].as<bool>(m_data->autoRenameToMajorityName);
             m_data->watchSharedDirs = f["watchSharedDirs"].as<bool>(m_data->watchSharedDirs);
             m_data->sharedDirsPollMinutes = std::clamp(
@@ -7261,6 +7274,10 @@ bool Preferences::load(const QString& filePath)
                 m.cacheMB = std::clamp(me["cacheMB"].as<int>(m.cacheMB), 64, 16 * 1024 * 1024);
                 m.token = QString::fromStdString(me["token"].as<std::string>(m.token.toStdString())).trimmed();
                 m.followsPerMinute = std::clamp(me["followsPerMinute"].as<int>(m.followsPerMinute), 1, 1000);
+                m.fetchMaxMB = std::clamp(me["fetchMaxMB"].as<int>(m.fetchMaxMB), 1, 16 * 1024);
+                m.fetchRetries = std::clamp(me["fetchRetries"].as<int>(m.fetchRetries), 0, 1000);
+                m.seed = me["seed"].as<bool>(m.seed);
+                m.seedUrl = QString::fromStdString(me["seedUrl"].as<std::string>(m.seedUrl.toStdString())).trimmed();
             }
             if (auto ho = e3["hoster"]) {
                 Ed3kHosterPrefs& h = m_data->ed3kHoster;
@@ -8171,6 +8188,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "startNextPausedFileOnlySameCat" << YAML::Value << m_data->startNextPausedFileOnlySameCat;
     out << YAML::Key << "rememberDownloadedFiles" << YAML::Value << m_data->rememberDownloadedFiles;
     out << YAML::Key << "rememberCancelledFiles" << YAML::Value << m_data->rememberCancelledFiles;
+    out << YAML::Key << "staleRecordDays" << YAML::Value << m_data->staleRecordDays;
     out << YAML::Key << "autoRenameToMajorityName" << YAML::Value << m_data->autoRenameToMajorityName;
     out << YAML::Key << "watchSharedDirs" << YAML::Value << m_data->watchSharedDirs;
     out << YAML::Key << "sharedDirsPollMinutes" << YAML::Value << m_data->sharedDirsPollMinutes;
@@ -8942,6 +8960,10 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "cacheMB" << YAML::Value << m.cacheMB;
         out << YAML::Key << "token" << YAML::Value << m.token.toStdString();
         out << YAML::Key << "followsPerMinute" << YAML::Value << m.followsPerMinute;
+        out << YAML::Key << "fetchMaxMB" << YAML::Value << m.fetchMaxMB;
+        out << YAML::Key << "fetchRetries" << YAML::Value << m.fetchRetries;
+        out << YAML::Key << "seed" << YAML::Value << m.seed;
+        out << YAML::Key << "seedUrl" << YAML::Value << m.seedUrl.toStdString();
         out << YAML::EndMap;
     }
     {

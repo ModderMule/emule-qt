@@ -231,7 +231,9 @@ private slots:
             "/dev/sdd1 /downloads ext4 rw 0 0\n"   // container volume
             "overlay /var/lib/docker/x overlay rw 0 0\n"
             "/dev/sda2 /w/app.conf ext4 rw 0 0\n"     // file bind: dropped
-            "nas:/vol /mnt/nas nfs4 rw 0 0\n";     // stacked: once
+            "nas:/vol /mnt/nas nfs4 rw 0 0\n"      // stacked: once
+            "//nas2/Media /mnt/n2/Media cifs rw 0 0\n"
+            "//nas/Media /mnt/n1/Media cifs rw 0 0\n";   // same share name, other NAS
         QStringList asked;
         const auto roots = eMule::linuxMountRoots(table, QStringLiteral("/home/bob"), [&asked](const QString& p) {
             asked.append(p);
@@ -240,13 +242,36 @@ private slots:
         QVERIFY(!asked.contains(QStringLiteral("/mnt/nas")));   // network: never stat
         QStringList paths;
         for (const auto& e : roots)
-            paths.append(e.label + u'=' + e.path);
+            paths.append((e.server.isEmpty() ? QString() : e.server + u'>') + e.label + u'=' + e.path);
+        // network shares last, under their server
         QCOMPARE(paths, (QStringList{QStringLiteral("Backup=/run/media/bob/Backup"),
                                      QStringLiteral("cloud=/home/bob/cloud"),
                                      QStringLiteral("downloads=/downloads"),
                                      QStringLiteral("GVfs=/run/user/1000/gvfs"),
                                      QStringLiteral("My Stick=/media/bob/My Stick"),
-                                     QStringLiteral("nas=/mnt/nas")}));
+                                     QStringLiteral("nas>Media=/mnt/n1/Media"),
+                                     QStringLiteral("nas>vol=/mnt/nas"),
+                                     QStringLiteral("nas2>Media=/mnt/n2/Media")}));
+    }
+
+    void networkShare_bySource()
+    {
+        const auto ns = [](const char* type, const char* src) -> QString {
+            const auto s = eMule::networkShare(QByteArray(type), QString::fromUtf8(src));
+            return s.server + u'|' + s.share;
+        };
+        QCOMPARE(ns("smbfs", "//bob@dnas4/Container"), QStringLiteral("dnas4|Container"));
+        QCOMPARE(ns("smbfs", "//WG;bob@nas.local/My%20Share"), QStringLiteral("nas.local|My Share"));
+        QCOMPARE(ns("afpfs", "//bob@nas/Photos"), QStringLiteral("nas|Photos"));
+        QCOMPARE(ns("cifs", "//nas/Media/sub"), QStringLiteral("nas|sub"));
+        QCOMPARE(ns("nfs", "nas:/volume1/video"), QStringLiteral("nas|video"));
+        QCOMPARE(ns("nfs4", "[fd00::2]:/export"), QStringLiteral("[fd00::2]|export"));
+        QCOMPARE(ns("webdav", "https://nas.example:5006/dav/Media"), QStringLiteral("nas.example|Media"));
+        QCOMPARE(ns("fuse.sshfs", "bob@box:/srv"), QStringLiteral("box|srv"));
+        QCOMPARE(ns("smbfs", "//nas"), QStringLiteral("nas|nas"));
+        // local and unknown types: no server
+        QCOMPARE(ns("apfs", "/dev/disk3s1"), QStringLiteral("|"));
+        QCOMPARE(ns("fuse.rclone", "remote:"), QStringLiteral("|"));
     }
 
     void testExecutablePath()

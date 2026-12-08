@@ -224,6 +224,10 @@ private:
     /// The seen-files store; needed by the share scan and by searches, whichever
     /// comes first.
     void ensureSeenFileIndex();
+    /// Once per start, at a random time after the first full share scan: known.met and
+    /// sharedfiles.dat records not seen for files.staleRecordDays go.
+    void schedulePurgeStaleRecords();
+    void purgeStaleRecords();
     void shutdownSearch();
     void initServerConnect();
     void shutdownServerConnect();

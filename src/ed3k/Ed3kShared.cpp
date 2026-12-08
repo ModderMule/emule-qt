@@ -792,13 +792,34 @@ bool Ed3kShared::powerShared(const Shared& s) const
 
 bool Ed3kShared::answerHashes(std::uint64_t id, const ffi::Root& root)
 {
-    auto* e = m_session.engine();
+    if (!m_session.engine())
+        return false;
+    // in RAM: answered at once, inside the engine's poll (no pump there)
+    auto later = std::make_shared<bool>(false);
+    const bool taken = readHashes(root, [this, id, later](std::optional<std::span<const std::byte>> blob) {
+        auto* e = m_session.engine();
+        if (!e)
+            return;
+        const auto t = m_session.now();
+        if (blob)
+            (void)e->hashesProvide(t, id, *blob);
+        else
+            (void)e->hashesFail(t, id);
+        if (*later)
+            pumpSession();
+    });
+    *later = true;
+    return taken;
+}
+
+bool Ed3kShared::readHashes(const ffi::Root& root, const HashesDone& done)
+{
     const auto c = cacheOfRoot(root);
-    if (!e || c == m_cache.end())
+    if (c == m_cache.end())
         return false;
     const Hashed& h = c->second;
     if (h.inRam) {
-        (void)e->hashesProvide(m_session.now(), id, std::span<const std::byte>{h.hashes});
+        done(std::span<const std::byte>{h.hashes});
         return true;
     }
     if (h.diskOffset < kHashesMagicLen)
@@ -807,10 +828,7 @@ bool Ed3kShared::answerHashes(std::uint64_t id, const ffi::Root& root)
     const QByteArray md4 = c->first;
     const QByteArray check = h.diskCheck;
     readInBackground(kHashReads, {FileRead{hashesPath(), std::uint64_t(h.diskOffset), h.diskLen}},
-                     [this, id, md4, check](ReadResults r) {
-        auto* e = m_session.engine();
-        if (!e)
-            return;
+                     [this, done, md4, check](ReadResults r) {
         std::optional<ffi::Bytes> blob;
         if (!r.empty() && r.front()) {
             const auto* b = reinterpret_cast<const std::byte*>(r.front()->constData());
@@ -821,12 +839,10 @@ bool Ed3kShared::answerHashes(std::uint64_t id, const ffi::Root& root)
         // compacted meanwhile (moved): read again where it is now
         if (const auto c = m_cache.find(md4); !blob && c != m_cache.end())
             blob = loadHashes(c->second);
-        const auto t = m_session.now();
         if (blob)
-            (void)e->hashesProvide(t, id, std::span<const std::byte>{*blob});
+            done(std::span<const std::byte>{*blob});
         else
-            (void)e->hashesFail(t, id);
-        pumpSession();
+            done(std::nullopt);
     });
     return true;
 }

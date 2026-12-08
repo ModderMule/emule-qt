@@ -190,33 +190,41 @@ endpoint only to someone who already knows `server + LowID`, as on one server to
   an `0xA6` from a client that is not logged in to it. `ST_UDPFLAGS` keeps the word in
   server.met. Without it this path does not serve the peer: no sweep, no other server is
   tried. The peer is then left to the same-server paths and the Kad buddy.
-- **Requester → server.** `0xE3 0xA6 <target id 4><0 4><crypt 1>`, obfuscated with the UDP
-  key that server gave our IP in a status ping, to its UDP obfuscation port, from the client
-  UDP socket. The key is valid only for the address that received it, so it proves our source
-  address. `crypt` is our `CONNECT_OPT_CRYPT_*` bits (servers that read only 8 bytes ignore
-  it). Never plain. Re-sent every 5 s, 3 times. A missing key on a listed server asks for a
-  stat ping first.
-- **Server → target.** TCP `0x37 <requester ip 4><udp port 2><0 4><crypt 1>`: requester ID 0,
-  no hash. Only to a target whose login carried `0x1000 | 0x100000` (it answers with the
-  `0x9F` burst), so Lugdunum-only clients (NeoMule, NeoLoader) are never woken for this.
-  ed2k-server also wakes those; they dial as on Lugdunum and the requester gets no `0xA7`.
-  With our `crypt` byte the server applies the one-server crypt rule and puts the result in
-  the `0x37`; without it, crypt 0 (counted as no crypt layer). Since 0.9.87 that rule is
-  refused only when one side requires the crypt layer and the other has none: a client set
-  to "require" on either side uses this path too, since the requester dials obfuscated with
-  the hash from the `0xA7`. Our own check (`cryptCompatible`) is the same rule. Before 0.9.87,
-  and for Lugdunum-only targets (they dial from the `0x37`, with no requester hash), any
-  "require" was refused.
+- **Requester → server.** `0xE3 0xA6 <target id 4><0 4><crypt 1><hash 16>`, obfuscated with
+  the UDP key that server gave our IP in a status ping, to its UDP obfuscation port, from the
+  client UDP socket. The key is valid only for the address that received it, so it proves our
+  source address. `crypt` is our `CONNECT_OPT_CRYPT_*` bits, `hash` our user hash
+  (eNode-go#4, also ed2k-server#68, JEmuleServer#154). Servers read what they know and ignore
+  the rest: 8 bytes, 9, or all 25. Never plain. Re-sent every 5 s, 3 times. A missing key
+  on a listed server asks for a stat ping first.
+- **Server → target.** TCP `0x37 <requester ip 4><udp port 2><0 4><crypt 1>[<hash 16>]`:
+  requester ID 0. A server with eNode-go#4 appends the requester's hash, with `0x80` set, for
+  a target with `0x100000` when the request carried one and both support the crypt layer and
+  one asks for it (the one-server rule); otherwise no hash. Only to a target whose login
+  carried `0x1000 | 0x100000` (it answers with the `0x9F` burst), so Lugdunum-only clients
+  (NeoMule, NeoLoader) are never woken for this. ed2k-server also wakes those; they dial as
+  on Lugdunum and the requester gets no `0xA7`. With our `crypt` byte the server applies the
+  one-server crypt rule and puts the result in the `0x37`; without it, crypt 0 (counted as
+  no crypt layer). Since 0.9.87 that rule is refused only when one side requires the crypt
+  layer and the other has none: a client set to "require" on either side uses this path
+  too, since the requester dials obfuscated with the hash from the `0xA7`. Our own check
+  (`cryptCompatible`) is the same rule. Before 0.9.87, and for Lugdunum-only targets (they
+  dial from the `0x37`, with no requester hash), any "require" was refused.
 - **Target.** Sends no `0xA6`. Punches the requester's endpoint at once and sends `0x9F`
   (obfuscated with its server's key) at 0, 0.5 and 1 s, so the server learns its fresh port.
-  The attempt is keyed by the requester's address (it has no ID or hash yet); a repeat `0x37`
-  from that address joins it. Crypt bits 0 mean unknown, not "unsupported". **No `0x61`
-  follows a `0x37` with requester ID 0**: the server has neither the requester's hash nor its
-  TCP port to put in one. The target punches on after its 4 s wait and needs no `0x61` to
-  proceed. A stray one is still matched by the requester's address.
+  The attempt is keyed by the requester's address (it has no ID); a repeat `0x37` from that
+  address joins it. A hash in the `0x37` is the requester's own claim, not checked by
+  anyone, so it is kept apart (`PeerInfo::cryptHash`): it keys the punches, handoff and echo
+  (the requester decodes them with its own hash), so a target set to "require" can punch at
+  all; it never keys the attempt, so a made-up hash cannot join or redirect an attempt for
+  that hash's owner. The peer's handoff or hello gives the real hash. Crypt bits 0 mean
+  unknown, not "unsupported". **No `0x61` follows a `0x37` with requester ID 0**: the server
+  has neither the requester's hash nor its TCP port to put in one. The target punches on
+  after its 4 s wait and needs no `0x61` to proceed. A stray one is still matched by the
+  requester's address.
 - **Who dials.** Over QUIC (IPv4) the requester, i.e. the downloader, dials 1 s after the
   `0xA7`. The target punches and waits to be dialled, with no 6 s fallback dial: it has no
-  hash to obfuscate with, and the requester drops Initials until its `0xA7` came. The
+  verified hash to obfuscate with, and the requester drops Initials until its `0xA7` came. The
   requester has the peer's hash (from the `0xA7`) for its first Initial.
 - **Repeat `0x37`.** Each repeat `0xA6` brings a new `0x37`; once the last burst is done the
   target bursts `0x9F` again, so the server's next `0xA7` has a fresh port. eNode-go needs
@@ -492,7 +500,7 @@ the IP the split side sees). Fix: a per-peer key IP, never our public IP, IPv4 o
   - Sent by the peer that gets such a datagram from the host of a running attempt's punched
     endpoint, inside its 20 s punch window, once per attempt, back to that source.
     Obfuscated only (a fixed-layout plain datagram is an easy DPI signature); without the
-    peer's hash (foreign wake before its handoff) nothing is sent.
+    peer's hash (foreign wake without one, before its handoff) nothing is sent.
   - Taken only from the punched host inside the punch window, only a public IPv4. It replaces
     the server value for that peer; a server value doesn't replace an echo younger than 60 s.
     The punch and (if still due) the handoff go out again at once with the new key.

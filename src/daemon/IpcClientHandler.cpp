@@ -4078,7 +4078,7 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
         bool found = true;
         if (path.isEmpty()) {
             for (const FolderEntry& e : folderRoots())
-                rows.append(QCborArray{e.label, e.path, e.hasSubfolders});
+                rows.append(QCborArray{e.label, e.path, e.hasSubfolders, e.server});
         } else if (!QFileInfo(path).isDir()) {
             found = false;
         } else if (tree) {

@@ -613,6 +613,7 @@ void Ed3kOptionsPages::saveLocal() const
     {
         Ed3kMediaPrefs m = mediaPrefs();
         m.followsPerMinute = thePrefs.ed3kMedia().followsPerMinute;   // YAML only
+        m.fetchMaxMB = thePrefs.ed3kMedia().fetchMaxMB;               // YAML only
         if (m.port == 0)
             m.port = thePrefs.ed3kMedia().port;   // Random: the one picked stays
         thePrefs.setEd3kMedia(m);

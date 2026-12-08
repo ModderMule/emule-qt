@@ -103,7 +103,7 @@ void list(IpcClient* ipc, const QString& path, QObject* ctx, Rows done)
         if (ok) {
             for (const QCborValue& v : resp.fieldArray(1)) {
                 const QCborArray r = v.toArray();
-                rows.append({r.at(0).toString(), r.at(1).toString(), r.at(2).toBool()});
+                rows.append({r.at(0).toString(), r.at(1).toString(), r.at(2).toBool(), r.at(3).toString()});
             }
         }
         done(ok, rows, ok ? resp.fieldString(2) : QString());

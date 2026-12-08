@@ -1208,6 +1208,23 @@ QString Ed3kJoinBase::localCopyPath(const Ed3kSession& session, const ffi::Root&
     return {};
 }
 
+bool Ed3kJoinBase::storedHashes(const Ed3kSession& session, const ffi::Root& root, const HashesDone& done)
+{
+    for (Ed3kJoinBase* join : turnsOf(session).joins)
+        if (join->readHashes(root, done))
+            return true;
+    return false;
+}
+
+std::optional<std::tuple<ffi::Root, std::uint64_t, ffi::Bytes>> Ed3kJoinBase::hashFileBlob(const QString& path,
+                                                                                          const std::atomic<bool>& cancel)
+{
+    auto hashed = hashFile(path, cancel);
+    if (!hashed)
+        return std::nullopt;
+    return std::tuple{hashed->first.root, hashed->first.size, std::move(hashed->second)};
+}
+
 std::optional<std::pair<ffi::Root, std::uint64_t>> Ed3kJoinBase::hashFileRoot(const QString& path, const std::atomic<bool>& cancel)
 {
     auto hashed = hashFile(path, cancel);
@@ -1598,7 +1615,9 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
             if (ok && !cancel->load()) {
                 if (auto cp = h.checkpoint()) {
                     const auto b = cp->blob.bytes();
-                    out = HashCheckpoint{QByteArray(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), cp->offset};
+                    out = HashCheckpoint{QByteArray(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), cp->offset, {}};
+                    if (cp->offset < upTo && upTo - cp->offset < kBlock && f.seek(qint64(cp->offset)))
+                        out->tail = f.read(qint64(upTo - cp->offset));
                 }
             }
         }

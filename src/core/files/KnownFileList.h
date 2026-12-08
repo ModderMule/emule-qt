@@ -81,6 +81,10 @@ public:
     bool replaceRecord(KnownFile* old, KnownFile* fresh);
     /// Forget @p old and delete it. Unshare it first. All-time totals keep its share.
     bool dropRecord(KnownFile* old);
+    /// Drops records last seen before @p cutoff that are neither shared nor downloading.
+    /// A record without a last-seen date (old MFC known.met) is stamped now instead.
+    /// Returns how many went.
+    int purgeUnseen(time_t cutoff);
     /// A date one DST hour off matches too; on FAT/exFAT (@p localTimeVolume) also a
     /// rounding step (sameFileDate()). An exact match still wins.
     KnownFile* findKnownFile(const QString& filename, time_t date, uint64 size,

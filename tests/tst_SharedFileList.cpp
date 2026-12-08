@@ -75,6 +75,7 @@ private slots:
     void excludeFile_refusedForIncomingDir();
     void excludeFile_refusedForCategoryIncomingDir();
     void sharedFilesConfig_roundTrips();
+    void purgeUnseenEntries_dropsLongMissing();
     void scan_skipsAFileStillBeingDelivered();
     void scan_skipsThumbsDbAndOversizedFiles();
     void scan_skipsListedExtensions();
@@ -793,6 +794,53 @@ void tst_SharedFileList::excludeFile_refusedForCategoryIncomingDir()
     // status — it is no longer somewhere downloads arrive.
     thePrefs.setCategories({all});
     QVERIFY(!shared.shouldBeShared(movies, path, false));
+}
+
+// files.staleRecordDays: an entry goes once its file has been missing long enough;
+// a shared one counts from its record's last-seen, others from the first miss.
+void tst_SharedFileList::purgeUnseenEntries_dropsLongMissing()
+{
+    eMule::testing::TempDir tmp;
+    const QString outside = tmp.filePath(QStringLiteral("elsewhere"));
+    const QString shareDir = tmp.filePath(QStringLiteral("share"));
+    const QString oldSingle = writeFile(outside, QStringLiteral("old.bin"), QByteArray(256, 'o'));
+    const QString newSingle = writeFile(outside, QStringLiteral("new.bin"), QByteArray(256, 'n'));
+    const QString kept = writeFile(outside, QStringLiteral("kept.bin"), QByteArray(256, 'k'));
+    const QString excluded = writeFile(shareDir, QStringLiteral("nope.bin"), QByteArray(256, 'x'));
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({shareDir});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    QVERIFY(shared.addSingleSharedFile(oldSingle));
+    QVERIFY(shared.addSingleSharedFile(newSingle));
+    QVERIFY(shared.addSingleSharedFile(kept));
+    QVERIFY(shared.excludeFile(excluded));
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(QFile::remove(oldSingle) && QFile::remove(newSingle) && QFile::remove(excluded));
+
+    const time_t now = std::time(nullptr);
+    const QString store = tmp.filePath(QStringLiteral("sharedfiles_missing.dat"));
+    shared.purgeUnseenEntries(now - DAY2S(365),
+                              {{SharedFileList::pathKey(oldSingle), now - DAY2S(400)}});
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(!shared.shouldBeShared(outside, oldSingle, false));
+    QVERIFY(shared.shouldBeShared(outside, newSingle, false));
+    QVERIFY(!shared.shouldBeShared(shareDir, excluded, false));
+    QVERIFY(QFile::exists(store));
+
+    // a year on: the rest of the missing go, the present file and the store do not stay
+    shared.purgeUnseenEntries(now + 10, {});
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(!shared.shouldBeShared(outside, newSingle, false));
+    QVERIFY(shared.shouldBeShared(shareDir, excluded, false));
+    QVERIFY(shared.shouldBeShared(outside, kept, false));
+    QVERIFY(!QFile::exists(store));
+
+    SharedFileList reloaded(&knownFiles);
+    QVERIFY(reloaded.shouldBeShared(outside, kept, false));
+    QVERIFY(!reloaded.shouldBeShared(outside, newSingle, false));
 }
 
 void tst_SharedFileList::sharedFilesConfig_roundTrips()

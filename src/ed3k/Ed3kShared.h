@@ -260,6 +260,7 @@ protected:
     [[nodiscard]] bool claimsRoot(const ::ed3k::Root& root) const override { return holdsRoot(root); }
     void onHideChanged(bool hiding) override;
     [[nodiscard]] bool answerHashes(std::uint64_t id, const ::ed3k::Root& root) override;
+    bool readHashes(const ::ed3k::Root& root, const HashesDone& done) override;
     void onHashesLost(const ::ed3k::Root& root) override;
     /// By root or MD4: listed files withdrawn (source, keywords, note, `ed2k` ALIAS), files
     /// off the list published again (publishFile).

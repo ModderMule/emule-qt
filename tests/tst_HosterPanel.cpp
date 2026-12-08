@@ -518,13 +518,13 @@ private slots:
         QCOMPARE(rows, 2);
         QCOMPARE(title, HosterPanel::tr("Links of %1").arg(QStringLiteral("set.dlc")));
         QVERIFY2(texts.first().startsWith(QStringLiteral("[Pkg A] one.rar")), qPrintable(texts.first()));
-        QCOMPARE(packageName, QStringLiteral("<none>"));   // several packages: their own names
+        QCOMPARE(packageName, QStringLiteral("set"));   // a container file: its name, even with several packages
 
         QTimer::singleShot(50, inspect);
         send({link(QStringLiteral("https://a.test/1"), QStringLiteral("one.rar"), QStringLiteral("Pkg A"))});
         QCOMPARE(rows, 1);
         QCOMPARE(texts.first(), QStringLiteral("one.rar"));
-        QCOMPARE(packageName, QStringLiteral("Pkg A"));
+        QCOMPARE(packageName, QStringLiteral("set"));   // one package: still the file's name
 
         // no package in the container: the file's name
         packageName.clear();
@@ -810,7 +810,7 @@ private slots:
         QCOMPARE(part2->checkState(0), Qt::Unchecked);
         QCOMPARE(part2->text(3), LinkGrabberPanel::tr("Offline"));
         auto* tabs = panel.findChild<QTabWidget*>();
-        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1, crawling)").arg(3));
+        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1, crawling)").arg(2));
         panel.showLinkGrabber();
         QCOMPARE(tabs->currentWidget(), grabber);
         shoot(&panel, QStringLiteral("hoster-linkgrabber.png"));
@@ -825,8 +825,8 @@ private slots:
         QCOMPARE(tree->topLevelItemCount(), 1);
         QCOMPARE(tree->topLevelItem(0)->childCount(), 2);
         QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Movie (2)"));
-        QCOMPARE(grabber->linkCount(), 2);
-        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1)").arg(2));
+        QCOMPARE(grabber->packageCount(), 1);
+        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1)").arg(1));
     }
 
     /// links the core put into the Link Grabber: its tab shows, no dialog

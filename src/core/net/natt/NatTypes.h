@@ -85,6 +85,10 @@ struct PeerInfo {
     bool cryptKnown = false;        ///< from a 30-byte 0x61 or a 0x37/0xA7 crypt byte
     bool directUdp = false;         ///< UDP open + QUIC NAT-T (Kad type 6 with TAG_NATT): dial kadEndpoint
     bool directUdpCrypt = false;    ///< then: obfuscate the OP_DIRECTCALLBACKREQ to it
+    /// Unverified hash (a foreign wake's, which the requester chose): keys obfuscation
+    /// towards the peer when hash is not known, never identifies the peer.
+    Hash16 cryptHash{};
+    bool cryptHashKnown = false;
 
     /// Built from a source we want to download from.
     [[nodiscard]] static PeerInfo fromClient(const UpDownClient& client);

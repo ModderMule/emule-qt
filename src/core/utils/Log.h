@@ -281,6 +281,16 @@ void installConsoleLogFilter(int level);
 /// The level installed, kConsoleLogLevelAll if none.
 [[nodiscard]] int consoleLogLevel();
 
+/// Write console lines on a worker thread: a terminal that stops reading
+/// (paused, scrolled-back selection, full pipe) then can't block the caller.
+/// Lines past a backlog cap are dropped and counted. Call right after
+/// installConsoleMessagePattern(), before installConsoleLogFilter(). Installs
+/// nothing when Qt wouldn't write to stderr anyway (no terminal attached).
+void installAsyncConsole();
+
+/// Wait up to @p timeoutMs for queued console lines to be written.
+void flushAsyncConsole(int timeoutMs = 1000);
+
 // ---------------------------------------------------------------------------
 // Console output format
 // ---------------------------------------------------------------------------

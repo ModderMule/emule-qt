@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QThreadPool>
 #include "crypto/AICHData.h"
 #include "crypto/AICHHashSet.h"
@@ -27,6 +28,7 @@
 #include "client/ClientList.h"
 #include "files/CollectionKeys.h"
 #include "client/UpDownClient.h"
+#include "files/KnownFile.h"
 #include "files/KnownFileList.h"
 #include "files/PartFile.h"
 #include "friends/FriendList.h"
@@ -1690,6 +1692,38 @@ void CoreSession::shutdownKademlia()
 // initSearch — create SearchList
 // ---------------------------------------------------------------------------
 
+void CoreSession::schedulePurgeStaleRecords()
+{
+    if (thePrefs.staleRecordDays() == 0)
+        return;
+    // 10-60 min: off the busy start, and not the same moment every time
+    const auto delayMs = static_cast<int>(QRandomGenerator::global()->bounded(MIN2S(10), MIN2S(60)) * 1000);
+    QTimer::singleShot(delayMs, this, &CoreSession::purgeStaleRecords);
+}
+
+void CoreSession::purgeStaleRecords()
+{
+    const uint32 days = thePrefs.staleRecordDays();
+    auto* known = theApp.knownFileList;
+    auto* shared = theApp.sharedFileList;
+    if (days == 0 || !known || !shared)
+        return;
+    const time_t cutoff = std::time(nullptr) - static_cast<time_t>(DAY2S(days));
+
+    // shared entries start from their record's last-seen: read before records go
+    QHash<QString, time_t> recordSeen;
+    recordSeen.reserve(static_cast<qsizetype>(known->count()));
+    known->forEachFile([&](const KnownFile* file) {
+        if (file->lastSeen() > 0 && !file->filePath().isEmpty())
+            recordSeen.insert(SharedFileList::pathKey(file->filePath()), file->lastSeen());
+    });
+    shared->purgeUnseenEntries(cutoff, std::move(recordSeen));
+
+    if (const int dropped = known->purgeUnseen(cutoff); dropped > 0)
+        logInfo(QStringLiteral("known.met: removed %1 files not seen for %2 days")
+                    .arg(argStr(dropped), argStr(days)));
+}
+
 void CoreSession::ensureSeenFileIndex()
 {
     if (theApp.seenFileIndex)
@@ -2621,6 +2655,7 @@ void CoreSession::loadStep()
                 m_aichSync = std::make_unique<AICHSyncThread>(thePrefs.configDir(), shared);
                 m_aichSync->setPurgeSource(theApp.knownFileList);
                 m_aichSync->start(QThread::LowPriority);
+                schedulePurgeStaleRecords();
             });
             shared->reload();
             shared->setPollMinutes(thePrefs.sharedDirsPollMinutes());

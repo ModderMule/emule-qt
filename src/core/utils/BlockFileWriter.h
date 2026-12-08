@@ -6,11 +6,13 @@
 /// A QFile::write on a busy disk blocked the core's main thread for 10-20 s (hoster joins,
 /// eight downloads at once): every ed3k connection stood still meanwhile. Writes queue here in
 /// order instead; each one's done() runs on the context's thread after it landed. A file stays
-/// open while writes for it are queued and is closed once none are.
+/// open while writes for it are queued and is closed once none are. Removes and size checks of
+/// part files queue here too: a stat or unlink on that disk stalled the core the same way.
 
 #include <QByteArray>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <condition_variable>
 #include <cstdint>
@@ -37,31 +39,51 @@ public:
     BlockFileWriter(const BlockFileWriter&) = delete;
     BlockFileWriter& operator=(const BlockFileWriter&) = delete;
 
-    /// Queues @p data for @p path at @p offset (the file is made if missing).
+    /// What a size check found: the file's size, -1 when missing.
+    using Sized = std::function<void(qint64 size)>;
+
+    /// Queues @p data for @p path at @p offset (the file and its folder are made if missing).
     void write(const QString& path, std::uint64_t offset, QByteArray data, Done done);
-    /// Drops what is queued for @p path (no done() for it) and waits for a write of it in
-    /// progress: the caller removes or moves the file next.
+    /// Drops the writes queued for @p path (no done() for them) and waits for a write of it in
+    /// progress: the caller removes or moves the file next. A queued remove() stays.
     void discard(const QString& path);
     /// Waits until everything queued for @p path is written and the file closed.
     void flush(const QString& path);
     /// flush() without the wait: @p then runs once what is queued for @p path now is written
     /// and the file closed. False, nothing queued: no then(), the caller goes on right away.
     bool whenWritten(const QString& path, Done then);
+    /// Drops what is queued for @p path (no done() for it), then removes the file once a write
+    /// of it in progress ended, no wait; then each of @p rmdirs if empty. Writes queued after
+    /// it make the file anew. Runs even when the writer goes (a stop).
+    void remove(const QString& path, QStringList rmdirs = {});
+    /// @p sized with the size of @p path once what is queued before it landed; on the
+    /// context's thread.
+    void sizeOf(const QString& path, Sized sized);
     /// Bytes queued or being written for @p path.
     [[nodiscard]] std::uint64_t queuedBytes(const QString& path) const;
 
 private:
+    enum class Kind : std::uint8_t {
+        Write,
+        Barrier,   ///< no write: done() once the ones before it landed
+        Remove,
+        Size,
+    };
     struct Job {
         QString path;
         std::uint64_t offset = 0;
         QByteArray data;
         Done done;
-        bool barrier = false;   ///< no write: done() once the ones before it landed
+        Kind kind = Kind::Write;
+        QStringList rmdirs;   ///< Remove: folders removed after it when empty
+        Sized sized;          ///< Size
     };
 
     void run();
     /// Writes @p job, lock not held; the error, empty: written.
     QString writeJob(const Job& job);
+    /// Runs @p job, lock not held; the error, empty: done. @p size: what a Size job found.
+    QString runJob(const Job& job, qint64& size);
     [[nodiscard]] bool queued(const QString& path) const;   ///< lock held
 
     QObject* m_context;   ///< owns this writer (outlives the worker)

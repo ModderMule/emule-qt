@@ -150,6 +150,17 @@ struct Ed3kMediaPrefs {
     int cacheMB = 20480;           ///< ed3kMediaCacheMB: disk cache of pinned sets and their members
     QString token;                 ///< ed3kMediaToken: asked of non-loopback clients when set
     int followsPerMinute = 10;     ///< YAML only: new sets fetched per minute at most
+    /// YAML only: largest member fetched (held in RAM while it comes); bigger ones not held 403
+    int fetchMaxMB = 64;
+    /// YAML only: a disk fetch with no block for Ed3kMediaFiles::kStallMs is retried (sources
+    /// searched anew) this often, then given up (404 for a while)
+    int fetchRetries = 3;
+    /// YAML only: token holders may have set versions seeded (`PUT /ed3k/v1/seed/<b3>`, a site
+    /// daemon): every member fetched, shared, never evicted
+    bool seed = false;
+    /// YAML only: HTTP base the seeded sets are also fetched from (the site daemon's public media
+    /// URL: `<seedUrl>/ed3k/v1/set/<b3>/<path>`), handed out as HTTP source; empty = ed3k only
+    QString seedUrl;
     bool operator==(const Ed3kMediaPrefs&) const = default;
 };
 
@@ -2429,6 +2440,8 @@ public:
 
     /// Days a removed dead server is refused when announced again. YAML-only, 0 = no block.
     [[nodiscard]] uint32 deadServerBlockDays() const;
+    /// files.staleRecordDays (YAML-only): known.met / sharedfiles.dat cleanup age, 0 = off
+    [[nodiscard]] uint32 staleRecordDays() const;
     void setDeadServerBlockDays(uint32 val);
 
     /// Servers that must send catalogue rows before a global UDP search declines them
