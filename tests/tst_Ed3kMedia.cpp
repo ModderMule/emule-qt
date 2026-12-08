@@ -852,6 +852,24 @@ void tst_Ed3kMedia::seedsFetchedAndPinned()
     QCOMPARE(got.status, 200);
     QCOMPARE(got.body, video);
 
+    // a single file (an ed3k:file attachment, in no set): root and size alone, read from the
+    // daemon; a seed is not bound by the cache cap (still 1 byte here)
+    const QByteArray attachment = testBytes(kBlock + 17, 4);
+    const auto attRoot = rootOf(attachment);
+    daemon.files.insert(QStringLiteral("/ed3k/v1/file/") + QString::fromLatin1(b32(attRoot)), attachment);
+    const QByteArray filePath = "/ed3k/v1/seed/" + b32(attRoot);
+    QCOMPARE(request(port, host, filePath, auth, "PUT").status, 404);   // no sz
+    QCOMPARE(request(port, host, filePath + "?sz=" + QByteArray::number(attachment.size()), auth, "PUT").status, 202);
+    QTRY_VERIFY_WITH_TIMEOUT(media.seeds().complete(attRoot), 30'000);
+    QCOMPARE(readFile(files.held(attRoot, std::uint64_t(attachment.size()))), attachment);
+    QCOMPARE(Ed3kMediaSeeds(names, QFileInfo(files.dir()).absolutePath() + QStringLiteral("/media-seeds.tsv")).count(), 2);
+    QVERIFY(!media.seeds().manifests().contains(attRoot));
+    const Http att = request(port, host, "/ed3k/v1/file/" + b32(attRoot) + "?sz=" + QByteArray::number(attachment.size()));
+    QCOMPARE(att.status, 200);
+    QCOMPARE(att.body, attachment);
+    QCOMPARE(request(port, host, filePath, auth, "DELETE").status, 204);
+    QVERIFY(!media.seeds().has(attRoot));
+
     QCOMPARE(request(port, host, seedPath, auth, "DELETE").status, 204);
     QVERIFY(!media.seeds().has(b3));
     QTRY_VERIFY_WITH_TIMEOUT(files.held(videoRoot, std::uint64_t(video.size())).isEmpty(), 5000);   // evicted now
@@ -859,7 +877,6 @@ void tst_Ed3kMedia::seedsFetchedAndPinned()
     share.stop();
 }
 
-QTEST_MAIN(tst_Ed3kMedia)
 /// `.got` of an HTTP read: magic, size, bytes on disk (8 B big endian each), then the URL
 QByteArray gotHttpOf(std::uint64_t size, std::uint64_t at, const QByteArray& url)
 {
@@ -920,4 +937,5 @@ void tst_Ed3kMedia::httpReadGoesOnAfterRestart()
     names.stop();
 }
 
+QTEST_MAIN(tst_Ed3kMedia)
 #include "tst_Ed3kMedia.moc"

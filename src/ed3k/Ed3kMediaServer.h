@@ -19,7 +19,9 @@
 ///   is. Bodies kept in RAM (kBodyCacheMax, LRU). A member of one block has none: 404.
 ///   was: key and id required. Without them (`?sz=` alone, a `b3`-only lookup) the manifest is
 ///   fetched first as a file by its root (b3, sz), its key and id taken from it, then followed.
-/// - `GET|HEAD /ed3k/v1/file/<root>?sz=`: one file by root; without `sz` only when held.
+/// - `GET|HEAD /ed3k/v1/file/<root>?sz=`: one file by root; without `sz` only when held
+///   (a lookup by root alone would need a new Kad record naming the size: decided against it,
+///   protocol kept lean).
 /// - `PUT /ed3k/v1/seed/<b3>?key=&id=&sz=` (202) / `DELETE /ed3k/v1/seed/<b3>` (204): a site
 ///   daemon names the versions it stores; the node seeds them (Ed3kMediaSeeds, ed3k.media.seed
 ///   + seedUrl). Only with the token (or from loopback when none is set); seed off: 403.

@@ -8,7 +8,10 @@
 /// media URL) each file is read from `<seedUrl>/ed3k/v1/set/<b3>/<path>` first and that URL is
 /// handed out as its HTTP source (http-source.md §2.1); else from ed3k peers alone.
 ///
-/// - Kept in Config/ed3k/names/media-seeds.tsv: b3, key, id (base32), size of the manifest.
+/// - Single files (`ed3k:file` attachments, in no set): `PUT /ed3k/v1/seed/<root>?sz=` without
+///   key/id; read from `<seedUrl>/ed3k/v1/file/<root>` first, else over ed3k; pinned, shared.
+/// - Kept in Config/ed3k/names/media-seeds.tsv: b3, key, id (base32), size of the manifest; a
+///   single file: root, `-`, `-`, its size.
 /// - A member that failed (no source, too large) is tried again after kRetryMs.
 
 #include "Ed3kFfi.h"
@@ -41,11 +44,13 @@ public:
     void setBaseUrl(const QString& url);
     /// Seeds version @p b3 (manifest of @p sz bytes) of set (@p key, @p id); kept across restarts.
     void add(const ::ed3k::Key32& key, const QByteArray& id, const ::ed3k::Root& b3, std::uint64_t sz);
+    /// Seeds single file @p root of @p sz bytes (no set); kept across restarts.
+    void addFile(const ::ed3k::Root& root, std::uint64_t sz);
     /// Stops seeding @p b3 (its files may be evicted then). false: not seeded.
     bool remove(const ::ed3k::Root& b3);
     [[nodiscard]] bool has(const ::ed3k::Root& b3) const { return m_seeds.contains(b3); }
     [[nodiscard]] int count() const { return int(m_seeds.size()); }
-    /// Manifests (b3) of the seeds (the media cache keeps them).
+    /// Manifests (b3) of the set seeds (the media cache keeps them).
     [[nodiscard]] std::set<::ed3k::Root> manifests() const;
     /// Whether every file of @p b3 is held on disk (tests, logs).
     [[nodiscard]] bool complete(const ::ed3k::Root& b3);
@@ -60,8 +65,9 @@ public:
 private:
     struct Seed {
         ::ed3k::Key32 key{};
-        QByteArray id;
+        QByteArray id;   ///< empty: a single file, no set
         std::uint64_t sz = 0;
+        [[nodiscard]] bool single() const { return id.isEmpty(); }
     };
     struct File {
         ::ed3k::Root root;

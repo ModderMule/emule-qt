@@ -249,11 +249,12 @@ Ed3kMediaFiles::Fetch Ed3kMediaFiles::fetch(const ffi::Root& root, std::uint64_t
     }
     if (!m_started || !m_session.engine() || size == 0)
         return Fetch::Failed;
-    if (size > m_max)
-        return Fetch::TooLarge;
+    if (!seed && size > m_max)
+        return Fetch::TooLarge;   // a seed is pinned: not bound by cacheMB
     if (!seed && activeFetches() >= kMaxFetches)
         return Fetch::Busy;
-    evict(size);
+    if (!seed)
+        evict(size);
     Fetching f;
     f.size = size;
     f.member = m_nextMember++;
@@ -944,11 +945,14 @@ void Ed3kMediaFiles::evict(std::uint64_t room)
 
 std::uint64_t Ed3kMediaFiles::bytesHeld() const
 {
+    // seeds (pinned, or fetched for one) are not counted: cacheMB bounds the cache alone
     std::uint64_t n = 0;
     for (const auto& [root, f] : m_files)
-        n += f.size;
+        if (!m_pinned.contains(root))
+            n += f.size;
     for (const auto& [root, f] : m_fetching)
-        n += f.size;
+        if (!f.seed && !m_pinned.contains(root))
+            n += f.size;
     return n;
 }
 

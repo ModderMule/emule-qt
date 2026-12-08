@@ -148,15 +148,36 @@ QStringList Ed3kJavaRuntime::candidates(const QString& prefPath) const
         {"Microsoft\\JDK", "hotspot/MSI/Path"},
         {"Azul Systems\\Zulu", "InstallationPath"},
     };
-    for (const auto& [key, value] : kRegistry) {
-        QSettings reg(QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\") + QString::fromLatin1(key), QSettings::Registry64Format);
-        QStringList versions = reg.childGroups();
-        versions.sort();
-        for (const QString& v : std::as_const(versions) | std::views::reverse)
-            if (const QString home = reg.value(v + u'/' + QString::fromLatin1(value)).toString(); !home.isEmpty())
-                add(javaIn(home));
-    }
+    // HKCU: per-user installs ("just me")
+    for (const char* hive : {"HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"})
+        for (const auto& [key, value] : kRegistry) {
+            QSettings reg(QString::fromLatin1(hive) + QStringLiteral("\\SOFTWARE\\") + QString::fromLatin1(key),
+                          QSettings::Registry64Format);
+            QStringList versions = reg.childGroups();
+            versions.sort();
+            for (const QString& v : std::as_const(versions) | std::views::reverse)
+                if (const QString home = reg.value(v + u'/' + QString::fromLatin1(value)).toString(); !home.isEmpty())
+                    add(javaIn(home));
+        }
 #endif
+    // an installed JDownloader brings its own runtime (taken when 17+)
+    {
+        QStringList jd;
+#if defined(Q_OS_MACOS)
+        for (const char* app : {"/Applications/JDownloader 2.0", "/Applications/JDownloader 2", "/Applications/JDownloader"})
+            jd << QString::fromLatin1(app) + QStringLiteral("/JDownloader2.app/Contents/PlugIns/jre.bundle");
+#elif defined(Q_OS_WIN)
+        for (const char* var : {"ProgramFiles", "ProgramW6432"})
+            if (const QString base = qEnvironmentVariable(var); !base.isEmpty())
+                jd << QDir(base).filePath(QStringLiteral("JDownloader/jre"));
+        if (const QString local = qEnvironmentVariable("LOCALAPPDATA"); !local.isEmpty())
+            jd << QDir(local).filePath(QStringLiteral("JDownloader v2.0/jre"));
+#else
+        jd << QDir::home().filePath(QStringLiteral("jd2/jre")) << QStringLiteral("/opt/jd2/jre");
+#endif
+        for (const QString& home : std::as_const(jd))
+            add(javaIn(home));
+    }
     QStringList roots;
     // per-user JDKs of IntelliJ
     roots << QDir::home().filePath(QStringLiteral(".jdks"));

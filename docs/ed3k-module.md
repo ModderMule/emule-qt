@@ -139,7 +139,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `media.origins` | `[]` | IPC/REST `ed3kMediaOrigins`: the sites served (CORS): `https://site.example`, `site.example` (http and https, any port), `*.site.example` (subdomains). Empty: no web page gets anything |
 | `media.hostNames` | `[]` | IPC/REST `ed3kMediaHostNames`: names answered besides the bound addresses and `localhost` (a public host behind a name); others 421 |
 | `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins`, players on loopback (no Origin) and `token` holders, 2 anyone |
-| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU), and the same again for large members on disk (`media-files/`, LRU) |
+| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU), and the same again for large members on disk (`media-files/`, LRU); seeds not counted |
 | `media.token` | `""` | IPC/REST `ed3kMediaToken`: asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
 | `media.followsPerMinute` | `10` | YAML only: new pinned follows per minute (429 beyond) |
 | `media.fetchMaxMB` | `64` | YAML only (1–16384): largest member fetched into RAM for a request. A larger one not held whole on disk is fetched to disk (`Ed3kMediaFiles`), answered 403 "preparing" meanwhile |
@@ -1440,6 +1440,7 @@ for members, ranges, streams, parking).
   the chaintube player shows "Preparing video" and tries again by itself. Complete files are
   shared, served from disk (`copyPath`), give hash bodies from the blob, survive restarts, LRU by
   last use within `cacheMB` (pinned seeds and fetches under way never; given-up part files too).
+  Seeds are not bound by `cacheMB` at all: not counted, never refused as too large.
   - Part files survive restarts: `<root>.got` (magic `ed3kgot1`, size, a bit per block written)
     is queued after the block writes it lists (every 5 s, at a stop); `<root>.hashes` as soon as
     the block values come. At the start the fetch goes on with the blocks missing; once complete
@@ -1466,6 +1467,9 @@ for members, ranges, streams, parking).
   §2.1; hash body URL for files above one block), never published in Kad (no `Store.http`, by
   ruling: the daemon's URL goes only to peers fetching from this node). A failed file is tried
   again after 10 min.
+  - Single files (`ed3k:file` attachments, in no set): `PUT /ed3k/v1/seed/<root>?sz=` without
+    key/id (202; 404 without `sz`); read from `<seedUrl>/ed3k/v1/file/<root>` first (no hash
+    body there: hashed whole), pinned and shared like set members; `.tsv` row `root - - size`.
 - **Media cache keep:** `Ed3kNames::setMediaInUse` → `Ed3kSiteCache::setKeep`: manifests of
   seeds and of parked requests, members of open requests are never evicted.
 - **Guards:** Host = a bound address (any literal on a wildcard), `localhost` or `hostNames`, else
@@ -1483,7 +1487,8 @@ ToDo (media server):
   up. (done: `.got`, `fetchRetries`, 404 while resting)
 - was: `setKeep` of members with an open request in the media cache. (done: `setMediaInUse`)
 - was: `b3`-only lookup (no key/id in the URL). (done: manifest fetched by b3 + `sz`; a lookup
-  without `sz` would need a record naming the size). was: phase 5 (site node next to the stream
+  without `sz` would need a new Kad record naming the size: decided against it to keep the
+  protocol lean). was: phase 5 (site node next to the stream
   daemon) (done: daemon `Media.Node` proxy, token holders fetch, disk fetch; seeds from the
   daemon's URL, handed out as HTTP source).
 - was: an HTTP read of a seed cut by a restart starts from 0 again (no `.got` for unverified

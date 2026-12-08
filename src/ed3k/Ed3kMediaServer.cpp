@@ -809,17 +809,30 @@ void Ed3kMediaServer::onSeedRequest(QHttpServerResponder& resp, QHttpServerReque
         answer(resp, 204, {}, kPlain + cors);
         return;
     }
-    const auto key = fromBase32(query.queryItemValue(QStringLiteral("key")));
-    const auto id = fromBase32(query.queryItemValue(QStringLiteral("id")));
     bool ok = false;
     const std::uint64_t sz = query.queryItemValue(QStringLiteral("sz")).toULongLong(&ok);
+    const QByteArray json = "Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n";
+    if (!query.hasQueryItem(QStringLiteral("key")) && !query.hasQueryItem(QStringLiteral("id"))) {
+        // a single file (an `ed3k:file` attachment, in no set): its root and size alone
+        // sz required: a lookup by root alone would need a new Kad record naming the size;
+        // decided against it to keep the protocol lean
+        if (!ok || sz == 0) {
+            answer(resp, 404, "add sz of the file\n", kPlain + cors);
+            return;
+        }
+        m_seeds->addFile(*b3, sz);
+        answer(resp, 202, "{\"seeding\":true}", json + cors);
+        return;
+    }
+    const auto key = fromBase32(query.queryItemValue(QStringLiteral("key")));
+    const auto id = fromBase32(query.queryItemValue(QStringLiteral("id")));
     const auto k = key ? Ed3kNames::keyFrom(*key) : std::nullopt;
     if (!k || !id || id->isEmpty() || !ok || sz == 0 || sz > kSetManifestMax) {
         answer(resp, 404, "add key, id and sz of the set's link\n", kPlain + cors);
         return;
     }
     m_seeds->add(*k, *id, *b3, sz);
-    answer(resp, 202, "{\"seeding\":true}", "Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" + cors);
+    answer(resp, 202, "{\"seeding\":true}", json + cors);
 }
 
 Ed3kNames::MediaInUse Ed3kMediaServer::inUse() const

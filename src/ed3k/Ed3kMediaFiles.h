@@ -13,7 +13,8 @@
 ///   blob: hash bodies without hashing, sharing again after a restart).
 /// - At most kMaxFetches at once (seeds not counted: Ed3kMediaSeeds fetches one at a time);
 ///   the complete files LRU-bounded (setMax, ed3k.media.cacheMB), the oldest used first; a fetch
-///   under way and a pinned (seeded) file are never evicted.
+///   under way and a pinned (seeded) file are never evicted. Seeds are not bound by cacheMB at
+///   all: not counted, never TooLarge.
 /// - A restart keeps the part files: the fetch goes on with the blocks not written yet. Such a
 ///   file is hashed whole once complete (blocks of an earlier run), and fetched anew when its
 ///   root differs.
@@ -78,7 +79,7 @@ public:
     void start() override;
     void stop() override;
 
-    /// Bytes on disk at most (complete files and those under way).
+    /// Bytes on disk at most (complete files and those under way); seeds not counted.
     void setMax(std::uint64_t bytes);
     [[nodiscard]] std::uint64_t max() const { return m_max; }
     /// Retries of a stalled fetch before it is given up (ed3k.media.fetchRetries).
@@ -89,7 +90,7 @@ public:
     enum class Fetch { Started, Fetching, Held, Busy, TooLarge, Failed, GaveUp };
     /// Starts fetching @p root (@p size bytes) to disk; with @p http read from there first; a
     /// @p seed is not counted in kMaxFetches. Fetching: under way already; Held: complete here;
-    /// Busy: kMaxFetches under way; TooLarge: above setMax(); Failed: not running; GaveUp: no
+    /// Busy: kMaxFetches under way; TooLarge: above setMax() (never for a seed); Failed: not running; GaveUp: no
     /// source for a while (restMs).
     Fetch fetch(const ::ed3k::Root& root, std::uint64_t size, const QUrl& http = {}, bool seed = false);
     /// Percent of @p root's blocks written (0-100); nullopt: not fetching.
