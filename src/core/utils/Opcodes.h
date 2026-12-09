@@ -169,10 +169,12 @@
 #define OP_UDPRESERVEDPROT2         0xB2
 // Frame types after OP_UDPRESERVEDPROT2 on the client UDP socket. 0x00-0x03 and 0xFF are
 // the compatibility target's (uTP, QUIC, caps, caps ack, key); listed in ed2k-server's README.
+// 0x04 is aMule's failure frame (amule-org/amule#2762, emule-qt#313).
 #define OP_NATT_FRAME_UTP           0x00
 #define OP_NATT_FRAME_QUIC          0x01
 #define OP_NATT_FRAME_CAPS          0x02
 #define OP_NATT_FRAME_CAPS_ACK      0x03
+#define OP_NATT_FRAME_FAILED        0x04    // aMule's: NAT-T request not served, <id 16><reason 1>
 #define OP_NATT_FRAME_IPV6HANDOFF   0x11    // ours: IPv6 TCP handoff after a NAT rendezvous
 #define OP_NATT_FRAME_KEY           0xFF
 // eNode-go NAT rendezvous protocol byte (server UDP, own opcode space, big-endian endpoints).

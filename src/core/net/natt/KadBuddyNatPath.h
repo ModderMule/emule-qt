@@ -62,15 +62,22 @@ public:
 
     /// Buddy role: we relayed @p data (an OP_REASKCALLBACKUDP payload) for @p served.
     void onBuddyRelay(const Endpoint& requester, const uint8* data, uint32 size, const ServedPeer& served);
+    /// Buddy role: we do not relay @p data (an OP_REASKCALLBACKUDP payload); a rendezvous
+    /// envelope gets OP_NATT_FRAME_FAILED naming its buddy ID.
+    void onRelayRefused(const Endpoint& requester, const uint8* data, uint32 size, FailReason reason);
     /// Buddy role: @p served refreshed its UDP endpoint; hints sent lately go out again
     /// when it moved.
     void onServedRefresh(const ServedPeer& served);
     /// Target role: our buddy relayed an OP_RENDEZVOUS; @p data starts after the opcode.
+    /// No shared data path, or a limit holding it back: a failure frame to the requester.
     bool onRendezvous(const Endpoint& requester, const uint8* data, uint32 size);
     /// IPv6 UDP endpoint from an extension block, null when none or the block is bad.
     [[nodiscard]] static Endpoint parseExtUdp6(const uint8* data, uint32 size);
 
 private:
+    /// The rendezvous envelope of an OP_REASKCALLBACKUDP payload (zero file hash, 0xA0).
+    [[nodiscard]] static bool isRendezvousEnvelope(const uint8* data, uint32 size);
+
     /// A hint we sent, kept kRehintMs for a refresh to correct.
     struct SentHint {
         Endpoint requester;

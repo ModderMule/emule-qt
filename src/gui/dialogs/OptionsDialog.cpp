@@ -44,6 +44,7 @@
 #include "utils/Appearance.h"
 #include "utils/CountryFlags.h"
 #include "utils/DialogSizing.h"
+#include "utils/SpinBoxWidth.h"
 #include "utils/SharedDirState.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/WebServices.h"
@@ -374,7 +375,6 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
 
     // Directories page
     connect(m_incomingDirEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
-    connect(m_tempDirEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     // a check, not a folder loading or losing its arrow
     connect(m_folderTreeModel, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
@@ -404,6 +404,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_sharedDirsPollSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_seenFileIndexCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_archivePasswordsEdit, &QPlainTextEdit::textChanged, this, &OptionsDialog::markDirty);
+    connect(m_skippedShareExtsEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(m_archiveRecursiveCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_videoPlayerCmdEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(m_videoPlayerArgsEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
@@ -726,21 +727,6 @@ QString limitText(int kbps)
     return QStringLiteral("%1 KB/s").arg(kbps);
 }
 
-/// Room for a spin box's special value text.
-///
-/// QFormLayout::ExpandingFieldsGrow only grows fields whose size policy expands, and a
-/// spin box's does not -- it gets its size hint, which is measured from the widest
-/// *number* it can hold. A word standing in for a number ("Never back off" for 0) is
-/// simply wider than that, so the line edit scrolls sideways instead and the first
-/// letters are the ones that go.
-void fitSpecialValue(QAbstractSpinBox* spin)
-{
-    if (!spin || spin->specialValueText().isEmpty())
-        return;
-    const int text = spin->fontMetrics().horizontalAdvance(spin->specialValueText());
-    spin->setMinimumWidth(std::max(spin->sizeHint().width(), text + 44));
-}
-
 /// Room for @p rows of items plus the header.
 ///
 /// Inside a scroll area every page is laid out at its layout *minimum* the moment the
@@ -908,6 +894,7 @@ void OptionsDialog::addPage(Page id, QWidget* page, PageScroll scroll)
     // --options N fallback both hand us one straight from a previous run.
     Q_ASSERT(m_pages->count() == int(id));
 
+    SpinBoxWidth::fitAll(page);   // before the scroll area measures the page
     if (scroll == PageScroll::Self) {
         m_pages->addWidget(page);
         return;
@@ -2078,7 +2065,6 @@ QWidget* OptionsDialog::createServerPage()
     m_deadServerRetriesSpin = new QSpinBox(updateGroup);
     m_deadServerRetriesSpin->setRange(1, 99);
     m_deadServerRetriesSpin->setValue(20);
-    m_deadServerRetriesSpin->setMinimumWidth(50);
     auto* retriesSuffix = new QLabel(tr("retries"), updateGroup);
     retriesRow->addSpacing(20);
     retriesRow->addWidget(retriesLabel);
@@ -2195,7 +2181,6 @@ QWidget* OptionsDialog::createServerPage()
     m_globalSearchMaxFilesSpin->setSingleStep(100);
     m_globalSearchMaxFilesSpin->setValue(2000);
     m_globalSearchMaxFilesSpin->setSpecialValueText(tr("no limit"));
-    m_globalSearchMaxFilesSpin->setMinimumWidth(80);
     m_globalSearchMaxFilesSpin->setToolTip(
         tr("A global search asks one server after another and stops once this many files were found. 0 asks every server."));
     maxFilesRow->addWidget(maxFilesLabel);
@@ -2290,41 +2275,29 @@ QWidget* OptionsDialog::createDirectoriesPage()
     // --- Temporary Files group ---
     auto* tempGroup = new QGroupBox(tr("Temporary Files"), page);
     auto* tempLayout = new QHBoxLayout(tempGroup);
-    m_tempDirEdit = new QLineEdit(tempGroup);
-    tempLayout->addWidget(m_tempDirEdit);
-    auto* tempBrowseBtn = new QPushButton(tempGroup);
-    tempBrowseBtn->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
-    tempBrowseBtn->setFixedSize(28, 28);
-    tempLayout->addWidget(tempBrowseBtn);
-    layout->addWidget(tempGroup);
-
-    // several folders: "|" between them like MFC; Browse swaps the first, Add appends
-    m_tempDirEdit->setToolTip(tr("Separate several temporary folders with |"));
-    connect(tempBrowseBtn, &QPushButton::clicked, this, [this] {
-        QStringList dirs = tempDirsFromEdit();
-        const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Select Temporary Directory"), dirs.value(0));
-        if (dir.isEmpty())
-            return;
-        if (dirs.isEmpty())
-            dirs.append(dir);
-        else
-            dirs[0] = dir;
-        m_tempDirEdit->setText(dirs.join(u'|'));
-    });
+    // several folders: one row each (MFC: one field, "|" between them)
+    m_tempDirRows = new QVBoxLayout;
+    m_tempDirRows->setContentsMargins(0, 0, 0, 0);
+    m_tempDirRows->setSpacing(4);
+    tempLayout->addLayout(m_tempDirRows, 1);
+    addTempDirRow({});
     // MFC IDC_SELTEMPDIRADD, shown with ext controls only
     auto* tempAddBtn = new QPushButton(tr("Add"), tempGroup);
     tempAddBtn->setToolTip(tr("Add another temporary folder"));
     tempAddBtn->setVisible(thePrefs.showExtControls());
-    tempLayout->addWidget(tempAddBtn);
+    tempLayout->addWidget(tempAddBtn, 0, Qt::AlignTop);
+    tempGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);   // rows stay together; the tree takes the height
+    layout->addWidget(tempGroup);
     connect(tempAddBtn, &QPushButton::clicked, this, [this] {
-        QStringList dirs = tempDirsFromEdit();
+        const QStringList dirs = tempDirsFromEdit();
         const QString dir = FolderPickerDialog::getExistingDirectory(
             this, m_ipc, tr("Add Temporary Directory"), dirs.value(0));
         if (dir.isEmpty() || dirs.contains(dir))
             return;
-        dirs.append(dir);
-        m_tempDirEdit->setText(dirs.join(u'|'));
+        // an empty row takes it, else a new one
+        const auto empty = std::ranges::find_if(m_tempDirEdits, [](const QLineEdit* e) { return e->text().trimmed().isEmpty(); });
+        (empty != m_tempDirEdits.end() ? *empty : addTempDirRow({}))->setText(dir);
+        markDirty();
     });
 
     // --- Shared Directories group ---
@@ -2516,7 +2489,6 @@ QWidget* OptionsDialog::createFilesPage()
         m_sharedDirsPollSpin->setRange(0, Preferences::kSharedDirsPollMinutesMax);
         m_sharedDirsPollSpin->setSuffix(tr(" min"));
         m_sharedDirsPollSpin->setSpecialValueText(tr("never"));
-        fitSpecialValue(m_sharedDirsPollSpin);
         m_sharedDirsPollSpin->setToolTip(
             tr("Shared folders on a NAS or other network share cannot be watched, so they are "
                "checked at this interval. Only a folder whose contents changed is rescanned.\n\n"
@@ -2533,6 +2505,28 @@ QWidget* OptionsDialog::createFilesPage()
         tr("Keeps a local record of the files that turned up in your searches and the "
            "names they went by, so later searches can show what you have seen before."));
     miscLayout->addWidget(m_seenFileIndexCheck);
+
+    // Advanced mode only
+    {
+        auto* skipRowWidget = new QWidget(miscGroup);
+        auto* skipRow = new QHBoxLayout(skipRowWidget);
+        skipRow->setContentsMargins(0, 0, 0, 0);
+        skipRow->addWidget(new QLabel(tr("Never share files ending in:"), skipRowWidget));
+        m_skippedShareExtsEdit = new QLineEdit(skipRowWidget);
+        m_skippedShareExtsEdit->setPlaceholderText(QStringLiteral(".dctmp .crdownload"));
+        m_skippedShareExtsEdit->setToolTip(
+            tr("Files in shared and incoming folders with one of these endings are neither "
+               "hashed nor shared, e.g. downloads other programs have not finished yet. "
+               "Separate them with spaces or commas."));
+        skipRow->addWidget(m_skippedShareExtsEdit, 1);
+        auto* resetBtn = new QPushButton(tr("Default"), skipRowWidget);
+        connect(resetBtn, &QPushButton::clicked, this, [this] {
+            m_skippedShareExtsEdit->setText(Preferences::defaultSkippedShareExtensions().join(u' '));
+        });
+        skipRow->addWidget(resetBtn);
+        skipRowWidget->setVisible(thePrefs.showExtControls());
+        miscLayout->addWidget(skipRowWidget);
+    }
 
     auto* rehashRow = new QHBoxLayout;
     rehashRow->addStretch();
@@ -3157,7 +3151,6 @@ QWidget* OptionsDialog::createSecurityPage()
     m_ipFilterLevelSpin = new QSpinBox(ipFilterGroup);
     m_ipFilterLevelSpin->setRange(0, 255);
     m_ipFilterLevelSpin->setValue(127);
-    m_ipFilterLevelSpin->setFixedWidth(70);
     filterLevelRow->addWidget(m_ipFilterLevelSpin);
     filterLevelRow->addSpacing(10);
     m_reloadIPFilterBtn = new QPushButton(tr("Reload"), ipFilterGroup);
@@ -3451,6 +3444,8 @@ QWidget* OptionsDialog::createStatisticsPage()
         {tr("Download Usenet"), 15},
         {tr("Download BitTorrent"), 16},
         {tr("Download ed3k"), 18},
+        {tr("Download Hoster"), 20},
+        {tr("Download Hoster Proxy"), 21},
         {tr("Upload Session"), 7},
         {tr("Upload Average"), 6},
         {tr("Upload Current"), 5},
@@ -3458,6 +3453,7 @@ QWidget* OptionsDialog::createStatisticsPage()
         {tr("Upload Friend Slots"), 13},
         {tr("Upload BitTorrent"), 17},
         {tr("Upload ed3k"), 19},
+        {tr("Upload Hoster Proxy"), 22},
         {tr("Active Connections"), 8},
         {tr("Active Uploads"), 10},
         {tr("Total Uploads"), 9},
@@ -4097,14 +4093,12 @@ QWidget* OptionsDialog::createUsenetPage()
     m_usenetRetentionSpin = new QSpinBox(advDetails);
     m_usenetRetentionSpin->setRange(0, 10000);
     m_usenetRetentionSpin->setSpecialValueText(tr("Unknown"));
-    fitSpecialValue(m_usenetRetentionSpin);
     m_usenetRetentionSpin->setSuffix(tr(" days"));
     advForm->addRow(tr("Retention:"), m_usenetRetentionSpin);
 
     m_usenetGroupSpin = new QSpinBox(advDetails);
     m_usenetGroupSpin->setRange(0, 99);
     m_usenetGroupSpin->setSpecialValueText(tr("None"));
-    fitSpecialValue(m_usenetGroupSpin);
     m_usenetGroupSpin->setToolTip(
         tr("Accounts sharing a group number count as one for connection limits — "
            "use it when the same provider is reached through two host names, so "
@@ -4140,7 +4134,6 @@ QWidget* OptionsDialog::createUsenetPage()
     m_usenetQuotaSpin->setDecimals(1);
     m_usenetQuotaSpin->setSuffix(tr(" GB"));
     m_usenetQuotaSpin->setSpecialValueText(tr("No limit"));
-    fitSpecialValue(m_usenetQuotaSpin);
     m_usenetQuotaSpin->setToolTip(
         tr("Decimal GB, because that is what an invoice says — the 1024-based GB "
            "used elsewhere in eMule would put a 1000 GB plan 7% over.\n\n"
@@ -4189,7 +4182,6 @@ QWidget* OptionsDialog::createUsenetPage()
     m_usenetRetrySpin->setToolTip(
         tr("Applies to every account: how long a server that refused or dropped a "
            "connection is passed over before it is tried again."));
-    fitSpecialValue(m_usenetRetrySpin);
     retryRow->addWidget(m_usenetRetrySpin);
     retryRow->addStretch();
     limitsLayout->addLayout(retryRow);
@@ -4242,7 +4234,6 @@ QWidget* OptionsDialog::createUsenetPage()
     m_usenetHealthMinSpin->setRange(0, 100);
     m_usenetHealthMinSpin->setSuffix(tr(" %"));
     m_usenetHealthMinSpin->setSpecialValueText(tr("never"));
-    fitSpecialValue(m_usenetHealthMinSpin);
     m_usenetHealthMinSpin->setToolTip(
         tr("A release that looks emptier than this is added paused, with the "
            "reason shown, so you decide rather than the guess. It is never "
@@ -4279,7 +4270,6 @@ QWidget* OptionsDialog::createUsenetPage()
     m_usenetPropagationSpin->setRange(0, Preferences::kMaxUsenetPropagationDelayMinutes);
     m_usenetPropagationSpin->setSuffix(tr(" min"));
     m_usenetPropagationSpin->setSpecialValueText(tr("Off"));
-    fitSpecialValue(m_usenetPropagationSpin);
     m_usenetPropagationSpin->setToolTip(
         tr("A release posted only minutes ago may not have reached your provider "
            "yet, so its articles look missing. It waits in the queue until its "
@@ -5366,21 +5356,18 @@ QWidget* OptionsDialog::createFeedsPage()
     m_feedMinSizeSpin->setRange(0, 1024 * 1024);
     m_feedMinSizeSpin->setSuffix(tr(" MB"));
     m_feedMinSizeSpin->setSpecialValueText(tr("no minimum"));
-    fitSpecialValue(m_feedMinSizeSpin);
     form->addRow(tr("Smallest:"), m_feedMinSizeSpin);
 
     m_feedMaxSizeSpin = new QSpinBox(details);
     m_feedMaxSizeSpin->setRange(0, 1024 * 1024);
     m_feedMaxSizeSpin->setSuffix(tr(" MB"));
     m_feedMaxSizeSpin->setSpecialValueText(tr("no maximum"));
-    fitSpecialValue(m_feedMaxSizeSpin);
     form->addRow(tr("Largest:"), m_feedMaxSizeSpin);
 
     m_feedMaxAgeSpin = new QSpinBox(details);
     m_feedMaxAgeSpin->setRange(0, 3650);
     m_feedMaxAgeSpin->setSuffix(tr(" days"));
     m_feedMaxAgeSpin->setSpecialValueText(tr("any age"));
-    fitSpecialValue(m_feedMaxAgeSpin);
     form->addRow(tr("Posted within:"), m_feedMaxAgeSpin);
 
     m_feedIntervalSpin = new QSpinBox(details);
@@ -6358,7 +6345,6 @@ QWidget* OptionsDialog::createBitTorrentPage()
     m_btSeedRatioSpin->setDecimals(2);
     m_btSeedRatioSpin->setSingleStep(0.1);
     m_btSeedRatioSpin->setSpecialValueText(tr("No limit"));
-    fitSpecialValue(m_btSeedRatioSpin);
     m_btSeedRatioSpin->setToolTip(
         tr("Stop seeding a torrent once it has uploaded this many times its size."));
     seedForm->addRow(tr("Stop at share ratio:"), m_btSeedRatioSpin);
@@ -6367,13 +6353,11 @@ QWidget* OptionsDialog::createBitTorrentPage()
     m_btSeedTimeSpin->setRange(0, Preferences::kMaxBtSeedTimeLimitMinutes);
     m_btSeedTimeSpin->setSuffix(tr(" min"));
     m_btSeedTimeSpin->setSpecialValueText(tr("No limit"));
-    fitSpecialValue(m_btSeedTimeSpin);
     seedForm->addRow(tr("Stop after seeding for:"), m_btSeedTimeSpin);
 
     m_btSeedMinSeedsSpin = new QSpinBox(seedGroup);
     m_btSeedMinSeedsSpin->setRange(0, Preferences::kMaxBtSeedMinSeeds);
     m_btSeedMinSeedsSpin->setSpecialValueText(tr("No limit"));
-    fitSpecialValue(m_btSeedMinSeedsSpin);
     m_btSeedMinSeedsSpin->setToolTip(
         tr("Stop seeding a torrent once the tracker reports this many other seeds."));
     seedForm->addRow(tr("Stop at minimum seeds:"), m_btSeedMinSeedsSpin);
@@ -6557,7 +6541,6 @@ QWidget* OptionsDialog::createBtConnectionPage()
         spin->setRange(0, 1000000);
         spin->setSuffix(tr(" KB/s"));
         spin->setSpecialValueText(tr("No limit"));
-        fitSpecialValue(spin);
         spin->setToolTip(
             tr("BitTorrent never goes above this, even with bandwidth to spare. "
                "At most the global limit."));
@@ -6669,7 +6652,6 @@ QWidget* OptionsDialog::createExtendedPage()
     m_serverKeepAliveSpin = new QSpinBox(tcpGroup);
     m_serverKeepAliveSpin->setRange(0, 60);
     m_serverKeepAliveSpin->setSpecialValueText(tr("Disabled"));
-    fitSpecialValue(m_serverKeepAliveSpin);
     tcpRow3->addWidget(m_serverKeepAliveSpin);
     tcpRow3->addStretch();
     tcpLayout->addLayout(tcpRow3);
@@ -6679,7 +6661,6 @@ QWidget* OptionsDialog::createExtendedPage()
     m_maxServedBuddiesSpin = new QSpinBox(tcpGroup);
     m_maxServedBuddiesSpin->setRange(0, Preferences::kMaxServedBuddiesLimit);
     m_maxServedBuddiesSpin->setSpecialValueText(tr("Auto"));
-    fitSpecialValue(m_maxServedBuddiesSpin);
     m_maxServedBuddiesSpin->setToolTip(
         tr("While your ports are open, eMule relays callback requests for this many "
            "firewalled Kad nodes. Each one uses a connection, so at most a tenth of "
@@ -8260,6 +8241,8 @@ void OptionsDialog::saveSettings()
         req.append(m_seenFileIndexCheck->isChecked());
         req.append(QStringLiteral("archivePasswords"));
         req.append(QCborArray::fromStringList(archivePasswordLines()));
+        req.append(QStringLiteral("skippedShareExtensions"));
+        req.append(QCborArray::fromStringList(skippedShareExtensionList()));
         req.append(QStringLiteral("archiveRecursiveExtract"));
         req.append(m_archiveRecursiveCheck->isChecked());
 
@@ -8941,6 +8924,7 @@ void OptionsDialog::saveSettings()
         thePrefs.setSharedDirsPollMinutes(m_sharedDirsPollSpin->value());
         thePrefs.setSeenFileIndex(m_seenFileIndexCheck->isChecked());
         thePrefs.setArchivePasswords(archivePasswordLines());
+        thePrefs.setSkippedShareExtensions(skippedShareExtensionList());
         thePrefs.setArchiveRecursiveExtract(m_archiveRecursiveCheck->isChecked());
 
         // Notifications page (daemon-side) fallback
@@ -9256,7 +9240,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     for (const auto& item : prefs.value(QStringLiteral("tempDirs")).toArray())
         tempDirs.append(item.toString());
     if (!tempDirs.isEmpty())
-        m_tempDirEdit->setText(tempDirs.join(u'|'));
+        setTempDirRows(tempDirs);
     QStringList sharedPaths;
     for (const auto& item : prefs.value(QStringLiteral("sharedDirs")).toArray())
         sharedPaths.append(item.toString());
@@ -9293,6 +9277,13 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     }
     m_archiveRecursiveCheck->setChecked(
         prefs.value(QStringLiteral("archiveRecursiveExtract")).toBool(true));
+    {
+        QStringList exts;
+        for (const QCborValue& v : prefs.value(QStringLiteral("skippedShareExtensions")).toArray())
+            exts.append(v.toString());
+        const QSignalBlocker block(m_skippedShareExtsEdit);
+        m_skippedShareExtsEdit->setText(exts.join(u' '));
+    }
 
     // Notifications page (daemon-side)
     m_notifyLogCheck->setChecked(prefs.value(QStringLiteral("notifyOnLog")).toBool());
@@ -10316,7 +10307,7 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
     const Field incoming{m_incomingDirEdit, tr("Please enter the incoming folder."),
                          tr("The incoming folder must be a full path:\n%1"),
                          tr("The incoming folder does not exist:\n%1\n\nCreate it?")};
-    const Field temp{m_tempDirEdit, tr("Please enter the temporary folder."),
+    const Field temp{m_tempDirEdits.value(0), tr("Please enter the temporary folder."),
                      tr("The temporary folder must be a full path:\n%1"),
                      tr("The temporary folder does not exist:\n%1\n\nCreate it?")};
 
@@ -10328,18 +10319,26 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
     if (!QDir::isAbsolutePath(incomingDir))
         return fail(incoming.edit, incoming.relative.arg(incomingDir));
 
+    // each folder with its own row: a message focuses that one
     QStringList tempDirs;
-    for (const QString& dir : tempDirsFromEdit())
-        tempDirs.append(expand(dir));
-    if (const QString joined = tempDirs.join(u'|'); joined != m_tempDirEdit->text())
-        m_tempDirEdit->setText(joined);
+    QList<QLineEdit*> tempEdits;
+    for (QLineEdit* edit : std::as_const(m_tempDirEdits)) {
+        const QString dir = expand(edit->text());
+        if (dir != edit->text())
+            edit->setText(dir);
+        if (dir.isEmpty() || tempDirs.contains(dir, pathCase))
+            continue;
+        tempDirs.append(dir);
+        tempEdits.append(edit);
+    }
     if (tempDirs.isEmpty())
         return fail(temp.edit, temp.empty);
-    for (const QString& dir : std::as_const(tempDirs)) {
+    for (qsizetype i = 0; i < tempDirs.size(); ++i) {
+        const QString& dir = tempDirs.at(i);
         if (!QDir::isAbsolutePath(dir))
-            return fail(temp.edit, temp.relative.arg(dir));
+            return fail(tempEdits.at(i), temp.relative.arg(dir));
         if (QDir::cleanPath(incomingDir).compare(QDir::cleanPath(dir), pathCase) == 0)
-            return fail(temp.edit, tr("The temporary folder can't be the same as the incoming folder."));
+            return fail(tempEdits.at(i), tr("The temporary folder can't be the same as the incoming folder."));
     }
 
     // A remote core has its own disk: it creates missing folders itself
@@ -10350,9 +10349,9 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
     // Looked at on a worker: a sleeping disk must not freeze the dialog
     QList<std::pair<QLineEdit*, QString>> checks{{incoming.edit, incomingDir}};
     QStringList paths{incomingDir};
-    for (const QString& dir : std::as_const(tempDirs)) {
-        checks.append({temp.edit, dir});
-        paths.append(dir);
+    for (qsizetype i = 0; i < tempDirs.size(); ++i) {
+        checks.append({tempEdits.at(i), tempDirs.at(i)});
+        paths.append(tempDirs.at(i));
     }
     const auto missingText = [incoming, temp](const QLineEdit* edit) {
         return edit == incoming.edit ? incoming.missing : temp.missing;
@@ -10584,6 +10583,12 @@ QStringList OptionsDialog::archivePasswordLines() const
     return out;
 }
 
+QStringList OptionsDialog::skippedShareExtensionList() const
+{
+    static const QRegularExpression kSep(QStringLiteral("[\\s,;]+"));
+    return Preferences::normalizedExtensions(m_skippedShareExtsEdit->text().split(kSep, Qt::SkipEmptyParts));
+}
+
 void OptionsDialog::openPreferencesFile()
 {
     const auto openPath = [this](const QString& path) {
@@ -10729,8 +10734,8 @@ QStringList OptionsDialog::tempDirsFromEdit() const
     constexpr auto pathCase = Qt::CaseSensitive;
 #endif
     QStringList dirs;
-    for (const QString& part : m_tempDirEdit->text().split(u'|', Qt::SkipEmptyParts)) {
-        const QString dir = part.trimmed();
+    for (const QLineEdit* edit : m_tempDirEdits) {
+        const QString dir = edit->text().trimmed();
         if (!dir.isEmpty() && !dirs.contains(dir, pathCase))
             dirs.append(dir);
     }
@@ -10853,6 +10858,80 @@ void OptionsDialog::updateBtDefaultTrackersLabel()
             m_btDefaultTrackers.isEmpty()
                 ? tr("Default trackers: none")
                 : tr("Default trackers: %n", nullptr, int(m_btDefaultTrackers.size())));
+}
+
+
+void OptionsDialog::setTempDirRows(const QStringList& dirs)
+{
+    while (QLayoutItem* row = m_tempDirRows->takeAt(0)) {
+        if (QLayout* l = row->layout()) {
+            while (QLayoutItem* w = l->takeAt(0)) {
+                delete w->widget();
+                delete w;
+            }
+        }
+        delete row;
+    }
+    m_tempDirEdits.clear();
+    for (const QString& dir : dirs)
+        addTempDirRow(dir);
+    if (m_tempDirEdits.isEmpty())
+        addTempDirRow({});
+}
+
+QLineEdit* OptionsDialog::addTempDirRow(const QString& dir)
+{
+    auto* parent = m_tempDirRows->parentWidget();
+    auto* row = new QHBoxLayout;
+    auto* edit = new QLineEdit(dir, parent);
+    row->addWidget(edit);
+    auto* browse = new QPushButton(parent);
+    browse->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
+    browse->setFixedSize(28, 28);
+    browse->setToolTip(tr("Select Temporary Directory"));
+    row->addWidget(browse);
+    auto* remove = new QPushButton(parent);
+    remove->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
+    remove->setFixedSize(28, 28);
+    remove->setToolTip(tr("Remove this temporary folder"));
+    remove->setObjectName(QStringLiteral("tempDirRemove"));
+    row->addWidget(remove);
+    m_tempDirRows->addLayout(row);
+    m_tempDirEdits.append(edit);
+
+    connect(edit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
+    connect(browse, &QPushButton::clicked, this, [this, edit] {
+        const QString picked = FolderPickerDialog::getExistingDirectory(
+            this, m_ipc, tr("Select Temporary Directory"), edit->text().trimmed());
+        if (!picked.isEmpty())
+            edit->setText(picked);
+    });
+    connect(remove, &QPushButton::clicked, this, [this, row, edit] {
+        if (m_tempDirEdits.size() < 2)
+            return;
+        m_tempDirEdits.removeOne(edit);
+        m_tempDirRows->removeItem(row);
+        while (QLayoutItem* w = row->takeAt(0)) {
+            if (QWidget* widget = w->widget())
+                widget->deleteLater();   // its own click is still running
+            delete w;
+        }
+        delete row;
+        updateTempDirRemoveButtons();
+        markDirty();
+    });
+    updateTempDirRemoveButtons();
+    return edit;
+}
+
+void OptionsDialog::updateTempDirRemoveButtons()
+{
+    const bool several = m_tempDirEdits.size() > 1;
+    for (int i = 0; i < m_tempDirRows->count(); ++i)
+        if (QLayout* l = m_tempDirRows->itemAt(i)->layout())
+            for (int j = 0; j < l->count(); ++j)
+                if (QWidget* w = l->itemAt(j)->widget(); w && w->objectName() == u"tempDirRemove")
+                    w->setVisible(several);
 }
 
 } // namespace eMule

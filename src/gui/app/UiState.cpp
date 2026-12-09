@@ -474,6 +474,9 @@ const std::array<QColor, UiState::kStatsColorCount>& UiState::defaultStatsColors
         QColor(255, 215, 0),     // 17 Upload BitTorrent — not in MFC
         QColor(190, 120, 255),   // 18 Download ed3k — not in MFC
         QColor(255, 120, 220),   // 19 Upload ed3k — not in MFC
+        QColor(255, 100, 100),   // 20 Download Hoster — not in MFC (no red in that graph)
+        QColor(255, 240, 120),   // 21 Download Hoster proxy (for others) — not in MFC
+        QColor(0, 220, 200),     // 22 Upload Hoster proxy (to buyers) — not in MFC (no cyan there)
     }};
     return defaults;
 }

@@ -22,6 +22,10 @@
 #include <QJsonObject>
 #include <QFileInfo>
 #include <QHash>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QSet>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
@@ -31,6 +35,7 @@
 #include "Ed3kHosterCatalog.h"
 #include "Ed3kHosterJoin.h"
 #include "Ed3kLinkGrabber.h"
+#include "Ed3kProxy.h"
 #include "Ed3kResolver.h"
 #ifdef EMULE_HAVE_HOSTER_JD
 #include "Ed3kJavaRuntime.h"
@@ -54,6 +59,8 @@ ed3k::Ed3kHosterCatalog* s_catalog = nullptr;
 constexpr qsizetype kMaxIconAsk = 256;
 /// openContainerAndAdd() tokens: their results stay in the daemon, no GUI asks
 QHash<quint64, std::function<void(int, const QString&)>> s_quietContainers;
+/// OpenHosterContainer tokens with grab set (dropped onto the Link Grabber): links go there
+QSet<quint64> s_grabContainers;
 /// item pushes come per block: one per item and window
 constexpr int kItemWindowMs = 500;
 
@@ -412,6 +419,97 @@ int addContainerLinks(const QList<ed3k::ResolverLink>& links, const QString& fil
 }
 #endif
 
+#ifdef EMULE_HAVE_ED3K
+/// Links fetched for ed3k nodes (Ed3kProxy::served): read-only items, ids from kServedBase
+/// on (join ids and package ids are 32 bit)
+constexpr qint64 kServedBase = qint64(1) << 40;
+constexpr int kServedPollMs = 1000;
+QPointer<ed3k::Ed3kProxy> s_proxy;
+QPointer<QTimer> s_servedTimer;
+QHash<qint64, QCborMap> s_served;                 ///< last pushed, by item id
+QHash<qint64, std::pair<qint64, qint64>> s_servedAt;   ///< item id → (done, ms) for its speed
+QHash<QByteArray, qint64> s_nodePackages;         ///< node → package id, stable
+QHash<QByteArray, QString> s_nodeNames;           ///< node → last nick seen
+qint64 s_nextNodePackage = kServedBase;
+QElapsedTimer s_servedClock;
+
+int servedJoinState(ed3k::Ed3kProxy::ServedState st)
+{
+    using S = ed3k::Ed3kProxy::ServedState;
+    using J = ed3k::Ed3kHosterJoin::State;
+    switch (st) {
+    case S::Checking: return int(J::Checking);
+    case S::Fetching: return int(J::Downloading);
+    case S::Waiting: return int(J::Queued);
+    case S::Complete: return int(J::Complete);
+    case S::Ended: return int(J::Paused);
+    }
+    return int(J::Queued);
+}
+
+/// The served rows as hoster items; a node with more than one link: one package
+QHash<qint64, QCborMap> servedItems()
+{
+    QHash<qint64, QCborMap> out;
+    if (!s_proxy)
+        return out;
+    if (!s_servedClock.isValid())
+        s_servedClock.start();
+    const qint64 now = s_servedClock.elapsed();
+    const QList<ed3k::Ed3kProxy::ServedRow> rows = s_proxy->served();
+    QHash<QByteArray, int> perNode;
+    for (const auto& r : rows)
+        ++perNode[r.node];
+    QHash<qint64, std::pair<qint64, qint64>> at;
+    for (const auto& r : rows) {
+        const qint64 id = kServedBase + qint64(r.id);
+        if (const QString nick = Ed3kUploadsBridge::nickOf(r.node); !nick.isEmpty())
+            s_nodeNames.insert(r.node, nick);
+        qint64 package = 0;
+        if (perNode.value(r.node) > 1) {
+            if (!s_nodePackages.contains(r.node))
+                s_nodePackages.insert(r.node, ++s_nextNodePackage);
+            package = s_nodePackages.value(r.node);
+        }
+        // speed over the last poll
+        const qint64 done = qint64(r.done);
+        qint64 speed = 0;
+        if (const auto prev = s_servedAt.find(id); prev != s_servedAt.end() && now > prev->second && done >= prev->first)
+            speed = (done - prev->first) * 1000 / (now - prev->second);
+        at.insert(id, {done, now});
+        if (r.state != ed3k::Ed3kProxy::ServedState::Fetching)
+            speed = 0;
+        out.insert(id, QCborMap{{QStringLiteral("id"), id},
+                                {QStringLiteral("url"), r.link},
+                                {QStringLiteral("host"), r.host},
+                                {QStringLiteral("name"), r.name},
+                                {QStringLiteral("size"), qint64(r.size)},
+                                {QStringLiteral("done"), done},
+                                {QStringLiteral("speed"), speed},
+                                {QStringLiteral("state"), servedJoinState(r.state)},
+                                {QStringLiteral("reason"), 0},
+                                {QStringLiteral("served"), true},
+                                {QStringLiteral("servedState"), int(r.state)},
+                                {QStringLiteral("node"), QString::fromLatin1(r.node.toHex())},
+                                {QStringLiteral("nodeName"), s_nodeNames.value(r.node)},
+                                {QStringLiteral("packageId"), package}});
+    }
+    s_servedAt = std::move(at);
+    // nodes gone from the list: their package ids too
+    for (auto it = s_nodePackages.begin(); it != s_nodePackages.end();)
+        it = perNode.contains(it.key()) ? std::next(it) : s_nodePackages.erase(it);
+    for (auto it = s_nodeNames.begin(); it != s_nodeNames.end();)
+        it = perNode.contains(it.key()) ? std::next(it) : s_nodeNames.erase(it);
+    return out;
+}
+
+/// An item id of a served row: read-only, no action takes it
+bool isServedId(qint64 id)
+{
+    return id >= kServedBase;
+}
+#endif
+
 } // namespace
 
 void setCatalog(ed3k::Ed3kHosterCatalog* catalog, const std::function<void(const IpcMessage&)>& broadcast)
@@ -449,6 +547,11 @@ void setHoster(ed3k::Ed3kHosterJoin* join, ed3k::Ed3kResolver* resolver, ed3k::E
     s_join = join;
     s_resolver = resolver;
     s_java = java;
+    // a login's 24 h peak of traffic left, kept in sites.json: the total when JD tells none
+    if (join)
+        join->setTrafficPeak([](const QString& host, const QString& user, qint64 left) {
+            return s_catalog ? s_catalog->trafficPeak(host, user, left) : left;
+        });
 #else
     Q_UNUSED(join) Q_UNUSED(resolver) Q_UNUSED(java)
 #endif
@@ -576,14 +679,15 @@ QStringList owners()
     return out;
 }
 
-QString moveTo([[maybe_unused]] const QString& id, [[maybe_unused]] const QString& dir)
+QString moveTo([[maybe_unused]] const QString& id, [[maybe_unused]] const QString& dir,
+               [[maybe_unused]] const QString& dest, [[maybe_unused]] QString* folder)
 {
 #ifdef EMULE_HAVE_ED3K
     bool ok = false;
     const quint32 n = id.toUInt(&ok);
     if (!s_join || !ok)
         return QStringLiteral("no such item");
-    return s_join->moveTo(n, dir);
+    return s_join->moveTo(n, dir, folder, dest);
 #else
     return QStringLiteral("no hoster downloads");
 #endif
@@ -743,6 +847,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         QCborArray items;
         for (const auto& it : s_join->items())
             items.append(itemToCbor(it));
+        for (const QCborMap& m : std::as_const(s_served))
+            items.append(m);
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("items"), items}, {QStringLiteral("status"), statusToCbor()}}));
         break;
     }
@@ -784,6 +890,11 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         break;
     }
     case IpcMsgType::HosterAction: {
+        // fetched for an ed3k node: nothing to change
+        if (isServedId(msg.field(0).toInteger())) {
+            reply(failure(seq, QStringLiteral("read-only")));
+            break;
+        }
         const auto id = quint32(msg.field(0).toInteger());
         const QString op = msg.fieldString(1);
         if (!s_join->item(id)) {
@@ -817,6 +928,10 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         break;
     }
     case IpcMsgType::GetHosterProxyBuy: {
+        if (isServedId(msg.field(0).toInteger())) {
+            reply(failure(seq, QStringLiteral("not downloaded through proxies")));
+            break;
+        }
         const auto info = s_join->proxyInfo(quint32(msg.field(0).toInteger()));
         if (!info) {
             reply(failure(seq, QStringLiteral("not downloaded through proxies")));
@@ -886,6 +1001,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             reply(failure(seq, data.isEmpty() ? QStringLiteral("empty file") : QStringLiteral("cannot open the container")));
             break;
         }
+        if (msg.field(2).toBool())
+            s_grabContainers.insert(token);
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("token"), qint64(token)}}));
         break;
     }
@@ -1028,8 +1145,10 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                                     {QStringLiteral("fileName"), fileName},
                                     {QStringLiteral("code"), code},
                                     {QStringLiteral("text"), text}};
-                         // "open all links in the Link Grabber": the GUI only switches to it
-                         const bool grab = s_grabber && s_grabber->takesAll() && !links.isEmpty();
+                         // "open all links in the Link Grabber" or dropped there: the GUI only switches to it
+                         const bool toGrabber = s_grabContainers.remove(token);
+                         const bool grab = s_grabber && !links.isEmpty()
+                                           && (s_grabber->takesAll() || (toGrabber && s_grabber->isEnabled()));
                          if (grab) {
                              c.insert(QStringLiteral("grabbed"), true);
                              c.insert(QStringLiteral("count"),
@@ -1087,6 +1206,50 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                      });
 #else
     Q_UNUSED(join) Q_UNUSED(broadcast)
+#endif
+}
+
+void setProxy(ed3k::Ed3kProxy* proxy, const std::function<void(const IpcMessage&)>& broadcast)
+{
+#ifdef EMULE_HAVE_ED3K
+    delete s_servedTimer.data();
+    s_proxy = proxy;
+    s_nodePackages.clear();
+    s_nodeNames.clear();
+    s_servedAt.clear();
+    // rows of the one before go
+    for (auto it = s_served.cbegin(); broadcast && it != s_served.cend(); ++it) {
+        IpcMessage msg(IpcMsgType::PushHosterItemRemoved, 0);
+        msg.append(it.key());
+        broadcast(msg);
+    }
+    s_served.clear();
+    if (!proxy)
+        return;
+    auto* timer = new QTimer(proxy);
+    s_servedTimer = timer;
+    timer->setInterval(kServedPollMs);
+    QObject::connect(timer, &QTimer::timeout, proxy, [broadcast] {
+        QHash<qint64, QCborMap> now = servedItems();
+        for (auto it = s_served.cbegin(); it != s_served.cend(); ++it) {
+            if (now.contains(it.key()))
+                continue;
+            IpcMessage msg(IpcMsgType::PushHosterItemRemoved, 0);
+            msg.append(it.key());
+            broadcast(msg);
+        }
+        for (auto it = now.cbegin(); it != now.cend(); ++it) {
+            if (s_served.value(it.key()) == it.value())
+                continue;
+            IpcMessage msg(IpcMsgType::PushHosterItem, 0);
+            msg.append(it.value());
+            broadcast(msg);
+        }
+        s_served = std::move(now);
+    });
+    timer->start();
+#else
+    Q_UNUSED(proxy) Q_UNUSED(broadcast)
 #endif
 }
 

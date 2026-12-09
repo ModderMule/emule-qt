@@ -10,6 +10,7 @@
 
 class QCheckBox;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
 class QVBoxLayout;
 
@@ -41,6 +42,10 @@ protected:
 
     /// Puts @p w above "Add paused" (a subclass' own options).
     void addOption(QWidget* w);
+    /// Shows @p w in place of the links box (a subclass' own list).
+    void replaceLinksBox(QWidget* w);
+    void setPackageName(const QString& name);
+    void setPasswords(const QStringList& passwords);
     /// Accepted: stores "Add paused" and "Download to" for next time.
     virtual void remember(bool paused, const QString& dir) = 0;
 
@@ -65,7 +70,36 @@ public:
     HosterAddLinksDialog(const QStringList& prefill, IpcClient* ipc, QWidget* parent = nullptr);
 
 protected:
+    HosterAddLinksDialog(const QString& title, const QString& linksLabel, IpcClient* ipc, QWidget* parent);
+
     void remember(bool paused, const QString& dir) override;
+};
+
+/// Hoster tab, links of a container (DLC, Click'n'Load, copied links): a checkable list in place of
+/// the links box, the rest as Add Links.
+class HosterContainerLinksDialog : public HosterAddLinksDialog {
+    Q_OBJECT
+
+public:
+    struct Link {
+        QString url;
+        QString name;
+        QString package; ///< the container's package; empty: none
+        qint64 size = 0;
+    };
+
+    /// @p package, @p passwords: prefilled; @p showPackages: rows say their container package
+    HosterContainerLinksDialog(const QString& title, const QString& label, const QList<Link>& links,
+                               const QString& package, const QStringList& passwords, bool showPackages,
+                               IpcClient* ipc, QWidget* parent = nullptr);
+
+    /// Indexes into the links handed in, the checked ones.
+    [[nodiscard]] QList<int> checkedLinks() const;
+
+    void done(int result) override;
+
+private:
+    QListWidget* m_list = nullptr;
 };
 
 /// Link Grabber: the links are crawled into the list; "Add paused" applies on Start Downloads.

@@ -276,6 +276,7 @@ private slots:
     void sizeIsAskedWithADownload();
     void movedCacheFolderKeepsBlobs();
     void engineStateSurvivesARestart();
+    void servedRowsPerNodeAndLink();
 
 private:
     /// the engine and the store know the blob, as after an accepted ask
@@ -820,6 +821,65 @@ void tst_Ed3kProxy::linkFilter_waitsThenGoesOn()
     f.cancel(2);
     QTest::qWait(120);
     QVERIFY(!got);
+}
+
+// the Hoster window's read-only rows: one per node and link, kept after the stream ends
+void tst_Ed3kProxy::servedRowsPerNodeAndLink()
+{
+    QTemporaryDir tmp;
+    const QString cfg = tmp.filePath(QStringLiteral("cfg"));
+    Ed3kSession session;
+    QVERIFY(session.start(loopback(cfg)));
+    Ed3kHosterJoin join(session, cfg);
+    Ed3kProxy proxy(session, join, cfg);
+    const QByteArray nodeA(16, 'a');
+    const QByteArray nodeB(16, 'b');
+    Ed3kProxy::Key link1{};
+    Ed3kProxy::Key link2{};
+    link1[0] = 1;
+    link2[0] = 2;
+    using S = Ed3kProxy::ServedState;
+
+    // refused before its Check: no row stays
+    proxy.servedAsked(1, nodeA, link1, QStringLiteral("https://h.example/1"), QStringLiteral("h.example"));
+    QCOMPARE(proxy.served().size(), 1);
+    QCOMPARE(proxy.served().first().state, S::Checking);
+    proxy.servedEnded(1);
+    QVERIFY(proxy.served().isEmpty());
+
+    proxy.servedAsked(2, nodeA, link1, QStringLiteral("https://h.example/1"), QStringLiteral("h.example"));
+    proxy.servedChecked(2, QStringLiteral("a.bin"), 100);
+    auto rows = proxy.served();
+    QCOMPARE(rows.size(), 1);
+    const std::uint64_t id1 = rows.first().id;
+    QCOMPARE(rows.first().name, QStringLiteral("a.bin"));
+    QCOMPARE(rows.first().size, 100u);
+    QCOMPARE(rows.first().node, nodeA);
+    QCOMPARE(rows.first().state, S::Waiting);
+    // the stream ends: the row stays
+    proxy.servedEnded(2);
+    QCOMPARE(proxy.served().first().state, S::Ended);
+
+    // the next link of the node, another node
+    proxy.servedAsked(3, nodeA, link2, QStringLiteral("https://h.example/2"), QStringLiteral("h.example"));
+    proxy.servedAsked(4, nodeB, link1, QStringLiteral("https://h.example/1"), QStringLiteral("h.example"));
+    proxy.servedChecked(4, QStringLiteral("a.bin"), 100);
+    QCOMPARE(proxy.served().size(), 3);
+    // asked again: the same row
+    proxy.servedAsked(5, nodeA, link1, QStringLiteral("https://h.example/1"), QStringLiteral("h.example"));
+    rows = proxy.served();
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows.first().id, id1);
+    QCOMPARE(rows.first().state, S::Waiting);
+
+    // long ended rows go
+    proxy.servedEnded(5);
+    proxy.m_served.at(id1).endedAt -= 2 * 60 * 60'000;
+    proxy.sweepServed();
+    rows = proxy.served();
+    QCOMPARE(rows.size(), 2);
+    QVERIFY(std::ranges::none_of(rows, [id1](const auto& r) { return r.id == id1; }));
+    session.stop();
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kProxy)

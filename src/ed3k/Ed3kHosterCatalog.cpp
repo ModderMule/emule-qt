@@ -219,9 +219,31 @@ void Ed3kHosterCatalog::keepAccounts(const QList<std::pair<QString, QString>>& l
         changed |= it->accounts.removeIf([&](QHash<QString, QJsonObject>::iterator a) {
             return !keep.contains(site + QLatin1Char('|') + a.key());
         }) > 0;
+        changed |= it->peaks.removeIf([&](QHash<QString, std::pair<qint64, qint64>>::iterator a) {
+            return !keep.contains(site + QLatin1Char('|') + a.key());
+        }) > 0;
     }
     if (changed)
         saveSites();
+}
+
+qint64 Ed3kHosterCatalog::trafficPeak(const QString& host, const QString& user, qint64 left)
+{
+    const QString key = siteOf(host.trimmed().toLower());
+    if (left < 0 || !validHost(key))
+        return left;
+    loadSites();
+    auto& [peak, since] = m_sites[key].peaks[user];
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    // more left, or the old peak is out of the window (a refill shows again within a day)
+    if (left >= peak || now - since >= kTrafficPeakS || since > now) {
+        if (left != peak || now - since >= kAccountWriteS) {
+            since = now;
+            saveSites();
+        }
+        peak = left;
+    }
+    return peak;
 }
 
 bool Ed3kHosterCatalog::behindCdn(const QHostAddress& address)
@@ -463,6 +485,10 @@ void Ed3kHosterCatalog::loadSites()
         const QJsonObject accounts = entry.value(QStringLiteral("accounts")).toObject();
         for (auto a = accounts.begin(); a != accounts.end(); ++a)
             s.accounts.insert(a.key(), a.value().toObject());
+        const QJsonObject peaks = entry.value(QStringLiteral("peaks")).toObject();
+        for (auto a = peaks.begin(); a != peaks.end(); ++a)
+            if (const QJsonArray v = a.value().toArray(); v.size() == 2 && v[0].toDouble() >= 0)
+                s.peaks.insert(a.key(), {qint64(v[0].toDouble()), qint64(v[1].toDouble())});
     }
 }
 
@@ -493,6 +519,12 @@ void Ed3kHosterCatalog::writeSites()
             for (const auto& [user, st] : entry.accounts.asKeyValueRange())
                 a.insert(user, st);
             e.insert(QStringLiteral("accounts"), a);
+        }
+        if (!entry.peaks.isEmpty()) {
+            QJsonObject a;
+            for (const auto& [user, peak] : entry.peaks.asKeyValueRange())
+                a.insert(user, QJsonArray{double(peak.first), double(peak.second)});
+            e.insert(QStringLiteral("peaks"), a);
         }
         if (!e.isEmpty())
             o.insert(site, e);

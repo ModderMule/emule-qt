@@ -8,7 +8,8 @@
 /// How far it got is kept in the .met: after a restart the bytes on disk are hashed again
 /// (Hasher::checkpoint) and the read goes on there (httpWholeResume). Block values that come
 /// meanwhile (a peer, event::Hashes) check those bytes at once on a worker (webCheckPrefix):
-/// matching blocks are held, the rest fetched block by block. `wh=` URLs go to the
+/// matching blocks are held, the rest fetched block by block; values kept from the last run
+/// (`.hashes`) check them at a restart the same way (a short last block alone). `wh=` URLs go to the
 /// engine as the source's hash body (§3.1); it reads them when it wants block values.
 
 #include "Ed3kDownloads.h"
@@ -158,7 +159,10 @@ void Ed3kDownloads::webAttach(Entry& e)
             logInfo(QStringLiteral("\"%1\": HTTP source %2%3%4")
                         .arg(e.info.name, url, src.hashes.empty() ? QString() : QStringLiteral(" (with hash body)"),
                              anon ? QStringLiteral(" through the anonymous proxy") : QString()));
-            if (e.wholeAt >= kBlock)
+            // values kept from the last run: the bytes on disk checked block by block, no whole read
+            if (e.wholeAt >= kBlock && !e.hashes.empty())
+                webCheckPrefix(e);
+            else if (e.wholeAt >= kBlock)
                 webResume(e);
             QTimer::singleShot(0, this, [this] { webDrive(); });
             return;
@@ -461,6 +465,7 @@ void Ed3kDownloads::webResumed(const ffi::Root& root, std::uint64_t source, cons
     if (!e->hashes.empty()) {
         // the values came meanwhile: webCheckPrefix() checks the bytes, no whole read
         e->web.whole = false;
+        webCheckPrefix(*e);
         QTimer::singleShot(0, this, [this] { webDrive(); });
         return;
     }
@@ -520,6 +525,7 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
     std::size_t held = 0;
     std::size_t wrong = 0;
     std::size_t already = 0;   // got from peers meanwhile: nothing to compare
+    std::size_t checked = count;
     for (std::size_t i = 0; i < count; ++i) {
         if (e->have[i]) {
             ++already;
@@ -535,17 +541,31 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
         e->info.done = std::min(e->info.size, e->info.done + std::min<std::uint64_t>(kBlock, e->info.size - i * kBlock));
         ++held;
     }
+    // a short last block is not in the checkpoint: its bytes checked alone
+    if (const std::size_t last = e->have.size() - 1; cp && !cp->tail.isEmpty() && count == last && known > last
+        && !e->have[last] && std::uint64_t(last) * kBlock + std::uint64_t(cp->tail.size()) == e->info.size) {
+        ++checked;
+        const std::uint64_t at = std::uint64_t(last) * kBlock;
+        const auto cv = ffi::blockValue(at, {reinterpret_cast<const std::byte*>(cp->tail.constData()), std::size_t(cp->tail.size())});
+        if (cv && std::memcmp(cv->data(), values.data() + kHashHead + last * kCv, kCv) == 0) {
+            e->have[last] = true;
+            e->info.done = std::min(e->info.size, e->info.done + (e->info.size - at));
+            ++held;
+        } else {
+            ++wrong;
+        }
+    }
     if (!cp)
         logWarning(QStringLiteral("\"%1\": unchecked HTTP bytes unreadable: fetched again").arg(e->info.name));
     // was: "%2 of %3" with %3 = count, also the blocks held already ("0 of 48" for no mismatch)
-    else if (count > already)
+    else if (checked > already)
         logInfo(QStringLiteral("\"%1\": %2 of %3 unchecked HTTP blocks match the block values%4%5")
-                    .arg(argStr(e->info.name), argStr(held), argStr(count - already),
+                    .arg(argStr(e->info.name), argStr(held), argStr(checked - already),
                          argStr(wrong > 0 ? QStringLiteral(", %1 fetched again").arg(wrong) : QString()),
                          argStr(already > 0 ? QStringLiteral(", %1 held already").arg(already) : QString())));
     else
         logDebug([&]() -> QString {
-            return QStringLiteral("\"%1\": all %2 unchecked HTTP blocks held already").arg(argStr(e->info.name), argStr(count));
+            return QStringLiteral("\"%1\": all %2 unchecked HTTP blocks held already").arg(argStr(e->info.name), argStr(checked));
         });
     // a whole fetch still running wrote more meanwhile: checked once more
     const bool more = e->wholeAt > upTo;

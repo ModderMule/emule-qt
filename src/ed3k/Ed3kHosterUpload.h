@@ -129,7 +129,8 @@ private:
     void save();
     void tick();
     void startPack(UploadJob& job);
-    void onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error);
+    /// @p renewed: an external tool packed different volumes than uploaded before (rar is not deterministic)
+    void onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error, bool renewed);
     bool startNextUpload();
     void startUpload(UploadJob& job, int volume, const QString& host, const std::optional<lockerup::Session>& session);
     void onUploaded(quint64 task, const lockerup::UploadResult& r);
@@ -139,6 +140,10 @@ private:
     void finishIfDone(UploadJob& job);
     void publish(UploadJob& job);
     void withdraw(UploadJob& job);
+    /// unpublishes the volumes' links (SOURCE links, ALIAS records); flags stay
+    void unpublishLinks(const UploadJob& job);
+    /// deletes the volumes' uploads at the hosters (best effort, logged)
+    void deleteRemote(const UploadJob& job);
     void shareVolumes(UploadJob& job);
     void unshareVolumes(UploadJob& job);
     void recheckLinks();

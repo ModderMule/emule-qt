@@ -83,6 +83,8 @@ SOURCES += \
     Ed3kSession.cpp \
     Ed3kShared.cpp \
     Ed3kHttpServe.cpp \
+    Ed3kMediaFiles.cpp \
+    Ed3kMediaSeeds.cpp \
     Ed3kMediaServer.cpp \
     Ed3kSiteCache.cpp \
     Ed3kSiteServer.cpp \
@@ -146,6 +148,8 @@ HEADERS += \
     Ed3kSession.h \
     Ed3kShared.h \
     Ed3kHttpServe.h \
+    Ed3kMediaFiles.h \
+    Ed3kMediaSeeds.h \
     Ed3kMediaServer.h \
     Ed3kSiteCache.h \
     Ed3kSiteServer.h \

@@ -104,8 +104,9 @@ public:
 signals:
     void hashingFinished(eMule::KnownFile* file, uint64 generation);
     /// @p size -1: the file is gone. Stat taken here, off the core thread.
+    /// @p volumeAway: on a network share that may have dropped out, not the file's fault
     void hashingFailed(const QString& directory, const QString& filename, uint64 generation,
-                       qint64 size, qint64 mtime);
+                       qint64 size, qint64 mtime, bool volumeAway);
     /// The file is not what the scan saw any more; nothing was read.
     void hashingDeferred(const QString& directory, const QString& filename, uint64 generation);
     /// One byte per part: 1 if it verified against the hashset, 0 if it did not.
@@ -321,6 +322,11 @@ public:
     /// Persisted single-shared / excluded path lists (Config/sharedfiles.dat).
     void loadSharedFilesConfig();
     void saveSharedFilesConfig() const;
+    /// Drops sharedfiles.dat entries (shared and excluded) whose file has been missing
+    /// since before @p cutoff. Missing-since stamps live in sharedfiles_missing.dat; a
+    /// shared entry's clock starts at its known record's last-seen (@p recordSeen, by
+    /// pathKey), anything else at the first run that misses it. Disk checks off-thread.
+    void purgeUnseenEntries(time_t cutoff, QHash<QString, time_t> recordSeen);
     int getCount() const;
     uint64 getDataSize(uint64& largestOut) const;
 
@@ -372,6 +378,12 @@ public:
     int getHashingCount() const;
     /// The same per disk, with what is done since the queue was last empty. Main thread.
     [[nodiscard]] HashProgress hashProgress() const;
+    /// Files given up on after the retry ladder. Main thread.
+    [[nodiscard]] int failedHashCount() const;
+    /// Network volumes whose hashing waits for them to come back. Main thread.
+    [[nodiscard]] int pausedHashVolumes() const;
+    /// Hash every given-up file again, now. Returns how many. Main thread.
+    int retryFailedHashes();
 
     /// Queue a part file for re-verification against its own MD4 hashset, because its
     /// .part no longer matches the date recorded in the .part.met. MFC spawns a
@@ -561,7 +573,11 @@ private:
     void onHashingFinished(KnownFile* file, uint64 generation);
     void onPartFileRehashed(const QByteArray& fileHash, const QByteArray& partOk, uint64 token);
     void onHashingFailed(const QString& directory, const QString& filename, uint64 generation,
-                         qint64 size, qint64 mtime);
+                         qint64 size, qint64 mtime, bool volumeAway);
+    /// Holds @p volume's hashing for the next back-off step. m_hashMutex held.
+    void holdVolume(const QString& volume);
+    /// True while @p volume waits. m_hashMutex held.
+    [[nodiscard]] bool isVolumeHeld(const QString& volume) const;
     void onHashingDeferred(const QString& directory, const QString& filename, uint64 generation);
     void onFullRehashDone(KnownFile* fresh, const QString& directory, const QString& filename,
                           bool changed);
@@ -744,8 +760,19 @@ private:
         time_t retryAt = 0;    // 0: no retry scheduled
         bool queued = false;   // back in the hash queue
         bool givenUp = false;
+        bool volumeHeld = false;   // last failed while its network volume was away
     };
     QHash<QString, HashFailure> m_hashFailures;
+    /// A network volume that failed a read: its hashing waits, files are not blamed.
+    /// After the wait a file must hash OK before a failure counts against a file again.
+    /// By volume key. Guarded by m_hashMutex.
+    struct VolumeHold {
+        time_t resumeAt = 0;   // 0: not held
+        int strikes = 0;       // holds in a row without a file hashed OK
+        bool okSinceResume = true;
+    };
+    QHash<QString, VolumeHold> m_volumeHolds;
+    std::array<int, 5> m_volumeHoldSecs{30, 60, 120, 300, 600};
     size_t m_hashFailuresSaved = 0;     // signature of the given-up set on disk
     time_t m_hashFailuresCheckedAt = 0;
     std::array<int, 3> m_hashRetrySecs{5, 30, 120};

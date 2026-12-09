@@ -60,6 +60,9 @@ bool writeBlob(const QString& path, std::span<const std::byte> data);
 void writeBlobLater(const QString& path, std::span<const std::byte> data);
 /// Drops writeBlobLater data still queued for @p path (or every path under it, a folder).
 void forgetBlobWrites(const QString& path);
+/// Removes @p path on the background writer, in order with writeBlobLater: a later write
+/// wins, readBlob reads it empty meanwhile. No unlink on the main thread (a stalled disk).
+void removeBlobLater(const QString& path);
 /// Waits until every writeBlobLater is on disk (a stop).
 void flushBlobWrites();
 /// The last writeBlobLater of @p path failed (after the writer's retries): write it again.

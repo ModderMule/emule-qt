@@ -58,6 +58,7 @@ private:
     QCheckBox* m_keepCheck = nullptr;
     QCheckBox* m_reuploadCheck = nullptr;
     QCheckBox* m_withdrawCheck = nullptr;
+    QCheckBox* m_directCheck = nullptr;   ///< ed3kHosterUploadDirect
     QGroupBox* m_autoGroup = nullptr;
     QCheckBox* m_autoChosenCheck = nullptr;
     QLineEdit* m_autoCategoriesEdit = nullptr;

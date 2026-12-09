@@ -393,7 +393,7 @@ bool DaemonApp::start()
 #if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_HOSTER_JD)
         // the sidecar cannot pin: its direct connections leave from the selected address
         if (m_jdResolver)
-            m_jdResolver->setBindAddress(BindAddress::sourceAddress());
+            m_jdResolver->setBindAddress(thePrefs.ed3kHoster().direct ? QString() : BindAddress::sourceAddress());
 #endif
         // lockerup leaves through the relay of the new binding
         applyHosterUpload();
@@ -715,6 +715,10 @@ bool DaemonApp::start()
         const auto e = m_ed3kShared->entryOfRoot(root);
         return e ? std::optional(std::pair{e->name, e->size}) : std::nullopt;
     });
+    // hoster proxy streams: Upload list marks them (secondary hoster icon)
+    m_ed3kUploads->setProxyLookup([this](const ::ed3k::Root& root) -> std::optional<std::pair<QString, std::uint64_t>> {
+        return m_hosterProxy ? m_hosterProxy->uploadOf(root.bytes) : std::nullopt;
+    });
     Ed3kUploadsBridge::setUploads(m_ed3kUploads.get());
     // PowerShare: ed3k's requesters, source counts and uploaded bytes
     m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
@@ -941,14 +945,24 @@ bool DaemonApp::start()
     theApp.ed3kSearchNotes = [s = m_ed3kSearch.get()](const QByteArray& root) { return s->searchNotes(root); };
     Ed3kDownloadsBridge::setSearch(m_ed3kSearch.get());
     // §14.4: a dual peer queued on ed3k gets no 2nd place in the eD2K upload queue
-    theApp.isEd3kUploadPeer = [u = m_ed3kUploads.get(), s = m_ed3kShared.get()](const uint8* hash, const uint8* fileHash) {
-        ::ed3k::Ed2kHash h{};
-        std::memcpy(h.data(), hash, h.size());
-        const auto hint = ::ed3k::userHashHint(h);
-        if (!u || !hint || !u->hasNodeStarting(*hint))
+    theApp.isEd3kUploadPeer = [u = m_ed3kUploads.get(), s = m_ed3kShared.get()](
+                                  const uint8* hash, const uint8* fileHash, std::span<const Address> addrs) {
+        if (!u)
             return false;
         // a file not shared on ed3k can only come over eD2K
-        return !s || s->rootOf(QByteArray(reinterpret_cast<const char*>(fileHash), 16)).has_value();
+        const auto root = s ? s->rootOf(QByteArray(reinterpret_cast<const char*>(fileHash), 16)) : std::nullopt;
+        if (s && !root)
+            return false;
+        std::optional<std::array<std::uint8_t, 12>> hint;
+        if (hash) {
+            ::ed3k::Ed2kHash h{};
+            std::memcpy(h.data(), hash, h.size());
+            hint = ::ed3k::userHashHint(h);
+        }
+        if (hint)
+            return u->hasNodeStarting(*hint);
+        // no derived hash: same public IP queued on ed3k for the same file
+        return root && std::ranges::any_of(addrs, [&](const Address& a) { return u->hasPeerAt(a.toQHostAddress(), *root); });
     };
     // filter lists (filter-list.md §3): mark judged rows, drop them only when a list hides
     m_ed3kSearch->setJudge([this](const ::ed3k::FoundFile& f) {
@@ -1118,6 +1132,16 @@ bool DaemonApp::start()
             m_ed3kCredit->setOwnBid(root, on);
     });
     m_hosterJoin->setProxyBuyer(m_proxyBuyer.get());
+    // a done file is on ed3k at once (its block values); the share list takes it over once
+    // eD2K hashed it, like a plain ed3k download
+    if (m_ed3kShared) {
+        m_hosterJoin->setSharedElsewhere([s = m_ed3kShared.get()](const ::ed3k::Root& root) { return s->sharesRoot(root); });
+        connect(m_ed3kShared.get(), &ed3k::Ed3kShared::fileShared, m_hosterJoin.get(),
+                [s = m_ed3kShared.get(), h = m_hosterJoin.get()](const QByteArray& md4) {
+                    if (const auto root = s->rootOf(md4))
+                        h->releaseShare(*root);
+                });
+    }
     m_hosterJoin->setPublishedHook([this](const QStringList& files) {
         // remembered either way: switching sharing off later covers these too
         m_hosterLanded.add(files);
@@ -1129,6 +1153,17 @@ bool DaemonApp::start()
         for (const QString& f : files)
             if (!theApp.sharedFileList->shareCompletedFile(f))
                 logDebug([&]() -> QString { return QStringLiteral("hoster: %1 is not shared").arg(f); });
+    });
+    // Move to folder of a done file: its share follows (same name, size and date: no rehash)
+    m_hosterJoin->setRelocatedHook([this](const QString& from, const QString& to) {
+        if (theApp.uploadQueue)
+            theApp.uploadQueue->releaseUploadFile(from);
+        m_hosterLanded.rename(from, to);
+        noteSharedOriginsOf(pathKeysOf({to}));
+        if (!theApp.sharedFileList || m_hosterLanded.blocking())
+            return;
+        if (!theApp.sharedFileList->shareCompletedFile(to))
+            logDebug([&]() -> QString { return QStringLiteral("hoster: %1 is not shared").arg(to); });
     });
     {
         const auto pushStatus = [this] {
@@ -1253,6 +1288,11 @@ bool DaemonApp::start()
                 m_ipcServer->broadcast(msg);
         });
         Ed3kHosterBridge::connectPushes(*m_hosterJoin, [this](const IpcMessage& msg) {
+            if (m_ipcServer)
+                m_ipcServer->broadcast(msg);
+        });
+        // links fetched for nodes: read-only rows in the Hoster window
+        Ed3kHosterBridge::setProxy(m_hosterProxy.get(), [this](const IpcMessage& msg) {
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);
         });
@@ -1478,6 +1518,11 @@ bool DaemonApp::start()
             });
         const Ed3kHosterUploadPrefs u = thePrefs.ed3kHoster().upload;
         m_bandwidth->setHosterLimits(u.rateShare, u.maxRate);
+        // toolbar and status bar upload rate
+        if (theApp.statsHistory)
+            theApp.statsHistory->setHosterUpSource([this] {
+                return m_hosterUpload ? uint64(m_hosterUpload->sentBytes()) : uint64(0);
+            });
     }
 #endif
     m_bandwidth->start();
@@ -1713,12 +1758,15 @@ void DaemonApp::stop()
     }
     m_linkGrabber.reset();
     Ed3kProxyBridge::setProxy(nullptr);
+    Ed3kHosterBridge::setProxy(nullptr, {});
     if (m_hosterProxy)
         m_hosterProxy->stop();
     m_hosterProxy.reset();
     Ed3kHosterBridge::setHoster(nullptr, nullptr, nullptr);
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
     Ed3kHosterUploadBridge::setUpload(nullptr);
+    if (theApp.statsHistory)
+        theApp.statsHistory->setHosterUpSource({});
     if (m_hosterUpload)
         m_hosterUpload->stop();
     m_hosterUpload.reset();
@@ -2675,7 +2723,8 @@ void DaemonApp::applyHosterConfig()
     if (sharedReadOnly && sharedPlugins)
         cfg.zip.clear();   // nothing can go in: the best version there
     cfg.proxy = proxy;
-    cfg.bindAddress = BindAddress::sourceAddress();
+    // direct: leaves like JD itself, not over the bound interface (a VPN can be 10x slower)
+    cfg.bindAddress = thePrefs.ed3kHoster().direct ? QString() : BindAddress::sourceAddress();
     cfg.askPuzzles = h.askPuzzles;
     cfg.genericHttp = h.genericHttp;
     if (h.solversEnabled)
@@ -2702,7 +2751,7 @@ void DaemonApp::applyHosterUpload()
     // same network as every HTTP client here: the app proxy, else a bound interface through the
     // pinned relay (interface-pin), else direct
     QString proxy = appProxyUrl();
-    const BindAddress::Resolution bind = BindAddress::current();
+    const BindAddress::Resolution bind = hosterBind(u.direct);
     if (proxy.isEmpty() && bind.state == BindAddress::State::Bound) {
         if (!m_uploadRelay)
             m_uploadRelay = std::make_unique<PinnedRelay>();
@@ -2713,7 +2762,8 @@ void DaemonApp::applyHosterUpload()
     } else if (bind.state != BindAddress::State::Bound) {
         m_uploadRelay.reset();
     }
-    m_hosterUpload->setNetwork(proxy, BindAddress::sourceAddress(), bind.state == BindAddress::State::Blocked);
+    m_hosterUpload->setNetwork(proxy, bind.state == BindAddress::State::Unrestricted ? QString() : BindAddress::sourceAddress(),
+                               bind.state == BindAddress::State::Blocked);
     // was: a fixed rate, own limit or rateShare of maxUpload; now the bandwidth coordinator's
     // split (eD2K > BitTorrent > hosters): rateShare is a floor, idle line is borrowed
     // std::uint64_t rate = std::uint64_t(u.maxRate) * 1024;
@@ -3309,6 +3359,13 @@ bool DaemonApp::neverShared(const QString& path) const
         return true;
 #endif
     return false;
+}
+
+BindAddress::Resolution DaemonApp::hosterBind(bool direct)
+{
+    if (direct)
+        return {};   // Unrestricted: no pin, no relay
+    return BindAddress::current();
 }
 
 } // namespace eMule

@@ -316,8 +316,9 @@ public:
 
     QList<UsenetFileState> files;
 
-    /// The folder holding this item's work dir (`<workRoot>/<id>`) after a "Move to"
-    /// (#187); empty: Preferences::usenetTempDir(). Persisted (optional key).
+    /// The folder holding this item's work dir (`<workRoot>/<id>`): `<temp dir>/Usenet` of
+    /// the temp dir on its incoming folder's disk, or a "Move to" target (#187); empty:
+    /// Preferences::usenetTempDir(). Persisted (optional key).
     QString workRoot;
 
     /// `<workRoot or @p defaultRoot>/<id>`.

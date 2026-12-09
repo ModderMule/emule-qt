@@ -53,6 +53,16 @@ const char* pathName(PathKind kind) noexcept
     return "?";
 }
 
+const char* failReasonName(uint8 reason) noexcept
+{
+    switch (static_cast<FailReason>(reason)) {
+    case FailReason::NoTransport:   return "no shared transport";
+    case FailReason::Refused:       return "refused for now";
+    case FailReason::UnknownTarget: return "buddy serves no such node";
+    }
+    return "unknown reason";
+}
+
 PeerInfo PeerInfo::fromClient(const UpDownClient& client)
 {
     PeerInfo p;
@@ -159,7 +169,11 @@ QString NatRendezvous::peerKey(const PeerInfo& peer)
 
 bool NatRendezvous::hasFailed(const PeerInfo& peer) const
 {
-    return m_failedPeers.contains(peerKey(peer));
+    const QString key = peerKey(peer);
+    if (m_failedPeers.contains(key))
+        return true;
+    const auto it = m_retryLater.constFind(key);
+    return it != m_retryLater.cend() && m_env->now() - *it < kRetryLaterMs;
 }
 
 bool NatRendezvous::isActive(const PeerInfo& peer) const
@@ -291,28 +305,33 @@ std::vector<const Attempt*> NatRendezvous::attempts() const
     return out;
 }
 
-bool NatRendezvous::noticeAllowed(const PeerInfo& peer, const Address& from)
+NatRendezvous::NoticeRefusal NatRendezvous::noticeAllowed(const PeerInfo& peer, const Address& from)
 {
     const uint64 now = m_env->now();
     if (auto it = m_recentDone.constFind(peerKey(peer));
         it != m_recentDone.cend() && now - *it < kRepeatNoticeMs)
-        return false;
+        return NoticeRefusal::Repeat;
     if (auto it = m_noticeFailed.constFind(peerKey(peer));
         it != m_noticeFailed.cend() && now - *it < kNoticeRetryMs)
-        return false;
+        return NoticeRefusal::Limit;
     const QString ipKey = from.toString();
     if (auto it = m_noticeByIp.constFind(ipKey);
         it != m_noticeByIp.cend() && now - *it < kNoticePerIpMs)
-        return false;
+        return NoticeRefusal::Limit;
     m_noticeByIp.insert(ipKey, now);
-    return true;
+    return NoticeRefusal::None;
 }
 
 Attempt* NatRendezvous::acceptNotice(PathKind kind, const PeerInfo& peer, const Endpoint& peerUdp,
-                                     uint16 peerTcpPort)
+                                     uint16 peerTcpPort, NoticeRefusal* refusal)
 {
-    if (!m_env->enabled())
+    NoticeRefusal dummy = NoticeRefusal::None;
+    NoticeRefusal& why = refusal ? *refusal : dummy;
+    why = NoticeRefusal::None;
+    if (!m_env->enabled()) {
+        why = NoticeRefusal::Disabled;
         return nullptr;
+    }
     if (Attempt* existing = findForPeer(peer)) {
         endpointKnown(*existing, peerUdp, peerTcpPort);
         return existing;
@@ -320,9 +339,11 @@ Attempt* NatRendezvous::acceptNotice(PathKind kind, const PeerInfo& peer, const 
     if (peerUdp.port() == 0 || !m_env->admit(peerUdp.address())) {
         logDebug([&]() -> QString { return QStringLiteral("NAT-T: %1 notice for %2 dropped (endpoint %3)")
                      .arg(QLatin1StringView(pathName(kind)), peerKey(peer), peerUdp.toString()); });
+        why = NoticeRefusal::Endpoint;
         return nullptr;
     }
-    if (m_attempts.size() >= kMaxAttempts || !noticeAllowed(peer, peerUdp.address()))
+    why = m_attempts.size() >= kMaxAttempts ? NoticeRefusal::Limit : noticeAllowed(peer, peerUdp.address());
+    if (why != NoticeRefusal::None)
         return nullptr;
 
     const uint64 now = m_env->now();
@@ -356,6 +377,7 @@ void NatRendezvous::endpointKnown(Attempt& a, const Endpoint& udp, uint16 tcpPor
     if (udp.address().isIPv6())
         a.peerUdp6 = udp;
     a.peerUdp = udp;
+    a.refused = false;   // a later request got through
 
     const uint64 now = m_env->now();
     if (a.state == Attempt::State::Requested)
@@ -404,7 +426,8 @@ void NatRendezvous::fail(Attempt& a, const QString& why)
     const uint64 now = m_env->now();
     remember(m_recentDone, a, now);
     if (a.role == Role::Requester) {
-        remember(m_failedPeers, a, now);
+        // a limit or a gone buddy may pass later; anything else: not again this session
+        remember(a.refused || a.retryLater ? m_retryLater : m_failedPeers, a, now);
         m_env->attemptFailed(a);
     } else {
         remember(m_noticeFailed, a, now);
@@ -444,6 +467,8 @@ void NatRendezvous::process()
     processFast();   // also without an event loop (tests)
 
     const uint64 now = m_env->now();
+    m_failureSent.removeIf([now](const auto& it) { return now - it.value() >= kFailurePerIpMs; });
+    m_retryLater.removeIf([now](const auto& it) { return now - it.value() >= kRetryLaterMs; });
     // Index loop: paths may add attempts while we run.
     for (size_t i = 0; i < m_attempts.size(); ++i) {
         Attempt& a = *m_attempts[i];
@@ -509,12 +534,16 @@ bool NatRendezvous::applyPeerCrypt(Attempt& a, uint8 cryptOptions)
 
 const uint8* NatRendezvous::peerCryptHash(const Attempt& a, bool plainWhenUnknown) const
 {
-    if (!a.peer.hashKnown)
+    // An unverified hash (foreign wake) is only good as a key, until the peer's own arrives.
+    const uint8* hash = a.peer.hashKnown        ? a.peer.hash.data()
+                        : a.peer.cryptHashKnown ? a.peer.cryptHash.data()
+                                                : nullptr;
+    if (!hash)
         return nullptr;
     // Crypt bits from the server: obfuscate from the first packet iff the peer can read it.
     if (a.peer.cryptKnown)
-        return (a.peer.cryptOptions & CONNECT_OPT_CRYPT_SUPPORTED) ? a.peer.hash.data() : nullptr;
-    return plainWhenUnknown ? nullptr : a.peer.hash.data();
+        return (a.peer.cryptOptions & CONNECT_OPT_CRYPT_SUPPORTED) ? hash : nullptr;
+    return plainWhenUnknown ? nullptr : hash;
 }
 
 void NatRendezvous::sendPunch(Attempt& a)
@@ -708,6 +737,10 @@ void NatRendezvous::handleFrame(uint8 frameType, const uint8* data, uint32 size,
         handleHandoff(data, size, from);
         return;
     }
+    if (frameType == OP_NATT_FRAME_FAILED) {
+        handleFailure(data, size, from);
+        return;
+    }
     m_env->handleQuicFrame(frameType, data, size, from, obfuscated);
 }
 
@@ -861,7 +894,50 @@ bool NatRendezvous::acceptDirectUdp(const uint8* peerHash, const Endpoint& from,
     peer.cryptKnown = true;
     if (!cryptCompatible(m_env->ourConnectOptions(), peer.cryptOptions))
         return false;
-    return acceptNotice(PathKind::DirectUdp, peer, from, tcpPort) != nullptr;
+    NoticeRefusal why = NoticeRefusal::None;
+    if (acceptNotice(PathKind::DirectUdp, peer, from, tcpPort, &why))
+        return true;
+    if (why == NoticeRefusal::Limit)
+        refuseDirectUdp(peerHash, from, connectOptions);
+    return false;
+}
+
+void NatRendezvous::refuseDirectUdp(const uint8* peerHash, const Endpoint& from, uint8 connectOptions)
+{
+    // only what we would serve otherwise (acceptDirectUdp)
+    if (!m_env->enabled() || !m_env->quicAvailable() || !m_env->firewalled())
+        return;
+    const Hash16 ours = m_env->ourHash();
+    sendFailure(from, ours.data(), FailReason::Refused,
+                (connectOptions & CONNECT_OPT_CRYPT_SUPPORTED) ? peerHash : nullptr);
+}
+
+void NatRendezvous::handleBuddyRelayRefused(const Endpoint& requester, const uint8* data, uint32 size,
+                                            FailReason reason)
+{
+    if (!m_env->enabled())
+        return;
+    if (auto* kad = dynamic_cast<KadBuddyNatPath*>(path(PathKind::KadBuddy)))
+        kad->onRelayRefused(requester, data, size, reason);
+}
+
+void NatRendezvous::sendFailure(const Endpoint& to, const uint8* id, FailReason reason, const uint8* cryptHash)
+{
+    if (!m_env->enabled() || to.port() == 0 || !m_env->admit(to.address()))
+        return;
+    // a request's source can be forged: at most one frame per address every 3 s
+    const uint64 now = m_env->now();
+    const QString key = to.address().toString();
+    if (auto it = m_failureSent.constFind(key); it != m_failureSent.cend() && now - *it < kFailurePerIpMs)
+        return;
+    m_failureSent.insert(key, now);
+    auto packet = std::make_unique<Packet>(OP_NATT_FRAME_FAILED, kFailureSize, OP_UDPRESERVEDPROT2);
+    auto* out = reinterpret_cast<uint8*>(packet->pBuffer);
+    std::memcpy(out, id, 16);
+    out[16] = static_cast<uint8>(reason);
+    m_env->sendPeerUdp(std::move(packet), to, cryptHash);
+    logDebug([&]() -> QString { return QStringLiteral("NAT-T: failure frame (%1) to %2")
+                 .arg(QLatin1StringView(failReasonName(static_cast<uint8>(reason))), to.toString()); });
 }
 
 // ---------------------------------------------------------------------------
@@ -903,6 +979,8 @@ bool NatRendezvous::tryNextPath(Attempt& a, const QString& why)
         a.deadlineMs = now + kAttemptTimeoutMs;
         if (!p->request(a))
             continue;
+        a.refused = false;      // the new path has its own outcome
+        a.retryLater = false;
         logDebug([&]() -> QString { return QStringLiteral("NAT-T: #%1 %2: %3, trying %4")
                      .arg(argStr(a.id),
                           QLatin1StringView(pathName(previous)), argStr(why), QLatin1StringView(pathName(a.path))); });
@@ -932,6 +1010,53 @@ void NatRendezvous::handleAddrEcho(const uint8* data, uint32 size, const Endpoin
     sendPunch(*a);
     if (!a->peerHandoffSeen)
         sendHandoff(*a, false);
+}
+
+void NatRendezvous::handleFailure(const uint8* data, uint32 size, const Endpoint& from)
+{
+    // surplus bytes are read past: the payload may grow
+    if (size < kFailureSize || std::all_of(data, data + 16, [](uint8 b) { return b == 0; }))
+        return;
+    const uint8 reason = data[16];
+    // A requester attempt still waiting: from the buddy we sent the 0xA0 to, naming its
+    // buddy ID, or from the target's address, naming its user hash.
+    bool fromBuddy = false;
+    Attempt* a = findAttempt([&](const Attempt& x) {
+        if (x.role != Role::Requester || x.peerHandoffSeen
+            || (x.path != PathKind::KadBuddy && x.path != PathKind::DirectUdp)
+            || m_env->peerConnected(x) || m_env->quicActive(x))
+            return false;
+        if (x.path == PathKind::KadBuddy && x.peer.buddyValid && x.peer.buddyEndpoint == from
+            && std::memcmp(x.peer.buddyID.data(), data, 16) == 0) {
+            fromBuddy = true;
+            return true;
+        }
+        return x.peer.hashKnown && std::memcmp(x.peer.hash.data(), data, 16) == 0
+            && (sameHost(x.peer.kadEndpoint, from.address()) || sameHost(x.peerUdp, from.address()));
+    });
+    if (!a) {
+        const uint64 now = m_env->now();
+        if (m_lastFailureDropLogMs == 0 || now - m_lastFailureDropLogMs >= kFailureDropLogMs) {
+            m_lastFailureDropLogMs = now;
+            logDebug([&]() -> QString { return QStringLiteral("NAT-T: failure frame from %1 for no attempt dropped")
+                         .arg(from.toString()); });
+        }
+        return;
+    }
+    const QString why = QStringLiteral("%1 says %2").arg(fromBuddy ? QStringLiteral("buddy") : QStringLiteral("peer"),
+                                                         QLatin1StringView(failReasonName(reason)));
+    if (reason == static_cast<uint8>(FailReason::Refused)) {
+        a->refused = true;
+        // its limits free up as their windows move: each repeat of ours may pass
+        if (a->path == PathKind::KadBuddy && a->state == Attempt::State::Requested
+            && a->requestCount < KadBuddyNatPath::kMaxRequests) {
+            logDebug([&]() -> QString { return QStringLiteral("NAT-T: #%1 %2, repeating").arg(argStr(a->id), why); });
+            return;
+        }
+    } else if (reason != static_cast<uint8>(FailReason::NoTransport)) {
+        a->retryLater = true;   // gone buddy, or a reason we do not know
+    }
+    failOrNext(*a, why);
 }
 
 Attempt* NatRendezvous::punchingFrom(const Endpoint& from) const

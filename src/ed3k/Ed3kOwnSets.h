@@ -171,8 +171,6 @@ public:
 
     /// Paid sets are sold there (null: none can be sold).
     void setSeller(Ed3kPaidSeller* seller);
-    /// Roots another sharer serves (eMule's share list over ed3k): not opened here again.
-    void setSharedElsewhere(std::function<bool(const ::ed3k::Root&)> f) { m_sharedElsewhere = std::move(f); }
     /// Watches the folders of published sets (and their subfolders) while the node runs: a
     /// change that alters the members publishes a new version (as publishNewVersion).
     void setWatchFolders(bool on);
@@ -393,7 +391,6 @@ private:
     std::map<::ed3k::Root, int> m_serveOf;
     int m_nextServe = 1;
     QPointer<Ed3kPaidSeller> m_seller;
-    std::function<bool(const ::ed3k::Root&)> m_sharedElsewhere;
     std::function<bool(const ::ed3k::Root&)> m_heldElsewhere;
     std::function<std::optional<HeldVersion>(const ::ed3k::Key32&, const QByteArray&)> m_heldVersion;
     std::unique_ptr<Ed3kSealedSealer> m_sealer;

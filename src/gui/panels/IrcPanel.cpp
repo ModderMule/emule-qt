@@ -1494,6 +1494,24 @@ void IrcPanel::switchToSubTab(int index)
     timer->start(500);
 }
 
+void IrcPanel::showFirstUnread()
+{
+    if (m_unread.isEmpty())
+        return;
+    QSet<QString> unread;   // m_channels keys are lower case
+    for (const QString& key : std::as_const(m_unread))
+        unread.insert(key.toLower());
+    for (int i = 0; i < m_tabWidget->count(); ++i) {
+        const QWidget* w = m_tabWidget->widget(i);
+        for (auto it = m_channels.cbegin(); it != m_channels.cend(); ++it) {
+            if (it->widget == w && unread.contains(it.key())) {
+                m_tabWidget->setCurrentIndex(i);   // read once on screen (onTabChanged/showEvent)
+                return;
+            }
+        }
+    }
+}
+
 void IrcPanel::applyChatPrefs()
 {
     for (const IrcChannel& ch : std::as_const(m_channels))

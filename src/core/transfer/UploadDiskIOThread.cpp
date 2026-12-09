@@ -39,17 +39,24 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <thread>
 
 namespace eMule {
 
 namespace {
 
-/// Mount point → drive, longest mount point first. Read from the kernel's table,
-/// which never waits on a drive.
+using Mounts = std::vector<std::pair<QString, QString>>;
+
+/// Mount point → drive, longest mount point first. getmntinfo() still waits on
+/// the kernel's mount list lock (a hung network mount), so only the first read
+/// is on the caller; refreshes run on a thread of their own.
 struct MountTable {
-    std::vector<std::pair<QString, QString>> mounts;
+    std::mutex mutex;
+    std::shared_ptr<const Mounts> mounts;
     uint64 loadedTick = 0;
+    bool refreshing = false;
 };
 
 constexpr uint64 kMountTableRefreshMs = 30'000;
@@ -89,7 +96,7 @@ QString wholeDiskOf(const QByteArray& majorMinor)
 }
 #endif
 
-std::vector<std::pair<QString, QString>> readMounts()
+Mounts readMounts()
 {
     std::vector<std::pair<QString, QString>> mounts;
 #if defined(Q_OS_LINUX)
@@ -198,15 +205,28 @@ QString UploadDiskIOThread::driveOf(const QString& path)
 #else
     if (!path.startsWith(QLatin1Char('/')))
         return {};
-    static std::mutex mutex;
-    static MountTable table;
-    std::lock_guard lock(mutex);
-    const uint64 now = getTickCount();
-    if (table.loadedTick == 0 || now - table.loadedTick >= kMountTableRefreshMs) {
-        table.mounts = readMounts();
-        table.loadedTick = now;
+    // Leaked: a refresh thread may still be stuck in getmntinfo() at exit
+    static MountTable* const table = new MountTable;
+    std::shared_ptr<const Mounts> mounts;
+    {
+        std::lock_guard lock(table->mutex);
+        const uint64 now = getTickCount();
+        if (!table->mounts) {
+            table->mounts = std::make_shared<const Mounts>(readMounts());
+            table->loadedTick = now;
+        } else if (now - table->loadedTick >= kMountTableRefreshMs && !table->refreshing) {
+            table->refreshing = true;
+            std::thread([] {
+                auto fresh = std::make_shared<const Mounts>(readMounts());
+                std::lock_guard lock(table->mutex);
+                table->mounts = std::move(fresh);
+                table->loadedTick = getTickCount();
+                table->refreshing = false;
+            }).detach();
+        }
+        mounts = table->mounts;
     }
-    for (const auto& [mountPoint, drive] : table.mounts) {
+    for (const auto& [mountPoint, drive] : *mounts) {
         if (mountPoint == QStringLiteral("/") || path == mountPoint
             || (path.startsWith(mountPoint) && path.size() > mountPoint.size()
                 && path[mountPoint.size()] == QLatin1Char('/')))

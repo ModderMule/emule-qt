@@ -33,6 +33,15 @@ enum class PathKind : uint8 {
 
 [[nodiscard]] const char* pathName(PathKind kind) noexcept;
 
+/// Reason byte of OP_NATT_FRAME_FAILED (aMule NAT_T_Protocol.md, "Failure frame").
+enum class FailReason : uint8 {
+    NoTransport   = 1,   ///< no shared NAT-T transport
+    Refused       = 2,   ///< a limit held the request back; a later one may work
+    UnknownTarget = 3    ///< the buddy serves no node with that ID now
+};
+
+[[nodiscard]] const char* failReasonName(uint8 reason) noexcept;
+
 /// Crypt bits (CONNECT_OPT_CRYPT_*: 1 supported, 2 requested, 4 required) that can meet:
 /// neither side requires what the other cannot do.
 [[nodiscard]] constexpr bool cryptCompatible(uint8 ours, uint8 theirs) noexcept
@@ -76,6 +85,10 @@ struct PeerInfo {
     bool cryptKnown = false;        ///< from a 30-byte 0x61 or a 0x37/0xA7 crypt byte
     bool directUdp = false;         ///< UDP open + QUIC NAT-T (Kad type 6 with TAG_NATT): dial kadEndpoint
     bool directUdpCrypt = false;    ///< then: obfuscate the OP_DIRECTCALLBACKREQ to it
+    /// Unverified hash (a foreign wake's, which the requester chose): keys obfuscation
+    /// towards the peer when hash is not known, never identifies the peer.
+    Hash16 cryptHash{};
+    bool cryptHashKnown = false;
 
     /// Built from a source we want to download from.
     [[nodiscard]] static PeerInfo fromClient(const UpDownClient& client);
@@ -124,6 +137,8 @@ struct Attempt {
     uint8 burstLeft = 0;            ///< target: 0x9F still due of the 0 / 0.5 / 1 s burst
     uint64 burstStartMs = 0;
     bool echoSent = false;          ///< OP_NATT_ADDR_ECHO sent (once per attempt)
+    bool refused = false;           ///< requester: a failure frame said "refused for now"
+    bool retryLater = false;        ///< requester: a failure ends it with a cool-down, not for the session
     Address echoKeyIP;              ///< key IP from the peer's echo, null = none
 
     /// QUIC goes to the peer's IPv6 endpoint when a server gave one (PR_NAT SYNC_IPV6).

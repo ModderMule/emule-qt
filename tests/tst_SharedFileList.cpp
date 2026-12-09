@@ -75,8 +75,10 @@ private slots:
     void excludeFile_refusedForIncomingDir();
     void excludeFile_refusedForCategoryIncomingDir();
     void sharedFilesConfig_roundTrips();
+    void purgeUnseenEntries_dropsLongMissing();
     void scan_skipsAFileStillBeingDelivered();
     void scan_skipsThumbsDbAndOversizedFiles();
+    void scan_skipsListedExtensions();
     void scan_winSkipsSystemAndTemporarySharesHidden();
     void scan_winShellLinkFollowsTheOption();
     void pathRules_matchOtherSpellingsByKey();
@@ -95,6 +97,7 @@ private slots:
     void kadSourcePublish_dueAgainWhenKadIPv4Changes();
     void hashing_aFileChangedSinceTheScanIsNotAFailure();
     void hashFailure_givenUpSurvivesARestart();
+    void hashFailure_networkVolumeWaitsInsteadOfGivingUp();
     void hashOrder_coldStartTakesTheSmallFilesFirst();
     void hashing_volumesRunSideBySideOneVolumeInSequence();
     void hashing_bigFilesAreNotHandedOutAhead();
@@ -793,6 +796,53 @@ void tst_SharedFileList::excludeFile_refusedForCategoryIncomingDir()
     QVERIFY(!shared.shouldBeShared(movies, path, false));
 }
 
+// files.staleRecordDays: an entry goes once its file has been missing long enough;
+// a shared one counts from its record's last-seen, others from the first miss.
+void tst_SharedFileList::purgeUnseenEntries_dropsLongMissing()
+{
+    eMule::testing::TempDir tmp;
+    const QString outside = tmp.filePath(QStringLiteral("elsewhere"));
+    const QString shareDir = tmp.filePath(QStringLiteral("share"));
+    const QString oldSingle = writeFile(outside, QStringLiteral("old.bin"), QByteArray(256, 'o'));
+    const QString newSingle = writeFile(outside, QStringLiteral("new.bin"), QByteArray(256, 'n'));
+    const QString kept = writeFile(outside, QStringLiteral("kept.bin"), QByteArray(256, 'k'));
+    const QString excluded = writeFile(shareDir, QStringLiteral("nope.bin"), QByteArray(256, 'x'));
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({shareDir});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    QVERIFY(shared.addSingleSharedFile(oldSingle));
+    QVERIFY(shared.addSingleSharedFile(newSingle));
+    QVERIFY(shared.addSingleSharedFile(kept));
+    QVERIFY(shared.excludeFile(excluded));
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(QFile::remove(oldSingle) && QFile::remove(newSingle) && QFile::remove(excluded));
+
+    const time_t now = std::time(nullptr);
+    const QString store = tmp.filePath(QStringLiteral("sharedfiles_missing.dat"));
+    shared.purgeUnseenEntries(now - DAY2S(365),
+                              {{SharedFileList::pathKey(oldSingle), now - DAY2S(400)}});
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(!shared.shouldBeShared(outside, oldSingle, false));
+    QVERIFY(shared.shouldBeShared(outside, newSingle, false));
+    QVERIFY(!shared.shouldBeShared(shareDir, excluded, false));
+    QVERIFY(QFile::exists(store));
+
+    // a year on: the rest of the missing go, the present file and the store do not stay
+    shared.purgeUnseenEntries(now + 10, {});
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QVERIFY(!shared.shouldBeShared(outside, newSingle, false));
+    QVERIFY(shared.shouldBeShared(shareDir, excluded, false));
+    QVERIFY(shared.shouldBeShared(outside, kept, false));
+    QVERIFY(!QFile::exists(store));
+
+    SharedFileList reloaded(&knownFiles);
+    QVERIFY(reloaded.shouldBeShared(outside, kept, false));
+    QVERIFY(!reloaded.shouldBeShared(outside, newSingle, false));
+}
+
 void tst_SharedFileList::sharedFilesConfig_roundTrips()
 {
     eMule::testing::TempDir tmp;
@@ -881,6 +931,29 @@ void tst_SharedFileList::scan_skipsThumbsDbAndOversizedFiles()
 
     QCOMPARE(shared.getCount(), 0);
     QCOMPARE(shared.getHashingCount(), 0);
+}
+
+void tst_SharedFileList::scan_skipsListedExtensions()
+{
+    eMule::testing::TempDir tmp;
+    const QString shareDir = tmp.filePath(QStringLiteral("share"));
+    const QString incoming = tmp.filePath(QStringLiteral("incoming"));
+    QVERIFY(!writeFile(shareDir, QStringLiteral("movie.mkv.dctmp"), QByteArray(512, 'd')).isEmpty());
+    QVERIFY(!writeFile(incoming, QStringLiteral("song.mp3.CRDOWNLOAD"), QByteArray(512, 'c')).isEmpty());
+    QVERIFY(!writeFile(shareDir, QStringLiteral("keep.bin"), QByteArray(512, 'k')).isEmpty());
+
+    const QStringList saved = thePrefs.skippedShareExtensions();
+    thePrefs.setSkippedShareExtensions({QStringLiteral(".dctmp"), QStringLiteral("crdownload")});
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(incoming);
+    thePrefs.setSharedDirs({shareDir});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    thePrefs.setSkippedShareExtensions(saved);
+
+    QCOMPARE(shared.getCount() + shared.getHashingCount(), 1);   // only keep.bin
 }
 
 // MFC SharedFileList.cpp:1474: system and temporary files stay out, hidden ones are shared.
@@ -1676,6 +1749,72 @@ void tst_SharedFileList::hashFailure_givenUpSurvivesARestart()
         QVERIFY(!shared.m_hashFailures.contains(key));
     }
     QCOMPARE(HashFailureFile::read(storePath).size(), size_t{0});
+}
+
+void tst_SharedFileList::hashFailure_networkVolumeWaitsInsteadOfGivingUp()
+{
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    shared.m_volumeKeyFn = [](const QString&) { return QStringLiteral("net"); };
+    shared.m_volumeHoldSecs = {100, 200, 300, 400, 500};
+    const QString dir = QStringLiteral("/nowhere");
+    const QString name = QStringLiteral("a.bin");
+    const QString key = SharedFileList::pathKey(dir + u'/' + name);
+    const QString volume = QStringLiteral("net");
+
+    // the file as if on the worker; the queue emptied so nothing reaches a real worker
+    const auto failOnWorker = [&](bool volumeAway) {
+        {
+            QMutexLocker locker(&shared.m_hashMutex);
+            for (auto& [worker, queue] : shared.m_waitingForHash) {
+                queue.clear();
+                shared.m_hashTally[worker].waiting = 0;
+            }
+            shared.m_hashing.insert(key, {nullptr, UnknownFileEntry{dir, name, {}, key, 400, 1, volume}});
+        }
+        shared.onHashingFailed(dir, name, shared.m_generation, 400, 1, volumeAway);
+    };
+    const auto hold = [&] { return shared.m_volumeHolds.value(volume); };
+
+    // dropped out: held, the file waits in the queue, nothing counts against it
+    const time_t start = std::time(nullptr);
+    failOnWorker(true);
+    QCOMPARE(shared.pausedHashVolumes(), 1);
+    QCOMPARE(shared.waitingForHashCount(), size_t{1});
+    QCOMPARE(shared.m_hashFailures.value(key).attempts, 0);
+    QVERIFY(!shared.m_hashFailures.value(key).givenUp);
+    QVERIFY(hold().resumeAt >= start + 100);
+    // one more in flight when the hold began: no second step
+    failOnWorker(true);
+    QCOMPARE(hold().strikes, 1);
+
+    // back after the wait, but still failing: a longer wait
+    shared.m_volumeHolds[volume].resumeAt = 1;
+    {
+        QMutexLocker locker(&shared.m_hashMutex);
+        for (auto& [worker, queue] : shared.m_waitingForHash)
+            queue.clear();
+    }
+    shared.stepDeferredScans();
+    QCOMPARE(shared.pausedHashVolumes(), 0);
+    failOnWorker(true);
+    QCOMPARE(hold().strikes, 2);
+    QVERIFY(hold().resumeAt >= start + 200);
+    QCOMPARE(shared.m_hashFailures.value(key).attempts, 0);
+
+    // another file read OK there: now a failure is this file's own
+    shared.m_volumeHolds.remove(volume);
+    failOnWorker(true);
+    QCOMPARE(shared.pausedHashVolumes(), 0);
+    QCOMPARE(shared.m_hashFailures.value(key).attempts, 1);
+
+    // the Retry Failed button
+    shared.m_hashFailures[key].givenUp = true;
+    QCOMPARE(shared.failedHashCount(), 1);
+    QCOMPARE(shared.retryFailedHashes(), 1);
+    QCOMPARE(shared.failedHashCount(), 0);
+    QCOMPARE(shared.m_hashFailures.value(key).attempts, 0);
+    QVERIFY(shared.m_hashFailures.value(key).queued);
 }
 
 void tst_SharedFileList::hashOrder_coldStartTakesTheSmallFilesFirst()

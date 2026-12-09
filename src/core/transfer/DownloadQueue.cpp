@@ -1035,7 +1035,7 @@ bool DownloadQueue::addDownloadFromED2KLink(const QString& link, const QString& 
     if (fileLink->hashset)
         partFile->fileIdentifier().loadMD4HashsetFromFile(*fileLink->hashset, true);
 
-    if (!partFile->createPartFile(tempDir.isEmpty() ? defaultTempDir() : tempDir)) {
+    if (!partFile->createPartFile(tempDir.isEmpty() ? defaultTempDir(category) : tempDir)) {
         logError(QStringLiteral("addDownloadFromED2KLink: failed to create part file for %1")
                      .arg(fileLink->name));
         delete partFile;
@@ -1122,12 +1122,12 @@ void DownloadQueue::seedFromSearchResult(PartFile* file, const SearchFile& resul
     }
 }
 
-QString DownloadQueue::defaultTempDir()
+QString DownloadQueue::defaultTempDir(uint32 category)
 {
     const QStringList tempDirs = thePrefs.tempDirs();
     return tempDirs.isEmpty()
         ? QDir(thePrefs.configDir()).filePath(QStringLiteral("Temp"))
-        : tempDirs.first();
+        : tempDirForDest(tempDirs, thePrefs.incomingDirForCategory(int(category)));
 }
 
 // ===========================================================================

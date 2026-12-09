@@ -181,6 +181,7 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
         // the anonymous node's queue (hops.md §1): shown as anonymous, no address
         row.anonymous = m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
         row.ed3kJoin = m.value(QStringLiteral("join")).toString();
+        row.ed3kProxy = m.value(QStringLiteral("proxy")).toBool();
         for (const auto& tag : m.value(QStringLiteral("joins")).toArray())
             row.ed3kJoins << tag.toString();
         if (row.anonymous)

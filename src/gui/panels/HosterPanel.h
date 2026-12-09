@@ -76,13 +76,15 @@ public:
     [[nodiscard]] bool creditsShown() const;
     [[nodiscard]] QAction* addLinksAction() const { return m_addAction; }
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
-    void openContainerFiles(const QStringList& paths);
+    /// @p toGrabber: the core puts them into the Link Grabber, no dialog
+    void openContainerFiles(const QStringList& paths, bool toGrabber = false);
     /// Sends one container's bytes (@p name: its file name, for the format) to the core.
-    void openContainerData(const QString& name, const QByteArray& containerData);
+    void openContainerData(const QString& name, const QByteArray& containerData, bool toGrabber = false);
     /// A file dialog for link containers, then openContainerFiles().
     void promptOpenContainer();
     /// Opens the container files of a drop (the main window's too). False: none in it.
-    bool acceptContainerDrop(const QMimeData* mime);
+    /// @p toGrabber: dropped onto the Link Grabber, added there at once
+    bool acceptContainerDrop(const QMimeData* mime, bool toGrabber = false);
     /// Asks for the password of the encrypted archives of @p ids (one dialog per package, else
     /// per folder; one for a whole selection, #143); the core keeps it with the package,
     /// tries it first and extracts again. Opens by itself when an extraction ends wanting one.

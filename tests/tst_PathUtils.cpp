@@ -49,6 +49,55 @@ private slots:
         QVERIFY(!eMule::isDriveRoot(QStringLiteral("//nas/a")));
     }
 
+    // temp dir of a new download / a "Move to": the one on the disk of its final folder
+    void tempDirForDest_sameDiskExactAndFallback()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString a = tmp.filePath(QStringLiteral("a"));
+        const QString b = tmp.filePath(QStringLiteral("b"));
+        QVERIFY(QDir().mkpath(a) && QDir().mkpath(b));
+#ifdef Q_OS_WIN
+        // "/Volumes/…" is on the current drive here: an unused drive letter is the gone disk
+        QString goneRoot;
+        for (char d = 'Z'; d >= 'D' && goneRoot.isEmpty(); --d)
+            if (const QString r = QStringLiteral("%1:/").arg(QLatin1Char(d)); !QFileInfo::exists(r))
+                goneRoot = r + QStringLiteral("NoSuchDisk_emuleqt_test");
+        if (goneRoot.isEmpty())
+            QSKIP("no free drive letter");
+#else
+        const QString goneRoot = QStringLiteral("/Volumes/NoSuchDisk_emuleqt_test");
+#endif
+        const QString gone = goneRoot + QStringLiteral("/Temp");
+
+        QVERIFY(eMule::tempDirForDest({}, a).isEmpty());
+        QCOMPARE(eMule::tempDirForDest({gone}, a), gone);   // nothing to choose
+        // same disk: list order; a dest folder not made yet is asked by its parent
+        QCOMPARE(eMule::tempDirForDest({gone, a, b}, tmp.filePath(QStringLiteral("in/new/pkg"))), a);
+        QCOMPARE(eMule::tempDirOnVolumeOf({a, b}, b), b);   // the folder itself first
+        QVERIFY(eMule::tempDirOnVolumeOf({a, b}, gone).isEmpty());
+        // dest on a missing disk: first temp dir whose disk is there
+        QCOMPARE(eMule::tempDirForDest({gone, b}, goneRoot + QStringLiteral("/In")), b);
+    }
+
+    void tempDirForDest_otherDiskNotTaken()
+    {
+#if defined(Q_OS_UNIX)
+        if (QStorageInfo(QStringLiteral("/dev")).rootPath() != QStringLiteral("/dev"))
+            QSKIP("/dev is no mount here");
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        if (QStorageInfo(tmp.path()).rootPath() == QStringLiteral("/dev"))
+            QSKIP("temp dir on /dev");
+        const QString dev = QStringLiteral("/dev/emuleqt-no-such-temp");
+        QCOMPARE(eMule::tempDirForDest({dev, tmp.path()}, tmp.filePath(QStringLiteral("in"))), tmp.path());
+        QCOMPARE(eMule::tempDirForDest({tmp.path(), dev}, QStringLiteral("/dev/emuleqt-in")), dev);
+        QVERIFY(eMule::tempDirOnVolumeOf({dev}, tmp.path()).isEmpty());
+#else
+        QSKIP("needs a second mount");
+#endif
+    }
+
     // FileRelocate (#187)
     void relocateFile_renamesAndReplacesTheTarget()
     {
@@ -193,7 +242,9 @@ private slots:
             "/dev/sdd1 /downloads ext4 rw 0 0\n"   // container volume
             "overlay /var/lib/docker/x overlay rw 0 0\n"
             "/dev/sda2 /w/app.conf ext4 rw 0 0\n"     // file bind: dropped
-            "nas:/vol /mnt/nas nfs4 rw 0 0\n";     // stacked: once
+            "nas:/vol /mnt/nas nfs4 rw 0 0\n"      // stacked: once
+            "//nas2/Media /mnt/n2/Media cifs rw 0 0\n"
+            "//nas/Media /mnt/n1/Media cifs rw 0 0\n";   // same share name, other NAS
         QStringList asked;
         const auto roots = eMule::linuxMountRoots(table, QStringLiteral("/home/bob"), [&asked](const QString& p) {
             asked.append(p);
@@ -202,13 +253,36 @@ private slots:
         QVERIFY(!asked.contains(QStringLiteral("/mnt/nas")));   // network: never stat
         QStringList paths;
         for (const auto& e : roots)
-            paths.append(e.label + u'=' + e.path);
+            paths.append((e.server.isEmpty() ? QString() : e.server + u'>') + e.label + u'=' + e.path);
+        // network shares last, under their server
         QCOMPARE(paths, (QStringList{QStringLiteral("Backup=/run/media/bob/Backup"),
                                      QStringLiteral("cloud=/home/bob/cloud"),
                                      QStringLiteral("downloads=/downloads"),
                                      QStringLiteral("GVfs=/run/user/1000/gvfs"),
                                      QStringLiteral("My Stick=/media/bob/My Stick"),
-                                     QStringLiteral("nas=/mnt/nas")}));
+                                     QStringLiteral("nas>Media=/mnt/n1/Media"),
+                                     QStringLiteral("nas>vol=/mnt/nas"),
+                                     QStringLiteral("nas2>Media=/mnt/n2/Media")}));
+    }
+
+    void networkShare_bySource()
+    {
+        const auto ns = [](const char* type, const char* src) -> QString {
+            const auto s = eMule::networkShare(QByteArray(type), QString::fromUtf8(src));
+            return s.server + u'|' + s.share;
+        };
+        QCOMPARE(ns("smbfs", "//bob@dnas4/Container"), QStringLiteral("dnas4|Container"));
+        QCOMPARE(ns("smbfs", "//WG;bob@nas.local/My%20Share"), QStringLiteral("nas.local|My Share"));
+        QCOMPARE(ns("afpfs", "//bob@nas/Photos"), QStringLiteral("nas|Photos"));
+        QCOMPARE(ns("cifs", "//nas/Media/sub"), QStringLiteral("nas|sub"));
+        QCOMPARE(ns("nfs", "nas:/volume1/video"), QStringLiteral("nas|video"));
+        QCOMPARE(ns("nfs4", "[fd00::2]:/export"), QStringLiteral("[fd00::2]|export"));
+        QCOMPARE(ns("webdav", "https://nas.example:5006/dav/Media"), QStringLiteral("nas.example|Media"));
+        QCOMPARE(ns("fuse.sshfs", "bob@box:/srv"), QStringLiteral("box|srv"));
+        QCOMPARE(ns("smbfs", "//nas"), QStringLiteral("nas|nas"));
+        // local and unknown types: no server
+        QCOMPARE(ns("apfs", "/dev/disk3s1"), QStringLiteral("|"));
+        QCOMPARE(ns("fuse.rclone", "remote:"), QStringLiteral("|"));
     }
 
     void testExecutablePath()

@@ -12,6 +12,7 @@
 #include "prefs/Preferences.h"
 #include "utils/FileRelocate.h"
 #include "utils/OtherFunctions.h"
+#include "utils/PathUtils.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -169,7 +170,7 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
         return std::unexpected(tr("This ed3k file is in the download list already."));
     }
     // a file of the share list: nothing to download (its engine record would be downgraded)
-    if ((spec.owner.isEmpty() || spec.owner == kOwner) && m_sharedElsewhere && m_sharedElsewhere(spec.root)) {
+    if ((spec.owner.isEmpty() || spec.owner == kOwner) && sharedElsewhere(spec.root)) {
         logInfo(QStringLiteral("download of %1 refused: shared already").arg(hexOf(spec.root.bytes)));
         return std::unexpected(tr("You share this ed3k file already."));
     }
@@ -208,8 +209,8 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
     e.info.priority = std::clamp(spec.priority, 0, 4);
     // was: e.info.state = spec.paused ? Ed3kDownloadInfo::State::Paused : Ed3kDownloadInfo::State::Downloading;
     e.info.state = spec.paused || declined ? Ed3kDownloadInfo::State::Paused : Ed3kDownloadInfo::State::Downloading;
-    e.info.partPath = partPathOf(spec.root);
     e.info.targetPath = spec.targetPath;
+    e.info.partPath = partPathOf(spec.root, destDirOf(e.info));
     e.info.path = e.info.partPath;
     e.info.addedOn = QDateTime::currentSecsSinceEpoch();
     e.have.assign(std::size_t(blockCount(spec.size)), false);
@@ -296,12 +297,12 @@ bool Ed3kDownloads::resume(const ffi::Root& root)
     return true;
 }
 
-QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
+QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir, const QString& partDir)
 {
     Entry* e = entryOf(root);
     if (!e)
         return QStringLiteral("unknown download");
-    const QString target = QDir::cleanPath(QDir::fromNativeSeparators(dir));
+    QString target = QDir::cleanPath(QDir::fromNativeSeparators(dir));
     using S = Ed3kDownloadInfo::State;
     if (e->moving)
         return QStringLiteral("already moving");
@@ -317,6 +318,11 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
         if (e->info.state == S::Failed)
             resume(root);
         return {};
+    }
+    if (!partDir.isEmpty()) {
+        target = QDir::cleanPath(QDir::fromNativeSeparators(partDir));
+        if (QDir::isRelativePath(target) || !QDir().mkpath(target))
+            return QStringLiteral("cannot use %1").arg(partDir);
     }
     const QString from = e->info.partPath;
     const QString to = QDir(target).filePath(QFileInfo(from).fileName());
@@ -862,7 +868,7 @@ QString Ed3kDownloads::keptMemberPath(const QString& owner, int member) const
 {
     const Entry* e = entryOfId(member);
     if (!e || e->info.owner != owner || e->info.state != Ed3kDownloadInfo::State::Complete || e->sharedByList
-        || (m_sharedElsewhere && m_sharedElsewhere(e->info.root)))
+        || sharedElsewhere(e->info.root))
         return {};
     return e->info.path;
 }
@@ -1079,10 +1085,8 @@ void Ed3kDownloads::endCompletion(Entry& e)
 QString Ed3kDownloads::targetOf(const Entry& e)
 {
     QString target = e.info.targetPath;
-    if (target.isEmpty()) {
-        const QString dir = e.info.category > 0 && m_categoryDir ? m_categoryDir(e.info.category) : QString();
-        target = QDir(dir.isEmpty() ? m_incomingDir : dir).filePath(e.info.name);
-    }
+    if (target.isEmpty())
+        target = QDir(destDirOf(e.info)).filePath(e.info.name);
     // a target of another machine (an imported .met) that cannot be made here: the incoming dir
     if (!QDir().mkpath(QFileInfo(target).absolutePath()) && !m_incomingDir.isEmpty()) {
         logWarning(QStringLiteral("cannot create the folder of %1: \"%2\" goes to the incoming dir").arg(target, e.info.name));
@@ -1097,8 +1101,8 @@ void Ed3kDownloads::shareComplete(Entry& e, std::span<const std::byte> hashes)
     auto* eng = m_session.engine();
     if (isShared(e.info.root))
         unshare(e.info.root);   // the part file's pieces; shared again whole below
-    if (!eng || (m_sharedElsewhere && m_sharedElsewhere(e.info.root))) {
-        e.sharedByList = m_sharedElsewhere && m_sharedElsewhere(e.info.root);
+    if (!eng || sharedElsewhere(e.info.root)) {
+        e.sharedByList = sharedElsewhere(e.info.root);
         return;
     }
     const QByteArray n = e.info.name.toUtf8();
@@ -1556,9 +1560,17 @@ bool Ed3kDownloads::lacksHashes(const Entry& e) const
     return d && !d->hashes && d->outstanding.empty() && !d->copying && !d->sourceHave.empty();
 }
 
-QString Ed3kDownloads::partPathOf(const ffi::Root& root) const
+QString Ed3kDownloads::partPathOf(const ffi::Root& root, const QString& destDir) const
 {
-    return QDir(m_tempDirs.value(0)).filePath(hexOf(root.bytes) + QStringLiteral(".ed3k.part"));
+    return QDir(tempDirForDest(m_tempDirs, destDir)).filePath(hexOf(root.bytes) + QStringLiteral(".ed3k.part"));
+}
+
+QString Ed3kDownloads::destDirOf(const Ed3kDownloadInfo& info) const
+{
+    if (!info.targetPath.isEmpty())
+        return QFileInfo(info.targetPath).absolutePath();
+    const QString dir = info.category > 0 && m_categoryDir ? m_categoryDir(info.category) : QString();
+    return dir.isEmpty() ? m_incomingDir : dir;
 }
 
 QString Ed3kDownloads::freePath(const QString& path)
@@ -1578,8 +1590,8 @@ QString Ed3kDownloads::freePath(const QString& path)
 
 bool Ed3kDownloads::isSharedDuplicate(const Entry& e) const
 {
-    return e.info.owner == kOwner && e.info.state != Ed3kDownloadInfo::State::Complete && m_sharedElsewhere
-        && m_sharedElsewhere(e.info.root);
+    return e.info.owner == kOwner && e.info.state != Ed3kDownloadInfo::State::Complete
+        && sharedElsewhere(e.info.root);
 }
 
 void Ed3kDownloads::dropSharedDuplicate(const ffi::Root& root)

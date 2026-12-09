@@ -18,7 +18,8 @@
 ///
 /// Links peers name (event::Links) are used for roots this join downloads when the user
 /// allows it. Everything runs on the daemon thread; the file reads on the session's pool.
-/// An unfinished item lives in Temp: <key>.hoster.part and <key>.hoster.part.met (its state,
+/// An unfinished item lives in the temp dir on the disk of its dest folder (else the first):
+/// <key>.hoster.part and <key>.hoster.part.met (its state,
 /// JSON); both copied into any temp dir of another node carry the download over. Complete items
 /// are saved in Config/ed3k/hoster/items.json; account data never is.
 ///
@@ -33,6 +34,7 @@
 #include "files/DownloadHistory.h"
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
+#include "utils/BlockFileWriter.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -154,6 +156,7 @@ public:
         ProxyOff,            ///< downloading through proxies is off (Options)
         ProxyLedgerDown,     ///< Waiting: no credit ledger node answers; goes on by itself
         ProxyUnreachable,    ///< Waiting: the proxies went away; asked again at waitUntil
+        HashingKept,         ///< Checking: the bytes kept on disk are hashed again before the open; arg: percent
     };
 
     /// One download from a hoster link, as the GUI shows it.
@@ -244,7 +247,7 @@ public:
     /// nullptr: no resolver (EMULE_HOSTER_JD off, or none yet); every ask is NO_RESOLVER.
     void setResolver(Ed3kResolver* resolver);
     [[nodiscard]] Ed3kResolver* resolver() const { return m_resolver; }
-    /// The user's prefs; @p tempDirs: parts in the first, .met files taken up from all, the
+    /// The user's prefs; @p tempDirs: parts on the disk of their dest folder (partPathFor), .met files taken up from all, the
     /// resolver's scratch in the first; @p incomingDir: done files.
     void setConfig(const Ed3kHosterPrefs& prefs, const QStringList& tempDirs, const QString& incomingDir);
     void setConfig(const Ed3kHosterPrefs& prefs, const QString& tempDir, const QString& incomingDir)
@@ -253,9 +256,20 @@ public:
     }
     /// Statistics' session counters; null: not counted (tests). Same thread as the join.
     void setCounters(HosterCounters* counters) { m_counters = counters; }
+    /// Session counters (null: none); the proxy side counts into them too.
+    [[nodiscard]] HosterCounters* counters() const { return m_counters; }
     /// Called with files that landed in incoming (a download or what an archive held): the
     /// daemon shares them on eD2K (and so ed3k), also in a package's subfolder.
     void setPublishedHook(std::function<void(const QStringList&)> hook) { m_published = std::move(hook); }
+    /// Tests: caps Busy/EndedEarly retry waits at @p seconds (0: none); hoster-told waits stay.
+    void setRetryCapForTests(int seconds) { m_retryCap = seconds; }
+
+    /// Ed3kShared shares @p root now (eMule's share list hashed the file): it serves it from
+    /// here on, the join lets go without closing it. Like Ed3kDownloads::releaseShare.
+    void releaseShare(const ::ed3k::Root& root);
+
+    /// A done file moved (moveTo): from @p from to @p to. The daemon moves its share along.
+    void setRelocatedHook(std::function<void(const QString& from, const QString& to)> hook) { m_relocated = std::move(hook); }
 
     /// Files got through proxies and not proven (proxy.md §6.3) are named here before they land in
     /// incoming (held true): never shared; false once proven.
@@ -317,9 +331,12 @@ public:
     [[nodiscard]] static QString dummyCnlUrl(const ClickNLoad& post);
     void pause(quint32 id);
     void resume(quint32 id);
-    /// "Move to" (#187): the unfinished file (+ .met) to @p dir, one of the temp dirs from
-    /// then on; running or failed (disk full) items go on there. Empty: started; else why not.
-    [[nodiscard]] QString moveTo(quint32 id, const QString& dir);
+    /// "Move to" (#187): the unfinished file (+ .met) to @p dir (a package's: dir/<package>),
+    /// one of the temp dirs from then on; running or failed (disk full) items go on there.
+    /// It completes into @p dest (empty: @p dir) from then on. A done file goes to @p dest
+    /// (a package's: dest/<package>), shared there. @p folder: the temp dir it goes to, empty
+    /// for a done file. Empty: started; else why not.
+    [[nodiscard]] QString moveTo(quint32 id, const QString& dir, QString* folder = nullptr, const QString& dest = {});
     /// Starts @p id over from its first link; puzzles of its hosters are asked again.
     void retry(quint32 id);
     /// An archive password the user typed for @p id's encrypted set: kept with its package
@@ -388,6 +405,9 @@ public:
     void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { setForeignTasksOf(nullptr, std::move(foreign)); }
     /// Opens the hoster proxy runs at a site (they count against the hoster's streams).
     void setForeignOpens(std::function<int(const QString& site)> opens) { setForeignOpensOf(nullptr, std::move(opens)); }
+    /// Notes a login's traffic left (host, user, bytes), returns its recent peak: the total when
+    /// JD tells none (its max = left). Unset: none such.
+    void setTrafficPeak(std::function<qint64(const QString&, const QString&, qint64)> peak) { m_trafficPeak = std::move(peak); }
     /// The same for another owner of resolver tasks (ed3k download helpers); empty: removed.
     void setForeignTasksOf(const void* owner, std::function<bool(Ed3kResolver::TaskId)> foreign)
     {
@@ -421,7 +441,8 @@ public:
     };
     [[nodiscard]] QList<DebridSummary> debridSummaries() const;
     /// hoster.md §3: streams at once at @p host: with a premium account (tier 2) JD's limit for
-    /// it, capped at maxStreams (maxStreams when JD names none); else 1.
+    /// it, capped at maxStreams (maxStreams when JD names none); else 1. maxPerHoster (on) caps
+    /// it below maxStreams.
     [[nodiscard]] int streamsAt(const QString& host) const;
     /// @p urls (mirrors of one file) best first: offline last, then accountTier(), then
     /// checked online before unchecked; else in their order.
@@ -480,6 +501,7 @@ protected:
     void onLocalCopyDone(const Download& d, int blocks) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
+    void onDownloadHashes(const Download& d, const ffi::Bytes& blob) override;
     void onOtherEvent(const ::ed3k::Event& event) override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
@@ -504,6 +526,7 @@ private:
         QString viaSite;             ///< siteOf() of the hoster it downloads for
         bool reading = false;
         bool ended = false;
+        bool backlogged = false;     ///< feed() waits for the item's writes to catch up
         int readFailures = 0;
     };
 
@@ -641,9 +664,28 @@ private:
     /// Answers OPENED once where the bytes start is known; false: not yet.
     bool opened(Ask& a, const ResolverEvent& ev);
     /// Where an open of a rooted item starts: the first block not held from 0.
-    /// Rootless: the bytes kept by an earlier run hashed again (checkpointInBackground),
-    /// then linkResume; the open waits for it.
-    void resumeRootless(Entry& e);
+    /// Rootless: the core's hash state kept at release (Entry::keptHash) handed back, else
+    /// the bytes kept by an earlier run hashed again (checkpointInBackground), then
+    /// linkResume; the open waits for it.
+    /// @p size: the item's file now (-1: missing), asked on the writer thread.
+    void resumeRootless(Entry& e, qint64 size);
+    /// Rootless from 0: the file, its hash state and the kept bytes dropped.
+    void startOver(Entry& e);
+    /// Checking, with the rehash's percent while the kept bytes are hashed again.
+    void setChecking(Entry& e);
+    [[nodiscard]] static int resumePercent(const Entry& e);
+    /// release(): the core's hash state of a rootless link that keeps its file, for the next
+    /// resumeRootless (a move, a pause); none past the bytes written.
+    void keepHash(Entry& e, bool keepFile);
+    static void dropKeptHash(Entry& e);
+    /// Rootless bytes not the link's any more: wholeAt 0, the saved hash state (<part>.hash) gone.
+    void resetWhole(Entry& e);
+    /// onTick: takes a rootless download's hash state over bytes written, saves it to <part>.hash
+    /// once hashSaveDelay old (a power loss can drop bytes written just now): a restart goes on
+    /// from it, no rehash.
+    void saveHashState(Entry& e, qint64 now);
+    /// readMet: <part>.hash of the same link as the kept hash state.
+    void loadHashState(Entry& e) const;
     [[nodiscard]] std::uint64_t resumeOffset(const Entry& e) const;
     /// Reads what the resolver wrote past Ask::fed and hands it in.
     void feed(Ed3kResolver::TaskId task);
@@ -669,7 +711,7 @@ private:
 
     void onLinkBlock(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t offset, const ::ed3k::Bytes& data);
     void onLinkUnverified(std::uint64_t link, std::uint64_t offset, const ::ed3k::Bytes& data);
-    void onLinkRootless(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t size);
+    void onLinkRootless(std::uint64_t link, const ::ed3k::Root& root, std::uint64_t size, ffi::Bytes blocks);
     void onLinkEnded(std::uint64_t link, std::uint32_t code, std::uint64_t bytes);
     void onLinkClaim(std::uint64_t link, const ::ed3k::Root& root, bool holds);
     void onLinkVouched(std::uint64_t link, const ::ed3k::Root& root);
@@ -698,10 +740,32 @@ private:
     /// Whether 3 reports wait for a check of @p l and reportRecheckHours passed.
     [[nodiscard]] bool reportDue(const SharedLink& l, qint64 now) const;
 
-    /// Writes @p data at @p offset of the item's file; false: the disk refused.
-    bool writeAt(Entry& e, std::uint64_t offset, std::span<const std::byte> data);
+    /// Queues @p data for @p offset of the item's file (m_writer); @p then runs once it is
+    /// written, unless the item let go of its writes meanwhile (dropWrites). A failed write
+    /// fails the item.
+    void writeAt(Entry& e, std::uint64_t offset, QByteArray data, std::function<void(Entry&)> then);
+    /// #224: the local copy was read; the link opens once its blocks are written, unless whole.
+    void openAfterCopy(quint32 id, int blocks);
+    /// The item's queued writes dropped, those under way void: its file goes or moves next.
+    /// @p wait false: no wait for a write under way (a remove queued behind it).
+    void dropWrites(Entry& e, bool wait = true);
+    /// Waits for the item's queued writes: its file is read, renamed or served next.
+    void settleWrites(Entry& e);
+    /// @p next once its queued writes landed; false, none queued: the caller goes on now
+    bool afterWrites(Entry& e, std::function<void(Entry&)> next);
+    /// dropWrites() + the item's file removed on the writer thread, then @p rmdirs if empty.
+    void removeFile(Entry& e, QStringList rmdirs = {});
+    /// The writes of @p e lag the disk: feeds wait.
+    [[nodiscard]] bool writesBehind(const Entry& e) const;
+    [[nodiscard]] bool writesBehind(const Download& d) const override;
     void checkComplete(Entry& e);
-    void finish(Entry& e);
+    /// Into incoming; across volumes the copy runs off the main thread (e.moving), then
+    /// @p then once Complete.
+    void finish(Entry& e, std::function<void(Entry&)> then = {});
+    QString moveComplete(Entry& e, const QString& dir);
+    /// Its folder; joins the package of its name already there
+    void setDestDir(Entry& e, const QString& dir);
+    void finishMoved(Entry& e, const QString& to, bool archive, bool vouched, const QStringList& mirrors);
     /// Rootless file whole: hashed off the main thread against the hoster's checksum, then
     /// finish(); false: no checksum to check, finish() now.
     bool checkHash(Entry& e);
@@ -731,6 +795,12 @@ private:
     /// Extraction switched off: archives waiting in Temp go to incoming as they are.
     void releaseArchives();
     void published(const QStringList& files);
+    /// A done file (no archive: only what it holds is shared) on ed3k at once from its block
+    /// values, like a torrent's member at 100 %; eD2K's share list takes over once it hashed
+    /// it (releaseShare). Not when sharing is off, not proven, or without the values.
+    void shareDone(Entry& e);
+    /// shareDone's share of @p e closed (removed, deleted, sharing switched off)
+    void unshareDone(const Entry& e);
     /// The steps of an item bought through proxies: the hoster's checksum, an ALIAS root, the buy.
     void beginProxy(Entry& e);
     void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
@@ -800,6 +870,8 @@ private:
     /// Drops the link, the ed3k download and the resolver task of @p e.
     void release(Entry& e, bool keepFile);
     void retryLater(Entry& e, int seconds, Reason why, const QString& arg = {});
+    /// @p seconds, at most m_retryCap when set (tests).
+    [[nodiscard]] int cappedWait(int seconds) const { return m_retryCap > 0 ? std::min(seconds, m_retryCap) : seconds; }
     void onTick();
     void load();
     void save();
@@ -812,12 +884,15 @@ private:
     void fromJson(const QJsonObject& o, Entry& e) const;
     [[nodiscard]] std::unique_ptr<Entry> readMet(const QString& metPath) const;
     void writeMet(Entry& e);
-    /// The part file of a new item: <first temp dir>/<key>.hoster.part.
-    [[nodiscard]] QString partPathFor(const QString& key) const;
+    /// The part file of a new item: <temp dir on the disk of its dest folder>/<key>.hoster.part.
+    [[nodiscard]] QString partPathFor(const Entry& e) const;
     [[nodiscard]] static QString metPathOf(const Entry& e);
+    [[nodiscard]] static QString hashPathOf(const QString& partFile);
     void count(uint64 HosterCounters::* field, uint64 n = 1);
     [[nodiscard]] QString itemsFile() const;
     [[nodiscard]] QString workDir(quint32 id) const;
+    /// an ask's jd-/tail-/sample- dir, then its item's work dir when that is empty
+    static void dropAskDir(const QString& dir, bool whenFree = false);
     void rememberRemoved(const Item& it, bool complete);
     /// added again: no longer "removed"
     void forgetRemoved(const QStringList& urls);
@@ -825,6 +900,7 @@ private:
     QPointer<Ed3kResolver> m_resolver;
     Ed3kHosterUnpack m_unpack;
     std::function<void(const QStringList&, bool)> m_hold;
+    std::function<void(const QString&, const QString&)> m_relocated;
     quint32 m_sideDirs = 0;   ///< tail and sample folders: never one name twice, the last may still be held
     QPointer<Ed3kProxyBuyer> m_buyer;
     /// proxied items' own Checks, for the hoster's checksum
@@ -838,6 +914,7 @@ private:
     std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
     // was: std::function<int(const QString&)> m_foreignOpens;
     std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf
+    std::function<qint64(const QString&, const QString&, qint64)> m_trafficPeak;   ///< setTrafficPeak
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
@@ -926,6 +1003,9 @@ private:
     // was: std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;
     std::map<const void*, std::function<bool(Ed3kResolver::TaskId)>> m_foreignTasks;   ///< setForeignTasksOf
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
+    int m_retryCap = 0;             ///< setRetryCapForTests
+    /// block writes off the main thread; last: its worker stops before the rest goes
+    BlockFileWriter m_writer{this};
 };
 
 } // namespace eMule::ed3k

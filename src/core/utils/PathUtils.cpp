@@ -236,6 +236,47 @@ QString cachedVolumeRoot(const QString& dir)
     return root;
 }
 
+QString volumeRootOfPath(const QString& path)
+{
+    if (path.isEmpty() || volumeMissing(path))
+        return {};
+    // QStorageInfo of a folder not made yet is invalid: ask its nearest parent
+    QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    while (!QFileInfo::exists(probe)) {
+        const QString parent = QFileInfo(probe).absolutePath();
+        if (parent == probe)
+            return {};
+        probe = parent;
+    }
+    return cachedVolumeRoot(probe);
+}
+
+QString tempDirOnVolumeOf(const QStringList& tempDirs, const QString& dir)
+{
+    for (const QString& t : tempDirs)
+        if (!t.isEmpty() && samePath(t, dir))
+            return t;
+    const QString root = volumeRootOfPath(dir);
+    if (root.isEmpty())
+        return {};
+    for (const QString& t : tempDirs)
+        if (!t.isEmpty() && volumeRootOfPath(t) == root)
+            return t;
+    return {};
+}
+
+QString tempDirForDest(const QStringList& tempDirs, const QString& destDir)
+{
+    if (tempDirs.size() < 2)
+        return tempDirs.value(0);   // nothing to choose: no disk is asked
+    if (QString t = tempDirOnVolumeOf(tempDirs, destDir); !t.isEmpty())
+        return t;
+    for (const QString& t : tempDirs)
+        if (!t.isEmpty() && !volumeMissing(t))
+            return t;
+    return tempDirs.first();
+}
+
 std::uint64_t diskFileSize(const QString& path)
 {
     if (path.isEmpty())

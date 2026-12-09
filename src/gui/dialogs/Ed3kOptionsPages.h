@@ -149,7 +149,7 @@ private:
     bool failed(const Ipc::IpcMessage& reply, const QString& what);
     [[nodiscard]] QStringList extOff() const;
     [[nodiscard]] Ed3kCreditPrefs creditPrefs() const;
-    /// The media server group (chaintube.md §5.6); followsPerMinute is YAML only.
+    /// The media server group (chaintube.md §5.6); followsPerMinute, fetchMaxMB are YAML only.
     [[nodiscard]] Ed3kMediaPrefs mediaPrefs() const;
     /// The media server's fields follow its switch.
     void updateMediaEnabled();
@@ -326,6 +326,10 @@ private:
         QString user;
         QString password{};    ///< typed here; empty: the daemon keeps the stored one
         bool passwordSet = false;
+        QString uploadKey{};       ///< typed here (hoster uploads); empty with uploadKeySet: clear it
+        bool uploadKeySet = false;
+        bool hasUploadKey = false; ///< the daemon holds one
+        bool chunkedUpload = false; ///< upload in chunks where the hoster supports it
         QString status{};
         bool checking = false;   ///< status is of a running check
         QCborArray hosts{};    ///< a multi-hoster: the hosters its last check named
@@ -341,8 +345,10 @@ private:
     QLabel* m_hosterNodeLabel = nullptr;
     QLabel* m_resolverLabel = nullptr;
     QSpinBox* m_hosterStreamsSpin = nullptr;
+    QSpinBox* m_hosterPerHosterSpin = nullptr;   ///< 0 = off
     QCheckBox* m_hosterPuzzlesCheck = nullptr;
     QCheckBox* m_hosterGenericCheck = nullptr;          ///< ed3kHosterGenericHttp
+    QCheckBox* m_hosterDirectCheck = nullptr;           ///< ed3kHosterDirect
     QCheckBox* m_hosterPeersCheck = nullptr;
     QCheckBox* m_hosterCheckLinksCheck = nullptr;
     QCheckBox* m_hosterExtractCheck = nullptr;

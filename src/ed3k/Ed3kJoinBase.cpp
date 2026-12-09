@@ -87,6 +87,18 @@ QThreadPool* hashPool()
     return pool;
 }
 
+// resume checkpoints: a download waits on them, so never behind the share list's queue
+// (hours on a slow network mount); one at a time, the reads stay sequential
+QThreadPool* resumePool()
+{
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool(QCoreApplication::instance());
+        p->setMaxThreadCount(1);
+        return p;
+    }();
+    return pool;
+}
+
 /// eD2K file hash: MD4 per 9,728,000 B part; more than one part (or exactly one full part):
 /// MD4 of the part hashes, a size on a part boundary adding the MD4 of an empty part.
 class Ed2kHasher {
@@ -1196,6 +1208,23 @@ QString Ed3kJoinBase::localCopyPath(const Ed3kSession& session, const ffi::Root&
     return {};
 }
 
+bool Ed3kJoinBase::storedHashes(const Ed3kSession& session, const ffi::Root& root, const HashesDone& done)
+{
+    for (Ed3kJoinBase* join : turnsOf(session).joins)
+        if (join->readHashes(root, done))
+            return true;
+    return false;
+}
+
+std::optional<std::tuple<ffi::Root, std::uint64_t, ffi::Bytes>> Ed3kJoinBase::hashFileBlob(const QString& path,
+                                                                                          const std::atomic<bool>& cancel)
+{
+    auto hashed = hashFile(path, cancel);
+    if (!hashed)
+        return std::nullopt;
+    return std::tuple{hashed->first.root, hashed->first.size, std::move(hashed->second)};
+}
+
 std::optional<std::pair<ffi::Root, std::uint64_t>> Ed3kJoinBase::hashFileRoot(const QString& path, const std::atomic<bool>& cancel)
 {
     auto hashed = hashFile(path, cancel);
@@ -1558,11 +1587,12 @@ void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std:
 }
 
 void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upTo,
-                                          std::function<void(std::optional<HashCheckpoint>)> done)
+                                          std::function<void(std::optional<HashCheckpoint>)> done,
+                                          std::shared_ptr<std::atomic<int>> permille)
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    hashPool()->start([self, cancel, path, upTo, done = std::move(done)]() mutable {
+    resumePool()->start([self, cancel, path, upTo, done = std::move(done), permille = std::move(permille)]() mutable {
         DiskLoadLimiter::lowerThisThread();
         std::optional<HashCheckpoint> out;
         QFile f(path);
@@ -1579,11 +1609,15 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
                 }
                 ok = !chunk.isEmpty() && h.update({reinterpret_cast<const std::byte*>(chunk.constData()), std::size_t(chunk.size())});
                 at += std::uint64_t(chunk.size());
+                if (permille && upTo > 0)
+                    permille->store(int(std::min<std::uint64_t>(at, upTo) * 1000 / upTo), std::memory_order_relaxed);
             }
             if (ok && !cancel->load()) {
                 if (auto cp = h.checkpoint()) {
                     const auto b = cp->blob.bytes();
-                    out = HashCheckpoint{QByteArray(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), cp->offset};
+                    out = HashCheckpoint{QByteArray(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), cp->offset, {}};
+                    if (cp->offset < upTo && upTo - cp->offset < kBlock && f.seek(qint64(cp->offset)))
+                        out->tail = f.read(qint64(upTo - cp->offset));
                 }
             }
         }
@@ -2302,18 +2336,26 @@ QString Ed3kJoinBase::safeName(QString name, const QString& fallback)
     return name.isEmpty() ? fallback : name.left(200);
 }
 
-QStringList Ed3kJoinBase::metFilesIn(const QStringList& dirs, QStringView suffix)
+QStringList Ed3kJoinBase::metFilesIn(const QStringList& dirs, QStringView suffix, bool subfolders)
 {
     QStringList out;
     QStringList seen;
-    for (const QString& dir : dirs) {
-        const QString abs = QDir(dir).absolutePath();
-        if (dir.isEmpty() || seen.contains(abs))
-            continue;
+    const auto scan = [&](const QString& abs) {
+        if (seen.contains(abs))
+            return;
         seen << abs;
         const QDir d(abs);
         for (const QString& name : d.entryList({QStringLiteral("*") + suffix}, QDir::Files, QDir::Name))
             out << d.filePath(name);
+    };
+    for (const QString& dir : dirs) {
+        if (dir.isEmpty())
+            continue;
+        const QString abs = QDir(dir).absolutePath();
+        scan(abs);
+        if (subfolders)
+            for (const QString& sub : QDir(abs).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+                scan(QDir(abs).filePath(sub));
     }
     return out;
 }
@@ -2810,7 +2852,11 @@ void Ed3kJoinBase::copyLocalBatch(const ffi::Root& root, std::uint64_t from)
             if (const auto again = m_downloads.find(root); taken && again != m_downloads.end())
                 ++again->second->copiedBlocks;
         }
-        copyLocalBatch(root, next);
+        // writes behind: the next batch once they caught up a bit
+        if (const auto at = m_downloads.find(root); at != m_downloads.end() && writesBehind(*at->second))
+            QTimer::singleShot(kCopyWaitMs, this, [this, root, next] { copyLocalBatch(root, next); });
+        else
+            copyLocalBatch(root, next);
         pumpSession();
     });
 }

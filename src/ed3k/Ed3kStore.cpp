@@ -243,6 +243,13 @@ void writeBlobLater(const QString& path, std::span<const std::byte> data)
         });
 }
 
+void removeBlobLater(const QString& path)
+{
+    BackgroundFileWriter::instance().write(path, {}, [](const QString& p, const QByteArray&) {
+        return !QFile::exists(p) || QFile::remove(p);
+    });
+}
+
 void forgetBlobWrites(const QString& path)
 {
     auto& writer = BackgroundFileWriter::instance();

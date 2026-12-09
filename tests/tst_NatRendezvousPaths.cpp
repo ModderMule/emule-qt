@@ -183,6 +183,7 @@ private slots:
     void foreign_answerHashWithoutFlag();
     void foreign_noFlagFails();
     void foreign_target_noReciprocalRequest();
+    void foreign_target_hashKeysPunchOnly();
     void foreign_target_plainBurstWithoutKey();
     void foreign_target_requestersKeptApart();
     void foreign_hashlessSourceFailsOnce();
@@ -203,6 +204,14 @@ private slots:
     void direct_requestSendsCallbackAndDialsQuic();
     void direct_needsQuicAndFlag();
     void direct_acceptArmsQuic();
+
+    // failure frame (OP_NATT_FRAME_FAILED, aMule)
+    void failure_buddyUnknownTargetEndsAttempt();
+    void failure_refusedRepeatsThenRetriesLater();
+    void failure_noTransportFromTargetIsSessionLong();
+    void failure_directRefusedEndsAtOnce();
+    void failure_buddyRelayRefusedSendsFrame();
+    void failure_servedNodeSendsFrame();
 };
 
 // ---------------------------------------------------------------------------
@@ -1004,10 +1013,12 @@ void tst_NatRendezvousPaths::foreign_requestToPeersServer()
     QCOMPARE(req.size(), size_t{1});
     QCOMPARE(req[0].to, Endpoint(kForeignIP, kForeignObf));
     QCOMPARE(req[0].serverKey, kForeignKey);
-    QCOMPARE(req[0].payload.size(), qsizetype{9});
+    qDebug() << "foreign 0xA6 payload" << req[0].payload.toHex();
+    QCOMPARE(req[0].payload.size(), qsizetype{25});
     QCOMPARE(peekUInt32(bytes(req[0].payload)), 77u);
     QCOMPARE(peekUInt32(bytes(req[0].payload) + 4), 0u);   // we are not logged in there
     QCOMPARE(uint8(req[0].payload[8]), uint8{CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED});
+    QCOMPARE(req[0].payload.mid(9), hashBytes(f.env->hash));   // eNode-go#4: our hash follows
 
     // re-sent every 5 s, 3 times in all
     for (int i = 0; i < 4; ++i)
@@ -1219,6 +1230,49 @@ void tst_NatRendezvousPaths::foreign_target_noReciprocalRequest()
     QCOMPARE(f.env->udpWith(OP_EDONKEYPROT, OP_SERVER_NATT_KEEPALIVE).size(), size_t{9});
     f.advance(NatRendezvous::kQuicTargetFallbackMs + 1000);
     QVERIFY(f.env->quicDials.empty());
+}
+
+void tst_NatRendezvousPaths::foreign_target_hashKeysPunchOnly()
+{
+    // eNode-go#4: a 0x37 with requester ID 0 may carry the requester's hash (0x80 set). We
+    // require obfuscation: the punches are keyed with that hash, but the attempt stays keyed
+    // by the requester's address and never joins an attempt for that hash.
+    HubFixture f;
+    logInLugdunum(f);
+    f.env->connectOptions = CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    Hash16 claimed;
+    claimed.fill(0x42);
+    const uint8 flags = 0x80 | CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    const QByteArray body = notice(kPeerIP, kPeerUdp, 0, flags, &claimed);
+    qDebug() << "0x37 with hash" << body.toHex();
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, body));
+    auto list = f.hub->attempts();
+    QCOMPARE(list.size(), size_t{1});
+    QVERIFY(list[0]->foreignWake);
+    QVERIFY(!list[0]->peer.hashKnown);                        // not an identity
+    QVERIFY(list[0]->peer.cryptHashKnown);
+    QCOMPARE(list[0]->peer.cryptHash, claimed);
+    QCOMPARE(list[0]->startKey, QStringLiteral("ep:%1").arg(kPeerIP.toString()));
+    const auto punches = f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+    qDebug() << "punches" << punches.size() << "encrypted" << (punches.empty() ? false : punches[0].encrypted);
+    QCOMPARE(punches.size(), size_t{1});
+    QVERIFY(punches[0].encrypted);
+    QCOMPARE(punches[0].cryptHash, claimed);
+
+    // A second wake from another address naming the same hash is its own attempt.
+    const Address other = Address::fromString(QStringLiteral("8.8.8.8"));
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(other, kPeerUdp, 0, flags, &claimed)));
+    QCOMPARE(f.hub->attempts().size(), size_t{2});
+    QCOMPARE(f.hub->attempts()[0]->peerUdp, Endpoint(kPeerIP, kPeerUdp));   // not redirected
+
+    // Without a hash and with us requiring obfuscation, the punch stays plain as before.
+    HubFixture g;
+    logInLugdunum(g);
+    g.env->connectOptions = CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUESTED | CONNECT_OPT_CRYPT_REQUIRED;
+    QVERIFY(g.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 0, flags & 0x07)));
+    const auto plain = g.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+    QCOMPARE(plain.size(), size_t{1});
+    QVERIFY(!plain[0].encrypted);
 }
 
 void tst_NatRendezvousPaths::foreign_target_requestersKeptApart()
@@ -1546,12 +1600,13 @@ void tst_NatRendezvousPaths::kad_rendezvousFromBuddy()
     QByteArray r(33 + 7, '\0');
     auto* p = reinterpret_cast<uint8*>(r.data());
     std::memset(p, 0x42, 16);                       // requester hash
-    p[16] = CONNECT_OPT_NATT_ENDPOINT_HINT;
+    p[16] = CONNECT_OPT_NATT_ENDPOINT_HINT | CONNECT_OPT_NATT_QUIC;
     std::memset(p + 17, 0xF0, 16);                  // file hash
     pokeUInt32(p + 33, kPeerIP.toNetworkUint32());  // self-reported tail
     pokeUInt16(p + 37, 7777);
 
     const Endpoint seen(Address::fromString(QStringLiteral("8.8.8.8")), 6000);
+    f.env->quic = true;
     QVERIFY(f.hub->handleRendezvousFromBuddy(seen, p, uint32(r.size())));
     auto list = f.hub->attempts();
     QCOMPARE(list.size(), size_t{1});
@@ -1562,6 +1617,7 @@ void tst_NatRendezvousPaths::kad_rendezvousFromBuddy()
 
     // a private observed address falls back to the tail
     HubFixture g;
+    g.env->quic = true;
     QVERIFY(g.hub->handleRendezvousFromBuddy(Endpoint(Address::fromString(QStringLiteral("10.0.0.5")), 6000),
                                              p, uint32(r.size())));
     QCOMPARE(g.hub->attempts().front()->peerUdp, Endpoint(kPeerIP, 7777));
@@ -1582,7 +1638,7 @@ QByteArray rendezvousBody(const QByteArray& block)
     QByteArray r(33 + 7, '\0');
     auto* p = reinterpret_cast<uint8*>(r.data());
     std::memset(p, 0x42, 16);
-    p[16] = CONNECT_OPT_NATT_ENDPOINT_HINT;
+    p[16] = CONNECT_OPT_NATT_ENDPOINT_HINT | CONNECT_OPT_NATT_QUIC;
     std::memset(p + 17, 0xF0, 16);
     return r + block;
 }
@@ -1643,6 +1699,7 @@ void tst_NatRendezvousPaths::kad_rendezvousUdp6Block()
     {
         HubFixture f;
         f.env->publicIPv6 = {};
+        f.env->quic = true;
         const QByteArray r = rendezvousBody(udp6Element(kRequesterV6, 5662));
         QVERIFY(f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
         QCOMPARE(f.hub->attempts().front()->peerUdp6.port(), uint16{0});
@@ -1651,6 +1708,7 @@ void tst_NatRendezvousPaths::kad_rendezvousUdp6Block()
     {
         HubFixture f;
         f.env->publicIPv6 = kOurV6;
+        f.env->quic = true;
         QByteArray r = rendezvousBody(udp6Element(kRequesterV6, 5662) + QByteArray("\x02\x09", 2));
         QVERIFY(f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
         QCOMPARE(f.hub->attempts().front()->peerUdp6.port(), uint16{0});
@@ -1833,6 +1891,244 @@ void tst_NatRendezvousPaths::foreign_target_plainBurstWithoutKey()
         QCOMPARE(k.to, Endpoint(kServerIP, kObfPort));
     }
     theApp.setPublicIP(kOurIP.toNetworkUint32());
+}
+
+// ---------------------------------------------------------------------------
+// Failure frame
+// ---------------------------------------------------------------------------
+
+namespace {
+
+QByteArray failureFrame(const Hash16& id, FailReason reason)
+{
+    return hashBytes(id) + QByteArray(1, char(reason));
+}
+
+void deliverFailure(HubFixture& f, const QByteArray& frame, const Endpoint& from)
+{
+    f.hub->handleFrame(OP_NATT_FRAME_FAILED, bytes(frame), uint32(frame.size()), from, true);
+}
+
+/// OP_REASKCALLBACKUDP payload with a rendezvous envelope.
+QByteArray rendezvousEnvelope(uint8 opts)
+{
+    QByteArray env(73, '\0');
+    auto* e = reinterpret_cast<uint8*>(env.data());
+    std::memset(e, 0xB0, 16);
+    e[32] = OP_RENDEZVOUS;
+    std::memset(e + 33, 0x42, 16);
+    e[49] = opts;
+    std::memset(e + 50, 0xF0, 16);
+    return env;
+}
+
+} // namespace
+
+void tst_NatRendezvousPaths::failure_buddyUnknownTargetEndsAttempt()
+{
+    HubFixture f;
+    f.env->isKadConnected = true;
+    f.env->quic = true;
+    const PeerInfo peer = kadPeer();
+    QVERIFY(f.hub->start(peer));
+
+    // not from the buddy, wrong ID, too short, zero ID: ignored
+    deliverFailure(f, failureFrame(peer.buddyID, FailReason::UnknownTarget), Endpoint(kBuddyIP, kBuddyPort + 1));
+    Hash16 other{};
+    other.fill(0x77);
+    deliverFailure(f, failureFrame(other, FailReason::UnknownTarget), peer.buddyEndpoint);
+    deliverFailure(f, failureFrame(peer.buddyID, FailReason::UnknownTarget).left(16), peer.buddyEndpoint);
+    deliverFailure(f, failureFrame(Hash16{}, FailReason::UnknownTarget), peer.buddyEndpoint);
+    QVERIFY(!f.hub->attempts().front()->finished);
+
+    // surplus bytes are read past
+    deliverFailure(f, failureFrame(peer.buddyID, FailReason::UnknownTarget) + "xx", peer.buddyEndpoint);
+    QVERIFY(f.hub->attempts().front()->finished);
+    QCOMPARE(f.env->failed.size(), size_t{1});
+    QVERIFY(f.hub->hasFailed(peer));
+
+    // a gone buddy is not for the session: a new Kad search may name the next one
+    f.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(!f.hub->hasFailed(peer));
+    QVERIFY(f.hub->canStart(peer));
+}
+
+void tst_NatRendezvousPaths::failure_refusedRepeatsThenRetriesLater()
+{
+    HubFixture f;
+    f.env->isKadConnected = true;
+    f.env->quic = true;
+    const PeerInfo peer = kadPeer();
+    QVERIFY(f.hub->start(peer));
+    const QByteArray refused = failureFrame(peer.buddyID, FailReason::Refused);
+
+    // requests left: each repeat may pass
+    deliverFailure(f, refused, peer.buddyEndpoint);
+    QVERIFY(!f.hub->attempts().front()->finished);
+    for (uint32 i = 1; i < KadBuddyNatPath::kMaxRequests; ++i)
+        f.advance(KadBuddyNatPath::kRepeatMs);
+    QCOMPARE(f.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).size(), size_t{KadBuddyNatPath::kMaxRequests});
+
+    // the last one refused too: over, but only for a while
+    deliverFailure(f, refused, peer.buddyEndpoint);
+    QCOMPARE(f.env->failed.size(), size_t{1});
+    QVERIFY(f.hub->hasFailed(peer));
+    f.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(!f.hub->hasFailed(peer));
+
+    // a refused attempt that later times out also cools down only
+    HubFixture g;
+    g.env->isKadConnected = true;
+    g.env->quic = true;
+    QVERIFY(g.hub->start(peer));
+    deliverFailure(g, refused, peer.buddyEndpoint);
+    g.advance(NatRendezvous::kAttemptTimeoutMs + 1);
+    QCOMPARE(g.env->failed.size(), size_t{1});
+    g.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(!g.hub->hasFailed(peer));
+}
+
+void tst_NatRendezvousPaths::failure_noTransportFromTargetIsSessionLong()
+{
+    HubFixture f;
+    f.env->isKadConnected = true;
+    f.env->quic = true;
+    const PeerInfo peer = kadPeer();
+    QVERIFY(f.hub->start(peer));
+
+    // the target's address but another hash: ignored
+    Hash16 other{};
+    other.fill(0x77);
+    deliverFailure(f, failureFrame(other, FailReason::NoTransport), Endpoint(kPeerIP, 40000));
+    QVERIFY(!f.hub->attempts().front()->finished);
+
+    // from the target's address (any port), naming its hash
+    deliverFailure(f, failureFrame(peer.hash, FailReason::NoTransport), Endpoint(kPeerIP, 40000));
+    QCOMPARE(f.env->failed.size(), size_t{1});
+    f.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(f.hub->hasFailed(peer));
+
+    // after the peer's handoff the frame no longer counts
+    HubFixture g;
+    g.env->isKadConnected = true;
+    g.env->quic = true;
+    QVERIFY(g.hub->start(peer));
+    auto list = g.hub->attempts();
+    const_cast<Attempt*>(list.front())->peerHandoffSeen = true;
+    deliverFailure(g, failureFrame(peer.hash, FailReason::NoTransport), Endpoint(kPeerIP, 40000));
+    QVERIFY(!g.hub->attempts().front()->finished);
+}
+
+void tst_NatRendezvousPaths::failure_directRefusedEndsAtOnce()
+{
+    HubFixture f;
+    f.env->quic = true;
+    const PeerInfo peer = directPeer();
+    QVERIFY(f.hub->start(peer));
+    deliverFailure(f, failureFrame(peer.hash, FailReason::Refused), peer.kadEndpoint);
+    QCOMPARE(f.env->failed.size(), size_t{1});
+    QVERIFY(f.hub->hasFailed(peer));
+    f.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(!f.hub->hasFailed(peer));
+
+    // the source side: a limit held a request back
+    HubFixture s;
+    s.env->quic = true;
+    Hash16 requester{};
+    requester.fill(0x44);
+    s.hub->refuseDirectUdp(requester.data(), peer.kadEndpoint, CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_NATT_QUIC);
+    const auto frames = s.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED);
+    QCOMPARE(frames.size(), size_t{1});
+    QCOMPARE(frames[0].to, peer.kadEndpoint);
+    QCOMPARE(frames[0].payload, failureFrame(s.env->hash, FailReason::Refused));
+    QVERIFY(frames[0].encrypted);
+    QCOMPARE(frames[0].cryptHash, requester);
+
+    // not served here anyway (no QUIC): nothing
+    HubFixture n;
+    n.hub->refuseDirectUdp(requester.data(), peer.kadEndpoint, CONNECT_OPT_NATT_QUIC);
+    QVERIFY(n.env->udp.empty());
+}
+
+void tst_NatRendezvousPaths::failure_buddyRelayRefusedSendsFrame()
+{
+    HubFixture f;
+    const Endpoint requester(Address::fromString(QStringLiteral("1.0.0.1")), 6000);
+    QByteArray env = rendezvousEnvelope(CONNECT_OPT_NATT_ENDPOINT_HINT | CONNECT_OPT_CRYPT_SUPPORTED);
+
+    f.hub->handleBuddyRelayRefused(requester, bytes(env), 73, FailReason::UnknownTarget);
+    auto frames = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED);
+    QCOMPARE(frames.size(), size_t{1});
+    QCOMPARE(frames[0].to, requester);
+    QCOMPARE(frames[0].payload, QByteArray(16, '\xB0') + QByteArray(1, char(FailReason::UnknownTarget)));
+    QVERIFY(frames[0].encrypted);                       // keyed with the requester's hash
+    QCOMPARE(hashBytes(frames[0].cryptHash), QByteArray(16, '\x42'));
+
+    // one per address every 3 s
+    f.hub->handleBuddyRelayRefused(requester, bytes(env), 73, FailReason::Refused);
+    QCOMPARE(f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED).size(), size_t{1});
+    f.advance(NatRendezvous::kFailurePerIpMs);
+    f.hub->handleBuddyRelayRefused(requester, bytes(env), 73, FailReason::Refused);
+    frames = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED);
+    QCOMPARE(frames.size(), size_t{2});
+    QCOMPARE(uint8(frames[1].payload[16]), uint8(FailReason::Refused));
+
+    // no crypt bit: plain; a stock reask or a banned requester: nothing
+    HubFixture g;
+    QByteArray plain = rendezvousEnvelope(CONNECT_OPT_NATT_ENDPOINT_HINT);
+    g.hub->handleBuddyRelayRefused(requester, bytes(plain), 73, FailReason::UnknownTarget);
+    QVERIFY(!g.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED).front().encrypted);
+    HubFixture h;
+    QByteArray stock = plain;
+    stock[20] = 1;                                     // real file hash
+    h.hub->handleBuddyRelayRefused(requester, bytes(stock), 73, FailReason::UnknownTarget);
+    h.env->banned.insert(requester.address().toString());
+    h.hub->handleBuddyRelayRefused(requester, bytes(plain), 73, FailReason::UnknownTarget);
+    QVERIFY(h.env->udp.empty());
+}
+
+void tst_NatRendezvousPaths::failure_servedNodeSendsFrame()
+{
+    const Endpoint seen(Address::fromString(QStringLiteral("8.8.8.8")), 6000);
+
+    // the requester names no QUIC, we have no IPv6 for its handoff: no shared transport
+    {
+        HubFixture f;
+        f.env->quic = true;
+        f.env->publicIPv6 = {};
+        QByteArray r = rendezvousBody({});
+        r[16] = char(CONNECT_OPT_NATT_ENDPOINT_HINT | CONNECT_OPT_CRYPT_SUPPORTED);
+        QVERIFY(!f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
+        QVERIFY(f.hub->attempts().empty());
+        const auto frames = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED);
+        QCOMPARE(frames.size(), size_t{1});
+        QCOMPARE(frames[0].to, seen);
+        QCOMPARE(frames[0].payload, failureFrame(f.env->hash, FailReason::NoTransport));
+        QVERIFY(frames[0].encrypted);
+    }
+    // an older eMule Qt names QUIC in the tail hint only: served
+    {
+        HubFixture f;
+        f.env->quic = true;
+        QByteArray r = rendezvousBody({});
+        r[16] = char(CONNECT_OPT_NATT_ENDPOINT_HINT);
+        r[39] = 2;
+        QVERIFY(f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
+        QVERIFY(f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED).empty());
+    }
+    // a second requester from the same address within 5 s: refused for now
+    {
+        HubFixture f;
+        f.env->quic = true;
+        QByteArray r = rendezvousBody({});
+        QVERIFY(f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
+        std::memset(r.data(), 0x43, 16);
+        QVERIFY(!f.hub->handleRendezvousFromBuddy(seen, bytes(r), uint32(r.size())));
+        const auto frames = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_FAILED);
+        QCOMPARE(frames.size(), size_t{1});
+        QCOMPARE(frames[0].payload, failureFrame(f.env->hash, FailReason::Refused));
+        QVERIFY(!frames[0].encrypted);                  // its opts take no obfuscation
+    }
 }
 
 QTEST_GUILESS_MAIN(tst_NatRendezvousPaths)

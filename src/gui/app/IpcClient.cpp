@@ -65,6 +65,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetSharedFilePriority: return QStringLiteral("SetSharedFilePriority");
     case T::SetPowerShareMode:    return QStringLiteral("SetPowerShareMode");
     case T::ReloadSharedFiles:    return QStringLiteral("ReloadSharedFiles");
+    case T::RetryFailedHashes:    return QStringLiteral("RetryFailedHashes");
     case T::GetEd2kLink:          return QStringLiteral("GetEd2kLink");
     case T::GetFriends:           return QStringLiteral("GetFriends");
     case T::AddFriend:            return QStringLiteral("AddFriend");
@@ -549,6 +550,8 @@ void IpcClient::disconnectFromDaemon()
 
     m_handshaked = false;
     m_sharedHashing = 0;
+    m_sharedHashFailed = 0;
+    m_sharedHashPaused = 0;
     failPendingRequests();
 
     dropConnection();
@@ -1587,6 +1590,8 @@ void IpcClient::onConnectionLost()
     m_keepaliveTimeoutTimer.stop();
     m_handshaked = false;
     m_sharedHashing = 0;
+    m_sharedHashFailed = 0;
+    m_sharedHashPaused = 0;
     failPendingRequests();
     // The core went away on its own; a timeout or a refusal has set its state already
     if (m_coreLink == CoreLink::Ready || m_coreLink == CoreLink::Loading
@@ -1758,6 +1763,8 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
     case IpcMsgType::PushSharedFileRemoved: emit sharedFileRemoved(msg); break;
     case IpcMsgType::PushSharedHashing:
         m_sharedHashing = static_cast<int>(msg.fieldInt(0));
+        m_sharedHashFailed = static_cast<int>(msg.fieldInt(3));
+        m_sharedHashPaused = static_cast<int>(msg.fieldInt(4));
         emit sharedHashingChanged(m_sharedHashing, static_cast<int>(msg.fieldInt(1)), msg.fieldInt(2));
         break;
     case IpcMsgType::PushUploadUpdate:     emit uploadUpdated(msg); break;
@@ -1949,6 +1956,8 @@ void IpcClient::resetConnection()
     m_keepaliveTimeoutTimer.stop();
     m_handshaked = false;
     m_sharedHashing = 0;
+    m_sharedHashFailed = 0;
+    m_sharedHashPaused = 0;
     failPendingRequests();
 
     dropConnection();

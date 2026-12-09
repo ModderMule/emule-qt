@@ -82,7 +82,27 @@ public:
 
     /// The blob store (null before the first setConfig).
     [[nodiscard]] const Ed3kProxyStore* store() const { return m_store.get(); }
+    /// An upload queue root served as proxy (a blob's link id, or a whole blob's root):
+    /// its name and size, both empty while the Check runs. nullopt: not ours.
+    [[nodiscard]] std::optional<std::pair<QString, std::uint64_t>> uploadOf(const Key& root) const;
     [[nodiscard]] bool seedDefault() const { return m_prefs.proxyCacheSeed; }
+
+    /// Where a link fetched for a node stands (Hoster window, read-only)
+    enum class ServedState { Checking, Fetching, Waiting, Complete, Ended };
+    /// A link fetched for a node: one row per node and link, kept a while after its stream
+    /// ended (a node asks for one link at a time).
+    struct ServedRow {
+        std::uint64_t id = 0;     ///< stable while listed
+        QByteArray node;          ///< the asking node, 16 bytes
+        QString link;
+        QString host;
+        QString name;             ///< empty until the Check
+        std::uint64_t size = 0;   ///< 0 until the Check
+        std::uint64_t done = 0;   ///< bytes held in the cache
+        ServedState state = ServedState::Checking;
+    };
+    /// Links fetched for nodes, oldest first.
+    [[nodiscard]] QList<ServedRow> served() const;
     /// The user removes a blob (the engine forgets it). False: none.
     bool removeBlob(const Key& linkId, std::uint64_t size);
     /// Seeding of one blob on/off. False: none.
@@ -169,6 +189,18 @@ private:
         qint64 failedAt = 0;          ///< ms of the first of them
     };
     using FetchId = std::uint64_t;
+    /// served(): one per node and link
+    struct Served {
+        QByteArray node;
+        Key linkId{};
+        QString link;
+        QString host;
+        QString name;
+        std::uint64_t size = 0;
+        bool accepted = false;   ///< the Check passed
+        std::optional<std::uint64_t> ask;   ///< its live stream
+        qint64 endedAt = 0;      ///< ms the stream ended
+    };
     /// Info kept from asks for fetches of the same blob (name, host).
     struct Known {
         QString link;
@@ -199,6 +231,12 @@ private:
     void onEvent(const PolledEvent& event, bool* handled);
     void onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
     void onAsk(std::uint64_t ask, const Key& linkId, const QString& link, const QString& host, std::optional<std::uint64_t> size);
+    /// served(): a stream of @p node for @p linkId began / passed the Check / ended
+    void servedAsked(std::uint64_t ask, const QByteArray& node, const Key& linkId, const QString& link, const QString& host);
+    void servedChecked(std::uint64_t ask, const QString& name, std::uint64_t size);
+    void servedEnded(std::uint64_t ask);
+    /// Rows ended long ago go; at most kServedMax
+    void sweepServed();
     /// After the link checks: the resolver's Check.
     void startCheck(Ask a);
     /// The Check told no size: an open, held at its first byte, tells it.
@@ -323,6 +361,8 @@ private:
     bool m_stateDirty = false;
     bool m_stateLoaded = false;             ///< given back to this engine (credits were on), or none saved
     QTimer m_timer;                         ///< ask timeouts, ads, sweep
+    std::map<std::uint64_t, Served> m_served;   ///< ServedRow::id → row
+    std::uint64_t m_nextServed = 1;
 };
 
 } // namespace eMule::ed3k

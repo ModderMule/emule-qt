@@ -23,6 +23,7 @@ struct FolderTreeModel::Node {
     bool fetched = false;
     bool fetching = false;
     bool added = false;   // addRoot(): not in the drive list
+    bool server = false;  // a NAS: no folder, its shares below (Finder Locations)
     Node* parent = nullptr;
     std::vector<std::unique_ptr<Node>> children;
 };
@@ -89,19 +90,23 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
     case Qt::DisplayRole:
         return n->label;
     case Qt::ToolTipRole:
-        return QDir::toNativeSeparators(n->path);
+        return n->server ? n->label : QDir::toNativeSeparators(n->path);
     case PathRole:
         return n->path;
     case Qt::DecorationRole:
+        if (n->server)
+            return QApplication::style()->standardIcon(QStyle::SP_ComputerIcon);
+        if (n->parent && n->parent->server)
+            return QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon);
         if (n->parent != m_root.get())
             return QApplication::style()->standardIcon(QStyle::SP_DirIcon);
         return QApplication::style()->standardIcon(n->added ? QStyle::SP_DriveNetIcon : QStyle::SP_DriveHDIcon);
     case Qt::CheckStateRole:
-        if (m_checkable)
+        if (m_checkable && !n->server)
             return m_checked.contains(n->path) ? Qt::Checked : Qt::Unchecked;
         break;
     case Qt::FontRole:
-        if (m_checkable && hasCheckedBelow(n->path)) {
+        if (m_checkable && hasCheckedBelow(n)) {
             QFont font;
             font.setBold(true);
             return font;
@@ -115,7 +120,7 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
 
 bool FolderTreeModel::setData(const QModelIndex& index, const QVariant& value, int role)
 {
-    if (!m_checkable || role != Qt::CheckStateRole || !index.isValid())
+    if (!m_checkable || role != Qt::CheckStateRole || !index.isValid() || nodeOf(index)->server)
         return false;
     const QString path = nodeOf(index)->path;
     if (value.toInt() == Qt::Checked)
@@ -134,7 +139,7 @@ Qt::ItemFlags FolderTreeModel::flags(const QModelIndex& index) const
     if (!index.isValid())
         return Qt::NoItemFlags;
     Qt::ItemFlags f = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-    if (m_checkable)
+    if (m_checkable && !nodeOf(index)->server)
         f |= Qt::ItemIsUserCheckable;
     return f;
 }
@@ -249,15 +254,39 @@ void FolderTreeModel::load(Node* node)
             emit homeKnown(home);
         }
         if (!rows.isEmpty()) {
-            beginInsertRows(indexOf(node), 0, int(rows.size()) - 1);
+            // network shares go under a node of their server (roots only)
+            std::vector<std::unique_ptr<Node>> fresh;
             for (const FolderEntry& e : rows) {
+                Node* parent = node;
+                if (!e.server.isEmpty()) {
+                    const auto it = std::ranges::find_if(fresh, [&e](const auto& n) {
+                        return n->server && n->label.compare(e.server, Qt::CaseInsensitive) == 0;
+                    });
+                    if (it != fresh.end()) {
+                        parent = it->get();
+                    } else {
+                        auto server = std::make_unique<Node>();
+                        server->label = e.server;
+                        server->server = true;
+                        server->fetched = true;
+                        server->parent = node;
+                        parent = server.get();
+                        fresh.push_back(std::move(server));
+                    }
+                }
                 auto child = std::make_unique<Node>();
                 child->label = e.label;
                 child->path = e.path;
                 child->hasChildren = e.hasSubfolders;
-                child->parent = node;
-                node->children.push_back(std::move(child));
+                child->parent = parent;
+                if (parent == node)
+                    fresh.push_back(std::move(child));
+                else
+                    parent->children.push_back(std::move(child));
             }
+            beginInsertRows(indexOf(node), 0, int(fresh.size()) - 1);
+            for (auto& child : fresh)
+                node->children.push_back(std::move(child));
             endInsertRows();
         } else if (node != m_root.get()) {
             const QModelIndex idx = indexOf(node);
@@ -283,15 +312,24 @@ void FolderTreeModel::stepReveal()
         best = next;
         next = nullptr;
         qsizetype longest = -1;   // "/Volumes/X" before "/" on macOS
+        // a server node is no folder: its shares count as the level's own
+        std::vector<Node*> level;
         for (const auto& child : best->children) {
+            if (!child->server)
+                level.push_back(child.get());
+            else
+                for (const auto& share : child->children)
+                    level.push_back(share.get());
+        }
+        for (Node* child : level) {
             const QString key = SharedDirState::dirKey(child->path);
             if (key == m_revealKey) {
                 m_revealKey.clear();
-                emit revealed(indexOf(child.get()));
+                emit revealed(indexOf(child));
                 return;
             }
             if (SharedDirState::isBelowKey(m_revealKey, key) && key.size() > longest) {
-                next = child.get();
+                next = child;
                 longest = key.size();
             }
         }
@@ -330,9 +368,13 @@ void FolderTreeModel::insertRoot(const QString& path, const QString& label)
     endInsertRows();
 }
 
-bool FolderTreeModel::hasCheckedBelow(const QString& path) const
+bool FolderTreeModel::hasCheckedBelow(const Node* node) const
 {
-    const QString key = SharedDirState::dirKey(path);
+    if (node->server)
+        return std::ranges::any_of(node->children, [this](const auto& share) {
+            return m_checked.contains(share->path) || hasCheckedBelow(share.get());
+        });
+    const QString key = SharedDirState::dirKey(node->path);
     return std::ranges::any_of(m_checked, [&key](const QString& checked) {
         return SharedDirState::isBelowKey(SharedDirState::dirKey(checked), key);
     });

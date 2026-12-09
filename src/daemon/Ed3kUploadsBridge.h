@@ -30,6 +30,9 @@ void setUploads(ed3k::Ed3kUploads* uploads);
 /// Appends the ed3k rows to GetUploads' two lists.
 void appendRows(QCborArray& uploading, QCborArray& waiting);
 
+/// The user name (Hello.nick) of a node in the upload queue, by its 16 id bytes; empty: not there.
+[[nodiscard]] QString nickOf(const QByteArray& node);
+
 /// GetClientDetails key of an ed3k row: "ed3k:<node hex>", "ed3k:anon:<node hex>" for the
 /// anonymous node's queue (an eD2K user hash is 32 hex too, so the prefix tells them apart).
 [[nodiscard]] bool isDetailsKey(const QString& key);

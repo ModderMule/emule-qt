@@ -10,6 +10,7 @@
 #include "Ed3kJdResolver.h"
 #include "Ed3kSession.h"
 #include "Ed3kShared.h"
+#include "app/AppConfig.h"
 #include "archive/ArchiveVolumeWriter.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ArgStr.h"
@@ -252,8 +253,9 @@ void Ed3kHosterUpload::setNetwork(const QString& proxy, const QString& bind, boo
     m_proxy = proxy;
     m_bind = bind;
     m_blocked = blocked;
+    // UA for API uploads; a JD session UA overrides it per request
     if (m_worker)
-        m_worker->configure({m_proxy, m_bind, {}, m_rate});
+        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate});
 }
 
 void Ed3kHosterUpload::setRate(std::uint64_t bytesPerSecond)
@@ -399,11 +401,8 @@ bool Ed3kHosterUpload::action(const QString& id, const QString& what)
     } else if (what == QLatin1StringView("remove") || what == QLatin1StringView("deleteRemote")) {
         stopRunning();
         withdraw(*j);
-        if (what == QLatin1StringView("deleteRemote") && m_worker)
-            for (const UploadVolume& v : j->volumes)
-                for (const UploadLink& l : v.links)
-                    m_deletes[m_worker->deleteRemote(l.host, l.url, l.deleteUrl, lockerupAccount(l.host))] =
-                        QStringLiteral("%1 at %2").arg(v.name, l.host);
+        if (what == QLatin1StringView("deleteRemote"))
+            deleteRemote(*j);
         unshareVolumes(*j);
         if (!j->dir.isEmpty())
             QDir(j->dir).removeRecursively();
@@ -471,6 +470,8 @@ QJsonObject Ed3kHosterUpload::hostsJson() const
                                {QStringLiteral("domains"), QJsonArray::fromStringList(h.domains)},
                                {QStringLiteral("login"), h.login},
                                {QStringLiteral("maxSize"), double(h.maxSize)},
+                               {QStringLiteral("apiKey"), h.apiKey},
+                               {QStringLiteral("chunked"), h.chunked},
                                {QStringLiteral("account"), account},
                                {QStringLiteral("chosen"), m_prefs.hosts.contains(account.isEmpty() ? h.host : account)}});
     }
@@ -722,24 +723,28 @@ void Ed3kHosterUpload::startPack(UploadJob& job)
                 }
             }
         }
-        // a repack must give the volumes uploaded before
+        // a repack must give the volumes uploaded before; an external tool may not (rar output is not
+        // deterministic): then the job starts over with the new set
+        bool renewed = false;
         if (error.isEmpty() && !oldRoots.empty() && !oldRoots.front().isEmpty()) {
             const bool same = oldRoots.size() == out.size()
                               && std::ranges::equal(oldRoots, out, [](const QByteArray& a, const UploadVolume& b) { return a == b.root; });
-            if (!same)
+            if (!same && external)
+                renewed = true;
+            else if (!same)
                 error = QStringLiteral("packed again, the volumes differ: start a new upload");
         }
         QMetaObject::invokeMethod(
             self.data(),
-            [self, id, out = std::move(out), error] {
+            [self, id, out = std::move(out), error, renewed] {
                 if (self)
-                    self->onPacked(id, out, error);
+                    self->onPacked(id, out, error, renewed);
             },
             Qt::QueuedConnection);
     });
 }
 
-void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error)
+void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error, bool renewed)
 {
     if (m_packing && m_packing->job == id)
         m_packing.reset();
@@ -760,6 +765,18 @@ void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolum
         save();
         emit changed();
         return;
+    }
+    if (renewed) {
+        // the old volumes no longer fit together with new ones: their links go, all upload again
+        logHosterUploadWarning(QStringLiteral("hoster upload: %1 packed again by the external tool into different volumes: "
+                                              "old links withdrawn and deleted at the hosters, uploading all again")
+                                   .arg(j->name));
+        unpublishLinks(*j);
+        deleteRemote(*j);
+        unshareVolumes(*j);
+        j->volumes.clear();
+        j->published = false;
+        j->manifestRoot.clear();
     }
     if (j->volumes.size() == volumes.size()) {
         // repacked: same roots, the links and keys stay
@@ -1147,9 +1164,25 @@ void Ed3kHosterUpload::publish(UploadJob& job)
 
 void Ed3kHosterUpload::withdraw(UploadJob& job)
 {
-    auto* eng = m_session.engine();
     job.withdrawn = true;
     job.published = false;
+    unpublishLinks(job);
+    unshareVolumes(job);
+}
+
+void Ed3kHosterUpload::deleteRemote(const UploadJob& job)
+{
+    if (!m_worker)
+        return;
+    for (const UploadVolume& v : job.volumes)
+        for (const UploadLink& l : v.links)
+            if (const quint64 task = m_worker->deleteRemote(l.host, l.url, l.deleteUrl, lockerupAccount(l.host)))
+                m_deletes[task] = QStringLiteral("%1 at %2").arg(v.name, l.host);
+}
+
+void Ed3kHosterUpload::unpublishLinks(const UploadJob& job)
+{
+    auto* eng = m_session.engine();
     if (!eng)
         return;
     const auto t = m_session.now();
@@ -1165,7 +1198,6 @@ void Ed3kHosterUpload::withdraw(UploadJob& job)
         if (!aliases.empty())
             (void)eng->unpublishAlias(t, aliases);
     }
-    unshareVolumes(job);
 }
 
 void Ed3kHosterUpload::shareVolumes(UploadJob& job)
@@ -1270,7 +1302,7 @@ void Ed3kHosterUpload::ensureWorker()
         connect(m_worker.get(), &lockerup::Worker::hostsListed, this, [this](quint64, const QList<lockerup::HostInfo>& hosts) {
             m_hosts.clear();
             for (const lockerup::HostInfo& h : hosts)
-                m_hosts.push_back(UploadHostInfo{h.host.toLower(), h.domains, h.login, h.maxSize});
+                m_hosts.push_back(UploadHostInfo{h.host.toLower(), h.domains, h.login, h.maxSize, h.apiKey, h.chunked});
             // what tooLarge taught this run stays
             for (UploadHostInfo& h : m_hosts)
                 if (const auto it = m_hostLimits.find(h.host); it != m_hostLimits.end() && (!h.maxSize || it->second < h.maxSize))
@@ -1308,7 +1340,7 @@ void Ed3kHosterUpload::ensureWorker()
     if (!m_worker->isRunning()) {
         if (!m_worker->start())
             return;
-        m_worker->configure({m_proxy, m_bind, {}, m_rate});
+        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate});
         m_hostsAsked = false;
     }
     if (!m_hostsAsked) {
@@ -1335,7 +1367,7 @@ std::optional<lockerup::Account> Ed3kHosterUpload::lockerupAccount(const QString
     const auto a = accountFor(domain);
     if (!a)
         return std::nullopt;
-    lockerup::Account out{a->user, a->password, {}};
+    lockerup::Account out{a->user, a->password, {}, a->uploadKey, a->chunkedUpload};
     // the resolver's saved login (an API token, as for Keep2Share sites) spares a login and its captcha
     if (!a->session.isEmpty())
         out.token = QJsonDocument::fromJson(a->session).object().value(QStringLiteral("auth_token")).toString();

@@ -52,9 +52,13 @@ Status renameSharedFile(const QString& hashHex, const QString& newName);
 /// other file is renamed on disk (MorphXT MP_MASSRENAME).
 Status renameFile(const QString& hashHex, const QString& newName);
 Status setDownloadCategory(const QString& hashHex, uint32 category);
-/// #187: the download's temp data to @p dir, which then joins the temp dirs (so it is
-/// found on the next start). A finished file whose completion failed completes into it.
+/// #187: the download's temp data to @p dir (moveTargetDir: a temp dir on its disk takes
+/// it), which then joins the temp dirs (so it is found on the next start). A finished file
+/// whose completion failed completes into @p dir itself.
 Status moveDownload(const QString& hashHex, const QString& dir);
+/// Where "Move to" puts temp data for the chosen @p dir: the temp dir on its disk, so no
+/// new temp dir is made there; else @p dir.
+[[nodiscard]] QString moveTargetDir(const QString& dir);
 /// Whether @p dir can hold part files: absolute, creatable, not an incoming or shared
 /// folder (temp dirs are kept out of the share). Message: why not.
 [[nodiscard]] Status checkTempDir(const QString& dir);

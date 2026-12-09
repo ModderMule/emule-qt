@@ -583,6 +583,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::SetSharedFilePriority: handleSetSharedFilePriority(msg); break;
     case IpcMsgType::SetPowerShareMode: handleSetPowerShareMode(msg); break;
     case IpcMsgType::ReloadSharedFiles: handleReloadSharedFiles(msg); break;
+    case IpcMsgType::RetryFailedHashes: handleRetryFailedHashes(msg); break;
     case IpcMsgType::RehashAllSharedFiles: handleRehashAllSharedFiles(msg); break;
     case IpcMsgType::MigrateEd2kCompat:    handleMigrateEd2kCompat(msg); break;
     case IpcMsgType::GetEd2kLink:       handleGetEd2kLink(msg); break;
@@ -1039,18 +1040,34 @@ void IpcClientHandler::handleRenameFiles(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, results));
 }
 
+namespace {
+
+/// Usenet "Move to" root: the chosen folder, or the Usenet folder of the temp dir on its disk
+QString usenetMoveRoot(const QString& dir, const QString& moveDir)
+{
+    if (samePath(moveDir, dir))
+        return dir;
+    return samePath(moveDir, thePrefs.tempDirs().value(0)) ? thePrefs.usenetTempDir()
+                                                           : QDir(moveDir).filePath(QStringLiteral("Usenet"));
+}
+
+} // namespace
+
 void IpcClientHandler::handleMoveDownloads(const IpcMessage& msg)
 {
     const int network = int(msg.fieldInt(0));
     const QString dir = msg.fieldString(2);
     // part files of these are found in the temp dirs: dir must be fit to be one
     const bool tempDir = network == 1 || network == 3 || network == 4;
-    const ops::Status fit = tempDir ? ops::checkTempDir(dir) : ops::Status{};
+    // a temp dir on the chosen folder's disk takes them: no new temp dir there
+    const QString moveDir = tempDir ? ops::moveTargetDir(dir) : dir;
+    const ops::Status fit = tempDir ? ops::checkTempDir(moveDir) : ops::Status{};
     QCborArray results;
-    bool anyMoved = false;
+    QStringList adopt;   // temp dirs the moved files are in now
     for (const QCborValue& v : msg.fieldArray(1)) {
         const QString id = v.toString();
         QString error = fit.message;
+        QString folder = moveDir;
         if (fit.ok()) {
             switch (network) {
             case 0: {
@@ -1058,21 +1075,24 @@ void IpcClientHandler::handleMoveDownloads(const IpcMessage& msg)
                 error = st.ok() ? QString() : st.message;
                 break;
             }
-            case 1: error = Ed3kDownloadsBridge::moveTo(id, dir); break;
+            case 1: error = Ed3kDownloadsBridge::moveTo(id, dir, moveDir); break;
             case 2: error = BtBridge::moveTo(id, dir); break;
             case 3:
-                error = UsenetBridge::queue() ? UsenetBridge::queue()->moveItem(id, dir)
+                error = UsenetBridge::queue() ? UsenetBridge::queue()->moveItem(id, usenetMoveRoot(dir, moveDir))
                                               : QStringLiteral("Usenet engine unavailable");
                 break;
-            case 4: error = Ed3kHosterBridge::moveTo(id, dir); break;
+            case 4: error = Ed3kHosterBridge::moveTo(id, moveDir, dir, &folder); break;
             default: error = QStringLiteral("unknown network"); break;
             }
         }
-        anyMoved = anyMoved || error.isEmpty();
+        // empty: nothing unfinished went there (a done hoster file)
+        if (error.isEmpty() && !folder.isEmpty() && !adopt.contains(folder))
+            adopt << folder;
         results.append(QCborArray{id, error.isEmpty(), error});
     }
-    if (tempDir && anyMoved)
-        ops::adoptTempDir(dir);
+    if (tempDir)
+        for (const QString& d : adopt)
+            ops::adoptTempDir(d);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, results));
 }
 
@@ -1898,6 +1918,12 @@ void IpcClientHandler::handleReloadSharedFiles(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true));
 }
 
+void IpcClientHandler::handleRetryFailedHashes(const IpcMessage& msg)
+{
+    const int count = theApp.sharedFileList ? theApp.sharedFileList->retryFailedHashes() : 0;
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true, count));
+}
+
 void IpcClientHandler::handleRehashAllSharedFiles(const IpcMessage& msg)
 {
     if (!theApp.sharedFileList) {
@@ -2525,7 +2551,12 @@ QCborMap sessionTotals()
     out.insert(QStringLiteral("bt"), pair(s->btSession().payloadDownBytes, s->btSession().payloadUpBytes));
     out.insert(QStringLiteral("usenet"), pair(s->usenetSession().decodedBytes, 0));
     // peerBytes came from ed3k peers: already in ed3k's recvFile
-    out.insert(QStringLiteral("hoster"), pair(s->hosterSession().hosterBytes, 0));
+    // was: hosterBytes only; + fetched for proxy peers. Proxy pieces to/from peers are
+    // ed3k file bytes (recvFile/sentFile) already
+    const HosterCounters& h = s->hosterSession();
+    // up: lockerup uploads to hosters
+    const uint64 hosterUp = theApp.statsHistory ? theApp.statsHistory->hosterUpBytes() : 0;
+    out.insert(QStringLiteral("hoster"), pair(h.hosterBytes + h.proxyFetchedBytes, hosterUp));
     return out;
 }
 
@@ -2535,6 +2566,12 @@ void IpcClientHandler::handleGetStats(const IpcMessage& msg)
 {
     QCborMap stats = toCborMap(collectStatsSnapshot());
     stats.insert(QStringLiteral("sessionTotals"), sessionTotals());
+    // hoster fetches (own, for proxy peers), KB/s: added to rateDown by the GUI
+    stats.insert(QStringLiteral("rateDownHoster"),
+                 theApp.statsHistory ? static_cast<double>(theApp.statsHistory->hosterDownRate()) : 0.0);
+    // hoster uploads (lockerup), KB/s: added to rateUp by the GUI
+    stats.insert(QStringLiteral("rateUpHoster"),
+                 theApp.statsHistory ? static_cast<double>(theApp.statsHistory->hosterUpRate()) : 0.0);
 
     // Upload SpeedSense, for the status bar pane (MFC CemuleDlg::ShowPing)
     // Also after it gave up and switched the option off: the pane then says why.
@@ -4041,7 +4078,7 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
         bool found = true;
         if (path.isEmpty()) {
             for (const FolderEntry& e : folderRoots())
-                rows.append(QCborArray{e.label, e.path, e.hasSubfolders});
+                rows.append(QCborArray{e.label, e.path, e.hasSubfolders, e.server});
         } else if (!QFileInfo(path).isDir()) {
             found = false;
         } else if (tree) {
@@ -5044,6 +5081,15 @@ bool IpcClientHandler::applyPreferenceA(const QString& key, const QCborValue& va
         for (const QCborValue& v : val.toArray())
             pws.append(v.toString());
         thePrefs.setArchivePasswords(pws);   // read when a job is built
+    }
+    else if (key == QStringLiteral("skippedShareExtensions")) {
+        QStringList exts;
+        for (const QCborValue& v : val.toArray())
+            exts.append(v.toString());
+        const QStringList before = thePrefs.skippedShareExtensions();
+        thePrefs.setSkippedShareExtensions(exts);
+        if (theApp.sharedFileList && thePrefs.skippedShareExtensions() != before)
+            theApp.sharedFileList->reload();   // drop newly skipped, pick up freed ones
     }
     else if (key == QStringLiteral("archiveRecursiveExtract"))
         thePrefs.setArchiveRecursiveExtract(val.toBool());

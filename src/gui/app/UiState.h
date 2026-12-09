@@ -643,7 +643,8 @@ public:
     /// (srchybrid/Preferences.h:198 — m_adwStatsColors[15]), plus our own slots
     /// appended after MFC's: 15 is the Download graph's Usenet line, 16/17 the
     /// Download/Upload graphs' BitTorrent lines.
-    static constexpr int kStatsColorCount = 20;   // 18, 19: ed3k down/up (not in MFC)
+    // 18, 19: ed3k down/up; 20: hoster down; 21, 22: hoster proxy down/up (not in MFC)
+    static constexpr int kStatsColorCount = 23;
 
     /// MFC's factory palette, indexed exactly as CPreferences::ResetStatsColor does
     /// (srchybrid/Preferences.cpp:1817-1821). Slot 11 (the tray meter bar) is an

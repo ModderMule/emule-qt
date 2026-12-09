@@ -379,9 +379,17 @@ void Ed2kServerHolePunchPath::onCallbackNotice(const uint8* data, uint32 size)
     log(QStringLiteral("0x37: id %1 at %2 flags 0x%3")
             .arg(argStr(peer.clientID), argStr(n->udp.toString()), argFmt(n->flags, 2, 16, QLatin1Char('0'))));
     if (foreign) {
-        // Logged in elsewhere: no hash, and crypt bits only when it sent them.
+        // Logged in elsewhere: crypt bits only when it sent them. A hash (eNode-go#4) is the
+        // requester's own claim: it keys our punches, but the attempt stays keyed by address,
+        // so a made-up hash cannot join or redirect an attempt for that hash's real owner.
         peer.kadEndpoint = n->udp;   // keys the attempt by address (NatRendezvous::peerKey)
         peer.cryptKnown = (n->flags & 0x07) != 0;
+        if (peer.hashKnown) {
+            peer.cryptHash = peer.hash;
+            peer.cryptHashKnown = true;
+            peer.hash = {};
+            peer.hashKnown = false;
+        }
         // The requester re-sends its 0xA6: a repeat 0x37 refreshes the port and, once the
         // last burst is done, bursts 0x9F again. The server answers each batch only after
         // a 0x9F (or with a port it already knows, none on eNode-go without our keepalives).

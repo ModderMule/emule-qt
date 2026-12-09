@@ -402,6 +402,7 @@
     <ClCompile Include="app\ToolbarSkin.cpp" />
     <ClCompile Include="app\main.cpp" />
     <ClCompile Include="utils\DialogSizing.cpp" />
+    <ClCompile Include="utils\SpinBoxWidth.cpp" />
     <ClCompile Include="utils\Ed2kLinkImporter.cpp" />
     <ClCompile Include="utils\HttpCacheLinkImporter.cpp" />
     <ClCompile Include="utils\IpcFeedback.cpp" />
@@ -460,6 +461,7 @@
     <ClInclude Include="dialogs\RenameFileDialog.h" />
     <ClInclude Include="dialogs\PortMapStatusText.h" />
     <ClInclude Include="utils\DialogSizing.h" />
+    <ClInclude Include="utils\SpinBoxWidth.h" />
     <ClInclude Include="utils\PanelLayout.h" />
     <ClInclude Include="utils\FileAssociation.h" />
     <ClInclude Include="utils\FileTypeIcons.h" />

@@ -96,6 +96,8 @@ constexpr int kSourceKeyRole = Qt::UserRole + 3;
 constexpr int kHostRole = Qt::UserRole + 4;
 /// ColHoster of a package row: every host of its items (two or more: HosterHostsDelegate draws them)
 constexpr int kHostsRole = Qt::UserRole + 5;
+/// ColName: fetched for an ed3k node (hoster proxy), read-only; on its package row too
+constexpr int kServedRole = Qt::UserRole + 6;
 /// buckets of a hoster progress bar
 constexpr int kBarBuckets = 128;
 
@@ -173,6 +175,19 @@ QString stateText(int state)
     case 10: return HosterPanel::tr("Needs you");
     case 11: return HosterPanel::tr("No resolver");
     case 12: return HosterPanel::tr("Failed");
+    default: return {};
+    }
+}
+
+/// Ed3kProxy::ServedState of a link fetched for an ed3k node
+QString servedStateText(int state)
+{
+    switch (state) {
+    case 0: return HosterPanel::tr("Checking");
+    case 1: return HosterPanel::tr("Fetching for the node");
+    case 2: return HosterPanel::tr("Waiting for the node");
+    case 3: return HosterPanel::tr("Complete");
+    case 4: return HosterPanel::tr("Node stopped asking");
     default: return {};
     }
 }
@@ -259,6 +274,7 @@ QString reasonText(int reason, const QString& arg)
     case 54: return HosterPanel::tr("Credit proxy download is off (Options, ed3k, Hoster)");
     case 55: return HosterPanel::tr("Credit proxy download paused: the credit ledger cannot be reached");
     case 56: return HosterPanel::tr("The credit proxy can't be reached, tried again");
+    case 57: return HosterPanel::tr("Hashing the part already downloaded: %1%").arg(arg);
     default: return {};
     }
 }
@@ -414,14 +430,14 @@ HosterPanel::HosterPanel(QWidget* parent)
     bottom->addWidget(m_creditsLabel);
     outer->addLayout(bottom);
     auto* page = new QWidget(m_tabs);
-    m_tabs->addTab(page, menuIcon("Hoster.ico"), tr("Downloads"));
+    m_tabs->addTab(page, menuIcon("Hoster.ico"), tr("Downloads (%1)").arg(0));
     m_tabs->tabBar()->setVisible(false);
     m_grabber = new LinkGrabberPanel(this);
     m_grabber->hide();
-    connect(m_grabber, &LinkGrabberPanel::countChanged, this, [this](int links, int crawling) {
+    connect(m_grabber, &LinkGrabberPanel::countChanged, this, [this](int packages, int crawling) {
         if (const int i = m_tabs->indexOf(m_grabber); i >= 0)
-            m_tabs->setTabText(i, crawling > 0 ? tr("Link Grabber (%1, crawling)").arg(links)
-                                               : tr("Link Grabber (%1)").arg(links));
+            m_tabs->setTabText(i, crawling > 0 ? tr("Link Grabber (%1, crawling)").arg(packages)
+                                               : tr("Link Grabber (%1)").arg(packages));
     });
 
     auto* layout = new QVBoxLayout(page);
@@ -682,7 +698,7 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
     addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
 }
 
-void HosterPanel::openContainerFiles(const QStringList& paths)
+void HosterPanel::openContainerFiles(const QStringList& paths, bool toGrabber)
 {
     if (paths.isEmpty())
         return;
@@ -696,11 +712,11 @@ void HosterPanel::openContainerFiles(const QStringList& paths)
             QMessageBox::warning(this, tr("Open DLC"), tr("Cannot read %1.").arg(QDir::toNativeSeparators(path)));
             continue;
         }
-        openContainerData(QFileInfo(path).fileName(), f.readAll());
+        openContainerData(QFileInfo(path).fileName(), f.readAll(), toGrabber);
     }
 }
 
-void HosterPanel::openContainerData(const QString& name, const QByteArray& containerData)
+void HosterPanel::openContainerData(const QString& name, const QByteArray& containerData, bool toGrabber)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Open DLC"), tr("Not connected to the eMule core."));
@@ -713,6 +729,7 @@ void HosterPanel::openContainerData(const QString& name, const QByteArray& conta
     IpcMessage req(IpcMsgType::OpenHosterContainer);
     req.append(name);
     req.append(QCborValue(containerData));
+    req.append(toGrabber && m_grabberOn);
     QPointer<HosterPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (self && r.isValid() && !r.fieldBool(0))
@@ -764,13 +781,14 @@ void HosterPanel::promptOpenContainer()
     openContainerFiles(paths);
 }
 
-bool HosterPanel::acceptContainerDrop(const QMimeData* mime)
+bool HosterPanel::acceptContainerDrop(const QMimeData* mime, bool toGrabber)
 {
     const QStringList files = gui::containerDropFiles(mime);
     if (files.isEmpty())
         return false;
     // after the drop returns: the dialogs must not run inside the drag
-    QMetaObject::invokeMethod(this, [this, files] { openContainerFiles(files); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, files, toGrabber] { openContainerFiles(files, toGrabber); },
+                              Qt::QueuedConnection);
     return true;
 }
 
@@ -921,8 +939,18 @@ void HosterPanel::upsert(const QCborMap& item)
     }
     m_items[id] = item;
     const qint64 pkg = item.value(QStringLiteral("packageId")).toInteger();
-    QTreeWidgetItem* parent = pkg != 0 ? packageRow(pkg, item.value(QStringLiteral("package")).toString())
-                                       : nullptr;
+    const bool served = item.value(QStringLiteral("served")).toBool();
+    QString pkgName = item.value(QStringLiteral("package")).toString();
+    if (served) {
+        // a node's links: named after the node
+        QString node = item.value(QStringLiteral("nodeName")).toString();
+        if (node.isEmpty())
+            node = item.value(QStringLiteral("node")).toString().left(8);
+        pkgName = tr("Hoster proxy for %1").arg(node);
+    }
+    QTreeWidgetItem* parent = pkg != 0 ? packageRow(pkg, pkgName) : nullptr;
+    if (parent && served)
+        parent->setData(ColName, kServedRole, true);
     QTreeWidgetItem* row = m_rows.value(id);
     if (row && row->parent() != parent) {
         // moved between packages: take it out, put it back under the new parent
@@ -938,6 +966,7 @@ void HosterPanel::upsert(const QCborMap& item)
     if (!row) {
         row = parent ? new HosterRow(parent) : new HosterRow(m_tree);
         row->setData(ColName, kItemIdRole, id);
+        row->setData(ColName, kServedRole, served);
         m_rows[id] = row;
     }
     fillRow(row, item);
@@ -1092,7 +1121,17 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
     const bool known = it.value(QStringLiteral("verified")).toBool();
-    if (it.value(QStringLiteral("viaProxy")).toBool()) {
+    if (it.value(QStringLiteral("served")).toBool()) {
+        // hoster proxy: fetched for an ed3k node, nothing to change here
+        const QString served = servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()));
+        row->setText(ColStatus, served);
+        row->setToolTip(ColStatus, served);
+        QString node = it.value(QStringLiteral("nodeName")).toString();
+        if (node.isEmpty())
+            node = it.value(QStringLiteral("node")).toString().left(8);
+        row->setText(ColSource, tr("hoster proxy"));
+        row->setToolTip(ColSource, tr("Fetched from the hoster for the ed3k node %1, read only").arg(node));
+    } else if (it.value(QStringLiteral("viaProxy")).toBool()) {
         row->setText(ColSource, known ? tr("ed3k + credit proxy") : tr("credit proxy"));
         row->setToolTip(ColSource, it.value(QStringLiteral("unverified")).toBool()
                                        ? tr("Downloaded through credit proxies and not proven to be the hoster's file: not shared")
@@ -1203,13 +1242,12 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     // what the archives of the item (its package) hold, from ed3k (hoster.md §6.1)
     QAction* contents = menu.addAction(menuIcon("FileInfo.ico"), tr("Archive Contents..."));
     contents->setEnabled(ids.size() == 1);
-    // #187: unfinished items to another folder (out of disk space, mostly)
+    // #187: items to another folder (out of disk space, mostly); done files go along, and
+    // the rest of a package completes there
     QAction* move = nullptr;
     if (thePrefs.showExtControls()) {
         move = menu.addAction(menuIcon("Folders.ico"), MoveDownloadsAction::menuText());
-        move->setEnabled(std::ranges::any_of(ids, [this](qint64 id) {
-            return m_items.value(id).value(QStringLiteral("state")).toInteger() != kStateComplete;
-        }));
+        move->setEnabled(!ids.isEmpty());
     }
     menu.addSeparator();
     QAction* add = menu.addAction(menuIcon("ListAdd.ico"), tr("Add Links..."));
@@ -1255,6 +1293,10 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         const auto state = stateOf(id);
         return state == kStatePaused || state > kStateComplete;
     }));
+    // a row fetched for an ed3k node (hoster proxy): read only, the whole menu greyed
+    if (std::ranges::any_of(selection, [](const QTreeWidgetItem* r) { return r->data(ColName, kServedRole).toBool(); }))
+        for (QAction* a : menu.actions())
+            a->setEnabled(false);
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
     if (chosen == preview && previewId != 0)
         previewItem(previewId);
@@ -1637,8 +1679,10 @@ QList<qint64> HosterPanel::selectedIds() const
 {
     // a package row stands for its items; an item selected with its package counts once
     QList<qint64> out;
+    // fetched for an ed3k node: no action takes it
     const auto take = [&out](const QTreeWidgetItem* row) {
-        if (const qint64 id = row->data(ColName, kItemIdRole).toLongLong(); id != 0 && !out.contains(id))
+        if (const qint64 id = row->data(ColName, kItemIdRole).toLongLong();
+            id != 0 && !row->data(ColName, kServedRole).toBool() && !out.contains(id))
             out << id;
     };
     for (QTreeWidgetItem* row : m_tree->selectedItems()) {
@@ -1661,7 +1705,7 @@ void HosterPanel::openRow(QTreeWidgetItem* row)
     if (!row)
         return;
     const QCborMap it = m_items.value(row->data(ColName, kItemIdRole).toLongLong());
-    if (it.value(QStringLiteral("state")).toInteger() == kStateComplete)
+    if (it.value(QStringLiteral("state")).toInteger() == kStateComplete && !it.value(QStringLiteral("served")).toBool())
         QDesktopServices::openUrl(QUrl::fromLocalFile(folderOf(it)));
 }
 
@@ -1671,8 +1715,6 @@ void HosterPanel::moveToFolder()
     QHash<QString, QString> names;
     for (const qint64 id : selectedIds()) {
         const QCborMap it = m_items.value(id);
-        if (it.value(QStringLiteral("state")).toInteger() == kStateComplete)
-            continue;
         ids << QString::number(id);
         names.insert(ids.last(), it.value(QStringLiteral("name")).toString());
     }
@@ -1705,7 +1747,7 @@ void HosterPanel::setGrabberOn(bool on)
         return;
     m_grabberOn = on;
     if (on) {
-        m_tabs->insertTab(1, m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->linkCount()));
+        m_tabs->insertTab(1, m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->packageCount()));
     } else if (const int i = m_tabs->indexOf(m_grabber); i >= 0) {
         m_tabs->removeTab(i);
         m_grabber->hide();
@@ -1727,7 +1769,10 @@ void HosterPanel::dragMoveEvent(QDragMoveEvent* event)
 
 void HosterPanel::dropEvent(QDropEvent* event)
 {
-    if (acceptContainerDrop(event->mimeData()))
+    // onto the Link Grabber: added there at once, renamed and given passwords there
+    const bool toGrabber = m_grabberOn && m_grabber->isVisible()
+                           && m_grabber->rect().contains(m_grabber->mapFrom(this, event->position().toPoint()));
+    if (acceptContainerDrop(event->mimeData(), toGrabber))
         event->acceptProposedAction();
 }
 
@@ -1801,74 +1846,47 @@ void HosterPanel::onContainer(const QCborMap& c, const QCborArray& links)
                     .arg(argStr(grab ? QStringLiteral("Clipboard") : QStringLiteral("Click'n'Load")),
                          argStr(links.size()),
                          argStr(fileName)));
-    FitDialog dlg(window());
-    dlg.setWindowTitle(grab ? tr("Copied hoster links") : tr("Links of %1").arg(fileName));
-    auto* layout = new QVBoxLayout(&dlg);
-    layout->addWidget(new QLabel(grab  ? tr("You copied %n hoster link(s). Add which?", nullptr, int(links.size()))
-                                 : cnl ? tr("%1 sent %n link(s) (Click'n'Load). Add which?", nullptr, int(links.size())).arg(fileName)
-                                       : tr("The container holds %n link(s). Add which?", nullptr, int(links.size())),
-                                 &dlg));
-    auto* list = new QListWidget(&dlg);
+    QList<HosterContainerLinksDialog::Link> rows;
+    QStringList passwords;
     for (const QCborValue& v : links) {
         const QCborMap l = v.toMap();
-        const QString url = l.value(QStringLiteral("url")).toString();
-        QString text = l.value(QStringLiteral("name")).toString();
-        if (text.isEmpty())
-            text = url;
-        if (const qint64 size = l.value(QStringLiteral("size")).toInteger(); size > 0)
-            text += QStringLiteral(" (%1)").arg(formatByteSize(size));
-        if (const QString p = l.value(QStringLiteral("package")).toString(); !single && !p.isEmpty())
-            text = QStringLiteral("[%1] %2").arg(p, text);
-        auto* row = new QListWidgetItem(fileTypeIconForName(l.value(QStringLiteral("name")).toString()), text, list);
-        row->setData(Qt::UserRole, url);
-        row->setToolTip(url);
-        row->setCheckState(Qt::Checked);
+        rows.append({.url = l.value(QStringLiteral("url")).toString(),
+                     .name = l.value(QStringLiteral("name")).toString(),
+                     .package = l.value(QStringLiteral("package")).toString(),
+                     .size = l.value(QStringLiteral("size")).toInteger()});
+        for (const QCborValue& pw : l.value(QStringLiteral("passwords")).toArray())
+            if (const QString t = pw.toString(); !t.isEmpty() && !passwords.contains(t))
+                passwords << t;
     }
-    layout->addWidget(list);
-    QLineEdit* packageEdit = nullptr;
-    if (single) {
-        auto* row = new QHBoxLayout;
-        row->addWidget(new QLabel(tr("Package Name:"), &dlg));
-        const QString fallback = grab ? QString() : cnl ? fileName : QFileInfo(fileName).completeBaseName();
-        packageEdit = new QLineEdit(packages.first().isEmpty() ? fallback : packages.first(), &dlg);
-        packageEdit->setToolTip(tr("The links download under one entry, into a folder of this name"));
-        row->addWidget(packageEdit, 1);
-        layout->addLayout(row);
-    }
-    bool anyPassword = false;
-    for (const QCborValue& v : links)
-        anyPassword = anyPassword || !v.toMap().value(QStringLiteral("passwords")).toArray().isEmpty();
-    if (anyPassword) {
-        auto* note = new QLabel(cnl ? tr("The page names archive passwords; extraction tries them.")
-                                    : tr("The container names archive passwords; extraction tries them."),
-                                &dlg);
-        note->setWordWrap(true);
-        layout->addWidget(note);
-    }
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
+    // suggested package: a container file's name; Click'n'Load and copied links: their own package
+    QString package;
+    if (!cnl)
+        package = QFileInfo(fileName).completeBaseName();
+    else if (single)
+        package = !packages.first().isEmpty() ? packages.first() : grab ? QString() : fileName;
+    const QString label = grab  ? tr("You copied %n hoster link(s). Add which?", nullptr, int(links.size()))
+                          : cnl ? tr("%1 sent %n link(s) (Click'n'Load). Add which?", nullptr, int(links.size())).arg(fileName)
+                                : tr("The container holds %n link(s). Add which?", nullptr, int(links.size()));
+    HosterContainerLinksDialog dlg(grab ? tr("Copied hoster links") : tr("Links of %1").arg(fileName), label, rows,
+                                   package, passwords, !single, m_ipc, window());
     if (dlg.exec() != QDialog::Accepted)
         return;
+    if (!m_ipc || !m_ipc->isConnected()) {
+        QMessageBox::warning(this, title, tr("Not connected to the eMule core."));
+        return;
+    }
 
-    for (const QString& pkg : std::as_const(packages)) {
+    // a package name given: all checked links in it; none: the container's own packages
+    const QList<int> checked = dlg.checkedLinks();
+    const QString name = dlg.packageName();
+    const QStringList groups = name.isEmpty() ? packages : QStringList{name};
+    for (const QString& pkg : groups) {
         QList<QStringList> files;
-        QStringList passwords;
-        for (int i = 0; i < list->count(); ++i) {
-            const QCborMap l = links.at(i).toMap();
-            if (list->item(i)->checkState() != Qt::Checked || l.value(QStringLiteral("package")).toString() != pkg)
-                continue;
-            files.append(QStringList{list->item(i)->data(Qt::UserRole).toString()});
-            for (const QCborValue& pw : l.value(QStringLiteral("passwords")).toArray())
-                if (const QString t = pw.toString(); !t.isEmpty() && !passwords.contains(t))
-                    passwords << t;
-        }
-        QString name = packageEdit ? packageEdit->text().trimmed() : pkg;
-        if (name.isEmpty() && !grab)
-            name = cnl ? fileName : QFileInfo(fileName).completeBaseName();
-        addLinks(files, name, 0, passwords);
+        for (const int i : checked)
+            if (!name.isEmpty() || rows.at(i).package == pkg)
+                files.append(QStringList{rows.at(i).url});
+        if (!files.isEmpty())
+            addLinks(files, pkg, 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
     }
 }
 
@@ -1928,6 +1946,9 @@ void HosterPanel::updateFilterCounts()
             if (matchesFilter(it, f))
                 ++counts[std::size_t(f)];
     m_filterBar->setCounts(counts);
+    // tab label: root rows = packages + loose links, as Link Grabber / Uploads
+    if (m_tree)
+        m_tabs->setTabText(0, tr("Downloads (%1)").arg(m_tree->topLevelItemCount()));
 }
 
 void HosterPanel::setHosterIcon(QTreeWidgetItem* row, const QString& host, bool force)

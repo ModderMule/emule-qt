@@ -37,6 +37,8 @@ joins.
 | `src/ed3k/Ed3kNames.{h,cpp}` | `eMule::ed3k::Ed3kNames`: readable names (name.md): the DNS duty, name list files, resolving and opening, pins, petnames, followed lists; the sets and members of websites (see "Names and websites" below), derived from `Ed3kJoinBase` |
 | `src/ed3k/Ed3kSiteServer.{h,cpp}` | `eMule::ed3k::Ed3kSiteServer`: the local website server (name.md §6.2), its own `QHttpServer` on 127.0.0.1 and ::1 |
 | `src/ed3k/Ed3kHttpServe.{h,cpp}` | `eMule::ed3k::Ed3kHttpServe`: base of the site and media servers: members from memory, disk or a fetch, one range (206/416), streams of verified blocks, parked requests; `http::` helpers (Range, Host, answers) |
+| `src/ed3k/Ed3kMediaFiles.{h,cpp}` | `eMule::ed3k::Ed3kMediaFiles`: members above `media.fetchMaxMB` (and seeded files) fetched to disk for the media server, see "Media server" |
+| `src/ed3k/Ed3kMediaSeeds.{h,cpp}` | `eMule::ed3k::Ed3kMediaSeeds`: set versions a site node seeds (`PUT /ed3k/v1/seed/<b3>`), see "Media server" |
 | `src/ed3k/Ed3kMediaServer.{h,cpp}` | `eMule::ed3k::Ed3kMediaServer`: sets served by path over HTTP for chaintube web players (chaintube.md §5.6), opt-in, see "Media server" |
 | `tests/tst_Ed3kMedia.cpp` | the media server: a pinned set version by path over loopback (member fetched from a second node), CORS for the operator's sites, preflight with Private Network Access, 421, Range 206/416, ed3k/set, 404s, fetch policy, follow limit, off by default |
 | `src/ed3k/Ed3kSiteCache.{h,cpp}` | `eMule::ed3k::Ed3kSiteCache`: website manifests and members on disk across restarts (name.md §6.4), 2 GiB, LRU |
@@ -136,10 +138,14 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `media.bind` | `[127.0.0.1, ::1]` | IPC/REST `ed3kMediaBind` (separated by spaces): addresses listened on; `*` = all. Others than loopback make the node a public host |
 | `media.origins` | `[]` | IPC/REST `ed3kMediaOrigins`: the sites served (CORS): `https://site.example`, `site.example` (http and https, any port), `*.site.example` (subdomains). Empty: no web page gets anything |
 | `media.hostNames` | `[]` | IPC/REST `ed3kMediaHostNames`: names answered besides the bound addresses and `localhost` (a public host behind a name); others 421 |
-| `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins` and players on loopback (no Origin), 2 anyone |
-| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU) |
+| `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins`, players on loopback (no Origin) and `token` holders, 2 anyone |
+| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU), and the same again for large members on disk (`media-files/`, LRU); seeds not counted |
 | `media.token` | `""` | IPC/REST `ed3kMediaToken`: asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
 | `media.followsPerMinute` | `10` | YAML only: new pinned follows per minute (429 beyond) |
+| `media.fetchMaxMB` | `64` | YAML only (1–16384): largest member fetched into RAM for a request. A larger one not held whole on disk is fetched to disk (`Ed3kMediaFiles`), answered 403 "preparing" meanwhile |
+| `media.fetchRetries` | `3` | YAML only (0–1000): a disk fetch with no block for 10 min is opened anew (sources searched again) this often, then given up: 404 + `Retry-After: 3600` for 1 h, part file kept |
+| `media.seed` | `false` | YAML only: a token holder (or a loopback client when no token is set) may have set versions seeded (`PUT`/`DELETE /ed3k/v1/seed/<b3>`); off: 403 |
+| `media.seedUrl` | empty | YAML only: HTTP base seeded files are read from first (the site daemon's public media URL, `<seedUrl>/ed3k/v1/set/<b3>/<path>`), handed out as their HTTP source; empty: ed3k peers only |
 | `extOff` | `[]` | IPC/REST `ed3kExtOff` (names separated by spaces): optional extensions turned off (`Preferences::ed3kExtensionNames()`: the names of `extensions/*.md`, `lan` = `lan-discovery`) → `Config::extOff`; unknown names are logged and ignored. A change restarts the node |
 | `lan` | `false` | IPC/REST `ed3kLan`: LAN discovery (`Ed3kLan`). A change restarts the node |
 | `forceOpen` | `false` | IPC/REST `ed3kForceOpen`: the operator declares the node open in both families, `ROUTER` without reach tests (Protocol.md §9.2 "The first nodes of a network"). Seed nodes only. A change restarts the node |
@@ -1017,7 +1023,7 @@ downloads them with `AddEd3kDownload`.
 **Downloads:** `Ed3kDownloads` (owner `dl`, member = a stable id per download; made by
 `DaemonApp` after `Ed3kShared`):
 
-- `<temp>/<root hex>.ed3k.part` (first temp dir) while it runs: the plain file, each verified
+- `<temp>/<root hex>.ed3k.part` (temp dir on the disk of its final folder, else the first) while it runs: the plain file, each verified
   block written at its offset (sparse). Progress beside it in `<root hex>.ed3k.part.met`
   (`QDataStream` Qt_6_0, magic `E3PM`, v1: root, size, name, owner, category, priority, state,
   target kind + target, block bitmap, added, error), 5 s after a change and at stop. No absolute
@@ -1407,25 +1413,89 @@ on `media.bind` at `media.port`. Shares `Ed3kHttpServe` with the website server 
 for members, ranges, streams, parking).
 
 - **Routes:** `GET /ed3k/v1/status` → `{"v":1,"node":bool}`; `GET|HEAD /ed3k/v1/set/<b3>/<path>`
-  (a member at its manifest path, `ed3k/set` the manifest); `GET|HEAD /ed3k/v1/file/<root>?sz=`.
+  (a member at its manifest path, `ed3k/set` the manifest, `ed3k/<root>` a member's hash body);
+  `GET|HEAD /ed3k/v1/file/<root>?sz=`; `PUT|DELETE /ed3k/v1/seed/<b3>` (seeds, below).
   Roots base32 lower case. Answers: `ETag: "<root>"`, `Cache-Control: public, max-age=31536000,
   immutable`, `Accept-Ranges`, `nosniff`, `Content-Security-Policy: sandbox`. Type from the first
   16 bytes (JPEG, PNG, GIF, WebP, MP4 `ftyp`, HLS `#EXTM3U`), else octet-stream + attachment.
 - **Pinned versions:** `Ed3kNames::followPinned` (`setFollowPinned`: key, id, root, size checked
   by the core) with `?key=&id=&sz=` of the link; manifests kept by root (`p<b3 hex>`) in
   `media-cache/`, the follow dropped once in or refused (`pinnedReady` / `pinnedRefused` → 404).
-  A request waits 60 s (504). Members fetched for it (`fetchMediaMember`, owner `media`, at most
-  64 MiB) go to the media cache, shared while kept.
+  A request waits 60 s (504). **`b3`-only lookup:** without `key`/`id` (`?sz=` alone) the manifest
+  is fetched first as a file by its root (`fetchMember(b3, sz)`, a follow slot), its key and id
+  read from it (`Ed3kSetManifest`), then followed pinned as above (the core checks them). `sz`
+  stays: source records carry no size. Members fetched for it (`fetchMediaMember`, owner `media`, at most
+  `fetchMaxMB`, in RAM while they come) go to the media cache, shared while kept.
+- **Hash bodies** (`ed3k/<root>`, http-source.md §3.1, a member of that version only; one-block
+  member 404): packmule `ed3k_hash_body` (`ffi::hashBody`) turns a hash blob into levels L−1..0.
+  Blob from `Ed3kJoinBase::storedHashes` (a join's stored values: `Ed3kShared::readHashes`, the
+  same read as `answerHashes`), else the member hashed on a worker (`hashFileBlob` of a whole copy,
+  root checked; or the bytes held), else the member fetched first as for a member request (policy,
+  `fetchMaxMB`). Bodies kept in RAM, 64 MiB LRU; `ETag: "<root>.hashes"`; ranges as members.
+- **Large members** (above `fetchMaxMB`, plan phase 5): `Ed3kMediaFiles` (a join of its own,
+  owned by `Ed3kNames`, `mediaFiles()`) downloads them to `Config/ed3k/names/media-files/`
+  (`<root>.part`, blocks verified by the core, written by `BlockFileWriter`; then `<root>` +
+  `<root>.hashes`, the hash blob), at most 4 at once (429 beyond). Meanwhile the request (and a
+  hash body of it) gets `403` + `X-Ed3k-Preparing: <percent>` + `Retry-After: 120` + no-store;
+  the chaintube player shows "Preparing video" and tries again by itself. Complete files are
+  shared, served from disk (`copyPath`), give hash bodies from the blob, survive restarts, LRU by
+  last use within `cacheMB` (pinned seeds and fetches under way never; given-up part files too).
+  Seeds are not bound by `cacheMB` at all: not counted, never refused as too large.
+  - Part files survive restarts: `<root>.got` (magic `ed3kgot1`, size, a bit per block written)
+    is queued after the block writes it lists (every 5 s, at a stop); `<root>.hashes` as soon as
+    the block values come. At the start the fetch goes on with the blocks missing; once complete
+    such a file is hashed whole (`hashFileBlob`) and fetched anew from 0 when its root differs.
+  - Stalls: no block for 10 min (`kStallMs`) → download opened anew, `fetchRetries` times, then
+    given up (`fileFailed`): part file and `.got` kept, 404 "No source has this video now" +
+    `Retry-After: 3600` for 1 h (`kRestMs`), then a request starts it again from where it was.
+  - One-block files (no block values from peers) are hashed whole too.
+  - An HTTP read (a seed) keeps its place too: its `.got` is `ed3khttp`, size, bytes on disk,
+    the URL. At the start it goes on with `Range: bytes=<n>-` (206 must start there; 200 = no
+    ranges, read from 0); hashed whole at the end; a wrong root after a resume: read from 0 once
+    more over HTTP, then over ed3k.
+- **Site node (phase 5):** the stream daemon forwards sets it does not store to this node
+  (`Media.Node` in its config) with the token; a token holder may start fetches under `fetch` 1.
+- **Seeds (phase 5, chaintube.md §5.2):** the daemon (`Media.Node.Seed`) PUTs every set version it
+  stores to `/ed3k/v1/seed/<b3>?key=&id=&sz=` (202, idempotent) and DELETEs dropped ones (204).
+  `Ed3kMediaSeeds` keeps them in `Config/ed3k/names/media-seeds.tsv` and, while `seed` is on and
+  the server listens, fetches the manifest and every member (not inner sets, mounts, sealed) to
+  `media-files/`, one at a time, not counted in the 4 fetches. With `seedUrl` each file is read
+  over HTTP first (`GuardedNetworkAccessManager`, written by `BlockFileWriter` as it comes, hashed
+  whole; a wrong root, short body or error → over ed3k); the manifest read so is taken when it
+  names the key and id given. Files held are pinned (never evicted), shared, and their
+  `seedUrl` URL handed out as HTTP source in `FileStatus` (`ed3k_http_offer`, http-source.md
+  §2.1; hash body URL for files above one block), never published in Kad (no `Store.http`, by
+  ruling: the daemon's URL goes only to peers fetching from this node). A failed file is tried
+  again after 10 min.
+  - Single files (`ed3k:file` attachments, in no set): `PUT /ed3k/v1/seed/<root>?sz=` without
+    key/id (202; 404 without `sz`); read from `<seedUrl>/ed3k/v1/file/<root>` first (no hash
+    body there: hashed whole), pinned and shared like set members; `.tsv` row `root - - size`.
+- **Media cache keep:** `Ed3kNames::setMediaInUse` → `Ed3kSiteCache::setKeep`: manifests of
+  seeds and of parked requests, members of open requests are never evicted.
 - **Guards:** Host = a bound address (any literal on a wildcard), `localhost` or `hostNames`, else
   421. An `Origin` not in `origins` → 403 (also the preflight); allowed: `Access-Control-Allow-
   Origin` + `Vary: Origin`; preflight allows `Range`, answers `Access-Control-Allow-Private-Network`.
-  Token for non-loopback clients when set (401). `fetch` policy (403), `followsPerMinute` (429).
+  Token for non-loopback clients when set (401); the right token also counts on loopback (fetch
+  policy). `fetch` policy (403), `followsPerMinute` (429).
 
 ToDo (media server):
-- `ed3k/<root>` hash bodies (http-source.md §3.1): packmule has no tree builder over FFI; 404.
-- members above 64 MiB not on disk (a single-file video): 403 until a disk-backed fetch exists.
-- `setKeep` of members with an open request in the media cache (they are in memory meanwhile).
-- `b3`-only lookup (no key/id in the URL); phase 5 (site node next to the stream daemon).
+- was: `ed3k/<root>` hash bodies (http-source.md §3.1): packmule has no tree builder over FFI; 404.
+  (done: `ed3k_hash_body`)
+- was: members above `fetchMaxMB` not on disk (a single-file video): 403 until a disk-backed fetch
+  exists (a download to the temp dir instead of RAM). (done: `Ed3kMediaFiles`, 403 "preparing")
+- was: large member part files kept across restarts; a disk fetch with no block for long given
+  up. (done: `.got`, `fetchRetries`, 404 while resting)
+- was: `setKeep` of members with an open request in the media cache. (done: `setMediaInUse`)
+- was: `b3`-only lookup (no key/id in the URL). (done: manifest fetched by b3 + `sz`; a lookup
+  without `sz` would need a new Kad record naming the size: decided against it to keep the
+  protocol lean). was: phase 5 (site node next to the stream
+  daemon) (done: daemon `Media.Node` proxy, token holders fetch, disk fetch; seeds from the
+  daemon's URL, handed out as HTTP source).
+- was: an HTTP read of a seed cut by a restart starts from 0 again (no `.got` for unverified
+  bytes). (done: an HTTP `.got` names the bytes on disk and the URL; the read goes on with
+  `Range`, hashed whole at the end; a wrong root reads it once more from 0)
+- was: seeded files' HTTP source goes out in `FileStatus` only, not in the Kad `Store.http`.
+  (done, by ruling: a site daemon's URL is never published in Kad; `FileStatus` only)
 
 ## Filter lists
 

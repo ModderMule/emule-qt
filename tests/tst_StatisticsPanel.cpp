@@ -440,7 +440,11 @@ void tst_StatisticsPanel::hosterBranchCarriesCountersAndLinks()
 
     HosterCounters s;
     s.hosterBytes = 3'000'000;
-    s.peerBytes = 1'000'000;
+    s.peerBytes = 500'000;
+    s.proxyBytes = 500'000;
+    s.proxyFetchedBytes = 7'000'000;   // for buyers: not in Downloaded Data
+    s.proxySentBytes = 6'000'000;
+    s.proxyPiecesSent = 2;
     s.downloadTimeMs = 4'000;
     s.completed = 4;
     s.completedVerified = 1;
@@ -474,7 +478,16 @@ void tst_StatisticsPanel::hosterBranchCarriesCountersAndLinks()
     QTreeWidgetItem* data = childNamed(traffic, QStringLiteral("Downloaded Data:"));
     QCOMPARE(data->text(0), QStringLiteral("Downloaded Data: %1").arg(formatByteSize(4'000'000)));
     QCOMPARE(childNamed(data, QStringLiteral("From ed3k Peers:"))->text(0),
-             QStringLiteral("From ed3k Peers: %1 (25.0%)").arg(formatByteSize(1'000'000)));
+             QStringLiteral("From ed3k Peers: %1 (12.5%)").arg(formatByteSize(500'000)));
+    QCOMPARE(childNamed(data, QStringLiteral("From Hoster Proxies:"))->text(0),
+             QStringLiteral("From Hoster Proxies: %1 (12.5%)").arg(formatByteSize(500'000)));
+    QTreeWidgetItem* proxy = childNamed(hoster->child(0), QStringLiteral("Proxy for Others"));
+    QVERIFY(proxy);
+    QCOMPARE(childNamed(proxy, QStringLiteral("Fetched From Hosters:"))->text(0),
+             QStringLiteral("Fetched From Hosters: %1").arg(formatByteSize(7'000'000)));
+    QCOMPARE(childNamed(proxy, QStringLiteral("Sent to Peers:"))->text(0),
+             QStringLiteral("Sent to Peers: %1").arg(formatByteSize(6'000'000)));
+    QCOMPARE(childNamed(proxy, QStringLiteral("Pieces Sent:"))->text(0), QStringLiteral("Pieces Sent: 2"));
     QTreeWidgetItem* done = childNamed(childNamed(hoster->child(0), QStringLiteral("Downloads")),
                                        QStringLiteral("Completed Downloads:"));
     QCOMPARE(childNamed(done, QStringLiteral("Verified in ed3k:"))->text(0), QStringLiteral("Verified in ed3k: 1 (25.0%)"));
@@ -1600,17 +1613,20 @@ void tst_StatisticsPanel::graphLegendFollowsTheOptions()
     QStringList units;
     for (const StatsGraph* graph : graphs) {
         units << graph->yUnits();
-        // Usenet, BitTorrent and ed3k lines are appended after MFC's own series
+        // Usenet, BitTorrent, ed3k and hoster lines are appended after MFC's own series
         if (graph->yUnits() == QStringLiteral("Download Speed")) {
-            QCOMPARE(graph->seriesCount(), 6);
+            QCOMPARE(graph->seriesCount(), 8);
             QCOMPARE(graph->seriesLabel(3), QStringLiteral("Usenet"));
             QCOMPARE(graph->seriesLabel(4), QStringLiteral("BitTorrent"));
             QCOMPARE(graph->seriesLabel(5), QStringLiteral("ed3k"));
+            QCOMPARE(graph->seriesLabel(6), QStringLiteral("Hoster"));
+            QCOMPARE(graph->seriesLabel(7), QStringLiteral("Hoster proxy"));
         } else if (graph->yUnits() == QStringLiteral("Upload Speed")) {
-            QCOMPARE(graph->seriesCount(), 7);
+            QCOMPARE(graph->seriesCount(), 8);
             QCOMPARE(graph->seriesLabel(4), QStringLiteral("Friend upload"));
             QCOMPARE(graph->seriesLabel(5), QStringLiteral("BitTorrent"));
             QCOMPARE(graph->seriesLabel(6), QStringLiteral("ed3k"));
+            QCOMPARE(graph->seriesLabel(7), QStringLiteral("Hoster proxy"));
         }
     }
     units.sort();

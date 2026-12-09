@@ -172,8 +172,8 @@ public:
     /// Saves and closes every download; the list stays (shown while the node is off).
     void stop() override;
 
-    /// Part files go to the first of @p tempDirs (all are scanned for .met files), complete
-    /// files without a target to @p incomingDir.
+    /// Part files go to the one of @p tempDirs on the disk of their final folder, else the
+    /// first (all are scanned for .met files); complete files without a target to @p incomingDir.
     void setDirs(const QStringList& tempDirs, const QString& incomingDir);
     void setDirs(const QString& tempDir, const QString& incomingDir) { setDirs(QStringList{tempDir}, incomingDir); }
     /// a temp dir back (disk plugged in again): its downloads taken up
@@ -182,8 +182,6 @@ public:
     void setCategoryDir(std::function<QString(int)> dirOf) { m_categoryDir = std::move(dirOf); }
     /// After a file was verified and moved (and shared here).
     void setCompletedHook(std::function<void(const Ed3kDownloadInfo&)> hook) { m_completedHook = std::move(hook); }
-    /// Whether another sharer serves @p root already: a complete file is not shared again here.
-    void setSharedElsewhere(std::function<bool(const ::ed3k::Root&)> pred) { m_sharedElsewhere = std::move(pred); }
     /// hops.md §1 SHOULD: a download added under the anonymous key; the hook tells the user
     /// when the file is on another network too (eD2K queue, hoster). @p md4 may be empty.
     using AnonAddedHook = std::function<void(const ::ed3k::Root& root, const QByteArray& md4, const QString& name)>;
@@ -200,7 +198,9 @@ public:
     /// "Move to" (#187): the part file to @p dir (one of the temp dirs from then on), on a
     /// worker; a running or failed download goes on there. All data in: it completes into
     /// @p dir instead. Empty: started; else why not (English).
-    [[nodiscard]] QString moveTo(const ::ed3k::Root& root, const QString& dir);
+    /// @p partDir: where the part file goes instead of @p dir (the temp dir on its disk);
+    /// a download with all data in completes into @p dir itself.
+    [[nodiscard]] QString moveTo(const ::ed3k::Root& root, const QString& dir, const QString& partDir = {});
     /// Unfinished: stopped, its part file deleted, the root remembered (wasCancelled). Complete:
     /// leaves the list and the own share (the file stays).
     bool cancel(const ::ed3k::Root& root);
@@ -451,7 +451,10 @@ private:
     void relocated(Entry& e, const QString& from, const QString& to, const QString& dir);
     [[nodiscard]] static QString metPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".met"); }
     [[nodiscard]] static QString hashesPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".hashes"); }
-    [[nodiscard]] QString partPathOf(const ::ed3k::Root& root) const;
+    /// <temp dir on the disk of @p destDir>/<root>.ed3k.part
+    [[nodiscard]] QString partPathOf(const ::ed3k::Root& root, const QString& destDir) const;
+    /// Folder the file completes into: its target's, its category's or the incoming dir.
+    [[nodiscard]] QString destDirOf(const Ed3kDownloadInfo& info) const;
     [[nodiscard]] static QString freePath(const QString& path);
 
     std::map<::ed3k::Root, Entry> m_entries;
@@ -460,7 +463,6 @@ private:
     QStringList m_tempDirs;
     QString m_incomingDir;
     std::function<void(const Ed3kDownloadInfo&)> m_completedHook;
-    std::function<bool(const ::ed3k::Root&)> m_sharedElsewhere;
     AnonAddedHook m_anonAdded;
     std::function<QString(int)> m_categoryDir;
     QTimer m_tick;

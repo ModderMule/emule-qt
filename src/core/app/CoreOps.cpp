@@ -296,15 +296,23 @@ Status moveDownload(const QString& hashHex, const QString& dir)
     if (!file)
         return st;
     // finished data that did not fit: any folder will do as its destination
+    QString target = dir;
     if (!(file->completionError() && file->gapList().empty())) {
-        if (st = checkTempDir(dir); !st.ok())
+        target = moveTargetDir(dir);
+        if (st = checkTempDir(target); !st.ok())
             return st;
     }
-    if (const QString error = file->moveTo(dir); !error.isEmpty())
+    if (const QString error = file->moveTo(target); !error.isEmpty())
         return Status::fail(409, error);
     if (file->isRelocating())
-        adoptTempDir(dir);
+        adoptTempDir(target);
     return st;
+}
+
+QString moveTargetDir(const QString& dir)
+{
+    const QString onDisk = tempDirOnVolumeOf(thePrefs.tempDirs(), QDir::fromNativeSeparators(dir));
+    return onDisk.isEmpty() ? dir : onDisk;
 }
 
 Status swapA4AFToDownload(const QString& hashHex, int* swapped)
@@ -412,7 +420,7 @@ AddOutcome addDownloadFromLink(const QString& linkIn, qint64 category, bool paus
     out.hash = md4str(fileLink->hash.data());
     const bool queuedBefore = theApp.downloadQueue->userFileByID(fileLink->hash.data()) != nullptr;
     out.added = theApp.downloadQueue->addDownloadFromED2KLink(
-        link, DownloadQueue::defaultTempDir(), validCategory(category), paused);
+        link, DownloadQueue::defaultTempDir(validCategory(category)), validCategory(category), paused);
     if (!out.added && !queuedBefore) {
         // Already shared or known, or the part file could not be created.
         out.status = theApp.downloadQueue->isFileExisting(fileLink->hash.data())
@@ -449,7 +457,7 @@ AddOutcome addDownloadFromSearch(const QString& hashHex, const QString& fileName
         : ed2kFileLink(fileName, fileSize, hashHex);
 
     out.added = theApp.downloadQueue->addDownloadFromED2KLink(
-        link, DownloadQueue::defaultTempDir(), validCategory(category),
+        link, DownloadQueue::defaultTempDir(validCategory(category)), validCategory(category),
         paused.value_or(thePrefs.addNewFilesPaused()));
 
     // A rebuilt link carries nothing but hash, name and size: hand over what the search

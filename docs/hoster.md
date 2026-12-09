@@ -52,12 +52,15 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
   `<temp>/<key>.hoster.part.met` (JSON: `format` `ed3k-hoster-met`, `v` 1, url, host, name,
   size, added, root, state, reason, mirrors, mirrorNo, pkgName, `have` runs, links). key = 16
   random hex, fixed for the item's life. No item id, no absolute path, no account data.
-- New items go to the first temp dir; every temp dir is scanned for `*.hoster.part.met` at
+- New items go to the temp dir on the disk of their dest folder (completion = rename), else the
+  first; "Move to" uses the temp dir on the chosen folder's disk if there is one. Every temp dir is scanned for `*.hoster.part.met` at
   `setConfig` and `start()`. Copying both files into a temp dir of another node carries the
   download over (part file = the one beside the .met; package joined by name). A key or link
   already an item is skipped.
-- Rooted items go on from `have`; without the part file they start over. Rootless ones always
-  start over after a restart (the core's hash is not kept).
+- Rooted items go on from `have`; without the part file they start over. Rootless ones go on
+  from `wholeAt` (in the .met): the hash state saved in `<part>.hash` (`hashSaveDelay`) when it
+  is of the same link and fits the file, else the kept bytes are hashed again (proxy items save
+  no `.hash`).
 - Complete and removed items: the .met goes. `Config/ed3k/hoster/items.json` keeps only complete
   items; unfinished rows of older versions are not taken over.
 
@@ -86,11 +89,21 @@ links checked online before unchecked ones, else the page's order. Pasted links 
 change and with a link check, at most every 6 h; the manual check in Options fills the same cache.
 In memory only. A login that failed to check counts as an account (1), one found not valid as none.
 
+**Traffic total**: JD's `getTrafficMax()` is `max(left, set max)`, so a plugin that finds no total
+(e.g. an API with only `traffic_left`, or a page layout the plugin predates) reports max = left
+("38 of 38 GB"). Each valid check notes its traffic left in `Ed3kHosterCatalog::trafficPeak`
+(per site and login, `sites.json` `peaks`: `[bytes, since]`); while max ≤ left the most left seen
+in the last 24 h stands in as the total (`Ed3kHosterJoin::setTrafficPeak`, wired in the bridge).
+A total the plugin tells always wins. Options, the proxy budget and `sites.json` see the result.
+
 **Streams per hoster** (`streamsAt`): tier 2 opens as many links at that hoster at once as JD
 allows the account (`maxDownloads` of the account check: `getMaxSimultanDownload`, i.e. what the
 plugin's `fetchAccountInfo` set, else `getMaxSimultanPremiumDownloadNum`), capped by `maxStreams`;
 unlimited or unknown → `maxStreams`. Any other tier, or a login not checked yet: 1. The join tells
-the core before each open (`ed3k_link_streams`; the core keeps 1 otherwise). Lifetime accounts
+the core before each open (`ed3k_link_streams`; the core keeps 1 otherwise). `maxPerHoster` (off by
+default, like JD's "max downloads per host") caps this too, so one hoster cannot take every one of
+`maxStreams` and links of other hosters start; JD, like us, fills its global slots in list order
+and stops no running download. Lifetime accounts
 count as premium. One connection per file (`setChunks(1)`): the part file is read in order.
 
 **Hoster domains**: a login matches its domain, subdomains and "www.", and every other domain of
@@ -125,15 +138,17 @@ on the main window, the desktop (Finder, double click, command line argument) on
 with eMule Qt* is on (Options › ed3k › Hoster; `uistate.yml` `associateDlcFiles`, default off,
 claimed only while hoster downloads are on; `FileTypes::dlc`, bit 8 of `appliedFileTypes`).
 
-- GUI → `OpenHosterContainer` (1109) `[fileName, data]`, at most 4 MiB: the bytes travel, so a
+- GUI → `OpenHosterContainer` (1109) `[fileName, data, grab]`, at most 4 MiB: the bytes travel, so a
   remote GUI works. The daemon writes `<temp>/ed3k-hoster/containers/<token>-<name>` and asks the
   sidecar's `container` op; the file is deleted after. Needs no ed3k node, only the resolver.
 - The sidecar calls JD's container plugin (`org.jdownloader.container.D` for DLC). DLC asks
   `service.jdownloader.org/dlcrypt/service.php` for the key (`srcType=dlc&destType=jdtc6`, as JD
   does; one request per file). The service refuses for a few minutes after many files: code `limit`.
-- Result → `PushHosterLinks [0, links, {token, fileName, code, text}]`. The GUI lists the links;
-  one package: an editable *Package Name* (the container's, else the file name); several: each
-  added as its own package. Passwords go with the items (`AddHosterLinks` field 4, `Item::passwords`,
+- Result → `PushHosterLinks [0, links, {token, fileName, code, text}]`. The GUI's
+  `HosterContainerLinksDialog` (Add Links dialog, a check list in place of the links box): *Package
+  Name* prefilled with the file's base name (Click'n'Load: the page's package, else its host), the
+  container's passwords, *Download to*, *Add paused*. A name: all checked links in one package;
+  emptied: the container's own packages, as listed (`[package]` row prefix). Passwords go with the items (`AddHosterLinks` field 4, `Item::passwords`,
   `.met`/`items.json` key `passwords`) and the unpack tries them after the empty one.
 - Test files: `data/dlc/archive-*.dlc` (gitignored), made with JD's own `srcType=plain` call
   around archive.org links; `live_jdResolverOpensContainers` opens every file there.
@@ -230,6 +245,7 @@ gets two tabs as the Kad window: **Downloads | Link Grabber (n)** (no tab bar wh
 | clipboard | list | list |
 | folder link found by a download (`linksExpanded`) | list (package: the folder item's name) | list |
 | Click'n'Load, Open DLC / drop / desktop | dialog | list (`container.grabbed`, GUI shows the tab; CNL raises the window) |
+| container dropped onto the Link Grabber tab | list (`grab` field 2, no dialog) | list |
 | Add Links..., Ctrl+V, Paste links | add at once | list (the grabber's Add Links dialog) |
 | search results (web rows' Download, mirrors) | add at once | add at once, always |
 
@@ -293,6 +309,14 @@ lacks it, so the GUI hides the box: `Ed3kResolver::canDeepCrawl`).
   `addFileInSharedLocation`, else `addSingleSharedFile`. Incoming is always shared with its
   subfolders (#124, no setting since #163), so a package subfolder is shared with incoming.
   Ed3kShared serves eD2K's list on ed3k.
+- ed3k at once: each file of a package is on ed3k the moment it is whole, like a torrent's
+  member at 100 %, not after eD2K's hash pass (on a busy disk hours later). `LinkRootless`
+  carries the block values the core hashed from the stream (`ed3k_ev_link.data`); a link under
+  a known root keeps those of its download (`onDownloadHashes`). `shareDone()` opens the root
+  (`shareMember`, read from the item's file) and publishes it; once eD2K hashed the file,
+  Ed3kShared opens it too and `releaseShare()` lets go (as Ed3kDownloads). Not for archives
+  (only what they hold), not proven proxy buys, not with `shareFiles` off (off closes them).
+  Not kept over a restart: eD2K's list takes it then.
 - `ed3kHosterShareFiles` (YAML `ed3k: hoster: shareFiles`, default on; Options → Hoster):
   off shares nothing that landed. The daemon remembers every landed file either way in
   `Config/ed3k/hoster/landed.txt` (`LandedFiles`, cap 200,000), and while off they are
@@ -359,7 +383,9 @@ A stream that breaks goes on from where it stood instead of starting over:
   wants `bcprov` under `ROOT/libs` (the updater layout) and fails BouncyCastle classes.
 - Puzzle images JD saved (`jd/captchas/`) are deleted when the sidecar starts; it stops after
   5 min idle, so they don't pile up.
-- A rootless item that is paused, or the daemon restarted, starts over: the hash lives in the core.
+- A rootless item goes on after a pause or a move (the core keeps its hash state) and after a
+  restart (`<part>.hash`, else the bytes kept are hashed again). `wholeAt` moves in 20 MiB
+  steps, `<part>.hash` may be further on. Below 1 MiB it starts over.
 
 ## Links of peers and sharing links
 
@@ -404,6 +430,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `java` | `ed3kHosterJava` | empty | path of `java`; empty = find one |
 | `autoJava` | `ed3kHosterAutoJava` | on | download Temurin when none is found |
 | `maxStreams` | `ed3kHosterMaxStreams` | 8 | 1-16 over all hosters (JDownloader also runs 8); per hoster 1 without an account or with a free one, with a premium one JD's limit for that account (`getMaxSimultanDownload`, from the account check), capped by this; configs from before v7 with the old default 2 are raised once |
+| `maxPerHoster` | `ed3kHosterMaxPerHoster` | 0 | 0 = off (only `maxStreams`); 1-16: downloads at once per hoster, so others start too (JD's "max downloads per host", off there too); running downloads go on when lowered |
 | `puzzles` | `ed3kHosterPuzzles` | on | show image puzzles |
 | `genericHttp` | `ed3kHosterGenericHttp` | on | plain http(s) links no plugin takes go to DirectHTTP (see "Plain web links") |
 | `publishLinks` | `ed3kHosterPublishLinks` | **on** | §4.1: vouched links get an `ALIAS` record and are handed out; switching on asks first. Off = holding links back; on is the `hoster.md` §4.1 default |
@@ -418,10 +445,11 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `checkMaxPerHost` | — (YAML only) | 5 | 1-64: of them at one hoster |
 | `recheckHours` | — (YAML only) | 72 | 0-8760: a published link is checked again after this; 0 = never |
 | `reportRecheckHours` | — (YAML only) | 6 | 0-8760: 3 dead-link reports check a published link at once, at most this often; 0 = reports never check |
+| `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now); a restart goes on from it instead of hashing the part file again; 0 = never saved |
 | `autoUpdate` | `ed3kHosterAutoUpdate` | on | fetch newer resolver plugins (see "Plugin updates"); Options › ed3k › Hoster, Java runtime group |
 | `autoUpdateHours` | — (YAML only) | 24 | 1-8760: manifest check interval |
 | `sharedPluginDir` | — (YAML only) | empty | resolver plugins, their updates and the Java runtime once for several instances (see "Shared plugins" below); relative = to the config folder; empty = per instance |
-| `accounts` | `ed3kHosterAccounts` | empty | `{host, user, passwordEncrypted}`; IPC never carries a password out |
+| `accounts` | `ed3kHosterAccounts` | empty | `{host, user, passwordEncrypted, uploadKeyEncrypted?, chunkedUpload?}` (chunkedUpload: upload in pieces where lockerup's host says `chunked`, off by default); IPC never carries a password or upload key out (`hasUploadKey`; `uploadKey` in, absent = keep, empty = clear) |
 | `solversEnabled` | `ed3kHosterSolversEnabled` | on | puzzles go to the solver services below first |
 | `solvers` | `ed3kHosterSolvers` | empty | captcha solver services, `{host, user, passwordEncrypted}`; user empty for key-only ones (key = password). Same password rule as `accounts` |
 
@@ -431,6 +459,13 @@ eD2K. The sidecar cannot pin: op `setBind {address}` (hello `bind: true`) makes 
 blocked). Sent at start and on every interface change. A proxy wins over it. Older sidecars answer
 "unknown op" and stay on the default route. Tool downloads (Java, ffmpeg, plugins) go through
 `GuardedNetworkAccessManager`: the proxy, else the bound interface, else direct.
+
+Skip the pin (opt-in, default off): `hoster.direct` (`ed3kHosterDirect`, Options › Hoster) sends the
+sidecar an empty `setBind` (downloads, checks, logins leave by the default route like JD);
+`hoster.upload.direct` (`ed3kHosterUploadDirect`, Hoster uploads page) does the same for lockerup (no
+PinnedRelay, no source address). Proxy still wins. Why: measured 2026-12-08 over a WireGuard VPN with
+~200 ms to the k2s CDN: 0.63 MB/s per connection vs 10.2 MB/s direct. `DaemonApp::hosterBind()`.
+Core-side `Ed3kHttp` (generic/ws fetches) stays pinned.
 
 ## Captcha solvers
 
@@ -691,7 +726,6 @@ its session to the upload worker. Hello says `uploadSession: true`.
 
 - reCAPTCHA (other than the keep2share pages above), hCaptcha, Turnstile need a browser: without a captcha solver account such links end
   as *Needs you*. A real download through a solver service is not tested yet (it costs per puzzle).
-- Resume of a rootless item after a pause or a restart (the core's hash state is not saved).
 - Peers' links for plain ed3k downloads (`Ed3kDownloads`) and the links of Kad answers; only
   hoster items use them now.
 - The address check of `http-source.md` §5 for the sidecar's own requests (needs a hook in JD's `Browser`).

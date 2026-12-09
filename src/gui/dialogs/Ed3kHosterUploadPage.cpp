@@ -155,6 +155,10 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(QWidget* parent)
     limitForm->addRow(m_reuploadCheck);
     m_withdrawCheck = new QCheckBox(tr("Withdraw the links when the file is no longer shared"), limitGroup);
     limitForm->addRow(m_withdrawCheck);
+    m_directCheck = new QCheckBox(tr("Skip the bound network interface (VPN)"), limitGroup);
+    m_directCheck->setToolTip(tr("Uploads leave directly, not over the interface chosen in Connection. "
+                                 "The hoster then sees this computer's own address."));
+    limitForm->addRow(m_directCheck);
     settingsLayout->addWidget(limitGroup);
 
     // --- automatic ---
@@ -199,7 +203,7 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(QWidget* parent)
     connect(upButton, &QPushButton::clicked, this, [this] { moveHost(-1); });
     connect(downButton, &QPushButton::clicked, this, [this] { moveHost(1); });
     connect(m_hostsList, &QListWidget::itemChanged, this, &Ed3kHosterUploadPage::changed);
-    for (QCheckBox* c : {m_enabledCheck, m_keepCheck, m_reuploadCheck, m_withdrawCheck, m_autoChosenCheck, m_autoPopularCheck})
+    for (QCheckBox* c : {m_enabledCheck, m_keepCheck, m_reuploadCheck, m_withdrawCheck, m_directCheck, m_autoChosenCheck, m_autoPopularCheck})
         connect(c, &QCheckBox::toggled, this, &Ed3kHosterUploadPage::changed);
     connect(m_autoGroup, &QGroupBox::toggled, this, &Ed3kHosterUploadPage::changed);
     for (QSpinBox* s : {m_copiesSpin, m_partSpin, m_parallelSpin, m_shareSpin, m_dayCapSpin, m_minRequestsSpin,
@@ -242,6 +246,7 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
     m_keepCheck->setChecked(flag("KeepVolumes", d.keepVolumes));
     m_reuploadCheck->setChecked(flag("Reupload", d.reupload));
     m_withdrawCheck->setChecked(flag("Withdraw", d.withdraw));
+    m_directCheck->setChecked(flag("Direct", d.direct));
     m_autoGroup->setChecked(flag("Auto", d.autoUpload));
     m_autoChosenCheck->setChecked(flag("AutoChosen", d.autoChosen));
     m_autoCategoriesEdit->setText(listOf(prefs.value(key("AutoCategories"))).join(QStringLiteral("; ")));
@@ -279,6 +284,7 @@ void Ed3kHosterUploadPage::appendTo(Ipc::IpcMessage& req) const
     put("KeepVolumes", m_keepCheck->isChecked());
     put("Reupload", m_reuploadCheck->isChecked());
     put("Withdraw", m_withdrawCheck->isChecked());
+    put("Direct", m_directCheck->isChecked());
     put("Auto", m_autoGroup->isChecked());
     put("AutoChosen", m_autoChosenCheck->isChecked());
     put("AutoCategories", strings(splitList(m_autoCategoriesEdit->text())));

@@ -154,6 +154,16 @@ void MessagesPanel::setCustomFont(const QFont& font)
         m_chatBrowser->setFont(font);
 }
 
+void MessagesPanel::showFirstUnread()
+{
+    for (int i = 0; i < m_chatTabBar->count(); ++i) {
+        if (m_notifyHashes.contains(m_chatTabBar->tabData(i).toString())) {
+            m_chatTabBar->setCurrentIndex(i);   // onChatTabChanged clears the notify
+            return;
+        }
+    }
+}
+
 void MessagesPanel::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);

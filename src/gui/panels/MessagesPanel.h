@@ -79,6 +79,9 @@ public:
     /// in, added only on the user's Add (never without the user).
     void addEd3kFriendLink(const QString& link);
 
+    /// Status bar message icon: the leftmost chat tab with unread messages comes on screen.
+    void showFirstUnread();
+
 signals:
     /// A link in the chat was clicked. Carries the link as PLAIN TEXT, not a QUrl:
     /// an eD2K link is not a representable QUrl, and one built from it stringifies

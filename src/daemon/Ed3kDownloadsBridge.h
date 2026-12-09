@@ -65,8 +65,9 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 /// A listing reads the first of @p ranges not held (Ed3kDownloads::fetchFirst).
 void fetchFirst(const QString& hexRoot, const ArchiveGaps& ranges);
 
-/// "Move to" (#187) of the download of @p hexRoot. Empty: started; else why not.
-[[nodiscard]] QString moveTo(const QString& hexRoot, const QString& dir);
+/// "Move to" (#187) of the download of @p hexRoot; @p partDir: Ed3kDownloads::moveTo.
+/// Empty: started; else why not.
+[[nodiscard]] QString moveTo(const QString& hexRoot, const QString& dir, const QString& partDir = {});
 /// Mass Rename of an ed3k row (64 hex root); the error, empty when done.
 [[nodiscard]] QString rename(const QString& hexRoot, const QString& name);
 /// Add Sources of an ed3k row: an http(s) URL of the whole file; false: not taken.

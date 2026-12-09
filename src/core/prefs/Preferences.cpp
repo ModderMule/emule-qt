@@ -221,6 +221,7 @@ void readHosterUpload(const YAML::Node& up, Ed3kHosterUploadPrefs& u)
     u.keepVolumes = up["keepVolumes"].as<bool>(u.keepVolumes);
     u.reupload = up["reupload"].as<bool>(u.reupload);
     u.withdraw = up["withdraw"].as<bool>(u.withdraw);
+    u.direct = up["direct"].as<bool>(u.direct);
     u.autoUpload = up["auto"].as<bool>(u.autoUpload);
     u.autoChosen = up["autoChosen"].as<bool>(u.autoChosen);
     u.autoCategories = yamlStrings(up["autoCategories"], u.autoCategories);
@@ -259,6 +260,7 @@ void writeHosterUpload(YAML::Emitter& out, const Ed3kHosterUploadPrefs& u)
     out << YAML::Key << "keepVolumes" << YAML::Value << u.keepVolumes;
     out << YAML::Key << "reupload" << YAML::Value << u.reupload;
     out << YAML::Key << "withdraw" << YAML::Value << u.withdraw;
+    out << YAML::Key << "direct" << YAML::Value << u.direct;
     out << YAML::Key << "auto" << YAML::Value << u.autoUpload;
     out << YAML::Key << "autoChosen" << YAML::Value << u.autoChosen;
     strings("autoCategories", u.autoCategories);
@@ -443,11 +445,14 @@ struct Preferences::Data {
     bool startNextPausedFileOnlySameCat = false;
     bool rememberDownloadedFiles = true;
     bool rememberCancelledFiles = true;
+    // Once per start: known.met / sharedfiles.dat records not seen this long go. YAML-only, 0 = keep all
+    uint32 staleRecordDays = 365;
     bool autoRenameToMajorityName = false;
     bool watchSharedDirs = true;   // OS file watcher on shared folders
     int sharedDirsPollMinutes = 5;   // network shares the watcher cannot see; 0 = never
     bool seenFileIndex = true;   // remember files seen in search results (seenfiles.db)
     QStringList archivePasswords;        // tried on encrypted archives, all networks
+    QStringList skippedShareExtensions = Preferences::defaultSkippedShareExtensions();
     bool archiveRecursiveExtract = true; // unpack archives found inside archives
 
     // Transfer
@@ -3307,6 +3312,15 @@ QList<Ed3kHosterAccount> hosterAccountsFromCbor(const QCborArray& rows, const QL
             a.password = m.value(QStringLiteral("password")).toString();
         else if (o != old.end())
             a.password = o->password;
+        // upload key: absent keeps the stored one, empty clears it
+        if (m.contains(QStringLiteral("uploadKey")))
+            a.uploadKey = m.value(QStringLiteral("uploadKey")).toString().trimmed();
+        else if (o != old.end())
+            a.uploadKey = o->uploadKey;
+        a.hasUploadKey = !a.uploadKey.isEmpty()
+                         || (!m.contains(QStringLiteral("uploadKey")) && m.value(QStringLiteral("hasUploadKey")).toBool());
+        // chunked uploads: absent keeps the stored choice
+        a.chunkedUpload = m.value(QStringLiteral("chunkedUpload")).toBool(o != old.end() && o->chunkedUpload);
         // the session stays with an unchanged login
         if (o != old.end() && o->password == a.password)
             a.session = o->session;
@@ -3333,6 +3347,10 @@ QCborArray hosterAccountsToCbor(const QList<Ed3kHosterAccount>& list, bool proxy
     QCborArray out;
     for (const Ed3kHosterAccount& a : list) {
         QCborMap m{{QStringLiteral("host"), a.host}, {QStringLiteral("user"), a.user}};
+        if (a.hasUploadKey || !a.uploadKey.isEmpty())
+            m.insert(QStringLiteral("hasUploadKey"), true);
+        if (a.chunkedUpload)
+            m.insert(QStringLiteral("chunkedUpload"), true);
         if (proxy) {
             m.insert(QStringLiteral("proxy"), a.proxy);
             m.insert(QStringLiteral("proxyShare"), a.proxyShare);
@@ -3395,6 +3413,8 @@ bool applyHosterUploadKey(Ed3kHosterUploadPrefs& u, QStringView key, const QCbor
         u.reupload = val.toBool(u.reupload);
     else if (key == u"Withdraw")
         u.withdraw = val.toBool(u.withdraw);
+    else if (key == u"Direct")
+        u.direct = val.toBool(u.direct);
     else if (key == u"Auto")
         u.autoUpload = val.toBool(u.autoUpload);
     else if (key == u"AutoChosen")
@@ -3444,6 +3464,7 @@ void insertHosterUploadPrefs(QCborMap& prefs, const Ed3kHosterUploadPrefs& u)
     put("KeepVolumes", u.keepVolumes);
     put("Reupload", u.reupload);
     put("Withdraw", u.withdraw);
+    put("Direct", u.direct);
     put("Auto", u.autoUpload);
     put("AutoChosen", u.autoChosen);
     put("AutoCategories", stringsToCbor(u.autoCategories));
@@ -3474,10 +3495,14 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.autoJava = val.toBool(h.autoJava);
     else if (key == QLatin1StringView("ed3kHosterMaxStreams"))
         h.maxStreams = static_cast<uint32>(std::clamp<qint64>(val.toInteger(h.maxStreams), 1, 16));
+    else if (key == QLatin1StringView("ed3kHosterMaxPerHoster"))
+        h.maxPerHoster = static_cast<uint32>(std::clamp<qint64>(val.toInteger(h.maxPerHoster), 0, 16));
     else if (key == QLatin1StringView("ed3kHosterPuzzles"))
         h.askPuzzles = val.toBool(h.askPuzzles);
     else if (key == QLatin1StringView("ed3kHosterGenericHttp"))
         h.genericHttp = val.toBool(h.genericHttp);
+    else if (key == QLatin1StringView("ed3kHosterDirect"))
+        h.direct = val.toBool(h.direct);
     else if (key == QLatin1StringView("ed3kHosterPublishLinks"))
         h.publishLinks = val.toBool(h.publishLinks);
     else if (key == QLatin1StringView("ed3kHosterFromPeers"))
@@ -4183,6 +4208,8 @@ uint32 Preferences::deadServerBlockDays() const { return get(&Data::deadServerBl
 
 void Preferences::setDeadServerBlockDays(uint32 val) { set(&Data::deadServerBlockDays, val); }
 
+uint32 Preferences::staleRecordDays() const { return get(&Data::staleRecordDays); }
+
 uint32 Preferences::globalSearchCatalogueServers() const { return get(&Data::globalSearchCatalogueServers); }
 
 void Preferences::setGlobalSearchCatalogueServers(uint32 val)
@@ -4415,6 +4442,69 @@ void Preferences::setArchivePasswords(const QStringList& val)
             clean.append(pw);
     }
     set(&Data::archivePasswords, clean);
+}
+
+QStringList Preferences::skippedShareExtensions() const { return get(&Data::skippedShareExtensions); }
+
+void Preferences::setSkippedShareExtensions(const QStringList& val)
+{
+    set(&Data::skippedShareExtensions, normalizedExtensions(val));
+}
+
+QStringList Preferences::defaultSkippedShareExtensions()
+{
+    return {
+        QStringLiteral(".dctmp"),        // DC++ / AirDC++
+        QStringLiteral(".crdownload"),   // Chrome, Edge
+        QStringLiteral(".opdownload"),   // Opera
+        QStringLiteral(".partial"),      // old IE / Edge
+        QStringLiteral(".!ut"),          // uTorrent
+        QStringLiteral(".!qb"),          // qBittorrent
+        QStringLiteral(".!bt"),          // BitTorrent / BitComet
+        QStringLiteral(".bc!"),          // BitComet
+        QStringLiteral(".aria2"),        // aria2 control file
+        QStringLiteral(".filepart"),     // WinSCP
+        QStringLiteral(".xltd"),         // Xunlei / Thunder
+        QStringLiteral(".icloud"),       // iCloud placeholder, no data
+        QStringLiteral(".tmp"),
+        QStringLiteral(".temp"),
+        QStringLiteral(".!sync"),        // Resilio Sync
+        QStringLiteral(".td"),           // Thunder
+        QStringLiteral(".download"),     // Safari (file form)
+        QStringLiteral(".swp"),          // vim swap
+        QStringLiteral(".bak"),
+        QStringLiteral(".lnk"),          // Windows shortcut
+        QStringLiteral(".ds_store"),     // macOS Finder
+        QStringLiteral(".thumbs.db"),    // Windows thumbnail cache (whole name Thumbs.db)
+        QStringLiteral(".ehthumbs.db"),  // Windows Media Center thumbnails
+        QStringLiteral(".desktop.ini"),  // Windows folder settings
+    };
+}
+
+QStringList Preferences::normalizedExtensions(const QStringList& val)
+{
+    QStringList clean;
+    for (QString ext : val) {
+        ext = ext.trimmed().toLower();
+        if (ext.isEmpty() || ext == QLatin1String("."))
+            continue;
+        if (!ext.startsWith(u'.'))
+            ext.prepend(u'.');
+        if (!clean.contains(ext))
+            clean.append(ext);
+    }
+    return clean;
+}
+
+bool Preferences::hasSkippedExtension(const QString& fileName, const QStringList& exts)
+{
+    // entry with an inner dot (".thumbs.db") also matches the whole name "Thumbs.db"
+    return std::ranges::any_of(exts, [&](const QString& e) {
+        if (fileName.endsWith(e, Qt::CaseInsensitive))
+            return true;
+        const QStringView name = QStringView(e).mid(1);
+        return name.contains(u'.') && fileName.compare(name, Qt::CaseInsensitive) == 0;
+    });
 }
 
 bool Preferences::archiveRecursiveExtract() const { return get(&Data::archiveRecursiveExtract); }
@@ -4849,6 +4939,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("sharedDirsPollMinutes"), sharedDirsPollMinutes());
     prefs.insert(QStringLiteral("seenFileIndex"), seenFileIndex());
     prefs.insert(QStringLiteral("archivePasswords"), QCborArray::fromStringList(archivePasswords()));
+    prefs.insert(QStringLiteral("skippedShareExtensions"), QCborArray::fromStringList(skippedShareExtensions()));
     prefs.insert(QStringLiteral("archiveRecursiveExtract"), archiveRecursiveExtract());
 
     // Notifications (daemon-side)
@@ -5083,8 +5174,10 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterJava"), h.java);
         prefs.insert(QStringLiteral("ed3kHosterAutoJava"), h.autoJava);
         prefs.insert(QStringLiteral("ed3kHosterMaxStreams"), static_cast<qint64>(h.maxStreams));
+        prefs.insert(QStringLiteral("ed3kHosterMaxPerHoster"), static_cast<qint64>(h.maxPerHoster));
         prefs.insert(QStringLiteral("ed3kHosterPuzzles"), h.askPuzzles);
         prefs.insert(QStringLiteral("ed3kHosterGenericHttp"), h.genericHttp);
+        prefs.insert(QStringLiteral("ed3kHosterDirect"), h.direct);
         prefs.insert(QStringLiteral("ed3kHosterPublishLinks"), h.publishLinks);
         prefs.insert(QStringLiteral("ed3kHosterFromPeers"), h.fromPeers);
         prefs.insert(QStringLiteral("ed3kHosterCheckSearchLinks"), h.checkSearchLinks);
@@ -5348,6 +5441,12 @@ void Preferences::updateFromCbor(const QCborMap& p)
                 m_data->archivePasswords.append(pw);
         }
     }
+    if (p.contains(QStringLiteral("skippedShareExtensions"))) {
+        QStringList exts;   // under m_lock: no setter here
+        for (const QCborValue& v : p.value(QStringLiteral("skippedShareExtensions")).toArray())
+            exts.append(v.toString());
+        m_data->skippedShareExtensions = normalizedExtensions(exts);
+    }
     m_data->archiveRecursiveExtract       = p.value(QStringLiteral("archiveRecursiveExtract")).toBool(true);
 
     // Notifications
@@ -5545,6 +5644,10 @@ void Preferences::updateFromCbor(const QCborMap& p)
         m_data->ed3kHoster = h;
         Ed3kMediaPrefs media;
         media.followsPerMinute = m_data->ed3kMedia.followsPerMinute;   // YAML only
+        media.fetchMaxMB = m_data->ed3kMedia.fetchMaxMB;               // YAML only
+        media.fetchRetries = m_data->ed3kMedia.fetchRetries;           // YAML only
+        media.seed = m_data->ed3kMedia.seed;                           // YAML only
+        media.seedUrl = m_data->ed3kMedia.seedUrl;                     // YAML only
         for (auto it = p.cbegin(); it != p.cend(); ++it)
             applyEd3kMediaKey(media, it.key().toString(), it.value());
         m_data->ed3kMedia = media;
@@ -5791,6 +5894,10 @@ void Preferences::validate()
 
     // deadServerRetries: max 99 (the Options spin box); 0 = never disable, left alone
     m_data->deadServerRetries = std::min<uint32>(m_data->deadServerRetries, 99);
+
+    // staleRecordDays: 0 = off; at least 30 days, at most 10 years
+    if (m_data->staleRecordDays != 0)
+        m_data->staleRecordDays = std::clamp<uint32>(m_data->staleRecordDays, 30, 3650);
 
     // deadServerBlockDays: max one year; 0 = removed servers may come back at once
     m_data->deadServerBlockDays = std::min<uint32>(m_data->deadServerBlockDays, 365);
@@ -6115,22 +6222,39 @@ bool Preferences::load(const QString& filePath)
             }
         }
 
-        // Directories
+        // Directories. A portable copy keeps its paths relative; an older file's
+        // absolute ones follow the folder when it moved (#317).
+        const QString portable = portableRoot(filePath);
+        QString portableOld;
         if (auto d = root["directories"]) {
-            m_data->incomingDir = QString::fromStdString(d["incomingDir"].as<std::string>(m_data->incomingDir.toStdString()));
-            m_data->configDir = QString::fromStdString(d["configDir"].as<std::string>(m_data->configDir.toStdString()));
-            m_data->fileCommentsFilePath = QString::fromStdString(d["fileCommentsFilePath"].as<std::string>(m_data->fileCommentsFilePath.toStdString()));
+            const auto path = [&](const QString& stored) {
+                return fromPortablePath(stored, portable, portableOld);
+            };
+            const QString storedConfig = QString::fromStdString(d["configDir"].as<std::string>(""));
+            if (!portable.isEmpty()) {
+                // config is where this file is; an absolute stored one names the old root
+                const QString config = AppConfig::defaultConfigDir();
+                const QFileInfo old(QDir::fromNativeSeparators(storedConfig));
+                if (old.isAbsolute() && !AppConfig::sameDir(old.filePath(), config)
+                    && old.fileName().compare(QFileInfo(config).fileName(), Qt::CaseInsensitive) == 0)
+                    portableOld = QDir::cleanPath(old.absolutePath());
+                m_data->configDir = config;
+            } else if (!storedConfig.isEmpty()) {
+                m_data->configDir = storedConfig;
+            }
+            m_data->incomingDir = path(QString::fromStdString(d["incomingDir"].as<std::string>(m_data->incomingDir.toStdString())));
+            m_data->fileCommentsFilePath = path(QString::fromStdString(d["fileCommentsFilePath"].as<std::string>(m_data->fileCommentsFilePath.toStdString())));
 
             if (d["tempDirs"] && d["tempDirs"].IsSequence()) {
                 m_data->tempDirs.clear();
                 for (const auto& item : d["tempDirs"])
-                    m_data->tempDirs.append(QString::fromStdString(item.as<std::string>("")));
+                    m_data->tempDirs.append(path(QString::fromStdString(item.as<std::string>(""))));
             }
 
             if (d["sharedDirs"] && d["sharedDirs"].IsSequence()) {
                 m_data->sharedDirs.clear();
                 for (const auto& item : d["sharedDirs"])
-                    m_data->sharedDirs.append(QString::fromStdString(item.as<std::string>("")));
+                    m_data->sharedDirs.append(path(QString::fromStdString(item.as<std::string>(""))));
             }
         }
 
@@ -6146,7 +6270,8 @@ bool Preferences::load(const QString& filePath)
 
                 DownloadCategory entry;
                 entry.title = QString::fromStdString(node["title"].as<std::string>(""));
-                entry.incomingPath = QString::fromStdString(node["incoming"].as<std::string>(""));
+                entry.incomingPath = fromPortablePath(
+                    QString::fromStdString(node["incoming"].as<std::string>("")), portable, portableOld);
                 entry.comment = QString::fromStdString(node["comment"].as<std::string>(""));
                 entry.autocat = QString::fromStdString(node["autocat"].as<std::string>(""));
                 entry.regexp = QString::fromStdString(node["regexp"].as<std::string>(""));
@@ -6223,6 +6348,7 @@ bool Preferences::load(const QString& filePath)
             m_data->startNextPausedFileOnlySameCat = f["startNextPausedFileOnlySameCat"].as<bool>(m_data->startNextPausedFileOnlySameCat);
             m_data->rememberDownloadedFiles = f["rememberDownloadedFiles"].as<bool>(m_data->rememberDownloadedFiles);
             m_data->rememberCancelledFiles = f["rememberCancelledFiles"].as<bool>(m_data->rememberCancelledFiles);
+            m_data->staleRecordDays = f["staleRecordDays"].as<uint32>(m_data->staleRecordDays);
             m_data->autoRenameToMajorityName = f["autoRenameToMajorityName"].as<bool>(m_data->autoRenameToMajorityName);
             m_data->watchSharedDirs = f["watchSharedDirs"].as<bool>(m_data->watchSharedDirs);
             m_data->sharedDirsPollMinutes = std::clamp(
@@ -6235,6 +6361,12 @@ bool Preferences::load(const QString& filePath)
                     if (!pw.isEmpty() && !m_data->archivePasswords.contains(pw))
                         m_data->archivePasswords.append(pw);
                 }
+            }
+            if (const auto exts = f["skippedShareExtensions"]; exts && exts.IsSequence()) {
+                QStringList list;
+                for (const auto& item : exts)
+                    list.append(QString::fromStdString(item.as<std::string>("")));
+                m_data->skippedShareExtensions = normalizedExtensions(list);
             }
             m_data->archiveRecursiveExtract =
                 f["archiveRecursiveExtract"].as<bool>(m_data->archiveRecursiveExtract);
@@ -7142,6 +7274,10 @@ bool Preferences::load(const QString& filePath)
                 m.cacheMB = std::clamp(me["cacheMB"].as<int>(m.cacheMB), 64, 16 * 1024 * 1024);
                 m.token = QString::fromStdString(me["token"].as<std::string>(m.token.toStdString())).trimmed();
                 m.followsPerMinute = std::clamp(me["followsPerMinute"].as<int>(m.followsPerMinute), 1, 1000);
+                m.fetchMaxMB = std::clamp(me["fetchMaxMB"].as<int>(m.fetchMaxMB), 1, 16 * 1024);
+                m.fetchRetries = std::clamp(me["fetchRetries"].as<int>(m.fetchRetries), 0, 1000);
+                m.seed = me["seed"].as<bool>(m.seed);
+                m.seedUrl = QString::fromStdString(me["seedUrl"].as<std::string>(m.seedUrl.toStdString())).trimmed();
             }
             if (auto ho = e3["hoster"]) {
                 Ed3kHosterPrefs& h = m_data->ed3kHoster;
@@ -7150,8 +7286,10 @@ bool Preferences::load(const QString& filePath)
                 h.java = QString::fromStdString(ho["java"].as<std::string>(h.java.toStdString())).trimmed();
                 h.autoJava = ho["autoJava"].as<bool>(h.autoJava);
                 h.maxStreams = std::clamp<uint32>(ho["maxStreams"].as<uint32>(h.maxStreams), 1, 16);
+                h.maxPerHoster = std::min<uint32>(ho["maxPerHoster"].as<uint32>(h.maxPerHoster), 16);
                 h.askPuzzles = ho["puzzles"].as<bool>(h.askPuzzles);
                 h.genericHttp = ho["genericHttp"].as<bool>(h.genericHttp);
+                h.direct = ho["direct"].as<bool>(h.direct);
                 h.publishLinks = ho["publishLinks"].as<bool>(h.publishLinks);
                 h.fromPeers = ho["fromPeers"].as<bool>(h.fromPeers);
                 h.checkSearchLinks = ho["checkSearchLinks"].as<bool>(h.checkSearchLinks);
@@ -7165,6 +7303,7 @@ bool Preferences::load(const QString& filePath)
                 h.checkMaxPerHost = std::clamp(ho["checkMaxPerHost"].as<int>(h.checkMaxPerHost), 1, 64);
                 h.recheckHours = std::clamp(ho["recheckHours"].as<int>(h.recheckHours), 0, 8760);
                 h.reportRecheckHours = std::clamp(ho["reportRecheckHours"].as<int>(h.reportRecheckHours), 0, 8760);
+                h.hashSaveDelay = std::clamp(ho["hashSaveDelay"].as<int>(h.hashSaveDelay), 0, 86400);
                 h.sharedPluginDir = QString::fromStdString(ho["sharedPluginDir"].as<std::string>(h.sharedPluginDir.toStdString())).trimmed();
                 h.autoUpdate = ho["autoUpdate"].as<bool>(h.autoUpdate);
                 h.autoUpdateHours = std::clamp(ho["autoUpdateHours"].as<int>(h.autoUpdateHours), 1, 8760);
@@ -7181,6 +7320,11 @@ bool Preferences::load(const QString& filePath)
                                 entry.session = aesDecryptFromBase64(
                                     QString::fromStdString(a["sessionEncrypted"].as<std::string>("")), m_data->notifyEmailEncKey)
                                                     .toUtf8();
+                            if (a["uploadKeyEncrypted"] && !m_data->notifyEmailEncKey.isEmpty())
+                                entry.uploadKey = aesDecryptFromBase64(
+                                    QString::fromStdString(a["uploadKeyEncrypted"].as<std::string>("")), m_data->notifyEmailEncKey);
+                            entry.hasUploadKey = !entry.uploadKey.isEmpty();
+                            entry.chunkedUpload = a["chunkedUpload"].as<bool>(false);
                             if (auto px = a["proxy"]; px && px.IsMap()) {
                                 entry.proxy = px["on"].as<bool>(entry.proxy);
                                 entry.proxyShare = std::clamp(px["share"].as<int>(entry.proxyShare), 0, 100);
@@ -7590,7 +7734,7 @@ void Preferences::saveInBackground() const
         return;
     // Encoded here, synced + renamed on the writer: fdatasync on a busy ext4 held the
     // main thread for seconds (#169). Newest queued copy wins.
-    BackgroundFileWriter::instance().write(m_filePath, encode(), savePrivate);
+    BackgroundFileWriter::instance().write(m_filePath, encode(m_filePath), savePrivate);
 }
 
 bool Preferences::saveTo(const QString& filePath) const
@@ -7778,7 +7922,7 @@ bool Preferences::saveImpl(const QString& filePath) const
     // older background copy queued: must not land after this one
     BackgroundFileWriter::instance().discard(filePath);
 
-    const QByteArray bytes = encode();
+    const QByteArray bytes = encode(filePath);
     AtomicFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         logError(QStringLiteral("Failed to open preferences file for writing: %1").arg(filePath));
@@ -7795,8 +7939,9 @@ bool Preferences::saveImpl(const QString& filePath) const
     return true;
 }
 
-QByteArray Preferences::encode() const
+QByteArray Preferences::encode(const QString& filePath) const
 {
+    const QString portable = portableRoot(filePath);
     YAML::Emitter out;
     out << YAML::Comment("eMule Qt Preferences");
     out << YAML::Newline;
@@ -7937,16 +8082,18 @@ QByteArray Preferences::encode() const
 
     // Directories
     out << YAML::Key << "directories" << YAML::Value << YAML::BeginMap;
-    out << YAML::Key << "incomingDir" << YAML::Value << m_data->incomingDir.toStdString();
+    // portable copy: paths inside its folder relative (#317)
+    out << YAML::Key << "incomingDir" << YAML::Value << toPortablePath(m_data->incomingDir, portable).toStdString();
     out << YAML::Key << "tempDirs" << YAML::Value << YAML::BeginSeq;
     for (const auto& dir : m_data->tempDirs)
-        out << dir.toStdString();
+        out << toPortablePath(dir, portable).toStdString();
     out << YAML::EndSeq;
-    out << YAML::Key << "configDir" << YAML::Value << m_data->configDir.toStdString();
-    out << YAML::Key << "fileCommentsFilePath" << YAML::Value << m_data->fileCommentsFilePath.toStdString();
+    out << YAML::Key << "configDir" << YAML::Value << toPortablePath(m_data->configDir, portable).toStdString();
+    out << YAML::Key << "fileCommentsFilePath" << YAML::Value
+        << toPortablePath(m_data->fileCommentsFilePath, portable).toStdString();
     out << YAML::Key << "sharedDirs" << YAML::Value << YAML::BeginSeq;
     for (const auto& dir : m_data->sharedDirs)
-        out << dir.toStdString();
+        out << toPortablePath(dir, portable).toStdString();
     out << YAML::EndSeq;
     out << YAML::EndMap;
 
@@ -7959,7 +8106,7 @@ QByteArray Preferences::encode() const
         out << YAML::BeginMap;
         out << YAML::Key << "title" << YAML::Value << cat.title.toStdString();
         if (!cat.incomingPath.isEmpty())
-            out << YAML::Key << "incoming" << YAML::Value << cat.incomingPath.toStdString();
+            out << YAML::Key << "incoming" << YAML::Value << toPortablePath(cat.incomingPath, portable).toStdString();
         if (!cat.comment.isEmpty())
             out << YAML::Key << "comment" << YAML::Value << cat.comment.toStdString();
         if (!cat.autocat.isEmpty())
@@ -8041,6 +8188,7 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "startNextPausedFileOnlySameCat" << YAML::Value << m_data->startNextPausedFileOnlySameCat;
     out << YAML::Key << "rememberDownloadedFiles" << YAML::Value << m_data->rememberDownloadedFiles;
     out << YAML::Key << "rememberCancelledFiles" << YAML::Value << m_data->rememberCancelledFiles;
+    out << YAML::Key << "staleRecordDays" << YAML::Value << m_data->staleRecordDays;
     out << YAML::Key << "autoRenameToMajorityName" << YAML::Value << m_data->autoRenameToMajorityName;
     out << YAML::Key << "watchSharedDirs" << YAML::Value << m_data->watchSharedDirs;
     out << YAML::Key << "sharedDirsPollMinutes" << YAML::Value << m_data->sharedDirsPollMinutes;
@@ -8048,6 +8196,10 @@ QByteArray Preferences::encode() const
     out << YAML::Key << "archivePasswords" << YAML::Value << YAML::BeginSeq;
     for (const auto& pw : m_data->archivePasswords)
         out << pw.toStdString();
+    out << YAML::EndSeq;
+    out << YAML::Key << "skippedShareExtensions" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    for (const auto& ext : m_data->skippedShareExtensions)
+        out << ext.toStdString();
     out << YAML::EndSeq;
     out << YAML::Key << "archiveRecursiveExtract" << YAML::Value << m_data->archiveRecursiveExtract;
     out << YAML::EndMap;
@@ -8465,7 +8617,7 @@ QByteArray Preferences::encode() const
                                                  [](const IndexerFeed& feed) {
                                                      return !feed.url.isEmpty();
                                                  });
-    const auto hasPassword = [](const Ed3kHosterAccount& a) { return !a.password.isEmpty(); };
+    const auto hasPassword = [](const Ed3kHosterAccount& a) { return !a.password.isEmpty() || !a.uploadKey.isEmpty(); };
     const bool haveHosterPassword = std::ranges::any_of(m_data->ed3kHoster.accounts, hasPassword)
                                     || std::ranges::any_of(m_data->ed3kHoster.solvers, hasPassword)
                                     || std::ranges::any_of(m_data->ed3kHoster.debrid, hasPassword);
@@ -8808,6 +8960,10 @@ QByteArray Preferences::encode() const
         out << YAML::Key << "cacheMB" << YAML::Value << m.cacheMB;
         out << YAML::Key << "token" << YAML::Value << m.token.toStdString();
         out << YAML::Key << "followsPerMinute" << YAML::Value << m.followsPerMinute;
+        out << YAML::Key << "fetchMaxMB" << YAML::Value << m.fetchMaxMB;
+        out << YAML::Key << "fetchRetries" << YAML::Value << m.fetchRetries;
+        out << YAML::Key << "seed" << YAML::Value << m.seed;
+        out << YAML::Key << "seedUrl" << YAML::Value << m.seedUrl.toStdString();
         out << YAML::EndMap;
     }
     {
@@ -8818,8 +8974,10 @@ QByteArray Preferences::encode() const
         out << YAML::Key << "java" << YAML::Value << h.java.toStdString();
         out << YAML::Key << "autoJava" << YAML::Value << h.autoJava;
         out << YAML::Key << "maxStreams" << YAML::Value << h.maxStreams;
+        out << YAML::Key << "maxPerHoster" << YAML::Value << h.maxPerHoster;
         out << YAML::Key << "puzzles" << YAML::Value << h.askPuzzles;
         out << YAML::Key << "genericHttp" << YAML::Value << h.genericHttp;
+        out << YAML::Key << "direct" << YAML::Value << h.direct;
         out << YAML::Key << "publishLinks" << YAML::Value << h.publishLinks;
         out << YAML::Key << "fromPeers" << YAML::Value << h.fromPeers;
         out << YAML::Key << "checkSearchLinks" << YAML::Value << h.checkSearchLinks;
@@ -8833,6 +8991,7 @@ QByteArray Preferences::encode() const
         out << YAML::Key << "checkMaxPerHost" << YAML::Value << h.checkMaxPerHost;
         out << YAML::Key << "recheckHours" << YAML::Value << h.recheckHours;
         out << YAML::Key << "reportRecheckHours" << YAML::Value << h.reportRecheckHours;
+        out << YAML::Key << "hashSaveDelay" << YAML::Value << h.hashSaveDelay;
         out << YAML::Key << "sharedPluginDir" << YAML::Value << h.sharedPluginDir.toStdString();
         out << YAML::Key << "autoUpdate" << YAML::Value << h.autoUpdate;
         out << YAML::Key << "autoUpdateHours" << YAML::Value << h.autoUpdateHours;
@@ -8849,6 +9008,11 @@ QByteArray Preferences::encode() const
                 if (!a.session.isEmpty() && !a.password.isEmpty() && !encKey.isEmpty())
                     out << YAML::Key << "sessionEncrypted" << YAML::Value
                         << aesEncryptToBase64(QString::fromUtf8(a.session), encKey).toStdString();
+                if (!a.uploadKey.isEmpty() && !encKey.isEmpty())
+                    out << YAML::Key << "uploadKeyEncrypted" << YAML::Value
+                        << aesEncryptToBase64(a.uploadKey, encKey).toStdString();
+                if (a.chunkedUpload)
+                    out << YAML::Key << "chunkedUpload" << YAML::Value << true;
                 if (std::strcmp(name, "accounts") == 0) {
                     out << YAML::Key << "proxy" << YAML::Value << YAML::BeginMap;
                     out << YAML::Key << "on" << YAML::Value << a.proxy;
@@ -9179,6 +9343,63 @@ bool Preferences::resolveI2pRouterPort()
     m_data->btI2pRouterPort = randomPort([btPort](uint16 p) { return p != btPort && tcpPortFree(p) && udpPortFree(p); },
                                          kBtI2pRouterPortMin, kBtI2pRouterPortMax);
     return true;
+}
+
+QString Preferences::portableRoot(const QString& prefsFile)
+{
+    // only the copy's own file: a GUI attached to another profile's core reads that one
+    if (prefsFile.isEmpty() || !AppConfig::isPortableProfile()
+        || !AppConfig::sameDir(QFileInfo(prefsFile).absolutePath(), AppConfig::defaultConfigDir()))
+        return {};
+    return QDir::cleanPath(AppConfig::baseDir());
+}
+
+namespace {
+
+constexpr Qt::CaseSensitivity kPathCase =
+#ifdef Q_OS_WIN
+    Qt::CaseInsensitive;
+#else
+    Qt::CaseSensitive;
+#endif
+
+/// Rest of @p path below @p dir ("" when equal), or nullopt when outside it.
+std::optional<QString> pathBelow(const QString& path, const QString& dir)
+{
+    if (path.compare(dir, kPathCase) == 0)
+        return QString();
+    const QString prefix = dir.endsWith(u'/') ? dir : dir + u'/';
+    if (!path.startsWith(prefix, kPathCase))
+        return std::nullopt;
+    return path.mid(prefix.size());
+}
+
+} // namespace
+
+QString Preferences::fromPortablePath(const QString& path, const QString& root,
+                                      const QString& oldRoot)
+{
+    if (path.isEmpty() || root.isEmpty())
+        return path;
+    const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    if (QDir::isRelativePath(clean))
+        return QDir::cleanPath(root + u'/' + clean);
+    if (!oldRoot.isEmpty()) {
+        if (const auto rest = pathBelow(clean, oldRoot))
+            return rest->isEmpty() ? root : QDir::cleanPath(root + u'/' + *rest);
+    }
+    return path;
+}
+
+QString Preferences::toPortablePath(const QString& path, const QString& root)
+{
+    if (path.isEmpty() || root.isEmpty())
+        return path;
+    const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    if (QDir::isRelativePath(clean))
+        return path;
+    const auto rest = pathBelow(clean, root);
+    return !rest ? path : rest->isEmpty() ? QStringLiteral(".") : *rest;
 }
 
 } // namespace eMule

@@ -916,16 +916,9 @@ void TorrentPanel::onCopyMagnet()
 
 void TorrentPanel::onSaveTorrentFiles()
 {
-    // #196: ExportTorrent per torrent with metadata; one asks a file name, several a folder
-    QList<const TorrentRow*> rows;
-    for (const QString& id : selectedIds())
-        if (const TorrentRow* row = m_model->findById(id); row && row->hasMetadata)
-            rows << row;
-    if (rows.isEmpty() || !IpcFeedback::requireConnection(m_ipc, tr("Save Torrent File")))
-        return;
-    QString startDir = theUiState.metaFileSaveDir();   // shared with Search › Save Torrent File
-    if (startDir.isEmpty() || !QDir(startDir).exists())
-        startDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    // #196: ExportTorrent per torrent with metadata; one asks a file name, several a folder.
+    // #316: copy id + name out first: the modal dialog spins the event loop, a list
+    // refresh reallocates the model rows and a kept TorrentRow* dangles
     const auto fileName = [](const TorrentRow& row) {
         QString name = row.name.isEmpty() ? (row.hashV1.isEmpty() ? row.hashV2 : row.hashV1) : row.name;
         static const QString bad = QStringLiteral("\\/:*?\"<>|");
@@ -934,23 +927,32 @@ void TorrentPanel::onSaveTorrentFiles()
                 c = u'_';
         return name + QStringLiteral(".torrent");
     };
+    QList<std::pair<QString, QString>> picked;   // id, file name
+    for (const QString& id : selectedIds())
+        if (const TorrentRow* row = m_model->findById(id); row && row->hasMetadata)
+            picked.append({row->id, fileName(*row)});
+    if (picked.isEmpty() || !IpcFeedback::requireConnection(m_ipc, tr("Save Torrent File")))
+        return;
+    QString startDir = theUiState.metaFileSaveDir();   // shared with Search › Save Torrent File
+    if (startDir.isEmpty() || !QDir(startDir).exists())
+        startDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
 
     QList<std::pair<QString, QString>> targets;   // id, path
-    if (rows.size() == 1) {
+    if (picked.size() == 1) {
         const QString path = QFileDialog::getSaveFileName(this, tr("Save Torrent File"),
-                                                          QDir(startDir).filePath(fileName(*rows.first())),
+                                                          QDir(startDir).filePath(picked.first().second),
                                                           tr("Torrent files (*.torrent)"));
         if (path.isEmpty())
             return;
         theUiState.setMetaFileSaveDir(QFileInfo(path).absolutePath());
-        targets.append({rows.first()->id, path});
+        targets.append({picked.first().first, path});
     } else {
         const QString dir = QFileDialog::getExistingDirectory(this, tr("Save Torrent Files To"), startDir);
         if (dir.isEmpty())
             return;
         theUiState.setMetaFileSaveDir(dir);
-        for (const TorrentRow* row : rows)
-            targets.append({row->id, QDir(dir).filePath(fileName(*row))});
+        for (const auto& [id, name] : picked)
+            targets.append({id, QDir(dir).filePath(name)});
     }
 
     const bool one = targets.size() == 1;

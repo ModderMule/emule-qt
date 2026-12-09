@@ -368,6 +368,9 @@ private:
     void applyHosterConfig();
     /// hoster uploads: prefs, accounts, network (proxy or pinned relay), rate
     void applyHosterUpload();
+    /// where hoster traffic leaves (JD sidecar, lockerup): the bound interface, or none when
+    /// @p direct (ed3kHosterDirect / ed3kHosterUploadDirect) skips the pin
+    [[nodiscard]] static BindAddress::Resolution hosterBind(bool direct);
     /// Stops the ed3k node and its joins (restart: applyEd3kConfig()).
     void stopEd3kNode();
     /// A finished torrent's archive sets: read on a worker, contents records published

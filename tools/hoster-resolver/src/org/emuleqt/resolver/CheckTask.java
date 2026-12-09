@@ -2,8 +2,11 @@
 // GPL v3 or later, see ../../../../LICENSE
 package org.emuleqt.resolver;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jd.controlling.linkchecker.LinkCheckerThread;
 import jd.plugins.DownloadLink;
@@ -11,10 +14,19 @@ import jd.plugins.DownloadLink.AvailableStatus;
 import jd.plugins.PluginForHost;
 import jd.plugins.download.HashInfo;
 
-/** check: is the file there, its name, size and a checksum the hoster tells. */
+/**
+ * check: is the file there, its name, size and a checksum the hoster tells. Waiting checks of a
+ * plugin that checks many links at once go in one call (JD's LinkChecker), see CheckGate.
+ */
 final class CheckTask extends Task {
     private final String url;
     private final Account account;
+    /** Taken into another check's mass check (CheckGate.claim; under the gate's lock). */
+    volatile boolean claimed;
+    /** Checks alone: a mass check left it unchecked. */
+    volatile boolean single;
+    private final AtomicBoolean answered = new AtomicBoolean(false);
+    private volatile CountDownLatch released = new CountDownLatch(1);
 
     CheckTask(final long id, final String url, final Account account) {
         super(id);
@@ -36,30 +48,189 @@ final class CheckTask extends Task {
     void run() throws Throwable {
         AddressGuard.takeBlocked(Thread.currentThread());
         try {
-            check();
+            final CheckGate gate = CheckGate.of(url);
+            if (gate == null) {
+                check(null);
+                return;
+            }
+            while (true) {
+                released = new CountDownLatch(1);
+                claimed = false;
+                final boolean turn;
+                try {
+                    turn = gate.enter(this);
+                } catch (final InterruptedException e) {
+                    answer(Out.event(id, "cancelled"));
+                    return;
+                }
+                if (!turn) {
+                    // in another check's mass check: its answer, else given back to check alone
+                    try {
+                        released.await();
+                    } catch (final InterruptedException e) {
+                        answer(Out.event(id, "cancelled"));
+                        return;
+                    }
+                    if (answered.get()) {
+                        return;
+                    }
+                    continue;
+                }
+                try {
+                    check(gate);
+                } finally {
+                    gate.leave();
+                }
+                return;
+            }
         } finally {
             AddressGuard.takeBlocked(Thread.currentThread());
         }
     }
 
-    private void check() throws Throwable {
-        final List<DownloadLink> links = Jd.crawl(url);
+    /** Sends @p m unless this check was answered (by its own thread or a mass check). */
+    private void answer(final Map<String, Object> m) {
+        if (answered.compareAndSet(false, true)) {
+            Out.send(m);
+        }
+    }
+
+    /** After a mass check: answered, else this check goes alone. */
+    private void giveBack() {
+        single = true;
+        released.countDown();
+    }
+
+    private void check(final CheckGate gate) throws Throwable {
         if (cancelled.get()) {
-            Out.send(id, "cancelled");
+            answer(Out.event(id, "cancelled"));
             return;
         }
-        if (links.isEmpty()) {
-            Out.send(id, "gone");
+        DownloadLink link = crawlOne();
+        if (link == null) {
             return;
+        }
+        if (gate != null && !single) {
+            if (account != null) {
+                account.registered(link.getHost());
+            }
+            final PluginForHost plugin = Jd.newPlugin(link);
+            try {
+                // JD's LinkChecker: one checkLinks for the waiting links of a plugin that takes many
+                if (plugin.internal_supportsMassLinkcheck()) {
+                    final List<CheckTask> more = gate.claim(CheckGate.BATCH - 1);
+                    if (!more.isEmpty() && massCheck(plugin, link, more)) {
+                        return;
+                    }
+                }
+            } finally {
+                plugin.clean();
+            }
+            single = true;
+            link = crawlOne();   // fresh: a mass check may have set its state
+            if (link == null) {
+                return;
+            }
+        }
+        checkAlone(link);
+    }
+
+    /** This check's one link; null: answered (cancelled, gone, a folder). */
+    private DownloadLink crawlOne() throws InterruptedException {
+        final List<DownloadLink> links = Jd.crawl(url);
+        if (cancelled.get()) {
+            answer(Out.event(id, "cancelled"));
+            return null;
+        }
+        if (links.isEmpty()) {
+            answer(Out.event(id, "gone"));
+            return null;
         }
         if (links.size() > 1) {
             // a folder: the daemon asks expand
             final Map<String, Object> m = Out.event(id, "folder");
             m.put("count", links.size());
-            Out.send(m);
-            return;
+            answer(m);
+            return null;
         }
-        final DownloadLink link = links.get(0);
+        return links.get(0);
+    }
+
+    /**
+     * One checkLinks for @p mine and the @p claimed checks of the same plugin: each found or gone;
+     * the rest (unchecked, the call failed) gives back, to go alone. True: @p mine answered.
+     */
+    private boolean massCheck(final PluginForHost plugin, final DownloadLink mine, final List<CheckTask> claimed) {
+        final Map<CheckTask, DownloadLink> batch = new LinkedHashMap<CheckTask, DownloadLink>();
+        batch.put(this, mine);
+        try {
+            for (final CheckTask t : claimed) {
+                final DownloadLink l;
+                try {
+                    l = t.crawlOne();
+                } catch (final InterruptedException e) {
+                    return false;   // this check was cancelled: crawlOne below says so
+                }
+                if (l == null) {
+                    continue;
+                }
+                if (!mine.getHost().equals(l.getHost())) {
+                    continue;
+                }
+                if (t.account != null) {
+                    t.account.registered(l.getHost());
+                }
+                batch.put(t, l);
+            }
+            if (batch.size() < 2) {
+                return false;
+            }
+            boolean ok;
+            try {
+                ok = plugin.checkLinks(batch.values().toArray(new DownloadLink[0]));
+            } catch (final Throwable e) {
+                Out.log("mass check " + plugin.getHost() + " failed: " + e.getClass().getSimpleName());
+                ok = false;
+            }
+            final String refused = AddressGuard.takeBlocked(Thread.currentThread());
+            if (refused != null) {
+                for (final CheckTask t : batch.keySet()) {
+                    t.answer(Jd.errorEvent(t.id, "private", refused));
+                }
+                return true;
+            }
+            if (!ok || cancelled.get()) {
+                return false;
+            }
+            int done = 0;
+            for (final Map.Entry<CheckTask, DownloadLink> e : batch.entrySet()) {
+                final CheckTask t = e.getKey();
+                final DownloadLink l = e.getValue();
+                final AvailableStatus st = l.getAvailableStatus();
+                if (t.cancelled.get()) {
+                    t.answer(Out.event(t.id, "cancelled"));
+                } else if (st == AvailableStatus.TRUE) {
+                    t.answer(t.foundEvent(plugin, l));
+                } else if (st == AvailableStatus.FALSE) {
+                    t.answer(Out.event(t.id, "gone"));
+                } else {
+                    continue;
+                }
+                ++done;
+            }
+            Out.log("mass check " + plugin.getHost() + ": " + done + "/" + batch.size() + " links");
+            return answered.get();
+        } finally {
+            for (final CheckTask t : claimed) {
+                t.giveBack();
+            }
+        }
+    }
+
+    private void checkAlone(final DownloadLink link) throws Throwable {
+        if (account != null) {
+            account.registered(link.getHost());
+        }
         final PluginForHost plugin = Jd.newPlugin(link);
         try {
             final AvailableStatus st;
@@ -75,18 +246,23 @@ final class CheckTask extends Task {
                 return;
             }
             if (st == AvailableStatus.FALSE) {
-                Out.send(id, "gone");
+                answer(Out.event(id, "gone"));
                 return;
             }
-            final Map<String, Object> m = found(id, link);
-            final Boolean resumable = Jd.resumable(plugin, link, typed(account, link.getHost()));
-            if (resumable != null) {
-                m.put("resumable", resumable);
-            }
-            Out.send(m);
+            answer(foundEvent(plugin, link));
         } finally {
             plugin.clean();
         }
+    }
+
+    /** found, with whether this login resumes @p link. */
+    private Map<String, Object> foundEvent(final PluginForHost plugin, final DownloadLink link) {
+        final Map<String, Object> m = found(id, link);
+        final Boolean resumable = Jd.resumable(plugin, link, typed(account, link.getHost()));
+        if (resumable != null) {
+            m.put("resumable", resumable);
+        }
+        return m;
     }
 
     /** A request was refused (AddressGuard): sends error "private". */
@@ -95,7 +271,7 @@ final class CheckTask extends Task {
         if (host == null) {
             return false;
         }
-        Out.error(id, "private", host);
+        answer(Jd.errorEvent(id, "private", host));
         return true;
     }
 

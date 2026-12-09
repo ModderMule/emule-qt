@@ -44,11 +44,12 @@ public:
     void grab(const QString& text, const QString& source, bool deep = false, const QString& package = {},
               const QStringList& passwords = {}, bool clipboard = false, bool paused = false,
               const QString& destDir = {});
-    [[nodiscard]] int linkCount() const { return int(m_links.size()); }
+    /// Root rows: the tab label counts packages, as the Downloads tab
+    [[nodiscard]] int packageCount() const { return int(m_packages.size()); }
 
 signals:
-    /// The number of links or the crawling count changed (the tab's label).
-    void countChanged(int links, int crawling);
+    /// The number of packages or the crawling count changed (the tab's label).
+    void countChanged(int packages, int crawling);
 
 private:
     void refresh();

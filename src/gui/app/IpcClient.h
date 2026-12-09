@@ -98,6 +98,10 @@ public:
 
     /// Files the core is hashing or has queued, as last pushed (0 while disconnected).
     [[nodiscard]] int sharedHashingCount() const { return m_sharedHashing; }
+    /// Shared files given up on by the hasher (Retry Failed button)
+    [[nodiscard]] int sharedHashFailedCount() const { return m_sharedHashFailed; }
+    /// Network volumes whose hashing waits for them to come back
+    [[nodiscard]] int sharedHashPausedVolumes() const { return m_sharedHashPaused; }
 
     /// Returns true if connected to a loopback address (localhost).
     [[nodiscard]] bool isLocalConnection() const;
@@ -654,6 +658,8 @@ private:
     int m_reconnectDelayMs = 1000;
     bool m_handshaked = false;
     int m_sharedHashing = 0;
+    int m_sharedHashFailed = 0;
+    int m_sharedHashPaused = 0;
     bool m_usenetEnginePaused = false;
     bool m_autoReconnect = false;
     bool m_waitingOnBusyCore = false;   // this connection outlived a reply timer

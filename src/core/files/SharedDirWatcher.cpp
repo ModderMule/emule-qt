@@ -3,6 +3,7 @@
 /// @brief Tells the shared file list which shared directories changed on disk.
 
 #include "files/SharedDirWatcher.h"
+#include "utils/FolderList.h"
 #include "utils/Log.h"
 
 #include <QDir>
@@ -160,20 +161,7 @@ void SharedDirWatcher::setTimings(int settleMs, int maxHoldMs, int pollMs)
 
 bool SharedDirWatcher::isOnNetworkShare(const QString& dir)
 {
-#ifdef Q_OS_WIN
-    if (dir.startsWith(QLatin1String("//")) || dir.startsWith(QLatin1String("\\\\")))
-        return true;
-    const QString root = QStorageInfo(dir).rootPath();
-    return !root.isEmpty()
-        && GetDriveTypeW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(root).utf16()))
-               == DRIVE_REMOTE;
-#else
-    static const QSet<QByteArray> kNetworkTypes{
-        "nfs", "nfs4", "smbfs", "cifs", "smb2", "smb3", "afpfs", "webdav", "davfs",
-        "fuse.sshfs", "sshfs", "9p", "ncpfs", "ceph", "glusterfs", "fuse.glusterfs",
-        "fuse.gvfsd-fuse"};   // desktop smb:// mounts (/run/user/<uid>/gvfs)
-    return kNetworkTypes.contains(QStorageInfo(dir).fileSystemType().toLower());
-#endif
+    return eMule::isOnNetworkShare(dir);
 }
 
 // ---------------------------------------------------------------------------

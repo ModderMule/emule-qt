@@ -310,6 +310,32 @@ bool KnownFileList::dropRecord(KnownFile* old)
     return true;
 }
 
+int KnownFileList::purgeUnseen(time_t cutoff)
+{
+    const time_t now = std::time(nullptr);
+    std::vector<KnownFile*> stale;
+    bool stamped = false;
+    for (const auto& [key, file] : m_filesMap) {
+        if (file->lastSeen() == 0) {
+            file->setLastSeen(now);   // no FT_LASTSHARED: its clock starts now
+            stamped = true;
+            continue;
+        }
+        if (file->lastSeen() >= cutoff)
+            continue;
+        const uint8* hash = file->fileHash();
+        if ((theApp.sharedFileList && theApp.sharedFileList->getFileByID(hash))
+            || (theApp.downloadQueue && theApp.downloadQueue->fileByID(hash)))
+            continue;
+        stale.push_back(file);
+    }
+    for (KnownFile* file : stale)
+        dropRecord(file);
+    if (stamped)
+        markDirty();
+    return static_cast<int>(stale.size());
+}
+
 void KnownFileList::remove(const KnownFile* file)
 {
     if (!file)

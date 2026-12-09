@@ -3,7 +3,7 @@
 Status 2026-10-26 (direct UDP path, Kad `nat` tag, LowID source exchange; foreign callback added, `PR_NAT` cross-server sweep retired, ed2k-server#40;
 `0x9F` session token and crypt "require" on the foreign path 2026-11-01, ed2k-server 0.9.87;
 `0x9F` token proof 2026-11-06, ed2k-server 0.9.88;
-QUIC data path since 2026-10-25): implemented in `src/core/net/natt/`. Two LowID peers learn each other's
+QUIC data path since 2026-10-25; [failure frame](#failure-frame) `0xB2`/`0x04` 2026-12-08, emule-qt#313): implemented in `src/core/net/natt/`. Two LowID peers learn each other's
 public UDP endpoint from an introducer, open their NAT mappings with `OP_HOLEPUNCH`, and swap
 IPv6 addresses over the opened path. With IPv6 on both sides the target then dials the
 requester over ordinary TCP/IPv6. Otherwise the requester dials the QUIC NAT-T transport
@@ -190,33 +190,41 @@ endpoint only to someone who already knows `server + LowID`, as on one server to
   an `0xA6` from a client that is not logged in to it. `ST_UDPFLAGS` keeps the word in
   server.met. Without it this path does not serve the peer: no sweep, no other server is
   tried. The peer is then left to the same-server paths and the Kad buddy.
-- **Requester → server.** `0xE3 0xA6 <target id 4><0 4><crypt 1>`, obfuscated with the UDP
-  key that server gave our IP in a status ping, to its UDP obfuscation port, from the client
-  UDP socket. The key is valid only for the address that received it, so it proves our source
-  address. `crypt` is our `CONNECT_OPT_CRYPT_*` bits (servers that read only 8 bytes ignore
-  it). Never plain. Re-sent every 5 s, 3 times. A missing key on a listed server asks for a
-  stat ping first.
-- **Server → target.** TCP `0x37 <requester ip 4><udp port 2><0 4><crypt 1>`: requester ID 0,
-  no hash. Only to a target whose login carried `0x1000 | 0x100000` (it answers with the
-  `0x9F` burst), so Lugdunum-only clients (NeoMule, NeoLoader) are never woken for this.
-  ed2k-server also wakes those; they dial as on Lugdunum and the requester gets no `0xA7`.
-  With our `crypt` byte the server applies the one-server crypt rule and puts the result in
-  the `0x37`; without it, crypt 0 (counted as no crypt layer). Since 0.9.87 that rule is
-  refused only when one side requires the crypt layer and the other has none: a client set
-  to "require" on either side uses this path too, since the requester dials obfuscated with
-  the hash from the `0xA7`. Our own check (`cryptCompatible`) is the same rule. Before 0.9.87,
-  and for Lugdunum-only targets (they dial from the `0x37`, with no requester hash), any
-  "require" was refused.
+- **Requester → server.** `0xE3 0xA6 <target id 4><0 4><crypt 1><hash 16>`, obfuscated with
+  the UDP key that server gave our IP in a status ping, to its UDP obfuscation port, from the
+  client UDP socket. The key is valid only for the address that received it, so it proves our
+  source address. `crypt` is our `CONNECT_OPT_CRYPT_*` bits, `hash` our user hash
+  (eNode-go#4, also ed2k-server#68, JEmuleServer#154). Servers read what they know and ignore
+  the rest: 8 bytes, 9, or all 25. Never plain. Re-sent every 5 s, 3 times. A missing key
+  on a listed server asks for a stat ping first.
+- **Server → target.** TCP `0x37 <requester ip 4><udp port 2><0 4><crypt 1>[<hash 16>]`:
+  requester ID 0. A server with eNode-go#4 appends the requester's hash, with `0x80` set, for
+  a target with `0x100000` when the request carried one and both support the crypt layer and
+  one asks for it (the one-server rule); otherwise no hash. Only to a target whose login
+  carried `0x1000 | 0x100000` (it answers with the `0x9F` burst), so Lugdunum-only clients
+  (NeoMule, NeoLoader) are never woken for this. ed2k-server also wakes those; they dial as
+  on Lugdunum and the requester gets no `0xA7`. With our `crypt` byte the server applies the
+  one-server crypt rule and puts the result in the `0x37`; without it, crypt 0 (counted as
+  no crypt layer). Since 0.9.87 that rule is refused only when one side requires the crypt
+  layer and the other has none: a client set to "require" on either side uses this path
+  too, since the requester dials obfuscated with the hash from the `0xA7`. Our own check
+  (`cryptCompatible`) is the same rule. Before 0.9.87, and for Lugdunum-only targets (they
+  dial from the `0x37`, with no requester hash), any "require" was refused.
 - **Target.** Sends no `0xA6`. Punches the requester's endpoint at once and sends `0x9F`
   (obfuscated with its server's key) at 0, 0.5 and 1 s, so the server learns its fresh port.
-  The attempt is keyed by the requester's address (it has no ID or hash yet); a repeat `0x37`
-  from that address joins it. Crypt bits 0 mean unknown, not "unsupported". **No `0x61`
-  follows a `0x37` with requester ID 0**: the server has neither the requester's hash nor its
-  TCP port to put in one. The target punches on after its 4 s wait and needs no `0x61` to
-  proceed. A stray one is still matched by the requester's address.
+  The attempt is keyed by the requester's address (it has no ID); a repeat `0x37` from that
+  address joins it. A hash in the `0x37` is the requester's own claim, not checked by
+  anyone, so it is kept apart (`PeerInfo::cryptHash`): it keys the punches, handoff and echo
+  (the requester decodes them with its own hash), so a target set to "require" can punch at
+  all; it never keys the attempt, so a made-up hash cannot join or redirect an attempt for
+  that hash's owner. The peer's handoff or hello gives the real hash. Crypt bits 0 mean
+  unknown, not "unsupported". **No `0x61` follows a `0x37` with requester ID 0**: the server
+  has neither the requester's hash nor its TCP port to put in one. The target punches on
+  after its 4 s wait and needs no `0x61` to proceed. A stray one is still matched by the
+  requester's address.
 - **Who dials.** Over QUIC (IPv4) the requester, i.e. the downloader, dials 1 s after the
   `0xA7`. The target punches and waits to be dialled, with no 6 s fallback dial: it has no
-  hash to obfuscate with, and the requester drops Initials until its `0xA7` came. The
+  verified hash to obfuscate with, and the requester drops Initials until its `0xA7` came. The
   requester has the peer's hash (from the `0xA7`) for its first Initial.
 - **Repeat `0x37`.** Each repeat `0xA6` brings a new `0x37`; once the last burst is done the
   target bursts `0x9F` again, so the server's next `0xA7` has a fresh port. eNode-go needs
@@ -334,6 +342,11 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
   is reachable (or the IPv4 handoff already got through).
 - The requester accepts a hint only from the source's buddy endpoint, naming the buddy ID it
   sent to. The target's punch from the target's IP also gives the endpoint.
+- Buddy that does not relay a `0xA0` (no served node with that buddy ID, relay budget spent):
+  [failure frame](#failure-frame) reason 3 or 2. A stock reask gets nothing, as before.
+- Target that cannot serve a `0xA0`: no shared data path (QUIC on both sides, i.e. `0x40` in
+  the opts or tail hint 2; or the `0x01` block plus an IPv6 of our own for the handoff) → reason
+  1; a notice limit (32 attempts, 1 per IP per 5 s, 30 min after a failed one) → reason 2.
 - A firewalled source with a confident IPv6 publishes it next to its buddy, and the
   downloader dials it first. When that dial fails (the source's v6 inbound is firewalled),
   `UpDownClient::disconnected` drops the v6 route and re-asks the source the LowID way, which
@@ -363,6 +376,8 @@ publishes Kad type 6 (MFC). A firewalled downloader drops stock type 6 records (
 - Source: `OP_DIRECTCALLBACKREQ` with `0x40` while QUIC runs here and we are firewalled
   starts a target attempt at the sender's endpoint (QUIC armed). No TCP dial-back. Without
   `0x40` the stock handling is unchanged. The stock rate limit (one per IP per 3 min) still applies.
+  A `0x40` request past the stock limit that our global direct-callback budget or a notice
+  limit holds back gets [failure frame](#failure-frame) reason 2.
 
 ## Source exchange
 
@@ -425,7 +440,47 @@ NAT-T bits (0x40 = QUIC transport runs)
   does not need it.
 - `peerEndpointReady(hash, endpoint, role)` is still emitted once per attempt.
 
-`0x11` is not in use by the other `0xB2` frame types (`0x00`-`0x03`, `0xFF`: eMuleAI).
+`0x11` is not in use by the other `0xB2` frame types (`0x00`-`0x03`, `0xFF`: eMuleAI; `0x04`: aMule).
+
+## Failure frame
+
+`0xB2` frame type `0x04` (`OP_NATT_FRAME_FAILED`), aMule's (amule-org/amule#2762, spec:
+aMule `docs/NAT_T_Protocol.md` § Failure frame; reserved on eMuleAI#191, emule-qt#313). Tells a
+requester its NAT-T request will not be served, so it stops waiting instead of the 45 s timeout.
+Covers peers without the `0x11` handoff (aMule, eMuleAI), where fail-by-inference can't work.
+
+```
+<id 16><reason 1>     id: serving buddy ID in a buddy's frame, else the sender's user hash
+reason: 1 no shared NAT-T transport, 2 refused for now (a limit), 3 buddy serves no such node
+```
+
+Surplus bytes are read past; shorter, or a zero ID: dropped.
+
+| Sender | When | Reason | ID |
+| --- | --- | --- | --- |
+| Buddy | `0xA0` names a buddy ID we serve no connected node for | 3 | buddy ID |
+| Buddy | relay budget of the served node spent | 2 | buddy ID |
+| Served node | no shared data path (§ Kad serving buddy) | 1 | our hash |
+| Served node | notice limit holds it back | 2 | our hash |
+| Type 6 source | `0x40` request held back by the global budget or a notice limit | 2 | our hash |
+
+No frame for a filtered/banned/bad address, a malformed request, or a repeat joining the
+attempt in flight (or a late one within 10 s of its end).
+
+- Sending: obfuscated with the requester's hash when its opts carry crypt-supported (`0x01`),
+  else plain (dropped under strict NAT-T obfuscation, like every plain `0xB2`). At most one per
+  address every 3 s: a request's source can be forged. 19 bytes, smaller than the request.
+- Taking: only for a requester attempt on the Kad buddy or direct UDP path that has no handoff
+  from the peer and no connection up (TCP or QUIC). From the buddy endpoint we sent the `0xA0`
+  to, naming the buddy ID we sent; or from the target's IP (Kad endpoint or punched endpoint,
+  any port), naming its hash. Anything else is dropped, one log line a minute.
+- Reason 2 on the Kad buddy path, before the hint/punch: the attempt goes on while requests
+  are left (3, 5 s apart): each may pass once the limit window moves. After the last one, or
+  on the direct path (the stock limit drops repeats), it ends.
+- Ending: like a path failure, the next untried path while no endpoint is known, else failed.
+  Reason 1: peer not tried again this session, as after a timeout. Reasons 2, 3 and unknown
+  ones: cool-down of 10 min (`kRetryLaterMs`), then `PartFile::process` revives the
+  `LowToLowIP` source. A reason-2 attempt that times out later cools down the same way.
 
 ### Split TCP/UDP address (ed2k-server#40)
 
@@ -445,7 +500,7 @@ the IP the split side sees). Fix: a per-peer key IP, never our public IP, IPv4 o
   - Sent by the peer that gets such a datagram from the host of a running attempt's punched
     endpoint, inside its 20 s punch window, once per attempt, back to that source.
     Obfuscated only (a fixed-layout plain datagram is an easy DPI signature); without the
-    peer's hash (foreign wake before its handoff) nothing is sent.
+    peer's hash (foreign wake without one, before its handoff) nothing is sent.
   - Taken only from the punched host inside the punch window, only a public IPv4. It replaces
     the server value for that peer; a server value doesn't replace an echo younger than 60 s.
     The punch and (if still due) the handoff go out again at once with the new key.
@@ -466,6 +521,8 @@ the IP the split side sees). Fix: a per-peer key IP, never our public IP, IPv4 o
 | concurrent attempts | 32 |
 | new target attempts per peer IP | 1 per 5 s |
 | failed requester attempt | peer not tried again this session; the source stays as `LowToLowIP` |
+| requester attempt ended by failure frame reason 2/3 | peer tried again after 10 min |
+| failure frames sent | 1 per address per 3 s |
 | failed target attempt | notices from that peer ignored for 30 min |
 | attempt ended (either way) | repeat notices and handoffs from that peer ignored for 10 s (ed2k-server re-sends `0x61` twice over ~3 s) |
 

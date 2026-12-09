@@ -123,6 +123,8 @@ constexpr int kRolePath = Qt::UserRole + 1;
 constexpr int kRoleCategoryNode = Qt::UserRole + 4;
 /// Marks a UNC share root under "All Directories" (MFC m_aUNCshares)
 constexpr int kRoleUncRoot = Qt::UserRole + 5;
+/// A NAS under "All Directories" (its name): no folder, its mounted shares below (Finder)
+constexpr int kRoleServer = Qt::UserRole + 6;
 
 /// #124: a folder strictly below an incoming dir is shared by the core without being
 /// on the list (SharedFileList::inShareTree); not the BT dir (#131)
@@ -270,6 +272,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
         m_model->clear();
         showFilesCount(0);
         m_hashProgress->reset();
+        updateRetryFailedButton();
     });
     connect(m_ipc, &IpcClient::sharedFileUpdated, this, &SharedFilesPanel::onSharedFilesPushed);
     // batch 15: a file moved key, or hiding moved: the ed3k Key column again
@@ -277,6 +280,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
     connect(m_ipc, &IpcClient::sharedFileRemoved, this, &SharedFilesPanel::onSharedFileRemovedPush);
     connect(m_ipc, &IpcClient::sharedHashingChanged, this, [this](int count, int percent, qint64 secondsLeft) {
         m_hashProgress->setProgress(count, percent, secondsLeft);
+        updateRetryFailedButton();
         if (m_browseDir.isEmpty())   // a browsed folder has its own header
             showFilesCount(m_haveSnapshot ? m_model->fileCount() : 0);
     });
@@ -964,6 +968,14 @@ QWidget* SharedFilesPanel::createTopSection()
     m_networkCountTimer->setSingleShot(true);
     m_networkCountTimer->setInterval(200);
     connect(m_networkCountTimer, &QTimer::timeout, this, &SharedFilesPanel::updateNetworkCounts);
+    // a gone folder (unmounted share, sleeping NAS) may come back: re-ask until none is gone
+    m_accessRecheckTimer = new QTimer(this);
+    m_accessRecheckTimer->setInterval(30'000);
+    connect(m_accessRecheckTimer, &QTimer::timeout, this, [this] {
+        if (isVisible())
+            checkFolderAccess();
+    });
+
     const auto recount = [this] {
         if (!m_networkCountTimer->isActive())
             m_networkCountTimer->start();
@@ -989,6 +1001,15 @@ QWidget* SharedFilesPanel::createTopSection()
         onReloadClicked(QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier));
     });
     headerRow->addWidget(m_reloadButton);
+
+    m_retryFailedButton = new QPushButton;
+    m_retryFailedButton->setFlat(true);
+    m_retryFailedButton->setFixedHeight(22);
+    m_retryFailedButton->setToolTip(tr("Hash the files that could not be read again, e.g. after "
+                                       "a network share or disk was away."));
+    connect(m_retryFailedButton, &QPushButton::clicked, this, &SharedFilesPanel::onRetryFailedClicked);
+    headerRow->addWidget(m_retryFailedButton);
+    updateRetryFailedButton();
 
     layout->addLayout(headerRow);
 
@@ -1664,9 +1685,16 @@ void SharedFilesPanel::updateNetworkCounts()
 void SharedFilesPanel::showFilesCount(int files)
 {
     const int hashing = m_ipc ? m_ipc->sharedHashingCount() : 0;
-    m_headerLabel->setText(hashing > 0
-        ? tr("Shared Files (%1, Hashing %2)").arg(argStr(files), argStr(hashing))
-        : tr("Shared Files (%1)").arg(files));
+    const bool paused = m_ipc && m_ipc->sharedHashPausedVolumes() > 0;
+    if (hashing > 0 && paused)
+        m_headerLabel->setText(tr("Shared Files (%1, Hashing %2, paused)").arg(argStr(files), argStr(hashing)));
+    else if (hashing > 0)
+        m_headerLabel->setText(tr("Shared Files (%1, Hashing %2)").arg(argStr(files), argStr(hashing)));
+    else
+        m_headerLabel->setText(tr("Shared Files (%1)").arg(files));
+    m_headerLabel->setToolTip(paused ? tr("A network share failed a read: hashing there waits for it "
+                                          "to come back")
+                                     : QString());
 }
 
 void SharedFilesPanel::requestBrowseDirectory(const QString& dirPath)
@@ -2153,6 +2181,22 @@ void SharedFilesPanel::updateContentTab()
 // ---------------------------------------------------------------------------
 // Priority menu
 // ---------------------------------------------------------------------------
+
+void SharedFilesPanel::onRetryFailedClicked()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_retryFailedButton->setEnabled(false);   // until the next hashing push
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::RetryFailedHashes), [](const IpcMessage&) {});
+}
+
+void SharedFilesPanel::updateRetryFailedButton()
+{
+    const int failed = m_ipc && m_ipc->isConnected() ? m_ipc->sharedHashFailedCount() : 0;
+    m_retryFailedButton->setText(tr("Retry Failed (%1)").arg(failed));
+    m_retryFailedButton->setVisible(failed > 0);
+    m_retryFailedButton->setEnabled(true);
+}
 
 void SharedFilesPanel::onReloadClicked(bool rebuildMetaData)
 {
@@ -2700,6 +2744,10 @@ QTreeWidgetItem* SharedFilesPanel::findFilesystemItem(const QString& path) const
         QTreeWidgetItem* item = pending.takeLast();
         for (int i = 0; i < item->childCount(); ++i) {
             QTreeWidgetItem* child = item->child(i);
+            if (!child->data(0, kRoleServer).toString().isEmpty()) {
+                pending.append(child);
+                continue;
+            }
             const QString childKey = SharedDirState::dirKey(child->data(0, Qt::UserRole + 1).toString());
             if (childKey == key)
                 return child;
@@ -2797,6 +2845,18 @@ void SharedFilesPanel::syncSharedDirState()
 void SharedFilesPanel::applyShareState(QTreeWidgetItem* item)
 {
     const QString path = item->data(0, kRolePath).toString();
+    if (!item->data(0, kRoleServer).toString().isEmpty()) {
+        // a NAS is bold when a share of it is or holds something shared
+        const auto dirs = thePrefs.sharedDirs();
+        bool bold = false;
+        for (int i = 0; i < item->childCount() && !bold; ++i) {
+            const QString share = item->child(i)->data(0, kRolePath).toString();
+            bold = SharedDirState::isSharedDir(dirs, share) || SharedDirState::hasSharedSubdir(dirs, share)
+                || SharedDirState::hasDirAtOrBelow(m_singleSharedDirs, share);
+        }
+        setItemBold(item, bold);
+        return;
+    }
     if (path.isEmpty())
         return;
 
@@ -2918,8 +2978,11 @@ void SharedFilesPanel::checkFolderAccess()
         }
     }
     paths.removeDuplicates();
-    if (paths.isEmpty())
+    if (paths.isEmpty()) {
+        if (m_accessRecheckTimer)
+            m_accessRecheckTimer->stop();
         return;
+    }
     // a stat of a sleeping disk blocks for seconds: never here, and only the newest counts
     const quint64 check = ++m_accessCheck;
     FolderLister::pathStates(m_ipc, paths, this, [this, check, paths](bool ok, const QList<PathState>& states) {
@@ -2930,6 +2993,12 @@ void SharedFilesPanel::checkFolderAccess()
             if (states.at(i) != PathState::Folder)
                 m_noAccessKeys.insert(SharedDirState::dirKey(paths.at(i)));
         applyFolderAccess();
+        if (!m_accessRecheckTimer)
+            return;
+        if (m_noAccessKeys.isEmpty())
+            m_accessRecheckTimer->stop();
+        else if (!m_accessRecheckTimer->isActive())
+            m_accessRecheckTimer->start();
     });
 }
 
@@ -3387,16 +3456,36 @@ std::vector<const SharedFileRow*> SharedFilesPanel::rowsUnder(const QString& dir
     return out;
 }
 
-void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& rows)
+void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QList<FolderEntry>& allRows)
 {
+    // the drives: NAS shares go under a node of their server like Finder's Locations
+    QList<FolderEntry> rows;
+    QList<std::pair<QString, QList<FolderEntry>>> servers;
+    for (const FolderEntry& e : allRows) {
+        if (e.server.isEmpty() || parent != m_allDirsItem) {
+            rows.append(e);
+            continue;
+        }
+        auto it = std::ranges::find_if(servers, [&e](const auto& s) {
+            return s.first.compare(e.server, Qt::CaseInsensitive) == 0;
+        });
+        if (it == servers.end()) {
+            servers.append({e.server, {}});
+            it = servers.end() - 1;
+        }
+        it->second.append(e);
+    }
+    if (parent == m_allDirsItem)
+        mergeServerNodes(servers);
+
     QSet<QString> wanted;
     for (const FolderEntry& e : rows)
         wanted.insert(SharedDirState::dirKey(e.path));
 
-    // drop folders gone from disk; UNC roots are synced on their own
+    // drop folders gone from disk; UNC roots and servers are synced on their own
     for (int i = parent->childCount(); --i >= 0;) {
         QTreeWidgetItem* child = parent->child(i);
-        if (child->data(0, kRoleUncRoot).toBool()
+        if (child->data(0, kRoleUncRoot).toBool() || !child->data(0, kRoleServer).toString().isEmpty()
             || wanted.contains(SharedDirState::dirKey(child->data(0, kRolePath).toString())))
             continue;
         for (QTreeWidgetItem* c = m_folderTree->currentItem(); c; c = c->parent())
@@ -3410,7 +3499,8 @@ void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QL
     // kept rows stay in listing order, so a new one goes in where the walk stands
     QHash<QString, QTreeWidgetItem*> present;
     for (int i = 0; i < parent->childCount(); ++i)
-        if (QTreeWidgetItem* child = parent->child(i); !child->data(0, kRoleUncRoot).toBool())
+        if (QTreeWidgetItem* child = parent->child(i);
+            !child->data(0, kRoleUncRoot).toBool() && child->data(0, kRoleServer).toString().isEmpty())
             present.insert(SharedDirState::dirKey(child->data(0, kRolePath).toString()), child);
     int at = 0;
     for (const FolderEntry& e : rows) {
@@ -3424,6 +3514,50 @@ void SharedFilesPanel::mergeFilesystemChildren(QTreeWidgetItem* parent, const QL
             continue;
         }
         addFilesystemChild(parent, e.path, e.label, e.hasSubfolders, at++);
+    }
+}
+
+void SharedFilesPanel::mergeServerNodes(const QList<std::pair<QString, QList<FolderEntry>>>& servers)
+{
+    QHash<QString, QTreeWidgetItem*> present;
+    for (int i = m_allDirsItem->childCount(); --i >= 0;) {
+        QTreeWidgetItem* child = m_allDirsItem->child(i);
+        const QString name = child->data(0, kRoleServer).toString();
+        if (name.isEmpty())
+            continue;
+        const bool wanted = std::ranges::any_of(servers, [&name](const auto& s) {
+            return s.first.compare(name, Qt::CaseInsensitive) == 0;
+        });
+        if (wanted) {
+            present.insert(name.toCaseFolded(), child);
+            continue;
+        }
+        for (QTreeWidgetItem* c = m_folderTree->currentItem(); c; c = c->parent())
+            if (c == child) {
+                m_folderTree->setCurrentItem(m_allDirsItem);
+                break;
+            }
+        delete m_allDirsItem->takeChild(i);   // unmounted
+    }
+    for (const auto& [name, shares] : servers) {
+        QTreeWidgetItem* item = present.value(name.toCaseFolded());
+        if (!item) {
+            // after the drives, before the UNC roots
+            int at = m_allDirsItem->childCount();
+            while (at > 0 && m_allDirsItem->child(at - 1)->data(0, kRoleUncRoot).toBool())
+                --at;
+            item = new QTreeWidgetItem({name});
+            m_allDirsItem->insertChild(at, item);
+            item->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
+            item->setData(0, kRoleServer, name);
+            item->setIcon(0, QApplication::style()->standardIcon(QStyle::SP_ComputerIcon));
+            item->setToolTip(0, name);
+            item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+        }
+        mergeFilesystemChildren(item, shares);
+        for (int i = 0; i < item->childCount(); ++i)
+            item->child(i)->setIcon(0, QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon));
+        applyShareState(item);
     }
 }
 

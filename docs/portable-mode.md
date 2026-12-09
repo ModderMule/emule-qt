@@ -25,5 +25,9 @@ move `~/eMuleQt` into the app folder. A dir equal to `~/eMuleQt` never counts as
 - Ports: a taken IPC port moves to a free one; TCP/UDP/BitTorrent move only on first start
   (wizard not done). Configured ports are kept: a copied, configured folder needs its
   ports changed by hand before both run.
+- Paths inside the folder (config, Incoming, Temp, shared dirs, category incoming) are
+  stored relative in `preferences.yml`, so the folder can move or change drive. An older
+  file's absolute paths under the old folder are rebased on load (#317). Paths outside
+  stay absolute. Setup installs (`multiUserSharing: 0/1`) and `--config` keep absolute paths.
 - Updates overlay program files only; the portable data dir is never touched.
 - File types / ed2k links: the last started copy registers itself.

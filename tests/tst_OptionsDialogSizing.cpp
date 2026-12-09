@@ -1481,9 +1481,20 @@ void TestOptionsDialogSizing::theSharedDirTreeStartsAtTheMachineRoot()
     // every other disk is a root of its own, like a drive; the boot volume's alias
     // in /Volumes would only list "/" again
     for (int row = 0; row < folders->rowCount(); ++row) {
-        const QString path = folders->filePath(folders->index(row, 0));
+        const QModelIndex idx = folders->index(row, 0);
+        const QString path = folders->filePath(idx);
         if (path == QLatin1String("/"))
             continue;
+        if (path.isEmpty()) {
+            // a NAS like Finder's Locations: no folder, no check box; its shares below
+            QVERIFY(!(folders->flags(idx) & Qt::ItemIsUserCheckable));
+            QVERIFY(folders->rowCount(idx) > 0);
+            for (int s = 0; s < folders->rowCount(idx); ++s)
+                QVERIFY(QDir::isAbsolutePath(folders->filePath(folders->index(s, 0, idx))));
+            continue;
+        }
+        if (!path.startsWith(QLatin1String("/Volumes/")))
+            continue;   // FUSE mounts elsewhere (Mountain Duck) stay roots too
         QVERIFY2(path.startsWith(QLatin1String("/Volumes/")), qPrintable(path));
         QVERIFY2(!QFileInfo(path).isSymLink(), qPrintable(path));
     }

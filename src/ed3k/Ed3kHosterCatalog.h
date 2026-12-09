@@ -41,6 +41,7 @@ public:
     static constexpr int kRefreshDays = 30;    ///< an icon is fetched again after
     static constexpr int kServerNames = 4;     ///< newest download servers resolved for a flag
     static constexpr qint64 kAccountWriteS = 3600;   ///< the same check result: its time written after
+    static constexpr qint64 kTrafficPeakS = 24 * 3600;   ///< trafficPeak() window
 
     explicit Ed3kHosterCatalog(const QString& configDir, QObject* parent = nullptr);
     ~Ed3kHosterCatalog() override;
@@ -83,6 +84,9 @@ public:
     [[nodiscard]] QJsonObject account(const QString& host, const QString& user);
     /// Forgets the checks of logins not in @p logins (host, user): removed ones.
     void keepAccounts(const QList<std::pair<QString, QString>>& logins);
+    /// Notes @p left (bytes) of login @p user at @p host; returns the most left seen in the last
+    /// kTrafficPeakS (kept across restarts): the total when the hoster tells none.
+    [[nodiscard]] qint64 trafficPeak(const QString& host, const QString& user, qint64 left);
 
     /// An address of a CDN or DDoS shield (isCdnAddress): says nothing about the site's country.
     [[nodiscard]] static bool behindCdn(const QHostAddress& address);
@@ -157,6 +161,7 @@ private:
         QHash<QString, qint64> servers;        ///< download server -> last seen (s)
         QHash<QString, QJsonObject> accounts;  ///< user -> last check
         QHash<QString, qint64> written;        ///< user -> "checked" last sent to the disk
+        QHash<QString, std::pair<qint64, qint64>> peaks;   ///< user -> trafficPeak() bytes, since (s)
     };
     bool m_sitesLoaded = false;
     bool m_sitesDirty = false;

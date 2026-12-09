@@ -238,6 +238,7 @@ SOURCES += \
     utils/OwnerOnly.cpp \
     utils/SystemMemory.cpp \
     utils/BackgroundFileWriter.cpp \
+    utils/BlockFileWriter.cpp \
     utils/DiskLoadLimiter.cpp \
     utils/ReadOnceHint.cpp \
     utils/StallWatchdog.cpp \
@@ -472,6 +473,7 @@ HEADERS += \
     utils/OwnerOnly.h \
     utils/SystemMemory.h \
     utils/BackgroundFileWriter.h \
+    utils/BlockFileWriter.h \
     utils/CounterRate.h \
     utils/DiskLoadLimiter.h \
     utils/ReadOnceHint.h \

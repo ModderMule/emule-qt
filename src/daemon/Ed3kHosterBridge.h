@@ -27,6 +27,7 @@ class Ed3kResolver;
 class Ed3kJavaRuntime;
 class Ed3kLinkGrabber;
 class Ed3kHosterCatalog;
+class Ed3kProxy;
 } // namespace ed3k
 
 namespace Ed3kHosterBridge {
@@ -48,8 +49,10 @@ void setGrabber(ed3k::Ed3kLinkGrabber* grabber);
 void openContainerAndAdd(const QByteArray& data, const QString& fileName,
                          std::function<void(int added, const QString& error)> done);
 
-/// "Move to" (#187) of hoster item @p id (decimal). Empty: started; else why not.
-[[nodiscard]] QString moveTo(const QString& id, const QString& dir);
+/// "Move to" (#187) of hoster item @p id (decimal): its part file to temp dir @p dir, its done
+/// file to @p dest, where the rest completes too. @p folder: the temp dir it went to (a
+/// package's subfolder of @p dir), empty for a done file. Empty: started; else why not.
+[[nodiscard]] QString moveTo(const QString& id, const QString& dir, const QString& dest, QString* folder = nullptr);
 
 /// Hoster preview (WebServer::setHosterStreamResolver): item @p id (decimal) read from
 /// @p offset. @p fetch (every preview read, seeking on or off): availableEnd = bytes held
@@ -67,6 +70,11 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 
 /// The join's signals as pushes; item changes coalesced per item.
 void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ipc::IpcMessage&)>& broadcast);
+
+/// Links fetched for ed3k nodes (Ed3kProxy::served) as read-only items (`served`, ids from
+/// 2^40 on, a node's links in one package), polled each second as PushHosterItem /
+/// PushHosterItemRemoved. Null: none, its rows go.
+void setProxy(ed3k::Ed3kProxy* proxy, const std::function<void(const Ipc::IpcMessage&)>& broadcast);
 
 /// The grabber's changes as PushLinkGrabber, its ask results as PushHosterLinks.
 void connectGrabberPushes(ed3k::Ed3kLinkGrabber& grabber, const std::function<void(const Ipc::IpcMessage&)>& broadcast);

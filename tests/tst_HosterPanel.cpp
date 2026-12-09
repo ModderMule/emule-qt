@@ -29,6 +29,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
 #include <QRadioButton>
@@ -116,6 +117,61 @@ class tst_HosterPanel : public QObject {
     Q_OBJECT
 
 private slots:
+    // links fetched for an ed3k node: one package per node, read only, menu greyed
+    void servedRowsAreReadOnly()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        const qint64 base = qint64(1) << 40;
+        const auto served = [base](qint64 n, const QString& name, int servedState) {
+            QCborMap it = item(base + n, name, base + 1, {}, 5);
+            it.insert(QStringLiteral("served"), true);
+            it.insert(QStringLiteral("servedState"), servedState);
+            it.insert(QStringLiteral("node"), QStringLiteral("0123456789abcdef0123456789abcdef"));
+            it.insert(QStringLiteral("nodeName"), QStringLiteral("alice"));
+            return it;
+        };
+        push(ipc, served(1, QStringLiteral("a.mkv"), 1));
+        push(ipc, served(2, QStringLiteral("b.mkv"), 2));
+        push(ipc, item(7, QStringLiteral("own.mkv"), 0, {}));
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QTreeWidgetItem* pkg = nullptr;
+        QTreeWidgetItem* own = nullptr;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            (tree->topLevelItem(i)->childCount() > 0 ? pkg : own) = tree->topLevelItem(i);
+        QVERIFY(pkg && own);
+        QCOMPARE(pkg->text(0), QStringLiteral("Hoster proxy for alice"));
+        QCOMPARE(pkg->childCount(), 2);
+        QCOMPARE(pkg->child(0)->text(5), QStringLiteral("Fetching for the node"));
+        QCOMPARE(pkg->child(1)->text(5), QStringLiteral("Waiting for the node"));
+        QCOMPARE(pkg->child(0)->text(6), QStringLiteral("hoster proxy"));
+
+        // every entry greyed on a served row or its package; an own row's menu works
+        const auto menuEnabled = [&](QTreeWidgetItem* row) {
+            tree->clearSelection();
+            row->setSelected(true);
+            int enabled = -1;
+            QTimer::singleShot(0, [&enabled] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                enabled = int(std::ranges::count_if(menu->actions(), [](const QAction* a) { return a->isEnabled() && !a->isSeparator(); }));
+                menu->close();
+            });
+            emit tree->customContextMenuRequested(tree->visualItemRect(row).center());
+            return enabled;
+        };
+        QCOMPARE(menuEnabled(pkg->child(0)), 0);
+        QCOMPARE(menuEnabled(pkg), 0);
+        QVERIFY(menuEnabled(own) > 0);
+        pushRemoved(ipc, base + 2);
+        pushRemoved(ipc, base + 1);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+    }
+
     void proxyItemsTellWhereTheyStand()
     {
         IpcClient ipc;
@@ -462,13 +518,13 @@ private slots:
         QCOMPARE(rows, 2);
         QCOMPARE(title, HosterPanel::tr("Links of %1").arg(QStringLiteral("set.dlc")));
         QVERIFY2(texts.first().startsWith(QStringLiteral("[Pkg A] one.rar")), qPrintable(texts.first()));
-        QCOMPARE(packageName, QStringLiteral("<none>"));   // several packages: their own names
+        QCOMPARE(packageName, QStringLiteral("set"));   // a container file: its name, even with several packages
 
         QTimer::singleShot(50, inspect);
         send({link(QStringLiteral("https://a.test/1"), QStringLiteral("one.rar"), QStringLiteral("Pkg A"))});
         QCOMPARE(rows, 1);
         QCOMPARE(texts.first(), QStringLiteral("one.rar"));
-        QCOMPARE(packageName, QStringLiteral("Pkg A"));
+        QCOMPARE(packageName, QStringLiteral("set"));   // one package: still the file's name
 
         // no package in the container: the file's name
         packageName.clear();
@@ -754,7 +810,7 @@ private slots:
         QCOMPARE(part2->checkState(0), Qt::Unchecked);
         QCOMPARE(part2->text(3), LinkGrabberPanel::tr("Offline"));
         auto* tabs = panel.findChild<QTabWidget*>();
-        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1, crawling)").arg(3));
+        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1, crawling)").arg(2));
         panel.showLinkGrabber();
         QCOMPARE(tabs->currentWidget(), grabber);
         shoot(&panel, QStringLiteral("hoster-linkgrabber.png"));
@@ -769,8 +825,8 @@ private slots:
         QCOMPARE(tree->topLevelItemCount(), 1);
         QCOMPARE(tree->topLevelItem(0)->childCount(), 2);
         QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Movie (2)"));
-        QCOMPARE(grabber->linkCount(), 2);
-        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1)").arg(2));
+        QCOMPARE(grabber->packageCount(), 1);
+        QCOMPARE(tabs->tabText(1), HosterPanel::tr("Link Grabber (%1)").arg(1));
     }
 
     /// links the core put into the Link Grabber: its tab shows, no dialog

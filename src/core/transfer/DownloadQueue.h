@@ -104,11 +104,12 @@ public:
     // -- File management ------------------------------------------------------
 
     void addDownload(PartFile* file, bool paused = false);
-    /// Refuses eNode meta hashes (torrent/Usenet rows). Empty @p tempDir = defaultTempDir().
+    /// Refuses eNode meta hashes (torrent/Usenet rows). Empty @p tempDir = defaultTempDir(@p category).
     bool addDownloadFromED2KLink(const QString& link, const QString& tempDir,
                                   uint32 category = 0, bool paused = false);
-    /// First configured temp dir, else <configDir>/Temp.
-    [[nodiscard]] static QString defaultTempDir();
+    /// Temp dir of a new download: the one on the disk of @p category's incoming folder
+    /// (completion renames, no copy), else the first; no temp dir: <configDir>/Temp.
+    [[nodiscard]] static QString defaultTempDir(uint32 category = 0);
     void removeFile(PartFile* file);
     /// Cancel a download for good: remember the hash as cancelled, delete its temp
     /// files, unlink it from queue, known and shared lists and free it.

@@ -75,6 +75,7 @@ static void unixSignalHandler(int)
 #include "utils/SafeRemove.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/MessageBoxButtonOrder.h"
+#include "utils/SpinBoxWidth.h"
 #include "utils/CountryFlags.h"
 #include "utils/FileAssociation.h"
 #include "utils/StatusBarNotifier.h"
@@ -675,6 +676,8 @@ int main(int argc, char* argv[])
     // Before anything can log: scripts/debug-gui.sh runs the daemon and the GUI
     // into one terminal, so every console line needs a time and a process tag.
     eMule::installConsoleMessagePattern(QStringLiteral("gui"));
+    // A terminal that stops reading must not stall the caller
+    eMule::installAsyncConsole();
     // --log-level / EMULE_LOG_LEVEL: quiets the console only (#139), wraps Qt's own
     // console output, so it goes before the file and log-tab handlers
     eMule::installConsoleLogFilter(eMule::consoleLogLevelFromArgs(app.arguments()));
@@ -895,6 +898,10 @@ int main(int argc, char* argv[])
     // Yes/No order of every message box per platform style guide, native or not
     eMule::MessageBoxButtonOrder messageBoxOrder;
     app.installEventFilter(&messageBoxOrder);
+
+    // Number fields of every dialog wide enough for their text, one width per dialog
+    eMule::SpinBoxWidth::DialogFilter spinBoxWidth;
+    app.installEventFilter(&spinBoxWidth);
 
     // Theme and font size (Options > Display), before any widget picks up the defaults
     eMule::applyColorScheme(eMule::theUiState.colorScheme(), true);
@@ -1546,11 +1553,13 @@ int main(int argc, char* argv[])
                 };
                 // Totals of every network: status bar, title, tray and MiniMule
                 const double upRate = val(QLatin1StringView("rateUp"))
-                                    + val(QLatin1StringView("rateUpBt"));
+                                    + val(QLatin1StringView("rateUpBt"))
+                                    + val(QLatin1StringView("rateUpHoster"));
                 const double downRate = val(QLatin1StringView("rateDown"))
                                       + val(QLatin1StringView("rateDownUsenet"))
                                       + val(QLatin1StringView("rateDownBt"))
-                                      + val(QLatin1StringView("rateDownEd3k"));
+                                      + val(QLatin1StringView("rateDownEd3k"))
+                                      + val(QLatin1StringView("rateDownHoster"));
                 mainWindow.updateTransferRates(
                     upRate, downRate,
                     val(QLatin1StringView("upOverheadRate")),

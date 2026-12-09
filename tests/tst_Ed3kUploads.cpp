@@ -111,6 +111,7 @@ class tst_Ed3kUploads : public QObject {
 private slots:
     void cleanup();
     void eventsBecomeRowsAndStayUnhandled();
+    void proxyRowsAreMarked();
     void aQueueOfRealNodesShowsAndEnds();
     void anonymousRowsAreKeptApart();
     void statsSumBothNodesWhileHiding();
@@ -233,6 +234,46 @@ void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()
     QCOMPARE(high->value(QStringLiteral("nodeId")).toString(), QStringLiteral("e2").repeated(16));
 }
 
+// a hoster proxy stream (root = link id): marked, named by the proxy when no shared file is
+void tst_Ed3kUploads::proxyRowsAreMarked()
+{
+    namespace e = ::ed3k::event;
+    Ed3kSession s;
+    Ed3kUploads up(s);
+    ::ed3k::Root shared, link;
+    shared.bytes.fill(7);
+    link.bytes.fill(9);
+    up.setNameLookup([shared](const ::ed3k::Root& r) -> std::optional<std::pair<QString, std::uint64_t>> {
+        return r == shared ? std::optional(std::pair{QStringLiteral("film.mkv"), std::uint64_t(1234)}) : std::nullopt;
+    });
+    up.setProxyLookup([link](const ::ed3k::Root& r) -> std::optional<std::pair<QString, std::uint64_t>> {
+        return r == link ? std::optional(std::pair{QStringLiteral("hosted.zip"), std::uint64_t(5678)}) : std::nullopt;
+    });
+    const auto send = [&s](const ::ed3k::Event& ev) {
+        bool handled = false;
+        emit s.eventPolled(ev, &handled);
+    };
+    send(e::FileRequested{node(1), shared, std::nullopt, true, false, true});
+    send(e::FileRequested{node(2), link, std::nullopt, true, false, true});
+    const auto rows = up.waiting();
+    QCOMPARE(rows.size(), std::size_t(2));
+    QVERIFY(!rows[0].proxy);
+    QVERIFY(rows[1].proxy);
+    QCOMPARE(rows[1].fileName, QStringLiteral("hosted.zip"));
+    QCOMPARE(rows[1].fileSize, std::uint64_t(5678));
+
+    Ed3kUploadsBridge::setUploads(&up);
+    QCborArray uploading, waiting;
+    Ed3kUploadsBridge::appendRows(uploading, waiting);
+    QCOMPARE(waiting.size(), 2);
+    QVERIFY(!waiting.at(0).toMap().value(QStringLiteral("proxy")).toBool());
+    QVERIFY(waiting.at(1).toMap().value(QStringLiteral("proxy")).toBool());
+    // the node asks for a shared file next: no longer a proxy row
+    send(e::FileRequested{node(2), shared, std::nullopt, true, false, false});
+    QVERIFY(!up.waiting()[1].proxy);
+    QCOMPARE(up.waiting()[1].fileName, QStringLiteral("film.mkv"));
+}
+
 void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
 {
     const QByteArray data = payload(int(8 * kBlock + 77), 4);
@@ -268,6 +309,7 @@ void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
     bool named = false;
     bool rankedWithAddress = false;   // the engine's queueList: rank and endpoint
     bool holderWithAddress = false;
+    bool peerAtMatched = false;   // hasPeerAt: address + root of a holder
     bool sawNick = false;   // Hello.nick of b
     bool sawSentBar = false;   // a holder's Upload Status bar: blocks sent, as eD2K draws them
     QCborMap waitingRow;
@@ -280,6 +322,14 @@ void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
             sawNick = sawNick || r.nick == QStringLiteral("bob");
             named = named || (r.fileName == QStringLiteral("q.bin") && r.fileSize == std::uint64_t(data.size()));
             holderWithAddress = holderWithAddress || (r.address == QStringLiteral("127.0.0.1") && r.port != 0);
+            // §14.4 fallback: same address, same file; another file never
+            if (r.address == QStringLiteral("127.0.0.1")) {
+                ::ed3k::Root other = root;
+                other.bytes[0] ^= 0xFF;
+                peerAtMatched = peerAtMatched || (up.hasPeerAt(QHostAddress(QStringLiteral("::ffff:127.0.0.1")), root)
+                                                  && !up.hasPeerAt(QHostAddress::LocalHost, other)
+                                                  && !up.hasPeerAt(QHostAddress(QStringLiteral("127.0.0.2")), root));
+            }
             if (!sawSentBar && !r.sent.empty()) {
                 Ed3kUploadsBridge::setUploads(&up);
                 QCborArray uploading, waiting;
@@ -359,6 +409,7 @@ void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
     QVERIFY(sawWaiting);         // three nodes, two slots: one waited
     QVERIFY(named);
     QVERIFY(holderWithAddress);
+    QVERIFY(peerAtMatched);
     QVERIFY(sawSentBar);
     QVERIFY(rankedWithAddress);
     QCOMPARE(waitingRow.value(QStringLiteral("addr")).toString(), QStringLiteral("127.0.0.1"));

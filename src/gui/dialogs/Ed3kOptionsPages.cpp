@@ -60,6 +60,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -244,6 +245,38 @@ QString solverName(const QString& host)
     return sv ? QString::fromLatin1(sv->name) : host;
 }
 
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+/// Where a hoster's upload key is found; @p keyHosts: hosts and domains lockerup marks apiKey.
+QString uploadKeyHint(const QString& host, const QSet<QString>& keyHosts)
+{
+    const auto is = [&host](const char* d) {
+        return host == QLatin1StringView(d) || host.endsWith(QLatin1Char('.') + QLatin1StringView(d));
+    };
+    if (is("nitroflare.com"))
+        return Ed3kOptionsPages::tr("Nitroflare: the user hash from the account's settings page. The password stays the "
+                                    "premium key for downloads.");
+    if (is("krakenfiles.com"))
+        return Ed3kOptionsPages::tr("Krakenfiles: the API token from the account's API page.");
+    if (is("vikingfile.com"))
+        return Ed3kOptionsPages::tr("Vikingfile: the user hash from the account page. Without one uploads are anonymous.");
+    if (is("buzzheavier.com"))
+        return Ed3kOptionsPages::tr("Buzzheavier: the account id. Without one uploads are anonymous.");
+    if (is("pixeldrain.com"))
+        return Ed3kOptionsPages::tr("Pixeldrain: an API key from the account's API keys page.");
+    if (is("1fichier.com"))
+        return Ed3kOptionsPages::tr("1fichier: the API key from the account's parameters page.");
+    if (is("gofile.io"))
+        return Ed3kOptionsPages::tr("Gofile: the account token from the profile page. Without one uploads go to a guest "
+                                    "account.");
+    if (keyHosts.contains(host))
+        return Ed3kOptionsPages::tr("This hoster uploads with an API key from its account page (on most of these "
+                                    "sites: My Account › API key).");
+    if (keyHosts.isEmpty())
+        return {};
+    return Ed3kOptionsPages::tr("Not needed for this hoster: uploads use the login above.");
+}
+#endif
+
 } // namespace
 
 Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
@@ -387,8 +420,10 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     updateJavaButtons();
     updateHosterNodeHint();
     m_hosterStreamsSpin->setValue(int(h.maxStreams));
+    m_hosterPerHosterSpin->setValue(int(h.maxPerHoster));
     m_hosterPuzzlesCheck->setChecked(h.askPuzzles);
     m_hosterGenericCheck->setChecked(h.genericHttp);
+    m_hosterDirectCheck->setChecked(h.direct);
     m_hosterPeersCheck->setChecked(h.fromPeers);
     m_hosterCheckLinksCheck->setChecked(h.checkSearchLinks);
     m_hosterExtractCheck->setChecked(h.extract);
@@ -406,6 +441,8 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_hosterAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.accounts) {
         HosterAccountRow r{a.host, a.user};
+        r.hasUploadKey = a.hasUploadKey || !a.uploadKey.isEmpty();
+        r.chunkedUpload = a.chunkedUpload;
         r.proxy = a.proxy;
         r.proxyShare = a.proxyShare;
         r.proxyReserve = qint64(a.proxyReserve);
@@ -512,8 +549,10 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kHosterJava", h.java);
     put("ed3kHosterAutoJava", h.autoJava);
     put("ed3kHosterMaxStreams", qint64(h.maxStreams));
+    put("ed3kHosterMaxPerHoster", qint64(h.maxPerHoster));
     put("ed3kHosterPuzzles", h.askPuzzles);
     put("ed3kHosterGenericHttp", h.genericHttp);
+    put("ed3kHosterDirect", h.direct);
     put("ed3kHosterPublishLinks", h.publishLinks);
     put("ed3kHosterFromPeers", h.fromPeers);
     put("ed3kHosterCheckSearchLinks", h.checkSearchLinks);
@@ -574,6 +613,7 @@ void Ed3kOptionsPages::saveLocal() const
     {
         Ed3kMediaPrefs m = mediaPrefs();
         m.followsPerMinute = thePrefs.ed3kMedia().followsPerMinute;   // YAML only
+        m.fetchMaxMB = thePrefs.ed3kMedia().fetchMaxMB;               // YAML only
         if (m.port == 0)
             m.port = thePrefs.ed3kMedia().port;   // Random: the one picked stays
         thePrefs.setEd3kMedia(m);
@@ -597,6 +637,9 @@ void Ed3kOptionsPages::saveLocal() const
                     a.password = o.password;
                 if (a.password == o.password)
                     a.session = o.session;
+                // not typed, not cleared: the stored upload key stays
+                if (a.uploadKey.isEmpty() && a.hasUploadKey)
+                    a.uploadKey = o.uploadKey;
             }
     };
     keep(h.accounts, old.accounts);
@@ -1035,7 +1078,6 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     m_bidSpin->setRange(0, 1'000'000);
     m_bidSpin->setSuffix(tr(" credits/MiB"));
     m_bidSpin->setSpecialValueText(tr("Never pay (receipts only)"));
-    m_bidSpin->setMinimumWidth(m_bidSpin->fontMetrics().horizontalAdvance(m_bidSpin->specialValueText()) + 44);
     m_bidSpin->setToolTip(tr("The most paid for a priority slot per MiB, for every ed3k download."));
     ledgerForm->addRow(tr("Bid at most:"), m_bidSpin);
     m_sellFloorSpin = new QDoubleSpinBox(m_ledgerGroup);
@@ -1046,7 +1088,6 @@ QWidget* Ed3kOptionsPages::buildCredits(QWidget* parent)
     m_sellSlotsSpin = new QSpinBox(m_ledgerGroup);
     m_sellSlotsSpin->setRange(0, 1000);
     m_sellSlotsSpin->setSpecialValueText(tr("Those of the upload queue"));
-    m_sellSlotsSpin->setMinimumWidth(m_sellSlotsSpin->fontMetrics().horizontalAdvance(m_sellSlotsSpin->specialValueText()) + 44);
     m_sellSlotsSpin->setToolTip(tr("Upload slots the priority lane counts; at most two thirds go to bidders."));
     ledgerForm->addRow(tr("Upload slots:"), m_sellSlotsSpin);
     layout->addWidget(m_ledgerGroup);
@@ -1714,8 +1755,15 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     dlForm->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
     m_hosterStreamsSpin = new QSpinBox(dlGroup);
     m_hosterStreamsSpin->setRange(1, 16);
-    m_hosterStreamsSpin->setToolTip(tr("Hoster downloads at once. Never more than one per hoster and account."));
+    m_hosterStreamsSpin->setToolTip(tr("Hoster downloads at once over all hosters. Without a premium account "
+                                       "a hoster gets one; with one, as many as the account allows."));
     dlForm->addRow(tr("Downloads at once:"), m_hosterStreamsSpin);
+    m_hosterPerHosterSpin = new QSpinBox(dlGroup);
+    m_hosterPerHosterSpin->setRange(0, 16);
+    m_hosterPerHosterSpin->setSpecialValueText(tr("Off"));
+    m_hosterPerHosterSpin->setToolTip(tr("Downloads at once per hoster, so one hoster cannot take every download "
+                                         "slot and downloads of other hosters start too. Off: only the limit above."));
+    dlForm->addRow(tr("Per hoster:"), m_hosterPerHosterSpin);
     dlLayout->addLayout(dlForm);
     m_hosterPuzzlesCheck = new QCheckBox(tr("Show image puzzles (captchas)"), dlGroup);
     m_hosterPuzzlesCheck->setToolTip(tr("Off: a link that asks for a puzzle is skipped and shows \"Needs you\"; "
@@ -1725,6 +1773,11 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     m_hosterGenericCheck->setToolTip(tr("An http or https link to a file on any website is downloaded directly. "
                                         "Never from a local or private address; these links are not published."));
     dlLayout->addWidget(m_hosterGenericCheck);
+    m_hosterDirectCheck = new QCheckBox(tr("Skip the bound network interface (VPN)"), dlGroup);
+    m_hosterDirectCheck->setToolTip(tr("Hoster downloads, link checks and logins leave directly like JDownloader, "
+                                       "not over the interface chosen in Connection. A VPN can make them far slower. "
+                                       "The hoster then sees this computer's own address; P2P stays on the interface."));
+    dlLayout->addWidget(m_hosterDirectCheck);
     m_hosterPeersCheck = new QCheckBox(tr("Use hoster links that other ed3k nodes name"), dlGroup);
     m_hosterPeersCheck->setVisible(thePrefs.showExtControls());
     dlLayout->addWidget(m_hosterPeersCheck);
@@ -1883,11 +1936,12 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
         }
         emit changed();
     });
-    for (QCheckBox* box : {m_hosterPuzzlesCheck, m_hosterGenericCheck, m_hosterPeersCheck, m_hosterCheckLinksCheck, m_autoJavaCheck,
+    for (QCheckBox* box : {m_hosterPuzzlesCheck, m_hosterGenericCheck, m_hosterDirectCheck, m_hosterPeersCheck, m_hosterCheckLinksCheck, m_autoJavaCheck,
                            m_hosterExtractCheck, m_hosterDeleteArchivesCheck, m_hosterShareCheck, m_resolverAutoUpdateCheck})
         connect(box, &QCheckBox::toggled, this, edited);
     connect(m_hosterExtractCheck, &QCheckBox::toggled, m_hosterDeleteArchivesCheck, &QWidget::setEnabled);
     connect(m_hosterStreamsSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_hosterPerHosterSpin, &QSpinBox::valueChanged, this, edited);
     connect(m_javaEdit, &QLineEdit::textEdited, this, edited);
 #ifndef EMULE_HAVE_HOSTER_JD
     // built without the resolver: links are still passed on, nothing is downloaded
@@ -2136,6 +2190,81 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
     };
     connect(hostCombo, &HosterCombo::hostChanged, &dlg, updateFields);
     updateFields();
+    // upload key (hoster uploads): what some hosters want for uploads instead of the login password
+    QLineEdit* keyEdit = nullptr;
+    QCheckBox* keyClear = nullptr;
+    QCheckBox* chunkedCheck = nullptr;
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    if (!list.services()) {
+        keyEdit = new QLineEdit(&dlg);
+        keyEdit->setEchoMode(QLineEdit::Password);
+        const bool stored = a.uploadKeySet ? !a.uploadKey.isEmpty() : a.hasUploadKey;
+        keyEdit->setPlaceholderText(stored ? tr("stored, unchanged") : tr("not set"));
+        keyEdit->setToolTip(tr("Only for uploads to hosters (Shared Files › Upload to Hosters)."));
+        auto* keyRow = new QHBoxLayout;
+        keyRow->addWidget(keyEdit, 1);
+        if (stored) {
+            keyClear = new QCheckBox(tr("Remove"), &dlg);
+            keyClear->setToolTip(tr("Remove the stored upload key"));
+            connect(keyClear, &QCheckBox::toggled, keyEdit, [keyEdit](bool on) { keyEdit->setEnabled(!on); });
+            keyRow->addWidget(keyClear);
+        }
+        form->addRow(tr("Upload key:"), keyRow);
+        auto* keyHint = noteLabel(QString(), &dlg);
+        form->addRow(keyHint);
+        form->addRow(noteLabel(tr("The password is the login: downloads use it, and so do uploads to hosters that log in "
+                                  "with it. Some hosters upload with an upload key instead (an API key, user hash or "
+                                  "token from their account page) that differs from the login password. When the "
+                                  "upload key is empty, the password is tried in its place. Both stay on this computer."),
+                               &dlg));
+        // chunked uploads: off by default, only where lockerup knows the hoster takes chunks
+        chunkedCheck = new QCheckBox(tr("Upload in chunks"), &dlg);
+        chunkedCheck->setChecked(a.chunkedUpload);
+        chunkedCheck->setEnabled(false);
+        chunkedCheck->setToolTip(tr("Sends big files in pieces that are retried on their own. Only hosters that "
+                                    "support it; when the hoster's page offers no chunked upload, the file goes in "
+                                    "one piece."));
+        form->addRow(QString(), chunkedCheck);
+        // which hosters take a key or chunks: lockerup's catalogue (apiKey, chunked), asked of the core
+        auto keyHosts = std::make_shared<QSet<QString>>();
+        auto chunkHosts = std::make_shared<QSet<QString>>();
+        const auto showHint = [combo = QPointer<HosterCombo>(hostCombo), label = QPointer<QLabel>(keyHint),
+                               chunk = QPointer<QCheckBox>(chunkedCheck), keyHosts, chunkHosts] {
+            if (combo && label) {
+                const QString host = combo->host().trimmed().toLower();
+                const QString text = uploadKeyHint(host, *keyHosts);
+                label->setText(text);
+                label->setVisible(!text.isEmpty());
+                if (chunk)
+                    chunk->setEnabled(chunkHosts->contains(host)
+                                      || std::ranges::any_of(*chunkHosts, [&host](const QString& d) {
+                                             return host.endsWith(QLatin1Char('.') + d);
+                                         }));
+            }
+        };
+        connect(hostCombo, &HosterCombo::hostChanged, &dlg, showHint);
+        showHint();
+        if (m_ipc)
+            m_ipc->sendRequest(IpcMessage(IpcMsgType::GetHosterUploadHosts),
+                               [keyHosts, chunkHosts, showHint](const IpcMessage& resp) {
+                if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
+                    return;
+                for (const QCborValue& v : resp.fieldMap(1).value(QStringLiteral("hosts")).toArray()) {
+                    const QCborMap h = v.toMap();
+                    QStringList names{h.value(QStringLiteral("host")).toString().toLower()};
+                    for (const QCborValue& d : h.value(QStringLiteral("domains")).toArray())
+                        names.append(d.toString().toLower());
+                    for (const QString& n : names) {
+                        if (h.value(QStringLiteral("apiKey")).toBool())
+                            keyHosts->insert(n);
+                        if (h.value(QStringLiteral("chunked")).toBool())
+                            chunkHosts->insert(n);
+                    }
+                }
+                showHint();
+            });
+    }
+#endif
     // proxy for others (proxy.md §2, §3, §10.3): hoster logins only
     QGroupBox* proxyGroup = nullptr;
     QSpinBox* shareSpin = nullptr;
@@ -2188,6 +2317,17 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         a.password = passEdit->text();
         a.passwordSet = true;
     }
+    if (keyClear && keyClear->isChecked()) {
+        a.uploadKey.clear();
+        a.uploadKeySet = true;
+        a.hasUploadKey = false;
+    } else if (keyEdit && !keyEdit->text().trimmed().isEmpty()) {
+        a.uploadKey = keyEdit->text().trimmed();
+        a.uploadKeySet = true;
+        a.hasUploadKey = true;
+    }
+    if (chunkedCheck)
+        a.chunkedUpload = chunkedCheck->isChecked();
     a.status.clear();
     a.checking = false;
     a.hosts = {};
@@ -2247,6 +2387,10 @@ void Ed3kOptionsPages::fillAccounts(AccountList& list)
         auto* it = new QTreeWidgetItem({host, a.user, a.status});
         if (a.checked > 0)
             it->setToolTip(2, tr("Checked %1").arg(toDisplayString(QDateTime::fromSecsSinceEpoch(a.checked))));
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        if (a.uploadKeySet ? !a.uploadKey.isEmpty() : a.hasUploadKey)
+            it->setToolTip(1, tr("Upload key stored"));
+#endif
         if (HosterIcons* icons = HosterIcons::of(m_ipc))
             it->setIcon(0, icons->iconWithFlag(a.host));
         list.tree->addTopLevelItem(it);
@@ -2505,8 +2649,10 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     h.autoJava = m_autoJavaCheck->isChecked();
     h.autoUpdate = m_resolverAutoUpdateCheck->isChecked();
     h.maxStreams = uint32(m_hosterStreamsSpin->value());
+    h.maxPerHoster = uint32(m_hosterPerHosterSpin->value());
     h.askPuzzles = m_hosterPuzzlesCheck->isChecked();
     h.genericHttp = m_hosterGenericCheck->isChecked();
+    h.direct = m_hosterDirectCheck->isChecked();
     h.publishLinks = m_publishLinksCheck->isChecked();
     h.fromPeers = m_hosterPeersCheck->isChecked();
     h.checkSearchLinks = m_hosterCheckLinksCheck->isChecked();
@@ -2518,6 +2664,9 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     h.grabAll = m_grabAllCheck->isChecked();
     for (const HosterAccountRow& a : m_hosterAccounts.rows) {
         Ed3kHosterAccount acc{a.host, a.user, a.passwordSet ? a.password : QString()};
+        acc.uploadKey = a.uploadKey;
+        acc.hasUploadKey = a.uploadKeySet ? !a.uploadKey.isEmpty() : a.hasUploadKey;
+        acc.chunkedUpload = a.chunkedUpload;
         acc.proxy = a.proxy;
         acc.proxyShare = a.proxyShare;
         acc.proxyReserve = quint64(std::max<qint64>(0, a.proxyReserve));
@@ -2785,6 +2934,9 @@ bool Ed3kOptionsPages::saveAccounts(AccountList& list)
     target.clear();
     for (const HosterAccountRow& a : list.rows) {
         Ed3kHosterAccount acc{a.host, a.user, a.passwordSet ? a.password : QString()};
+        acc.uploadKey = a.uploadKey;
+        acc.hasUploadKey = a.uploadKeySet ? !a.uploadKey.isEmpty() : a.hasUploadKey;
+        acc.chunkedUpload = a.chunkedUpload;
         acc.proxy = a.proxy;
         acc.proxyShare = a.proxyShare;
         acc.proxyReserve = quint64(std::max<qint64>(0, a.proxyReserve));
@@ -2796,6 +2948,8 @@ bool Ed3kOptionsPages::saveAccounts(AccountList& list)
                 acc.password = o.password;
             if (acc.password == o.password)
                 acc.session = o.session;
+            if (acc.uploadKey.isEmpty() && acc.hasUploadKey)
+                acc.uploadKey = o.uploadKey;
         }
         target.append(acc);
     }
@@ -2811,7 +2965,11 @@ QCborArray Ed3kOptionsPages::accountRows(const AccountList& list)
         QCborMap m{{QStringLiteral("host"), a.host}, {QStringLiteral("user"), a.user}};
         if (a.passwordSet)
             m.insert(QStringLiteral("password"), a.password);
+        // an upload key only when typed or removed here: absent keeps the stored one
+        if (a.uploadKeySet)
+            m.insert(QStringLiteral("uploadKey"), a.uploadKey);
         if (!list.services()) {
+            m.insert(QStringLiteral("chunkedUpload"), a.chunkedUpload);
             m.insert(QStringLiteral("proxy"), a.proxy);
             m.insert(QStringLiteral("proxyShare"), a.proxyShare);
             m.insert(QStringLiteral("proxyReserve"), a.proxyReserve);

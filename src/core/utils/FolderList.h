@@ -17,7 +17,20 @@ struct FolderEntry {
     QString label;              ///< shown name ("Data (E:)", a folder's name)
     QString path;               ///< absolute, '/' separators
     bool hasSubfolders = false; ///< draws the expand arrow
+    QString server;             ///< roots only: NAS/server of a network share; trees group under it (Finder)
 };
+
+/// A network mount's server and share name
+struct NetworkShare {
+    QString server;   ///< host as mounted, no user ("nas")
+    QString share;    ///< its name there ("Multimedia")
+};
+
+/// Server and share of a network mount from its source (statfs f_mntfromname, the first
+/// field of /proc/self/mounts): "//user@nas/Share" (smbfs, afpfs, cifs), "nas:/export"
+/// (nfs), "https://nas/dav" (webdav, davfs), "user@nas:/dir" (sshfs). Empty server for a
+/// local or unknown @p type.
+[[nodiscard]] NetworkShare networkShare(const QByteArray& type, const QString& source);
 
 /// What a path is on disk (IPC CheckFolders sends the number)
 enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
@@ -25,7 +38,8 @@ enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
 /// One stat of @p path; blocks on a sleeping disk
 [[nodiscard]] PathState pathState(const QString& path);
 
-/// The machine's tops: "/" and browsable mounts on macOS/Linux, drives on Windows
+/// The machine's tops: "/" and browsable mounts on macOS/Linux, drives on Windows. Network
+/// shares last, by server, named by share and tagged with FolderEntry::server.
 [[nodiscard]] QList<FolderEntry> folderRoots();
 
 /// Linux: user-facing mounts of @p procMounts (/proc/self/mounts) like a file
@@ -33,11 +47,16 @@ enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
 /// System and virtual mounts left out (mounts below @p home kept); "/" not included.
 /// @p isFolder drops file binds; asked only for local filesystems (no hang on a dead
 /// NFS). Sorted by label. Platform-free so tests run anywhere.
+/// Network shares (FolderEntry::server set) after the rest, by server then share.
 [[nodiscard]] QList<FolderEntry> linuxMountRoots(const QByteArray& procMounts, const QString& home,
                                                  const std::function<bool(const QString&)>& isFolder = {});
 
-/// Visible, readable folders right below @p path, by name
+/// Visible, readable folders right below @p path, by name. On a network share each
+/// gets the arrow unread (Finder); expanding an empty one drops it
 [[nodiscard]] QList<FolderEntry> subfolders(const QString& path);
+
+/// True for a directory on a network filesystem
+[[nodiscard]] bool isOnNetworkShare(const QString& dir);
 
 /// Any visible, readable folder below @p path
 [[nodiscard]] bool hasSubfolders(const QString& path);

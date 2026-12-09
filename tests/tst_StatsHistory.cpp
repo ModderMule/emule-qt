@@ -5,13 +5,16 @@
 /// what makes the bookkeeping testable in isolation: what matters here is which
 /// samples exist, what they are numbered, and which ones a viewer gets back.
 
+#include "TestFixtures.h"
 #include "TestHelpers.h"
 #include "prefs/Preferences.h"
+#include "stats/Statistics.h"
 #include "stats/StatsHistory.h"
 
 #include <QTest>
 
 using namespace eMule;
+using eMule::testing::ScopedStatistics;
 
 namespace {
 
@@ -58,8 +61,12 @@ private slots:
     void usenetRateSource_isSampledClampedAndClearable();
     void btRateSource_feedsBothScopesAndToolbarTotals();
     void ed3kRateSource_feedsBothScopesAndToolbarDownload();
-    void sampleCbor_roundTripsNineteenFields();
+    void hosterRates_ownApartFromProxy();
+    void speed_hosterFetchesInTheToolbarTotal();
+    void speed_hosterUploadsInTheToolbarTotal();
+    void sampleCbor_roundTripsAllFields();
     void sampleCbor_readsOldSeventeenFields();
+    void sampleCbor_readsNineteenFieldsWithoutHoster();
 };
 
 void tst_StatsHistory::speed_seqStartsAtOneAndIsMonotonic()
@@ -318,8 +325,97 @@ void tst_StatsHistory::ed3kRateSource_feedsBothScopesAndToolbarDownload()
     QCOMPARE(speed[0].up, 0.0f);
 }
 
-// GetStatsHistory sends a sample positionally: 19 fields, ed3k last.
-void tst_StatsHistory::sampleCbor_roundTripsNineteenFields()
+// Hoster lines from the counters' growth between samples: own downloads (hoster + proxies,
+// not ed3k peers) apart from fetched for / sent to proxy buyers. A reset starts over.
+void tst_StatsHistory::hosterRates_ownApartFromProxy()
+{
+    const ScopedGraphInterval interval(2);
+    ScopedStatistics stats;
+    StatsHistory hist;
+    HosterCounters& h = stats->hosterSession();
+
+    hist.sample(100);   // the base: no rate yet
+    h.hosterBytes += 2048;
+    h.proxyBytes += 2048;
+    h.peerBytes += 100 * 1024;   // in the ed3k line
+    h.proxyFetchedBytes += 8192;
+    h.proxySentBytes += 4096;
+    hist.sample(102);
+    h = HosterCounters{};   // statistics reset
+    hist.sample(104);
+    h.proxySentBytes += 2048;
+    hist.sample(106);
+
+    const auto samples = hist.statsSince(0);
+    QCOMPARE(samples.size(), size_t{4});
+    QCOMPARE(samples[0].hosterDown, 0.0f);
+    QCOMPARE(samples[1].hosterDown, 2.0f);       // 4 KiB in 2 s
+    QCOMPARE(samples[1].hosterProxyDown, 4.0f);
+    QCOMPARE(samples[1].hosterProxyUp, 2.0f);
+    QCOMPARE(samples[2].hosterDown, 0.0f);
+    QCOMPARE(samples[2].hosterProxyUp, 0.0f);
+    QCOMPARE(samples[3].hosterProxyUp, 1.0f);
+    QCOMPARE(samples[3].hosterProxyDown, 0.0f);
+}
+
+// Toolbar / status bar: hoster fetches (own, for proxy peers); proxy pieces and ed3k peers
+// are ed3k file bytes, never twice
+void tst_StatsHistory::speed_hosterFetchesInTheToolbarTotal()
+{
+    ScopedStatistics stats;
+    StatsHistory hist;
+    HosterCounters& h = stats->hosterSession();
+
+    hist.sample(100);
+    QCOMPARE(hist.hosterDownRate(), 0.0f);
+    h.hosterBytes += 2048;
+    h.proxyFetchedBytes += 2048;
+    h.proxyBytes += 10240;
+    h.peerBytes += 10240;
+    hist.sample(101);
+    QCOMPARE(hist.hosterDownRate(), 4.0f);
+    QCOMPARE(hist.speedSince(0).back().down, 4.0f);
+    hist.sample(103);
+    QCOMPARE(hist.hosterDownRate(), (4.0f / 3.0f));   // the window: 4 KiB over 3 s
+    for (uint32 t = 104; t <= 106; ++t)
+        hist.sample(t);
+    QCOMPARE(hist.hosterDownRate(), 0.0f);   // aged out
+    h = HosterCounters{};   // statistics reset
+    hist.sample(107);
+    QCOMPARE(hist.hosterDownRate(), 0.0f);
+    h.hosterBytes += 1024;
+    hist.sample(108);
+    QCOMPARE(hist.hosterDownRate(), 1.0f);
+}
+
+// lockerup uploads: in the toolbar's upload line and the session total, a reset starts over
+void tst_StatsHistory::speed_hosterUploadsInTheToolbarTotal()
+{
+    ScopedStatistics stats;
+    StatsHistory hist;
+    uint64 sent = 0;
+    hist.setHosterUpSource([&sent] { return sent; });
+
+    hist.sample(100);
+    QCOMPARE(hist.hosterUpRate(), 0.0f);
+    sent += 8192;
+    hist.sample(102);
+    QCOMPARE(hist.hosterUpRate(), 4.0f);
+    QCOMPARE(hist.speedSince(0).back().up, 4.0f);
+    QCOMPARE(hist.speedSince(0).back().down, 0.0f);
+    QCOMPARE(hist.hosterUpBytes(), uint64(8192));
+    hist.reset();
+    QCOMPARE(hist.hosterUpBytes(), uint64(0));
+    sent += 1024;
+    QCOMPARE(hist.hosterUpBytes(), uint64(1024));
+    hist.setHosterUpSource({});
+    hist.sample(103);
+    QCOMPARE(hist.hosterUpRate(), 0.0f);
+    QCOMPARE(hist.hosterUpBytes(), uint64(0));
+}
+
+// GetStatsHistory sends a sample positionally: 22 fields, hoster last.
+void tst_StatsHistory::sampleCbor_roundTripsAllFields()
 {
     StatsGraphSample s;
     s.seq = 7;
@@ -333,10 +429,14 @@ void tst_StatsHistory::sampleCbor_roundTripsNineteenFields()
     s.btUp = 6.0f;
     s.ed3kDown = 7.0f;
     s.ed3kUp = 8.0f;
+    s.hosterDown = 9.0f;
+    s.hosterProxyDown = 10.0f;
+    s.hosterProxyUp = 11.0f;
     const QCborArray a = statsSampleToCbor(s);
     QCOMPARE(a.size(), qsizetype(kStatsSampleFields));
     QCOMPARE(a.at(17).toDouble(), 7.0);
     QCOMPARE(a.at(18).toDouble(), 8.0);
+    QCOMPARE(a.at(21).toDouble(), 11.0);
     const auto back = statsSampleFromCbor(a);
     QVERIFY(back);
     QCOMPARE(back->seq, 7u);
@@ -348,6 +448,9 @@ void tst_StatsHistory::sampleCbor_roundTripsNineteenFields()
     QCOMPARE(back->btUp, 6.0f);
     QCOMPARE(back->ed3kDown, 7.0f);
     QCOMPARE(back->ed3kUp, 8.0f);
+    QCOMPARE(back->hosterDown, 9.0f);
+    QCOMPARE(back->hosterProxyDown, 10.0f);
+    QCOMPARE(back->hosterProxyUp, 11.0f);
 }
 
 // A core before ed3k sends 17 fields: still read, ed3k as 0; shorter is dropped.
@@ -357,9 +460,8 @@ void tst_StatsHistory::sampleCbor_readsOldSeventeenFields()
     s.seq = 3;
     s.btUp = 6.0f;
     QCborArray a = statsSampleToCbor(s);
-    a.removeLast();
-    a.removeLast();
-    QCOMPARE(a.size(), qsizetype(kStatsSampleFieldsOld));
+    while (a.size() > kStatsSampleFieldsOld)
+        a.removeLast();
     const auto back = statsSampleFromCbor(a);
     QVERIFY(back);
     QCOMPARE(back->seq, 3u);
@@ -368,6 +470,21 @@ void tst_StatsHistory::sampleCbor_readsOldSeventeenFields()
     QCOMPARE(back->ed3kUp, 0.0f);
     a.removeLast();
     QVERIFY(!statsSampleFromCbor(a));
+}
+
+// A core before the hoster lines sends 19 fields: ed3k read, hoster as 0.
+void tst_StatsHistory::sampleCbor_readsNineteenFieldsWithoutHoster()
+{
+    StatsGraphSample s;
+    s.ed3kUp = 8.0f;
+    s.hosterProxyUp = 3.0f;
+    QCborArray a = statsSampleToCbor(s);
+    while (a.size() > 19)
+        a.removeLast();
+    const auto back = statsSampleFromCbor(a);
+    QVERIFY(back);
+    QCOMPARE(back->ed3kUp, 8.0f);
+    QCOMPARE(back->hosterProxyUp, 0.0f);
 }
 
 QTEST_MAIN(tst_StatsHistory)

@@ -252,6 +252,7 @@
     <ClCompile Include="..\..\src\gui\controls\UsenetProgressDelegate.cpp" />
     <ClCompile Include="..\..\src\gui\controls\UsenetQueueModel.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\SpinBoxWidth.cpp" />
     <ClCompile Include="..\..\src\gui\utils\CountryFlags.cpp" />
     <ClCompile Include="..\..\src\gui\utils\DialogSizing.cpp" />
     <ClCompile Include="..\..\src\gui\utils\FileTypeIcons.cpp" />

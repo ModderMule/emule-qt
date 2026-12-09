@@ -50,6 +50,8 @@ private:
     void act(const QString& action);
     void setKeep(bool keep);
     void copyLinks();
+    void openLinks();
+    [[nodiscard]] QStringList selectedLinks() const;
     [[nodiscard]] QStringList selectedJobIds() const;
     /// Every job (a volume row: its job) of the selection.
     [[nodiscard]] QList<QCborMap> selectedJobs() const;

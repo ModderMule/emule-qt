@@ -401,6 +401,8 @@ using Kind = PrefSpec::Kind;
     t << readOnly(advanced(text("ed3kHosterJava", 1024, "Path of the java program the hoster resolver runs on. Empty = find one.")));
     t << advanced(flag("ed3kHosterAutoJava", "Download a Java runtime into the eMuleQt folder when none is found."));
     t << number("ed3kHosterMaxStreams", 1, 16, "", "Hoster downloads at once (one per hoster and account in any case).");
+    t << number("ed3kHosterMaxPerHoster", 0, 16, "", "Hoster downloads at once per hoster, so one hoster cannot take all; "
+                                                     "0 = off (only the limit over all hosters).");
     t << flag("ed3kHosterSolversEnabled", "Send hoster puzzles to the captcha solver services given first.");
     t << flag("ed3kHosterDebridEnabled", "Download links of hosters without an own premium account through the "
                                          "multi-hoster accounts given (Real-Debrid, AllDebrid, ...).");
@@ -411,6 +413,9 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterGenericHttp", "Download plain http/https links that no hoster plugin takes as a web file "
                                       "(JDownloader's DirectHTTP). Never to a loopback or private address; such "
                                       "links are never published.");
+    t << flag("ed3kHosterDirect", "Hoster downloads, link checks and logins (the JDownloader resolver) skip the bound network "
+                                 "interface (e.g. a VPN) and leave directly, like JDownloader. The hoster sees "
+                                 "this computer's own address. P2P stays on the bound interface.");
     t << flag("ed3kHosterFromPeers", "Use hoster links that peers and Kad name for a download.");
     t << flag("ed3kHosterExtract", "Unpack finished hoster archives into incoming/<package>/ and share the files. "
                                    "The archives stay in Temp.");
@@ -437,6 +442,8 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterUploadKeepVolumes", "Keep the uploaded volumes shared (sealed volumes are always kept).");
     t << flag("ed3kHosterUploadReupload", "Upload a volume again when its own link went offline.");
     t << flag("ed3kHosterUploadWithdraw", "Withdraw the links of a file that is no longer shared.");
+    t << flag("ed3kHosterUploadDirect", "Hoster uploads skip the bound network interface (e.g. a VPN) and leave "
+                                       "directly. The hoster sees this computer's own address.");
     t << flag("ed3kHosterUploadAuto", "Upload files automatically by the rules below.");
     t << flag("ed3kHosterUploadAutoChosen", "Automatic: files marked Keep on hosters.");
     t << flag("ed3kHosterUploadAutoPopular", "Automatic: often requested files with few complete sources.");

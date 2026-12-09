@@ -222,8 +222,14 @@ private:
     void checkAndSave(bool close);
     /// "Options -> group -> page", plus the disk wait while one lasts
     void updateWindowTitle();
-    /// The temp field's folders: "|" between them like MFC IDC_TEMPFILES, no blanks or twins
+    /// The temp rows' folders, in order, no blanks or twins
     [[nodiscard]] QStringList tempDirsFromEdit() const;
+    /// One temp row per folder (one empty row for none)
+    void setTempDirRows(const QStringList& dirs);
+    /// A temp row (path field, Browse, Remove) at the end; its field
+    QLineEdit* addTempDirRow(const QString& dir);
+    /// Remove buttons only while there are two rows or more
+    void updateTempDirRemoveButtons();
     /// The shared-folder tree's checks, local or remote model
     [[nodiscard]] QStringList sharedDirsChecked() const;
     void setSharedDirsChecked(const QStringList& dirs);
@@ -343,6 +349,7 @@ private:
     [[nodiscard]] int geoIpSourceSelection() const;
     /// Archives box: one password per line, blank lines dropped
     [[nodiscard]] QStringList archivePasswordLines() const;
+    [[nodiscard]] QStringList skippedShareExtensionList() const;
     /// Proxy page DoH combo: Off, the built-in endpoints, then @p custom; selects @p current
     void fillProxyDohCombo(const QString& current, const QStringList& custom);
     /// The combo's URL, "" = Off (not validated)
@@ -528,7 +535,8 @@ private:
 
     // Directories page controls
     QLineEdit* m_incomingDirEdit = nullptr;
-    QLineEdit* m_tempDirEdit = nullptr;
+    QVBoxLayout* m_tempDirRows = nullptr;   ///< one row per temp folder (MFC: one field, "|")
+    QList<QLineEdit*> m_tempDirEdits;
     QTreeView* m_sharedDirsTree = nullptr;
     FolderTreeModel* m_folderTreeModel = nullptr;   ///< the core's folders, read off the GUI thread
 
@@ -555,6 +563,7 @@ private:
     QSpinBox* m_sharedDirsPollSpin = nullptr;
     QCheckBox* m_seenFileIndexCheck = nullptr;
     QPlainTextEdit* m_archivePasswordsEdit = nullptr;
+    QLineEdit* m_skippedShareExtsEdit = nullptr;
     QCheckBox* m_archiveRecursiveCheck = nullptr;
     QPushButton* m_rehashAllBtn = nullptr;
     QLineEdit* m_videoPlayerCmdEdit = nullptr;

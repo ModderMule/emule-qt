@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QThreadPool>
 #include "crypto/AICHData.h"
 #include "crypto/AICHHashSet.h"
@@ -27,6 +28,7 @@
 #include "client/ClientList.h"
 #include "files/CollectionKeys.h"
 #include "client/UpDownClient.h"
+#include "files/KnownFile.h"
 #include "files/KnownFileList.h"
 #include "files/PartFile.h"
 #include "friends/FriendList.h"
@@ -1181,14 +1183,10 @@ void CoreSession::initDownloadQueue()
     // No setServerConnect() here: initServerConnect() runs after us and creates it,
     // so the pointer would still be null. It wires the queue itself (step 4).
 
-    // The "Source Lists" subfolder must exist before the first save (MorphXT does this in
-    // CPreferences::Init, Preferences.cpp:1084-1092). A category can still point a download
-    // at some other directory, which is why SourceListFile::write() also creates it.
+    // No "Source Lists" folders here (MorphXT makes them in CPreferences::Init):
+    // SourceListFile::write() creates one on its first save.
     // The core owns the data dirs; Preferences::load() no longer creates them (#104)
     ensureDataDirectories(thePrefs.incomingDir(), thePrefs.tempDirs());
-
-    if (thePrefs.useSaveLoadSources())
-        SourceSaver::ensureDirectories(thePrefs.tempDirs());
 
     // The .part files themselves are read by loadStep()
 }
@@ -1330,9 +1328,20 @@ void CoreSession::initClientUDP()
             // First 16 bytes = buddy ID, which picks the served node (MFC compares it
             // with its one buddy)
             auto* buddy = theApp.clientList->findServedBuddy(data);
-            if (!buddy || !buddy->allowBuddyRelay(
-                              relayedReaskSize(size, senderEP.address().isIPv6())))
+            // Not MFC: a rendezvous we do not relay gets a failure frame (aMule), so its
+            // requester stops waiting
+            if (!buddy) {
+                if (theApp.natRendezvous)
+                    theApp.natRendezvous->handleBuddyRelayRefused(senderEP, data, size,
+                                                                  natt::FailReason::UnknownTarget);
                 return;
+            }
+            if (!buddy->allowBuddyRelay(relayedReaskSize(size, senderEP.address().isIPv6()))) {
+                if (theApp.natRendezvous)
+                    theApp.natRendezvous->handleBuddyRelayRefused(senderEP, data, size,
+                                                                  natt::FailReason::Refused);
+                return;
+            }
             // Strip the 16-byte buddy ID and prepend the requester's address, producing the
             // OP_REASKCALLBACKTCP body processReaskCallbackTCP expects:
             //
@@ -1444,6 +1453,9 @@ void CoreSession::handleDirectCallbackRequest(const Endpoint& senderEP,
     if (!takeDirectCallbackBudget()) {
         logDebug([&]() -> QString { return QStringLiteral("Direct callback from %1 ignored: global limit reached")
                      .arg(senderAddr.toString()); });
+        // a NAT-T requester can stop waiting (aMule failure frame)
+        if ((connectOptions & CONNECT_OPT_NATT_QUIC) && theApp.natRendezvous)
+            theApp.natRendezvous->refuseDirectUdp(userHash, senderEP, connectOptions);
         return;
     }
     theApp.clientList->addTrackCallbackRequests(senderAddr);
@@ -1679,6 +1691,38 @@ void CoreSession::shutdownKademlia()
 // ---------------------------------------------------------------------------
 // initSearch — create SearchList
 // ---------------------------------------------------------------------------
+
+void CoreSession::schedulePurgeStaleRecords()
+{
+    if (thePrefs.staleRecordDays() == 0)
+        return;
+    // 10-60 min: off the busy start, and not the same moment every time
+    const auto delayMs = static_cast<int>(QRandomGenerator::global()->bounded(MIN2S(10), MIN2S(60)) * 1000);
+    QTimer::singleShot(delayMs, this, &CoreSession::purgeStaleRecords);
+}
+
+void CoreSession::purgeStaleRecords()
+{
+    const uint32 days = thePrefs.staleRecordDays();
+    auto* known = theApp.knownFileList;
+    auto* shared = theApp.sharedFileList;
+    if (days == 0 || !known || !shared)
+        return;
+    const time_t cutoff = std::time(nullptr) - static_cast<time_t>(DAY2S(days));
+
+    // shared entries start from their record's last-seen: read before records go
+    QHash<QString, time_t> recordSeen;
+    recordSeen.reserve(static_cast<qsizetype>(known->count()));
+    known->forEachFile([&](const KnownFile* file) {
+        if (file->lastSeen() > 0 && !file->filePath().isEmpty())
+            recordSeen.insert(SharedFileList::pathKey(file->filePath()), file->lastSeen());
+    });
+    shared->purgeUnseenEntries(cutoff, std::move(recordSeen));
+
+    if (const int dropped = known->purgeUnseen(cutoff); dropped > 0)
+        logInfo(QStringLiteral("known.met: removed %1 files not seen for %2 days")
+                    .arg(argStr(dropped), argStr(days)));
+}
 
 void CoreSession::ensureSeenFileIndex()
 {
@@ -2611,6 +2655,7 @@ void CoreSession::loadStep()
                 m_aichSync = std::make_unique<AICHSyncThread>(thePrefs.configDir(), shared);
                 m_aichSync->setPurgeSource(theApp.knownFileList);
                 m_aichSync->start(QThread::LowPriority);
+                schedulePurgeStaleRecords();
             });
             shared->reload();
             shared->setPollMinutes(thePrefs.sharedDirsPollMinutes());

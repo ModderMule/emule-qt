@@ -33,6 +33,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -98,6 +99,9 @@ signals:
 public:
     /// Whether this node serves @p root (a member or a blob) now.
     [[nodiscard]] bool sharesRoot(const ffi::Root& root) const { return m_shared.contains(root); }
+    /// Whether another sharer (eMule's share list over ed3k) serves @p root already: a
+    /// complete file is not opened here again.
+    void setSharedElsewhere(std::function<bool(const ffi::Root&)> pred) { m_sharedElsewhere = std::move(pred); }
     /// A set search of @p owner is running or has candidates left.
     [[nodiscard]] bool setSearching(const QString& owner) const;
     /// A priority switch at a node may happen now: with a slot always; queued, only 30 min after
@@ -208,14 +212,25 @@ public:
     /// A whole file of @p root (@p size bytes) here: a shared one all servable, or a found
     /// copy; empty: none. No disk access (the read checks).
     [[nodiscard]] static QString localCopyPath(const Ed3kSession& session, const ffi::Root& root, std::uint64_t size);
+    /// Block values (hash blob) of @p root stored by a join of @p session, to @p done (now or
+    /// later, nullopt: unreadable); false: none stores them (hash a copy instead).
+    using HashesDone = std::function<void(std::optional<std::span<const std::byte>>)>;
+    static bool storedHashes(const Ed3kSession& session, const ffi::Root& root, const HashesDone& done);
+    /// Hashes @p path (blocking: a worker): its root, size and hash blob; nullopt: unreadable
+    /// or cancelled.
+    [[nodiscard]] static std::optional<std::tuple<ffi::Root, std::uint64_t, ffi::Bytes>> hashFileBlob(const QString& path,
+                                                                                                     const std::atomic<bool>& cancel);
     /// Hashes @p path (blocking: a worker); root and size, nullopt: unreadable or cancelled.
     [[nodiscard]] static std::optional<std::pair<ffi::Root, std::uint64_t>> hashFileRoot(const QString& path,
                                                                                       const std::atomic<bool>& cancel);
 
 protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
+    /// setSharedElsewhere says so
+    [[nodiscard]] bool sharedElsewhere(const ffi::Root& root) const { return m_sharedElsewhere && m_sharedElsewhere(root); }
     /// #224: blocks of a local copy per background read
     static constexpr std::size_t kCopyBatch = 16;
+    static constexpr int kCopyWaitMs = 200;   ///< writesBehind(): next local copy batch after this
     /// Largest set manifest (file-set.md §2.1)
     static constexpr std::uint64_t kManifestMax = 4ULL * 1024 * 1024;
     /// member index of a set's manifest fetched into memory (set searches, links)
@@ -318,6 +333,8 @@ protected:
     /// #224: the local copy of @p d was read through, @p blocks taken; the network asks for the
     /// rest after this (the download may be gone already: complete).
     virtual void onLocalCopyDone(const Download& d, int blocks) { Q_UNUSED(d) Q_UNUSED(blocks) }
+    /// Writes of @p d's blocks queued past what the disk keeps up with: the local copy waits.
+    [[nodiscard]] virtual bool writesBehind(const Download& d) const { Q_UNUSED(d) return false; }
     /// Where the bytes of a shared member to serve are (read on a worker); nullopt: not
     /// servable (not verified, gone).
     [[nodiscard]] virtual std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const = 0;
@@ -337,6 +354,8 @@ protected:
     /// event::WantHashes of a shared root opened with hashesStored: true when taken (answer
     /// later with hashesProvide / hashesFail, by @p id); false: failed for it.
     [[nodiscard]] virtual bool answerHashes(std::uint64_t id, const ffi::Root& root) { Q_UNUSED(id) Q_UNUSED(root) return false; }
+    /// The block values of @p root this join stores, to @p done (now or later); false: none.
+    virtual bool readHashes(const ffi::Root& root, const HashesDone& done) { Q_UNUSED(root) Q_UNUSED(done) return false; }
     /// event::HashesLost: the stored values of a shared root failed (hash it again).
     virtual void onHashesLost(const ffi::Root& root) { Q_UNUSED(root) }
     /// A file stream of a download was opened to @p source (FileRequest sent).
@@ -458,6 +477,12 @@ protected:
     void unshare(const ffi::Root& root);
     /// Forgets the share of @p root without closing it on the engine (another sharer took it).
     void forgetShare(const ffi::Root& root) { m_shared.erase(root); }
+    /// What this join serves under @p root; null: nothing
+    [[nodiscard]] const Shared* sharedOf(const ffi::Root& root) const
+    {
+        const auto it = m_shared.find(root);
+        return it == m_shared.end() ? nullptr : &it->second;
+    }
     /// uploadPriority() and powerShared() of @p root again (changed by the user).
     void updateUploadPriority(const ffi::Root& root);
     /// Every root of @p owner.
@@ -561,11 +586,15 @@ protected:
     struct HashCheckpoint {
         QByteArray blob;
         std::uint64_t offset = 0;
+        /// bytes after the last whole block, [offset, upTo): a short last block checked alone
+        QByteArray tail;
     };
     /// On a worker; @p done on this thread (nullopt: unreadable or no whole block), not at
-    /// all once stopped or destroyed.
+    /// all once stopped or destroyed. @p permille: the bytes hashed so far, 0-1000.
+    /// Own one-thread lane: never waits behind whole-file hashes (a download waits on it).
     void checkpointInBackground(const QString& path, std::uint64_t upTo,
-                                std::function<void(std::optional<HashCheckpoint>)> done);
+                                std::function<void(std::optional<HashCheckpoint>)> done,
+                                std::shared_ptr<std::atomic<int>> permille = {});
 
     /// "Move to" (#187): the part file @p src to @p dst on a worker (rename, else a copy
     /// that fits; the source then goes). @p done on this thread, empty = moved; not at all
@@ -707,7 +736,8 @@ protected:
     /// A plain file name for one directory, never a path; @p fallback when nothing is left.
     static QString safeName(QString name, const QString& fallback = {});
     /// Every file ending in @p suffix in @p dirs (each dir once), absolute paths.
-    static QStringList metFilesIn(const QStringList& dirs, QStringView suffix);
+    /// @p subfolders: also one level down (a hoster package's own folder).
+    static QStringList metFilesIn(const QStringList& dirs, QStringView suffix, bool subfolders = false);
 
     Ed3kSession& m_session;
     QString m_configDir;
@@ -889,6 +919,7 @@ private:
 
     QString m_tag;
     std::map<ffi::Root, Shared> m_shared;
+    std::function<bool(const ffi::Root&)> m_sharedElsewhere;
     /// roots left out for the anonymous key (hops.md §1), not anonCapable() only
     std::map<ffi::Root, Skipped> m_skipped;
     std::map<ffi::Root, std::unique_ptr<Download>> m_downloads;

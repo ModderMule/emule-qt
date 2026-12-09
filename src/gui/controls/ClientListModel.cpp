@@ -101,6 +101,8 @@ QList<TransferNet> clientNetworks(const ClientRow& c)
     add(c.ed3kJoin);
     for (const QString& tag : c.ed3kJoins)
         add(tag);
+    if (c.ed3kProxy && !nets.contains(TransferNet::Hoster))
+        nets << TransferNet::Hoster;
     return nets;
 }
 
@@ -263,15 +265,19 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
     if (role == FileSizeRole)
         return QVariant::fromValue(c.network == ClientNetwork::Ed3k ? qint64(0) : qint64(c.reqFileSize));
 
-    if (role == Qt::DecorationRole && index.column() == 0)
-        return CountryFlags::withFlag(
-            withBuddyIcon(c.network == ClientNetwork::Ed3k ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
-                                                           : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend),
-                          c.buddy),
-            c.cc);
+    if (role == Qt::DecorationRole && index.column() == 0) {
+        QIcon icon = c.network == ClientNetwork::Ed3k ? ed3kClientIcon(c.anonymous, ed3kJoinOf(c.ed3kJoin))
+                                                      : clientSoftwareIcon(c.softwareId, c.hasCredit, c.isFriend);
+        // hoster proxy: we fetch from the hoster for this node
+        if (c.network == ClientNetwork::Ed3k && c.ed3kProxy)
+            icon = iconPair(icon, networkClientIcon(Ed3kJoin::Hoster));
+        return CountryFlags::withFlag(withBuddyIcon(icon, c.buddy), c.cc);
+    }
 
     if (role == Qt::ToolTipRole && index.column() == 0 && c.network == ClientNetwork::Ed3k) {
         QString net = ed3kNetworkText(c.anonymous, ed3kJoinOf(c.ed3kJoin));
+        if (c.ed3kProxy)
+            net += u'\n' + tr("Hoster proxy: we fetch this file from its hoster for this node");
         if (c.buddy != BuddyRole::None)
             net += u'\n' + buddyText(c.buddy, true);
         return c.cc.isEmpty() ? net : net + u'\n' + CountryFlags::tooltip(c.cc);

@@ -138,6 +138,7 @@ SOURCES += \
     tst_LastCommonRouteFinder.cpp \
     tst_ListenSocket.cpp \
     tst_Log.cpp \
+    tst_BlockFileWriter.cpp \
     tst_MD4.cpp \
     tst_MD5.cpp \
     tst_MediaInfo.cpp \

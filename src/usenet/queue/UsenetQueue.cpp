@@ -472,6 +472,12 @@ QString UsenetQueue::addNzb(const QByteArray& data, const QString& name, QString
     item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
     if (episodeDupePaused)
         item->stalledReason = episodeWhy;
+    // work dir on the disk of its incoming folder: the finished files land without a copy
+    if (const QStringList temps = thePrefs.tempDirs(); temps.size() > 1) {
+        const QString temp = tempDirForDest(temps, thePrefs.incomingDirForCategory(item->category));
+        if (!samePath(temp, temps.first()))
+            item->workRoot = QDir(temp).filePath(QStringLiteral("Usenet"));
+    }
     item->initFileStates(thePrefs.usenetTempDir());
 
     item->keptEntries = options.keptEntries;

@@ -4,7 +4,8 @@
 /// @brief Finds a Java runtime for the hoster resolver, or downloads one (docs/hoster.md).
 ///
 /// Probe order: the pref, the downloaded runtime under <config>/ed3k/java/jre, $JAVA_HOME,
-/// macOS java_home, `java` on PATH, the usual install folders (Windows: also the registry).
+/// macOS java_home, `java` on PATH, the registry (Windows, HKLM + HKCU), the runtime an
+/// installed JDownloader brings, the usual install folders.
 /// Each candidate runs `java -XshowSettings:properties -version`; it must be Java 17 or newer
 /// and of the daemon's CPU architecture. With none found, Eclipse Temurin 21 (JRE) is fetched
 /// from api.adoptium.net through the user's proxy, its SHA-256 checked, and unpacked: the

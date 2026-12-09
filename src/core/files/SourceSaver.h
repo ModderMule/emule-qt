@@ -194,10 +194,6 @@ public:
     [[nodiscard]] static QString filePath(const QString& tmpPath,
                                           const QString& partMetFilename);
 
-    /// mkpath the "Source Lists" subdirectory of every configured temp dir. A category may
-    /// still point a download at some other directory, which is why write() also mkpaths.
-    static void ensureDirectories(const QStringList& tempDirs);
-
 private:
     [[nodiscard]] static bool saveList(PartFile* file, const QString& path,
                                        const std::vector<SavedSource>& previous);

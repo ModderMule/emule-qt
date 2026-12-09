@@ -65,6 +65,19 @@ public:
     static constexpr uint8  kHandoffAnswer      = 0x02;
     static constexpr uint8  kHandoffCaps        = 0x04;   // opts carries our NAT-T bits (0x40 QUIC)
     static constexpr uint32 kAddrEchoSize       = 6;      // OP_NATT_ADDR_ECHO <ip 4><port 2>
+    static constexpr uint32 kFailureSize        = 16 + 1; // OP_NATT_FRAME_FAILED <id 16><reason 1>
+    static constexpr uint64 kFailurePerIpMs     = 3000;   // one failure frame per address
+    static constexpr uint64 kRetryLaterMs       = 10 * 60 * 1000;   // after a "refused" / gone buddy
+    static constexpr uint64 kFailureDropLogMs   = 60 * 1000;
+
+    /// Why acceptNotice() started no attempt.
+    enum class NoticeRefusal : uint8 {
+        None,       ///< accepted, or joined the running attempt
+        Disabled,   ///< NAT-T off
+        Endpoint,   ///< no usable peer endpoint
+        Repeat,     ///< late repeat of an attempt that just ended
+        Limit       ///< a limit held it back: worth a "refused for now"
+    };
 
     explicit NatRendezvous(std::unique_ptr<NatEnv> env, QObject* parent = nullptr);
     ~NatRendezvous() override;
@@ -108,7 +121,8 @@ public:
     /// An attempt for the peer is running.
     [[nodiscard]] bool isActive(const PeerInfo& peer) const;
 
-    /// The peer failed this session; do not retry.
+    /// The peer failed this session (or, after a "refused for now", within kRetryLaterMs);
+    /// do not retry.
     [[nodiscard]] bool hasFailed(const PeerInfo& peer) const;
 
     /// Keep a LowID source: some path could introduce us (see pathAllowed).
@@ -148,6 +162,18 @@ public:
     /// firewalled requester at @p from dials QUIC. True = accepted (no TCP dial-back).
     bool acceptDirectUdp(const uint8* peerHash, const Endpoint& from, uint16 tcpPort,
                          uint8 connectOptions);
+    /// OP_DIRECTCALLBACKREQ with a NAT-T bit that a limit held back: tell the requester.
+    void refuseDirectUdp(const uint8* peerHash, const Endpoint& from, uint8 connectOptions);
+    /// Buddy role: an OP_REASKCALLBACKUDP we do not relay (@p reason UnknownTarget: no
+    /// served node with its buddy ID; Refused: relay budget spent). A rendezvous envelope
+    /// gets a failure frame.
+    void handleBuddyRelayRefused(const Endpoint& requester, const uint8* data, uint32 size,
+                                 FailReason reason);
+
+    /// OP_NATT_FRAME_FAILED to the requester at @p to naming @p id (serving buddy ID, else
+    /// our user hash), obfuscated for @p cryptHash when given. One per address per
+    /// kFailurePerIpMs, only to an admitted address.
+    void sendFailure(const Endpoint& to, const uint8* id, FailReason reason, const uint8* cryptHash);
 
     // -- For paths -------------------------------------------------------------
 
@@ -159,7 +185,7 @@ public:
     /// A server or buddy named a peer that wants us (target role) or answered our own
     /// request. Applies the admission rules; returns the attempt or nullptr.
     Attempt* acceptNotice(PathKind kind, const PeerInfo& peer, const Endpoint& peerUdp,
-                          uint16 peerTcpPort);
+                          uint16 peerTcpPort, NoticeRefusal* refusal = nullptr);
 
     /// The peer's UDP endpoint is known: start punching and the handoff.
     void endpointKnown(Attempt& attempt, const Endpoint& udp, uint16 tcpPort = 0);
@@ -219,15 +245,20 @@ private:
     void handleHolePunch(const Endpoint& from);
     void handleHandoff(const uint8* data, uint32 size, const Endpoint& from);
     void handleAddrEcho(const uint8* data, uint32 size, const Endpoint& from);
+    /// OP_NATT_FRAME_FAILED: ends a waiting requester attempt it answers.
+    void handleFailure(const uint8* data, uint32 size, const Endpoint& from);
     /// Live attempt in its punch window whose punched endpoint is @p from's host.
     [[nodiscard]] Attempt* punchingFrom(const Endpoint& from) const;
     void removeFinished();
-    [[nodiscard]] bool noticeAllowed(const PeerInfo& peer, const Address& from);
+    [[nodiscard]] NoticeRefusal noticeAllowed(const PeerInfo& peer, const Address& from);
 
     std::unique_ptr<NatEnv> m_env;
     std::vector<std::unique_ptr<NatPath>> m_paths;
     std::vector<std::unique_ptr<Attempt>> m_attempts;
     QHash<QString, uint64> m_failedPeers;       ///< requester side, per session
+    QHash<QString, uint64> m_retryLater;        ///< requester side, for kRetryLaterMs
+    QHash<QString, uint64> m_failureSent;       ///< failure frames sent, per address
+    uint64 m_lastFailureDropLogMs = 0;
     QHash<QString, uint64> m_noticeFailed;      ///< target side, retry after kNoticeRetryMs
     QHash<QString, uint64> m_noticeByIp;        ///< rate cap for new target attempts
     QHash<QString, uint64> m_recentDone;        ///< finished attempts; late repeats ignored

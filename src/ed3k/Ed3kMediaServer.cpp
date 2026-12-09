@@ -4,6 +4,8 @@
 #include "Ed3kMediaServer.h"
 
 #include "Ed3kJoinBase.h"
+#include "Ed3kMediaFiles.h"
+#include "Ed3kMediaSeeds.h"
 #include "Ed3kNames.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
@@ -13,9 +15,12 @@
 #include "utils/Log.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QHttpServer>
 #include <QHttpServerRequest>
+#include <QPointer>
 #include <QTcpServer>
+#include <QThreadPool>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -30,8 +35,11 @@ namespace {
 using namespace http;
 
 constexpr std::string_view kPrefix = "/ed3k/v1/";
+/// file-set.md §2.1: a manifest is at most this large (a b3-only lookup fetches it)
+constexpr std::uint64_t kSetManifestMax = 4ULL * 1024 * 1024;
 /// what the type is read from
 constexpr std::uint64_t kHeadLen = 16;
+constexpr std::uint64_t kBlock = 256 * 1024;
 
 /// immutable, untrusted content (chaintube.md §5.6)
 const QByteArray kImmutable = "Cache-Control: public, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff\r\n"
@@ -74,10 +82,13 @@ Ed3kMediaServer::Ed3kMediaServer(Ed3kSession& session, Ed3kNames& names, QObject
     // told from inside the engine's poll: answered after it
     connect(&m_names, &Ed3kNames::pinnedReady, this, &Ed3kMediaServer::onPinnedReady, Qt::QueuedConnection);
     connect(&m_names, &Ed3kNames::pinnedRefused, this, &Ed3kMediaServer::onPinnedRefused, Qt::QueuedConnection);
+    m_seeds = std::make_unique<Ed3kMediaSeeds>(m_names, QFileInfo(m_names.mediaFiles().dir()).absolutePath() + QStringLiteral("/media-seeds.tsv"));
+    m_names.setMediaInUse([this] { return inUse(); });
 }
 
 Ed3kMediaServer::~Ed3kMediaServer()
 {
+    m_names.setMediaInUse({});
     close();
 }
 
@@ -86,10 +97,14 @@ void Ed3kMediaServer::setConfig(const Ed3kMediaPrefs& config)
     const bool rebind = config.enabled != m_config.enabled || config.port != m_config.port || config.bind != m_config.bind;
     m_config = config;
     m_names.setMediaCacheMax(std::uint64_t(std::max(config.cacheMB, 64)) << 20);
+    m_names.setMediaMemberMax(fetchMax());
+    m_names.mediaFiles().setRetries(config.fetchRetries);
+    m_seeds->setBaseUrl(config.seedUrl);
     if (rebind) {
         close();
         onSessionStatus();
     }
+    m_seeds->setActive(m_config.enabled && m_config.seed && m_session.isRunning());
 }
 
 std::uint16_t Ed3kMediaServer::port() const
@@ -145,6 +160,21 @@ QByteArray Ed3kMediaServer::typeLines(const QByteArray& head)
     return "Content-Type: application/octet-stream\r\nContent-Disposition: attachment\r\n";
 }
 
+std::optional<QByteArray> Ed3kMediaServer::bodyOfBlob(std::uint64_t size, std::span<const std::byte> blob)
+{
+    const auto body = ffi::hashBody(blob);
+    if (!body || body->empty())
+        return std::nullopt;
+    // http-source.md §3.1: its length follows from the size (another one is refused)
+    std::uint64_t count = (size + kBlock - 1) / kBlock;
+    std::uint64_t nodes = 0;
+    for (; count > 1; count = (count + 1) / 2)
+        nodes += count;
+    if (std::uint64_t(body->size()) != nodes * 32)
+        return std::nullopt;
+    return QByteArray(reinterpret_cast<const char*>(body->data()), qsizetype(body->size()));
+}
+
 // ---------------------------------------------------------------------------
 // Protected
 // ---------------------------------------------------------------------------
@@ -167,6 +197,48 @@ QByteArray Ed3kMediaServer::tooLargeText() const
     return "This file is too large to fetch for a player: download it in eMuleQt first.\n";
 }
 
+void Ed3kMediaServer::tooLarge(Pending& p, const ffi::Root& root, std::uint64_t size)
+{
+    // was: 403 tooLargeText() (fetches into RAM only)
+    // fetched to disk instead: minutes, so no wait; 403 "preparing" until it is there (a player
+    // gives up on a 4xx at once and says so, never caches it)
+    if (!p.user) {
+        reply(p, 403, "this file is not held here\n", kPlain);
+        return;
+    }
+    auto& files = m_names.mediaFiles();
+    switch (files.fetch(root, size)) {
+    case Ed3kMediaFiles::Fetch::Started:
+    case Ed3kMediaFiles::Fetch::Fetching:
+        break;
+    case Ed3kMediaFiles::Fetch::Held:   // complete a moment ago, not yet servable
+    case Ed3kMediaFiles::Fetch::Failed:
+        reply(p, 503, {}, kPlain + "Retry-After: 10\r\n");
+        return;
+    case Ed3kMediaFiles::Fetch::Busy:
+        reply(p, 429, "too many large files are being fetched here\n", kPlain + "Retry-After: 120\r\n");
+        return;
+    case Ed3kMediaFiles::Fetch::TooLarge:
+        reply(p, 403, tooLargeText(), kPlain);
+        return;
+    case Ed3kMediaFiles::Fetch::GaveUp:
+        // no source after every retry: not "preparing" (a player would wait in vain)
+        reply(p, 404, "No source has this video now: try again later.\n",
+              kPlain + "Retry-After: " + QByteArray::number(Ed3kMediaFiles::kRestMs / 1000) + "\r\n");
+        return;
+    }
+    const int done = files.progress(root).value_or(0);
+    reply(p, 403, "Preparing this video: try again in a few minutes.\n",
+          kPlain + "Retry-After: " + QByteArray::number(kPreparingRetrySec) + "\r\nX-Ed3k-Preparing: " + QByteArray::number(done) + "\r\n");
+}
+
+QString Ed3kMediaServer::copyPath(const ffi::Root& root, std::uint64_t size) const
+{
+    if (QString path = Ed3kHttpServe::copyPath(root, size); !path.isEmpty())
+        return path;
+    return m_names.mediaFiles().held(root, size);
+}
+
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
@@ -178,6 +250,7 @@ void Ed3kMediaServer::onSessionStatus()
         listen();
     else if (!want && m_server)
         close();
+    m_seeds->setActive(want && m_config.seed);
 }
 
 void Ed3kMediaServer::listen()
@@ -226,6 +299,9 @@ void Ed3kMediaServer::listen()
 void Ed3kMediaServer::close()
 {
     dropAll("ed3k media server stopped\n");
+    m_cancel->store(true);   // worker hashes under way stop, their results are dropped
+    m_cancel = std::make_shared<std::atomic<bool>>(false);
+    m_bodyMaking.clear();
     m_server.reset();
     m_bound.clear();
     m_port = 0;
@@ -248,7 +324,7 @@ void Ed3kMediaServer::onRequest(const QHttpServerRequest& req, QHttpServerRespon
     QByteArray cors;
     if (originOk)
         cors = "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n"
-               "Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges, ETag\r\n";
+               "Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges, ETag, Retry-After, X-Ed3k-Preparing\r\n";
     const auto method = req.method();
     if (method == QHttpServerRequest::Method::Options) {
         if (!originOk) {
@@ -264,21 +340,40 @@ void Ed3kMediaServer::onRequest(const QHttpServerRequest& req, QHttpServerRespon
         answer(resp, 204, {}, pre);
         return;
     }
-    if (method != QHttpServerRequest::Method::Get && method != QHttpServerRequest::Method::Head) {
-        answer(resp, 405, {}, kPlain + cors + "Allow: GET, HEAD, OPTIONS\r\n");
+    const bool seedPath = req.url().path(QUrl::FullyEncoded).startsWith(QString::fromLatin1(kPrefix.data(), qsizetype(kPrefix.size())) + QStringLiteral("seed/"));
+    const bool seedMethod = method == QHttpServerRequest::Method::Put || method == QHttpServerRequest::Method::Delete;
+    if (seedPath ? !seedMethod : (method != QHttpServerRequest::Method::Get && method != QHttpServerRequest::Method::Head)) {
+        answer(resp, 405, {}, kPlain + cors + (seedPath ? "Allow: PUT, DELETE\r\n" : "Allow: GET, HEAD, OPTIONS\r\n"));
         return;
     }
     const QHostAddress peer = req.remoteAddress();
     const bool local = peer.isLoopback();
     const QUrlQuery query(req.url());
-    if (!local && !m_config.token.isEmpty()) {
+    // was: the token checked of clients not on loopback only
+    bool tokenOk = false;
+    if (!m_config.token.isEmpty()) {
         QByteArray given = query.queryItemValue(QStringLiteral("token"), QUrl::FullyDecoded).toUtf8();
         if (const QByteArray auth = req.value("authorization").trimmed(); auth.toLower().startsWith("bearer "))
             given = auth.mid(7).trimmed();
-        if (!constantEquals(given, m_config.token.toUtf8())) {
+        tokenOk = constantEquals(given, m_config.token.toUtf8());
+        if (!local && !tokenOk) {
             answer(resp, 401, {}, kPlain + cors + "WWW-Authenticate: Bearer\r\n");
             return;
         }
+    }
+    if (seedPath) {
+        // the operator's own client only: a site daemon with the token
+        if (!m_config.seed) {
+            answer(resp, 403, "seeding is off here\n", kPlain + cors);
+            return;
+        }
+        if (m_config.token.isEmpty() ? !local : !tokenOk) {
+            answer(resp, 401, {}, kPlain + cors + "WWW-Authenticate: Bearer\r\n");
+            return;
+        }
+        const QByteArray path = req.url().path(QUrl::FullyEncoded).toLatin1();
+        onSeedRequest(resp, method, path.mid(qsizetype(kPrefix.size()) + 5), query, cors);
+        return;
     }
     auto p = std::make_unique<Pending>(std::move(resp));
     p->head = method == QHttpServerRequest::Method::Head;
@@ -293,7 +388,8 @@ void Ed3kMediaServer::onRequest(const QHttpServerRequest& req, QHttpServerRespon
     // who may make this node fetch (ed3kMediaFetch)
     switch (m_config.fetch) {
     case Ed3kMediaPrefs::kFetchAny: p->user = true; break;
-    case Ed3kMediaPrefs::kFetchOrigins: p->user = originOk || (origin.isEmpty() && local); break;
+    // a token holder is the operator's own client (a site daemon proxying to this node)
+    case Ed3kMediaPrefs::kFetchOrigins: p->user = originOk || (origin.isEmpty() && local) || tokenOk; break;
     default: p->user = false; break;
     }
     p->parkedAt = nowMs();
@@ -361,20 +457,47 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
             const auto id = fromBase32(q.queryItemValue(QStringLiteral("id")));
             bool ok = false;
             const std::uint64_t sz = q.queryItemValue(QStringLiteral("sz")).toULongLong(&ok);
-            const auto k = key ? Ed3kNames::keyFrom(*key) : std::nullopt;
-            if (!k || !id || id->isEmpty() || !ok || sz == 0) {
-                reply(*p, 404, "unknown set version: add key, id and sz of its link\n", kPlain);
+            auto k = key ? Ed3kNames::keyFrom(*key) : std::nullopt;
+            QByteArray setId = id.value_or(QByteArray());
+            if (!ok || sz == 0 || sz > kSetManifestMax) {
+                reply(*p, 404, "unknown set version: add sz (and key, id) of its link\n", kPlain);
                 return;
             }
             if (!p->user) {
                 reply(*p, 403, "this set is not held here\n", kPlain);
                 return;
             }
-            if (!takeFollowSlot()) {
+            bool counted = false;
+            if (!k || setId.isEmpty()) {
+                // was: 404 without key and id. A b3-only lookup: the manifest is a file by its
+                // root (§3.2 step 2); its key and id say what to follow pinned
+                const auto file = m_names.siteMember(b3);
+                const auto m = file ? Ed3kSetManifest::parse(*file) : std::nullopt;
+                if (!file) {
+                    if (!takeFollowSlot()) {
+                        reply(*p, 429, {}, kPlain + "Retry-After: 60\r\n");
+                        return;
+                    }
+                    if (!fetchMember(b3, sz)) {
+                        reply(*p, 503, {}, kPlain);
+                        return;
+                    }
+                    p->member = b3;   // onMemberReady → resume → here again
+                    park(std::move(p));
+                    return;
+                }
+                if (!m || m->id.isEmpty() || !(k = Ed3kNames::keyFrom(m->key))) {
+                    reply(*p, 404, "no set version of this root\n", kPlain);
+                    return;
+                }
+                setId = m->id;
+                counted = true;   // its slot taken when the manifest was fetched
+            }
+            if (!counted && !takeFollowSlot()) {
                 reply(*p, 429, {}, kPlain + "Retry-After: 60\r\n");
                 return;
             }
-            if (!m_names.followPinned(*k, *id, b3, sz)) {
+            if (!m_names.followPinned(*k, setId, b3, sz)) {
                 reply(*p, 503, {}, kPlain);
                 return;
             }
@@ -399,14 +522,23 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
         reply(*p, 200, manifest, lines);   // small: a Range is answered with the whole (RFC 9110 §14.2)
         return;
     }
-    if (path.startsWith(QLatin1String("ed3k/"))) {
-        // ToDo: hash bodies (http-source.md §3.1) once packmule builds the tree above the blocks
-        reply(*p, 404, {}, kPlain);
-        return;
-    }
     const auto m = Ed3kSetManifest::parse(manifest);
     if (!m) {
         reply(*p, 502, {}, kPlain);
+        return;
+    }
+    if (path.startsWith(QLatin1String("ed3k/"))) {
+        // was: ToDo: hash bodies (http-source.md §3.1) once packmule builds the tree above the blocks
+        // (done: ed3k_hash_body) — of a member of this version only
+        const auto root = rootOf(path.mid(5));
+        const auto it = !root ? m->files.end() : std::ranges::find_if(m->files, [&](const Ed3kSetEntry& e) {
+            return e.root == *root && !e.isSet && !e.mount && !e.isSealed();
+        });
+        if (it == m->files.end()) {
+            reply(*p, 404, {}, kPlain);
+            return;
+        }
+        serveHashBody(std::move(p), it->root, it->size);
         return;
     }
     const auto it = std::ranges::find_if(m->files, [&](const Ed3kSetEntry& e) { return e.path == path; });
@@ -434,8 +566,9 @@ void Ed3kMediaServer::serveTyped(std::unique_ptr<Pending> p, const ffi::Root& ro
                 reply(*p, 403, "this file is not held here\n", kPlain);
                 return;
             }
-            if (size > Ed3kNames::kSiteMemberMax) {
-                reply(*p, 403, tooLargeText(), kPlain);
+            if (size > fetchMax()) {
+                // was: reply(*p, 403, tooLargeText(), kPlain);
+                tooLarge(*p, root, size);
                 return;
             }
             if (!fetchMember(root, size)) {
@@ -450,7 +583,156 @@ void Ed3kMediaServer::serveTyped(std::unique_ptr<Pending> p, const ffi::Root& ro
         }
         head = *h;
     }
-    serveMember(std::move(p), Member{root, size, 200, kImmutable + typeLines(head) + etagLine(root)}, Ed3kNames::kSiteMemberMax);
+    m_names.mediaFiles().touch(root);
+    serveMember(std::move(p), Member{root, size, 200, kImmutable + typeLines(head) + etagLine(root)}, fetchMax());
+}
+
+void Ed3kMediaServer::serveHashBody(std::unique_ptr<Pending> p, const ffi::Root& root, std::uint64_t size)
+{
+    p->hashWait.reset();
+    if (size <= kBlock) {
+        reply(*p, 404, "a file of one block has no hash body\n", kPlain);
+        return;
+    }
+    // ed3k/ files are never shown in place (§5.6); its own ETag: not the member's bytes
+    const QByteArray lines = kImmutable + "Content-Type: application/octet-stream\r\nContent-Disposition: attachment\r\n"
+                             "ETag: \"" + base32(root.bytes).toLatin1() + ".hashes\"\r\n";
+    if (p->ifNoneMatch == http::etagOf(lines)) {
+        reply(*p, 304, {}, lines);
+        return;
+    }
+    if (const QByteArray* body = keptBody(root)) {
+        serveBytes(*p, *body, lines);
+        return;
+    }
+    if (!m_bodyMaking.contains(root) && !makeBody(root, size)) {
+        // nothing held to make it from: the member is fetched first (as a member is)
+        if (!p->user) {
+            reply(*p, 403, "this file is not held here\n", kPlain);
+            return;
+        }
+        if (size > fetchMax()) {
+            // was: reply(*p, 403, tooLargeText(), kPlain);
+            tooLarge(*p, root, size);
+            return;
+        }
+        if (!fetchMember(root, size)) {
+            reply(*p, 504, {}, kPlain);
+            return;
+        }
+        p->member = root;
+        p->rangeFirst = 0;
+        p->rangeLen = 0;
+        park(std::move(p));
+        return;
+    }
+    if (const QByteArray* body = keptBody(root)) {   // made at once (values in RAM)
+        serveBytes(*p, *body, lines);
+        return;
+    }
+    if (!m_bodyMaking.contains(root)) {
+        reply(*p, 503, "the block hashes are unreadable here\n", kPlain);
+        return;
+    }
+    p->hashWait = root;
+    park(std::move(p));
+}
+
+bool Ed3kMediaServer::makeBody(const ffi::Root& root, std::uint64_t size)
+{
+    m_bodyMaking.insert(root);
+    // the block values a join stores (a shared file): nothing hashed
+    QPointer<Ed3kMediaServer> self(this);
+    const bool stored = Ed3kJoinBase::storedHashes(m_session, root, [self, root, size](std::optional<std::span<const std::byte>> blob) {
+        if (!self)
+            return;
+        auto body = blob ? bodyOfBlob(size, *blob) : std::nullopt;
+        if (!body && self->m_bodyMaking.contains(root) && self->hashHeld(root, size))
+            return;   // unreadable: hashed from the file instead
+        self->onBodyMade(root, std::move(body));
+    });
+    if (stored || hashHeld(root, size))
+        return true;
+    m_bodyMaking.erase(root);
+    return false;
+}
+
+bool Ed3kMediaServer::hashHeld(const ffi::Root& root, std::uint64_t size)
+{
+    if (const QString path = copyPath(root, size); !path.isEmpty()) {
+        hashOnWorker(root, size, path, {});
+        return true;
+    }
+    if (const auto held = m_names.siteMember(root); held && std::uint64_t(held->size()) == size) {
+        hashOnWorker(root, size, {}, *held);
+        return true;
+    }
+    return false;
+}
+
+void Ed3kMediaServer::hashOnWorker(const ffi::Root& root, std::uint64_t size, const QString& path, const QByteArray& data)
+{
+    QPointer<Ed3kMediaServer> self(this);
+    // a big file takes seconds: never on the main thread
+    QThreadPool::globalInstance()->start([self, cancel = m_cancel, root, size, path, data] {
+        std::optional<QByteArray> body;
+        if (!path.isEmpty()) {
+            // the copy is hashed anew: its root must still be this one
+            if (auto h = Ed3kJoinBase::hashFileBlob(path, *cancel); h && std::get<0>(*h) == root && std::get<1>(*h) == size)
+                body = bodyOfBlob(size, std::get<2>(*h));
+        } else {
+            ffi::Hasher h;
+            if (h.update({reinterpret_cast<const std::byte*>(data.constData()), std::size_t(data.size())}))
+                if (auto done = h.finish(); done && done->root == root && done->size == size)
+                    body = bodyOfBlob(size, done->hashes.bytes());
+        }
+        if (cancel->load() || !self)
+            return;
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, root, body = std::move(body)] {
+                if (self)
+                    self->onBodyMade(root, body);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Ed3kMediaServer::onBodyMade(const ffi::Root& root, std::optional<QByteArray> body)
+{
+    if (!m_bodyMaking.erase(root))
+        return;   // the server closed meanwhile
+    if (body) {
+        m_bodyBytes += std::uint64_t(body->size());
+        m_bodies.emplace_back(root, std::move(*body));
+        while (m_bodyBytes > kBodyCacheMax && m_bodies.size() > 1) {
+            m_bodyBytes -= std::min<std::uint64_t>(m_bodyBytes, std::uint64_t(m_bodies.front().second.size()));
+            m_bodies.pop_front();
+        }
+    } else {
+        logEd3kDebug(QStringLiteral("ed3k: media server: no hash body of %1").arg(base32(root.bytes)));
+    }
+    const bool made = keptBody(root) != nullptr;
+    for (auto& p : take([&](const Pending& x) { return x.hashWait && *x.hashWait == root; })) {
+        if (made)
+            resume(std::move(p));
+        else
+            reply(*p, 503, "the block hashes are unreadable here\n", kPlain);
+    }
+}
+
+const QByteArray* Ed3kMediaServer::keptBody(const ffi::Root& root)
+{
+    const auto it = std::ranges::find_if(m_bodies, [&](const auto& b) { return b.first == root; });
+    if (it == m_bodies.end())
+        return nullptr;
+    m_bodies.splice(m_bodies.end(), m_bodies, it);   // the newest now
+    return &m_bodies.back().second;
+}
+
+std::uint64_t Ed3kMediaServer::fetchMax() const
+{
+    return std::uint64_t(std::max(m_config.fetchMaxMB, 1)) << 20;
 }
 
 void Ed3kMediaServer::onPinnedReady(const QByteArray& b3)
@@ -481,7 +763,7 @@ std::optional<QByteArray> Ed3kMediaServer::headOf(const ffi::Root& root, std::ui
 {
     if (auto h = m_names.siteMemberRange(root, 0, n))
         return h;
-    const QString path = Ed3kJoinBase::localCopyPath(m_session, root, size);
+    const QString path = copyPath(root, size);
     if (path.isEmpty())
         return std::nullopt;
     QFile f(path);
@@ -512,6 +794,60 @@ bool Ed3kMediaServer::hostServed(const QByteArray& hostHeader) const
             return true;
         return b.isEqual(a, QHostAddress::TolerantConversion);
     });
+}
+
+void Ed3kMediaServer::onSeedRequest(QHttpServerResponder& resp, QHttpServerRequest::Method method, const QByteArray& rest,
+                                    const QUrlQuery& query, const QByteArray& cors)
+{
+    const auto b3 = rootOf(QString::fromLatin1(rest));
+    if (!b3) {
+        answer(resp, 404, {}, kPlain + cors);
+        return;
+    }
+    if (method == QHttpServerRequest::Method::Delete) {
+        (void)m_seeds->remove(*b3);
+        answer(resp, 204, {}, kPlain + cors);
+        return;
+    }
+    bool ok = false;
+    const std::uint64_t sz = query.queryItemValue(QStringLiteral("sz")).toULongLong(&ok);
+    const QByteArray json = "Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n";
+    if (!query.hasQueryItem(QStringLiteral("key")) && !query.hasQueryItem(QStringLiteral("id"))) {
+        // a single file (an `ed3k:file` attachment, in no set): its root and size alone
+        // sz required: a lookup by root alone would need a new Kad record naming the size;
+        // decided against it to keep the protocol lean
+        if (!ok || sz == 0) {
+            answer(resp, 404, "add sz of the file\n", kPlain + cors);
+            return;
+        }
+        m_seeds->addFile(*b3, sz);
+        answer(resp, 202, "{\"seeding\":true}", json + cors);
+        return;
+    }
+    const auto key = fromBase32(query.queryItemValue(QStringLiteral("key")));
+    const auto id = fromBase32(query.queryItemValue(QStringLiteral("id")));
+    const auto k = key ? Ed3kNames::keyFrom(*key) : std::nullopt;
+    if (!k || !id || id->isEmpty() || !ok || sz == 0 || sz > kSetManifestMax) {
+        answer(resp, 404, "add key, id and sz of the set's link\n", kPlain + cors);
+        return;
+    }
+    m_seeds->add(*k, *id, *b3, sz);
+    answer(resp, 202, "{\"seeding\":true}", json + cors);
+}
+
+Ed3kNames::MediaInUse Ed3kMediaServer::inUse() const
+{
+    Ed3kNames::MediaInUse use;
+    use.manifests = m_seeds->manifests();
+    for (const auto& p : m_pending) {
+        if (p->pinned)
+            use.manifests.insert(*p->pinned);
+        if (p->member)
+            use.members.insert(*p->member);
+        if (p->hashWait)
+            use.members.insert(*p->hashWait);
+    }
+    return use;
 }
 
 } // namespace eMule::ed3k
