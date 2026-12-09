@@ -138,7 +138,7 @@ uint32 AppNatEnv::udpSeenIPv4() const
     auto* kadInst = kad::Kademlia::instance();
     if (!kadInst || !kadInst->isConnected())
         return 0;
-    const uint32 ip = kadInst->getIPAddress();
+    const uint32 ip = kadInst->getConfirmedIPAddress();   // not last run's (#314)
     return ip != 0 ? htonl(ip) : 0;
 }
 

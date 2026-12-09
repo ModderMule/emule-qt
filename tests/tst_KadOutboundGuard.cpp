@@ -186,7 +186,7 @@ void tst_KadOutboundGuard::sustained_neverDroppedByMfcReceiver()
                 g.charge(kIp, opcode, t);
                 ++sent;
                 // UDP may reorder, the receiver sees arrival order
-                lastArrival = std::max<uint64>(lastArrival, t + delay(rng));
+                lastArrival = std::max<uint64>(lastArrival, t + static_cast<uint64>(delay(rng)));
                 rx.receive(lastArrival);
             }
         }

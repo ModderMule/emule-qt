@@ -128,6 +128,7 @@ private slots:
     void queue_serverCapWithoutFlagTriesMore();
     void startSearch_metaWithoutAServerIsRefused();
     void addMetaSearchResult_skipsTheTypeFilterAndAClosedTab();
+    void ed3kRow_takesTheEd2kHashOfALaterRecord();
 
     // SeenFileIndex
     void seenIndex_remembersAcrossAReopen();
@@ -145,6 +146,7 @@ private slots:
     void markFileAsNotSpam_removesFromFilter();
     void saveAndLoadSpamFilter_roundTrip();
     void processSearchAnswer_truncatedKeepsWhatWasRead();
+    void lateServerAnswer_ofAStoppedSearchSkipsTheNextOne();
     void signal_resultAdded();
     void signal_resultUpdated();
     void clientSharedFiles_opensOwnTab();
@@ -952,6 +954,58 @@ void tst_SearchList::processSearchAnswer_truncatedKeepsWhatWasRead()
     QVERIFY(!more);
     QCOMPARE(addedSpy.count(), 2);
     QCOMPARE(list.resultCount(id), uint32{2});
+}
+
+// Report: a search stopped (or timed out) before the server answered, a new one sent;
+// the old answer came first and filled the new tab.
+void tst_SearchList::lateServerAnswer_ofAStoppedSearchSkipsTheNextOne()
+{
+    SearchList list;
+    const Endpoint server(Address::fromString(QStringLiteral("192.168.0.1")), 4661);
+    const auto answer = [&](int results, const QString& name) {
+        const QByteArray packet = buildTCPSearchPacket(results, nullptr, name);
+        return list.processSearchAnswer(reinterpret_cast<const uint8*>(packet.constData()),
+                                        static_cast<uint32>(packet.size()), true, server);
+    };
+    const auto send = [&](const QString& expression) {
+        const uint32 id = list.reserveSearch();
+        list.beginSearch(id, {}, /*ed2k*/ true, expression);
+        list.noteTcpSearchSent(id);
+        return id;
+    };
+
+    const uint32 first = send(QStringLiteral("emuleqt"));
+    list.releaseEd2kRouting(first);   // stopped, no answer yet
+    const uint32 second = send(QStringLiteral("plant garden"));
+
+    QVERIFY(answer(3, QStringLiteral("eMuleQt-setup")).stale);   // the first search's
+    QCOMPARE(list.resultCount(second), uint32{0});
+    QCOMPARE(list.resultCount(first), uint32{0});
+    QVERIFY(!answer(2, QStringLiteral("Plant in the Garden")).stale);   // its own
+    QCOMPARE(list.resultCount(second), uint32{2});
+
+    // A request the server never answered (flood limit): the next answer that reads
+    // as the running search's is its own, and the skipped one is forgotten.
+    const uint32 third = send(QStringLiteral("skipped"));
+    list.releaseEd2kRouting(third);
+    const uint32 fourth = send(QStringLiteral("holiday"));
+    QVERIFY(!answer(1, QStringLiteral("holiday_video")).stale);
+    QCOMPARE(list.resultCount(fourth), uint32{1});
+
+    // No words to tell by (empty answer): order decides.
+    const uint32 fifth = send(QStringLiteral("alpha"));
+    list.releaseEd2kRouting(fifth);
+    const uint32 sixth = send(QStringLiteral("beta"));
+    QVERIFY(answer(0, {}).stale);
+    QVERIFY(!answer(1, QStringLiteral("beta")).stale);
+    QCOMPARE(list.resultCount(sixth), uint32{1});
+
+    // A new session forgets requests sent on the old one.
+    list.noteTcpSearchSent(sixth);
+    list.resetTcpAnswerTracking();
+    const uint32 seventh = send(QStringLiteral("gamma"));
+    QVERIFY(!answer(1, QStringLiteral("other")).stale);
+    QCOMPARE(list.resultCount(seventh), uint32{1});
 }
 
 void tst_SearchList::processSearchAnswer_tcp()
@@ -1762,6 +1816,34 @@ void tst_SearchList::addMetaSearchResult_skipsTheTypeFilterAndAClosedTab()
     list.removeResults(metaSearch);
     list.addMetaSearchResult(metaSearch, row(3));
     QVERIFY(!list.hasSearch(metaSearch));
+}
+
+void tst_SearchList::ed3kRow_takesTheEd2kHashOfALaterRecord()
+{
+    SearchList list;
+    const uint32 id = list.reserveSearch();
+    const QByteArray root(32, char(0x5a));
+    const QByteArray md4(16, char(0x0f));
+    auto record = [&](const QByteArray& ed2k) {
+        auto* file = new SearchFile;
+        file->setFileHash(reinterpret_cast<const uint8*>(root.constData()));
+        file->setFileName(QStringLiteral("eMuleQt-v0.8.5-win64-setup.exe"), true);
+        file->setFileSize(66064394);
+        file->setEd3k(root, ed2k);
+        return file;
+    };
+    // the first node's record has no eD2K hash, the second's has
+    list.addMetaSearchResult(id, record({}));
+    QVERIFY(list.ed3kEd2kOf(reinterpret_cast<const uint8*>(root.constData())).isEmpty());
+    list.addMetaSearchResult(id, record(md4));
+    QCOMPARE(list.resultCount(id), uint32{1});
+    QCOMPARE(list.ed3kEd2kOf(reinterpret_cast<const uint8*>(root.constData())), md4);
+    const SearchFile* row = list.searchFileByHash(reinterpret_cast<const uint8*>(root.constData()), id);
+    QVERIFY(row);
+    QCOMPARE(row->ed3kEd2k(), md4);
+    // one without it after: kept
+    list.addMetaSearchResult(id, record({}));
+    QCOMPARE(row->ed3kEd2k(), md4);
 }
 
 namespace {

@@ -85,6 +85,41 @@ QCborMap friendsToCbor(ed3k::Ed3kFriends& f)
     };
 }
 
+QCborMap entryToCbor(const ed3k::Ed3kFriends::ChatEntry& e)
+{
+    return QCborMap{
+        {QStringLiteral("at"), e.at},
+        {QStringLiteral("id"), qint64(e.id)},
+        {QStringLiteral("mine"), e.mine},
+        {QStringLiteral("text"), e.text},
+        {QStringLiteral("state"), int(e.state)},
+        {QStringLiteral("why"), e.why},
+        {QStringLiteral("retryAfter"), qint64(e.retryAfter)},
+        {QStringLiteral("whole"), e.whole},
+        {QStringLiteral("edited"), e.edited},
+        {QStringLiteral("retracted"), e.retracted},
+    };
+}
+
+QCborMap chatsToCbor(ed3k::Ed3kFriends& f)
+{
+    QCborArray chats;
+    for (const auto& node : f.chatNodes()) {
+        const auto log = f.chatLog(node);
+        QCborArray arrivals;
+        for (const auto& e : log)
+            if (!e.mine)
+                arrivals.append(e.at);
+        chats.append(QCborMap{
+            {QStringLiteral("node"), hexOf(node.bytes)},
+            {QStringLiteral("name"), f.nameOf(node)},
+            {QStringLiteral("last"), entryToCbor(log.back())},
+            {QStringLiteral("arrivals"), arrivals},
+        });
+    }
+    return QCborMap{{QStringLiteral("chats"), chats}};
+}
+
 void answer(const IpcMessage& msg, ed3k::Ed3kFriends& f, const std::function<void(const IpcMessage&)>& reply)
 {
     const int seq = msg.seqId();
@@ -95,6 +130,31 @@ void answer(const IpcMessage& msg, ed3k::Ed3kFriends& f, const std::function<voi
 
     if (msg.type() == IpcMsgType::GetEd3kFriends) {
         ok(friendsToCbor(f));
+        return;
+    }
+    // the log outlives the node's run
+    if (msg.type() == IpcMsgType::GetEd3kChatLog) {
+        if (msg.fieldString(0).isEmpty()) {
+            ok(chatsToCbor(f));
+        } else if (const auto node = nodeArg()) {
+            QCborArray messages;
+            for (const auto& e : f.chatLog(*node))
+                messages.append(entryToCbor(e));
+            ok(QCborMap{{QStringLiteral("editSecs"), ed3k::Ed3kFriends::kEditS},
+                        {QStringLiteral("retractSecs"), ed3k::Ed3kFriends::kRetractS},
+                        {QStringLiteral("messages"), messages}});
+        } else {
+            fail(ffi::Error::Argument);
+        }
+        return;
+    }
+    if (msg.type() == IpcMsgType::EndEd3kChat) {
+        if (const auto node = nodeArg()) {
+            f.endChat(*node);
+            if (msg.fieldBool(1))
+                f.clearChatLog(*node);
+        }
+        ok();
         return;
     }
     if (!f.isRunning()) {
@@ -147,6 +207,13 @@ void answer(const IpcMessage& msg, ed3k::Ed3kFriends& f, const std::function<voi
             fail(ffi::Error::Argument);
             break;
         }
+        if (const auto edits = std::uint64_t(msg.fieldInt(2)); edits != 0) {   // chat.md §2
+            if (const auto id = f.changeChat(*node, edits, msg.fieldBool(3) ? std::nullopt : std::optional(msg.fieldString(1))))
+                ok(QCborArray{qint64(*id)});
+            else
+                fail(id.error());
+            break;
+        }
         if (auto ids = f.sendChat(*node, msg.fieldString(1))) {
             QCborArray out;
             for (const std::uint64_t id : *ids)
@@ -157,11 +224,6 @@ void answer(const IpcMessage& msg, ed3k::Ed3kFriends& f, const std::function<voi
         }
         break;
     }
-    case IpcMsgType::EndEd3kChat:
-        if (const auto node = nodeArg())
-            f.endChat(*node);
-        ok();
-        break;
     default:
         reply(IpcMessage::makeError(seq, 400, QStringLiteral("Unknown ed3k request")));
         break;
@@ -219,12 +281,14 @@ void connectPushes(ed3k::Ed3kFriends& friends, std::function<void(const IpcMessa
         broadcast(IpcMessage(IpcMsgType::PushEd3kFriendsChanged, 0));
     });
     QObject::connect(&friends, &F::chatMessage, &friends,
-                     [broadcast, hex](const QByteArray& node, const QString& name, const QString& text, quint64 id) {
+                     [broadcast, hex](const QByteArray& node, const QString& name, const QString& text, quint64 id, quint64 edits, bool retract) {
                          IpcMessage m(IpcMsgType::PushEd3kChatMessage, 0);
                          m.append(hex(node));
                          m.append(name);
                          m.append(text);
                          m.append(qint64(id));
+                         m.append(qint64(edits));
+                         m.append(retract);
                          broadcast(m);
                      });
     QObject::connect(&friends, &F::chatSent, &friends, [broadcast, hex](const QByteArray& node, quint64 id) {
@@ -257,6 +321,15 @@ void connectPushes(ed3k::Ed3kFriends& friends, std::function<void(const IpcMessa
         m.append(qint64(progress));
         broadcast(m);
     });
+    QObject::connect(&friends, &F::chatLogged, &friends,
+                     [broadcast, hex](const QByteArray& node, const QString& name, const std::optional<F::ChatEntry>& entry, bool isNew) {
+                         IpcMessage m(IpcMsgType::PushEd3kChatLog, 0);
+                         m.append(hex(node));
+                         m.append(name);
+                         m.append(entry ? entryToCbor(*entry) : QCborMap());
+                         m.append(isNew);
+                         broadcast(m);
+                     });
 #else
     (void)friends;
     (void)broadcast;

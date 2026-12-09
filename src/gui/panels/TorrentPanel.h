@@ -44,16 +44,17 @@ public:
 
     void setIpcClient(IpcClient* ipc);
 
-    /// Add .torrent files from disk without asking (drop, Finder, command line).
-    /// The bytes travel, not the path.
-    void addTorrentFiles(const QStringList& paths);
+    /// Add .torrent files from disk (drop, Finder, command line), no dialog.
+    /// The bytes travel, not the path. @p askKnown: ask first about ones removed before.
+    void addTorrentFiles(const QStringList& paths, bool askKnown = true);
 
     /// Add one .torrent's bytes without asking (a search row). @p name for messages.
     /// @p wantedFiles: the file indices to download; empty = all.
-    void addTorrentData(const QString& name, const QByteArray& data, const QList<int>& wantedFiles = {});
+    void addTorrentData(const QString& name, const QByteArray& torrent, const QList<int>& wantedFiles = {});
 
-    /// Add BitTorrent magnets without asking (a clicked or pasted link).
-    void addMagnets(const QStringList& magnets);
+    /// Add BitTorrent magnets (a clicked or pasted link), no dialog.
+    /// @p askKnown: ask first about ones removed before.
+    void addMagnets(const QStringList& magnets, bool askKnown = true);
 
     /// Ask for magnets (one per line), save path and "start paused".
     /// @p prefill lands in the box, for a paste that wants a second look.
@@ -63,7 +64,7 @@ public:
     void promptAddTorrentFiles();
 
     /// One .torrent's bytes (an ed3k room post) in the Add Torrent dialog; nothing added without OK.
-    void promptAddTorrentData(const QString& name, const QByteArray& data);
+    void promptAddTorrentData(const QString& name, const QByteArray& torrentBytes);
 
     /// Take every local .torrent in @p mime. False when there was none.
     bool acceptTorrentDrop(const QMimeData* mime);

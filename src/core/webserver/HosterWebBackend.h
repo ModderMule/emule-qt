@@ -10,7 +10,9 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QString>
+#include <QStringList>
 
+#include <expected>
 #include <functional>
 #include <optional>
 
@@ -45,6 +47,31 @@ public:
     enum class CacheAction : int { Remove = 1, SeedOn = 2, SeedOff = 3, Export = 4 };
     /// ProxyCacheAction. Empty: done (an export runs on); else why not.
     virtual QString proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder) = 0;
+
+    // -- hoster uploads (docs/hoster-upload.local.md §6.8); builds without them answer nullopt / an error
+
+    /// GetHosterUploads; nullopt: not available.
+    [[nodiscard]] virtual std::optional<QCborMap> uploads() const { return std::nullopt; }
+    /// GetHosterUploadHosts; nullopt: not available.
+    [[nodiscard]] virtual std::optional<QCborMap> uploadHosts() const { return std::nullopt; }
+    /// StartHosterUpload: shared files by eD2K hash (hex); @p mode -1 the prefs'. The job ids, or why not.
+    virtual std::expected<QStringList, QString> startUpload(const QStringList& md4s, const QStringList& hosts, int mode)
+    {
+        Q_UNUSED(md4s) Q_UNUSED(hosts) Q_UNUSED(mode)
+        return std::unexpected(QStringLiteral("no hoster uploads"));
+    }
+    /// HosterUploadAction. Empty: done; else why not.
+    virtual QString uploadAction(const QString& id, const QString& op)
+    {
+        Q_UNUSED(id) Q_UNUSED(op)
+        return QStringLiteral("no hoster uploads");
+    }
+    /// SetHosterUploadKeep. Empty: done.
+    virtual QString uploadKeep(const QStringList& md4s, bool keep)
+    {
+        Q_UNUSED(md4s) Q_UNUSED(keep)
+        return QStringLiteral("no hoster uploads");
+    }
 };
 
 } // namespace eMule

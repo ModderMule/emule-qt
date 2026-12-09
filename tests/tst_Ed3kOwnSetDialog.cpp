@@ -90,14 +90,14 @@ void tst_Ed3kOwnSetDialog::aFolderSetListsNoFiles()
         QCOMPARE(kind->findData(int(Ed3kOwnSetDialog::Paid)), -1);
         QVERIFY(terms->isHidden());
         shoot(&dlg, QStringLiteral("ed3k-own-set-folder-dialog.png"));
-        return;
+    } else {
+        kind->setCurrentIndex(kind->findData(int(Ed3kOwnSetDialog::Paid)));
+        QCOMPARE(dlg.kind(), int(Ed3kOwnSetDialog::Paid));
+        QVERIFY(terms->isEnabled());
+        kind->setCurrentIndex(kind->findData(int(Ed3kOwnSetDialog::Hidden)));
+        QVERIFY(!terms->isEnabled());
+        shoot(&dlg, QStringLiteral("ed3k-own-set-folder-dialog.png"));
     }
-    kind->setCurrentIndex(kind->findData(int(Ed3kOwnSetDialog::Paid)));
-    QCOMPARE(dlg.kind(), int(Ed3kOwnSetDialog::Paid));
-    QVERIFY(terms->isEnabled());
-    kind->setCurrentIndex(kind->findData(int(Ed3kOwnSetDialog::Hidden)));
-    QVERIFY(!terms->isEnabled());
-    shoot(&dlg, QStringLiteral("ed3k-own-set-folder-dialog.png"));
 }
 
 void tst_Ed3kOwnSetDialog::theFilesDialogStartsEmptyWithoutACore()
@@ -135,40 +135,40 @@ void tst_Ed3kOwnSetDialog::rowsAndTheirMenu()
             QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Resume Selling")));
             QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Stop Selling")));
         }
-        return;
+    } else {
+        {
+            QMenu m;
+            view.addSetActions(&m, QStringLiteral("01"));
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
+            QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Stop Selling"))->isEnabled());
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Unpublish..."))->isEnabled());
+        }
+        {
+            // a hidden set is not sold (kind 3, a paid hidden set, is not offered)
+            QMenu m;
+            view.addSetActions(&m, QStringLiteral("02"));
+            QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
+        }
+        {
+            // paid, not sold yet: no version, no link
+            QMenu m;
+            view.addSetActions(&m, QStringLiteral("03"));
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
+            QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
+            QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Publish New Version"))->isEnabled());
+        }
+        {
+            // sold, stopped: change the terms or resume
+            QMenu m;
+            view.addSetActions(&m, QStringLiteral("04"));
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Change Terms...")));
+            QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Resume Selling"))->isEnabled());
+        }
+        view.resize(760, 220);
+        shoot(&view, QStringLiteral("ed3k-own-sets-rows.png"));
     }
-    {
-        QMenu m;
-        view.addSetActions(&m, QStringLiteral("01"));
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
-        QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Stop Selling"))->isEnabled());
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Unpublish..."))->isEnabled());
-    }
-    {
-        // a hidden set is not sold (kind 3, a paid hidden set, is not offered)
-        QMenu m;
-        view.addSetActions(&m, QStringLiteral("02"));
-        QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
-    }
-    {
-        // paid, not sold yet: no version, no link
-        QMenu m;
-        view.addSetActions(&m, QStringLiteral("03"));
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Sell..."))->isEnabled());
-        QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Copy Link"))->isEnabled());
-        QVERIFY(!actionNamed(m, Ed3kOwnSetsView::tr("Publish New Version"))->isEnabled());
-    }
-    {
-        // sold, stopped: change the terms or resume
-        QMenu m;
-        view.addSetActions(&m, QStringLiteral("04"));
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Change Terms...")));
-        QVERIFY(actionNamed(m, Ed3kOwnSetsView::tr("Resume Selling"))->isEnabled());
-    }
-    view.resize(760, 220);
-    shoot(&view, QStringLiteral("ed3k-own-sets-rows.png"));
 }
 
 QTEST_MAIN(tst_Ed3kOwnSetDialog)

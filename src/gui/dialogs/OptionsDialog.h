@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 /// @file OptionsDialog.h
 /// @brief Options/Preferences dialog matching the MFC eMule Options window.
 ///
@@ -44,10 +46,12 @@ namespace eMule {
 class AccordionSidebar;
 class OptionsSearch;
 class FolderTreeModel;
+class DiskWaitWatch;
 class Ed3kOptionsPages;
 class BtI2pPage;
 class IntegrationsPage;
 class UploadsPage;
+class Ed3kHosterUploadPage;
 class IpcClient;
 class StatisticsPanel;
 
@@ -108,7 +112,8 @@ public:
         PageEd3kExtended,   // ed3k settings tree (Ed3kOptionsPages::extendedPage)
         PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
         PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab)
-        PageUploads,        // PowerShare (UploadsPage); last: stored indices stay put
+        PageUploads,        // PowerShare (UploadsPage)
+        PageEd3kHosterUpload, // uploads to hosters (Ed3kHosterUploadPage); empty slot without EMULE_HAVE_HOSTER_UPLOAD; last: stored indices stay put
         PageCount
     };
 
@@ -170,6 +175,9 @@ private:
     QWidget* createGeneralPage();
     QWidget* createDisplayPage();
     void refreshDateFormatSamples();   // combo texts show the current time per mode
+    /// BitTorrent › New torrents: edit the default trackers (#302)
+    void editBtDefaultTrackers();
+    void updateBtDefaultTrackersLabel();
     QWidget* createConnectionPage();
     QWidget* createProxyPage();
     QWidget* createServerPage();
@@ -207,7 +215,13 @@ private:
     void loadSettings();
     void saveSettings();
     /// Incoming/temp fields: full paths, distinct, created on request. Fails on the page.
-    [[nodiscard]] bool validateDirectories();
+    /// Typed checks now; a local core's folders are looked at (and created) on a
+    /// worker, then @p onValid runs. Nothing runs when a check fails.
+    void validateDirectories(std::function<void()> onValid);
+    /// OK and Apply: checks, then saves; @p close for OK
+    void checkAndSave(bool close);
+    /// "Options -> group -> page", plus the disk wait while one lasts
+    void updateWindowTitle();
     /// The temp field's folders: "|" between them like MFC IDC_TEMPFILES, no blanks or twins
     [[nodiscard]] QStringList tempDirsFromEdit() const;
     /// The shared-folder tree's checks, local or remote model
@@ -346,6 +360,9 @@ private:
     QStackedWidget* m_pages = nullptr;
     QLabel* m_pageHeader = nullptr;
     QPushButton* m_applyBtn = nullptr;
+    QPushButton* m_okBtn = nullptr;
+    DiskWaitWatch* m_diskWait = nullptr;   ///< slow folder reads show in the title
+    bool m_checking = false;               ///< OK/Apply waits for the disk
     bool m_loading = false;              // true while IPC callback populates widgets
     bool m_linkingLimits = false;        // one limit slider is moving the other
     bool m_daemonSettingsLoaded = false;  // true after IPC GetPreferences callback
@@ -353,6 +370,7 @@ private:
     QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds
     IntegrationsPage* m_integrationsPage = nullptr;   ///< Advanced > Integrations
     UploadsPage* m_uploadsPage = nullptr;             ///< Advanced > Uploads
+    Ed3kHosterUploadPage* m_hosterUploadPage = nullptr;   ///< ed3k > Hoster Upload; null without EMULE_HAVE_HOSTER_UPLOAD
 
     // General page controls
     QLineEdit* m_nickEdit = nullptr;
@@ -512,8 +530,7 @@ private:
     QLineEdit* m_incomingDirEdit = nullptr;
     QLineEdit* m_tempDirEdit = nullptr;
     QTreeView* m_sharedDirsTree = nullptr;
-    QAbstractItemModel* m_sharedDirsModel = nullptr;
-    FolderTreeModel* m_folderTreeModel = nullptr;   ///< shared tree of a remote core, or of Windows (UNC roots)
+    FolderTreeModel* m_folderTreeModel = nullptr;   ///< the core's folders, read off the GUI thread
 
     // Files page controls
     QCheckBox* m_addFilesPausedCheck = nullptr;
@@ -674,10 +691,13 @@ private:
     // -- BitTorrent page ----------------------------------------------------
     QCheckBox*      m_btEnabledCheck = nullptr;
     QCheckBox*      m_btSingleCheck = nullptr;   ///< btSingleTransfer
+    QCheckBox*      m_btPeersCheck = nullptr;    ///< btPeersInTransfers
     QSpinBox*       m_btPortSpin = nullptr;
     QLineEdit*      m_btDownloadDirEdit = nullptr;
     QCheckBox*      m_btStopAfterMetadataCheck = nullptr;
     QCheckBox*      m_btSelectedFileOnlyCheck = nullptr;
+    QLabel*         m_btDefaultTrackersLabel = nullptr;
+    QStringList     m_btDefaultTrackers;   ///< btDefaultTrackers, edited in TrackerListDialog
     QButtonGroup*   m_btShareGroup = nullptr;   ///< btShareMode: ids 0 none, 1 public, 2 all
     QPushButton*    m_btDownloadDirBrowse = nullptr;
     QSpinBox*       m_btMaxDownSpin = nullptr;

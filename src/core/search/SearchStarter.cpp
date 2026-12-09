@@ -73,9 +73,8 @@ SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const Search
         !error.isEmpty())
         return refusedDispatch(error);
 
-    // A Kad search is indexed under a single keyword. When the expression's first
-    // keyword is already the target of a running search, fall back to the next
-    // word long enough to be a keyword. With every keyword taken the search waits
+    // A Kad search is indexed under a single keyword, its longest word. When that
+    // is already the target of a running search, fall back to the next longest. With every keyword taken the search waits
     // for one of them to come free.
     const kad::KeywordSelection sel = selectKadKeyword(params.expression);
     if (sel.status == kad::KeywordStatus::TooShort)
@@ -164,6 +163,8 @@ SearchDispatch dispatchEd2kSearch(SearchList& list, uint32 searchID, SearchType 
                                   argStr(current ? current->name() : QStringLiteral("connected server")),
                                   argStr(payload.size())); });
         localRequestSent = theApp.serverConnect->sendPacket(std::move(pkt));
+        if (localRequestSent)
+            list.noteTcpSearchSent(searchID);
     }
 
     SearchDispatch out;
@@ -312,7 +313,9 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
     backend.resolve = [](const SearchParams& params) -> std::optional<SearchType> {
         if (params.type != SearchType::Automatic)
             return params.type;
-        return resolveAutomaticSearchType(gatherAutoSearchState());
+        AutoSearchState state = gatherAutoSearchState();
+        state.hashTerm = hasEd2kHashTerm(params.expression);
+        return resolveAutomaticSearchType(state);
     };
 
     backend.waitReason = [](SearchType type) -> QString {
@@ -393,8 +396,10 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
         auto pkt = std::make_unique<Packet>(OP_QUERY_MORE_RESULT, 0);
         pkt->prot = OP_EDONKEYPROT;
         logServerVerbose([&]() -> QString { return QStringLiteral(">>> OP_QUERY_MORE_RESULT for search %1").arg(searchID); });
-        if (theApp.serverConnect->sendPacket(std::move(pkt)))
+        if (theApp.serverConnect->sendPacket(std::move(pkt))) {
+            list.noteTcpSearchSent(searchID);
             return true;
+        }
         list.releaseEd2kRouting(searchID);
         return false;
     };

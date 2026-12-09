@@ -56,8 +56,10 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
   `{i, day, cv, blocks}`, root, checksum, lastUse, pinnedUntil, seed, sold; files without metadata are deleted at load
 - budget: `Config/ed3k/proxy-budget.json` (owner-only): sold per site and budget day, last refill seen, resume seen
 - packmule's state for late receipts: `Config/ed3k/proxy-state.dat` (owner-only, after paid pieces, given back at start)
-- eviction: least recently used whole blobs at the cap, never pinned (7 days after `ProxyPaid`)
-  or fetching; pinned alone at cap → `REFUSED{BUSY}`; free disk < 10 GiB → new links (no blob
+- eviction: least recently used whole blobs at the cap, never fetching; pinned ones (7 days after
+  `ProxyPaid`) only for a new ask, after unpinned ones and not used for 10 min (§10.1 MAY;
+  `Ed3kProxyStore::stays`); what stays fills the cap → `REFUSED{BUSY}`; a file above the cap →
+  `REFUSED{TOO_LARGE}`, checked before any eviction, the cap also in the ad's `max_size`; free disk < 10 GiB → new links (no blob
   of that link id) `REFUSED{BUSY}` (§10.1)
 - every fetched link → a Hoster log line (§10.3)
 

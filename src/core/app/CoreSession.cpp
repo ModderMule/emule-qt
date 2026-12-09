@@ -139,6 +139,8 @@ CoreSession::CoreSession(QObject* parent)
     theApp.closing = false;
     m_timer.setInterval(100);
     connect(&m_timer, &QTimer::timeout, this, &CoreSession::onTimer);
+    m_resumeConnectTimer.setSingleShot(true);
+    connect(&m_resumeConnectTimer, &QTimer::timeout, this, &CoreSession::onResumeConnectTimer);
 }
 
 CoreSession::~CoreSession()
@@ -775,6 +777,8 @@ void CoreSession::initServerConnect()
                 auto* srv = theApp.serverConnect ? theApp.serverConnect->currentServer() : nullptr;
                 const auto answer = theApp.searchList->processSearchAnswer(data, size, true,
                     srv ? Endpoint(theApp.serverConnect->sessionAddress(), srv->port()) : Endpoint());
+                if (answer.stale)
+                    return;   // a stopped search's: the running one still waits for its own
 
                 // The local server has answered — a global search may now start
                 // walking the rest of the list. MFC: CSearchResultsWnd::LocalEd2kSearchEnd
@@ -788,8 +792,10 @@ void CoreSession::initServerConnect()
 
     // A search asked for before the server was there goes out now.
     connect(m_serverConnect.get(), &ServerConnect::connectedToServer, this, [](Server*) {
-        if (theApp.searchList)
+        if (theApp.searchList) {
+            theApp.searchList->resetTcpAnswerTracking();
             theApp.searchList->queue().onServerConnected();
+        }
         // A new server knows other sources: every download asks it, whatever the
         // old one was asked and when (MFC srchybrid/ServerSocket.cpp:353).
         if (theApp.downloadQueue)
@@ -803,15 +809,19 @@ void CoreSession::initServerConnect()
                 if (theApp.globalSearch)
                     theApp.globalSearch->cancel();
                 // A server search still waiting for its answer asks the next server.
-                if (theApp.searchList)
+                if (theApp.searchList) {
+                    theApp.searchList->resetTcpAnswerTracking();
                     theApp.searchList->queue().onServerDisconnected();
+                }
             });
 
     // A server search sent on the IPv4 session is answered by nobody after the IPv6
     // handover: ask again on the new session.
     connect(m_serverConnect.get(), &ServerConnect::sessionHandedOver, this, [] {
-        if (theApp.searchList)
+        if (theApp.searchList) {
+            theApp.searchList->resetTcpAnswerTracking();
             theApp.searchList->queue().onServerDisconnected();
+        }
     });
 
     // 7. Wire UDP global search results → SearchList
@@ -1915,7 +1925,12 @@ void CoreSession::initReachabilityWatch()
         return kad && kad->recheckFirewalled() == kad::RecheckFirewallResult::Started;
     };
     hooks.requestHighId = [](const QString& why, bool portChanged) {
-        return theApp.serverConnect && theApp.serverConnect->requestHighIdRecheck(why, portChanged);
+        ServerConnect* sc = theApp.serverConnect;
+        if (!sc)
+            return false;
+        if (!portChanged && sc->notePortReachable(why))
+            return true;
+        return sc->requestHighIdRecheck(why, portChanged);
     };
     hooks.portTest = m_reachPortTest;
     m_reachWatch->setHooks(std::move(hooks));
@@ -2337,14 +2352,17 @@ bool CoreSession::ensureDataDirectories(const QString& incomingDir, const QStrin
 void CoreSession::suspendNetworking()
 {
     m_netSuspended = true;
-    m_resumeEd2k = theApp.serverConnect
-        && (theApp.serverConnect->isConnected() || theApp.serverConnect->isConnecting());
+    m_resumeEd2k = (theApp.serverConnect
+                    && (theApp.serverConnect->isConnected() || theApp.serverConnect->isConnecting()))
+        || m_resumeConnectTimer.isActive();
+    m_resumeConnectTimer.stop();
     m_resumeKad = m_kademlia && m_kademlia->isRunning();
     logWarning(QStringLiteral("Network interface changed or lost — closing all connections"));
 
     if (theApp.serverConnect) {
         theApp.serverConnect->stopConnectionTry();
         theApp.serverConnect->disconnect();
+        theApp.serverConnect->noteNetworkChanged();
     }
     if (m_kademlia)
         m_kademlia->stop();
@@ -2402,9 +2420,36 @@ void CoreSession::resumeNetworking()
     if (m_resumeEd2k && theApp.connectionOffline)
         m_offlineResumeEd2k = true;
     else if (m_resumeEd2k && theApp.serverConnect)
-        theApp.serverConnect->connectToAnyServer();
+        startResumeConnect();
     if (m_resumeKad && m_kademlia)
         m_kademlia->start();
+}
+
+// #156: the server tests the port at login, and a fresh interface's port (VPN
+// forward, router mapping) opens a while later. Wait a moment, longer while the
+// port mapper still probes, so the test does not hit a closed port.
+void CoreSession::startResumeConnect()
+{
+    m_resumeConnectWait.start();
+    logInfo(QStringLiteral("Waiting for the port to open before connecting to a server"));
+    m_resumeConnectTimer.start(kResumeConnectMinMs);
+}
+
+void CoreSession::onResumeConnectTimer()
+{
+    ServerConnect* sc = theApp.serverConnect;
+    if (theApp.closing || m_netSuspended || m_connectHold || !sc || sc->isConnected() || sc->isConnecting())
+        return;   // suspended again, or connected by hand meanwhile
+    const bool probing = m_portMapper && m_portMapper->status() == PortMapStatus::Probing;
+    if (probing && m_resumeConnectWait.elapsed() < kResumeConnectMaxMs) {
+        m_resumeConnectTimer.start(1000);
+        return;
+    }
+    if (theApp.connectionOffline) {
+        m_offlineResumeEd2k = true;
+        return;
+    }
+    sc->connectToAnyServer();
 }
 
 void CoreSession::syncListenAddresses()
@@ -2445,8 +2490,10 @@ void CoreSession::onConnectionOfflineChanged(bool offline)
     ServerConnect* sc = theApp.serverConnect;
     if (offline) {
         // stops the dead-server count too: every server fails while the line is down
-        m_offlineResumeEd2k = sc && (sc->isConnected() || sc->isConnecting());
+        m_offlineResumeEd2k = sc && (sc->isConnected() || sc->isConnecting() || m_resumeConnectTimer.isActive());
+        m_resumeConnectTimer.stop();
         if (sc) {
+            sc->noteNetworkChanged();   // #156: a VPN may come back with a fresh, late port
             sc->setOfflineHold(true);
             sc->stopConnectionTry();
             if (sc->disconnect())

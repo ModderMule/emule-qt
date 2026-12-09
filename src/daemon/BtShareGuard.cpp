@@ -69,8 +69,38 @@ BtShareGuard::Change BtShareGuard::update(const QString& id, const std::optional
         const bool finished = known && it->downloading && next.done;
         if (!next.done) {
             // no name yet (magnet, no metadata): nothing on disk; root = the save dir
-            if (!row->name.isEmpty())
+            if (!row->name.isEmpty()) {
                 next.paths = {root};
+                // its complete files pass below the root: from the list once, then fileDone()
+                if (known) {
+                    next.complete = it->complete;
+                    next.filesKnown = it->filesKnown && settled(row->state);   // a check judges them again
+                }
+                if (!next.filesKnown && settled(row->state) && files) {
+                    const auto list = files();
+                    // not there yet: a known entry stays as it is, judged again when it comes
+                    if (!list && known)
+                        return {.released = rootReleased, .blockedMore = rootNowBlocked};
+                    if (list) {
+                        QSet<QString> now;
+                        for (const bt::BtFileRow& f : *list) {
+                            if (f.pad || f.size <= 0 || f.done < f.size)
+                                continue;
+                            const QString path = QDir::cleanPath(row->savePath + u'/' + f.path);
+                            const QString key = SharedFileList::pathKey(path);
+                            now.insert(key);
+                            if (!next.complete.contains(key))
+                                change.completed.append(path);
+                        }
+                        // one found incomplete again (a check): out of the share
+                        for (const QString& key : std::as_const(next.complete))
+                            if (!now.contains(key))
+                                change.blockedMore = true;
+                        next.complete = std::move(now);
+                        next.filesKnown = true;
+                    }
+                }
+            }
         } else if (files) {
             const auto list = files();
             if (!list)
@@ -109,6 +139,18 @@ BtShareGuard::Change BtShareGuard::update(const QString& id, const std::optional
     return change;
 }
 
+bool BtShareGuard::fileDone(const QString& id, const QString& path)
+{
+    const auto it = m_entries.find(id);
+    if (it == m_entries.end() || it->done)
+        return false;   // done: the finish rescan shares it
+    const QString key = SharedFileList::pathKey(path);
+    if (it->complete.contains(key))
+        return false;
+    it->complete.insert(key);
+    return true;
+}
+
 bool BtShareGuard::blocks(const QString& filePath) const
 {
     if ((m_entries.isEmpty() && (m_mode == BtShareMode::All || m_roots.isEmpty())) || filePath.isEmpty())
@@ -116,7 +158,7 @@ bool BtShareGuard::blocks(const QString& filePath) const
     const QString key = SharedFileList::pathKey(filePath);
     const auto under = [&key](const QString& k) { return isUnder(key, k); };
     for (const Entry& e : m_entries)
-        if (std::ranges::any_of(e.keys, under))
+        if (!e.complete.contains(key) && std::ranges::any_of(e.keys, under))
             return true;
     if (m_mode == BtShareMode::All)
         return false;

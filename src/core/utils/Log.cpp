@@ -252,6 +252,21 @@ void logHosterDebug(const QString& msg)
     qCDebug(lcEmuleHoster).noquote() << msg;
 }
 
+void logHosterUpload(const QString& msg)
+{
+    qCInfo(lcEmuleHosterUpload).noquote() << msg;
+}
+
+void logHosterUploadWarning(const QString& msg)
+{
+    qCWarning(lcEmuleHosterUpload).noquote() << msg;
+}
+
+void logHosterUploadDebug(const QString& msg)
+{
+    qCDebug(lcEmuleHosterUpload).noquote() << msg;
+}
+
 void logTorrent(const QString& msg)
 {
     qCInfo(lcEmuleTorrent).noquote() << msg;
@@ -416,16 +431,16 @@ int consoleLogLevel()
 // Rotating log file sink
 // ---------------------------------------------------------------------------
 //
-// Nine files per process, mirroring the reference's theLog / theVerboseLog
-// (srchybrid/Emule.cpp:528-533) plus dedicated Kad, Usenet, ed3k, ed3k Kad, hoster, torrent and leecher logs.
+// Ten files per process, mirroring the reference's theLog / theVerboseLog
+// (srchybrid/Emule.cpp:528-533) plus dedicated Kad, Usenet, ed3k, ed3k Kad, hoster, hoster upload, torrent and leecher logs.
 // Disabled until a process opts in.
 
 namespace {
 
 /// One file per channel; kSinkSuffix names it after the base name.
-enum Sink { SinkLog, SinkVerbose, SinkKad, SinkUsenet, SinkEd3k, SinkEd3kKad, SinkHoster, SinkTorrent, SinkLeecher, SinkCount };
+enum Sink { SinkLog, SinkVerbose, SinkKad, SinkUsenet, SinkEd3k, SinkEd3kKad, SinkHoster, SinkHosterUpload, SinkTorrent, SinkLeecher, SinkCount };
 constexpr const char* kSinkSuffix[SinkCount] = {".log", "_Verbose.log", "_Kad.log", "_Usenet.log",
-                                                "_Ed3k.log", "_Ed3kKad.log", "_Hoster.log", "_Torrent.log",
+                                                "_Ed3k.log", "_Ed3kKad.log", "_Hoster.log", "_HosterUpload.log", "_Torrent.log",
                                                 "_Leecher.log"};
 
 // Write lock to open/close, read lock to write a line: each LogFile has its own
@@ -490,6 +505,8 @@ void writeToLogFileSink(QtMsgType type, const char* category, const QString& msg
         sink = SinkEd3kKad;
     else if (is("emule.hoster"))
         sink = SinkHoster;
+    else if (is("emule.hoster.upload"))
+        sink = SinkHosterUpload;
     else if (is("emule.torrent"))
         sink = SinkTorrent;
     else if (is("emule.leecher"))

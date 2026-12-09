@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QPromise>
 
+#include <algorithm>
 #include <memory>
 
 namespace eMule {
@@ -32,6 +33,42 @@ using L = QLatin1StringView;
     case IndexerKind::Newznab: break;
     }
     return s("usenet");
+}
+
+[[nodiscard]] IndexerKind indexerKindOf(const QString& network)
+{
+    if (network == L("torrent") || network == L("torznab"))
+        return IndexerKind::Torznab;
+    if (network == L("both"))
+        return IndexerKind::Both;
+    return IndexerKind::Newznab;
+}
+
+/// The list's row; the key is write-only, only whether one is stored shows.
+[[nodiscard]] QJsonObject indexerRow(const IndexerConfig& config)
+{
+    return QJsonObject{{s("name"), config.name},
+                       {s("network"), indexerKindName(config.kind)},
+                       {s("enabled"), config.enabled},
+                       {s("hasApiKey"), !config.apiKey.isEmpty()}};
+}
+
+/// Index of the account called @p name (case-insensitive, as the prefs match), or -1.
+[[nodiscard]] qsizetype indexerIndex(const QList<IndexerConfig>& configs, const QString& name)
+{
+    const QString key = IndexerConfig{.name = name}.key();
+    const auto it = std::ranges::find(configs, key, &IndexerConfig::key);
+    return it == configs.end() ? -1 : it - configs.begin();
+}
+
+[[nodiscard]] QStringList networkNames()
+{
+    return {s("usenet"), s("torrent"), s("both"), s("newznab"), s("torznab")};
+}
+
+[[nodiscard]] Param indexerNameParam()
+{
+    return pathStr(s("name"), s("The indexer's name, as GET /indexers lists it.")).range(1, 100);
 }
 
 [[nodiscard]] Param searchIdParam()
@@ -106,16 +143,13 @@ void WebServer::addIndexerOperations()
         op.mcpTool = s("indexers_list");
         op.handler = [](const Call&) {
             QJsonArray rows;
-            for (const IndexerConfig& config : thePrefs.indexers()) {
-                rows.append(QJsonObject{{s("name"), config.name},
-                                        {s("network"), indexerKindName(config.kind)},
-                                        {s("enabled"), config.enabled},
-                                        {s("hasApiKey"), !config.apiKey.isEmpty()}});
-            }
+            for (const IndexerConfig& config : thePrefs.indexers())
+                rows.append(indexerRow(config));
             return ok(rows);
         };
         add(op);
     }
+    addIndexerAccountOperations();
     {
         Operation op = make("indexer.searches", Method::Get, "/api/v1/indexer/searches", "Indexers",
                             "List indexer searches",
@@ -275,6 +309,179 @@ void WebServer::addIndexerOperations()
             if (!m_indexerBackend->remove(quint32(c.integer(L("id")))))
                 return error(404, s("Search not found"));
             return ok(QJsonObject{{s("removed"), true}});
+        };
+        add(op);
+    }
+}
+
+/// Add, change, remove and test accounts. Stored through the backend, so the
+/// Options page's validation applies; API keys are write-only.
+void WebServer::addIndexerAccountOperations()
+{
+    const auto add = [this](Operation op) { m_api.add(std::move(op)); };
+    // the whole list goes back, like the Options page saves it: 422 = refused
+    const auto save = [this](const QList<IndexerConfig>& configs) -> std::optional<Result> {
+        if (const QString why = m_indexerBackend->saveAccounts(configs); !why.isEmpty())
+            return error(422, why);
+        return std::nullopt;
+    };
+
+    {
+        Operation op = make("indexers.add", Method::Post, "/api/v1/indexers", "Indexers",
+                            "Add an indexer",
+                            "A newznab (usenet), torznab (torrent) or \"both\" account, e.g. "
+                            "Prowlarr. 409 when the name is taken; 422 when the URL is unusable "
+                            "or the list is full.");
+        op.mcpTool = s("indexer_add");
+        op.params = {
+            bodyStr(s("name"), s("Display name; unique, case ignored.")).req().range(1, 100),
+            bodyStr(s("url"), s("API URL; a bare host gets /api appended.")).req().range(1, 2048),
+            bodyStr(s("network"), s("usenet (newznab), torrent (torznab) or both.")).oneOf(networkNames())
+                .def(s("usenet")),
+            bodyBool(s("enabled"), s("Used by searches.")).def(true),
+            bodyStr(s("apiKey"), s("Provider API key; write-only.")).range(0, 512),
+        };
+        op.handler = [this, save](const Call& c) {
+            if (!m_indexerBackend)
+                return indexerUnavailable();
+            QList<IndexerConfig> configs = thePrefs.indexers();
+            const QString name = c.str(L("name")).trimmed();
+            if (indexerIndex(configs, name) >= 0)
+                return error(409, s("An indexer called \"%1\" exists already").arg(name));
+            IndexerConfig config{.name = name,
+                                 .url = c.str(L("url")).trimmed(),
+                                 .apiKey = c.str(L("apiKey")).trimmed(),
+                                 .kind = indexerKindOf(c.str(L("network"))),
+                                 .enabled = c.flag(L("enabled")),
+                                 .timeoutMs = thePrefs.indexerTimeoutSeconds() * 1000};
+            configs.append(config);
+            if (auto refused = save(configs))
+                return *refused;
+            return ok(indexerRow(config));
+        };
+        add(op);
+    }
+    {
+        Operation op = make("indexers.edit", Method::Patch, "/api/v1/indexers/{name}", "Indexers",
+                            "Change an indexer",
+                            "Only the fields sent change. No apiKey keeps the stored one, an "
+                            "empty one clears it. A new name must not be taken (409).");
+        op.mcpTool = s("indexer_edit");
+        op.params = {
+            indexerNameParam(),
+            bodyStr(s("newName"), s("Rename to this.")).range(1, 100),
+            bodyStr(s("url"), s("API URL; a bare host gets /api appended.")).range(1, 2048),
+            bodyStr(s("network"), s("usenet (newznab), torrent (torznab) or both.")).oneOf(networkNames()),
+            bodyBool(s("enabled"), s("Used by searches.")),
+            bodyStr(s("apiKey"), s("Provider API key; write-only. Empty clears it.")).range(0, 512),
+        };
+        op.handler = [this, save](const Call& c) {
+            if (!m_indexerBackend)
+                return indexerUnavailable();
+            QList<IndexerConfig> configs = thePrefs.indexers();
+            const qsizetype i = indexerIndex(configs, c.str(L("name")));
+            if (i < 0)
+                return error(404, s("Indexer not found"));
+            IndexerConfig& config = configs[i];
+            if (c.has(L("newName"))) {
+                const QString name = c.str(L("newName")).trimmed();
+                if (const qsizetype other = indexerIndex(configs, name); other >= 0 && other != i)
+                    return error(409, s("An indexer called \"%1\" exists already").arg(name));
+                config.name = name;
+            }
+            if (c.has(L("url")))
+                config.url = c.str(L("url")).trimmed();
+            if (c.has(L("network")))
+                config.kind = indexerKindOf(c.str(L("network")));
+            if (c.has(L("enabled")))
+                config.enabled = c.flag(L("enabled"));
+            if (c.has(L("apiKey")))
+                config.apiKey = c.str(L("apiKey")).trimmed();
+            const IndexerConfig changed = config;
+            if (auto refused = save(configs))
+                return *refused;
+            return ok(indexerRow(changed));
+        };
+        add(op);
+    }
+    {
+        Operation op = make("indexers.delete", Method::Delete, "/api/v1/indexers/{name}", "Indexers",
+                            "Remove an indexer", "Its stored API key and cached categories go too.");
+        op.mcpTool = s("indexer_delete");
+        op.params = {indexerNameParam()};
+        op.handler = [this, save](const Call& c) {
+            if (!m_indexerBackend)
+                return indexerUnavailable();
+            QList<IndexerConfig> configs = thePrefs.indexers();
+            const qsizetype i = indexerIndex(configs, c.str(L("name")));
+            if (i < 0)
+                return error(404, s("Indexer not found"));
+            configs.removeAt(i);
+            if (auto refused = save(configs))
+                return *refused;
+            return ok(QJsonObject{{s("removed"), true}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("indexers.test", Method::Post, "/api/v1/indexers/test", "Indexers",
+                            "Test an indexer connection",
+                            "Reads the indexer's capabilities. With only a name: the stored "
+                            "account. Fields sent override it, so an account can be checked "
+                            "before it is added; no apiKey uses the stored one unless url "
+                            "changes. Answers 200 "
+                            "either way: ok says whether the indexer answered.");
+        op.mcpTool = s("indexer_test");
+        op.params = {
+            bodyStr(s("name"), s("A stored account to test, or start from.")).range(0, 100),
+            bodyStr(s("url"), s("API URL; needed when no stored account is named.")).range(0, 2048),
+            bodyStr(s("network"), s("usenet (newznab), torrent (torznab) or both.")).oneOf(networkNames()),
+            bodyStr(s("apiKey"), s("Provider API key; never echoed.")).range(0, 512),
+        };
+        op.asyncHandler = [this](const Call& c) -> QFuture<Result> {
+            if (!m_indexerBackend || !m_indexerBackend->available())
+                return Registry::finished(indexerUnavailable());
+            const QList<IndexerConfig> configs = thePrefs.indexers();
+            const QString name = c.str(L("name")).trimmed();
+            const qsizetype i = name.isEmpty() ? -1 : indexerIndex(configs, name);
+            IndexerConfig config;
+            if (i >= 0)
+                config = configs[i];
+            else if (!c.has(L("url")))
+                return Registry::finished(error(name.isEmpty() ? 400 : 404,
+                    name.isEmpty() ? s("Send a url, or the name of a stored indexer")
+                                   : s("Indexer not found")));
+            else
+                config = {.name = name, .timeoutMs = thePrefs.indexerTimeoutSeconds() * 1000};
+            if (c.has(L("url"))) {
+                const QString url = c.str(L("url")).trimmed();
+                // the stored key only ever goes to its own URL: write-only means no
+                // test against a URL of the caller's choosing can read it back
+                if (url != config.url)
+                    config.apiKey.clear();
+                config.url = url;
+            }
+            if (c.has(L("network")))
+                config.kind = indexerKindOf(c.str(L("network")));
+            if (c.has(L("apiKey")))
+                config.apiKey = c.str(L("apiKey")).trimmed();
+
+            auto promise = std::make_shared<QPromise<Result>>();
+            promise->start();
+            QFuture<Result> future = promise->future();
+            const QString why = m_indexerBackend->testAccount(
+                config, [promise](const IndexerWebBackend::TestResult& r) {
+                QJsonObject body{{s("ok"), r.ok}};
+                if (r.ok)
+                    body.insert(L("message"), r.message);
+                else
+                    body.insert(L("error"), r.error);
+                promise->addResult(ok(body));
+                promise->finish();
+            });
+            if (!why.isEmpty())
+                return Registry::finished(error(422, why));
+            return future;
         };
         add(op);
     }

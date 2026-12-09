@@ -14,6 +14,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QSet>
 #include <QTimer>
 
 #include <cstdint>
@@ -22,6 +23,7 @@
 
 namespace eMule {
 class ArchiveFill;
+class PinnedRelay;
 class KnownFile;
 
 class BandwidthCoordinator;
@@ -52,7 +54,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -144,6 +146,9 @@ public:
 private:
     /// CoreSession::loaded: start what had to wait for the file lists.
     void onCoreLoaded();
+    /// temp dirs gone at load (disk unplugged): looked for each minute, their downloads
+    /// (eD2K, ed3k, hoster) taken up once back
+    void watchTempDirs();
     /// The first start wizard is done: start ed3k, BT, Usenet and hosters as it chose.
     void releaseEngines();
     /// --autoupdate: create and start the AutoUpdater.
@@ -225,6 +230,9 @@ private:
     std::unique_ptr<IpcServer> m_ipcServer;
     std::unique_ptr<IpcListenWatch> m_ipcListenWatch;   ///< only for a host name listen value
     std::unique_ptr<CoreNotifierBridge> m_notifierBridge;
+    QTimer* m_tempDirWatch = nullptr;
+    QSet<QString> m_tempDirsGone;   ///< temp dirs missing at the last look
+    bool m_tempDirLooking = false;
     /// Declared before m_webServer so the server that points at it dies first.
     std::unique_ptr<DaemonUsenetWebBackend> m_usenetWebBackend;
 #ifdef EMULE_HAVE_BITTORRENT
@@ -281,6 +289,8 @@ private:
     /// readable names and the local website server (Ed3kNamesBridge, pref ed3kSitePort); die before the session
     std::unique_ptr<ed3k::Ed3kNames> m_ed3kNames;
     std::unique_ptr<ed3k::Ed3kSiteServer> m_ed3kSites;
+    /// sets by path over HTTP for chaintube web players (chaintube.md §5.6, pref ed3kMedia); opt-in
+    std::unique_ptr<ed3k::Ed3kMediaServer> m_ed3kMedia;
     /// credits (Ed3kCreditBridge, prefs ed3kCredit*); dies before the session
     std::unique_ptr<ed3k::Ed3kCredit> m_ed3kCredit;
     /// the upload queue view (GetUploads), filter lists (Ed3kFiltersBridge), the chaintube
@@ -297,6 +307,8 @@ private:
     std::unique_ptr<ed3k::Ed3kEd2kJoin> m_ed2kJoin;
     /// candidate files (pref ed3kCandidates); dies before the join, the downloads and both sessions
     std::unique_ptr<ed3k::Ed3kCandidates> m_ed3kCandidates;
+    /// an ed3k download's torrent, Usenet post and hoster links (its sets)
+    std::unique_ptr<ed3k::Ed3kAliasHelpers> m_aliasHelpers;
     /// followed sets (their members through m_ed3kDownloads) and live streams (on the website
     /// server's port, Ed3kSetsBridge); die before the downloads and the website server
     /// paid subscriptions (Ed3kPaidBridge); the sets follow paid sets there: dies after them
@@ -311,6 +323,11 @@ private:
     std::unique_ptr<ed3k::Ed3kLiveBroadcast> m_ed3kLiveBroadcast;
     /// downloads from hoster links (hoster.md, Ed3kHosterBridge, prefs ed3kHoster*); dies before the session
     std::unique_ptr<ed3k::Ed3kHosterJoin> m_hosterJoin;
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    /// uploads to hosters (docs/hoster-upload.local.md §6) and the relay that pins lockerup to a bound interface
+    std::unique_ptr<ed3k::Ed3kHosterUpload> m_hosterUpload;
+    std::unique_ptr<PinnedRelay> m_uploadRelay;
+#endif
     std::unique_ptr<ed3k::Ed3kProxyBuyer> m_proxyBuyer;   ///< downloads hoster files through others' proxies
     std::unique_ptr<ed3k::Ed3kProxy> m_hosterProxy;   ///< hoster proxy for ed3k downloaders (proxy.md)
     /// archive contents records (hoster.md §6.1, ArchiveContentsBridge); readers of the
@@ -349,6 +366,8 @@ private:
     // Outside the ed3k guard: callers sit under EMULE_HAVE_HOSTER_JD too; no-ops without ed3k
     /// The hoster prefs into the join, the resolver and the Java lookup
     void applyHosterConfig();
+    /// hoster uploads: prefs, accounts, network (proxy or pinned relay), rate
+    void applyHosterUpload();
     /// Stops the ed3k node and its joins (restart: applyEd3kConfig()).
     void stopEd3kNode();
     /// A finished torrent's archive sets: read on a worker, contents records published
@@ -357,6 +376,8 @@ private:
     void applyTorrentArchiveContents();
     /// Ed3kCandidates with its searches and hidden downloads
     void startEd3kCandidates();
+    /// m_aliasHelpers, after the candidates (they leave its downloads alone)
+    void startEd3kAliasHelpers();
     /// ed3kAnonEd2k/Torrent/Usenet/Hoster into the joins (hops.md §1): a change restarts the join
     void applyJoinKeys();
     /// eD2K/Usenet/BitTorrent share of the global limits; after both sessions

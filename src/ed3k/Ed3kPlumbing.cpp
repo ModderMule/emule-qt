@@ -9,7 +9,9 @@
 #include <QNetworkInterface>
 #include <QUrl>
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <utility>
 
 namespace eMule::ed3k {
@@ -217,6 +219,32 @@ QHostAddress publicIPv4()
         }
     }
     return found;
+}
+
+QList<QHostAddress> hostAddresses(QAbstractSocket::NetworkLayerProtocol family)
+{
+    QList<QHostAddress> out;
+    for (const QNetworkInterface& nif : QNetworkInterface::allInterfaces()) {
+        const auto flags = nif.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) || flags.testFlag(QNetworkInterface::IsLoopBack))
+            continue;
+        for (const QNetworkAddressEntry& e : nif.addressEntries()) {
+            QHostAddress ip = e.ip();
+            // link-local v6 is on every interface and never what peers see
+            if (ip.protocol() != family || ip.isLinkLocal())
+                continue;
+            if (family == QAbstractSocket::IPv6Protocol) {
+                Q_IPV6ADDR a = ip.toIPv6Address();
+                std::fill(std::begin(a.c) + 8, std::end(a.c), quint8{0});
+                ip = QHostAddress(a);
+            }
+            out.push_back(ip);
+        }
+    }
+    const auto less = [](const QHostAddress& a, const QHostAddress& b) { return a.toString() < b.toString(); };
+    std::ranges::sort(out, less);
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 } // namespace eMule::ed3k

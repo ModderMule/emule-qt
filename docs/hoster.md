@@ -670,6 +670,23 @@ token is then kept as `state`, so only a new login asks). An `accountCheck` that
   password cancels it. JD holds its account lock and a lock over all keep2share sites meanwhile, so a
   second check would park and ask for a captcha again. A Check lifts *Skip hoster* of its site.
 
+## Upload sessions (`uploadSession`)
+
+For hoster uploads (`docs/hoster-upload.local.md` §6) the sidecar logs in with JD's plugin and hands
+its session to the upload worker. Hello says `uploadSession: true`.
+
+- request `{"op":"uploadSession","id":n,"host":"…","account":{"user","password","state"?}}`; runs like
+  `accountCheck` (AccountCheckerThread, login captchas, confirmation codes; no browser login)
+- answer `{"id":n,"ev":"session","host":"<plugin host>","cookies":[{"name","value","domain","path"}],
+  "userAgent"?:"…","props":{…},"apiKey"?:"…","state":{…}}`: cookies of the plugin browser for the
+  plugin's domains, `props`/`state` = the account's plain properties, `apiKey` from XFS plugins
+  (`getAPIKeyFromAccount`)
+- errors `{"ev":"error","code":…}`: `noPlugin`, `login`, `captcha`, `browserLogin`, `unavailable`,
+  `defect` (`io`/`private` from the generic failure path)
+- C++: `Ed3kJdResolver::uploadSession(host, user, password, state)` → `uploadSessionReady(id, session)`
+  or `uploadSessionFailed(id, code, message)`; puzzles and code asks still come as `taskEvent`.
+  Cookie values and props are never logged
+
 ## Open (ToDo in code)
 
 - reCAPTCHA (other than the keep2share pages above), hCaptcha, Turnstile need a browser: without a captcha solver account such links end

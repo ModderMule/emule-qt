@@ -218,6 +218,7 @@
     <ClCompile Include="Ed3kPaidSellerBridge.cpp" />
     <ClCompile Include="Ed3kOwnSetsBridge.cpp" />
     <ClCompile Include="Ed3kProxyBridge.cpp" />
+    <ClCompile Include="Ed3kHosterUploadBridge.cpp" />
     <ClCompile Include="Ed3kFiltersBridge.cpp" />
     <ClCompile Include="Ed3kUploadsBridge.cpp" />
     <ClCompile Include="SingleTransfer.cpp" />
@@ -291,6 +292,7 @@
     <ClInclude Include="Ed3kPaidSellerBridge.h" />
     <ClInclude Include="Ed3kOwnSetsBridge.h" />
     <ClInclude Include="Ed3kProxyBridge.h" />
+    <ClInclude Include="Ed3kHosterUploadBridge.h" />
     <ClInclude Include="Ed3kFiltersBridge.h" />
     <ClInclude Include="Ed3kUploadsBridge.h" />
     <ClInclude Include="SingleTransfer.h" />

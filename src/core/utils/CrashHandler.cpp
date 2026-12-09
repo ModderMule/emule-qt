@@ -29,7 +29,11 @@ static void setFatalReason(const char* reason)
 {
     if (!reason || s_fatalReason[0])
         return;   // the first reason wins: abort() after terminate keeps the exception text
-    std::strncpy(s_fatalReason, reason, sizeof(s_fatalReason) - 1);
+    // bounded copy, no libc: async-signal-safe
+    std::size_t n = 0;
+    for (; n < sizeof(s_fatalReason) - 1 && reason[n]; ++n)
+        s_fatalReason[n] = reason[n];
+    s_fatalReason[n] = '\0';
 }
 
 // ---------------------------------------------------------------------------

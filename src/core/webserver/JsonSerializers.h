@@ -74,7 +74,7 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
         {QStringLiteral("completedSize"),        static_cast<qint64>(f.completedSize())},
         {QStringLiteral("percentCompleted"),     static_cast<double>(f.percentCompleted())},
         {QStringLiteral("status"),               statusToString(f.status())},
-        {QStringLiteral("datarate"),             static_cast<qint64>(f.datarate())},
+        {QStringLiteral("datarate"),             static_cast<qint64>(f.shownDatarate())},
         {QStringLiteral("sourceCount"),          f.sourceCount()},
         {QStringLiteral("transferringSrcCount"), f.transferringSrcCount()},
         {QStringLiteral("a4afSourceCount"),      f.a4afSourceCount()},

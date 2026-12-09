@@ -63,6 +63,7 @@ public:
     static constexpr uint8  kHandoffVersion     = 1;
     static constexpr uint8  kHandoffHasIPv6     = 0x01;
     static constexpr uint8  kHandoffAnswer      = 0x02;
+    static constexpr uint8  kHandoffCaps        = 0x04;   // opts carries our NAT-T bits (0x40 QUIC)
     static constexpr uint32 kAddrEchoSize       = 6;      // OP_NATT_ADDR_ECHO <ip 4><port 2>
 
     explicit NatRendezvous(std::unique_ptr<NatEnv> env, QObject* parent = nullptr);

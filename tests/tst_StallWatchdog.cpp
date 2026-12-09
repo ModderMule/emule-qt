@@ -55,6 +55,7 @@ class tst_StallWatchdog : public QObject {
 private slots:
     void runningLoop_noReport();
     void blockedLoop_reportedOnceWithStack();
+    void systemSleep_notAStall();
     void kernelBlocked_stackAddedOnceCallReturns();
     void linuxSyscall_namesTheFile();
     void backgroundWriter_newestWinsAndReadsBack();
@@ -97,6 +98,20 @@ void tst_StallWatchdog::blockedLoop_reportedOnceWithStack()
 #if (!defined(Q_OS_WIN) && __has_include(<execinfo.h>)) || (defined(Q_OS_WIN) && (defined(_M_X64) || defined(_M_ARM64)))
     QVERIFY2(text.contains("#2 "), text.constData());   // frames past the top one
 #endif
+}
+
+void tst_StallWatchdog::systemSleep_notAStall()
+{
+    // a gap under the 100 ms tick: every tick reads as a system sleep and restarts the beat,
+    // as the first tick after a real sleep does (report 84)
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    StallWatchdog watchdog(dir.path(), 400ms, 1ms);
+    runLoopFor(300ms);
+    blockFor(1500ms);
+    runLoopFor(300ms);
+    QCOMPARE(watchdog.stallCount(), 0);
+    QVERIFY(watchdog.lastReportPath().isEmpty());
 }
 
 void tst_StallWatchdog::kernelBlocked_stackAddedOnceCallReturns()
@@ -278,7 +293,7 @@ void tst_StallWatchdog::atomicFile_replacesWholeLeavesNoTemp()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = dir.filePath(QStringLiteral("state.dat"));
-    for (const QByteArray data : {QByteArray("first, the longer one"), QByteArray("second")}) {
+    for (const QByteArray& data : {QByteArray("first, the longer one"), QByteArray("second")}) {
         AtomicFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly));
         QCOMPARE(f.write(data), data.size());

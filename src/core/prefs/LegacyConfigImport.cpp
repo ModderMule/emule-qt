@@ -3,6 +3,7 @@
 /// @brief Import of an eMule (MFC) or aMule config dir, asked for in the first start wizard.
 
 #include "prefs/LegacyConfigImport.h"
+#include "ipfilter/IPFilter.h"
 
 #include "prefs/DownloadCategory.h"
 #include "prefs/LegacyIdentityImport.h"
@@ -724,6 +725,13 @@ int copyDataFiles(const QDir& source, const QDir& config, Outcome& out)
             continue;
         if (!identity && (file == QLatin1StringView(LegacyIdentityImport::kLegacyPrefsFileName)
                           || file == QLatin1StringView(LegacyIdentityImport::kCryptKeyFileName))) {
+            continue;
+        }
+        // Newest list wins: stated version/date, else file time
+        if (file == QLatin1StringView(kDefaultIPFilterFilename) && config.exists(file)
+            && IPFilter::compareListFiles(config.filePath(file), source.filePath(file)) > 0) {
+            logInfo(QStringLiteral("Import: kept %1, it is newer than %2")
+                        .arg(config.filePath(file), source.filePath(file)));
             continue;
         }
         names.append(file);

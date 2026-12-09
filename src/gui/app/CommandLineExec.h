@@ -38,6 +38,8 @@ public:
 
     /// Hidden --after-update: started by emuleqt-updater, the core comes back by itself.
     [[nodiscard]] bool afterUpdate() const { return m_afterUpdate; }
+    /// Positional args for a running instance; --shell-open travels along as one.
+    [[nodiscard]] QStringList forwardedArgs() const;
 
     /// The ed2k links and .nzb files given on the command line, as typed.
     [[nodiscard]] const QStringList& positionalArgs() const { return m_positionalArgs; }
@@ -73,8 +75,9 @@ public:
     void handleOpenArguments(ExternalLinkHandler& linkHandler) const;
 
     /// What handleOpenArguments() does, for @p args from anywhere — also the ones a
-    /// second start of the same profile forwards to this one.
-    static void openArguments(const QStringList& args, ExternalLinkHandler& linkHandler);
+    /// second start of the same profile forwards to this one. Torrents ask "removed
+    /// before" only for a file-manager open (@p shellOpen, or --shell-open in @p args).
+    static void openArguments(QStringList args, ExternalLinkHandler& linkHandler, bool shellOpen = false);
 
     /// --register-file-types / --unregister-file-types, for a packager's
     /// post-install script or a user who turned the setting off. Returns true
@@ -101,7 +104,8 @@ private:
     QCommandLineOption m_subtabOption{
         QStringLiteral("subtab"),
         QStringLiteral("Sub-tab index within the active panel. Kad: 0/1 eD2K Contacts/Search Details, "
-                       "2/3 ed3k Contacts/Search Details. With --options: the tab of a tabbed page."),
+                       "2/3 ed3k Contacts/Search Details. Hoster: 0 Downloads, then Link Grabber and Uploads as shown. "
+                       "With --options: the tab of a tabbed page."),
         QStringLiteral("index")};
 
     QCommandLineOption m_subtabTopOption{
@@ -130,6 +134,11 @@ private:
     QCommandLineOption m_networkInfoOption{
         QStringLiteral("network-info"),
         QStringLiteral("Open Network Info once the core is connected (with --screenshot).")};
+
+    QCommandLineOption m_ed3kSetsOption{
+        QStringLiteral("ed3k-sets"),
+        QStringLiteral("Open ed3k Sets at a tab (sets, live) once the core is connected (with --screenshot)."),
+        QStringLiteral("tab")};
 
     QCommandLineOption m_searchOption{
         QStringLiteral("search"),
@@ -173,6 +182,10 @@ private:
         QStringLiteral("after-update"),
         QStringLiteral("Started by the updater: wait for the core, never start one.")};
 
+    QCommandLineOption m_shellOpenOption{
+        QStringLiteral("shell-open"),
+        QStringLiteral("Started by the file manager or browser: asks like a drop does.")};
+
     QCommandLineOption m_registerTypesOption{
         QStringLiteral("register-file-types"),
         QStringLiteral("Claim .nzb, .torrent and magnet: links for this executable, then exit.")};
@@ -185,11 +198,13 @@ private:
     bool m_screenshotMode = false;
     bool m_newInstance = false;
     bool m_afterUpdate = false;
+    bool m_shellOpen = false;
     QString m_screenshotPath;
     int m_screenshotDelay = 3000;
     int m_optionsPage = -1;
     QString m_clientDetailsHash;
     bool m_networkInfo = false;
+    int m_ed3kSetsTab = -1;   // Ed3kSetsDialog::Tab; -1 = not asked
     QString m_searchTerms;
     int m_searchMethod = -1;
     MainWindow::Tab m_activeTab = MainWindow::TabKad;

@@ -26,6 +26,7 @@
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 
 
@@ -410,14 +411,22 @@ void UpDownClient::addReqBlock(Requested_Block_Struct* reqBlock)
     // block still in flight being asked for again never counts.
     if (isRepeatChunkRequest(*reqBlock)) {
         const uint64 part = reqBlock->startOffset / PARTSIZE;
-        const QString reason = QStringLiteral("re-requested part %1 of '%2' after getting it %3 times")
+        // When the last copy went out, so the log shows this is no burst
+        const uint64 now = getTickCount();
+        const uint64 last = theApp.clientList->repeatChunks.lastDelivery(
+            userHash(), reqBlock->fileID.data(), reqBlock->startOffset, now);
+        const auto ago = std::chrono::seconds((now - last) / 1000);
+        const QString reason = QStringLiteral("re-requested part %1 of '%2' after getting it %3 times "
+                                              "within %4 h (last %5 ago)")
                                    .arg(argStr(part), argStr(srcFile->fileName()),
-                                        argStr(RepeatChunkGuard::kMaxDeliveries));
+                                        argStr(RepeatChunkGuard::kMaxDeliveries),
+                                        argStr(RepeatChunkGuard::kWindowMs / 3'600'000),
+                                        argStr(formatDuration(ago)));
         delete reqBlock;
         if (thePrefs.logBannedClients())
             logLeecher(QStringLiteral("Clients: %1 (%2), %3")
                            .arg(userName(), ipstr(m_userAddress), reason));
-        ban(reason, RepeatChunkGuard::kBanMs);
+        ban(reason);   // CLIENTBANTIME, 2 h
         if (theApp.uploadQueue)
             theApp.uploadQueue->removeFromUploadQueue(this, QStringLiteral("Banned: ") + reason);
         return;
@@ -564,8 +573,11 @@ void UpDownClient::updateUploadingStatisticsData()
         }
     }
 
-    const uint32 sentBytesFile = sentBytesCompleteFile + sentBytesPartFile;
+    addUpRateSample(sentBytesCompleteFile + sentBytesPartFile, curTick);
+}
 
+void UpDownClient::addUpRateSample(uint32 sentBytesFile, uint64 curTick)
+{
     // MFC gating: only add sample when data was sent, list is empty, or 1s gap
     if (sentBytesFile > 0 || m_averageUDR.empty() ||
         curTick >= m_averageUDR.back().timestamp + 1000)

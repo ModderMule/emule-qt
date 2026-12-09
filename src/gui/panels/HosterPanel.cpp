@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "panels/HosterPanel.h"
+#include "dialogs/AddLinksDialog.h"
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/FitDialog.h"
 #include "utils/Log.h"
@@ -19,6 +20,7 @@
 #include "dialogs/HosterPuzzleDialog.h"
 #include "utils/HosterLinkPrivacy.h"
 #include "panels/LinkGrabberPanel.h"
+#include "panels/HosterUploadsPanel.h"
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
 #include "utils/ContainerDrop.h"
@@ -62,7 +64,6 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
-#include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QRadioButton>
@@ -395,7 +396,7 @@ private:
 HosterPanel::HosterPanel(QWidget* parent)
     : QWidget(parent)
 {
-    // Downloads | Link Grabber, as the Kad window's tabs; one tab: no tab bar
+    // Downloads | Link Grabber | Uploads, as the Kad window's tabs; one tab: no tab bar
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
@@ -456,6 +457,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     setAcceptDrops(true);
 
     m_tree = new ListTreeWidget(this);
+    m_tree->setObjectName(QStringLiteral("hosterList"));
     m_tree->setColumnCount(ColCount);
     m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Progress"), tr("Speed"), tr("Hoster"), tr("Status"),
                              tr("Source")});
@@ -517,6 +519,17 @@ HosterPanel::HosterPanel(QWidget* parent)
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_tree, std::move(keys));
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    // Uploads: only in builds with hoster uploads; made last, the Downloads list stays the first child
+    m_uploads = new HosterUploadsPanel(this);
+    m_tabs->addTab(m_uploads, menuIcon("Upload.ico"), tr("Uploads"));
+    m_tabs->tabBar()->setVisible(true);
+    connect(m_uploads, &HosterUploadsPanel::countChanged, this, [this](int jobs, int running) {
+        if (const int i = m_tabs->indexOf(m_uploads); i >= 0)
+            m_tabs->setTabText(i, running > 0 ? tr("Uploads (%1, %2 running)").arg(jobs).arg(running)
+                                              : tr("Uploads (%1)").arg(jobs));
+    });
+#endif
 }
 
 HosterPanel::~HosterPanel() = default;
@@ -545,6 +558,9 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::hosterLinksExpanded, this, &HosterPanel::onLinks);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, [this](const IpcMessage& msg) { applyStatus(msg.fieldMap(0)); });
     m_grabber->setIpcClient(ipc);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_uploads->setIpcClient(ipc);
+#endif
     if (m_ipc->isConnected())
         refresh();
 }
@@ -552,6 +568,16 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
 void HosterPanel::setCreditStatus(const QCborMap& credit)
 {
     m_creditsLabel->setCredit(credit);
+}
+
+void HosterPanel::setCreditCounters(const QCborMap& counters)
+{
+    m_creditsLabel->setCounters(counters);
+}
+
+bool HosterPanel::creditsShown() const
+{
+    return m_creditsLabel->isShown();
 }
 
 void HosterPanel::grabLinks(const QString& text, const QString& source, bool clipboard)
@@ -584,6 +610,12 @@ void HosterPanel::showLinkGrabber()
         m_tabs->setCurrentIndex(i);
 }
 
+void HosterPanel::switchToSubTab(int index)
+{
+    if (index >= 0 && index < m_tabs->count())
+        m_tabs->setCurrentIndex(index);
+}
+
 void HosterPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showHosterStatusFilter());
@@ -599,7 +631,7 @@ void HosterPanel::addLinks(const QStringList& links, const QString& package)
 }
 
 void HosterPanel::addLinks(const QList<QStringList>& files, const QString& package, qint64 packageId,
-                           const QStringList& passwords)
+                           const QStringList& passwords, bool paused, const QString& destDir)
 {
     if (!m_ipc || files.isEmpty())
         return;
@@ -619,6 +651,9 @@ void HosterPanel::addLinks(const QList<QStringList>& files, const QString& packa
     req.append(package.trimmed());
     req.append(packageId);
     req.append(QCborArray::fromStringList(passwords));
+    req.append(QCborMap{});   // archive entries: all
+    req.append(paused);
+    req.append(destDir);   // empty: incoming
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
         if (!r.fieldBool(0))
             QMessageBox::warning(this, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
@@ -633,39 +668,18 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
         m_grabber->promptAddLinks(prefill);
         return;
     }
-    FitDialog dlg(this);
-    dlg.setWindowTitle(tr("Add hoster links"));
-    auto* layout = new QVBoxLayout(&dlg);
-    layout->addWidget(new QLabel(tr("Links to files at hosters, one per line:"), &dlg));
     // nothing handed in: the clipboard's http(s) links, if any
-    auto* edit = new QPlainTextEdit((prefill.isEmpty() ? clipboardLinks() : prefill).join(QLatin1Char('\n')), &dlg);
-    edit->selectAll();
-    layout->addWidget(edit);
-    // optional: the links download as one package, into a folder of that name
-    auto* packageRowLayout = new QHBoxLayout;
-    packageRowLayout->addWidget(new QLabel(tr("Package Name:"), &dlg));
-    auto* packageEdit = new QLineEdit(&dlg);
-    packageEdit->setPlaceholderText(tr("optional"));
-    packageEdit->setToolTip(tr("The links download under one entry, into a folder of this name"));
-    packageRowLayout->addWidget(packageEdit, 1);
-    layout->addLayout(packageRowLayout);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
+    HosterAddLinksDialog dlg(prefill.isEmpty() ? clipboardLinks() : prefill, m_ipc, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
-    QStringList links;
-    for (const QString& line : edit->toPlainText().split(QLatin1Char('\n'))) {
-        if (const QString t = line.trimmed(); !t.isEmpty())
-            links << t;
-    }
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Hoster links"), tr("Not connected to the eMule core."));
         return;
     }
-    addLinks(links, packageEdit->text());
+    QList<QStringList> files;
+    for (const QString& link : dlg.links())
+        files.append(QStringList{link});
+    addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
 }
 
 void HosterPanel::openContainerFiles(const QStringList& paths)
@@ -686,19 +700,19 @@ void HosterPanel::openContainerFiles(const QStringList& paths)
     }
 }
 
-void HosterPanel::openContainerData(const QString& name, const QByteArray& data)
+void HosterPanel::openContainerData(const QString& name, const QByteArray& containerData)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Open DLC"), tr("Not connected to the eMule core."));
         return;
     }
-    if (data.isEmpty() || data.size() > kMaxContainerBytes) {
+    if (containerData.isEmpty() || containerData.size() > kMaxContainerBytes) {
         QMessageBox::warning(this, tr("Open DLC"), tr("Cannot read %1.").arg(name));
         return;
     }
     IpcMessage req(IpcMsgType::OpenHosterContainer);
     req.append(name);
-    req.append(QCborValue(data));
+    req.append(QCborValue(containerData));
     QPointer<HosterPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (self && r.isValid() && !r.fieldBool(0))
@@ -983,6 +997,8 @@ void HosterPanel::updatePackage(qint64 id)
     int failed = 0;
     QStringList hosts;
     QList<std::pair<qint64, qint64>> parts;
+    double moveWeight = 0;   // items being moved, by size
+    double moveDone = 0;
     for (int i = 0; i < row->childCount(); ++i) {
         const QCborMap it = m_items.value(row->child(i)->data(ColName, kItemIdRole).toLongLong());
         const qint64 itemSize = it.value(QStringLiteral("size")).toInteger();
@@ -996,6 +1012,11 @@ void HosterPanel::updatePackage(qint64 id)
         speed += it.value(QStringLiteral("speed")).toInteger();
         complete += state == kStateComplete ? 1 : 0;
         downloading += state == kStateDownloading ? 1 : 0;
+        if (const qint64 moved = it.value(QStringLiteral("movePermille")).toInteger(-1); moved >= 0) {
+            const double weight = double(std::max<qint64>(itemSize, 1));
+            moveWeight += weight;
+            moveDone += weight * double(moved) / 10.0;
+        }
         if (const QString host = it.value(QStringLiteral("host")).toString();
             !host.isEmpty() && !hosts.contains(host))
             hosts << host;
@@ -1008,6 +1029,8 @@ void HosterPanel::updatePackage(qint64 id)
     row->setData(ColProgress, Qt::UserRole, pct);
     // unfinished items all paused: muted; all failed: red
     setBar(row, parts, pct, complete == total, paused > 0 && paused + complete == total, failed + complete < total);
+    // items moving: the yellow bar over what they copied so far
+    row->setData(ColProgress, kTorrentBarMoveRole, moveWeight > 0 ? QVariant(moveDone / moveWeight) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
@@ -1016,7 +1039,9 @@ void HosterPanel::updatePackage(qint64 id)
     setHosterIcon(row, hosts.size() == 1 ? hosts.constFirst() : QString());
     QString status = complete == total ? stateText(kStateComplete)
                                        : tr("%1 of %2 complete").arg(complete).arg(total);
-    if (downloading > 0 && complete < total)
+    if (moveWeight > 0)
+        status = TorrentListModel::tr("Moving") + QStringLiteral(", ") + status;
+    else if (downloading > 0 && complete < total)
         status = stateText(kStateDownloading) + QStringLiteral(", ") + status;
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
@@ -1042,6 +1067,9 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setData(ColProgress, Qt::UserRole, pct);
     setBar(row, {{size, state == kStateComplete ? size : done}}, pct, state == kStateComplete, state == kStatePaused,
            state <= kStateComplete);
+    // Move to folder: the yellow bar, as Transfers
+    const int movePermille = int(it.value(QStringLiteral("movePermille")).toInteger(-1));
+    row->setData(ColProgress, kTorrentBarMoveRole, movePermille >= 0 ? QVariant(movePermille / 10.0) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
     row->setText(ColHoster, it.value(QStringLiteral("host")).toString());
@@ -1049,7 +1077,7 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     const qint64 mirrorNo = it.value(QStringLiteral("mirrorNo")).toInteger();
     const qint64 mirrorCount = mirrorNo + 1 + it.value(QStringLiteral("mirrors")).toInteger();
     row->setToolTip(ColHoster, mirrorCount > 1 ? tr("Mirror %1 of %2").arg(mirrorNo + 1).arg(mirrorCount) : QString());
-    QString status = stateText(state);
+    QString status = movePermille >= 0 ? TorrentListModel::tr("Moving") : stateText(state);
     const QString error = reasonText(int(it.value(QStringLiteral("reason")).toInteger()),
                                      it.value(QStringLiteral("reasonArg")).toString());
     if (const qint64 until = it.value(QStringLiteral("waitUntil")).toInteger(); until > 0) {
@@ -1677,7 +1705,7 @@ void HosterPanel::setGrabberOn(bool on)
         return;
     m_grabberOn = on;
     if (on) {
-        m_tabs->addTab(m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->linkCount()));
+        m_tabs->insertTab(1, m_grabber, menuIcon("ListAdd.ico"), tr("Link Grabber (%1)").arg(m_grabber->linkCount()));
     } else if (const int i = m_tabs->indexOf(m_grabber); i >= 0) {
         m_tabs->removeTab(i);
         m_grabber->hide();

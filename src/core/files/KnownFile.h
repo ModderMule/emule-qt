@@ -158,7 +158,8 @@ public:
     [[nodiscard]] PowerShareMode powerShareMode() const;
     /// Its requesters get the PowerShare lane now. Complete files only.
     [[nodiscard]] bool isPowerShared() const;
-    /// Automatic mode's state and when it last changed (tick, 0 = not yet).
+    /// Automatic mode's state and when it last changed (tick, 0 = not yet). Kept in known.met
+    /// while thePrefs.rememberUploadQueue().
     [[nodiscard]] bool powerShareAutoOn() const { return m_powerShareAutoOn; }
     [[nodiscard]] uint64 powerShareAutoSince() const { return m_powerShareAutoSince; }
     /// @p guessed: without a source count, so the first one may change it at once.
@@ -309,15 +310,16 @@ public:
     /// @param cancel        Set from another thread to stop reading; the call then
     ///                      returns false without logging (MFC IsClosing() checks,
     ///                      srchybrid/KnownFile.cpp:413).
+    /// @param progressCallback  Bytes read so far, of the file size.
     /// @param side          Fed every byte read (ed3k's hash from the same read); the
     ///                      caller finishes it when this returns true.
     bool createFromFile(const QString& directory, const QString& filename,
-                        std::function<void(int)> progressCallback = {},
+                        std::function<void(uint64)> progressCallback = {},
                         const FileStamp* scanned = nullptr, bool* changedSinceScan = nullptr,
                         const std::atomic<bool>* cancel = nullptr, SideHash* side = nullptr);
     /// eD2K disabled: @p side alone (its root() is the key), no MD4/AICH. @p side required.
     bool createFromFileEd3kOnly(const QString& directory, const QString& filename,
-                                std::function<void(int)> progressCallback, const FileStamp* scanned,
+                                std::function<void(uint64)> progressCallback, const FileStamp* scanned,
                                 bool* changedSinceScan, const std::atomic<bool>* cancel, SideHash* side);
     /// createFromFile hashes AICH on its own thread from this size up (tests: 0 / max)
     static inline std::atomic<uint64> aichPipeFrom = 16ull << 20;
@@ -403,6 +405,9 @@ protected:
     // PartFile (.part.met) so both record formats use one implementation.
     [[nodiscard]] QByteArray serializeKadNotes() const;
     void deserializeKadNotes(const QByteArray& blob);
+    /// FT_POWERSHAREAUTO: the automatic state, its switch in wall clock time.
+    [[nodiscard]] QByteArray packPowerShareAuto() const;
+    void unpackPowerShareAuto(const QByteArray& blob);
 
     /// Fold the complete-source counts our peers report into count/Lo/Hi and stamp the
     /// next refresh. @p seen is the lowest part frequency we see ourselves; @p blend

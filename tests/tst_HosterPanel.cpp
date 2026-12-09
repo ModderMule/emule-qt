@@ -7,10 +7,13 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "controls/HighSpeedCreditsLabel.h"
+
+#include <QDateTime>
 #include "dialogs/HosterProxyDialog.h"
 #include "dialogs/HosterPuzzleDialog.h"
 #include "panels/HosterPanel.h"
 #include "panels/LinkGrabberPanel.h"
+#include "panels/HosterUploadsPanel.h"
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
@@ -118,7 +121,7 @@ private slots:
         IpcClient ipc;
         HosterPanel panel;
         panel.setIpcClient(&ipc);
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         QVERIFY(tree);
         QCborMap it = item(1, QStringLiteral("a.mkv"), 0, {}, 4);
         it.insert(QStringLiteral("viaProxy"), true);
@@ -170,7 +173,7 @@ private slots:
         b.insert(QStringLiteral("reason"), 40);
         push(ipc, b);
         QVERIFY(label->text().startsWith(QStringLiteral("b.mkv")));
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         tree->findItems(QStringLiteral("a.mkv"), Qt::MatchExactly).first()->setSelected(true);
         QVERIFY(label->text().startsWith(QStringLiteral("a.mkv")));
         panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(1'000'000)}});
@@ -194,6 +197,28 @@ private slots:
                                        {QStringLiteral("balance"), qint64(1'234'590'000)}});
         QVERIFY(!label->isHidden());
         QVERIFY(label->text().endsWith(QLocale().toString(1234.5, 'f', 1)));   // rounded down
+        // the tip's 2nd row: earned and spent, not settled yet
+        const QString zero = QLocale().toString(0.0, 'f', 1);
+        QCOMPARE(label->toolTip().section(u'\n', 1, 1), QStringLiteral("Pending: %1 earned, %1 spent").arg(zero));
+        panel.setCreditStatus(QCborMap{{QStringLiteral("configured"), true}, {QStringLiteral("balance"), qint64(0)},
+                                       {QStringLiteral("pending"), qint64(560'000'000)}, {QStringLiteral("coin"), 1},
+                                       {QStringLiteral("pendingReceipts"), 3}});
+        QCOMPARE(label->toolTip().section(u'\n', 1, 1),
+                 QStringLiteral("Pending: %1 earned, %2 spent").arg(QLocale().toString(560.0, 'f', 1), zero));
+        QCOMPARE(label->toolTip().section(u'\n', 2, 2), QStringLiteral("No gas: a peer is asked to settle them"));
+        // the counter: balance and what is pending, earned less spent
+        QVERIFY(label->text().endsWith(QStringLiteral("(+%1 pending)").arg(QLocale().toString(560.0, 'f', 1))));
+        // PushEd3kCredits merges into the status
+        panel.setCreditCounters(QCborMap{{QStringLiteral("pending"), qint64(1'000'000)}, {QStringLiteral("spent"), qint64(3'500'000)},
+                                         {QStringLiteral("coin"), 2}, {QStringLiteral("nextSettle"),
+                                         QDateTime::currentSecsSinceEpoch() + 14 * 3600}});
+        QVERIFY(label->text().endsWith(QStringLiteral("(\u2212%1 pending)").arg(QLocale().toString(2.5, 'f', 1))));
+        QCOMPARE(label->toolTip().section(u'\n', 2, 2), QStringLiteral("Next settlement in about 14 h"));
+        // nothing pending: the balance alone
+        panel.setCreditCounters(QCborMap{{QStringLiteral("pending"), qint64(0)}, {QStringLiteral("spent"), qint64(0)}});
+        QVERIFY(label->text().endsWith(zero));
+        QCOMPARE(HighSpeedCreditsLabel::counterText(1'234'590'000, 56'000'000),
+                 QStringLiteral("HighSpeed Credits:   %1 (+%2 pending)").arg(QLocale().toString(1234.5, 'f', 1), QLocale().toString(56.0, 'f', 1)));
         panel.setCreditStatus({});
         QVERIFY(label->isHidden());
     }
@@ -228,7 +253,7 @@ private slots:
         IpcClient ipc;
         HosterPanel panel;
         panel.setIpcClient(&ipc);
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         QVERIFY(tree);
 
         push(ipc, item(1, QStringLiteral("part1.rar"), 7, QStringLiteral("Release")));
@@ -272,7 +297,7 @@ private slots:
         IpcClient ipc;
         HosterPanel panel;
         panel.setIpcClient(&ipc);
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         QVERIFY(tree);
         push(ipc, item(1, QStringLiteral("a.rar"), 7, QStringLiteral("Release"), 5));    // downloading
         push(ipc, item(2, QStringLiteral("b.rar"), 7, QStringLiteral("Release"), 8));    // complete
@@ -325,7 +350,7 @@ private slots:
         IpcClient ipc;
         HosterPanel panel;
         panel.setIpcClient(&ipc);
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         push(ipc, item(1, QStringLiteral("a.bin"), 0, {}));
         push(ipc, item(2, QStringLiteral("b.bin"), 0, {}));
         tree->selectAll();
@@ -492,7 +517,7 @@ private slots:
         panel.resize(600, 300);
         panel.show();
         QVERIFY(QTest::qWaitForWindowExposed(&panel));
-        auto* tree = panel.findChild<QTreeWidget*>();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         QVERIFY(tree);
         QTemporaryDir tmp;
         const QString dlc = tmp.filePath(QStringLiteral("set.DLC"));
@@ -505,7 +530,12 @@ private slots:
         const auto accepted = [&](const QString& path) {
             QMimeData mime;
             mime.setUrls({QUrl::fromLocalFile(path)});
-            QDragEnterEvent ev(tree->viewport()->rect().center(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+            const QPointF at(tree->viewport()->rect().center());
+#else
+            const QPoint at = tree->viewport()->rect().center();   // QPointF from Qt 6.12 on
+#endif
+            QDragEnterEvent ev(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(tree->viewport(), &ev);
             return ev.isAccepted();
         };
@@ -603,19 +633,82 @@ private slots:
         panel.setIpcClient(&ipc);
         auto* tabs = panel.findChild<QTabWidget*>();
         QVERIFY(tabs);
-        QCOMPARE(tabs->count(), 1);
-        QVERIFY(tabs->tabBar()->isHidden());
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        constexpr int base = 2;   // Downloads, Uploads
+#else
+        constexpr int base = 1;
+#endif
+        QCOMPARE(tabs->count(), base);
+        QCOMPARE(tabs->tabBar()->isHidden(), base == 1);
         pushStatus(ipc, true, false, true);
-        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->count(), base + 1);
         QVERIFY(!tabs->tabBar()->isHidden());
         QVERIFY(panel.linkGrabberOn());
         QVERIFY(panel.watchesClipboard());
         QVERIFY(tabs->tabText(1).startsWith(LinkGrabberPanel::tr("Link Grabber")));
         pushStatus(ipc, false);
-        QCOMPARE(tabs->count(), 1);
-        QVERIFY(tabs->tabBar()->isHidden());
+        QCOMPARE(tabs->count(), base);
+        QCOMPARE(tabs->tabBar()->isHidden(), base == 1);
         QVERIFY(!panel.watchesClipboard());
     }
+
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    /// PushHosterUploads: job rows, volume children, progress, the tab's label
+    void uploadsTabFromPushes()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* uploads = panel.findChild<HosterUploadsPanel*>();
+        QVERIFY(uploads);
+        auto* tree = uploads->findChild<QTreeWidget*>();
+        QVERIFY(tree);
+        const auto link = [](const QString& host, const QString& url) {
+            return QCborMap{{QStringLiteral("host"), host}, {QStringLiteral("url"), url}, {QStringLiteral("at"), qint64(1)}};
+        };
+        const QCborMap vol1{{QStringLiteral("name"), QStringLiteral("a.zip.001")}, {QStringLiteral("size"), qint64(600)},
+                            {QStringLiteral("links"), QCborArray{link(QStringLiteral("h1.com"), QStringLiteral("https://h1.com/f/1"))}}};
+        const QCborMap vol2{{QStringLiteral("name"), QStringLiteral("a.zip.002")}, {QStringLiteral("size"), qint64(400)},
+                            {QStringLiteral("links"), QCborArray{}}};
+        const QCborMap job{{QStringLiteral("id"), QStringLiteral("00112233aabbccdd")},
+                           {QStringLiteral("md4"), QStringLiteral("00112233445566778899aabbccddeeff")},
+                           {QStringLiteral("name"), QStringLiteral("a.mkv")},
+                           {QStringLiteral("size"), qint64(1000)},
+                           {QStringLiteral("mode"), QStringLiteral("plain")},
+                           {QStringLiteral("hosts"), QCborArray{QStringLiteral("h1.com"), QStringLiteral("h2.com")}},
+                           {QStringLiteral("copies"), 2},
+                           {QStringLiteral("state"), QStringLiteral("uploading")},
+                           {QStringLiteral("created"), qint64(1'700'000'000'000)},
+                           {QStringLiteral("uploaded"), qint64(1000)},
+                           {QStringLiteral("running"), QCborArray{QCborMap{{QStringLiteral("volume"), 1}, {QStringLiteral("host"), QStringLiteral("h2.com")}}}},
+                           {QStringLiteral("volumes"), QCborArray{vol1, vol2}}};
+        IpcMessage msg(IpcMsgType::PushHosterUploads, 0);
+        msg.append(QCborMap{{QStringLiteral("enabled"), true}, {QStringLiteral("jobs"), QCborArray{job}},
+                            {QStringLiteral("keep"), QCborArray{QStringLiteral("00112233445566778899aabbccddeeff")}}});
+        emit ipc.hosterUploadsChanged(msg);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* row = tree->topLevelItem(0);
+        QCOMPARE(row->text(0), QStringLiteral("a.mkv"));
+        QCOMPARE(row->data(2, Qt::UserRole).toDouble(), 50.0);   // 1000 of 2 copies × 1000
+        QVERIFY(row->text(3).contains(QStringLiteral("h2.com")));
+        QVERIFY(row->text(8).contains(HosterUploadsPanel::tr("kept on hosters")));
+        QCOMPARE(row->childCount(), 2);
+        QCOMPARE(row->child(0)->text(5), QStringLiteral("h1.com"));
+        QCOMPARE(row->child(0)->data(2, Qt::UserRole).toDouble(), 50.0);   // 1 of 2 copies
+        QVERIFY(row->child(1)->text(3).contains(QStringLiteral("h2.com")));
+        auto* tabs = panel.findChild<QTabWidget*>();
+        QCOMPARE(tabs->tabText(tabs->indexOf(uploads)), HosterPanel::tr("Uploads (%1, %2 running)").arg(1).arg(1));
+        tree->expandAll();
+        tabs->setCurrentWidget(uploads);
+        shoot(&panel, QStringLiteral("hoster-uploads.png"));
+        // gone from the core's list: gone here
+        IpcMessage empty(IpcMsgType::PushHosterUploads, 0);
+        empty.append(QCborMap{{QStringLiteral("enabled"), true}, {QStringLiteral("jobs"), QCborArray{}}});
+        emit ipc.hosterUploadsChanged(empty);
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        QCOMPARE(tabs->tabText(tabs->indexOf(uploads)), HosterPanel::tr("Uploads (%1)").arg(0));
+    }
+#endif
 
     /// the core's list: packages hold their links, a delta moves and removes them
     void grabberListFromPushes()

@@ -97,13 +97,29 @@ struct UploadPlan {
     qint64 ed2kBudgetKb = -1;
     /// 0 = unlimited (only when the line is)
     qint64 btCapKb = 0;
+    /// uploads to file hosters; 0 = unlimited (only when the line is)
+    qint64 hosterCapKb = 0;
 
     bool operator==(const UploadPlan&) const = default;
+};
+
+struct UploadPlanState {
+    PairState hoster;       ///< eD2K+BitTorrent first, hoster uploads second
+    PairState bt;           ///< eD2K first, BitTorrent second
+
+    bool operator==(const UploadPlanState&) const = default;
 };
 
 /// @p lineKb 0 = unlimited.
 [[nodiscard]] UploadPlan planUpload(qint64 lineKb, int btSharePercent, const EngineDemand& ed2k,
                                     const EngineDemand& bt, PairState* state = nullptr);
+
+/// Priority eD2K > BitTorrent > hoster uploads, nested as planDownload: the hoster side is
+/// split against eD2K and BitTorrent together by @p hosterSharePercent (a floor while all are
+/// busy, it borrows what they leave idle), then the rest between eD2K and BitTorrent.
+[[nodiscard]] UploadPlan planUpload(qint64 lineKb, int btSharePercent, int hosterSharePercent,
+                                    const EngineDemand& ed2k, const EngineDemand& bt,
+                                    const EngineDemand& hoster, UploadPlanState* state = nullptr);
 
 /// eD2K's upload floor inside eMule's share @p shareKb (KB/s) while ed3k uploads too: half
 /// its slot part. The throttler never pays ed3k's debt from it (setOwnFloor), so eD2K's

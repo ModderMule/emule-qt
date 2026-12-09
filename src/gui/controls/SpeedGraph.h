@@ -44,7 +44,7 @@ private:
     void drawGrid(QPainter& p, const QRect& area, const QColor& color);
 
     /// Draw one half of the graph (upload or download).
-    void drawHalf(QPainter& p, const QRect& plotArea, const std::deque<double>& data,
+    void drawHalf(QPainter& p, const QRect& plotArea, const std::deque<double>& samples,
                   double yMax, const QColor& color, const QColor& textColor,
                   bool isUpload, const QString& rateText);
 

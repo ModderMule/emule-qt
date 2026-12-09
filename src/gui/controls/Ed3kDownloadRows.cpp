@@ -64,6 +64,11 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     case 4: row.status = QStringLiteral("error"); break;
     default: row.status = row.transferringSrcCount > 0 ? QStringLiteral("ready") : QStringLiteral("empty"); break;
     }
+    // Move to folder: "Moving", the yellow bar
+    if (const qint64 move = m.value(QStringLiteral("movePermille")).toInteger(-1); move >= 0) {
+        row.movePermille = int(move);
+        row.fileOp = 5;   // OpMoving
+    }
     if (row.datarate > 0 && row.fileSize > row.completedSize)
         row.timeRemaining = (row.fileSize - row.completedSize) / row.datarate;
     if (row.fileSize <= 0)

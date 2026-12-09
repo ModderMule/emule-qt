@@ -4,46 +4,92 @@
 <context>
     <name>ArchivePreviewFile</name>
     <message>
-        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+41"/>
+        <location filename="../src/gui/utils/ArchivePreviewFile.cpp" line="+46"/>
         <source>Archive Preview</source>
         <translation>アーカイブのプレビュー</translation>
     </message>
     <message>
-        <location line="+38"/>
-        <location line="+58"/>
-        <location line="+19"/>
-        <location line="+78"/>
+        <location line="+75"/>
+        <location line="+50"/>
+        <location line="+22"/>
+        <location line="+104"/>
+        <location line="+122"/>
         <source>Cannot write %1</source>
         <translation>%1 に書き込めません</translation>
     </message>
     <message>
-        <location line="-152"/>
+        <location line="-253"/>
+        <source>The core no longer has the file.</source>
+        <translation>コアにはもうそのファイルがありません。</translation>
+    </message>
+    <message>
+        <location line="+136"/>
         <source>Getting the preview file from the core...</source>
         <translation>コアからプレビューファイルを取得しています...</translation>
     </message>
+    <message numerus="yes">
+        <location line="+11"/>
+        <source>%n file(s) extracted to %1.</source>
+        <translation>
+            <numerusform>%n 個のファイルを %1 に展開しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n file(s) could not be extracted.</source>
+        <translation>
+            <numerusform>%n 個のファイルを展開できませんでした。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n file(s) have not arrived whole yet and were left out.</source>
+        <translation>
+            <numerusform>%n 個のファイルはまだ完全に届いていないため除外しました。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+0"/>
+        <location line="+45"/>
+        <source>The extracted files have %1. Get them from the core?</source>
+        <translation>展開したファイルは %1 です。コアから取得しますか?</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Getting the extracted files from the core...</source>
+        <translation>展開したファイルをコアから取得しています...</translation>
+    </message>
+    <message>
+        <location line="+72"/>
+        <source>Extracted</source>
+        <translation>展開済み</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Extract to</source>
+        <translation>展開先</translation>
+    </message>
+    <message>
+        <location line="-377"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+52"/>
         <location line="+21"/>
         <source>The connection to the core was lost.</source>
         <translation>コアへの接続が失われました。</translation>
     </message>
     <message>
-        <location line="-1"/>
         <source>The core no longer has the preview file.</source>
-        <translation>コアにプレビューファイルがもうありません。</translation>
+        <translation type="vanished">コアにプレビューファイルがもうありません。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+138"/>
         <source>No program is set up to open %1.</source>
         <translation>%1 を開くプログラムが設定されていません。</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-13"/>
         <source>The preview file has %1. Get it from the core?</source>
         <translation>プレビューファイルは %1 です。コアから取得しますか?</translation>
     </message>
@@ -399,7 +445,7 @@
 <context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+34"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+36"/>
         <source>%1 s</source>
         <translation>%1 秒</translation>
     </message>
@@ -1374,7 +1420,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+821"/>
+        <location filename="../src/gui/app/main.cpp" line="+828"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -1416,7 +1462,7 @@ Trust the new certificate?</source>
         <translation type="vanished">新しいダウンロードが追加されました。</translation>
     </message>
     <message>
-        <location line="+401"/>
+        <location line="+403"/>
         <source>Message from %1</source>
         <translation>%1 からのメッセージ</translation>
     </message>
@@ -1441,7 +1487,7 @@ Trust the new certificate?</source>
         <translation type="vanished">非常に低い</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+209"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="+210"/>
         <source>Skipped</source>
         <translation>スキップ</translation>
     </message>
@@ -1469,7 +1515,7 @@ Trust the new certificate?</source>
         <translation>キュー待ち</translation>
     </message>
     <message>
-        <location line="+447"/>
+        <location line="+448"/>
         <source>Very high</source>
         <translation>非常に高い</translation>
     </message>
@@ -1646,7 +1692,7 @@ Has comments</source>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="-450"/>
+        <location filename="../src/gui/controls/UsenetQueueModel.cpp" line="-451"/>
         <source>Downloading</source>
         <translation>ダウンロード中</translation>
     </message>
@@ -1690,7 +1736,7 @@ Has comments</source>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4038"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+3915"/>
         <source>Test</source>
         <translation>テスト</translation>
     </message>
@@ -1725,7 +1771,7 @@ Has comments</source>
     </message>
     <message>
         <location filename="../src/gui/utils/NzbAdd.cpp" line="+25"/>
-        <location filename="../src/gui/utils/TorrentAdd.cpp" line="+52"/>
+        <location filename="../src/gui/utils/TorrentAdd.cpp" line="+53"/>
         <source>Could not add &quot;%1&quot;.</source>
         <translation>「%1」を追加できませんでした。</translation>
     </message>
@@ -1798,7 +1844,26 @@ Download it again?</source>
         <translation>Torrent を追加</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+107"/>
+        <location line="+44"/>
+        <source>%1 (downloaded before)</source>
+        <translation>%1 (ダウンロード済み)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>%1 (cancelled before)</source>
+        <translation>%1 (キャンセル済み)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>You have already downloaded or cancelled the following torrent(s). Download them again?
+
+%1</source>
+        <translation>次のトレントは既にダウンロードまたはキャンセルされています。もう一度ダウンロードしますか?
+
+%1</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+118"/>
         <source>Delete</source>
         <translation>削除</translation>
     </message>
@@ -1855,10 +1920,53 @@ Download it again?</source>
     </message>
 </context>
 <context>
+    <name>RichTextCopy</name>
+    <message>
+        <location filename="../src/gui/utils/RichTextCopy.h" line="+194"/>
+        <source>Copy Info</source>
+        <translation>情報をコピー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copy Info As</source>
+        <translation>情報を形式指定でコピー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Plain Text</source>
+        <translation>プレーンテキスト</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Markdown</source>
+        <translation>Markdown</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>HTML</source>
+        <translation>HTML</translation>
+    </message>
+</context>
+<context>
+    <name>TrackerListDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/TrackerListDialog.h" line="+51"/>
+        <source>Reset Defaults</source>
+        <translation>既定値に戻す</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Not an announce URL (http, https or udp):
+%1</source>
+        <translation>アナウンス URL ではありません (http、https、udp):
+%1</translation>
+    </message>
+</context>
+<context>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5658"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5747"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -2252,6 +2360,59 @@ There is already a friend with same IP address and port available.</source>
     </message>
 </context>
 <context>
+    <name>eMule::AddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+37"/>
+        <source>Package Name:</source>
+        <translation>パッケージ名:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>optional</source>
+        <translation>任意</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Archive passwords (one per line, optional):</source>
+        <translation>アーカイブのパスワード (1 行に 1 つ、任意):</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Download to:</source>
+        <translation>保存先:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The files are saved in this folder and shared from there. Empty: the incoming folder</source>
+        <translation>ファイルはこのフォルダに保存され、そこから共有されます。空欄: 受信フォルダ</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Choose a folder</source>
+        <translation>フォルダを選択</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Add paused</source>
+        <translation>一時停止状態で追加</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The downloads wait until you resume them</source>
+        <translation>再開するまでダウンロードは待機します</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Give the full path of the download folder.</source>
+        <translation>保存先フォルダのフルパスを指定してください。</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Download to</source>
+        <translation>保存先</translation>
+    </message>
+</context>
+<context>
     <name>eMule::AddNzbFilesDialog</name>
     <message>
         <location filename="../src/gui/dialogs/AddNzbFilesDialog.cpp" line="+15"/>
@@ -2513,8 +2674,24 @@ There is already a friend with same IP address and port available.</source>
         <source>Please add at most %1 torrents at a time.</source>
         <translation>一度に追加できる Torrent は最大 %1 件です。</translation>
     </message>
+    <message>
+        <source>%1 (downloaded before)</source>
+        <translation type="vanished">%1 (ダウンロード済み)</translation>
+    </message>
+    <message>
+        <source>%1 (cancelled before)</source>
+        <translation type="vanished">%1 (キャンセル済み)</translation>
+    </message>
+    <message>
+        <source>You have already downloaded or cancelled the following torrent(s). Download them again?
+
+%1</source>
+        <translation type="vanished">次のトレントは既にダウンロードまたはキャンセルされています。もう一度ダウンロードしますか?
+
+%1</translation>
+    </message>
     <message numerus="yes">
-        <location line="+42"/>
+        <location line="+68"/>
         <source>Added %n torrent(s).</source>
         <translation>
             <numerusform>%n 件の Torrent を追加しました。</numerusform>
@@ -2791,7 +2968,12 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::ArchivePreviewLoader</name>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+109"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewLoader.cpp" line="+54"/>
+        <source>Extract</source>
+        <translation>展開</translation>
+    </message>
+    <message>
+        <location line="+67"/>
         <source>This file is not selected for download.</source>
         <translation>このファイルはダウンロード対象に選択されていません。</translation>
     </message>
@@ -2837,19 +3019,19 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">スキャン中...</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+161"/>
-        <location line="+97"/>
+        <location filename="../src/gui/dialogs/ArchivePreviewPanel.cpp" line="+162"/>
+        <location line="+104"/>
         <source>Archive type: --</source>
         <translation>アーカイブの種類：--</translation>
     </message>
     <message>
-        <location line="-96"/>
-        <location line="+100"/>
+        <location line="-103"/>
+        <location line="+107"/>
         <source>Ready</source>
         <translation>準備完了</translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-77"/>
         <source>Archive type: %1</source>
         <translation>アーカイブの種類：%1</translation>
     </message>
@@ -2867,7 +3049,7 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">プレビューコピーを作成</translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-101"/>
         <source>Scanning archive...</source>
         <translation>アーカイブをスキャン中...</translation>
     </message>
@@ -2907,14 +3089,24 @@ There is already a friend with same IP address and port available.</source>
         <translation>目次が見つかりません。</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+63"/>
         <source>(unknown/unsupported)</source>
         <translation>(不明/未対応)</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+80"/>
         <source>Create preview file</source>
         <translation>プレビューファイルを作成</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Extract...</source>
+        <translation>展開...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Extract the selected files, or all of them, that have arrived whole</source>
+        <translation>選択したファイル(またはすべて)のうち、完全に届いたものを展開</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -2947,17 +3139,23 @@ There is already a friend with same IP address and port available.</source>
         <translation>最終更新</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
+        <source>Help</source>
+        <translation>ヘルプ</translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>Info:</source>
         <translation>情報:</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+14"/>
+        <location line="+38"/>
         <source>Archive Preview</source>
         <translation>アーカイブのプレビュー</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-37"/>
         <source>File attributes can contain:
 
 P	file is password protected
@@ -2980,8 +3178,13 @@ M	圧縮データがまだ完全にダウンロードされていない
 </translation>
     </message>
     <message>
-        <location line="-189"/>
-        <location line="+148"/>
+        <location line="+37"/>
+        <source>None of these files has arrived whole yet.</source>
+        <translation>これらのファイルはまだどれも完全に届いていません。</translation>
+    </message>
+    <message>
+        <location line="-268"/>
+        <location line="+164"/>
         <source>Comment</source>
         <translation>コメント</translation>
     </message>
@@ -2989,12 +3192,12 @@ M	圧縮データがまだ完全にダウンロードされていない
 <context>
     <name>eMule::BtI2pPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+49"/>
+        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+351"/>
         <source>I2P Trackers</source>
         <translation>I2P トラッカー</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>Added to I2P torrents, and to all torrents in mixed mode. One per line:</source>
         <translation>I2P トレントに追加され、混合モードではすべてのトレントに追加されます。1 行に 1 つ:</translation>
     </message>
@@ -3003,7 +3206,7 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation type="vanished">既定値</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+4"/>
         <source>The public I2P trackers this version ships with</source>
         <translation>このバージョンに同梱の公開 I2P トラッカー</translation>
     </message>
@@ -3012,18 +3215,18 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation type="vanished">I2P</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="-307"/>
         <source>Downloads torrents over the I2P network: peers see an I2P address, never your IP. Slower than direct connections, and needs no open port.</source>
         <translation>I2P ネットワーク経由でトレントをダウンロードします: ピアには I2P アドレスだけが見え、IP は見えません。直接接続より遅く、ポート開放は不要です。</translation>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+308"/>
+        <location line="+314"/>
         <source>Off</source>
         <translation>オフ</translation>
     </message>
     <message>
-        <location line="-308"/>
+        <location line="-314"/>
         <source>Torrents use direct connections only.</source>
         <translation>トレントは直接接続のみを使います。</translation>
     </message>
@@ -3173,12 +3376,11 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation>同梱ルーターの TCP / UDP ポート。BitTorrent ポートが UPnP でマップされる場合は同様にマップされます。</translation>
     </message>
     <message>
-        <location line="-62"/>
         <source>Reset Defaults</source>
-        <translation>既定値に戻す</translation>
+        <translation type="vanished">既定値に戻す</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+2"/>
         <source>Router port:</source>
         <translation>ルーターポート:</translation>
     </message>
@@ -3286,7 +3488,7 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation type="vanished">このビルドには同梱の I2P ルーター (emuleqt-i2pd) がありません。</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+185"/>
         <source>BitTorrent is off</source>
         <translation>BitTorrent はオフです</translation>
     </message>
@@ -3329,14 +3531,14 @@ M	圧縮データがまだ完全にダウンロードされていない
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+63"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
         <location line="+139"/>
-        <location line="+145"/>
+        <location line="+148"/>
         <source>Submit Bug Report</source>
         <translation>バグ報告を送信</translation>
     </message>
     <message>
-        <location line="-279"/>
+        <location line="-282"/>
         <source>Report Details</source>
         <translation>報告の詳細</translation>
     </message>
@@ -3438,7 +3640,7 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation>タイトルと説明の両方を入力してください。</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+143"/>
         <source>Bug report submitted successfully.</source>
         <translation>バグ報告を送信しました。</translation>
     </message>
@@ -3787,6 +3989,28 @@ Its downloads keep their files and move to All.</source>
         <translation>カテゴリ「%1」を削除しますか?
 
 そのダウンロードはファイルを保持したまま「すべて」に移動します。</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::ChatEditDialogs</name>
+    <message>
+        <location filename="../src/gui/utils/ChatEditDialogs.h" line="+25"/>
+        <source>Delete this message for everyone?
+
+Other clients hide it, but anyone who already received it can keep it. Older clients keep showing it.</source>
+        <translation>このメッセージを全員から削除しますか？
+
+他のクライアントでは非表示になりますが、すでに受信した人は保持できます。古いクライアントでは引き続き表示されます。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Edit message</source>
+        <translation>メッセージを編集</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New text:</source>
+        <translation>新しいテキスト:</translation>
     </message>
 </context>
 <context>
@@ -4770,9 +4994,27 @@ On queue: it waits for one, at the place shown.</source>
     </message>
 </context>
 <context>
+    <name>eMule::ClientFilterProxy</name>
+    <message>
+        <location filename="../src/gui/controls/ClientListModel.cpp" line="+665"/>
+        <source>Torrent</source>
+        <translation>トレント</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Usenet</source>
+        <translation>Usenet</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All</source>
+        <translation>すべて</translation>
+    </message>
+</context>
+<context>
     <name>eMule::ClientListModel</name>
     <message>
-        <location filename="../src/gui/controls/ClientListModel.cpp" line="+559"/>
+        <location line="-144"/>
         <location line="+13"/>
         <location line="+13"/>
         <location line="+15"/>
@@ -4819,14 +5061,14 @@ On queue: it waits for one, at the place shown.</source>
         <translation>取得済みパート</translation>
     </message>
     <message>
-        <location line="-338"/>
-        <location line="+317"/>
+        <location line="-297"/>
+        <location line="+276"/>
         <location line="+32"/>
         <source>Software</source>
         <translation>ソフトウェア</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-454"/>
         <source>Hidden</source>
         <translation>隠し</translation>
     </message>
@@ -4846,17 +5088,7 @@ On queue: it waits for one, at the place shown.</source>
         <translation>クライアントの挙動に基づくClient Analyzer係数。キュースコアに掛かります。Client Analyzerが無効か、クライアントの記録がない間は空欄です。</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Hostname / IP</source>
-        <translation>ホスト名 / IP</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Peer IP</source>
-        <translation>ピアIP</translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+25"/>
         <source>Networks</source>
         <translation>ネットワーク</translation>
     </message>
@@ -4876,72 +5108,60 @@ On queue: it waits for one, at the place shown.</source>
         <translation>クライアント分析</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete Sources (PowerShare)</source>
-        <translation>完全なソース (PowerShare)</translation>
+        <translation type="vanished">完全なソース (PowerShare)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete by requesters</source>
-        <translation>要求元による完全なソース</translation>
+        <translation type="vanished">要求元による完全なソース</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Complete on the server</source>
-        <translation>サーバー上の完全なソース</translation>
+        <translation type="vanished">サーバー上の完全なソース</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Sources in Kad</source>
-        <translation>Kad のソース</translation>
+        <translation type="vanished">Kad のソース</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Sources on ed3k</source>
-        <translation>ed3k のソース</translation>
+        <translation type="vanished">ed3k のソース</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+66"/>
         <source>Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot</source>
         <translation>eD2K と ed3k のアップロード待ち行列全体での推定順位。1 = 次にスロットを得る</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Requesters with only some parts: %1</source>
-        <translation>一部のパートのみを持つ要求元: %1</translation>
+        <translation type="vanished">一部のパートのみを持つ要求元: %1</translation>
     </message>
     <message>
-        <location line="+40"/>
         <source>%1 of %2</source>
-        <translation>%1 / %2</translation>
+        <translation type="vanished">%1 / %2</translation>
     </message>
     <message>
-        <location line="+19"/>
         <source>What PowerShare goes by: the highest of the four counts beside, us included. The counts of Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.</source>
-        <translation>PowerShare の判断基準: 隣の 4 つの値の最大値 (自分を含む)。Kad と ed3k の値は、完全と思われるソースの数に減らしてから使います。空欄 = 不明。</translation>
+        <translation type="vanished">PowerShare の判断基準: 隣の 4 つの値の最大値 (自分を含む)。Kad と ed3k の値は、完全と思われるソースの数に減らしてから使います。空欄 = 不明。</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Complete sources of the requested file, as its requesters report them.</source>
-        <translation>要求されたファイルの完全なソース数 (要求元の報告による)。</translation>
+        <translation type="vanished">要求されたファイルの完全なソース数 (要求元の報告による)。</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Complete sources of the requested file, of all its sources on the server. Looked up for files with automatic PowerShare only.</source>
-        <translation>要求されたファイルの、サーバー上の全ソースのうち完全なソース数。自動 PowerShare のファイルのみ照会します。</translation>
+        <translation type="vanished">要求されたファイルの、サーバー上の全ソースのうち完全なソース数。自動 PowerShare のファイルのみ照会します。</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Sources of the requested file in Kad, partial ones included. Looked up for files with automatic PowerShare only.</source>
-        <translation>要求されたファイルの Kad 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
+        <translation type="vanished">要求されたファイルの Kad 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Sources of the requested file on ed3k, partial ones included. Looked up for files with automatic PowerShare only.</source>
-        <translation>要求されたファイルの ed3k 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
+        <translation type="vanished">要求されたファイルの ed3k 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+209"/>
         <source>Available Parts</source>
         <translation>利用可能なパート</translation>
     </message>
@@ -5021,12 +5241,22 @@ On queue: it waits for one, at the place shown.</source>
         <translation type="vanished">匿名 (ed3k)</translation>
     </message>
     <message>
-        <location line="-463"/>
+        <location line="-422"/>
         <source>place %1</source>
         <translation>%1 位</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+102"/>
+        <source>Hostname / IP</source>
+        <translation>ホスト名 / IP</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Peer IP</source>
+        <translation>ピアIP</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Country</source>
         <translation>国</translation>
     </message>
@@ -5061,7 +5291,7 @@ On queue: it waits for one, at the place shown.</source>
         <translation>スロット番号</translation>
     </message>
     <message>
-        <location line="+364"/>
+        <location line="+323"/>
         <source>QUIC</source>
         <translation>QUIC</translation>
     </message>
@@ -5076,23 +5306,23 @@ On queue: it waits for one, at the place shown.</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="-451"/>
-        <location line="+294"/>
+        <location line="-410"/>
+        <location line="+253"/>
         <location line="+15"/>
         <source>Yes</source>
         <translation>はい</translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+294"/>
+        <location line="-268"/>
+        <location line="+253"/>
         <location line="+15"/>
         <source>No</source>
         <translation>いいえ</translation>
     </message>
     <message>
-        <location line="-370"/>
-        <location line="+231"/>
-        <location line="+138"/>
+        <location line="-329"/>
+        <location line="+232"/>
+        <location line="+96"/>
         <source>Unknown</source>
         <translation>不明</translation>
     </message>
@@ -6011,7 +6241,7 @@ Listen on all addresses?</source>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+920"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+924"/>
         <source>Downloading</source>
         <translation>ダウンロード中</translation>
     </message>
@@ -6020,7 +6250,7 @@ Listen on all addresses?</source>
         <translation type="vanished">自動 [%1]</translation>
     </message>
     <message>
-        <location line="-586"/>
+        <location line="-590"/>
         <source>Queue Full</source>
         <translation>キューが満杯</translation>
     </message>
@@ -6034,7 +6264,7 @@ Listen on all addresses?</source>
         <translation>国: %1</translation>
     </message>
     <message>
-        <location line="+292"/>
+        <location line="+293"/>
         <location line="+2"/>
         <source>Never</source>
         <translation>なし</translation>
@@ -6136,7 +6366,7 @@ Uploaded:	%9</source>
         <translation>HTTP ソース:</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+92"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
     </message>
@@ -6338,13 +6568,13 @@ Uploaded:	%9</source>
         <translation>HTTP キャッシュ</translation>
     </message>
     <message>
-        <location line="-786"/>
-        <location line="+788"/>
+        <location line="-790"/>
+        <location line="+792"/>
         <source>Asked for another file</source>
         <translation>別のファイルを要求</translation>
     </message>
     <message>
-        <location line="-817"/>
+        <location line="-821"/>
         <source>Available parts: %1</source>
         <translation>利用可能なパート: %1</translation>
     </message>
@@ -6427,7 +6657,7 @@ Uploaded:	%9</source>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+782"/>
+        <location line="+786"/>
         <source>Swap blocked</source>
         <translation>スワップ不可</translation>
     </message>
@@ -7015,7 +7245,7 @@ Uploaded:	%9</source>
     <message>
         <location line="-6"/>
         <source>Forward for hiding nodes</source>
-        <translation type="unfinished"></translation>
+        <translation>匿名ノードのために転送する</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -7127,6 +7357,461 @@ Make a new anonymous key?</source>
         <location line="+15"/>
         <source>No new anonymous key: %1</source>
         <translation>新しい匿名キーは作成されませんでした: %1</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kHosterUploadDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadDialog.cpp" line="+47"/>
+        <location line="+59"/>
+        <location line="+67"/>
+        <source>Upload to Hosters</source>
+        <translation>ホスターへアップロード</translation>
+    </message>
+    <message>
+        <location line="-123"/>
+        <source>Default Hosters</source>
+        <translation>既定のホスター</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Choose Hoster...</source>
+        <translation>ホスターを選択...</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+137"/>
+        <source>Keep on Hosters</source>
+        <translation>ホスターに保持</translation>
+    </message>
+    <message>
+        <location line="-101"/>
+        <source>Default Hosters (starting...)</source>
+        <translation>既定のホスター (起動中...)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Default Hosters (%1)</source>
+        <translation>既定のホスター (%1)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Default Hosters (none chosen in the options)</source>
+        <translation>既定のホスター (オプションで未選択)</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+11"/>
+        <source>Upload %n file(s) to this hoster:</source>
+        <translation>
+            <numerusform>%n 個のファイルをこのホスターへアップロード:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>no account needed</source>
+        <translation>アカウント不要</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>account</source>
+        <translation>アカウント</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Hoster:</source>
+        <translation>ホスター:</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>As in the options</source>
+        <translation>オプションどおり</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Plain zip (any unpacker)</source>
+        <translation>通常の ZIP (どの解凍ツールでも可)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sealed volumes (ed3k clients only)</source>
+        <translation>封印ボリューム (ed3k クライアントのみ)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Format:</source>
+        <translation>形式:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Upload</source>
+        <translation>アップロード</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+31"/>
+        <source>Hoster upload started for %n file(s).</source>
+        <translation>
+            <numerusform>%n 個のファイルのホスターアップロードを開始しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+17"/>
+        <source>%n file(s) kept on the hosters.</source>
+        <translation>
+            <numerusform>%n 個のファイルをホスターに保持します。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n file(s) no longer kept on the hosters.</source>
+        <translation>
+            <numerusform>%n 個のファイルをホスターに保持しなくなりました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>API upload</source>
+        <translation>API アップロード</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>web login</source>
+        <translation>Web ログイン</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>files up to %1</source>
+        <translation>%1 までのファイル</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kHosterUploadPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+75"/>
+        <source>Upload shared files to file hosters</source>
+        <translation>共有ファイルをファイルホスターにアップロード</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files go up with the accounts of Options › ed3k › Hoster, split into volumes of one size, and their links are published over ed3k so others can download them from the hosters too.</source>
+        <translation>ファイルは オプション › ed3k › ホスター のアカウントでアップロードされ、同じサイズのボリュームに分割されます。リンクは ed3k で公開されるため、他のユーザーもホスターからダウンロードできます。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Hosters</source>
+        <translation>ホスター</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, in this order.</source>
+        <translation>オプション › ed3k › ホスター にアカウントがあるホスター。チェックしたものが、この順にアップロードを受け付けます。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Up</source>
+        <translation>上り</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Down</source>
+        <translation>下り</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Each volume goes to this many hosters.</source>
+        <translation>各ボリュームをこの数のホスターにアップロードします。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copies per volume:</source>
+        <translation>ボリュームごとのコピー数:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Archive</source>
+        <translation>アーカイブ</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+65"/>
+        <source> MB</source>
+        <translation> MB</translation>
+    </message>
+    <message>
+        <location line="-64"/>
+        <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
+        <translation>どのホスターにも同じサイズのボリュームが渡されるため、あるホスターのボリュームを別のホスターの同じボリュームの代わりに使えます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Volume size:</source>
+        <translation>ボリュームサイズ:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Zip volumes any unpacker opens</source>
+        <translation>どの解凍ソフトでも開ける zip ボリューム</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sealed (encrypted, only ed3k clients read it)</source>
+        <translation>シール済み（暗号化、ed3k クライアントのみ読み取り可）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Format:</source>
+        <translation>形式:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+45"/>
+        <source>none</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <location line="-44"/>
+        <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
+        <translation>zip ボリュームのみ。パスワードはリンクと一緒に公開されるため、ed3k クライアントは自分でファイルを展開できます。ホスターに中身を見せないためだけのものです。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Archive password:</source>
+        <translation>アーカイブのパスワード:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Built-in zip</source>
+        <translation>内蔵 zip</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>External tool</source>
+        <translation>外部ツール</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Packer:</source>
+        <translation>圧縮ツール:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>{in} the shared file, {out} the archive path without extension, {dir}, {name}, {part} volume size in bytes, {partMB}, {password} (left out when there is none).</source>
+        <translation>{in} 共有ファイル、{out} 拡張子なしのアーカイブパス、{dir}、{name}、{part} バイト単位のボリュームサイズ、{partMB}、{password}（未設定の場合は省略）。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Command:</source>
+        <translation>コマンド:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Limits</source>
+        <translation>制限</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Uploads at once:</source>
+        <translation>同時アップロード数:</translation>
+    </message>
+    <message>
+        <source> KB/s</source>
+        <translation type="vanished"> KB/s</translation>
+    </message>
+    <message>
+        <source>share of the upload limit</source>
+        <translation type="vanished">アップロード制限の割合</translation>
+    </message>
+    <message>
+        <source>Upload speed at most:</source>
+        <translation type="vanished">最大アップロード速度:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source> %</source>
+        <translation> %</translation>
+    </message>
+    <message>
+        <source>Of the upload limit, when no speed of its own is set. eD2K and ed3k uploads come first.</source>
+        <translation type="vanished">独自の速度が設定されていない場合は、アップロード制限の割合になります。eD2K と ed3k のアップロードが優先されます。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Kept for hoster uploads while eD2K, ed3k and BitTorrent upload too; they come first. When they leave the upload limit idle, hoster uploads take more.</source>
+        <translation>eD2K、ed3k、BitTorrent もアップロード中はホスターへのアップロード用に確保されます（それらが優先）。それらがアップロード上限を使っていないときは、ホスターへのアップロードがより多く使います。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Share of the upload limit:</source>
+        <translation>アップロード制限の割り当て:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+33"/>
+        <source> GB</source>
+        <translation> GB</translation>
+    </message>
+    <message>
+        <location line="-32"/>
+        <location line="+33"/>
+        <source>no limit</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <location line="-32"/>
+        <source>Per day at most:</source>
+        <translation>1日の上限:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Keep the volumes and share them over ed3k</source>
+        <translation>ボリュームを保持して ed3k で共有</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Upload again when a link goes dead</source>
+        <translation>リンクが切れたら再アップロード</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Withdraw the links when the file is no longer shared</source>
+        <translation>ファイルが共有されなくなったらリンクを取り下げる</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Upload by itself</source>
+        <translation>自動でアップロード</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Checked every 10 minutes. Files under the anonymous key never go up.</source>
+        <translation>10分ごとに確認します。匿名キーのファイルはアップロードされません。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Files marked &quot;Keep on hosters&quot; in Shared Files</source>
+        <translation>共有ファイルで「ホスターに保持」にマークされたファイル</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Category names, separated by &apos;;&apos;. Files in their incoming folders go up.</source>
+        <translation>カテゴリ名を &apos;;&apos; で区切って指定します。その受信フォルダ内のファイルがアップロードされます。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files of categories:</source>
+        <translation>対象カテゴリのファイル:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Popular files with few complete sources</source>
+        <translation>完全なソースが少ない人気ファイル</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Requests at least:</source>
+        <translation>最小リクエスト数:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source> days</source>
+        <translation> 日</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Within:</source>
+        <translation>期間:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete sources at most:</source>
+        <translation>完全なソースの最大数:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Size from:</source>
+        <translation>サイズ(下限):</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Size up to:</source>
+        <translation>サイズ(上限):</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source> h</source>
+        <translation> 時間</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files shared for less time wait.</source>
+        <translation>共有期間がそれより短いファイルは待機します。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Shared for at least:</source>
+        <translation>最小共有期間:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>*.iso;*sample*</source>
+        <translation>*.iso;*sample*</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Name patterns with * and ?, separated by &apos;;&apos;.</source>
+        <translation>* と ? を使った名前パターンを &apos;;&apos; で区切って指定します。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Never names like:</source>
+        <translation>除外する名前:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Files per day at most:</source>
+        <translation>1日あたりの最大ファイル数:</translation>
+    </message>
+    <message>
+        <location line="+136"/>
+        <source>No hoster account yet: add one under Options › ed3k › Hoster.</source>
+        <translation>ホスターのアカウントがありません。オプション › ed3k › ホスター で追加してください。</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kIssueCertDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+278"/>
+        <source>Issue Certificate</source>
+        <translation>証明書を発行</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A certificate lets the author post parts to sets that name your issuer key. The author sends you the key of their part.</source>
+        <translation>証明書があると、作者はあなたの発行者キーを指定したセットにパートを追加できます。作者は自分のパートのキーをあなたに送ります。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Author key:</source>
+        <translation>作者キー:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Name:</source>
+        <translation>名前：</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> days</source>
+        <translation> 日</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>no end</source>
+        <translation>無期限</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Valid for:</source>
+        <translation>有効期間:</translation>
     </message>
 </context>
 <context>
@@ -7264,6 +7949,92 @@ Make a new anonymous key?</source>
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kJoinCoOwnerDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="+21"/>
+        <source>Join as Co-owner</source>
+        <translation>共同所有者として参加</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send your co-owner key to the owner of the set. Their invitation names it; with it you publish new versions of their set from a folder here.</source>
+        <translation>共同所有者キーをセットの所有者に送ってください。所有者の招待状にそのキーが記載され、それを使ってここのフォルダからセットの新しいバージョンを公開できます。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your co-owner key:</source>
+        <translation>あなたの共同所有者キー:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Invitation:</source>
+        <translation>招待状:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Title:</source>
+        <translation>タイトル：</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>A folder on the computer of the core</source>
+        <translation>コアのコンピュータ上のフォルダ</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Browse...</source>
+        <translation>参照...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Folder of the Set</source>
+        <translation>セットのフォルダ</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Folder:</source>
+        <translation>フォルダ:</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Please paste the invitation and choose a folder.</source>
+        <translation>招待状を貼り付けてフォルダを選択してください。</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kJoinFilesDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kJoinFilesDialog.cpp" line="+39"/>
+        <source>Other files of the set</source>
+        <translation>セットの他のファイル</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&quot;%1&quot; is also downloaded over %2. It is part of &quot;%3&quot;, which has more files. Check the ones to download too.</source>
+        <translation>「%1」は %2 からもダウンロードされます。これは他のファイルを含む「%3」の一部です。一緒にダウンロードするファイルにチェックを入れてください。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>File</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>サイズ</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Download</source>
+        <translation>ダウンロード</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kKadContactsModel</name>
     <message>
         <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+145"/>
@@ -7333,7 +8104,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kKadLookupsModel</name>
     <message>
-        <location line="+33"/>
+        <location line="+36"/>
         <source>Number</source>
         <translation>番号</translation>
     </message>
@@ -7343,7 +8114,7 @@ Make a new anonymous key?</source>
         <translation>目的</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
         <source>Target</source>
         <translation>ターゲット</translation>
     </message>
@@ -7468,8 +8239,8 @@ Make a new anonymous key?</source>
         <translation>エイリアス</translation>
     </message>
     <message>
-        <location line="-64"/>
-        <location line="+65"/>
+        <location line="-69"/>
+        <location line="+70"/>
         <source>Name</source>
         <translation>名前</translation>
     </message>
@@ -7977,9 +8748,9 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k ノードは「全般」ページのニックネームを使用します: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+564"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+615"/>
         <location line="+11"/>
-        <location line="+576"/>
+        <location line="+645"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -7989,7 +8760,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>ed3k クレジット</translation>
     </message>
     <message>
-        <location line="-676"/>
+        <location line="-745"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation>台帳コントラクトはアドレスです: 0x と 16 進数 40 桁。</translation>
     </message>
@@ -8044,6 +8815,7 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+4"/>
         <location line="+27"/>
+        <location line="+137"/>
         <source>Random</source>
         <translation>ランダム</translation>
     </message>
@@ -8052,7 +8824,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k ノードの UDP ポートです（eD2K の UDP ポートではありません）。変更するとノードが再起動します。</translation>
     </message>
     <message>
-        <location line="-16"/>
+        <location line="-153"/>
         <source>Test Ports</source>
         <translation>ポートテスト</translation>
     </message>
@@ -8082,12 +8854,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>ノードの検索</translation>
     </message>
     <message>
-        <location line="+1715"/>
+        <location line="+1781"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>ローカルネットワーク内の ed3k ノードを検索する（ノードを再起動）</translation>
     </message>
     <message>
-        <location line="-1713"/>
+        <location line="-1779"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>最初の接続用のノードリスト（1 行に 1 つの ed3k:nodes リンク）:</translation>
     </message>
@@ -8109,7 +8881,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">アップロードでクレジットを獲得し、他のユーザーの優先アップロードスロットに使います。</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+137"/>
         <source>Ledger of the network</source>
         <translation>ネットワークの台帳</translation>
     </message>
@@ -8128,14 +8900,13 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>Chain ID:</translation>
     </message>
     <message>
-        <location line="+909"/>
-        <location line="+553"/>
-        <location line="+351"/>
+        <location line="+1822"/>
+        <location line="+34"/>
         <source>Not valid</source>
         <translation>無効</translation>
     </message>
     <message>
-        <location line="-679"/>
+        <location line="-724"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>アカウントの1日のトラフィックのうち他者に提供する割合。</translation>
     </message>
@@ -8147,10 +8918,10 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+4"/>
         <source>Only while the account is premium. Other ed3k users pay credits per piece; the login never leaves this computer. The hoster sees your account and address fetching whatever the downloader picks.</source>
-        <translation type="unfinished"></translation>
+        <translation>アカウントがプレミアムの間のみ。他の ed3k ユーザーはピースごとにクレジットを支払います。ログイン情報がこのコンピューターの外に出ることはありません。ホスターには、ダウンロードする人が選んだものをあなたのアカウントとアドレスが取得していると見えます。</translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+129"/>
         <source>Premium hoster accounts can fetch links for other ed3k users, who pay credits per 4 MiB piece; switch it per account (Accounts, Edit). The login never leaves this computer. The hoster sees your account and address fetching what others pick. Each link fetched is written to the Hoster log.</source>
         <translation>プレミアムのホスターアカウントは、他の ed3k ユーザーのためにリンクを取得できます。相手は 4 MiB のピースごとにクレジットを支払います。アカウントごとに切り替えます(アカウント、編集)。ログイン情報がこのコンピューターの外に出ることはありません。ホスターには、他の人が選んだものをあなたのアカウントとアドレスが取得していると見えます。取得したリンクはすべてホスターログに記録されます。</translation>
     </message>
@@ -8172,7 +8943,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 いくつかのピースをもう一度ダウンロードします。トラフィックが残っていれば自分のプレミアムアカウントでホスターから、なければ別のネットワークのプロキシから取得します。異なるバイトを送ったプロキシは二度と使用しません。</translation>
     </message>
     <message>
-        <location line="+453"/>
+        <location line="+462"/>
         <source>Premium until %1</source>
         <translation>%1 までプレミアム</translation>
     </message>
@@ -8228,7 +8999,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">フォワーダー:</translation>
     </message>
     <message>
-        <location line="-2103"/>
+        <location line="-2181"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Usenet の投稿も ed3k で共有する</translation>
     </message>
@@ -8273,12 +9044,11 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation>候補ファイルからのダウンロードを有効にする</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>&lt;p&gt;eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have exactly the same size and a like name.&lt;/p&gt;&lt;p&gt;This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. So ALIAS records are tried first.&lt;/p&gt;&lt;p&gt;The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. Not used while hiding. eD2K downloads need the option above too.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;ソースが不足している eD2K / ed3k ダウンロードは、サイズが完全に同じで名前が似ている他のネットワーク (ed3k、eD2K、torrent) のファイルも試します。&lt;/p&gt;&lt;p&gt;これは ALIAS レコードより弱い方法です。ALIAS は、完全なファイルを持っていた人、または両方のハッシュでデータを確認した人が署名したものです。正確なハッシュで見つかるため、ファイル名が変わっていても見つかります。候補は推測にすぎません。同じファイルだと保証する人はおらず、名前を変えたコピーは見つからず、検索先のネットワークにファイル名が知られます。そのため ALIAS レコードを先に試します。&lt;/p&gt;&lt;p&gt;追加したハッシュが常に優先されます。候補は、データがそのハッシュに合格するまで 2 パートしか取得できません。別のファイルだと判明した場合は破棄され、ダウンロードは候補なしで続きます。その間はもう 1 つのコピー分の空き容量が必要です。匿名化中は使用しません。eD2K ダウンロードには上のオプションも必要です。&lt;/p&gt;</translation>
+        <translation type="vanished">&lt;p&gt;ソースが不足している eD2K / ed3k ダウンロードは、サイズが完全に同じで名前が似ている他のネットワーク (ed3k、eD2K、torrent) のファイルも試します。&lt;/p&gt;&lt;p&gt;これは ALIAS レコードより弱い方法です。ALIAS は、完全なファイルを持っていた人、または両方のハッシュでデータを確認した人が署名したものです。正確なハッシュで見つかるため、ファイル名が変わっていても見つかります。候補は推測にすぎません。同じファイルだと保証する人はおらず、名前を変えたコピーは見つからず、検索先のネットワークにファイル名が知られます。そのため ALIAS レコードを先に試します。&lt;/p&gt;&lt;p&gt;追加したハッシュが常に優先されます。候補は、データがそのハッシュに合格するまで 2 パートしか取得できません。別のファイルだと判明した場合は破棄され、ダウンロードは候補なしで続きます。その間はもう 1 つのコピー分の空き容量が必要です。匿名化中は使用しません。eD2K ダウンロードには上のオプションも必要です。&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+105"/>
         <source> days</source>
         <translation> 日</translation>
     </message>
@@ -8332,7 +9102,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">ネットワークの台帳コントラクト: 0x と 16 進数 40 桁。既定値なし。</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+175"/>
         <source>Ledger contract:</source>
         <translation>台帳コントラクト:</translation>
     </message>
@@ -8357,12 +9127,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+8"/>
-        <location line="+1633"/>
+        <location line="+1642"/>
         <source> credits/MiB</source>
         <translation> クレジット/MiB</translation>
     </message>
     <message>
-        <location line="-1640"/>
+        <location line="-1649"/>
         <source>Never pay (receipts only)</source>
         <translation>支払わない（受領証のみ）</translation>
     </message>
@@ -8516,12 +9286,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+1"/>
         <location line="+6"/>
-        <location line="+885"/>
+        <location line="+883"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location line="-881"/>
+        <location line="-879"/>
         <source>Followed name lists (the first one wins)</source>
         <translation>フォロー中の名前リスト（最初のものが優先）</translation>
     </message>
@@ -8607,12 +9377,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1506"/>
+        <location line="+1515"/>
         <source>not read yet</source>
         <translation>未読み取り</translation>
     </message>
     <message>
-        <location line="-1502"/>
+        <location line="-1511"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>アカウントが残高不足（マイナス）です。続けるには新しいクレジットキーが必要です。</translation>
     </message>
@@ -8851,7 +9621,7 @@ Export?</source>
         <translation>コアから応答がありません</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+95"/>
         <source>%1 credits</source>
         <translation>%1 クレジット</translation>
     </message>
@@ -9039,13 +9809,47 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>（更新 %1 はホスターのダウンロードが停止するまで待機中）</translation>
     </message>
     <message>
-        <location line="+39"/>
-        <location line="+550"/>
+        <location line="+41"/>
+        <source>Not checked</source>
+        <translation>未確認</translation>
+    </message>
+    <message>
+        <location line="+679"/>
+        <source>Other networks of a download</source>
+        <translation>ダウンロードの他のネットワーク</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>An ed3k download whose file is also in a torrent, a Usenet post or at a file hoster fetches it there too, that file only. Every byte is checked under its ed3k hash.</source>
+        <translation>ファイルがトレント、Usenet の投稿、ファイルホスターにもある ed3k ダウンロードは、そこからもそのファイルだけを取得します。すべてのバイトは ed3k ハッシュで検証されます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Ask which other files of the set to download</source>
+        <translation>セットの他のどのファイルをダウンロードするか確認する</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>When the file is found in a set with other files (the rest of a torrent or post), ask which of them to download too. Off: that file only.</source>
+        <translation>ファイルが他のファイルを含むセット（トレントや投稿の残り）で見つかったとき、どれも一緒にダウンロードするか確認します。オフ：そのファイルのみ。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hoster links only with a premium account</source>
+        <translation>ホスターのリンクはプレミアムアカウントがある場合のみ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uses the hoster links of a set only at hosters with a premium or multi-hoster account set up under Hoster. Free downloads wait and ask for puzzles, which these background downloads never show.</source>
+        <translation>セットのホスターリンクは、ホスターでプレミアムまたはマルチホスターのアカウントを設定したホスターでのみ使用します。無料ダウンロードは待ち時間やパズルを求めますが、これらのバックグラウンドダウンロードは表示しません。</translation>
+    </message>
+    <message>
+        <location line="+224"/>
         <source>Not reachable</source>
         <translation>接続できません</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-868"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>単一転送モード (ed3k のみ)</translation>
     </message>
@@ -9068,12 +9872,12 @@ Off: they are never shared there, also inside the incoming folder.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+187"/>
+        <location line="+189"/>
         <source>Service</source>
         <translation>サービス</translation>
     </message>
     <message>
-        <location line="-170"/>
+        <location line="-172"/>
         <source>Add captcha solver</source>
         <translation>キャプチャ解決サービスを追加</translation>
     </message>
@@ -9112,7 +9916,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="vanished">アカウントがプレミアムの間のみ。他の ed3k ユーザーがピースごとにクレジットを支払います。ログイン情報がこのコンピューターの外に出ることはありません。ホスターには、ダウンロードする側が選んだものをあなたのアカウントとアドレスが取得していると見えます。すべてのリンクはホスターログに記録されます。キャッシュをシードすると、このコンピューターはそれらのファイルの公開ソースになります。</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+114"/>
         <source>Checked %1</source>
         <translation>確認日時 %1</translation>
     </message>
@@ -9133,12 +9937,12 @@ A few pieces are downloaded a second time from a proxy in another network. One t
 一部のピースは別のネットワークのプロキシからもう一度ダウンロードされます。異なるバイトを送ったプロキシは二度と使われません。</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+104"/>
         <source>Waiting for the confirmation code...</source>
         <translation>確認コードを待機中...</translation>
     </message>
     <message>
-        <location line="+139"/>
+        <location line="+135"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>ローカルネットワーク内のed3kピアには速度制限をかけない</translation>
     </message>
@@ -9156,7 +9960,7 @@ A few pieces are downloaded a second time from a proxy in another network. One t
         <translation type="vanished">eD2Kがオフでない間、ed3kのhelloにeD2Kビットを設定します。相手のクライアント詳細のed3kタブに「eD2K: はい」と表示されます。</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+157"/>
         <source>Log in at %1</source>
         <translation>%1 にログイン</translation>
     </message>
@@ -9260,17 +10064,17 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-606"/>
         <source>Download through these multi-hosters</source>
         <translation>これらのマルチホスター経由でダウンロード</translation>
     </message>
     <message>
-        <location line="-637"/>
+        <location line="-606"/>
         <source>&lt;p&gt;&lt;b&gt;The ledger is public.&lt;/b&gt; For every pair of credit addresses it shows how much one downloaded from the other, on which day, and what was paid; no file, host or node ID. Your node tells its credit address to every peer that opens a file stream to it.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Hidden (anonymous) use&lt;/b&gt; needs a credit address of its own that is never used outside the anonymous path; never move credits or gas coin between that address and this one, and never burn for it: a transfer is a public link for good.&lt;/p&gt;&lt;p&gt;A remote ledger endpoint sees your IP address and every credit address it is asked about; the calls go through the proxy you configured.&lt;/p&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;p&gt;&lt;b&gt;台帳は公開されています。&lt;/b&gt;クレジットアドレスの各組について、一方が他方からどれだけダウンロードしたか、どの日に、いくら支払われたかが表示されます。ファイル、ホスト、ノード ID は含まれません。あなたのノードは、ファイルストリームを開くすべてのピアに自分のクレジットアドレスを伝えます。&lt;/p&gt;&lt;p&gt;&lt;b&gt;非公開（匿名）での利用&lt;/b&gt;には、匿名経路以外では一切使わない専用のクレジットアドレスが必要です。そのアドレスとこのアドレスの間でクレジットやガスコインを移動しないでください。また、そのアドレスのためにバーンしないでください。送金は永久に残る公開の結び付きです。&lt;/p&gt;&lt;p&gt;リモートの台帳エンドポイントは、あなたの IP アドレスと、問い合わせを受けたすべてのクレジットアドレスを見ることができます。呼び出しは設定したプロキシを経由します。&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+351"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -9304,15 +10108,16 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="vanished">アカウントの1日のトラフィックのうち他者に販売する割合。</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <location line="+148"/>
+        <location line="-1183"/>
+        <location line="+1194"/>
+        <location line="+150"/>
         <location line="+33"/>
         <location line="+45"/>
         <source> GiB</source>
         <translation> GiB</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>Traffic left that is kept for your own downloads.</source>
         <translation>自分のダウンロード用に残しておくトラフィック。</translation>
     </message>
@@ -9345,7 +10150,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="vanished">アカウントがプレミアムの間のみ。他の ed3k ユーザーはピースごとにクレジットを支払います。ログイン情報はこのコンピューターから出ません。ホスターの規約は通常トラフィックの転売を禁止しており、アカウントが停止されることがあります。ホスターには購入者が選んだものをあなたのアカウントとアドレスが取得しているように見えます。すべてのリンクはホスターログに記録されます。キャッシュをシードすると、このコンピューターはそれらのファイルの公開ソースになります。</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+95"/>
         <source>A link of a hoster without a premium account of its own here goes through the first multi-hoster below that downloads that hoster and has quota left.</source>
         <translation>ここに独自のプレミアムアカウントがないホスターのリンクは、そのホスターに対応し残りクォータがある下の最初のマルチホスターを経由します。</translation>
     </message>
@@ -9559,7 +10364,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>サイズの%1倍</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Waiting for the login in the browser...</source>
         <translation>ブラウザーでのログインを待っています...</translation>
     </message>
@@ -9569,7 +10374,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>ログインの CAPTCHA を解いています...</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+401"/>
         <source>No password stored</source>
         <translation>パスワードが保存されていません</translation>
     </message>
@@ -9579,7 +10384,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>ログインの CAPTCHA が解けませんでした。もう一度確認するか、CAPTCHA 解決サービスを追加してください</translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="-256"/>
         <source>Kad publishing</source>
         <translation>Kad 公開</translation>
     </message>
@@ -9624,7 +10429,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="vanished">ダウンロードした分の受領書に署名し(これによりアップロードする側がクレジットを得ます)、高速ダウンロードとプロキシダウンロードを可能にします。選ばない限り支払いはありません。アップロードは常にクレジットを得ます。</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+65"/>
         <source>What credits show to others</source>
         <translation>クレジットが他者に見せるもの</translation>
     </message>
@@ -9639,7 +10444,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation>有効ですが、他のホスターはダウンロードできません</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-278"/>
         <source>Warning: Do not change these settings unless you know what you are doing. Otherwise you can easily make things worse for yourself. eMule will run fine without adjusting any of these settings.</source>
         <translation>警告：何をしているか分かっていない限り、これらの設定を変更しないでください。さもないと、問題を悪化させる可能性があります。eMule はこれらの設定を調整しなくても正常に動作します。</translation>
     </message>
@@ -9671,8 +10476,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>空き RAM がこれ未満なら使用中のハッシュのみ保持</translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+223"/>
+        <location line="-220"/>
+        <location line="+220"/>
         <source>Never</source>
         <translation>なし</translation>
     </message>
@@ -9767,7 +10572,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>このコンピューターがダウンロードしたものはホスターだけが知ります (ログを提出することはあり得ます)。公開の一覧はありません。そのダウンロードリンクは匿名キーでは配布されません。</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+35"/>
         <source>Autostart highspeed download</source>
         <translation>高速ダウンロードを自動開始</translation>
     </message>
@@ -9841,12 +10646,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>高速ダウンロードは停止中。残高: %1</translation>
     </message>
     <message>
-        <location line="-1165"/>
+        <location line="-1174"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-844"/>
+        <location line="-913"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation>コアで ed3k ノード（packmule）を eD2K UDP ポートまたは専用ポートで実行します。Kad で他のノードを見つけ、共有ファイルを提供します。</translation>
     </message>
@@ -9856,7 +10661,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+45"/>
-        <location line="+724"/>
+        <location line="+793"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -9866,7 +10671,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>eD2K 互換</translation>
     </message>
     <message>
-        <location line="-760"/>
+        <location line="-829"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation>eD2K と ed3k で 1 つのポートを使い、このクライアントが ed3k にも対応することを eD2K ピアに伝えるユーザーハッシュを使います。</translation>
     </message>
@@ -9891,7 +10696,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>各 eD2K ダウンロードの ed3k コピーを eD2K ハッシュで探し、足りない部分をそこからも取得します。ed3k も話すソースは ed3k 経由で使います。</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+5"/>
+        <source>&lt;p&gt;eD2K, ed3k and torrent downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have exactly the same size and a like name. Search results found on eD2K and as a torrent are shown as one row.&lt;/p&gt;&lt;p&gt;This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. So ALIAS records are tried first.&lt;/p&gt;&lt;p&gt;The hash you added always wins: a candidate may only fetch two parts (or pieces) until its data passes that hash. If it turns out to be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. Not used while hiding. eD2K downloads need the option above too.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;ソースが不足している eD2K / ed3k / torrent ダウンロードは、サイズが完全に同じで名前が似ている他のネットワーク (ed3k、eD2K、torrent) のファイルも試します。eD2K と torrent の両方で見つかった検索結果は 1 行で表示されます。&lt;/p&gt;&lt;p&gt;これは ALIAS レコードより弱い方法です。ALIAS は、完全なファイルを持っていた人、または両方のハッシュでデータを確認した人が署名したものです。正確なハッシュで見つかるため、ファイル名が変わっていても見つかります。候補は推測にすぎません。同じファイルだと保証する人はおらず、名前を変えたコピーは見つからず、検索先のネットワークにファイル名が知られます。そのため ALIAS レコードを先に試します。&lt;/p&gt;&lt;p&gt;追加したハッシュが常に優先されます。候補は、データがそのハッシュに合格するまで 2 パート (またはピース) しか取得できません。別のファイルだと判明した場合は破棄され、ダウンロードは候補なしで続きます。その間はもう 1 つのコピー分の空き容量が必要です。匿名化中は使用しません。eD2K ダウンロードには上のオプションも必要です。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location line="+55"/>
         <source>UDP port of the ed3k node. On the eD2K UDP port it shares that socket. A change restarts the node.</source>
         <translation>ed3k ノードの UDP ポート。eD2K UDP ポートと同じ場合はそのソケットを共有します。変更するとノードが再起動します。</translation>
     </message>
@@ -9941,7 +10751,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>台帳の JSON-RPC エンドポイント。1 行に 1 つの URL で、異なる運営者のものが最適です。設定したプロキシを経由します。エンドポイントがない場合、受領証は署名・保管されますが、何も提供・決済されません。</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+340"/>
         <source>No credit key yet: one is made once the ledger is known.</source>
         <translation>クレジットキーはまだありません: 台帳が分かると作成されます。</translation>
     </message>
@@ -9964,7 +10774,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">%1.%2 クレジット</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+118"/>
         <source>Proxy download</source>
         <translation>プロキシダウンロード</translation>
     </message>
@@ -10027,12 +10837,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+581"/>
+        <location line="+550"/>
         <source>Browse...</source>
         <translation>参照...</translation>
     </message>
     <message>
-        <location line="-579"/>
+        <location line="-548"/>
         <source>Java program</source>
         <translation>Java プログラム</translation>
     </message>
@@ -10063,17 +10873,17 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+258"/>
+        <location line="+225"/>
         <source>Publish hoster links</source>
         <translation>ホスターのリンクを公開</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-223"/>
         <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
         <translation>ダウンロードしたファイルはどちらの場合も共有されます。公開すると、そのリンクは ed3k で見つかり、他のノードに渡されます。ホスター上のファイルを守っているのはリンクだけであることが多いです。</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+219"/>
         <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
         <translation>&lt;p&gt;ホスターリンクの共有とは、リンクのファイルをダウンロードして検証した後、そのリンクを ed3k で公開し、同じファイルをダウンロードする他のノードに渡すことです。&lt;/p&gt;&lt;p&gt;ホスター上のファイルを非公開に保っているのはリンクだけ、ということがよくあります。リンクを知る人は ed3k でそのファイルを見つけられ、誰でもあなたが共有するファイルのリンクを見つけられます。&lt;/p&gt;&lt;p&gt;ホスターのリンクを公開しますか?&lt;/p&gt;</translation>
     </message>
@@ -10086,7 +10896,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">ダウンロードしたファイルはどちらの場合も共有されます。公開しない場合、そのリンクは公開されず他のノードにも渡されません。ホスター上のファイルを守っているのはリンクだけ、ということがよくあります。</translation>
     </message>
     <message>
-        <location line="-247"/>
+        <location line="-214"/>
         <source>Accounts</source>
         <translation>アカウント</translation>
     </message>
@@ -10098,27 +10908,27 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     <message>
         <location line="-107"/>
         <location line="+110"/>
-        <location line="+495"/>
+        <location line="+464"/>
         <source>Hoster</source>
         <translation>ホスター</translation>
     </message>
     <message>
-        <location line="-495"/>
-        <location line="+304"/>
-        <location line="+187"/>
+        <location line="-464"/>
+        <location line="+271"/>
+        <location line="+189"/>
         <source>User</source>
         <translation>ユーザー</translation>
     </message>
     <message>
-        <location line="-491"/>
-        <location line="+304"/>
-        <location line="+187"/>
+        <location line="-460"/>
+        <location line="+271"/>
+        <location line="+189"/>
         <location line="+4"/>
         <source>Status</source>
         <translation>ステータス</translation>
     </message>
     <message>
-        <location line="-237"/>
+        <location line="-239"/>
         <source>Add...</source>
         <translation>追加...</translation>
     </message>
@@ -10133,12 +10943,112 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>確認</translation>
     </message>
     <message>
-        <location line="-175"/>
+        <location line="-142"/>
         <source>This build has no hoster resolver: hoster links are stored and passed on, but not downloaded.</source>
         <translation>このビルドにはホスターリゾルバーがありません: ホスターリンクは保存・転送されますが、ダウンロードはされません。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="-972"/>
+        <source>Media server (chaintube host)</source>
+        <translation>メディアサーバー（chaintube ホスト）</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Serve videos and files of ed3k sets to the web players of these sites</source>
+        <translation>これらのサイトの Web プレーヤーに ed3k セットの動画とファイルを提供する</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pages of the sites below may play ed3k links through this node over HTTP. Off by default.</source>
+        <translation>下記サイトのページは、このノードを通じて HTTP で ed3k リンクを再生できます。既定ではオフ。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>One site per line: https://site.example (that address), site.example (http and https) or *.site.example (its subdomains). Pages of other sites get nothing.</source>
+        <translation>1 行に 1 サイト: https://site.example（そのアドレス）、site.example（http と https）、*.site.example（そのサブドメイン）。他のサイトのページには何も返しません。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sites served:</source>
+        <translation>提供先サイト:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>TCP port of the media server. A web player&apos;s setting names it.</source>
+        <translation>メディアサーバーの TCP ポート。Web プレーヤーの設定で指定します。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Port:</source>
+        <translation>ポート：</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Addresses listened on, separated by spaces. 127.0.0.1 ::1 serves this computer only; other addresses (* for all) make this node a public host.</source>
+        <translation>待ち受けるアドレス（スペース区切り）。127.0.0.1 ::1 はこのコンピューターのみ。他のアドレス（* はすべて）にするとこのノードは公開ホストになります。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Listen on:</source>
+        <translation>待ち受け:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Names this server answers to besides its addresses and localhost, separated by spaces: a public host reached by name. Other names are refused.</source>
+        <translation>アドレスと localhost 以外にこのサーバーが応答する名前（スペース区切り）: 名前で到達する公開ホスト用。他の名前は拒否されます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Host names:</source>
+        <translation>ホスト名:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Nobody: only what is held here</source>
+        <translation>誰も不可: ここにあるものだけ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The sites above and players on this computer</source>
+        <translation>上記のサイトとこのコンピューター上のプレーヤー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Anyone</source>
+        <translation>誰でも</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Who may make this node download a set or file it does not hold yet.</source>
+        <translation>まだ持っていないセットやファイルをこのノードにダウンロードさせてよい相手。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fetch for:</source>
+        <translation>取得を許可:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Disk space for sets fetched for players; the ones played longest ago go first. They are shared while kept.</source>
+        <translation>プレーヤー用に取得したセットのディスク容量。最も前に再生したものから削除されます。保持中は共有されます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cache:</source>
+        <translation>キャッシュ:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Asked of clients that are not on this computer (?token= or Authorization: Bearer). Empty: none, any client may read.</source>
+        <translation>このコンピューター以外のクライアントに要求します（?token= または Authorization: Bearer）。空欄: なし、どのクライアントも読み取り可。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Token:</source>
+        <translation>トークン：</translation>
+    </message>
+    <message>
+        <location line="+944"/>
         <source>The resolver is ready.</source>
         <translation>リゾルバーの準備ができました。</translation>
     </message>
@@ -10188,7 +11098,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>ホスターからのダウンロードが許可されると Java を検索します。</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+46"/>
         <source>Allow downloads from file hosters and apply first.</source>
         <translation>先にファイルホスターからのダウンロードを許可して適用してください。</translation>
     </message>
@@ -10244,7 +11154,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">%2 の %1 のパスワード:</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="-174"/>
+        <location line="+272"/>
         <source>Checking...</source>
         <translation>確認中...</translation>
     </message>
@@ -10252,7 +11163,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
 <context>
     <name>eMule::Ed3kOwnSetDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+99"/>
+        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+100"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k セットを作成...</translation>
     </message>
@@ -10263,12 +11174,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+177"/>
+        <location line="+191"/>
         <source>Shared (%1)</source>
         <translation>共有 (%1)</translation>
     </message>
     <message>
-        <location line="-173"/>
+        <location line="-187"/>
         <location line="+30"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
@@ -10298,12 +11209,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+149"/>
+        <location line="+163"/>
         <source>ed3k Set (%1)</source>
         <translation>ed3k セット (%1)</translation>
     </message>
     <message>
-        <location line="-127"/>
+        <location line="-141"/>
         <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
         <translation>このフォルダー以下のすべてのファイルがセットに含まれます。隠しファイルは除外されます。「新しいバージョンを公開」はその時点のフォルダーの状態を使います。</translation>
     </message>
@@ -10343,12 +11254,32 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>支払済み</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Part of another&apos;s set</source>
+        <translation>他人のセットのパート</translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Terms...</source>
         <translation>条件...</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+14"/>
+        <source>Set link:</source>
+        <translation>セットリンク:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3kcert:… (only when the set wants one)</source>
+        <translation>ed3kcert:…(セットが求める場合のみ)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Certificate:</source>
+        <translation>証明書：</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>File types for followers:</source>
         <translation>フォロワー向けファイル形式:</translation>
     </message>
@@ -10373,7 +11304,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+83"/>
         <source>Only who has the link finds and reads the set; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
         <translation>リンクを持つ人だけがセットを見つけて読めます。ファイルは封印された状態で共有されます。リンクは鍵です: 持つべき人だけに渡してください。</translation>
     </message>
@@ -10381,6 +11312,11 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <location line="+3"/>
         <source>Everyone sees the list and the price; the files are sealed, buyers with a pass open them. Passes are issued in Options → ed3k → Selling.</source>
         <translation>誰でもリストと価格を見られます。ファイルは封印されており、パスを持つ購入者が開けます。パスは オプション → ed3k → 販売 で発行します。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Your files appear in the other author&apos;s set, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
+        <translation>あなたのファイルは、他の作者がパート用に開いたフォルダの下に、そのセット内で表示されます。パートには専用のキーがあり、所有者は禁止できます。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10395,8 +11331,10 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     <message>
         <location line="+10"/>
         <location line="+4"/>
-        <location line="+17"/>
-        <location line="+11"/>
+        <location line="+4"/>
+        <location line="+20"/>
+        <location line="+10"/>
+        <location line="+7"/>
         <location line="+3"/>
         <location line="+20"/>
         <location line="+7"/>
@@ -10404,7 +11342,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>ed3k セット</translation>
     </message>
     <message>
-        <location line="-62"/>
+        <location line="-75"/>
         <source>Please enter a name for the set.</source>
         <translation>セットの名前を入力してください。</translation>
     </message>
@@ -10414,12 +11352,22 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>セットが空です。先にファイルを追加してください。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+4"/>
+        <source>Please paste the link of the set your part goes to.</source>
+        <translation>パートを追加するセットのリンクを貼り付けてください。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>The set was not published: %1</source>
         <translation>セットは公開されませんでした: %1</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
+        <source>Your part is being published. Followers of the set see it after their next check.</source>
+        <translation>パートを公開しています。セットのフォロワーは次回の確認後に表示されます。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>The set is being published. Its link was copied to the clipboard:
 %1</source>
         <translation>セットを公開中です。リンクをクリップボードにコピーしました:
@@ -10448,7 +11396,7 @@ Sell it from My ed3k Sets.</source>
 <context>
     <name>eMule::Ed3kOwnSetsView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+45"/>
+        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+46"/>
         <source>Hidden</source>
         <translation>隠し</translation>
     </message>
@@ -10456,6 +11404,11 @@ Sell it from My ed3k Sets.</source>
         <location line="+2"/>
         <source>Paid</source>
         <translation>支払済み</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Part</source>
+        <translation>パート</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10511,12 +11464,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+122"/>
+        <location line="+161"/>
         <source>Copy Link</source>
         <translation>リンクをコピー</translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-160"/>
         <source>Rename...</source>
         <translation>名前変更...</translation>
     </message>
@@ -10542,12 +11495,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+197"/>
+        <location line="+236"/>
         <source>Stop Selling</source>
         <translation>販売を停止</translation>
     </message>
     <message>
-        <location line="-192"/>
+        <location line="-231"/>
         <source>Share Under Anonymous Key...</source>
         <translation>匿名キーで共有...</translation>
     </message>
@@ -10557,9 +11510,55 @@ Sell it from My ed3k Sets.</source>
         <translation>ノードキーで共有...</translation>
     </message>
     <message>
+        <location line="+7"/>
+        <source>Certificate...</source>
+        <translation>証明書...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copy Author Key</source>
+        <translation>作者キーをコピー</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Visitor Parts...</source>
+        <translation>訪問者パート...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Co-owners...</source>
+        <translation>共同所有者...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Hand Over Folder...</source>
+        <translation>フォルダを委ねる...</translation>
+    </message>
+    <message>
         <location line="+3"/>
+        <location line="+342"/>
+        <source>Take Back Folder</source>
+        <translation>フォルダを取り戻す</translation>
+    </message>
+    <message>
+        <location line="-334"/>
         <source>Unpublish...</source>
         <translation>公開を取り消す...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Issue Certificate...</source>
+        <translation>証明書を発行...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Join as Co-owner...</source>
+        <translation>共同所有者として参加...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>My Author Keys...</source>
+        <translation>自分の作者キー...</translation>
     </message>
     <message>
         <location line="+27"/>
@@ -10582,12 +11581,22 @@ Sell it from My ed3k Sets.</source>
         <translation>%1 (失敗)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
+        <source>%1 (co-owner)</source>
+        <translation>%1 (共同所有者)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 (shared)</source>
+        <translation>%1 (共有)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>%1 (anonymous)</source>
         <translation>%1 (匿名)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Not sold</source>
         <translation>販売なし</translation>
     </message>
@@ -10704,6 +11713,117 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <location line="+6"/>
         <source>The set was not moved to the other key.</source>
         <translation>セットはもう一方のキーに移動されませんでした。</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>The rules of visitor parts were not set.</source>
+        <translation>訪問者パートのルールを設定できませんでした。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+26"/>
+        <source>Co-owners</source>
+        <translation>共同所有者</translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the set on their own. Empty: you alone.</source>
+        <translation>共同所有者キーを1行に1つ(各自は「自分の作者キー」で確認できます)。各共同所有者は単独でセットの新しいバージョンを公開します。空欄: あなただけ。</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>The co-owners were not set.</source>
+        <translation>共同所有者を設定できませんでした。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The invitation was copied to the clipboard. Send it to the co-owners; they open it with Join as Co-owner.</source>
+        <translation>招待状をクリップボードにコピーしました。共同所有者に送ってください。「共同所有者として参加」で開けます。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The folder was not handed over.</source>
+        <translation>フォルダを委ねられませんでした。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Take back &quot;%1&quot;? It leaves the set with the next version.</source>
+        <translation>「%1」を取り戻しますか?次のバージョンでセットから外れます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The folder was not taken back.</source>
+        <translation>フォルダを取り戻せませんでした。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Certificate</source>
+        <translation>証明書</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No certificate yet.</source>
+        <translation>証明書はまだありません。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Certified as &quot;%1&quot;.</source>
+        <translation>「%1」として認証済み。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send the issuer your author key (Copy Author Key), then paste the certificate here. Empty: none.</source>
+        <translation>作者キー(「作者キーをコピー」)を発行者に送り、証明書をここに貼り付けてください。空欄: なし。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The certificate was not taken.</source>
+        <translation>証明書を受け付けませんでした。</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>No certificate was issued.</source>
+        <translation>証明書は発行されませんでした。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issue Certificate</source>
+        <translation>証明書を発行</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The certificate was copied to the clipboard. Send it to the author.</source>
+        <translation>証明書をクリップボードにコピーしました。作者に送ってください。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The set was not joined.</source>
+        <translation>セットに参加できませんでした。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The keys are not available.</source>
+        <translation>キーを取得できません。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Co-owner key: %1</source>
+        <translation>共同所有者キー: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Issuer key: %1</source>
+        <translation>発行者キー: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>My Author Keys</source>
+        <translation>自分の作者キー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Owners add your co-owner key; sets name your issuer key to take authors you certify. Copy:</source>
+        <translation>所有者はあなたの共同所有者キーを追加し、セットはあなたが認証した作者を受け入れるためにあなたの発行者キーを指定します。コピー:</translation>
     </message>
 </context>
 <context>
@@ -10823,7 +11943,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 <context>
     <name>eMule::Ed3kRoomFinder</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+60"/>
+        <location filename="../src/gui/panels/Ed3kRoomFinder.cpp" line="+61"/>
         <source>Words of the room title</source>
         <translation>ルームのタイトルの単語</translation>
     </message>
@@ -10841,6 +11961,16 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <location line="+1"/>
         <source>Search friends&apos; rooms</source>
         <translation>友達の部屋を検索</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Clear</source>
+        <translation>クリア</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Remove the rooms found by searching. Rooms your friends recommend stay</source>
+        <translation>検索で見つかったルームを削除します。フレンドのおすすめルームは残ります</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -10868,7 +11998,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>掲載期限</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+97"/>
         <source>(no title)</source>
         <translation>(タイトルなし)</translation>
     </message>
@@ -10893,7 +12023,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>自分の部屋</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>The ed3k node is not running</source>
         <translation>ed3k ノードが動作していません</translation>
     </message>
@@ -10903,7 +12033,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>3 文字以上の単語を入力してください</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+46"/>
         <source>A search for friends&apos; rooms is running</source>
         <translation>友達の部屋を検索中です</translation>
     </message>
@@ -10958,7 +12088,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         </translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+30"/>
         <source>Open</source>
         <translation>オープン</translation>
     </message>
@@ -11253,7 +12383,7 @@ It opens only when you click it again.</source>
 <context>
     <name>eMule::Ed3kRoomTab</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+143"/>
+        <location filename="../src/gui/panels/Ed3kRoomTab.cpp" line="+144"/>
         <source>ed3k room %1</source>
         <translation>ed3k ルーム %1</translation>
     </message>
@@ -11293,12 +12423,22 @@ It opens only when you click it again.</source>
         <translation>モデレーター</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+154"/>
         <source>Reply</source>
         <translation>返信</translation>
     </message>
     <message>
+        <location line="+3"/>
+        <source>Edit...</source>
+        <translation>編集...</translation>
+    </message>
+    <message>
         <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>メッセージを削除...</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Unmute %1</source>
         <translation>%1 のミュートを解除</translation>
     </message>
@@ -11318,12 +12458,23 @@ It opens only when you click it again.</source>
         <translation>返信をキャンセル</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+45"/>
+        <location line="+10"/>
+        <source>Message deleted</source>
+        <translation>メッセージは削除されました</translation>
+    </message>
+    <message>
+        <location line="-2"/>
         <source>answer to a post not held</source>
         <translation>保持していない投稿への返信</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+22"/>
+        <source>(edited)</source>
+        <translation>(編集済み)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>This room is closed and you are not admitted yet. Send this member key to a moderator:</source>
         <translation>このルームはクローズドで、まだ承認されていません。このメンバーキーをモデレーターに送ってください:</translation>
     </message>
@@ -11795,15 +12946,159 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
 </context>
 <context>
+    <name>eMule::Ed3kSetMountDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kSetAuthorDialogs.cpp" line="-126"/>
+        <source>Hand Over Folder</source>
+        <translation>フォルダを委ねる</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A folder of this set shows another author&apos;s set: whatever they publish there appears in yours. Download their set first; the version you hold is named.</source>
+        <translation>このセットのフォルダに他の作者のセットを表示します。その作者がそこに公開したものはあなたのセットに現れます。先にそのセットをダウンロードしてください。保持しているバージョンが記録されます。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>e.g. music/live</source>
+        <translation>例: music/live</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder:</source>
+        <translation>フォルダ:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Their set&apos;s link:</source>
+        <translation>相手のセットのリンク:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Size limit:</source>
+        <translation>サイズ上限:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File limit:</source>
+        <translation>ファイル数上限:</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kSetRulesDialog</name>
+    <message>
+        <location line="-218"/>
+        <location line="+8"/>
+        <source>no limit</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Visitor Parts of &quot;%1&quot;</source>
+        <translation>「%1」の訪問者パート</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Others may add parts to this set</source>
+        <translation>他の人がこのセットにパートを追加できる</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Each author publishes their part under their own key; followers see it below the folder named here. Authors you ban or limit lose their parts with the next version.</source>
+        <translation>各作者は自分のキーでパートを公開し、フォロワーはここで指定したフォルダの下に表示されます。禁止または制限した作者のパートは次のバージョンで外れます。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>e.g. guestbook</source>
+        <translation>例: guestbook</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder of the parts:</source>
+        <translation>パートのフォルダ:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Size per part:</source>
+        <translation>パートあたりのサイズ:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Files per part:</source>
+        <translation>パートあたりのファイル数:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Issuers (empty: anyone may post)</source>
+        <translation>発行者(空欄: 誰でも投稿可)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Issuer Key</source>
+        <translation>発行者キー</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+23"/>
+        <source>Size (MiB)</source>
+        <translation>サイズ (MiB)</translation>
+    </message>
+    <message>
+        <location line="-23"/>
+        <location line="+23"/>
+        <source>Files</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Authors (bans and limits)</source>
+        <translation>作者(禁止と制限)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Node ID</source>
+        <translation>ノード ID</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Banned</source>
+        <translation>BAN済み</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Refuse Versions Below</source>
+        <translation>これ未満のバージョンを拒否</translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>Please name the folder of the parts.</source>
+        <translation>パートのフォルダ名を入力してください。</translation>
+    </message>
+</context>
+<context>
     <name>eMule::Ed3kSetsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+109"/>
-        <location line="+1324"/>
+        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+112"/>
+        <location line="+1337"/>
         <source>ed3k Sets</source>
         <translation>ed3k セット</translation>
     </message>
     <message>
-        <location line="-1313"/>
+        <location line="-1326"/>
         <source>Name</source>
         <translation>名前</translation>
     </message>
@@ -11872,12 +13167,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     <message>
         <location line="+4"/>
         <location line="+53"/>
-        <location line="+569"/>
+        <location line="+582"/>
         <source>Buy Pass...</source>
         <translation>パスを購入...</translation>
     </message>
     <message>
-        <location line="-620"/>
+        <location line="-633"/>
         <source>Enter Pass...</source>
         <translation>パスを入力...</translation>
     </message>
@@ -11963,12 +13258,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+597"/>
+        <location line="+610"/>
         <source>Sell...</source>
         <translation>販売...</translation>
     </message>
     <message>
-        <location line="-596"/>
+        <location line="-609"/>
         <source>Sells this channel as a paid subscription: every segment is sealed, viewers need a pass.</source>
         <translation>このチャンネルを有料サブスクリプションとして販売します: すべてのセグメントが封印され、視聴者にはパスが必要です。</translation>
     </message>
@@ -11978,7 +13273,7 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>ライブストリーム</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+74"/>
         <source>(hidden)</source>
         <translation>(非表示)</translation>
     </message>
@@ -12347,7 +13642,7 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>フォルダ:</translation>
     </message>
     <message>
-        <location line="-934"/>
+        <location line="-947"/>
         <source>New files:</source>
         <translation>新しいファイル:</translation>
     </message>
@@ -12369,7 +13664,17 @@ Download automatically: new files of the chosen file types download as they come
         <translation>フォルダーを変更...</translation>
     </message>
     <message>
-        <location line="+272"/>
+        <location line="+86"/>
+        <source>How to broadcast and watch live streams (emule-qt.org)</source>
+        <translation>ライブ配信の方法と視聴方法 (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How to follow and publish ed3k sets (emule-qt.org)</source>
+        <translation>ed3k セットのフォローと公開の方法 (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+198"/>
         <source>Download automatically</source>
         <translation>自動ダウンロード</translation>
     </message>
@@ -13051,7 +14356,7 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+216"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+222"/>
         <source>Magnet Link</source>
         <translation>マグネットリンク</translation>
     </message>
@@ -13112,7 +14417,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+48"/>
+        <location line="+100"/>
         <source>ed3k set</source>
         <translation>ed3k セット</translation>
     </message>
@@ -13141,12 +14446,60 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">ウェブサイトとして開く</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-100"/>
         <source>The set could not be followed.</source>
         <translation>セットをフォローできませんでした。</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+61"/>
+        <source>A page of the ed3k website &quot;%1&quot; wants to publish a post as you:</source>
+        <translation>ed3k ウェブサイト「%1」のページが、あなたとして投稿を公開しようとしています:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>(no title)</source>
+        <translation>(タイトルなし)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>It is signed with a new key of its own for this site.</source>
+        <translation>このサイト専用の新しい鍵で署名されます。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>It is signed with your author key for this site:
+%1</source>
+        <translation>このサイト用のあなたの作者鍵で署名されます:
+%1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Certified name: %1</source>
+        <translation>認証された名前: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The files are shared and found by everyone who opens the site. Publish it?</source>
+        <translation>ファイルは共有され、サイトを開いた全員が見つけられます。公開しますか?</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+16"/>
+        <source>Post to an ed3k website</source>
+        <translation>ed3k ウェブサイトへの投稿</translation>
+    </message>
+    <message>
+        <location line="-13"/>
+        <source>Publish</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Discard</source>
+        <translation>破棄</translation>
+    </message>
+    <message>
+        <location line="+72"/>
         <location line="+3"/>
         <location line="+12"/>
         <source>ed3k node</source>
@@ -13242,52 +14595,52 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 <context>
     <name>eMule::FileDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+242"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+243"/>
         <source>File Details: %1</source>
         <translation>ファイル詳細: %1</translation>
     </message>
     <message>
         <location line="-40"/>
-        <location line="+59"/>
+        <location line="+63"/>
         <location line="+7"/>
-        <location line="+169"/>
-        <location line="+543"/>
+        <location line="+170"/>
+        <location line="+545"/>
         <source>General</source>
         <translation>全般</translation>
     </message>
     <message>
-        <location line="-718"/>
+        <location line="-721"/>
         <location line="+7"/>
-        <location line="+712"/>
+        <location line="+715"/>
         <source>File Names</source>
         <translation>ファイル名</translation>
     </message>
     <message>
-        <location line="-778"/>
-        <location line="+60"/>
+        <location line="-785"/>
+        <location line="+64"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+717"/>
         <source>Comments</source>
         <translation>コメント</translation>
     </message>
     <message>
-        <location line="-780"/>
-        <location line="+60"/>
+        <location line="-787"/>
+        <location line="+64"/>
         <location line="+7"/>
-        <location line="+714"/>
+        <location line="+717"/>
         <source>Media Info</source>
         <translation>メディア情報</translation>
     </message>
     <message>
-        <location line="-720"/>
+        <location line="-723"/>
         <location line="+7"/>
-        <location line="+718"/>
+        <location line="+721"/>
         <source>Metadata</source>
         <translation>メタデータ</translation>
     </message>
     <message>
-        <location line="-785"/>
-        <location line="+61"/>
+        <location line="-792"/>
+        <location line="+65"/>
         <location line="+7"/>
         <source>ED2K Link</source>
         <translation>ED2K リンク</translation>
@@ -13295,12 +14648,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+725"/>
+        <location line="+728"/>
         <source>Archive Preview</source>
         <translation>アーカイブのプレビュー</translation>
     </message>
     <message>
-        <location line="-685"/>
+        <location line="-687"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -13325,12 +14678,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>ファイルサイズ</translation>
     </message>
     <message>
-        <location line="-296"/>
+        <location line="-301"/>
         <source>%1   (%2 ago)</source>
         <translation>%1   (%2 前)</translation>
     </message>
     <message>
-        <location line="+240"/>
+        <location line="+245"/>
         <location line="+56"/>
         <source>%1 (%2 Bytes)</source>
         <translation>%1 (%2 Bytes)</translation>
@@ -13380,14 +14733,14 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>作成日時</translation>
     </message>
     <message numerus="yes">
-        <location line="-215"/>
+        <location line="-220"/>
         <source>File Details: %n files</source>
         <translation>
             <numerusform>ファイルの詳細: %n 個のファイル</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+148"/>
         <location line="+62"/>
         <location line="+148"/>
         <location line="+7"/>
@@ -13779,7 +15132,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>リンクオプション</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Include Hashset</source>
         <translation>ハッシュセットを含める</translation>
     </message>
@@ -13810,12 +15163,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     </message>
     <message>
         <location line="+29"/>
-        <location line="+123"/>
+        <location line="+125"/>
         <source>Copy to Clipboard</source>
         <translation>クリップボードにコピー</translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-101"/>
         <source>No other names found in ed3k Kad yet. Opening this tab looks them up.</source>
         <translation>ed3kのKadではまだ他の名前が見つかっていません。このタブを開くと検索します。</translation>
     </message>
@@ -14366,7 +15719,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 <context>
     <name>eMule::FolderLister</name>
     <message>
-        <location filename="../src/gui/utils/FolderLister.cpp" line="+121"/>
+        <location filename="../src/gui/utils/FolderLister.cpp" line="+182"/>
         <source>Add UNC Share</source>
         <translation>UNC 共有を追加</translation>
     </message>
@@ -14389,7 +15742,7 @@ If your ISP tries throttle or block eMule, enabling obfuscation will help to cir
 <context>
     <name>eMule::FolderPickerDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/FolderPickerDialog.cpp" line="+32"/>
+        <location filename="../src/gui/dialogs/FolderPickerDialog.cpp" line="+33"/>
         <source>Folder on the core&apos;s machine:</source>
         <translation>コアのマシン上のフォルダー:</translation>
     </message>
@@ -14617,9 +15970,50 @@ Towards it: %2</source>
     </message>
 </context>
 <context>
+    <name>eMule::GrabberAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+32"/>
+        <source>Add links to the Link Grabber</source>
+        <translation>LinkGrabber にリンクを追加</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links, or text with links in it:</source>
+        <translation>リンク、またはリンクを含むテキスト:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All links found go into one package of this name</source>
+        <translation>見つかったすべてのリンクをこの名前の 1 つのパッケージにまとめます</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Deep crawl: look for hoster links on the pages too</source>
+        <translation>ディープクロール: ページ内のホスターリンクも探す</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
+        <translation>どのプラグインも認識しないリンクは Web ページとして読み込まれ、そこにあるすべてのホスターリンクが追加されます。時間がかかります。</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HashProgressBar</name>
+    <message>
+        <location filename="../src/gui/controls/HashProgressBar.cpp" line="+40"/>
+        <source>Progress of hashing the shared files, and the time left at the current speed.</source>
+        <translation>共有ファイルのハッシュ計算の進捗と、現在の速度での残り時間。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>%1 (%2 left)</source>
+        <translation>%1（残り %2）</translation>
+    </message>
+</context>
+<context>
     <name>eMule::HighSpeedCreditsLabel</name>
     <message>
-        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+32"/>
+        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+90"/>
         <source>HighSpeed Credits:   %1</source>
         <translation>HighSpeed クレジット:   %1</translation>
     </message>
@@ -14628,12 +16022,32 @@ Towards it: %2</source>
         <translation type="vanished">クレジットがオフの間は不明です。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
+        <source>HighSpeed Credits:   %1 (%2 pending)</source>
+        <translation>HighSpeed クレジット:   %1 (保留中 %2)</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>about %1 h</source>
+        <translation>約 %1 時間</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>about %1 min</source>
+        <translation>約 %1 分</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>a moment</source>
+        <translation>まもなく</translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>Not in use: %1</source>
         <translation>未使用: %1</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+6"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>アカウントが残高不足（マイナス）です。続けるには新しいクレジットキーが必要です。</translation>
     </message>
@@ -14651,6 +16065,57 @@ Towards it: %2</source>
         <location line="+2"/>
         <source>Earned by uploading over ed3k, spent on high speed and proxy downloads.</source>
         <translation>ed3k でのアップロードで獲得し、高速ダウンロードとプロキシダウンロードに使います。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Pending: %1 earned, %2 spent</source>
+        <translation>保留中: 獲得 %1、使用 %2</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Earning: %1 credits/h</source>
+        <translation>獲得ペース: %1 クレジット/時</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Settling now...</source>
+        <translation>精算中...</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No gas: a peer is asked to settle them</source>
+        <translation>ガスなし: ピアに精算を依頼します</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Next settlement in %1</source>
+        <translation>次の精算まで %1</translation>
+    </message>
+    <message>
+        <source>Pending: %1 credits, no gas to settle them</source>
+        <translation type="vanished">保留中: %1 クレジット、決済用のガスがありません</translation>
+    </message>
+    <message>
+        <source>Pending: %1 credits</source>
+        <translation type="vanished">保留中: %1 クレジット</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterAddLinksDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="-22"/>
+        <source>Add hoster links</source>
+        <translation>ホスターリンクを追加</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Links to files at hosters, one per line:</source>
+        <translation>ホスター上のファイルへのリンク (1 行に 1 つ):</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The links download under one entry, into a folder of this name</source>
+        <translation>リンクは 1 つの項目にまとめられ、この名前のフォルダーにダウンロードされます</translation>
     </message>
 </context>
 <context>
@@ -14674,7 +16139,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+162"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+163"/>
         <source>Finding a resolver</source>
         <translation>リゾルバーを検索中</translation>
     </message>
@@ -14970,7 +16435,7 @@ Towards it: %2</source>
         <translation type="vanished">プロキシダウンロード...</translation>
     </message>
     <message>
-        <location line="+870"/>
+        <location line="+897"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>プロキシにリンクとあなたのアドレスが伝わります。続行しますか？</translation>
     </message>
@@ -15065,7 +16530,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1518"/>
+        <location line="-1545"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>このホスターのプレミアムアップローダーが見つかりません。再試行します</translation>
     </message>
@@ -15086,7 +16551,7 @@ Continue?</source>
         <translation type="vanished">プロキシに接続できません。再試行します</translation>
     </message>
     <message>
-        <location line="+918"/>
+        <location line="+945"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>クレジットプロキシダウンロードを有効化...</translation>
     </message>
@@ -15173,7 +16638,7 @@ Continue?</source>
         <translation type="vanished">オプション...</translation>
     </message>
     <message>
-        <location line="-1144"/>
+        <location line="-1170"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
     </message>
@@ -15220,41 +16685,36 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+118"/>
-        <location line="+41"/>
+        <location line="+151"/>
+        <location line="+17"/>
         <source>Hoster links</source>
         <translation>ホスターリンク</translation>
     </message>
     <message>
-        <location line="-28"/>
         <source>Add hoster links</source>
-        <translation>ホスターリンクを追加</translation>
+        <translation type="vanished">ホスターリンクを追加</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links to files at hosters, one per line:</source>
-        <translation>ホスター上のファイルへのリンク (1 行に 1 つ):</translation>
+        <translation type="vanished">ホスター上のファイルへのリンク (1 行に 1 つ):</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+1157"/>
+        <location line="+1155"/>
         <source>Package Name:</source>
         <translation>パッケージ名:</translation>
     </message>
     <message>
-        <location line="-1155"/>
         <source>optional</source>
-        <translation>任意</translation>
+        <translation type="vanished">任意</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+1157"/>
+        <location line="+3"/>
         <source>The links download under one entry, into a folder of this name</source>
         <translation>リンクは 1 つの項目にまとめられ、この名前のフォルダーにダウンロードされます</translation>
     </message>
     <message>
-        <location line="-1141"/>
-        <location line="+11"/>
+        <location line="-1158"/>
+        <location line="+14"/>
         <location line="+16"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule コアに接続されていません。</translation>
@@ -15266,12 +16726,12 @@ Continue?</source>
         <location line="+4"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+982"/>
+        <location line="+996"/>
         <source>Open DLC</source>
         <translation>DLC を開く</translation>
     </message>
     <message>
-        <location line="-1047"/>
+        <location line="-1061"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
@@ -15311,12 +16771,12 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+204"/>
+        <location line="+213"/>
         <source>%1 of %2 complete</source>
         <translation>%2 件中 %1 件完了</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+38"/>
         <source>Mirror %1 of %2</source>
         <translation>ミラー %1 / %2</translation>
     </message>
@@ -15337,7 +16797,7 @@ Continue?</source>
         <translation>ed3k で既知: 全ブロックを検証、ピアも協力</translation>
     </message>
     <message>
-        <location line="-834"/>
+        <location line="-861"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>このホスターのクレジットプロキシを検索中</translation>
     </message>
@@ -15414,7 +16874,22 @@ Continue?</source>
         <translation>クレジットプロキシに接続できません。再試行します</translation>
     </message>
     <message>
-        <location line="+808"/>
+        <location line="+264"/>
+        <source>Uploads</source>
+        <translation>アップロード</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Uploads (%1, %2 running)</source>
+        <translation>アップロード (%1、実行中 %2)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uploads (%1)</source>
+        <translation>アップロード (%1)</translation>
+    </message>
+    <message>
+        <location line="+566"/>
         <source>ed3k + credit proxy</source>
         <translation>ed3k + クレジットプロキシ</translation>
     </message>
@@ -15449,13 +16924,13 @@ Continue?</source>
         <translation>再開</translation>
     </message>
     <message>
-        <location line="-633"/>
-        <location line="+664"/>
+        <location line="-659"/>
+        <location line="+690"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location line="-936"/>
+        <location line="-963"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>アーカイブにパスワードが必要です（パスワードを設定…）</translation>
     </message>
@@ -15569,34 +17044,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1257"/>
+        <location line="+1284"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1243"/>
-        <location line="+750"/>
+        <location line="-1270"/>
+        <location line="+777"/>
         <source>Add Links...</source>
         <translation>リンクを追加...</translation>
     </message>
     <message>
-        <location line="-749"/>
+        <location line="-776"/>
         <source>Links to files at hosters, one per line</source>
         <translation>ホスター上のファイルへのリンク（1 行に 1 つ）</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+748"/>
+        <location line="+775"/>
         <source>Open DLC...</source>
         <translation>DLC を開く...</translation>
     </message>
     <message>
-        <location line="-747"/>
+        <location line="-774"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>リンクコンテナ (.dlc, .rsdf, .ccf) のリンクを追加します。ここにドロップすることもできます</translation>
     </message>
     <message>
-        <location line="+622"/>
+        <location line="+649"/>
         <location line="+28"/>
         <source>not verified</source>
         <translation>未検証</translation>
@@ -16052,6 +17527,256 @@ CAPTCHA 解決サービスの方が早い場合、このウィンドウは自動
         <source>%n second(s) left</source>
         <translation>
             <numerusform>残り %n 秒</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>eMule::HosterUploadsPanel</name>
+    <message>
+        <location filename="../src/gui/panels/HosterUploadsPanel.cpp" line="+76"/>
+        <source>Queued</source>
+        <translation>待機中</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Packing</source>
+        <translation>圧縮中</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Uploading</source>
+        <translation>アップロード中</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Paused</source>
+        <translation>一時停止</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <location line="+317"/>
+        <source>Hoster uploads</source>
+        <translation>ホスターへのアップロード</translation>
+    </message>
+    <message>
+        <location line="-306"/>
+        <source>File Name</source>
+        <translation>ファイル名</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>サイズ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Progress</source>
+        <translation>進捗</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Status</source>
+        <translation>状態</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Speed</source>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Hosters</source>
+        <translation>ホスター</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Format</source>
+        <translation>形式</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Added</source>
+        <translation>追加日時</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Note</source>
+        <translation>メモ</translation>
+    </message>
+    <message>
+        <location line="+121"/>
+        <source>off in the options</source>
+        <translation>オプションでオフ</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>automatic uploads on</source>
+        <translation>自動アップロード オン</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>%n job(s)</source>
+        <translation>
+            <numerusform>%n 件のジョブ</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n uploading</source>
+        <translation>
+            <numerusform>%n 件アップロード中</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 today</source>
+        <translation>今日 %1</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+69"/>
+        <source>Uploading to %1</source>
+        <translation>%1 へアップロード中</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-57"/>
+        <source>%n copy(ies) of each volume</source>
+        <translation>
+            <numerusform>各ボリューム %n 部</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sealed</source>
+        <translation>封印</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Zip</source>
+        <translation>Zip</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>automatic (%1)</source>
+        <translation>自動 (%1)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>kept on hosters</source>
+        <translation>ホスターに保持</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>links withdrawn</source>
+        <translation>リンク取り下げ済み</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>links published</source>
+        <translation>リンク公開済み</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>complete %1</source>
+        <translation>完了 %1</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>%1 of %2 copies</source>
+        <translation>%2 部中 %1 部</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>%1 (offline)</source>
+        <translation>%1 (オフライン)</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>refused by %1</source>
+        <translation>%1 が拒否</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>&amp;Pause</source>
+        <translation>一時停止(&amp;P)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Resume</source>
+        <translation>再開(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Re&amp;try</source>
+        <translation>再試行(&amp;T)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Cancel</source>
+        <translation>キャンセル(&amp;C)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>&amp;Keep on Hosters</source>
+        <translation>ホスターに保持(&amp;K)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Automatic uploads keep these files at the hosters</source>
+        <translation>自動アップロードはこれらのファイルをホスターに保持します</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&amp;Copy Links</source>
+        <translation>リンクをコピー(&amp;C)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Remove from &amp;List</source>
+        <translation>リストから削除(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>&amp;Delete at Hosters...</source>
+        <translation>ホスターで削除(&amp;D)...</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Re&amp;fresh</source>
+        <translation>更新(&amp;F)</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Remove from List</source>
+        <translation>リストから削除</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Remove %n upload(s) from the list? The files stay at the hosters; their links are no longer published.</source>
+        <translation>
+            <numerusform>%n 件のアップロードをリストから削除しますか？ファイルはホスターに残り、リンクは公開されなくなります。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Delete at Hosters</source>
+        <translation>ホスターで削除</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Delete the files of %n upload(s) at the hosters and remove them from the list? This cannot be undone.</source>
+        <translation>
+            <numerusform>%n 件のアップロードのファイルをホスターで削除し、リストから削除しますか？元に戻せません。</numerusform>
         </translation>
     </message>
 </context>
@@ -16609,7 +18334,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1411"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1444"/>
         <source>The core&apos;s certificate changed</source>
         <translation>コアの証明書が変更されました</translation>
     </message>
@@ -16617,7 +18342,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1958"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+1996"/>
         <source>Select an IRC nick.</source>
         <translation>IRC ニックネームを選択してください。</translation>
     </message>
@@ -16629,7 +18354,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 ニックネームはオプション-&gt;IRCで再変更できます。</translation>
     </message>
     <message>
-        <location line="-1716"/>
+        <location line="-1754"/>
         <source>Connecting</source>
         <translation>接続中</translation>
     </message>
@@ -16639,28 +18364,28 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation>モデレーター</translation>
     </message>
     <message>
-        <location line="+218"/>
+        <location line="+219"/>
         <source>Connected</source>
         <translation>接続済み</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Disconnect</source>
         <translation>切断</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+515"/>
+        <location line="+516"/>
         <source>Connect</source>
         <translation>接続</translation>
     </message>
     <message>
-        <location line="-500"/>
+        <location line="-501"/>
         <source>* Disconnected</source>
         <translation>* 切断されました</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+162"/>
         <source>* %1 has joined %2</source>
         <translation>* %1 が %2 に参加しました</translation>
     </message>
@@ -16681,7 +18406,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+513"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+517"/>
         <source>* %1 is now known as %2</source>
         <translation>* %1 は %2 に名前を変更しました</translation>
     </message>
@@ -16714,12 +18439,12 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+673"/>
+        <location line="+676"/>
         <source>Nick</source>
         <translation>ニックネーム</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-603"/>
         <source>Status</source>
         <translation>ステータス</translation>
     </message>
@@ -16774,7 +18499,7 @@ Please choose another:</source>
         <translation>送信</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+78"/>
         <source>Channel</source>
         <translation>チャンネル</translation>
     </message>
@@ -16799,7 +18524,7 @@ Please choose another:</source>
         <translation>チャンネル</translation>
     </message>
     <message>
-        <location line="+371"/>
+        <location line="+372"/>
         <source>Nick (%1)</source>
         <translation>ニックネーム (%1)</translation>
     </message>
@@ -16810,7 +18535,7 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+544"/>
         <source>Nick : %1</source>
         <translation>ニックネーム: %1</translation>
     </message>
@@ -16870,7 +18595,7 @@ Please choose another:</source>
         <translation>%1 があなたをフレンドに追加しました！</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-918"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-927"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>公開: リンクを持つ誰でも</translation>
@@ -17000,19 +18725,19 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+298"/>
+        <location line="+301"/>
         <location line="+77"/>
-        <location line="+139"/>
+        <location line="+145"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+692"/>
+        <location line="+725"/>
         <source>ed3k room</source>
         <translation>ed3k ルーム</translation>
     </message>
     <message>
-        <location line="-1276"/>
+        <location line="-1318"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -17021,7 +18746,7 @@ Other members see your nick and posts; your node takes part in passing the room&
 他のメンバーにはあなたのニックネームと投稿が見えます。あなたのノードはルームの投稿の中継に参加します。</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+63"/>
         <source>Rooms (ed3k)</source>
         <translation>ルーム (ed3k)</translation>
     </message>
@@ -17031,7 +18756,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation>部屋を探す (ed3k)</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>* %1 has left the room</source>
         <translation>* %1 がルームから退出しました</translation>
     </message>
@@ -17172,8 +18897,8 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation>ニックネームは変更されませんでした</translation>
     </message>
     <message>
-        <location line="+125"/>
-        <location line="+98"/>
+        <location line="+129"/>
+        <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation>* 投稿されませんでした: %1</translation>
     </message>
@@ -17239,7 +18964,12 @@ Post anyway?</source>
         <translation>BAN (30 日)</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-415"/>
+        <source>Hidden posts...</source>
+        <translation>非表示の投稿...</translation>
+    </message>
+    <message>
+        <location line="+356"/>
         <source>Lift ban</source>
         <translation>BAN を解除</translation>
     </message>
@@ -17249,7 +18979,7 @@ Post anyway?</source>
         <translation>モデレーターを解除</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-964"/>
         <source>Allow images and videos, up to</source>
         <translation>画像と動画を許可、最大</translation>
     </message>
@@ -17279,7 +19009,7 @@ Post anyway?</source>
         <translation>履歴の保持:</translation>
     </message>
     <message>
-        <location line="+330"/>
+        <location line="+333"/>
         <source>* You re-joined the room as %1</source>
         <translation>* %1 としてルームに再参加しました</translation>
     </message>
@@ -17289,7 +19019,7 @@ Post anyway?</source>
         <translation>ファイルを取得できませんでした</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+131"/>
         <source>Send an image or video</source>
         <translation>画像または動画を送信</translation>
     </message>
@@ -17370,12 +19100,11 @@ Post anyway?</source>
         <translation>禁止中のメンバー...</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Invite posts...</source>
-        <translation>招待の投稿...</translation>
+        <translation type="vanished">招待の投稿...</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Your anonymous key is used, as in this room.</source>
         <translation>このルームと同じく匿名鍵が使われます。</translation>
     </message>
@@ -17572,18 +19301,30 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+53"/>
-        <source>Invite posts - %1</source>
-        <translation>招待の投稿 - %1</translation>
+        <source>Hidden posts - %1</source>
+        <translation>非表示の投稿 - %1</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
-        <translation>プライベートチャットへの招待は投稿として表示されませんが、ルームの履歴を埋めます。あまりに多く送るメンバーは追放してください。</translation>
+        <source>Invitations to private chats and changes of posts are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation>プライベートチャットへの招待と投稿の変更は投稿として表示されませんが、ルームの履歴を占めます。送りすぎるメンバーはBANしてください。</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Hidden posts</source>
+        <translation>非表示の投稿</translation>
+    </message>
+    <message>
+        <source>Invite posts - %1</source>
+        <translation type="vanished">招待の投稿 - %1</translation>
+    </message>
+    <message>
+        <source>Invitations to private chats are not shown as posts, but they fill the history of the room. Ban a member that sends far too many.</source>
+        <translation type="vanished">プライベートチャットへの招待は投稿として表示されませんが、ルームの履歴を埋めます。あまりに多く送るメンバーは追放してください。</translation>
+    </message>
+    <message>
         <source>Invite posts</source>
-        <translation>招待の投稿</translation>
+        <translation type="vanished">招待の投稿</translation>
     </message>
     <message>
         <location line="+48"/>
@@ -17591,7 +19332,22 @@ Post anyway?</source>
         <translation>* 次の投稿は %1 への返信になります: %2</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+18"/>
+        <source>* Not changed: %1</source>
+        <translation>* 変更されませんでした: %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>too late, or not your message</source>
+        <translation>期限切れか、自分のメッセージではありません</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Delete message</source>
+        <translation>メッセージを削除</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Not muted</source>
         <translation>ミュートされていません</translation>
     </message>
@@ -17921,7 +19677,12 @@ TCP ポート: %3</translation>
         <translation>ホスト名 / IP</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+13"/>
+        <source>Not sent by the asker: looked up by file hash</source>
+        <translation>要求元からは送信されていません: ファイルハッシュから検索</translation>
+    </message>
+    <message>
+        <location line="+95"/>
         <source>Bootstrap</source>
         <translation>ブートストラップ</translation>
     </message>
@@ -18291,7 +20052,7 @@ TCP ポート: %3</translation>
 <context>
     <name>eMule::KadPanelBase</name>
     <message>
-        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+111"/>
+        <location filename="../src/gui/panels/KadPanelBase.cpp" line="+112"/>
         <location line="+2"/>
         <source>▸ Contacts (0)</source>
         <translation>▸ 連絡先 (0)</translation>
@@ -18299,39 +20060,54 @@ TCP ポート: %3</translation>
     <message>
         <location line="+10"/>
         <location line="+2"/>
-        <location line="+286"/>
+        <location line="+295"/>
         <source>▸ Search Details</source>
         <translation>▸ 検索詳細</translation>
     </message>
     <message>
-        <location line="-238"/>
+        <location line="-247"/>
         <source>▸ Outgoing Searches (0)</source>
         <translation>▸ 送信検索 (0)</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+214"/>
+        <location line="+223"/>
         <source>▸ Incoming Searches (0)</source>
         <translation>▸ 受信検索 (0)</translation>
     </message>
     <message>
-        <location line="-121"/>
+        <location line="-126"/>
         <location line="+1"/>
         <source>▸ Contacts (%1)</source>
         <translation>▸ 連絡先 (%1)</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+148"/>
         <source>▸ Search Details (%1)</source>
         <translation>▸ 検索詳細 (%1)</translation>
     </message>
     <message>
-        <location line="-117"/>
+        <location line="+116"/>
+        <source>Search Keyword</source>
+        <translation>キーワードを検索</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Search Hash (Server)</source>
+        <translation>ハッシュを検索 (サーバー)</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Autoscroll</source>
+        <translation>自動スクロール</translation>
+    </message>
+    <message>
+        <location line="-268"/>
         <source>▸ Outgoing Searches (%1)</source>
         <translation>▸ 送信検索 (%1)</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+69"/>
         <location line="+19"/>
         <source>▸ Incoming Searches (%1)</source>
         <translation>▸ 受信検索 (%1)</translation>
@@ -18620,23 +20396,23 @@ TCP ポート: %3</translation>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+119"/>
-        <location line="+15"/>
-        <location line="+366"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
+        <location line="+100"/>
+        <location line="+17"/>
+        <location line="+375"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-606"/>
-        <location line="+368"/>
+        <location line="-598"/>
+        <location line="+360"/>
         <source>Add Links...</source>
         <translation>リンクを追加...</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-359"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>一覧に取り込むリンク (1 行に 1 つ)</translation>
     </message>
@@ -18652,12 +20428,12 @@ TCP ポート: %3</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+24"/>
+        <location line="+33"/>
         <source>Clear</source>
         <translation>クリア</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-32"/>
         <source>Removes every link and stops the crawling</source>
         <translation>すべてのリンクを削除し、解析を停止します</translation>
     </message>
@@ -18687,7 +20463,7 @@ TCP ポート: %3</translation>
         <translation>リンク</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>LinkGrabber からすべてのリンクを削除しますか？</translation>
     </message>
@@ -18697,47 +20473,39 @@ TCP ポート: %3</translation>
         <translation>クリップボード</translation>
     </message>
     <message>
-        <location line="+28"/>
         <source>Add links to the Link Grabber</source>
-        <translation>LinkGrabber にリンクを追加</translation>
+        <translation type="vanished">LinkGrabber にリンクを追加</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Links, or text with links in it:</source>
-        <translation>リンク、またはリンクを含むテキスト:</translation>
+        <translation type="vanished">リンク、またはリンクを含むテキスト:</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Package Name:</source>
-        <translation>パッケージ名:</translation>
+        <translation type="vanished">パッケージ名:</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>optional</source>
-        <translation>任意</translation>
+        <translation type="vanished">任意</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>All links found go into one package of this name</source>
-        <translation>見つかったすべてのリンクをこの名前の 1 つのパッケージにまとめます</translation>
+        <translation type="vanished">見つかったすべてのリンクをこの名前の 1 つのパッケージにまとめます</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Archive passwords (one per line, optional):</source>
-        <translation>アーカイブのパスワード (1 行に 1 つ、任意):</translation>
+        <translation type="vanished">アーカイブのパスワード (1 行に 1 つ、任意):</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Deep crawl: look for hoster links on the pages too</source>
-        <translation>ディープクロール: ページ内のホスターリンクも探す</translation>
+        <translation type="vanished">ディープクロール: ページ内のホスターリンクも探す</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>A link no plugin knows is loaded as a web page, and every hoster link on it is added. Takes longer.</source>
-        <translation>どのプラグインも認識しないリンクは Web ページとして読み込まれ、そこにあるすべてのホスターリンクが追加されます。時間がかかります。</translation>
+        <translation type="vanished">どのプラグインも認識しないリンクは Web ページとして読み込まれ、そこにあるすべてのホスターリンクが追加されます。時間がかかります。</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+31"/>
         <source>Add Links</source>
         <translation>リンクを追加</translation>
     </message>
@@ -18747,18 +20515,23 @@ TCP ポート: %3</translation>
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+165"/>
         <source>Archive passwords: %1</source>
         <translation>アーカイブのパスワード: %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+56"/>
+        <location line="+2"/>
+        <source>Download to: %1</source>
+        <translation>保存先: %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+60"/>
         <source>%1 online</source>
         <translation>オンライン %1</translation>
     </message>
     <message>
-        <location line="-54"/>
+        <location line="-58"/>
         <source>%1 offline</source>
         <translation>オフライン %1</translation>
     </message>
@@ -18768,7 +20541,7 @@ TCP ポート: %3</translation>
         <translation>確認中 %1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Checking...</source>
         <translation>確認中...</translation>
     </message>
@@ -18931,7 +20704,12 @@ TCP ポート: %3</translation>
 <context>
     <name>eMule::LogTextView</name>
     <message>
-        <location filename="../src/gui/controls/LogTextView.cpp" line="+86"/>
+        <location filename="../src/gui/controls/LogTextView.cpp" line="+88"/>
+        <source>Clear Log</source>
+        <translation>ログをクリア</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Autoscroll</source>
         <translation>自動スクロール</translation>
     </message>
@@ -18939,7 +20717,7 @@ TCP ポート: %3</translation>
 <context>
     <name>eMule::LogWidget</name>
     <message>
-        <location filename="../src/gui/controls/LogWidget.cpp" line="+90"/>
+        <location filename="../src/gui/controls/LogWidget.cpp" line="+91"/>
         <location line="+2"/>
         <source>Server Info</source>
         <translation>サーバー情報</translation>
@@ -18991,7 +20769,12 @@ TCP ポート: %3</translation>
         <translation>ホスター詳細</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+4"/>
+        <source>Hoster Uploads</source>
+        <translation>ホスターへのアップロード</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <location line="+2"/>
         <source>Kad</source>
         <translation>Kad</translation>
@@ -19018,7 +20801,7 @@ TCP ポート: %3</translation>
         <translation>IPC</translation>
     </message>
     <message>
-        <location line="+547"/>
+        <location line="+589"/>
         <source>Click here to check if a new version is available</source>
         <translation>クリックして新しいバージョンがあるか確認します</translation>
     </message>
@@ -19026,19 +20809,19 @@ TCP ポート: %3</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+150"/>
-        <location line="+920"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+159"/>
+        <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-730"/>
+        <location line="-746"/>
         <location line="+31"/>
         <source>New Version Available</source>
         <translation>新しいバージョンが利用可能</translation>
     </message>
     <message>
-        <location line="+388"/>
+        <location line="+404"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K：接続済み (LowID)</translation>
     </message>
@@ -19054,12 +20837,12 @@ TCP ポート: %3</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1834"/>
+        <location line="+1848"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：未接続</translation>
     </message>
     <message>
-        <location line="-1736"/>
+        <location line="-1750"/>
         <source>Kad: Connected</source>
         <translation>Kad：接続済み</translation>
     </message>
@@ -19075,12 +20858,12 @@ TCP ポート: %3</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1739"/>
+        <location line="+1753"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：未接続</translation>
     </message>
     <message>
-        <location line="+819"/>
+        <location line="+839"/>
         <source>Usenet Disabled</source>
         <translation>Usenet は無効です</translation>
     </message>
@@ -19143,7 +20926,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>ユーザー：%1 | ファイル：%2</translation>
     </message>
     <message>
-        <location line="-2078"/>
+        <location line="-2108"/>
         <source>Open Incoming Folder...</source>
         <translation>受信フォルダを開く...</translation>
     </message>
@@ -19183,14 +20966,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>機能</translation>
     </message>
     <message>
-        <location line="-1322"/>
+        <location line="-1342"/>
         <location line="+7"/>
-        <location line="+1318"/>
+        <location line="+1338"/>
         <source>Version Check</source>
         <translation>バージョン確認</translation>
     </message>
     <message>
-        <location line="-1430"/>
+        <location line="-1450"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt を終了</translation>
     </message>
@@ -19266,7 +21049,7 @@ Enable at least one under Options → Connection to connect.</source>
 接続するには、オプション → 接続 で少なくとも一方を有効にしてください。</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+115"/>
         <source>eMule Version %1 ready</source>
         <translation>eMule バージョン %1 の準備ができました</translation>
     </message>
@@ -19442,7 +21225,7 @@ Up: %3 | Down: %4</source>
 上り: %3 | 下り: %4</translation>
     </message>
     <message>
-        <location line="+130"/>
+        <location line="+134"/>
         <source>Are you sure you want to exit eMule?
 
 The core is attached: it stops with the GUI, and so do all downloads and uploads.</source>
@@ -19625,12 +21408,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1972"/>
+        <location line="+2002"/>
         <source>Open Options</source>
         <translation>オプションを開く</translation>
     </message>
     <message>
-        <location line="-1886"/>
+        <location line="-1916"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -19668,7 +21451,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation>復元するには: eMule Qt とコアを終了し、フォルダーの中身を設定フォルダーに上書きコピーします。</translation>
     </message>
     <message>
-        <location line="+150"/>
+        <location line="+160"/>
         <source>Main</source>
         <translation>メイン</translation>
     </message>
@@ -19823,7 +21606,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">Usenet はオフです。%1 を追加するにはオプションでオンにしてください。</translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+198"/>
         <source>Open DLC</source>
         <translation>DLC を開く</translation>
     </message>
@@ -20249,25 +22032,26 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+172"/>
-        <location line="+108"/>
-        <location line="+532"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+191"/>
+        <location line="+121"/>
+        <location line="+544"/>
+        <location line="+126"/>
         <source> ...failed</source>
         <translation> ...失敗</translation>
     </message>
     <message>
-        <location line="-638"/>
+        <location line="-789"/>
         <source>Me</source>
         <translation>自分</translation>
     </message>
     <message>
-        <location line="+83"/>
-        <location line="+219"/>
+        <location line="+95"/>
+        <location line="+223"/>
         <source>ed3k %1</source>
         <translation>ed3k %1</translation>
     </message>
     <message>
-        <location line="-201"/>
+        <location line="-204"/>
         <source> ...failed: the peer does not chat</source>
         <translation> ...失敗: 相手はチャットに対応していません</translation>
     </message>
@@ -20332,7 +22116,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>メッセージ</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Smileys</source>
         <translation>スマイリー</translation>
     </message>
@@ -20348,7 +22132,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
     </message>
     <message>
         <location line="+1"/>
-        <location line="+287"/>
+        <location line="+289"/>
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
@@ -20438,7 +22222,17 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>フレンドリストに追加</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+83"/>
+        <source>Message deleted</source>
+        <translation>メッセージは削除されました</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>(edited)</source>
+        <translation>(編集済み)</translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>*** Connecting</source>
         <translation>*** 接続中</translation>
     </message>
@@ -20478,7 +22272,22 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>*** キャプチャへの回答が間違っていたため、メッセージは無視されました。新しいメッセージを送ると、新しいキャプチャを要求できます。</translation>
     </message>
     <message>
-        <location line="+347"/>
+        <location line="+63"/>
+        <source>Edit...</source>
+        <translation>編集...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Delete message...</source>
+        <translation>メッセージを削除...</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Delete message</source>
+        <translation>メッセージを削除</translation>
+    </message>
+    <message>
+        <location line="+349"/>
         <source>ed3k Friend Request</source>
         <translation>ed3k フレンドリクエスト</translation>
     </message>
@@ -20667,7 +22476,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MetaResultActions</name>
     <message>
-        <location filename="../src/gui/utils/MetaResultActions.cpp" line="+66"/>
+        <location filename="../src/gui/utils/MetaResultActions.cpp" line="+69"/>
         <source>NZB files (*.nzb)</source>
         <translation>NZB ファイル (*.nzb)</translation>
     </message>
@@ -20710,7 +22519,12 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         </translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+101"/>
+        <source>The selected results have no magnet link.</source>
+        <translation>選択した結果にはマグネットリンクがありません。</translation>
+    </message>
+    <message>
+        <location line="+57"/>
         <source>Queued &quot;%1&quot; for Usenet download.</source>
         <translation>「%1」を Usenet ダウンロードのキューに追加しました。</translation>
     </message>
@@ -20735,26 +22549,26 @@ Download it again?</source>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+87"/>
-        <location line="+23"/>
+        <location line="+90"/>
+        <location line="+24"/>
         <location line="+29"/>
         <source>Could not download &quot;%1&quot;: %2</source>
         <translation>「%1」をダウンロードできませんでした: %2</translation>
     </message>
     <message>
-        <location line="-119"/>
-        <location line="+149"/>
+        <location line="-123"/>
+        <location line="+153"/>
         <source>Could not write %1: %2</source>
         <translation>%1 を書き込めませんでした: %2</translation>
     </message>
     <message>
-        <location line="-146"/>
-        <location line="+149"/>
+        <location line="-150"/>
+        <location line="+153"/>
         <source>Saved %1</source>
         <translation>%1 を保存しました</translation>
     </message>
     <message>
-        <location line="-142"/>
+        <location line="-146"/>
         <location line="+24"/>
         <source>Could not fetch the links of &quot;%1&quot;: %2</source>
         <translation>「%1」のリンクを取得できませんでした: %2</translation>
@@ -20773,7 +22587,7 @@ Download it again?</source>
         </translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+253"/>
         <location line="+20"/>
         <source>Not connected to the core.</source>
         <translation>コアに接続されていません。</translation>
@@ -20785,12 +22599,12 @@ Download it again?</source>
         </translation>
     </message>
     <message>
-        <location line="-233"/>
+        <location line="-270"/>
         <source>Could not add the links of &quot;%1&quot;: downloads from hosters are off.</source>
         <translation>「%1」のリンクを追加できませんでした: ホスターからのダウンロードはオフです。</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+34"/>
         <source>Could not add &quot;%1&quot;: the torrent is empty.</source>
         <translation>「%1」を追加できません: torrent が空です。</translation>
     </message>
@@ -20805,7 +22619,7 @@ Download it again?</source>
         <translation>「%1」にはマグネットリンクがありません。</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+76"/>
         <source>Login cancelled: the file was not fetched.</source>
         <translation>ログインがキャンセルされました: ファイルは取得されていません。</translation>
     </message>
@@ -21198,12 +23012,17 @@ Download it again?</source>
 <context>
     <name>eMule::NetworkInfoDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+97"/>
+        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+99"/>
         <source>Network Information</source>
         <translation>ネットワーク情報</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+16"/>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>&lt;i&gt;Loading...&lt;/i&gt;</source>
         <translation>&lt;i&gt;読み込み中...&lt;/i&gt;</translation>
     </message>
@@ -21214,7 +23033,7 @@ Download it again?</source>
         <translation>&lt;b&gt;デーモンに接続されていません。&lt;/b&gt;</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>Client</source>
         <translation>クライアント</translation>
     </message>
@@ -21225,18 +23044,18 @@ Download it again?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+260"/>
+        <location line="+262"/>
         <source>Hash:</source>
         <translation>ハッシュ：</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-260"/>
         <source>TCP Port:</source>
         <translation>TCP ポート:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+348"/>
+        <location line="+350"/>
         <source>UDP Port:</source>
         <translation>UDP ポート:</translation>
     </message>
@@ -21934,7 +23753,7 @@ Download it again?</source>
 <context>
     <name>eMule::OptionsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+2446"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+2464"/>
         <source>Stop at minimum seeds:</source>
         <translation>最小シード数で停止:</translation>
     </message>
@@ -21944,36 +23763,37 @@ Download it again?</source>
         <translation>トラッカーが報告する他のシード数がこの値に達したらシードを停止します。</translation>
     </message>
     <message>
-        <location line="-6347"/>
+        <location line="-6240"/>
+        <location line="+516"/>
         <source>Options</source>
         <translation>オプション</translation>
     </message>
     <message>
-        <location line="+78"/>
-        <location line="+2756"/>
+        <location line="-435"/>
+        <location line="+2628"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location line="-2755"/>
-        <location line="+2756"/>
+        <location line="-2627"/>
+        <location line="+2628"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location line="-2755"/>
-        <location line="+7132"/>
+        <location line="-2627"/>
+        <location line="+7025"/>
         <source>Apply</source>
         <translation>適用</translation>
     </message>
     <message>
-        <location line="-7131"/>
+        <location line="-7024"/>
         <source>Help</source>
         <translation>ヘルプ</translation>
     </message>
     <message>
         <location line="+321"/>
-        <location line="+2732"/>
+        <location line="+2604"/>
         <location line="+59"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -21985,22 +23805,22 @@ Download it again?</source>
         <translation>IP フィルター</translation>
     </message>
     <message>
-        <location line="-2847"/>
+        <location line="-2719"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP フィルターを再読み込み：%1 エントリ。</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+109"/>
         <source>Options -&gt; %1 -&gt; %2</source>
         <translation>オプション -&gt; %1 -&gt; %2</translation>
     </message>
     <message>
-        <location line="+5986"/>
+        <location line="+5872"/>
         <source>Bandwidth</source>
         <translation>帯域幅</translation>
     </message>
     <message>
-        <location line="-5763"/>
+        <location line="-5634"/>
         <source>General options</source>
         <translation>全般オプション</translation>
     </message>
@@ -22010,40 +23830,40 @@ Download it again?</source>
         <translation>詳細オプション</translation>
     </message>
     <message>
-        <location line="-66"/>
-        <location line="+67"/>
-        <location line="+3214"/>
-        <location line="+3536"/>
+        <location line="-72"/>
+        <location line="+73"/>
+        <location line="+3065"/>
+        <location line="+3557"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-6614"/>
+        <location line="-6479"/>
         <source>User Name</source>
         <translation>ユーザー名</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7009"/>
+        <location line="+6874"/>
         <source>Language</source>
         <translation>言語</translation>
     </message>
     <message>
-        <location line="-7006"/>
+        <location line="-6871"/>
         <source>System Default</source>
         <translation>システム既定</translation>
     </message>
     <message>
         <location line="+14"/>
         <location line="+1073"/>
-        <location line="+459"/>
+        <location line="+303"/>
         <location line="+570"/>
         <location line="+327"/>
         <source>Miscellaneous</source>
         <translation>その他</translation>
     </message>
     <message>
-        <location line="-2426"/>
+        <location line="-2270"/>
         <source>Bring to front on link click</source>
         <translation>リンクのクリック時に前面に表示</translation>
     </message>
@@ -22138,25 +23958,25 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+40"/>
-        <location line="+6894"/>
+        <location line="+6760"/>
         <source>Core</source>
         <translation>コア</translation>
     </message>
     <message>
-        <location line="-6907"/>
+        <location line="-6773"/>
         <source>Address:</source>
         <translation>アドレス：</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1779"/>
+        <location line="+1623"/>
         <location line="+813"/>
         <location line="+426"/>
         <source>Port:</source>
         <translation>ポート：</translation>
     </message>
     <message>
-        <location line="-3015"/>
+        <location line="-2859"/>
         <source>authentication token</source>
         <translation>認証トークン</translation>
     </message>
@@ -22278,22 +24098,22 @@ Are you sure you want to continue?</source>
         <translation>オリジナルの eMule アイコンを使用</translation>
     </message>
     <message>
-        <location line="+9112"/>
+        <location line="+9041"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>各リリースにはデータベースが同梱されています。任意の無料 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; アカウントを使うと、リリースの間も最新の状態に保たれます。この製品には MaxMind が作成した GeoLite2 データが含まれています。</translation>
     </message>
     <message>
-        <location line="-9054"/>
+        <location line="-8983"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>CPU &amp;&amp; メモリ使用量を節約</translation>
     </message>
     <message>
-        <location line="-691"/>
+        <location line="-704"/>
         <source>I2P</source>
         <translation>I2P</translation>
     </message>
     <message>
-        <location line="+521"/>
+        <location line="+534"/>
         <source>Download progress bar</source>
         <translation>ダウンロード進捗バー</translation>
     </message>
@@ -22344,7 +24164,7 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+4981"/>
+        <location line="+4825"/>
         <source>Torrents</source>
         <translation>Torrent</translation>
     </message>
@@ -22357,7 +24177,7 @@ Are you sure you want to continue?</source>
         <translation type="vanished">前にソートした列が現在の列の同順位を決めます: 残り時間、次に状態をクリックすると、状態順に並び、同じ状態内は残り時間順になります</translation>
     </message>
     <message>
-        <location line="-4879"/>
+        <location line="-4723"/>
         <source>Disable Known Clients list</source>
         <translation>既知のクライアントリストを無効化</translation>
     </message>
@@ -22408,19 +24228,19 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2160"/>
+        <location line="+2004"/>
         <location line="+133"/>
         <location line="+295"/>
         <location line="+1102"/>
         <location line="+167"/>
-        <location line="+1507"/>
+        <location line="+1528"/>
         <location line="+333"/>
         <location line="+31"/>
         <source>Enabled</source>
         <translation>有効</translation>
     </message>
     <message>
-        <location line="-5726"/>
+        <location line="-5591"/>
         <source>Reset</source>
         <translation>リセット</translation>
     </message>
@@ -22431,20 +24251,20 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3923"/>
+        <location line="+3767"/>
         <source>Download</source>
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <location line="-3920"/>
+        <location line="-3764"/>
         <location line="+6"/>
-        <location line="+5055"/>
-        <location line="+381"/>
+        <location line="+4919"/>
+        <location line="+382"/>
         <source> KB/s</source>
         <translation> KB/s</translation>
     </message>
     <message>
-        <location line="-5439"/>
+        <location line="-5304"/>
         <source>Upload</source>
         <translation>アップロード</translation>
     </message>
@@ -22475,18 +24295,18 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+4879"/>
+        <location line="+4743"/>
         <source>Client Port</source>
         <translation>クライアントポート</translation>
     </message>
     <message>
-        <location line="-4876"/>
-        <location line="+8807"/>
+        <location line="-4740"/>
+        <location line="+8736"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-8801"/>
+        <location line="-8730"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -22496,24 +24316,24 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4884"/>
+        <location line="+4748"/>
         <source>Test Ports</source>
         <translation>ポートテスト</translation>
     </message>
     <message>
-        <location line="-4880"/>
-        <location line="+4888"/>
+        <location line="-4744"/>
+        <location line="+4752"/>
         <source>Open Router</source>
         <translation>ルーターを開く</translation>
     </message>
     <message>
-        <location line="-4887"/>
-        <location line="+4888"/>
+        <location line="-4751"/>
+        <location line="+4752"/>
         <source>Opens the web page of this computer&apos;s router, where ports are forwarded</source>
         <translation>このコンピューターのルーターのWebページを開きます。ポート転送はここで設定します</translation>
     </message>
     <message>
-        <location line="-4884"/>
+        <location line="-4748"/>
         <source>Use UPnP to Setup Ports</source>
         <translation>UPnP でポートを設定</translation>
     </message>
@@ -22539,23 +24359,23 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2020"/>
-        <location line="+6318"/>
+        <location line="+1864"/>
+        <location line="+6353"/>
         <source>Any</source>
         <translation>すべて</translation>
     </message>
     <message>
-        <location line="-8336"/>
+        <location line="-8215"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>このネットワークインターフェース（VPN トンネルなど）のみを使用します。一覧から選ぶか、IP アドレスまたは 10.64.0.0/10 のようなサブネット（その範囲のアドレスを持つインターフェース）を入力してください。プロキシ経由の接続はバインドされません。</translation>
     </message>
     <message>
-        <location line="+8233"/>
+        <location line="+8112"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>選択したインターフェースが利用できない間、P2P、Usenet、更新のすべての接続は閉じたままになります。</translation>
     </message>
     <message>
-        <location line="-8219"/>
+        <location line="-8098"/>
         <source>Max. Sources/File</source>
         <translation>最大ソース/ファイル</translation>
     </message>
@@ -22574,12 +24394,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4908"/>
+        <location line="+4772"/>
         <source>Connection Limits</source>
         <translation>接続制限</translation>
     </message>
     <message>
-        <location line="-4906"/>
+        <location line="-4770"/>
         <source>Max. connections</source>
         <translation>最大接続数</translation>
     </message>
@@ -22657,14 +24477,14 @@ Are you sure you want to continue?</source>
         <translation>Kad がオフです: URL を設定しないと確認は行われません。</translation>
     </message>
     <message>
-        <location line="-1061"/>
-        <location line="+1135"/>
-        <location line="+1812"/>
+        <location line="-1074"/>
+        <location line="+1148"/>
+        <location line="+1656"/>
         <source>General</source>
         <translation>全般</translation>
     </message>
     <message>
-        <location line="-2946"/>
+        <location line="-2803"/>
         <source>Display</source>
         <translation>表示</translation>
     </message>
@@ -22706,17 +24526,22 @@ Are you sure you want to continue?</source>
     <message>
         <location line="+6"/>
         <location line="+4"/>
-        <location line="+18"/>
+        <location line="+20"/>
         <source>Extended</source>
         <translation>拡張</translation>
     </message>
     <message>
-        <location line="-25"/>
+        <location line="-27"/>
         <source>Indexers/RSS</source>
         <translation>インデクサー/RSS</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-158"/>
+        <source>%1 (waiting for disk...)</source>
+        <translation>%1 (ディスクを待機中...)</translation>
+    </message>
+    <message>
+        <location line="+154"/>
         <source>Uploads</source>
         <translation>アップロード</translation>
     </message>
@@ -22726,7 +24551,12 @@ Are you sure you want to continue?</source>
         <translation>連携</translation>
     </message>
     <message>
-        <location line="+302"/>
+        <location line="+22"/>
+        <source>Hoster Upload</source>
+        <translation>ホスターアップロード</translation>
+    </message>
+    <message>
+        <location line="+293"/>
         <source>When off, eMule Qt still checks once a week, but only tells you about an update that is required.</source>
         <translation>オフの場合も eMule Qt は週に一度確認しますが、必須のアップデートのみ通知します。</translation>
     </message>
@@ -22883,26 +24713,26 @@ SOCKS4a、SOCKS5、および HTTPS (CONNECT) を許可する HTTP プロキシ�
     </message>
     <message>
         <location line="+15"/>
-        <location line="+964"/>
+        <location line="+808"/>
         <source>Authentication</source>
         <translation>認証</translation>
     </message>
     <message>
-        <location line="-961"/>
+        <location line="-805"/>
         <source>Enable authentication</source>
         <translation>認証を有効化</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2160"/>
+        <location line="+2004"/>
         <location line="+1105"/>
         <location line="+167"/>
         <source>Name:</source>
         <translation>名前：</translation>
     </message>
     <message>
-        <location line="-3428"/>
-        <location line="+965"/>
+        <location line="-3272"/>
+        <location line="+809"/>
         <location line="+876"/>
         <location line="+19"/>
         <location line="+324"/>
@@ -22910,7 +24740,7 @@ SOCKS4a、SOCKS5、および HTTPS (CONNECT) を許可する HTTP プロキシ�
         <translation>パスワード：</translation>
     </message>
     <message>
-        <location line="-2147"/>
+        <location line="-1991"/>
         <source>Update</source>
         <translation>更新</translation>
     </message>
@@ -23019,7 +24849,7 @@ SOCKS4a、SOCKS5、および HTTPS (CONNECT) を許可する HTTP プロキシ�
         <translation>手動追加サーバーを高優先度に設定</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+85"/>
         <source>Incoming Files</source>
         <translation>受信ファイル</translation>
     </message>
@@ -23052,7 +24882,7 @@ SOCKS4a、SOCKS5、および HTTPS (CONNECT) を許可する HTTP プロキシ�
         <translation type="vanished">上でチェックされていなくても、受信フォルダと各カテゴリの受信フォルダのすべてのサブフォルダ（トレント、Usenet ジョブ、ホスターパッケージ）を共有します。オフにすると受信フォルダ自体のみを共有します。</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+41"/>
         <source>Add UNC share</source>
         <translation>UNC 共有を追加</translation>
     </message>
@@ -23077,7 +24907,7 @@ SOCKS4a、SOCKS5、および HTTPS (CONNECT) を許可する HTTP プロキシ�
         <translation type="vanished">UNC 共有は Windows でのみサポートされています</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+34"/>
         <source>Initializations</source>
         <translation>初期化</translation>
     </message>
@@ -23332,8 +25162,8 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>ユーザー名：</translation>
     </message>
     <message>
-        <location line="-2185"/>
-        <location line="+2298"/>
+        <location line="-2042"/>
+        <location line="+2155"/>
         <source>Server</source>
         <translation>サーバー</translation>
     </message>
@@ -23692,7 +25522,7 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>アップロードスロット（オーバーヘッドなし）</translation>
     </message>
     <message>
-        <location line="-2126"/>
+        <location line="-1970"/>
         <source>Country flags (IP2Country)</source>
         <translation>国旗 (IP2Country)</translation>
     </message>
@@ -23766,7 +25596,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>IPv4 接続が LowID になった場合、サーバーの IPv6 アドレスで再接続します</translation>
     </message>
     <message>
-        <location line="+544"/>
+        <location line="+388"/>
         <source>Remember files seen in search results</source>
         <translation>検索結果に出たファイルを記憶する</translation>
     </message>
@@ -23776,10 +25606,10 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>検索に現れたファイルとそのときの名前をローカルに記録し、以後の検索で以前に見たものを表示できるようにします。</translation>
     </message>
     <message>
-        <location line="-1879"/>
+        <location line="-1736"/>
         <location line="+28"/>
         <location line="+7"/>
-        <location line="+2118"/>
+        <location line="+1975"/>
         <source>Connection</source>
         <translation>接続</translation>
     </message>
@@ -23895,12 +25725,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3170"/>
+        <location line="+3190"/>
         <source>Auto</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="-3157"/>
+        <location line="-3177"/>
         <source>Select Color</source>
         <translation>色を選択</translation>
     </message>
@@ -24251,16 +26081,16 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>厳格</translation>
     </message>
     <message>
-        <location line="-3437"/>
-        <location line="+65"/>
-        <location line="+4600"/>
-        <location line="+2150"/>
-        <location line="+2896"/>
+        <location line="-3294"/>
+        <location line="+71"/>
+        <location line="+4451"/>
+        <location line="+2171"/>
+        <location line="+2960"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9081"/>
+        <location line="-9010"/>
         <source>Show download progress on the Dock icon</source>
         <translation>Dock アイコンにダウンロードの進捗を表示</translation>
     </message>
@@ -24325,7 +26155,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">対応サーバーまたは Kad バディを通じて 2 つの Low ID クライアントが互いのアドレスを見つけ、IPv6 で接続します</translation>
     </message>
     <message>
-        <location line="+1322"/>
+        <location line="+1166"/>
         <source>Never send unobfuscated NAT traversal (QUIC) packets</source>
         <translation>難読化されていない NAT トラバーサル (QUIC) パケットを送信しない</translation>
     </message>
@@ -24421,15 +26251,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2200"/>
+        <location line="+2218"/>
         <location line="+9"/>
         <location line="+6"/>
-        <location line="+182"/>
+        <location line="+184"/>
         <source>No limit</source>
         <translation>制限なし</translation>
     </message>
     <message>
-        <location line="-2389"/>
+        <location line="-2409"/>
         <source>Allowance size:</source>
         <translation>上限サイズ:</translation>
     </message>
@@ -24485,19 +26315,19 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2331"/>
+        <location line="+2351"/>
         <source>Share of the download limit:</source>
         <translation>ダウンロード制限の割り当て:</translation>
     </message>
     <message>
-        <location line="-2328"/>
+        <location line="-2348"/>
         <location line="+42"/>
-        <location line="+2278"/>
+        <location line="+2298"/>
         <source> %</source>
         <translation> %</translation>
     </message>
     <message>
-        <location line="-2318"/>
+        <location line="-2338"/>
         <source>How much of the global download limit Usenet may take while eD2K is also downloading. Whichever engine is idle lends its whole share to the other, so this only applies when both are busy.</source>
         <translation>eD2K も同時にダウンロードしているときに、Usenet が全体のダウンロード制限のうちどれだけを使えるかを指定します。アイドル状態のエンジンは自分の割り当てをすべてもう一方に譲るため、これは両方が動作しているときにのみ適用されます。</translation>
     </message>
@@ -24552,7 +26382,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>しない</translation>
     </message>
     <message>
-        <location line="-4444"/>
+        <location line="-4288"/>
         <source>Show free disk space in status bar</source>
         <translation>ステータスバーに空きディスク容量を表示</translation>
     </message>
@@ -24587,7 +26417,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>スキンを参照、インストール、適用します。</translation>
     </message>
     <message>
-        <location line="+857"/>
+        <location line="+739"/>
         <source>Separate several temporary folders with |</source>
         <translation>複数の一時フォルダーは | で区切ります</translation>
     </message>
@@ -24602,7 +26432,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>一時フォルダーの追加</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+126"/>
         <source>Enable seeking in downloads</source>
         <translation>ダウンロード中のシークを有効にする</translation>
     </message>
@@ -24758,12 +26588,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6165"/>
+        <location line="+6250"/>
         <source>Off</source>
         <translation>オフ</translation>
     </message>
     <message>
-        <location line="-6162"/>
+        <location line="-6247"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>数分前に投稿されたリリースはまだプロバイダーに届いていない場合があり、記事が欠けているように見えます。最新の投稿がこの時間を過ぎるまでキューで待機してからダウンロードします。</translation>
     </message>
@@ -24823,18 +26653,18 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
     </message>
     <message>
         <location line="+5"/>
-        <location line="+1944"/>
+        <location line="+1946"/>
         <source>Browse…</source>
         <translation>参照…</translation>
     </message>
     <message>
-        <location line="-1936"/>
-        <location line="+2031"/>
+        <location line="-1938"/>
+        <location line="+2049"/>
         <source>Desktop</source>
         <translation>デスクトップ</translation>
     </message>
     <message>
-        <location line="-2027"/>
+        <location line="-2045"/>
         <source>Open .nzb files with eMule Qt</source>
         <translation>.nzb ファイルを eMule Qt で開く</translation>
     </message>
@@ -25127,11 +26957,48 @@ Enter what your provider&apos;s control panel says, or 0 to start again.</source
         <translation>接続中…</translation>
     </message>
     <message>
+        <location line="+1237"/>
+        <source>Show peers in Transfers window</source>
+        <translation>転送ウィンドウにピアを表示</translation>
+    </message>
+    <message>
+        <location line="+4501"/>
+        <source>Always on while single transfer mode for torrents is on.</source>
+        <translation>トレントの単一転送モードがオンの間は常に有効です。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lists the BitTorrent peers of torrents joined with ed3k in the Transfers window&apos;s Downloading and Uploading lists, next to their eD2K and ed3k clients.</source>
+        <translation>ed3k と結合したトレントの BitTorrent ピアを、転送ウィンドウのダウンロード中/アップロード中リストに eD2K・ed3k クライアントと並べて表示します。</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Default Trackers</source>
+        <translation>既定のトラッカー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Added to new public torrents (not private, not I2P), each in a tier of its own after the torrent&apos;s trackers. One per line:</source>
+        <translation>新しい公開トレント（非公開・I2P 以外）に、トレント自身のトラッカーの後ろにそれぞれ独立した階層で追加されます。1 行に 1 つ:</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Default trackers: none</source>
+        <translation>既定のトラッカー: なし</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+1"/>
+        <source>Default trackers: %n</source>
+        <translation>
+            <numerusform>既定のトラッカー: %n</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Search indexers answer keyword searches and hand back an NZB. They are separate from your news servers: on Usenet the provider you download from and the service you search are different businesses.</source>
         <translation type="vanished">検索インデクサーはキーワード検索に応答して NZB を返します。ニュースサーバーとは別物です: Usenet では、ダウンロード先のプロバイダーと検索に使うサービスは別の事業者です。</translation>
     </message>
     <message>
-        <location line="+319"/>
+        <location line="-5511"/>
         <source>Detect per release</source>
         <translation>リリースごとに判別</translation>
     </message>
@@ -25151,12 +27018,12 @@ Enter what your provider&apos;s control panel says, or 0 to start again.</source
         <translation>ネットワーク:</translation>
     </message>
     <message>
-        <location line="+5096"/>
+        <location line="+5181"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>プロキシ使用時は名前解決しません: 名前の国旗は表示されません</translation>
     </message>
     <message>
-        <location line="+288"/>
+        <location line="+292"/>
         <source>Operating system locale (%1)</source>
         <translation>OS の地域設定 (%1)</translation>
     </message>
@@ -25177,7 +27044,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
 自動はアップロード容量に従います: 1 Mbit/s 未満で 2、4 Mbit/s 未満で 4、20 Mbit/s 未満で 8、100 Mbit/s 未満で 16、それ以上で 32。</translation>
     </message>
     <message>
-        <location line="-233"/>
+        <location line="-237"/>
         <location line="+5"/>
         <location line="+18"/>
         <location line="+13"/>
@@ -25244,7 +27111,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         </translation>
     </message>
     <message>
-        <location line="-5498"/>
+        <location line="-5583"/>
         <location line="+19"/>
         <location line="+446"/>
         <location line="+584"/>
@@ -25252,7 +27119,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>インデクサー</translation>
     </message>
     <message>
-        <location line="-4299"/>
+        <location line="-4143"/>
         <source>DNS through proxy:</source>
         <translation>プロキシ経由の DNS:</translation>
     </message>
@@ -25274,7 +27141,7 @@ HTTPS（CONNECT）を許可する SOCKS4a、SOCKS5、HTTP プロキシで動作�
         <translation type="vanished">未完了ダウンロードのプレビュー (eD2K、ed3k、Webソース、BitTorrent、Usenet、ホスターの動画・音声ファイル): プレーヤーがシークすると、その位置のパートを先にダウンロードし、プレーヤーはそれを待ちます。オフ: ファイルはディスク上の状態のまま再生されます。</translation>
     </message>
     <message>
-        <location line="+3266"/>
+        <location line="+3110"/>
         <source>URL</source>
         <translation>URL</translation>
     </message>
@@ -25406,7 +27273,7 @@ Every page is an API call against the allowance your account has, so this is a s
         <translation>フィード</translation>
     </message>
     <message>
-        <location line="-5896"/>
+        <location line="-5768"/>
         <source>Search options</source>
         <translation>オプションを検索</translation>
     </message>
@@ -25418,7 +27285,7 @@ Enter: next page, Esc: clear</source>
 Enter: 次のページ、Esc: クリア</translation>
     </message>
     <message>
-        <location line="+1138"/>
+        <location line="+1166"/>
         <source>Show icon in system tray</source>
         <translation>システムトレイにアイコンを表示</translation>
     </message>
@@ -25468,7 +27335,7 @@ Enter: 次のページ、Esc: クリア</translation>
         <translation>件</translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+242"/>
         <source>First and last part of videos and archives first, from eD2K and ed3k sources, web sources and in torrents.</source>
         <translation>動画とアーカイブの最初と最後の部分を優先（eD2K・ed3k ソース、Web ソース、トレント）。</translation>
     </message>
@@ -25867,7 +27734,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>BitTorrent を有効にする</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+28"/>
         <source>Share finished torrents on eD2K and Kad</source>
         <translation>完了したトレントを eD2K と Kad で共有する</translation>
     </message>
@@ -25913,7 +27780,7 @@ The Details window lets you choose the files either way.</source>
 どちらの場合も [詳細] ウィンドウでファイルを選べます。</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+203"/>
         <source>Announce to all trackers and tiers</source>
         <translation>すべてのトラッカーと階層にアナウンス</translation>
     </message>
@@ -25930,7 +27797,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
 自動はアップロード容量に従います: 4 Mbit/s 未満で 4、20 Mbit/s 未満で 8、100 Mbit/s 未満で 16、500 Mbit/s 未満で 32、1 Gbit/s 未満で 64、それ以上で 128。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>Disable eD2K (not recommended)</source>
         <translation>eD2K を無効にする (非推奨)</translation>
     </message>
@@ -26135,7 +28002,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>&quot;%1&quot; は DNS over HTTPS の URL (https://host/path) ではありません。代わりに既定の %2 を使用します。</translation>
     </message>
     <message>
-        <location line="+1983"/>
+        <location line="+1997"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>このインターフェイスにはデフォルトルートがありません（スプリットトンネル VPN？）。サブネット外のサーバーやピアには到達できません。すべての通信をこのインターフェイス経由にするか、別のインターフェイスを選択してください。</translation>
     </message>
@@ -26155,7 +28022,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>データベース: なし — 「今すぐ更新」をクリックしてダウンロード</translation>
     </message>
     <message>
-        <location line="+259"/>
+        <location line="+309"/>
         <source>TCP/UDP</source>
         <translation>TCP/UDP</translation>
     </message>
@@ -26218,7 +28085,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="vanished">TCP と UDP の両方で使用します。eD2K のポートとは異なる必要があります。</translation>
     </message>
     <message>
-        <location line="-3955"/>
+        <location line="-4020"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>待ち受けポート (TCP/UDP):</translation>
     </message>
@@ -26258,7 +28125,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="vanished">アップロード:</translation>
     </message>
     <message>
-        <location line="-169"/>
+        <location line="-171"/>
         <source>Active downloads:</source>
         <translation>アクティブダウンロード:</translation>
     </message>
@@ -26283,9 +28150,9 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>共有比率で停止:</translation>
     </message>
     <message>
-        <location line="-3829"/>
+        <location line="-3847"/>
         <location line="+1763"/>
-        <location line="+2070"/>
+        <location line="+2088"/>
         <source> min</source>
         <translation> 分</translation>
     </message>
@@ -26295,7 +28162,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>シード時間で停止:</translation>
     </message>
     <message>
-        <location line="-89"/>
+        <location line="-105"/>
         <source>Download folder</source>
         <translation>ダウンロードフォルダ</translation>
     </message>
@@ -26322,7 +28189,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="vanished">.torrent ファイル、magnet: および ed3k: リンクをこの eMule Qt に関連付けます。この設定はあなた専用で管理者権限は不要です。起動のたびに再適用されるため、別のプログラムが関連付けを奪っても維持されません。</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+153"/>
         <source>BitTorrent download folder</source>
         <translation>BitTorrent ダウンロードフォルダ</translation>
     </message>
@@ -26352,7 +28219,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>サーバー接続更新間隔 [分]：</translation>
     </message>
     <message>
-        <location line="+241"/>
+        <location line="+242"/>
         <source>Log fake-file header warnings for shared files too</source>
         <translation>共有ファイルの偽ファイル(ヘッダ)警告もログに記録</translation>
     </message>
@@ -26362,12 +28229,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>ダウンロードは常にチェックされ、ログに記録されます。共有ファイルは起動のたびに再チェックされます。</translation>
     </message>
     <message>
-        <location line="+2180"/>
+        <location line="+2188"/>
         <source>Could not update the file associations: %1</source>
         <translation>ファイルの関連付けを更新できませんでした: %1</translation>
     </message>
     <message>
-        <location line="+1104"/>
+        <location line="+1110"/>
         <location line="+16"/>
         <location line="+6"/>
         <location line="+3"/>
@@ -26411,7 +28278,7 @@ Rehash all shared files now?</source>
         </translation>
     </message>
     <message>
-        <location line="+130"/>
+        <location line="+180"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation>UDP は設定ファイルで無効になっています (udpPort: 0)</translation>
     </message>
@@ -26445,14 +28312,14 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">ルーターのページを開く</translation>
     </message>
     <message>
-        <location line="-9681"/>
-        <location line="+9600"/>
-        <location line="+63"/>
+        <location line="-9623"/>
+        <location line="+9496"/>
+        <location line="+91"/>
         <source>Directories</source>
         <translation>フォルダ</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-70"/>
         <source>Please enter the incoming folder.</source>
         <translation>受信フォルダを入力してください。</translation>
     </message>
@@ -26503,26 +28370,26 @@ Create it?</source>
         <translation>一時フォルダを受信フォルダと同じにすることはできません。</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+39"/>
         <source>This is a file, not a folder:
 %1</source>
         <translation>これはファイルです。フォルダではありません:
 %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+28"/>
         <source>Could not create the folder:
 %1</source>
         <translation>フォルダを作成できませんでした:
 %1</translation>
     </message>
     <message>
-        <location line="-3672"/>
+        <location line="-3738"/>
         <source>Disabled</source>
         <translation>無効</translation>
     </message>
     <message>
-        <location line="+1362"/>
+        <location line="+1364"/>
         <source>Theme</source>
         <translation>テーマ</translation>
     </message>
@@ -26542,7 +28409,7 @@ Create it?</source>
         <translation>フォントサイズの変更はアプリケーションの再起動後に反映されます。</translation>
     </message>
     <message>
-        <location line="+1302"/>
+        <location line="+1309"/>
         <source>specialdlp loaded, DLP v%1</source>
         <translation>specialdlp 読み込み済み、DLP v%1</translation>
     </message>
@@ -26552,7 +28419,7 @@ Create it?</source>
         <translation>specialdlp ライブラリが見つかりません。チェックは無効です</translation>
     </message>
     <message>
-        <location line="+885"/>
+        <location line="+891"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
@@ -26566,7 +28433,7 @@ Create it?</source>
         <translation type="vanished">実行中のみ eD2K リンクを自動取得</translation>
     </message>
     <message>
-        <location line="-3544"/>
+        <location line="-3559"/>
         <source>Use credit system (reward uploaders)</source>
         <translation>クレジットシステムを使用（アップロード者を報酬）</translation>
     </message>
@@ -26576,48 +28443,47 @@ Create it?</source>
         <translation>再起動後もアップロードキューを保持する</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Stores the longest-waiting clients in your upload queue and puts them back, with the places they had earned, when eMule starts again. They are not contacted on startup — they simply wait their turn as usual.</source>
-        <translation>アップロードキューで最も長く待っているクライアントを保存し、次に eMule を起動したときに獲得済みの順位のまま戻します。起動時に接続することはなく、通常どおり順番を待つだけです。</translation>
+        <translation type="vanished">アップロードキューで最も長く待っているクライアントを保存し、次に eMule を起動したときに獲得済みの順位のまま戻します。起動時に接続することはなく、通常どおり順番を待つだけです。</translation>
     </message>
     <message>
         <source>Open/close ports on WinXP firewall when starting/exiting eMule</source>
         <translation type="vanished">eMule の起動/終了時に WinXP ファイアウォールのポートを開閉</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <source>Filter server and client LAN IPs</source>
         <translation>サーバーとクライアントの LAN IP をフィルター</translation>
     </message>
     <message>
-        <location line="-5362"/>
+        <location line="-5227"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>詳細コントロールを表示（詳細モード）</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+61"/>
+        <location line="-650"/>
+        <location line="+67"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-57"/>
+        <location line="-63"/>
         <source>Credits</source>
         <translation>クレジット</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Names</source>
         <translation>名前</translation>
     </message>
     <message>
-        <location line="-1"/>
-        <location line="+584"/>
+        <location line="-3"/>
+        <location line="+597"/>
         <source>Hoster</source>
         <translation>ホスター</translation>
     </message>
     <message>
-        <location line="-582"/>
+        <location line="-593"/>
         <source>Filters</source>
         <translation>フィルター</translation>
     </message>
@@ -26626,7 +28492,7 @@ Create it?</source>
         <translation type="vanished">販売</translation>
     </message>
     <message>
-        <location line="+242"/>
+        <location line="+253"/>
         <source>Open eD2K and ed3k links with eMule Qt</source>
         <translation>eD2K リンクと ed3k リンクを eMule Qt で開く</translation>
     </message>
@@ -26714,7 +28580,7 @@ Create it?</source>
         <translation type="vanished">トレント、Usenet、ホスターのダウンロードが受信フォルダ（および BitTorrent のダウンロードフォルダ）のサブフォルダに保存したファイルを eD2K と ed3k で共有します。トレントは完了後に共有されます。</translation>
     </message>
     <message>
-        <location line="+1199"/>
+        <location line="+1043"/>
         <source>Rehash All Files...</source>
         <translation>全ファイルを再ハッシュ...</translation>
     </message>
@@ -26777,7 +28643,7 @@ torznab インデクサーからのトレントは、代わりに BitTorrent の
         <translation>コアで BitTorrent エンジンを実行します。オフにするとエンジンは停止し、トレントのダウンロードもシードも行われず、BitTorrent ポートは閉じられます。トレントは一覧に残り、再びオンにすると続行します。</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+28"/>
         <source>Finished torrents are shared like other completed downloads, also on ed3k.
 
 Torrent files left out are never shared there, also inside the incoming folder. Seeding on BitTorrent goes on either way.</source>
@@ -26804,7 +28670,7 @@ Torrent files left out are never shared there, also inside the incoming folder. 
         <translation type="vanished">すべてのトレントを共有（プライベートと I2P を含む）</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+100"/>
         <source>Open .torrent files and magnet links with eMule Qt</source>
         <translation>.torrent ファイルとマグネットリンクを eMule Qt で開く</translation>
     </message>
@@ -26819,7 +28685,7 @@ Torrent files left out are never shared there, also inside the incoming folder. 
         <translation>.torrent ファイルと magnet: リンクをこの eMule Qt に関連付けます。この設定はあなた専用で、管理者権限は不要です。起動のたびに再適用されるため、他のプログラムが関連付けを奪っても元に戻ります。</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+69"/>
         <source>Asks emule-qt.org whether the port the core uses now is reachable over TCP and UDP. Apply a changed port first.</source>
         <translation>コアが現在使用しているポートに TCP と UDP で到達可能かを emule-qt.org に問い合わせます。ポートを変更した場合は先に適用してください。</translation>
     </message>
@@ -26879,7 +28745,16 @@ Torrent files left out are never shared there, also inside the incoming folder. 
         <translation>最大アップロード:</translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="+133"/>
+        <source>Stores the longest-waiting clients in your upload queue and puts them back, with the places they had earned, when eMule starts again. They are not contacted on startup — they simply wait their turn as usual.
+
+Also keeps which files automatic PowerShare is on for.</source>
+        <translation>アップロードキューで最も長く待っているクライアントを保存し、次に eMule を起動したときに獲得済みの順位のまま戻します。起動時に接続することはなく、通常どおり順番を待つだけです。
+
+自動 PowerShare が有効になっているファイルも記憶します。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Disable A4AF checks to save CPU</source>
         <translation>CPU 節約のため A4AF チェックを無効化</translation>
     </message>
@@ -26949,8 +28824,8 @@ Torrent files left out are never shared there, also inside the incoming folder. 
         <translation>安全な .met/.dat ファイル書き込み</translation>
     </message>
     <message>
-        <location line="-4020"/>
-        <location line="+4024"/>
+        <location line="-4041"/>
+        <location line="+4045"/>
         <location line="+15"/>
         <source>Never</source>
         <translation>なし</translation>
@@ -27181,8 +29056,8 @@ News server connections switch over immediately.</source>
 ニュースサーバーの接続はすぐに切り替わります。</translation>
     </message>
     <message>
-        <location line="-7193"/>
-        <location line="+7807"/>
+        <location line="-7071"/>
+        <location line="+7693"/>
         <source>Web Interface</source>
         <translation>Web インターフェース</translation>
     </message>
@@ -27201,7 +29076,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">.nzb ファイルの関連付けを更新できませんでした: %1</translation>
     </message>
     <message>
-        <location line="+820"/>
+        <location line="+826"/>
         <source>Port forwarding: %1</source>
         <translation>ポート転送: %1</translation>
     </message>
@@ -27255,20 +29130,20 @@ News server connections switch over immediately.</source>
         <translation>既定値に戻す</translation>
     </message>
     <message>
-        <location line="-9082"/>
+        <location line="-8961"/>
         <location line="+30"/>
         <location line="+763"/>
-        <location line="+2164"/>
+        <location line="+2008"/>
         <location line="+1105"/>
         <location line="+169"/>
-        <location line="+1858"/>
+        <location line="+1879"/>
         <location line="+406"/>
-        <location line="+2585"/>
+        <location line="+2599"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location line="-7809"/>
+        <location line="-7810"/>
         <source>Remove %1</source>
         <translation>%1 を削除</translation>
     </message>
@@ -27277,7 +29152,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">未完了ダウンロードのプレビュー (eD2K、ed3k、Web ソース、BitTorrent): プレーヤーがシークすると、その位置のパートを先にダウンロードし、プレーヤーはそれを待ちます。オフ: ファイルはディスク上の状態のまま再生されます。Usenet とホスターのプレビューは常にプレーヤーが読む部分を取得します。</translation>
     </message>
     <message>
-        <location line="+380"/>
+        <location line="+346"/>
         <source>New eMule Qt version detected</source>
         <translation>新しい eMule Qt バージョンを検出しました</translation>
     </message>
@@ -27292,7 +29167,7 @@ News server connections switch over immediately.</source>
         <translation>前回の確認でキューに追加: %1、記憶済みリリース: %2、一覧: %3。</translation>
     </message>
     <message>
-        <location line="+474"/>
+        <location line="+476"/>
         <source>Private tracker torrents (ALT) and I2P torrents are not shared.</source>
         <translation>プライベートトラッカーのトレント（ALT）と I2P トレントは共有されません。</translation>
     </message>
@@ -27307,7 +29182,17 @@ News server connections switch over immediately.</source>
         <translation>プライベートトラッカーのトレントもファイルセットとして ed3k に参加します。info hash が ed3k で公開され、ed3k ノードはトラッカーなしでダウンロードできます。これを禁止するトラッカーもあります。</translation>
     </message>
     <message>
-        <location line="+506"/>
+        <location line="+32"/>
+        <source>Default Trackers...</source>
+        <translation>既定のトラッカー...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Added to new public torrents, .torrent files and magnet links. Private tracker torrents (ALT) and I2P torrents get none; a magnet link gets them once its file list shows it is public. Torrents already in the list keep their trackers.</source>
+        <translation>新しい公開トレント（.torrent ファイルとマグネットリンク）に追加されます。プライベートトラッカーのトレント (ALT) と I2P トレントには追加されません。マグネットリンクはファイル一覧で公開と分かった時点で追加されます。一覧にあるトレントのトラッカーは変わりません。</translation>
+    </message>
+    <message>
+        <location line="+492"/>
         <source>Write eMule core logs to disk</source>
         <translation>eMule コアのログをディスクに書き込む</translation>
     </message>
@@ -27367,19 +29252,19 @@ News server connections switch over immediately.</source>
         <translation>要求するリース時間:</translation>
     </message>
     <message>
-        <location line="-2827"/>
+        <location line="-2848"/>
         <location line="+999"/>
-        <location line="+1832"/>
+        <location line="+1853"/>
         <source> s</source>
         <translation> 秒</translation>
     </message>
     <message>
-        <location line="-5778"/>
+        <location line="-5643"/>
         <source>Downloads that are receiving data, and the sources sending it, are drawn in bold. A source listed under another file (A4AF) is bold too while it transfers. The connected server and the selected category tab are bold as well.</source>
         <translation>データを受信中のダウンロードと、それを送信しているソースを太字で表示します。別のファイルの下にあるソース (A4AF) も転送中は太字になります。接続中のサーバーと選択中のカテゴリタブも太字になります。</translation>
     </message>
     <message>
-        <location line="+1256"/>
+        <location line="+1100"/>
         <source>Rename downloads to the name most sources use</source>
         <translation>ダウンロードを最も多くのソースが使う名前に変更する</translation>
     </message>
@@ -27433,12 +29318,12 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">すべてのトレントを共有（プライベートトラッカーのトレント（ALT）を含む）</translation>
     </message>
     <message>
-        <location line="+2176"/>
+        <location line="+2194"/>
         <source>Queue</source>
         <translation>キュー</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Used for both TCP and UDP. Must differ from the eD2K ports, the web server port and the core port.</source>
         <translation>TCP と UDP の両方に使います。eD2K のポート、Web サーバーのポート、コアのポートとは別にしてください。</translation>
     </message>
@@ -27533,7 +29418,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">ポートが開いている間、eMule はこの数のファイアウォール内 Kad ノードのコールバック要求を中継します。1 ノードにつき接続を 1 つ使用するため、中継するノードは「最大接続数」の 10 分の 1 までです。</translation>
     </message>
     <message>
-        <location line="+488"/>
+        <location line="+489"/>
         <source>New</source>
         <translation>新規</translation>
     </message>
@@ -27641,12 +29526,12 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>新しいスケジュール</translation>
     </message>
     <message>
-        <location line="-4962"/>
-        <location line="+1734"/>
+        <location line="-4945"/>
+        <location line="+1696"/>
         <location line="+1105"/>
         <location line="+169"/>
-        <location line="+2199"/>
-        <location line="+2645"/>
+        <location line="+2220"/>
+        <location line="+2659"/>
         <source>Add</source>
         <translation>追加</translation>
     </message>
@@ -27659,7 +29544,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">値を入力：</translation>
     </message>
     <message>
-        <location line="-2588"/>
+        <location line="-2602"/>
         <source>Edit Value</source>
         <translation>値を編集</translation>
     </message>
@@ -27669,8 +29554,8 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>設定ページ %1 はまだ実装されていません。</translation>
     </message>
     <message>
-        <location line="-6981"/>
-        <location line="+7198"/>
+        <location line="-6859"/>
+        <location line="+7076"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>プロキシ</translation>
@@ -27687,7 +29572,7 @@ Restart eMule for all connections to use the new proxy settings.</source>
         <translation>言語の変更はアプリケーションの再起動後に有効になります。</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Core connection settings will take effect after restarting the application.</source>
         <translation>コア接続設定はアプリケーションの再起動後に有効になります。</translation>
     </message>
@@ -27874,6 +29759,69 @@ Restart eMule for all connections to use the new proxy settings.</source>
     </message>
 </context>
 <context>
+    <name>eMule::PowerShareSources</name>
+    <message>
+        <location filename="../src/gui/utils/PowerShareSources.h" line="+67"/>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Requesters with only some parts: %1</source>
+        <translation>一部のパートのみを持つ要求元: %1</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Complete Sources (PowerShare)</source>
+        <translation>完全なソース (PowerShare)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Complete by requesters</source>
+        <translation>要求元による完全なソース</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Complete on the server</source>
+        <translation>サーバー上の完全なソース</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sources in Kad</source>
+        <translation>Kad のソース</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sources on ed3k</source>
+        <translation>ed3k のソース</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>What PowerShare goes by: the highest of the four counts beside, us included. The counts of Kad and ed3k are first reduced to the likely complete sources. Empty = unknown.</source>
+        <translation>PowerShare の判断基準: 隣の 4 つの値の最大値 (自分を含む)。Kad と ed3k の値は、完全と思われるソースの数に減らしてから使います。空欄 = 不明。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Complete sources of the requested file, as its requesters report them.</source>
+        <translation>要求されたファイルの完全なソース数 (要求元の報告による)。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete sources of the requested file, of all its sources on the server. Looked up for files with automatic PowerShare only.</source>
+        <translation>要求されたファイルの、サーバー上の全ソースのうち完全なソース数。自動 PowerShare のファイルのみ照会します。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sources of the requested file in Kad, partial ones included. Looked up for files with automatic PowerShare only.</source>
+        <translation>要求されたファイルの Kad 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sources of the requested file on ed3k, partial ones included. Looked up for files with automatic PowerShare only.</source>
+        <translation>要求されたファイルの ed3k 上のソース数 (不完全なものを含む)。自動 PowerShare のファイルのみ照会します。</translation>
+    </message>
+</context>
+<context>
     <name>eMule::PreviewImageView</name>
     <message>
         <location filename="../src/gui/controls/PreviewImageView.cpp" line="+37"/>
@@ -27931,12 +29879,12 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
 <context>
     <name>eMule::SearchDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+50"/>
         <source>Details: %1</source>
         <translation>詳細: %1</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+25"/>
         <location line="+2"/>
         <source>Metadata</source>
         <translation>メタデータ</translation>
@@ -27951,7 +29899,7 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
 <context>
     <name>eMule::SearchExprParser</name>
     <message>
-        <location filename="../src/core/search/SearchExprParser.cpp" line="+123"/>
+        <location filename="../src/core/search/SearchExprParser.cpp" line="+124"/>
         <location line="+678"/>
         <source>Failed to parse search expression</source>
         <translation>検索式の解析に失敗しました</translation>
@@ -28034,7 +29982,12 @@ For example &quot;Keyword1 OR Keyword2&quot; is not possible. Try &quot;Keyword1
 例えば &quot;Keyword1 OR Keyword2&quot; は使えません。&quot;Keyword1 AND (Keyword2 OR Keyword3)&quot; を試すか、複数回に分けて検索してください。</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+6"/>
+        <source>Kad cannot search for a file hash (ed2k::&lt;hash&gt;). Use a server search instead.</source>
+        <translation>Kad ではファイルハッシュ (ed2k::&lt;hash&gt;) を検索できません。代わりにサーバー検索を使用してください。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Keyword too short.
 
 The keyword(s) used in a Kad search expression must have a minimum length of 3 characters.</source>
@@ -28047,16 +30000,16 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     <name>eMule::SearchPanel</name>
     <message>
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+437"/>
-        <location line="+1354"/>
+        <location line="+1368"/>
         <location line="+21"/>
-        <location line="+627"/>
-        <location line="+1656"/>
+        <location line="+641"/>
+        <location line="+1661"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <location line="-3640"/>
+        <location line="-3673"/>
         <source>Close All Searches</source>
         <translation>すべての検索を閉じる</translation>
     </message>
@@ -28081,7 +30034,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>検索キーワードを名前に含まないトレント・Usenet・Webリリース内のファイルを非表示にします。リリース自体は残ります。他に何も残らない場合は表示されます。</translation>
     </message>
     <message>
-        <location line="+852"/>
+        <location line="+858"/>
         <location line="+9"/>
         <source>Any</source>
         <translation>すべて</translation>
@@ -28128,7 +30081,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>コレクション</translation>
     </message>
     <message>
-        <location line="-953"/>
+        <location line="-959"/>
         <source>Method:</source>
         <translation>方法：</translation>
     </message>
@@ -28219,7 +30172,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>コーデック：</translation>
     </message>
     <message>
-        <location line="+3253"/>
+        <location line="+3286"/>
         <source>ed3k download added: %1</source>
         <translation>ed3k ダウンロードを追加しました: %1</translation>
     </message>
@@ -28233,7 +30186,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">最小ビットレート [kbps]：</translation>
     </message>
     <message>
-        <location line="-3246"/>
+        <location line="-3279"/>
         <source>Min. Length [s]:</source>
         <translation>最小長さ [秒]：</translation>
     </message>
@@ -28319,19 +30272,19 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     <message>
         <location line="+34"/>
         <location line="+37"/>
-        <location line="+244"/>
+        <location line="+250"/>
         <source>Not connected to daemon — search cannot be started.</source>
         <translation>デーモンに接続していません — 検索を開始できません。</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-271"/>
         <location line="+55"/>
-        <location line="+253"/>
+        <location line="+259"/>
         <source>Search</source>
         <translation>検索</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-216"/>
         <source>Kad: &quot;%1&quot; is already being searched — using &quot;%2&quot; as the search target.</source>
         <translation>Kad: 「%1」はすでに検索中です — 検索対象として「%2」を使用します。</translation>
     </message>
@@ -28381,17 +30334,17 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>%2 件中 %1 件の結果</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+31"/>
         <source>Search &quot;%1&quot; failed: %2</source>
         <translation>検索「%1」に失敗しました: %2</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-787"/>
         <source>Usenet search</source>
         <translation>Usenet 検索</translation>
     </message>
     <message>
-        <location line="+1078"/>
+        <location line="+1084"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation>%1 件の結果 — %3 件中 %2 件のインデクサー</translation>
     </message>
@@ -28401,8 +30354,8 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>Usenet 検索: %1</translation>
     </message>
     <message>
-        <location line="-350"/>
-        <location line="+355"/>
+        <location line="-356"/>
+        <location line="+361"/>
         <source>No results</source>
         <translation>結果なし</translation>
     </message>
@@ -28442,19 +30395,20 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>ダウンロード先(&amp;T)</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+74"/>
+        <location line="+188"/>
         <source>Copy &amp;Name</source>
         <translation>名前をコピー(&amp;N)</translation>
     </message>
     <message>
-        <location line="+107"/>
-        <location line="+2283"/>
+        <location line="-81"/>
+        <location line="+2302"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2283"/>
-        <location line="+2283"/>
+        <location line="-2302"/>
+        <location line="+2302"/>
         <source>Paused</source>
         <translation>一時停止</translation>
     </message>
@@ -28467,8 +30421,8 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">Torrent をダウンロード</translation>
     </message>
     <message>
-        <location line="-2411"/>
-        <location line="+153"/>
+        <location line="-2440"/>
+        <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>マグネットリンクをコピー</translation>
     </message>
@@ -28487,7 +30441,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>詳細...</translation>
     </message>
     <message>
-        <location line="-1716"/>
+        <location line="-1730"/>
         <source>Torrent search</source>
         <translation>Torrent 検索</translation>
     </message>
@@ -28542,12 +30496,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     </message>
     <message>
         <location line="-150"/>
-        <location line="+455"/>
+        <location line="+461"/>
         <source>Feeds</source>
         <translation>フィード</translation>
     </message>
     <message>
-        <location line="-454"/>
+        <location line="-460"/>
         <source>Open the RSS feed options</source>
         <translation>RSSフィードのオプションを開く</translation>
     </message>
@@ -28562,7 +30516,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>完全に共有しているユーザーがいないファイルを隠します（完全なソースなし、またはシーダーのいない Torrent）。Kad では公開者が最後に報告した数を使います。Usenet とウェブの結果にはソースがないため表示されたままです。</translation>
     </message>
     <message>
-        <location line="+418"/>
+        <location line="+424"/>
         <source>&quot;%1&quot; could not be shown.</source>
         <translation>「%1」を表示できませんでした。</translation>
     </message>
@@ -28637,8 +30591,8 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>その他</translation>
     </message>
     <message>
-        <location line="+238"/>
-        <location line="+149"/>
+        <location line="+235"/>
+        <location line="+160"/>
         <source>Save NZB File...</source>
         <translation>NZB ファイルを保存...</translation>
     </message>
@@ -28658,7 +30612,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>コメント...</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+26"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K リンクをコピー</translation>
     </message>
@@ -28720,7 +30674,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>%1 からプレビューは送られませんでした</translation>
     </message>
     <message>
-        <location line="+397"/>
+        <location line="+398"/>
         <source>Asking servers: %1 / %2</source>
         <translation>サーバーに問い合わせ中：%1 / %2</translation>
     </message>
@@ -28745,7 +30699,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>「%1」はすでにダウンロード中です。</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+13"/>
+        <source>Download added (eD2K + ed3k): %1</source>
+        <translation>ダウンロードを追加しました (eD2K + ed3k): %1</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>ed3k Filter</source>
         <translation>ed3k フィルター</translation>
     </message>
@@ -28807,20 +30766,20 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>フィルターリストで非表示の行を表示</translation>
     </message>
     <message>
-        <location line="-2020"/>
+        <location line="-2025"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
         <translation>スパムとしてマーク</translation>
     </message>
     <message>
-        <location line="-294"/>
-        <location line="+150"/>
+        <location line="-319"/>
+        <location line="+161"/>
         <source>Save Torrent File...</source>
         <translation>Torrent ファイルを保存...</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+174"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
@@ -28858,7 +30817,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+44"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+46"/>
         <source>Fake</source>
         <translation>偽物</translation>
     </message>
@@ -28928,7 +30887,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>ストリーム</translation>
     </message>
     <message numerus="yes">
-        <location line="+109"/>
+        <location line="+113"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · 名前 %n 件</numerusform>
@@ -29023,6 +30982,28 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <location line="+1"/>
         <source>Local Folder</source>
         <translation>ローカルフォルダー</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+387"/>
+        <source>%1 (%n source(s))</source>
+        <translation>
+            <numerusform>%1 (%n ソース)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Also found on eD2K:</source>
+        <translation>eD2K でも見つかりました:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Also found as a torrent:</source>
+        <translation>torrent としても見つかりました:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Its data is used for this download too (candidate files).</source>
+        <translation>そのデータもこのダウンロードに使われます (候補ファイル)。</translation>
     </message>
 </context>
 <context>
@@ -29162,7 +31143,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
 <context>
     <name>eMule::ServerPanel</name>
     <message>
-        <location filename="../src/gui/panels/ServerPanel.cpp" line="+346"/>
+        <location filename="../src/gui/panels/ServerPanel.cpp" line="+347"/>
         <location line="+91"/>
         <source>Disconnect</source>
         <translation>切断</translation>
@@ -29209,7 +31190,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>server.met をダウンロードし、&quot;%1&quot; を展開しました (%2 バイト)。解析中...</translation>
     </message>
     <message>
-        <location line="+652"/>
+        <location line="+654"/>
         <location line="+3"/>
         <location line="+27"/>
         <location line="+42"/>
@@ -29302,12 +31283,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>無効</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>▸ Servers (%1)</source>
         <translation>▸ サーバー (%1)</translation>
     </message>
     <message>
-        <location line="-676"/>
+        <location line="-680"/>
         <source>Connect To</source>
         <translation>接続先</translation>
     </message>
@@ -29323,12 +31304,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     </message>
     <message>
         <location line="+1"/>
-        <location line="+536"/>
+        <location line="+538"/>
         <source>Normal</source>
         <translation>通常</translation>
     </message>
     <message>
-        <location line="-535"/>
+        <location line="-537"/>
         <source>High</source>
         <translation>高い</translation>
     </message>
@@ -29414,12 +31395,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     </message>
     <message>
         <location line="+10"/>
-        <location line="+169"/>
+        <location line="+171"/>
         <source>Name:</source>
         <translation>名前：</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-164"/>
         <source>Add to list</source>
         <translation>リストに追加</translation>
     </message>
@@ -29444,7 +31425,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>マイ情報</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+61"/>
         <source>Hostname:</source>
         <translation>ホスト名:</translation>
     </message>
@@ -29499,19 +31480,19 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>ファイアウォール内</translation>
     </message>
     <message numerus="yes">
-        <location line="+702"/>
+        <location line="+704"/>
         <source>%n server(s) not added — LAN addresses are filtered</source>
         <translation>
             <numerusform>%n 件のサーバーを追加しませんでした — LAN アドレスはフィルタされています</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-751"/>
+        <location line="-753"/>
         <source>Low ID</source>
         <translation>Low ID</translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+400"/>
         <source>Invalid server.met header: 0x%1</source>
         <translation>無効なserver.metヘッダー: 0x%1</translation>
     </message>
@@ -29563,12 +31544,12 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">%1 (PowerShare)</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+120"/>
         <source>%1 Kbit/s</source>
         <translation>%1 Kbit/s</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+20"/>
         <source>File Name:	%1
 ED2K Hash:	%2
 Type:	%3
@@ -29621,7 +31602,7 @@ ED2K ハッシュ:	%2
         <translation>完全なソース (PowerShare):	%1</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+131"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
     </message>
@@ -29738,30 +31719,30 @@ ED2K ハッシュ:	%2
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+908"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+930"/>
         <source>Shared Files (0)</source>
         <translation>共有ファイル (0)</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-404"/>
         <source>Open File</source>
         <translation>ファイルを開く</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1767"/>
-        <location line="+591"/>
+        <location line="+1818"/>
+        <location line="+644"/>
         <source>Open Folder</source>
         <translation>フォルダを開く</translation>
     </message>
     <message>
-        <location line="-2346"/>
+        <location line="-2450"/>
         <source>Rename...</source>
         <translation>名前変更...</translation>
     </message>
     <message>
-        <location line="+217"/>
-        <location line="+2171"/>
+        <location line="+228"/>
+        <location line="+2264"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K リンクをコピー</translation>
     </message>
@@ -29774,13 +31755,13 @@ ED2K ハッシュ:	%2
         <translation type="vanished">新しいファイル名:</translation>
     </message>
     <message>
-        <location line="-2369"/>
-        <location line="+2331"/>
+        <location line="-2473"/>
+        <location line="+2435"/>
         <source>Delete From Disk</source>
         <translation>ディスクから削除</translation>
     </message>
     <message>
-        <location line="-1118"/>
+        <location line="-1192"/>
         <source>Delete File</source>
         <translation>ファイルを削除</translation>
     </message>
@@ -29790,12 +31771,12 @@ ED2K ハッシュ:	%2
         <translation>&quot;%1&quot;をディスクから完全に削除しますか？</translation>
     </message>
     <message>
-        <location line="-1189"/>
+        <location line="-1219"/>
         <source>Unshare</source>
         <translation>共有解除</translation>
     </message>
     <message>
-        <location line="+1244"/>
+        <location line="+1274"/>
         <source>Unshare File</source>
         <translation>ファイルの共有を解除</translation>
     </message>
@@ -29809,32 +31790,32 @@ The file will remain on disk.</source>
 ファイルはディスクに残ります。</translation>
     </message>
     <message>
-        <location line="-1227"/>
-        <location line="+2311"/>
+        <location line="-1257"/>
+        <location line="+2415"/>
         <source>Priority (Upload)</source>
         <translation>優先度（アップロード）</translation>
     </message>
     <message>
-        <location line="-2296"/>
-        <location line="+2313"/>
+        <location line="-2400"/>
+        <location line="+2417"/>
         <source>Very Low</source>
         <translation>非常に低い</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2416"/>
+        <location line="+2417"/>
         <source>Low</source>
         <translation>低い</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2416"/>
+        <location line="+2417"/>
         <source>Normal</source>
         <translation>通常</translation>
     </message>
     <message>
-        <location line="-2312"/>
-        <location line="+2313"/>
+        <location line="-2416"/>
+        <location line="+2417"/>
         <source>High</source>
         <translation>高い</translation>
     </message>
@@ -29843,13 +31824,13 @@ The file will remain on disk.</source>
         <translation type="vanished">非常に高い</translation>
     </message>
     <message>
-        <location line="-2310"/>
-        <location line="+2312"/>
+        <location line="-2414"/>
+        <location line="+2416"/>
         <source>Auto</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="-2278"/>
+        <location line="-2371"/>
         <source>Collection</source>
         <translation>コレクション</translation>
     </message>
@@ -29886,24 +31867,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2182"/>
+        <location line="+2275"/>
         <source>Details...</source>
         <translation>詳細...</translation>
     </message>
     <message>
-        <location line="-2175"/>
-        <location line="+2178"/>
+        <location line="-2268"/>
+        <location line="+2271"/>
         <source>Comments...</source>
         <translation>コメント...</translation>
     </message>
     <message>
-        <location line="-2162"/>
-        <location line="+2168"/>
+        <location line="-2255"/>
+        <location line="+2261"/>
         <source>eD2K Links...</source>
         <translation>eD2K リンク...</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2195"/>
         <source>Find...</source>
         <translation>検索...</translation>
     </message>
@@ -29913,7 +31894,7 @@ The file will remain on disk.</source>
         <translation>Web サービス</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+117"/>
         <source>Reload</source>
         <translation>再読み込み</translation>
     </message>
@@ -29922,7 +31903,7 @@ The file will remain on disk.</source>
         <translation type="vanished">ファイル名</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>All Shared Files</source>
         <translation>すべての共有ファイル</translation>
     </message>
@@ -29947,7 +31928,7 @@ The file will remain on disk.</source>
         <translation>すべてのディレクトリ</translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+261"/>
         <source>Current Session</source>
         <translation>現在のセッション</translation>
     </message>
@@ -30006,17 +31987,17 @@ The file will remain on disk.</source>
         <translation>完了したファイルの HTML リンクの下に、解像度、コーデック、長さ、ビットレートの行を追加します</translation>
     </message>
     <message>
-        <location line="+241"/>
+        <location line="+237"/>
         <source>Shared Files (%1, Hashing %2)</source>
         <translation>共有ファイル (%1, ハッシュ計算中 %2)</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+58"/>
         <source>%1 (%2 of %3 shared)</source>
         <translation>%1（%3 件中 %2 件を共有）</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+26"/>
         <source>Could not share that file</source>
         <translation>そのファイルを共有できませんでした</translation>
     </message>
@@ -30026,7 +32007,7 @@ The file will remain on disk.</source>
         <translation>そのファイルの共有を解除できませんでした</translation>
     </message>
     <message>
-        <location line="+599"/>
+        <location line="+620"/>
         <source>Share Directory</source>
         <translation>ディレクトリを共有</translation>
     </message>
@@ -30037,29 +32018,29 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+598"/>
+        <location line="+651"/>
         <source>Unshare Directory</source>
         <translation>ディレクトリの共有を解除</translation>
     </message>
     <message>
-        <location line="-589"/>
-        <location line="+598"/>
+        <location line="-642"/>
+        <location line="+651"/>
         <source>Unshare with Subdirectories</source>
         <translation>サブディレクトリごと共有を解除</translation>
     </message>
     <message>
-        <location line="-589"/>
-        <location line="+601"/>
+        <location line="-642"/>
+        <location line="+654"/>
         <source>Publish as ed3k Set...</source>
         <translation>ed3k セットとして公開...</translation>
     </message>
     <message>
-        <location line="-498"/>
+        <location line="-551"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>ファイルを開く操作は利用できません — Web サーバーが実行されていないか、ストリームトークンを受信していません。</translation>
     </message>
     <message>
-        <location line="-1109"/>
+        <location line="-1131"/>
         <source>Content</source>
         <translation>コンテンツ</translation>
     </message>
@@ -30074,35 +32055,35 @@ The file will remain on disk.</source>
         <translation>コピー</translation>
     </message>
     <message>
-        <location line="-1019"/>
+        <location line="-1049"/>
         <source>All</source>
         <translation>すべて</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+162"/>
         <source>Mass Rename...</source>
         <translation>一括リネーム...</translation>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2313"/>
+        <location line="+2417"/>
         <source>Release</source>
         <translation>リリース</translation>
     </message>
     <message>
-        <location line="-2265"/>
-        <location line="+1600"/>
+        <location line="-2358"/>
+        <location line="+1639"/>
         <source>Create ed3k Set...</source>
         <translation>ed3k セットを作成...</translation>
     </message>
     <message>
-        <location line="-1592"/>
-        <location line="+1594"/>
+        <location line="-1631"/>
+        <location line="+1633"/>
         <source>Publish New Version...</source>
         <translation>新しいバージョンを公開...</translation>
     </message>
     <message>
-        <location line="-1471"/>
+        <location line="-1510"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>匿名 ed3k キーへ移動...</translation>
     </message>
@@ -30113,8 +32094,8 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1565"/>
-        <location line="+604"/>
+        <location line="+1605"/>
+        <location line="+657"/>
         <source>Create Torrent...</source>
         <translation>トレントを作成...</translation>
     </message>
@@ -30134,12 +32115,12 @@ The file will remain on disk.</source>
         <translation>トレントをトレント一覧から削除し、シードを停止します。ファイルはディスクと共有ファイルに残ります。</translation>
     </message>
     <message>
-        <location line="-2424"/>
+        <location line="-2517"/>
         <source>Add To IRC Clipboard</source>
         <translation>IRC クリップボードに追加</translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-217"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
@@ -30164,7 +32145,12 @@ The file will remain on disk.</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="+293"/>
+        <location line="+298"/>
+        <source>Waiting for disk...</source>
+        <translation>ディスクを待機中...</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Files by the network they came from. &quot;eD2K + ed3k&quot; also holds the files you shared yourself.</source>
         <translation>取得元のネットワーク別のファイル。「eD2K + ed3k」には自分で共有したファイルも含まれます。</translation>
     </message>
@@ -30174,7 +32160,7 @@ The file will remain on disk.</source>
         <translation>共有ディレクトリを再スキャンします。%1 を押しながらクリックすると、代わりにすべての共有ファイルのメディア情報を読み直します。</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>My ed3k Sets</source>
         <translation>マイ ed3k セット</translation>
     </message>
@@ -30184,7 +32170,7 @@ The file will remain on disk.</source>
         <translation>プロキシキャッシュ</translation>
     </message>
     <message>
-        <location line="+371"/>
+        <location line="+378"/>
         <source>Basic Options</source>
         <translation>基本オプション</translation>
     </message>
@@ -30220,17 +32206,17 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+33"/>
-        <location line="+554"/>
+        <location line="+555"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation>設定でホスト名が構成されているか、パブリック IPv6 が必要です</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-347"/>
         <source>Shared Files (%1)</source>
         <translation>共有ファイル (%1)</translation>
     </message>
     <message numerus="yes">
-        <location line="+132"/>
+        <location line="+137"/>
         <source>Are you sure you want to permanently delete %n selected file(s) from disk?</source>
         <translation>
             <numerusform>選択した %n 件のファイルをディスクから完全に削除してもよろしいですか？</numerusform>
@@ -30292,12 +32278,12 @@ The files will remain on disk.</source>
         <translation>選択した %2 件のうち最初の %1 件の eD2K リンクを表示しています。</translation>
     </message>
     <message>
-        <location line="+275"/>
+        <location line="+296"/>
         <source>Add UNC Share...</source>
         <translation>UNC 共有を追加...</translation>
     </message>
     <message numerus="yes">
-        <location line="+752"/>
+        <location line="+805"/>
         <source>Share %n file(s) under the anonymous ed3k key from now on?
 
 They are unpublished under the node key first; what the network stored of them there runs out. Other nodes may still remember that this node had them.</source>
@@ -30389,7 +32375,7 @@ They are then published with this node&apos;s address: anyone can see that this 
 <context>
     <name>eMule::SharedFilesSortProxy</name>
     <message>
-        <location filename="../src/gui/controls/SharedFilesModel.cpp" line="+249"/>
+        <location filename="../src/gui/controls/SharedFilesModel.cpp" line="+252"/>
         <source>Torrent</source>
         <translation>トレント</translation>
     </message>
@@ -30412,6 +32398,76 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+5"/>
         <source>All</source>
         <translation>すべて</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SimilarFilesPanel</name>
+    <message>
+        <location filename="../src/gui/dialogs/SimilarFilesPanel.cpp" line="+64"/>
+        <location line="+2"/>
+        <source>Similar Files</source>
+        <translation>類似ファイル</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Loading similar files...</source>
+        <translation>類似ファイルを読み込み中...</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Not connected to the core.</source>
+        <translation>コアに接続されていません。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Could not compare with your files.</source>
+        <translation>あなたのファイルと比較できませんでした。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>You don&apos;t have any similar files on disk.</source>
+        <translation>ディスク上に類似ファイルはありません。</translation>
+    </message>
+    <message>
+        <source>This compares the name with your own downloads, shared files and download history. It does not search the network.</source>
+        <translation type="vanished">名前を自分のダウンロード、共有ファイル、ダウンロード履歴と比較します。ネットワーク検索は行いません。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This compares the name with your own downloads, shared files and download history.</source>
+        <translation>名前を自分のダウンロード、共有ファイル、ダウンロード履歴と比較します。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Similarity</source>
+        <translation>類似度</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>File Name</source>
+        <translation>ファイル名</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>サイズ</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Known</source>
+        <translation>既知</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Folder</source>
+        <translation>フォルダ</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+32"/>
+        <source>%n of your files with a similar name. Not a network search.</source>
+        <translation>
+            <numerusform>名前が似ているあなたのファイル: %n 件。ネットワーク検索ではありません。</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -34683,12 +36739,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location line="+259"/>
+        <location line="+260"/>
         <source>Completed</source>
         <translation>完了</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-259"/>
         <source>Seeding</source>
         <translation>シード中</translation>
     </message>
@@ -34709,6 +36765,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-585"/>
+        <location line="+37"/>
         <source>Moving</source>
         <translation>移動中</translation>
     </message>
@@ -34723,7 +36781,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>待機中</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+218"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>プライベート Torrent (DHT・PEX・LSD なし)</translation>
     </message>
@@ -34813,7 +36871,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>ネットワーク</translation>
     </message>
     <message>
-        <location line="+324"/>
+        <location line="+329"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -34821,7 +36879,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+111"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+112"/>
         <source>Tracker</source>
         <translation>トラッカー</translation>
     </message>
@@ -34851,7 +36909,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>受信フォルダ</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-560"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-566"/>
         <source>Skip</source>
         <translation>スキップ</translation>
     </message>
@@ -35033,18 +37091,18 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+403"/>
+        <location line="+404"/>
         <source>Download</source>
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <location line="-403"/>
-        <location line="+394"/>
+        <location line="-404"/>
+        <location line="+395"/>
         <source>Priority</source>
         <translation>優先度</translation>
     </message>
     <message>
-        <location line="-393"/>
+        <location line="-394"/>
         <source>Availability</source>
         <translation>可用性</translation>
     </message>
@@ -35150,7 +37208,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>トラッカー (%1)</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+101"/>
         <source>Files (%1)</source>
         <translation>ファイル (%1)</translation>
     </message>
@@ -35213,7 +37271,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentOptionsForm</name>
     <message>
-        <location filename="../src/gui/controls/TorrentOptionsForm.cpp" line="+122"/>
+        <location filename="../src/gui/controls/TorrentOptionsForm.cpp" line="+124"/>
         <source>Minimum seeds:</source>
         <translation>最小シード数:</translation>
     </message>
@@ -35228,7 +37286,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation> シード</translation>
     </message>
     <message>
-        <location line="-73"/>
+        <location line="-75"/>
         <source>Use global settings</source>
         <translation>グローバル設定を使用</translation>
     </message>
@@ -35243,7 +37301,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>シードを停止:</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+19"/>
         <source>Speed</source>
         <translation>速度</translation>
     </message>
@@ -35337,7 +37395,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">オプション &gt; BitTorrent &gt; I2P で混合モードがオンの間は使えません。</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+150"/>
         <source>Varies</source>
         <translation>混在</translation>
     </message>
@@ -35356,17 +37414,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+14"/>
+        <location line="+7"/>
+        <location line="+20"/>
         <location line="+6"/>
-        <location line="+12"/>
         <location line="+14"/>
+        <location line="+25"/>
         <source>Add Torrent</source>
         <translation>Torrent を追加</translation>
     </message>
     <message>
-        <location line="-32"/>
-        <location line="+18"/>
+        <location line="-72"/>
+        <location line="+33"/>
         <location line="+14"/>
-        <location line="+15"/>
+        <location line="+31"/>
         <location line="+11"/>
         <location line="+16"/>
         <location line="+870"/>
@@ -35374,8 +37434,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="-937"/>
-        <location line="+77"/>
+        <location line="-967"/>
+        <location line="+107"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
     </message>
@@ -35663,7 +37723,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+863"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+857"/>
         <source>Downloads</source>
         <translation>ダウンロード</translation>
     </message>
@@ -35676,77 +37736,77 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="-384"/>
-        <location line="+2478"/>
-        <location line="+204"/>
+        <location line="+2507"/>
+        <location line="+268"/>
         <source>Low</source>
         <translation>低い</translation>
     </message>
     <message>
-        <location line="-2681"/>
-        <location line="+2477"/>
-        <location line="+205"/>
+        <location line="-2774"/>
+        <location line="+2506"/>
+        <location line="+269"/>
         <source>Normal</source>
         <translation>通常</translation>
     </message>
     <message>
-        <location line="-2681"/>
-        <location line="+2476"/>
-        <location line="+206"/>
+        <location line="-2774"/>
+        <location line="+2505"/>
+        <location line="+270"/>
         <source>High</source>
         <translation>高い</translation>
     </message>
     <message>
-        <location line="-2678"/>
-        <location line="+2682"/>
+        <location line="-2771"/>
+        <location line="+2775"/>
         <source>Very Low</source>
         <translation>非常に低い</translation>
     </message>
     <message>
-        <location line="-2680"/>
-        <location line="+2682"/>
+        <location line="-2773"/>
+        <location line="+2775"/>
         <source>Very High</source>
         <translation>非常に高い</translation>
     </message>
     <message>
-        <location line="-2680"/>
-        <location line="+2683"/>
+        <location line="-2773"/>
+        <location line="+2776"/>
         <source>Auto</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="-2657"/>
+        <location line="-2750"/>
         <location line="+319"/>
-        <location line="+571"/>
-        <location line="+1566"/>
+        <location line="+592"/>
+        <location line="+1574"/>
         <source>Pause</source>
         <translation>一時停止</translation>
     </message>
     <message>
-        <location line="-2447"/>
+        <location line="-2476"/>
         <location line="+310"/>
-        <location line="+577"/>
-        <location line="+1562"/>
+        <location line="+598"/>
+        <location line="+1570"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="-2440"/>
+        <location line="-2469"/>
         <location line="+301"/>
-        <location line="+583"/>
-        <location line="+1558"/>
+        <location line="+604"/>
+        <location line="+1566"/>
         <source>Resume</source>
         <translation>再開</translation>
     </message>
     <message>
-        <location line="-2141"/>
-        <location line="+589"/>
-        <location line="+1554"/>
+        <location line="-2170"/>
+        <location line="+610"/>
+        <location line="+1562"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location line="-2402"/>
+        <location line="-2431"/>
         <location line="+257"/>
         <location line="+23"/>
         <source>Preview with</source>
@@ -35769,14 +37829,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1781"/>
+        <location line="+1809"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>ファイルにパートをインポート...</translation>
     </message>
     <message>
-        <location line="-1787"/>
+        <location line="-1815"/>
         <location line="+193"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
@@ -35796,19 +37856,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1671"/>
-        <location line="+1449"/>
+        <location line="+1699"/>
+        <location line="+1514"/>
         <source>Source Limit...</source>
         <translation>ソース上限...</translation>
     </message>
     <message>
-        <location line="-3117"/>
-        <location line="+3113"/>
+        <location line="-3210"/>
+        <location line="+3206"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>すべての A4AF ソースをこのファイルに切り替え</translation>
     </message>
     <message>
-        <location line="-3111"/>
+        <location line="-3204"/>
         <source>cannot swap sources.</source>
         <translation>ソースを切り替えられません。</translation>
     </message>
@@ -35855,12 +37915,17 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>ノード ed3k キーへ移動...</translation>
     </message>
     <message>
-        <location line="+509"/>
+        <location line="+143"/>
+        <source>Clients by network. ed3k nodes of a file joined with a torrent or Usenet download are also listed there.</source>
+        <translation>ネットワーク別のクライアント。トレントまたは Usenet のダウンロードと結合されたファイルの ed3k ノードは、そちらにも表示されます。</translation>
+    </message>
+    <message>
+        <location line="+387"/>
         <source>Close Toolbar</source>
         <translation>ツールバーを閉じる</translation>
     </message>
     <message numerus="yes">
-        <location line="+340"/>
+        <location line="+339"/>
         <source>Download %n file(s) under the anonymous ed3k key from now on?
 
 The sources are asked again through other nodes; queue places are lost.</source>
@@ -35887,7 +37952,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>ed3k キー</translation>
     </message>
     <message>
-        <location line="+395"/>
+        <location line="+398"/>
         <source>not connected</source>
         <translation>未接続</translation>
     </message>
@@ -35907,7 +37972,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>「%1」を一時停止できませんでした: %2</translation>
     </message>
     <message>
-        <location line="+188"/>
+        <location line="+193"/>
         <source>Failed to execute: %1 %2</source>
         <translation>実行に失敗しました: %1 %2</translation>
     </message>
@@ -35939,7 +38004,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>コアのマシン上のファイルパス:</translation>
     </message>
     <message>
-        <location line="+453"/>
+        <location line="+454"/>
         <source>Forwarding (ed3k)</source>
         <translation>転送 (ed3k)</translation>
     </message>
@@ -35954,13 +38019,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>アルファベット順にダウンロード</translation>
     </message>
     <message>
-        <location line="+212"/>
+        <location line="+276"/>
         <source>Copy Address</source>
         <translation>アドレスをコピー</translation>
     </message>
     <message>
-        <location line="-1553"/>
-        <location line="+1571"/>
+        <location line="-1626"/>
+        <location line="+1644"/>
         <location line="+144"/>
         <source>Copy ed3k Node ID</source>
         <translation>ed3k Node ID をコピー</translation>
@@ -36061,29 +38126,29 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">ファイル名:</translation>
     </message>
     <message>
-        <location line="-3139"/>
+        <location line="-3232"/>
         <location line="+274"/>
-        <location line="+594"/>
-        <location line="+831"/>
+        <location line="+615"/>
+        <location line="+833"/>
         <source>Open File</source>
         <translation>ファイルを開く</translation>
     </message>
     <message>
-        <location line="-1690"/>
+        <location line="-1713"/>
         <location line="+2"/>
         <location line="+263"/>
         <location line="+23"/>
-        <location line="+585"/>
-        <location line="+875"/>
+        <location line="+606"/>
+        <location line="+882"/>
         <source>Preview</source>
         <translation>プレビュー</translation>
     </message>
     <message>
-        <location line="-1707"/>
+        <location line="-1735"/>
         <location line="+223"/>
         <location line="+24"/>
-        <location line="+793"/>
-        <location line="+1571"/>
+        <location line="+813"/>
+        <location line="+1644"/>
         <location line="+18"/>
         <location line="+126"/>
         <location line="+16"/>
@@ -36091,7 +38156,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>詳細...</translation>
     </message>
     <message>
-        <location line="-2762"/>
+        <location line="-2855"/>
         <location line="+214"/>
         <location line="+24"/>
         <source>Comments...</source>
@@ -36100,25 +38165,25 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     <message>
         <location line="-170"/>
         <location line="+147"/>
-        <location line="+659"/>
+        <location line="+680"/>
         <source>Clear Completed</source>
         <translation>完了済みをクリア</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-782"/>
         <source>eD2K Links...</source>
         <translation>eD2K リンク...</translation>
     </message>
     <message>
-        <location line="+3039"/>
+        <location line="+3132"/>
         <source>Paste eD2K Links</source>
         <translation>eD2K リンクを貼り付け</translation>
     </message>
     <message>
-        <location line="-3004"/>
+        <location line="-3097"/>
         <location line="+69"/>
-        <location line="+822"/>
-        <location line="+1553"/>
+        <location line="+842"/>
+        <location line="+1626"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+93"/>
@@ -36126,7 +38191,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>検索...</translation>
     </message>
     <message>
-        <location line="-2662"/>
+        <location line="-2755"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -36144,7 +38209,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location line="-62"/>
         <location line="+38"/>
         <location line="+26"/>
-        <location line="+613"/>
+        <location line="+634"/>
         <source>Assign To Category</source>
         <translation>カテゴリに割り当て</translation>
     </message>
@@ -36157,7 +38222,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">すべて</translation>
     </message>
     <message>
-        <location line="+1398"/>
+        <location line="+1406"/>
         <source>Uploading</source>
         <translation>アップロード中</translation>
     </message>
@@ -36177,24 +38242,24 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>既知のクライアント</translation>
     </message>
     <message>
-        <location line="-1524"/>
+        <location line="-1542"/>
         <source>Clients on queue:   0</source>
         <translation>キュー内のクライアント：   0</translation>
     </message>
     <message>
-        <location line="-545"/>
-        <location line="+675"/>
+        <location line="-556"/>
+        <location line="+696"/>
         <source>(Unassign)</source>
         <translation>(割り当て解除)</translation>
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1555"/>
+        <location line="+1563"/>
         <source>Priority</source>
         <translation>優先度</translation>
     </message>
     <message>
-        <location line="-1518"/>
+        <location line="-1526"/>
         <source>Open Folder</source>
         <translation>フォルダを開く</translation>
     </message>
@@ -36224,7 +38289,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>検索</translation>
     </message>
     <message>
-        <location line="+787"/>
+        <location line="+794"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>プレビューは利用できません — Web サーバーが実行されていないか、ストリームトークンを受信していません。</translation>
@@ -36235,7 +38300,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>ファイルを開く操作は利用できません — Web サーバーが実行されていないか、ストリームトークンを受信していません。</translation>
     </message>
     <message>
-        <location line="+426"/>
+        <location line="+427"/>
         <location line="+7"/>
         <source>Downloads (%1)</source>
         <translation>ダウンロード (%1)</translation>
@@ -36288,7 +38353,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">受信フォルダを開く</translation>
     </message>
     <message>
-        <location line="+268"/>
+        <location line="+332"/>
         <location line="+133"/>
         <source>Add To Friends</source>
         <translation>フレンドに追加</translation>
@@ -37047,7 +39112,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>スキップ — このファイルをダウンロードするにはチェックを入れてください</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>%1% — %2 of %3 articles</source>
         <translation>%1% — %3 件中 %2 件の記事</translation>
     </message>
@@ -37432,21 +39497,21 @@ A password is set for this release.</source>
         <translation>アドレス</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4597"/>
-        <location line="+4395"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4676"/>
+        <location line="+4474"/>
         <location line="+49"/>
         <location line="+10"/>
         <source>Session expired — log in again</source>
         <translation>セッションの有効期限が切れました — 再度ログインしてください</translation>
     </message>
     <message>
-        <location line="-4450"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+81"/>
+        <location line="-4529"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+82"/>
         <source>Guests cannot add downloads</source>
         <translation>ゲストはダウンロードを追加できません</translation>
     </message>
     <message>
-        <location line="+827"/>
+        <location line="+893"/>
         <source>Looking for comments on Kad</source>
         <translation>Kad でコメントを検索中</translation>
     </message>
@@ -37546,7 +39611,7 @@ A password is set for this release.</source>
     </message>
     <message numerus="yes">
         <location line="+290"/>
-        <location line="+1268"/>
+        <location line="+1281"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+572"/>
         <source>%n download(s) added</source>
         <translation>
@@ -37558,7 +39623,7 @@ A password is set for this release.</source>
         <translation type="vanished">未接続 — 検索を送信できませんでした。</translation>
     </message>
     <message>
-        <location line="-1223"/>
+        <location line="-1236"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>未送信 — 検索は待機中 (%1) で、自動的に開始されます。</translation>
     </message>
@@ -37599,32 +39664,32 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2669"/>
+        <location line="+2682"/>
         <source>Web Control Panel</source>
         <translation>Web コントロールパネル</translation>
     </message>
     <message>
-        <location line="-2661"/>
-        <location line="+812"/>
+        <location line="-2674"/>
+        <location line="+825"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <source>Not connected</source>
         <translation>未接続</translation>
     </message>
     <message>
-        <location line="-811"/>
+        <location line="-824"/>
         <source>Blocked: network interface not available</source>
         <translation>ブロック中: ネットワークインターフェースが利用できません</translation>
     </message>
     <message>
         <location line="+331"/>
-        <location line="+474"/>
+        <location line="+487"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+445"/>
         <source>Connected</source>
         <translation>接続済み</translation>
     </message>
     <message>
-        <location line="-474"/>
-        <location line="+359"/>
+        <location line="-487"/>
+        <location line="+372"/>
         <source>Disconnected</source>
         <translation>未接続</translation>
     </message>
@@ -37773,7 +39838,7 @@ A password is set for this release.</source>
         <translation>確認中</translation>
     </message>
     <message>
-        <location line="-2869"/>
+        <location line="-2882"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+3"/>
         <source>Torrent</source>
         <translation>トレント</translation>
@@ -37790,7 +39855,7 @@ A password is set for this release.</source>
         <translation>ゲストは何も変更できません。</translation>
     </message>
     <message>
-        <location line="+970"/>
+        <location line="+983"/>
         <source>Incoming (eD2K)</source>
         <translation>受信 (eD2K)</translation>
     </message>
@@ -38203,9 +40268,9 @@ A password is set for this release.</source>
         <translation>何も選択されていません</translation>
     </message>
     <message>
-        <location line="-1902"/>
-        <location line="+2042"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-129"/>
+        <location line="-1915"/>
+        <location line="+2055"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-130"/>
         <source>All</source>
         <translation>すべて</translation>
     </message>
@@ -38410,6 +40475,11 @@ Whichever network is idle lends its share to the other.</source>
         <location line="+1"/>
         <source>Copy ED2K Link</source>
         <translation>ED2K リンクをコピー</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Copy Magnet Link</source>
+        <translation>マグネットリンクをコピー</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -38659,13 +40729,13 @@ Whichever network is idle lends its share to the other.</source>
         <translation>NZB ファイル:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1371"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1384"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Name</source>
         <translation>名前</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-120"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-121"/>
         <source>Also ask</source>
         <translation>併せて検索</translation>
     </message>
@@ -38932,18 +41002,18 @@ Whichever network is idle lends its share to the other.</source>
         <translation>コレクション</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Down</source>
         <translation>下り</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+1241"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+1254"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+30"/>
         <source>Hoster</source>
         <translation>ホスター</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-105"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-106"/>
         <source>%1 of %2 shown</source>
         <translation>%2 件中 %1 件を表示</translation>
     </message>
@@ -39042,7 +41112,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>連絡先</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Days</source>
         <translation>日</translation>
     </message>
@@ -39693,7 +41763,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>共有ファイル</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1241"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1254"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Size</source>
         <translation>サイズ</translation>
@@ -39839,7 +41909,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Torrent ファイル:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+1237"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+1250"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Torrents</source>
         <translation>Torrent</translation>
@@ -39916,8 +41986,8 @@ Whichever network is idle lends its share to the other.</source>
         <translation>稼働時間</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2077"/>
-        <location line="+1948"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2090"/>
+        <location line="+1961"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
         <source>Usenet</source>
         <translation>Usenet</translation>

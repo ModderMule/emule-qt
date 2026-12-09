@@ -32,8 +32,10 @@ struct MetaRow {
     std::optional<MetaSearchService::Target> target;
     uint32 fileIndex = enodemeta::kFileIndexWholeSet32;   ///< file row's file, else whole set
     QString filePath;   ///< FT_META_FILEPATH: an NZB's subject, over the index
+    QString magnet;     ///< torrents: the server's magnet, may be empty
 
     [[nodiscard]] bool isNzb() const { return kind == enodemeta::Kind::Nzb; }
+    [[nodiscard]] bool isTorrent() const { return kind == enodemeta::Kind::BtV1 || kind == enodemeta::Kind::BtV2; }
     [[nodiscard]] bool isWholeSet() const { return fileIndex == enodemeta::kFileIndexWholeSet32; }
 };
 

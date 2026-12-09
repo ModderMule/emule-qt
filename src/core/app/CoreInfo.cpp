@@ -346,6 +346,7 @@ QCborMap incomingRow(const kad::IncomingRequest& r, uint64 now)
         {QStringLiteral("type"), static_cast<qint64>(r.type)},
         {QStringLiteral("target"), r.hasTarget ? r.target.toHexString() : QString()},
         {QStringLiteral("name"), r.name},
+        {QStringLiteral("nameLookedUp"), r.nameLookedUp},
         {QStringLiteral("addr"), r.port != 0 ? QStringLiteral("%1:%2").arg(addr.toString()).arg(r.port)
                                              : addr.toString()},
         {QStringLiteral("cc"), countryCodeOf(addr)},

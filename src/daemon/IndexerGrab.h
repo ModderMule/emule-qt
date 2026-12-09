@@ -2,10 +2,12 @@
 
 /// @file IndexerGrab.h
 /// @brief Start an indexer search; fetch one result and hand it to its engine:
-///        .torrent/magnet to Torrents, .nzb to the Usenet queue. IPC and REST API share both.
+///        .torrent/magnet to Torrents, .nzb to the Usenet queue; store and test the
+///        accounts. IPC and REST API share all of it.
 
 #include "IndexerQuery.h"
 #include "IndexerResult.h"
+#include "prefs/IndexerConfig.h"
 
 #include <QByteArray>
 #include <QCborMap>
@@ -62,5 +64,21 @@ struct IndexerGrabOutcome {
 /// @p done runs once, later. Counts the Usenet add for the statistics.
 void grabIndexerResult(const IndexerGrabRequest& request,
                        std::function<void(const IndexerGrabOutcome&)> done);
+
+/// Validate and store the whole account list (Options › Indexers, REST API). Keys
+/// already resolved. Drops caps sidecar + password flags of removed accounts.
+/// Empty on success, else why. Caller re-applies the config afterwards.
+[[nodiscard]] QString saveIndexerConfigs(const QList<IndexerConfig>& configs);
+
+struct IndexerTestOutcome {
+    bool ok = false;
+    QString message;   ///< ok: server title + category count
+    QString error;
+};
+
+/// Probe @p config's caps. Non-empty return: could not start, @p done never runs;
+/// else @p done runs once, later.
+[[nodiscard]] QString testIndexerAccount(const IndexerConfig& config,
+                                         std::function<void(const IndexerTestOutcome&)> done);
 
 } // namespace eMule

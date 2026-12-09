@@ -229,6 +229,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetConnection:
     case IpcMsgType::GetSearchResults:
     case IpcMsgType::GetKnownTypes:
+    case IpcMsgType::FindSimilarFiles:
     case IpcMsgType::GetSharedFiles:
     case IpcMsgType::GetFriends:
     case IpcMsgType::GetStats:

@@ -33,15 +33,36 @@
 ///   (the set key, a secret), <id>.secret (a hidden set's link secret), <id>.manifest (the
 ///   version published), <id>/.sealed/ (sealed members).
 ///
+/// - Several authors (multi-author-set.md): rules of open parts in a set's manifest (setOpen,
+///   §3.1), directories handed to another author's set followed here (addMount, §2: the version
+///   Ed3kSets holds), co-owners (setCoOwners: the owner signs a grant naming its own key and
+///   theirs, `required` 1; coOwnerInvite hands it out; joinCoOwner takes one with this node's
+///   co-owner key; every co-owner then publishes alone, `seq` = max(seq + 1, Unix time) so none
+///   falls behind), parts of another's open set (Kind::Part, §3.3: a key of its own per part,
+///   a certificate of an issuer pasted in, setPartPublish), and certificates issued with this
+///   node's issuer key (issueCert, §3.2).
+///
 /// ToDo: kind 3 of subscription.md §2 (a paid hidden set, `paid=1`) is not offered.
+/// ToDo: co-owners with `required` above 1 in the GUI (packmule has it: setManifestWriteJoint
+/// gives a draft, setManifestCosign / setJointStatus; the draft and head cosignatures go
+/// between the co-owners outside ed3k, §1.2, §1.3).
+/// - was: ToDo: a part under the anonymous key (no anonymous twin of setPartPublish yet).
+///   (done: a part and a co-owned set publish under either key, setPartPublish /
+///   setPublishJoint with the set's key)
+/// - Posts from websites (name.md §6.6): postAuthor() says what a post would be published as,
+///   post() writes the posted files into the part's folder (a new part: own-sets/posts/<part
+///   id>, its own key) and publishes a new version.
 /// - was: ToDo: members are not watched: a changed folder needs "Publish New Version" (or a
 ///   restart) (done: setWatchFolders, pref ed3kOwnSetsWatch: the folders of published sets and
 ///   their subfolders on a SharedDirWatcher; a change whose scan differs publishes a new version).
 
 #include "Ed3kJoinBase.h"
 #include "Ed3kPaidSeller.h"
+#include "Ed3kStore.h"
 
 #include <QByteArray>
+#include <QJsonObject>
+#include <QJsonValueRef>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
@@ -68,8 +89,45 @@ class Ed3kOwnSets : public Ed3kJoinBase {
     Q_OBJECT
 
 public:
-    /// IPC kinds (1145-1147)
-    enum class Kind : int { Open = 1, Hidden = 2, Paid = 3 };
+    /// IPC kinds (1145-1147); Part: this node's part of another's open set (multi-author-set.md §3.3)
+    enum class Kind : int { Open = 1, Hidden = 2, Paid = 3, Part = 4 };
+
+    /// The rules of open parts (multi-author-set.md §3.1).
+    struct IssuerRule {
+        ::ed3k::Key32 key{};
+        QString name;
+        std::uint64_t maxSize = 0;   ///< 0: the caps alone
+        std::uint32_t maxFiles = 0;
+    };
+    struct AuthorRule {
+        QByteArray author;           ///< node ID, 16 bytes
+        bool banned = false;
+        std::uint64_t below = 0;
+        std::uint64_t maxSize = 0;   ///< 0: no change
+        std::uint32_t maxFiles = 0;
+    };
+    struct OpenRules {
+        QString dir;
+        std::uint64_t maxSize = 0;
+        std::uint32_t maxFiles = 0;
+        std::vector<IssuerRule> issuers;
+        std::vector<AuthorRule> changes;
+    };
+    /// A directory handed to another author's set (multi-author-set.md §2).
+    struct MountRule {
+        QString path;                ///< in the set
+        ::ed3k::Key32 key{};
+        QByteArray id;
+        std::uint64_t maxSize = 0;   ///< 0: no limit
+        std::uint32_t maxFiles = 0;
+    };
+    /// The version of a followed set a mount names: its manifest, files and their size.
+    struct HeldVersion {
+        ::ed3k::Root root;
+        std::uint64_t size = 0;
+        std::uint32_t files = 0;
+        std::uint64_t total = 0;
+    };
 
     /// A set as the GUI lists it. `link` is empty for a hidden set (a credential: linkOf()).
     struct Info {
@@ -93,6 +151,15 @@ public:
         QString offerKey;
         /// file types suggested to followers (file-set.md §5.3 `exts`)
         QStringList exts;
+        std::optional<OpenRules> open;
+        std::vector<MountRule> mounts;
+        /// co-owners (base32 keys, this node's first); empty: one author
+        QStringList coOwners;
+        bool coOwned = false;      ///< joined as a co-owner: another's set
+        /// Part: the set it belongs to (its link), its author key (base32), the certified name
+        QString partOf;
+        QString authorKey;
+        QString certName;
     };
 
     /// @p configDir: Config/ (ed3k/own-sets.json and ed3k/own-sets/ below it), loaded here.
@@ -122,6 +189,55 @@ public:
     /// @p exts: file types suggested to followers (§5.3), normalised here.
     std::expected<QString, QString> create(const QString& title, const QString& folder, const QStringList& files, Kind kind,
                                            const QStringList& exts = {});
+    /// A part of the open set of @p setLink (Kind::Part, multi-author-set.md §3.3) with a key of
+    /// its own; @p cert: an issuer's certificate for that key (certText; empty: none, later
+    /// with setPartCert). Published at once.
+    std::expected<QString, QString> createPart(const QString& setLink, const QString& title, const QString& folder,
+                                               const QStringList& files, const QString& cert = {});
+    /// A certificate pasted in for a part (empty: none); a published part gets a new version.
+    std::expected<void, QString> setPartCert(const QString& id, const QString& cert);
+    /// The rules of open parts (nullopt: none); a published set gets a new version.
+    std::expected<void, QString> setOpen(const QString& id, const std::optional<OpenRules>& rules);
+    /// A directory handed to the set of @p setLink, followed here (heldVersion names its version).
+    std::expected<void, QString> addMount(const QString& id, const QString& path, const QString& setLink, std::uint64_t maxSize,
+                                          std::uint32_t maxFiles);
+    std::expected<void, QString> removeMount(const QString& id, const QString& path);
+    /// Where mounts find the version of a followed set (Ed3kSets).
+    void setHeldVersion(std::function<std::optional<HeldVersion>(const ::ed3k::Key32&, const QByteArray&)> f) { m_heldVersion = std::move(f); }
+    /// Co-owners of a set of this node's own (base32 keys of others; empty: one author again):
+    /// a new grant (number + 1, this node's key first, required 1), then a new version.
+    std::expected<void, QString> setCoOwners(const QString& id, const QStringList& keys);
+    /// The grant of a co-owned set as text to hand to the co-owners (`ed3kgrant:…`).
+    [[nodiscard]] std::expected<QString, QString> coOwnerInvite(const QString& id) const;
+    /// Joins another's set as a co-owner with @p invite (coOwnerInvite of its owner, naming
+    /// coOwnerKey()): a set of this node publishing @p folder / @p files under the grant.
+    std::expected<QString, QString> joinCoOwner(const QString& invite, const QString& title, const QString& folder, const QStringList& files);
+    /// This node's co-owner key (base32): what an owner adds with setCoOwners. Made once.
+    [[nodiscard]] QString coOwnerKey();
+    /// This node's issuer key (base32): what a set's rules name as issuer. Made once.
+    [[nodiscard]] QString issuerKey();
+    /// A certificate of this node's issuer key for @p authorKey (base32 or hex) and @p name,
+    /// valid @p days (0: no end), as text to hand to the author (`ed3kcert:…`).
+    std::expected<QString, QString> issueCert(const QString& authorKey, const QString& name, int days);
+    /// What a post from a website of the set (@p owner, @p setId) would be published as
+    /// (name.md §6.6): this node's part of it, if any.
+    struct PostAuthor {
+        bool canPost = true;          ///< false: @c why (a part of a list of files, not running)
+        QString why;
+        QString partId{};             ///< empty: none yet, made at the first post
+        std::optional<::ed3k::Key32> key{};    ///< the part's author key
+        QString keyText{};                     ///< it in base32
+        std::optional<::ed3k::Key32> issuer{}; ///< of its certificate (valid now)
+        QString certName{};
+        std::uint64_t nextSeq = 1;
+        std::map<QString, std::uint64_t> files{}; ///< path → size of the version held
+    };
+    [[nodiscard]] PostAuthor postAuthor(const ::ed3k::Key32& owner, const QByteArray& setId) const;
+    /// The user said yes to a post (§6.6): @p files (path in the part, data) written into the
+    /// part's folder (a posted path replacing the file there), a new version published; no part
+    /// yet: one made in own-sets/posts/<hex> titled @p title. The part's id.
+    std::expected<QString, QString> post(const ::ed3k::Key32& owner, const QByteArray& setId, const QString& title,
+                                         const std::vector<std::pair<QString, QByteArray>>& files);
     /// A new version: the folder scanned again (or the files), seq + 1. A set unpublished is
     /// published again.
     std::expected<void, QString> publishNewVersion(const QString& id);
@@ -162,7 +278,7 @@ protected:
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
-    [[nodiscard]] bool sharedGone(const Shared& s) const override;
+    [[nodiscard]] GoneCheck goneCheck(const Shared& s) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
     /// members and manifests go under the set's key (hops.md §1)
@@ -175,7 +291,7 @@ private:
         QString file;             ///< the plain file here
         qint64 fileSize = -1;
         qint64 mtimeMs = -1;
-        ::ed3k::Root root{};      ///< of the shared file (the sealed one when sealed)
+        ::ed3k::Root root{};    ///< of the shared file (the sealed one when sealed)
         std::uint64_t size = 0;
         std::optional<std::uint64_t> epoch;   ///< paid: sealed with this epoch's key
         bool sealed = false;      ///< hidden: sealed with the link's k_data
@@ -201,6 +317,16 @@ private:
         std::optional<::ed3k::KeyKind> key;
         /// offered after a refusal: the key its files are under (not kept)
         std::optional<::ed3k::KeyKind> offerKey;
+        std::optional<OpenRules> open;
+        std::vector<MountRule> mounts;
+        /// a serialised SignedGrant: versions are joint, cosigned by this node's key in it
+        QByteArray grant;
+        /// Part: the set (owner key, FileSet.id) and a certificate (serialised Cert)
+        std::optional<::ed3k::Key32> partOwner;
+        QByteArray partSetId;
+        QByteArray cert;
+        /// rules, mounts, co-owners or a certificate changed: the next version is a new one
+        bool newVersionDue = false;
     };
     struct Build;
 
@@ -230,6 +356,19 @@ private:
     /// the files of @p s now: (path in the set, file)
     [[nodiscard]] std::vector<std::pair<QString, QString>> scan(const Set& s) const;
     [[nodiscard]] std::optional<Seed> keyOf(const Set& s) const;
+    /// The set's own key, public (a co-owned set: this node's key in the grant)
+    [[nodiscard]] std::optional<::ed3k::Key32> publicKeyOf(const Set& s) const;
+    /// This node's index in a co-owned set's grant
+    [[nodiscard]] std::optional<std::uint32_t> signerIndex(const Set& s) const;
+    /// The owner key a set's link names: the grant's owner, else its own key
+    [[nodiscard]] std::optional<::ed3k::Key32> ownerKeyOf(const Set& s) const;
+    /// The manifest of a new version @p f of @p s (joint, part, or sole); error localized
+    [[nodiscard]] std::expected<QByteArray, QString> writeManifest(const Set& s, const Secret& key, const ::ed3k::SetFields& f,
+                                                                    const std::vector<::ed3k::SetMemberIn>& in) const;
+    /// Mounts and rules into @p f and @p in
+    [[nodiscard]] std::expected<void, QString> addRules(const Set& s, ::ed3k::SetFields& f, std::vector<::ed3k::SetMemberIn>& in) const;
+    /// a secret of this node in own-sets/ (co-owner, issuer key), made once
+    [[nodiscard]] std::optional<Seed> nodeKey(const QString& file) const;
     [[nodiscard]] QString hiddenLink(const Set& s) const;
     [[nodiscard]] Info infoOf(const Set& s) const;
     [[nodiscard]] static QString ownerOf(const QByteArray& id);
@@ -240,6 +379,9 @@ private:
     bool serveFile(const QString& owner, const ::ed3k::Root& root, std::uint64_t size, const QString& name, const QString& path,
                    std::span<const std::byte> hashes);
     void markChanged();
+    /// the fields of multi-author-set.md in own-sets.json
+    static void loadAuthors(Set& s, const QJsonObject& o);
+    static void saveAuthors(const Set& s, QJsonValueRef out);
     void load();
     void save() const;
     [[nodiscard]] QString ownDir() const;
@@ -253,6 +395,7 @@ private:
     QPointer<Ed3kPaidSeller> m_seller;
     std::function<bool(const ::ed3k::Root&)> m_sharedElsewhere;
     std::function<bool(const ::ed3k::Root&)> m_heldElsewhere;
+    std::function<std::optional<HeldVersion>(const ::ed3k::Key32&, const QByteArray&)> m_heldVersion;
     std::unique_ptr<Ed3kSealedSealer> m_sealer;
     QTimer m_offerTimer;
     bool m_changePending = false;

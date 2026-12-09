@@ -13,6 +13,7 @@
 #include <QCborMap>
 #include <QString>
 
+#include <cstdint>
 #include <optional>
 
 namespace eMule {
@@ -43,12 +44,15 @@ void appendRows(QCborArray& uploading, QCborArray& waiting);
 /// fields with `network: "ed3k"`, `userHash` = details() key, `sourcePartMap` per 4 MiB
 /// piece. Empty: none, or no ed3k.
 [[nodiscard]] QCborArray downloadSources(const QByteArray& root);
+/// Bytes/s @p root (32 B) gets from its ed3k sources: the sum of their rows' `datarate`.
+[[nodiscard]] std::uint64_t downloadRate(const QByteArray& root);
 /// GetDownloadClients rows of the ed3k sources holding a slot for us (every join).
 void appendDownloading(QCborArray& out);
 
-/// GetKnownClients: the ed3k relay partners (§9.4) as client maps without a file, `buddy`
-/// "served" (we relay for it) / "ours" (it relays for us). Every other ed3k row has `buddy` too.
-void appendBuddies(QCborArray& clients);
+/// GetKnownClients: every ed3k node of the upload queue, the download sources of every join and
+/// the relay partners (§9.4), one client map per (key, node). `buddy` "served" (we relay for it)
+/// / "ours" (it relays for us); every other ed3k row has it too.
+void appendKnown(QCborArray& clients);
 
 /// GetEd3kForwarding: what this node forwards for others, and its own paths (hops.md §5). No
 /// destination, lookup or joiner, no guess at a path's owner (§6).
@@ -71,8 +75,9 @@ void appendBuddies(QCborArray& clients);
 /// GetDownloadClients: the BitTorrent peers, news servers and hosters that torrent, usenet
 /// and hoster jobs joined with ed3k get bytes from now (Ed3kJoinBase::networkJobsAt); in single
 /// transfer mode those of every job of that network fetching now, its window is hidden.
+/// BitTorrent peers outside single transfer mode only with btPeersInTransfers.
 void appendNetworkDownloading(QCborArray& out);
-/// GetUploads: the BitTorrent peers torrents joined with ed3k send bytes to now; in single
+/// GetUploads: the BitTorrent peers torrents joined with ed3k send bytes to now (btPeersInTransfers); in single
 /// transfer mode (btSingleTransferOn) those of every torrent, the Torrents window is hidden.
 void appendNetworkUploading(QCborArray& uploading);
 

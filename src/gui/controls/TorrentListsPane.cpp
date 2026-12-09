@@ -33,6 +33,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <utility>
@@ -581,7 +582,8 @@ void TorrentListsPane::applyFiles(const QCborArray& files)
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         }
         const qint64 size = f.value(QStringLiteral("size")).toInteger();
-        const qint64 done = f.value(QStringLiteral("done")).toInteger();
+        // #310: older cores sent done > size
+        const qint64 done = std::clamp<qint64>(f.value(QStringLiteral("done")).toInteger(), 0, std::max<qint64>(size, 0));
         const double share = size > 0 ? double(done) / double(size) : 1.0;
         setCell(item, FileName, slash >= 0 ? path.mid(slash + 1) : path);
         item->setToolTip(FileName, path);

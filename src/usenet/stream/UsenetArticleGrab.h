@@ -70,6 +70,10 @@ protected:
     [[nodiscard]] bool covers(int file, qint64 offset, qint64 length) const;
     /// [@p offset, +@p length) of @p file; empty unless covers().
     [[nodiscard]] QByteArray readRange(int file, qint64 offset, qint64 length) const;
+    /// Decoded ranges of @p file that arrived: offset → length.
+    [[nodiscard]] QMap<qint64, qint64> rangesOf(int file) const { return m_ranges.value(file); }
+    /// Articles no server had (or that kept failing).
+    [[nodiscard]] int missingArticles() const { return m_missing; }
     /// Stop: connections back to the pool, nothing more runs. True the first time.
     bool stop();
     [[nodiscard]] bool isStopped() const { return m_done; }

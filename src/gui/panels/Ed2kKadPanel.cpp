@@ -602,7 +602,7 @@ void Ed2kKadPanel::requestSearches()
             rows.push_back(std::move(row));
         }
 
-        m_searchesModel->setSearches(std::move(rows));
+        updateSearches([&] { m_searchesModel->setSearches(std::move(rows)); });
         setOutgoingCount(m_searchesModel->searchCount());
 
         autoPickLookup();

@@ -104,7 +104,7 @@ private:
     void requestNetworkInfo();
     /// Back to "not connected" when the daemon link drops.
     void resetConnectionState();
-    void parseAndAddServersFromMet(const QByteArray& data);
+    void parseAndAddServersFromMet(const QByteArray& metData);
 
     /// One server's IPC identity. addr keys an IPv6 server, whose numericIp is 0.
     struct ServerKey {
@@ -164,6 +164,7 @@ private:
     // My Info section
     QTextBrowser* m_infoView = nullptr;   ///< wraps at its own width; a label in a scroll area clipped
     QString m_infoHtml;                   ///< last text set, skips identical refreshes
+    QString m_infoCopyHtml;               ///< m_infoHtml without the VPN pitch, for Copy Info
 
     // Log widget (bottom area with Server Info / Log / Verbose tabs)
     LogWidget* m_logWidget = nullptr;

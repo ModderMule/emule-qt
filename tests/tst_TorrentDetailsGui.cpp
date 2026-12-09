@@ -147,6 +147,7 @@ private slots:
     void inspectorInfoAndActivity();
     void inspectorOptions();
     void optionsForMany();
+    void optionsFormLowRateLimit();
     void pieceGridColours();
     void archivePreview();
 };
@@ -548,6 +549,28 @@ void tst_TorrentDetailsGui::optionsForMany()
     QCOMPARE(dlg.changedOptions().size(), 3);
     QCOMPARE(dlg.changedOptions().value(QStringLiteral("ratioMode")).toInteger(), 1);
     QVERIFY(dlg.changedOptions().contains(QStringLiteral("ratioPercent")));
+}
+
+void tst_TorrentDetailsGui::optionsFormLowRateLimit()
+{
+    // a global limit under the 100 KiB/s default clamps the spin box while the form is built
+    const uint32 oldUp = thePrefs.maxUpload();
+    const uint32 oldDown = thePrefs.maxDownload();
+    thePrefs.setMaxUpload(55);
+    thePrefs.setMaxDownload(40);
+    {
+        TorrentOptionsForm form;
+        QSignalSpy spy(&form, &TorrentOptionsForm::edited);
+        form.setOptions({});
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(form.findChildren<QSpinBox*>().size() > 0);
+    }
+    {
+        TorrentOptionsDialog dlg({QCborMap{}, QCborMap{}});
+        QVERIFY(dlg.changedOptions().isEmpty());
+    }
+    thePrefs.setMaxUpload(oldUp);
+    thePrefs.setMaxDownload(oldDown);
 }
 
 void tst_TorrentDetailsGui::pieceGridColours()

@@ -4,6 +4,7 @@
 /// @brief Table model for the Shared Files list.
 
 #include "transfer/PowerShareMode.h"
+#include "utils/PowerShareSources.h"
 
 #include <QHash>
 #include <QSet>
@@ -42,11 +43,7 @@ struct SharedFileRow {
     bool    isAutoUpPriority = true;
     int     powerShareOverride = kPowerShareDefault;   ///< PowerShareMode, or as in the options
     bool    powerShared = false;    ///< its requesters go first now
-    int     ed3kSources = -1;       ///< PowerShare's ed3k lookup: -1 = no answer
-    int     serverSources = -1;     ///< PowerShare's lookups: -1 = no answer
-    int     serverComplete = -1;
-    int     kadSources = -1;
-    int     completeEstimate = -1;
+    PowerShareSources sources;      ///< PowerShare's source counts
     int64_t requests = 0;
     int64_t acceptedUploads = 0;
     int64_t transferred = 0;
@@ -141,6 +138,12 @@ public:
         ColLastRequest,
         // batch 15: the ed3k key a file is shared under (hops.md §1 MUST: shown to the user)
         ColEd3kKey,
+        // PowerShare's source counts, in PowerShareSources' order; "Show more controls" only
+        ColCompleteEstimate,
+        ColLocalComplete,
+        ColServerComplete,
+        ColKadSources,
+        ColEd3kSources,
         ColCount
     };
 
@@ -201,6 +204,11 @@ protected:
     [[nodiscard]] int columnCountValue() const override { return ColCount; }
 
 private:
+    /// PowerShareSources::Column of @p column, negative: another column
+    [[nodiscard]] static int sourceColumn(int column)
+    {
+        return column <= ColEd3kSources ? column - ColCompleteEstimate : -1;
+    }
     /// The daemon sends hashes in upper case, the GUI's own are lower case.
     [[nodiscard]] static QString keyOf(const QString& hexHash) { return hexHash.toLower(); }
     void reindex();

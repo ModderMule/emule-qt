@@ -9,9 +9,10 @@
 #include "controls/ClientListModel.h"
 #include "utils/ClientSelection.h"
 
-#include <QSortFilterProxyModel>
 #include <QTest>
 #include <QTreeView>
+
+#include <array>
 
 using namespace eMule;
 using namespace Qt::StringLiterals;
@@ -37,7 +38,7 @@ std::vector<ClientRow> clients(const QStringList& hashes)
 /// One client list as TransferPanel builds it: model, sort proxy, row view.
 struct ClientList {
     ClientListModel model{ClientListMode::Uploading};
-    QSortFilterProxyModel proxy;
+    ClientFilterProxy proxy;
     QTreeView view;
 
     explicit ClientList(QAbstractItemView::SelectionMode mode = QAbstractItemView::SingleSelection)
@@ -124,6 +125,46 @@ private slots:
 
         list.refresh({u"B"_s, u"C"_s, u"D"_s});
         QCOMPARE(list.selected(), QStringList{u"C"_s});
+    }
+
+    void networkFilter()
+    {
+        ClientList list;
+        auto rows = clients({u"2k"_s, u"3k"_s, u"nt"_s, u"two"_s, u"bt"_s, u"nntp"_s, u"host"_s});
+        for (std::size_t i : {1u, 2u, 3u})
+            rows[i].network = ClientNetwork::Ed3k;
+        rows[2].ed3kJoin = u"torrent"_s;
+        rows[3].ed3kJoins = {u"torrent"_s, u"usenet"_s};   // Known Clients: files of two joins
+        rows[4].network = ClientNetwork::Bt;
+        rows[5].network = ClientNetwork::Usenet;
+        rows[6].network = ClientNetwork::Hoster;
+        list.model.setClients(rows);
+
+        const auto shown = [&list] {
+            QStringList out;
+            for (int r = 0; r < list.proxy.rowCount(); ++r)
+                out << list.model.clientAt(list.proxy.mapToSource(list.row(r)).row())->userHash;
+            return out;
+        };
+        const std::array<QStringList, ClientFilterProxy::NetworkFilterCount> expected{
+            QStringList{u"2k"_s, u"3k"_s, u"nt"_s, u"two"_s, u"bt"_s, u"nntp"_s, u"host"_s},
+            QStringList{u"2k"_s}, QStringList{u"3k"_s, u"nt"_s, u"two"_s},
+            QStringList{u"nt"_s, u"two"_s, u"bt"_s}, QStringList{u"two"_s, u"nntp"_s}};
+        const auto counts = list.proxy.networkCounts();
+        for (int f = 0; f < ClientFilterProxy::NetworkFilterCount; ++f) {
+            list.proxy.setNetworkFilter(f);
+            QCOMPARE(shown(), expected[std::size_t(f)]);
+            QCOMPARE(counts[std::size_t(f)], int(expected[std::size_t(f)].size()));
+        }
+
+        // a refresh keeps the filter; a hidden row is not selected
+        list.proxy.setNetworkFilter(ClientFilterProxy::Ed2kClients);
+        list.view.setCurrentIndex(list.row(0));
+        rows.erase(rows.begin() + 1);
+        list.model.setClients(rows);
+        QCOMPARE(shown(), QStringList{u"2k"_s});
+        list.proxy.setNetworkFilter(ClientFilterProxy::Ed3kClients);
+        QCOMPARE(list.selected(), QStringList{});
     }
 };
 

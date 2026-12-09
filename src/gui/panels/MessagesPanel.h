@@ -29,6 +29,7 @@ class QMenu;
 class QPushButton;
 class QSplitter;
 class QTabBar;
+class QContextMenuEvent;
 class QTextBrowser;
 class QTimer;
 class QToolButton;
@@ -51,6 +52,9 @@ struct ChatMsg {
     /// A captcha the peer wants solved, shown under a system line.
     QImage  image;
     qint64  timestamp = 0;
+    quint64 id = 0;             ///< ed3k message id; 0: can't be changed
+    bool    edited = false;     ///< chat.md §2
+    bool    retracted = false;
 };
 
 class MessagesPanel : public QWidget {
@@ -123,7 +127,12 @@ private:
     void appendChatStatus(const QString& friendHash, const QString& text,
                           const QImage& image = {});
     void appendChatMessage(const QString& friendHash, const QString& sender,
-                           const QString& text, bool outgoing);
+                           const QString& text, bool outgoing, quint64 id = 0);
+    /// An ed3k message @p id changed or taken back (chat.md §2); false: not held.
+    bool applyChatChange(const QString& key, quint64 id, const QString& text, bool retract, bool outgoing);
+    /// The log's menu, with Edit and Delete on an own ed3k message.
+    void showChatMenu(QContextMenuEvent* event);
+    void changeChatMessage(const QString& key, quint64 id, bool retract);
     [[nodiscard]] QString saveSelection() const;
     void restoreSelection(const QString& key);
 
@@ -138,9 +147,12 @@ private:
     void openChatTab(const QString& friendHash, const QString& friendName, bool activate = true);
     void closeChatTab(int tabIndex);
     void updateTabBarVisibility();
+    /// Send greyed without a chat, a core or text.
+    [[nodiscard]] bool canSend() const;
+    void updateSendState();
 
     /// A message in chat @p key (either network): history, tab, unread cue.
-    void receiveChatMessage(const QString& key, const QString& senderName, const QString& text);
+    void receiveChatMessage(const QString& key, const QString& senderName, const QString& text, quint64 id = 0);
     /// A dial or look line (ChatConnectProgress) in an open chat.
     void showChatProgress(const QString& key, int progress);
     /// The network a chat key belongs to.

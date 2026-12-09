@@ -89,6 +89,8 @@ struct BtSettings {
     int i2pTunnelQuantity = 3;
     /// added to I2P torrents, and to all torrents while mixed
     QStringList i2pTrackers;
+    /// added to new public torrents (not private, not I2P); magnets at metadata (#302)
+    QStringList defaultTrackers;
 
     /// Torrent Verbose + btPeerConnectLog: peer connect failures and disconnects in the log
     bool peerConnectLog = false;
@@ -211,7 +213,16 @@ struct BtTorrentRow {
     bool i2p = false;
     /// BtI2pMode the torrent runs in (Networks column, #261); set by BtSession::torrents()/torrent()
     int i2pMode = 0;
+    /// share 0..1 of a running move (moveStorage) done; -1 = no move or not measured yet
+    double moveProgress = -1;
 };
+
+/// Every wanted byte is there (seeding, finished, or all done).
+[[nodiscard]] inline bool isComplete(const BtTorrentRow& t)
+{
+    return t.state == BtState::Seeding || t.state == BtState::Finished
+           || (t.hasMetadata && t.size > 0 && t.done >= t.size);
+}
 
 struct BtFileRow {
     int index = 0;

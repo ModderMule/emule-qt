@@ -58,7 +58,7 @@ void PasswordFlagStore::apply(const QString& slug, IndexerSearchPage& page)
 
 void PasswordFlagStore::forget(const QString& slug)
 {
-    if (m_tallies.remove(idFor(slug)) > 0)
+    if (m_tallies.remove(idFor(slug)))
         scheduleSave();
 }
 

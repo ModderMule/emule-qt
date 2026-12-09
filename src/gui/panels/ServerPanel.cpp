@@ -11,6 +11,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "controls/LogWidget.h"
+#include "utils/RichTextCopy.h"
 #include "controls/ServerListModel.h"
 #include "dialogs/FindInListDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
@@ -882,6 +883,8 @@ QWidget* ServerPanel::createControlsPanel()
     m_infoView->setMinimumHeight(40);
     m_infoView->viewport()->setAutoFillBackground(false);
     m_infoView->document()->setDocumentMargin(0);
+    // Copy as HTML/Markdown/plain text, the VPN pitch left out
+    RichTextCopy::install(m_infoView, [this] { return m_infoCopyHtml; });
     refreshMyInfo();
     // My Info fills the rest of the full-height column, as in MFC
     layout->addWidget(m_infoView, 1);
@@ -1070,6 +1073,8 @@ void ServerPanel::refreshMyInfo()
     if (html == m_infoHtml)
         return;
     m_infoHtml = html;
+    // the pitch is a block that replaced a <br>
+    m_infoCopyHtml = vpn.isEmpty() ? html : QString(html).replace(vpn, QStringLiteral("<br>"));
     // setHtml() jumps to the top; keep the user's place on periodic refreshes
     QScrollBar* bar = m_infoView->verticalScrollBar();
     const int pos = bar->value();
@@ -1339,7 +1344,7 @@ void ServerPanel::requestNetworkInfo()
 // We extract: IP, port, server name (ST_SERVERNAME=0x01), dynamic IP (ST_DYNIP=0x85)
 // ---------------------------------------------------------------------------
 
-void ServerPanel::parseAndAddServersFromMet(const QByteArray& data)
+void ServerPanel::parseAndAddServersFromMet(const QByteArray& metData)
 {
     // Tag type constants (from Opcodes.h)
     constexpr uint8_t kTagTypeString  = 0x02;
@@ -1361,7 +1366,7 @@ void ServerPanel::parseAndAddServersFromMet(const QByteArray& data)
     constexpr uint8_t kStDynIP        = 0x85;
     constexpr uint8_t kStIPv6         = 0x99;   // local extension, see ST_IPV6 in Opcodes.h
 
-    QDataStream stream(data);
+    QDataStream stream(metData);
     stream.setByteOrder(QDataStream::LittleEndian);
 
     // Read header

@@ -316,7 +316,7 @@ void tst_PartFileWriteThread::writeFailure_keepsTheBuffer()
 #ifdef Q_OS_WIN
     // An open .part cannot be deleted from under its handle here
     QSKIP("Windows does not let an open file vanish");
-#endif
+#else
     const QString dir = m_tmp.filePath(QStringLiteral("t5"));
     QDir().mkpath(dir);
     const std::vector<uint8> content = pattern(1000, 13);
@@ -359,6 +359,7 @@ void tst_PartFileWriteThread::writeFailure_keepsTheBuffer()
     QFile f(partPath);
     QVERIFY(f.open(QIODevice::ReadOnly));
     QCOMPARE(f.read(100), QByteArray(reinterpret_cast<const char*>(content.data()), 100));
+#endif
 }
 
 // C69: MFC PartFile.cpp:4033 — far over the limit does not wait for the next tick.

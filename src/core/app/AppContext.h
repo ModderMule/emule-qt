@@ -330,9 +330,11 @@ struct AppContext {
     std::function<void(const QString& link)> ed3kIndexDrop;
     /// eD2K part @p part of @p file passed (true) or failed its MD4 hash (§14.4 pair trust).
     std::function<void(PartFile& file, uint32 part, bool ok)> partVerdict;
-    /// The peer of eD2K user hash @p hash waits or holds a slot on ed3k already (§14.4: a
-    /// dual peer is served over ed3k only).
-    std::function<bool(const uint8* hash)> isEd3kUploadPeer;
+    /// Bytes/s ed3k brings into @p file (joint download, §14.4): PartFile::shownDatarate().
+    std::function<uint32(const PartFile& file)> jointDatarate;
+    /// The peer of eD2K user hash @p hash waits or holds a slot on ed3k and file @p fileHash
+    /// is shared on ed3k (§14.4: a dual peer is served over ed3k only).
+    std::function<bool(const uint8* hash, const uint8* fileHash)> isEd3kUploadPeer;
     /// ed3k runs and has Kad contacts. Set by the daemon; null: ed3k counts as offline.
     std::function<bool()> ed3kConnected;
     /// Searches the NOTE records of the ed3k file @p root (32 B, Protocol.md §10.7): found
@@ -390,6 +392,9 @@ private:
     void setIPv6Reachability(IPv6Reachability r, IPv6ProofSource src);
     /// Log a peer-gate flip; on open, fire onPublicIPv6Changed so connected peers learn it.
     void noteIPv6GateChange();
+    /// Kad source records carry the advertised IPv6 (TAG_IPV6): when it changes, every file
+    /// is due for a source publish again (aMule ShouldRepublishKadSources; not MFC).
+    void noteKadSourceIPv6();
     /// Distinct peers required before a candidate is adopted (>= 1).
     [[nodiscard]] std::size_t peerConfirmThreshold() const;
     /// Distinct servers required before a corroborated IPv4 is adopted (>= 1).
@@ -421,6 +426,8 @@ private:
     std::optional<uint16> m_listenUdpPort;
     /// Last effective address reported by noteEffectiveIPv6Change().
     Address m_publicIPv6Announced;
+    /// The IPv6 the Kad source records went out with, as noteKadSourceIPv6() saw it.
+    Address m_kadSourceIPv6;
 
     /// Peer-corroboration (tier 3): a candidate v6 is adopted once the number of distinct
     /// fresh peers claiming it reaches the configured threshold. Reelect mode — peer hellos

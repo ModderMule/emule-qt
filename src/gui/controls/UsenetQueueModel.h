@@ -84,6 +84,7 @@ enum UsenetBarRoles : int {
     kUsenetBarPercentRole,                  ///< 0-100, the thin strip on top
     kUsenetBarPausedRole,                   ///< muted palette
     kUsenetBarCompleteRole,                 ///< solid green, MFC's finished bar
+    kUsenetBarMoveRole,                     ///< 0-100 while moving to a folder, else invalid
 };
 
 struct UsenetFileRow {
@@ -99,8 +100,8 @@ struct UsenetFileRow {
 
     /// Bar codes from the daemon; empty when the file is uniform, which its
     /// state then says for free. See usenetFileBar().
-    QByteArray segmentMap;
-    QString finalPath;
+    QByteArray segmentMap{};
+    QString finalPath{};
     bool isPar2 = false;
     int missingSegments = 0;
 
@@ -118,7 +119,7 @@ struct UsenetFileRow {
     /// compressed or encrypted archive can never be streamed, and a greyed-out
     /// menu entry with no explanation is the failure mode phase 6b set out to
     /// avoid. Empty when the answer is simply "not yet".
-    QString previewNote;
+    QString previewNote{};
 
     /// An archive or disc image the Archive Preview can list.
     bool archive = false;
@@ -168,6 +169,9 @@ struct UsenetItemRow {
     /// running. Shown in the Status column the way postDetail is, and
     /// deliberately not `error`: waiting for a billing day has failed nothing.
     QString stalledReason;
+
+    /// Move to folder: 0-1000 while the copy runs, -1 otherwise.
+    int movePermille = -1;
 
     /// How much of the release looks obtainable. **-1 means not assessed**,
     /// which is not the same as 100 and must never render as it.

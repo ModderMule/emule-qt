@@ -12,11 +12,28 @@ namespace eMule {
 namespace {
 // How long the destructor waits for a job stuck on a share before leaving it.
 constexpr unsigned long kStopWaitMs = 2000;
+// a job this slow is logged: a sleeping drive holds up every lane behind it
+constexpr qint64 kSlowJobMs = 5000;
+// the runner whose job runs on this thread
+thread_local ShareDiskJobRunner* t_runner = nullptr;
 } // namespace
 
 void ShareDiskJobRunner::run(const ShareDiskJob& job)
 {
-    emit done(job());
+    t_runner = this;
+    ShareDiskApply apply = job();
+    t_runner = nullptr;
+    emit done(apply);
+}
+
+ShareDiskPost ShareDiskJobRunner::poster()
+{
+    // the runner outlives the job (deleted once its thread ends), and the job waits
+    // for its helper threads: a post never meets a dead runner
+    return [runner = t_runner](ShareDiskApply apply) {
+        if (runner && apply)
+            emit runner->interim(apply);
+    };
 }
 
 ShareDiskWorker::ShareDiskWorker(QObject* parent)
@@ -29,6 +46,7 @@ ShareDiskWorker::ShareDiskWorker(QObject* parent)
     m_runner->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_runner, &QObject::deleteLater);
     connect(m_runner, &ShareDiskJobRunner::done, this, &ShareDiskWorker::onDone);
+    connect(m_runner, &ShareDiskJobRunner::interim, this, [](const ShareDiskApply& apply) { apply(); });
     m_thread->start(QThread::LowPriority);
 }
 
@@ -79,12 +97,17 @@ void ShareDiskWorker::startNext()
     m_queue.pop_front();
     m_running = true;
     m_runningLane = next.lane;
+    m_runningFor.start();
     QMetaObject::invokeMethod(m_runner, [r = m_runner, job = std::move(next.job)] { r->run(job); });
 }
 
 void ShareDiskWorker::onDone(const ShareDiskApply& apply)
 {
     m_running = false;
+    if (const qint64 ms = m_runningFor.elapsed(); ms >= kSlowJobMs)
+        logInfo(QStringLiteral("Shared files: disk job %1 took %2 s")
+                    .arg(m_runningLane.isEmpty() ? QStringLiteral("(stat)") : m_runningLane)
+                    .arg(ms / 1000));
     m_runningLane.clear();
     // the next one first: busy() stays true while the owner handles this result
     startNext();

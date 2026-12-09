@@ -266,7 +266,9 @@ QList<BtFileRow> BtTorrentView::files(const lt::torrent_info& ti, const std::vec
         f.path = QString::fromStdString(fs.file_path(i));
         f.path.replace(QLatin1Char('\\'), QLatin1Char('/'));
         f.size = fs.file_size(i);
-        f.done = idx < static_cast<int>(progress.size()) ? progress[static_cast<std::size_t>(idx)] : 0;
+        // #310: libtorrent's block-level count (in-flight blocks over hashed pieces) can overshoot
+        const std::int64_t raw = idx < static_cast<int>(progress.size()) ? progress[static_cast<std::size_t>(idx)] : 0;
+        f.done = std::clamp<qint64>(raw, 0, f.size);
         f.priority = idx < static_cast<int>(prio.size()) ? static_cast<int>(static_cast<std::uint8_t>(prio[static_cast<std::size_t>(idx)])) : 4;
         f.pad = fs.pad_file_at(i);
         f.availability = fileAvailability(fs, i, avail);

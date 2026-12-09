@@ -5,7 +5,8 @@
 ///
 /// libtorrent writes into the download dir under the final names, so the share scan
 /// would hash half-done files. Blocked: an unfinished torrent's whole content; once
-/// done, only its files left incomplete (skipped ones). Fed by the session's signals.
+/// done, only its files left incomplete (skipped ones). An unfinished torrent's complete
+/// files are let through one by one (fileDone). Fed by the session's signals.
 /// btShareMode (#177): Off keeps every torrent's content out, finished or not; Public
 /// keeps private tracker (ALT) and I2P torrents out, unless an allowed torrent covers the
 /// same files. Fed from the resume data while BitTorrent is off.
@@ -15,6 +16,7 @@
 #include "BtTypes.h"
 
 #include <QHash>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -42,10 +44,16 @@ public:
         /// its complete files, once, when a torrent seen downloading turns done (#131):
         /// shared one by one outside a shared folder
         QStringList finished;
+        /// complete files of an unfinished torrent, first seen in its file list: share
+        /// them where a shared folder covers them (SharedFileList::addFileInSharedLocation)
+        QStringList completed;
     };
 
     /// The torrent as it is now; nullopt = removed (its blocks stay for the session).
     Change update(const QString& id, const std::optional<bt::BtTorrentRow>& row, const FilesFn& files);
+    /// File @p path of unfinished torrent @p id is complete and on disk (BtSession::fileCompleted).
+    /// True: newly let through, share it unless blocks() still says no (btShareMode).
+    bool fileDone(const QString& id, const QString& path);
     [[nodiscard]] bool blocks(const QString& filePath) const;
     /// Finished torrents the mode leaves out are blocked too (btShareMode). False when unchanged.
     bool setShareMode(BtShareMode mode);
@@ -57,6 +65,9 @@ private:
         bool downloading = false;   ///< settled and not done: done next = just finished
         QStringList paths;   ///< as on disk
         QStringList keys;    ///< SharedFileList::pathKey of each
+        /// unfinished: pathKeys of its complete files, let through below the root block
+        QSet<QString> complete;
+        bool filesKnown = false;   ///< unfinished: complete is from a file list
     };
     QHash<QString, Entry> m_entries;
     struct Root {

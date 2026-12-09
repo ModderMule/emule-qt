@@ -71,6 +71,7 @@ private slots:
     void httpRange_splitsAGapAnotherSourceIsIn();
     void httpRange_continuesItsOwnRun();
     void httpRange_streamFocusFirst();
+    void streamWait_newestPlayerSteers();
     void httpRange_previewPartsFirst();
     void chunkSelection_spreadsTies();
     void chunkSelection_rarestFirst();
@@ -89,6 +90,7 @@ private slots:
     void lateDownload_stalledBlockGoesToASecondSourceOnly();
     void endgame_fastSourceDoublesUpOnASlowHolder();
     void lateDownload_slowSourceReservesLittle();
+    void endgame_dropsSlowAndIncompleteSources();
     void removeBlockFromList_dropsTheCallersOwnEntry();
     void requestedBlock_shrinksAroundTaken();
     void statusTransitions();
@@ -111,6 +113,7 @@ private slots:
     void updatePartsInfo_rebuildsFrequencyAndCompleteCount();
     void lastSeenComplete_setWhenEveryPartHasASource();
     void timeRemaining_followsMfc();
+    void shownDatarate_addsJointEd3kRate();
     void perFileSettings_sourceLimitAndPreviewFlags();
     void getFilledArray_basic();
     void writeToBuffer_countsCompressionGain();
@@ -464,7 +467,7 @@ void tst_PartFile::moveTo_takesAStarvedFileAndItsBufferToAnotherFolder()
     QFile part(to + u'/' + pf.partMetFileName().chopped(4));
     QVERIFY(part.open(QIODevice::ReadOnly));
     QVERIFY(part.seek(0));
-    QCOMPARE(part.read(100), QByteArray(100, char(0xCD)));
+    QCOMPARE(part.read(100), QByteArray(100, '\xCD'));
 }
 
 void tst_PartFile::moveTo_refusesWhileMoving()
@@ -611,6 +614,34 @@ void tst_PartFile::httpRange_streamFocusFirst()
     QCOMPARE(pf.getNextHttpRange(&client, PARTSIZE * 2, blocks), uint64{PARTSIZE} * 2);
     QCOMPARE(blocks.front()->startOffset, seek);
     QVERIFY(isOneAlignedRun(blocks));
+    pf.releaseReservedBlocks(blocks);
+}
+
+void tst_PartFile::streamWait_newestPlayerSteers()
+{
+    // An older player of the file reads on, but the focus stays with the newest
+    PartFile pf;
+    httpFile(pf, 20);
+    pf.setFileName(QStringLiteral("movie.mkv"));
+    const uint64 seek = PARTSIZE * 12 + 77;
+    QCOMPARE(pf.playFrom(seek), seek);
+    QCOMPARE(pf.playFrom(PARTSIZE * 2, false), uint64{PARTSIZE} * 2);
+    QCOMPARE(pf.streamFocus().value_or(0), seek);
+
+    // the byte the player waits for, and who brings it
+    UpDownClient web;
+    web.setCompleteSource(true);
+    UpDownClient other;
+    auto wait = pf.streamWait(&web);
+    QVERIFY(wait);
+    QCOMPARE(wait->at, seek);
+    QVERIFY(!wait->fetched);
+    std::vector<Requested_Block_Struct*> blocks;
+    QVERIFY(pf.getNextHttpRange(&web, PARTSIZE, blocks) > 0);
+    wait = pf.streamWait(&web);
+    QVERIFY(wait && wait->fetched && wait->fetchedBy);
+    wait = pf.streamWait(&other);
+    QVERIFY(wait && wait->fetched && !wait->fetchedBy);
     pf.releaseReservedBlocks(blocks);
 }
 
@@ -1194,6 +1225,72 @@ void tst_PartFile::lateDownload_slowSourceReservesLittle()
     QCOMPARE(full.size(), size_t{3});
     QCOMPARE(full[0]->endOffset - full[0]->startOffset + 1, uint64{EMBLOCKSIZE});
     freeAll(early);
+}
+
+void tst_PartFile::endgame_dropsSlowAndIncompleteSources()
+{
+    // Missing parts as a file status: every ED2K part but @p missing
+    auto partial = [](PartFile& pf, UpDownClient& client, uint32 missing, uint32 rate) {
+        client.setClientVersion(makeClientVersion(0, 50, 0));
+        SafeMemFile data;
+        const uint16 parts = pf.ed2kPartCount();
+        data.writeUInt16(parts);
+        for (uint16 byte = 0; byte < (parts + 7) / 8; ++byte) {
+            uint8 bits = 0;
+            for (uint16 bit = 0; bit < 8; ++bit) {
+                const uint32 p = byte * 8u + bit;
+                if (p < parts && p != missing)
+                    bits |= uint8(1u << bit);
+            }
+            data.writeUInt8(bits);
+        }
+        data.seek(0, SEEK_SET);
+        client.processFileStatus(false, data, &pf);
+        client.setDownDatarate(rate);
+        pf.addDownloadingSource(&client);
+    };
+    auto dropped = [](const PartFile& pf) {
+        auto v = pf.endgameSourcesToDrop(getTickCount());
+        return std::set<UpDownClient*>(v.begin(), v.end());
+    };
+
+    {
+        NearlyDone f(2);   // part 0 wanted, two blocks: two sources are enough
+        UpDownClient fast, ok, crawling, noPart0, noPart5;
+        join(f.pf, fast, 100'000);
+        join(f.pf, ok, 50'000);
+        join(f.pf, crawling, 10'000);            // five times slower
+        partial(f.pf, noPart0, 0, 200'000);      // fast, but cannot finish the file
+        partial(f.pf, noPart5, 5, 30'000);       // has part 0, one too many
+        QCOMPARE(dropped(f.pf), (std::set<UpDownClient*>{&crawling, &noPart0, &noPart5}));
+    }
+    {
+        // The next-fastest complete source stays as backup, however slow
+        NearlyDone f(2);
+        UpDownClient fast, slow, slower, noPart0;
+        join(f.pf, fast, 100'000);
+        join(f.pf, slow, 10'000);
+        join(f.pf, slower, 5'000);
+        partial(f.pf, noPart0, 0, 200'000);
+        QCOMPARE(dropped(f.pf), (std::set<UpDownClient*>{&slower, &noPart0}));
+    }
+    {
+        // Nobody with every wanted part delivers: keep them all
+        NearlyDone f(2);
+        UpDownClient idle, noPart0;
+        join(f.pf, idle, 0);
+        partial(f.pf, noPart0, 0, 200'000);
+        QVERIFY(dropped(f.pf).empty());
+    }
+    {
+        // Merely late: no dropping
+        NearlyDone f(5);
+        QCOMPARE(f.pf.endPhase(), PartFile::EndPhase::Late);
+        UpDownClient fast, crawling;
+        join(f.pf, fast, 100'000);
+        join(f.pf, crawling, 1'000);
+        QVERIFY(dropped(f.pf).empty());
+    }
 }
 
 void tst_PartFile::removeBlockFromList_dropsTheCallersOwnEntry()
@@ -1802,6 +1899,29 @@ void tst_PartFile::timeRemaining_followsMfc()
     QCOMPARE(PartFile::estimateTimeRemaining(10 * mb, 1000, 1024, 100, true), int64{10240});
     // ... and 15 days or more reads as unknown
     QCOMPARE(PartFile::estimateTimeRemaining(1000 * mb, mb, 0, 86400, true), int64{-1});
+}
+
+void tst_PartFile::shownDatarate_addsJointEd3kRate()
+{
+    // joint download: the row's speed and ETA count the ed3k bytes too; datarate() stays eD2K's
+    PartFile pf;
+    pf.setFileSize(PARTSIZE * 2);
+    const auto savedHook = theApp.jointDatarate;
+    const bool savedAdvanced = thePrefs.useAdvancedCalcRemainingTime();
+    auto restore = qScopeGuard([&] {
+        theApp.jointDatarate = savedHook;
+        thePrefs.setUseAdvancedCalcRemainingTime(savedAdvanced);
+    });
+    thePrefs.setUseAdvancedCalcRemainingTime(false);
+
+    theApp.jointDatarate = {};
+    QCOMPARE(pf.shownDatarate(), uint32{0});
+    QCOMPARE(pf.shownTimeRemaining(), int64{-1});
+
+    theApp.jointDatarate = [&pf](const PartFile& f) { return &f == &pf ? uint32{1024 * 1024} : uint32{0}; };
+    QCOMPARE(pf.datarate(), uint32{0});
+    QCOMPARE(pf.shownDatarate(), uint32{1024 * 1024});
+    QCOMPARE(pf.shownTimeRemaining(), int64(PARTSIZE * 2 / (1024 * 1024)));
 }
 
 void tst_PartFile::lastSeenComplete_setWhenEveryPartHasASource()

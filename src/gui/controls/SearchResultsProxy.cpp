@@ -25,6 +25,13 @@ void SearchResultsProxy::setSourceModel(QAbstractItemModel* model)
         m_sourceConnections = {connect(model, &QAbstractItemModel::rowsInserted, this, recheck),
                                connect(model, &QAbstractItemModel::rowsRemoved, this, recheck),
                                connect(model, &QAbstractItemModel::modelReset, this, recheck)};
+        // #300: a torrent row shown in its eD2K row leaves the list
+        if (const auto* results = qobject_cast<const SearchResultsModel*>(model))
+            m_sourceConnections.push_back(connect(results, &SearchResultsModel::twinsChanged, this, [this] {
+                beginFilterChange();
+                endFilterChange(Direction::Rows);
+                updateRelatedFallback();
+            }));
     }
     updateRelatedFallback();
 }
@@ -125,7 +132,11 @@ QString SearchResultsProxy::foldForMatch(const QString& text)
 
 int SearchResultsProxy::hiddenCount() const
 {
-    return sourceModel() ? sourceModel()->rowCount() - rowCount() : 0;
+    if (!sourceModel())
+        return 0;
+    // torrent rows shown in their eD2K row are not hidden
+    const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
+    return sourceModel()->rowCount() - rowCount() - (results ? results->mergedTwinCount() : 0);
 }
 
 bool SearchResultsProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
@@ -180,6 +191,8 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
     const SearchResultRow* row = model ? model->resultAt(sourceRow) : nullptr;
     if (!row)
         return true;
+    if (model->isMergedTwin(sourceRow))
+        return false;
 
     if (m_filter.completeOnly && row->knownIncomplete())
         return false;

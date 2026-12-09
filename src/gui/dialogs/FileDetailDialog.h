@@ -105,6 +105,8 @@ private:
     /// Hooks the Archive tab up to the core once both exist.
     void attachArchive();
     void buildMultiTabs(const QCborMap& merged, Tab tabToSelect);
+    /// Similar Files, last tab: downloads only, under "Show more controls", with a core.
+    void addSimilarFilesTab();
 
     QWidget* createGeneralTab(const QCborMap& details);
     QWidget* createDownloadGeneralTab(const QCborMap& details);
@@ -126,6 +128,9 @@ private:
     int         m_archiveFound = -2;      ///< ed3k Archive tab's lookup: listed, -1 failed, -2 not yet
     QWidget*    m_ed3kMeta = nullptr;     ///< ed3k Metadata tab: its page rebuilt per details
     bool        m_ed3kKadAsked = false;   ///< ed3k: Search Kad sent for this file (names/tags tab opened)
+    QString     m_similarName;            ///< Similar Files subject, empty: no such tab
+    QString     m_similarHash;
+    bool        m_similarAdded = false;
 
     // ed3k Archive tab
     IpcClient*           m_ipc = nullptr;

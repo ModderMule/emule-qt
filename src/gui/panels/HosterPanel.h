@@ -3,7 +3,7 @@
 /// @file HosterPanel.h
 /// @brief The Hoster tab: downloads from links at file hosters (hoster.md).
 ///
-/// A standalone tab like TorrentPanel; rows come from the core as CBOR (Ed3kHosterBridge,
+/// A standalone tab like TorrentPanel (tabs: Downloads, Link Grabber, Uploads with hoster uploads); rows come from the core as CBOR (Ed3kHosterBridge,
 /// 1100-1109 and the pushes 1150-1154). Image puzzles of the resolver are shown here in a
 /// dialog of their own, whichever tab is open. No MFC original: laid out like the Torrents tab.
 /// Items of a package (a search row, a named batch of links, a folder link) are children of
@@ -38,6 +38,7 @@ class HosterHostsDelegate;
 class HosterPuzzleDialog;
 class IpcClient;
 class LinkGrabberPanel;
+class HosterUploadsPanel;
 class PanelPoller;
 class FilterEdit;
 class ElidedLabel;
@@ -61,18 +62,23 @@ public:
     /// One download per entry of @p files: its first link, the others mirrors the core
     /// goes on with when that one fails (web search rows). @p package not empty: a new
     /// package of that name; @p packageId not 0: join that package instead.
-    /// @p passwords: archive passwords for the unpack (a container's).
+    /// @p passwords: archive passwords for the unpack. @p paused: they wait as Paused.
+    /// @p destDir: they land and are shared there (empty: incoming).
     void addLinks(const QList<QStringList>& files, const QString& package = {}, qint64 packageId = 0,
-                  const QStringList& passwords = {});
-    /// Asks for links, one per line; @p prefill lands in the box.
+                  const QStringList& passwords = {}, bool paused = false, const QString& destDir = {});
+    /// Asks for links, package, passwords, folder, paused; @p prefill lands in the box.
     void promptAddLinks(const QStringList& prefill = {});
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
     void setCreditStatus(const QCborMap& credit);
+    /// PushEd3kCredits: the counters alone.
+    void setCreditCounters(const QCborMap& counters);
+    /// Whether the HighSpeed Credits counter is on screen (the core reads the balance more often).
+    [[nodiscard]] bool creditsShown() const;
     [[nodiscard]] QAction* addLinksAction() const { return m_addAction; }
     /// Sends each link container in @p paths to the core; a dialog asks which links to add.
     void openContainerFiles(const QStringList& paths);
     /// Sends one container's bytes (@p name: its file name, for the format) to the core.
-    void openContainerData(const QString& name, const QByteArray& data);
+    void openContainerData(const QString& name, const QByteArray& containerData);
     /// A file dialog for link containers, then openContainerFiles().
     void promptOpenContainer();
     /// Opens the container files of a drop (the main window's too). False: none in it.
@@ -97,6 +103,8 @@ public:
     [[nodiscard]] bool linkGrabberOn() const { return m_grabberOn; }
     [[nodiscard]] LinkGrabberPanel* linkGrabber() const { return m_grabber; }
     void showLinkGrabber();
+    /// Shows tab @p index of Downloads, Link Grabber, Uploads (--subtab); out of range: none.
+    void switchToSubTab(int index);
     /// The daemon's stream token, for Preview (MainWindow::setStreamToken).
     void setStreamToken(const QString& token) { m_streamToken = token; }
 
@@ -198,6 +206,7 @@ private:
     QSet<qint64> m_grabTokens;  ///< copied links of this GUI the core crawls (GrabLinks ask)
     QTabWidget* m_tabs = nullptr;
     LinkGrabberPanel* m_grabber = nullptr;
+    HosterUploadsPanel* m_uploads = nullptr;   ///< builds with hoster uploads only
     bool m_grabberOn = false;
     bool m_grabAll = false;
     bool m_watchClipboard = false;

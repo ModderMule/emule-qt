@@ -10,6 +10,7 @@
 #include <QStorageInfo>
 
 #include <cstdlib>
+#include <optional>
 
 namespace eMule {
 
@@ -30,9 +31,13 @@ ProbeState& probeState()
     return state;
 }
 
-bool probeDisk(const QString& directory)
+/// nullopt: not mounted (or gone), ask again later
+std::optional<bool> probeDisk(const QString& directory)
 {
-    const QByteArray type = QStorageInfo(directory).fileSystemType().toLower();
+    const QStorageInfo info(directory);
+    if (!info.isValid())
+        return std::nullopt;
+    const QByteArray type = info.fileSystemType().toLower();
     return type.startsWith("fat") || type == "vfat" || type == "msdos" || type == "exfat";
 }
 
@@ -41,14 +46,21 @@ bool probeDisk(const QString& directory)
 bool isLocalTimeVolume(const QString& directory)
 {
     ProbeState& state = probeState();
-    QMutexLocker locker(&state.mutex);
-    if (state.probe)
-        return state.probe(directory);
-    if (const auto it = state.cache.constFind(directory); it != state.cache.constEnd())
-        return *it;
-    const bool local = probeDisk(directory);
-    state.cache.insert(directory, local);
-    return local;
+    {
+        QMutexLocker locker(&state.mutex);
+        if (state.probe)
+            return state.probe(directory);
+        if (const auto it = state.cache.constFind(directory); it != state.cache.constEnd())
+            return *it;
+    }
+    // outside the lock: a sleeping disk must not hold up probes of other volumes.
+    // An unplugged volume is not cached: it may be FAT once it is back
+    const std::optional<bool> local = probeDisk(directory);
+    if (local) {
+        QMutexLocker locker(&state.mutex);
+        state.cache.insert(directory, *local);
+    }
+    return local.value_or(false);
 }
 
 void setLocalTimeVolumeProbe(std::function<bool(const QString&)> probe)

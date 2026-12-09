@@ -27,6 +27,8 @@ struct DeadSourceKey {
     uint32 userID   = 0;           // user ID (high-ID = IP, low-ID = server-assigned)
     uint16 port     = 0;           // user TCP port
     uint16 kadPort  = 0;           // Kademlia UDP port
+    uint16 serverPort = 0;         // with serverAddress: a LowID is per server, and two
+                                   // servers may share an IP (0: unknown, matches any)
 
     friend bool operator==(const DeadSourceKey& a, const DeadSourceKey& b) noexcept;
 };

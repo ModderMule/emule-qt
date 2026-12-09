@@ -29,13 +29,16 @@ joins.
 | `src/ed3k/Ed3kBootstrap.{h,cpp}` | node list sources and the asks of `ed3k:nodes` links (see "Node lists" below) |
 | `tests/tst_Ed3kPlumbing.cpp` | extension names and `extOff` in the engine, base32 and `ed3k:nodes` links, the IPv6 source following the pin, filter and names state across a restart, two nodes finding each other over LAN (sockets by hand), node list links refused without a GUI, asked and answered |
 | `src/ed3k/Ed3kFriends.{h,cpp}` | `eMule::ed3k::Ed3kFriends`: ed3k friends and chat (see "Friends and chat" below) |
-| `src/daemon/Ed3kFriendsBridge.{h,cpp}` | IPC 1001-1008 / pushes 1051-1056 of friends and chat, reached through `Ed3kBridge` |
+| `src/daemon/Ed3kFriendsBridge.{h,cpp}` | IPC 1001-1009 / pushes 1051-1056, 1058 of friends and chat, reached through `Ed3kBridge` |
 | `tests/tst_Ed3kFriends.cpp` | three nodes on loopback: a friend by link and request, accepted, found by its record, chat both ways, the message filter; the IPC messages through CBOR frames; the friend slot over IPC and across a restart |
 | `src/ed3k/Ed3kRooms.{h,cpp}` | `eMule::ed3k::Ed3kRooms`: ed3k rooms (see "Rooms" below) |
 | `src/daemon/Ed3kRoomsBridge.{h,cpp}` | IPC 1120-1129, 1044 / pushes 1160-1164 of rooms, reached through `Ed3kBridge` |
 | `tests/tst_Ed3kRooms.cpp` | two nodes on loopback: an open room joined by link with posts both ways, a closed room with the admit round trip, a ban, the rooms across a restart; the IPC through CBOR frames; batch 13: a reply round trip and its quoted line in `Ed3kRoomTab`, a mute kept across a restart, `ROOM_MEMBER` showing the member key; posts stored across a restart with no member online; a private room's posts sealed (no plain text, damaged file or lost key refused) |
 | `src/ed3k/Ed3kNames.{h,cpp}` | `eMule::ed3k::Ed3kNames`: readable names (name.md): the DNS duty, name list files, resolving and opening, pins, petnames, followed lists; the sets and members of websites (see "Names and websites" below), derived from `Ed3kJoinBase` |
 | `src/ed3k/Ed3kSiteServer.{h,cpp}` | `eMule::ed3k::Ed3kSiteServer`: the local website server (name.md §6.2), its own `QHttpServer` on 127.0.0.1 and ::1 |
+| `src/ed3k/Ed3kHttpServe.{h,cpp}` | `eMule::ed3k::Ed3kHttpServe`: base of the site and media servers: members from memory, disk or a fetch, one range (206/416), streams of verified blocks, parked requests; `http::` helpers (Range, Host, answers) |
+| `src/ed3k/Ed3kMediaServer.{h,cpp}` | `eMule::ed3k::Ed3kMediaServer`: sets served by path over HTTP for chaintube web players (chaintube.md §5.6), opt-in, see "Media server" |
+| `tests/tst_Ed3kMedia.cpp` | the media server: a pinned set version by path over loopback (member fetched from a second node), CORS for the operator's sites, preflight with Private Network Access, 421, Range 206/416, ed3k/set, 404s, fetch policy, follow limit, off by default |
 | `src/ed3k/Ed3kSiteCache.{h,cpp}` | `eMule::ed3k::Ed3kSiteCache`: website manifests and members on disk across restarts (name.md §6.4), 2 GiB, LRU |
 | `src/daemon/Ed3kNamesBridge.{h,cpp}` | IPC 1010-1019 / pushes 1060-1063 of names and websites, reached through `Ed3kBridge` |
 | `src/gui/app/Ed3kNameOpener.{h,cpp}` | GUI: an `ed3k:name` link resolved, shown, confirmed and opened (`ExternalLinkHandler`) |
@@ -123,14 +126,24 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `chaintubeRpc` | `[]` | IPC/REST `ed3kChaintubeRpc`: the same for chaintube's chain reads and writes |
 | `chain:` | | chaintube.md §4.2, no defaults: `chainId` (0 = none), `content`, `comment`, `vote` (0x + 40 hex; empty = none), `forwarder` (empty = none); IPC/REST `ed3kChainId` (decimal text), `ed3kChainContent`, `ed3kChainComment`, `ed3kChainVote`, `ed3kChainForwarder` (`Preferences::applyEd3kChainKey`). `Ed3kChain` calls `chainConfigure` at each node start and when they or `chaintubeRpc` change (no restart): only with a chain ID and the three contracts; providers per read 0 without endpoints, 1 when every endpoint is a local node, else 2 (held to the endpoints there are). One remote endpoint only (`Ed3kChain::singleRemote`): the §4.3 SHOULD of two agreeing providers can't be met, said once in the log and as a note under the endpoints (batch 12 #8). GUI: Options → ed3k → Connection → Chaintube |
 | `jointDownloads` | `true` | IPC `ed3kJointDownloads`: eD2K downloads also fetch from ed3k, dual peers over ed3k (`Ed3kEd2kJoin`) |
-| `candidates` | `false` | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"). GUI: Options → ed3k, "Enable candidate files download" |
+| `candidates` | `true` (was `false`; no migration, #300) | IPC `ed3kCandidates`: bytes of same-size, like-named files of other networks (`Ed3kCandidates`, "Candidate files"); also merges eD2K and torrent search rows of one file. GUI: Options → ed3k, "Enable candidate files download" |
 | `candidateSources` | `100` | YAML only: downloads with fewer sources look for candidates (1–100000) |
 | `candidateAliasPercent` | `50` | YAML only: share of the file proven under both hashes from which the `ed2k` ALIAS goes out before the download is complete; 0 = only when complete |
 | `shareFiles` | `true` | YAML only (no GUI/IPC): serve the shared files over ed3k (`Ed3kShared`); only while the node runs |
 | `sitePort` | `0` | IPC/REST `ed3kSitePort`: TCP port of the website server (name.md §6.2); 0 = a random free port, picked once at load and saved (it is part of every site's origin) |
+| `media.enabled` | `false` | IPC/REST `ed3kMediaEnabled`: run the media server (chaintube.md §5.6, "Media server"): an opt-in chaintube host |
+| `media.port` | `0` | IPC/REST `ed3kMediaPort`; 0 = a random free port, picked once at load and saved (a web player's setting names it) |
+| `media.bind` | `[127.0.0.1, ::1]` | IPC/REST `ed3kMediaBind` (separated by spaces): addresses listened on; `*` = all. Others than loopback make the node a public host |
+| `media.origins` | `[]` | IPC/REST `ed3kMediaOrigins`: the sites served (CORS): `https://site.example`, `site.example` (http and https, any port), `*.site.example` (subdomains). Empty: no web page gets anything |
+| `media.hostNames` | `[]` | IPC/REST `ed3kMediaHostNames`: names answered besides the bound addresses and `localhost` (a public host behind a name); others 421 |
+| `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins` and players on loopback (no Origin), 2 anyone |
+| `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU) |
+| `media.token` | `""` | IPC/REST `ed3kMediaToken`: asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
+| `media.followsPerMinute` | `10` | YAML only: new pinned follows per minute (429 beyond) |
 | `extOff` | `[]` | IPC/REST `ed3kExtOff` (names separated by spaces): optional extensions turned off (`Preferences::ed3kExtensionNames()`: the names of `extensions/*.md`, `lan` = `lan-discovery`) → `Config::extOff`; unknown names are logged and ignored. A change restarts the node |
 | `lan` | `false` | IPC/REST `ed3kLan`: LAN discovery (`Ed3kLan`). A change restarts the node |
 | `forceOpen` | `false` | IPC/REST `ed3kForceOpen`: the operator declares the node open in both families, `ROUTER` without reach tests (Protocol.md §9.2 "The first nodes of a network"). Seed nodes only. A change restarts the node |
+| `playFewRanges` | `true` | YAML only, no GUI. While a player waits on a download (preview, seeking): per source only about its rate × 0.5–1.5 s in block requests (longer as the download rate nears the media rate, read from the container header; 0.75 s when not known), 2 to the normal depth, so a seek doesn't wait behind 16 ranges asked before it (Protocol.md §12.6). Off: the normal depth |
 | `autoIndexNode` | `false` | IPC/REST `ed3kAutoIndexNode`: the index node an eD2K server names (ST_ED3K, ed2k-signals.md §3) is dialled (`Ed3kSession::setAutoIndexNodes`); off: only kept. Both live, no node restart; off keeps an index node already connected. The server list's Disconnect of that server drops it (`Ed3kSession::removeIndexLink`, packmule `ed3k_remove_index_node`); the next index node of the list is dialled only with auto connect on. A server naming a connected index node is shown like the connected eD2K server (colour, bold), so two rows may be marked. Docker test: `ed3knet.py --index`. GUI: Options → ed3k → Extended → Connection |
 | `nodeLists` | `[]` | IPC/REST `ed3kNodeLists` (links separated by spaces): node list sources as `ed3k:nodes?url=…&key=…` links (`Ed3kBootstrap`); a source the user said yes to is added. No restart |
 | `declineUrls` | `[]` | YAML only; set by the Declined records dialog (`SetEd3kDeclined` 1209): URLs of shared decline lists (declined-records.md §2 "Shared lists": the operator's choice, never on by default), fetched at start, on a change and every 24 h, cached as `decline-url-<n>.txt`, merged with `decline.txt` (see "Declined records"). No restart |
@@ -431,6 +444,10 @@ it before either session.
   (`refuseSet` → `aliasSearchBlame`, `aliasBan`), at most 3 tried; a second search with roots
   (hybrid) is tried after the first. packmule's `SetSearch` is not used: the engine's alias
   search does the same and does the Kad lookups.
+  **Again (#300):** a search that found no usable set, or could not start (engine busy, stopped),
+  runs again after 10 min, 30 min, 1 h, then every 6 h (`onSetSearchDone` → `scheduleSetRetry`,
+  `setSetRetryDelays` for tests; per run, not saved). Before, a torrent searched once per run: a set
+  published later was only found after a restart.
 - **ed3k data:** members with a root get ed3k downloads; blocks are written into the member
   files, `ed3kBlock` names the pieces they complete, those are read (`extents`, zeros
   between) and handed to libtorrent (`add_piece`), which hashes them as from a peer.
@@ -1236,13 +1253,16 @@ ToDo (sets and live):
 `Ed3kFriends` (DaemonApp, after `Ed3kShared`) takes the `Friend*` and `Chat*` events
 (friend.md, chat.md) and answers the IPC of `Ed3kFriendsBridge`:
 
-- **Requests** (1001-1008): `GetEd3kFriends` (friends with key, node, name, mutual, asking,
+- **Requests** (1001-1009): `GetEd3kFriends` (friends with key, node, name, mutual, asking,
   heldLink, addr, lastSeen; and the requests waiting), `AddEd3kFriend` (link, request text),
   `RemoveEd3kFriend`, `AnswerEd3kFriendRequest` (accept/decline), `GetEd3kMyFriendLink`
-  (with `r`, `dn` = nick), `SendEd3kChat` (node, text), `EndEd3kChat`. A failure is
+  (with `r`, `dn` = nick), `SendEd3kChat` (node, text), `EndEd3kChat`, `GetEd3kChatLog`. A failure is
   `[false, {error}]`: 0 no node, else `ed3k::Error`.
-- **Pushes** (1051-1056): friends changed (a state push), chat message, sent, failed, a friend
-  request, chat state (`ChatConnectProgress`: searching / found / failed).
+- **Pushes** (1051-1056, 1058): friends changed (a state push), chat message, sent, failed, a friend
+  request, chat state (`ChatConnectProgress`: searching / found / failed), the chat log.
+- **Chat log**: what was said in this run of the core, both ways and from any client, for one that
+  comes and goes (qDonkey). Memory only; 500 messages and 128 Ki characters a chat, 64 chats. Own
+  ones carry their state; a change shows in its message once acknowledged.
 - **Chat** is keyed by node ID. A send goes to the newest address known (`FriendFound`,
   `FriendSeen`), else to the node alone (an open connection is used). A friend's send that
   fails `Unreachable`/`Lost` is retried once after `friendFind`. Presence looks are on while the
@@ -1377,6 +1397,36 @@ ToDo (names and websites):
 - was: A set that is no website: offer it for download in the GUI (§6.1) (done: `setOffered`, "Sets and live").
 - was: the Names options page (pins, petnames, lists) uses the IpcClient calls above (done: Options → ed3k → Names, `Ed3kOptionsPages`).
 
+## Media server
+
+`Ed3kMediaServer` (DaemonApp, after `Ed3kSiteServer`; chaintube.md §5.6, plan
+`ChainTube/stream-daemon/docs/ed3k-first.md` phase 4): ed3k sets served by path over HTTP so a
+chaintube web player plays a link without IPFS. Opt-in: `ed3k.media.enabled` (off by default);
+GUI: Options → ed3k → Connection, "Media server (chaintube host)". Listens while the node runs,
+on `media.bind` at `media.port`. Shares `Ed3kHttpServe` with the website server (one code path
+for members, ranges, streams, parking).
+
+- **Routes:** `GET /ed3k/v1/status` → `{"v":1,"node":bool}`; `GET|HEAD /ed3k/v1/set/<b3>/<path>`
+  (a member at its manifest path, `ed3k/set` the manifest); `GET|HEAD /ed3k/v1/file/<root>?sz=`.
+  Roots base32 lower case. Answers: `ETag: "<root>"`, `Cache-Control: public, max-age=31536000,
+  immutable`, `Accept-Ranges`, `nosniff`, `Content-Security-Policy: sandbox`. Type from the first
+  16 bytes (JPEG, PNG, GIF, WebP, MP4 `ftyp`, HLS `#EXTM3U`), else octet-stream + attachment.
+- **Pinned versions:** `Ed3kNames::followPinned` (`setFollowPinned`: key, id, root, size checked
+  by the core) with `?key=&id=&sz=` of the link; manifests kept by root (`p<b3 hex>`) in
+  `media-cache/`, the follow dropped once in or refused (`pinnedReady` / `pinnedRefused` → 404).
+  A request waits 60 s (504). Members fetched for it (`fetchMediaMember`, owner `media`, at most
+  64 MiB) go to the media cache, shared while kept.
+- **Guards:** Host = a bound address (any literal on a wildcard), `localhost` or `hostNames`, else
+  421. An `Origin` not in `origins` → 403 (also the preflight); allowed: `Access-Control-Allow-
+  Origin` + `Vary: Origin`; preflight allows `Range`, answers `Access-Control-Allow-Private-Network`.
+  Token for non-loopback clients when set (401). `fetch` policy (403), `followsPerMinute` (429).
+
+ToDo (media server):
+- `ed3k/<root>` hash bodies (http-source.md §3.1): packmule has no tree builder over FFI; 404.
+- members above 64 MiB not on disk (a single-file video): 403 until a disk-backed fetch exists.
+- `setKeep` of members with an open request in the media cache (they are in memory meanwhile).
+- `b3`-only lookup (no key/id in the URL); phase 5 (site node next to the stream daemon).
+
 ## Filter lists
 
 `Ed3kFilters` (filter-list.md; DaemonApp, derived from `Ed3kJoinBase`, owner `filter`):
@@ -1452,9 +1502,10 @@ on ed3k search rows (done: batch 13, "Publishing", "Search rows" above).
 
 ## Candidate files (`Ed3kCandidates`)
 
-Pref `ed3kCandidates`, default off. A running eD2K or ed3k download with fewer than `candidateSources` (100) sources for 5 min
-also takes bytes of a file of another network: same size (≥ 1 MiB), same extension, ≥ 60 % of the
-shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
+Pref `ed3kCandidates`, default on since #300 (was off; a saved `false` stays). A running eD2K, ed3k or torrent
+download with fewer than `candidateSources` (100) sources also takes bytes of a file of another network: same
+size (≥ 1 MiB), same extension, ≥ 60 % of the shorter name's words (`utils/CandidateName`, core: the search
+rows use it too). A guess, unlike an ALIAS record: nobody vouches for it. Host policy, no wire change.
 
 | Download | Candidate | Fed by | Judge |
 |---|---|---|---|
@@ -1462,12 +1513,48 @@ shorter name's words. A guess, unlike an ALIAS record: nobody vouches for it. Ho
 | eD2K | torrent file | `BtCandidateFeed` | MD4 of the part |
 | ed3k | eD2K file | `Ed2kCandidateFeed` | block values (`Ed3kDownloads::offerBlock`), else the root of the whole file |
 | ed3k | torrent file | `BtCandidateFeed` | the same |
+| torrent file | eD2K file | `Ed2kCandidateFeed` | the torrent's piece hashes: libtorrent (`add_piece`, `pieceResult`) |
+| torrent file | file of another torrent | `BtCandidateFeed` | the same |
 
-Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup) →
-open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k ones) → Meta API torrents → connected
+**Torrents as the download (#300).** `setTorrents(bt, allowed, waits)`; target `bt:<id>:<file index>`
+(`torrentTarget`). The 5 largest unfinished, wanted files (≥ 1 MiB) of a torrent that is downloading, has its
+metadata, is not private, not I2P, not under the anonymous key (`ed3kAnonTorrent`), and has an ETA over 15 min.
+Sources: connected peers. Its §4.2 set search goes first (`waits` = `Ed3kTorrentJoin::setSearching`).
+- Only pieces whose bytes are all in the file, or in padding files, can be judged: a v1 piece shared with a
+  neighbour file still needs BitTorrent peers.
+- Unproven: two neighbouring missing pieces at random (`unitPieces`); the feed is allowed their ranges
+  (one or two eD2K parts). Proven: every missing piece.
+- Read from the feed's file once its own network checked the bytes (`ready()`), padding as zeros, at most 16 MiB
+  per round, only after libtorrent checked the files (`filesChecked`, #264) and never a piece it has. libtorrent
+  hashes the piece as from a peer; `BtSession::pieceResult` now comes for every torrent but hidden candidates.
+- A passed piece proves the candidate; a failed one ends it (proven: the second failure). A piece without a
+  verdict for 2 min (add_piece ignored) is free again. Nothing goes into the torrent's files but through libtorrent.
+- Not: ed3k roots for a torrent's file (its ed3k peers come by its set); no early ALIAS (`btih` needs the
+  complete torrent).
+
+**When (#300).** Was: 5 min short of sources, then one lookup a day. Now: the open search results at once
+when the job starts (a row of another network the same search found: the merged rows below); the networks
+after `kWarmupMs` (30 s) short of sources, one job at a time; the next lookup after `kLookupLadderMs`
+(2, 5, 10, 20, 30, 60 min, 6 h, then `searchGap` 24 h), counted in `candidates.json` (`lookups`, `searched`).
+A lookup no network could run (none connected) is no lookup: again after 60 s. An ALIAS root without sources
+is still waited for 5 min (`kAliasWaitMs`).
+
+**Merged search rows (#300, GUI).** With candidate files, ed3k and BitTorrent on, a torrent row (file or
+single-file torrent) of the same size as an eD2K row (≥ 1 MiB) and a like name is left out of the list and
+shown in the eD2K row: torrent badge, tooltip with its name and sources (`SearchResultsModel::twinsOf`,
+`isMergedTwin`, `twinsChanged` → `SearchResultsProxy`). Downloading the row starts the eD2K download; its
+candidate job finds the torrent in the open search results at once. The pref is read when rows change.
+- ed3k rows too: a like torrent row goes into the ed3k row first (was: eD2K rows only); an eD2K row goes
+  into an ed3k row whose MD4 is unknown (a known one: the eD2K row is another file, or the download's own
+  join), not with `disableEd2k`. Tooltip lists eD2K and torrent twins. A merged eD2K row takes no twins.
+- Usenet, hoster and web rows never merge: no candidates of those networks.
+
+Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup; a
+torrent's set search) → open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k and torrent ones) →
+Meta API torrents → connected
 server, when its lane is free. Query: the two longest words, exact size (not for torrents: the Meta API
 bounds the release's total; row sizes are checked here). An ALIAS root without a source for 5 min counts as nothing found, for torrents only (one root per
-download). One lookup at a time, 24 h apart per file,
+download). One lookup at a time on the networks, spaced per file as in "When" above (was: 24 h apart),
 the download with the fewest sources first.
 No global sweep, no indexers.
 
@@ -1494,8 +1581,8 @@ No global sweep, no indexers.
   eD2K download has no root then and `btih` needs the complete torrent. Withdrawn with the pair, a pause or
   cancel; the finished file gets its own. Not while holding back, declined, anonymous, `shareFiles` off.
 - An unproven root is not shared on: its FileStatus would name an eD2K hash nobody vouches for (§7.4).
-- **Torrents as the download:** not a target. `Ed3kTorrentJoin` finds ed3k peers of a torrent by its `btih` /
-  `btmh` ALIAS; nothing looks for eD2K peers of a torrent.
+- **Torrents as the download:** was not a target; now one (#300, above). `Ed3kTorrentJoin` still finds ed3k
+  peers of a torrent by its `btih` / `btmh` ALIAS.
 - **Live test:** `tst_Ed3kCandidatesLive` (`EMULE_CANDIDATE_*` in `.env`, see `.env.example`).
 - libtorrent calls a torrent whose asked pieces are all here finished and meets its seeds again a minute
   later: the first unproven unit has top priority, so the proof comes while the second still runs.
@@ -1515,6 +1602,47 @@ No global sweep, no indexers.
 - **Why discarded:** expensive. Every hit costs an article of paid quota before anything is known, most
   releases are expected to be unusable (not measured). Reopen: sample Meta API releases by their first
   article, count the unpacked and stored ones.
+
+## Other networks of a download (`Ed3kAliasHelpers`)
+
+A plain ed3k download also takes bytes from the torrent, Usenet post and hoster links of the sets
+that list its root (file-set.md §6, torrent.md §1, usenet.md §3, hoster.md §5). Claims, not guesses:
+helpers run beside the candidates, and `Ed3kCandidates::setRootServed` keeps the candidates off a
+served root. Transfers row stays the ed3k download; each helper is hidden and fetches **that file only**.
+
+- Way: member search of the root → top 3 sets by sites → manifest fetched, `ed3k_member_search_check`
+  (a set not listing the root bans its publishers) → `FileSet` field 9 (torrent), 10 (post, its
+  article list `ed3knzb\x01` fetched too), `Member.links` field 11.
+- Torrent: `BtCandidateFeed` with `member` = non-pad file index (size checked); other files skipped.
+  A magnet candidate (`BtSession::addCandidate`) starts with `default_dont_download`; the first
+  `setCandidatePieces` puts the files back to the default in upload mode and sets the pieces on
+  `file_prio_alert` (files at 0 keep their bytes in `.parts`; before, every file ran meanwhile).
+- Usenet: `UsenetHelperFeed`, own NNTP pool (`UsenetArticleGrab`), only the post's article ids, only
+  the parts the download wants; charged to the queue's quota.
+- Hoster: `HosterHelperFeed` opens the links in turn through the resolver; puzzles skipped (never asks
+  the user); tasks go through `Ed3kHosterJoin::setForeignTasksOf` / `setForeignOpensOf`.
+  Pref `ed3kJoinPremiumHostersOnly` (default on): links only at hosters with a premium or
+  multi-hoster account (`accountTier` ≥ 2).
+- Hoster links of the file itself (hoster.md §2): plain whole-file links riding on the root's own
+  `SOURCE` records (`KadFound.links` → `Ed3kJoinBase::sourceLinksFound`) → a `HosterHelperFeed`
+  under the same gate. Sealed and partial links are left out.
+- Archives that hold the file (hoster.md §6 "Searcher"): with each lookup, while no ed3k source
+  delivers, an alias search `b3` / `ED3K_REL_PACKED` of the root; an archive bigger than what is
+  missing (+⅛) only without a delivering source. The volumes manifest is fetched; every volume needs
+  a link the gate lets through (sealed volumes: ed3k clients only, skipped). `PackedHosterFeed`
+  fetches the volumes in order (a `HosterHelperFeed` each), unpacks the member (`ArchiveReader`, the
+  file's name, else its size) on a thread, then offers the whole file. Needs hoster downloads on
+  (`hosterDownloadsOn`), not the upload build switch.
+- Judge: block values (`Ed3kDownloads::offerBlock`), else the whole file under the root. Unproven
+  helper gets 2 units; a wrong block drops it for the run.
+- Gates: network running; under the anonymous key only per `ed3kAnonTorrent`/`Usenet`/`Hoster`, and
+  no lookup at all (no anonymous member search); a root another join of that network holds
+  (`aliasJobsAt` tags) is left alone; a torrent the user has → `Duplicate`, no helper.
+- Lookups again after 10 min / 1 h / 6 h / 24 h when nothing was found.
+- Extended pref `ed3kJoinAskFiles` (default off): a set found with other files pushes
+  `PushEd3kJoinFiles` (1169); `Ed3kJoinFilesDialog` adds the checked ones as ed3k downloads.
+- Hidden downloads under `<temp>/ed3k-helpers`, wiped at start and per job end.
+- Tests: `tst_Ed3kAliasHelpers` (loopback: 3 sessions, libtorrent seeder, `FakeNntpServer`, fake resolver).
 
 ## Local copies (#224)
 

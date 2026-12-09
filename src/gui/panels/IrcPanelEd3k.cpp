@@ -14,6 +14,7 @@
 #include "panels/Ed3kRoomFinder.h"
 #include "panels/Ed3kRoomList.h"
 #include "panels/Ed3kRoomTab.h"
+#include "utils/ChatEditDialogs.h"
 #include "utils/MediaSniff.h"
 #include "utils/ModalHost.h"
 #include "IpcMessage.h"
@@ -101,7 +102,7 @@ struct RoomForm {
 /// Someone else's post, not muted: one that can be unread.
 bool countsAsUnread(const Ed3kRoomTab* tab, const Ed3kRoomTab::Post& p)
 {
-    return p.author != tab->memberKey() && !tab->isMuted(p.authorId.toLower());
+    return !p.retracted && p.author != tab->memberKey() && !tab->isMuted(p.authorId.toLower());
 }
 
 /// @p p answers us or names our nick.
@@ -320,6 +321,8 @@ void IrcPanel::connectEd3kRooms()
         return;
     constexpr auto unique = Qt::UniqueConnection;
     connect(m_ipc, &IpcClient::connected, this, &IrcPanel::refreshEd3kRooms, unique);
+    connect(m_ipc, &IpcClient::connected, this, &IrcPanel::updateSendState, unique);
+    connect(m_ipc, &IpcClient::disconnected, this, &IrcPanel::updateSendState, unique);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, &IrcPanel::refreshEd3kRooms, unique);
     connect(m_ipc, &IpcClient::ed3kRoomsChanged, this, &IrcPanel::refreshEd3kRooms, unique);
     connect(m_ipc, &IpcClient::ed3kRoomPost, this, &IrcPanel::onEd3kRoomPost, unique);
@@ -344,9 +347,9 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
 {
     if (!reply.isValid() || !reply.fieldBool(0))
         return;
-    const QCborMap data = reply.fieldMap(1);
-    const QCborArray rooms = data.value(QStringLiteral("rooms")).toArray();
-    if (!data.value(QStringLiteral("running")).toBool()) {
+    const QCborMap state = reply.fieldMap(1);
+    const QCborArray rooms = state.value(QStringLiteral("rooms")).toArray();
+    if (!state.value(QStringLiteral("running")).toBool()) {
         // no node: neither the list nor a room
         QStringList keys;
         for (auto it = m_channels.cbegin(); it != m_channels.cend(); ++it)
@@ -368,7 +371,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         ch.widget = m_roomList;
         const int channels = findTab(QStringLiteral("__channels__"));
         const int idx = m_tabWidget->insertTab(channels >= 0 ? channels + 1 : 1, m_roomList,
-                                               skinIcon(QStringLiteral(":/icons/IRC.ico")), ch.name);
+                                               skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_tabWidget->tabBar()->setTabButton(idx, QTabBar::RightSide, nullptr);
         m_tabWidget->tabBar()->setTabButton(idx, QTabBar::LeftSide, nullptr);
         m_channels[kRoomListKey] = ch;
@@ -410,6 +413,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         tab->setRow(row);
         const QString key = Ed3kRoomTab::keyOf(room);
         updateAttachButton();
+        updateSendState();
         auto it = m_channels.find(key);
         if (it == m_channels.end())
             continue;
@@ -431,7 +435,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         removeChannelTab(k);
     m_roomTabsClosed.removeIf([&](const QString& r) { return !present.contains(r); });
     updateNickList();
-    showEd3kInvites(data.value(QStringLiteral("invites")).toArray());
+    showEd3kInvites(state.value(QStringLiteral("invites")).toArray());
 
     // links that came before the list: a member's tab just shows, the rest are asked now
     for (const QString& link : std::exchange(m_pendingRoomLinks, {})) {
@@ -723,9 +727,9 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         tab->setMediaLoader([this, tab = QPointer<Ed3kRoomTab>(tab)](const QString& root) {
             if (!m_ipc)
                 return;
-            m_ipc->getEd3kRoomMedia(root, [tab, root](bool ok, const QString&, const QByteArray& data) {
+            m_ipc->getEd3kRoomMedia(root, [tab, root](bool ok, const QString&, const QByteArray& bytes) {
                 if (tab)
-                    tab->setMediaBytes(root, ok ? data : QByteArray());
+                    tab->setMediaBytes(root, ok ? bytes : QByteArray());
             });
         });
         connect(tab, &Ed3kRoomTab::mediaFetchRequested, this, [this, room](const QString& root) {
@@ -740,6 +744,10 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         connect(tab, &Ed3kRoomTab::replyRequested, this, [this, tab = QPointer<Ed3kRoomTab>(tab)](const QString& id) {
             if (tab)
                 replyInEd3kRoom(tab, id);
+        });
+        connect(tab, &Ed3kRoomTab::changeRequested, this, [this, tab = QPointer<Ed3kRoomTab>(tab)](const QString& id, bool retract) {
+            if (tab)
+                changeInEd3kRoom(tab, id, retract);
         });
         connect(tab, &Ed3kRoomTab::muteRequested, this, [this, room](const QString& memberId, bool on) {
             muteEd3kMember(room, memberId, on);
@@ -756,7 +764,7 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         ch.topicView = tab->topicView();
         ch.room = tab;
         tab->fillNicks(ch.nicks);
-        m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/IRC.ico")), ch.name);
+        m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_channels[Ed3kRoomTab::keyOf(room)] = ch;
         m_roomTabsClosed.removeAll(room);
         if (m_ipc)
@@ -809,6 +817,8 @@ void IrcPanel::postToRoom(Ed3kRoomTab* tab, const QString& text, const QString& 
         }
         self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),
                          IrcRouting::LineColor::Notice);
+        if (const IrcChannel* ch = self->activeChannel(); ch && ch->room && ch->room->room() == room && self->m_input->text().isEmpty())
+            self->m_input->setText(text);   // not lost
     }, withoutInfo);
 }
 
@@ -873,19 +883,19 @@ void IrcPanel::attachToRoom()
     postMediaToRoom(ch->room, f.readAll(), QFileInfo(path).fileName());
 }
 
-bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const QString& name)
+bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& media, const QString& name)
 {
     if (!tab || !m_ipc || !m_ipc->isConnected())
         return false;
     // by the bytes (room.md §6): only what members show
-    const QString type = MediaSniff::type(data);
-    if (type.isEmpty() && !(tab->takesFiles() && MediaSniff::fileKind(data, name) != MediaSniff::FileKind::None)) {
+    const QString type = MediaSniff::type(media);
+    if (type.isEmpty() && !(tab->takesFiles() && MediaSniff::fileKind(media, name) != MediaSniff::FileKind::None)) {
         QMessageBox::information(this, tr("ed3k room"),
                                  tab->takesFiles() ? tr("Only PNG, JPEG, GIF and WebP images, MP4 and WebM videos and text, NZB, DLC and torrent files can be sent.")
                                                    : tr("Only PNG, JPEG, GIF and WebP images and MP4 and WebM videos can be sent."));
         return false;
     }
-    if (data.size() > tab->mediaMax()) {
+    if (media.size() > tab->mediaMax()) {
         QMessageBox::information(this, tr("ed3k room"), tr("This room takes files up to %1.")
                                      .arg(QLocale().formattedDataSize(tab->mediaMax(), 1, QLocale::DataSizeTraditionalFormat)));
         return false;
@@ -893,7 +903,7 @@ bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const Q
     QSize size;
     if (MediaSniff::isImage(type)) {
         QBuffer buf;
-        buf.setData(data);
+        buf.setData(media);
         buf.open(QIODevice::ReadOnly);
         size = QImageReader(&buf).size();
     }
@@ -902,7 +912,7 @@ bool IrcPanel::postMediaToRoom(Ed3kRoomTab* tab, const QByteArray& data, const Q
     m_input->clear();
     const QString key = Ed3kRoomTab::keyOf(tab->room());
     appendInfo(key, tr("* Sending %1...").arg(name), IrcRouting::LineColor::Notice);
-    m_ipc->postEd3kRoomMedia(tab->room(), caption, tab->takeReplyTo(), data, name, size.isValid() ? size.width() : 0,
+    m_ipc->postEd3kRoomMedia(tab->room(), caption, tab->takeReplyTo(), media, name, size.isValid() ? size.width() : 0,
                              size.isValid() ? size.height() : 0, [self = QPointer<IrcPanel>(this), key](const IpcMessage& r) {
                                  if (self && (!r.isValid() || !r.fieldBool(0)))
                                      self->appendInfo(key, tr("* Not posted: %1").arg(errorText(r.fieldMap(1).value(QStringLiteral("error")).toInteger())),
@@ -1107,7 +1117,7 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kBans(tab); })
             ->setEnabled(!tab->row().value(QStringLiteral("bans")).toArray().isEmpty());
         // §2.7: no client shows these posts, so a flood of them is seen only here
-        menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Invite posts..."), this,
+        menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Hidden posts..."), this,
                        [this, tab = QPointer<Ed3kRoomTab>(tab)] { showEd3kInvitePosts(tab); });
     }
 }
@@ -1498,14 +1508,14 @@ void IrcPanel::showEd3kInvitePosts(Ed3kRoomTab* tab)
 void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
 {
     FitDialog dlg(this);
-    dlg.setWindowTitle(tr("Invite posts - %1").arg(tab->title()));
+    dlg.setWindowTitle(tr("Hidden posts - %1").arg(tab->title()));
     auto* layout = new QVBoxLayout(&dlg);
-    auto* note = new QLabel(tr("Invitations to private chats are not shown as posts, but they fill the history of the room. "
+    auto* note = new QLabel(tr("Invitations to private chats and changes of posts are not shown as posts, but they fill the history of the room. "
                                "Ban a member that sends far too many."), &dlg);
     note->setWordWrap(true);
     layout->addWidget(note);
     auto* list = new QTreeWidget(&dlg);
-    list->setHeaderLabels({tr("Member"), tr("Invite posts")});
+    list->setHeaderLabels({tr("Member"), tr("Hidden posts")});
     list->setRootIsDecorated(false);
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     for (const QCborValue& v : tab->row().value(QStringLiteral("invitePosts")).toArray()) {
@@ -1555,6 +1565,39 @@ void IrcPanel::replyInEd3kRoom(Ed3kRoomTab* tab, const QString& postId)
     appendInfo(Ed3kRoomTab::keyOf(tab->room()),
                tr("* Your next post answers %1: %2").arg(Ed3kRoomTab::shownName(p->nick, p->author), quote));
     m_input->setFocus();
+}
+
+void IrcPanel::changeInEd3kRoom(Ed3kRoomTab* tab, const QString& postId, bool retract)
+{
+    const Ed3kRoomTab::Post* p = tab ? tab->post(postId) : nullptr;
+    if (!p || !m_ipc)
+        return;
+    const QString room = tab->room();
+    const auto send = [self = QPointer<IrcPanel>(this), room, postId, retract](const QString& text) {
+        if (!self || !self->m_ipc)
+            return;
+        self->m_ipc->changeEd3kRoomPost(room, postId, text, retract, [self, room](const IpcMessage& r) {
+            if (!self || (r.isValid() && r.fieldBool(0)))
+                return;
+            const qint64 error = r.isValid() ? r.fieldMap(1).value(QStringLiteral("error")).toInteger() : 0;
+            self->appendInfo(Ed3kRoomTab::keyOf(room),
+                             tr("* Not changed: %1").arg(error == -17 ? tr("too late, or not your message") : errorText(error)),
+                             IrcRouting::LineColor::Notice);
+        });
+    };
+    if (retract) {
+        auto* box = new QMessageBox(QMessageBox::Question, tr("Delete message"), ChatEditDialogs::deleteText(),
+                                    QMessageBox::Yes | QMessageBox::No, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setDefaultButton(QMessageBox::No);
+        connect(box, &QMessageBox::finished, this, [send](int answer) {
+            if (answer == QMessageBox::Yes)
+                send({});
+        });
+        box->open();
+        return;
+    }
+    ChatEditDialogs::editText(this, p->text, send);
 }
 
 void IrcPanel::muteEd3kMember(const QString& room, const QString& memberId, bool on)

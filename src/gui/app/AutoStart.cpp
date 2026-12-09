@@ -10,6 +10,8 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #ifdef Q_OS_WIN
+#include "prefs/Preferences.h"
+
 #include <QSettings>
 #endif
 
@@ -128,23 +130,35 @@ static const QString kRegKey =
     QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 static const QString kValueName = QStringLiteral("eMuleQt");
 
+/// Quoted: a folder with spaces
+static QString runCommand()
+{
+    return u'"' + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + u'"';
+}
+
 void setAutoStart(bool enabled)
 {
     QSettings reg(kRegKey, QSettings::NativeFormat);
     if (enabled)
-        reg.setValue(kValueName,
-                     QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
+        reg.setValue(kValueName, runCommand());
     else
         reg.remove(kValueName);
 }
 
+/// Only an entry starting this exe: one of another copy (old version folder) doesn't count
 bool isAutoStartEnabled()
 {
     QSettings reg(kRegKey, QSettings::NativeFormat);
-    return reg.contains(kValueName);
+    return reg.value(kValueName).toString().compare(runCommand(), Qt::CaseInsensitive) == 0;
 }
 
-void refreshAutoStart() {}
+/// The pref came along with a copied profile, the entry still starts the old copy
+/// or is gone (#305)
+void refreshAutoStart()
+{
+    if (thePrefs.startWithOS() && !isAutoStartEnabled())
+        setAutoStart(true);
+}
 
 #else
 

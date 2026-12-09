@@ -40,6 +40,9 @@ public:
     // -- Network --------------------------------------------------------------
 
     [[nodiscard]] uint32 ipAddress() const;
+    /// ipAddress() once this session confirmed it; the one from preferencesKad.dat is
+    /// not, until a node reports it again (#314). 0 = unconfirmed.
+    [[nodiscard]] uint32 confirmedIPAddress() const { return m_ipConfirmed ? m_ip : 0; }
     /// Sets it at once, unchecked.
     void setIPAddress(uint32 ip);
     /// @p reporter says our address is @p ip (both host order). Taken once two different
@@ -154,6 +157,7 @@ private:
     uint32 m_ip = 0;
     uint32 m_ipLast = 0;       ///< reported once, not confirmed yet
     uint32 m_ipLastFrom = 0;   ///< the node that reported it
+    bool m_ipConfirmed = false;   ///< m_ip set or reported in this session
     uint32 m_recheckIp = 0;
     uint32 m_firewallCounter = 0;
     time_t m_recheckDoneAt = 0;   ///< when m_recheckIp reached KADEMLIAFIREWALLCHECKS

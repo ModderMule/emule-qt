@@ -17,10 +17,12 @@
 #include "transfer/UploadQueue.h"
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
+#include "utils/TimeUtils.h"
 
 #include <QScopeGuard>
 #include <QTest>
 
+#include <cstdlib>
 #include <ctime>
 #include <optional>
 #include <set>
@@ -139,6 +141,7 @@ private slots:
     void estimate_oldAnswersAreUnknown();
     void availability_roundTrip();
     void knownFile_tagsRoundTrip();
+    void knownFile_autoStateKeptWithTheQueue();
     void knownFile_modeOverridesTheOptions();
     void localView_needsAReport();
     void evaluate_holdsItsState();
@@ -283,6 +286,75 @@ void tst_PowerShare::knownFile_tagsRoundTrip()
     KnownFile backOff;
     QVERIFY(backOff.loadFromFile(off));
     QCOMPARE(backOff.powerShareOverride(), static_cast<int>(PowerShareMode::Off));
+}
+
+void tst_PowerShare::knownFile_autoStateKeptWithTheQueue()
+{
+    const bool saved = thePrefs.rememberUploadQueue();
+    const auto restore = qScopeGuard([saved] {
+        thePrefs.setRememberUploadQueue(saved);
+        thePrefs.setPowerShareMode(0);
+    });
+    thePrefs.setPowerShareMode(static_cast<int>(PowerShareMode::Auto));
+    KnownFile file;
+    file.setFileName(QStringLiteral("x.bin"));
+    file.setFileSize(1000);
+    uint8 hash[16]{1, 2, 3};
+    file.setFileHash(hash);
+    const auto reload = [&file](KnownFile& back, bool saveIt, bool loadIt) {
+        SafeMemFile mem;
+        thePrefs.setRememberUploadQueue(saveIt);
+        if (!file.writeToFile(mem))
+            return false;
+        mem.seek(0, 0);
+        thePrefs.setRememberUploadQueue(loadIt);
+        return back.loadFromFile(mem) && back.fileName() == file.fileName() && back.tags().empty();
+    };
+
+    {   // never switched
+        KnownFile back;
+        QVERIFY(reload(back, true, true));
+        QVERIFY(!back.powerShareAutoOn());
+        QCOMPARE(back.powerShareAutoSince(), uint64{0});
+    }
+    const uint64 since = getTickCount() - 10 * 60 * 1000;
+    file.setPowerShareAutoOn(true, since, true);
+    {
+        KnownFile back;
+        QVERIFY(reload(back, true, true));
+        QVERIFY(back.isPowerShared());
+        QVERIFY(back.powerShareGuessed());
+        // whole seconds on disk
+        QVERIFY(std::abs(static_cast<int64>(back.powerShareAutoSince() - since)) < 5000);
+
+        // the hold goes on where it was
+        SourceAvailability a;
+        a.server = answer(9, 9);
+        back.setPowerShareAutoOn(true, back.powerShareAutoSince());   // as by a count
+        back.setSourceAvailability(a);
+        const PowerShareRule r{2, 5, 3};
+        PowerShare::evaluate(back, r, since + PowerShare::kHoldMs - 10'000, kNow);
+        QVERIFY(back.isPowerShared());
+        PowerShare::evaluate(back, r, since + PowerShare::kHoldMs + 10'000, kNow);
+        QVERIFY(!back.isPowerShared());
+    }
+    {   // saved without the option
+        KnownFile back;
+        QVERIFY(reload(back, false, true));
+        QVERIFY(!back.powerShareAutoOn());
+    }
+    {   // loaded without it
+        KnownFile back;
+        QVERIFY(reload(back, true, false));
+        QVERIFY(!back.powerShareAutoOn());
+        QCOMPARE(back.powerShareAutoSince(), uint64{0});
+    }
+    // a fresh off state is held too
+    file.setPowerShareAutoOn(false, since);
+    KnownFile back;
+    QVERIFY(reload(back, true, true));
+    QVERIFY(!back.isPowerShared());
+    QVERIFY(back.powerShareAutoSince() != 0);
 }
 
 void tst_PowerShare::knownFile_modeOverridesTheOptions()

@@ -166,6 +166,7 @@ private:
     void handleClearAllSearches(const Ipc::IpcMessage& msg);
     void handleDownloadSearchFile(const Ipc::IpcMessage& msg);
     void handleGetKnownTypes(const Ipc::IpcMessage& msg);
+    void handleFindSimilarFiles(const Ipc::IpcMessage& msg);
     void handleGetSharedFiles(const Ipc::IpcMessage& msg);
     void handleSetSharedFilePriority(const Ipc::IpcMessage& msg);
     void handleSetPowerShareMode(const Ipc::IpcMessage& msg);
@@ -248,6 +249,7 @@ private:
     void handleSetFileShared(const Ipc::IpcMessage& msg);
     void handleBrowseDirectory(const Ipc::IpcMessage& msg);
     void handleListFolders(const Ipc::IpcMessage& msg);
+    void handleCheckFolders(const Ipc::IpcMessage& msg);
     void handleListenIpcAddress(const Ipc::IpcMessage& msg);
     void handleGetSharedDirState(const Ipc::IpcMessage& msg);
 

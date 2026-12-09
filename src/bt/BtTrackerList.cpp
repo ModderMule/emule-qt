@@ -39,10 +39,14 @@ QList<BtTrackerEntry> editTrackerList(const QList<BtTrackerEntry>& current, cons
         known.insert(e.url);
         lastTier = std::max(lastTier, e.tier);
     }
+    int nextTier = out.isEmpty() ? 0 : lastTier + 1;
     for (const QString& url : add) {
         if (known.contains(url))
             continue;
-        out.append({url, lastTier});
+        if (edit.ownTiers)
+            out.append({url, std::min(nextTier++, 255)});   // announce_entry::tier is a byte
+        else
+            out.append({url, lastTier});
         known.insert(url);
     }
     return out;

@@ -8,6 +8,8 @@
 /// byte); a site unfollowed once neither shown nor held; a set the user follows not evicted.
 /// Batch 15 (#16): a held site not followed is followed on any request, which waits for its
 /// head check (SetHeadChecked) or a newer manifest; 504 when neither comes in time.
+/// name.md §6.5, §6.6: visitor parts listed (parts.json) and served sandboxed, authors hidden,
+/// a POST kept for the user's yes (202, 303 to _next, 429, 405, 413).
 
 #include "utils/BackgroundFileWriter.h"
 #include "Ed3kBridge.h"
@@ -27,12 +29,15 @@
 #include <QCborArray>
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QFile>
 #include <QTimer>
 #include <QUrl>
 #include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <array>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -120,13 +125,47 @@ QByteArray signedManifestOf(const ::ed3k::Key32& seed, const QByteArray& id, std
     return QByteArray(reinterpret_cast<const char*>(file->bytes().data()), qsizetype(file->size()));
 }
 
+/// The site of the key of @p seed with open parts below @p dir (multi-author-set.md §3.1).
+QByteArray openSiteOf(const ::ed3k::Key32& seed, const QByteArray& id, const QByteArray& page, std::uint32_t maxFiles)
+{
+    ::ed3k::SetFields f;
+    f.title = "board";
+    f.created = 1'700'000'000;
+    for (char ch : id)
+        f.id.push_back(std::byte(ch));
+    f.seq = 1;
+    f.open = ::ed3k::SetOpen{"posts", 0, maxFiles, {}, {}};
+    ::ed3k::SetMemberIn m;
+    m.root = rootOf(page);
+    m.size = std::uint64_t(page.size());
+    m.path = "index.html";
+    auto file = ::ed3k::setManifestWrite(std::uint64_t(QDateTime::currentSecsSinceEpoch()), seed, f, std::span(&m, 1));
+    return file ? QByteArray(reinterpret_cast<const char*>(file->bytes().data()), qsizetype(file->size())) : QByteArray();
+}
+
+/// A multipart/form-data body of @p fields (name, filename or empty, value).
+QByteArray formOf(const std::vector<std::tuple<QByteArray, QByteArray, QByteArray>>& fields)
+{
+    QByteArray body;
+    for (const auto& [name, file, value] : fields) {
+        body += "--xyz\r\nContent-Disposition: form-data; name=\"" + name + '"';
+        if (!file.isEmpty())
+            body += "; filename=\"" + file + '"';
+        body += "\r\n\r\n" + value + "\r\n";
+    }
+    return body + "--xyz--\r\n";
+}
+
 /// Node A's side: serves blobs from memory.
 class Sharer final : public Ed3kJoinBase {
 public:
     Sharer(Ed3kSession& s, const QString& dir) : Ed3kJoinBase(s, dir, QStringLiteral("share"), nullptr) {}
     void start() override { beginStart(); }
     void stop() override { closeAll(); }
-    std::optional<::ed3k::Root> share(const QByteArray& data) { return shareBlob(data, QStringLiteral("index.html"), std::nullopt); }
+    std::optional<::ed3k::Root> share(const QByteArray& data, const QString& name = QStringLiteral("index.html"))
+    {
+        return shareBlob(data, name, std::nullopt);
+    }
 
 protected:
     std::vector<std::uint64_t> wantedBlocks(const Download&) const override { return {}; }
@@ -298,6 +337,7 @@ private slots:
     void aMemberIsStreamedWithoutRange();
     void aBadBlockCutsTheStream();
     void aSiteIsUnfollowedOnceNeitherShownNorHeld();
+    void visitorPartsAreListedServedAndPosted();
     void aSetTheUserFollowsIsNotEvicted();
     void aHeldSiteIsServedAfterItsHeadCheck();
     void theIpcAnswersNamesAndPetnames();
@@ -430,6 +470,174 @@ void tst_Ed3kNames::aWebNameLeadsToAPageServedOverLoopback()
     share.stop();
 }
 
+// name.md §6.5, §6.6: node B shows a site with open parts; a part authored on B is shown at
+// once, its file fetched from A (≤ 1 MiB without the user) with the sandboxed headers; posts
+void tst_Ed3kNames::visitorPartsAreListedServedAndPosted()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    ::ed3k::Key32 ownerSeed{};
+    ownerSeed.fill(0x41);
+    const auto owner = ::ed3k::keyPublic(ownerSeed);
+    QVERIFY(owner);
+    const QByteArray page = "<!doctype html><p>board</p>\n";
+    const QByteArray post = "# hello\nfirst post\n";
+    Sharer shareA(a, da.path());
+    shareA.start();
+    const auto postRoot = shareA.share(post, QStringLiteral("post.md"));
+    QVERIFY(postRoot);
+
+    Ed3kNames names(b, db.path());
+    names.setSearchEnabled(false);
+    names.start();
+    names.setSiteManifest(*owner, "board", openSiteOf(ownerSeed, "board", page, 2));
+    Ed3kSiteServer sites(b, names);
+    QTRY_VERIFY_WITH_TIMEOUT(sites.isListening(), 5000);
+    sites.setWaitMs(20'000);
+    const std::uint16_t port = sites.port();
+    const QByteArray host = QUrl(sites.originUrl(*owner, "board")).host().toLatin1() + ':' + QByteArray::number(port);
+    const QByteArray same = "Sec-Fetch-Site: same-origin\r\n";
+
+    // no part yet: an empty listing; it follows the site (a request) and its head is checked
+    // (its head check stands in: the manifest again once the request waits for it)
+    QTimer::singleShot(1500, &names, [&] { names.setSiteManifest(*owner, "board", openSiteOf(ownerSeed, "board", page, 2)); });
+    const Http empty = request(port, host, "/posts/parts.json", same, "GET", 30000);
+    QCOMPARE(empty.status, 200);
+    QVERIFY2(empty.body.contains("\"parts\":[]"), empty.body.constData());
+    QVERIFY(empty.headers.toLower().contains("content-security-policy: sandbox"));
+
+    // a part authored on B (its manifest shared on B): shown at once where the set is followed
+    ::ed3k::Key32 authorSeed{};
+    authorSeed.fill(0x42);
+    const auto author = ::ed3k::keyPublic(authorSeed);
+    QVERIFY(author);
+    ::ed3k::SetFields pf;
+    pf.title = "my post";
+    pf.seq = 1;
+    // post.md and a file above ED3K_SITE_PART_FETCH_MAX
+    QByteArray big(1536 * 1024, Qt::Uninitialized);
+    for (qsizetype i = 0; i < big.size(); ++i)
+        big[i] = char((i * 131) >> 3);
+    std::array<::ed3k::SetMemberIn, 2> pm;
+    pm[0].root = *postRoot;
+    pm[0].size = std::uint64_t(post.size());
+    pm[0].path = "post.md";
+    pm[1].root = rootOf(big);
+    pm[1].size = std::uint64_t(big.size());
+    pm[1].path = "big.bin";
+    auto partFile = ::ed3k::setPartWrite(authorSeed, *owner, std::as_bytes(std::span("board", 5)), pf, pm);
+    QVERIFY(partFile);
+    const QByteArray part(reinterpret_cast<const char*>(partFile->bytes().data()), qsizetype(partFile->size()));
+    Sharer shareB(b, db.path());
+    shareB.start();
+    const auto partRoot = shareB.share(part, QStringLiteral("part.ed3kset"));
+    QVERIFY(partRoot);
+    QSignalSpy partsChanged(&names, &Ed3kNames::sitePartsChanged);
+    auto* e = b.engine();
+    QVERIFY(e);
+    QVERIFY(e->setPartPublish(b.now(), partFile->bytes(), *partRoot, "part.ed3kset", authorSeed, *owner,
+                              std::as_bytes(std::span("board", 5))));
+    b.pump();
+    QTRY_VERIFY_WITH_TIMEOUT(partsChanged.count() > 0, 10000);
+    QCOMPARE(names.siteParts(*owner, "board").size(), std::size_t(1));
+
+    const QByteArray hex = Ed3kNames::toBytes(::ed3k::nodeIdOfKey(*author).bytes).toHex();
+    const Http listing = request(port, host, "/posts/parts.json", same);
+    QCOMPARE(listing.status, 200);
+    QVERIFY2(listing.body.contains(QByteArray("\"author\":\"" + hex + '"')) && listing.body.contains("\"path\":\"post.md\""), listing.body.constData());
+
+    // its file: fetched from A (a source by hand), sandboxed
+    QTimer feed;
+    connect(&feed, &QTimer::timeout, &names, [&] { names.addSiteSource(*postRoot, sourceOf(a)); });
+    feed.start(100);
+    const Http file = request(port, host, "/posts/" + hex + "/post.md", same);
+    feed.stop();
+    QCOMPARE(file.status, 200);
+    QCOMPARE(file.body, post);
+    QVERIFY2(file.headers.toLower().contains("content-security-policy: sandbox"), file.headers.constData());
+    // a large one: 403 until the user downloaded it (a whole copy here), then from disk
+    QCOMPARE(request(port, host, "/posts/" + hex + "/big.bin", same).status, 403);
+    const QString bigPath = db.filePath(QStringLiteral("big.bin"));
+    {
+        QFile f(bigPath);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(big) == big.size());
+    }
+    BadSharer onDisk(b, db.path());   // its file is good here: a whole copy shared
+    onDisk.start();
+    QVERIFY(onDisk.share(big, bigPath));
+    const Http bigFile = request(port, host, "/posts/" + hex + "/big.bin", same);
+    QCOMPARE(bigFile.status, 200);
+    QCOMPARE(bigFile.body.size(), big.size());
+    QVERIFY(bigFile.body == big);
+    QVERIFY2(bigFile.headers.toLower().contains("content-security-policy: sandbox"), bigFile.headers.constData());
+    const Http bigRange = request(port, host, "/posts/" + hex + "/big.bin", same + "Range: bytes=1048570-1048589\r\n");
+    QCOMPARE(bigRange.status, 206);
+    QCOMPARE(bigRange.body, big.mid(1048570, 20));
+    QVERIFY2(bigRange.headers.toLower().contains("content-range: bytes 1048570-1048589/1572864"), bigRange.headers.constData());
+    QCOMPARE(request(port, host, "/posts/" + hex + "/big.bin", same, "HEAD").status, 200);
+    onDisk.stop();
+    QCOMPARE(request(port, host, "/posts/" + hex + "/nothing.md", same).status, 404);
+    QCOMPARE(request(port, host, "/posts/" + QByteArray(32, '0') + "/post.md", same).status, 404);
+    QCOMPARE(request(port, host, "/posts/", same).status, 404);   // a GET of the post directory
+    // an author hidden (a filter list marks it): neither listed nor served
+    sites.setAuthorHidden([&](const ::ed3k::Key32& k) { return k == *author; });
+    QVERIFY(request(port, host, "/posts/parts.json", same).body.contains("\"parts\":[]"));
+    QCOMPARE(request(port, host, "/posts/" + hex + "/post.md", same).status, 404);
+    sites.setAuthorHidden({});
+
+    // §6.6: posts. Nobody to post as: 503; then a new author (no part here yet)
+    const QByteArray form = "Content-Type: multipart/form-data; boundary=xyz\r\n";
+    const auto post1 = formOf({{"note.md", {}, "hi"}});
+    // the request helper ends the headers itself: send the body by hand
+    const auto send = [&](const QByteArray& path, const QByteArray& body, const QByteArray& site) {
+        QTcpSocket s;
+        s.connectToHost(QHostAddress::LocalHost, port);
+        if (!s.waitForConnected(5000))
+            return Http{};
+        s.write("POST " + path + " HTTP/1.1\r\nHost: " + host + "\r\nSec-Fetch-Site: " + site + "\r\n" + form
+                + "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        QByteArray raw;
+        QDeadlineTimer deadline(10000);
+        while (!deadline.hasExpired() && s.state() != QAbstractSocket::UnconnectedState) {
+            QTest::qWait(20);
+            raw += s.readAll();
+            if (raw.contains("\r\n\r\n"))
+                break;
+        }
+        Http out;
+        out.status = raw.mid(9, 3).toInt();
+        out.headers = raw.left(raw.indexOf("\r\n\r\n"));
+        return out;
+    };
+    QCOMPARE(send("/posts/", post1, "same-origin").status, 503);
+    sites.setPostAuthor([](const ::ed3k::Key32&, const QByteArray&) { return Ed3kOwnSets::PostAuthor{}; });
+    QCOMPARE(send("/posts/", post1, "cross-site").status, 403);   // never from another site
+    QCOMPARE(send("/", post1, "same-origin").status, 405);        // only to Open.dir
+    QCOMPARE(send("/posts/", formOf({{"a", {}, "1"}, {"b", {}, "2"}, {"c", {}, "3"}}), "same-origin").status, 413);   // 2 files at most
+    QCOMPARE(send("/posts/", "garbage", "same-origin").status, 400);
+    QSignalSpy waiting(&sites, &Ed3kSiteServer::postWaiting);
+    QCOMPARE(send("/posts/", post1, "same-origin").status, 202);
+    QCOMPARE(waiting.count(), 1);
+    QCOMPARE(send("/posts/", post1, "same-origin").status, 429);   // one waits already
+    const auto kept = sites.takePost(waiting.at(0).at(0).toULongLong());
+    QVERIFY(kept);
+    QCOMPARE(kept->title, QStringLiteral("board"));
+    QCOMPARE(kept->files.size(), std::size_t(1));
+    QCOMPARE(kept->files.front().first, QStringLiteral("note.md"));
+    QCOMPARE(kept->files.front().second, QByteArray("hi"));
+    QVERIFY(sites.posts().empty());
+    // _next: a path of this site
+    const Http next = send("/posts/", formOf({{"note.md", {}, "again"}, {"_next", {}, "/thanks.html"}}), "same-origin");
+    QCOMPARE(next.status, 303);
+    QVERIFY2(next.headers.contains("/thanks.html"), next.headers.constData());
+    names.stop();
+    shareA.stop();
+    shareB.stop();
+}
+
 // §6.2: Host (421), method (405), Sec-Fetch-* (403), in that order; also for what is held
 void tst_Ed3kNames::theGateRefusesOtherHostsAndSites()
 {
@@ -450,7 +658,10 @@ void tst_Ed3kNames::theGateRefusesOtherHostsAndSites()
     QCOMPARE(request(port, "evil.example:" + p, "/", kUser).status, 421);      // DNS rebinding
     QCOMPARE(request(port, "127.0.0.1:" + p, "/", kUser).status, 421);
     QCOMPARE(request(port, host.left(host.size() - p.size()) + "1", "/", kUser).status, 421);   // another port
-    QCOMPARE(request(port, host, "/", kUser, "POST").status, 405);
+    // QCOMPARE(request(port, host, "/", kUser, "POST").status, 405); (before §6.6)
+    QCOMPARE(request(port, host, "/", kUser, "POST").status, 403);   // POST only same-origin
+    QCOMPARE(request(port, host, "/", "Sec-Fetch-Site: same-origin\r\n", "POST").status, 405);   // no open
+    QCOMPARE(request(port, host, "/", kUser, "PUT").status, 405);
     QCOMPARE(request(port, host, "/", "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: no-cors\r\n").status, 403);
     QCOMPARE(request(port, host, "/", {}).status, 403);   // no Sec-Fetch-Site
     // a readable host only for the user: a page cannot make the client resolve a name

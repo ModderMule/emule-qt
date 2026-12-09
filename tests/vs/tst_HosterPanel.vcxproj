@@ -179,6 +179,7 @@
     <ClCompile Include="..\tst_HosterPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\HosterPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\LinkGrabberPanel.cpp" />
+    <ClCompile Include="..\..\src\gui\panels\HosterUploadsPanel.cpp" />
     <ClCompile Include="..\..\src\gui\controls\StatusFilterBar.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\HosterPuzzleDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
@@ -206,6 +207,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\panels\LinkGrabberPanel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\panels\HosterUploadsPanel.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\StatusFilterBar.h">

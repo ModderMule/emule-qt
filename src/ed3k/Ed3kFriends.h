@@ -12,6 +12,7 @@
 ///   (not a credential). Open links, their text and the state blob are credentials: never
 ///   logged (ffi.md "Friends").
 /// - Presence looks on while the node runs (friendSetPresence).
+/// - The chat log: what was said in this run, for clients that come and go (qDonkey). Memory only.
 /// - The friend slot (eMule's, friend.md §4 local policy): one friend waits ahead of the upload
 ///   queue; kept in Config/ed3k/friend-slot.dat and set again at every start.
 
@@ -23,6 +24,7 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
@@ -55,6 +57,20 @@ public:
         ::ed3k::NodeId node;
         QString text;
         std::uint64_t issued = 0;
+    };
+    /// One message of the log.
+    struct ChatEntry {
+        enum class State : int { Sending, Sent, Failed };
+        std::uint64_t id = 0;      ///< own: the one sendChat gave; else the sender's
+        qint64 at = 0;             ///< ms, unique and rising over all chats
+        bool mine = false;
+        QString text;
+        State state = State::Sent;
+        int why = 0;               ///< ED3K_ASK_* of a failed one
+        quint32 retryAfter = 0;
+        bool whole = true;         ///< in one message: can be changed (chat.md §2)
+        bool edited = false;
+        bool retracted = false;
     };
     /// From the eD2K "Messages and Comments" options (DaemonApp; tests set them).
     struct ChatOptions {
@@ -94,8 +110,21 @@ public:
     ::ed3k::Result<QString> myLink(bool withRequest, const QString& name);
     /// Sends @p text to @p node; the ids of its messages (each ends as chatSent/chatFailed).
     ::ed3k::Result<std::vector<std::uint64_t>> sendChat(const ::ed3k::NodeId& node, const QString& text);
+    /// Changes the own message @p edits to @p node, or takes it back (nullopt), chat.md §2; the id of
+    /// the message that says so. Ends as chatSent/chatFailed. State: not delivered yet.
+    ::ed3k::Result<std::uint64_t> changeChat(const ::ed3k::NodeId& node, std::uint64_t edits, const std::optional<QString>& text);
     /// The chat window closed: sends waiting for a look are dropped.
     void endChat(const ::ed3k::NodeId& node);
+    /// The log of @p node, oldest first; empty: none.
+    [[nodiscard]] std::vector<ChatEntry> chatLog(const ::ed3k::NodeId& node) const;
+    /// The nodes with a log.
+    [[nodiscard]] std::vector<::ed3k::NodeId> chatNodes() const;
+    void clearChatLog(const ::ed3k::NodeId& node);
+    static constexpr qint64 kEditS = 900;        ///< chat.md §2 (initial)
+    static constexpr qint64 kRetractS = 3600;
+    static constexpr std::size_t kLogEntries = 500;        ///< per chat
+    static constexpr qsizetype kLogChars = 128 * 1024;     ///< per chat
+    static constexpr std::size_t kLogChats = 64;
 
     [[nodiscard]] static QByteArray toBytes(std::span<const std::uint8_t> bytes);
     [[nodiscard]] static std::optional<::ed3k::Key32> keyFrom(const QByteArray& bytes);
@@ -105,12 +134,15 @@ signals:
     /// The list, a name, an address or a request changed.
     void friendsChanged();
     /// A message to show once; @p node 16 bytes.
-    void chatMessage(const QByteArray& node, const QString& name, const QString& text, quint64 id);
+    /// @p edits: the message of that node it changes (0 none), taken back with @p retract.
+    void chatMessage(const QByteArray& node, const QString& name, const QString& text, quint64 id, quint64 edits, bool retract);
     void chatSent(const QByteArray& node, quint64 id);
     /// @p why AskFailure (ED3K_ASK_*), @p retryAfter s.
     void chatFailed(const QByteArray& node, quint64 id, int why, quint32 retryAfter);
     /// A friend's send waits for a look: Progress.
     void chatProgress(const QByteArray& node, int progress);
+    /// The log of @p node: @p entry new or changed; nullopt: cleared.
+    void chatLogged(const QByteArray& node, const QString& name, const std::optional<eMule::ed3k::Ed3kFriends::ChatEntry>& entry, bool isNew);
     /// A request to answer with answerRequest.
     void friendRequest(const QByteArray& key, const QByteArray& node, const QString& text, quint64 issued);
 
@@ -121,15 +153,42 @@ private:
         QString text;
         std::uint64_t group = 0;   ///< first id of the send
         bool retried = false;
+        std::uint64_t edits = 0;   ///< a change of this own message (chat.md §2)
+        bool retract = false;
+        std::uint64_t entry = 0;   ///< its log entry (the first id, also after a retry)
     };
+    /// A message taken, while it may be changed.
+    struct Taken {
+        std::uint64_t id = 0;
+        qint64 at = 0;
+        bool change = false;
+        std::string subject;       ///< its thread: a change names it too
+        std::uint64_t edits = 0;   ///< a change taken before its target counts once that came
+        bool retract = false;
+        QString text;
+    };
+    static constexpr std::size_t kTakenMax = 1024;   ///< per node
 
     void onEventPolled(const ::ed3k::Event& event, bool* handled);
     void onSessionStatus();
     void attach();
     void applyChatOptions();
     void onChatFailed(const ::ed3k::event::ChatFailed& f);
+    /// Remembers a taken message; whether the change it carries counts (chat.md §2).
+    bool noteTaken(const ::ed3k::event::ChatMessage& m);
+    /// The changes of @p m taken before it, oldest first.
+    [[nodiscard]] std::vector<Taken> earlyChanges(const ::ed3k::event::ChatMessage& m) const;
+    /// Sends @p o; the ids.
+    ::ed3k::Result<std::vector<std::uint64_t>> sendNow(const Outgoing& o);
     void onFound(const ::ed3k::Key32& key, const ::ed3k::NodeId& node, const ::ed3k::Address& addr, qint64 when);
     void onNotFound(const ::ed3k::NodeId& node);
+    void logEntry(const ::ed3k::NodeId& node, ChatEntry entry);
+    /// The own (@p mine) or their message @p id of the log; null: not held.
+    [[nodiscard]] ChatEntry* findEntry(const ::ed3k::NodeId& node, std::uint64_t id, bool mine);
+    void changeEntry(const ::ed3k::NodeId& node, ChatEntry& entry, const QString& text, bool retract);
+    /// @p o ended: the log says how.
+    void logSent(const Outgoing& o);
+    void logFailed(const Outgoing& o, int why, quint32 retryAfter);
     [[nodiscard]] bool filtered(const QString& text) const;
     [[nodiscard]] ::ed3k::Source sourceOf(const ::ed3k::NodeId& node) const;
     [[nodiscard]] std::optional<::ed3k::Key32> keyOfNode(const ::ed3k::NodeId& node);
@@ -150,6 +209,10 @@ private:
     std::map<::ed3k::NodeId, ::ed3k::Address> m_addr;
     std::map<::ed3k::NodeId, qint64> m_seen;
     std::map<std::uint64_t, Outgoing> m_out;               ///< by message id
+    std::map<std::uint64_t, std::uint64_t> m_resentAs;     ///< id -> its id after a retry (a change names that one)
+    std::map<::ed3k::NodeId, std::deque<Taken>> m_taken;
+    std::map<::ed3k::NodeId, std::deque<ChatEntry>> m_log;
+    qint64 m_lastAt = 0;
     std::set<std::uint64_t> m_suppressed;                  ///< ids whose failure is not shown (retried)
     std::map<::ed3k::NodeId, std::vector<Outgoing>> m_waiting;   ///< sends waiting for a look
 };

@@ -42,6 +42,7 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QSlider>
@@ -53,18 +54,16 @@
 #include <QTest>
 #include <QTimer>
 #include <QDoubleSpinBox>
-#include <QAbstractProxyModel>
-#include <QFileSystemModel>
 #include <QTemporaryDir>
 #include <QTreeView>
 #include <QTreeWidget>
-#ifdef Q_OS_WIN
 #include "controls/FolderTreeModel.h"
 #include "utils/SharedDirState.h"
 
 #include <QSignalSpy>
 
 #include <algorithm>
+#ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -83,10 +82,15 @@ constexpr int kPageBudget = 460;
 /// empty and not in the sidebar. ed3k Credits/Selling are built but hidden for now, Feeds
 /// is a slot only (a tab of Indexers/RSS) -- OptionsDialog hasPage
 constexpr int kBuiltPages = int(OptionsDialog::PageCount);
-#ifdef EMULE_HAVE_BITTORRENT
-constexpr int kSidebarPages = kBuiltPages - 3;   // ed3k Credits + Selling, Feeds
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+constexpr int kNoUploadPage = 0;
 #else
-constexpr int kSidebarPages = kBuiltPages - 5;
+constexpr int kNoUploadPage = 1;   // Hoster Upload: empty slot without lockerup
+#endif
+#ifdef EMULE_HAVE_BITTORRENT
+constexpr int kSidebarPages = kBuiltPages - 3 - kNoUploadPage;   // ed3k Credits + Selling, Feeds
+#else
+constexpr int kSidebarPages = kBuiltPages - 5 - kNoUploadPage;
 #endif
 /// A page the sidebar lists in this build.
 constexpr bool listed(int page)
@@ -94,6 +98,10 @@ constexpr bool listed(int page)
     if (page == OptionsDialog::PageEd3kCredits || page == OptionsDialog::PageEd3kSelling
         || page == OptionsDialog::PageFeeds)
         return false;
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+    if (page == OptionsDialog::PageEd3kHosterUpload)
+        return false;
+#endif
 #ifdef EMULE_HAVE_BITTORRENT
     return true;
 #else
@@ -109,7 +117,6 @@ constexpr int kDialogBudget = 700;
 /// uistate.yml key of the options dialog size (RememberedSizeDialog)
 const QString kSizeKey = QStringLiteral("OptionsDialog");
 
-#ifdef Q_OS_WIN
 /// @p path's row once @p folders has loaded down to it; invalid on timeout or when only
 /// a folder above it was found.
 QPersistentModelIndex revealFolder(FolderTreeModel& folders, const QString& path)
@@ -123,7 +130,6 @@ QPersistentModelIndex revealFolder(FolderTreeModel& folders, const QString& path
         return {};
     return idx;
 }
-#endif
 
 const char* pageName(int page)
 {
@@ -371,9 +377,21 @@ void TestOptionsDialogSizing::undersizedStoredSizeGrowsToTheMinimum()
     theUiState.setDialogSize(kSizeKey, QSize(100, 100));
     OptionsDialog dlg(nullptr, nullptr);
     dlg.show();
-    // large enough for its content, though the window itself may go smaller (#271)
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QTest::qWait(0);   // growToContent() runs once laid out
+    // large enough for its content: nothing scrolls. Not an unshown dialog's minimum:
+    // that still has the buttons beside the pages, a wider (push button) layout gap
+    QScrollArea* area = nullptr;
+    for (auto* a : dlg.findChildren<QScrollArea*>(Qt::FindDirectChildrenOnly))
+        if (a->widget() && a->widget()->findChild<QStackedWidget*>())
+            area = a;
+    QVERIFY(area);
+    QVERIFY2(area->viewport()->width() >= area->widget()->minimumSizeHint().width(),
+             qPrintable(QStringLiteral("viewport %1, content needs %2")
+                            .arg(area->viewport()->width()).arg(area->widget()->minimumSizeHint().width())));
+    QCOMPARE(area->verticalScrollBar()->maximum(), 0);
+    // though the window itself may go smaller (#271)
     OptionsDialog probe(nullptr, nullptr);
-    QVERIFY(dlg.width() >= probe.minimumWidth() && dlg.height() >= probe.minimumHeight());
     QVERIFY(dlg.minimumWidth() < probe.minimumWidth() && dlg.minimumHeight() < probe.minimumHeight());
     theUiState.setDialogSize(kSizeKey, {});
 }
@@ -1435,8 +1453,7 @@ void TestOptionsDialogSizing::theSharedDirTreeStartsAtTheMachineRoot()
     OptionsDialog dlg(nullptr, nullptr);
     auto* tree = stackOf(dlg)->widget(OptionsDialog::PageDirectories)->findChild<QTreeView*>();
     QVERIFY(tree);
-#ifdef Q_OS_WIN
-    // UNC shares join the drives as roots: FolderTreeModel, no QFileSystemModel + proxy
+    // read on a worker (a sleeping disk froze the dialog); Windows adds UNC roots to it
     auto* folders = qobject_cast<FolderTreeModel*>(tree->model());
     QVERIFY(folders);
     QVERIFY(!tree->rootIndex().isValid());
@@ -1453,46 +1470,24 @@ void TestOptionsDialogSizing::theSharedDirTreeStartsAtTheMachineRoot()
         top = top.parent();
     QVERIFY(QDir(folders->filePath(top)).isRoot());
 
-    // Hidden folders (the attribute) are not listed
+    // Hidden folders (dot or, on Windows, the attribute) are not listed
     const QPersistentModelIndex dir = revealFolder(*folders, scratch.path());
     QVERIFY(dir.isValid());
     folders->fetchMore(dir);
     QTRY_COMPARE(folders->rowCount(dir), 1);
     QCOMPARE(folders->index(0, 0, dir).data().toString(), QStringLiteral("shown"));
-#else
-    auto* proxy = qobject_cast<QAbstractProxyModel*>(tree->model());
-    QVERIFY(proxy);
-    auto* fsModel = qobject_cast<QFileSystemModel*>(proxy->sourceModel());
-    QVERIFY(fsModel);
-
-    QVERIFY(!tree->rootIndex().isValid());
-
-    // Home is still where the tree opens, now below a drive root
-    const QModelIndex home = proxy->mapFromSource(fsModel->index(QDir::homePath()));
-    QVERIFY(home.isValid());
-    QVERIFY(tree->isExpanded(home));
-    QModelIndex top = home;
-    while (top.parent().isValid())
-        top = top.parent();
-    QVERIFY(QDir(fsModel->filePath(proxy->mapToSource(top))).isRoot());
-
-    // Hidden folders are listed by the model and dropped again by the proxy
-    // Persistent: the model re-sorts as folders load
-    const QPersistentModelIndex dir = proxy->mapFromSource(fsModel->index(scratch.path()));
-    QVERIFY(dir.isValid());
-    proxy->fetchMore(dir);
-    QTRY_COMPARE(proxy->rowCount(dir), 1);
-    QCOMPARE(proxy->index(0, 0, dir).data().toString(), QStringLiteral("shown"));
 
 #ifdef Q_OS_MACOS
-    // ...all but /Volumes, which macOS flags hidden and which holds every other disk
-    QVERIFY(proxy->mapFromSource(fsModel->index(QStringLiteral("/Volumes"))).isValid());
-    // The boot volume's alias there would only list "/" again
-    for (const QFileInfo& volume : QDir(QStringLiteral("/Volumes")).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
-        QCOMPARE(proxy->mapFromSource(fsModel->index(volume.absoluteFilePath())).isValid(),
-                 !volume.isSymLink());
+    // every other disk is a root of its own, like a drive; the boot volume's alias
+    // in /Volumes would only list "/" again
+    for (int row = 0; row < folders->rowCount(); ++row) {
+        const QString path = folders->filePath(folders->index(row, 0));
+        if (path == QLatin1String("/"))
+            continue;
+        QVERIFY2(path.startsWith(QLatin1String("/Volumes/")), qPrintable(path));
+        QVERIFY2(!QFileInfo(path).isSymLink(), qPrintable(path));
+    }
 #endif
-#endif // Q_OS_WIN
 }
 
 /// Report #9: Ctrl+click (MFC OnLButtonDown, DirectoryTreeCtrl.cpp:136) checked only the
@@ -1511,7 +1506,6 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
     QVERIFY(QTest::qWaitForWindowExposed(&dlg));
     auto* tree = stackOf(dlg)->widget(OptionsDialog::PageDirectories)->findChild<QTreeView*>();
     QVERIFY(tree);
-#ifdef Q_OS_WIN
     auto* folders = qobject_cast<FolderTreeModel*>(tree->model());
     QVERIFY(folders);
     QTRY_VERIFY(!folders->homePath().isEmpty());   // the dialog's home reveal would replace ours
@@ -1523,17 +1517,6 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
                                    [&key](const QString& p) { return SharedDirState::dirKey(p) == key; })
                    ? int(Qt::Checked) : int(Qt::Unchecked);
     };
-#else
-    auto* proxy = qobject_cast<QAbstractProxyModel*>(tree->model());
-    QVERIFY(proxy);
-    auto* fsModel = qobject_cast<QFileSystemModel*>(proxy->sourceModel());
-    QVERIFY(fsModel);
-    const QPersistentModelIndex dir = proxy->mapFromSource(fsModel->index(root));
-    const auto checkOf = [&](const QString& rel) {
-        const QModelIndex i = fsModel->index(rel.isEmpty() ? root : root + u'/' + rel);
-        return fsModel->data(i, Qt::CheckStateRole).toInt();
-    };
-#endif
     QVERIFY(dir.isValid());
     tree->scrollTo(dir);
     QTRY_VERIFY(tree->visualRect(dir).isValid());

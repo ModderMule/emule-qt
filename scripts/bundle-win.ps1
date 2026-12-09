@@ -191,6 +191,23 @@ else {
     Write-Warning 'No .qm translation files found -- skipping lang data.'
 }
 
+# Qt's own strings (edit menus, standard buttons): qtbase_<lang>.qm per app language,
+# next to emuleqt_*.qm (windeployqt runs with --no-translations)
+$qtTr = Join-Path $qt 'translations'
+$qtTrCount = 0
+foreach ($qm in Get-ChildItem -Path $langDst -Filter 'emuleqt_*.qm') {
+    $code = $qm.BaseName.Substring(8)   # emuleqt_zh_CN -> zh_CN
+    foreach ($c in @($code, $code.Split('_')[0]) | Select-Object -Unique) {
+        $src = Join-Path $qtTr "qtbase_$c.qm"
+        if (Test-Path $src) {
+            Copy-Item $src -Destination $langDst -Force
+            $qtTrCount++
+            break
+        }
+    }
+}
+Write-Host "  $qtTrCount Qt translation file(s) copied"
+
 # -- Run windeployqt ---------------------------------------------------------
 
 Write-Host ''

@@ -179,6 +179,7 @@
     <ClCompile Include="archive\ArchiveReader.cpp" />
     <ClCompile Include="archive\ArchiveContentsHook.cpp" />
     <ClCompile Include="archive\ExternalUnpacker.cpp" />
+    <ClCompile Include="archive\ArchiveVolumeWriter.cpp" />
     <ClCompile Include="archive\ArchiveRecovery.cpp" />
     <ClCompile Include="archive\ArchiveScan.cpp" />
     <ClCompile Include="archive\ArchiveListing.cpp" />
@@ -279,6 +280,8 @@
     <ClCompile Include="kademlia\KadUInt128.cpp" />
     <ClCompile Include="kademlia\Kademlia.cpp" />
     <ClCompile Include="files\KnownFile.cpp" />
+    <ClCompile Include="files\DownloadHistory.cpp" />
+    <ClCompile Include="files\SimilarNames.cpp" />
     <ClCompile Include="files\KnownFileList.cpp" />
     <ClCompile Include="net\LastCommonRouteFinder.cpp" />
     <ClCompile Include="net\ListenSocket.cpp" />
@@ -337,6 +340,7 @@
     <ClCompile Include="utils\CommandLine.cpp" />
     <ClCompile Include="utils\FileRelocate.cpp" />
     <ClCompile Include="utils\FolderList.cpp" />
+    <ClCompile Include="utils\CandidateName.cpp" />
     <ClCompile Include="utils\PathUtils.cpp" />
     <ClCompile Include="utils\PerfLog.cpp" />
     <ClCompile Include="net\Pinger.cpp" />
@@ -480,6 +484,7 @@
     <ClInclude Include="archive\ArchiveReader.h" />
     <ClInclude Include="archive\ArchiveContentsHook.h" />
     <ClInclude Include="archive\ExternalUnpacker.h" />
+    <ClInclude Include="archive\ArchiveVolumeWriter.h" />
     <ClInclude Include="archive\ArchiveRecovery.h" />
     <ClInclude Include="archive\ArchiveScan.h" />
     <ClInclude Include="archive\ArchiveListing.h" />
@@ -507,6 +512,7 @@
     <ClInclude Include="files\CollectionFile.h" />
     <ClInclude Include="files\CollectionKeys.h" />
     <ClInclude Include="utils\ArgStr.h" />
+    <ClInclude Include="utils\CounterRate.h" />
     <ClInclude Include="utils\CreditsText.h" />
     <ClInclude Include="utils\HosterLinkPrivacy.h" />
     <ClInclude Include="utils\ContainerUtils.h" />
@@ -574,6 +580,7 @@
     <ClInclude Include="files\LocalCopyWalk.h" />
     <ClInclude Include="transfer\UploadQueueStore.h" />
     <ClInclude Include="transfer\BandwidthSplit.h" />
+    <ClInclude Include="transfer\EndgameTrim.h" />
     <ClInclude Include="transfer\QueuePositions.h" />
     <QtMoc Include="chat\IrcClient.h" />
     <ClInclude Include="chat\IrcEmuleProto.h" />
@@ -633,6 +640,8 @@
     <ClInclude Include="kademlia\KadUInt128.h" />
     <QtMoc Include="kademlia\Kademlia.h" />
     <QtMoc Include="files\KnownFile.h" />
+    <ClInclude Include="files\DownloadHistory.h" />
+    <ClInclude Include="files\SimilarNames.h" />
     <ClInclude Include="files\KnownFileList.h" />
     <QtMoc Include="net\LastCommonRouteFinder.h" />
     <QtMoc Include="net\ListenSocket.h" />
@@ -676,6 +685,7 @@
     <ClInclude Include="utils\OwnerOnly.h" />
     <ClInclude Include="utils\SystemMemory.h" />
     <ClInclude Include="utils\BackgroundFileWriter.h" />
+    <ClInclude Include="files\HashProgress.h" />
     <ClInclude Include="files\SideHasher.h" />
     <ClInclude Include="utils\DiskLoadLimiter.h" />
     <ClInclude Include="utils\ReadOnceHint.h" />
@@ -684,6 +694,7 @@
     <ClInclude Include="utils\CommandLine.h" />
     <ClInclude Include="utils\FileRelocate.h" />
     <ClInclude Include="utils\FolderList.h" />
+    <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\SafeRemove.h" />
     <ClInclude Include="utils\FileTypeFilter.h" />

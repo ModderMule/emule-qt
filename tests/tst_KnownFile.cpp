@@ -1181,19 +1181,19 @@ void tst_KnownFile::createFromFile_progressCallback()
     f.write(data);
     f.close();
 
-    int lastProgress = -1;
+    uint64 lastProgress = 0;
     int callCount = 0;
 
     KnownFile kf;
     QVERIFY(kf.createFromFile(tmpDir.path(), filename,
-                              [&](int percent) {
-                                  QVERIFY(percent >= lastProgress);
-                                  lastProgress = percent;
+                              [&](uint64 bytes) {
+                                  QVERIFY(bytes >= lastProgress);
+                                  lastProgress = bytes;
                                   ++callCount;
                               }));
 
     QVERIFY(callCount >= 1);
-    QCOMPARE(lastProgress, 100);
+    QCOMPARE(lastProgress, uint64{10000});
 }
 
 void tst_KnownFile::updatePartsInfo_noClients()

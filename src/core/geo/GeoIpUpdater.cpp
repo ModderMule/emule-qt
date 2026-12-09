@@ -78,24 +78,13 @@ QString GeoIpUpdater::databasePathFor(GeoIpSource source) const
 void GeoIpUpdater::reloadForSource()
 {
     clearBackoff();
-    if (selectedLoaded())
-        return;
-    const QString path = databasePath();
-    if (QFileInfo::exists(path) && openDatabase(path))
-        return;
-    // Selected file missing: keep (or load) the other source until a download lands
-    if (!m_ip2Country->isLoaded()) {
-        const GeoIpSource other = selectedSource() == GeoIpSource::DbIp ? GeoIpSource::MaxMind
-                                                                        : GeoIpSource::DbIp;
-        if (const QString fallback = databasePathFor(other); QFileInfo::exists(fallback))
-            openDatabase(fallback);
-    }
+    openNewest();
 }
 
 void GeoIpUpdater::start()
 {
     adoptBundledDatabase();
-    reloadForSource();
+    openNewest();
     ScheduledUpdater::start();
 }
 
@@ -133,7 +122,8 @@ void GeoIpUpdater::checkSchedule()
 
     const QDateTime now = QDateTime::currentDateTimeUtc();
 
-    const bool haveDb = selectedLoaded();   // the other source's file doesn't count
+    // The other source's file doesn't count, even while it is the newer one in use
+    const bool haveDb = m_ip2Country->isLoaded() && QFileInfo::exists(databasePath());
     const qint64 lastCheck = thePrefs.geoIpLastCheck();
     if (haveDb && lastCheck > 0 && now.toSecsSinceEpoch() - lastCheck < kRefreshSecs)
         return;
@@ -205,16 +195,16 @@ void GeoIpUpdater::startRequest(const QUrl& url)
                                     + thePrefs.geoIpLicenseKey().trimmed();
         opts.sameHostHeaders.append({"Authorization", "Basic " + credentials.toUtf8().toBase64()});
     }
-    // Only skip the download when the file we would replace is the loaded one.
+    // Only skip the download while the file we would replace is valid on disk (it
+    // may not be the loaded one: the other source's newer build wins).
     // DB-IP stamps Last-Modified hours after build_epoch, so the build date alone
     // never matched (weekly re-download): reuse the server's own validators.
     const QString target = databasePathFor(m_activeSource);
-    if (m_ip2Country->path() == target && QFileInfo::exists(target)) {
+    if (const QDateTime built = IP2Country::buildDateOf(target); built.isValid()) {
         if (!maxMind)
             opts.validators = thePrefs.downloadValidators(QString::fromLatin1(kDbIpValidatorKey),
                                                           url.toString());
-        if (const QDateTime built = m_ip2Country->buildDate();
-            built.isValid() && opts.validators.isEmpty())
+        if (opts.validators.isEmpty())
             (maxMind ? opts.sameHostHeaders : opts.headers)
                 .append({"If-Modified-Since", httpDate(built)});
     }
@@ -248,8 +238,7 @@ void GeoIpUpdater::onDownloaded(const HttpFileDownload::Result& r)
     }
 
     const QString target = databasePathFor(m_activeSource);
-    const QDateTime previousBuilt = m_ip2Country->path() == target ? m_ip2Country->buildDate()
-                                                                    : QDateTime();
+    const QDateTime previousBuilt = IP2Country::buildDateOf(target);
     QString error;
     if (!installDatabase(r.data, error)) {
         finish(false, error);
@@ -260,15 +249,17 @@ void GeoIpUpdater::onDownloaded(const HttpFileDownload::Result& r)
     if (m_activeSource == GeoIpSource::DbIp)
         thePrefs.setDownloadValidators(QString::fromLatin1(kDbIpValidatorKey),
                                        m_requestUrl.toString(), r.validators);
-    const QDateTime built = m_ip2Country->buildDate();
+    const QDateTime built = IP2Country::buildDateOf(target);
+    // An older download (or a source switched meanwhile) yields to the newer file
+    openNewest();
     // Server ignored the condition: same build, nothing changed
     if (previousBuilt.isValid() && built == previousBuilt) {
         finish(true, QStringLiteral("%1 is up to date").arg(sourceName(m_activeSource)), true);
         return;
     }
-    // Source switched while downloading: the new file waits for its turn
-    if (m_activeSource != selectedSource())
-        reloadForSource();
+    if (m_ip2Country->path() != target)
+        logInfo(QStringLiteral("IP2Country: keeping %1, its build is newer than the download")
+                    .arg(m_ip2Country->path()));
     emit databaseChanged();
     finish(true, QStringLiteral("%1 updated (built %2)")
                      .arg(sourceName(m_activeSource), built.toString(Qt::ISODate)));
@@ -339,9 +330,26 @@ bool GeoIpUpdater::openDatabase(const QString& path)
     return true;
 }
 
-bool GeoIpUpdater::selectedLoaded() const
+void GeoIpUpdater::openNewest()
 {
-    return m_ip2Country->isLoaded() && m_ip2Country->path() == databasePath();
+    // Newest build wins across both sources (#299); the selected one takes a tie
+    const GeoIpSource selected = selectedSource();
+    const GeoIpSource other = selected == GeoIpSource::DbIp ? GeoIpSource::MaxMind
+                                                            : GeoIpSource::DbIp;
+    QString best;
+    QDateTime bestBuilt;
+    for (const GeoIpSource source : {selected, other}) {
+        const QString path = databasePathFor(source);
+        const QDateTime built = m_ip2Country->path() == path ? m_ip2Country->buildDate()
+                                                             : IP2Country::buildDateOf(path);
+        if (built.isValid() && (!bestBuilt.isValid() || built > bestBuilt)) {
+            best = path;
+            bestBuilt = built;
+        }
+    }
+    if (best.isEmpty() || (m_ip2Country->isLoaded() && m_ip2Country->path() == best))
+        return;
+    openDatabase(best);
 }
 
 QUrl GeoIpUpdater::dbIpUrl(int monthsBack) const

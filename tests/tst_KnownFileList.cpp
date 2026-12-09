@@ -2,6 +2,7 @@
 /// @brief Tests for files/KnownFileList — persistence, lookup, cancelled files.
 
 #include "TestHelpers.h"
+#include "files/DownloadHistory.h"
 #include "files/KnownFile.h"
 #include "files/KnownFileList.h"
 #include "protocol/Tag.h"
@@ -19,6 +20,19 @@
 #include <ctime>
 
 using namespace eMule;
+
+namespace {
+
+/// DownloadHistory's protected API, for the base's own tests
+class TestHistory final : public DownloadHistory {
+public:
+    explicit TestHistory(int maxEntries) : DownloadHistory(maxEntries) {}
+    using DownloadHistory::forget;
+    using DownloadHistory::record;
+    using DownloadHistory::stateOf;
+};
+
+} // namespace
 
 class tst_KnownFileList : public QObject {
     Q_OBJECT
@@ -44,6 +58,7 @@ private slots:
     void aCancelledHashIsStillCancelledAfterARestart();
     void aCancelledHashIsForgottenWhenTheUserAsksUsNotToRemember();
     void knownFilesAreNotWrittenWhenTheUserAsksUsNotToRemember();
+    void downloadHistory_statesPrefsCapAndFile();
     void process_autoSave();
     void clear_deletesAll();
     void sameFileDate_rules();
@@ -473,6 +488,85 @@ void tst_KnownFileList::aCancelledHashIsForgottenWhenTheUserAsksUsNotToRemember(
     KnownFileList list;
     QVERIFY(list.init(tmpDir.path()));
     QVERIFY(!list.isCancelledFileByID(hash));
+}
+
+// the base of cancelled.met, ed3k, hoster and torrent histories
+void tst_KnownFileList::downloadHistory_statesPrefsCapAndFile()
+{
+    eMule::testing::TempDir tmpDir;
+    const bool keepCancelled = thePrefs.rememberCancelledFiles();
+    const bool keepDownloaded = thePrefs.rememberDownloadedFiles();
+    thePrefs.setRememberCancelledFiles(true);
+    thePrefs.setRememberDownloadedFiles(true);
+    using State = DownloadHistory::State;
+    const QString path = tmpDir.path() + QStringLiteral("/history.met");
+    const QByteArray a("https://host.example/a?token=secret");
+
+    {
+        TestHistory h(3);
+        QVERIFY(h.load(path));
+        h.save();
+        h.flush();
+        QVERIFY(!QFileInfo::exists(path));   // empty: no file
+        QVERIFY(h.record(a, State::Cancelled));
+        QVERIFY(h.record("b", State::Downloaded));
+        QVERIFY(h.record("b", State::Cancelled));   // downloaded is monotone
+        QCOMPARE(h.stateOf(a), std::optional(State::Cancelled));
+        QCOMPARE(h.stateOf("b"), std::optional(State::Downloaded));
+        QVERIFY(!h.stateOf("c"));
+        h.save();
+        h.flush();
+    }
+    {
+        // closed again before the next save: Windows can't remove an open file
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray raw = f.readAll();
+        QCOMPARE(quint8(raw.at(0)), quint8(MET_HEADER_I64TAGS));   // cancelled.met's layout
+        QVERIFY(!raw.contains("host.example"));                    // keys only
+    }
+
+    {
+        TestHistory h(3);
+        QVERIFY(h.load(path));
+        QCOMPARE(h.stateOf(a), std::optional(State::Cancelled));
+        QCOMPARE(h.stateOf("b"), std::optional(State::Downloaded));
+        // "remember cancelled downloads" governs both states, the other pref none
+        thePrefs.setRememberDownloadedFiles(false);
+        QCOMPARE(h.stateOf("b"), std::optional(State::Downloaded));
+        thePrefs.setRememberDownloadedFiles(true);
+        // off forgets: nothing matches, the next save leaves no file
+        thePrefs.setRememberCancelledFiles(false);
+        QVERIFY(!h.stateOf("b"));
+        QVERIFY(!h.stateOf(a));
+        QVERIFY(!h.record("x", State::Cancelled));
+        h.save();
+        h.flush();
+        QVERIFY(!QFileInfo::exists(path));
+        thePrefs.setRememberCancelledFiles(true);
+    }
+    {
+        TestHistory h(3);
+        QVERIFY(h.load(path));
+        QVERIFY(!h.stateOf("b"));
+        QVERIFY(!h.stateOf(a));
+        QVERIFY(h.record(a, State::Cancelled));
+        // the cap: the oldest go
+        for (const char* id : {"c", "d", "e", "f"})
+            QVERIFY(h.record(id, State::Cancelled));
+        QCOMPARE(h.count(), 3);
+        QVERIFY(h.forget("f"));
+        QVERIFY(!h.forget("f"));
+        for (const char* id : {"c", "d", "e"})
+            h.forget(id);
+        h.forget(a);
+        QCOMPARE(h.count(), 0);
+        h.save();
+        h.flush();
+        QVERIFY(!QFileInfo::exists(path));   // emptied: the file goes
+    }
+    thePrefs.setRememberCancelledFiles(keepCancelled);
+    thePrefs.setRememberDownloadedFiles(keepDownloaded);
 }
 
 void tst_KnownFileList::knownFilesAreNotWrittenWhenTheUserAsksUsNotToRemember()

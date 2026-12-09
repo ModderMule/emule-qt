@@ -160,6 +160,8 @@ public:
     /// cancelled or failed run is listed too — a caller that must not keep a
     /// half-written member deletes what this returns.
     [[nodiscard]] QStringList extractedFiles() const;
+    /// Of extractedFiles(): the members whose data failed to read (cut short, bad CRC).
+    [[nodiscard]] QStringList failedFiles() const;
 
     /// Told about each member as it is written, for a caller that wants to read
     /// the output before the extraction ends. Optional; without one this class

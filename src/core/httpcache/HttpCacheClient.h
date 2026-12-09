@@ -101,6 +101,7 @@ public:
     /// an offer from a local peer — the same test a literal host gets up front.
     bool acceptResolvedAddress(const Address& addr) override;
     void connectAttemptDropped() override { m_requestInFlight = false; }
+    [[nodiscard]] bool followsSeeks() const override { return false; }   // the offer's part only
 
 signals:
     /// Emitted exactly once per client, whatever the outcome. The manager sends

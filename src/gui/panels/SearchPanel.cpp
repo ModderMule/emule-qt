@@ -853,8 +853,8 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
         m_cancelBtn->setEnabled(true);
         m_statusLabel->setText(tabStatusText(m_tabs[static_cast<size_t>(m_tabBar->currentIndex())]));
 
-        // A Kad search is indexed under a single keyword; when the first one is
-        // already busy the daemon falls back to a later word of the expression.
+        // A Kad search is indexed under its longest word; when that one is
+        // already busy the daemon falls back to the next longest.
         const QString keyword = data.value(QStringLiteral("keyword")).toString();
         const QString primaryKeyword = data.value(QStringLiteral("primaryKeyword")).toString();
         if (!keyword.isEmpty() && keyword != primaryKeyword) {
@@ -915,9 +915,15 @@ void SearchPanel::onSearchStatePush(const IpcMessage& msg)
         tab.waitReason = msg.fieldString(2);
         tab.failure = msg.fieldString(3);
         tab.hasMore = tab.runState == 2 && msg.fieldBool(7);
-        // "Automatic" is resolved when the search is sent, which may be now.
-        if (tab.runState == 1) {
-            tab.method = static_cast<int>(msg.fieldInt(4));
+        // "Automatic" is resolved when the search is sent, which may be now. Not only
+        // on Running: coalesced pushes can skip it and go straight to Finished.
+        if (const int method = static_cast<int>(msg.fieldInt(4));
+            method != static_cast<int>(SearchType::Automatic)) {
+            if (tab.method != method) {
+                tab.method = method;
+                // a queued Automatic tab got the Automatic icon; show the network used
+                m_tabBar->setTabIcon(static_cast<int>(i), tabIcon(tab));
+            }
             applyNetworkFilter(tab);
         }
 
@@ -1655,7 +1661,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 anyMagnetOnly |= !row->isUsenet && !row->hasFile;
             }
         }
-        const auto saveIndexer = [this](int which) {   // 3 nzb, 1 torrent, 0 magnet-only
+        const auto saveIndexer = [this](int which) {   // 3 nzb, 1 torrent
             auto* tab = currentTab();
             if (!tab || !tab->isIndexer())
                 return;
@@ -1668,10 +1674,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 if (kind == which)
                     rows.append({r->id, r->title, r->isUsenet});
             }
-            if (which == 0)
-                metaActions()->copyIndexerMagnets(tab->searchID, rows);
-            else
-                metaActions()->saveIndexerFiles(tab->searchID, rows);
+            metaActions()->saveIndexerFiles(tab->searchID, rows);
         };
         if (anyNzb)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Usenet.ico")), tr("Save NZB File...")),
@@ -1680,9 +1683,20 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
                                              tr("Save Torrent File...")),
                     &QAction::triggered, this, [saveIndexer] { saveIndexer(1); });
-        if (anyMagnetOnly)
+        // any torrent row: a magnet-only one's magnet, else the .torrent's info hash
+        if (anyTorrentFile || anyMagnetOnly)
             connect(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")), tr("Copy Magnet Link")),
-                    &QAction::triggered, this, [saveIndexer] { saveIndexer(0); });
+                    &QAction::triggered, this, [this] {
+                        auto* tab = currentTab();
+                        if (!tab || !tab->isIndexer())
+                            return;
+                        QList<MetaResultActions::IndexerFile> rows;
+                        for (const auto& idx : selectedResultRows())
+                            if (const auto* r = tab->indexerModel->resultAt(tab->proxy->mapToSource(idx).row());
+                                r && !r->isUsenet)
+                                rows.append({r->id, r->title, false});
+                        metaActions()->copyIndexerMagnets(tab->searchID, rows);
+                    });
 
         // Details: the fetched .torrent/.nzb. Extended controls only, like the eD2K sheet.
         if (thePrefs.showExtControls()) {
@@ -1729,7 +1743,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     bool anyEd3k = false;
     bool anyUsenet = false;
     bool anyTorrent = false;    ///< with a .torrent to fetch
-    bool anyMagnetOnly = false;
+    bool anyTorrentMagnet = false;   ///< torrent rows with a magnet
     bool anyWeb = false;
     bool allWeb = !selection.isEmpty();
     bool anyContainer = false;
@@ -1761,7 +1775,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         anyEd2kLink |= !result->ed2kHash().isEmpty();
         anyUsenet |= result->isUsenet();
         anyTorrent |= result->isTorrent() && !result->isMagnetOnly();
-        anyMagnetOnly |= result->isMagnetOnly();
+        anyTorrentMagnet |= result->isTorrent() && !result->magnet.isEmpty();
         anyWeb |= result->isWeb();
         allWeb &= result->isWeb();
         anyContainer |= result->isContainer();
@@ -1831,14 +1845,14 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                                                        tr("Save Torrent File..."));
         connect(torrentAction, &QAction::triggered, this, [this] { saveMetaFiles(1); });
     }
-    // a magnet-only torrent has no .torrent: its magnet is what there is
-    if (anyMagnetOnly) {
+    // any torrent row with a magnet, with or without a .torrent
+    if (anyTorrentMagnet) {
         auto* copyAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
                                                     tr("Copy Magnet Link"));
         connect(copyAction, &QAction::triggered, this, [this] {
             QList<MetaResultActions::Row> rows;
             for (const auto& idx : selectedResultRows())
-                if (const auto* r = refAt(idx).row; r && r->isMagnetOnly())
+                if (const auto* r = refAt(idx).row; r && r->isTorrent() && !r->magnet.isEmpty())
                     rows.append(metaRow(*r));
             MetaResultActions::copyMagnets(rows);
         });
@@ -1888,6 +1902,20 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     }
 
     m_contextMenu->addSeparator();
+
+    // Copy Name — one per line, view order (report 83)
+    auto* copyNameAction = m_contextMenu->addAction(menuIcon("Copy.ico"), tr("Copy &Name"));
+    copyNameAction->setEnabled(hasSelection);
+    connect(copyNameAction, &QAction::triggered, this, [this] {
+        QModelIndexList rows = selectedResultRows();
+        std::ranges::sort(rows, {}, &QModelIndex::row);
+        QStringList names;
+        for (const auto& i : rows)
+            if (const SearchResultRef ref = refAt(i); ref && !ref.fileName().isEmpty())
+                names << ref.fileName();
+        if (!names.isEmpty())
+            eMule::Clipboard::setText(names.join(QLatin1Char('\n')));
+    });
 
     // Copy eD2K Links
     // meta rows have no eD2K link to give (never mint ed2k:// for a pseudo-hash)
@@ -3246,6 +3274,7 @@ void SearchPanel::fetchAndShowSearchDetails(uint32_t searchID, const QString& ha
             if (!resp.fieldBool(0))
                 return;
             auto* dlg = new SearchDetailDialog(resp.field(1).toMap(), page, this);
+            dlg->setIpc(m_ipc);   // Similar Files tab
 
             // Multi-field request, hence the factory overload rather than the opcode
             // one. The dialog is our child, so `this` outlives every use.
@@ -3882,12 +3911,16 @@ void SearchPanel::downloadEd3kResults(const std::vector<const SearchResultRow*>&
             if (reply.type() == IpcMsgType::Result && reply.fieldBool(0)) {
                 if (model)
                     model->updateKnownTypes({{hash, 2}});   // Downloading
-                StatusBarNotifier::post(tr("ed3k download added: %1").arg(name), 4000);
+                // §14.4: a known eD2K hash makes it one eD2K download fed from ed3k too
+                if (reply.fieldMap(1).contains(QStringLiteral("ed2k")))
+                    StatusBarNotifier::post(tr("Download added (eD2K + ed3k): %1").arg(name), 4000);
+                else
+                    StatusBarNotifier::post(tr("ed3k download added: %1").arg(name), 4000);
                 return;
             }
             const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
             StatusBarNotifier::post(why.isEmpty() ? tr("The ed3k download could not be added.") : why, 6000);
-        });
+        }, r->ed3kEd2k);
     }
 }
 

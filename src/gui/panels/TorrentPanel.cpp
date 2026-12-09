@@ -147,12 +147,13 @@ void TorrentPanel::setIpcClient(IpcClient* ipc)
     });
 }
 
-void TorrentPanel::addTorrentFiles(const QStringList& paths)
+void TorrentPanel::addTorrentFiles(const QStringList& paths, bool askKnown)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Add Torrent"), tr("Not connected to the eMule core."));
         return;
     }
+    QList<gui::KnownTorrentItem> items;
     for (const QString& path : paths) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
@@ -161,37 +162,67 @@ void TorrentPanel::addTorrentFiles(const QStringList& paths)
             continue;
         }
         // The bytes travel: the daemon may be on another machine
-        addTorrentData(QFileInfo(path).fileName(), file.readAll());
+        items.append({{}, file.readAll(), QFileInfo(path).fileName()});
     }
+    const auto send = [self = QPointer<TorrentPanel>(this), items](const QList<qsizetype>& keep) {
+        if (!self)
+            return;
+        for (const qsizetype i : keep)
+            self->addTorrentData(items.at(i).title, items.at(i).data);
+    };
+    if (!askKnown) {
+        QList<qsizetype> all;
+        for (qsizetype i = 0; i < items.size(); ++i)
+            all << i;
+        send(all);
+        return;
+    }
+    gui::confirmKnownTorrents(m_ipc, this, tr("Add Torrent"), items, send);
 }
 
-void TorrentPanel::addTorrentData(const QString& name, const QByteArray& data, const QList<int>& wantedFiles)
+void TorrentPanel::addTorrentData(const QString& name, const QByteArray& torrent, const QList<int>& wantedFiles)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Add Torrent"), tr("Not connected to the eMule core."));
         return;
     }
     gui::sendTorrentAdd(m_ipc, this, name,
-                        gui::torrentFileRequest(data, {}, false, std::nullopt, std::nullopt, wantedFiles),
+                        gui::torrentFileRequest(torrent, {}, false, std::nullopt, std::nullopt, wantedFiles),
                         [this](bool added) {
                             if (added)
                                 m_poller->refreshNow();
                         });
 }
 
-void TorrentPanel::addMagnets(const QStringList& magnets)
+void TorrentPanel::addMagnets(const QStringList& magnets, bool askKnown)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Add Torrent"), tr("Not connected to the eMule core."));
         return;
     }
-    for (const QString& uri : magnets) {
-        gui::sendTorrentAdd(m_ipc, this, gui::magnetDisplayName(uri),
-                            gui::magnetRequest(uri, {}, false), [this](bool added) {
-                                if (added)
-                                    m_poller->refreshNow();
-                            });
+    const auto send = [self = QPointer<TorrentPanel>(this), magnets](const QList<qsizetype>& keep) {
+        if (!self || !self->m_ipc)
+            return;
+        for (const qsizetype i : keep) {
+            const QString& uri = magnets.at(i);
+            gui::sendTorrentAdd(self->m_ipc, self, gui::magnetDisplayName(uri),
+                                gui::magnetRequest(uri, {}, false), [self](bool added) {
+                                    if (added && self)
+                                        self->m_poller->refreshNow();
+                                });
+        }
+    };
+    if (!askKnown) {
+        QList<qsizetype> all;
+        for (qsizetype i = 0; i < magnets.size(); ++i)
+            all << i;
+        send(all);
+        return;
     }
+    QList<gui::KnownTorrentItem> items;
+    for (const QString& uri : magnets)
+        items.append({uri, {}, gui::magnetDisplayName(uri)});
+    gui::confirmKnownTorrents(m_ipc, this, tr("Add Torrent"), items, send);
 }
 
 void TorrentPanel::promptAddMagnets(const QStringList& prefill)
@@ -221,7 +252,7 @@ void TorrentPanel::promptAddTorrentFiles()
         m_poller->refreshNow();
 }
 
-void TorrentPanel::promptAddTorrentData(const QString& name, const QByteArray& data)
+void TorrentPanel::promptAddTorrentData(const QString& name, const QByteArray& torrentBytes)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Add Torrent Files"), tr("Not connected to the eMule core."));
@@ -233,7 +264,7 @@ void TorrentPanel::promptAddTorrentData(const QString& name, const QByteArray& d
     if (!base.endsWith(QStringLiteral(".torrent"), Qt::CaseInsensitive))
         base += QStringLiteral(".torrent");
     QFile f(dir.filePath(base));
-    if (!dir.isValid() || !f.open(QIODevice::WriteOnly) || f.write(data) != data.size()) {
+    if (!dir.isValid() || !f.open(QIODevice::WriteOnly) || f.write(torrentBytes) != torrentBytes.size()) {
         QMessageBox::warning(this, tr("Add Torrent Files"), tr("Cannot read %1.").arg(base));
         return;
     }

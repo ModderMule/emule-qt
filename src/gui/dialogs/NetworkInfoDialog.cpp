@@ -15,6 +15,7 @@
 #include "utils/DialogSizing.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
+#include "utils/RichTextCopy.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -22,6 +23,7 @@
 #include <QHostAddress>
 #include <QLocale>
 #include <QPointer>
+#include <QToolButton>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -105,6 +107,21 @@ NetworkInfoDialog::NetworkInfoDialog(IpcClient* ipc, QWidget* parent, const QStr
 
     auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok, this);
     connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+
+    // Copy: all formats on click, one format from its menu; same in the browser's context menu
+    const auto copyHtml = [this] { return m_copyHtml; };
+    RichTextCopy::install(m_browser, copyHtml);
+    auto* copyButton = new QToolButton(this);
+    copyButton->setText(tr("Copy"));
+    copyButton->setPopupMode(QToolButton::MenuButtonPopup);
+    auto* copyMenu = new QMenu(copyButton);
+    RichTextCopy::addActions(copyMenu, copyHtml);
+    copyButton->setMenu(copyMenu);
+    connect(copyButton, &QToolButton::clicked, this, [this] {
+        if (!m_copyHtml.isEmpty())
+            RichTextCopy::copy(m_copyHtml, RichTextCopy::Format::All);
+    });
+    buttonBox->addButton(copyButton, QDialogButtonBox::ActionRole);
     layout->addWidget(buttonBox);
 
     m_browser->setHtml(tr("<i>Loading...</i>"));
@@ -151,13 +168,14 @@ QString NetworkInfoDialog::formatNumber(qint64 value)
 void NetworkInfoDialog::populateInfo(const QCborMap& info)
 {
     m_browser->setHtml(infoHtml(info, thePrefs.showExtControls()));
+    m_copyHtml = infoHtml(info, thePrefs.showExtControls(), false);
     if (m_anchor.isEmpty())
         return;
     // after layout, else the anchor's position is not known yet
     QTimer::singleShot(0, this, [this] { m_browser->scrollToAnchor(m_anchor); });
 }
 
-QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended)
+QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool promo)
 {
     QString html;
     html.reserve(4096);
@@ -181,14 +199,16 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended)
                 .arg(client.value(QStringLiteral("udpPort")).toInteger());
     if constexpr (VpnPromo::kEnabled) {
         // reachable once a server gave a High ID or Kad is open
-        const QCborMap ed2kNet = info.value(QStringLiteral("ed2k")).toMap();
-        const QCborMap kadNet = info.value(QStringLiteral("kad")).toMap();
-        const bool open = (ed2kNet.value(QStringLiteral("connected")).toBool()
-                           && !ed2kNet.value(QStringLiteral("lowID")).toBool())
-                          || (kadNet.value(QStringLiteral("connected")).toBool()
-                              && !kadNet.value(QStringLiteral("firewalled")).toBool());
-        html += QStringLiteral("<tr><td></td><td>%1</td></tr>")
-                    .arg(VpnPromo::Text::html(open ? VpnPromo::Pitch::Anonymity : VpnPromo::Pitch::HighId));
+        if (promo) {
+            const QCborMap ed2kNet = info.value(QStringLiteral("ed2k")).toMap();
+            const QCborMap kadNet = info.value(QStringLiteral("kad")).toMap();
+            const bool open = (ed2kNet.value(QStringLiteral("connected")).toBool()
+                               && !ed2kNet.value(QStringLiteral("lowID")).toBool())
+                              || (kadNet.value(QStringLiteral("connected")).toBool()
+                                  && !kadNet.value(QStringLiteral("firewalled")).toBool());
+            html += QStringLiteral("<tr><td></td><td>%1</td></tr>")
+                        .arg(VpnPromo::Text::html(open ? VpnPromo::Pitch::Anonymity : VpnPromo::Pitch::HighId));
+        }
     }
     html += QStringLiteral("</table>");
 

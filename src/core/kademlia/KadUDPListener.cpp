@@ -22,6 +22,11 @@
 #include "kademlia/KadStats.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
+#include "crypto/AICHData.h"
+#include "files/KnownFileList.h"
+#include "files/PartFile.h"
+#include "files/SharedFileList.h"
+#include "transfer/DownloadQueue.h"
 #include "ipfilter/IPFilter.h"
 #include "net/HostResolver.h"
 #include "net/Address.h"
@@ -42,6 +47,22 @@ namespace eMule::kad {
 KademliaUDPListener::KademliaUDPListener(QObject* parent)
     : QObject(parent)
 {
+    // source/notes requests carry the file hash only: name it from what we know
+    m_incoming.setNameResolver([](const UInt128& fileID) -> QString {
+        uint8 hash[16];
+        fileID.toByteArray(hash);
+        if (theApp.downloadQueue)
+            if (const auto* file = theApp.downloadQueue->fileByID(hash))
+                return file->fileName();
+        if (theApp.sharedFileList)
+            if (const auto* file = theApp.sharedFileList->getFileByID(hash))
+                return file->fileName();
+        if (theApp.knownFileList)
+            if (const auto* file = theApp.knownFileList->findKnownFileByID(hash))
+                return file->fileName();
+        auto* indexed = Kademlia::getInstanceIndexed();
+        return indexed ? indexed->fileNameOf(fileID) : QString();
+    });
 }
 
 KademliaUDPListener::~KademliaUDPListener() = default;
@@ -1464,14 +1485,8 @@ void KademliaUDPListener::process_KADEMLIA2_SEARCH_SOURCE_REQ(const uint8* data,
                                                                 const KadUDPKey& senderKey)
 {
     // fileID 16 + startPos 2 + size 8 (MFC KademliaUDPListener.cpp:1093-1101)
-    // Incoming list name stays empty: source search and PUBLISH_SOURCE_REQ carry
-    // the file hash only, never FT_FILENAME.
-    // ToDo: best-effort name by hash, shown as looked up (greyed/bracketed):
-    //  1. own shared/known files + download queue (cheap, rarely a hit)
-    //  2. keyword index: KeyEntry m_fileNames sit under the keyword hash,
-    //     needs a scan or a file hash -> name map kept on addKeyword
-    //  3. small LRU of file hash -> name from recent PUBLISH_KEY_REQ
-    //  Most rows stay empty anyway: keyword and source nodes differ (other hash).
+    // Source search and PUBLISH_SOURCE_REQ carry the file hash only, never FT_FILENAME:
+    // the incoming log names the file by hash (own files, notes, recent keyword entries).
     IncomingNote note(m_incoming, IncomingType::SourceSearch, ip, udpPort);
     if (len < 26)
         return;
@@ -1583,11 +1598,10 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_KEY_REQ(const uint8* data, u
                         // reference-counts it and we re-serve the popular one as
                         // TAG_KADAICHHASHRESULT. MFC KademliaUDPListener.cpp:1227-1240.
                         // AICH hashes are SHA-1 digests (20 bytes).
-                        constexpr qsizetype kAICHHashSize = 20;
                         // AICH is published as a BSOB (Kad has no BLOB); accept
                         // either in case a peer mislabels the payload.
                         const QByteArray hash = (tag.isBsob() || tag.isBlob()) ? tag.blobValue() : QByteArray();
-                        if (hash.size() == kAICHHashSize) {
+                        if (hash.size() == qsizetype(kAICHHashSize)) {
                             if (entry->aichHashCount() == 0)
                                 entry->addRemoveAICHHash(hash, true);
                             else
@@ -2168,7 +2182,7 @@ void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_REQ(const uint8* data, uint
 
 void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_RES(const uint8* data, uint32 len,
                                                           uint32 ip, uint16 udpPort,
-                                                          const KadUDPKey& senderKey)
+                                                          const KadUDPKey& /*senderKey*/)
 {
     // Matches MFC KademliaUDPListener.cpp:1725-1761
     if (len < 34) // 16 (checkID) + 16 (clientHash) + 2 (tcpPort)

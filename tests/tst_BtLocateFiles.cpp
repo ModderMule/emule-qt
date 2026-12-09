@@ -4,10 +4,13 @@
 
 #include "BtSession.h"
 #include "session/BtLocateFiles.h"
+#include "session/BtStorageCheck.h"
 
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/load_torrent.hpp>
+#include <libtorrent/read_resume_data.hpp>
 #include <libtorrent/torrent_info.hpp>
+#include <libtorrent/write_resume_data.hpp>
 
 #include <QBitArray>
 #include <QDir>
@@ -116,6 +119,28 @@ int fileOfSize(const lt::torrent_info& ti, qint64 size)
     return -1;
 }
 
+QString resumeFile(const QString& stateDir)
+{
+    const QDir resume(QDir(stateDir).filePath(QStringLiteral("resume")));
+    const QStringList files = resume.entryList({QStringLiteral("*.fastresume")}, QDir::Files);
+    return files.size() == 1 ? resume.filePath(files.first()) : QString();
+}
+
+/// a whole torrent at @p save, its resume data written (a seed)
+QString seedAndStop(const BtSettings& settings, const QByteArray& bytes, const QString& save)
+{
+    BtSession session;
+    session.start(settings);
+    const BtAddResult added = session.addTorrentFile(bytes, save);
+    if (added.outcome != BtAddOutcome::Added)
+        return {};
+    const QString id = added.id;
+    if (!QTest::qWaitFor([&] { return checked(session, id) && session.torrent(id)->progress >= 1.0; }, kTimeoutMs))
+        return {};
+    session.stop();
+    return id;
+}
+
 } // namespace
 
 class tst_BtLocateFiles : public QObject {
@@ -130,6 +155,10 @@ private slots:
     void copiesProvedPiecesOfAnUnprovableFile();
     void removeWithFilesKeepsTheOriginal();
     void linkSurvivesARestart();
+    void heldWhileSaveFolderGone();
+    void stopBeforeSaveFolderProbe();
+    void wipedResumeIsRechecked();
+    void moveProgressFollowsCopyOrder();
 };
 
 void tst_BtLocateFiles::scanProvesAWholeFileV1()
@@ -344,6 +373,152 @@ void tst_BtLocateFiles::linkSurvivesARestart()
     QTest::qWait(500);
     QCOMPARE(get(original), data);
     again.stop();
+}
+
+/// disk unplugged at start: held, nothing saved over its resume data; back: whole again
+void tst_BtLocateFiles::heldWhileSaveFolderGone()
+{
+    QTemporaryDir dir;
+    const QByteArray data = noise(kPiece * 6 + 17, 11);
+    put(dir.filePath(QStringLiteral("src/a.bin")), data);
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/a.bin")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString disk = dir.filePath(QStringLiteral("disk"));
+    const QString save = QDir(disk).filePath(QStringLiteral("save"));
+    put(QDir(save).filePath(QStringLiteral("a.bin")), data);
+    const BtSettings settings = sessionSettings(dir.filePath(QStringLiteral("state")), dir.filePath(QStringLiteral("downloads")));
+    const QString id = seedAndStop(settings, bytes, save);
+    QVERIFY(!id.isEmpty());
+    const QString resume = resumeFile(settings.stateDir);
+    QVERIFY(!resume.isEmpty());
+    const QByteArray saved = get(resume);
+
+    const QString off = dir.filePath(QStringLiteral("disk-off"));
+    QVERIFY(QDir().rename(disk, off));
+    {
+        BtSession session;
+        session.start(settings);
+        QTRY_VERIFY_WITH_TIMEOUT(session.torrent(id).has_value(), kTimeoutMs);
+        QTRY_COMPARE_WITH_TIMEOUT(session.torrent(id)->state, BtState::Error, kTimeoutMs);
+        QVERIFY(session.torrent(id)->error.contains(QStringLiteral("not available")));
+        QVERIFY(session.resume(id, true));   // still gone: stays held
+        QTest::qWait(1500);
+        QCOMPARE(session.torrent(id)->state, BtState::Error);
+        QVERIFY(!QFileInfo::exists(save));
+        session.stop();
+    }
+    QCOMPARE(get(resume), saved);
+
+    BtSession session;
+    session.start(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(session.torrent(id).has_value(), kTimeoutMs);
+    QTRY_COMPARE_WITH_TIMEOUT(session.torrent(id)->state, BtState::Error, kTimeoutMs);
+    QVERIFY(QDir().rename(off, disk));
+    QVERIFY(session.resume(id, true));
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->state != BtState::Error
+                                 && session.torrent(id)->progress >= 1.0, kTimeoutMs);
+    QCOMPARE(get(QDir(save).filePath(QStringLiteral("a.bin"))), data);
+    session.stop();
+}
+
+/// save folders probed on a worker at start: listed meanwhile, a stop first keeps the resume data
+void tst_BtLocateFiles::stopBeforeSaveFolderProbe()
+{
+    QTemporaryDir dir;
+    const QByteArray data = noise(kPiece * 3 + 9, 13);
+    put(dir.filePath(QStringLiteral("src/a.bin")), data);
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/a.bin")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString save = dir.filePath(QStringLiteral("save"));
+    put(QDir(save).filePath(QStringLiteral("a.bin")), data);
+    const BtSettings settings = sessionSettings(dir.filePath(QStringLiteral("state")), save);
+    const QString id = seedAndStop(settings, bytes, save);
+    QVERIFY(!id.isEmpty());
+    const QString resume = resumeFile(settings.stateDir);
+    const QByteArray saved = get(resume);
+    {
+        BtSession session;
+        session.start(settings);
+        QVERIFY(session.isResuming(id));
+        // a second add of it while the probe runs: already listed
+        QCOMPARE(session.addTorrentFile(bytes, save).outcome, BtAddOutcome::Duplicate);
+        session.stop();
+        QVERIFY(!session.isResuming(id));
+        QTest::qWait(300);   // the probe's answer comes to a stopped session
+        QVERIFY(!session.torrent(id).has_value());
+    }
+    QCOMPARE(get(resume), saved);
+
+    BtSession session;
+    session.start(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->progress >= 1.0, kTimeoutMs);
+    session.stop();
+}
+
+/// resume data an older build saved with no piece while the disk was gone: checked again
+void tst_BtLocateFiles::wipedResumeIsRechecked()
+{
+    QTemporaryDir dir;
+    const QByteArray data = noise(kPiece * 4 + 5, 12);
+    put(dir.filePath(QStringLiteral("src/a.bin")), data);
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/a.bin")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString save = dir.filePath(QStringLiteral("save"));
+    put(QDir(save).filePath(QStringLiteral("a.bin")), data);
+    const BtSettings settings = sessionSettings(dir.filePath(QStringLiteral("state")), save);
+    const QString id = seedAndStop(settings, bytes, save);
+    QVERIFY(!id.isEmpty());
+    const QString resume = resumeFile(settings.stateDir);
+    const QByteArray raw = get(resume);
+    lt::error_code ec;
+    lt::add_torrent_params atp = lt::read_resume_data(lt::span<char const>(raw.constData(), std::ptrdiff_t(raw.size())), ec);
+    QVERIFY(!ec);
+    atp.flags &= ~lt::torrent_flags::seed_mode;
+    atp.have_pieces.clear();
+    atp.have_pieces.resize(atp.ti->num_pieces(), false);
+    atp.verified_pieces.clear();
+    atp.completed_time = 1;
+    const std::vector<char> wiped = lt::write_resume_data_buf(atp);
+    QFile::remove(resume + QStringLiteral(".bak"));
+    QFile f(resume);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(wiped.data(), qint64(wiped.size()));
+    f.close();
+
+    BtSession session;
+    session.start(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(session.torrent(id).has_value(), kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, id) && session.torrent(id)->progress >= 1.0, kTimeoutMs);
+    session.stop();
+}
+
+void tst_BtLocateFiles::moveProgressFollowsCopyOrder()
+{
+    // libtorrent copies in file order, sources deleted at the end
+    QTemporaryDir dir;
+    const QString from = dir.filePath(QStringLiteral("from"));
+    const QString to = dir.filePath(QStringLiteral("to"));
+    constexpr int kSize = 256 * 1024;
+    const std::vector<BtMoveFile> files{{QStringLiteral("a.bin"), kSize},
+                                        {QStringLiteral("sub/b.bin"), kSize},
+                                        {QStringLiteral("c.bin"), kSize},
+                                        {QStringLiteral("d.bin"), kSize}};
+    for (const BtMoveFile& f : files)
+        put(QDir(from).filePath(f.path), noise(kSize, 1));
+    // d.bin there before the move: dont_replace keeps it, no progress
+    put(QDir(to).filePath(QStringLiteral("d.bin")), noise(kSize, 2));
+    const std::vector<bool> present = moveTargetsPresent(to, files);
+    QCOMPARE(present, (std::vector<bool>{false, false, false, true}));
+    QCOMPARE(moveProgress(from, to, files, present), 0.0);
+
+    put(QDir(to).filePath(QStringLiteral("a.bin")), noise(kSize, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.25);
+    // b half copied: a done, b by its allocated bytes
+    put(QDir(to).filePath(QStringLiteral("sub/b.bin")), noise(kSize / 2, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.375);
+    put(QDir(to).filePath(QStringLiteral("c.bin")), noise(kSize / 2, 1));
+    QCOMPARE(moveProgress(from, to, files, present), 0.625);
+    // source gone (renamed on the same volume): that file is done
+    QVERIFY(QFile::remove(QDir(from).filePath(QStringLiteral("c.bin"))));
+    QCOMPARE(moveProgress(from, to, files, present), 0.75);
+    QCOMPARE(moveProgress(from, to, {}, {}), 0.0);
 }
 
 QTEST_MAIN(tst_BtLocateFiles)

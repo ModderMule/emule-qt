@@ -12,6 +12,7 @@
 #include "UsenetBridge.h"
 
 #include "app/AppContext.h"
+#include "archive/ArchiveReader.h"
 #include "archive/ArchiveRecovery.h"
 #include "files/KnownFile.h"
 #include "files/PartFile.h"
@@ -23,8 +24,11 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QSet>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -106,6 +110,48 @@ void fetchFirst(const Subject& subject, const ArchiveGaps& wanted, qint64 size)
     }
 }
 
+/// ExtractArchive's answer: no such folder here
+constexpr int kFolderNotHere = 412;
+
+[[nodiscard]] QThreadPool& extractPool()
+{
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool(qApp);
+        p->setMaxThreadCount(1);
+        p->setObjectName(QStringLiteral("ArchiveExtract"));
+        return p;
+    }();
+    return *pool;
+}
+
+struct Extracted {
+    QStringList files;
+    QString error;
+};
+
+/// @p names (normalizedEntryPath) of @p volumes into @p dir; a member that failed is deleted. Any thread.
+[[nodiscard]] Extracted extractEntries(const QStringList& volumes, const QSet<QString>& names, const QString& dir)
+{
+    Extracted out;
+    ArchiveReader reader;
+    if (!(volumes.size() == 1 ? reader.open(volumes.first()) : reader.open(volumes))) {
+        out.error = reader.lastError();
+        return out;
+    }
+    reader.setEntryFilter([&names](const QString& path) { return names.contains(path); });
+    if (!reader.extractAll(dir))
+        out.error = reader.lastError();
+    const QStringList failed = reader.failedFiles();
+    const QSet<QString> cut(failed.begin(), failed.end());
+    for (const QString& path : reader.extractedFiles()) {
+        if (cut.contains(path))
+            QFile::remove(path);
+        else
+            out.files << path;
+    }
+    return out;
+}
+
 [[nodiscard]] std::optional<ArchiveSource> ed2kSource(const QString& hex)
 {
     if (PartFile* pf = downloadOf(hex)) {
@@ -165,26 +211,53 @@ void handleListing(const IpcMessage& msg, QObject* owner, const Reply& reply)
     });
 }
 
-/// A readable archive from what has arrived, into the temp folder; the download is only read.
+using Built = std::function<void(const QString& path, bool running)>;
+
+[[nodiscard]] QString busyText()
+{
+    return QCoreApplication::translate("BtBridge", "A preview file is already being created.");
+}
+
+[[nodiscard]] QString unbuiltText()
+{
+    return QCoreApplication::translate("BtBridge", "No readable archive could be built from what has arrived so far.");
+}
+
+/// A readable archive from what has arrived, into @p outDir; the download is only read. @p done
+/// on the main thread. False: one is being built already (eD2K).
+bool buildCopy(const Subject& subject, const ArchiveSource& source, const QString& outDir, const Built& done)
+{
+    if (subject.kind == QLatin1StringView("ed2k")) {
+        if (PartFile* pf = downloadOf(subject.id)) {
+            if (pf->isRecoveringArchive())
+                return false;
+            pf->flushBuffer();   // what is only buffered is not in the .part yet
+            ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {
+                QMetaObject::invokeMethod(qApp, [done, path] { done(path, false); }, Qt::QueuedConnection);
+            });
+            return true;
+        }
+    }
+    const ArchiveVolume& file = source.volumes.first();
+    ArchiveRecoveryJob::start({.key = QStringLiteral("%1/%2/%3").arg(subject.kind, subject.id).arg(source.index),
+                               .path = file.path, .name = source.name, .size = file.size, .gapPairs = file.gapPairs,
+                               .outDir = outDir},
+                              done);
+    return true;
+}
+
 void handleCreate(const IpcMessage& msg, QObject* owner, const Reply& reply)
 {
     const Subject subject = subjectOf(msg);
     const bool transfer = msg.fieldBool(3);
     const int seq = msg.seqId();
     const auto source = sourceOf(subject, false);
-    if (!source || source->volumes.size() != 1 || source->volumes.first().path.isEmpty()
-        || subject.kind == QLatin1StringView("ed3k")) {
+    if (!source || source->volumes.size() != 1 || source->volumes.first().path.isEmpty()) {
         reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
         return;
     }
     if (source->complete) {
         reply(IpcMessage::makeError(seq, 409, QStringLiteral("The file is complete")));
-        return;
-    }
-    const QString busy = QCoreApplication::translate("BtBridge", "A preview file is already being created.");
-    PartFile* pf = subject.kind == QLatin1StringView("ed2k") ? downloadOf(subject.id) : nullptr;
-    if (pf && pf->isRecoveringArchive()) {
-        reply(IpcMessage::makeError(seq, 409, busy));
         return;
     }
     const QString outDir = transfer ? ArchiveCopies::makeFolder() : thePrefs.tempDirs().value(0);
@@ -193,14 +266,12 @@ void handleCreate(const IpcMessage& msg, QObject* owner, const Reply& reply)
         return;
     }
     // main thread
-    const auto done = [seq, transfer, outDir, guard = QPointer(owner), reply, busy](const QString& path, bool running) {
+    const auto done = [seq, transfer, outDir, guard = QPointer(owner), reply](const QString& path, bool running) {
         if (path.isEmpty() || !guard) {
             if (transfer)
                 ArchiveCopies::discard(outDir);
             if (guard)
-                reply(running ? IpcMessage::makeError(seq, 409, busy)
-                              : IpcMessage::makeError(seq, 422, QCoreApplication::translate("BtBridge",
-                                    "No readable archive could be built from what has arrived so far.")));
+                reply(IpcMessage::makeError(seq, running ? 409 : 422, running ? busyText() : unbuiltText()));
             return;
         }
         IpcMessage result = IpcMessage::makeResult(seq, true, QCborValue(path));
@@ -212,18 +283,105 @@ void handleCreate(const IpcMessage& msg, QObject* owner, const Reply& reply)
         }
         reply(result);
     };
-    if (pf) {
-        pf->flushBuffer();   // what is only buffered is not in the .part yet
-        ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {
-            QMetaObject::invokeMethod(qApp, [done, path] { done(path, false); }, Qt::QueuedConnection);
-        });
+    if (!buildCopy(subject, *source, outDir, done)) {
+        if (transfer)
+            ArchiveCopies::discard(outDir);
+        reply(IpcMessage::makeError(seq, 409, busyText()));
+    }
+}
+
+/// The named entries unpacked: straight from a whole archive or a set's volumes, from the
+/// preview file of a lone one in progress (the entries that arrived whole).
+void handleExtract(const IpcMessage& msg, QObject* owner, const Reply& reply)
+{
+    const Subject subject = subjectOf(msg);
+    const bool transfer = msg.fieldBool(3);
+    QSet<QString> names;
+    for (const QCborValue& name : msg.fieldArray(4))
+        names.insert(ArchiveReader::normalizedEntryPath(name.toString()));
+    const QString folder = msg.fieldString(5);
+    const int seq = msg.seqId();
+    const auto source = sourceOf(subject, false);
+    if (!source || source->skipped || source->volumes.isEmpty()) {
+        reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
         return;
     }
-    const ArchiveVolume& file = source->volumes.first();
-    ArchiveRecoveryJob::start({.key = QStringLiteral("%1/%2/%3").arg(subject.kind, subject.id).arg(source->index),
-                               .path = file.path, .name = source->name, .size = file.size, .gapPairs = file.gapPairs,
-                               .outDir = outDir},
-                              done);
+    if (std::ranges::any_of(source->volumes, [](const ArchiveVolume& v) { return v.path.isEmpty(); })) {
+        reply(IpcMessage::makeError(seq, 409, QCoreApplication::translate("BtBridge", "Not every volume of the set is here yet.")));
+        return;
+    }
+    names.remove(QString());
+    if (names.isEmpty()) {
+        reply(IpcMessage::makeError(seq, 400, QStringLiteral("Nothing to extract")));
+        return;
+    }
+    if (!transfer && !QFileInfo(folder).isDir()) {
+        reply(IpcMessage::makeError(seq, kFolderNotHere, QStringLiteral("No such folder on the core's disk")));
+        return;
+    }
+    const bool fromCopy = !source->complete && source->single;
+    if (fromCopy && !source->canRecover) {
+        reply(IpcMessage::makeError(seq, 422, unbuiltText()));
+        return;
+    }
+    const QString outDir = transfer ? ArchiveCopies::makeFolder() : folder;
+    const QString scratch = fromCopy ? ArchiveCopies::makeFolder() : QString();
+    if (outDir.isEmpty() || (fromCopy && scratch.isEmpty())) {
+        if (transfer)
+            ArchiveCopies::discard(outDir);
+        ArchiveCopies::discard(scratch);
+        reply(IpcMessage::makeError(seq, 500, QStringLiteral("No temp folder")));
+        return;
+    }
+    // main thread
+    const auto finish = [seq, transfer, outDir, scratch, guard = QPointer(owner), reply](const Extracted& got) {
+        ArchiveCopies::discard(scratch);
+        if (!guard || got.files.isEmpty()) {
+            if (transfer)
+                ArchiveCopies::discard(outDir);
+            if (guard)
+                reply(IpcMessage::makeError(seq, 422, got.error.isEmpty()
+                    ? QCoreApplication::translate("BtBridge", "None of the files could be extracted.")
+                    : QCoreApplication::translate("BtBridge", "None of the files could be extracted: %1").arg(got.error)));
+            return;
+        }
+        QCborArray files;
+        const QDir base(outDir);
+        for (const QString& path : got.files) {
+            QCborMap file{{QStringLiteral("path"), base.relativeFilePath(path)},
+                          {QStringLiteral("size"), QFileInfo(path).size()}};
+            if (transfer)
+                file.insert(QStringLiteral("id"), ArchiveCopies::add(path, guard, outDir));
+            files.append(file);
+        }
+        reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("files"), files}}));
+    };
+    const auto unpack = [names, outDir, finish](const QStringList& volumes) {
+        extractPool().start([names, outDir, finish, volumes] {
+            const Extracted got = extractEntries(volumes, names, outDir);
+            QMetaObject::invokeMethod(qApp, [finish, got] { finish(got); }, Qt::QueuedConnection);
+        });
+    };
+    if (!fromCopy) {
+        QStringList volumes;
+        for (const ArchiveVolume& v : source->volumes)
+            volumes << v.path;
+        unpack(volumes);
+        return;
+    }
+    const auto built = [seq, transfer, outDir, scratch, guard = QPointer(owner), reply, unpack](const QString& path, bool running) {
+        if (path.isEmpty() || !guard) {
+            ArchiveCopies::discard(scratch);
+            if (transfer)
+                ArchiveCopies::discard(outDir);
+            if (guard)
+                reply(IpcMessage::makeError(seq, running ? 409 : 422, running ? busyText() : unbuiltText()));
+            return;
+        }
+        unpack({path});
+    };
+    if (!buildCopy(subject, *source, scratch, built))
+        built({}, true);
 }
 
 } // namespace
@@ -236,6 +394,9 @@ bool handleRequest(const IpcMessage& msg, QObject* owner, const Reply& reply)
         return true;
     case IpcMsgType::CreateArchivePreview:
         handleCreate(msg, owner, reply);
+        return true;
+    case IpcMsgType::ExtractArchive:
+        handleExtract(msg, owner, reply);
         return true;
     case IpcMsgType::DropArchiveCopy:
         reply(IpcMessage::makeResult(msg.seqId(), ArchiveCopies::drop(msg.fieldString(0), owner)));

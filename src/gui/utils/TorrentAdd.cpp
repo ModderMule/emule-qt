@@ -5,6 +5,7 @@
 #include "utils/TorrentAdd.h"
 
 #include "app/IpcClient.h"
+#include "utils/ScrollMessageBox.h"
 #include "utils/StatusBarNotifier.h"
 
 #include <QApplication>
@@ -142,6 +143,62 @@ void sendTorrentAdd(IpcClient* ipc, QWidget* parent, const QString& title,
         });
         if (done)
             done(false);
+    });
+}
+
+void confirmKnownTorrents(IpcClient* ipc, QWidget* parent, const QString& boxTitle,
+                          const QList<KnownTorrentItem>& items,
+                          std::function<void(const QList<qsizetype>& keep)> done)
+{
+    QList<qsizetype> all;
+    for (qsizetype i = 0; i < items.size(); ++i)
+        all << i;
+    if (!ipc || !ipc->isConnected() || items.isEmpty()) {
+        done(all);
+        return;
+    }
+    QCborArray query;
+    for (const KnownTorrentItem& item : items)
+        query.append(item.magnet.isEmpty() ? QCborValue(item.data) : QCborValue(item.magnet));
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::GetTorrentKnownTypes);
+    msg.append(QCborValue(query));
+
+    const QPointer<QWidget> safeParent(parent);
+    const bool hadParent = parent != nullptr;
+    QStringList titles;
+    for (const KnownTorrentItem& item : items)
+        titles << item.title;
+    ipc->sendRequest(std::move(msg), [=, done = std::move(done)](const Ipc::IpcMessage& resp) {
+        // no answer (older core, lost connection): added as before
+        const QCborArray types = resp.fieldBool(0) ? resp.fieldArray(1) : QCborArray{};
+        // off the reply's stack before anything modal opens (NzbAdd.h)
+        QTimer::singleShot(0, qApp, [=] {
+            if (hadParent && !safeParent)
+                return;
+            QList<qsizetype> fresh;
+            QStringList lines;
+            for (qsizetype i = 0; i < titles.size(); ++i) {
+                const qint64 t = i < types.size() ? types.at(i).toInteger() : 0;
+                if (t != 3 && t != 4) {   // KnownType Downloaded / Cancelled
+                    fresh << i;
+                    continue;
+                }
+                lines << (t == 3 ? QObject::tr("%1 (downloaded before)") : QObject::tr("%1 (cancelled before)"))
+                             .arg(titles.at(i));
+            }
+            if (lines.isEmpty()) {
+                done(all);
+                return;
+            }
+            const auto answer = ScrollMessageBox::question(
+                safeParent, boxTitle,
+                QObject::tr("You have already downloaded or cancelled the following torrent(s). "
+                            "Download them again?\n\n%1").arg(lines.join(QLatin1Char('\n'))),
+                QMessageBox::Yes | QMessageBox::No);
+            if (hadParent && !safeParent)
+                return;
+            done(answer == QMessageBox::Yes ? all : fresh);
+        });
     });
 }
 

@@ -60,6 +60,7 @@ private slots:
     void slotAssignment_alternatesBetweenFamilies();
     void process_flushesPendingIPChangeForWaitingClients();
     void purgeStaleWaiters_dropsSilentWaitersOnly();
+    void ed3kPeer_servedOverEd3kOnly();
 
     // UploadState::Connecting must not be a dead end — MFC BaseClient.cpp:1558-1565, :1118-1120
     void connectingSlot_activatedByHandshake();
@@ -1287,6 +1288,46 @@ void tst_UploadQueue::purgeStaleWaiters_dropsSilentWaitersOnly()
     QCOMPARE(stale.uploadState(), UploadState::None);
 }
 
+// ed3k §14.4 MUST: a dual peer queued / served on ed3k loses its eD2K slot and place and
+// gets no new one
+void tst_UploadQueue::ed3kPeer_servedOverEd3kOnly()
+{
+    qRegisterMetaType<eMule::UpDownClient*>("eMule::UpDownClient*");
+    ClientList clientList;
+    GlobalClientList clientListGuard(&clientList);
+    UploadQueue queue;
+
+    UpDownClient slotPeer, filler;
+    setupClient(slotPeer, QStringLiteral("172.31.0.1"), 0xF1, 4000);
+    setupClient(filler, QStringLiteral("172.31.0.2"), 0xF2, 4001);
+    QVERIFY(queue.addClientToQueue(&slotPeer));
+    QVERIFY(queue.addClientToQueue(&filler));
+    QVERIFY(queue.isDownloading(&slotPeer));
+
+    UpDownClient waiter, plain, latecomer;
+    setupClient(waiter, QStringLiteral("10.20.30.40"), 0x21, 4662);
+    setupClient(plain, QStringLiteral("10.20.30.41"), 0x22, 4663);
+    setupClient(latecomer, QStringLiteral("10.20.30.42"), 0x23, 4664);
+    QVERIFY(queue.addClientToQueue(&waiter));
+    QVERIFY(queue.addClientToQueue(&plain));
+
+    const auto prev = theApp.isEd3kUploadPeer;
+    theApp.isEd3kUploadPeer = [](const uint8* hash, const uint8*) {
+        return hash[0] == 0xF1 || hash[0] == 0x21 || hash[0] == 0x23;
+    };
+    queue.dropSlotsServedOverEd3k();
+    queue.purgeStaleWaiters(getTickCount());
+    const bool latecomerAdded = queue.addClientToQueue(&latecomer);
+    theApp.isEd3kUploadPeer = prev;
+
+    QVERIFY(!queue.isDownloading(&slotPeer));
+    QVERIFY(queue.isDownloading(&filler));
+    QVERIFY(!queue.isOnUploadQueue(&waiter));
+    QVERIFY(queue.isOnUploadQueue(&plain));
+    QVERIFY(!latecomerAdded);
+    QVERIFY(!queue.isOnUploadQueue(&latecomer));
+}
+
 // ---------------------------------------------------------------------------
 // UploadState::Connecting lifecycle
 // ---------------------------------------------------------------------------
@@ -2312,9 +2353,9 @@ void tst_UploadQueue::endOfDownload_releasesOnlyForTheServedFile()
             Q_ARG(uint8, uint8(OP_END_OF_DOWNLOAD)), Q_ARG(uint8, uint8(OP_EDONKEYPROT))));
     };
 
-    deliver(QByteArray(16, char(0x99)));     // some other file
+    deliver(QByteArray(16, '\x99'));     // some other file
     QVERIFY(queue.isDownloading(client));
-    deliver(QByteArray(4, char(0x99)));      // too short to name a file
+    deliver(QByteArray(4, '\x99'));      // too short to name a file
     QVERIFY(queue.isDownloading(client));
 
     deliver(QByteArray(reinterpret_cast<const char*>(env.veryHigh()->fileHash()), 16));

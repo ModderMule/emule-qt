@@ -52,6 +52,9 @@ Off / On / Automatic, global (`powerShareMode`) or per file. On has no limits. A
 - nothing is switched on while a lookup is due or under way (a connected network only): the server
   answers after 0.3 s, Kad after 20–40 s, and they are often far apart
 - only files with a requester (eD2K or ed3k), every 10 s
+- kept across restarts per file (on/off, guessed, time of the switch; `FT_POWERSHAREAUTO`) while
+  `rememberUploadQueue` is on. In known.met / known_ed3k.met, not uploadqueue.met: that one waits for
+  eD2K or Kad and ends after 1 h. Time off counts for the 30 min; the next requester has it judged as usual
 - `powerShareKeywords` (comma separated, any case, part of the file name): not empty = automatic, by
   the options or by hand, only for files with one of them, no lookup for others. A file that loses
   its keyword goes off at once. On and Off by hand, and On for all files, need none.
@@ -76,7 +79,7 @@ Lookups: by hash only, a network only while connected, each at most once per 12 
 known.met, `FT_SOURCEAVAILABILITY`), one file per minute, the one most wait for first, only
 automatic files someone waits for. Answers older than 36 h count as unknown.
 
-Shown in Uploading and On Queue (extended controls): the estimate, and by the header menu the four
+Shown in Uploading, On Queue and Shared Files (extended controls): the estimate, and by the header menu the four
 figures it comes from; Kad's and ed3k's raw, their partial requesters in the tooltip. Answers past
 36 h are left out, as in the estimate. One walk per file and reply (`powerShareSourceCounts`), ed3k
 rows by root (`PowerShare::ed3kFile`).

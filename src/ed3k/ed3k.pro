@@ -66,10 +66,13 @@ SOURCES += \
     Ed3kProxyPlan.cpp \
     Ed3kProxyStore.cpp \
     Ed3kHosterJoin.cpp \
+    Ed3kHosterUpload.cpp \
+    Ed3kHosterUploadJobs.cpp \
     Ed3kHosterCatalog.cpp \
     Ed3kLinkGrabber.cpp \
     Ed3kHosterUnpack.cpp \
     Ed3kArchiveContents.cpp \
+    Ed3kAliasHelpers.cpp \
     Ed3kHttp.cpp \
     Ed3kHide.cpp \
     Ed3kJoinBase.cpp \
@@ -79,6 +82,8 @@ SOURCES += \
     Ed3kPlumbing.cpp \
     Ed3kSession.cpp \
     Ed3kShared.cpp \
+    Ed3kHttpServe.cpp \
+    Ed3kMediaServer.cpp \
     Ed3kSiteCache.cpp \
     Ed3kSiteServer.cpp \
     Ed3kStore.cpp \
@@ -124,10 +129,13 @@ HEADERS += \
     Ed3kProxyStore.h \
     Ed3kProto.h \
     Ed3kHosterJoin.h \
+    Ed3kHosterUpload.h \
+    Ed3kHosterUploadJobs.h \
     Ed3kHosterCatalog.h \
     Ed3kLinkGrabber.h \
     Ed3kHosterUnpack.h \
     Ed3kArchiveContents.h \
+    Ed3kAliasHelpers.h \
     Ed3kHttp.h \
     Ed3kHide.h \
     Ed3kJoinBase.h \
@@ -137,6 +145,8 @@ HEADERS += \
     Ed3kPlumbing.h \
     Ed3kSession.h \
     Ed3kShared.h \
+    Ed3kHttpServe.h \
+    Ed3kMediaServer.h \
     Ed3kSiteCache.h \
     Ed3kSiteServer.h \
     Ed3kStore.h \

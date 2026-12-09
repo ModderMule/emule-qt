@@ -154,6 +154,8 @@ private slots:
     void quic_requesterDialsWithoutHandoff();
     void quic_targetWaitsThenFallsBack();
     void quic_ipv6HandoffWins();
+    void quic_peerWithoutQuicOrIPv6_failsAtHandoff();
+    void quic_peerWithoutQuic_usesTcpV6();
     void quic_syncIPv6PrefersQuic();
     void quic_fallbackAfterTcpV6();
     void quic_framesGoToTransport();
@@ -267,7 +269,8 @@ void tst_NatRendezvous::info_startsPunchAndHandoff()
     const QByteArray& h = handoffs[0].payload;
     QCOMPARE(h.size(), 41);
     QCOMPARE(uint8(h[0]), uint8{1});
-    QCOMPARE(uint8(h[1]), uint8{0x01});                             // has IPv6, not an answer
+    QCOMPARE(uint8(h[1]), uint8{0x05});                             // has IPv6 + caps, not an answer
+    QCOMPARE(uint8(h[22]) & CONNECT_OPT_NATT_QUIC, 0);               // no QUIC transport here
     QCOMPARE(peekUInt32(bytes(h) + 2), f.env->clientID);
     QCOMPARE(std::memcmp(h.constData() + 6, f.env->hash.data(), 16), 0);
     QCOMPARE(peekUInt16(bytes(h) + 23), f.env->tcpPort);
@@ -1243,6 +1246,60 @@ void tst_NatRendezvous::quic_ipv6HandoffWins()
     g.advance(1000);
     g.advance(1000);
     QCOMPARE(g.env->quicDials.size(), size_t{1});
+}
+
+void tst_NatRendezvous::quic_peerWithoutQuicOrIPv6_failsAtHandoff()
+{
+    // we run QUIC, the peer has neither QUIC nor IPv6: fail at its handoff, not after 45 s
+    HubFixture f;
+    f.env->quic = true;
+    f.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
+    const PeerInfo peer = f.peerOnServer(77);
+    QVERIFY(f.hub->start(peer));
+    f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, info(kPeerIP, kPeerTcp, kPeerUdp, peer.hash, 77));
+    // our handoff advertises QUIC
+    const auto ours = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF);
+    QVERIFY(!ours.empty());
+    QCOMPARE(uint8(ours[0].payload[1]) & 0x04, 0x04);
+    QCOMPARE(uint8(ours[0].payload[22]) & CONNECT_OPT_NATT_QUIC, CONNECT_OPT_NATT_QUIC);
+
+    const QByteArray h = handoff(peer.hash, 77, kPeerTcp, Address(), true, 0);
+    f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerIP, kPeerUdp), true);
+    f.advance(1000);
+    QCOMPARE(f.env->failed.size(), size_t{1});
+    QVERIFY(f.env->quicDials.empty());
+    QVERIFY(f.hub->hasFailed(peer));
+
+    // the same handoff with the QUIC bit: QUIC carries it
+    HubFixture g;
+    g.env->quic = true;
+    g.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
+    QVERIFY(g.hub->start(peer));
+    g.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, info(kPeerIP, kPeerTcp, kPeerUdp, peer.hash, 77));
+    const QByteArray hq = handoff(peer.hash, 77, kPeerTcp, Address(), true, 1);
+    g.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(hq), uint32(hq.size()), Endpoint(kPeerIP, kPeerUdp), true);
+    g.advance(1000);
+    g.advance(1000);
+    QVERIFY(g.env->failed.empty());
+    QCOMPARE(g.env->quicDials.size(), size_t{1});
+}
+
+void tst_NatRendezvous::quic_peerWithoutQuic_usesTcpV6()
+{
+    // peer has IPv6 but no QUIC: TCP/IPv6 right away, never a QUIC dial
+    HubFixture f;
+    f.env->quic = true;
+    f.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
+    const PeerInfo peer = f.peerOnServer(77);
+    QVERIFY(f.hub->start(peer));
+    f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, info(kPeerIP, kPeerTcp, kPeerUdp, peer.hash, 77));
+    const QByteArray h = handoff(peer.hash, 77, kPeerTcp, kPeerV6, true, 0);
+    f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerIP, kPeerUdp), true);
+    for (int i = 0; i < 10; ++i)
+        f.advance(1000);
+    QCOMPARE(f.env->dials.size(), size_t{1});
+    QVERIFY(f.env->quicDials.empty());
+    QVERIFY(f.env->failed.empty());
 }
 
 void tst_NatRendezvous::quic_syncIPv6PrefersQuic()

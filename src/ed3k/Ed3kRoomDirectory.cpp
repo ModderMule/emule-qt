@@ -370,8 +370,22 @@ void Ed3kRoomDirectory::onKadFound(const ffi::event::KadFound& found)
     });
 }
 
+void Ed3kRoomDirectory::clearSearch()
+{
+    endSearch();
+    ++m_run;   // late fetches void
+    for (auto& [key, f] : m_found) {
+        f.kad = false;
+        f.own = false;
+    }
+    dropOrphans();
+    emit changed();
+}
+
 void Ed3kRoomDirectory::onFile(int run, const QByteArray& file, bool marked)
 {
+    if (run != m_run)
+        return;   // a later search or a clear voided it
     if (!file.isEmpty()) {
         // the core checks signature and `listed` (§5.1)
         const auto now = std::uint64_t(QDateTime::currentSecsSinceEpoch());
@@ -380,8 +394,6 @@ void Ed3kRoomDirectory::onFile(int run, const QByteArray& file, bool marked)
             merge(readList({reinterpret_cast<const char*>(b.data()), qsizetype(b.size())}), std::nullopt, marked);
         }
     }
-    if (run != m_run)
-        return;
     if (m_fetching > 0 && --m_fetching == 0)
         endSearch();
     else

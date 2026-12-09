@@ -96,6 +96,11 @@ enum class IpcMsgType : int {
     /// [searchID: int] → bool. Next page of a finished Usenet / torrent (Server)
     /// search whose PushSearchState said hasMore; false when it has none.
     SearchMore           = 157,
+    /// [name, excludeHash?] → [{name, hash, size, folder, status (KnownType), score 0-100}]
+    /// Similar Files tab: names like this one among downloads, shared and known files,
+    /// best first. Scanned on demand in a worker, nothing indexed (no network search).
+    FindSimilarFiles     = 158,
+    /// hashes: MD4 hex, ed3k "<root>[:<md4>]", or a torrent id "bt:v1:<hex>" (list, else BT history)
     GetKnownTypes        = 156,  ///< [hashes: QCborArray of strings] → [types: QCborArray of ints, localFolders: QCborArray of strings]
     /// [afterHash?, limit?] -> {files: [row], more, total}. Rows in hash order behind
     /// afterHash; no fields = all rows in one reply (may not fit a frame for a large share).
@@ -283,6 +288,9 @@ enum class IpcMsgType : int {
     /// hasSubfolders]...], home: string] or [false, error]. Folder pickers and share trees
     /// for a GUI on another host. tree: path and every folder below it (labels empty).
     ListFolders             = 298,
+    /// [paths: [string]] → [ok, [state: int]] one per path: 0 missing, 1 folder, 2 file.
+    /// Read on a worker: a sleeping disk answers late, never stalls the core.
+    CheckFolders            = 159,
     /// [value: string] -> [ok, error, listen: string, addresses: [string], notOwn: bool]
     /// Moves the IPC server to ipc.listenAddress @p value now and saves it; "" only
     /// reports where it listens ("*" = dual stack). notOwn: @p value is no address of this machine.
@@ -950,7 +958,10 @@ enum class IpcMsgType : int {
     /// (inclusive), complete, skipped (not selected for download), canRecover}] or error.
     /// What Preview of a torrent file opens; fetch: its first and last pieces come first.
     GetTorrentFilePreview   = 824,
-    // 825 free (was RecoverTorrentArchive, now CreateArchivePreview 1237)
+    /// [items: array of magnet strings or .torrent bytes] -> [ok, types: array of int]. Each in
+    /// GetKnownTypes numbering: 2 in the list, 3 removed complete, 4 removed unfinished (BT
+    /// history, rememberCancelledFiles), 5 none or unreadable. Engine off: history only.
+    GetTorrentKnownTypes    = 825,   // was RecoverTorrentArchive, now CreateArchivePreview 1237
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //
@@ -975,6 +986,9 @@ enum class IpcMsgType : int {
     ///   credit: {enabled, configured, endpoints, address, problem, balance (µ, -1 unknown),
     ///           mature, overdrawn, lastTxWhat, lastTxState, lastTxRevert, lastTx,
     ///           receiptsSigned, kibSigned, receiptsTaken, kibTaken, slotHints, lateBids,
+    ///           pendingReceipts, pending (µ, not settled yet, estimate), coin (gas of a settlement:
+    ///           0 not read, 1 too little, 2 enough), spent (µ signed, not settled), nextSettle
+    ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
     ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]}}]
     GetEd3kStatus           = 1000,
@@ -992,12 +1006,17 @@ enum class IpcMsgType : int {
     AnswerEd3kFriendRequest = 1004,
     /// [withRequest: bool, name: string] -> [ok, link: string]
     GetEd3kMyFriendLink     = 1005,
-    /// [node, text] -> [ok, ids: array]; each id ends as PushEd3kChatSent / _Failed
+    /// [node, text, edits (an own message's id, 0 none), retract] -> [ok, ids: array] (chat.md §2); each id ends as PushEd3kChatSent / _Failed
     SendEd3kChat            = 1006,
-    /// [node] -> [ok] — the chat window closed
+    /// [node, clear: bool] -> [ok] — the chat window closed; clear: its log goes too
     EndEd3kChat             = 1007,
     /// [key, enabled: bool] -> [ok] — the friend slot (one for both networks: clears the eD2K one)
     SetEd3kFriendSlot       = 1008,
+    /// [node] -> [ok, {editSecs, retractSecs, messages: [entry]}], oldest first. node "": [ok, {chats:
+    ///   [{node, name, last: entry, arrivals: [at]}]}], arrivals: of the messages received. The core's log of
+    ///   this run (memory only). entry: {at (ms, unique, rising), id, mine, text, state (0 sending, 1 sent,
+    ///   2 failed), why: ED3K_ASK_*, retryAfter: s, whole (can be changed), edited, retracted}
+    GetEd3kChatLog          = 1009,
 
     // ed3k readable names and websites (1010-1019, src/daemon/Ed3kNamesBridge.cpp, name.md).
     // Zones/keys as hex. Failure: [false, {error: ed3k::Error}] (0: no node).
@@ -1062,6 +1081,9 @@ enum class IpcMsgType : int {
     /// [[hash], mode, factor (tenths, mode 2)] -> [ok, {set: n}]. Failure: [false, {error: 1 not
     ///   in use, 2 overdrawn, 3 not enough credits, 4 autostart running (mode 0), needed (µ, 3)}]
     SetEd3kCreditFiles      = 1223,   // was 1029: AnswerEd3kPaidScopes'
+    /// [] -> [ok] — a GUI shows the HighSpeed Credits counter: sent every 30 s while it does; the
+    ///   core reads the balance every ed3k.credit.visibleReadS (YAML) until 75 s after the last
+    WatchEd3kCredits        = 1225,
 
     // ed3k plumbing (1030-1039): node list sources (bootstrap.md §3), Ed3kBridge.cpp
     /// [link: string (ed3k:nodes?url=…&key=…)] -> [ok, {ask}]; PushEd3kBootstrapAsk follows.
@@ -1113,15 +1135,16 @@ enum class IpcMsgType : int {
     SetEd3kDeclined         = 1209,
 
     // -- Link Grabber (1210-1219, hoster.md "Link Grabber"), Ed3kHosterBridge.cpp. A package:
-    // {id, name, passwords: [string], source, added (ms)}; a link: {id, packageId, url, name, host,
+    // {id, name, passwords: [string], source, destDir (empty: incoming), added (ms)}; a link: {id, packageId, url, name, host,
     // size, status (Ed3kHosterJoin::LinkStatus: 0 checking, 1 online, 2 offline, 3 unknown),
     // enabled, dupe (a hoster download already)}. Failure: [false, {error}]
     /// [] -> [ok, {packages: [package], links: [link], crawling: int, deep: bool (crawls pages)}]
     GetLinkGrabber          = 1210,
     /// [text: string, source: string, deep: bool, package: string, passwords: [string], ask: bool,
-    ///  clipboard: bool] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
+    ///  clipboard: bool, paused?: bool, destDir?: string] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
     /// links come back as PushHosterLinks item 0 with {token, grab: true, clipboard, source, code}
-    /// (the GUI asks which to add); clipboard: links no plugin takes are dropped silently.
+    /// (the GUI asks which to add); clipboard: links no plugin takes are dropped silently;
+    /// paused: their packages start their downloads paused; destDir: they download there (empty: incoming).
     /// Failure while hoster downloads or the resolver are off, or with no links
     GrabLinks               = 1211,
     /// [packageIds: [int], name: string (empty: kept), passwords?: [string]] -> [ok]
@@ -1152,6 +1175,9 @@ enum class IpcMsgType : int {
     /// [host, user, code] -> [ok]; the confirmation code a login asked for (any account check or a
     /// download; PushHosterAccount error "code", any GUI shows it); empty code cancels. Local clients only
     AnswerHosterAccountCode = 1221,
+    /// [] -> [ok]; background checks of the stored logins not checked for an hour;
+    /// PushHosterAccount each (Ed3kStatus hoster.accounts: checking)
+    CheckHosterAccounts     = 1224,
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
@@ -1193,6 +1219,12 @@ enum class IpcMsgType : int {
     CreateArchivePreview    = 1237,
     /// [id] -> [ok]
     DropArchiveCopy         = 1238,
+    /// [kind, id, fileIndex, transfer: bool, entries: [name], folder] -> [ok, {files: [{path
+    /// (under the folder), size, transfer on: id}]}] or error. The named entries, unpacked: a
+    /// download in progress from its preview file (CreateArchivePreview). transfer off: into
+    /// folder, a client on the core's disk (error 412: no such folder there); on: each file for
+    /// ReadStream(id) as CreateArchivePreview's
+    ExtractArchive          = 1239,
 
     // -- ed3k set options (Ed3kSetsBridge.cpp; the rest of the sets at 1110-1119)
     /// [id, exts ([ext]; null: back to the author's or the default)] -> [ok] — the file types a
@@ -1201,7 +1233,7 @@ enum class IpcMsgType : int {
     /// [id, dir ("" the default)] -> [ok] — refused once a file of the set is downloaded
     SetEd3kSetFolder        = 1241,
 
-    // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; 1245-1249 free for it
+    // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; (was: 1245-1249 free for it; now multi-author sets)
     /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
     ///   (pieces), total, lastUse (s), pinnedUntil (s), seed, whole, root (hex, "" unknown),
     ///   sold}]}]
@@ -1221,6 +1253,24 @@ enum class IpcMsgType : int {
     ///   host (the mirror it fetches, "" the file's own link)}]}]
     GetHosterProxyBuy       = 1244,
 
+    // -- sets with several authors (multi-author-set.md, 2026-12-04), Ed3kOwnSetsBridge.cpp
+    /// [] -> [ok, {coOwnerKey, issuerKey}] — this node's keys (base32), made once: an owner adds the
+    /// co-owner key, a set's rules name the issuer key
+    GetEd3kAuthorKeys       = 1245,
+    /// [authorKey (base32 or hex), name, days (0: no end)] -> [ok, {cert}] — "ed3kcert:…" of this
+    /// node's issuer key for the author (§3.2)
+    IssueEd3kCert           = 1246,
+    /// [invite ("ed3kgrant:…"), title, folder ("" = files), files: [path]] -> [ok, {id}] — joins
+    /// another's set as a co-owner with this node's co-owner key (§1)
+    JoinEd3kCoOwner         = 1247,
+    /// [] -> [ok, {posts: [post]}] — posts from websites waiting for the user's yes (name.md §6.6);
+    /// post = {id, link (of the set), title, files: [{path, size}], authorKey (base32; "" = a new
+    /// key at the yes), certName}
+    GetEd3kSitePosts        = 1248,
+    /// [id, yes] -> [ok, {partId}] — the user's answer to a post: yes publishes it as a new version
+    /// of this node's part of the set (Ed3kOwnSets::post), no drops it; [false, {error}]: gone or failed
+    AnswerEd3kSitePost      = 1249,
+
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
     // GUI words it), reasonArg (technical, not localized), waitUntil (ms), verified, file, root,
@@ -1231,7 +1281,9 @@ enum class IpcMsgType : int {
     /// sources of the items joined with ed3k
     GetHosterItems          = 1100,
     /// [text: string (links, one per line), files?: [[url, mirror…]], package?: string,
-    ///  packageId?: int, passwords?: [string], entries?: {firstVolumeName: [path]}] -> [ok, {ids: [int]}];
+    ///  packageId?: int, passwords?: [string], entries?: {firstVolumeName: [path]}, paused?: bool,
+    ///  destDir?: string] -> [ok, {ids: [int]}]; paused: new items wait as Paused; destDir: an
+    /// absolute folder the files land in and are shared from (empty: incoming; joining a package: its folder);
     /// passwords: archive passwords for the unpack (a container's); entries: only these
     /// archive entries are extracted (hoster.md §6.1);
     /// files given: one item per file, its other links tried when the first fails or is
@@ -1328,7 +1380,8 @@ enum class IpcMsgType : int {
     ///   notAdmitted (a member answered ROOM_MEMBER since the last join)}], invites: [{id, room,
     ///   title, author, authorId, nick, sent, key}] (open private chat invites), privateMessages}]
     GetEd3kRooms            = 1120,
-    /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo}]]
+    /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo,
+    ///   edited, retracted (room.md §2.8, only when true)}]]
     GetEd3kRoomPosts        = 1121,
     /// [title, about, flags (ED3K_ROOM_PRIVATE 1, _CLOSED 2, _MODERATED 4), nick] -> [ok, {room, link}]
     CreateEd3kRoom          = 1122,
@@ -1336,7 +1389,9 @@ enum class IpcMsgType : int {
     JoinEd3kRoom            = 1123,
     /// [room, dropRoomKey (owner: also delete the room key)] -> [ok]
     LeaveEd3kRoom           = 1124,
-    /// [room, text, replyTo (hex, "" none), withoutInfo] -> [ok, ids: array]; shown as
+    /// [room, text, replyTo (hex, "" none), withoutInfo, edits (hex, "" none), retract] -> [ok, ids: array];
+    ///   edits: an own post whose text it changes, or with retract takes back (§2.8); rows carry
+    ///   editSecs, retractSecs (how long, 0 not). Shown as
     ///   PushEd3kRoomPost. Fails with waitsInfo: true while a room with a secret has no room info
     ///   (room.md §2.1): ask the user, then post with withoutInfo
     PostEd3kRoom            = 1125,
@@ -1366,7 +1421,8 @@ enum class IpcMsgType : int {
     /// [] -> [ok, {running, searching, asking, friendsNext (Unix s, 0 now), friendsAsked, friendsAnswered (last round), rooms: [{link, title, about,
     ///   moderated, media, until, kad, marked, friends: [name]}]}]
     GetEd3kRoomDirectory    = 1254,
-    /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come
+    /// [words] -> [ok] — searches listed rooms by words of their title; PushEd3kRoomDirectory as they come.
+    ///   [""] -> [ok] — clears: search stopped, rooms found by searches (kad, own) dropped; friends' rooms stay
     FindEd3kRooms           = 1255,
     /// [] -> [ok] — asks every friend for the rooms it recommends; -16 one runs or ran within 5 min,
     /// -18 no friends
@@ -1379,6 +1435,22 @@ enum class IpcMsgType : int {
     ///   the member (members: invites true) invited; -17 it takes none, -16 asked again within 10 min.
     ///   [1, invite id, nick ("" the shared room's)] -> [ok, {room}] — accept; [2, invite id] -> [ok] — decline
     Ed3kRoomPrivateChat     = 1259,
+
+    // -- hoster uploads (docs/hoster-upload.local.md §6.8), daemon/Ed3kHosterUploadBridge.cpp; builds
+    // without EMULE_HAVE_HOSTER_UPLOAD answer [false, {error}]. Failure: [false, {error}]
+    /// [] -> [ok, {enabled, auto, dayBytes, keep: [md4 hex], jobs: [{id, md4, root, name, size, mode
+    ///   ("plain"|"sealed"), partSize, hosts, copies, state, created, uploaded, error?, auto?, why?,
+    ///   doneAt?, manifest?, published?, withdrawn?, running?: [{volume, host}], volumes: [{name, size,
+    ///   root?, digest?, refused?, links: [{host, url, at, fileId?, checkedAt?, offline?}]}]}]}]
+    GetHosterUploads        = 1260,
+    /// [md4 hex list, hosts ([] the prefs'), mode (-1 the prefs', 0 plain, 1 sealed)] -> [ok, {ids}]
+    StartHosterUpload       = 1261,
+    /// [job id, action: pause|resume|retry|cancel|remove|deleteRemote] -> [ok]
+    HosterUploadAction      = 1262,
+    /// [md4 hex list, keep] -> [ok] — "Keep on hosters" marks (automatic uploads)
+    SetHosterUploadKeep     = 1263,
+    /// [] -> [ok, {ready, keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, account, chosen}]}]
+    GetHosterUploadHosts    = 1264,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as
     // their blocks above.
@@ -1502,14 +1574,24 @@ enum class IpcMsgType : int {
     // "Anonymous", "" none yet), offerKey (hops.md §1: a version was refused for files under that
     // key; action 4 shares the set there after the user agreed, "" none), exts (file types
     // suggested to followers, file-set.md §5.3)}.
+    // multi-author-set.md (2026-12-04): kind 4 a part of another's open set; a set also has open
+    // ({dir, maxSize, maxFiles, issuers: [{key (base32), name, maxSize, maxFiles}], changes:
+    // [{author (32 hex), banned, below, maxSize, maxFiles}]}; absent: no open parts), mounts:
+    // [{path, link, maxSize, maxFiles}], coOwners: [base32, this node's first], coOwned (joined as
+    // a co-owner), partOf (a part: the set's link), authorKey (a part: base32), certName.
     /// [] -> [ok, {running, sets: [set]}]
     GetEd3kOwnSets          = 1145,
     /// [folder ("" = files), files: [path], title, kind, exts: [ext]] -> [ok, {id, link}] — published at once
     /// (a paid one waits for SellEd3k); link "" for a hidden set
+    /// kind 4 (a part): + field 5 {link (the open set's), cert ("ed3kcert:…", "" none)}
     PublishEd3kOwnSet       = 1146,
     /// [action (1 publish a new version: folder scanned again, seq + 1; 2 unpublish; 3 retitle;
     /// 4 share under key: title = "Node" / "Anonymous"; 5 file types: [ext] in place of title),
     /// id, title (3, 4)] -> [ok]
+    /// multi-author-set.md: 6 open parts: {open} (a map without dir: none); 7 co-owners: [base32
+    /// keys of others] -> [ok, {invite}]; 8 add a mount: {path, link, maxSize, maxFiles}; 9 remove
+    /// the mount at path (text); 10 a part's certificate (text, "" none); 11 [ok, {invite}] the
+    /// co-owners' invitation ("ed3kgrant:…")
     Ed3kOwnSetControl       = 1147,
     /// [id] -> [ok, {link, hidden}] — a hidden set's carries `s` (a credential: never logged)
     GetEd3kOwnSetLink       = 1148,
@@ -1588,7 +1670,9 @@ enum class IpcMsgType : int {
     /// a GetSharedFiles row. Batched; a file is sent at most a few times a second.
     PushSharedFileUpdate = 460,
     PushSharedFileRemoved = 461,  ///< [hash] — no longer shared
-    PushSharedHashing    = 462,  ///< [count] — files waiting for or in the hasher; sent on change
+    /// [count, percent, secondsLeft] — files waiting for or in the hasher, how much of the
+    /// run is done (100 once count is 0), time left (-1: not known yet); sent on change
+    PushSharedHashing    = 462,
     PushUploadUpdate     = 470,
     PushKadUpdate        = 480,
     PushKadSearchesChanged = 481,
@@ -1673,7 +1757,7 @@ enum class IpcMsgType : int {
     PushEd3kStatus         = 1050,
     /// [] — the ed3k friend list, a name, an address or a request changed
     PushEd3kFriendsChanged = 1051,
-    /// [node, name, text, id] — a chat message to show once
+    /// [node, name, text, id, edits (the message it changes, 0 none), retract] — a chat message to show once
     PushEd3kChatMessage    = 1052,
     /// [node, id] — the peer's node has the message (ChatAck)
     PushEd3kChatSent       = 1053,
@@ -1683,6 +1767,8 @@ enum class IpcMsgType : int {
     PushEd3kFriendRequest  = 1055,
     /// [node, ChatConnectProgress] — a send waits for a look of the friend
     PushEd3kChatState      = 1056,
+    /// [node, name, entry, isNew: bool] — the log (GetEd3kChatLog) grew or an entry changed; entry {}: cleared
+    PushEd3kChatLog        = 1058,
     /// [{id, name, zone, label, links, how, howA, howB, howTitle, warnings: [{zone, how, howA,
     ///   howB}], ties: [zone], confirm, webDisagree, viaSite}] — show how it was resolved,
     /// ask when confirm or how is DNS-unverified, then OpenEd3kName. viaSite: typed in the
@@ -1707,10 +1793,18 @@ enum class IpcMsgType : int {
     /// [{id, found (false: never made or paid), paid (not found: it was made), failed (the read
     ///   failed), to, amount (uint256 hex), readyAt, kept}] — show it; ClaimEd3kStake when found and ready
     PushEd3kStakeLookup    = 1078,
+    /// [{configured, problem, balance (µ, -1 unknown), pending (µ earned, not settled), spent (µ
+    ///   signed, not settled), pendingReceipts, coin, nextSettle (unix s, 0 none), settling,
+    ///   viaRelay, earnRate (µ/h), overdrawn, ledgerDown}] — the counters moved (at most 1/s);
+    ///   the same keys are in GetEd3kStatus "credit"
+    PushEd3kCredits        = 1071,
     PushEd3kBootstrapAsk   = 1080,
     /// [{...GetEd3kStatus "hide"...}] — hiding started or stopped, paths built or lost, or a
     /// file moved key (a state push): the status, Shared Files and ed3k transfers' Key column
     PushEd3kHideChanged    = 1081,
+    /// [post] — a website posted (name.md §6.6): ask the user, answer with AnswerEd3kSitePost
+    /// (post as GetEd3kSitePosts)
+    PushEd3kSitePost       = 1082,
 
     // hoster links (1150-1159)
     /// [item] — added or changed; coalesced on the id
@@ -1755,9 +1849,9 @@ enum class IpcMsgType : int {
     /// [] — the rooms, an info, a nick or a room's state changed (a state push): GetEd3kRooms
     PushEd3kRoomsChanged   = 1160,
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo, media: {root, size,
-    ///   type, name, width, height, state} (§2.6, only with media)}] — a post to show once
+    ///   type, name, width, height, state} (§2.6, only with media), edited, retracted}] — a post to show, new or changed
     PushEd3kRoomPost       = 1161,
-    /// [room, ids: array] — posts dropped by a ban
+    /// [room, ids: array] — posts dropped by a ban, or changes folded into their post
     PushEd3kRoomPostsRemoved = 1162,
     /// [room, member key, nick, left: bool, member id: hex, invites: bool (§2.7)]
     PushEd3kRoomPresence   = 1163,
@@ -1771,6 +1865,9 @@ enum class IpcMsgType : int {
     // -- hoster proxy store, see GetProxyCache
     /// [{...GetProxyCache...}] — a blob was added, changed or removed (a state push)
     PushProxyCache         = 1167,
+    // -- hoster uploads, see GetHosterUploads
+    /// [{...GetHosterUploads...}] — jobs changed (a state push, coalesced)
+    PushHosterUploads      = 1171,
 
     // -- My ed3k Sets (batch 15), see GetEd3kOwnSets
     /// [{...GetEd3kOwnSets...}] — own sets, their versions or sales changed (a state push)
@@ -1785,6 +1882,9 @@ enum class IpcMsgType : int {
     PushEd3kLiveChanged    = 1157,
     /// [link] — the user opened a set that is no website (name.md §6.1): offer it for download
     PushEd3kSetOffer       = 1158,
+    /// [root, name, set, title, [network], [{path, size, root, ed2k}]] — an ed3k download is in
+    /// a torrent/post/hoster set with other files (ed3kJoinAskFiles): which to download too
+    PushEd3kJoinFiles      = 1169,
 
     // -- ed3k paid subscriptions (batch 13), see GetEd3kPaid
     /// [{...GetEd3kPaid...}] — a subscription, offer or pass changed (a state push)

@@ -7,6 +7,8 @@
 /// interface and DaemonApp installs the implementation — the HosterWebBackend seam.
 /// Rows are the StartIndexerSearch push rows, so the GUI and the API read one vocabulary.
 
+#include "prefs/IndexerConfig.h"
+
 #include <QCborArray>
 #include <QCborMap>
 #include <QList>
@@ -69,6 +71,20 @@ public:
     /// Fetch the row's .nzb/.torrent/magnet and add it. @p done runs once, later.
     virtual void grab(quint32 searchId, const QString& resultId, const GrabOptions& options,
                       std::function<void(const GrabResult&)> done) = 0;
+
+    /// Validate, store and apply the whole account list (keys resolved) — the
+    /// Options page's own check. Empty on success, else why.
+    [[nodiscard]] virtual QString saveAccounts(const QList<IndexerConfig>& configs) = 0;
+
+    struct TestResult {
+        bool ok = false;
+        QString message;   ///< ok: server title + category count
+        QString error;
+    };
+    /// Probe @p config's caps. Non-empty return: not started, @p done never runs;
+    /// else @p done runs once, later.
+    [[nodiscard]] virtual QString testAccount(const IndexerConfig& config,
+                                              std::function<void(const TestResult&)> done) = 0;
 };
 
 } // namespace eMule

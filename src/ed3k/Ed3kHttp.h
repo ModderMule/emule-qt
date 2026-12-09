@@ -53,6 +53,9 @@ public:
         /// JSON-RPC: the body of a 2xx answer / anything else (no connection, other status)
         std::function<void(std::uint64_t id, const QByteArray& body)> rpcAnswer{};
         std::function<void(std::uint64_t id)> rpcFailed{};
+        /// body bytes of a 200/206 answer arrived since the last call (live rate; the body
+        /// itself still comes whole through answer)
+        std::function<void(std::uint64_t id, std::uint64_t bytes)> progress{};
     };
 
     /// RPC limits of mode B (packmule_udp::http RPC_BODY_MAX, host_io::RPC_TIMEOUT_S)
@@ -102,6 +105,8 @@ private:
     void finish(std::uint64_t id);
     void fail(std::uint64_t id);
     void drop(std::uint64_t id);
+    /// Body bytes not told to progress yet.
+    void reportProgress(Request& r);
     [[nodiscard]] QByteArray requestBytes(const Request& r) const;
 
     Answers m_answers;

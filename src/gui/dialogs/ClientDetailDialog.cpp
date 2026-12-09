@@ -354,7 +354,7 @@ QWidget* ClientDetailDialog::buildContent(const QCborMap& d)
 
         // Kad buddy that relays callbacks for it: flag + country (ISO) + port, never its IP
         const int buddyPort = int(cb.value(QLatin1StringView("buddyPort")).toInteger());
-        const auto place = [this](const QString& cc) {
+        const auto place = [](const QString& cc) {
             const QString html = CountryFlags::tooltipHtml(cc);
             return html.isEmpty() ? tr("Unknown country") : html;
         };

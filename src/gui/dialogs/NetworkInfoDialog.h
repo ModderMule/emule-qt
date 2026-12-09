@@ -31,7 +31,8 @@ public:
 
     /// The page for a GetNetworkInfo reply. @p extended: advanced controls, which
     /// add the server's feature list (MFC NetworkInfoDlg.cpp:182).
-    [[nodiscard]] static QString infoHtml(const QCborMap& info, bool extended);
+    /// @p promo: with the VPN pitch (off for Copy Info)
+    [[nodiscard]] static QString infoHtml(const QCborMap& info, bool extended, bool promo = true);
     /// GetNetworkInfo "ed3k" block; empty for a core without it. @p compact: lines for
     /// the Server window's My Info instead of tables. @p hostnameOf: PTR name of an
     /// own address, empty if none; set = a "Hostname:" row under IPv4 / IPv6
@@ -53,6 +54,7 @@ private:
     IpcClient* m_ipc = nullptr;
     QTextBrowser* m_browser = nullptr;
     QString m_anchor;
+    QString m_copyHtml;   ///< page without the VPN pitch, for Copy Info
 };
 
 } // namespace eMule

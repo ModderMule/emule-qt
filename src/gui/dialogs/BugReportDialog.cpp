@@ -53,9 +53,11 @@ static constexpr auto kSentSuffix = ".sent"; // marker next to a dump already su
 static constexpr auto kBugReportWebUrl = "https://emule-qt.org/submit-bug-report/";
 
 BugReportDialog::BugReportDialog(LogWidget* logWidget, const QString& coreVersion,
-                                 std::function<QString()> statsText, QWidget* parent)
+                                 std::function<QString()> statsText,
+                                 std::function<QString()> networkInfoText, QWidget* parent)
     : RememberedSizeDialog(parent)
     , m_statsText(std::move(statsText))
+    , m_networkInfoText(std::move(networkInfoText))
     , m_nam(new GuardedNetworkAccessManager(this))
     , m_logWidget(logWidget)
 {
@@ -282,6 +284,9 @@ void BugReportDialog::onSubmitClicked()
     // Statistics tree, every node (plugins before 1.6.2 drop it)
     if (m_statsText)
         addLogFile("statistics", "statistics.txt", m_statsText());
+    // Network Information page (globe icon); plugins before 1.9.1 drop it
+    if (m_networkInfoText)
+        addLogFile("networkInfo", "networkInfo.txt", m_networkInfoText());
 
     // Screenshot files
     for (int i = 0; i < m_screenshotList->count(); ++i) {

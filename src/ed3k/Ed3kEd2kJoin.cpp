@@ -3,21 +3,28 @@
 
 #include "Ed3kEd2kJoin.h"
 
+#include "Ed3kDecline.h"
+#include "Ed3kHide.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
+#include "Ed3kStore.h"
 
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
+#include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/Opcodes.h"
 #include "utils/ArgStr.h"
 
 #include <QDateTime>
+#include <QDir>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <limits>
 
 namespace eMule::ed3k {
 
@@ -29,6 +36,8 @@ constexpr std::size_t kHashHead = 45;
 constexpr std::size_t kHashLen = 32;
 /// blocks read and checked per round (proveMore): 16 MiB
 constexpr std::size_t kProveBlocks = 64;
+/// md4 hex TAB root hex per line
+const QString kSavedRoots = QStringLiteral("roots.tsv");
 
 qint64 nowMs()
 {
@@ -57,6 +66,7 @@ Ed3kEd2kJoin::Ed3kEd2kJoin(Ed3kSession& session, DownloadQueue& queue, const QSt
     : Ed3kJoinBase(session, configDir, QStringLiteral("ed2k"), parent)
     , m_queue(queue)
 {
+    loadSavedRoots();
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kEd2kJoin::onTick);
     // a new download is looked up at once; removed / completed ones on the next tick
@@ -65,13 +75,19 @@ Ed3kEd2kJoin::Ed3kEd2kJoin(Ed3kSession& session, DownloadQueue& queue, const QSt
             sync();
     });
     connect(&m_queue, &DownloadQueue::fileRemoved, this, [this](PartFile* f) {
-        if (f)
-            forget(QByteArray(reinterpret_cast<const char*>(f->fileHash()), 16));
+        if (!f)
+            return;
+        const QByteArray md4(reinterpret_cast<const char*>(f->fileHash()), 16);
+        forget(md4);
+        unsaveRoot(md4);
     });
     connect(&m_queue, &DownloadQueue::fileCompleted, this, [this](PartFile* f) {
         // Ed3kShared serves it from now on
-        if (f)
-            forget(QByteArray(reinterpret_cast<const char*>(f->fileHash()), 16));
+        if (!f)
+            return;
+        const QByteArray md4(reinterpret_cast<const char*>(f->fileHash()), 16);
+        forget(md4);
+        unsaveRoot(md4);
     });
 }
 
@@ -116,6 +132,39 @@ void Ed3kEd2kJoin::setEnabled(bool on)
         stop();
     else
         start();
+}
+
+std::expected<bool, QString> Ed3kEd2kJoin::addDownload(const ffi::Root& root, const QByteArray& md4, std::uint64_t size,
+                                                       const QString& name, int category, bool paused)
+{
+    // hiding: eD2K is never anonymous (ffi.md); a declined file keeps the plain path's handling
+    if (!m_enabled || md4.size() != 16 || size == 0 || thePrefs.disableEd2k()
+        || m_session.hide().keyFor(root) == ffi::KeyKind::Anon || m_session.declined().listsFile(root, md4)
+        || (m_rootTaken && m_rootTaken(root)))
+        return false;
+    const auto* hash = reinterpret_cast<const uint8*>(md4.constData());
+    if (m_queue.fileByID(hash))
+        return std::unexpected(tr("\"%1\" is downloading already.").arg(name));
+    if (m_queue.isFileExisting(hash))
+        return std::unexpected(tr("You share \"%1\" already.").arg(name));
+    // before the add: its fileAdded syncs at once
+    m_seeded[md4] = root;
+    if (!m_queue.addDownloadFromED2KLink(ed2kFileLink(name, size, QString::fromLatin1(md4.toHex())), {}, uint32(std::max(0, category)),
+                                         paused)) {
+        m_seeded.erase(md4);
+        return std::unexpected(tr("The eD2K download could not be added."));
+    }
+    logInfo(QStringLiteral("\"%1\": ed3k file added as eD2K download %2, fed from ed3k root %3")
+                .arg(argStr(name), argStr(QString::fromLatin1(md4.toHex())), argStr(hexOf(root.bytes))));
+    return true;
+}
+
+std::optional<ffi::Root> Ed3kEd2kJoin::seededRoot(const QByteArray& md4) const
+{
+    if (const auto it = m_seeded.find(md4); it != m_seeded.end())
+        return it->second;
+    const auto it = m_saved.find(md4);
+    return it == m_saved.end() ? std::nullopt : std::optional(it->second);
 }
 
 AppContext::Ed3kHint Ed3kEd2kJoin::offerHint(UpDownClient& client, bool wait)
@@ -271,6 +320,20 @@ std::optional<Ed3kEd2kJoin::FileInfo> Ed3kEd2kJoin::infoOf(const QByteArray& md4
         if (const Download* d = downloadOf(*f.root)) {
             i.sources = int(d->streams.size());
             i.transferring = int(std::ranges::count_if(d->streams, [](const auto& s) { return s.second; }));
+            // file bar: a part the ed3k peers hold is not "no sources"
+            if (const auto avail = pieceAvailability(*d); !avail.empty() && f.size > 0) {
+                constexpr std::uint64_t kPiece = 16 * kBlock;
+                const auto parts = std::size_t((f.size + PARTSIZE - 1) / PARTSIZE);
+                i.partSources.assign(parts, 0);
+                for (std::size_t p = 0; p < parts; ++p) {
+                    const std::uint64_t from = std::uint64_t(p) * PARTSIZE;
+                    const std::uint64_t to = std::min<std::uint64_t>(from + PARTSIZE, f.size);
+                    std::uint16_t n = std::numeric_limits<std::uint16_t>::max();
+                    for (auto q = std::size_t(from / kPiece); q <= std::size_t((to - 1) / kPiece); ++q)
+                        n = std::min<std::uint16_t>(n, q < avail.size() ? avail[q] : 0);
+                    i.partSources[p] = n;
+                }
+            }
         }
     }
     return i;
@@ -639,6 +702,26 @@ Ed3kEd2kJoin::File* Ed3kEd2kJoin::ensureFile(PartFile& pf)
         f.md4 = md4;
         f.size = uint64(pf.fileSize());
         f.name = pf.fileName();
+        // addDownload: the root its FileInfo named, no alias search first; a former run's root
+        // likewise (no ALIAS may name it)
+        std::optional<ffi::Root> seed;
+        if (const auto s = m_seeded.find(md4); s != m_seeded.end()) {
+            seed = s->second;
+            m_seeded.erase(s);
+        } else if (const auto k = m_saved.find(md4); k != m_saved.end()) {
+            seed = k->second;
+            logDebug([&]() -> QString { return QStringLiteral("\"%1\": ed3k root %2 kept from before").arg(argStr(f.name), argStr(hexOf(seed->bytes))); });
+        }
+        if (seed) {
+            const ffi::Root root = *seed;
+            if (!fileOfRoot(root) && !(m_rootTaken && m_rootTaken(root))) {
+                f.root = root;
+                f.pair = Pair::Unknown;
+                openRoot(f);
+                if (!f.root)
+                    f.nextSearch = 0;   // refused: the alias search at once
+            }
+        }
     }
     return &f;
 }
@@ -756,6 +839,9 @@ void Ed3kEd2kJoin::openRoot(File& f)
         takeNextCandidate(f);
         return;
     }
+    // a guess only once trusted (setPair)
+    if (!f.candidate)
+        saveRoot(f.md4, *f.root);
     for (auto& h : f.hints)
         if (!h.told)
             addSource(*f.root, h.source);
@@ -782,6 +868,8 @@ void Ed3kEd2kJoin::dropRoot(File& f, bool falsePair, const QString& why)
         f.refused.insert(root);
         setPair(f, Pair::False);
     }
+    if (const auto k = m_saved.find(md4); k != m_saved.end() && (falsePair || k->second == root))
+        unsaveRoot(md4);
     f.root.reset();
     f.blocks.clear();
     f.whole.clear();
@@ -799,6 +887,8 @@ void Ed3kEd2kJoin::setPair(File& f, Pair pair)
         return;
     f.pair = pair;
     f.shareDirty = true;
+    if (pair == Pair::Trusted && f.root)
+        saveRoot(f.md4, *f.root);
     emit pairChanged(f.md4, pair);
 }
 
@@ -986,6 +1076,51 @@ void Ed3kEd2kJoin::proveMore(File& f)
             f.proven.insert(good.begin(), good.end());
         };
     });
+}
+
+void Ed3kEd2kJoin::loadSavedRoots()
+{
+    m_saved.clear();
+    const QByteArray raw = readBlob(savedRootsPath());
+    for (const QByteArray& line : raw.split('\n')) {
+        const auto cols = line.trimmed().split('\t');
+        if (cols.size() < 2)
+            continue;
+        const QByteArray md4 = QByteArray::fromHex(cols.at(0));
+        const auto root = rootFromHex(QString::fromLatin1(cols.at(1)));
+        if (md4.size() == 16 && root)
+            m_saved[md4] = *root;
+    }
+}
+
+void Ed3kEd2kJoin::saveRoot(const QByteArray& md4, const ffi::Root& root)
+{
+    if (md4.size() != 16)
+        return;
+    if (const auto it = m_saved.find(md4); it != m_saved.end() && it->second == root)
+        return;
+    m_saved[md4] = root;
+    writeSavedRoots();
+}
+
+void Ed3kEd2kJoin::unsaveRoot(const QByteArray& md4)
+{
+    if (m_saved.erase(md4) != 0)
+        writeSavedRoots();
+}
+
+void Ed3kEd2kJoin::writeSavedRoots() const
+{
+    QByteArray out;
+    for (const auto& [md4, root] : m_saved)
+        out += md4.toHex() + '\t' + hexOf(root.bytes).toLatin1() + '\n';
+    QDir().mkpath(joinDir(tag()));
+    writeBlobLater(savedRootsPath(), spanOf(out));
+}
+
+QString Ed3kEd2kJoin::savedRootsPath() const
+{
+    return QDir(joinDir(tag())).filePath(kSavedRoots);
 }
 
 } // namespace eMule::ed3k

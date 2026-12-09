@@ -25,6 +25,7 @@ MetaRow metaRowOf(const SearchFile& f, const QByteArray& hash16)
     r.target = MetaSearchService::instance().targetForResult(f);
     r.fileIndex = f.meta().fileIndex;
     r.filePath = f.meta().filePath;
+    r.magnet = f.meta().magnet;
     return r;
 }
 
@@ -96,8 +97,8 @@ QString releaseName(const MetaRow& row, uint32 searchID)
     if (row.isWholeSet() || row.hash16.size() != 16 || !theApp.searchList)
         return row.name;
     QByteArray whole = row.hash16;
-    whole[4] = char(0xFF);
-    whole[5] = char(0xFF);
+    whole[4] = '\xFF';
+    whole[5] = '\xFF';
     const SearchFile* f = theApp.searchList->searchFileByHash(
         reinterpret_cast<const uint8*>(whole.constData()), searchID);
     return f && f->isMetaResult() && !f->fileName().isEmpty() ? f->fileName() : row.name;

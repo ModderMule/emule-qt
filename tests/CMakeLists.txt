@@ -126,6 +126,7 @@ emule_add_test(tst_AtomicOps        FOLDER "Platform")
 emule_add_test(tst_OtherFunctions  FOLDER "Utils")
 emule_add_test(tst_StallWatchdog   FOLDER "Utils")
 emule_add_test(tst_MassRename      FOLDER "Utils")
+emule_add_test(tst_SimilarNames    FOLDER "Files")
 # Own comment + rating, one file or a batch (#123, IPC SetFileComment)
 emule_add_test(tst_FileComments    FOLDER "Files")
 emule_add_test(tst_SafeFile        FOLDER "Utils")
@@ -551,6 +552,12 @@ if(EMULE_ED3K)
         LIBRARIES eMule::Ed3k eMule::Ipc)
     target_include_directories(tst_Ed3kNames PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     set_tests_properties(tst_Ed3kNames PROPERTIES TIMEOUT 240)
+    # the media server (Ed3kMediaServer, chaintube.md §5.6): a pinned set version by path over
+    # loopback HTTP, CORS, Host check, ranges, fetch policy
+    emule_add_test(tst_Ed3kMedia FOLDER "Ed3k"
+        SOURCES tst_Ed3kMedia.cpp
+        LIBRARIES eMule::Ed3k)
+    set_tests_properties(tst_Ed3kMedia PROPERTIES TIMEOUT 240)
     # credits (Ed3kCredit: key file, ledger config through a fake JSON-RPC server) and
     # their IPC (Ed3kCreditBridge)
     emule_add_test(tst_Ed3kCredit FOLDER "Ed3k"
@@ -629,6 +636,8 @@ if(EMULE_ED3K)
     # PowerShare on ed3k: the lane, source counts by root, requesters and uploaded bytes
     emule_add_test(tst_Ed3kPowerShare FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kPowerShare PROPERTIES TIMEOUT 400)
+    # endgame trim of ed3k downloads: slow and incomplete streams go (Ed3kJoinBase::endgameDrops)
+    emule_add_test(tst_Ed3kEndgame FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     # filter lists (Ed3kFilters: follow, a FilterFetch answered, judging) and their IPC
     emule_add_test(tst_Ed3kFilters FOLDER "Ed3k"
         SOURCES tst_Ed3kFilters.cpp
@@ -731,6 +740,11 @@ if(EMULE_ED3K)
                 "${CMAKE_SOURCE_DIR}/src/ed3k/Ed3kProxyStore.h"
                 "${CMAKE_SOURCE_DIR}/src/ed3k/Ed3kProxyBudget.cpp")
     target_include_directories(tst_Ed3kProxyStore PRIVATE "${CMAKE_SOURCE_DIR}/src/ed3k")
+    # hoster uploads (docs/hoster-upload.local.md §6): zip volumes, job rules; local builds only
+    if(EMULE_HOSTER_UPLOAD)
+        emule_add_test(tst_HosterUpload FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+        target_include_directories(tst_HosterUpload PRIVATE "${CMAKE_SOURCE_DIR}/src/ed3k")
+    endif()
     # the hoster proxy service on a loopback node: no files while no hoster can proxy
     emule_add_test(tst_Ed3kProxy FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kProxy PROPERTIES TIMEOUT 120)
@@ -778,6 +792,9 @@ if(EMULE_ED3K)
         # candidate files: right and wrong ones of every network, recovery from the wrong
         emule_add_test(tst_Ed3kCandidates FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)
         set_tests_properties(tst_Ed3kCandidates PROPERTIES TIMEOUT 600)
+        # an ed3k download fed by the torrent/post/hoster links of its sets (loopback mocks)
+        emule_add_test(tst_Ed3kAliasHelpers FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt eMule::Usenet)
+        set_tests_properties(tst_Ed3kAliasHelpers PROPERTIES TIMEOUT 900)
         # candidates on the real networks (EMULE_CANDIDATE_LIVE=1 and more in .env)
         if(TARGET emulecored)
             emule_add_test(tst_Ed3kCandidatesLive FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)
@@ -786,6 +803,21 @@ if(EMULE_ED3K)
             set_tests_properties(tst_Ed3kCandidatesLive PROPERTIES LABELS "live" TIMEOUT 6000)
             set_property(TEST tst_Ed3kCandidatesLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=3000000")
         endif()
+    endif()
+    # ed3k row of known eD2K hash → one eD2K download fed from ed3k, real networks (EMULE_ED3K_JOIN_LIVE=1)
+    if(TARGET emulecored)
+        emule_add_test(tst_Ed3kEd2kJoinLive FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+        add_dependencies(tst_Ed3kEd2kJoinLive emulecored)
+        target_compile_definitions(tst_Ed3kEd2kJoinLive PRIVATE EMULECORED_PATH=$<TARGET_FILE:emulecored>)
+        set_tests_properties(tst_Ed3kEd2kJoinLive PROPERTIES LABELS "live" TIMEOUT 2400 RESOURCE_LOCK ed2k_port)
+        set_property(TEST tst_Ed3kEd2kJoinLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=2100000")
+        # live streams end to end: 3 cores on a private ed3k network, ffmpeg HLS, channel search,
+        # ffprobe of the played stream (EMULE_ED3K_STREAM_LIVE=1)
+        emule_add_test(tst_Ed3kLiveStreamLive FOLDER "Ed3k" LIBRARIES eMule::Ipc)
+        add_dependencies(tst_Ed3kLiveStreamLive emulecored)
+        target_compile_definitions(tst_Ed3kLiveStreamLive PRIVATE EMULECORED_PATH=$<TARGET_FILE:emulecored>)
+        set_tests_properties(tst_Ed3kLiveStreamLive PROPERTIES LABELS "live" TIMEOUT 900)
+        set_property(TEST tst_Ed3kLiveStreamLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=840000")
     endif()
 endif()
 
@@ -1039,6 +1071,7 @@ emule_add_test(tst_Ed3kOwnSetDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellDialogs.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSetAuthorDialogs.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"
@@ -1162,6 +1195,7 @@ if(EMULE_BITTORRENT)
                 # Torrent Creator (#191) and the folder picker it opens
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/TorrentCreatorDialog.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FolderPickerDialog.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/controls/TreeLoadSpinner.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/FolderTreeModel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/FolderLister.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/TorrentOptionsDialog.cpp"
@@ -1451,6 +1485,7 @@ if(EMULE_HOSTER_JD)
         SOURCES tst_HosterPanel.cpp
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/LinkGrabberPanel.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterUploadsPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/StatusFilterBar.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/HosterPuzzleDialog.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
@@ -1722,6 +1757,7 @@ emule_add_test(tst_SharedFilesModel FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadListModel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/FilterEdit.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/HashProgressBar.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/SharedFilesModel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
@@ -1850,6 +1886,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/TorrentCreatorDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/CheckComboBox.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FolderPickerDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/TreeLoadSpinner.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/FolderLister.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ToolbarCustomizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/AccordionSidebar.cpp"
@@ -1944,6 +1981,18 @@ target_include_directories(tst_ListKeys PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_ListKeys PRIVATE Qt6::Widgets)
+
+# Slow-disk hint (DiskWaitWatch, TreeLoadSpinner) and FolderLister's worker-thread path checks
+emule_add_test(tst_DiskWaitWatch FOLDER "Gui"
+    SOURCES tst_DiskWaitWatch.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/DiskWaitWatch.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FolderLister.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/TreeLoadSpinner.cpp")
+target_include_directories(tst_DiskWaitWatch PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_DiskWaitWatch PRIVATE
+    eMule::Core eMule::Ipc Qt6::Widgets)
 
 # Tray icon download meter — pure painting, so the real source compiles standalone.
 emule_add_test(tst_TrayMeterIcon FOLDER "Gui"

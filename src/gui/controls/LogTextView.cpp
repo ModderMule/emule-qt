@@ -82,13 +82,25 @@ void LogTextView::contextMenuEvent(QContextMenuEvent* event)
 {
     // MFC: CHTRichEditCtrl::OnContextMenu — srchybrid/HTRichEditCtrl.cpp:537.
     const std::unique_ptr<QMenu> menu(createStandardContextMenu(event->pos()));
+    if (m_clearHandler) {
+        // MFC MP_REMOVEALL
+        menu->addSeparator();
+        QAction* clear = menu->addAction(tr("Clear Log"));
+        clear->setEnabled(!document()->isEmpty());
+        connect(clear, &QAction::triggered, this, [this] { m_clearHandler(); });
+    }
+    addAutoScrollAction(menu.get());
+    menu->exec(event->globalPos());
+}
+
+void LogTextView::addAutoScrollAction(QMenu* menu)
+{
     menu->addSeparator();
     QAction* autoScroll = menu->addAction(tr("Autoscroll"));
     autoScroll->setCheckable(true);
     autoScroll->setChecked(m_autoScroll);
     // Toggles the flag only, as there (OnCommand, :554) — no scrolling.
     connect(autoScroll, &QAction::toggled, this, &LogTextView::setAutoScroll);
-    menu->exec(event->globalPos());
 }
 
 void LogTextView::onRangeChanged(int /*min*/, int max)

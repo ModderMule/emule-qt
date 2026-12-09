@@ -126,6 +126,8 @@ public final class ResolverMain {
             m.put("limit", true);
             // takes setTools (ffmpeg paths) at run time
             m.put("tools", true);
+            // uploadSession: a plugin login's cookies, UA, props for the upload worker
+            m.put("uploadSession", true);
             Out.send(m);
             break;
         }
@@ -207,6 +209,9 @@ public final class ResolverMain {
         }
         case "accountCheck":
             start(new AccountTask(id, str(req.get("host")), Account.of(req), Boolean.TRUE.equals(req.get("askLogin"))));
+            break;
+        case "uploadSession":
+            start(new UploadSessionTask(id, str(req.get("host")), Account.of(req)));
             break;
         case "solverAccounts": {
             final List<Map<String, Object>> accs = new ArrayList<Map<String, Object>>();

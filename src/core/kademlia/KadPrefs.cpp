@@ -83,15 +83,18 @@ uint32 KadPrefs::ipAddress() const
 void KadPrefs::setIPAddress(uint32 ip)
 {
     const uint32 previous = m_ip;
+    const bool wasConfirmed = m_ipConfirmed;
     m_ip = ip;
+    m_ipConfirmed = ip != 0;
     m_ipLast = 0;
     m_ipLastFrom = 0;
 
     // Kad outranks the ED2K-derived address in AppContext::publicIP(), so a new
     // value here changes our effective public IP and invalidates every server
     // UDP key — and nothing calls AppContext::setPublicIP() to notice.
-    if (m_ip != previous && m_ip != 0) {
+    if (m_ip != 0 && (m_ip != previous || !wasConfirmed))
         theApp.onEffectivePublicIPChanged(m_ip);
+    if (m_ip != previous && m_ip != 0) {
         // a real change, not the first address: NAT mappings and peers' view of us moved
         if (previous != 0)
             if (auto* kad = Kademlia::instance())
@@ -107,6 +110,11 @@ bool KadPrefs::reportIPAddress(uint32 ip, uint32 reporter)
         // still the same: a lone other claim before this was wrong
         m_ipLast = 0;
         m_ipLastFrom = 0;
+        // a node of this session agrees with the saved address: usable as our key IP now
+        if (!m_ipConfirmed) {
+            m_ipConfirmed = true;
+            theApp.onEffectivePublicIPChanged(m_ip);
+        }
     } else if (ip != m_ipLast) {
         m_ipLast = ip;
         m_ipLastFrom = reporter;

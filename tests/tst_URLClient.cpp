@@ -74,6 +74,7 @@ public:
     QList<QByteArray> ranges;   ///< every Range value asked for, in order
     int redirects = 0;
     QByteArray redirectTarget;  ///< where "/elsewhere" sends the client
+    qint64 stallAfter = -1;     ///< >= 0: send this much of each body, then hold
 
 private:
     void serve(QTcpSocket* sock)
@@ -110,7 +111,8 @@ private:
             sock->write("HTTP/1.1 206 Partial Content\r\nContent-Length: "
                         + QByteArray::number(last - first + 1) + "\r\nContent-Range: bytes "
                         + range + '/' + QByteArray::number(m_content.size()) + "\r\n\r\n");
-            sock->write(m_content.mid(first, last - first + 1));
+            const qint64 len = stallAfter >= 0 ? qMin(stallAfter, last - first + 1) : last - first + 1;
+            sock->write(m_content.mid(first, len));
         }
     }
 
@@ -140,6 +142,7 @@ private slots:
     void fetch_overHttps_data();
     void fetch_overHttps();
     void fetch_triesTheNextAddressWhenAConnectFails();
+    void fetch_followsAPlayersSeek();
 };
 
 // ---------------------------------------------------------------------------
@@ -487,6 +490,53 @@ void tst_URLClient::fetch_triesTheNextAddressWhenAConnectFails()
     QTRY_COMPARE_WITH_TIMEOUT(client.transferredDown(), static_cast<uint64>(content.size()), 10000);
     QCOMPARE(client.connectAddress(), Address::fromString(QStringLiteral("::1")));
     QCOMPARE(server.ranges, QList<QByteArray>{"0-" + QByteArray::number(content.size() - 1)});
+
+    pf.removeSource(&client);
+    client.setReqFile(nullptr);
+}
+
+void tst_URLClient::fetch_followsAPlayersSeek()
+{
+    // A player seeks while the web seed is in the middle of a long range: HTTP has no
+    // cancel, so the range is dropped and asked anew from the player's byte
+    const bool savedFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restore = qScopeGuard([savedFilter] { thePrefs.setFilterLANIPs(savedFilter); });
+
+    const QByteArray content(static_cast<qsizetype>(PARTSIZE * 4), 'x');
+    RangeServer server(content);
+    server.stallAfter = 64 * 1024;
+    QVERIFY(server.port() != 0);
+
+    eMule::testing::TempDir tmp;
+    PartFile pf;
+    pf.setFileName(QStringLiteral("movie.mkv"));
+    pf.setFileSize(static_cast<uint64>(content.size()));
+    QVERIFY(pf.createPartFile(tmp.path()));
+
+    URLClient client;
+    QVERIFY(client.setUrl(QStringLiteral("http://127.0.0.1:%1/file").arg(server.port()),
+                          Address::fromString(QStringLiteral("127.0.0.1"))));
+    client.setRequestFile(&pf);
+    pf.addSource(&client);
+    QVERIFY(client.tryToConnect(true));
+    QTRY_COMPARE_WITH_TIMEOUT(client.transferredDown(), uint64{64 * 1024}, 10000);
+    QCOMPARE(server.ranges.size(), 1);
+    QVERIFY(server.ranges.first().startsWith("0-"));
+
+    // still on its way to the player's byte: kept
+    QCOMPARE(pf.playFrom(64 * 1024 + 100), uint64{64 * 1024 + 100});
+    client.checkDownloadTimeout();
+    QTest::qWait(300);
+    QCOMPARE(server.ranges.size(), 1);
+
+    // a seek far ahead: a new range from there
+    const uint64 seek = PARTSIZE * 3 + 4096;
+    QCOMPARE(pf.playFrom(seek), seek);
+    QTest::qWait(1100);   // one look a second
+    client.checkDownloadTimeout();
+    QTRY_COMPARE_WITH_TIMEOUT(server.ranges.size(), 2, 10000);
+    QVERIFY2(server.ranges.last().startsWith(QByteArray(QByteArray::number(seek) + "-")), server.ranges.last().constData());
 
     pf.removeSource(&client);
     client.setReqFile(nullptr);

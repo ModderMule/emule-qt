@@ -2,6 +2,7 @@
 /// @brief Wire formats of the Lugdunum, eNode-go PR_NAT and Kad buddy rendezvous paths.
 
 #include "NatTestEnv.h"
+#include "TestHelpers.h"
 
 #include "app/AppContext.h"
 #include "crypto/MD5Hash.h"
@@ -62,7 +63,7 @@ void logInLugdunum(HubFixture& f)
 QByteArray serverDatagram(uint8 opcode, const QByteArray& payload)
 {
     QByteArray b;
-    b.append(char(OP_EDONKEYPROT));
+    b.append(eMule::testing::byteChar(OP_EDONKEYPROT));
     b.append(char(opcode));
     b.append(payload);
     return b;
@@ -134,6 +135,7 @@ private slots:
     void lugdunum_requestIsObfuscatedToObfPort();
     void lugdunum_tcpNotice_targetAnswersMutually();
     void lugdunum_noticeWithHash();
+    void lugdunum_sameIdOtherServer_notOurAnswer();
     void lugdunum_udpNotice_plainAndObfuscated();
     void lugdunum_otherServerDatagram_notConsumed();
     void lugdunum_selfNotice_ignored();
@@ -319,6 +321,32 @@ void tst_NatRendezvousPaths::lugdunum_noticeWithHash()
     logInLugdunum(g);
     g.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 55, 0x01).left(10));
     QVERIFY(g.hub->attempts().empty());
+}
+
+// A LowID is only unique per server: an 0xA7 from another server naming the same number
+// is a different peer calling us, not the answer to our own 0xA6.
+void tst_NatRendezvousPaths::lugdunum_sameIdOtherServer_notOurAnswer()
+{
+    HubFixture f;
+    logInLugdunum(f);
+    QVERIFY(f.hub->start(f.peerOnServer(77, false)));
+    QCOMPARE(f.hub->attempts().size(), size_t{1});
+
+    // The notice arrives on a session with another server (same IP, another port).
+    Server& other = f.env->logIn(kServerIP, kServerPort + 1, SrvTcpFlag::LugdunumNat);
+    other.setIdChangeLength(24);
+    other.setObfuscationPortUDP(kObfPort);
+    other.setUDPFlags(SrvUdpFlag::UdpObfuscation);
+    other.setServerKeyUDP(kServerKey);
+    QVERIFY(f.hub->handleServerTcp(OP_NAT_CALLBACKREQUESTED, notice(kPeerIP, kPeerUdp, 77, 0x01)));
+
+    const auto list = f.hub->attempts();
+    qDebug() << "input: our 0xA6 for 77 on :4661, 0xA7 for 77 from :4662; output: attempts" << list.size();
+    QCOMPARE(list.size(), size_t{2});
+    QCOMPARE(list[0]->role, Role::Requester);
+    QCOMPARE(list[0]->state, Attempt::State::Requested);   // not answered by the stranger
+    QCOMPARE(list[1]->role, Role::Target);
+    QCOMPARE(list[1]->peer.serverPort, uint16(kServerPort + 1));
 }
 
 void tst_NatRendezvousPaths::lugdunum_udpNotice_plainAndObfuscated()
@@ -1447,8 +1475,8 @@ void tst_NatRendezvousPaths::kad_buddyRelay_sendsHint()
     QCOMPARE(h.size(), 56);
     QCOMPARE(uint8(h[0]), uint8{1});
     QCOMPARE(h.mid(1, 16), hashBytes(served.hash));
-    QCOMPARE(h.mid(17, 16), QByteArray(16, char(0xB0)));
-    QCOMPARE(h.mid(33, 16), QByteArray(16, char(0xF0)));
+    QCOMPARE(h.mid(17, 16), QByteArray(16, '\xB0'));
+    QCOMPARE(h.mid(33, 16), QByteArray(16, '\xF0'));
     QCOMPARE(Address::fromNetworkOrder(peekUInt32(bytes(h) + 49)), kPeerIP);
     QCOMPARE(peekUInt16(bytes(h) + 53), kPeerUdp);
     QCOMPARE(uint8(h[55]), uint8{CONNECT_OPT_CRYPT_SUPPORTED});
@@ -1499,7 +1527,7 @@ void tst_NatRendezvousPaths::kad_servedRefresh_hintsAgainWhenMoved()
     auto hints = f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT);
     QCOMPARE(hints.size(), size_t{1});
     QCOMPARE(hints[0].to, requester);
-    QCOMPARE(hints[0].payload.mid(17, 16), QByteArray(16, char(0xB0)));
+    QCOMPARE(hints[0].payload.mid(17, 16), QByteArray(16, '\xB0'));
     QCOMPARE(peekUInt16(bytes(hints[0].payload) + 53), uint16{40000});
     kad->onServedRefresh(moved);
     QCOMPARE(f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT).size(), size_t{1});

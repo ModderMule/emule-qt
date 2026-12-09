@@ -36,6 +36,9 @@ protected:
     void onAccepted() override;
 
 private:
+    /// Asks the core which of @p keys it removed before (GetTorrentKnownTypes, kept while
+    /// "remember cancelled downloads"); those only after a Yes, as an eD2K paste does.
+    void confirmAndSend(const QStringList& keys, const QHash<QString, QByteArray>& fileData);
     void sendAll(const QStringList& keys, const QHash<QString, QByteArray>& fileData);
 
     IpcClient* m_ipc = nullptr;

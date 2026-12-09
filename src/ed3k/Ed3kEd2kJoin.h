@@ -16,6 +16,14 @@
 /// A guessed root (Ed3kCandidates: same size, like name; no ALIAS): the same pair trust, but
 /// until it is trusted only kCandidateParts parts take its bytes, and the first one failing
 /// MD4 makes it false, whatever else the part held. The eD2K hash of the download always wins.
+///
+/// An ed3k file whose eD2K hash is known (search row, link: FileInfo's `ed2k`) is added here as
+/// one eD2K download (addDownload): eD2K sources from servers/Kad, ed3k ones by its root, tried
+/// at once (pair Unknown, trusted as an ALIAS-found one).
+///
+/// The root in use (addDownload's, ALIAS-found, trusted guess) is kept in ed2k/roots.tsv until
+/// the download completes, is removed or the pair turns false: a restart takes it again, no
+/// alias search (none may publish an `ed2k` ALIAS for it).
 
 #include "Ed3kJoinBase.h"
 
@@ -29,6 +37,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -61,6 +70,15 @@ public:
     /// A root another download of this node holds (plain ed3k downloads): not opened here.
     void setRootTaken(std::function<bool(const ffi::Root&)> taken) { m_rootTaken = std::move(taken); }
 
+    /// An ed3k file of known eD2K hash as one eD2K download fed from both networks (§14.4),
+    /// @p root used at once. false: not for here (join off, eD2K off, hiding, declined, a plain
+    /// ed3k download of the root): the caller adds a plain ed3k download. Error: refused.
+    std::expected<bool, QString> addDownload(const ffi::Root& root, const QByteArray& md4, std::uint64_t size,
+                                             const QString& name, int category, bool paused);
+    /// The root addDownload seeded or a former run used for @p md4, not taken yet (the download
+    /// paused, join stopped).
+    [[nodiscard]] std::optional<ffi::Root> seededRoot(const QByteArray& md4) const;
+
     /// AppContext::ed3kHint: a download source about to be asked (§14.2).
     AppContext::Ed3kHint offerHint(UpDownClient& client, bool wait);
     /// AppContext::partVerdict, queued by the daemon: eD2K part @p part of @p md4.
@@ -81,6 +99,8 @@ public:
         int transferring = 0;     ///< of them holding a slot
         int a4af = 0;             ///< peers serving another file first (§12.5)
         std::uint64_t size = 0;   ///< size of the ed2k alias (md4 ‖ size) looked up
+        /// ed3k streams holding each eD2K part (every 4 MiB piece it spans); empty: no FileStatus yet
+        std::vector<std::uint16_t> partSources;
     };
     /// nullopt: not tracked (paused, stopped, complete, join off).
     [[nodiscard]] std::optional<FileInfo> infoOf(const QByteArray& md4) const;
@@ -200,6 +220,12 @@ private:
     void releaseHint(Hint& h, Ed3kRoute route);
     void releaseHints(File& f);
     void shareVerified(File& f);
+    /// roots.tsv: md4 → root kept over a restart
+    void loadSavedRoots();
+    void saveRoot(const QByteArray& md4, const ffi::Root& root);
+    void unsaveRoot(const QByteArray& md4);
+    void writeSavedRoots() const;
+    [[nodiscard]] QString savedRootsPath() const;
     [[nodiscard]] bool blockServable(const File& f, const PartFile& pf, std::uint64_t off) const;
     [[nodiscard]] std::uint64_t blockEnd(const File& f, std::uint64_t off) const;
 
@@ -207,6 +233,10 @@ private:
     bool m_enabled = true;
     std::function<bool(const ffi::Root&)> m_rootTaken;
     std::map<QByteArray, File> m_files;
+    /// addDownload: md4 → root, taken when the file is tracked (ensureFile)
+    std::map<QByteArray, ffi::Root> m_seeded;
+    /// roots in use, kept over a restart (roots.tsv)
+    std::map<QByteArray, ffi::Root> m_saved;
     std::map<std::uint32_t, QByteArray> m_searches;
     QTimer m_tick;
     int m_aliasPercent = 0;

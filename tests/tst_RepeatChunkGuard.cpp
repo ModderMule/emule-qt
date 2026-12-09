@@ -23,11 +23,14 @@ std::array<uint8, 16> hashOf(uint8 seed)
 
 // Send [start, end) in EMBLOCKSIZE blocks.
 void sendRange(RepeatChunkGuard& g, const uint8* user, const uint8* file, uint64 size,
-               uint64 start, uint64 end)
+               uint64 start, uint64 end, uint64 now = getTickCount())
 {
     for (uint64 o = start; o < end; o += EMBLOCKSIZE)
-        g.noteSent(user, file, size, o, std::min<uint64>(o + EMBLOCKSIZE, end));
+        g.noteSent(user, file, size, o, std::min<uint64>(o + EMBLOCKSIZE, end), now);
 }
+
+constexpr uint64 kT0 = uint64{1} << 40;
+constexpr uint64 kHour = 60ull * 60 * 1000;
 
 } // namespace
 
@@ -43,6 +46,10 @@ private slots:
     void blockAcrossPartBoundary();
     void peersAndFilesSeparate();
     void lruEviction();
+    void oldDeliveriesExpire();
+    void staleCoverageDropped();
+    void lastDeliveryTick();
+    void pruneDropsExpiredPairs();
 };
 
 void tst_RepeatChunkGuard::fullPartCounts()
@@ -139,6 +146,62 @@ void tst_RepeatChunkGuard::lruEviction()
     g.noteSent(newcomer.data(), f.data(), PARTSIZE, 0, EMBLOCKSIZE);
     QCOMPARE(g.count(), RepeatChunkGuard::kMaxEntries);
     QCOMPARE(g.deliveries(first.data(), f.data(), 0), 0u);   // oldest dropped
+}
+
+void tst_RepeatChunkGuard::oldDeliveriesExpire()
+{
+    // Two copies 13 h apart are never both inside the 12 h window
+    RepeatChunkGuard g;
+    const auto u = hashOf(1), f = hashOf(2);
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0);
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0 + 13 * kHour);
+    QCOMPARE(g.deliveries(u.data(), f.data(), 0, kT0 + 13 * kHour), 1u);
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0 + 14 * kHour);
+    QCOMPARE(g.deliveries(u.data(), f.data(), 0, kT0 + 14 * kHour), 2u);
+    QCOMPARE(g.deliveries(u.data(), f.data(), 0, kT0 + 25 * kHour + kHour / 2), 1u);
+    QCOMPARE(g.deliveries(u.data(), f.data(), 0, kT0 + 27 * kHour), 0u);
+}
+
+void tst_RepeatChunkGuard::staleCoverageDropped()
+{
+    // Half a part days ago plus the other half now is no delivery
+    RepeatChunkGuard g;
+    const auto u = hashOf(1), f = hashOf(2);
+    const uint64 half = PARTSIZE / 2;
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, half, kT0);
+    sendRange(g, u.data(), f.data(), PARTSIZE, half, PARTSIZE, kT0 + 48 * kHour);
+    QCOMPARE(g.deliveries(u.data(), f.data(), 0, kT0 + 48 * kHour), 0u);
+}
+
+void tst_RepeatChunkGuard::lastDeliveryTick()
+{
+    RepeatChunkGuard g;
+    const auto u = hashOf(1), f = hashOf(2);
+    QCOMPARE(g.lastDelivery(u.data(), f.data(), 0, kT0), uint64{0});
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0);
+    sendRange(g, u.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0 + kHour);
+    QCOMPARE(g.lastDelivery(u.data(), f.data(), 0, kT0 + 2 * kHour), kT0 + kHour);
+    QCOMPARE(g.lastDelivery(u.data(), f.data(), 0, kT0 + 14 * kHour), uint64{0});
+}
+
+void tst_RepeatChunkGuard::pruneDropsExpiredPairs()
+{
+    RepeatChunkGuard g;
+    const auto old = hashOf(1), fresh = hashOf(3), partial = hashOf(5), f = hashOf(2);
+    sendRange(g, old.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0);
+    sendRange(g, fresh.data(), f.data(), PARTSIZE, 0, PARTSIZE, kT0 + 10 * kHour);
+    g.noteSent(partial.data(), f.data(), PARTSIZE, 0, EMBLOCKSIZE, kT0);
+    QCOMPARE(g.count(), std::size_t{3});
+
+    g.prune(kT0 + 13 * kHour);
+    QCOMPARE(g.count(), std::size_t{1});
+    QCOMPARE(g.deliveries(fresh.data(), f.data(), 0, kT0 + 13 * kHour), 1u);
+
+    // A partial piece re-adds the pair; 13 h later it and the fresh pair are stale
+    g.noteSent(old.data(), f.data(), PARTSIZE, 0, EMBLOCKSIZE, kT0 + 13 * kHour);
+    QCOMPARE(g.count(), std::size_t{2});
+    g.prune(kT0 + 26 * kHour);
+    QCOMPARE(g.count(), std::size_t{0});
 }
 
 QTEST_MAIN(tst_RepeatChunkGuard)

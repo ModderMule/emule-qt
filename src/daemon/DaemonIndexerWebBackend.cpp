@@ -111,4 +111,20 @@ void DaemonIndexerWebBackend::grab(quint32 searchId, const QString& resultId, co
     });
 }
 
+QString DaemonIndexerWebBackend::saveAccounts(const QList<IndexerConfig>& configs)
+{
+    QString error = saveIndexerConfigs(configs);
+    if (error.isEmpty() && m_onAccountsChanged)
+        m_onAccountsChanged();
+    return error;
+}
+
+QString DaemonIndexerWebBackend::testAccount(const IndexerConfig& config,
+                                             std::function<void(const TestResult&)> done)
+{
+    return testIndexerAccount(config, [done = std::move(done)](const IndexerTestOutcome& out) {
+        done({.ok = out.ok, .message = out.message, .error = out.error});
+    });
+}
+
 } // namespace eMule

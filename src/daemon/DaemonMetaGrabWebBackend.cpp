@@ -17,6 +17,7 @@
 #include "prefs/Preferences.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
+#include "utils/Log.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -144,6 +145,21 @@ void addFetched(const MetaRow& row, const std::vector<MetaRow>& picked, const QS
     }
 }
 
+/// The .torrent is gone or refused: the row's magnet still names it. False without one.
+bool addViaMagnet(const MetaRow& row, const QString& reason, const std::function<void(bool, const QString&)>& done)
+{
+    if (!row.isTorrent() || row.magnet.isEmpty())
+        return false;
+    const auto [ok, data] = askBridge(BtBridge::handleRequest, IpcMsgType::AddMagnet, {row.magnet, QString(), false});
+    const QCborMap m = data.toMap();
+    const bool added = ok && m.value(QStringLiteral("outcome")).toInteger(4) <= 1;   // Added, Duplicate
+    if (added)
+        logWarning(QStringLiteral("Web search: no .torrent for \"%1\" from the server (%2), added via magnet link")
+                       .arg(row.name, reason));
+    done(added, ok ? m.value(QStringLiteral("message")).toString() : QStringLiteral("BitTorrent engine unavailable"));
+    return true;
+}
+
 } // namespace
 
 void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows,
@@ -164,7 +180,9 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
     }
     const MetaRow row = picked.front();
     if (!row.target) {
-        done(false, handlerText("The server of this result offers no download service."));
+        const QString reason = handlerText("The server of this result offers no download service.");
+        if (!addViaMagnet(row, reason, done))
+            done(false, reason);
         return;
     }
     // a whole-set row among them: everything
@@ -176,7 +194,8 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
                                                           const QCborMap& /*meta*/,
                                                           const enodemeta::pb::MetaFile& file) {
         if (status != Ipc::MetaStatus::Ok) {
-            done(false, error);
+            if (!addViaMagnet(row, error, done))
+                done(false, error);
             return;
         }
         addFetched(row, picked, name, file, done);

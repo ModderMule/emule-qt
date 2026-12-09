@@ -9,6 +9,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "dialogs/Ed3kSellDialogs.h"
+#include "dialogs/Ed3kSetAuthorDialogs.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/MenuUtils.h"
 #include "utils/StringUtils.h"
@@ -45,6 +46,8 @@ QString kindText(qint64 kind)
         return Ed3kOwnSetsView::tr("Hidden");
     case 3:
         return Ed3kOwnSetsView::tr("Paid");
+    case 4:
+        return Ed3kOwnSetsView::tr("Part");
     default:
         return Ed3kOwnSetsView::tr("Open");
     }
@@ -140,8 +143,39 @@ void Ed3kOwnSetsView::addSetActions(QMenu* menu, const QString& id)
     if (!offerKey.isEmpty())
         menu->addAction(offerKey == QLatin1String("Anonymous") ? tr("Share Under Anonymous Key...") : tr("Share Under Node Key..."),
                         this, [this, id, offerKey] { shareUnderKey(id, offerKey); });
+    // multi-author-set.md: rules of parts, co-owners, handed folders; a part: its certificate
+    const qint64 kind = row.value(QStringLiteral("kind")).toInteger();
+    const bool coOwned = row.value(QStringLiteral("coOwned")).toBool();
+    menu->addSeparator();
+    if (kind == 4) {
+        menu->addAction(tr("Certificate..."), this, [this, id] { editPartCert(id); });
+        menu->addAction(tr("Copy Author Key"), this, [row] {
+            QApplication::clipboard()->setText(row.value(QStringLiteral("authorKey")).toString());
+        });
+    } else if (have) {
+        menu->addAction(tr("Visitor Parts..."), this, [this, id] { editOpenRules(id); })->setEnabled(kind != 2 && !coOwned);
+        menu->addAction(tr("Co-owners..."), this, [this, id] { editCoOwners(id); })->setEnabled(kind == 1 && !coOwned);
+        menu->addAction(tr("Hand Over Folder..."), this, [this, id] { handOverFolder(id); })->setEnabled(kind != 2 && !coOwned);
+        const QCborArray mounts = row.value(QStringLiteral("mounts")).toArray();
+        if (!mounts.isEmpty()) {
+            QMenu* back = menu->addMenu(tr("Take Back Folder"));
+            for (const auto& v : mounts) {
+                const QString path = v.toMap().value(QStringLiteral("path")).toString();
+                back->addAction(path, this, [this, id, path] { takeBackFolder(id, path); });
+            }
+        }
+    }
     menu->addSeparator();
     menu->addAction(menuIcon("Delete.ico"), tr("Unpublish..."), this, [this, id] { unpublish(id); })->setEnabled(have && published);
+}
+
+void Ed3kOwnSetsView::addPanelActions(QMenu* menu, QWidget* parent)
+{
+    const bool up = m_ipc && m_ipc->isConnected();
+    menu->addSeparator();
+    menu->addAction(tr("Issue Certificate..."), this, [this, parent] { issueCert(parent); })->setEnabled(up);
+    menu->addAction(tr("Join as Co-owner..."), this, [this, parent] { joinCoOwner(parent); })->setEnabled(up);
+    menu->addAction(tr("My Author Keys..."), this, [this, parent] { showAuthorKeys(parent); })->setEnabled(up);
 }
 
 void Ed3kOwnSetsView::showRows(const QCborArray& sets)
@@ -180,7 +214,15 @@ void Ed3kOwnSetsView::showRows(const QCborArray& sets)
         const qint64 kind = m.value(QStringLiteral("kind")).toInteger();
         // hops.md §1: the user sees which key a set is under
         const bool anon = m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
-        item->setText(ColKind, anon ? tr("%1 (anonymous)").arg(kindText(kind)) : kindText(kind));
+        QString kindLabel = kindText(kind);
+        // multi-author-set.md §1: co-owned (another's set, or one with co-owners)
+        if (m.value(QStringLiteral("coOwned")).toBool())
+            kindLabel = tr("%1 (co-owner)").arg(kindLabel);
+        else if (m.value(QStringLiteral("coOwners")).toArray().size() > 1)
+            kindLabel = tr("%1 (shared)").arg(kindLabel);
+        item->setText(ColKind, anon ? tr("%1 (anonymous)").arg(kindLabel) : kindLabel);
+        if (kind == 4)
+            item->setToolTip(ColKind, m.value(QStringLiteral("partOf")).toString());
         if (kind == 3) {
             const bool hasScope = !m.value(QStringLiteral("scope")).toString().isEmpty();
             item->setText(ColSale, !hasScope                                     ? tr("Not sold")
@@ -382,6 +424,168 @@ void Ed3kOwnSetsView::showError(const QString& what, const IpcMessage& reply)
 {
     const QString error = reply.fieldMap(1).value(QStringLiteral("error")).toString();
     AsyncMessageBox::warning(this, tr("My ed3k Sets"), error.isEmpty() ? what : what + QLatin1Char('\n') + error);
+}
+
+void Ed3kOwnSetsView::controlWith(int action, const QString& id, const QCborValue& arg, const QString& failed)
+{
+    if (!m_ipc)
+        return;
+    IpcMessage req(IpcMsgType::Ed3kOwnSetControl);
+    req.append(qint64(action));
+    req.append(id);
+    req.append(arg);
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), failed](const IpcMessage& r) {
+        if (self && !r.fieldBool(0))
+            self->showError(failed, r);
+    });
+}
+
+void Ed3kOwnSetsView::editOpenRules(const QString& id)
+{
+    const QCborMap row = rowOf(id);
+    const auto rules = Ed3kSetRulesDialog::ask(this, row.value(QStringLiteral("open")).toMap(), row.value(QStringLiteral("title")).toString());
+    if (rules)
+        controlWith(6, id, *rules, tr("The rules of visitor parts were not set."));
+}
+
+void Ed3kOwnSetsView::editCoOwners(const QString& id)
+{
+    if (!m_ipc)
+        return;
+    const QCborMap row = rowOf(id);
+    // the first key is this node's own
+    QStringList others;
+    const QCborArray keys = row.value(QStringLiteral("coOwners")).toArray();
+    for (qsizetype i = 1; i < keys.size(); ++i)
+        others << keys.at(i).toString();
+    bool ok = false;
+    const QString text = QInputDialog::getMultiLineText(this, tr("Co-owners"),
+                                                        tr("Co-owner keys, one per line (they find theirs under My Author Keys). Each "
+                                                           "co-owner publishes new versions of the set on their own. Empty: "
+                                                           "you alone."),
+                                                        others.join(QLatin1Char('\n')), &ok);
+    if (!ok)
+        return;
+    QStringList list;
+    for (const QString& l : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+        if (!l.trimmed().isEmpty())
+            list << l.trimmed();
+    IpcMessage req(IpcMsgType::Ed3kOwnSetControl);
+    req.append(qint64(7));
+    req.append(id);
+    req.append(QCborArray::fromStringList(list));
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), empty = list.isEmpty()](const IpcMessage& r) {
+        if (!self)
+            return;
+        if (!r.fieldBool(0)) {
+            self->showError(tr("The co-owners were not set."), r);
+            return;
+        }
+        const QString invite = r.fieldMap(1).value(QStringLiteral("invite")).toString();
+        if (empty || invite.isEmpty())
+            return;
+        QApplication::clipboard()->setText(invite);
+        AsyncMessageBox::information(self, tr("Co-owners"),
+                                     tr("The invitation was copied to the clipboard. Send it to the co-owners; they open it "
+                                        "with Join as Co-owner."));
+    });
+}
+
+void Ed3kOwnSetsView::handOverFolder(const QString& id)
+{
+    const auto mount = Ed3kSetMountDialog::ask(this);
+    if (mount)
+        controlWith(8, id, *mount, tr("The folder was not handed over."));
+}
+
+void Ed3kOwnSetsView::takeBackFolder(const QString& id, const QString& path)
+{
+    if (QMessageBox::question(this, tr("Take Back Folder"), tr("Take back \"%1\"? It leaves the set with the next version.").arg(path))
+        == QMessageBox::Yes)
+        controlWith(9, id, path, tr("The folder was not taken back."));
+}
+
+void Ed3kOwnSetsView::editPartCert(const QString& id)
+{
+    const QCborMap row = rowOf(id);
+    const QString name = row.value(QStringLiteral("certName")).toString();
+    bool ok = false;
+    const QString cert = QInputDialog::getText(this, tr("Certificate"),
+                                               (name.isEmpty() ? tr("No certificate yet.") : tr("Certified as \"%1\".").arg(name))
+                                                   + QLatin1Char('\n')
+                                                   + tr("Send the issuer your author key (Copy Author Key), then paste the "
+                                                        "certificate here. Empty: none."),
+                                               QLineEdit::Normal, {}, &ok);
+    if (ok)
+        controlWith(10, id, cert.trimmed(), tr("The certificate was not taken."));
+}
+
+void Ed3kOwnSetsView::issueCert(QWidget* parent)
+{
+    const auto in = Ed3kIssueCertDialog::ask(parent);
+    if (!in || !m_ipc)
+        return;
+    IpcMessage req(IpcMsgType::IssueEd3kCert);
+    req.append(in->value(QStringLiteral("authorKey")).toString());
+    req.append(in->value(QStringLiteral("name")).toString());
+    req.append(in->value(QStringLiteral("days")).toInteger());
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), parent = QPointer(parent)](const IpcMessage& r) {
+        if (!self)
+            return;
+        if (!r.fieldBool(0)) {
+            self->showError(tr("No certificate was issued."), r);
+            return;
+        }
+        QApplication::clipboard()->setText(r.fieldMap(1).value(QStringLiteral("cert")).toString());
+        AsyncMessageBox::information(parent ? parent.data() : self.data(), tr("Issue Certificate"),
+                                     tr("The certificate was copied to the clipboard. Send it to the author."));
+    });
+}
+
+void Ed3kOwnSetsView::joinCoOwner(QWidget* parent)
+{
+    if (!m_ipc)
+        return;
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kAuthorKeys), [self = QPointer(this), parent = QPointer(parent)](const IpcMessage& r) {
+        if (!self || !self->m_ipc || !r.fieldBool(0))
+            return;
+        const auto in = Ed3kJoinCoOwnerDialog::ask(parent ? parent.data() : self.data(), r.fieldMap(1).value(QStringLiteral("coOwnerKey")).toString());
+        if (!in)
+            return;
+        IpcMessage req(IpcMsgType::JoinEd3kCoOwner);
+        req.append(in->value(QStringLiteral("invite")).toString());
+        req.append(in->value(QStringLiteral("title")).toString());
+        req.append(in->value(QStringLiteral("folder")).toString());
+        req.append(QCborArray{});
+        self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
+            if (self && !a.fieldBool(0))
+                self->showError(tr("The set was not joined."), a);
+        });
+    });
+}
+
+void Ed3kOwnSetsView::showAuthorKeys(QWidget* parent)
+{
+    if (!m_ipc)
+        return;
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kAuthorKeys), [self = QPointer(this), parent = QPointer(parent)](const IpcMessage& r) {
+        if (!self)
+            return;
+        if (!r.fieldBool(0)) {
+            self->showError(tr("The keys are not available."), r);
+            return;
+        }
+        const QCborMap m = r.fieldMap(1);
+        QStringList items{tr("Co-owner key: %1").arg(m.value(QStringLiteral("coOwnerKey")).toString()),
+                          tr("Issuer key: %1").arg(m.value(QStringLiteral("issuerKey")).toString())};
+        bool ok = false;
+        const QString chosen = QInputDialog::getItem(parent ? parent.data() : self.data(), tr("My Author Keys"),
+                                                     tr("Owners add your co-owner key; sets name your issuer key to take "
+                                                        "authors you certify. Copy:"),
+                                                     items, 0, false, &ok);
+        if (ok)
+            QApplication::clipboard()->setText(chosen.section(QStringLiteral(": "), 1));
+    });
 }
 
 } // namespace eMule

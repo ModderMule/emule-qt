@@ -23,6 +23,7 @@
 #include "controls/TrayMeterIcon.h"
 #include "dialogs/SkinBrowserDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
+#include "utils/RichTextCopy.h"
 #include "dialogs/ImportDownloadsDialog.h"
 #include "dialogs/IPFilterDialog.h"
 #include "dialogs/FirstStartWizard.h"
@@ -128,6 +129,14 @@ namespace eMule {
 namespace {
 bool s_quitWithoutPrompt = false;   // set by quitWithoutPrompt()
 
+#ifdef Q_OS_MACOS
+// Qt's Cocoa tray deletes the entry from Notification Center after msecs; 0 keeps it (#303)
+constexpr int kPopupMs = 0;
+#else
+constexpr int kPopupMs = 5000;   // Linux D-Bus: 0 would mean "never expire"
+#endif
+constexpr qint64 kFreshPopupMs = 10000;   // mac: click this soon = the banner of the latest pop-up
+
 /// Files matching @p filters in @p dir and one folder below (downloaded skin bundles)
 QStringList skinFilesIn(const QString& dir, const QStringList& filters)
 {
@@ -169,12 +178,12 @@ MainWindow::MainWindow(QWidget* parent)
         });
     // .torrent files fetched for search rows, likewise
     Ed2kLinkImporter::setTorrentFileHandler(
-        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& data,
+        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& torrentData,
                                             const QList<int>& wantedFiles, QWidget*) {
             if (!self || !self->m_torrentPanel || !self->requireBitTorrent())
                 return;
             self->switchToTab(TabTorrents);
-            self->m_torrentPanel->addTorrentData(name, data, wantedFiles);
+            self->m_torrentPanel->addTorrentData(name, torrentData, wantedFiles);
         });
     // search rows hand torrents over only while the engine runs
     Ed2kLinkImporter::setTorrentsReady([self = QPointer<MainWindow>(this)] {
@@ -196,11 +205,11 @@ MainWindow::MainWindow(QWidget* parent)
         });
     // container search rows: the fetched .dlc opens in the Hoster tab
     Ed2kLinkImporter::setHosterContainerHandler(
-        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& data, QWidget*) {
+        [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& containerData, QWidget*) {
             if (!self || !self->m_hosterPanel)
                 return;
             self->switchToTab(TabHoster);
-            self->m_hosterPanel->openContainerData(name, data);
+            self->m_hosterPanel->openContainerData(name, containerData);
         });
 #endif
 
@@ -249,6 +258,14 @@ MainWindow::MainWindow(QWidget* parent)
         connect(m_trayIcon, &QSystemTrayIcon::activated,
                 this, &MainWindow::onTrayIconClicked);
         connect(m_trayIcon, &QSystemTrayIcon::messageClicked, this, [this]() {
+#ifdef Q_OS_MACOS
+            // Old entries stay in Notification Center and Qt can't say which was clicked:
+            // own action only for a fresh pop-up with no other one right before it
+            if (m_notificationClick
+                && (m_notificationOverlap || !m_notificationShownAt.isValid()
+                    || m_notificationShownAt.elapsed() >= kFreshPopupMs))
+                m_notificationClick = nullptr;
+#endif
             logDebug(QStringLiteral("Pop-up clicked (%1)")
                          .arg(m_notificationClick ? QStringLiteral("own action") : QStringLiteral("restore")));
             if (m_notificationClick)
@@ -592,6 +609,22 @@ void MainWindow::setIpcClient(IpcClient* ipc)
         connect(ipc, &IpcClient::disconnected, this, [this] { setEd3kStatus({}); });
         connect(ipc, &IpcClient::ed3kStatusChanged, this,
                 [this](const Ipc::IpcMessage& msg) { setEd3kStatus(msg.fieldMap(0)); });
+        // the HighSpeed Credits counters alone (at most 1/s)
+        connect(ipc, &IpcClient::ed3kCreditsChanged, this, [this](const Ipc::IpcMessage& msg) {
+            const QCborMap counters = msg.fieldMap(0);
+            if (m_transferPanel)
+                m_transferPanel->setCreditCounters(counters);
+            if (m_hosterPanel)
+                m_hosterPanel->setCreditCounters(counters);
+        });
+        // a new connection: told again at once
+        connect(ipc, &IpcClient::connected, this, [this] { m_creditsWatchSent.invalidate(); });
+        if (!m_creditsWatch) {
+            m_creditsWatch = new QTimer(this);
+            m_creditsWatch->setInterval(5000);
+            connect(m_creditsWatch, &QTimer::timeout, this, &MainWindow::checkCreditsWatch);
+            m_creditsWatch->start();
+        }
         if (ipc->isConnected())
             requestEd3kStatus();
     }
@@ -1118,7 +1151,11 @@ void MainWindow::showNotification(const QString& title, const QString& message,
     // (NIM_ADD before Explorer's tray was up), so re-add it first
     if (trayInUse() && QSystemTrayIcon::supportsMessages()) {
         if (ensureTrayIconShown()) {
-            m_trayIcon->showMessage(title, message, QSystemTrayIcon::Information, 5000);
+            // two pop-ups close together: a click may be on either, so no own action
+            m_notificationOverlap = m_notificationShownAt.isValid()
+                && m_notificationShownAt.elapsed() < kFreshPopupMs;
+            m_notificationShownAt.start();
+            m_trayIcon->showMessage(title, message, QSystemTrayIcon::Information, kPopupMs);
         } else if (!m_popupDropLogged) {
             m_popupDropLogged = true;
             logWarning(QStringLiteral("Pop-up not shown: tray icon not in the notification area"));
@@ -1944,8 +1981,18 @@ void MainWindow::onSubmitBugReport()
     QPointer<StatisticsPanel> stats = m_statsPanel;
     if (stats)
         stats->refreshTree();
+    // Network Information page, extended view, no VPN pitch; the reply lands before Submit
+    auto netInfo = std::make_shared<QString>();
+    if (m_ipc && m_ipc->isConnected()) {
+        m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetNetworkInfo),
+                           [netInfo](const Ipc::IpcMessage& resp) {
+            if (resp.isValid())
+                *netInfo = RichTextCopy::plainText(NetworkInfoDialog::infoHtml(resp.fieldMap(1), true, false));
+        });
+    }
     BugReportDialog dlg(m_serverPanel->logWidget(), m_ipc ? m_ipc->coreVersion() : QString(),
-                        [stats] { return stats ? stats->treeText(false) : QString(); }, this);
+                        [stats] { return stats ? stats->treeText(false) : QString(); },
+                        [netInfo] { return *netInfo; }, this);
     dlg.exec();
 }
 
@@ -2695,6 +2742,20 @@ void MainWindow::requestEd3kStatus()
     });
 }
 
+void MainWindow::checkCreditsWatch()
+{
+    const bool shown = (m_transferPanel && m_transferPanel->creditsShown()) || (m_hosterPanel && m_hosterPanel->creditsShown());
+    if (!shown || !m_ipc || !m_ipc->isConnected()) {
+        m_creditsWatchSent.invalidate();
+        return;
+    }
+    // the core keeps reading for 75 s after the last one
+    if (m_creditsWatchSent.isValid() && m_creditsWatchSent.elapsed() < 30'000)
+        return;
+    m_creditsWatchSent.start();
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::WatchEd3kCredits));
+}
+
 void MainWindow::setupPages()
 {
     m_pages = new QStackedWidget(this);
@@ -2724,6 +2785,12 @@ void MainWindow::setupPages()
             [this] { showOptionsDialog(OptionsDialog::PageIndexers); });
     connect(m_searchPanel, &SearchPanel::feedOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
+
+    // "Search Keyword" / "Search Hash" from the Kad Incoming Searches lists → SearchPanel
+    connect(m_kadPanel, &KadPanel::searchRequested, this, [this](const QString& expression, int method) {
+        m_searchPanel->startSearchFromExternal(expression, {}, method);
+        switchToTab(TabSearch);
+    });
 
     // Wire "Search Related Files" from TransferPanel → SearchPanel
     connect(m_transferPanel, &TransferPanel::searchRequested,
@@ -3131,12 +3198,12 @@ void MainWindow::pollSpeedHistory()
     });
 }
 
-void MainWindow::applySpeedHistory(const QCborMap& data)
+void MainWindow::applySpeedHistory(const QCborMap& snapshot)
 {
     const auto epoch = static_cast<quint32>(
-        data.value(QStringLiteral("epoch")).toInteger());
+        snapshot.value(QStringLiteral("epoch")).toInteger());
     const auto oldestSeq = static_cast<quint32>(
-        data.value(QStringLiteral("oldestSeq")).toInteger());
+        snapshot.value(QStringLiteral("oldestSeq")).toInteger());
 
     // What we hold is only usable if it is still a prefix of the daemon's history:
     // a different epoch means the daemon restarted or statistics were reset, and an
@@ -3147,7 +3214,7 @@ void MainWindow::applySpeedHistory(const QCborMap& data)
         m_speedEpoch = epoch;
     }
 
-    const QCborArray samples = data.value(QStringLiteral("samples")).toArray();
+    const QCborArray samples = snapshot.value(QStringLiteral("samples")).toArray();
     for (const auto& v : samples) {
         const QCborArray s = v.toArray();
         if (s.size() < 3)

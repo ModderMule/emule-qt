@@ -57,6 +57,7 @@ private:
     QString m_kind;
     QString m_id;
     int m_index = 0;
+    QString m_name;                 ///< the archive's, as the core tells
     QString m_shown;                ///< path and index in the panel
     bool m_passive = false;
     bool m_asked = false;           ///< listed or asked for

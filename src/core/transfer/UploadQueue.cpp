@@ -809,7 +809,7 @@ UploadQueue::QueueAdmission UploadQueue::checkWaitingListAdmission(UpDownClient*
     }
 
     // ed3k §14.4: a dual peer already waiting or served on ed3k gets no 2nd place here
-    if (theApp.isEd3kUploadPeer && client->hasValidHash() && theApp.isEd3kUploadPeer(client->userHash())) {
+    if (servedOverEd3k(client)) {
         logDebug([&]() -> QString { return QStringLiteral("%1: rejected %2 — queued over ed3k already")
                      .arg(QLatin1String(context), client->userName()); });
         return QueueAdmission::Rejected;
@@ -1462,7 +1462,8 @@ void UploadQueue::purgeStaleWaiters(uint64 curTick)
         // not heard from in MAX_PURGEQUEUETIME (1 h), or the file is no longer shared
         const bool stale = curTick >= cur->lastUpRequest() + MAX_PURGEQUEUETIME;
         const bool noFile = m_sharedFiles && !m_sharedFiles->getFileByID(cur->reqUpFileId());
-        if (!stale && !noFile) {
+        // §14.4: queued on ed3k meanwhile, served there only
+        if (!stale && !noFile && !servedOverEd3k(cur)) {
             ++it;
             continue;
         }
@@ -1592,8 +1593,10 @@ void UploadQueue::process()
 
     // Not MFC: MFC purges only when it hands out a slot, so while the line is full gone
     // peers (a restored queue's offline ones above all) kept their place and filled the queue.
-    if (curTick - m_lastWaiterPurge >= kWaiterPurgeMs)
+    if (curTick - m_lastWaiterPurge >= kWaiterPurgeMs) {
+        dropSlotsServedOverEd3k();
         purgeStaleWaiters(curTick);
+    }
 
     // Before the promotion below, so a freed slot is filled in the same pass.
     recycleDeadSlots(curTick);
@@ -1869,6 +1872,29 @@ bool UploadQueue::underfillHasRoom() const
             ++busy;
     }
     return m_uploadingList.empty() || busy * 10 < m_uploadingList.size() * 9;
+}
+
+// ===========================================================================
+// servedOverEd3k / dropSlotsServedOverEd3k (private)
+// ===========================================================================
+
+bool UploadQueue::servedOverEd3k(const UpDownClient* client) const
+{
+    return theApp.isEd3kUploadPeer && client->hasValidHash()
+        && theApp.isEd3kUploadPeer(client->userHash(), client->reqUpFileId());
+}
+
+void UploadQueue::dropSlotsServedOverEd3k()
+{
+    // §14.4 MUST: one network per peer; its ed3k place came after this eD2K slot. The idle
+    // eD2K socket then times out unless we download from it.
+    const std::vector<UpDownClient*> snapshot = m_uploadingList;
+    for (UpDownClient* cur : snapshot) {
+        if (!servedOverEd3k(cur))
+            continue;
+        logDebug([&]() -> QString { return QStringLiteral("eD2K slot of %1 ended: served over ed3k").arg(cur->userName()); });
+        removeFromUploadQueue(cur, QStringLiteral("Served over ed3k"));
+    }
 }
 
 } // namespace eMule

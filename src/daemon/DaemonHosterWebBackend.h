@@ -30,6 +30,11 @@ public:
     [[nodiscard]] std::optional<QCborMap> proxyBuy(quint32 id) const override;
     [[nodiscard]] QCborMap proxyCache() const override;
     QString proxyCacheAction(CacheAction action, const QString& link, qint64 size, const QString& folder) override;
+    [[nodiscard]] std::optional<QCborMap> uploads() const override;
+    [[nodiscard]] std::optional<QCborMap> uploadHosts() const override;
+    std::expected<QStringList, QString> startUpload(const QStringList& md4s, const QStringList& hosts, int mode) override;
+    QString uploadAction(const QString& id, const QString& op) override;
+    QString uploadKeep(const QStringList& md4s, bool keep) override;
 
 private:
     /// The data of a successful Result (null when it has none), else nullopt.

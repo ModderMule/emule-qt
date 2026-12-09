@@ -41,6 +41,7 @@ class QVBoxLayout;
 namespace eMule {
 
 class CategoryTabBar;
+class ClientFilterProxy;
 class ClientListModel;
 struct ClientRow;
 class DownloadListModel;
@@ -51,6 +52,7 @@ class IpcClient;
 class PanelPoller;
 class FilterEdit;
 class HighSpeedCreditsLabel;
+class SortValueProxy;
 class StatusFilterBar;
 class TransferToolbar;
 
@@ -68,6 +70,10 @@ public:
     /// ed3k node / anonymous key running; "Move to ... ed3k Key" is greyed without them.
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
     void setCreditStatus(const QCborMap& credit);
+    /// PushEd3kCredits: the counters alone.
+    void setCreditCounters(const QCborMap& counters);
+    /// Whether the HighSpeed Credits counter is on screen (the core reads the balance more often).
+    [[nodiscard]] bool creditsShown() const;
     void setEd3kKeyState(const Ed3kKeyState& st) { m_ed3kKeyState = st; }
 
     /// Switch the bottom pane by index (0=Uploading, 1=Downloading, 2=On Queue, 3=Known, 4=Forwarding).
@@ -137,7 +143,7 @@ private:
     QToolBar* createActionToolbar();
     void setDownloadToolbarShown(bool shown);
     /// The view every client list is: sorted proxy, not mounted. @p model's columns are bound by the caller.
-    ListTreeView* createListView(QAbstractItemModel* model);
+    ListTreeView* createListView(QAbstractItemModel* model, SortValueProxy* proxy);
     void createForwardingView();
     void onForwardingContextMenu(const QPoint& pos);
     QTreeView* createClientView(ClientListModel* model, const QString& headerKey,
@@ -250,6 +256,18 @@ private:
     /// The downloads' status filter row: its counts, and a click.
     void updateStatusFilterCounts();
     void setStatusFilter(int filter);
+    /// The client list in the top pane, -1: Downloads.
+    [[nodiscard]] int topClientView() const
+    {
+        return m_topView == TopView::Downloads ? -1 : m_topView - TopView::TopClientFirst;
+    }
+    /// The client lists' network filter row (ext controls, top pane only): buttons, checked one, rows.
+    void applyNetworkFilters();
+    void updateNetworkCounts();
+    void setNetworkFilter(int filter);
+    [[nodiscard]] static ClientFilterProxy* networkProxy(const ClientSlot& slot);
+    /// The network is on and its clients can be in the lists (torrent, usenet: joined with ed3k).
+    [[nodiscard]] static bool networkFilterAvailable(int filter);
     /// "Disable Known Clients list" / "Disable Queue list" for one client list; Forwarding
     /// without "Show more controls".
     [[nodiscard]] static bool isListDisabled(int clientView);
@@ -323,6 +341,7 @@ private:
     // Category tab bar — only meaningful while the top pane shows Downloads
     CategoryTabBar* m_categoryTabBar = nullptr;
     StatusFilterBar* m_statusFilterBar = nullptr;   ///< under the header, Downloads only
+    StatusFilterBar* m_networkFilterBar = nullptr;  ///< under the header, client lists but Forwarding
     FilterEdit* m_textFilter = nullptr;             ///< #282: header row, Downloads + ext controls only
 
     // Pane content areas and the view each currently holds

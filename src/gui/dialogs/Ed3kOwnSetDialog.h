@@ -30,7 +30,7 @@ class Ed3kOwnSetDialog : public RememberedSizeDialog {
 
 public:
     /// IPC kinds (GetEd3kOwnSets)
-    enum Kind { Open = 1, Hidden = 2, Paid = 3 };
+    enum Kind { Open = 1, Hidden = 2, Paid = 3, Part = 4 };
 
     /// @p files: core paths that start in the set; @p folder: a folder set (no file lists).
     Ed3kOwnSetDialog(IpcClient* ipc, const QStringList& files, const QString& folder, QWidget* parent = nullptr);
@@ -69,6 +69,11 @@ private:
     QComboBox* m_kind = nullptr;
     QPushButton* m_termsButton = nullptr;
     QLabel* m_kindNote = nullptr;
+    /// Part (multi-author-set.md §3.3): the open set's link and a certificate
+    QWidget* m_partBox = nullptr;
+    QLineEdit* m_partLink = nullptr;
+    QLineEdit* m_partCert = nullptr;
+    QWidget* m_extsRow = nullptr;
     QPushButton* m_saveButton = nullptr;
     std::optional<QCborMap> m_terms;
     QCborMap m_defaults;   ///< GetEd3kSelling defaults of a new offer

@@ -5,12 +5,14 @@
 #include "PathUtils.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QMutex>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QStorageInfo>
 
 #if defined(Q_OS_WIN)
@@ -139,9 +141,40 @@ std::uint64_t freeDiskSpace(const QString& path)
     return tryFreeDiskSpace(path).value_or(0);
 }
 
+bool volumeMissing(const QString& path)
+{
+    if (path.isEmpty())
+        return false;
+    QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#if defined(Q_OS_WIN)
+    // "//server/share/…": the climb below ends at "/", the current drive's root, which exists
+    if (probe.startsWith(QLatin1String("//")) && !probe.startsWith(QLatin1String("//?/"))
+        && !probe.startsWith(QLatin1String("//./"))) {
+        const qsizetype server = probe.indexOf(u'/', 2);
+        const qsizetype share = server < 0 ? -1 : probe.indexOf(u'/', server + 1);
+        return !QFileInfo::exists(share < 0 ? probe : probe.left(share));
+    }
+#endif
+    while (!QFileInfo::exists(probe)) {
+        const QString parent = QFileInfo(probe).absolutePath();
+        if (parent == probe)
+            return true;   // a drive or share root gone
+        probe = parent;
+        // the first folder that exists holds mounted volumes: the one below it is unplugged
+        static const QRegularExpression kMountParent(
+            QStringLiteral("^(/Volumes|/mnt|/media|/media/[^/]+|/run/media/[^/]+)$"));
+        if (kMountParent.match(probe).hasMatch())
+            return true;
+    }
+    return false;
+}
+
 std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path)
 {
     if (path.isEmpty())
+        return std::nullopt;
+    // the climb below would read the boot disk for an unplugged one
+    if (volumeMissing(path))
         return std::nullopt;
 
     // ⚠️ QStorageInfo answers for a path that does not exist by being *invalid*,
@@ -180,18 +213,26 @@ std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path)
 
 QString cachedVolumeRoot(const QString& dir)
 {
+    // Not mounted: remembered a short while only, the volume may come back
+    static constexpr qint64 kMissingRetryMs = 30'000;
+    struct Entry {
+        QString root;       // empty: not mounted
+        qint64 atMs = 0;
+    };
     static QMutex mutex;
-    static QHash<QString, QString> roots;
+    static QHash<QString, Entry> roots;
     const QString key = QDir::cleanPath(dir).toCaseFolded();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     {
         QMutexLocker locker(&mutex);
-        if (const auto it = roots.constFind(key); it != roots.constEnd())
-            return *it;
+        if (const auto it = roots.constFind(key); it != roots.constEnd()
+            && (!it->root.isEmpty() || nowMs - it->atMs < kMissingRetryMs))
+            return it->root;
     }
     const QStorageInfo info(dir);   // outside the lock: may take seconds
     const QString root = info.isValid() ? info.rootPath() : QString();
     QMutexLocker locker(&mutex);
-    roots.insert(key, root);
+    roots.insert(key, {root, nowMs});
     return root;
 }
 

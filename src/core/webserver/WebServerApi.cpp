@@ -638,13 +638,14 @@ void WebServer::buildApiTable()
                             "and NOT only); "
                             "their results have metaKind set; POST /search/{id}/download hands "
                             "such a release to its own queue (Usenet, Torrents, Hoster). \"ed3k\" "
-                            "asks the ed3k network (metaKind \"ed3k\", ed3kRoot set).");
+                            "asks the ed3k network (metaKind \"ed3k\", ed3kRoot set); \"ed3kLive\" its live "
+                            "channels (channel files, ed3kRoot and fileSize to watch).");
         op.mcpTool = s("search_start");
         op.params = {
             bodyStr(s("expression"), s("Keywords. AND, OR and NOT are understood.")).req().range(1, 512),
             bodyStr(s("type"), s("Network to search."))
                 .oneOf({s("automatic"), s("ed2kServer"), s("ed2kGlobal"), s("kad"),
-                        s("usenetServer"), s("torrentServer"), s("webServer"), s("ed3k")})
+                        s("usenetServer"), s("torrentServer"), s("webServer"), s("ed3k"), s("ed3kLive")})
                 .def(s("automatic")),
             bodyStr(s("fileType"), s("Restrict to a type: Audio, Video, Image, Pro (programs), "
                                      "Doc, Arc (archives), Iso (CD images)."))
@@ -2043,6 +2044,7 @@ Result WebServer::apiSearchStart(const Call& call)
     const QString type = call.str(L("type"));
     params.type = type == L("kad") ? SearchType::Kademlia
                 : type == L("ed3k") ? SearchType::Ed3k
+                : type == L("ed3kLive") ? SearchType::Ed3kLive   // channel files (live.md §1.2)
                 : type == L("usenetServer") ? SearchType::MetaUsenet
                 : type == L("torrentServer") ? SearchType::MetaTorrent
                 : type == L("webServer") ? SearchType::MetaWeb

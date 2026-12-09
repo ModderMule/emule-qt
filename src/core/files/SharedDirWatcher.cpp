@@ -38,6 +38,7 @@ SharedDirWatcher::SharedDirWatcher(QObject* parent)
     connect(m_worker, &SharedDirWatchWorker::watched, this, &SharedDirWatcher::onWatched);
     connect(m_worker, &SharedDirWatchWorker::rewatched, this, &SharedDirWatcher::onRewatched);
     connect(m_worker, &SharedDirWatchWorker::probed, this, &SharedDirWatcher::onProbed);
+    connect(m_worker, &SharedDirWatchWorker::presenceChecked, this, &SharedDirWatcher::onPresenceChecked);
     m_thread->start(QThread::LowPriority);
 
     m_flushTimer.setInterval(250);
@@ -45,6 +46,9 @@ SharedDirWatcher::SharedDirWatcher(QObject* parent)
 
     m_pollTimer.setInterval(m_pollMs);
     connect(&m_pollTimer, &QTimer::timeout, this, &SharedDirWatcher::poll);
+
+    connect(&m_presenceTimer, &QTimer::timeout, this, qOverload<>(&SharedDirWatcher::checkPresence));
+    setPresenceInterval(m_presenceMs);
 }
 
 SharedDirWatcher::~SharedDirWatcher()
@@ -117,6 +121,20 @@ void SharedDirWatcher::setBeforeProbeHook(std::function<void(const QString&)> ho
 void SharedDirWatcher::setLister(std::function<DirListing(const QString&)> lister)
 {
     QMetaObject::invokeMethod(m_worker, [w = m_worker, lister = std::move(lister)] { w->lister = lister; });
+}
+
+void SharedDirWatcher::setPresenceCheck(std::function<bool(const QString&)> check)
+{
+    QMetaObject::invokeMethod(m_worker, [w = m_worker, check = std::move(check)] { w->exists = check; });
+}
+
+void SharedDirWatcher::setPresenceInterval(int presenceMs)
+{
+    m_presenceMs = presenceMs;
+    if (m_presenceMs > 0)
+        m_presenceTimer.start(m_presenceMs);
+    else
+        m_presenceTimer.stop();
 }
 
 void SharedDirWatcher::setPollInterval(int pollMs)
@@ -221,6 +239,12 @@ void SharedDirWatchWorker::probe(const QString& dir, quint64 request)
         fp += qHash(sub, 2);
     fp = qHashMulti(fp, listing.size());
     emit probed(dir, fp != 0 ? fp : 1, listing, request);
+}
+
+void SharedDirWatchWorker::checkPresence(const QStringList& dirs)
+{
+    for (const QString& dir : dirs)
+        emit presenceChecked(dir, exists ? exists(dir) : QFileInfo::exists(dir));
 }
 
 // ---------------------------------------------------------------------------
@@ -418,6 +442,41 @@ void SharedDirWatcher::updatePollTimer()
         m_pollTimer.start();
     else if (!anyPolled)
         m_pollTimer.stop();
+}
+
+void SharedDirWatcher::checkPresence()
+{
+    // Network shares are polled anyway; a stat there may hang.
+    QStringList dirs;
+    for (auto it = m_roots.begin(); it != m_roots.end(); ++it) {
+        if (it->pending || it->remote || it->checking)
+            continue;
+        it->checking = true;
+        dirs.append(it.key());
+    }
+    if (!dirs.isEmpty())
+        QMetaObject::invokeMethod(m_worker, [w = m_worker, dirs] { w->checkPresence(dirs); });
+}
+
+void SharedDirWatcher::onPresenceChecked(const QString& dir, bool exists)
+{
+    const auto it = m_roots.find(dir);
+    if (it == m_roots.end())
+        return;
+    it->checking = false;
+    if (it->pending || it->remote)
+        return;
+    const int was = std::exchange(it->present, exists ? 1 : 0);
+    if (was < 0 || was == it->present)
+        return;
+    // macOS: an unmounted and remounted volume sends no event and keeps the watch
+    logInfo(exists ? QStringLiteral("Shared directory is back: %1").arg(dir)
+                   : QStringLiteral("Shared directory is gone: %1").arg(dir));
+    if (exists && !it->watched) {
+        requestWatch(dir, *it, false);
+        sendWatches(false);
+    }
+    onDirectoryEvent(dir);
 }
 
 } // namespace eMule

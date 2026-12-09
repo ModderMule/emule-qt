@@ -39,10 +39,14 @@ namespace {
 constexpr std::chrono::seconds kBadSaveEvery{60};
 // rooms blob holds the room history (≤ 1,000 posts each): saved at most every 5 min on posts
 constexpr std::chrono::minutes kRoomsSaveEvery{5};
-constexpr qint64 kRateWindowMs = 10000;   // downRate() average
+constexpr qint64 kRateWindowMs = 10000;   // downRate() history
+// downRate() over the newest 4 s once they hold 4 blocks (256 KiB): a new peer shows within 5 s
+constexpr qint64 kRateFastMs = 4000;
+constexpr std::uint64_t kRateFastBytes = 4 * 256 * 1024;
 
 const QString kBadFile = QStringLiteral("bad.dat");
 const QString kKadFile = QStringLiteral("kad.dat");
+const QString kKadStoreFile = QStringLiteral("kadstore.dat");   // records held for others (§10.3 "Restart")
 const QString kSetsFile = QStringLiteral("sets.dat");
 const QString kFriendFile = QStringLiteral("friend.dat");
 const QString kFilterFile = QStringLiteral("filter.dat");
@@ -83,7 +87,6 @@ Ed3kSession::Ed3kSession(QObject* parent)
     : QObject(parent)
     , m_hide(std::make_unique<Ed3kHide>(*this))
 {
-    m_readPool.setMaxThreadCount(2);
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &Ed3kSession::onTimer);
@@ -93,6 +96,7 @@ Ed3kSession::Ed3kSession(QObject* parent)
     m_pinTimer.setInterval(5000);
     connect(&m_pinTimer, &QTimer::timeout, this, [this] {
         followIPv6Pin();
+        followHostAddresses();
         pump();
     });
     m_badSaveTimer.setSingleShot(true);
@@ -123,6 +127,8 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
         return true;
     m_clock.start();
     m_dir = eMule::ed3k::stateDir(settings.configDir);
+    // the records held for others may be 100+ MiB: read beside the key, socket and engine setup
+    m_kadStoreRead = std::async(std::launch::async, [path = filePath(kKadStoreFile)] { return readBlob(path); });
 
     QString error;
     std::optional<Seed> seed = loadOrCreateKey(m_dir, &error);
@@ -170,6 +176,7 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
     // own entry in an exported node list) until 3 sites reported one
     const QHostAddress open4 = settings.forceOpen ? publicIPv4() : QHostAddress();
     const ffi::Address any4 = open4.isNull() ? ffi::Address::v4(0, 0, 0, 0, port) : toAddress(open4, port);
+    m_open4 = open4;
     if (bind == QHostAddress::Any) {
         // cfg.local4 = ffi::Address::v4(0, 0, 0, 0, port);
         cfg.local4 = any4;
@@ -249,6 +256,12 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
                 if (m_engine)
                     (void)m_engine->rpcFailed(now(), id);
                 pump();
+            },
+            [this](std::uint64_t id, std::uint64_t bytes) {
+                if (!m_engine)
+                    return;
+                if (const auto source = m_engine->httpIoSource(id))
+                    emit httpSourceBytes(*source, bytes);
             }},
         QStringLiteral("eMuleQt/%1").arg(kAppVersion));
     m_http->setProxy(toNetworkProxy(thePrefs.proxySettings()));
@@ -291,7 +304,9 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
 
     if (m_ownSocket)
         connect(m_ownSocket.get(), &UdpSocketSet::readyRead, this, &Ed3kSession::onReadyRead);
-    if (settings.bindAddress == QHostAddress::Any || settings.bindAddress == QHostAddress::AnyIPv6)
+    // the pin (v6) and host address moves (both families) under a wildcard
+    if (settings.bindAddress == QHostAddress::Any || settings.bindAddress == QHostAddress::AnyIPv4
+        || settings.bindAddress == QHostAddress::AnyIPv6)
         m_pinTimer.start();
     pump();
     if (!m_engine)
@@ -314,11 +329,13 @@ void Ed3kSession::stop()
     m_badSaveTimer.stop();
     m_roomsSaveTimer.stop();
     m_pinTimer.stop();
+    m_hostAddrsSeen = false;
     m_declineUrls->stop();
     m_declineWatch.disconnect(this);
     if (const QStringList watched = m_declineWatch.files() + m_declineWatch.directories(); !watched.isEmpty())
         m_declineWatch.removePaths(watched);
     saveState(true);
+    emit aboutToStop();
     m_lan.reset();
     if (m_http)
         m_http->clear();
@@ -701,13 +718,20 @@ std::uint64_t Ed3kSession::downRate(::ed3k::KeyKind key, const ::ed3k::NodeId& n
         return 0;
     const qint64 now = m_rateClock.elapsed();
     std::uint64_t sum = 0;
-    for (const auto& [at, bytes] : it->second.blocks)
+    std::uint64_t fast = 0;
+    for (const auto& [at, bytes] : it->second.blocks) {
         if (now - at <= kRateWindowMs)
             sum += bytes;
+        if (now - at <= kRateFastMs)
+            fast += bytes;
+    }
     if (sum == 0)
         return 0;
     // a fresh burst: over its age, not the whole window (no slow ramp-up); 1 s floor
-    const qint64 span = std::clamp<qint64>(now - it->second.since, 1000, kRateWindowMs);
+    const qint64 age = now - it->second.since;
+    if (fast >= kRateFastBytes && age > kRateFastMs)
+        return fast * 1000 / std::uint64_t(kRateFastMs);
+    const qint64 span = std::clamp<qint64>(age, 1000, kRateWindowMs);
     return sum * 1000 / std::uint64_t(span);
 }
 
@@ -834,6 +858,10 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         case ffi::State::Paid:
             saveSlot(ffi::State::Paid, kPaidFile);
             break;
+        case ffi::State::Gateway:
+        case ffi::State::GwRooms:
+        case ffi::State::KadStore:
+            break;   // not saved on change (KadStore: own timer)
         }
     } else if (std::holds_alternative<e::RoomPost>(ev)) {
         // held posts are in the rooms blob: a crash loses at most kRoomsSaveEvery of history
@@ -1156,8 +1184,7 @@ void Ed3kSession::answerUnhandled(const ffi::Event& ev)
 void Ed3kSession::loadState()
 {
     const ffi::Now t = now();
-    const auto put = [&](ffi::State slot, const QString& file) {
-        QByteArray blob = readBlob(filePath(file));
+    const auto putBlob = [&](ffi::State slot, const QString& file, QByteArray blob) {
         if (blob.isEmpty())
             return false;
         const auto ok = m_engine->statePut(t, slot, spanOf(blob));
@@ -1169,11 +1196,15 @@ void Ed3kSession::loadState()
         }
         return true;
     };
+    const auto put = [&](ffi::State slot, const QString& file) { return putBlob(slot, file, readBlob(filePath(file))); };
     put(ffi::State::BadBlocks, kBadFile);
     put(ffi::State::SetGrants, kSetsFile);
     put(ffi::State::Rooms, kRoomsFile);
     put(ffi::State::Names, kNamesFile);
     put(ffi::State::Paid, kPaidFile);
+    // was: put(ffi::State::KadStore, kKadStoreFile), read here on the main thread
+    putBlob(ffi::State::KadStore, kKadStoreFile,
+            m_kadStoreRead.valid() ? m_kadStoreRead.get() : readBlob(filePath(kKadStoreFile)));
     QByteArray friends = readBlob(filePath(kFriendFile));
     if (!friends.isEmpty()) {
         if (auto ok = m_engine->friendImportState(t, spanOf(friends)); !ok && ok.error() != ffi::Error::Unsupported)
@@ -1209,6 +1240,8 @@ void Ed3kSession::saveState(bool all)
     saveSlot(ffi::State::Rooms, kRoomsFile);
     saveSlot(ffi::State::Names, kNamesFile);
     saveSlot(ffi::State::Paid, kPaidFile);
+    // the records held for others, so they are not lost to the network until republished
+    saveSlot(ffi::State::KadStore, kKadStoreFile);
     saveFriends();
     // was: ToDo: filter and hops state (filterExportState, hopsExportState) once used (done:
     // filter.dat also on FilterChanged, hops.dat; loaded in loadState)
@@ -1262,6 +1295,47 @@ void Ed3kSession::followIPv6Pin()
         logEd3kWarning(QStringLiteral("ed3k: IPv6 address not set (error %1)").arg(errorName(ok.error())));
     else
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: IPv6 source %1").arg(pin.isNull() ? QStringLiteral("[::]") : pin.toString()); });
+}
+
+void Ed3kSession::followHostAddresses()
+{
+    if (!m_engine)
+        return;
+    const QHostAddress& bind = m_settings.bindAddress;
+    const bool any4 = bind == QHostAddress::Any || bind == QHostAddress::AnyIPv4;
+    const bool any6 = bind == QHostAddress::Any || bind == QHostAddress::AnyIPv6;
+    const auto addrs4 = any4 ? hostAddresses(QAbstractSocket::IPv4Protocol) : QList<QHostAddress>{};
+    const auto addrs6 = any6 ? hostAddresses(QAbstractSocket::IPv6Protocol) : QList<QHostAddress>{};
+    const bool seen = m_hostAddrsSeen;
+    const bool changed4 = addrs4 != m_hostAddrs4;
+    const bool changed6 = addrs6 != m_hostAddrs6;
+    m_hostAddrs4 = addrs4;
+    m_hostAddrs6 = addrs6;
+    m_hostAddrsSeen = true;
+    if (!seen)
+        return;   // the first look is the start's addresses
+    // none left: the offline watch covers a lost network, the next address is a change
+    if (changed4 && !addrs4.isEmpty()) {
+        // forceOpen: the public IPv4 moved or is gone; gone → 0.0.0.0, else the engine claims
+        // open at an address it no longer has
+        const QHostAddress open4 = m_settings.forceOpen ? publicIPv4() : QHostAddress();
+        const bool moved = m_settings.forceOpen && open4 != m_open4;
+        m_open4 = open4;
+        const auto ok = !moved ? m_engine->localNetChanged(now(), 4)
+                               : m_engine->setLocalAddr(now(), 4, open4.isNull() ? ffi::Address::v4(0, 0, 0, 0, m_port)
+                                                                                 : toAddress(open4, m_port));
+        if (!ok)
+            logEd3kWarning(QStringLiteral("ed3k: IPv4 address change not taken (error %1)").arg(errorName(ok.error())));
+        else
+            logEd3k(QStringLiteral("ed3k: host IPv4 addresses changed, testing reachability again"));
+    }
+    // a pinned v6 source is followed by followIPv6Pin
+    if (changed6 && !addrs6.isEmpty() && m_ipv6Source.isNull()) {
+        if (auto ok = m_engine->localNetChanged(now(), 6); !ok)
+            logEd3kWarning(QStringLiteral("ed3k: IPv6 address change not taken (error %1)").arg(errorName(ok.error())));
+        else
+            logEd3k(QStringLiteral("ed3k: host IPv6 addresses changed, testing reachability again"));
+    }
 }
 
 void Ed3kSession::writeDatagram(const char* data, qint64 len, const ffi::Address& to)

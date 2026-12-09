@@ -22,6 +22,7 @@ namespace eMule {
 namespace ed3k {
 class Ed3kDownloads;
 class Ed3kSearch;
+class Ed3kEd2kJoin;
 } // namespace ed3k
 
 struct UsenetStreamSource;
@@ -32,6 +33,9 @@ namespace Ed3kDownloadsBridge {
 void setDownloads(ed3k::Ed3kDownloads* downloads);
 /// The notes search (Comments of a download's Details); null when absent.
 void setSearch(ed3k::Ed3kSearch* search);
+/// An add whose eD2K hash is known (request field 5, the link's `ed2k`, else the search row
+/// of the root) goes there: one eD2K download fed from both networks (§14.4).
+void setEd2kJoin(ed3k::Ed3kEd2kJoin* join);
 /// "Search Kad" of a download's Details (or its File Names / Metadata tab opened): its notes
 /// and the names and media tags others publish for it. False: neither started.
 [[nodiscard]] bool searchKad(const QByteArray& root);
@@ -45,6 +49,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 /// An ed3k download of @p root (32 B): `inProgress` set true unless it is complete, `folder`
 /// to where its file is. false: none (or no node).
 [[nodiscard]] bool downloadOf(const QByteArray& root, bool& inProgress, QString& folder);
+/// @p root (32 B) was cancelled unfinished (Ed3kDownloads::wasCancelled).
+[[nodiscard]] bool wasCancelled(const QByteArray& root);
 
 /// The file of an ed3k download named by @p hexRoot (64 hex): the part file while unfinished,
 /// else the final one. false: none, failed, or no node. Backs preview and FlushDownload.
@@ -52,8 +58,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 
 /// Preview with seeking on: the download of @p hexRoot read by a player from @p offset —
 /// its file, size and the end of the bytes held from there (Ed3kDownloads::playFrom, which
-/// fetches the blocks there first). `found` false: none, failed, or no node.
-[[nodiscard]] UsenetStreamSource streamFrom(const QString& hexRoot, qint64 offset);
+/// fetches the blocks there first when @p steer). `found` false: none, failed, or no node.
+[[nodiscard]] UsenetStreamSource streamFrom(const QString& hexRoot, qint64 offset, bool steer);
 /// The download of @p hexRoot as the Archive Preview reads it. nullopt: none, failed, or no node.
 [[nodiscard]] std::optional<ArchiveSource> archiveSource(const QString& hexRoot);
 /// A listing reads the first of @p ranges not held (Ed3kDownloads::fetchFirst).

@@ -12,6 +12,7 @@
 #include "portmap/PortMapTypes.h"
 #include "utils/Types.h"
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -246,6 +247,9 @@ private:
     void finishStart();
     void suspendNetworking();
     void resumeNetworking();
+    /// Server login after a resume, once the port had a moment to open (#156).
+    void startResumeConnect();
+    void onResumeConnectTimer();
     /// Prefs and Kad state into the connection checker; every second and on Kad events.
     void syncConnectionChecker();
     /// Internet down: hold eD2K (and, via theApp, BitTorrent + Usenet). Kad untouched.
@@ -269,6 +273,10 @@ private:
     bool m_resumeKad = false;    ///< restart Kad on resume
     bool m_connectHold = false;  ///< auto-connect deferred until releaseConnectHold()
     bool m_offlineResumeEd2k = false;   ///< reconnect eD2K when the internet is back
+    static constexpr int kResumeConnectMinMs = 3'000;    ///< server login after a resume, at the earliest
+    static constexpr int kResumeConnectMaxMs = 15'000;   ///< longest wait for a probing port mapper
+    QTimer m_resumeConnectTimer;
+    QElapsedTimer m_resumeConnectWait;
     bool m_ed2kOffApplied = false;      ///< disableEd2k as last applied
 
     enum class LoadStage { IpFilter, Credits, KnownFiles, SharedFiles, PartFiles, Network, Done };

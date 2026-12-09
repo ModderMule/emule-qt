@@ -10,6 +10,7 @@
 #include "net/Address.h"
 #include "utils/Types.h"
 
+#include <QDateTime>
 #include <QObject>
 #include <QString>
 
@@ -56,6 +57,15 @@ struct IPFilterEntry6 {
 inline constexpr uint32 kDefaultFilterLevel = 100;
 inline constexpr auto kDefaultIPFilterFilename = "ipfilter.dat";
 
+/// Version or build date a list states in its leading comment lines, e.g.
+/// "# Version: 105", "# Updated: 2026-11-01", "// Date: 20261101 12:00".
+/// Most lists carry none; then only the file times can tell two copies apart.
+struct IPFilterListStamp {
+    QDateTime built;        ///< stated build/update date (UTC)
+    qint64 version = -1;    ///< stated plain version number
+    [[nodiscard]] bool isValid() const { return built.isValid() || version >= 0; }
+};
+
 // ---------------------------------------------------------------------------
 // IPFilter — QObject-based IP filter (replaces MFC CIPFilter)
 // ---------------------------------------------------------------------------
@@ -80,6 +90,18 @@ public:
     /// Save current filter list to a file in FilterDat format, atomically (no disk sync);
     /// false: not written, the old file stays.
     bool saveToFile(const QString& filePath) const;
+
+    /// Stamp in the comment lines at the top of a list (text formats only).
+    [[nodiscard]] static IPFilterListStamp listStamp(QByteArrayView data);
+    /// Same for a file on disk (or still queued in BackgroundFileWriter).
+    [[nodiscard]] static IPFilterListStamp listStampOf(const QString& filePath);
+    /// >0 when @p a is newer, <0 when older, 0 when equal or not comparable
+    /// (one side unstamped, or one dated and the other numbered).
+    [[nodiscard]] static int compareListStamps(const IPFilterListStamp& a,
+                                               const IPFilterListStamp& b);
+    /// >0 when list @p a is newer than list @p b: stated stamps first, file
+    /// modification times when the stamps can't tell. 0 = can't tell.
+    [[nodiscard]] static int compareListFiles(const QString& a, const QString& b);
 
     // -- Filtering ------------------------------------------------------------
 

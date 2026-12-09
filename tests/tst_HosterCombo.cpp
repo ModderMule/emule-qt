@@ -196,12 +196,12 @@ void TestHosterCombo::completer_filtersByPart()
         c.setHost(QStringLiteral("rapidgator.net"));
         c.showPopup();
         QTest::qWait(300);
-        const QPixmap list = c.view()->window()->grab();
-        QPixmap shot(std::max(c.width(), list.width()) * 2 + 20, c.height() + std::max(typed.height(), list.height()));
+        const QPixmap popup = c.view()->window()->grab();
+        QPixmap shot(std::max(c.width(), popup.width()) * 2 + 20, c.height() + std::max(typed.height(), popup.height()));
         shot.fill(Qt::white);
         QPainter p(&shot);
         p.drawPixmap(0, 0, c.grab());
-        p.drawPixmap(0, c.height(), list);
+        p.drawPixmap(0, c.height(), popup);
         p.drawPixmap(shot.width() / 2 + 10, c.height(), typed);
         p.end();
         shot.save(QDir(dir).filePath(QStringLiteral("hostercombo.png")));

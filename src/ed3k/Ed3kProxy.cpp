@@ -530,7 +530,10 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         return pause(ask, std::uint64_t(m_budget.nextDay(site, now)));
     // a claim: nothing is dropped for it before the Check told the size
     // was: makeRoom, so any claimed size emptied the cache
-    if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }))
+    // never fits the cache (§10.1): TOO_LARGE, not BUSY, so the buyer doesn't come back
+    if (size && m_store->cap() > 0 && *size > m_store->cap())
+        return refuse(ask, kTooLarge);
+    if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }, true))
         return refuse(ask, kBusy);
     // §4: link checks of http-source.md §5 before Check: http(s), a host, no login in it
     const QUrl url(link, QUrl::StrictMode);
@@ -643,6 +646,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
         resumable = true;
     if (!resumable && m_prefs.proxyMaxSize > 0 && size > m_prefs.proxyMaxSize)
         return refuse(a.ask, kTooLarge);
+    // whole blobs only in the cache: a file above the cap never fits (§10.1)
+    if (!whole && m_store->cap() > 0 && size > m_store->cap())
+        return refuse(a.ask, kTooLarge);
     // §2: one non-resumable link reserved at a time, queued ones count
     // a queued one can lose its place to a higher bid (§3): the engine ends it at proxyChecked
     const bool others = !resumable && std::ranges::any_of(m_reserves, [&id](const auto& r) { return r.first != id; });
@@ -658,7 +664,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     }
     const std::uint64_t need = size - (blob ? std::min(size, blob->held()) : 0);
     const auto used = [this](const Ed3kProxyStore::Blob& b) { return inUse(b); };
-    if (!(other ? m_store->hasRoom(need, nowS(), used) : m_store->makeRoom(need, nowS(), used)))
+    // hasRoom first: a file that doesn't fit evicts nothing
+    // §10.1: pinned blobs may go early for it
+    if (!m_store->hasRoom(need, nowS(), used, true) || (!other && !m_store->makeRoom(need, nowS(), used, true)))
         return refuse(a.ask, kBusy);
     Ed3kProxyBudget::Traffic traffic;
     const auto limits = limitsOf(a.site, &traffic);
@@ -788,7 +796,7 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
     if (blob.pieces.contains(index)) {
         m_store->touch(linkId, size, nowS());
         QPointer<Ed3kProxy> self(this);
-        m_session.readPool().start([self, path = m_store->pathOf(linkId, size), key = blob.key, linkId, size, index, pieceLen,
+        m_session.readPool(m_store->pathOf(linkId, size)).start([self, path = m_store->pathOf(linkId, size), key = blob.key, linkId, size, index, pieceLen,
                                     cipher = m_store->cipher()] {
             auto plain = Ed3kProxyStore::readPlain(path, key, std::uint64_t(index) * kPiece, std::uint32_t(pieceLen), cipher);
             QMetaObject::invokeMethod(
@@ -1193,7 +1201,7 @@ void Ed3kProxy::pump(FetchId id)
         f.reading.insert(i);
         // read, encrypt into the blob, plain bytes back, its space in the work file freed: on a worker
         QPointer<Ed3kProxy> self(this);
-        m_session.readPool().start([self, id, i, src = f.path, at, len, dst = m_store->pathOf(f.linkId, f.size), key = blob->key,
+        m_session.readPool(f.path).start([self, id, i, src = f.path, at, len, dst = m_store->pathOf(f.linkId, f.size), key = blob->key,
                                     cipher = m_store->cipher()] {
             std::optional<QByteArray> plain;
             // the resolver drops ".part" when it is done, its event may still be on the way
@@ -1419,7 +1427,8 @@ bool Ed3kProxy::answerBlock(std::uint64_t id, const Key& root, std::uint64_t off
         return false;
     m_store->touch(b->linkId, b->size, nowS());
     QPointer<Ed3kProxy> self(this);
-    m_session.readPool().start([self, id, path = m_store->pathOf(b->linkId, b->size), key = b->key, offset, len,
+    const QString path = m_store->pathOf(b->linkId, b->size);
+    m_session.reads().startUpload(path, [self, id, path, key = b->key, offset, len,
                                 cipher = m_store->cipher()] {
         auto plain = Ed3kProxyStore::readPlain(path, key, offset, len, cipher);
         QMetaObject::invokeMethod(
@@ -1442,6 +1451,9 @@ bool Ed3kProxy::answerBlock(std::uint64_t id, const Key& root, std::uint64_t off
                 self->m_session.pump();
             },
             Qt::QueuedConnection);
+    }, [self, id] {
+        auto* e = self ? self->engine() : nullptr;
+        return e && e->blockWanted(id);
     });
     return true;
 }
@@ -1473,8 +1485,10 @@ void Ed3kProxy::publishAds()
             const auto told = m_toldResume.constFind(site);
             ad.resumable = resumableOf(told == m_toldResume.cend() ? std::nullopt : std::optional<bool>(*told),
                                        m_budget.resume(site, now));
-            // the size cap is for what can't resume (§2)
+            // the size cap is for what can't resume (§2); the cache cap for all (§10.1)
             ad.maxSize = ad.resumable ? 0 : m_prefs.proxyMaxSize;
+            if (const std::uint64_t cap = m_store ? m_store->cap() : 0; cap > 0 && (ad.maxSize == 0 || cap < ad.maxSize))
+                ad.maxSize = cap;
             // §9: one per host name of the hoster
             for (const QString& host : m_hoster->hostsOf(site))
                 ads[host] = ad;
@@ -1651,6 +1665,14 @@ void Ed3kProxy::saveState()
     if (!writeOwnerOnly(statePath(), QByteArrayView(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), &error))
         logHosterWarning(QStringLiteral("proxy: cannot save %1: %2").arg(statePath(), error));
 #endif
+}
+
+void Ed3kProxy::reloadState()
+{
+    if (!m_started)
+        return;
+    m_stateLoaded = false;
+    loadState();
 }
 
 void Ed3kProxy::loadState()

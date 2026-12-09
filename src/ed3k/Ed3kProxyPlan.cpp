@@ -495,10 +495,10 @@ void Ed3kProxyPlan::planSamples(const std::function<std::uint32_t(std::uint32_t)
                 // one just got can be decided whatever its day (§6.3)
                 if (std::max(std::int64_t(p.commits.at(i).day), p.commits.at(i).at / 86'400) + 1 >= today)
                     fresh.push_back(i);
-            const auto& from = fresh.empty() ? can : fresh;
-            if (from.empty())
+            const auto& pool = fresh.empty() ? can : fresh;
+            if (pool.empty())
                 break;
-            const std::uint32_t i = from[random(std::uint32_t(from.size()))];
+            const std::uint32_t i = pool[random(std::uint32_t(pool.size()))];
             m_ownPlanned.insert(i);
             std::erase(free, i);
             ++checked;

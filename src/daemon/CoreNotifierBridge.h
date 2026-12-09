@@ -7,6 +7,7 @@
 /// SearchList, SharedFileList, and UploadQueue, then broadcasts
 /// corresponding IPC push messages to all connected GUI clients.
 
+#include "files/HashProgress.h"
 #include "files/KnownFileList.h"
 #include "portmap/PortMapTypes.h"
 #include "search/SearchQueue.h"
@@ -173,7 +174,9 @@ private:
     MD4Key m_lastSharedRemoved{};   // a download leaving the queue unshares itself first
     QTimer m_sharedFlushTimer;
     QTimer m_sharedRatesTimer;
-    int m_sharedHashingSent = -1;   ///< last PushSharedHashing count; -1 = send again
+    /// Last PushSharedHashing {count, percent, seconds}; count -1 = send again
+    std::array<qint64, 3> m_sharedHashingSent{-1, 0, 0};
+    HashEtaEstimator m_hashEta;
 };
 
 } // namespace eMule

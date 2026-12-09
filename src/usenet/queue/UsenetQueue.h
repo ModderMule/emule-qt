@@ -61,6 +61,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -339,7 +340,7 @@ public:
     /// What one file is doing, for the GUI's icon and bar.
     struct FileView {
         UsenetFileWireState state = UsenetFileWireState::Queued;
-        QByteArray segmentMap;   ///< see buildSegmentMap(); often empty
+        QByteArray segmentMap{}; ///< see buildSegmentMap(); often empty
     };
 
     /// Parallel to the item's files; empty for an unknown item.
@@ -868,6 +869,7 @@ private:
         /// moveItem() (#187): where to, and whether to resume once there. Runtime only:
         /// a restart before the copy is done keeps the old folder.
         QString moveTarget;
+        std::shared_ptr<std::atomic<int>> moveProgress;   ///< written by the copy thread
         bool moving = false;
         bool resumeAfterMove = false;
 
@@ -982,6 +984,8 @@ private:
     /// moveItem(): copy once the in-flight articles are back (polls), then finishMove().
     void continueMove(const QString& id, int attempt);
     void finishMove(const QString& id, const QString& from, const QString& to, const QString& error);
+    /// Copies the move's progress into the item while it runs (every 500 ms).
+    void pollMoveProgress(const QString& id);
 
     /// A connection died at the proxy. Parks the whole queue for the retry
     /// interval, and re-asks noteWaitReason() for every item — never a statement

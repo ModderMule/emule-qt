@@ -8,6 +8,7 @@
 
 #include "files/KnownFile.h"
 #include "files/PartFile.h"
+#include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
 #include "utils/FileRelocate.h"
 #include "utils/OtherFunctions.h"
@@ -20,8 +21,11 @@
 #include <QFileInfo>
 #include <QUrl>
 #include <QIODevice>
+#include <QPointer>
+#include <QThreadPool>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace eMule::ed3k {
@@ -40,7 +44,9 @@ enum class TargetKind : quint8 { None = 0, Incoming = 1, Absolute = 2 };
 constexpr std::size_t kPieceBlocks = 16;
 constexpr int kTickMs = 1000;
 constexpr int kHashWaitTicks = 5;         // without block values this long: shown as such
-constexpr std::size_t kRateSamples = 10;   // rate = average of the last 10 ticks
+constexpr std::size_t kRateSamples = 10;      // rate history: 10 ticks
+constexpr std::size_t kRateFastSamples = 4;   // newest 4 ticks once they hold kRateFastBytes: new peer shows in 5 s
+constexpr std::uint64_t kRateFastBytes = 4 * 256 * 1024;   // 4 blocks: fewer jump by a block per tick
 const QString kStateFile = QStringLiteral("downloads.dat");
 
 QByteArray rootBytes(const ffi::Root& r)
@@ -82,6 +88,7 @@ Ed3kDownloads::Ed3kDownloads(Ed3kSession& session, const QString& configDir, QOb
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kDownloads::onTick);
     m_tick.start();
+    connect(&m_session, &Ed3kSession::httpSourceBytes, this, &Ed3kDownloads::onHttpSourceBytes);
     load();
 }
 
@@ -322,17 +329,21 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
     if (e->info.state == S::Downloading)
         pause(root);
     e->moving = true;
+    e->info.movePermille = 0;
     markChanged();
     logInfo(QStringLiteral("moving \"%1\" to %2").arg(e->info.name, target));
     if (!QFile::exists(from)) {   // nothing written yet
         relocated(*e, from, to, target);
         return {};
     }
+    e->moveProgress = std::make_shared<std::atomic<int>>(0);
     relocateInBackground(from, to, e->info.done, [this, root, from, to, target](const QString& error) {
         Entry* e = entryOf(root);
         if (!e)
             return;
         e->moving = false;
+        e->moveProgress.reset();
+        e->info.movePermille = -1;
         if (!error.isEmpty()) {
             logWarning(QStringLiteral("cannot move \"%1\": %2").arg(e->info.name, error));
             markChanged();
@@ -341,7 +352,7 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir)
             return;
         }
         relocated(*e, from, to, target);
-    });
+    }, e->moveProgress);
     return {};
 }
 
@@ -363,6 +374,8 @@ bool Ed3kDownloads::cancel(const ffi::Root& root)
         else
             QFile::remove(e.info.partPath);
         removeState(e);
+        m_cancelled.add(root);   // rememberCancelledFiles gated there
+        m_cancelled.save();
         logInfo(QStringLiteral("download of \"%1\" cancelled").arg(e.info.name));
     } else if (isShared(root)) {
         // a complete file leaves the own share (its reads name the row); the share list
@@ -421,7 +434,7 @@ bool Ed3kDownloads::setPreviewPrio(const ffi::Root& root, bool on)
     return true;
 }
 
-std::optional<std::uint64_t> Ed3kDownloads::playFrom(const ffi::Root& root, std::uint64_t offset)
+std::optional<std::uint64_t> Ed3kDownloads::playFrom(const ffi::Root& root, std::uint64_t offset, bool steer)
 {
     Entry* e = entryOf(root);
     if (!e)
@@ -434,7 +447,7 @@ std::optional<std::uint64_t> Ed3kDownloads::playFrom(const ffi::Root& root, std:
     std::uint64_t held = offset;
     for (auto b = offset / kBlock; b < e->have.size() && e->have[std::size_t(b)]; ++b)
         held = std::min(size, (b + 1) * kBlock);
-    if (held >= size || held - offset >= PartFile::kStreamLead)
+    if (!steer || held >= size || held - offset >= PartFile::kStreamLead)
         return held;
     // the first missing block: there on, in file order
     const std::uint64_t at = held / kBlock * kBlock;
@@ -593,7 +606,9 @@ std::optional<Ed3kDownloadInfo> Ed3kDownloads::info(const ffi::Root& root) const
     // the HTTP source: one more source, holding every piece
     if (const Web& web = it->second.web; web.source != 0 && i.state == Ed3kDownloadInfo::State::Downloading) {
         ++i.sources;
-        if (web.fetch)
+        // was: any fetch out, also one idle (waiting for values, a slow answer): bold at 0 B/s
+        // if (web.fetch)
+        if (web.fetch && !web.active.hasExpired())
             ++i.transferring;
         constexpr std::uint64_t kPiece = 16 * kBlock;
         if (i.availability.empty())
@@ -739,6 +754,12 @@ std::vector<std::uint64_t> Ed3kDownloads::wantedBlocks(const Download& d) const
     // unchecked bytes of a whole HTTP read last: the block values check them (webCheckPrefix)
     if (e->wholeAt >= kBlock)
         std::ranges::stable_partition(wanted, [&](std::uint64_t off) { return off + kBlock > e->wholeAt; });
+    // the range the HTTP source reads now after the rest: both from the first missing block
+    // fetched the same bytes twice
+    if (e->web.fetch && e->web.fetchLen > 0)
+        std::ranges::stable_partition(wanted, [&](std::uint64_t off) {
+            return off + kBlock <= e->web.fetchAt || off >= e->web.fetchAt + e->web.fetchLen;
+        });
     // what another network fetches now (setFetchedElsewhere) after the rest
     if (!e->elsewhere.empty())
         std::ranges::stable_partition(wanted, [&](std::uint64_t off) {
@@ -866,6 +887,14 @@ int Ed3kDownloads::downloadPriority(const Download& d) const
     return realPriority(std::uint8_t(e ? e->info.priority : kPrNormal)) - 2;
 }
 
+std::optional<std::uint64_t> Ed3kDownloads::playingMediaRate(const Download& d) const
+{
+    const Entry* e = entryOfId(d.member);
+    if (!e || !thePrefs.ed3kPlayFewRanges() || !e->focus || !e->focusPlayer || e->focusUntil.hasExpired())
+        return std::nullopt;
+    return e->mediaRate;
+}
+
 int Ed3kDownloads::downloadSourceLimit(const Download& d) const
 {
     const Entry* e = entryOfId(d.member);
@@ -908,6 +937,11 @@ void Ed3kDownloads::openEntry(Entry& e)
         verify(e);   // every block came before the last stop
         return;
     }
+    // disk unplugged: failed, the bitmap kept for when it is back (a new download makes it)
+    if ((e.info.done > 0 || e.wholeAt > 0) && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(e.info.partPath).absolutePath()));
+        return;
+    }
     // a part file gone since: what the bitmap says is not there any more
     if ((e.info.done > 0 || e.wholeAt > 0) && !QFile::exists(e.info.partPath)) {
         logWarning(QStringLiteral("part file of \"%1\" is gone: downloaded again").arg(e.info.name));
@@ -927,6 +961,10 @@ void Ed3kDownloads::openEntry(Entry& e)
 
 void Ed3kDownloads::verify(Entry& e)
 {
+    if (e.info.size > 0 && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(e.info.partPath).absolutePath()));
+        return;
+    }
     e.info.state = Ed3kDownloadInfo::State::Verifying;
     e.info.rate = 0;
     webDetach(e);
@@ -938,16 +976,24 @@ void Ed3kDownloads::verify(Entry& e)
     const ffi::Root root = e.info.root;
     e.completion = std::make_shared<FileStep>();
     e.info.completionPermille = 0;
-    hashInBackground(e.info.partPath, [this, root](std::optional<FileHash> hashed) { verified(root, hashed); },
+    hashInBackground(e.info.partPath, [this, root, step = e.completion](std::optional<FileHash> hashed) { verified(root, hashed, step); },
                      /*withEd2k*/ false, e.completion);
 }
 
-void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash>& hashed)
+void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash>& hashed, const std::shared_ptr<FileStep>& step)
 {
+    // cancel / stop never get here with nullopt (the cancel flag drops the result); a
+    // stale result of an earlier verify (cancelled, the root added again) is not this one's
     Entry* e = entryOf(root);
-    if (!e || e->info.state != Ed3kDownloadInfo::State::Verifying)
+    if (!e || e->info.state != Ed3kDownloadInfo::State::Verifying || e->completion != step)
         return;   // cancelled meanwhile
-    if (!hashed || hashed->root != root || hashed->size != e->info.size) {
+    // a read failed (disk unplugged): no verdict, the blocks stay
+    if (!hashed) {
+        endCompletion(*e);
+        fail(*e, QStringLiteral("cannot read %1").arg(e->info.partPath));
+        return;
+    }
+    if (hashed->root != root || hashed->size != e->info.size) {
         // every block was verified on arrival: the part file changed on disk since
         logWarning(QStringLiteral("\"%1\" does not hash to its root: downloaded again").arg(e->info.name));
         endCompletion(*e);
@@ -1093,7 +1139,7 @@ void Ed3kDownloads::sharePieces(Entry& e)
                       e.info.owner, e.id);
 }
 
-bool Ed3kDownloads::storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data)
+bool Ed3kDownloads::storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data, bool counted)
 {
     if (e.info.state != Ed3kDownloadInfo::State::Downloading || offset % kBlock != 0)
         return false;
@@ -1101,6 +1147,11 @@ bool Ed3kDownloads::storeBlock(Entry& e, std::uint64_t offset, std::span<const s
     if (index >= e.have.size() || e.have[std::size_t(index)])
         return false;
     const QString path = e.info.partPath;
+    // blocks already written: a gone folder is an unplugged disk, never made anew
+    if ((e.info.done > 0 || e.wholeAt > 0) && tempFolderGone(e)) {
+        fail(e, QStringLiteral("temp folder not available: %1").arg(QFileInfo(path).absolutePath()));
+        return false;
+    }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::ReadWrite) || !f.seek(qint64(offset))
@@ -1111,8 +1162,10 @@ bool Ed3kDownloads::storeBlock(Entry& e, std::uint64_t offset, std::span<const s
     f.close();
     e.have[std::size_t(index)] = true;
     e.info.done = std::min(e.info.size, e.info.done + std::uint64_t(data.size()));
-    e.received += std::uint64_t(data.size());
-    e.info.transferred += std::uint64_t(data.size());
+    if (!counted) {
+        e.received += std::uint64_t(data.size());
+        e.info.transferred += std::uint64_t(data.size());
+    }
     emit progress(e.info.root, e.info.done);
     markChanged();
     touch(e);
@@ -1153,6 +1206,9 @@ void Ed3kDownloads::touch(Entry& e)
 void Ed3kDownloads::onTick()
 {
     for (auto& [root, e] : m_entries) {
+        // a player waits: its media rate once the header is held (setFocus tried too early)
+        if (e.focus && e.focusPlayer && !e.focusUntil.hasExpired())
+            probeMediaRate(e);
         // the player went away: back to file order
         if (e.focus && e.focusUntil.hasExpired()) {
             e.focus.reset();
@@ -1167,10 +1223,16 @@ void Ed3kDownloads::onTick()
             e.rateSamples.push_back(got);
             if (e.rateSamples.size() > kRateSamples)
                 e.rateSamples.pop_front();
+            // newest ticks first; stop at 4 when they hold enough blocks to be steady
             std::uint64_t sum = 0;
-            for (const auto b : e.rateSamples)
-                sum += b;
-            rate = sum * 1000 / (std::uint64_t(e.rateSamples.size()) * kTickMs);
+            std::size_t ticks = 0;
+            for (auto it = e.rateSamples.crbegin(); it != e.rateSamples.crend(); ++it) {
+                if (ticks >= kRateFastSamples && sum >= kRateFastBytes)
+                    break;
+                sum += *it;
+                ++ticks;
+            }
+            rate = sum * 1000 / (std::uint64_t(ticks) * kTickMs);
         } else {
             e.rateSamples.clear();
         }
@@ -1183,6 +1245,13 @@ void Ed3kDownloads::onTick()
         if (rate != e.info.rate) {
             e.info.rate = rate;
             m_changed = true;
+        }
+        if (e.moveProgress) {
+            const int permille = e.moveProgress->load(std::memory_order_relaxed);
+            if (permille != e.info.movePermille) {
+                e.info.movePermille = permille;
+                m_changed = true;
+            }
         }
         if (e.completion) {
             const int permille = e.completion->permille.load(std::memory_order_relaxed);
@@ -1201,6 +1270,7 @@ void Ed3kDownloads::onTick()
 
 void Ed3kDownloads::load()
 {
+    m_cancelled.load(joinDir(QStringLiteral("cancelled.met")));
     const QByteArray raw = readBlob(statePath());
     if (raw.isEmpty())
         return;
@@ -1396,6 +1466,8 @@ std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPat
 void Ed3kDownloads::relocated(Entry& e, const QString& from, const QString& to, const QString& dir)
 {
     e.moving = false;
+    e.moveProgress.reset();
+    e.info.movePermille = -1;
     const QString oldHashes = hashesPathOf(e);
     loadHashes(e);
     e.info.partPath = to;
@@ -1515,21 +1587,70 @@ void Ed3kDownloads::dropSharedDuplicate(const ffi::Root& root)
     if (const Entry* e = entryOf(root))
         logInfo(QStringLiteral("download of \"%1\" dropped: the file is shared already").arg(e->info.name));
     (void)cancel(root);
+    if (m_cancelled.remove(root))   // not the user's cancel
+        m_cancelled.save();
 }
 
 void Ed3kDownloads::setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player)
 {
     const bool moved = e.focus != at || e.focusUntil.hasExpired();
+    // a seek, not the player reading on
+    const bool jump = player && (!e.focus || at < *e.focus || at > *e.focus + 4 * kBlock);
     e.focus = at;
     e.focusLength = length;
     e.focusPlayer = player;
     e.focusUntil.setRemainingTime(PartFile::kStreamFocusMs);
+    if (player)
+        probeMediaRate(e);
     if (!moved)
         return;
+    if (jump)
+        logDebug([&]() -> QString { return QStringLiteral("play: \"%1\" jumps to %2").arg(e.info.name, QString::number(at)); });
     const ffi::Root root = e.info.root;
     if (auto* engine = m_session.engine())
         (void)engine->downloadFocus(m_session.now(), root, at);
     requestBlocks(root);
+}
+
+void Ed3kDownloads::probeMediaRate(Entry& e)
+{
+    constexpr int kTries = 5;
+    if (e.mediaRate != 0 || e.mediaReading || e.mediaTries >= kTries || !e.mediaRetry.hasExpired()
+        || !thePrefs.ed3kPlayFewRanges() || e.info.partPath.isEmpty() || e.have.empty() || !e.have.front())
+        return;
+    ++e.mediaTries;
+    e.mediaReading = true;
+    e.mediaRetry.setRemainingTime(5000);
+    const ffi::Root root = e.info.root;
+    const QString path = e.info.partPath;
+    const std::uint64_t size = e.info.size;
+    QPointer<Ed3kDownloads> self(this);
+    // a header read (kMediaReadBudget at most), off the main thread: the temp dir may be a NAS
+    QThreadPool::globalInstance()->start([self, root, path, size] {
+        MediaInfo mi;
+        std::uint64_t rate = 0;
+        if (extractSharedMediaInfo(path, mi) && std::isfinite(mi.lengthSec) && mi.lengthSec >= 1.0)
+            rate = std::uint64_t(double(size) / mi.lengthSec);
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, root, rate] {
+                if (!self)
+                    return;
+                Entry* e = self->entryOf(root);
+                if (!e)
+                    return;
+                e->mediaReading = false;
+                e->mediaRate = rate;
+                if (rate != 0)
+                    self->logDebug(QStringLiteral("play: \"%1\" media rate %2 KiB/s").arg(e->info.name, QString::number(rate / 1024)));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+bool Ed3kDownloads::tempFolderGone(const Entry& e)
+{
+    return !QFileInfo(QFileInfo(e.info.partPath).absolutePath()).isDir();
 }
 
 } // namespace eMule::ed3k

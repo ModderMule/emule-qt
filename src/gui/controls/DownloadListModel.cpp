@@ -549,8 +549,9 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         case ColCompleted:  return formatByteSize(d.completedSize);
         case ColSpeed:      return d.datarate > 0 ? formatByteRate(d.datarate) : QString{};
         case ColProgress:   // while completing: how far the final hash/copy is
-            return QStringLiteral("%1%").arg(formatPercent(d.completionPermille >= 0 ? d.completionPermille / 10.0
-                                                                                     : d.percentCompleted));
+            return QStringLiteral("%1%").arg(formatPercent(d.movePermille >= 0         ? d.movePermille / 10.0
+                                                           : d.completionPermille >= 0 ? d.completionPermille / 10.0
+                                                                                       : d.percentCompleted));
         case ColSources:    return sourcesText(d);
         // The wire token, not a label: the column read "veryHigh" / "Auto [normal]".
         case ColPriority:   return downloadPriorityText(d.priority, d.isAutoDownPriority);
@@ -704,6 +705,9 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
 
     if (role == CompletionPercentRole && index.column() == ColProgress && d.completionPermille >= 0)
         return d.completionPermille / 10.0;
+
+    if (role == MovePercentRole && index.column() == ColProgress && d.movePermille >= 0)
+        return d.movePermille / 10.0;
 
     if (role == BarDataRole && index.column() == ColProgress) {
         if (!d.hasBarRanges)

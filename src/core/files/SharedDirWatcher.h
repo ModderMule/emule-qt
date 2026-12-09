@@ -12,6 +12,10 @@
 /// rescan need not read the share again (#84: a NAS froze the core every poll).
 /// A poll still waiting on a slow share skips the round.
 ///
+/// Local roots are also checked for being there: on macOS a volume that is
+/// unmounted and mounted again sends no event and keeps its watch, so a root
+/// that went or came back is reported by that check (files rejoin from known.met).
+///
 /// The OS calls run on a worker thread: on macOS QFileSystemWatcher::addPath()
 /// waits for fseventsd, which took 19-38 s at startup and froze the core. A root
 /// counts as neither watched nor polled until the worker answers.
@@ -58,11 +62,14 @@ public:
     void rewatchIfLost(const QString& dir, quint64 request);
     /// Lists a polled directory and fingerprints it; 0 = missing.
     void probe(const QString& dir, quint64 request);
+    /// Whether each directory exists; one presenceChecked() per directory.
+    void checkPresence(const QStringList& dirs);
 
     std::function<bool(const QString&)> isRemote;
     std::function<void(const QString&)> beforeAdd;
     std::function<void(const QString&)> beforeProbe;
     std::function<DirListing(const QString&)> lister;
+    std::function<bool(const QString&)> exists;
 
 signals:
     void watched(const QString& dir, bool ok, bool remote, quint64 request);
@@ -70,6 +77,7 @@ signals:
     void probed(const QString& dir, quint64 fingerprint, const eMule::DirListing& listing,
                 quint64 request);
     void directoryChanged(const QString& dir);
+    void presenceChecked(const QString& dir, bool exists);
 
 private:
     /// Plain files, stat cached; used when no lister is set.
@@ -105,6 +113,11 @@ public:
     void setBeforeProbeHook(std::function<void(const QString&)> hook);
     /// How a polled directory is listed; runs on the worker thread.
     void setLister(std::function<DirListing(const QString&)> lister);
+    /// Test seam: whether a root is there, for the presence check. Worker thread.
+    void setPresenceCheck(std::function<bool(const QString&)> check);
+    /// Presence check period for local roots; 0 or less: off.
+    static constexpr int kDefaultPresenceMs = 60 * 1000;
+    void setPresenceInterval(int presenceMs);
     /// Poll period; 0 or less: polled roots are never looked at again.
     void setPollInterval(int pollMs);
     [[nodiscard]] int pollInterval() const { return m_pollMs; }
@@ -142,6 +155,8 @@ private:
         bool listed = false;      // fingerprint holds a first listing
         quint64 probeRequest = 0;
         quint64 fingerprint = 0;  // 0: missing
+        int present = -1;         // presence check: -1 not checked yet, 0 gone, 1 there
+        bool checking = false;    // a presence check is out on the worker
     };
     struct Pending {
         qint64 firstMs = 0;
@@ -161,6 +176,8 @@ private:
     void onProbed(const QString& dir, quint64 fingerprint, const DirListing& listing,
                   quint64 request);
     void updatePollTimer();
+    void checkPresence();
+    void onPresenceChecked(const QString& dir, bool exists);
     [[nodiscard]] static bool isPolled(const Root& r) { return !r.pending && (!r.watched || r.remote); }
 
     QThread* m_thread = nullptr;
@@ -169,9 +186,11 @@ private:
     QHash<QString, Pending> m_pending;
     QTimer m_flushTimer;
     QTimer m_pollTimer;
+    QTimer m_presenceTimer;
     int m_settleMs = 2000;
     int m_maxHoldMs = 10000;
     int m_pollMs = kDefaultPollMs;
+    int m_presenceMs = kDefaultPresenceMs;
     quint64 m_nextRequest = 1;
     QList<SharedDirWatchWorker::Request> m_toWatch;
 };

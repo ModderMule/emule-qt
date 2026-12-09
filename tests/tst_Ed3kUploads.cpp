@@ -122,7 +122,7 @@ void tst_Ed3kUploads::cleanup()
     // no node: nothing forwarded, no relay partners
     QVERIFY(!Ed3kUploadsBridge::forwarding().value(QStringLiteral("running")).toBool());
     QCborArray known;
-    Ed3kUploadsBridge::appendBuddies(known);
+    Ed3kUploadsBridge::appendKnown(known);
     QVERIFY(known.isEmpty());
 }
 
@@ -192,6 +192,12 @@ void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()
     QCOMPARE(row.value(QStringLiteral("queueRank")).toInteger(), 1);
     QVERIFY(row.value(QStringLiteral("lan")).toBool());
     QVERIFY(!row.contains(QStringLiteral("upStatus")));   // have not told: no bar
+    // Known Clients has the queue's nodes too (was: relay partners only)
+    QCborArray known;
+    Ed3kUploadsBridge::appendKnown(known);
+    QCOMPARE(known.size(), 1);
+    QCOMPARE(known.at(0).toMap().value(QStringLiteral("userHash")).toString(), QStringLiteral("03").repeated(16));
+    QCOMPARE(known.at(0).toMap().value(QStringLiteral("uploadState")).toString(), QStringLiteral("OnQueue"));
     // a later FileRequest tells have: the bar; one without it leaves it
     const auto barOf = [&]() {
         QCborArray u, w;
@@ -310,8 +316,16 @@ void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
     bool sawDownloading = false;   // the Downloading list: a holding, our pieces counted
     bool sawComplete = false;      // a's FileStatus.have: every piece (was: empty bitmap read as not told)
     const std::size_t pieces = (std::size_t(data.size()) + 4 * 1024 * 1024 - 1) / (4 * 1024 * 1024);
+    bool sawKnownSource = false;   // Known Clients: the node b downloads from, once
+    Ed3kUploads upB(b);
     QTimer sourcePoll;
     connect(&sourcePoll, &QTimer::timeout, this, [&] {
+        Ed3kUploadsBridge::setUploads(&upB);
+        QCborArray known;
+        Ed3kUploadsBridge::appendKnown(known);
+        Ed3kUploadsBridge::setUploads(&up);
+        if (known.size() == 1 && known.at(0).toMap().value(QStringLiteral("downloadState")).toString() == QStringLiteral("Downloading"))
+            sawKnownSource = true;
         for (const auto& s : Ed3kJoinBase::sourcesAt(b, root))
             if (s.node == sourceOf(a).id && s.endpoint && s.size == std::uint64_t(data.size())
                 && Ed3kJoinBase::sourceAt(b, ::ed3k::KeyKind::Node, s.node))
@@ -338,6 +352,7 @@ void tst_Ed3kUploads::aQueueOfRealNodesShowsAndEnds()
     QVERIFY(sawSource);
     QVERIFY(sawHello);
     QVERIFY(sawDownloading);
+    QVERIFY(sawKnownSource);
     QVERIFY(sawComplete);
     QVERIFY(mostHolding >= 1);
     QVERIFY(mostHolding <= 2);   // the two slots

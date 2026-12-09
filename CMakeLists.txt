@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(eMuleQt
-    VERSION 0.8.3
+    VERSION 0.8.10
     DESCRIPTION "eMule P2P file sharing client — Qt 6 port"
     LANGUAGES CXX
 )
@@ -589,6 +589,10 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
             message(FATAL_ERROR "BitTorrent: libtorrent-rasterbar target missing. ${_emule_bt_hint}")
         endif()
         set(_lt_real torrent-rasterbar)
+        # its own build sets -Weverything on clang: ~1000 warnings that are not ours to fix
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+            target_compile_options(torrent-rasterbar PRIVATE -w)
+        endif()
         # ahead of every other include dir: an installed copy (Homebrew's
         # /opt/homebrew/include via other deps) must not shadow these headers
         include_directories(BEFORE SYSTEM
@@ -656,6 +660,35 @@ endif()
 # The one place EMULE_HAVE_ED3K is set
 if(EMULE_ED3K)
     add_compile_definitions(EMULE_HAVE_ED3K=1)
+endif()
+
+# ---------------------------------------------------------------------------
+# Hoster uploads (docs/hoster-upload.local.md §6): lockerup, a Rust worker in
+# libs/lockerup (private repo, gitignored like packmule). Default ON only where
+# that repo is checked out, so CI and public builds leave it out. Needs ed3k:
+# uploads are published as PACKED records and vouched links.
+# ---------------------------------------------------------------------------
+set(_emule_lockerup_qt "${CMAKE_SOURCE_DIR}/libs/lockerup/bindings/qt")
+if(EXISTS "${_emule_lockerup_qt}/CMakeLists.txt")
+    set(_emule_upload_default ON)
+else()
+    set(_emule_upload_default OFF)
+endif()
+option(EMULE_HOSTER_UPLOAD "Hoster uploads through lockerup (libs/lockerup)" ${_emule_upload_default})
+if(EMULE_HOSTER_UPLOAD)
+    find_program(EMULE_CARGO cargo)
+    if(EMULE_ED3K AND EXISTS "${_emule_lockerup_qt}/CMakeLists.txt" AND EMULE_CARGO)
+        set(CARGO "${EMULE_CARGO}" CACHE FILEPATH "cargo for packmule-ffi")
+        add_subdirectory("${_emule_lockerup_qt}" "${CMAKE_BINARY_DIR}/lockerup")
+        message(STATUS "hoster upload: lockerup from ${_emule_lockerup_qt}")
+    else()
+        message(WARNING "hoster upload: needs ed3k, libs/lockerup and cargo; off for this configure")
+        set(EMULE_HOSTER_UPLOAD OFF)
+    endif()
+endif()
+# The one place EMULE_HAVE_HOSTER_UPLOAD is set
+if(EMULE_HOSTER_UPLOAD)
+    add_compile_definitions(EMULE_HAVE_HOSTER_UPLOAD=1)
 endif()
 
 

@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file Ed3kFriendsBridge.h
-/// @brief ed3k friends and chat over IPC (1001-1009 requests, 1051-1056 pushes), for
+/// @brief ed3k friends and chat over IPC (1001-1009 requests, 1051-1056 and 1058 pushes), for
 /// Ed3kBridge. Free of the ed3k module like Ed3kBridge.h: without it every request answers
 /// [false, {error}] and GetEd3kFriends an empty list.
 

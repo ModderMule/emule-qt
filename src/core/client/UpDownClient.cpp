@@ -63,7 +63,6 @@
 #include <QTimer>
 #include <QPointer>
 #include <QImageReader>
-#include <QVarLengthArray>
 #include <QRandomGenerator>
 
 #include <algorithm>
@@ -429,6 +428,7 @@ DeadSourceKey UpDownClient::deadSourceKey() const
         key.port = m_userPort;
     } else if (!hasLowID() || !m_serverAddress.isNull()) {
         key.serverAddress = m_serverAddress;
+        key.serverPort = hasLowID() ? m_serverPort : uint16{0};
         key.userID = m_userIDHybrid;
         key.port = m_userPort;
         key.kadPort = hasLowID() ? uint16{0} : m_kadPort;
@@ -737,6 +737,23 @@ uint32 UpDownClient::avgDownDatarate() const
 {
     return averageRate(m_transferredDown, m_downTotalTime, m_downStartTime,
                        m_downloadState == DownloadState::Downloading);
+}
+
+uint32 UpDownClient::upDatarateRecent() const
+{
+    constexpr uint64 kWindowMs = 3000;
+    if (m_averageUDR.size() < 2)
+        return 0;
+    const uint64 now = getTickCount();
+    // window start: newest sample at least kWindowMs old, else the oldest; its bytes excluded
+    uint64 sum = 0;
+    auto it = m_averageUDR.rbegin();
+    for (; std::next(it) != m_averageUDR.rend() && now - it->timestamp < kWindowMs; ++it)
+        sum += it->dataLen;
+    const uint64 elapsed = now - it->timestamp;
+    if (elapsed < 500)
+        return 0;
+    return static_cast<uint32>(std::min<uint64>(sum * 1000 / elapsed, UINT32_MAX));
 }
 
 // ===========================================================================
@@ -1261,7 +1278,8 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
     bool bPrTag = false;
     QString dlpTagReason;
     bool dlpMd4Tag = false;
-    QVarLengthArray<HelloTagSeen, 16> seenTags;
+    std::vector<HelloTagSeen> seenTags;   // not QVarLengthArray: its growth path trips MSVC C4702 in qnumeric.h
+    seenTags.reserve(tagCount);
     uint32 rawEmuleVersion = 0;
 
     for (uint32 i = 0; i < tagCount; ++i) {
@@ -1917,7 +1935,8 @@ void UpDownClient::processMuleInfoPacket(const uint8* data, uint32 size)
     // Read tags
     const uint32 tagCount = readTagCount(file, kMaxWireTags);
     QString dlpTagReason;
-    QVarLengthArray<HelloTagSeen, 16> seenTags;
+    std::vector<HelloTagSeen> seenTags;
+    seenTags.reserve(tagCount);
 
     for (uint32 i = 0; i < tagCount; ++i) {
         // Not UTF-8: MFC BaseClient.cpp:772 reads EMULEINFO tags as plain strings.
@@ -2893,6 +2912,11 @@ void UpDownClient::onHandshakeCompleted()
         packet->prot = OP_EDONKEYPROT;
         sendPacket(std::move(packet));
     }
+
+    // (d) not MFC: the hello gave the user hash a server source lacked; offer it to ed3k
+    //     now (§14.2), eD2K goes on alongside. Else a queued source is re-asked over UDP
+    //     and never reaches askForDownload()'s hint. A hard ed3k failure is retried here.
+    offerEd3kAfterEd2k();
 }
 
 // ===========================================================================
@@ -5697,7 +5721,7 @@ void UpDownClient::setLastAskedForSourcesTime()
 {
     m_lastAskedForSources = getTickCount();
     // Our asks for files that are not rare: answers are expected (XS exploit check)
-    if (m_reqFile && m_reqFile->sourceCount() > AnalyzerRecord::kRareFile) {
+    if (m_reqFile && m_reqFile->sourceCount() > static_cast<int>(AnalyzerRecord::kRareFile)) {
         if (AnalyzerRecord* r = analyzerRecord(); r && r->incXsAsks() && thePrefs.logBannedClients())
             logLeecher(QStringLiteral("[CA] Reached XS exploiter level: %1 asks, %2 answers; %3")
                            .arg(r->xsAsks).arg(r->xsAnswers).arg(leecherLogInfo()));

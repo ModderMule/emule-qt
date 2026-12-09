@@ -46,6 +46,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDirIterator>
+#include <QSet>
 #include <QTimer>
 
 #include <ctime>
@@ -174,6 +175,31 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
                       argStr(partFile->gapList().size()),
                       argStr(static_cast<uint64>(partFile->completedSize())),
                       argStr(static_cast<uint64>(partFile->fileSize()))));
+}
+
+int DownloadQueue::takeUpPartMets(const std::vector<PartMetPreload>& mets)
+{
+    // same folding as eMule::samePath: a case or separator difference is not a new file
+    const auto key = [](const QString& path) {
+        const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        return clean.toCaseFolded();
+#else
+        return clean;
+#endif
+    };
+    QSet<QString> loaded;
+    for (const PartFile* f : m_items)
+        if (f)
+            loaded.insert(key(f->fullName() + QStringLiteral(".met")));
+    const std::size_t before = m_items.size();
+    for (const PartMetPreload& pre : mets)
+        if (!loaded.contains(key(pre.metPath)))
+            loadPartMet(pre.metPath, &pre);
+    const int added = static_cast<int>(m_items.size() - before);
+    if (added > 0)
+        sortByPriority();
+    return added;
 }
 
 // ===========================================================================
@@ -1785,15 +1811,9 @@ void DownloadQueue::process()
         m_averageDRList.pop_front();
     }
 
-    // Average rates across the window
-    if (m_averageDRList.size() > 1) {
-        uint64 sum = 0;
-        for (const auto& s : m_averageDRList)
-            sum += s.dataLen;
-        m_datarate = static_cast<uint32>(sum / m_averageDRList.size());
-    } else {
-        m_datarate = 0;
-    }
+    // Shown rate over the last 2 s only: per-file rates are already averaged (3 s per
+    // source), so the 10 s list (kept for datarateOver) would add 10 s of lag on top.
+    m_datarate = m_averageDRList.size() > 1 ? datarateOver(2000) : 0;
 
     m_udCounter = (m_udCounter + 1) % 10;
     uint32 curTickRate = 0;

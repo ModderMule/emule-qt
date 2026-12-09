@@ -148,7 +148,9 @@ QString NatRendezvous::peerKey(const PeerInfo& peer)
     // A foreign requester (ID 0, no hash) is known by its address alone.
     if (peer.clientID == 0 && !peer.kadEndpoint.address().isNull())
         return QStringLiteral("ep:%1").arg(peer.kadEndpoint.address().toString());
-    return QStringLiteral("id:%1:%2").arg(argStr(peer.serverAddress.toString()), argStr(peer.clientID));
+    // A LowID is per server, and two servers may share an IP.
+    return QStringLiteral("id:%1:%2:%3").arg(argStr(peer.serverAddress.toString()), argStr(peer.serverPort),
+                                             argStr(peer.clientID));
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +278,8 @@ Attempt* NatRendezvous::findForPeer(const PeerInfo& peer) const
         if (peer.hashKnown && a.peer.hashKnown)
             return a.peer.hash == peer.hash;
         return peer.clientID != 0 && a.peer.clientID == peer.clientID
-            && a.peer.serverAddress == peer.serverAddress;
+            && a.peer.serverAddress == peer.serverAddress
+            && (a.peer.serverPort == 0 || peer.serverPort == 0 || a.peer.serverPort == peer.serverPort);
     });
 }
 
@@ -535,11 +538,11 @@ void NatRendezvous::sendHandoff(Attempt& a, bool answer)
                                            OP_UDPRESERVEDPROT2);
     auto* out = reinterpret_cast<uint8*>(packet->pBuffer);
     out[0] = kHandoffVersion;
-    out[1] = static_cast<uint8>((withV6 ? kHandoffHasIPv6 : 0) | (answer ? kHandoffAnswer : 0));
+    out[1] = static_cast<uint8>((withV6 ? kHandoffHasIPv6 : 0) | (answer ? kHandoffAnswer : 0) | kHandoffCaps);
     pokeUInt32(out + 2, m_env->ourClientID());
     const Hash16 hash = m_env->ourHash();
     std::memcpy(out + 6, hash.data(), 16);
-    out[22] = m_env->ourConnectOptions();
+    out[22] = static_cast<uint8>(m_env->ourConnectOptions() | (m_env->quicAvailable() ? CONNECT_OPT_NATT_QUIC : 0));
     pokeUInt16(out + 23, m_env->ourTcpPort());
     if (withV6)
         std::memcpy(out + 25, v6.ipv6Bytes().data(), 16);
@@ -553,7 +556,8 @@ void NatRendezvous::evaluateDial(Attempt& a)
 {
     if (a.finished || a.awaitingInfo)
         return;
-    const bool quic = m_env->quicAvailable();
+    // a peer whose handoff says no QUIC: TCP/IPv6 or nothing
+    const bool quic = m_env->quicAvailable() && !a.peerNoQuic;
     const bool v6Both = a.peerHandoffSeen && !a.peerIPv6.isNull() && !m_env->ourPublicIPv6().isNull();
     // A punched IPv6 UDP endpoint (PR_NAT SYNC_IPV6) passes stateful IPv6 firewalls,
     // a TCP/IPv6 connect may not: QUIC first, TCP/IPv6 as the fallback.
@@ -569,7 +573,8 @@ void NatRendezvous::evaluateDial(Attempt& a)
             return;
         }
         if (a.peerHandoffSeen)
-            fail(a, QStringLiteral("no IPv6 on one side"));
+            fail(a, a.peerNoQuic ? QStringLiteral("no shared transport (peer has no QUIC, no IPv6 on one side)")
+                                 : QStringLiteral("no IPv6 on one side"));
         return;   // a peer without the handoff: the timeout ends it
     }
     evaluateTcpDial(a, false);
@@ -824,6 +829,8 @@ void NatRendezvous::handleHandoff(const uint8* data, uint32 size, const Endpoint
     if (sameHost(a->peerUdp6, from.address()))
         a->peerUdp6 = from;
     a->peerHandoffSeen = true;
+    // older handoffs carry crypt bits only: a missing QUIC bit counts only with the caps flag
+    a->peerNoQuic = (flags & kHandoffCaps) && !(data[22] & CONNECT_OPT_NATT_QUIC);
     if (from.address().isIPv6() && a->peerUdp6.port() == 0)
         addPeerUdp6(*a, from);
 

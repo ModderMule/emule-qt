@@ -30,6 +30,7 @@
 #include "Ed3kJoinBase.h"
 #include "Ed3kProxyBuyer.h"
 #include "Ed3kResolver.h"
+#include "files/DownloadHistory.h"
 #include "prefs/Preferences.h"
 #include "stats/NetworkCounters.h"
 
@@ -51,6 +52,26 @@
 #include <set>
 
 namespace eMule::ed3k {
+
+/// Removed hoster links: hoster/removed.met, url + mirrors + tried of each item.
+class HosterRemovedLinks final : public DownloadHistory {
+public:
+    HosterRemovedLinks() : DownloadHistory(5000) {}
+    void add(const QStringList& urls, bool complete)
+    {
+        for (const QString& u : urls)
+            record(u.trimmed().toUtf8(), complete ? State::Downloaded : State::Cancelled);
+    }
+    [[nodiscard]] bool contains(const QString& url) const { return stateOf(url.trimmed().toUtf8()).has_value(); }
+    /// True: any was there.
+    bool remove(const QStringList& urls)
+    {
+        bool any = false;
+        for (const QString& u : urls)
+            any = forget(u.trimmed().toUtf8()) || any;
+        return any;
+    }
+};
 
 class Ed3kHosterJoin : public Ed3kJoinBase {
     Q_OBJECT
@@ -158,6 +179,8 @@ public:
         int mirrorNo = 0;            ///< which of the file's links url is (0: the first)
         quint32 packageId = 0;       ///< 0: no package; else the group it was added in
         QString package;             ///< the package's name; its folder under incoming
+        /// Add Links "Download to": where the file lands (its package folder in it); empty: incoming
+        QString destDir;
         QStringList passwords;       ///< archive passwords (a container's), tried by the unpack
         /// chosen archive entries (hoster.md §6.1): first volume's name, lower case → paths;
         /// the unpack writes only those. Empty: everything
@@ -176,6 +199,8 @@ public:
         /// Complete, got through proxies and not proven to be the hoster's file: never shared,
         /// published or served (proxy.md §6.3)
         bool unverified = false;
+        /// Move to folder: the copy so far, 0-1000; -1 when not moving. Not saved
+        int movePermille = -1;
     };
 
     /// What a link check found. Values are sent over IPC: append only.
@@ -247,17 +272,23 @@ public:
     void stop() override;
 
     /// Every http(s) link in @p text becomes an item (duplicates skipped); their ids.
-    /// @p package: see addMirrored().
-    QList<quint32> addLinks(const QString& text, const QString& package = {}, quint32 packageId = 0);
+    /// @p package, @p paused, @p destDir: see addMirrored().
+    QList<quint32> addLinks(const QString& text, const QString& package = {}, quint32 packageId = 0,
+                            bool paused = false, const QString& destDir = {});
     /// One item per entry of @p files: its first link, the others mirrors to go on with
     /// when that one fails or is stuck. An entry with any link already an item is skipped.
     /// @p package not empty: the items form a new package of that name (never nested).
     /// @p packageId an existing package: they join it instead (wins over @p package).
     /// @p passwords: archive passwords for the unpack (a container's)
     /// @p keptEntries: the archive entries to extract (Item::keptEntries)
+    /// @p paused: new items wait as Paused until resumed
+    /// @p destDir: an absolute folder the files land in (shared from there); empty: incoming
+    /// a temp dir back (disk plugged in again): its items taken up
+    void rescanTempDirs() { scanTempDirs(); }
     QList<quint32> addMirrored(const QList<QStringList>& files, const QString& package = {},
                                quint32 packageId = 0, const QStringList& passwords = {},
-                               const QHash<QString, QStringList>& keptEntries = {});
+                               const QHash<QString, QStringList>& keptEntries = {}, bool paused = false,
+                               const QString& destDir = {});
     /// The archive entries to extract of package @p packageId (0: item @p itemId alone), hoster.md
     /// §6.1; empty: everything. false: nothing matched, or its unpack ran or runs already.
     bool setKeptEntries(quint32 packageId, quint32 itemId, const QHash<QString, QStringList>& entries);
@@ -297,12 +328,26 @@ public:
     bool setArchivePassword(quint32 id, const QString& password);
     /// Removes the item; its unfinished file always, a complete one only with @p deleteFile.
     void remove(quint32 id, bool deleteFile);
+    /// @p url (or a mirror) was removed by the user, complete or not, while
+    /// rememberCancelledFiles (DownloadHistory).
+    /// The clipboard watcher skips such links; an explicit add takes them back.
+    [[nodiscard]] bool wasRemoved(const QString& url) const;
     /// Empty @p text skips; @p skipHoster also skips every later puzzle of that hoster until
     /// retry() of an item with a link there.
     void answerPuzzle(quint64 puzzle, const QString& text, bool skipHoster = false);
     /// Checks a login with the resolver; accountChecked() follows (first a Login event when the
     /// plugin waits for a browser login). Empty @p password: the stored login of @p host / @p user.
     void checkAccount(const QString& host, const QString& user, const QString& password);
+    /// Background checks (no browser login) of every stored login in use, solvers too, that was
+    /// not checked for kShownAccountTtlMs: the user looks at them.
+    void checkStaleAccounts();
+    /// A login's check as Options shows it.
+    struct LoginCheck {
+        bool checking = false;   ///< a check runs
+        qint64 at = 0;           ///< the last one of this run ended (unix seconds); 0: none yet
+        QString error;           ///< it failed: ResolverEvent::code
+    };
+    [[nodiscard]] LoginCheck loginCheck(const QString& host, const QString& user) const;
     /// The user's confirmation code for the running check of @p host / @p user (its Code event);
     /// empty @p code cancels. False: no check of that login waits.
     bool answerAccountCode(const QString& host, const QString& user, const QString& code);
@@ -339,9 +384,25 @@ public:
     [[nodiscard]] QString siteOfOpen(Ed3kResolver::TaskId task) const;
     /// Resolver tasks @p foreign names are someone else's (the hoster proxy): never taken here,
     /// so their puzzles and codes never reach the user.
-    void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { m_foreignTask = std::move(foreign); }
+    // was: one predicate (the proxy's); now one per owner, the proxy's under nullptr
+    void setForeignTasks(std::function<bool(Ed3kResolver::TaskId)> foreign) { setForeignTasksOf(nullptr, std::move(foreign)); }
     /// Opens the hoster proxy runs at a site (they count against the hoster's streams).
-    void setForeignOpens(std::function<int(const QString& site)> opens) { m_foreignOpens = std::move(opens); }
+    void setForeignOpens(std::function<int(const QString& site)> opens) { setForeignOpensOf(nullptr, std::move(opens)); }
+    /// The same for another owner of resolver tasks (ed3k download helpers); empty: removed.
+    void setForeignTasksOf(const void* owner, std::function<bool(Ed3kResolver::TaskId)> foreign)
+    {
+        if (foreign)
+            m_foreignTasks[owner] = std::move(foreign);
+        else
+            m_foreignTasks.erase(owner);
+    }
+    void setForeignOpensOf(const void* owner, std::function<int(const QString& site)> opens)
+    {
+        if (opens)
+            m_foreignOpens[owner] = std::move(opens);
+        else
+            m_foreignOpens.erase(owner);
+    }
     /// What the last check of a multi-hoster login found (Options status).
     struct DebridSummary {
         QString host;
@@ -353,7 +414,7 @@ public:
         qint64 trafficLeft = -1;   ///< bytes; -1 = unlimited or unknown
         qint64 trafficMax = -1;
         bool unlimited = false;   ///< JD says unlimited traffic
-        QString unusable;     ///< ResolverEvent::unusable
+        QString unusable{};   ///< ResolverEvent::unusable
         qint64 checked = 0;   ///< unix seconds
         int hosts = 0;        ///< hosters it names
         int working = 0;      ///< of them usable now (working, quota left, not skipped)
@@ -488,7 +549,10 @@ private:
     };
     /// The last account check of host|user; kept in memory only.
     struct AccountStatus {
-        bool known = false;          ///< the check answered (false: it failed)
+        bool known = false;          ///< a check answered (false: none did, or not for long)
+        QString error;               ///< the last one failed: ResolverEvent::code
+        qint64 failedAt = 0;         ///< then
+        QString checkedPassword;     ///< what the check that answered used
         bool valid = false;
         bool premium = false;
         qint64 expires = 0;
@@ -496,13 +560,13 @@ private:
         qint64 trafficMax = -1;
         bool unlimited = false;
         bool noRefill = false;       ///< ResolverEvent::noRefill
-        QString unusable;
+        QString unusable{};
         int maxDownloads = 0;        ///< JD's downloads at once; -1 unlimited, 0 unknown
         qint64 at = 0;
         bool multi = false;          ///< a multi-hoster: hosts is what it downloads
-        QList<DebridHost> hosts;
-        QByteArray state;            ///< the plugin's session, handed back with the login
-        QString password;            ///< the login state came with (saved only for that one)
+        QList<DebridHost> hosts{};
+        QByteArray state{};          ///< the plugin's session, handed back with the login
+        QString password{};          ///< the login state came with (saved only for that one)
     };
     /// host|user of a stored login
     [[nodiscard]] static QString keyOf(const Ed3kHosterAccount& a) { return a.host + QLatin1Char('|') + a.user; }
@@ -537,6 +601,8 @@ private:
     /// Account checks for stored logins not checked lately (accountTier()); sites queries
     /// for account hosts of unknown aliases.
     void refreshAccounts();
+    /// Checks the stored login @p a in the background when its last check is @p ttlMs old.
+    void checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs);
     /// The hoster @p host belongs to: its plugin's main domain once the resolver named its
     /// aliases (rg.to → rapidgator.net); else @p host, lower case, without "www.".
     [[nodiscard]] QString siteOf(const QString& host) const;
@@ -547,6 +613,8 @@ private:
 
     /// The steps of a pasted link.
     void begin(Entry& e);
+    /// temp folder gone (disk unplugged): Failed, the bytes kept for a Resume once it is back
+    bool failIfTempGone(Entry& e);
     void onMatched(Entry& e, const ResolverEvent& ev);
     void lookUp(Entry& e);
     void onAliasFound(const ::ed3k::event::AliasFound& found);
@@ -750,6 +818,9 @@ private:
     void count(uint64 HosterCounters::* field, uint64 n = 1);
     [[nodiscard]] QString itemsFile() const;
     [[nodiscard]] QString workDir(quint32 id) const;
+    void rememberRemoved(const Item& it, bool complete);
+    /// added again: no longer "removed"
+    void forgetRemoved(const QStringList& urls);
 
     QPointer<Ed3kResolver> m_resolver;
     Ed3kHosterUnpack m_unpack;
@@ -763,8 +834,10 @@ private:
     };
     std::map<Ed3kResolver::TaskId, ProxyCheck> m_proxyChecks;
     std::unique_ptr<OwnFetcher> m_ownFetcher;
+    HosterRemovedLinks m_removed;   ///< see wasRemoved()
     std::map<Ed3kResolver::TaskId, OwnSample> m_ownSamples;
-    std::function<int(const QString&)> m_foreignOpens;
+    // was: std::function<int(const QString&)> m_foreignOpens;
+    std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
@@ -850,7 +923,8 @@ private:
     QSet<QString> m_skipSites;
     QTimer m_tick;
     HosterCounters* m_counters = nullptr;
-    std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;   ///< setForeignTasks
+    // was: std::function<bool(Ed3kResolver::TaskId)> m_foreignTask;
+    std::map<const void*, std::function<bool(Ed3kResolver::TaskId)>> m_foreignTasks;   ///< setForeignTasksOf
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
 };
 

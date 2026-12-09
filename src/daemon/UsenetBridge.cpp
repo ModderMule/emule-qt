@@ -349,6 +349,8 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
         // Why a queued item is standing still — an allowance spent, today.
         // Separate from `error`, which means the download failed.
         {QStringLiteral("stalledReason"),   item.stalledReason},
+        // Move to folder: 0-1000 while the copy runs, else -1
+        {QStringLiteral("movePermille"),    item.movePermille},
         // How much of the release looks obtainable, combining what the NZB never
         // listed with what no account still holds. **-1 means not assessed**,
         // which the GUI must not render as 100.

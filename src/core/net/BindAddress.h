@@ -32,8 +32,8 @@ struct LocalInterface {
     QString friendlyName;           ///< Windows "Ethernet 2"; elsewhere same as name
     int index = 0;                  ///< OS interface index
     QList<QHostAddress> addresses;  ///< no scope ids
-    QList<QHostAddress> temporary;  ///< RFC 4941 privacy ones among them
-    QList<QHostAddress> deprecated; ///< preferred lifetime over
+    QList<QHostAddress> temporary{};  ///< RFC 4941 privacy ones among them
+    QList<QHostAddress> deprecated{}; ///< preferred lifetime over
 
     friend bool operator==(const LocalInterface&, const LocalInterface&) = default;
 };

@@ -110,6 +110,20 @@ UploadPlan planUpload(qint64 lineKb, int btSharePercent, const EngineDemand& ed2
     return plan;
 }
 
+UploadPlan planUpload(qint64 lineKb, int btSharePercent, int hosterSharePercent,
+                      const EngineDemand& ed2k, const EngineDemand& bt, const EngineDemand& hoster,
+                      UploadPlanState* state)
+{
+    const PairSplit outer = computePairSplit(lineKb, hosterSharePercent, EngineDemand::combine(ed2k, bt),
+                                             hoster, state ? &state->hoster : nullptr);
+    UploadPlan plan = planUpload(outer.firstCapKb, btSharePercent, ed2k, bt, state ? &state->bt : nullptr);
+    plan.hosterCapKb = outer.secondCapKb;
+    // the inner split gives a budget only for a busy BitTorrent
+    if (outer.ceilingKb > 0 && hoster.active && plan.ed2kBudgetKb < 0)
+        plan.ed2kBudgetKb = outer.firstCapKb;
+    return plan;
+}
+
 qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders)
 {
     if (shareKb <= 0 || ed2kSlots <= 0)

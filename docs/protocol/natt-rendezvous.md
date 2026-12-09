@@ -392,8 +392,14 @@ Once an attempt knows the peer's UDP endpoint:
 
 ```
 <version 1 = 1><flags 1><client id 4><user hash 16><connect options 1><tcp port 2>[<ipv6 16>]
-flags: 0x01 IPv6 present, 0x02 answer (do not reply)
+flags: 0x01 IPv6 present, 0x02 answer (do not reply), 0x04 caps: connect options carry our
+NAT-T bits (0x40 = QUIC transport runs)
 ```
+
+- Without `0x04` (eMule Qt before 2026-12-07) the connect options are crypt bits only, and a
+  missing `0x40` says nothing.
+- With `0x04` and no `0x40`, and no IPv6 on one side: no shared transport, the attempt fails at
+  the handoff, not at the 45 s timeout. With IPv6 on both: TCP/IPv6 only, no QUIC dial.
 
 - Sent obfuscated with the client key of the peer's hash when we know it, else plain.
 - Accepted only for a running attempt, from the peer's IP, with a matching hash when known.

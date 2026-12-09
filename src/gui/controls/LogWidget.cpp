@@ -25,6 +25,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 
 namespace eMule {
@@ -131,6 +132,13 @@ LogWidget::LogWidget(QWidget* parent)
     m_hosterVerboseTabIndex = addLogTab(m_hosterVerboseBrowser, QStringLiteral(":/icons/Log.ico"), tr("Hoster Verbose"));
     setHosterTabVisible(thePrefs.hosterDownloadsOn(), thePrefs.hosterVerboseLog());
 
+    // Hoster Uploads tab: info and debug lines together, only in a build with hoster uploads
+    const int hosterUploadTab = addLogTab(m_hosterUploadBrowser, QStringLiteral(":/icons/Upload.ico"), tr("Hoster Uploads"));
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadVisible = true;
+#endif
+    m_tabBar->setTabVisible(hosterUploadTab, m_hosterUploadVisible);
+
     // Kad tab
     m_kadBrowser = new LogTextView;
     m_kadBrowser->setReadOnly(true);
@@ -164,11 +172,33 @@ LogWidget::LogWidget(QWidget* parent)
     const QStringList verboseKey{QStringLiteral("VerboseLog")};
     SkinColors::bind(m_serverInfoBrowser, {QStringLiteral("ServerInfoLog")});
     for (LogTextView* view : {m_logBrowser, m_leecherBrowser, m_kadBrowser, m_usenetBrowser,
-                              m_torrentBrowser, m_hosterBrowser, m_ed3kBrowser, m_ed3kKadBrowser})
+                              m_torrentBrowser, m_hosterBrowser, m_hosterUploadBrowser, m_ed3kBrowser,
+                              m_ed3kKadBrowser})
         SkinColors::bind(view, logKey);
     for (LogTextView* view : {m_verboseBrowser, m_torrentVerboseBrowser, m_hosterVerboseBrowser,
                               m_ed3kVerboseBrowser, m_ipcLogBrowser})
         SkinColors::bind(view, verboseKey);
+
+    // "Clear Log" in each pane's menu empties that pane only (MFC CHTRichEditCtrl Reset)
+    const std::pair<LogTextView*, QList<qint64>*> panes[] = {
+        {m_serverInfoBrowser, nullptr}, {m_logBrowser, &m_logSeqIds},
+        {m_verboseBrowser, &m_verboseSeqIds}, {m_leecherBrowser, &m_leecherSeqIds},
+        {m_kadBrowser, &m_kadSeqIds}, {m_usenetBrowser, &m_usenetSeqIds},
+        {m_torrentBrowser, &m_torrentSeqIds}, {m_torrentVerboseBrowser, &m_torrentVerboseSeqIds},
+        {m_hosterBrowser, &m_hosterSeqIds}, {m_hosterVerboseBrowser, &m_hosterVerboseSeqIds},
+        {m_hosterUploadBrowser, &m_hosterUploadSeqIds},
+        {m_ed3kBrowser, &m_ed3kSeqIds}, {m_ed3kVerboseBrowser, &m_ed3kVerboseSeqIds},
+        {m_ed3kKadBrowser, &m_ed3kKadSeqIds}, {m_ipcLogBrowser, nullptr}};
+    for (const auto& [view, seqIds] : panes) {
+        view->setClearHandler([this, view, seqIds] {
+            view->clear();
+            if (seqIds)
+                seqIds->clear();
+            const int index = m_stack->indexOf(view);
+            m_unseenTabs.remove(index);
+            m_tabBar->setTabTextColor(index, QColor{});
+        });
+    }
 
     // Clear a tab's highlight once the user actually looks at it.
     connect(m_tabBar, &QTabBar::currentChanged, this, [this](int index) {
@@ -389,6 +419,17 @@ void LogWidget::routeHoster(QtMsgType type, const QString& colored,
         appendLog(colored, ts, seqId);
 }
 
+void LogWidget::routeHosterUpload(QtMsgType type, const QString& colored,
+                                  const QString& ts, qint64 seqId)
+{
+    if (m_hosterUploadVisible)
+        appendTo(m_hosterUploadBrowser, m_hosterUploadSeqIds, colored, ts, seqId);
+    else if (type == QtDebugMsg || type == QtWarningMsg)
+        appendVerbose(colored, ts, seqId);
+    else
+        appendLog(colored, ts, seqId);
+}
+
 void LogWidget::insertSorted(LogTextView* browser, QList<qint64>& seqIds,
                               qint64 seqId, const QString& html)
 {
@@ -512,6 +553,7 @@ void LogWidget::clearAll()
     m_torrentVerboseBrowser->clear();
     m_hosterBrowser->clear();
     m_hosterVerboseBrowser->clear();
+    m_hosterUploadBrowser->clear();
     m_ed3kBrowser->clear();
     m_ed3kVerboseBrowser->clear();
     m_ed3kKadBrowser->clear();
@@ -525,6 +567,7 @@ void LogWidget::clearAll()
     m_torrentVerboseSeqIds.clear();
     m_hosterSeqIds.clear();
     m_hosterVerboseSeqIds.clear();
+    m_hosterUploadSeqIds.clear();
     m_ed3kSeqIds.clear();
     m_ed3kVerboseSeqIds.clear();
     m_ed3kKadSeqIds.clear();
@@ -552,7 +595,7 @@ void LogWidget::setCustomFont(const QFont& font)
 {
     for (auto* browser : {m_serverInfoBrowser, m_logBrowser, m_verboseBrowser, m_leecherBrowser,
                           m_usenetBrowser, m_torrentBrowser, m_torrentVerboseBrowser, m_hosterBrowser,
-                          m_hosterVerboseBrowser, m_kadBrowser, m_ed3kBrowser, m_ed3kVerboseBrowser,
+                          m_hosterVerboseBrowser, m_hosterUploadBrowser, m_kadBrowser, m_ed3kBrowser, m_ed3kVerboseBrowser,
                           m_ed3kKadBrowser, m_ipcLogBrowser})
         if (browser) browser->setFont(font);
 }
@@ -661,6 +704,13 @@ void LogWidget::messageHandler(QtMsgType type, const QMessageLogContext& context
     if (std::strcmp(cat, "emule.torrent") == 0) {
         QMetaObject::invokeMethod(s_instance, [type, colored]() {
             if (s_instance) s_instance->routeTorrent(type, colored);
+        }, Qt::QueuedConnection);
+        return;
+    }
+
+    if (std::strcmp(cat, "emule.hoster.upload") == 0) {
+        QMetaObject::invokeMethod(s_instance, [type, colored]() {
+            if (s_instance) s_instance->routeHosterUpload(type, colored);
         }, Qt::QueuedConnection);
         return;
     }

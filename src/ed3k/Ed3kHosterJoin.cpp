@@ -90,8 +90,14 @@ constexpr qint64 kProbeQueueMs = 2 * 60 * 1000;
 constexpr std::size_t kMaxChecks = 4096;
 /// an account's premium state is asked again after this
 constexpr qint64 kAccountTtlMs = 6 * 3600 * 1000;
+/// the same while the user looks at the accounts (checkStaleAccounts)
+constexpr qint64 kShownAccountTtlMs = 3600 * 1000;
 /// a multi-hoster's hosts and quotas (links per day) are asked again after this
 constexpr qint64 kDebridTtlMs = 30 * 60 * 1000;
+/// after a check that got no answer
+constexpr qint64 kFailedAccountTtlMs = 30 * 60 * 1000;
+/// what the last answer said counts this long while later checks fail
+constexpr qint64 kKeepAccountMs = 24 * 3600 * 1000;
 /// a multi-hoster that failed for a hoster is skipped for it this long (JD's MultiHosterManagement
 /// default); one that does not take the hoster, or a login refused, longer
 constexpr qint64 kDebridBlockMs = 10 * 60 * 1000;
@@ -181,6 +187,7 @@ struct Ed3kHosterJoin::Entry {
     std::optional<std::pair<std::uint64_t, ffi::Root>> heldVouch;
     bool moving = false;                 ///< moveTo() runs
     bool resumeAfterMove = false;
+    std::shared_ptr<std::atomic<int>> moveProgress;   ///< written by the copy thread
     /// rootless: bytes [0, wholeAt) on disk, root not known yet (kept in the .met, a restart
     /// hashes them again and goes on there)
     std::uint64_t wholeAt = 0;
@@ -593,27 +600,37 @@ QString Ed3kHosterJoin::fileDigest(const QString& path, const QString& type)
     return QString::fromLatin1(h.result().toHex());
 }
 
-QList<quint32> Ed3kHosterJoin::addLinks(const QString& text, const QString& package, quint32 packageId)
+QList<quint32> Ed3kHosterJoin::addLinks(const QString& text, const QString& package, quint32 packageId, bool paused,
+                                        const QString& destDir)
 {
     QList<QStringList> files;
     for (const QString& url : linksIn(text))
         files.append(QStringList{url});
-    return addMirrored(files, package, packageId);
+    return addMirrored(files, package, packageId, {}, {}, paused, destDir);
 }
 
 QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, const QString& package,
                                            quint32 packageId, const QStringList& passwords,
-                                           const QHash<QString, QStringList>& keptEntries)
+                                           const QHash<QString, QStringList>& keptEntries, bool paused,
+                                           const QString& destDir)
 {
+    // "Download to": absolute only; incoming itself stays empty (follows a later change)
+    QString dest = destDir.trimmed();
+    if (!dest.isEmpty()) {
+        dest = QDir::cleanPath(dest);
+        if (!QDir::isAbsolutePath(dest) || QDir(dest) == QDir(m_incomingDir))
+            dest.clear();
+    }
     // the package: an existing one by id, else a new one by name; one level only
     QString packageName;
     if (packageId != 0) {
         const auto it = std::ranges::find_if(m_items, [packageId](const auto& p) {
             return p.second->item.packageId == packageId;
         });
-        if (it != m_items.end())
+        if (it != m_items.end()) {
             packageName = it->second->item.package;
-        else
+            dest = it->second->item.destDir;   // one package, one folder
+        } else
             packageId = 0;   // gone meanwhile: a new one of that name, if any
     }
     if (packageId == 0 && !package.trimmed().isEmpty()) {
@@ -631,6 +648,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
                 urls << l.first();
         if (urls.isEmpty())
             continue;
+        forgetRemoved(urls);   // asked for again
         const auto knownAt = std::ranges::find_if(m_items, [&urls](const auto& p) {
             const Item& it = p.second->item;
             return it.state != State::Failed && (urls.contains(it.url) || std::ranges::any_of(it.mirrors, [&urls](const QString& m) {
@@ -657,6 +675,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         e->item.added = nowMs();
         e->item.packageId = packageId;
         e->item.package = packageName;
+        e->item.destDir = dest;
         e->item.passwords = passwords;
         e->item.keptEntries = keptEntries;
         e->key = newKey();
@@ -668,7 +687,9 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         count(&HosterCounters::linksAdded);
         logInfo(QStringLiteral("link added for %1").arg(ref.item.host));
         changed(ref);
-        if (m_started)
+        if (paused)
+            setState(ref, State::Paused);   // waits for Resume
+        else if (m_started)
             begin(ref);
         else
             setState(ref, State::Queued, Reason::WaitingForNode);
@@ -737,6 +758,8 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir)
         if (!e)
             return;
         e->moving = false;
+        e->moveProgress.reset();
+        e->item.movePermille = -1;
         if (!error.isEmpty()) {
             logWarning(QStringLiteral("cannot move \"%1\": %2").arg(e->item.name, error));
         } else {
@@ -758,7 +781,10 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir)
         return {};
     }
     logInfo(QStringLiteral("moving \"%1\" to %2").arg(e->item.name, target));
-    relocateInBackground(from, to, e->item.done, done);
+    e->moveProgress = std::make_shared<std::atomic<int>>(0);
+    e->item.movePermille = 0;
+    changed(*e);
+    relocateInBackground(from, to, e->item.done, done, e->moveProgress);
     return {};
 }
 
@@ -842,6 +868,7 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
     const bool complete = e->item.state == State::Complete;
     if (e->item.retired)
         return;
+    rememberRemoved(e->item, complete);   // a copied link of it is not offered again (#307)
     // the file stays in incoming, or is a volume deleted after unpacking (alias.md §3): its
     // links stay published (and rechecked) while it does, or until the deleted one ends
     const bool deleted = e->root && isDeleted(*e->root) && !QFileInfo::exists(e->item.file);
@@ -870,7 +897,7 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
         QFile::remove(e->item.file);
         // a package folder goes with its last file (rmdir only takes an empty one)
         if (complete && !e->item.package.isEmpty())
-            QDir().rmdir(QDir(m_incomingDir).filePath(e->item.package));
+            QDir().rmdir(destDirOf(e->item));
         if (complete)
             QDir().rmdir(archiveDirOf(e->item));
     }
@@ -879,6 +906,11 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
     emit itemRemoved(id);
     save();
     pumpSession();
+}
+
+bool Ed3kHosterJoin::wasRemoved(const QString& url) const
+{
+    return m_removed.contains(url);   // prefs gated there
 }
 
 void Ed3kHosterJoin::answerPuzzle(quint64 puzzle, const QString& text, bool skipHoster)
@@ -965,6 +997,36 @@ void Ed3kHosterJoin::checkAccount(const QString& host, const QString& user, cons
     else if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end())
         login.state = it->second.state;   // a login typed again before it was stored
     m_accountChecks[m_resolver->accountCheck(host, login)] = {host, user, pass, true};
+}
+
+void Ed3kHosterJoin::checkStaleAccounts()
+{
+    if (!m_prefs.enabled || !m_resolver || !m_resolver->available())
+        return;
+    for (const Ed3kHosterAccount& a : m_prefs.accounts)
+        checkInBackground(a, kShownAccountTtlMs);
+    if (m_prefs.debridEnabled)
+        for (const Ed3kHosterAccount& a : m_prefs.debrid)
+            checkInBackground(a, kShownAccountTtlMs);
+    if (!m_prefs.solversEnabled)
+        return;
+    // the resolver checks the solvers itself when it gets them
+    const QList<SolverAccountState> states = m_resolver->solverStates();
+    const qint64 fresh = (nowMs() - kShownAccountTtlMs) / 1000;
+    for (const Ed3kHosterAccount& a : m_prefs.solvers)
+        if (std::ranges::none_of(states, [&](const SolverAccountState& st) { return st.host == a.host && st.at > fresh; }))
+            checkInBackground(a, kShownAccountTtlMs);
+}
+
+Ed3kHosterJoin::LoginCheck Ed3kHosterJoin::loginCheck(const QString& host, const QString& user) const
+{
+    LoginCheck out;
+    out.checking = std::ranges::any_of(m_accountChecks, [&](const auto& c) { return c.second.host == host && c.second.user == user; });
+    if (const auto it = m_accountStatus.find(host + QLatin1Char('|') + user); it != m_accountStatus.end()) {
+        out.at = std::max(it->second.at, it->second.failedAt) / 1000;
+        out.error = it->second.error;
+    }
+    return out;
 }
 
 bool Ed3kHosterJoin::answerAccountCode(const QString& host, const QString& user, const QString& code)
@@ -1712,6 +1774,9 @@ const Ed3kHosterAccount* Ed3kHosterJoin::accountEntry(const QString& host) const
 
 void Ed3kHosterJoin::begin(Entry& e)
 {
+    // disk unplugged: what is kept stays, Resume once it is back
+    if ((!e.have.empty() || e.wholeAt > 0) && failIfTempGone(e))
+        return;
     // verified blocks stay: the item goes on under its root from where it stood
     const bool keep = e.root && !e.have.empty() && QFileInfo(e.item.file).isFile();
     // rootless: the bytes kept stay too (startRootless hashes them again)
@@ -1969,6 +2034,8 @@ void Ed3kHosterJoin::startRootless(Entry& e)
     e.link = *link;
     if (e.item.file.isEmpty())
         e.item.file = partPathFor(e.key);
+    if (e.wholeAt > 0 && failIfTempGone(e))
+        return;
     QDir().mkpath(QFileInfo(e.item.file).path());
     // the bytes of an earlier run are hashed again and the link goes on there; else from 0
     if (e.wholeAt >= kMinResume && QFileInfo(e.item.file).size() >= qint64(e.wholeAt)) {
@@ -2019,6 +2086,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         return;
     }
     if (activeStreams() >= int(m_prefs.maxStreams)) {
+        logDebug([&]() -> QString { return QStringLiteral("%1: queued, %2 stream(s) open").arg(argStr(e.item.name), argStr(activeStreams())); });
         e.nextAskAt = nowMs() + 5000;
         setState(e, State::Queued);
         return;
@@ -2029,6 +2097,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     // one after the blocks held from 0
     if (auto ok = eng->linkAsk(m_session.now(), e.link, ED3K_LINK_OPEN, resumeOffset(e)); !ok) {
         if (ok.error() == ffi::Error::Busy) {
+            logDebug([&]() -> QString { return QStringLiteral("%1: queued, the core has %2 busy").arg(argStr(e.item.name), argStr(e.item.host)); });
             // the hoster's streams in use: a peer's link elsewhere may go now
             if (tryPeerLink(e))
                 return;
@@ -2117,8 +2186,8 @@ void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
 void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev)
 {
     using K = ResolverEvent::Kind;
-    // the hoster proxy's tasks: its own handler answers them
-    if (m_foreignTask && m_foreignTask(task))
+    // the hoster proxy's tasks (and the ed3k helpers'): their own handlers answer them
+    if (std::ranges::any_of(m_foreignTasks, [task](const auto& f) { return f.second(task); }))
         return;
     if (ev.kind == K::PuzzleEnd) {
         if (const auto it = m_puzzles.find(ev.puzzle); it != m_puzzles.end()) {
@@ -2296,14 +2365,29 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         }
         m_accountChecks.erase(it);
         AccountStatus& st = m_accountStatus[host + QLatin1Char('|') + user];
+        // a check that got no answer (hoster down, timeout) says nothing of the login
+        // was: any failed one cleared it, with its premium, until the next check
+        const QString failure = ev.kind == K::Account ? QString() : ev.code.isEmpty() ? QStringLiteral("failed") : ev.code;
+        if (!failure.isEmpty() && failure != QLatin1StringView("login") && st.known && st.checkedPassword == password
+            && nowMs() - st.at < kKeepAccountMs) {
+            st.error = failure;
+            st.failedAt = nowMs();
+            emit accountChecked(host, user, ev);
+            return;
+        }
         const QByteArray state = st.state;   // a failed check keeps the session it had
         const QString statePassword = st.password;
         st = AccountStatus{};
         st.at = nowMs();
         st.state = state;
         st.password = statePassword;
+        if (ev.kind != K::Account) {
+            st.error = failure;
+            st.failedAt = st.at;
+        }
         if (ev.kind == K::Account) {
             st.known = true;
+            st.checkedPassword = password;
             st.valid = ev.valid;
             st.premium = ev.premium;
             st.expires = ev.expires;
@@ -2632,6 +2716,8 @@ void Ed3kHosterJoin::resumeRootless(Entry& e)
             logInfo(QStringLiteral("%1: goes on at %2 of the bytes kept").arg(argStr(e->item.host), argStr(*at)));
             e->wholeAt = *at;
             e->item.done = *at;
+        } else if (failIfTempGone(*e)) {
+            return;   // unplugged meanwhile: the bytes stay
         } else {
             logWarning(QStringLiteral("%1: the bytes kept cannot be taken up, the link starts over").arg(e->item.host));
             QFile::remove(e->item.file);
@@ -3115,7 +3201,7 @@ void Ed3kHosterJoin::hashChecked(quint32 id, std::uint64_t link, const QString& 
     e->hashing = false;
     const auto held = std::exchange(e->heldVouch, std::nullopt);
     // CRCs are told with or without leading zeros
-    const auto norm = [this, e](QString h) {
+    const auto norm = [e](QString h) {
         h = h.trimmed().toLower();
         if (e->hashType.startsWith(u"crc"))
             h = h.rightJustified(8, QLatin1Char('0'));
@@ -3288,6 +3374,12 @@ void Ed3kHosterJoin::onTick()
     std::uint64_t totalSpeed = 0;
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
+        if (e.moveProgress) {
+            if (const int moved = e.moveProgress->load(std::memory_order_relaxed); moved != e.item.movePermille) {
+                e.item.movePermille = moved;
+                changed(e);
+            }
+        }
         if (e.item.state == State::Downloading) {
             const std::uint64_t speed = e.item.done > e.lastDone ? (e.item.done - e.lastDone) * 1000 / kTickMs : 0;
             totalSpeed += speed;
@@ -3629,34 +3721,34 @@ void Ed3kHosterJoin::refreshAccounts()
         if (const QString host = siteOf(a.host); !m_siteOf.contains(host)
             && !std::ranges::any_of(m_siteQueries, [&host, this](const auto& q) { return siteOf(q.second) == host; }))
             m_siteQueries[m_resolver->sites(a.host)] = a.host;
-        if (a.password.isEmpty())
-            continue;
-        if (const auto it = m_accountStatus.find(a.host + QLatin1Char('|') + a.user);
-            it != m_accountStatus.end() && now - it->second.at < kAccountTtlMs)
-            continue;
-        const AccountCheck key{a.host, a.user, a.password};
-        if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
-            continue;
-        ResolverAccount login{a.user, a.password};
-        login.state = sessionOf(a);
-        m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
+        checkInBackground(a, kAccountTtlMs);
     }
     // multi-hosters: their hosts and daily quotas change, asked more often
     if (!m_prefs.debridEnabled)
         return;
     std::erase_if(m_debridBlocks, [now](const auto& b) { return b.second <= now; });
-    for (const Ed3kHosterAccount& a : m_prefs.debrid) {
-        if (a.host.isEmpty() || a.password.isEmpty())
-            continue;
-        if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end() && now - it->second.at < kDebridTtlMs)
-            continue;
-        const AccountCheck key{a.host, a.user, a.password};
-        if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
-            continue;
-        ResolverAccount login{a.user.isEmpty() ? QStringLiteral("apikey") : a.user, a.password};
-        login.state = sessionOf(a);
-        m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
+    for (const Ed3kHosterAccount& a : m_prefs.debrid)
+        checkInBackground(a, kDebridTtlMs);
+}
+
+void Ed3kHosterJoin::checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs)
+{
+    if (a.host.isEmpty() || a.password.isEmpty())
+        return;
+    if (const auto it = m_accountStatus.find(keyOf(a)); it != m_accountStatus.end()) {
+        const AccountStatus& st = it->second;
+        // failed: again sooner
+        const bool failed = !st.error.isEmpty();
+        if (nowMs() - (failed ? st.failedAt : st.at) < (failed ? std::min(ttlMs, kFailedAccountTtlMs) : ttlMs))
+            return;
     }
+    const AccountCheck key{a.host, a.user, a.password};
+    if (std::ranges::any_of(m_accountChecks, [&key](const auto& c) { return c.second == key; }))
+        return;
+    // a key-only login's user is free text
+    ResolverAccount login{a.user.isEmpty() ? QStringLiteral("apikey") : a.user, a.password};
+    login.state = sessionOf(a);
+    m_accountChecks[m_resolver->accountCheck(a.host, login)] = key;
 }
 
 QString Ed3kHosterJoin::siteOf(const QString& host) const
@@ -3957,6 +4049,7 @@ void Ed3kHosterJoin::load()
 {
     // complete items; an unfinished one is in its .met in Temp (scanTempDirs)
     const auto raw = BackgroundFileWriter::readFile(itemsFile());   // a queued save is newer
+    m_removed.load(QDir(joinDir(QStringLiteral("hoster"))).filePath(QStringLiteral("removed.met")));
     if (!raw)
         return;
     const QJsonArray list = QJsonDocument::fromJson(*raw).array();
@@ -4015,6 +4108,21 @@ void Ed3kHosterJoin::save()
 QString Ed3kHosterJoin::itemsFile() const
 {
     return QDir(joinDir(QStringLiteral("hoster"))).filePath(QStringLiteral("items.json"));
+}
+
+void Ed3kHosterJoin::rememberRemoved(const Item& it, bool complete)
+{
+    QStringList urls{it.url};
+    urls << it.mirrors << it.tried;
+    urls.removeAll(QString());
+    m_removed.add(urls, complete);   // prefs gated there
+    m_removed.save();
+}
+
+void Ed3kHosterJoin::forgetRemoved(const QStringList& urls)
+{
+    if (m_removed.remove(urls))
+        m_removed.save();
 }
 
 QString Ed3kHosterJoin::workDir(quint32 id) const
@@ -4076,7 +4184,8 @@ void Ed3kHosterJoin::scanTempDirs()
         // a package by its name: the one of that name here, else a new one
         if (!it.package.isEmpty()) {
             const auto pkg = std::ranges::find_if(m_items, [&it](const auto& p) {
-                return p.second->item.packageId != 0 && p.second->item.package == it.package;
+                return p.second->item.packageId != 0 && p.second->item.package == it.package
+                       && p.second->item.destDir == it.destDir;
             });
             it.packageId = pkg != m_items.end() ? pkg->second->item.packageId : m_nextPackageId++;
         }
@@ -4155,6 +4264,8 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         o.insert(QStringLiteral("wholeAt"), qint64(e.wholeAt));
     if (it.packageId != 0)
         o.insert(QStringLiteral("pkgName"), it.package);
+    if (!it.destDir.isEmpty())
+        o.insert(QStringLiteral("destDir"), it.destDir);
     if (!it.passwords.isEmpty())
         o.insert(QStringLiteral("passwords"), QJsonArray::fromStringList(it.passwords));
     if (!it.keptEntries.isEmpty()) {
@@ -4198,6 +4309,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e) const
             it.tried << url;
     if (const QString pkg = o.value(QStringLiteral("pkgName")).toString(); !pkg.isEmpty())
         it.package = safeName(pkg, kNoName);
+    it.destDir = o.value(QStringLiteral("destDir")).toString();
     for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
         if (const QString t = pw.toString(); !t.isEmpty())
             it.passwords << t;
@@ -4325,7 +4437,8 @@ QString Ed3kHosterJoin::freePath(const QString& dir, const QString& name)
 
 QString Ed3kHosterJoin::destDirOf(const Item& it) const
 {
-    return it.package.isEmpty() ? m_incomingDir : QDir(m_incomingDir).filePath(it.package);
+    const QString base = it.destDir.isEmpty() ? m_incomingDir : it.destDir;
+    return it.package.isEmpty() ? base : QDir(base).filePath(it.package);
 }
 
 QString Ed3kHosterJoin::archiveDirOf(const Item& it) const
@@ -5244,7 +5357,10 @@ bool Ed3kHosterJoin::ownCan(quint32 id) const
     // hoster.md §3: the user's own downloads and the proxy's buyers come first
     const QString host = QUrl(l->url).host().toLower();
     const QString site = siteOf(host);
-    return runningOpens(site) + (m_foreignOpens ? m_foreignOpens(site) : 0) < streamsAt(host)
+    int foreign = 0;
+    for (const auto& [owner, opens] : m_foreignOpens)
+        foreign += opens(site);
+    return runningOpens(site) + foreign < streamsAt(host)
         && activeStreams() + int(m_ownSamples.size()) < int(m_prefs.maxStreams);
 }
 
@@ -5433,6 +5549,16 @@ void Ed3kHosterJoin::onProxyCheck(quint32 id, const QString& url, const Resolver
         e->item.name = safeName(ev.name, kNoName);
     changed(*e);
     tell();
+}
+
+bool Ed3kHosterJoin::failIfTempGone(Entry& e)
+{
+    const QString dir = QFileInfo(e.item.file.isEmpty() ? partPathFor(e.key) : e.item.file).absolutePath();
+    if (QFileInfo(dir).isDir())
+        return false;
+    release(e, true);
+    setState(e, State::Failed, Reason::WriteFailed, QStringLiteral("temp folder not available: %1").arg(dir));
+    return true;
 }
 
 } // namespace eMule::ed3k

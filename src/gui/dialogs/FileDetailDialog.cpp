@@ -9,6 +9,7 @@
 #include "ArchivePreviewLoader.h"
 #include "ArchivePreviewPanel.h"
 #include "MetadataPage.h"
+#include "SimilarFilesPanel.h"
 #include "app/IpcClient.h"
 #include "controls/ArchiveContentsView.h"
 #include "utils/ArchiveContentsIpc.h"
@@ -242,6 +243,10 @@ void FileDetailDialog::setDetails(const QCborMap& details)
     setWindowTitle(tr("File Details: %1")
         .arg(str(details, QLatin1StringView("fileName"))));
 
+    m_similarName = str(details, QLatin1StringView("fileName"));   // downloads and shared files
+    m_similarHash = str(details, QLatin1StringView("hash"));
+    m_similarAdded = false;
+
     buildTabs(details, keepTab);
 }
 
@@ -284,6 +289,7 @@ void FileDetailDialog::buildTabs(const QCborMap& details, int tabToSelect)
         else
             m_tabs->addTab(createArchivePreviewTab(details), tr("Archive Preview"));
     }
+    addSimilarFilesTab();
 
     // Clamp, not wrap: navigating from an archive (7 tabs) onto a plain file
     // (6 tabs) must not leave the tab widget on an out-of-range index.
@@ -921,12 +927,14 @@ QWidget* FileDetailDialog::createEd2kLinkTab(const QCborMap& d)
     auto* group = new QGroupBox(tr("Link Options"));
     auto* groupLayout = new QVBoxLayout(group);
 
-    m_chkHashset = new QCheckBox(tr("Include Hashset"));
-    m_chkHostname = new QCheckBox(tr("Include Hostname"));
+    // Parented at once: setVisible() on a parentless box opens it as a window for a moment,
+    // which took activation from the dialog on every walker step (macOS raised the main window)
+    m_chkHashset = new QCheckBox(tr("Include Hashset"), group);
+    m_chkHostname = new QCheckBox(tr("Include Hostname"), group);
     m_chkHostname->setToolTip(tr("Add your hostname or public IPv6 as a source"));
-    m_chkHtml = new QCheckBox(tr("HTML Format"));
+    m_chkHtml = new QCheckBox(tr("HTML Format"), group);
     // Advanced mode only; read by the core from the file, so complete files only
-    m_chkMediaInfo = new QCheckBox(tr("Include Media Info"));
+    m_chkMediaInfo = new QCheckBox(tr("Include Media Info"), group);
     m_chkMediaInfo->setToolTip(tr("Add a line with resolution, codecs, length and bitrate under "
                                   "the HTML link of a complete file"));
     m_chkMediaInfo->setVisible(thePrefs.showExtControls());
@@ -1034,6 +1042,8 @@ void FileDetailDialog::buildEd3kTabs(const QCborMap& details, int tabToSelect)
         });
     }
 
+    addSimilarFilesTab();
+
     int index = tabToSelect;
     if (m_tabIsEnum) {
         switch (tabToSelect) {
@@ -1093,6 +1103,16 @@ void FileDetailDialog::setIpc(IpcClient* ipc)
     if (m_archiveLoader)
         m_archiveLoader->setIpc(ipc);
     attachArchive();
+    addSimilarFilesTab();   // the first build ran before the core was known
+}
+
+void FileDetailDialog::addSimilarFilesTab()
+{
+    if (!m_tabs || m_similarAdded || m_similarName.isEmpty())
+        return;
+    const int before = m_tabs->count();
+    SimilarFilesPanel::addTo(m_tabs, m_ipc, m_similarName, m_similarHash, true);
+    m_similarAdded = m_tabs->count() > before;
 }
 
 void FileDetailDialog::attachArchive()

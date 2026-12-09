@@ -68,6 +68,9 @@ private slots:
     void uploadUnlimitedOrBtIdleHasNoBudget();
     void uploadSaturatedHoldsTheShare();
     void uploadBtBorrowsIdleLine();
+    void hosterUploadBorrowsIdleLine();
+    void hosterUploadSaturatedHoldsTheShare();
+    void hosterIdleLeavesTheTwoEngineSplit();
     void ed3kUploadSharesSlotsWithEd2k();
     void ed2kFloorStaysOutOfEd3kCap();
 };
@@ -172,6 +175,53 @@ void tst_BandwidthSplit::uploadBtBorrowsIdleLine()
 {
     const UploadPlan p = planUpload(1000, 25, idle(), busy(10));
     QCOMPARE(p.btCapKb, 1000);
+}
+
+void tst_BandwidthSplit::hosterUploadBorrowsIdleLine()
+{
+    // eD2K and BitTorrent idle: the hosters take the whole line, eD2K gets a budget
+    const UploadPlan p = planUpload(1000, 25, 25, idle(), idle(), busy(10));
+    QCOMPARE(p.hosterCapKb, 1000);
+    QCOMPARE(p.ed2kBudgetKb, 1000 - 32);   // the busy hoster side's minimum reserve
+    // eD2K at a trickle: it keeps only what it uses (+ its minimum), the rest is lent
+    const UploadPlan q = planUpload(1000, 25, 25, busy(10), idle(), busy(10));
+    QVERIFY(q.hosterCapKb >= 900);
+    QCOMPARE(planUpload(0, 25, 25, busy(100), busy(100), busy(100)), UploadPlan{});
+}
+
+void tst_BandwidthSplit::hosterUploadSaturatedHoldsTheShare()
+{
+    UploadPlanState state;
+    qint64 ed2k = 0, bt = 0, hoster = 0;
+    UploadPlan p;
+    for (int round = 0; round < 16; ++round) {
+        p = planUpload(1000, 25, 25, {true, ed2k * kKB, ed2k * kKB}, {true, bt * kKB, bt * kKB},
+                       {true, hoster * kKB, hoster * kKB}, &state);
+        ed2k = p.ed2kBudgetKb;
+        bt = p.btCapKb;
+        hoster = p.hosterCapKb;
+    }
+    QCOMPARE(hoster, 250);
+    QCOMPARE(ed2k + bt, 750);
+    QCOMPARE(bt, 187);
+}
+
+void tst_BandwidthSplit::hosterIdleLeavesTheTwoEngineSplit()
+{
+    // no hoster upload: the plan is eD2K against BitTorrent alone
+    UploadPlanState state;
+    PairState pair;
+    qint64 ed2k = 0, bt = 0;
+    for (int round = 0; round < 16; ++round) {
+        const EngineDemand e{true, ed2k * kKB, ed2k * kKB};
+        const EngineDemand b{true, bt * kKB, bt * kKB};
+        const UploadPlan three = planUpload(1000, 25, 25, e, b, idle(), &state);
+        const UploadPlan two = planUpload(1000, 25, e, b, &pair);
+        QCOMPARE(three.ed2kBudgetKb, two.ed2kBudgetKb);
+        QCOMPARE(three.btCapKb, two.btCapKb);
+        ed2k = two.ed2kBudgetKb;
+        bt = two.btCapKb;
+    }
 }
 
 void tst_BandwidthSplit::ed3kUploadSharesSlotsWithEd2k()

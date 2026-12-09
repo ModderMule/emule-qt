@@ -28,8 +28,6 @@ namespace eMule::ed3k {
 
 namespace {
 
-constexpr auto kOwnerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-
 /// Creates @p path exclusively with owner-only permissions and writes @p seed.
 bool createKeyFile(const QString& path, const Seed& seed, QString* error)
 {
@@ -70,7 +68,7 @@ bool createKeyFile(const QString& path, const Seed& seed, QString* error)
             *error = QStringLiteral("create %1: %2").arg(path, f.errorString());
         return false;
     }
-    f.setPermissions(kOwnerOnly);
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     if (!ownerOnly(path, error)) {
         f.close();
         f.remove();
@@ -108,6 +106,18 @@ std::optional<std::array<std::uint8_t, 16>> derivedUserHash(const QString& confi
     const ::ed3k::NodeId id = ::ed3k::seedNodeId(*seed);
     wipe(*seed);
     return ::ed3k::userHash(id);
+}
+
+std::optional<std::array<std::uint8_t, 16>> staleDerivedUserHash(const QString& configDir,
+                                                                   const std::array<std::uint8_t, 16>& current)
+{
+    // a random (legacy / imported) hash stays: only §14.2 hashes must match the node
+    if (!::ed3k::userHashHint(current))
+        return std::nullopt;
+    auto derived = derivedUserHash(configDir);
+    if (!derived || *derived == current)
+        return std::nullopt;
+    return derived;
 }
 
 std::optional<Seed> loadOrCreateSecret(const QString& dir, const QString& name,

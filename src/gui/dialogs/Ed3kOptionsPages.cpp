@@ -42,6 +42,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -258,6 +259,7 @@ Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
     m_filters = new Ed3kFilterPage(ipc, parent);   // acts at once over IPC (filter-list.md)
     m_selling = new Ed3kSellPage(ipc, parent);     // acts at once over IPC (subscription.md, batch 14)
     m_hoster = buildHoster(parent);
+    m_hoster->installEventFilter(this);
     m_extended = buildExtended(parent);
     if (HosterIcons* icons = HosterIcons::of(m_ipc)) {
         // a favicon came: the account rows of that site
@@ -282,12 +284,19 @@ Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
 
 Ed3kOptionsPages::~Ed3kOptionsPages() = default;
 
+bool Ed3kOptionsPages::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_hoster && event->type() == QEvent::Show && !event->spontaneous())
+        checkStaleAccounts();
+    return QObject::eventFilter(watched, event);
+}
+
 void Ed3kOptionsPages::load(const QCborMap& p)
 {
     m_loading = true;
     m_enabledCheck->setChecked(p.value(QStringLiteral("ed3kEnabled")).toBool(true));
     m_jointDownloadsCheck->setChecked(p.value(QStringLiteral("ed3kJointDownloads")).toBool(true));
-    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(false));
+    m_candidatesCheck->setChecked(p.value(QStringLiteral("ed3kCandidates")).toBool(true));
     m_shareUsenetCheck->setChecked(p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true));
     m_archiveContentsCheck->setChecked(p.value(QStringLiteral("ed3kArchiveContents")).toBool(true));
     m_ownSetsWatchCheck->setChecked(p.value(QStringLiteral("ed3kOwnSetsWatch")).toBool(true));
@@ -317,6 +326,8 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_extTree->setChecked(m_anonTorrentItem, p.value(QStringLiteral("ed3kAnonTorrent")).toBool(false));
     m_extTree->setChecked(m_anonUsenetItem, p.value(QStringLiteral("ed3kAnonUsenet")).toBool(true));
     m_extTree->setChecked(m_anonHosterItem, p.value(QStringLiteral("ed3kAnonHoster")).toBool(true));
+    m_extTree->setChecked(m_joinAskFilesItem, p.value(QStringLiteral("ed3kJoinAskFiles")).toBool(false));
+    m_extTree->setChecked(m_joinPremiumItem, p.value(QStringLiteral("ed3kJoinPremiumHostersOnly")).toBool(true));
     m_hiding->load(p);
     m_sitePortSpin->setValue(int(p.value(QStringLiteral("ed3kSitePort")).toInteger(0)));
     m_nodeListsEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kNodeLists"))));
@@ -325,6 +336,22 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_seedEd2kCheck->setChecked(p.value(QStringLiteral("ed3kSeedFromEd2k")).toBool(true));
     m_chaintubeRpcEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kChaintubeRpc"))));
     updateChainNote();
+    {
+        const Ed3kMediaPrefs dm;
+        const auto text = [&p](const char* key, const QStringList& def) {
+            const QCborValue v = p.value(QLatin1StringView(key));
+            return v.isUndefined() ? def.join(QLatin1Char(' ')) : v.toString();
+        };
+        m_mediaEnabledCheck->setChecked(p.value(QStringLiteral("ed3kMediaEnabled")).toBool(dm.enabled));
+        m_mediaPortSpin->setValue(int(p.value(QStringLiteral("ed3kMediaPort")).toInteger(0)));
+        m_mediaBindEdit->setText(text("ed3kMediaBind", dm.bind));
+        m_mediaOriginsEdit->setPlainText(text("ed3kMediaOrigins", dm.origins).split(QLatin1Char(' '), Qt::SkipEmptyParts).join(QLatin1Char('\n')));
+        m_mediaHostNamesEdit->setText(text("ed3kMediaHostNames", dm.hostNames));
+        m_mediaFetchCombo->setCurrentIndex(int(std::clamp<qint64>(p.value(QStringLiteral("ed3kMediaFetch")).toInteger(dm.fetch), 0, 2)));
+        m_mediaCacheSpin->setValue(int(std::max<qint64>(1, p.value(QStringLiteral("ed3kMediaCacheMB")).toInteger(dm.cacheMB) / 1024)));
+        m_mediaTokenEdit->setText(p.value(QStringLiteral("ed3kMediaToken")).toString());
+        updateMediaEnabled();
+    }
     // ToDo: decide whether the user may edit the chaintube chain in the UI (see buildConnection)
     // {
     //     Ed3kChainPrefs ch;
@@ -378,7 +405,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_resolverAutoUpdateCheck->setChecked(h.autoUpdate);
     m_hosterAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.accounts) {
-        HosterAccountRow r{a.host, a.user, {}, false, {}};
+        HosterAccountRow r{a.host, a.user};
         r.proxy = a.proxy;
         r.proxyShare = a.proxyShare;
         r.proxyReserve = qint64(a.proxyReserve);
@@ -399,16 +426,17 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_solversCheck->setChecked(h.solversEnabled);
     m_solverAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.solvers)
-        m_solverAccounts.rows.append({a.host, a.user, {}, false, {}});
+        m_solverAccounts.rows.append({a.host, a.user});
     fillAccounts(m_solverAccounts);
     m_debridCheck->setChecked(h.debridEnabled);
     m_debridGroup->setEnabled(h.debridEnabled);
     m_debridAccounts.rows.clear();
     for (const Ed3kHosterAccount& a : h.debrid)
-        m_debridAccounts.rows.append({a.host, a.user, {}, false, {}});
+        m_debridAccounts.rows.append({a.host, a.user});
     fillAccounts(m_debridAccounts);
     fillDebridHosts();
     m_loading = false;
+    requestStatus();   // the rows are new: their checks
 }
 
 void Ed3kOptionsPages::appendTo(IpcMessage& req) const
@@ -438,6 +466,8 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kAnonTorrent", m_extTree->isChecked(m_anonTorrentItem));
     put("ed3kAnonUsenet", m_extTree->isChecked(m_anonUsenetItem));
     put("ed3kAnonHoster", m_extTree->isChecked(m_anonHosterItem));
+    put("ed3kJoinAskFiles", m_extTree->isChecked(m_joinAskFilesItem));
+    put("ed3kJoinPremiumHostersOnly", m_extTree->isChecked(m_joinPremiumItem));
     m_hiding->appendTo(req);
     put("ed3kSitePort", qint64(m_sitePortSpin->value()));
     put("ed3kNodeLists", linesOf(m_nodeListsEdit).join(QLatin1Char(' ')));
@@ -445,6 +475,17 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kNodeListMaxAgeDays", qint64(m_nodeListAgeSpin->value()));
     put("ed3kSeedFromEd2k", m_seedEd2kCheck->isChecked());
     put("ed3kChaintubeRpc", linesOf(m_chaintubeRpcEdit).join(QLatin1Char(' ')));
+    {
+        const Ed3kMediaPrefs m = mediaPrefs();
+        put("ed3kMediaEnabled", m.enabled);
+        put("ed3kMediaPort", qint64(m.port));
+        put("ed3kMediaBind", m.bind.join(QLatin1Char(' ')));
+        put("ed3kMediaOrigins", m.origins.join(QLatin1Char(' ')));
+        put("ed3kMediaHostNames", m.hostNames.join(QLatin1Char(' ')));
+        put("ed3kMediaFetch", qint64(m.fetch));
+        put("ed3kMediaCacheMB", qint64(m.cacheMB));
+        put("ed3kMediaToken", m.token);
+    }
     // ToDo: chaintube chain not in the UI for now: the daemon keeps what it has
     // {
     //     const Ed3kChainPrefs ch = chainPrefs();
@@ -523,15 +564,25 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kAnonTorrent(m_extTree->isChecked(m_anonTorrentItem));
     thePrefs.setEd3kAnonUsenet(m_extTree->isChecked(m_anonUsenetItem));
     thePrefs.setEd3kAnonHoster(m_extTree->isChecked(m_anonHosterItem));
+    thePrefs.setEd3kJoinAskFiles(m_extTree->isChecked(m_joinAskFilesItem));
+    thePrefs.setEd3kJoinPremiumHostersOnly(m_extTree->isChecked(m_joinPremiumItem));
     m_hiding->saveLocal();
     if (m_sitePortSpin->value() > 0)
         thePrefs.setEd3kSitePort(uint16(m_sitePortSpin->value()));
     thePrefs.setEd3kNodeLists(linesOf(m_nodeListsEdit));
     thePrefs.setEd3kChaintubeRpc(linesOf(m_chaintubeRpcEdit));
+    {
+        Ed3kMediaPrefs m = mediaPrefs();
+        m.followsPerMinute = thePrefs.ed3kMedia().followsPerMinute;   // YAML only
+        if (m.port == 0)
+            m.port = thePrefs.ed3kMedia().port;   // Random: the one picked stays
+        thePrefs.setEd3kMedia(m);
+    }
     // thePrefs.setEd3kChain(chainPrefs());   // ToDo: chaintube chain not in the UI for now
     thePrefs.setEd3kCreditRpc(linesOf(m_creditRpcEdit));
     Ed3kCreditPrefs credit = creditPrefs();
     credit.useCredits = thePrefs.ed3kCredit().useCredits;   // YAML only
+    credit.visibleReadS = thePrefs.ed3kCredit().visibleReadS;   // YAML only
     thePrefs.setEd3kCredit(credit);
     Ed3kHosterPrefs h = hosterPrefs();
     // without a daemon the stored passwords are here: keep those not typed again, and the
@@ -669,13 +720,13 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
     compatOuter->addWidget(m_jointDownloadsCheck);
     m_candidatesCheck = new QCheckBox(tr("Enable candidate files download"), compatGroup);
     m_candidatesCheck->setToolTip(
-        tr("<p>eD2K and ed3k downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have "
-           "exactly the same size and a like name.</p>"
+        tr("<p>eD2K, ed3k and torrent downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that "
+           "have exactly the same size and a like name. Search results found on eD2K and as a torrent are shown as one row.</p>"
            "<p>This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, "
            "under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody "
            "says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. "
            "So ALIAS records are tried first.</p>"
-           "<p>The hash you added always wins: a candidate may only fetch two parts until its data passes that hash. If it turns out to "
+           "<p>The hash you added always wins: a candidate may only fetch two parts (or pieces) until its data passes that hash. If it turns out to "
            "be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. "
            "Not used while hiding. eD2K downloads need the option above too.</p>"));
     compatOuter->addWidget(m_candidatesCheck);
@@ -870,6 +921,75 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     // for (QLineEdit* e : {m_ctChainIdEdit, m_ctContentEdit, m_ctCommentEdit, m_ctVoteEdit, m_ctForwarderEdit})
     //     connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
     layout->addWidget(chainGroup);
+
+    // chaintube.md §5.6: opt-in, off by default; the operator names the sites served
+    auto* mediaGroup = new QGroupBox(tr("Media server (chaintube host)"), page);
+    auto* mediaLayout = new QVBoxLayout(mediaGroup);
+    m_mediaEnabledCheck = new QCheckBox(tr("Serve videos and files of ed3k sets to the web players of these sites"), mediaGroup);
+    m_mediaEnabledCheck->setToolTip(tr("Pages of the sites below may play ed3k links through this node over HTTP. "
+                                       "Off by default."));
+    mediaLayout->addWidget(m_mediaEnabledCheck);
+    auto* mediaForm = new QFormLayout;
+    m_mediaOriginsEdit = new QPlainTextEdit(mediaGroup);
+    m_mediaOriginsEdit->setPlaceholderText(QStringLiteral("https://site.example\n*.site.example"));
+    m_mediaOriginsEdit->setToolTip(tr("One site per line: https://site.example (that address), site.example (http and "
+                                      "https) or *.site.example (its subdomains). Pages of other sites get nothing."));
+    m_mediaOriginsEdit->setFixedHeight(m_mediaOriginsEdit->fontMetrics().lineSpacing() * 3 + 12);
+    mediaForm->addRow(tr("Sites served:"), m_mediaOriginsEdit);
+    m_mediaPortSpin = new QSpinBox(mediaGroup);
+    m_mediaPortSpin->setRange(0, 65535);
+    m_mediaPortSpin->setSpecialValueText(tr("Random"));
+    m_mediaPortSpin->setToolTip(tr("TCP port of the media server. A web player's setting names it."));
+    mediaForm->addRow(tr("Port:"), m_mediaPortSpin);
+    m_mediaBindEdit = new QLineEdit(mediaGroup);
+    m_mediaBindEdit->setPlaceholderText(QStringLiteral("127.0.0.1 ::1"));
+    m_mediaBindEdit->setToolTip(tr("Addresses listened on, separated by spaces. 127.0.0.1 ::1 serves this computer only; "
+                                   "other addresses (* for all) make this node a public host."));
+    mediaForm->addRow(tr("Listen on:"), m_mediaBindEdit);
+    m_mediaHostNamesEdit = new QLineEdit(mediaGroup);
+    m_mediaHostNamesEdit->setPlaceholderText(QStringLiteral("media.site.example"));
+    m_mediaHostNamesEdit->setToolTip(tr("Names this server answers to besides its addresses and localhost, separated by "
+                                        "spaces: a public host reached by name. Other names are refused."));
+    mediaForm->addRow(tr("Host names:"), m_mediaHostNamesEdit);
+    m_mediaFetchCombo = new QComboBox(mediaGroup);
+    m_mediaFetchCombo->addItem(tr("Nobody: only what is held here"));
+    m_mediaFetchCombo->addItem(tr("The sites above and players on this computer"));
+    m_mediaFetchCombo->addItem(tr("Anyone"));
+    m_mediaFetchCombo->setToolTip(tr("Who may make this node download a set or file it does not hold yet."));
+    mediaForm->addRow(tr("Fetch for:"), m_mediaFetchCombo);
+    m_mediaCacheSpin = new QSpinBox(mediaGroup);
+    m_mediaCacheSpin->setRange(1, 16384);
+    m_mediaCacheSpin->setSuffix(tr(" GiB"));
+    m_mediaCacheSpin->setToolTip(tr("Disk space for sets fetched for players; the ones played longest ago go first. "
+                                    "They are shared while kept."));
+    mediaForm->addRow(tr("Cache:"), m_mediaCacheSpin);
+    m_mediaTokenEdit = new QLineEdit(mediaGroup);
+    m_mediaTokenEdit->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    m_mediaTokenEdit->setToolTip(tr("Asked of clients that are not on this computer (?token= or Authorization: Bearer). "
+                                    "Empty: none, any client may read."));
+    mediaForm->addRow(tr("Token:"), m_mediaTokenEdit);
+    mediaLayout->addLayout(mediaForm);
+    connect(m_mediaEnabledCheck, &QCheckBox::toggled, this, [this] {
+        updateMediaEnabled();
+        if (!m_loading)
+            emit changed();
+    });
+    for (QLineEdit* e : {m_mediaBindEdit, m_mediaHostNamesEdit, m_mediaTokenEdit})
+        connect(e, &QLineEdit::textEdited, this, [this] { emit changed(); });
+    connect(m_mediaOriginsEdit, &QPlainTextEdit::textChanged, this, [this] {
+        if (!m_loading)
+            emit changed();
+    });
+    for (QSpinBox* sb : {m_mediaPortSpin, m_mediaCacheSpin})
+        connect(sb, &QSpinBox::valueChanged, this, [this] {
+            if (!m_loading)
+                emit changed();
+        });
+    connect(m_mediaFetchCombo, &QComboBox::currentIndexChanged, this, [this] {
+        if (!m_loading)
+            emit changed();
+    });
+    layout->addWidget(mediaGroup);
     layout->addStretch();
 
     for (QSpinBox* s : {m_udpPortSpin, m_sitePortSpin})
@@ -1479,6 +1599,37 @@ Ed3kCreditPrefs Ed3kOptionsPages::creditPrefs() const
     return c;
 }
 
+Ed3kMediaPrefs Ed3kOptionsPages::mediaPrefs() const
+{
+    const auto words = [](const QString& t) {
+        QStringList out;
+        for (const QString& w : t.split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts))
+            if (!out.contains(w))
+                out << w;
+        return out;
+    };
+    Ed3kMediaPrefs m;
+    m.enabled = m_mediaEnabledCheck->isChecked();
+    m.port = uint16(m_mediaPortSpin->value());
+    m.bind = words(m_mediaBindEdit->text());
+    if (m.bind.isEmpty())
+        m.bind = Ed3kMediaPrefs{}.bind;   // loopback
+    m.origins = words(m_mediaOriginsEdit->toPlainText());
+    m.hostNames = words(m_mediaHostNamesEdit->text());
+    m.fetch = m_mediaFetchCombo->currentIndex();
+    m.cacheMB = m_mediaCacheSpin->value() * 1024;
+    m.token = m_mediaTokenEdit->text().trimmed();
+    return m;
+}
+
+void Ed3kOptionsPages::updateMediaEnabled()
+{
+    const bool on = m_mediaEnabledCheck->isChecked();
+    for (QWidget* w : std::initializer_list<QWidget*>{m_mediaOriginsEdit, m_mediaPortSpin, m_mediaBindEdit, m_mediaHostNamesEdit,
+                                                      m_mediaFetchCombo, m_mediaCacheSpin, m_mediaTokenEdit})
+        w->setEnabled(on);
+}
+
 // ToDo: back with the chaintube fields (buildConnection)
 // Ed3kChainPrefs Ed3kOptionsPages::chainPrefs() const
 // {
@@ -1792,64 +1943,31 @@ void Ed3kOptionsPages::applyHosterStatus(const QCborMap& h)
     m_hosterOnInCore = h.value(QStringLiteral("enabled")).toBool();
     updateJavaButtons();
 
-    // what the resolver found when it got the solvers; a row checked here keeps its own
-    QList<bool> taken(m_solverAccounts.rows.size(), false);
-    bool any = false;
-    for (const QCborValue& v : h.value(QStringLiteral("solvers")).toArray()) {
-        const QCborMap st = v.toMap();
-        const QString host = st.value(QStringLiteral("host")).toString();
-        for (qsizetype i = 0; i < m_solverAccounts.rows.size(); ++i) {
-            HosterAccountRow& a = m_solverAccounts.rows[i];
-            if (taken[i] || a.host != host)
-                continue;
-            taken[i] = true;
-            if (a.status.isEmpty()) {
-                any = true;
-                a.status = !st.value(QStringLiteral("valid")).toBool()
-                               ? (st.value(QStringLiteral("code")).toString() == QLatin1StringView("io") ? tr("Not reachable")
-                                                                                                        : tr("Not valid"))
-                               : creditText(st.value(QStringLiteral("balance")).toDouble(-1),
-                                            st.value(QStringLiteral("currency")).toString());
-            }
-            break;
-        }
-    }
-    if (any)
-        fillAccounts(m_solverAccounts);
-
-    // multi-hosters: what the core's last check found, for rows not checked here
-    bool anyDebrid = false;
-    for (const QCborValue& v : h.value(QStringLiteral("debrid")).toArray()) {
-        const QCborMap st = v.toMap();
-        if (!st.value(QStringLiteral("known")).toBool())
-            continue;
-        for (HosterAccountRow& a : m_debridAccounts.rows) {
-            if (a.host != st.value(QStringLiteral("host")).toString() || a.user != st.value(QStringLiteral("user")).toString()
-                || a.passwordSet)
-                continue;
-            const QString text = accountText(m_debridAccounts, st, int(st.value(QStringLiteral("hosts")).toInteger()),
-                                             int(st.value(QStringLiteral("working")).toInteger()));
-            if (a.status != text) {
-                a.status = text;
-                a.checked = st.value(QStringLiteral("checked")).toInteger();
-                anyDebrid = true;
-            }
-        }
-    }
-    if (anyDebrid)
-        fillAccounts(m_debridAccounts);
-
-    // the rest: each login's last check the core kept, also from an earlier run
+    // each login's running or last check, also one of an earlier run
+    const QCborArray accounts = h.value(QStringLiteral("accounts")).toArray();
     for (AccountList* list : {&m_hosterAccounts, &m_solverAccounts, &m_debridAccounts}) {
         bool hit = false;
-        for (const QCborValue& v : h.value(QStringLiteral("accounts")).toArray()) {
+        for (const QCborValue& v : accounts) {
             const QCborMap st = v.toMap();
+            const bool checking = st.value(QStringLiteral("checking")).toBool();
+            const qint64 checked = st.value(QStringLiteral("checked")).toInteger();
             for (HosterAccountRow& a : list->rows) {
-                if (!a.status.isEmpty() || a.passwordSet || a.host != st.value(QStringLiteral("host")).toString()
+                if (a.passwordSet || a.host != st.value(QStringLiteral("host")).toString()
                     || a.user != st.value(QStringLiteral("user")).toString())
                     continue;
-                a.status = accountText(*list, st, int(st.value(QStringLiteral("hosts")).toInteger(-1)));
-                a.checked = st.value(QStringLiteral("checked")).toInteger();
+                if (checking && a.checking)
+                    continue;   // it may say what it waits for
+                const QString error = st.value(QStringLiteral("error")).toString();
+                const QString shown = checking          ? tr("Checking...")
+                                     : checked <= 0     ? tr("Not checked")
+                                     : !error.isEmpty() ? accountErrorText(error)
+                                                        : accountText(*list, st, int(st.value(QStringLiteral("hosts")).toInteger(-1)),
+                                                                      int(st.value(QStringLiteral("working")).toInteger(-1)));
+                if (a.status == shown && a.checked == checked && a.checking == checking)
+                    continue;
+                a.status = shown;
+                a.checked = checked;
+                a.checking = checking;
                 hit = true;
             }
         }
@@ -2071,6 +2189,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         a.passwordSet = true;
     }
     a.status.clear();
+    a.checking = false;
     a.hosts = {};
     if (proxyGroup) {
         a.proxy = proxyGroup->isChecked();
@@ -2113,6 +2232,7 @@ void Ed3kOptionsPages::checkAccountRow(AccountList& list, int row)
     m_ipc->sendRequest(std::move(req));
     a.status = tr("Checking...");
     a.checked = 0;
+    a.checking = true;
     fillAccounts(list);
 }
 
@@ -2338,6 +2458,7 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
             if (a.host != host || a.user != user)
                 continue;
             hit = true;
+            a.checking = login || code || puzzle;
             if (login) {
                 a.status = tr("Waiting for the login in the browser...");
                 shown = true;
@@ -2356,11 +2477,7 @@ void Ed3kOptionsPages::applyAccountCheck(const QString& host, const QString& use
                 a.hosts = r.value(QStringLiteral("hosts")).toArray();
             a.checked = QDateTime::currentSecsSinceEpoch();
             if (!r.value(QStringLiteral("valid")).toBool() && !error.isEmpty())
-                a.status = error == QLatin1StringView("io")        ? tr("Not reachable")
-                           : error == QLatin1StringView("noLogin") ? tr("No password stored")
-                           : error == QLatin1StringView("captcha")
-                               ? tr("Login captcha not solved: press Check again, or add a captcha solver")
-                               : tr("Not valid");
+                a.status = accountErrorText(error);
             else
                 a.status = accountText(*list, r, r.value(QStringLiteral("multi")).toBool() ? int(a.hosts.size()) : -1);
         }
@@ -2520,6 +2637,18 @@ QWidget* Ed3kOptionsPages::buildExtended(QWidget* parent)
                                        "logs); nothing public lists it. Its download links are not handed out "
                                        "under the anonymous key."));
     m_extTree->setChecked(m_anonHosterItem, true);
+    // an ed3k download also takes the torrent, Usenet post and hoster links of its sets
+    QTreeWidgetItem* joins = m_extTree->addGroup(tr("Other networks of a download"), skinIcon(QStringLiteral(":/icons/Ed3k.ico")));
+    joins->setToolTip(0, tr("An ed3k download whose file is also in a torrent, a Usenet post or at a file hoster "
+                            "fetches it there too, that file only. Every byte is checked under its ed3k hash."));
+    m_joinAskFilesItem = m_extTree->addCheck(joins, tr("Ask which other files of the set to download"));
+    m_joinAskFilesItem->setToolTip(0, tr("When the file is found in a set with other files (the rest of a torrent or "
+                                         "post), ask which of them to download too. Off: that file only."));
+    m_joinPremiumItem = m_extTree->addCheck(joins, tr("Hoster links only with a premium account"));
+    m_joinPremiumItem->setToolTip(0, tr("Uses the hoster links of a set only at hosters with a premium or "
+                                        "multi-hoster account set up under Hoster. Free downloads wait and ask for "
+                                        "puzzles, which these background downloads never show."));
+    m_extTree->setChecked(m_joinPremiumItem, true);
     connect(m_extTree, &OptionsTree::changed, this, [this] {
         if (!m_loading)
             emit changed();
@@ -2735,6 +2864,27 @@ QString Ed3kOptionsPages::accountText(const AccountList& list, const QCborMap& c
     if (working >= 0)
         return tr("%1, %2 of %n hoster(s) usable", nullptr, hosts).arg(argStr(text), argStr(working));
     return tr("%1, %n hoster(s)", nullptr, hosts).arg(text);
+}
+
+QString Ed3kOptionsPages::accountErrorText(const QString& error)
+{
+    if (error == QLatin1StringView("io"))
+        return tr("Not reachable");
+    if (error == QLatin1StringView("noLogin"))
+        return tr("No password stored");
+    if (error == QLatin1StringView("captcha"))
+        return tr("Login captcha not solved: press Check again, or add a captcha solver");
+    return tr("Not valid");
+}
+
+void Ed3kOptionsPages::checkStaleAccounts()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::CheckHosterAccounts), [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage&) {
+        if (self)
+            self->requestStatus();   // which ones are checked now
+    });
 }
 
 } // namespace eMule

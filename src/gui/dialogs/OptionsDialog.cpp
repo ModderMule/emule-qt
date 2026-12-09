@@ -3,11 +3,16 @@
 #include "utils/FileAssociation.h"
 #include "dialogs/FolderPickerDialog.h"
 #include "controls/FolderTreeModel.h"
+#include "controls/TreeLoadSpinner.h"
+#include "utils/DiskWaitWatch.h"
 #include "utils/FolderLister.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
+#include "dialogs/TrackerListDialog.h"
+#include "utils/MenuUtils.h"
 #include "dialogs/IntegrationsPage.h"
 #include "dialogs/UploadsPage.h"
+#include "dialogs/Ed3kHosterUploadPage.h"
 #include "utils/ClientIcons.h"
 #include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
@@ -66,7 +71,6 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
-#include <QFileSystemModel>
 
 #include <algorithm>
 #include <QFontDialog>
@@ -97,7 +101,6 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QSlider>
-#include <QSortFilterProxyModel>
 #include <QDoubleSpinBox>
 #include <QPlainTextEdit>
 #include <QSpinBox>
@@ -112,7 +115,6 @@
 #include <QUrlQuery>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QDirIterator>
 #include <QFileInfo>
 #include <QVBoxLayout>
 #include "utils/DateTimeFormat.h"
@@ -134,6 +136,9 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     , m_statsPanel(statsPanel)
 {
     setWindowTitle(tr("Options"));
+    // before the pages: their folder reads find it
+    m_diskWait = new DiskWaitWatch(this);
+    connect(m_diskWait, &DiskWaitWatch::waitingChanged, this, &OptionsDialog::updateWindowTitle);
 
     // A feed can finish a poll while this dialog is open — from its own
     // schedule, not only from Check now — so the table updates in place rather
@@ -211,7 +216,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     setupButtons();
     auto* btnLayout = new QHBoxLayout;
     btnLayout->addStretch();
-    auto* okBtn = new QPushButton(tr("OK"), this);
+    auto* okBtn = m_okBtn = new QPushButton(tr("OK"), this);
     auto* cancelBtn = new QPushButton(tr("Cancel"), this);
     m_applyBtn = new QPushButton(tr("Apply"), this);
     auto* helpBtn = new QPushButton(tr("Help"), this);
@@ -371,7 +376,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_incomingDirEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(m_tempDirEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     // a check, not a folder loading or losing its arrow
-    connect(m_sharedDirsModel, &QAbstractItemModel::dataChanged, this,
+    connect(m_folderTreeModel, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
                 if (roles.contains(Qt::CheckStateRole))
                     markDirty();
@@ -637,33 +642,48 @@ void OptionsDialog::onPageChanged(int page)
 
     const QString name = m_sidebar->currentItemText();
     m_pageHeader->setText(QStringLiteral("  %1").arg(name));
+    updateWindowTitle();
+}
+
+void OptionsDialog::updateWindowTitle()
+{
     // MorphXT puts the whole trail in the title bar (PreferencesDlg.cpp:582); the blue
     // header bar keeps saying only where you are.
-    setWindowTitle(tr("Options -> %1 -> %2").arg(m_sidebar->currentGroupTitle(), name));
+    QString title = hasPage(m_sidebar->currentItemId())
+        ? tr("Options -> %1 -> %2").arg(m_sidebar->currentGroupTitle(), m_sidebar->currentItemText())
+        : tr("Options");
+    if (m_diskWait->waiting())
+        title = tr("%1 (waiting for disk...)").arg(title);
+    setWindowTitle(title);
 }
 
 void OptionsDialog::onOk()
 {
-    if (!validateDirectories() || !m_ed3kPages->validate())
-        return;
-#ifdef EMULE_HAVE_BITTORRENT
-    if (!validateBtPort())
-        return;
-#endif
-    saveSettings();
-    accept();
+    checkAndSave(true);
 }
 
 void OptionsDialog::onApply()
 {
-    if (!validateDirectories() || !m_ed3kPages->validate())
+    checkAndSave(false);
+}
+
+void OptionsDialog::checkAndSave(bool close)
+{
+    if (m_checking)
         return;
+    validateDirectories([this, close] {
+        if (!isVisible() || !m_ed3kPages->validate())
+            return;   // cancelled while the disk was asked
 #ifdef EMULE_HAVE_BITTORRENT
-    if (!validateBtPort())
-        return;
+        if (!validateBtPort())
+            return;
 #endif
-    saveSettings();
-    m_applyBtn->setEnabled(false);
+        saveSettings();
+        if (close)
+            accept();
+        else
+            m_applyBtn->setEnabled(false);
+    });
 }
 
 void OptionsDialog::markDirty()
@@ -814,6 +834,8 @@ void OptionsDialog::setupSidebar()
         // {PageEd3kCredits,    QT_TR_NOOP("Credits"),    QStyle::SP_DialogApplyButton,     "Rating.ico"},
         {PageEd3kAutoCredits, QT_TR_NOOP("Credits"),   QStyle::SP_DialogApplyButton,     "Rating.ico"},
         {PageEd3kHoster,     QT_TR_NOOP("Hoster"),     QStyle::SP_ArrowDown,             "Hoster.ico"},
+        // only in builds with EMULE_HAVE_HOSTER_UPLOAD (hasPage)
+        {PageEd3kHosterUpload, QT_TR_NOOP("Hoster Upload"), QStyle::SP_ArrowUp,          "Upload.ico"},
         {PageEd3kNames,      QT_TR_NOOP("Names"),      QStyle::SP_FileDialogContentsView, "Friends1.ico"},
         {PageEd3kFilters,    QT_TR_NOOP("Filters"),    QStyle::SP_MessageBoxWarning,     "IPFilter.ico"},
         {PageEd3kExtended,   QT_TR_NOOP("Extended"),   QStyle::SP_DialogCancelButton,    "Tweak.ico"},
@@ -849,6 +871,10 @@ void OptionsDialog::setupSidebar()
     const auto fill = [this, useOriginal](const QString& title, const auto& table) {
         const int group = m_sidebar->addGroup(title);
         for (const PageDef& def : table) {
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+            if (def.id == PageEd3kHosterUpload)
+                continue;   // not in this build
+#endif
             QIcon qicon;
             if (def.id == PageBtI2p)
                 qicon = i2pIcon();
@@ -961,6 +987,13 @@ void OptionsDialog::setupPages()
     m_uploadsPage = new UploadsPage(this);
     connect(m_uploadsPage, &UploadsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageUploads,        m_uploadsPage);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadPage = new Ed3kHosterUploadPage(this);
+    connect(m_hosterUploadPage, &Ed3kHosterUploadPage::changed, this, &OptionsDialog::markDirty);
+    addPage(PageEd3kHosterUpload, m_hosterUploadPage);
+#else
+    addPage(PageEd3kHosterUpload, new QWidget(this));   // empty slot, not in the sidebar (hasPage)
+#endif
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -2178,97 +2211,10 @@ QWidget* OptionsDialog::createServerPage()
 }
 
 // ---------------------------------------------------------------------------
-// CheckableFileSystemModel — QFileSystemModel with checkboxes for directories
+// Shared-folder tree helpers
 // ---------------------------------------------------------------------------
 
 namespace {
-
-class CheckableFileSystemModel : public QFileSystemModel {
-public:
-    explicit CheckableFileSystemModel(QObject* parent = nullptr)
-        : QFileSystemModel(parent) {}
-
-    Qt::ItemFlags flags(const QModelIndex& index) const override
-    {
-        auto f = QFileSystemModel::flags(index);
-        if (index.column() == 0)
-            f |= Qt::ItemIsUserCheckable;
-        return f;
-    }
-
-    QVariant data(const QModelIndex& index, int role) const override
-    {
-        if (role == Qt::CheckStateRole && index.column() == 0) {
-            const QString path = filePath(index);
-            return m_checked.contains(path) ? Qt::Checked : Qt::Unchecked;
-        }
-        // MFC bolds a folder with a shared one somewhere below it
-        // (srchybrid/DirectoryTreeCtrl.cpp:248)
-        if (role == Qt::FontRole && index.column() == 0
-            && hasCheckedBelow(filePath(index))) {
-            QFont font;
-            font.setBold(true);
-            return font;
-        }
-        return QFileSystemModel::data(index, role);
-    }
-
-    bool setData(const QModelIndex& index, const QVariant& value, int role) override
-    {
-        if (role == Qt::CheckStateRole && index.column() == 0) {
-            const QString path = filePath(index);
-            if (value.toInt() == Qt::Checked)
-                m_checked.insert(path);
-            else
-                m_checked.remove(path);
-            emit dataChanged(index, index, {Qt::CheckStateRole});
-            // The folders above gain or lose their bold (MFC UpdateParentItems, :393)
-            for (QModelIndex up = index.parent(); up.isValid(); up = up.parent())
-                emit dataChanged(up, up, {Qt::FontRole});
-            return true;
-        }
-        return QFileSystemModel::setData(index, value, role);
-    }
-
-    void setCheckedPaths(const QStringList& paths)
-    {
-        // Paired: a bare layoutChanged() dangles the proxy's persistent indexes
-        emit layoutAboutToBeChanged();
-        m_checked.clear();
-        for (const auto& p : paths)
-            m_checked.insert(p);
-        // Notify the view that check states may have changed everywhere
-        emit layoutChanged();
-    }
-
-    [[nodiscard]] QStringList checkedPaths() const
-    {
-        return QStringList(m_checked.begin(), m_checked.end());
-    }
-
-    /// Ctrl+click: @p path and every folder below it follow @p checked
-    /// (MFC ShareSubDirTree, srchybrid/DirectoryTreeCtrl.cpp:96)
-    void setSubtreeChecked(const QString& path, bool checked)
-    {
-        QStringList dirs = checkedPaths();
-        if (checked)
-            SharedDirState::collectSubdirectories(path, dirs, [](const QString&) { return true; });
-        else
-            dirs = SharedDirState::withoutDir(dirs, path, true);
-        setCheckedPaths(dirs);
-    }
-
-private:
-    [[nodiscard]] bool hasCheckedBelow(const QString& path) const
-    {
-        const QString key = SharedDirState::dirKey(path);
-        return std::ranges::any_of(m_checked, [&key](const QString& checked) {
-            return SharedDirState::isBelowKey(SharedDirState::dirKey(checked), key);
-        });
-    }
-
-    QSet<QString> m_checked;
-};
 
 /// Check box toggles of the shared-folder tree; with Ctrl held (Cmd or Ctrl on macOS)
 /// the whole subtree follows, as MFC OnLButtonDown / OnKeyDown (DirectoryTreeCtrl.cpp:136)
@@ -2289,12 +2235,8 @@ public:
         if (!QStyledItemDelegate::editorEvent(event, model, option, index))
             return false;
         const QVariant after = index.data(Qt::CheckStateRole);
-        if (recurse && after != before) {
-            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-            // FilePathRole and FolderTreeModel::PathRole are one role
-            m_subtree(index.data(QFileSystemModel::FilePathRole).toString(), after.toInt() == Qt::Checked);
-            QGuiApplication::restoreOverrideCursor();
-        }
+        if (recurse && after != before)   // the walk runs on a worker
+            m_subtree(index.data(FolderTreeModel::PathRole).toString(), after.toInt() == Qt::Checked);
         return true;
     }
 
@@ -2313,33 +2255,6 @@ private:
     }
 
     Subtree m_subtree;
-};
-
-/// Hides hidden folders again once the model lists them: only /Volumes is wanted, and
-/// macOS flags it hidden.
-class VisibleDirsProxyModel : public QSortFilterProxyModel {
-public:
-    using QSortFilterProxyModel::QSortFilterProxyModel;
-
-protected:
-    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override
-    {
-        // Drive roots (MFC lists every logical drive, DirectoryTreeCtrl.cpp:210)
-        if (!sourceParent.isValid())
-            return true;
-        const auto* fsModel = static_cast<const QFileSystemModel*>(sourceModel());
-        const QFileInfo info = fsModel->fileInfo(fsModel->index(sourceRow, 0, sourceParent));
-        const QString path = info.absoluteFilePath();
-        if (path == kVolumesDir)
-            return true;
-        // The boot volume's alias would list "/" a second time
-        if (info.absolutePath() == kVolumesDir && info.isSymLink())
-            return false;
-        return !info.isHidden();
-    }
-
-private:
-    static inline const QString kVolumesDir = QStringLiteral("/Volumes");
 };
 
 } // anonymous namespace
@@ -2418,73 +2333,36 @@ QWidget* OptionsDialog::createDirectoriesPage()
 
     m_sharedDirsTree = new QTreeView(sharedGroup);
     m_sharedDirsTree->setHeaderHidden(true);
-#ifdef Q_OS_WIN
-    constexpr bool kUncRoots = true;   // UNC shares join the drives as roots (MFC)
-#else
-    constexpr bool kUncRoots = false;
-#endif
-    if (kUncRoots || FolderLister::remote(m_ipc)) {
-        // the core's disk (IPC ListFolders when on another host); takes added roots
-        m_folderTreeModel = new FolderTreeModel(m_ipc, true, this);
-        m_sharedDirsModel = m_folderTreeModel;
-        m_sharedDirsTree->setModel(m_folderTreeModel);
-        m_sharedDirsTree->setItemDelegate(new SharedDirsDelegate(
-            [model = m_folderTreeModel](const QString& path, bool checked) { model->setSubtreeChecked(path, checked); },
-            m_sharedDirsTree));
-        connect(m_folderTreeModel, &FolderTreeModel::homeKnown, this, [this](const QString& home) {
-            m_folderTreeModel->reveal(home);
+    // the core's disk, read on a worker (or over IPC when on another host): a sleeping
+    // disk never holds the dialog. Windows: takes UNC shares as added roots (MFC).
+    m_folderTreeModel = new FolderTreeModel(m_ipc, true, this);
+    m_sharedDirsTree->setModel(m_folderTreeModel);
+    m_sharedDirsTree->setItemDelegate(new SharedDirsDelegate(
+        [model = m_folderTreeModel](const QString& path, bool checked) { model->setSubtreeChecked(path, checked); },
+        m_sharedDirsTree));
+    connect(m_folderTreeModel, &FolderTreeModel::homeKnown, this, [this](const QString& home) {
+        m_folderTreeModel->reveal(home);
+    });
+    connect(m_folderTreeModel, &FolderTreeModel::revealed, this, [this](const QModelIndex& idx) {
+        m_sharedDirsTree->scrollTo(idx, QAbstractItemView::PositionAtTop);   // expands the folders above
+        m_sharedDirsTree->expand(idx);
+    });
+    connect(m_folderTreeModel, &FolderTreeModel::checksChanged, this, &OptionsDialog::markDirty);
+    connect(m_folderTreeModel, &FolderTreeModel::loading, new TreeLoadSpinner(m_sharedDirsTree),
+            &TreeLoadSpinner::setLoading);
+    // MFC MP_REMOVESHARE: an added UNC root goes with every share below it
+    m_sharedDirsTree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_sharedDirsTree, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const QModelIndex idx = m_sharedDirsTree->indexAt(pos);
+        if (!m_folderTreeModel->isAddedRoot(idx))
+            return;
+        const QString root = m_folderTreeModel->filePath(idx);
+        QMenu menu(this);
+        menu.addAction(tr("Remove %1").arg(uncLabel(root)), this, [this, root] {
+            m_folderTreeModel->removeRoot(root);
         });
-        connect(m_folderTreeModel, &FolderTreeModel::revealed, this, [this](const QModelIndex& idx) {
-            m_sharedDirsTree->scrollTo(idx, QAbstractItemView::PositionAtTop);   // expands the folders above
-            m_sharedDirsTree->expand(idx);
-        });
-        connect(m_folderTreeModel, &FolderTreeModel::checksChanged, this, &OptionsDialog::markDirty);
-        // MFC MP_REMOVESHARE: an added UNC root goes with every share below it
-        m_sharedDirsTree->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(m_sharedDirsTree, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-            const QModelIndex idx = m_sharedDirsTree->indexAt(pos);
-            if (!m_folderTreeModel->isAddedRoot(idx))
-                return;
-            const QString root = m_folderTreeModel->filePath(idx);
-            QMenu menu(this);
-            menu.addAction(tr("Remove %1").arg(uncLabel(root)), this, [this, root] {
-                m_folderTreeModel->removeRoot(root);
-            });
-            menu.exec(m_sharedDirsTree->viewport()->mapToGlobal(pos));
-        });
-    } else {
-        auto* fsModel = new CheckableFileSystemModel(this);
-        // Hidden too: the proxy drops them again, all but /Volumes
-        fsModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
-        // Machine root: every drive is reachable, not only the home folder
-        fsModel->setRootPath(QString());
-        m_sharedDirsModel = fsModel;
-
-        auto* visibleDirs = new VisibleDirsProxyModel(this);
-        visibleDirs->setSourceModel(fsModel);
-
-        m_sharedDirsTree->setModel(visibleDirs);
-        // Show only the Name column
-        for (int i = 1; i < visibleDirs->columnCount(); ++i)
-            m_sharedDirsTree->setColumnHidden(i, true);
-        m_sharedDirsTree->setItemDelegate(new SharedDirsDelegate(
-            [fsModel](const QString& path, bool checked) { fsModel->setSubtreeChecked(path, checked); },
-            m_sharedDirsTree));
-
-        // Open on the home folder, where the tree used to be rooted
-        const QString home = QDir::homePath();
-        for (QModelIndex idx = visibleDirs->mapFromSource(fsModel->index(home)); idx.isValid();
-             idx = idx.parent())
-            m_sharedDirsTree->expand(idx);
-        connect(fsModel, &QFileSystemModel::directoryLoaded, this,
-            [this, fsModel, visibleDirs, home, scrolled = false](const QString& path) mutable {
-                if (scrolled || QDir::cleanPath(path) != home)
-                    return;
-                scrolled = true;
-                m_sharedDirsTree->scrollTo(visibleDirs->mapFromSource(fsModel->index(home)),
-                                           QAbstractItemView::PositionAtTop);
-            });
-    }
+        menu.exec(m_sharedDirsTree->viewport()->mapToGlobal(pos));
+    });
 
     giveListRoom(m_sharedDirsTree, 8);
     sharedLayout->addWidget(m_sharedDirsTree);
@@ -2492,10 +2370,9 @@ QWidget* OptionsDialog::createDirectoriesPage()
 
     // --- Add UNC share button: a core on Windows (MFC IDC_UNCADD) ---
     auto* uncBtn = new QPushButton(tr("Add UNC share"), page);
-    uncBtn->setVisible(m_folderTreeModel && m_folderTreeModel->windowsRoots());
-    if (m_folderTreeModel)
-        connect(m_folderTreeModel, &FolderTreeModel::rootsLoaded, uncBtn,
-                [this, uncBtn] { uncBtn->setVisible(m_folderTreeModel->windowsRoots()); });
+    uncBtn->setVisible(m_folderTreeModel->windowsRoots());
+    connect(m_folderTreeModel, &FolderTreeModel::rootsLoaded, uncBtn,
+            [this, uncBtn] { uncBtn->setVisible(m_folderTreeModel->windowsRoots()); });
     connect(uncBtn, &QPushButton::clicked, this, [this]() {
         const QString path = FolderLister::askUncShare(this);
         if (path.isEmpty())
@@ -6382,6 +6259,8 @@ QWidget* OptionsDialog::createBitTorrentPage()
     enableRow->addWidget(m_btSingleCheck);
     enableRow->addStretch();
     mainLayout->addLayout(enableRow);
+    m_btPeersCheck = new QCheckBox(tr("Show peers in Transfers window"), page);
+    mainLayout->addWidget(m_btPeersCheck);
 
     // -- Folder -------------------------------------------------------------
     auto* dirGroup = new QGroupBox(tr("Download folder"), page);
@@ -6438,6 +6317,22 @@ QWidget* OptionsDialog::createBitTorrentPage()
            "in the listed torrent.\n\n"
            "The Details window lets you choose the files either way."));
     addLayout->addWidget(m_btSelectedFileOnlyCheck);
+    {
+        auto* row = new QHBoxLayout;
+        m_btDefaultTrackersLabel = new QLabel(addGroup);
+        auto* edit = new QPushButton(tr("Default Trackers..."), addGroup);
+        const QString tip = tr("Added to new public torrents, .torrent files and magnet links. Private "
+                               "tracker torrents (ALT) and I2P torrents get none; a magnet link gets "
+                               "them once its file list shows it is public. Torrents already in the "
+                               "list keep their trackers.");
+        m_btDefaultTrackersLabel->setToolTip(tip);
+        edit->setToolTip(tip);
+        connect(edit, &QPushButton::clicked, this, &OptionsDialog::editBtDefaultTrackers);
+        row->addWidget(m_btDefaultTrackersLabel, 1);
+        row->addWidget(edit);
+        addLayout->addLayout(row);
+        updateBtDefaultTrackersLabel();
+    }
     mainLayout->addWidget(addGroup);
 
     // -- Queue --------------------------------------------------------------
@@ -6516,6 +6411,8 @@ QWidget* OptionsDialog::createBitTorrentPage()
     // -- Wiring -------------------------------------------------------------
     connect(m_btEnabledCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_btSingleCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_btPeersCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_btSingleCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSingleTransferChecks);
     for (QSpinBox* box : {m_btMaxActiveDownSpin, m_btMaxActiveSeedSpin, m_btSeedTimeSpin, m_btSeedMinSeedsSpin})
         connect(box, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_btSeedRatioSpin, &QDoubleSpinBox::valueChanged, this, &OptionsDialog::markDirty);
@@ -6804,7 +6701,8 @@ QWidget* OptionsDialog::createExtendedPage()
     m_rememberUploadQueueCheck->setToolTip(
         tr("Stores the longest-waiting clients in your upload queue and puts them back, with "
            "the places they had earned, when eMule starts again. They are not contacted on "
-           "startup — they simply wait their turn as usual."));
+           "startup — they simply wait their turn as usual.\n\n"
+           "Also keeps which files automatic PowerShare is on for."));
     scrollLayout->addWidget(m_rememberUploadQueueCheck);
 
     m_filterLANIPsCheck = new QCheckBox(tr("Filter server and client LAN IPs"), scrollWidget);
@@ -8022,10 +7920,11 @@ void OptionsDialog::saveSettings()
         }
     }
 
-    // Start with OS: register/unregister autostart
-    if (m_startWithOSCheck->isChecked() != thePrefs.startWithOS()) {
-        thePrefs.setStartWithOS(m_startWithOSCheck->isChecked());
-        eMule::setAutoStart(m_startWithOSCheck->isChecked());
+    // Start with OS: also when only the entry is off, e.g. starts another copy (#305)
+    if (const bool startWithOS = m_startWithOSCheck->isChecked();
+        startWithOS != thePrefs.startWithOS() || startWithOS != eMule::isAutoStartEnabled()) {
+        thePrefs.setStartWithOS(startWithOS);
+        eMule::setAutoStart(startWithOS);
     }
 
     // Trusted cores: removals only; the next connect pins afresh
@@ -8525,12 +8424,16 @@ void OptionsDialog::saveSettings()
         req.append(m_btEnabledCheck->isChecked());
         req.append(QStringLiteral("btSingleTransfer"));
         req.append(m_btSingleCheck->isChecked());
+        req.append(QStringLiteral("btPeersInTransfers"));
+        req.append(m_btPeersCheck->isChecked());
         req.append(QStringLiteral("btListenPort"));
         req.append(static_cast<qint64>(m_btPortSpin->value()));
         req.append(QStringLiteral("btDownloadDir"));
         req.append(m_btDownloadDirEdit->text().trimmed());
         req.append(QStringLiteral("btStopAfterMetadata"));
         req.append(m_btStopAfterMetadataCheck->isChecked());
+        req.append(QStringLiteral("btDefaultTrackers"));
+        req.append(QCborArray::fromStringList(m_btDefaultTrackers));
         req.append(QStringLiteral("btShareMode"));
         req.append(qint64(m_btShareGroup->checkedId()));
         req.append(QStringLiteral("btMetaSelectedFileOnly"));
@@ -8574,6 +8477,9 @@ void OptionsDialog::saveSettings()
 
         m_integrationsPage->appendTo(req);
         m_uploadsPage->appendTo(req);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        m_hosterUploadPage->appendTo(req);
+#endif
 
         // Web Interface page
         req.append(QStringLiteral("webServerEnabled"));
@@ -9575,10 +9481,13 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     // BitTorrent page. Defaults stand in for an older daemon without the keys.
     m_btEnabledCheck->setChecked(prefs.value(QStringLiteral("btEnabled")).toBool(true));
     m_btSingleCheck->setChecked(prefs.value(QStringLiteral("btSingleTransfer")).toBool(false));
+    m_btPeersCheck->setChecked(prefs.value(QStringLiteral("btPeersInTransfers")).toBool(false));
     m_btPortSpin->setValue(int(prefs.value(QStringLiteral("btListenPort"))
                                    .toInteger(Preferences::kDefaultBtListenPort)));
     m_btDownloadDirEdit->setText(prefs.value(QStringLiteral("btDownloadDir")).toString());
     m_btStopAfterMetadataCheck->setChecked(prefs.value(QStringLiteral("btStopAfterMetadata")).toBool(false));
+    m_btDefaultTrackers = Preferences::rpcUrlList(prefs.value(QStringLiteral("btDefaultTrackers")));
+    updateBtDefaultTrackersLabel();
     if (auto* r = m_btShareGroup->button(int(prefs.value(QStringLiteral("btShareMode")).toInteger(2))))
         r->setChecked(true);
     m_btSelectedFileOnlyCheck->setChecked(prefs.value(QStringLiteral("btMetaSelectedFileOnly")).toBool(true));
@@ -9604,6 +9513,9 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
 #endif
     m_integrationsPage->load(prefs);
     m_uploadsPage->load(prefs);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    m_hosterUploadPage->load(prefs);
+#endif
 #ifdef EMULE_HAVE_BITTORRENT
     m_btMaxConnSpin->setValue(int(prefs.value(QStringLiteral("btMaxConnections"))
                                       .toInteger(Preferences::kDefaultBtMaxConnections)));
@@ -9656,7 +9568,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_statsTreeUpdateSlider->setValue(static_cast<int>(prefs.value(QStringLiteral("statsUpdateSec")).toInteger(5)));
 
     // Extended page
-    m_maxConPerFiveSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("maxConsPerFive")).toInteger(20)));
+    m_maxConPerFiveSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("maxConsPerFive")).toInteger(40)));
     m_maxHalfOpenSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("maxHalfConnections")).toInteger(50)));
     m_maxServedBuddiesSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("maxServedBuddies")).toInteger(0)));
     m_serverKeepAliveSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("serverKeepAliveTimeout")).toInteger(0)) / 60000);
@@ -10362,22 +10274,25 @@ bool OptionsDialog::hasPage(int page) const
         return false;
     if (page == PageFeeds)   // a tab of PageIndexers now
         return false;
+#ifndef EMULE_HAVE_HOSTER_UPLOAD
+    if (page == PageEd3kHosterUpload)
+        return false;   // empty slot
+#endif
     return page >= 0 && page < m_pages->count();
 }
 
-bool OptionsDialog::validateDirectories()
+void OptionsDialog::validateDirectories(std::function<void()> onValid)
 {
     // MFC CPPgDirectories::OnApply: the fields are typed in, so check them here
-    auto focus = [this](QLineEdit* edit) {
+    // by value: the disk check below runs them later
+    const auto focus = [this](QLineEdit* edit) {
         selectPage(PageDirectories);
         edit->setFocus();
         edit->selectAll();
-        return false;
     };
-    auto fail = [this, &focus](QLineEdit* edit, const QString& text) {
+    const auto fail = [this, focus](QLineEdit* edit, const QString& text) {
         focus(edit);
         QMessageBox::warning(this, tr("Directories"), text);
-        return false;
     };
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     constexpr auto pathCase = Qt::CaseInsensitive;
@@ -10428,25 +10343,72 @@ bool OptionsDialog::validateDirectories()
     }
 
     // A remote core has its own disk: it creates missing folders itself
-    if (!local)
-        return true;
-    QList<std::pair<const Field*, QString>> checks{{&incoming, incomingDir}};
-    for (const QString& dir : std::as_const(tempDirs))
-        checks.append({&temp, dir});
-    for (const auto& [f, path] : checks) {
-        const QFileInfo info(path);
-        if (info.exists() && !info.isDir())
-            return fail(f->edit, tr("This is a file, not a folder:\n%1").arg(path));
-        if (info.exists())
-            continue;
-        if (QMessageBox::question(this, tr("Directories"), f->missing.arg(path))
-            != QMessageBox::Yes)
-            return focus(f->edit);
-        if (!QDir().mkpath(path))
-            return fail(f->edit, tr("Could not create the folder:\n%1").arg(path));
+    if (!local) {
+        onValid();
+        return;
     }
-
-    return true;
+    // Looked at on a worker: a sleeping disk must not freeze the dialog
+    QList<std::pair<QLineEdit*, QString>> checks{{incoming.edit, incomingDir}};
+    QStringList paths{incomingDir};
+    for (const QString& dir : std::as_const(tempDirs)) {
+        checks.append({temp.edit, dir});
+        paths.append(dir);
+    }
+    const auto missingText = [incoming, temp](const QLineEdit* edit) {
+        return edit == incoming.edit ? incoming.missing : temp.missing;
+    };
+    const auto setChecking = [this](bool on) {
+        m_checking = on;
+        m_okBtn->setEnabled(!on);
+        if (on)
+            m_applyBtn->setEnabled(false);
+    };
+    setChecking(true);
+    FolderLister::pathStates(nullptr, paths, this,
+        [this, checks, missingText, fail, focus, setChecking, onValid = std::move(onValid)](
+            bool, const QList<PathState>& states) {
+            setChecking(false);
+            if (states.size() != checks.size()) {
+                m_applyBtn->setEnabled(true);
+                return;
+            }
+            // MFC asks per folder, in field order
+            QStringList create;
+            for (qsizetype i = 0; i < checks.size(); ++i) {
+                const auto& [edit, path] = checks.at(i);
+                if (states.at(i) == PathState::File) {
+                    m_applyBtn->setEnabled(true);
+                    fail(edit, tr("This is a file, not a folder:\n%1").arg(path));
+                    return;
+                }
+                if (states.at(i) == PathState::Folder || create.contains(path))
+                    continue;
+                if (QMessageBox::question(this, tr("Directories"), missingText(edit).arg(path))
+                    != QMessageBox::Yes) {
+                    m_applyBtn->setEnabled(true);
+                    focus(edit);
+                    return;
+                }
+                create.append(path);
+            }
+            if (create.isEmpty()) {
+                onValid();
+                return;
+            }
+            setChecking(true);
+            FolderLister::makeLocalFolders(create, this,
+                [this, checks, fail, setChecking, onValid](const QString& failed) {
+                    setChecking(false);
+                    if (failed.isEmpty()) {
+                        onValid();
+                        return;
+                    }
+                    m_applyBtn->setEnabled(true);
+                    const auto it = std::ranges::find_if(checks, [&failed](const auto& c) { return c.second == failed; });
+                    fail(it != checks.end() ? it->first : m_incomingDirEdit,
+                         tr("Could not create the folder:\n%1").arg(failed));
+                });
+        });
 }
 
 // UDP port 0 = off: set only in the config file, no GUI switch. Kept on save.
@@ -10777,19 +10739,14 @@ QStringList OptionsDialog::tempDirsFromEdit() const
 
 QStringList OptionsDialog::sharedDirsChecked() const
 {
-    if (m_folderTreeModel)
-        return m_folderTreeModel->checkedPaths();
-    return static_cast<const CheckableFileSystemModel*>(m_sharedDirsModel)->checkedPaths();
+    return m_folderTreeModel->checkedPaths();
 }
 
 void OptionsDialog::setSharedDirsChecked(const QStringList& dirs)
 {
-    if (m_folderTreeModel) {
-        m_folderTreeModel->setCheckedPaths(dirs);
-        for (const QString& root : uncShareRoots(dirs))
-            m_folderTreeModel->addRoot(root, uncLabel(root));
-    } else
-        static_cast<CheckableFileSystemModel*>(m_sharedDirsModel)->setCheckedPaths(dirs);
+    m_folderTreeModel->setCheckedPaths(dirs);
+    for (const QString& root : uncShareRoots(dirs))
+        m_folderTreeModel->addRoot(root, uncLabel(root));
 }
 
 void OptionsDialog::updateSingleTransferChecks()
@@ -10798,6 +10755,15 @@ void OptionsDialog::updateSingleTransferChecks()
     const bool ed3kOn = node && node->isChecked();
     Ed3kOptionsPages::gateSingleTransfer(m_usenetSingleCheck, ed3kOn, m_usenetEnabledCheck && m_usenetEnabledCheck->isChecked());
     Ed3kOptionsPages::gateSingleTransfer(m_btSingleCheck, ed3kOn, m_btEnabledCheck && m_btEnabledCheck->isChecked());
+    // peers in Transfers: greyed while single transfer mode is in effect (always shown then)
+    if (m_btPeersCheck && m_btSingleCheck) {
+        const bool single = m_btSingleCheck->isEnabled() && m_btSingleCheck->isChecked();
+        m_btPeersCheck->setEnabled(!single);
+        m_btPeersCheck->setToolTip(single
+            ? tr("Always on while single transfer mode for torrents is on.")
+            : tr("Lists the BitTorrent peers of torrents joined with ed3k in the Transfers window's "
+                 "Downloading and Uploading lists, next to their eD2K and ed3k clients."));
+    }
 }
 
 void OptionsDialog::createConnectScript()
@@ -10861,6 +10827,32 @@ void OptionsDialog::refreshDateFormatSamples()
         .arg(dateFormatSample(DateFormatMode::Language, lang, now)));
     m_dateFormatCombo->setItemText(2, tr("ISO 8601 (%1)")
         .arg(dateFormatSample(DateFormatMode::Iso, lang, now)));
+}
+
+void OptionsDialog::editBtDefaultTrackers()
+{
+    TrackerListDialog dlg({tr("Default Trackers"),
+                           tr("Added to new public torrents (not private, not I2P), each in a tier of its "
+                              "own after the torrent's trackers. One per line:"),
+                           QStringLiteral("udp://tracker.example.org:6969/announce"),
+                           QStringLiteral("DefaultTrackersDialog"), {}, {}},
+                          menuIcon("Server.ico"), m_btDefaultTrackers, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    if (const QStringList list = dlg.trackers(); list != m_btDefaultTrackers) {
+        m_btDefaultTrackers = list;
+        updateBtDefaultTrackersLabel();
+        markDirty();
+    }
+}
+
+void OptionsDialog::updateBtDefaultTrackersLabel()
+{
+    if (m_btDefaultTrackersLabel)
+        m_btDefaultTrackersLabel->setText(
+            m_btDefaultTrackers.isEmpty()
+                ? tr("Default trackers: none")
+                : tr("Default trackers: %n", nullptr, int(m_btDefaultTrackers.size())));
 }
 
 } // namespace eMule

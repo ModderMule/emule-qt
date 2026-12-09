@@ -104,8 +104,8 @@ public:
         }
     }
 
-    // windows11 fills selected/hovered rows of alternating lists with Highlight but
-    // keeps Text: black on blue, or on a dark accent unreadable. Use a readable colour.
+    // windows11 fills selected rows of alternating lists with the accent but may keep
+    // Text: black on blue. Use a readable colour. Hover is only a faint tint: keep Text.
     void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
                      const QWidget* widget = nullptr) const override
     {
@@ -113,7 +113,7 @@ public:
             const auto* vopt = qstyleoption_cast<const QStyleOptionViewItem*>(option);
             const auto* view = qobject_cast<const QAbstractItemView*>(widget);
             if (vopt && view && view->alternatingRowColors()
-                && vopt->state.testAnyFlags(State_Selected | State_MouseOver)) {
+                && vopt->state.testFlag(State_Selected)) {
                 QStyleOptionViewItem copy(*vopt);
                 for (const auto group : {QPalette::Active, QPalette::Inactive}) {
                     copy.palette.setColor(group, QPalette::Text,

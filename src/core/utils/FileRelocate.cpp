@@ -40,8 +40,10 @@ QString checkRoom(const QString& dir, std::uint64_t need)
     return {};
 }
 
-/// A sparse-keeping copy of @p src to @p dst through a staged name.
-QString copyFile(const QString& src, const QString& dst)
+/// A sparse-keeping copy of @p src to @p dst through a staged name; @p permille: how far,
+/// of @p total bytes with @p base already done (total 0: this file alone).
+QString copyFile(const QString& src, const QString& dst, std::atomic<int>* permille = nullptr,
+                 std::uint64_t base = 0, std::uint64_t total = 0)
 {
     const QString staged = dst + QStringLiteral(".moving");
     QFile in(src);
@@ -51,12 +53,16 @@ QString copyFile(const QString& src, const QString& dst)
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return out.errorString();
     const qint64 size = in.size();
+    if (total == 0)
+        total = std::uint64_t(size);
     QString error;
     if (!out.resize(size))
         error = out.errorString();
     constexpr qint64 kChunk = 4 * 1024 * 1024;
     QByteArray buf;
     for (qint64 pos = 0; error.isEmpty() && pos < size; pos += kChunk) {
+        if (permille)
+            permille->store(int((base + std::uint64_t(pos)) * 1000 / total), std::memory_order_relaxed);
         if (QThread::currentThread()->isInterruptionRequested()) {
             error = QStringLiteral("interrupted");
             break;
@@ -134,7 +140,7 @@ bool renameOnVolume(const QString& src, const QString& dst)
 }
 
 QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor, bool removeSource, bool* renamed,
-                     std::uint64_t dataSize)
+                     std::uint64_t dataSize, std::atomic<int>* permille)
 {
     if (renamed)
         *renamed = false;
@@ -146,6 +152,8 @@ QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor
     if (renameOnVolume(src, dst)) {
         if (renamed)
             *renamed = true;
+        if (permille)
+            permille->store(1000, std::memory_order_relaxed);
         return {};
     }
     // another volume
@@ -153,38 +161,47 @@ QString relocateFile(const QString& src, const QString& dst, std::uint64_t floor
     if (QString error = checkRoom(QFileInfo(dst).absolutePath(), size + floor);
         !error.isEmpty())
         return error;
-    if (QString error = copyFile(src, dst); !error.isEmpty())
+    if (QString error = copyFile(src, dst, permille); !error.isEmpty())
         return error;
+    if (permille)
+        permille->store(1000, std::memory_order_relaxed);
     if (removeSource)
         (void)removeWhenFree(src);   // a reader may still hold it (Windows)
     return {};
 }
 
-QString relocateDir(const QString& from, const QString& to, std::uint64_t floor)
+QString relocateDir(const QString& from, const QString& to, std::uint64_t floor, std::atomic<int>* permille)
 {
     if (QFileInfo::exists(to))
         return QStringLiteral("%1 already exists").arg(to);
     if (!QFileInfo::exists(from))
         return QDir().mkpath(to) ? QString() : QStringLiteral("cannot create %1").arg(to);
     QDir().mkpath(QFileInfo(to).absolutePath());
-    if (QDir().rename(from, to))
+    if (QDir().rename(from, to)) {
+        if (permille)
+            permille->store(1000, std::memory_order_relaxed);
         return {};
+    }
 
-    std::uint64_t need = floor;
+    std::uint64_t total = 0;
     for (QDirIterator it(from, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories); it.hasNext();)
-        need += std::uint64_t(it.nextFileInfo().size());
-    QString error = checkRoom(QFileInfo(to).absolutePath(), need);
+        total += std::uint64_t(it.nextFileInfo().size());
+    QString error = checkRoom(QFileInfo(to).absolutePath(), total + floor);
+    std::uint64_t done = 0;
     for (QDirIterator it(from, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories); error.isEmpty() && it.hasNext();) {
         const QString src = it.next();
         const QString dst = to + src.mid(from.size());
         QDir().mkpath(QFileInfo(dst).absolutePath());
-        error = copyFile(src, dst);
+        error = copyFile(src, dst, total ? permille : nullptr, done, total);
+        done += std::uint64_t(it.fileInfo().size());
     }
     if (!error.isEmpty()) {
         removeDirTree(to);
         return error;
     }
     removeDirTree(from);
+    if (permille)
+        permille->store(1000, std::memory_order_relaxed);
     return {};
 }
 

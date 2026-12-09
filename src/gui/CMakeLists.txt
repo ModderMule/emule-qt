@@ -58,7 +58,7 @@ endif()
 # options page stays: it holds "publish hoster links", which applies without a resolver too.
 if(NOT EMULE_HOSTER_JD)
     foreach(_f "panels/HosterPanel" "panels/LinkGrabberPanel" "dialogs/HosterPuzzleDialog"
-             "dialogs/HosterProxyDialog")
+             "dialogs/HosterProxyDialog" "dialogs/AddLinksDialog")
         foreach(_list PANEL_SOURCES DIALOG_SOURCES)
             list(REMOVE_ITEM ${_list}
                 "${CMAKE_CURRENT_SOURCE_DIR}/${_f}.cpp"

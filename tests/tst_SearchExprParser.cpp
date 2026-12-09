@@ -123,6 +123,7 @@ private slots:
     void kadKeywordSource_skipsAttributes();
     void kadKeywordSource_skipsOrBranches();
     void searchExpressionError_kadKeywordTooShort();
+    void hashTerm_serverOnly();
 
     // --- Global-search packet opcode selection (buildGlobalSearchPacket) ---
     void globalSearch_legacyReq_whenNoFlags();
@@ -130,6 +131,7 @@ private slots:
     void globalSearch_req3_whenExtGetFilesAndLargeFiles();
     void globalSearch_req3_metaFlags();
     void globalSearch_skip_when64BitAndNoLargeFiles();
+    void globalSearch_carriesHashTerm();
 };
 
 // Helper to check the i-th element of the expression
@@ -956,6 +958,24 @@ void tst_SearchExprParser::searchExpressionError_kadKeywordTooShort()
     QVERIFY(searchExpressionError(QStringLiteral("ab cd"), SearchType::Ed2kServer).isEmpty());
 }
 
+void tst_SearchExprParser::hashTerm_serverOnly()
+{
+    const QString hash = QStringLiteral("ed2k::31D6CFE0D16AE931B73C59D7E0C089C0");
+    QVERIFY(hasEd2kHashTerm(hash));
+    QVERIFY(hasEd2kHashTerm(hash.toLower()));
+    QVERIFY(hasEd2kHashTerm(QStringLiteral("movie ") + hash));
+    // a pasted file link becomes the same term
+    QVERIFY(hasEd2kHashTerm(QStringLiteral(
+        "ed2k://|file|a.txt|10|31D6CFE0D16AE931B73C59D7E0C089C0|/")));
+    QVERIFY(!hasEd2kHashTerm(QStringLiteral("ed2k::31D6CFE0")));
+    QVERIFY(!hasEd2kHashTerm(QStringLiteral("31D6CFE0D16AE931B73C59D7E0C089C0")));
+    QVERIFY(!hasEd2kHashTerm(QStringLiteral("matrix")));
+
+    QVERIFY(!searchExpressionError(hash, SearchType::Kademlia).isEmpty());
+    QVERIFY(searchExpressionError(hash, SearchType::Ed2kServer).isEmpty());
+    QVERIFY(searchExpressionError(hash, SearchType::Automatic).isEmpty());
+}
+
 void tst_SearchExprParser::kadKeywordSource_skipsOrBranches()
 {
     QCOMPARE(kadKeywordSource(QStringLiteral("(desktop OR server) ubuntu")), QStringLiteral("ubuntu"));
@@ -1058,6 +1078,29 @@ void tst_SearchExprParser::globalSearch_skip_when64BitAndNoLargeFiles()
     // A 64-bit search on a server without large-file support must be skipped.
     auto pkt = buildGlobalSearchPacket(srv, terms, /*is64BitSearch*/ true);
     QVERIFY(pkt == nullptr);
+}
+
+// The sweep sends the TCP search tree unchanged, so a hash term reaches every
+// opcode as the same string leaf the server reads (eNode-go TestUDPHashSearch)
+void tst_SearchExprParser::globalSearch_carriesHashTerm()
+{
+    const QByteArray leaf("ed2k::31D6CFE0D16AE931B73C59D7E0C089C0");
+    SearchParams params;
+    params.expression = QString::fromLatin1(leaf);
+    const QByteArray terms = buildSearchTermsPayload(params, {});
+    QVERIFY(terms.contains(leaf));
+    for (const uint32 flags : {0u, SrvUdpFlag::ExtGetFiles,
+                               SrvUdpFlag::ExtGetFiles | SrvUdpFlag::LargeFiles}) {
+        Server srv(0x01020304, 4661);
+        srv.setUDPFlags(flags);
+        auto pkt = buildGlobalSearchPacket(srv, terms, /*is64BitSearch*/ false);
+        QVERIFY(pkt != nullptr);
+        const QByteArray body(pkt->pBuffer, static_cast<qsizetype>(pkt->size));
+        QVERIFY(body.endsWith(terms));
+    }
+    // a pasted link becomes the same leaf
+    params.expression = QStringLiteral("ed2k://|file|a.txt|10|31D6CFE0D16AE931B73C59D7E0C089C0|/");
+    QVERIFY(buildSearchTermsPayload(params, {}).toLower().contains(leaf.toLower()));
 }
 
 QTEST_MAIN(tst_SearchExprParser)

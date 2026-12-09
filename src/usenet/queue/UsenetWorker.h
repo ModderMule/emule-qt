@@ -53,16 +53,16 @@ struct UsenetFetchRequest {
     int segmentIndex = -1;
 
     NzbSegment segment;
-    QString targetPath;
+    QString targetPath{};
     qint64 maxFileEnd = 0;   ///< NzbFileInfo::maxFileEnd(); 0 = no limit
-    QStringList groups;   ///< the file's newsgroups; only used with joinGroup
+    QStringList groups{}; ///< the file's newsgroups; only used with joinGroup
 
     /// Failover rung, already normalized by the pool's level mapping.
     int level = 0;
 
     /// Server keys already asked for this article, so an escalation never asks
     /// the same account twice.
-    QStringList ignoreServers;
+    QStringList ignoreServers{};
 
     /// Ask STAT instead of BODY: does this account still hold the article?
     ///
@@ -74,7 +74,7 @@ struct UsenetFetchRequest {
     bool probeOnly = false;
 
     /// Body bytes read so far, shared with the queue. Null for a probe.
-    ArticleProgress received;
+    ArticleProgress received{};
 };
 
 struct UsenetFetchResult {

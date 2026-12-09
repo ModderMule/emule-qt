@@ -37,6 +37,8 @@ constexpr qsizetype kMaxWebUrls = 4;
 constexpr int kBusyRetryMs = 1000;
 constexpr int kFailRetryMs = 5000;
 constexpr int kFailRetryMaxMs = 300'000;
+/// an HTTP source without bytes this long is not transferring (row not bold)
+constexpr int kWebActiveMs = 5000;
 
 QString codeName(std::uint32_t code)
 {
@@ -76,7 +78,7 @@ void Ed3kDownloads::onOtherEvent(const ::ed3k::Event& event)
         if (Entry* e = entryOfWebSource(b->source); e && e->info.root == b->root) {
             e->web.whole = false;   // block values are here now
             // was: e->wholeAt = 0; the unchecked bytes before stay until the values check them
-            (void)storeBlock(*e, b->offset, b->data);
+            (void)storeBlock(*e, b->offset, b->data, true);   // counted as it came (onHttpSourceBytes)
             webCheckPrefix(*e);
         }
     } else if (const auto* u = std::get_if<ev::HttpUnverified>(&event)) {
@@ -234,15 +236,35 @@ void Ed3kDownloads::webFetch(Entry& e)
         // of a whole read wait for their check (webCheckPrefix), the blocks after go first
         const std::size_t from = e.focus && !e.focusUntil.hasExpired() ? std::size_t(*e.focus / kBlock)
                                                                        : std::size_t(std::min(e.wholeAt, e.info.size) / kBlock);
-        auto first = std::find(e.have.begin() + std::ptrdiff_t(std::min(from, e.have.size())), e.have.end(), false);
-        if (first == e.have.end())
-            first = std::find(e.have.begin(), e.have.end(), false);
-        if (first == e.have.end())
+        // blocks peers have asked for already are skipped: the same bytes twice otherwise
+        const Download* d = downloadOf(e.info.root);
+        const auto wanted = [&](std::size_t i) {
+            return !e.have[i] && !(d && d->outstanding.contains(std::uint64_t(i) * kBlock));
+        };
+        const auto firstFrom = [&](std::size_t at, const auto& want) {
+            for (std::size_t i = at; i < e.have.size(); ++i)
+                if (want(i))
+                    return i;
+            return e.have.size();
+        };
+        const auto missing = [&](std::size_t i) { return !e.have[i]; };
+        const std::size_t start = std::min(from, e.have.size());
+        std::size_t index = firstFrom(start, wanted);
+        if (index == e.have.size())
+            index = firstFrom(0, wanted);
+        // all missing ones out at peers: the first missing as before
+        if (index == e.have.size())
+            index = firstFrom(start, missing);
+        if (index == e.have.size())
+            index = firstFrom(0, missing);
+        if (index == e.have.size())
             return;
-        const auto index = std::size_t(first - e.have.begin());
         blocks = 0;
-        while (blocks < kFetchBlocks && index + blocks < e.have.size() && !e.have[index + blocks])
+        while (blocks < kFetchBlocks && index + blocks < e.have.size() && wanted(index + blocks))
             ++blocks;
+        if (blocks == 0)   // the fallback: out at peers
+            while (blocks < kFetchBlocks && index + blocks < e.have.size() && missing(index + blocks))
+                ++blocks;
         offset = std::uint64_t(index) * kBlock;
     }
     if (offset >= size)
@@ -252,6 +274,7 @@ void Ed3kDownloads::webFetch(Entry& e)
     if (fetch) {
         e.web.fetch = *fetch;
         e.web.fetchAt = offset;
+        e.web.fetchLen = len;
         return;
     }
     logEd3kDebug([&]() -> QString { return QStringLiteral("\"%1\": HTTP fetch at %2: %3").arg(argStr(e.info.name), argStr(offset), argStr(errorName(fetch.error()))); });
@@ -347,9 +370,27 @@ void Ed3kDownloads::webUnverified(Entry& e, std::uint64_t offset, const ffi::Byt
     e.web.wholeNext = end;
     e.wholeAt = std::max(e.wholeAt, end);
     e.metDirty = true;   // how far it got: the next save
-    e.received += std::uint64_t(data.size());
-    e.info.transferred += std::uint64_t(data.size());
+    // block values known meanwhile (onDownloadHashes ran before this fetch ended): checked
+    // now, not after the next fetch, while peers fetch these blocks again
+    if (!e.hashes.empty())
+        webCheckPrefix(e);
+    // was: counted here, all 4 MiB of a fetch in one tick; now as they come (onHttpSourceBytes)
+    // e.received += std::uint64_t(data.size());
+    // e.info.transferred += std::uint64_t(data.size());
     markChanged();
+}
+
+void Ed3kDownloads::onHttpSourceBytes(std::uint64_t source, std::uint64_t bytes)
+{
+    Entry* e = entryOfWebSource(source);
+    if (!e || e->info.state != Ed3kDownloadInfo::State::Downloading)
+        return;
+    e->received += bytes;
+    e->info.transferred += bytes;
+    const bool was = !e->web.active.hasExpired();
+    e->web.active.setRemainingTime(kWebActiveMs);
+    if (!was)
+        markChanged();   // bold now; the tick shows the rate
 }
 
 void Ed3kDownloads::webWhole(Entry& e, bool ok)
@@ -478,9 +519,12 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
     const std::size_t count = std::min({known, taken, e->have.size()});
     std::size_t held = 0;
     std::size_t wrong = 0;
+    std::size_t already = 0;   // got from peers meanwhile: nothing to compare
     for (std::size_t i = 0; i < count; ++i) {
-        if (e->have[i])
+        if (e->have[i]) {
+            ++already;
             continue;
+        }
         const auto* mine = cp->blob.constData() + kCpHead + qsizetype(i) * kCv;
         const auto* theirs = values.data() + kHashHead + i * kCv;
         if (std::memcmp(mine, theirs, kCv) != 0) {
@@ -493,10 +537,16 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
     }
     if (!cp)
         logWarning(QStringLiteral("\"%1\": unchecked HTTP bytes unreadable: fetched again").arg(e->info.name));
+    // was: "%2 of %3" with %3 = count, also the blocks held already ("0 of 48" for no mismatch)
+    else if (count > already)
+        logInfo(QStringLiteral("\"%1\": %2 of %3 unchecked HTTP blocks match the block values%4%5")
+                    .arg(argStr(e->info.name), argStr(held), argStr(count - already),
+                         argStr(wrong > 0 ? QStringLiteral(", %1 fetched again").arg(wrong) : QString()),
+                         argStr(already > 0 ? QStringLiteral(", %1 held already").arg(already) : QString())));
     else
-        logInfo(QStringLiteral("\"%1\": %2 of %3 unchecked HTTP blocks match the block values%4")
-                    .arg(argStr(e->info.name), argStr(held), argStr(count),
-                         argStr(wrong > 0 ? QStringLiteral(", %1 fetched again").arg(wrong) : QString())));
+        logDebug([&]() -> QString {
+            return QStringLiteral("\"%1\": all %2 unchecked HTTP blocks held already").arg(argStr(e->info.name), argStr(count));
+        });
     // a whole fetch still running wrote more meanwhile: checked once more
     const bool more = e->wholeAt > upTo;
     if (!more)

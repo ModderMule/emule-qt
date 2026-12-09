@@ -33,6 +33,11 @@
 
 namespace eMule {
 
+namespace {
+// a hard ed3k failure is tried again on an eD2K contact this long after it (not a dial)
+constexpr uint64 ED3K_RETRY_AFTER = MIN2MS(20);
+} // namespace
+
 // ===========================================================================
 // askForDownload
 // ===========================================================================
@@ -125,23 +130,12 @@ bool UpDownClient::askForDownload()
                     setDownloadState(DownloadState::None);
                 return false;
             }
-        } else if (m_ed3kRoute == Ed3kRoute::Untried && hasValidHash()) {
-            const auto hint = theApp.ed3kHint(*this, !connected);
-            // a derived hash taken over ed3k never sends an eD2K hello: seed Kad here too
-            if (hint != AppContext::Ed3kHint::NoHint)
-                maybeSeedEd3kFromPeer();
-            if (hint == AppContext::Ed3kHint::NoHint) {
-                m_ed3kRoute = Ed3kRoute::Failed;
-            } else if (hint == AppContext::Ed3kHint::Started) {
-                m_ed3kRoute = Ed3kRoute::Pending;
-                // connected: eD2K goes on alongside; else it waits for the answer
-                if (!connected) {
-                    setDownloadState(DownloadState::Connecting);
-                    m_connectingState = ConnectingState::Ed3kHint;
-                    logDebug([&]() -> QString { return QStringLiteral("askForDownload: ed3k first for %1").arg(userName()); });
-                    return true;
-                }
-            }
+        } else if (offerEd3kHint(!connected) && !connected) {
+            // connected: eD2K goes on alongside; else it waits for the answer
+            setDownloadState(DownloadState::Connecting);
+            m_connectingState = ConnectingState::Ed3kHint;
+            logDebug([&]() -> QString { return QStringLiteral("askForDownload: ed3k first for %1").arg(userName()); });
+            return true;
         }
     }
 
@@ -156,8 +150,18 @@ bool UpDownClient::askForDownload()
 void UpDownClient::setEd3kRoute(Ed3kRoute route)
 {
     m_ed3kRoute = route;
-    if (m_connectingState != ConnectingState::Ed3kHint)
+    // unreachable / not found / WRONG_PEER: retried after a later eD2K contact
+    m_ed3kFailedAt = route == Ed3kRoute::Failed ? getTickCount() : 0;
+    if (m_connectingState != ConnectingState::Ed3kHint) {
+        // answered while queued or downloading on eD2K (hint from hello / UDP re-ask): ed3k
+        // only (§14.4 MUST), so a running eD2K transfer ends too
+        if (route == Ed3kRoute::Preferred && m_downloadState == DownloadState::Downloading)
+            sendCancelTransfer();
+        if (route == Ed3kRoute::Preferred
+            && (m_downloadState == DownloadState::OnQueue || m_downloadState == DownloadState::Downloading))
+            setDownloadState(DownloadState::None);
         return;
+    }
     if (route == Ed3kRoute::Pending)
         return;
     m_connectingState = ConnectingState::None;
@@ -740,18 +744,21 @@ void UpDownClient::clearDownloadBlockRequests()
 // createBlockRequests
 // ===========================================================================
 
-void UpDownClient::createBlockRequests(int blockCount)
+void UpDownClient::createBlockRequests(int blockCount, int maxPending)
 {
     if (!m_reqFile || blockCount <= 0)
         return;
 
     // eMule 2026 bandwidth: 3x headroom for deep pipelines on fast links. MFC default: 2 * blockCount
-    if (static_cast<int>(m_pendingBlocks.size()) > 3 * blockCount)
+    const int pendingCount = static_cast<int>(m_pendingBlocks.size());
+    if (maxPending < 0 && pendingCount > 3 * blockCount)
         return;
 
     // Subtract unqueued (not-yet-sent) blocks from request count
-    for (const auto* pending : m_pendingBlocks)
-        blockCount -= static_cast<int>(pending->queued == 0);
+    for (const auto* p : m_pendingBlocks)
+        blockCount -= static_cast<int>(p->queued == 0);
+    if (maxPending >= 0)
+        blockCount = std::min(blockCount, maxPending - pendingCount);
 
     if (blockCount <= 0)
         return;
@@ -813,7 +820,17 @@ void UpDownClient::sendBlockRequests()
     else
         blockCount = 3;
 
-    createBlockRequests(blockCount);
+    // A player waits for bytes (PartFile::playerWindow): ask ~1.5 s of this source
+    // ahead, not 3 × blockCount. eD2K cannot take a request back, so whatever was
+    // asked before a seek arrives before the seek's bytes do.
+    int maxPending = -1;
+    if (const std::optional<Gap> play = m_reqFile->playerWindow()) {
+        const int playBlocks = static_cast<int>(downDatarate() * 3 / 2 / EMBLOCKSIZE) + 1;
+        blockCount = std::min(blockCount, std::max(2, playBlocks));
+        maxPending = blockCount;
+        dropUnsentBlocksOutside(*play);
+    }
+    createBlockRequests(blockCount, maxPending);
 
     // Gated: this runs once per completed block, straight out of the socket read
     // path, and every line costs a write(2) plus an IPC broadcast frame to each
@@ -1047,7 +1064,7 @@ void UpDownClient::processBlockPacket(const uint8* data, uint32 size,
     if (m_credits)
         m_credits->addDownloaded(uTransferredFileDataSize, m_userAddress);
     if (AnalyzerRecord* r = m_reqFile ? analyzerRecord() : nullptr)
-        r->addDownloaded(uTransferredFileDataSize, !m_completeSource, m_reqFile->sourceCount());
+        r->addDownloaded(uTransferredFileDataSize, !m_completeSource, static_cast<uint32>(m_reqFile->sourceCount()));
 
     if (curBlock->zStreamError) {
         // Previous decompression error — discard and remove block
@@ -1306,7 +1323,32 @@ void UpDownClient::addPayloadDown(uint64 bytes)
         m_credits->addDownloaded(static_cast<uint32>(bytes), m_userAddress);
     if (bytes > 0 && m_reqFile) {
         if (AnalyzerRecord* r = analyzerRecord())
-            r->addDownloaded(bytes, !m_completeSource, m_reqFile->sourceCount());
+            r->addDownloaded(bytes, !m_completeSource, static_cast<uint32>(m_reqFile->sourceCount()));
+    }
+}
+
+// ===========================================================================
+// dropUnsentBlocksOutside (private)
+// ===========================================================================
+
+void UpDownClient::dropUnsentBlocksOutside(const Gap& window)
+{
+    // only if this source can serve the window; else its blocks would just come back
+    const uint32 part = static_cast<uint32>(window.start / PARTSIZE);
+    if (!m_reqFile || !(m_completeSource || isPartAvailable(part)))
+        return;
+    for (auto it = m_pendingBlocks.begin(); it != m_pendingBlocks.end();) {
+        Pending_Block_Struct* p = *it;
+        const bool outside = p->block
+            && (p->block->endOffset < window.start || p->block->startOffset > window.end);
+        if (p->queued || !outside) {
+            ++it;
+            continue;
+        }
+        it = m_pendingBlocks.erase(it);
+        m_reqFile->removeBlockFromList(p->block);
+        clearPendingBlockRequest(p);
+        delete p;
     }
 }
 
@@ -1425,20 +1467,21 @@ uint32 UpDownClient::calculateDownloadRate()
     m_sumForAvgDownDataRate += m_downDataRateMS;
     m_downDataRateMS = 0;
 
-    // Cap at 500 samples (~50s at 100ms ticks)
-    while (m_averageDDR.size() > 500) {
+    // 3 s window (MFC: 500 ticks = 50 s) so a new source shows its real speed within ~5 s.
+    // Front sample stays as window start; its bytes predate the window and don't count.
+    constexpr uint64 kWindowMs = 3000;
+    while (m_averageDDR.size() > 2 && curTick - m_averageDDR[1].timestamp >= kWindowMs) {
         m_sumForAvgDownDataRate -= m_averageDDR.front().dataLen;
         m_averageDDR.pop_front();
     }
 
+    m_downDatarate = 0;
     if (m_averageDDR.size() > 1) {
-        const auto elapsed = static_cast<uint32>(curTick - m_averageDDR.front().timestamp);
+        const uint64 elapsed = curTick - m_averageDDR.front().timestamp;
         if (elapsed > 0)
-            m_downDatarate = static_cast<uint32>((m_sumForAvgDownDataRate * 1000) / elapsed);
-        else
-            m_downDatarate = 0;
-    } else {
-        m_downDatarate = 0;
+            m_downDatarate = static_cast<uint32>(std::min<uint64>(
+                (m_sumForAvgDownDataRate - m_averageDDR.front().dataLen) * 1000 / elapsed,
+                UINT32_MAX));
     }
 
     return m_downDatarate;
@@ -1526,6 +1569,7 @@ void UpDownClient::udpReaskACK(uint16 newQR)
     // MFC DownloadClient.cpp:1310. Without it timeUntilReask() never leaves 0 on the UDP
     // path and the source would be re-asked on every pass.
     setLastAskedTime();
+    offerEd3kAfterEd2k();
 }
 
 void UpDownClient::udpReaskFNF()
@@ -1565,7 +1609,14 @@ void UpDownClient::udpReaskFNF()
 
 void UpDownClient::udpReaskForDownload()
 {
-    if (!m_reqFile || !supportsUDP())
+    if (!m_reqFile)
+        return;
+    // ed3k §14.2: a queued source re-asked over UDP never passes askForDownload(); offer
+    // its hash here, eD2K goes on alongside. Reached over ed3k: no eD2K re-ask (§14.4).
+    if (m_ed3kRoute == Ed3kRoute::Preferred)
+        return;
+    (void)offerEd3kHint(false);
+    if (!supportsUDP())
         return;
 
     if (m_udpPending)
@@ -2602,6 +2653,44 @@ void UpDownClient::addFileDown(uint64 bytes)
     std::array<uint8, 16> key{};
     std::memcpy(key.data(), m_reqFile->fileHash(), key.size());
     m_fileDown[key] += bytes;
+}
+
+// ===========================================================================
+// offerEd3kHint (private)
+// ===========================================================================
+
+bool UpDownClient::offerEd3kHint(bool wait)
+{
+    if (!theApp.ed3kHint || !m_reqFile || m_ed3kRoute != Ed3kRoute::Untried || !hasValidHash())
+        return false;
+    const auto hint = theApp.ed3kHint(*this, wait);
+    if (hint == AppContext::Ed3kHint::NoHint) {
+        m_ed3kRoute = Ed3kRoute::Failed;
+        m_ed3kFailedAt = 0;   // not a derived hash: never retried
+        return false;
+    }
+    // a derived hash taken over ed3k never sends an eD2K hello: seed Kad here too
+    maybeSeedEd3kFromPeer();
+    if (hint != AppContext::Ed3kHint::Started)
+        return false;
+    m_ed3kRoute = Ed3kRoute::Pending;
+    return true;
+}
+
+// ===========================================================================
+// offerEd3kAfterEd2k (private)
+// ===========================================================================
+
+void UpDownClient::offerEd3kAfterEd2k()
+{
+    // queued / transferring on eD2K meanwhile is fine; the peer may be reachable now
+    if (m_ed3kRoute == Ed3kRoute::Failed && m_ed3kFailedAt != 0
+        && getTickCount() - m_ed3kFailedAt >= ED3K_RETRY_AFTER) {
+        logDebug([&]() -> QString { return QStringLiteral("eD2K reached %1: ed3k tried again").arg(userName()); });
+        m_ed3kRoute = Ed3kRoute::Untried;
+        m_ed3kFailedAt = 0;
+    }
+    (void)offerEd3kHint(false);
 }
 
 } // namespace eMule

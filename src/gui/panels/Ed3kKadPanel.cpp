@@ -472,7 +472,7 @@ void Ed3kKadPanel::requestLookups()
             return;
         }
         const std::uint64_t selected = selectedSearchId();
-        m_lookupsModel->setRows(resp.fieldArray(1));
+        updateSearches([&] { m_lookupsModel->setRows(resp.fieldArray(1)); });
         // rows in the list, ended ones too (same as eD2K)
         setOutgoingCount(m_lookupsModel->count());
         if (selected != 0)

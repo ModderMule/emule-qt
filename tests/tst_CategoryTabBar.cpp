@@ -115,9 +115,14 @@ bool dropOn(CategoryTabBar& bar, int tab, const QStringList& hashes, const char*
     QMimeData mime;
     mime.setData(QLatin1String(mimeType), hashes.join(QLatin1Char('\n')).toUtf8());
     const QPointF pos = bar.tabRect(tab).center();
-    QDragEnterEvent enter(pos.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    const QPointF dragPos = pos;
+#else
+    const QPoint dragPos = pos.toPoint();   // drag enter/move take QPointF from Qt 6.12 on
+#endif
+    QDragEnterEvent enter(dragPos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(&bar, &enter);
-    QDragMoveEvent move(pos.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragMoveEvent move(dragPos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(&bar, &move);
     if (!move.isAccepted())
         return false;

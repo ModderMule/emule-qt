@@ -19,6 +19,7 @@
 #include <QStringList>
 
 #include <array>
+#include <vector>
 #include <ctime>
 #include <deque>
 #include <map>
@@ -87,6 +88,9 @@ public:
     /// Load one of them, falling back to its .bak.
     /// @param preload  met bytes and .part stats read off-thread (PartMetPreload::read)
     void loadPartMet(const QString& metPath, const PartMetPreload* preload = nullptr);
+    /// A temp dir back (disk plugged in again): its .part.met files not loaded yet
+    /// @return how many were taken up
+    int takeUpPartMets(const std::vector<PartMetPreload>& mets);
 
     /// Re-register every eligible part file with SharedFileList.
     ///

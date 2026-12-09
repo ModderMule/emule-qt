@@ -30,6 +30,7 @@ private slots:
     void construction_clientHashFromUserHash();
     void persistRoundTrip();
     void reportIPAddress_needsTwoNodes();
+    void savedIP_unconfirmedUntilReported();
     void firewalled_counterBehavior();
     void firewalled_recheckPreservesLastState();
     void firewalled_recheckAfterAFailedCycleStaysFirewalled();
@@ -140,6 +141,33 @@ void tst_KadPrefs::reportIPAddress_needsTwoNodes()
 // ---------------------------------------------------------------------------
 // Firewall
 // ---------------------------------------------------------------------------
+
+// the IP of the last run is no key IP until a node of this session reports it (#314)
+void tst_KadPrefs::savedIP_unconfirmedUntilReported()
+{
+    TempDir tmp;
+    constexpr uint32 kSaved = 0x50010203, kNew = 0x50040506, kNodeA = 0x51000001, kNodeB = 0x51000002;
+    {
+        KadPrefs p1(tmp.path());
+        p1.setIPAddress(kSaved);
+        QCOMPARE(p1.confirmedIPAddress(), kSaved);
+    }
+    {
+        KadPrefs p2(tmp.path());
+        QCOMPARE(p2.ipAddress(), kSaved);
+        QCOMPARE(p2.confirmedIPAddress(), uint32{0});
+        QVERIFY(p2.reportIPAddress(kSaved, kNodeA));
+        QCOMPARE(p2.confirmedIPAddress(), kSaved);
+    }
+    {
+        // moved network: stays unconfirmed until two nodes agree on the new one
+        KadPrefs p3(tmp.path());
+        QVERIFY(p3.reportIPAddress(kNew, kNodeA));
+        QCOMPARE(p3.confirmedIPAddress(), uint32{0});
+        QVERIFY(p3.reportIPAddress(kNew, kNodeB));
+        QCOMPARE(p3.confirmedIPAddress(), kNew);
+    }
+}
 
 void tst_KadPrefs::firewalled_counterBehavior()
 {

@@ -139,6 +139,9 @@ struct FakeFileVerdict {
 /// The words of a search expression, folded like name tokens (FakeFileInput::ignoredNameWords).
 [[nodiscard]] QSet<QString> searchKeywordTokens(const QString& expression);
 
+/// How many of @p keywords (searchKeywordTokens) are in @p name, as part of a word.
+[[nodiscard]] int keywordHits(const QString& name, const QSet<QString>& keywords);
+
 /// How many unrelated contents the names describe. Two names belong together when
 /// they share an episode, two words, or one word that is most of the shorter name.
 /// @p ignoredWords are dropped first; names with nothing significant left are not counted.

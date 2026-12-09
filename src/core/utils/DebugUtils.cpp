@@ -18,6 +18,8 @@ Q_LOGGING_CATEGORY(lcEmuleEd3k,    "emule.ed3k")
 Q_LOGGING_CATEGORY(lcEmuleEd3kKad, "emule.ed3k.kad")
 // hoster downloads (resolver, Java runtime, hoster join): the Hoster tab and the _Hoster file
 Q_LOGGING_CATEGORY(lcEmuleHoster,  "emule.hoster")
+// hoster uploads (lockerup jobs): one Hoster Uploads tab for all severities and the _HosterUpload file
+Q_LOGGING_CATEGORY(lcEmuleHosterUpload, "emule.hoster.upload")
 // libtorrent alerts, forwarded as they come: the Torrent tab and the _Torrent file
 Q_LOGGING_CATEGORY(lcEmuleTorrent, "emule.torrent")
 // bans and anti-leecher hits, one line each: the GUI Leecher tab and the _Leecher file

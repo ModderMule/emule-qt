@@ -9,11 +9,15 @@
 #include <QByteArray>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 
 #include "AbstractTableModel.h"
 #include "utils/HostnameResolver.h"
+#include "controls/SortableItems.h"
 #include "utils/ClientIcons.h"
+#include "utils/PowerShareSources.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -79,6 +83,7 @@ struct ClientRow {
     bool anonymous = false;     ///< ed3k: the anonymous node's queue (hops.md §1), no address
     BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
+    QStringList ed3kJoins;      ///< ed3k, Known Clients: joins of all the node's files
     bool noViewShared = false;     ///< peer refuses "View Shared Files"
     int64_t upDatarate = 0;       // bytes/sec upload rate
     int64_t downDatarate = 0;     // bytes/sec download rate
@@ -97,14 +102,7 @@ struct ClientRow {
     std::optional<double> scoreRatio;     ///< Known Clients: credit modifier; unset = no credits
     std::optional<double> analyzerScore;  ///< Known Clients: Client Analyzer factor; unset = off or no record
     QString analyzerReasons;              ///< why it is low
-    int completeEstimate = -1;       ///< PowerShare's source counts of the requested file; -1 = unknown
-    int localComplete = -1;
-    int serverSources = -1;
-    int serverComplete = -1;
-    int kadSources = -1;
-    int ed3kSources = -1;
-    int partialPeers = 0;            ///< its requesters with only some parts
-    int ed3kPartialPeers = 0;
+    PowerShareSources sources;       ///< of the requested file
     int64_t lastUpRequestDelay = 0;  // ms since the last upload request
     bool hasLowID = false;
     QString natRoute;              // "quic" | "ipv6" when the live link goes around the LowID
@@ -178,6 +176,7 @@ private:
     /// networks' queues, and PowerShare's source counts of the requested file. Known Clients has only the two score factors of Client Details.
     enum ExtraColumn { ExtraUploaded = 0, ExtraDownloaded, ExtraRatio, ExtraSessionRatio, ExtraSlot, ExtraSoftware,
                        ExtraNetworks, ExtraPosition, ExtraModifier, ExtraAnalyzer,
+                       // in PowerShareSources' order
                        ExtraCompleteEstimate, ExtraLocalComplete, ExtraServerComplete, ExtraKadSources,
                        ExtraEd3kSources };
 
@@ -191,10 +190,6 @@ private:
     /// Uploading no Position).
     [[nodiscard]] int extraKind(int extra) const;
     [[nodiscard]] QVariant extraData(const ClientRow& c, int extra, int role) const;
-    /// PowerShare's source counts; one tooltip per column, unknown is blank.
-    [[nodiscard]] static QString sourceCountText(const ClientRow& c, int extra);
-    [[nodiscard]] static int sourceCountKey(const ClientRow& c, int extra);
-    [[nodiscard]] static QString sourceCountHelp(int extra);
     [[nodiscard]] QVariant displayData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant sortData(const ClientRow& c, int column) const;
     [[nodiscard]] QVariant headerLabel(int column) const;
@@ -208,6 +203,33 @@ private:
     [[nodiscard]] static bool hostnameCandidate(const ClientRow& client);
     void refreshHostnames();
     void hostnameChanged(const QString& address);
+};
+
+/// Sort proxy of a client list, with the network filter of the row above the top list.
+class ClientFilterProxy : public SortValueProxy {
+    Q_OBJECT
+
+public:
+    /// Persisted in UiState: append only.
+    enum NetworkFilter : int { AllNetworks = 0, Ed2kClients, Ed3kClients, TorrentClients, UsenetClients,
+                               NetworkFilterCount };
+
+    using SortValueProxy::SortValueProxy;
+
+    void setNetworkFilter(int filter);
+    [[nodiscard]] int networkFilter() const { return m_network; }
+    /// Networks column rules: an ed3k node of a torrent/usenet join counts for both.
+    [[nodiscard]] static bool matchesNetwork(const ClientRow& row, int filter);
+    /// Rows per filter, whatever filter is set.
+    [[nodiscard]] std::array<int, NetworkFilterCount> networkCounts() const;
+    /// Localized button text, without the count.
+    [[nodiscard]] static QString networkFilterName(int filter);
+
+protected:
+    [[nodiscard]] bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+
+private:
+    int m_network = AllNetworks;
 };
 
 } // namespace eMule

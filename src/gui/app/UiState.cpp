@@ -168,8 +168,15 @@ void UiState::load(const QString& configDir)
         }
         m_showTorrentStatusFilter = root["showTorrentStatusFilter"].as<bool>(m_showTorrentStatusFilter);
         m_showHosterStatusFilter = root["showHosterStatusFilter"].as<bool>(m_showHosterStatusFilter);
+        m_hosterAddPaused = root["hosterAddPaused"].as<bool>(m_hosterAddPaused);
+        m_grabberAddPaused = root["grabberAddPaused"].as<bool>(m_grabberAddPaused);
+        m_hosterAddDir = QString::fromStdString(root["hosterAddDir"].as<std::string>(std::string()));
+        m_grabberAddDir = QString::fromStdString(root["grabberAddDir"].as<std::string>(std::string()));
+        m_grabberExpandMaxLinks = std::max(0, root["grabberExpandMaxLinks"].as<int>(m_grabberExpandMaxLinks));
         m_downloadStatusFilter = root["downloadStatusFilter"].as<int>(m_downloadStatusFilter);
+        m_transferNetworkFilters = readIntList(root, "transferNetworkFilters");
         m_kadAutoShowLookups = root["kadAutoShowLookups"].as<bool>(m_kadAutoShowLookups);
+        m_kadListAutoScroll = root["kadListAutoScroll"].as<bool>(m_kadListAutoScroll);
         m_showDownloadToolbar = root["showDownloadToolbar"].as<bool>(m_showDownloadToolbar);
         m_toolbarButtonStyle = root["toolbarButtonStyle"].as<int>(m_toolbarButtonStyle);
         m_colorScheme = std::clamp(root["colorScheme"].as<int>(m_colorScheme), 0, 2);
@@ -330,8 +337,15 @@ void UiState::save(const QString& configDir)
     }
     out << YAML::Key << "showTorrentStatusFilter" << YAML::Value << m_showTorrentStatusFilter;
     out << YAML::Key << "showHosterStatusFilter" << YAML::Value << m_showHosterStatusFilter;
+    out << YAML::Key << "hosterAddPaused" << YAML::Value << m_hosterAddPaused;
+    out << YAML::Key << "grabberAddPaused" << YAML::Value << m_grabberAddPaused;
+    out << YAML::Key << "hosterAddDir" << YAML::Value << m_hosterAddDir.toStdString();
+    out << YAML::Key << "grabberAddDir" << YAML::Value << m_grabberAddDir.toStdString();
+    out << YAML::Key << "grabberExpandMaxLinks" << YAML::Value << m_grabberExpandMaxLinks;
     out << YAML::Key << "downloadStatusFilter" << YAML::Value << m_downloadStatusFilter;
+    writeIntList(out, "transferNetworkFilters", m_transferNetworkFilters);
     out << YAML::Key << "kadAutoShowLookups" << YAML::Value << m_kadAutoShowLookups;
+    out << YAML::Key << "kadListAutoScroll" << YAML::Value << m_kadListAutoScroll;
     out << YAML::Key << "showDownloadToolbar" << YAML::Value << m_showDownloadToolbar;
     out << YAML::Key << "toolbarButtonStyle" << YAML::Value << m_toolbarButtonStyle;
     out << YAML::Key << "colorScheme" << YAML::Value << m_colorScheme;

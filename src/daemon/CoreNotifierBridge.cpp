@@ -24,6 +24,7 @@
 #include "kademlia/KadPrefs.h"
 #include "portmap/PortMapper.h"
 #include "utils/Log.h"
+#include "utils/TimeUtils.h"
 #include "files/SharedFileList.h"
 #include "search/GlobalSearchScheduler.h"
 #include "search/SearchList.h"
@@ -83,7 +84,7 @@ CoreNotifierBridge::CoreNotifierBridge(IpcServer* ipcServer, QObject* parent)
     connect(m_ipcServer, &IpcServer::clientReady, this, [this] {
         for (const IpcMessage& msg : std::exchange(m_heldEvents, {}))
             m_ipcServer->sendToClients(msg);
-        m_sharedHashingSent = -1;   // the new client learns the count at the next tick
+        m_sharedHashingSent[0] = -1;   // the new client learns the count at the next tick
     });
 
     m_sharedFlushTimer.setSingleShot(true);
@@ -96,12 +97,16 @@ CoreNotifierBridge::CoreNotifierBridge(IpcServer* ipcServer, QObject* parent)
     connect(&m_sharedRatesTimer, &QTimer::timeout, this, [this] {
         if (m_ipcServer->clientCount() == 0)
             return;
-        // Hashing count for the Shared Files header; the hash queue has no signal
+        // Hashing count and progress for the Shared Files header; the hash queue has no signal
         if (theApp.sharedFileList) {
-            if (const int hashing = theApp.sharedFileList->getHashingCount(); hashing != m_sharedHashingSent) {
-                m_sharedHashingSent = hashing;
+            const HashProgress progress = theApp.sharedFileList->hashProgress();
+            m_hashEta.sample(progress, static_cast<qint64>(getTickCount()));
+            const std::array<qint64, 3> state{progress.files, progress.percent(), m_hashEta.secondsLeft()};
+            if (state != m_sharedHashingSent) {
+                m_sharedHashingSent = state;
                 IpcMessage msg(IpcMsgType::PushSharedHashing, 0);
-                msg.append(static_cast<qint64>(hashing));
+                for (const qint64 value : state)
+                    msg.append(value);
                 m_ipcServer->broadcast(msg);
             }
         }

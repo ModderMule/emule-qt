@@ -167,6 +167,8 @@ if [ "$QM_COUNT" -gt 0 ]; then
 else
     echo "Warning: No .qm translation files found — skipping lang bundling."
 fi
+# Qt's own strings (edit menus, standard buttons) in the same languages
+"$REPO_ROOT/scripts/copy-qt-translations.sh" "$LANG_DST" "$BUILD_DIR"
 
 # -- Run macdeployqt (optional) ----------------------------------------------
 

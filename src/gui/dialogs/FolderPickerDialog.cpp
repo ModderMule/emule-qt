@@ -5,6 +5,7 @@
 #include "dialogs/FolderPickerDialog.h"
 
 #include "controls/FolderTreeModel.h"
+#include "controls/TreeLoadSpinner.h"
 #include "utils/DialogSizing.h"
 #include "utils/FolderLister.h"
 #include "utils/SharedDirState.h"
@@ -33,6 +34,7 @@ FolderPickerDialog::FolderPickerDialog(IpcClient* ipc, const QString& title, con
     m_tree->setModel(m_model);
     m_tree->setHeaderHidden(true);
     m_tree->setUniformRowHeights(true);
+    connect(m_model, &FolderTreeModel::loading, new TreeLoadSpinner(m_tree), &TreeLoadSpinner::setLoading);
     layout->addWidget(m_tree, 1);
     m_pathEdit->setText(QDir::toNativeSeparators(startDir));
     layout->addWidget(m_pathEdit);

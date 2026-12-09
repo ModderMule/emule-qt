@@ -364,7 +364,7 @@ bool PartFile::isCompleteBDSafe(uint64 start, uint64 end) const
         && std::ranges::none_of(m_flushingData, overlaps);
 }
 
-uint64 PartFile::playFrom(uint64 offset)
+uint64 PartFile::playFrom(uint64 offset, bool steer)
 {
     const uint64 fs = static_cast<uint64>(fileSize());
     if (offset >= fs)
@@ -390,7 +390,7 @@ uint64 PartFile::playFrom(uint64 offset)
     if (diskEnd < filledEnd)
         flushBufferAsync();   // one job at a time; no-op while one runs
 
-    if (filledEnd < fs && filledEnd - offset < kStreamLead) {
+    if (steer && filledEnd < fs && filledEnd - offset < kStreamLead) {
         m_streamFocus = filledEnd;
         m_streamFocusLength = kStreamLead;
         m_streamFocusPlayer = true;
@@ -448,6 +448,34 @@ std::optional<uint64> PartFile::streamFocus() const
     if (m_streamFocusUntil.hasExpired() || m_streamFocus >= static_cast<uint64>(fileSize()))
         return std::nullopt;
     return m_streamFocus;
+}
+
+std::optional<Gap> PartFile::playerWindow() const
+{
+    const std::optional<uint64> focus = streamFocus();
+    if (!focus || !m_streamFocusPlayer)
+        return std::nullopt;
+    return Gap{*focus, std::min(*focus + m_streamFocusLength, static_cast<uint64>(fileSize())) - 1};
+}
+
+std::optional<PartFile::StreamWait> PartFile::streamWait(const UpDownClient* by) const
+{
+    const std::optional<uint64> focus = streamFocus();
+    if (!focus || !m_streamFocusPlayer)
+        return std::nullopt;
+    const uint64 end = std::min(*focus + m_streamFocusLength, static_cast<uint64>(fileSize())) - 1;
+    const auto gap = std::ranges::find_if(m_gapList, [&](const Gap& g) { return g.end >= *focus; });
+    if (gap == m_gapList.end() || gap->start > end)
+        return std::nullopt;
+    StreamWait wait;
+    wait.at = std::max(gap->start, *focus);
+    for (const auto* block : m_requestedBlocks) {
+        if (block->startOffset <= wait.at && wait.at <= block->endOffset) {
+            wait.fetched = true;
+            wait.fetchedBy = wait.fetchedBy || block->holder == by;
+        }
+    }
+    return wait;
 }
 
 bool PartFile::isComplete(uint32 part) const
@@ -1479,8 +1507,7 @@ PartFile::EndPhase PartFile::endPhase() const
     if (size == 0 || left == 0)
         return EndPhase::Normal;
 
-    if (left <= ENDGAME_BLOCK_THRESHOLD * uint64{EMBLOCKSIZE} || left <= size / 1000
-        || left <= uint64{datarate()} * 30)
+    if (endgame::reached(left, size, datarate(), EMBLOCKSIZE))
         return EndPhase::Endgame;
     return left <= size / 10 ? EndPhase::Late : EndPhase::Normal;
 }
@@ -1510,6 +1537,30 @@ bool PartFile::maySecondSourceTake(const UpDownClient* sender, uint64 start, uin
     const uint64 holderRate = held->holder->downDatarate();
     return phase == EndPhase::Endgame && sender->downDatarate() > 0
            && sender->downDatarate() >= holderRate * kSlowSourceFactor;
+}
+
+std::vector<UpDownClient*> PartFile::endgameSourcesToDrop(uint64 now) const
+{
+    if (endPhase() != EndPhase::Endgame)
+        return {};
+    std::vector<uint32> wanted;
+    for (uint32 p = 0; p < partCount(); ++p) {
+        if (isPartAllowed(p) && totalGapSizeInPart(p) > 0)
+            wanted.push_back(p);
+    }
+    if (wanted.empty())
+        return {};
+
+    std::vector<endgame::Candidate<UpDownClient*>> settled;
+    for (auto* c : m_downloadingSources) {
+        const uint64 started = c->downStartTime();
+        if (started != 0 && now - started < endgame::kGraceMs)
+            continue;   // rate not known yet
+        const bool hasAll = c->completeSource()
+            || std::ranges::all_of(wanted, [c](uint32 p) { return c->isPartAvailable(p); });
+        settled.push_back({c, c->downDatarate(), hasAll, !c->isUrlClient()});
+    }
+    return endgame::toDrop(std::move(settled), (totalGapSize() + EMBLOCKSIZE - 1) / EMBLOCKSIZE);
 }
 
 void PartFile::removeAllRequestedBlocks()
@@ -1736,6 +1787,19 @@ int64 PartFile::timeRemaining() const
     const uint64 done = completedSize();
     return estimateTimeRemaining(fileSize() > done ? fileSize() - done : 0, done, datarate(),
                                  dlActiveTime(), thePrefs.useAdvancedCalcRemainingTime());
+}
+
+int64 PartFile::shownTimeRemaining() const
+{
+    const uint64 done = completedSize();
+    return estimateTimeRemaining(fileSize() > done ? fileSize() - done : 0, done, shownDatarate(),
+                                 dlActiveTime(), thePrefs.useAdvancedCalcRemainingTime());
+}
+
+uint32 PartFile::shownDatarate() const
+{
+    const uint64 joint = theApp.jointDatarate ? theApp.jointDatarate(*this) : 0;
+    return static_cast<uint32>(std::min<uint64>(uint64(m_datarate) + joint, UINT32_MAX));
 }
 
 int64 PartFile::estimateTimeRemaining(uint64 left, uint64 done, uint32 rate, uint32 activeSecs,
@@ -1982,7 +2046,8 @@ QString PartFile::moveTo(const QString& dir)
     const uint64 held = static_cast<uint64>(m_completedSize) + m_totalBufferData;   // sparse: what is really there
     m_relocateThread = QThread::create([this, notifier, result, src, dst, floor, held] {
         // the old .part goes once the new one is in use (finishRelocate)
-        result->error = relocateFile(src, dst, floor, /*removeSource*/ false, &result->renamed, held);
+        result->error = relocateFile(src, dst, floor, /*removeSource*/ false, &result->renamed, held,
+                                     &result->permille);
         result->ok = result->error.isEmpty();
         result->done = true;
         // queued on the notifier: dropped once the file is gone
@@ -3176,6 +3241,12 @@ uint32 PartFile::process(uint32 reduceDownload, uint32 counter)
                 }
             }
         }
+    }
+
+    // Endgame: stop the slow and the incomplete sources, the fast ones finish alone
+    if (curTick >= m_lastEndgameTrimTick + endgame::kIntervalMs) {
+        m_lastEndgameTrimTick = curTick;
+        trimEndgameSources(curTick);
     }
 
     // Retry connections to idle sources — MFC PartFile.cpp Process() source loop.
@@ -5035,6 +5106,7 @@ void PartFile::finishRelocate()
         // The saved source list goes along (small, done here)
         const QString oldList = SourceSaver::filePath(oldTmp, oldMetName);
         const QString newList = SourceSaver::filePath(dir, metName);
+        BackgroundFileWriter::instance().discard(oldList);   // the cache rewrites it at newList
         if (QFile::exists(oldList)) {
             QDir().mkpath(QFileInfo(newList).absolutePath());
             QFile::remove(newList);
@@ -5852,6 +5924,21 @@ void PartFile::writePartMet(FileDataIO& file)
     file.seek(tagCountPos, SEEK_SET);
     file.writeUInt32(tagCount);
     file.seek(endPos, SEEK_SET);
+}
+
+void PartFile::trimEndgameSources(uint64 now)
+{
+    for (auto* client : endgameSourcesToDrop(now)) {
+        if (client->downloadState() != DownloadState::Downloading)
+            continue;
+        logDebug([&]() -> QString {
+            return QStringLiteral("Endgame: dropping %1 (%2 B/s) from %3")
+                .arg(client->userName(), QString::number(client->downDatarate()), fileName());
+        });
+        client->sendCancelTransfer();
+        client->setDownloadState(DownloadState::OnQueue);   // blocks go back to the others
+        client->setLastAskedTime();   // no re-ask into a new slot right away
+    }
 }
 
 } // namespace eMule

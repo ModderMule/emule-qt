@@ -9,7 +9,8 @@
 ///   random per-blob key). Indexers, previews and virus scanners see noise
 /// - metadata (keys, names, pieces with their commitments, pins) in one JSON file, owner-only
 ///   like other secrets; never in the store folder
-/// - a cache: LRU eviction of whole unpinned blobs at the cap; cap 0 = a blob goes once unpinned
+/// - a cache: LRU eviction of whole unpinned blobs at the cap, pinned ones too for a new request;
+///   cap 0 = a blob goes once unpinned
 ///
 /// Engine free: the cipher is handed in, so it is testable without ed3k.hpp. Daemon thread;
 /// the static file helpers (writePiece, readPlain, exportFile) also run on workers.
@@ -42,6 +43,7 @@ public:
     static constexpr std::uint64_t kPiece = 4ULL << 20;   ///< proxy.md: piece = 4 MiB
     static constexpr int kSaveMs = 2000;
     static constexpr int kKeepDays = 7;                   ///< §8 keep: pin after the last paid piece
+    static constexpr qint64 kServingS = 600;              ///< pinned blob used this recently: never dropped early
 
     /// A piece held with its commitment (event ProxyCommitted).
     struct Piece {
@@ -128,12 +130,15 @@ public:
     /// Removes blob and file.
     bool remove(const Key& linkId, std::uint64_t size);
 
-    /// Room for @p incoming more bytes under the cap: evicts least recently used unpinned blobs
-    /// (never one @p inUse names). False: pinned/in-use blobs alone fill it (caller: BUSY). Cap
-    /// 0 always fits (no cache: blobs go once unpinned, see sweep()). Each dropped: setOnDropped().
-    bool makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {});
+    /// Room for @p incoming more bytes under the cap: evicts least recently used unpinned blobs,
+    /// then with @p dropPinned pinned ones not used within kServingS (§10.1 MAY), never one
+    /// @p inUse names. False: what stays fills it (caller: BUSY). Cap 0 always fits (no cache:
+    /// blobs go once unpinned, see sweep()). Each dropped: setOnDropped().
+    bool makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {},
+                  bool dropPinned = false);
     /// Whether makeRoom() would find it; drops nothing.
-    [[nodiscard]] bool hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {}) const;
+    [[nodiscard]] bool hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {},
+                               bool dropPinned = false) const;
     /// Cap 0 / over the cap: drops unpinned blobs not in use. Each dropped: setOnDropped(). Files
     /// open when their blob went are tried again.
     void sweep(qint64 now, const std::function<bool(const Blob&)>& inUse = {});
@@ -181,6 +186,9 @@ private:
     void removeLeftovers();
     /// removes blob + file, no signal
     void drop(std::map<QString, Blob>::iterator it);
+    /// Kept by makeRoom()/hasRoom(): in use, or pinned (unless @p dropPinned and idle kServingS).
+    [[nodiscard]] static bool stays(const Blob& b, qint64 now, const std::function<bool(const Blob&)>& inUse,
+                                    bool dropPinned);
     [[nodiscard]] static QString idOf(const Key& linkId, std::uint64_t size) { return fileName(linkId, size); }
 
     QString m_dir;

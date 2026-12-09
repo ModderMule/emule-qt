@@ -280,13 +280,13 @@ void tst_CountryFlags::clientModel_transferAndRatioColumns()
                 QCOMPARE(model.data(model.index(0, counts + i), Qt::UserRole).toInt(), -1);
             }
             ClientRow counted = row;
-            counted.completeEstimate = 3;
-            counted.localComplete = 1;
-            counted.serverComplete = 0;
-            counted.serverSources = 4;
-            counted.kadSources = 12;
-            counted.partialPeers = 9;
-            counted.ed3kSources = 2;
+            counted.sources.completeEstimate = 3;
+            counted.sources.localComplete = 1;
+            counted.sources.serverComplete = 0;
+            counted.sources.serverSources = 4;
+            counted.sources.kadSources = 12;
+            counted.sources.partialPeers = 9;
+            counted.sources.ed3kSources = 2;
             model.setClients({counted});
             QStringList shown;
             for (int i = 0; i < 5; ++i)

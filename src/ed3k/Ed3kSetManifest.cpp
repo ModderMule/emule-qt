@@ -103,10 +103,14 @@ std::optional<RawMember> parseMember(QByteArrayView data)
             return std::nullopt;
         QByteArrayView b;
         std::uint64_t v = 0;
-        if (wire == 2 && (field == 1 || field == 3 || field == 5 || field == 10)) {
+        if (wire == 2 && (field == 1 || field == 3 || field == 5 || field == 10 || field == 11)) {
             if (!r.bytes(b))
                 return std::nullopt;
-            if (field == 1) {
+            if (field == 11) {
+                // hoster.md §5: at most 4, each at most 1,024 B; others ignored
+                if (m.entry.links.size() < 4 && b.size() <= 1024 && !b.isEmpty())
+                    m.entry.links.append(QString::fromUtf8(b));
+            } else if (field == 1) {
                 if (b.size() != qsizetype(m.entry.root.bytes.size()))
                     return std::nullopt;
                 std::memcpy(m.entry.root.bytes.data(), b.data(), m.entry.root.bytes.size());
@@ -143,6 +147,95 @@ std::optional<RawMember> parseMember(QByteArrayView data)
     return m;
 }
 
+std::optional<Ed3kSetTorrent> parseTorrent(QByteArrayView data)
+{
+    Reader r(data);
+    Ed3kSetTorrent t;
+    while (!r.atEnd()) {
+        std::uint32_t field = 0;
+        std::uint32_t wire = 0;
+        if (!r.tag(field, wire))
+            return std::nullopt;
+        QByteArrayView b;
+        std::uint64_t v = 0;
+        if (wire == 2 && field >= 1 && field <= 3) {
+            if (!r.bytes(b))
+                return std::nullopt;
+            (field == 1 ? t.btih : field == 2 ? t.btmh : t.info) = b.toByteArray();
+        } else if (wire == 0 && field == 4) {
+            if (!r.varint(v))
+                return std::nullopt;
+            t.infoSize = std::uint32_t(v);
+        } else if (!r.skip(wire)) {
+            return std::nullopt;
+        }
+    }
+    // §1: at least one infohash, of its size
+    if ((t.btih.isEmpty() && t.btmh.isEmpty()) || (!t.btih.isEmpty() && t.btih.size() != 20)
+        || (!t.btmh.isEmpty() && t.btmh.size() != 32))
+        return std::nullopt;
+    return t;
+}
+
+std::optional<Ed3kSetUsenet> parseUsenet(QByteArrayView data)
+{
+    Reader r(data);
+    Ed3kSetUsenet u;
+    QByteArray list;
+    while (!r.atEnd()) {
+        std::uint32_t field = 0;
+        std::uint32_t wire = 0;
+        if (!r.tag(field, wire))
+            return std::nullopt;
+        QByteArrayView b;
+        std::uint64_t v = 0;
+        if (wire == 2 && (field == 1 || field == 2)) {
+            if (!r.bytes(b))
+                return std::nullopt;
+            (field == 1 ? u.id : list) = b.toByteArray();
+        } else if (wire == 0 && field == 3) {
+            if (!r.varint(v))
+                return std::nullopt;
+            u.listSize = std::uint32_t(v);
+        } else if (!r.skip(wire)) {
+            return std::nullopt;
+        }
+    }
+    if (list.size() != qsizetype(u.list.bytes.size()) || u.listSize == 0)
+        return std::nullopt;
+    std::memcpy(u.list.bytes.data(), list.constData(), u.list.bytes.size());
+    return u;
+}
+
+std::optional<Ed3kArticlePost> parsePost(QByteArrayView data)
+{
+    Reader r(data);
+    Ed3kArticlePost p;
+    while (!r.atEnd()) {
+        std::uint32_t field = 0;
+        std::uint32_t wire = 0;
+        if (!r.tag(field, wire))
+            return std::nullopt;
+        QByteArrayView b;
+        std::uint64_t v = 0;
+        if (wire == 2 && (field == 1 || field == 3)) {
+            if (!r.bytes(b))
+                return std::nullopt;
+            if (field == 1)
+                p.name = QString::fromUtf8(b);
+            else
+                p.ids.append(QString::fromUtf8(b));
+        } else if (wire == 0 && field == 2) {
+            if (!r.varint(v))
+                return std::nullopt;
+            p.size = v;
+        } else if (!r.skip(wire)) {
+            return std::nullopt;
+        }
+    }
+    return p;
+}
+
 bool parseBody(QByteArrayView body, Ed3kSetManifest& out)
 {
     Reader r(body);
@@ -154,10 +247,15 @@ bool parseBody(QByteArrayView body, Ed3kSetManifest& out)
             return false;
         QByteArrayView b;
         std::uint64_t v = 0;
-        if (wire == 2 && (field == 1 || field == 2 || field == 3 || field == 6 || field == 12 || field == 15)) {
+        if (wire == 2 && (field == 1 || field == 2 || field == 3 || field == 6 || field == 9 || field == 10 || field == 12 || field == 15)) {
             if (!r.bytes(b))
                 return false;
-            if (field == 12) {
+            if (field == 9) {
+                // torrent.md §1; a bad one: a plain set (§3)
+                out.torrent = parseTorrent(b);
+            } else if (field == 10) {
+                out.usenet = parseUsenet(b);   // usenet.md §3
+            } else if (field == 12) {
                 // subscription.md §3: the SignedOffer of a paid catalogue
                 out.offer = b.toByteArray();
             } else if (field == 15) {
@@ -227,6 +325,33 @@ std::optional<Ed3kSetManifest> Ed3kSetManifest::parse(const QByteArray& file)
     }
     if (!body)
         return std::nullopt;
+    return out;
+}
+
+std::optional<std::vector<Ed3kArticlePost>> parseEd3kArticleList(const QByteArray& file)
+{
+    static const QByteArray kMagic("ed3knzb\x01", 8);
+    if (!file.startsWith(kMagic))
+        return std::nullopt;
+    Reader r(QByteArrayView(file).sliced(kMagic.size()));
+    std::vector<Ed3kArticlePost> out;
+    while (!r.atEnd()) {
+        std::uint32_t field = 0;
+        std::uint32_t wire = 0;
+        if (!r.tag(field, wire))
+            return std::nullopt;
+        QByteArrayView b;
+        if (wire == 2 && field == 1) {
+            if (!r.bytes(b))
+                return std::nullopt;
+            auto post = parsePost(b);
+            if (!post)
+                return std::nullopt;
+            out.push_back(std::move(*post));
+        } else if (!r.skip(wire)) {
+            return std::nullopt;
+        }
+    }
     return out;
 }
 

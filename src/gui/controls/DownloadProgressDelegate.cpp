@@ -132,6 +132,13 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
         return;
     }
 
+    // Move to folder: yellow with its share, as Torrents
+    if (const QVariant move = index.data(DownloadListModel::MovePercentRole); move.isValid() && !isSourceRow) {
+        paintMoveCell(*painter, barRect, opt.font, move.toDouble());
+        painter->restore();
+        return;
+    }
+
     const QVariant completing = index.data(DownloadListModel::CompletionPercentRole);
     const bool flat = useFlatBar();
     if (isSourceRow) {

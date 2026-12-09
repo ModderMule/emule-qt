@@ -79,6 +79,7 @@ private slots:
     void metadataSurvivesALoad();
     void lruEvictsWholeUnpinnedBlobs();
     void pinnedBlobsAloneRefuse();
+    void pinnedGoEarlyForNewAsk();
     void capZeroDropsUnpinned();
     void exportWritesADecryptedCopy();
     void budgetFollowsShareReserveAndDay();
@@ -355,6 +356,35 @@ void tst_Ed3kProxyStore::pinnedBlobsAloneRefuse()
     // pins run out after keep days
     QVERIFY(s.makeRoom(kPiece, 1000 + 8 * 86400));
     QCOMPARE(s.blobs().size(), 1);
+}
+
+void tst_Ed3kProxyStore::pinnedGoEarlyForNewAsk()
+{
+    QTemporaryDir dir;
+    Ed3kProxyStore s(dir.filePath(QStringLiteral("blobs")), dir.filePath(QStringLiteral("proxy.json")), testCipher);
+    s.setCap(3 * kPiece);
+    QList<Key> dropped;
+    s.setOnDropped([&dropped](const Key& k, std::uint64_t) { dropped.append(k); });
+    fill(s, keyOf(1), 1, 100);
+    fill(s, keyOf(2), 1, 100);
+    fill(s, keyOf(3), 1, 900);   // unpinned, newest: still first to go
+    s.pin(keyOf(1), kPiece, 1000);
+    s.pin(keyOf(2), kPiece, 1000);
+    s.touch(keyOf(2), kPiece, 1100);
+    const qint64 served = 1100 + Ed3kProxyStore::kServingS - 1;
+    // still served: kept
+    QVERIFY(!s.hasRoom(3 * kPiece, served, {}, true));
+    QVERIFY(!s.makeRoom(2 * kPiece, 1000 + Ed3kProxyStore::kServingS - 1, {}, true));
+    QCOMPARE(dropped, QList<Key>{keyOf(3)});
+    // idle: least recently used pinned one goes, never one in use
+    const qint64 idle = 1100 + Ed3kProxyStore::kServingS;
+    const auto use2 = [](const Ed3kProxyStore::Blob& b) { return b.linkId == keyOf(2); };
+    QVERIFY(!s.hasRoom(3 * kPiece, idle, use2, true));
+    QVERIFY(s.hasRoom(2 * kPiece, idle, use2, true));
+    QVERIFY(!s.makeRoom(2 * kPiece, idle));   // without dropPinned: refused, nothing more dropped
+    QCOMPARE(dropped.size(), 1);
+    QVERIFY(s.makeRoom(2 * kPiece, idle, use2, true));
+    QCOMPARE(dropped, (QList<Key>{keyOf(3), keyOf(1)}));
 }
 
 void tst_Ed3kProxyStore::capZeroDropsUnpinned()

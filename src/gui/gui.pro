@@ -121,6 +121,7 @@ SOURCES += \
     controls/FitTextTabBar.cpp \
     controls/DownloadListModel.cpp \
     controls/FolderTreeModel.cpp \
+    controls/TreeLoadSpinner.cpp \
     controls/BarShader.cpp \
     controls/DownloadProgressDelegate.cpp \
     controls/Ed3kDownloadRows.cpp \
@@ -146,6 +147,8 @@ SOURCES += \
     dialogs/AddFriendDialog.cpp \
     dialogs/IntegrationsPage.cpp \
     dialogs/UploadsPage.cpp \
+    dialogs/Ed3kHosterUploadDialog.cpp \
+    dialogs/Ed3kHosterUploadPage.cpp \
     dialogs/CategoryDialog.cpp \
     dialogs/ArchivePreviewPage.cpp \
     dialogs/ArchivePreviewLoader.cpp \
@@ -176,12 +179,14 @@ SOURCES += \
     dialogs/Ed3kFilterPage.cpp \
     dialogs/Ed3kDeclineDialog.cpp \
     dialogs/Ed3kOwnSetDialog.cpp \
+    dialogs/Ed3kSetAuthorDialogs.cpp \
     dialogs/Ed3kSellDialogs.cpp \
     dialogs/Ed3kSellPage.cpp \
     dialogs/Ed3kStakeGroup.cpp \
     dialogs/Ed3kHidingGroup.cpp \
     dialogs/Ed3kSetsDialog.cpp \
     dialogs/AddNzbFilesDialog.cpp \
+    dialogs/Ed3kJoinFilesDialog.cpp \
     dialogs/NzbFileChooserDialog.cpp \
     dialogs/AddNzbUrlDialog.cpp \
     dialogs/MetaAccountDialog.cpp \
@@ -191,6 +196,7 @@ SOURCES += \
     utils/MoveDownloadsAction.cpp \
     utils/CreditDownloadMenu.cpp \
     utils/Ed3kLinkMenu.cpp \
+    utils/DiskWaitWatch.cpp \
     utils/FolderLister.cpp \
     utils/MetaResultActions.cpp \
     utils/ArchiveContentsIpc.cpp \
@@ -284,6 +290,7 @@ HEADERS += \
     controls/FitTextTabBar.h \
     controls/DownloadListModel.h \
     controls/FolderTreeModel.h \
+    controls/TreeLoadSpinner.h \
     controls/DownloadProgressDelegate.h \
     controls/Ed3kDownloadRows.h \
     controls/BarShader.h \
@@ -311,6 +318,8 @@ HEADERS += \
     dialogs/AddFriendDialog.h \
     dialogs/IntegrationsPage.h \
     dialogs/UploadsPage.h \
+    dialogs/Ed3kHosterUploadDialog.h \
+    dialogs/Ed3kHosterUploadPage.h \
     dialogs/CategoryDialog.h \
     dialogs/ArchivePreviewPage.h \
     dialogs/ArchivePreviewLoader.h \
@@ -344,12 +353,14 @@ HEADERS += \
     dialogs/Ed3kFilterPage.h \
     dialogs/Ed3kDeclineDialog.h \
     dialogs/Ed3kOwnSetDialog.h \
+    dialogs/Ed3kSetAuthorDialogs.h \
     dialogs/Ed3kSellDialogs.h \
     dialogs/Ed3kSellPage.h \
     dialogs/Ed3kStakeGroup.h \
     dialogs/Ed3kHidingGroup.h \
     dialogs/Ed3kSetsDialog.h \
     dialogs/AddNzbFilesDialog.h \
+    dialogs/Ed3kJoinFilesDialog.h \
     dialogs/NzbFileChooserDialog.h \
     dialogs/AddNzbUrlDialog.h \
     dialogs/MetaAccountDialog.h \
@@ -362,6 +373,7 @@ HEADERS += \
     utils/MoveDownloadsAction.h \
     utils/CreditDownloadMenu.h \
     utils/Ed3kLinkMenu.h \
+    utils/DiskWaitWatch.h \
     utils/FolderLister.h \
     utils/MetaResultActions.h \
     utils/ArchiveContentsIpc.h \
@@ -449,6 +461,6 @@ credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
 # Hoster resolver: on by default, as in CMake (EMULE_HOSTER_JD). `qmake CONFIG+=no_emule_hoster_jd` turns it off
 !no_emule_hoster_jd {
     DEFINES += EMULE_HAVE_HOSTER_JD=1
-    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/HosterPuzzleDialog.cpp dialogs/HosterProxyDialog.cpp
-    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/HosterPuzzleDialog.h dialogs/HosterProxyDialog.h
+    SOURCES += panels/HosterPanel.cpp panels/LinkGrabberPanel.cpp dialogs/AddLinksDialog.cpp dialogs/HosterPuzzleDialog.cpp dialogs/HosterProxyDialog.cpp
+    HEADERS += panels/HosterPanel.h panels/LinkGrabberPanel.h dialogs/AddLinksDialog.h dialogs/HosterPuzzleDialog.h dialogs/HosterProxyDialog.h
 }

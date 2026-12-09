@@ -349,19 +349,24 @@ bool Ed3kProxyStore::remove(const Key& linkId, std::uint64_t size)
     return true;
 }
 
-bool Ed3kProxyStore::makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse)
+bool Ed3kProxyStore::makeRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse,
+                              bool dropPinned)
 {
     if (m_cap == 0)
         return true;
     std::uint64_t total = used();
     if (total + incoming <= m_cap)
         return true;
-    // least recently used first, whole blobs, never pinned or in use
+    // least recently used first, whole blobs, unpinned before pinned; never in use
     std::vector<std::map<QString, Blob>::iterator> order;
     for (auto it = m_blobs.begin(); it != m_blobs.end(); ++it)
-        if (!it->second.pinned(now) && !(inUse && inUse(it->second)))
+        if (!stays(it->second, now, inUse, dropPinned))
             order.push_back(it);
-    std::ranges::sort(order, [](const auto& a, const auto& b) { return a->second.lastUse < b->second.lastUse; });
+    std::ranges::sort(order, [now](const auto& a, const auto& b) {
+        const bool pa = a->second.pinned(now);
+        const bool pb = b->second.pinned(now);
+        return pa != pb ? pb : a->second.lastUse < b->second.lastUse;
+    });
     bool dropped = false;
     for (auto it : order) {
         if (total + incoming <= m_cap)
@@ -375,15 +380,16 @@ bool Ed3kProxyStore::makeRoom(std::uint64_t incoming, qint64 now, const std::fun
     return total + incoming <= m_cap;
 }
 
-bool Ed3kProxyStore::hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse) const
+bool Ed3kProxyStore::hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse,
+                             bool dropPinned) const
 {
     if (m_cap == 0)
         return true;
-    std::uint64_t stays = 0;
+    std::uint64_t stay = 0;
     for (const auto& [id, b] : m_blobs)
-        if (b.pinned(now) || (inUse && inUse(b)))
-            stays += b.held();
-    return incoming <= m_cap && stays <= m_cap - incoming;
+        if (stays(b, now, inUse, dropPinned))
+            stay += b.held();
+    return incoming <= m_cap && stay <= m_cap - incoming;
 }
 
 void Ed3kProxyStore::sweep(qint64 now, const std::function<bool(const Blob&)>& inUse)
@@ -715,6 +721,14 @@ void Ed3kProxyStore::drop(std::map<QString, Blob>::iterator it)
     m_blobs.erase(it);
     if (m_onDropped)
         m_onDropped(link, size);
+}
+
+bool Ed3kProxyStore::stays(const Blob& b, qint64 now, const std::function<bool(const Blob&)>& inUse, bool dropPinned)
+{
+    if (inUse && inUse(b))
+        return true;
+    // §10.1: pinned may go early for a new request, unless still served
+    return b.pinned(now) && (!dropPinned || now - b.lastUse < kServingS);
 }
 
 } // namespace eMule::ed3k

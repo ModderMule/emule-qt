@@ -34,6 +34,12 @@
     <ClCompile Include="dialogs\UploadsPage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\Ed3kHosterUploadDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="dialogs\Ed3kHosterUploadPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\CategoryDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -50,6 +56,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="dialogs\MediaInfoPanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="dialogs\SimilarFilesPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="app\AutoStart.cpp">
@@ -97,6 +106,9 @@
     <ClCompile Include="controls\CategoryTabBar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\HashProgressBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\StatusFilterBar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -110,6 +122,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="controls\FolderTreeModel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="controls\TreeLoadSpinner.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="controls\BarShader.cpp">
@@ -260,6 +275,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\Ed3kLinkMenu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\DiskWaitWatch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\FolderLister.cpp">
@@ -448,6 +466,9 @@
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\Ed3kSellDialogs.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -464,6 +485,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="dialogs\AddNzbFilesDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="dialogs\Ed3kJoinFilesDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="dialogs\NzbFileChooserDialog.cpp">
@@ -636,6 +660,12 @@
     <QtMoc Include="dialogs\UploadsPage.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="dialogs\Ed3kHosterUploadDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\Ed3kHosterUploadPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="dialogs\CategoryDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -656,6 +686,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\MediaInfoPanel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\SimilarFilesPanel.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="app\AutoStart.h">
@@ -706,6 +739,9 @@
     <ClInclude Include="dialogs\FindInListDialog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="dialogs\TrackerListDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="dialogs\MetadataPage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -740,6 +776,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\CompleteSourcesText.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\PowerShareSources.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\DateTimeFormat.h">
@@ -793,6 +832,9 @@
     <ClInclude Include="utils\Clipboard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\RichTextCopy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\MassRenameAction.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -809,6 +851,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\Ed3kLinkMenu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\DiskWaitWatch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FolderLister.h">
@@ -860,6 +905,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\BadgeIcons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\ChatEditDialogs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\ColorUtils.h">
@@ -934,6 +982,9 @@
     <QtMoc Include="controls\CategoryTabBar.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="controls\HashProgressBar.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="controls\StatusFilterBar.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -944,6 +995,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\FolderTreeModel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\TreeLoadSpinner.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\DownloadProgressDelegate.h">
@@ -1120,6 +1174,9 @@
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="dialogs\Ed3kSellDialogs.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -1136,6 +1193,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\AddNzbFilesDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\Ed3kJoinFilesDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\NzbFileChooserDialog.h">

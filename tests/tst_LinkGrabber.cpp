@@ -102,7 +102,10 @@ ResolverLink link(const QString& name, std::uint64_t size = 1000, const QString&
 struct Backend {
     QSet<QString> offline;
     QSet<QString> items;   ///< hoster downloads there are
+    QSet<QString> removed; ///< removed by the user
     QList<std::tuple<QList<QStringList>, QString, QStringList>> added;
+    QList<bool> addedPaused;
+    QStringList addedDirs;
     bool answer = true;
     Ed3kLinkGrabber* grabber = nullptr;
 
@@ -116,14 +119,18 @@ struct Backend {
                                            offline.contains(u) ? QString() : QUrl(u).fileName(), 0);
             return true;
         };
-        b.add = [this](const QList<QStringList>& files, const QString& package, const QStringList& passwords) {
+        b.add = [this](const QList<QStringList>& files, const QString& package, const QStringList& passwords,
+                       bool paused, const QString& destDir) {
             added.append({files, package, passwords});
+            addedPaused.append(paused);
+            addedDirs.append(destDir);
             QList<quint32> ids;
             for (qsizetype i = 0; i < files.size(); ++i)
                 ids << quint32(100 + i);
             return ids;
         };
         b.isItem = [this](const QString& url) { return items.contains(url); };
+        b.wasRemoved = [this](const QString& url) { return removed.contains(url); };
         return b;
     }
 };
@@ -316,6 +323,68 @@ private slots:
         QCOMPARE(std::get<1>(b.added.last()), QStringLiteral("o"));
     }
 
+    void pausedPackageStartsPaused()
+    {
+        QTemporaryDir tmp;
+        quint32 pid = 0;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("p.part1.rar"))}, {}, {}, {}, true);
+            g.add({link(QStringLiteral("q.mkv"))}, {});
+            pid = byName(g, QStringLiteral("p.part1.rar"))->packageId;
+            QVERIFY(g.package(pid)->paused);
+            QVERIFY(!g.package(byName(g, QStringLiteral("q.mkv"))->packageId)->paused);
+            // an unpaused add to the paused package keeps it paused
+            g.add({link(QStringLiteral("p.part2.rar"))}, {});
+            QVERIFY(g.package(pid)->paused);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        g.setBackend(b.make());
+        g.load();
+        QVERIFY(g.package(pid) && g.package(pid)->paused);
+        g.confirm({pid}, {}, true);
+        g.confirm({}, {byName(g, QStringLiteral("q.mkv"))->id}, true);
+        QCOMPARE(b.addedPaused, (QList<bool>{true, false}));
+    }
+
+    /// "Download to": kept with the package (over a load too), handed on at Start Downloads;
+    /// a later add with a folder moves the package there
+    void packageDownloadDir()
+    {
+        QTemporaryDir tmp;
+        const QString dir = QStringLiteral("/data/dl");
+        quint32 pid = 0;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("d.part1.rar"))}, {}, {}, {}, false, dir);
+            g.add({link(QStringLiteral("e.mkv"))}, {});
+            pid = byName(g, QStringLiteral("d.part1.rar"))->packageId;
+            QCOMPARE(g.package(pid)->destDir, dir);
+            QVERIFY(g.package(byName(g, QStringLiteral("e.mkv"))->packageId)->destDir.isEmpty());
+            g.add({link(QStringLiteral("d.part2.rar"))}, {});   // no folder: keeps the package's
+            QCOMPARE(g.package(pid)->destDir, dir);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        g.setBackend(b.make());
+        g.load();
+        QVERIFY(g.package(pid) && g.package(pid)->destDir == dir);
+        g.confirm({pid}, {}, true);
+        g.confirm({}, {byName(g, QStringLiteral("e.mkv"))->id}, true);
+        QCOMPARE(b.addedDirs, (QStringList{dir, QString()}));
+    }
+
     void grabCrawlsIntoList()
     {
         QTemporaryDir tmp;
@@ -407,6 +476,40 @@ private slots:
         QTRY_COMPARE(spy.size(), 1);
         QVERIFY(spy[0][2].value<QList<ResolverLink>>().isEmpty());
         QCOMPARE(spy[0][3].toString(), QStringLiteral("noPlugin"));
+    }
+
+    /// #307: a link still on the clipboard after a restart is not offered again when it is a
+    /// download or was removed; a folder's listed/removed files stay out, the new one is offered
+    void clipboardSkipsListedAndRemoved()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        FakeResolver r;
+        r.folders.insert(QStringLiteral("https://files.example/dir"),
+                         {link(QStringLiteral("x.bin")), link(QStringLiteral("y.bin")), link(QStringLiteral("z.bin"))});
+        Backend b;
+        b.grabber = &g;
+        b.items = {QStringLiteral("https://files.example/a"), QStringLiteral("https://files.example/x.bin")};
+        b.removed = {QStringLiteral("https://files.example/b"), QStringLiteral("https://files.example/y.bin")};
+        g.setResolver(&r);
+        g.setBackend(b.make());
+        QSignalSpy spy(&g, &Ed3kLinkGrabber::grabbed);
+        // nothing new: no crawl at all
+        QCOMPARE(g.grab(QStringLiteral("https://files.example/a\nhttps://files.example/b"), {}, false, {}, {},
+                        Ed3kLinkGrabber::Mode::Ask, true), quint64(0));
+        QVERIFY(r.expanded.isEmpty());
+
+        QVERIFY(g.grab(QStringLiteral("https://files.example/dir"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::Ask, true) != 0);
+        QTRY_COMPARE(spy.size(), 1);
+        const auto links = spy[0][2].value<QList<ResolverLink>>();
+        QCOMPARE(links.size(), 1);
+        QCOMPARE(links[0].name, QStringLiteral("z.bin"));
+
+        // a paste is no clipboard watch: removed links are crawled
+        spy.clear();
+        QVERIFY(g.grab(QStringLiteral("https://files.example/dir"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::Ask, false) != 0);
+        QTRY_COMPARE(spy.size(), 1);
+        QCOMPARE(spy[0][2].value<QList<ResolverLink>>().size(), 3);
     }
 
     void changesCoalesced()

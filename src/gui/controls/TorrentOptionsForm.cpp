@@ -56,6 +56,8 @@ void selectMode(QComboBox* combo, int mode)
 TorrentOptionsForm::TorrentOptionsForm(QWidget* parent)
     : QWidget(parent)
 {
+    // building: applyRateMaxima() may clamp a spin box (limit < 100 KiB/s) before the combos exist
+    m_filling = true;
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
@@ -163,6 +165,7 @@ TorrentOptionsForm::TorrentOptionsForm(QWidget* parent)
     layout->addWidget(peers);
     layout->addStretch(1);
 
+    m_filling = false;
     updateEnables();
 }
 
@@ -283,9 +286,10 @@ void TorrentOptionsForm::fill(const QCborMap& options)
 
 void TorrentOptionsForm::markEdited(Field field)
 {
-    updateEnables();
+    // fill() and the constructor call updateEnables() once done
     if (m_filling)
         return;
+    updateEnables();
     m_edited[field] = true;
     m_variesLabel[field]->hide();   // now one value for all
     emit edited();

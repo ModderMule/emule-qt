@@ -20,8 +20,9 @@ inline constexpr int kIdleMs = 10 * 60 * 1000;
 [[nodiscard]] QString makeFolder();
 /// Nothing was built in @p folder.
 void discard(const QString& folder);
-/// The copy @p path in a makeFolder() folder, for @p owner alone. Its id.
-[[nodiscard]] QString add(const QString& path, QObject* owner);
+/// The copy @p path in makeFolder() folder @p folder (empty: the file's own), for @p owner
+/// alone. Its id. The folder goes with the last copy in it.
+[[nodiscard]] QString add(const QString& path, QObject* owner, const QString& folder = {});
 /// Where copy @p id of @p owner is; counts as a read.
 [[nodiscard]] std::optional<QString> find(const QString& id, const QObject* owner);
 /// Delete it. False: none of @p owner's.

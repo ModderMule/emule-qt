@@ -58,6 +58,13 @@ void UsenetProgressDelegate::paint(QPainter* painter, const QStyleOptionViewItem
         return;
     }
 
+    // Move to folder: yellow with its share, as Transfers
+    if (const QVariant move = index.data(kUsenetBarMoveRole); move.isValid()) {
+        paintMoveCell(*painter, bar, opt.font, move.toDouble());
+        painter->restore();
+        return;
+    }
+
     if (index.data(kUsenetBarCompleteRole).toBool()) {
         const bool flat = useFlatBar();
         BarShader::fillBarRect(*painter, bar, flat ? QColor(0, 150, 0) : QColor(0, 224, 0), flat,

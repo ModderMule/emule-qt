@@ -20,6 +20,7 @@
 #include "kademlia/KadStats.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
+#include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
 #include "ipfilter/IPFilter.h"
 #include "utils/Log.h"
@@ -336,6 +337,11 @@ uint32 Kademlia::getIPAddress() const
     return m_prefs ? m_prefs->ipAddress() : 0;
 }
 
+uint32 Kademlia::getConfirmedIPAddress() const
+{
+    return m_prefs ? m_prefs->confirmedIPAddress() : 0;
+}
+
 void Kademlia::bootstrap(uint32 ip, uint16 port)
 {
     // Skip if already connected, and rate-limit to one manual bootstrap per 10 s
@@ -395,6 +401,13 @@ void Kademlia::onAddressChanged()
     startCatchUp(now, QStringLiteral("external IP changed"));
     // new address = new NAT mapping: the old verdict says nothing about it
     scheduleFirewallRecheck(now);
+    // source records name the IP the publish came from: the stored ones point at the old
+    // address, so all are due again now (keyword/notes records carry no IP). Not in MFC
+    // or aMule (aMule does it for IPv6 only); the publish budget spreads them.
+    if (theApp.sharedFileList) {
+        theApp.sharedFileList->clearKadSourcePublish();
+        logKad(QStringLiteral("Kad: external IPv4 changed, republishing sources"));
+    }
 }
 
 void Kademlia::addEvent(RoutingZone* zone)

@@ -78,6 +78,11 @@ public:
         QString text;
         std::optional<::ed3k::PostId> replyTo;
         std::optional<Ed3kRoomMedia::Media> media;   ///< §2.6, valid by the core
+        std::optional<::ed3k::PostId> edits;   ///< §2.8: the own post it changes
+        bool retract = false;                  ///< ... takes back
+        bool counted = false;                  ///< ... and that counts (kept): not shown itself
+        bool edited = false;                   ///< shown(): the text is an edit's
+        bool retracted = false;                ///< shown(): taken back, no text, no media
     };
     /// One room as the GUI shows it.
     struct Room {
@@ -95,13 +100,13 @@ public:
         std::map<::ed3k::Key32, QString> present;   ///< member key -> nick
         std::set<::ed3k::Key32> invitable;   ///< present members taking private chat invites (§2.7)
         /// a private chat (§2.7): the other's member key in the room it began in; empty: none
-        QString chatPeer;
-        QString chatFrom;   ///< that room (hex)
-        std::deque<Post> posts;    ///< the last historyMax(), in arrival order
-        std::set<::ed3k::PostId> postIds;   ///< ids of posts: network history repeats stored ones
+        QString chatPeer{};
+        QString chatFrom{}; ///< that room (hex)
+        std::deque<Post> posts{};  ///< the last historyMax(), in arrival order
+        std::set<::ed3k::PostId> postIds{}; ///< ids of posts: network history repeats stored ones
         /// ids from the posts file the core has not reported this run: maybe of the old formula
-        std::set<::ed3k::PostId> unconfirmed;
-        std::map<::ed3k::PostId, ::ed3k::PostId> renamed;   ///< old formula's id -> new one, this run
+        std::set<::ed3k::PostId> unconfirmed{};
+        std::map<::ed3k::PostId, ::ed3k::PostId> renamed{}; ///< old formula's id -> new one, this run
         bool joined = false;       ///< RoomJoined seen
         bool everJoined = false;   ///< RoomJoined seen once: the next is a re-join
         int neighbours = 0;
@@ -109,7 +114,7 @@ public:
         bool keyHeld = false;
         bool keyMissing = false;
         /// member IDs muted by the user (§6: local, for themselves alone); kept in joined.cbor
-        std::set<std::array<std::uint8_t, 16>> muted;
+        std::set<std::array<std::uint8_t, 16>> muted{};
         /// a member answered ROOM_MEMBER (§4.2 step 4): a closed room not admitted yet (#17)
         bool notAdmitted = false;
         /// the node it is joined under (hops.md §1), kept
@@ -122,6 +127,8 @@ public:
         std::uint32_t keepPosts = 1000;
         /// other small files besides media (§2.6 `files`)
         bool files = false;
+        /// seconds own posts may be edited, retracted (§2.8); 0 not
+        ::ed3k::RoomEditLimits editLimits{};
         /// listed until (Unix) by the room info held (§5.1); 0 = not listed now
         std::uint64_t listedUntil = 0;
         /// `seq` of the room info held (kept); 0 = none known
@@ -178,6 +185,13 @@ public:
     ::ed3k::Result<> postWithoutInfo(const ::ed3k::Room& room);
     ::ed3k::Result<std::vector<::ed3k::PostId>> post(const ::ed3k::Room& room, const QString& text,
                                                       std::optional<::ed3k::PostId> replyTo = {});
+    /// Changes an own post's text, or takes it back (nullopt), §2.8; the post that says so.
+    /// Denied: not ours, or too late; an own post of an earlier run too.
+    ::ed3k::Result<::ed3k::PostId> changePost(const ::ed3k::Room& room, const ::ed3k::PostId& target, const std::optional<QString>& text);
+    /// The posts as shown (§2.8): edits in their target, changes that count left out.
+    [[nodiscard]] static std::vector<Post> shownPosts(const Room& r);
+    /// One of them; nullopt: not held, or a change that counts.
+    [[nodiscard]] static std::optional<Post> shownPost(const Room& r, const ::ed3k::PostId& id);
     ::ed3k::Result<> setNick(const ::ed3k::Room& room, const QString& nick);
     /// A post with a file (§2.6): sealed in a room with a secret, cached, held; its id.
     ::ed3k::Result<::ed3k::PostId> postMedia(const ::ed3k::Room& room, const QString& text, std::optional<::ed3k::PostId> replyTo,
@@ -249,9 +263,9 @@ public:
 signals:
     /// The list, a room's info, nick or state changed.
     void roomsChanged();
-    /// A post to show once (find(room)->posts holds it); 16-byte room and id.
+    /// A post to show (shownPost() gives it), new or changed (§2.8); 16-byte room and id.
     void postShown(const QByteArray& room, const QByteArray& id);
-    /// Posts dropped by a ban.
+    /// Posts dropped by a ban, or folded into the post they change (§2.8).
     void postsRemoved(const QByteArray& room, const QList<QByteArray>& ids);
     /// A member came, changed its nick or left; @p member 32 bytes.
     /// @p invites: takes private chat invites (§2.7).
@@ -269,8 +283,8 @@ private:
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;   ///< hops.md §1
         bool listWanted = false;    ///< owner: listed (§5.1)
         bool recommended = false;   ///< to friends (§5.2)
-        QString chatPeer;           ///< §2.7, as in Room
-        QString chatFrom;
+        QString chatPeer{};         ///< §2.7, as in Room
+        QString chatFrom{};
     };
 
     // was: void onEventPolled(const ::ed3k::Event& event, bool* handled);
@@ -304,6 +318,15 @@ private:
     void loadInvites();
     void saveInvites() const;
     void onPost(const ::ed3k::event::RoomPost& p);
+    /// §2.8: whether @p change of @p target counts in @p r now.
+    [[nodiscard]] static bool changeCounts(const Room& r, const Post& change, const Post& target);
+    /// §2.8: a change not shown itself: it counts, or its target isn't held.
+    [[nodiscard]] static bool hiddenChange(const Room& r, const Post& p);
+    /// Marks @p r's changes that count now and tells the GUI; @p only: those of that post.
+    void countChanges(Room& r, std::optional<::ed3k::PostId> only = {});
+    void readEditLimits(Room& r);
+    /// @p p with the changes of @p r that count.
+    static void applyChanges(Post& p, const std::vector<const Post*>& changes);
     /// Owner with a new member key not in the mods yet: adds it (a plain room info update).
     void reModSelf(const ::ed3k::Room& room);
     /// The limits and the listing of @p r's held room info (§2.1) into it.

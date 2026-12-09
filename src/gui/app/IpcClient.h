@@ -218,6 +218,9 @@ public:
     /// replyTo: a post id (hex), empty none -> ids
     int postEd3kRoom(const QString& room, const QString& text, const QString& replyTo = {},
                      ResponseCallback callback = nullptr, bool withoutInfo = false);
+    /// Changes the own post @p target, or takes it back (room.md §2.8)
+    int changeEd3kRoomPost(const QString& room, const QString& target, const QString& text, bool retract,
+                           ResponseCallback callback = nullptr);
     int setEd3kRoomNick(const QString& room, const QString& nick, ResponseCallback callback = nullptr);
     /// Owner: flags _CLOSED 2, _MODERATED 4; mods: member keys
     int setEd3kRoomInfo(const QString& room, const QString& title, const QString& about, int flags,
@@ -262,8 +265,9 @@ public:
     int requestEd3kOwnSets(ResponseCallback callback);
     /// @p folder (every file below it) or @p files -> {id, link} (a paid one: SellEd3k next)
     /// @p exts: file types suggested to followers (file-set.md §5.3)
+    /// @p part: kind 4 (a part of another's set): {link, cert}
     int publishEd3kOwnSet(const QString& folder, const QStringList& files, const QString& title, int kind,
-                          const QStringList& exts, ResponseCallback callback = nullptr);
+                          const QStringList& exts, ResponseCallback callback = nullptr, const QCborMap& part = {});
     /// action 1 new version, 2 unpublish, 3 retitle (@p title)
     int controlEd3kOwnSet(int action, const QString& id, const QString& title = {}, ResponseCallback callback = nullptr);
     /// action 5: the file types suggested to followers (a published set gets a new version)
@@ -277,9 +281,10 @@ public:
     /// -> {running, downloads: [{root, name, size, done, rate, sources, transferring, state,
     ///     priority, category, owner, path, addedOn, completedOn, error}]}
     void requestEd3kDownloads(const QObject* owner, ResponseCallback callback);
-    /// A search row's file -> {root}
+    /// A search row's file -> {root}; @p md4 (hex) its eD2K hash if known: then one eD2K
+    /// download fed from ed3k too -> {root, ed2k}
     int addEd3kDownload(const QString& root, qint64 size, const QString& name, int category, bool paused,
-                        ResponseCallback callback = nullptr);
+                        ResponseCallback callback = nullptr, const QString& md4 = {});
     /// An ed3k:file link without bt= -> {root}
     int addEd3kDownloadLink(const QString& link, int category, bool paused, ResponseCallback callback = nullptr);
     /// action 0 pause, 1 resume, 2 cancel, 3 priority (value kPr*), 4 category (value), 5 clear completed
@@ -413,7 +418,8 @@ signals:
     void logMessageReceived(const Ipc::IpcMessage& msg);
     void sharedFileUpdated(const Ipc::IpcMessage& msg);
     void sharedFileRemoved(const Ipc::IpcMessage& msg);
-    void sharedHashingChanged(int count);
+    /// @p secondsLeft -1: not known yet
+    void sharedHashingChanged(int count, int percent, qint64 secondsLeft);
     void uploadUpdated(const Ipc::IpcMessage& msg);
     void kadUpdated(const Ipc::IpcMessage& msg);
     void kadSearchesChanged(const Ipc::IpcMessage& msg);
@@ -513,6 +519,10 @@ signals:
     void proxyCacheChanged(const Ipc::IpcMessage& msg);
     /// [link] — a set opened as a website is no website: offer it for download.
     void ed3kSetOffered(const Ipc::IpcMessage& msg);
+    /// name.md §6.6: a website posted; [post] (GetEd3kSitePosts), answered with AnswerEd3kSitePost
+    void ed3kSitePost(const Ipc::IpcMessage& msg);
+    /// PushEd3kJoinFiles: which other files of a download's set to download too
+    void ed3kJoinFilesAsked(const Ipc::IpcMessage& msg);
     /// [room, {id, author, authorId, nick, moderator, sent, text, replyTo}] — a post.
     void ed3kRoomPost(const Ipc::IpcMessage& msg);
     /// [room, ids] — posts dropped by a ban.
@@ -531,6 +541,8 @@ signals:
     void ed3kStakeTx(const Ipc::IpcMessage& msg);
     /// [{id, found, paid, failed, to, amount, readyAt, kept}] — ReadEd3kStakeClaim answered (batch 13).
     void ed3kStakeLookup(const Ipc::IpcMessage& msg);
+    /// [{balance, pending, spent, nextSettle, ...}] — the HighSpeed Credits counters moved (at most 1/s).
+    void ed3kCreditsChanged(const Ipc::IpcMessage& msg);
     /// [] — filter lists or own verdicts changed: GetEd3kFilters.
     void ed3kFiltersChanged(const Ipc::IpcMessage& msg);
     /// [item] — a hoster download was added or changed.
@@ -549,6 +561,8 @@ signals:
     void hosterLinkChecked(const Ipc::IpcMessage& msg);
     /// PushLinkGrabber: the Link Grabber list changed
     void linkGrabberChanged(const Ipc::IpcMessage& msg);
+    /// PushHosterUploads: hoster upload jobs changed (the GetHosterUploads data)
+    void hosterUploadsChanged(const Ipc::IpcMessage& msg);
 
     /// [searchId, rows] — a batch of indexer results, as each indexer answers.
     void indexerResultsReceived(const Ipc::IpcMessage& msg);
@@ -653,6 +667,7 @@ private:
     int64_t m_lastHosterId  = 0;    // Hoster tab
     int64_t m_lastTorrentVerboseId = 0;   // Torrent Verbose / Hoster Verbose tabs
     int64_t m_lastHosterVerboseId = 0;
+    int64_t m_lastHosterUploadId = 0;    // Hoster Uploads tab
     int64_t m_lastServerId  = 0;
     int64_t m_lastLogId     = 0;  // Log tab
     int64_t m_lastVerboseId = 0;

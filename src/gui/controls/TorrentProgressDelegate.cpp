@@ -54,6 +54,13 @@ void TorrentProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIte
         return;
     }
 
+    if (const QVariant move = index.data(kTorrentBarMoveRole); move.isValid()) {
+        // moving: yellow, with its share always shown (libtorrent copies file by file)
+        paintMoveCell(*painter, bar, opt.font, move.toDouble());
+        painter->restore();
+        return;
+    }
+
     if (index.data(kTorrentBarCompleteRole).toBool()) {
         const bool flat = useFlatBar();
         BarShader::fillBarRect(*painter, bar, flat ? QColor(0, 150, 0) : QColor(0, 224, 0), flat,

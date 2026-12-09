@@ -68,6 +68,8 @@ private slots:
     void findByUserHash_fallback();
     void findByIP_UDP();
     void findByServerID();
+    void findByServerID_otherServerPort();
+    void deadSource_lowIdPerServerPort();
     void findByUserID_KadPort();
     void findByIP_KadPort();
     void findByIP_notFound();
@@ -326,6 +328,46 @@ void tst_ClientList::findByServerID()
     client.setUserIDHybrid(ntohl(ed2kId));
     list.addClient(&client);
     QCOMPARE(list.findByServerID(0x01020304u, ed2kId), &client);
+}
+
+void tst_ClientList::findByServerID_otherServerPort()
+{
+    // Two servers on one IP issue IDs independently: the port tells them apart.
+    ClientList list;
+    UpDownClient client;
+    const uint32 ed2kId = 1234;   // a LowID: wire and hybrid form agree
+    client.setServerAddress(Address::fromNetworkOrder(0x01020304u));
+    client.setServerPort(4661);
+    client.setUserIDHybrid(ntohl(ed2kId));
+    list.addClient(&client);
+    qDebug() << "input: LowID 1234 on 1.2.3.4:4661, lookup port 4661 / 4662 / any";
+    QCOMPARE(list.findByServerID(0x01020304u, ed2kId, 4661), &client);
+    QCOMPARE(list.findByServerID(0x01020304u, ed2kId, 4662), nullptr);
+    QCOMPARE(list.findByServerID(0x01020304u, ed2kId), &client);
+    list.removeClient(&client);
+}
+
+void tst_ClientList::deadSource_lowIdPerServerPort()
+{
+    ClientList list;
+    DeadSourceKey dead;
+    dead.userID = 1234;
+    dead.port = 4662;
+    dead.serverAddress = Address::fromHostOrder(0x0A000001);
+    dead.serverPort = 4661;
+    list.globalDeadSourceList.addDeadSource(dead, true);
+
+    DeadSourceKey otherServer = dead;
+    otherServer.serverPort = 4662;   // same LowID and IP, another server process
+    DeadSourceKey unknownPort = dead;
+    unknownPort.serverPort = 0;      // a source whose server port was never learned
+    qDebug() << "input: dead LowID 1234 @10.0.0.1:4661; probes :4661 :4662 :0 ->"
+             << list.globalDeadSourceList.isDeadSource(dead)
+             << list.globalDeadSourceList.isDeadSource(otherServer)
+             << list.globalDeadSourceList.isDeadSource(unknownPort);
+    QVERIFY(list.globalDeadSourceList.isDeadSource(dead));
+    QVERIFY(!list.globalDeadSourceList.isDeadSource(otherServer));
+    QVERIFY(list.globalDeadSourceList.isDeadSource(unknownPort));
 }
 
 void tst_ClientList::findByUserID_KadPort()

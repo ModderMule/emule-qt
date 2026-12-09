@@ -100,6 +100,8 @@ public:
     [[nodiscard]] uint32 getTotalFile() const;
     [[nodiscard]] bool getPublish() const;
     [[nodiscard]] uint32 getIPAddress() const;
+    /// getIPAddress() once confirmed this session, else 0: what may key client UDP (#314)
+    [[nodiscard]] uint32 getConfirmedIPAddress() const;
 
     void bootstrap(uint32 ip, uint16 port);
     void bootstrap(const QString& host, uint16 port);

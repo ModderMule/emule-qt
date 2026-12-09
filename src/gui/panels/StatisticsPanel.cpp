@@ -875,12 +875,12 @@ void StatisticsPanel::requestGraphHistory()
 // Feed graph data
 // ---------------------------------------------------------------------------
 
-void StatisticsPanel::applyGraphHistory(const QCborMap& data)
+void StatisticsPanel::applyGraphHistory(const QCborMap& snapshot)
 {
     const auto epoch = static_cast<quint32>(
-        data.value(QStringLiteral("epoch")).toInteger());
+        snapshot.value(QStringLiteral("epoch")).toInteger());
     const auto oldestSeq = static_cast<quint32>(
-        data.value(QStringLiteral("oldestSeq")).toInteger());
+        snapshot.value(QStringLiteral("oldestSeq")).toInteger());
 
     // What we hold is only usable if it is still a prefix of the daemon's history:
     // a different epoch means the daemon restarted or statistics were reset, and an
@@ -894,7 +894,7 @@ void StatisticsPanel::applyGraphHistory(const QCborMap& data)
     }
 
     // One sample per graphsUpdateSec on the daemon; the time axis was fixed at 3 s.
-    if (const qint64 interval = data.value(QStringLiteral("intervalSec")).toInteger(); interval > 0) {
+    if (const qint64 interval = snapshot.value(QStringLiteral("intervalSec")).toInteger(); interval > 0) {
         for (auto* graph : {m_graphDown, m_graphUp, m_graphConn})
             graph->setSampleIntervalSec(static_cast<double>(interval));
     }
@@ -902,7 +902,7 @@ void StatisticsPanel::applyGraphHistory(const QCborMap& data)
     // Positional unpack of StatsGraphSample (statsSampleFromCbor): MFC's scope order
     // (srchybrid/StatisticsDlg.cpp:569-600) plus the appended Usenet, BitTorrent and ed3k
     // rates; a 17-field sample of an older core reads ed3k as 0.
-    const QCborArray samples = data.value(QStringLiteral("samples")).toArray();
+    const QCborArray samples = snapshot.value(QStringLiteral("samples")).toArray();
     for (const auto& v : samples) {
         const auto sample = statsSampleFromCbor(v.toArray());
         if (!sample)
@@ -921,7 +921,7 @@ void StatisticsPanel::applyGraphHistory(const QCborMap& data)
     // // Positional unpack of StatsGraphSample, whose field order is MFC's scope order
     // // (srchybrid/StatisticsDlg.cpp:569-600) plus the appended Usenet and BitTorrent rates.
     // constexpr int kFieldCount = 17;
-    // const QCborArray samples = data.value(QStringLiteral("samples")).toArray();
+    // const QCborArray samples = snapshot.value(QStringLiteral("samples")).toArray();
     // for (const auto& v : samples) {
     //     const QCborArray s = v.toArray();
     //     if (s.size() < kFieldCount)
@@ -1007,15 +1007,15 @@ void StatisticsPanel::buildProjectedAverages()
                     total = item;
             }
         };
-        const auto addClients = [&](QTreeWidgetItem* data, const QString& prefix,
+        const auto addClients = [&](QTreeWidgetItem* dataItem, const QString& prefix,
                                     std::span<const char* const> labels, const QString& total) {
             static const char* const keys[] = {"Emule", "EDHybrid", "EDonkey", "AMule",
                                                "MLdonkey", "Shareaza", "EMCompat", "EmuleQt", "URL"};
-            auto* clients = group(data, tr("Clients"));
+            auto* clients = group(dataItem, tr("Clients"));
             for (std::size_t i = 0; i < labels.size(); ++i)
                 add(clients, Row::BytesShare, QString::fromLatin1(labels[i]),
                     {prefix + QLatin1StringView(keys[i])}, total);
-            auto* ports = group(data, tr("Port"));
+            auto* ports = group(dataItem, tr("Port"));
             add(ports, Row::BytesShare, tr("Default Port 4662"), {prefix + QStringLiteral("Port4662")}, total);
             add(ports, Row::BytesShare, tr("Other Ports"), {prefix + QStringLiteral("PortOther")}, total);
         };
@@ -1787,12 +1787,12 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
     }
 }
 
-void StatisticsPanel::applyUsenetStats(const QCborMap& data)
+void StatisticsPanel::applyUsenetStats(const QCborMap& stats)
 {
     m_itemUsenet->setHidden(false);
 
-    const QCborMap usenet = data.value(QStringLiteral("usenet")).toMap();
-    const QCborMap indexer = data.value(QStringLiteral("indexer")).toMap();
+    const QCborMap usenet = stats.value(QStringLiteral("usenet")).toMap();
+    const QCborMap indexer = stats.value(QStringLiteral("indexer")).toMap();
     const QCborMap current = usenet.value(QStringLiteral("current")).toMap();
 
     // One flat table per scope: both counter blocks (their keys do not collide),
@@ -1839,14 +1839,14 @@ void StatisticsPanel::applyUsenetStats(const QCborMap& data)
                       session.value(QStringLiteral("wireBytes")));
 }
 
-void StatisticsPanel::applyBtStats(const QCborMap& data)
+void StatisticsPanel::applyBtStats(const QCborMap& stats)
 {
     m_itemBt->setHidden(false);
 
-    const QCborMap current = data.value(QStringLiteral("current")).toMap();
+    const QCborMap current = stats.value(QStringLiteral("current")).toMap();
 
     const auto scopeValues = [&](const QString& scope, qint64 runtimeSecs) {
-        QHash<QString, qint64> v = counterValues(data.value(scope).toMap());
+        QHash<QString, qint64> v = counterValues(stats.value(scope).toMap());
         const auto rate = [&v](const char* bytes, const char* timeMs) {
             const qint64 ms = v.value(QLatin1StringView(timeMs));
             return ms > 0 ? v.value(QLatin1StringView(bytes)) * 1000 / ms : qint64(0);
@@ -1878,14 +1878,14 @@ void StatisticsPanel::applyBtStats(const QCborMap& data)
     fillCounterRows(m_btTorrentRows, torrents);
 }
 
-void StatisticsPanel::applyHosterStats(const QCborMap& data)
+void StatisticsPanel::applyHosterStats(const QCborMap& stats)
 {
     m_itemHoster->setHidden(false);
 
-    const QCborMap current = data.value(QStringLiteral("current")).toMap();
+    const QCborMap current = stats.value(QStringLiteral("current")).toMap();
 
     const auto scopeValues = [&](const QString& scope, qint64 runtimeSecs) {
-        QHash<QString, qint64> v = counterValues(data.value(scope).toMap());
+        QHash<QString, qint64> v = counterValues(stats.value(scope).toMap());
         const qint64 total = v.value(QStringLiteral("hosterBytes")) + v.value(QStringLiteral("peerBytes"));
         const qint64 ms = v.value(QStringLiteral("downloadTimeMs"));
         v.insert(QStringLiteral("totalBytes"), total);
@@ -2002,9 +2002,9 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
         m_ed3kCreditItems[i]->setText(0, texts[i]);
 }
 
-void StatisticsPanel::applyClientStats(const QCborMap& data)
+void StatisticsPanel::applyClientStats(const QCborMap& stats)
 {
-    const QCborMap seen = data.value(QStringLiteral("seen")).toMap();
+    const QCborMap seen = stats.value(QStringLiteral("seen")).toMap();
     const QLatin1StringView scopes[] = {QLatin1StringView("session"),
                                         QLatin1StringView("cumulative")};
     for (int i = 0; i < 2; ++i) {
@@ -2022,15 +2022,15 @@ void StatisticsPanel::applyClientStats(const QCborMap& data)
     }
 }
 
-void StatisticsPanel::applyKadStats(const QCborMap& data)
+void StatisticsPanel::applyKadStats(const QCborMap& stats)
 {
     m_itemKad->setHidden(false);
 
-    const QCborMap current = data.value(QStringLiteral("current")).toMap();
-    const QCborMap seen = data.value(QStringLiteral("seen")).toMap();
+    const QCborMap current = stats.value(QStringLiteral("current")).toMap();
+    const QCborMap seen = stats.value(QStringLiteral("seen")).toMap();
 
     const auto scopeValues = [&](const QString& scope, qint64 runtimeSecs) {
-        QHash<QString, qint64> v = counterValues(data.value(scope).toMap());
+        QHash<QString, qint64> v = counterValues(stats.value(scope).toMap());
         const QCborMap seenScope = seen.value(scope).toMap();
         v.insert(QStringLiteral("seenContacted"),
                  seenScope.value(QStringLiteral("contacted")).toInteger());

@@ -23,6 +23,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -182,6 +183,7 @@ void Ed3kOwnSetDialog::setupUi()
     m_kind->addItem(tr("Hidden"), int(Hidden));
     if constexpr (kEd3kSellingShown)
         m_kind->addItem(tr("Paid"), int(Paid));
+    m_kind->addItem(tr("Part of another's set"), int(Part));
     kindRow->addWidget(m_kind, 1);
     m_termsButton = new QPushButton(tr("Terms..."));
     connect(m_termsButton, &QPushButton::clicked, this, [this] { (void)askTerms(); });
@@ -191,15 +193,28 @@ void Ed3kOwnSetDialog::setupUi()
     m_kindNote = new QLabel;
     m_kindNote->setWordWrap(true);
     kindLayout->addWidget(m_kindNote);
+    // multi-author-set.md §3.3: the set it goes to, a certificate when the set names issuers
+    m_partBox = new QWidget;
+    auto* partForm = new QFormLayout(m_partBox);
+    partForm->setContentsMargins(0, 0, 0, 0);
+    m_partLink = new QLineEdit;
+    m_partLink->setPlaceholderText(QStringLiteral("ed3k:set?key=…&id=…"));
+    partForm->addRow(tr("Set link:"), m_partLink);
+    m_partCert = new QLineEdit;
+    m_partCert->setPlaceholderText(tr("ed3kcert:… (only when the set wants one)"));
+    partForm->addRow(tr("Certificate:"), m_partCert);
+    kindLayout->addWidget(m_partBox);
     // file-set.md §5.3: followers downloading by themselves take these by default
-    auto* extsRow = new QHBoxLayout;
+    m_extsRow = new QWidget;
+    auto* extsRow = new QHBoxLayout(m_extsRow);
+    extsRow->setContentsMargins(0, 0, 0, 0);
     extsRow->addWidget(new QLabel(tr("File types for followers:")));
     m_extsEdit = new QLineEdit;
     m_extsEdit->setPlaceholderText(tr("e.g. mkv mp3 jpg; empty: no suggestion"));
     m_extsEdit->setToolTip(tr("Followers who download new files by themselves take these file types by default. "
                               "Each follower can change them."));
     extsRow->addWidget(m_extsEdit, 1);
-    kindLayout->addLayout(extsRow);
+    kindLayout->addWidget(m_extsRow);
     mainLayout->addWidget(kindGroup);
     connect(m_kind, &QComboBox::currentIndexChanged, this, &Ed3kOwnSetDialog::onKindChanged);
     onKindChanged();
@@ -289,12 +304,17 @@ void Ed3kOwnSetDialog::onKindChanged()
 {
     const int k = kind();
     m_termsButton->setEnabled(k == Paid);
+    m_partBox->setVisible(k == Part);
+    m_extsRow->setVisible(k != Part);
     if (k == Hidden)
         m_kindNote->setText(tr("Only who has the link finds and reads the set; the files are shared sealed. The link is "
                                "a key: give it to the people who should have it."));
     else if (k == Paid)
         m_kindNote->setText(tr("Everyone sees the list and the price; the files are sealed, buyers with a pass open "
                                "them. Passes are issued in Options → ed3k → Selling."));
+    else if (k == Part)
+        m_kindNote->setText(tr("Your files appear in the other author's set, below the folder they opened for parts. "
+                               "Your part has a key of its own; the owner can ban it."));
     else
         m_kindNote->setText(tr("Everyone with the link gets the set and its new versions."));
 }
@@ -332,6 +352,10 @@ void Ed3kOwnSetDialog::onSave()
         QMessageBox::warning(this, tr("ed3k Set"), tr("The set is empty. Add files first."));
         return;
     }
+    if (kind() == Part && m_partLink->text().trimmed().isEmpty()) {
+        QMessageBox::warning(this, tr("ed3k Set"), tr("Please paste the link of the set your part goes to."));
+        return;
+    }
     if (kind() == Paid && !m_terms) {
         (void)askTerms();
         return;   // Save again once the terms are there
@@ -340,6 +364,9 @@ void Ed3kOwnSetDialog::onSave()
         return;
     m_saveButton->setEnabled(false);
     QPointer<Ed3kOwnSetDialog> self(this);
+    const QCborMap part = kind() == Part ? QCborMap{{QStringLiteral("link"), m_partLink->text().trimmed()},
+                                                    {QStringLiteral("cert"), m_partCert->text().trimmed()}}
+                                         : QCborMap{};
     m_ipc->publishEd3kOwnSet(m_folder, files(), title(), kind(), Ed3kSetsDialog::parseExts(m_extsEdit->text()),
                              [self](const IpcMessage& r) {
         if (!self)
@@ -355,6 +382,12 @@ void Ed3kOwnSetDialog::onSave()
             self->sellNew(id);
             return;
         }
+        if (self->kind() == Part) {
+            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
+                                         tr("Your part is being published. Followers of the set see it after their next check."));
+            self->accept();
+            return;
+        }
         if (!link.isEmpty()) {
             QApplication::clipboard()->setText(link);
             AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
@@ -364,7 +397,7 @@ void Ed3kOwnSetDialog::onSave()
                                          tr("The hidden set is being published. Copy its link from My ed3k Sets; it is a key."));
         }
         self->accept();
-    });
+    }, part);
 }
 
 void Ed3kOwnSetDialog::sellNew(const QString& id)

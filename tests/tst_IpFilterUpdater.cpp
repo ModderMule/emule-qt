@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimeZone>
 
 #include <memory>
 
@@ -45,6 +46,10 @@ private slots:
     void scheduled_missingFileSendsNoValidators();
     void scheduled_notDueSendsNothing();
     void updateNow_alwaysDownloadsInFull();
+    void stamp_parsesHeaderComments();
+    void stamp_olderDownloadKeepsNewerList();
+    void stamp_otherUrlReplacesNewerList();
+    void compareListFiles_stampThenFileTime();
 
 private:
     /// Answers 304 to the current ETag, else the list.
@@ -191,6 +196,106 @@ void tst_IpFilterUpdater::updateNow_alwaysDownloadsInFull()
     QCOMPARE(m_server->requestCount(), 2);
     QVERIFY(m_server->header("If-None-Match").isEmpty());
     QVERIFY(m_server->header("If-Modified-Since").isEmpty());
+}
+
+void tst_IpFilterUpdater::stamp_parsesHeaderComments()
+{
+    auto built = [](const char* text) { return IPFilter::listStamp(QByteArray(text)).built; };
+    const QDateTime nov1(QDate(2026, 11, 1), QTime(0, 0), QTimeZone::UTC);
+    QCOMPARE(built("# Updated: 2026-11-01\n1.2.3.0 - 1.2.3.255 , 0 , x\n"), nov1);
+    QCOMPARE(built("// Version 20261101\n"), nov1);
+    QCOMPARE(built("# Last modified = 2026.11.01 07:41:36\n"),
+             QDateTime(QDate(2026, 11, 1), QTime(7, 41, 36), QTimeZone::UTC));
+    QCOMPARE(built("# date: Sun, 01 Nov 2026 07:41:36 GMT\n"),
+             QDateTime(QDate(2026, 11, 1), QTime(7, 41, 36), QTimeZone::UTC));
+    QCOMPARE(IPFilter::listStamp(QByteArray("# Version: v105\n")).version, 105);
+    // No stamp: plain ranges, a stamp after the ranges, PeerGuardian2 binary
+    QVERIFY(!IPFilter::listStamp(kList).isValid());
+    QVERIFY(!IPFilter::listStamp(QByteArray(kList + "# Updated: 2026-11-01\n")).isValid());
+    QVERIFY(!IPFilter::listStamp(QByteArray("\xFF\xFF\xFF\xFFP2B\x02", 8)).isValid());
+
+    const IPFilterListStamp older{nov1, -1};
+    const IPFilterListStamp newer{nov1.addDays(1), -1};
+    QVERIFY(IPFilter::compareListStamps(newer, older) > 0);
+    QVERIFY(IPFilter::compareListStamps(older, newer) < 0);
+    QCOMPARE(IPFilter::compareListStamps(older, IPFilterListStamp{{}, 7}), 0);   // not comparable
+}
+
+void tst_IpFilterUpdater::stamp_olderDownloadKeepsNewerList()
+{
+    const QByteArray newer = "# Updated: 2026-11-20\n" + kList + "5.6.7.0 - 5.6.7.255 , 0 , new\n";
+    {
+        QFile f(listPath());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(newer);
+    }
+    m_server->handler = [](const QByteArray&, const QByteArray&) -> FakeHttpServer::Response {
+        return {200, "# Updated: 2026-11-01\n" + kList, {}};
+    };
+
+    bool ok = false;
+    QString message;
+    QVERIFY(runScheduled(ok, message));
+    QVERIFY2(ok, qPrintable(message));
+    QVERIFY2(message.contains(QStringLiteral("older")), qPrintable(message));
+    BackgroundFileWriter::instance().flush();
+    QFile f(listPath());
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), newer);
+    QVERIFY(thePrefs.ipFilterLastUpdate() > 0);   // checked: not due again at once
+
+    // A newer download replaces it
+    m_server->handler = [](const QByteArray&, const QByteArray&) -> FakeHttpServer::Response {
+        return {200, "# Updated: 2026-11-21\n" + kList, {}};
+    };
+    thePrefs.setIpFilterLastUpdate(0);
+    QVERIFY(runScheduled(ok, message));
+    QVERIFY2(ok && message.contains(QStringLiteral("updated")), qPrintable(message));
+    QCOMPARE(IPFilter::listStampOf(listPath()).built.date(), QDate(2026, 11, 21));
+}
+
+void tst_IpFilterUpdater::stamp_otherUrlReplacesNewerList()
+{
+    {
+        QFile f(listPath());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("# Updated: 2026-11-20\n" + kList);
+    }
+    m_server->handler = [](const QByteArray&, const QByteArray&) -> FakeHttpServer::Response {
+        return {200, "# Updated: 2026-11-01\n" + kList, {}};
+    };
+    bool done = false;
+    bool ok = false;
+    m_updater->updateNow(m_server->url(QStringLiteral("/other.dat")).toString(),
+                         [&](bool success, int, const QString&) {
+                             done = true;
+                             ok = success;
+                         });
+    QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+    QVERIFY(ok);
+    QCOMPARE(IPFilter::listStampOf(listPath()).built.date(), QDate(2026, 11, 1));
+}
+
+void tst_IpFilterUpdater::compareListFiles_stampThenFileTime()
+{
+    const QString a = m_dir->filePath(QStringLiteral("a.dat"));
+    const QString b = m_dir->filePath(QStringLiteral("b.dat"));
+    auto write = [](const QString& path, const QByteArray& data, const QDateTime& mtime) {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+        QVERIFY(f.flush());   // a write on close would bump the time again
+        QVERIFY(f.setFileTime(mtime, QFileDevice::FileModificationTime));
+    };
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    // Unstamped: file times decide
+    write(a, kList, now.addDays(-2));
+    write(b, kList, now);
+    QVERIFY(IPFilter::compareListFiles(a, b) < 0);
+    // Stamps beat file times
+    write(a, "# Version: 12\n" + kList, now.addDays(-2));
+    write(b, "# Version: 11\n" + kList, now);
+    QVERIFY(IPFilter::compareListFiles(a, b) > 0);
 }
 
 // ---------------------------------------------------------------------------

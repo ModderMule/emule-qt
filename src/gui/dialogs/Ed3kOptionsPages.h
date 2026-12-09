@@ -52,6 +52,7 @@ namespace eMule {
 class IpcClient;
 struct Ed3kCreditPrefs;
 struct Ed3kChainPrefs;
+struct Ed3kMediaPrefs;
 class Ed3kFilterPage;
 class Ed3kSellPage;
 class Ed3kHidingGroup;
@@ -117,6 +118,9 @@ signals:
     /// eD2K compat applied: TCP, UDP and ed3k on @p port (the Connection page joins them).
     void portsJoined(int port);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     QWidget* buildGeneral(QWidget* parent);
     QWidget* buildConnection(QWidget* parent);
@@ -145,6 +149,10 @@ private:
     bool failed(const Ipc::IpcMessage& reply, const QString& what);
     [[nodiscard]] QStringList extOff() const;
     [[nodiscard]] Ed3kCreditPrefs creditPrefs() const;
+    /// The media server group (chaintube.md §5.6); followsPerMinute is YAML only.
+    [[nodiscard]] Ed3kMediaPrefs mediaPrefs() const;
+    /// The media server's fields follow its switch.
+    void updateMediaEnabled();
     // [[nodiscard]] Ed3kChainPrefs chainPrefs() const;   // ToDo: with the chaintube fields
     [[nodiscard]] bool keyActionsAllowed() const;
     [[nodiscard]] static QString notesText();
@@ -181,6 +189,10 @@ private:
     /// A login's status from a check (live or kept): valid, premium/free, until, traffic left; a
     /// multi-hoster its @p hosts (-1: downloads none) and @p working of them (-1: not told).
     [[nodiscard]] static QString accountText(const AccountList& list, const QCborMap& check, int hosts, int working = -1);
+    /// A check that gave no answer (ResolverEvent::code).
+    [[nodiscard]] static QString accountErrorText(const QString& error);
+    /// Hoster page opened: logins not checked for an hour are checked by the core.
+    void checkStaleAccounts();
     /// Adds (@p row -1) or edits a login of @p list.
     void editAccount(AccountList& list, int row);
     void checkAccount(AccountList& list);
@@ -231,6 +243,9 @@ private:
     QTreeWidgetItem* m_anonTorrentItem = nullptr;
     QTreeWidgetItem* m_anonUsenetItem = nullptr;
     QTreeWidgetItem* m_anonHosterItem = nullptr;
+    /// Other networks of a download's sets: ed3kJoinAskFiles, ed3kJoinPremiumHostersOnly
+    QTreeWidgetItem* m_joinAskFilesItem = nullptr;
+    QTreeWidgetItem* m_joinPremiumItem = nullptr;
 
     // General
     QLabel* m_runningLabel = nullptr;
@@ -261,6 +276,15 @@ private:
     QLabel* m_chainSingleNote = nullptr;
     /// the last chain read/write the node refused (GetEd3kStatus "chain", batch 12 #6)
     QLabel* m_chainRefusedLabel = nullptr;
+    // media server (chaintube.md §5.6): opt-in chaintube host
+    QCheckBox* m_mediaEnabledCheck = nullptr;
+    QSpinBox* m_mediaPortSpin = nullptr;
+    QLineEdit* m_mediaBindEdit = nullptr;
+    QPlainTextEdit* m_mediaOriginsEdit = nullptr;   ///< the sites served, one per line
+    QLineEdit* m_mediaHostNamesEdit = nullptr;
+    QComboBox* m_mediaFetchCombo = nullptr;
+    QSpinBox* m_mediaCacheSpin = nullptr;           ///< GiB
+    QLineEdit* m_mediaTokenEdit = nullptr;
     // chaintube chain (chaintube.md §4.2). ToDo: decide whether the UI edits it
     // QLineEdit* m_ctChainIdEdit = nullptr;
     // QLineEdit* m_ctContentEdit = nullptr;
@@ -300,9 +324,10 @@ private:
     struct HosterAccountRow {
         QString host;
         QString user;
-        QString password;      ///< typed here; empty: the daemon keeps the stored one
+        QString password{};    ///< typed here; empty: the daemon keeps the stored one
         bool passwordSet = false;
-        QString status;
+        QString status{};
+        bool checking = false;   ///< status is of a running check
         QCborArray hosts{};    ///< a multi-hoster: the hosters its last check named
         qint64 checked = 0;    ///< when status was found (s); 0: not a check
         // hoster proxy for others (proxy.md §2, §3): hoster accounts only

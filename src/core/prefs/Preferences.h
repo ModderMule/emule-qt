@@ -89,6 +89,10 @@ struct Ed3kCreditPrefs {
     static constexpr uint32 kAutoFactorMin = 20;
     static constexpr uint32 kAutoFactorMax = 500;
     static constexpr uint64 kAutoThresholdMin = 200;
+    /// YAML only: the balance is read this often (s) while a GUI shows it, else every 10 min
+    uint32 visibleReadS = 60;
+    static constexpr uint32 kVisibleReadMin = 60;   // credit.md §11: at most once a minute
+    static constexpr uint32 kVisibleReadMax = 600;
     /// credits per MiB → tenths, rounded and held to 2.0..50.0
     [[nodiscard]] static uint32 autoFactorOf(double credits)
     {
@@ -125,6 +129,30 @@ struct Ed3kChainPrefs {
     bool operator==(const Ed3kChainPrefs&) const = default;
 };
 
+/// The media server (Ed3kMediaServer, chaintube.md §5.6): sets served by path over HTTP to web
+/// players of the chaintube sites the operator names. YAML `ed3k: media:`, IPC keys `ed3kMedia*`.
+/// Opt-in: off by default, loopback only until other addresses are set.
+struct Ed3kMediaPrefs {
+    static constexpr int kFetchNone = 0;      ///< only what is held is served
+    static constexpr int kFetchOrigins = 1;   ///< pages of the origins below (and local players) start fetches
+    static constexpr int kFetchAny = 2;       ///< any request starts fetches
+    bool enabled = false;          ///< ed3kMediaEnabled: run the server (a chaintube host)
+    uint16 port = 0;               ///< ed3kMediaPort: 0 in the file = picked once at load, kept
+    /// ed3kMediaBind: addresses listened on; others than loopback make it a public host
+    QStringList bind{QStringLiteral("127.0.0.1"), QStringLiteral("::1")};
+    /// ed3kMediaOrigins: the sites served (CORS): `https://site.example`, `site.example` (http
+    /// and https), `*.site.example` (its subdomains); empty = no web page is served
+    QStringList origins;
+    /// ed3kMediaHostNames: names this server answers to besides its addresses and localhost
+    /// (a public host behind its own name); others get 421
+    QStringList hostNames;
+    int fetch = kFetchOrigins;     ///< ed3kMediaFetch: who starts fetching a set not held
+    int cacheMB = 20480;           ///< ed3kMediaCacheMB: disk cache of pinned sets and their members
+    QString token;                 ///< ed3kMediaToken: asked of non-loopback clients when set
+    int followsPerMinute = 10;     ///< YAML only: new sets fetched per minute at most
+    bool operator==(const Ed3kMediaPrefs&) const = default;
+};
+
 /// A login at a hoster (hoster.md §3): never sent to a peer, never logged. IPC sends it
 /// without the password; an entry without one keeps the stored password.
 struct Ed3kHosterAccount {
@@ -145,6 +173,45 @@ struct Ed3kHosterAccount {
     {
         return host == o.host && user == o.user && password == o.password;
     }
+};
+
+/// Uploads to file hosters (docs/hoster-upload.local.md §6.7), YAML `ed3k: hoster: upload:`,
+/// IPC keys `ed3kHosterUpload*`. Used by builds with EMULE_HAVE_HOSTER_UPLOAD; kept by all.
+struct Ed3kHosterUploadPrefs {
+    static constexpr int kPartSizeMin = 10;     ///< MiB
+    static constexpr int kPartSizeMax = 4096;   ///< MiB: a sealed hoster link covers at most 4 GiB
+    /// WinRAR, stored, volumes of {part} bytes; a token holding {password} is dropped without one
+    static constexpr const char* kDefaultArchiverCommand = "rar a -m0 -ep1 -idq -v{part}b -hp{password} {out}.rar {in}";
+    bool enabled = false;          ///< ed3kHosterUploadEnabled: uploads allowed at all
+    int partSize = 200;            ///< ed3kHosterUploadPartSize: MiB per volume, one size for every hoster
+    int mode = 0;                  ///< ed3kHosterUploadMode: 0 plain archive, 1 sealed volumes
+    int archiver = 0;              ///< ed3kHosterUploadArchiver: 0 built-in zip (libarchive), 1 external tool
+    QString archiverCommand = QString::fromLatin1(kDefaultArchiverCommand);   ///< ed3kHosterUploadArchiverCommand
+    QString password;              ///< ed3kHosterUploadPassword: archive password, public in PACKED records
+    QStringList hosts;             ///< ed3kHosterUploadHosts: account domains, in order of preference
+    int copies = 2;                ///< ed3kHosterUploadCopies: hosters per volume
+    int maxParallel = 1;           ///< ed3kHosterUploadMaxParallel
+    int maxRate = 0;               ///< ed3kHosterUploadMaxRate: KiB/s cap on top of the split; 0 = none (YAML only)
+    int rateShare = 25;            ///< ed3kHosterUploadRateShare: % of the upload limit kept while all upload; idle line is borrowed
+    int dayCapGB = 40;             ///< ed3kHosterUploadDayCap: GiB per day; 0 = no cap
+    bool keepVolumes = true;       ///< ed3kHosterUploadKeepVolumes: volumes stay shared after upload
+    bool reupload = true;          ///< ed3kHosterUploadReupload: dead own links uploaded again
+    bool withdraw = true;          ///< ed3kHosterUploadWithdraw: links withdrawn when the file is unshared
+    bool autoUpload = false;       ///< ed3kHosterUploadAuto: automatic uploads
+    bool autoChosen = true;        ///< ed3kHosterUploadAutoChosen: files marked "Keep on hosters"
+    QStringList autoCategories;    ///< ed3kHosterUploadAutoCategories: files completing there are uploaded
+    bool autoPopular = true;       ///< ed3kHosterUploadAutoPopular
+    int autoMinRequests = 20;      ///< ed3kHosterUploadAutoMinRequests: within autoDays
+    int autoDays = 7;              ///< ed3kHosterUploadAutoDays
+    int autoMaxSources = 20;        ///< ed3kHosterUploadAutoMaxSources: complete sources at most
+    int autoMinSizeMB = 50;        ///< ed3kHosterUploadAutoMinSize
+    int autoMaxSizeGB = 20;        ///< ed3kHosterUploadAutoMaxSize
+    int autoMinAgeHours = 6;      ///< ed3kHosterUploadAutoMinAge: shared at least this long
+    QString autoExclude;           ///< ed3kHosterUploadAutoExclude: name wildcards by ';'
+    int autoMaxJobs = 300;           ///< ed3kHosterUploadAutoMaxJobs: automatic jobs per day
+    /// part size in bytes
+    [[nodiscard]] quint64 partBytes() const { return quint64(std::clamp(partSize, kPartSizeMin, kPartSizeMax)) << 20; }
+    bool operator==(const Ed3kHosterUploadPrefs&) const = default;
 };
 
 /// Links at file hosters (hoster.md), YAML `ed3k: hoster:`, IPC keys `ed3kHoster*`.
@@ -196,6 +263,7 @@ struct Ed3kHosterPrefs {
     quint64 proxyBuyRootlessCap = 8ULL << 30;   ///< ed3kHosterProxyBuyRootlessCap: bytes from a single proxy with nothing to compare with; 0 = no cap
     quint64 proxyBuyDayCap = 0;            ///< ed3kHosterProxyBuyDayCap: YAML/IPC only: µ credits per local day; 0 = no cap
     bool proxyBuySamples = true;           ///< ed3kHosterProxyBuySamples: pieces compared between proxies (proxy.md §7)
+    Ed3kHosterUploadPrefs upload;          ///< uploads to hosters (docs/hoster-upload.local.md §6)
     bool operator==(const Ed3kHosterPrefs&) const = default;
 };
 
@@ -679,6 +747,9 @@ public:
     [[nodiscard]] uint32 maxLogLines() const;
     void setMaxLogLines(uint32 val);
 
+    /// YAML only (logging.stallSleepGapSecs): a stall-watchdog tick this late means the system slept
+    [[nodiscard]] uint32 stallSleepGapSecs() const;
+
 
     [[nodiscard]] bool logSourceExchange() const;
     /// MFC getters: the option counts only with verbose logging on.
@@ -802,7 +873,7 @@ public:
     [[nodiscard]] bool useCreditSystem() const;
     void setUseCreditSystem(bool val);
 
-    /// Ban a peer that asks again for a part it already got from us twice in full.
+    /// Ban a peer that asks again for a part it already got from us twice in full within 12 h.
     /// YAML only (transfer.banRepeatChunkRequests), no GUI.
     [[nodiscard]] bool banRepeatChunkRequests() const;
     void setBanRepeatChunkRequests(bool val);
@@ -1538,6 +1609,10 @@ public:
     void setBtSingleTransfer(bool val);
     /// btSingleTransfer in effect: BitTorrent and ed3k on too
     [[nodiscard]] bool btSingleTransferOn() const;
+    /// BitTorrent peers of torrents joined with ed3k in the Transfers client lists. Default off.
+    /// Always on while btSingleTransferOn.
+    [[nodiscard]] bool btPeersInTransfers() const;
+    void setBtPeersInTransfers(bool val);
     /// Jobs single transfer mode paused ("bt:<id>", "usenet:<id>"), resumed when it ends. YAML only.
     [[nodiscard]] QStringList singleTransferPaused() const;
     void setSingleTransferPaused(const QStringList& val);
@@ -1660,6 +1735,9 @@ public:
     /// Torrent Creator's public tracker drop-down: defaults + user-added, minus removed.
     [[nodiscard]] QStringList btPublicTrackers() const;
     void setBtPublicTrackers(const QStringList& val);
+    /// Announce URLs added to new public torrents (not private/ALT, not I2P); empty by default.
+    [[nodiscard]] QStringList btDefaultTrackers() const;
+    void setBtDefaultTrackers(const QStringList& val);
     /// Announce URLs added to I2P torrents (and to all while mixed).
     [[nodiscard]] QStringList btI2pTrackers() const;
     void setBtI2pTrackers(const QStringList& val);
@@ -1692,6 +1770,8 @@ public:
     [[nodiscard]] static QStringList defaultBtI2pTrackers();
     /// Public clearnet trackers offered by the Torrent Creator, most reliable first.
     [[nodiscard]] static QStringList defaultBtPublicTrackers();
+    /// First URL of @p urls that is no http/https/udp announce URL with a host; empty = all fine.
+    [[nodiscard]] static QString badAnnounceUrl(const QStringList& urls);
 
     static constexpr int kBtI2pOff = 0;
     static constexpr int kBtI2pBundled = 1;
@@ -1813,6 +1893,13 @@ public:
     void setEd3kAnonUsenet(bool val);
     [[nodiscard]] bool ed3kAnonHoster() const;
     void setEd3kAnonHoster(bool val);
+    /// An ed3k download also joins the torrent, post and hoster links of its sets: ask which
+    /// other files of a found set to add too (Extended; off: that file only).
+    [[nodiscard]] bool ed3kJoinAskFiles() const;
+    void setEd3kJoinAskFiles(bool val);
+    /// Those hoster links only at hosters with a premium (or multi-hoster) account.
+    [[nodiscard]] bool ed3kJoinPremiumHostersOnly() const;
+    void setEd3kJoinPremiumHostersOnly(bool val);
 
     /// JSON-RPC endpoints of the credit ledger / the chaintube chain (https, or http to
     /// a loopback node); operator n of a call is the n-th. Empty = calls answered failed.
@@ -1845,6 +1932,11 @@ public:
     /// the node. IPC/REST key `ed3kForceOpen`.
     [[nodiscard]] bool ed3kForceOpen() const;
     void setEd3kForceOpen(bool val);
+    /// While a player waits on an ed3k download (preview, seeking): few block requests per
+    /// source, by its rate and the media bitrate, so a seek isn't stuck behind 16 old ranges
+    /// (Protocol.md §12.6). YAML `ed3k.playFewRanges` only, no GUI. Default on.
+    [[nodiscard]] bool ed3kPlayFewRanges() const;
+    void setEd3kPlayFewRanges(bool val);
     /// Dial the index node an eD2K server names (ST_ED3K, ed3k §11) on its own. Default off:
     /// kept only. Live; off again drops a dialled one at a node restart. IPC/REST `ed3kAutoIndexNode`.
     [[nodiscard]] bool ed3kAutoIndexNode() const;
@@ -1922,6 +2014,11 @@ public:
     void setEd3kChain(const Ed3kChainPrefs& val);
     /// One `ed3kChain*` IPC key into @p c (unknown values keep the field). False: not one.
     static bool applyEd3kChainKey(Ed3kChainPrefs& c, const QString& key, const QCborValue& val);
+    /// The media server (chaintube.md §5.6); see Ed3kMediaPrefs. A change rebinds it.
+    [[nodiscard]] Ed3kMediaPrefs ed3kMedia() const;
+    void setEd3kMedia(const Ed3kMediaPrefs& val);
+    /// One `ed3kMedia*` IPC key into @p m (unknown values keep the field). False: not one.
+    static bool applyEd3kMediaKey(Ed3kMediaPrefs& m, const QString& key, const QCborValue& val);
     /// Hoster links (hoster.md); see Ed3kHosterPrefs. A change reconfigures the join (no restart).
     [[nodiscard]] Ed3kHosterPrefs ed3kHoster() const;
     /// Hoster downloads run: they are allowed and the ed3k node they run on is enabled

@@ -125,6 +125,11 @@ public:
     [[nodiscard]] QString titleAt(int row) const;
     /// The Answer column of a row.
     [[nodiscard]] QString answerAt(int row) const { return answerText(this->row(row)); }
+    /// Words to search for a row: a keyword search's words, a keyword publish's keyword,
+    /// the file name of an eD2K source/notes row (sent or looked up). Empty: none.
+    [[nodiscard]] QString keywordAt(int row) const;
+    /// File hash of an eD2K source/notes row (lower-case hex); empty: other row or ed3k.
+    [[nodiscard]] QString fileHashAt(int row) const;
 
     /// kad::IncomingType as text.
     [[nodiscard]] static QString ed2kTypeText(int type);
@@ -132,6 +137,10 @@ public:
     [[nodiscard]] static QString ed3kTypeText(int type);
 
 private:
+    /// eD2K or ed3k source/notes row: its name is a file name.
+    [[nodiscard]] bool isFileRow(int row) const;
+    /// eD2K source/notes row: its target is a file hash.
+    [[nodiscard]] bool isEd2kFileRow(int row) const;
     [[nodiscard]] static QString answerText(const QCborMap& m);
     /// The asker's hostname once resolved, else its ip:port.
     [[nodiscard]] QString addressText(const QCborMap& m) const;

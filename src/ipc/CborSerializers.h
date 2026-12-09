@@ -194,7 +194,7 @@ inline void insertFakeVerdict(QCborMap& m, const FakeFileVerdict& verdict)
         {QStringLiteral("completedSize"),        static_cast<qint64>(f.completedSize())},
         {QStringLiteral("percentCompleted"),     static_cast<double>(f.percentCompleted())},
         {QStringLiteral("status"),               statusToString(f.status())},
-        {QStringLiteral("datarate"),             f.status() == PartFileStatus::Complete ? 0 : static_cast<qint64>(f.datarate())},
+        {QStringLiteral("datarate"),             f.status() == PartFileStatus::Complete ? 0 : static_cast<qint64>(f.shownDatarate())},
         {QStringLiteral("sourceCount"),          f.sourceCount()},
         {QStringLiteral("transferringSrcCount"), f.transferringSrcCount()},
         // MFC's Sources column: available (on queue + downloading) of total, plus A4AF.
@@ -209,13 +209,15 @@ inline void insertFakeVerdict(QCborMap& m, const FakeFileVerdict& verdict)
         {QStringLiteral("fileOp"),               static_cast<int>(f.fileOp())},
         // That op's progress, 0-1000; -1 none
         {QStringLiteral("completionPermille"),   f.completionPermille()},
+        // Move to folder (#187): the copy, 0-1000; -1 none
+        {QStringLiteral("movePermille"),         f.movePermille()},
         {QStringLiteral("completionError"),      static_cast<int>(f.completionFailure())},
         {QStringLiteral("category"),             static_cast<qint64>(f.category())},
         {QStringLiteral("lastSeenComplete"),    static_cast<qint64>(f.lastSeenComplete())},
         // MFC appends the complete-source range to Seen Complete
         {QStringLiteral("completeSourcesLo"),   static_cast<int>(f.completeSourcesCountLo())},
         {QStringLiteral("completeSourcesHi"),   static_cast<int>(f.completeSourcesCountHi())},
-        {QStringLiteral("timeRemaining"),       static_cast<qint64>(f.timeRemaining())},
+        {QStringLiteral("timeRemaining"),       static_cast<qint64>(f.shownTimeRemaining())},
         // Bytes received for this file; "upTransferred" below is the upload statistic
         {QStringLiteral("downTransferred"),     static_cast<qint64>(f.transferred())},
         // Advanced-mode per-file settings (MFC Source Handling / Preview submenus)

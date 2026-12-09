@@ -39,6 +39,9 @@ namespace {
 constexpr int kMaxPerCall = 1 << 16;
 /// sources kept per join while its check runs
 constexpr std::size_t kMaxHeldSources = 256;
+/// §4.2 set search that found nothing (or could not start): again after these, then the last
+/// one over and over (#300: a set published later is found without a restart)
+const std::vector<int> kSetRetryMs{10 * 60 * 1000, 30 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000};
 // was: a local constant; now the base's kSetManifest (the same -1)
 // /// member index of a manifest fetched into memory
 // constexpr int kManifest = -1;
@@ -129,12 +132,20 @@ struct Ed3kTorrentJoin::Join {
     QString firstMissing;
     /// #264: sources found before libtorrent's check, asked once it is done (member, source)
     std::vector<std::pair<int, ffi::Source>> held;
+    /// §4.2 set searches retried (kSetRetryMs), one timer at a time
+    int setRetries = 0;
+    bool setRetryPending = false;
+    /// a first §4.2 set search ended (or none could run): candidate name lookups may go
+    bool setSearched = false;
+    /// this join among those made for the id (a stale retry timer leaves a new one alone)
+    std::uint64_t generation = 0;
 };
 
 Ed3kTorrentJoin::Ed3kTorrentJoin(Ed3kSession& session, bt::BtSession& bt, const QString& configDir, QObject* parent)
     : Ed3kJoinBase(session, configDir, QStringLiteral("torrent"), parent)
     , m_bt(bt)
     , m_gate(std::make_shared<Gate>())
+    , m_setRetryMs(kSetRetryMs)
 {
     m_gate->join = this;
     connect(&m_bt, &bt::BtSession::torrentAdded, this, &Ed3kTorrentJoin::onTorrentAdded);
@@ -416,6 +427,26 @@ bool Ed3kTorrentJoin::hasBlockValues(const QString& id, int member) const
     return j && member >= 0 && std::size_t(member) < j->members.size() && !j->members[std::size_t(member)].hashes.empty();
 }
 
+int Ed3kTorrentJoin::setRetries(const QString& id) const
+{
+    const Join* j = findJoin(id);
+    return j ? j->setRetries : 0;
+}
+
+bool Ed3kTorrentJoin::setSearchFirst(const QString& id) const
+{
+    if (!m_started)
+        return false;
+    const Join* j = findJoin(id);
+    // not joined yet (metadata, libtorrent's check): it will be unless held or refused
+    if (!j)
+        return m_bt.torrent(id).has_value() && !m_noJoin.contains(id) && !i2pHeld(id) && !privateHeld(id);
+    // a set known (link, manifest): nothing to wait for
+    if (j->link || !wantsSet(id))
+        return false;
+    return setSearching(id) || setTrying(id) || !j->setSearched;
+}
+
 // ---------------------------------------------------------------------------
 // protected
 // ---------------------------------------------------------------------------
@@ -505,6 +536,14 @@ bool Ed3kTorrentJoin::wantsSet(const QString& owner) const
         return false;
     const auto inf = j->torrent.info();
     return inf && !inf->manifest;
+}
+
+void Ed3kTorrentJoin::onSetSearchDone(const QString& owner)
+{
+    // was: nothing, the torrent searched its set once per run
+    if (Join* j = findJoin(owner))
+        j->setSearched = true;
+    scheduleSetRetry(owner);
 }
 
 bool Ed3kTorrentJoin::keepsOwner(const QString& owner) const
@@ -622,6 +661,7 @@ Ed3kTorrentJoin::Join* Ed3kTorrentJoin::ensureJoin(const QString& id)
     }
 
     auto j = std::make_unique<Join>(std::move(*torrent));
+    j->generation = ++m_joinGeneration;
     j->link = link;
     j->linkSize = linkSize;
     j->layout = *layout;
@@ -1215,20 +1255,55 @@ void Ed3kTorrentJoin::startDownloads(const QString& id)
 void Ed3kTorrentJoin::startSetSearch(const QString& id)
 {
     const auto row = m_bt.torrent(id);
-    if (!row || privateHeld(id))
+    // no search runs: the candidates need not wait for one
+    const auto searched = [this, &id] {
+        if (Join* j = findJoin(id))
+            j->setSearched = true;
+    };
+    if (!row || privateHeld(id)) {
+        searched();
         return;
+    }
     // completed here, its set kept: the Kad lookup would only find our own set. Not judged
     // by haveBytes: a resumed row has 0 until libtorrent's check (it searched its own set)
     // if (row->totalSize > 0 && row->haveBytes >= row->totalSize) {
     if (const auto set = keptSet(id)) {
         logDebug([&]() -> QString { return QStringLiteral("no set search for \"%1\": set %2 kept").arg(name(id), hexOf(set->bytes)); });
+        searched();
         return;
     }
     // a hybrid torrent: both (§5); relation SET. The candidate loop is the base's (tryNextSet)
+    bool started = false;
     if (const auto v1 = hexBytes(row->hashV1, 20))
-        (void)Ed3kJoinBase::startSetSearch(id, "btih", *v1);
+        started = Ed3kJoinBase::startSetSearch(id, "btih", *v1) || started;
     if (const auto v2 = hexBytes(row->hashV2, 32))
-        (void)Ed3kJoinBase::startSetSearch(id, "btmh", *v2);
+        started = Ed3kJoinBase::startSetSearch(id, "btmh", *v2) || started;
+    // engine busy or stopped: as if nothing was found
+    if (!started) {
+        searched();
+        scheduleSetRetry(id);
+    }
+}
+
+void Ed3kTorrentJoin::scheduleSetRetry(const QString& id)
+{
+    Join* j = findJoin(id);
+    if (!j || j->link || j->setRetryPending || m_setRetryMs.empty() || !wantsSet(id))
+        return;
+    const int ms = m_setRetryMs[std::size_t(std::min<int>(j->setRetries, int(m_setRetryMs.size()) - 1))];
+    ++j->setRetries;
+    j->setRetryPending = true;
+    logDebug([&]() -> QString { return QStringLiteral("no set for \"%1\" yet: searched again in %2 s").arg(argStr(name(id)), argStr(ms / 1000)); });
+    QTimer::singleShot(ms, this, [this, id, generation = j->generation] {
+        // was: checked by wantsSet alone; a join made again since (rejoin) has its own timer
+        // state, a stale timer would clear its pending flag
+        Join* now = findJoin(id);
+        if (!now || now->generation != generation)
+            return;
+        now->setRetryPending = false;
+        if (m_started && wantsSet(id) && !setSearching(id))
+            startSetSearch(id);
+    });
 }
 
 void Ed3kTorrentJoin::feedPieces(const QString& id, const std::vector<std::uint64_t>& pieces)

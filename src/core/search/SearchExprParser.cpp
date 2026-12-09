@@ -17,6 +17,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QString>
 
 #include <algorithm>
@@ -972,6 +973,10 @@ QString searchExpressionError(const QString& expression, SearchType type)
             "You cannot use the first keyword with an OR operator when searching on Kad!\n\n"
             "For example \"Keyword1 OR Keyword2\" is not possible. Try \"Keyword1 AND "
             "(Keyword2 OR Keyword3)\" or do multiple searches instead.");
+    // MFC refuses it too: ':' is in g_aszInvKadKeywordChars
+    if (type == SearchType::Kademlia && hasEd2kHashTerm(expression))
+        return QCoreApplication::translate("eMule::SearchExprParser",
+            "Kad cannot search for a file hash (ed2k::<hash>). Use a server search instead.");
     if (type == SearchType::Kademlia) {
         std::vector<QString> words;
         kad::getWords(kad::kadTagStrToLower(kadKeywordSource(expression)), words);
@@ -979,6 +984,15 @@ QString searchExpressionError(const QString& expression, SearchType type)
             return kadKeywordTooShortError();
     }
     return {};
+}
+
+bool hasEd2kHashTerm(const QString& expression)
+{
+    static const QRegularExpression hashTerm(QStringLiteral("^ed2k::[0-9a-f]{32}$"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    const FilenameTerms terms = filenameTerms(expression);
+    const auto isHash = [](const QString& t) { return hashTerm.match(t).hasMatch(); };
+    return std::ranges::any_of(terms.required, isHash) || std::ranges::any_of(terms.optional, isHash);
 }
 
 QString kadKeywordTooShortError()

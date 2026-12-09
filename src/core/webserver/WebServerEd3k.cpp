@@ -235,6 +235,22 @@ void WebServer::addEd3kOperations()
         add(op);
     }
     {
+        // no MCP tool: ties peers to ledger accounts
+        Operation op = make("ed3k.creditPeers", Method::Get, "/api/v1/ed3k/credit-peers", "ed3k",
+                            "Credit addresses of connected peers",
+                            "Peers connected now that stated a credit address (chain account) on a file "
+                            "stream: node (hex), address (0x…), queued (it waits or downloads here; else it "
+                            "is downloaded from) and proved (it showed that it holds the key). Hiding peers "
+                            "are left out. Nothing is kept.");
+        op.flags = ReadOnly | Paged;
+        op.handler = [this](const Call& c) {
+            if (!m_ed3kBackend || !m_ed3kBackend->available())
+                return ed3kUnavailable();
+            return pageOf(c, m_ed3kBackend->creditPeers().toJsonArray());
+        };
+        add(op);
+    }
+    {
         Operation op = make("ed3k.get", Method::Get, "/api/v1/ed3k/downloads/{root}", "ed3k",
                             "One ed3k download");
         op.flags = ReadOnly;
@@ -449,7 +465,124 @@ void WebServer::addHosterOperations()
         add(op);
     }
     addHosterProxyOperations();
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    addHosterUploadOperations();
+#endif
 }
+
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+void WebServer::addHosterUploadOperations()
+{
+    const auto add = [this](Operation op) { m_api.add(std::move(op)); };
+    const auto unavailable = [] { return error(503, s("Hoster uploads not available: ed3k off, or turned off in Options")); };
+    // shared files by eD2K hash, never by path
+    const auto md4sOf = [](const Call& c) {
+        QStringList out;
+        if (c.has(L("hash")))
+            out.append(c.str(L("hash")).trimmed().toLower());
+        for (const QJsonValue& v : c.args.value(L("hashes")).toArray())
+            out.append(v.toString().trimmed().toLower());
+        out.removeAll(QString());
+        return out;
+    };
+    const auto hashParams = [] {
+        return QList<Param>{bodyStr(s("hash"), s("eD2K hash (32 hex) of a shared file.")).range(32, 32),
+                            bodyArray(s("hashes"), s("More eD2K hashes of shared files."))};
+    };
+    {
+        Operation op = make("hosterUpload.list", Method::Get, "/api/v1/hoster/upload", "Hoster",
+                            "Uploads to file hosters",
+                            "enabled, auto, dayBytes, keep (eD2K hashes) and jobs: id, md4, root, name, size, mode "
+                            "(plain|sealed), partSize, hosts, copies, state (queued|packing|uploading|done|paused|failed), "
+                            "uploaded, error, auto, why, volumes with name, size, root and links (host, url, at, offline).");
+        op.flags = ReadOnly;
+        op.mcpTool = s("hoster_uploads");
+        op.handler = [this, unavailable](const Call&) {
+            const auto r = m_hosterBackend ? m_hosterBackend->uploads() : std::nullopt;
+            return r ? ok(r->toJsonObject()) : unavailable();
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterUpload.hosts", Method::Get, "/api/v1/hoster/upload/hosts", "Hoster",
+                            "Hosters uploads can go to",
+                            "ready, and hosts: host, domains, login (api|web|none), maxSize (bytes, 0 unknown), "
+                            "account (the account domain in Options › Hoster, empty: none), chosen.");
+        op.flags = ReadOnly;
+        op.mcpTool = s("hoster_upload_hosts");
+        op.handler = [this, unavailable](const Call&) {
+            const auto r = m_hosterBackend ? m_hosterBackend->uploadHosts() : std::nullopt;
+            return r ? ok(r->toJsonObject()) : unavailable();
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterUpload.start", Method::Post, "/api/v1/hoster/upload", "Hoster",
+                            "Upload shared files to file hosters",
+                            "Packed into volumes of the part size, uploaded to the hosters with accounts, then the "
+                            "links published over ed3k. hosts empty: the ones chosen in Options; mode: plain (any "
+                            "unpacker) or sealed (encrypted, only ed3k clients read it).");
+        op.mcpTool = s("hoster_upload_start");
+        op.params = hashParams() << bodyArray(s("hosts"), s("Account domains, in order; empty: the chosen ones."))
+                                 << bodyStr(s("mode"), s("plain or sealed; empty: the Options default."))
+                                        .oneOf({s("plain"), s("sealed"), QString()});
+        op.handler = [this, unavailable, md4sOf](const Call& c) {
+            if (!m_hosterBackend)
+                return unavailable();
+            const QStringList md4s = md4sOf(c);
+            if (md4s.isEmpty())
+                return error(400, s("hash or hashes required"));
+            QStringList hosts;
+            for (const QJsonValue& v : c.args.value(L("hosts")).toArray())
+                hosts.append(v.toString());
+            const QString mode = c.str(L("mode"));
+            const int m = mode == L("plain") ? 0 : mode == L("sealed") ? 1 : -1;
+            const auto ids = m_hosterBackend->startUpload(md4s, hosts, m);
+            if (!ids)
+                return error(409, ids.error());
+            return ok(QJsonObject{{s("ok"), true}, {s("ids"), QJsonArray::fromStringList(*ids)}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterUpload.action", Method::Post, "/api/v1/hoster/upload/{id}/{op}", "Hoster",
+                            "Pause, resume, retry, cancel or remove an upload",
+                            "remove: the job dropped and its links withdrawn from ed3k; deleteRemote: removed at the "
+                            "hosters too.");
+        op.flags = Destructive;
+        op.mcpTool = s("hoster_upload_action");
+        op.params = {pathStr(s("id"), s("Job id from GET /hoster/upload.")).range(16, 16),
+                     pathStr(s("op"), s("The action."))
+                         .oneOf({s("pause"), s("resume"), s("retry"), s("cancel"), s("remove"), s("deleteRemote")})};
+        op.handler = [this, unavailable](const Call& c) {
+            if (!m_hosterBackend)
+                return unavailable();
+            if (const QString why = m_hosterBackend->uploadAction(c.str(L("id")), c.str(L("op"))); !why.isEmpty())
+                return error(409, why);
+            return ok(QJsonObject{{s("ok"), true}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hosterUpload.keep", Method::Post, "/api/v1/hoster/upload/keep", "Hoster",
+                            "Mark shared files to keep on hosters",
+                            "Automatic uploads take marked files first (Options › ed3k › Hoster Upload).");
+        op.mcpTool = s("hoster_upload_keep");
+        op.params = hashParams() << bodyBool(s("keep"), s("Mark, or unmark.")).req();
+        op.handler = [this, unavailable, md4sOf](const Call& c) {
+            if (!m_hosterBackend)
+                return unavailable();
+            const QStringList md4s = md4sOf(c);
+            if (md4s.isEmpty())
+                return error(400, s("hash or hashes required"));
+            if (const QString why = m_hosterBackend->uploadKeep(md4s, c.flag(L("keep"))); !why.isEmpty())
+                return error(409, why);
+            return ok(QJsonObject{{s("ok"), true}});
+        };
+        add(op);
+    }
+}
+#endif
 
 void WebServer::addHosterProxyOperations()
 {

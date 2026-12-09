@@ -49,8 +49,8 @@ QCborMap server(const QString& id, const QString& name, NntpQuotaKind kind, qint
 QCborMap reply(bool withBlockAccount = true, qint64 previewBytes = 0)
 {
     UsenetCounters s;
-    s.wireBytes = 1'650'000'000 + previewBytes;
-    s.previewBytes = previewBytes;
+    s.wireBytes = static_cast<uint64>(1'650'000'000 + previewBytes);
+    s.previewBytes = static_cast<uint64>(previewBytes);
     s.decodedBytes = 1'600'000'000;
     s.downloadTimeMs = 3'600'000;
     s.maxDownRate = 6'000'000;

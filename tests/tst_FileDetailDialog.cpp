@@ -10,6 +10,7 @@
 #include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FileDetailsMerge.h"
+#include "dialogs/SearchDetailDialog.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
 
@@ -33,7 +34,11 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextEdit>
+#include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeView>
+#include <QStandardItemModel>
 
 using namespace eMule;
 
@@ -138,6 +143,7 @@ private slots:
     void shrinksAndKeepsItsSizeAfterARename();
     void scrollFitShrinksContentThatFits();
     void archiveViewOffersTakeFromDisk();
+    void walkingKeepsTheDialogInFront();
 };
 
 /// The window manager may not let the user drag a window smaller than its minimum, so
@@ -576,4 +582,68 @@ void TestFileDetailDialog::archiveViewOffersTakeFromDisk()
     QVERIFY(!view.takeFromDiskButton()->isEnabled());
 }
 
+/// Prev/Next swaps the file and leaves the dialog in front of the list it walks: a
+/// widget shown before it had a parent flashed up as a window of its own on each rebuild,
+/// and macOS then raised the main window over the dialog
+void TestFileDetailDialog::walkingKeepsTheDialogInFront()
+{
+    // the list in the main window the walker moves through, as in the panels
+    QWidget mainWindow;
+    auto* view = new QTreeView(&mainWindow);
+    auto* model = new QStandardItemModel(3, 1, view);
+    view->setModel(model);
+    view->setCurrentIndex(model->index(1, 0));
+    mainWindow.resize(400, 300);
+    mainWindow.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mainWindow));
+
+    const QString otherHash = QStringLiteral("FEDCBA9876543210FEDCBA9876543210");
+    QCborMap other = fileDetails();
+    other.insert(QStringLiteral("hash"), otherHash);
+    QCborMap result = other;   // a search hit
+    result.insert(QStringLiteral("sourceNames"), QCborArray{});
+
+    const auto walk = [&](DetailDialog* dlg, const QCborMap& next) {
+        dlg->setWalker({[&](int delta) {
+                            const QModelIndex to = model->index(view->currentIndex().row() + delta, 0);
+                            view->selectionModel()->setCurrentIndex(to, QItemSelectionModel::ClearAndSelect);
+                            return otherHash;
+                        },
+                        [](int) { return true; }});
+        connect(dlg, &DetailDialog::navigated, dlg, [dlg, next](const QString&) {
+            QTimer::singleShot(0, dlg, [dlg, next] { dlg->setDetails(next); });   // as an IPC reply
+        });
+        dlg->show();
+        dlg->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(dlg));
+        QTest::qWait(100);   // offscreen hands activation back to the main window once more
+        QCOMPARE(QApplication::activeWindow(), dlg);
+
+        // each step builds a new tab widget
+        for (int tab = 0; tab < dlg->findChild<QTabWidget*>()->count(); ++tab) {
+            dlg->findChild<QTabWidget*>()->setCurrentIndex(tab);
+            for (const QString& tip : {DetailDialog::tr("Next"), DetailDialog::tr("Previous")}) {
+                QToolButton* button = nullptr;
+                for (auto* b : dlg->findChildren<QToolButton*>())
+                    if (b->toolTip() == tip)
+                        button = b;
+                QVERIFY(button);
+                QTest::mouseClick(button, Qt::LeftButton);
+                QTest::qWait(50);
+                const QString where = QStringLiteral("%1, tab %2, %3")
+                                          .arg(QString::fromLatin1(dlg->metaObject()->className()))
+                                          .arg(tab).arg(tip);
+                QVERIFY2(dlg->isVisible(), qPrintable(where));
+                QVERIFY2(QApplication::activeWindow() == dlg, qPrintable(where));
+                QCOMPARE(dlg->subjectKey(), otherHash);
+            }
+        }
+        delete dlg;
+    };
+
+    walk(new FileDetailDialog(downloadDetails(), FileDetailDialog::General, &mainWindow), other);
+    walk(new SearchDetailDialog(fileDetails(), SearchDetailDialog::Comments, &mainWindow), result);
+}
+
 #include "tst_FileDetailDialog.moc"
+

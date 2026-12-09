@@ -571,7 +571,7 @@ bool readOggHeaders(const QString& filePath, MediaInfo& info)
     if (!b.startsWith(0, "OggS"))
         return false;
 
-    bool found = false, opus = false, commentsDone = false;
+    bool found = false, commentsDone = false;
     uint32 serial = 0, sampleRate = 0, nominal = 0, preSkip = 0;
     uint16 channels = 0, formatTag = 0;
     QString audioCodec;
@@ -622,7 +622,6 @@ bool readOggHeaders(const QString& filePath, MediaInfo& info)
                         preSkip = static_cast<uint32>(p.le(10, 2));
                         sampleRate = 48000;   // Opus granules always count 48 kHz
                         audioCodec = QStringLiteral("opus");
-                        opus = true;
                     }
                     audio = true;
                 } else if (p.startsWith(0, "\x01" "audio") && p.has(0, 53)) {

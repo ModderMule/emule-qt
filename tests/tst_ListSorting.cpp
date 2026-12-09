@@ -35,6 +35,7 @@
 #include "utils/Opcodes.h"
 #include "utils/PriorityText.h"
 #include "utils/StringUtils.h"
+#include "utils/TooltipDelayStyle.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -44,6 +45,7 @@
 #include <QImage>
 #include <QPainter>
 #include <QSortFilterProxyModel>
+#include <QStyleFactory>
 #include <QStandardItemModel>
 #include <QSignalSpy>
 #include <QTest>
@@ -51,7 +53,9 @@
 #include <QMouseEvent>
 #include <QTreeView>
 #include <QTreeWidget>
+#include <QVersionNumber>
 
+#include <algorithm>
 #include <functional>
 
 using namespace eMule;
@@ -93,6 +97,58 @@ void sortThrough(QSortFilterProxyModel& proxy, QAbstractItemModel* model,
     proxy.setSourceModel(model);
     proxy.setSortRole(Qt::UserRole);
     proxy.sort(column, order);
+}
+
+// First Qt whose windows11 style only tints a hovered row of an alternating list; older
+// ones fill it with Highlight like a selected one.
+constexpr auto kHoverTintMinQt = "6.12.0";
+
+// Runtime version: the style plugin comes with the Qt we run on.
+bool qtFillsHoveredRow()
+{
+    return QVersionNumber::fromString(QLatin1String(qVersion()))
+        < QVersionNumber::fromString(QLatin1String(kHoverTintMinQt));
+}
+
+/// Contrast of a list cell's text with its fill, as TooltipDelayStyle draws it. 0 = no text seen.
+qreal drawnTextContrast(const TooltipDelayStyle& style, QStyle::State state)
+{
+    QTreeView view;
+    view.setAlternatingRowColors(true);
+
+    QStyleOptionViewItem opt;
+    opt.initFrom(&view);
+    for (const auto group : {QPalette::Active, QPalette::Inactive}) {
+        opt.palette.setColor(group, QPalette::Base, Qt::white);
+        opt.palette.setColor(group, QPalette::Text, Qt::black);
+        opt.palette.setColor(group, QPalette::Highlight, QColor(0, 120, 215));
+        opt.palette.setColor(group, QPalette::HighlightedText, Qt::white);
+    }
+    opt.rect = QRect(0, 0, 200, 60);
+    opt.state = QStyle::State_Enabled | QStyle::State_Active | state;
+    opt.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::Alternate;
+    opt.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+    opt.displayAlignment = Qt::AlignLeft | Qt::AlignVCenter;
+    opt.font.setPixelSize(40);
+    opt.font.setBold(true);
+    opt.fontMetrics = QFontMetrics(opt.font);
+    opt.text = u"HHHH"_s;
+
+    QImage img(opt.rect.size(), QImage::Format_RGB32);
+    img.fill(Qt::white);
+    QPainter painter(&img);
+    painter.setFont(opt.font);
+    style.drawControl(QStyle::CE_ItemViewItem, &opt, &painter, &view);
+    painter.end();
+
+    // right end: fill only, the text is left aligned
+    const QColor fill = img.pixelColor(190, 30);
+    qreal best = 0;
+    for (int y = 10; y < 50; ++y)
+        for (int x = 10; x < 120; ++x)
+            if (const QColor c = img.pixelColor(x, y); c != fill)
+                best = std::max(best, contrastRatio(c, fill));
+    return best;
 }
 
 } // namespace
@@ -152,6 +208,10 @@ private slots:
     void aClientRefreshKeepsRowsInPlace();
     void aDoubleClickSurvivesAClientRefresh();
     void anNzbsFileListArrivesWithoutAReset();
+
+    // --- utils/TooltipDelayStyle.h ------------------------------------------
+    void aSelectedRowStaysReadableOnWindows11();
+    void aHoveredRowStaysReadableOnWindows11();
     void completeSourcesShowPercentOrUnknown();
     void uploadPriorityLabelsMatchMfc();
     void downloadPriorityLabelsMatchMfc();
@@ -2124,6 +2184,31 @@ void tst_ListSorting::anNzbsFileListArrivesWithoutAReset()
     QCOMPARE(removed.size(), 1);
     QCOMPARE(resets.size(), 0);
     QVERIFY(held.isValid());
+}
+
+void tst_ListSorting::aSelectedRowStaysReadableOnWindows11()
+{
+    QStyle* base = QStyleFactory::create(u"windows11"_s);
+    if (!base)
+        QSKIP("no windows11 style here");
+    const TooltipDelayStyle style(base);
+    QCOMPARE_GE(drawnTextContrast(style, QStyle::State_Selected), 3.0);
+    QCOMPARE_GE(drawnTextContrast(style, QStyle::State_Selected | QStyle::State_MouseOver), 3.0);
+}
+
+// Report #70: white text on the hover tint. Needs Qt 6.12 (kHoverTintMinQt), skipped on older.
+void tst_ListSorting::aHoveredRowStaysReadableOnWindows11()
+{
+    if (qtFillsHoveredRow()) {
+        const QByteArray why = QByteArray("needs Qt ") + kHoverTintMinQt + " or newer, running on "
+            + qVersion() + ": older Qt fills a hovered row like a selected one";
+        QSKIP(why.constData());
+    }
+    QStyle* base = QStyleFactory::create(u"windows11"_s);
+    if (!base)
+        QSKIP("no windows11 style here");
+    const TooltipDelayStyle style(base);
+    QCOMPARE_GE(drawnTextContrast(style, QStyle::State_MouseOver), 3.0);   // readableTextOn()'s limit
 }
 
 QTEST_MAIN(tst_ListSorting)

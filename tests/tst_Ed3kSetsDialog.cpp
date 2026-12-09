@@ -129,6 +129,16 @@ void tst_Ed3kSetsDialog::liveStreams()
     QCOMPARE(live->topLevelItem(0)->text(0), QStringLiteral("Test TV"));
     QCOMPARE(live->topLevelItem(0)->text(1), Ed3kSetsDialog::liveStateText(1));
     QCOMPARE(live->topLevelItem(0)->text(2), QStringLiteral("3"));
+    // Help of the button box (platform order): on both tabs, each its own page
+    auto* help = dlg.findChild<QPushButton*>(QStringLiteral("ed3kSetsHelp"));
+    QVERIFY(help);
+    QVERIFY(help->isVisible());
+    QVERIFY(help->toolTip().contains(QStringLiteral("live streams")));
+    dlg.findChild<QTabWidget*>()->setCurrentIndex(0);
+    QVERIFY(help->isVisible());
+    QVERIFY(help->toolTip().contains(QStringLiteral("ed3k sets")));
+    dlg.findChild<QTabWidget*>()->setCurrentIndex(Ed3kSetsDialog::TabLive);
+    QVERIFY(help->toolTip().contains(QStringLiteral("live streams")));
     shoot(dlg, QStringLiteral("ed3k-live.png"));
 }
 

@@ -87,6 +87,9 @@ public:
     /// Reads a .torrent without adding it; works with the engine stopped.
     /// Error: an English reason.
     [[nodiscard]] static std::expected<BtTorrentPreview, QString> inspectTorrentFile(const QByteArray& data);
+    /// The id a magnet (or ed3k:file link with bt=) or .torrent would be added under; empty:
+    /// unreadable. Works with the engine stopped.
+    [[nodiscard]] static QString idOf(const QByteArray& torrentOrMagnet);
     /// Adds a BitTorrent magnet link.
     BtAddResult addMagnet(const QString& uri, const QString& savePath = {}, bool paused = false,
                           std::optional<bool> i2pOnly = std::nullopt,
@@ -167,6 +170,11 @@ public:
     [[nodiscard]] std::optional<BtLayout> layout(const QString& id) const;
     /// Hands a whole piece to libtorrent (it hashes it as if a peer had sent it).
     bool addPiece(const QString& id, int piece, const QByteArray& data);
+    /// Asks libtorrent for its download queue (async); partialPieces() has it a moment later.
+    void requestPartialPieces(const QString& id);
+    /// Pieces with blocks from peers (received or being written) at the last
+    /// requestPartialPieces() answer; empty: no answer yet.
+    [[nodiscard]] QBitArray partialPieces(const QString& id) const;
     /// Asks peers for these pieces first (a held piece waits for them).
     void raisePieces(const QString& id, const QList<int>& pieces);
     /// File @p fileIndex of @p id (-1: the largest playable, else the largest) for a player
@@ -195,12 +203,17 @@ signals:
     void torrentAdded(const QString& id);
     void torrentChanged(const QString& id);
     void torrentRemoved(const QString& id);
+    /// Before torrentRemoved, a user torrent only (no candidate): whether it was complete.
+    void torrentLeft(const QString& id, bool complete);
     /// every wanted byte is there
     void torrentFinished(const QString& id);
+    /// File @p path (absolute) of a user torrent is complete and on disk; before torrentFinished
+    void fileCompleted(const QString& id, const QString& path);
     void statusChanged();
     /// The info dictionary of a magnet arrived.
     void metadataReceived(const QString& id);
-    /// libtorrent's verdict on a piece of a torrent with a join attached.
+    /// libtorrent's verdict on a piece of a torrent (not of a hidden candidate).
+    // was: of a torrent with a join attached only
     void pieceResult(const QString& id, int piece, bool passed);
     /// libtorrent checked the files of a torrent with a join attached; follows the status
     /// update with the checked pieces, so havePieces is current.

@@ -134,12 +134,38 @@ void AddTorrentDialog::onAccepted()
                              tr("Please add at most %1 torrents at a time.").arg(kMaxItems));
         return;
     }
-    sendAll(keys, fileData);
+    confirmAndSend(keys, fileData);
 }
 
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
+
+void AddTorrentDialog::confirmAndSend(const QStringList& keys, const QHash<QString, QByteArray>& fileData)
+{
+    const bool files = m_mode == Mode::Files;
+    QList<gui::KnownTorrentItem> items;
+    for (const QString& key : keys) {
+        items.append(files ? gui::KnownTorrentItem{{}, fileData.value(key), QFileInfo(key).fileName()}
+                           : gui::KnownTorrentItem{key, {}, gui::magnetDisplayName(key)});
+    }
+    setBusy(true);
+    const QPointer<AddTorrentDialog> self(this);
+    gui::confirmKnownTorrents(m_ipc, this, windowTitle(), items,
+                              [self, keys, fileData](const QList<qsizetype>& keep) {
+        if (!self)
+            return;
+        self->setBusy(false);
+        QStringList send;
+        for (const qsizetype i : keep)
+            send << keys.at(i);
+        if (send.isEmpty()) {
+            self->accept();
+            return;
+        }
+        self->sendAll(send, fileData);
+    });
+}
 
 void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QByteArray>& fileData)
 {

@@ -24,6 +24,7 @@ private slots:
     void aBusyDirectoryIsReportedAnyway();
     void otherDirectoriesAreNotReported();
     void aMissingRootIsPolledAndThenWatched();
+    void aVolumeGoneAndBackIsReportedWithoutAnOsEvent();
     void tooManyDirectoriesAtOnceIsAnOverflow();
     void aPollOverflowMayResetTheRoots();
     void aNetworkRootIsPolledEvenWhenWatched();
@@ -130,6 +131,37 @@ void tst_SharedDirWatcher::aMissingRootIsPolledAndThenWatched()
     QTest::qWait(300);
     touch(dir, QStringLiteral("g"));
     QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 5000);
+}
+
+// macOS: an unmounted and remounted volume sends no event and keeps its watch;
+// the presence check reports the root both ways.
+void tst_SharedDirWatcher::aVolumeGoneAndBackIsReportedWithoutAnOsEvent()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("volume"));
+    QDir().mkpath(dir);
+
+    SharedDirWatcher watcher;
+    std::atomic<bool> mounted = true;
+    watcher.setPresenceCheck([&](const QString&) { return mounted.load(); });
+    watcher.setTimings(50, 500, 60000);
+    watcher.setPresenceInterval(50);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QVERIFY(watcher.polledRoots().isEmpty());
+    QSignalSpy changed(&watcher, &SharedDirWatcher::directoryChanged);
+
+    QTest::qWait(300);   // first checks only record the state
+    QCOMPARE(changed.count(), 0);
+
+    mounted = false;
+    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 5000);
+    QTest::qWait(300);
+    QCOMPARE(changed.count(), 1);   // once per change, not per check
+
+    mounted = true;
+    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 2, 5000);
+    QCOMPARE(changed.last().first().toString(), dir);
 }
 
 void tst_SharedDirWatcher::tooManyDirectoriesAtOnceIsAnOverflow()

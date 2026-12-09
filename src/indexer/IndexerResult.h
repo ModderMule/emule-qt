@@ -62,7 +62,7 @@ struct IndexerResult {
     QString poster;
     QString group;
     /// newznab `coverurl`: poster art for movies/TV, shown in Details › Images only.
-    QUrl coverUrl;
+    QUrl coverUrl{};
     /// Shown as a warning colour. Any non-zero flag, until PasswordFlagTally finds
     /// the indexer puts that value on most of its rows.
     bool passwordProtected = false;
@@ -70,7 +70,7 @@ struct IndexerResult {
     /// and not the unknowns (-1, 255, "n/a"). What the fake-file verdict goes by.
     bool passwordStated = false;
     /// The flag as sent ("1", "255", "n/a"). Empty when absent, "0", or a real passphrase.
-    QString passwordFlag;
+    QString passwordFlag{};
 
     /// The passphrase itself, when the feed gave one.
     ///
@@ -79,14 +79,14 @@ struct IndexerResult {
     /// passphrase in the same field, and a few put it in the title as
     /// `Release{{secret}}`. Empty whenever the value was a number or too short to
     /// be anything but a placeholder; see applyAttr().
-    QString password;
+    QString password{};
 
     // -- torznab ------------------------------------------------------------
     // Parsed now, consumed when a BitTorrent module exists. See §7.3.
     int seeders = -1;
     int peers = -1;
-    QUrl magnetUrl;
-    QString infoHash;
+    QUrl magnetUrl{};
+    QString infoHash{};
 
     /// Set by the parser on plain tracker RSS hints (bittorrent enclosure type,
     /// .torrent link, magnet link) or by a URL feed's network override.

@@ -33,6 +33,7 @@ class tst_ClientAnalyzer : public QObject {
 private slots:
     void neutralRecordScoresOne();
     void transferBalanceOnlyWhenItHasSomething();
+    void deficitCappedByRatio();
     void noAgeBonus();
     void fastReaskNeedsThreeAsks();
     void xsExploiter();
@@ -66,6 +67,24 @@ void tst_ClientAnalyzer::transferBalanceOnlyWhenItHasSomething()
     AnalyzerRecord rare;
     rare.addDownloaded(2 * PARTSIZE, true, 5);       // partial 2 + rare 2 = 4 chunks
     QVERIFY(qFuzzyCompare(rare.score(true, FILEREASKTIME), 1.4f));
+}
+
+void tst_ClientAnalyzer::deficitCappedByRatio()
+{
+    AnalyzerRecord r;
+    r.addUploaded(100 * PARTSIZE, false);
+    r.addDownloaded(90 * PARTSIZE, true, 100);   // partial: 1× → gave 90 %
+    QVERIFY(qFuzzyCompare(r.score(true, FILEREASKTIME), 0.9f));   // linear: 1 - 10 × 0.1
+
+    AnalyzerRecord small;
+    small.addUploaded(10 * PARTSIZE, false);
+    small.addDownloaded(9 * PARTSIZE, true, 100);
+    QVERIFY(qFuzzyCompare(small.score(true, FILEREASKTIME), 0.9f));   // linear and cap agree
+
+    AnalyzerRecord few;
+    few.addUploaded(4 * PARTSIZE, false);
+    few.addDownloaded(2 * PARTSIZE, true, 100);  // ratio 0.5 allows -0.5, linear only -0.2
+    QVERIFY(qFuzzyCompare(few.score(true, FILEREASKTIME), 0.8f));
 }
 
 void tst_ClientAnalyzer::noAgeBonus()

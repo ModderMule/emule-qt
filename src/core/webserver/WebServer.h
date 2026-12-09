@@ -32,6 +32,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -155,6 +156,10 @@ struct UsenetStreamSource {
 
     bool complete = false;
 
+    /// Bytes of the download so far; growing renews a player's wait (no 416 while
+    /// the download moves on). 0: not tracked, the wait runs out as before.
+    qint64 progress = 0;
+
     QList<UsenetStreamPiece> pieces;
 
     /// Set when the release can never be streamed: a compressed, solid or
@@ -166,6 +171,12 @@ struct UsenetStreamSource {
 // ---------------------------------------------------------------------------
 // WebServer — JSON REST API server
 // ---------------------------------------------------------------------------
+
+/// The player connection of a preview request (WebServer::streamConnection)
+struct StreamConnection {
+    std::function<void()> drop;    ///< close once queued work is sent
+    std::function<bool()> alive;   ///< false: the player hung up; unset: unknown
+};
 
 class WebServer : public QObject {
     Q_OBJECT
@@ -213,8 +224,9 @@ public:
     void setEd3kFileResolver(Ed3kFileResolver resolver) { m_ed3kFileResolver = std::move(resolver); }
     /// ed3k preview with seeking on (Preferences::downloadSeeking): the download of a 64-hex
     /// root read from an offset, availableEnd = end of the bytes held from there; the call
-    /// has them fetched first (Ed3kDownloads::playFrom). Unset: the file resolver alone.
-    using Ed3kStreamResolver = std::function<UsenetStreamSource(const QString& hexRoot, qint64 offset)>;
+    /// has them fetched first (Ed3kDownloads::playFrom) when @p steer (the newest player of
+    /// that file). Unset: the file resolver alone.
+    using Ed3kStreamResolver = std::function<UsenetStreamSource(const QString& hexRoot, qint64 offset, bool steer)>;
     void setEd3kStreamResolver(Ed3kStreamResolver resolver) { m_ed3kStreamResolver = std::move(resolver); }
 
     /// Torrent preview (/api/v1/torrents/<id>/<file>/preview): file @p fileIndex (-1: the
@@ -347,7 +359,11 @@ private:
     void addEd3kOperations();      // WebServerEd3k.cpp: ed3k downloads
     void addHosterOperations();    // WebServerEd3k.cpp: hoster downloads
     void addHosterProxyOperations();   // same file: hoster proxy, both sides
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+    void addHosterUploadOperations();  // same file: uploads to hosters (local builds)
+#endif
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
+    void addIndexerAccountOperations();   // WebServerIndexer.cpp: add/edit/remove/test accounts
     void registerApiRoutes();
     void registerEventRoute();
     void registerDocsRoutes();
@@ -433,11 +449,12 @@ private:
     /// @p probe(offset) runs on every poll and as the stream reads on: it may renew
     /// what makes the bytes come (a Usenet stream boost, a download's stream focus).
     /// Not found: 404; a notSeekableReason: 406. @p what prefixes the log lines.
-    /// @p dropConnection closes the connection of a stream that ends short.
+    /// @p conn closes the connection of a stream that ends short; a wait ends when the
+    /// player hung up (a seek), so its probe stops steering the download.
     void serveWhenAvailable(std::shared_ptr<QHttpServerResponder> responder,
                             std::function<UsenetStreamSource(qint64 offset)> probe,
                             const QByteArray& rangeHeader, int waitMs, const QString& what,
-                            std::function<void()> dropConnection);
+                            StreamConnection conn);
 
     /// Preview of an unfinished download: @p alwaysFetch (Usenet, hoster, BitTorrent: a click is a
     /// request for those bytes) or "Enable seeking in downloads": @p
@@ -447,7 +464,7 @@ private:
     void serveDownloadPreview(std::shared_ptr<QHttpServerResponder> responder,
                               std::function<UsenetStreamSource(bool fetch, qint64 offset)> resolve,
                               const QByteArray& rangeHeader, int waitMs, const QString& what,
-                              bool alwaysFetch, std::function<void()> dropConnection);
+                              bool alwaysFetch, StreamConnection conn);
 
     /// Answer with the whole window the Range asks for (none: 200, the whole file),
     /// streamed off disk as @p now and later probes say it is there. Content-Length is
@@ -456,7 +473,7 @@ private:
     void streamWindow(QHttpServerResponder& responder, const UsenetStreamSource& now,
                       const std::function<UsenetStreamSource(qint64 offset)>& probe,
                       const QByteArray& rangeHeader, int waitMs, const QString& what,
-                      std::function<void()> dropConnection);
+                      StreamConnection conn);
 
     /// A Range request against what a source holds (planRange)
     struct PreviewWindow {
@@ -489,9 +506,16 @@ private:
                                                  qint64 availableEnd,
                                                  const QByteArray& rangeHeader);
 
-    /// Closes the connection of @p req once queued work is done: a streamed body that
-    /// ends short of its Content-Length would leave the player waiting on the rest.
-    [[nodiscard]] std::function<void()> connectionDropper(const QHttpServerRequest& req);
+    /// The connection of @p req: drop() closes it once queued work is done (a streamed
+    /// body that ends short of its Content-Length would leave the player waiting on the
+    /// rest); alive() is false once the player hung up.
+    [[nodiscard]] StreamConnection streamConnection(const QHttpServerRequest& req);
+
+    /// Players reading one download (@p key): a seek opens a new request while the old one
+    /// may still be open. Only the newest request still running steers what is fetched
+    /// first, else the focus jumps between both. The claim lives as long as its probe.
+    [[nodiscard]] std::shared_ptr<const int> claimPlayer(const QString& key);
+    [[nodiscard]] bool steersPlayer(const QString& key, const int* claim) const;
 
     // Endpoint handlers — Incoming folder browsing
     //
@@ -852,6 +876,7 @@ private:
     // ed3k download file resolver (injected by DaemonApp; null without ed3k)
     Ed3kFileResolver m_ed3kFileResolver;
     Ed3kStreamResolver m_ed3kStreamResolver;
+    std::map<QString, std::vector<std::weak_ptr<const int>>> m_playerClaims;   // claimPlayer
     BtStreamResolver m_btStreamResolver;
     ArchiveLister m_archiveLister;
     HosterStreamResolver m_hosterStreamResolver;

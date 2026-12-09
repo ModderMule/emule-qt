@@ -6,9 +6,13 @@
 #include "prefs/Preferences.h"
 #include "utils/Appearance.h"
 
+#include <QLineEdit>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 using namespace eMule;
@@ -18,6 +22,7 @@ class TestIrcTabActivity : public QObject {
 
 private slots:
     void joinIsSoftMessageIsRed();
+    void sendOnlyWhereItGoes();
 };
 
 namespace {
@@ -86,6 +91,50 @@ void TestIrcTabActivity::joinIsSoftMessageIsRed()
     QCOMPARE(tabs->tabBar()->tabTextColor(a), QColor());
     QCOMPARE(unread.count(), 2);
     QCOMPARE(unread.last().first().toBool(), false);
+}
+
+void TestIrcTabActivity::sendOnlyWhereItGoes()
+{
+    QTcpServer irc;
+    QVERIFY(irc.listen(QHostAddress::LocalHost));
+    thePrefs.setIrcServer(QStringLiteral("127.0.0.1:%1").arg(irc.serverPort()));
+    thePrefs.setIrcNick(QStringLiteral("tester"));
+    IrcPanel panel;
+    auto* input = panel.findChild<QLineEdit*>();
+    QPushButton* send = nullptr;
+    for (auto* b : panel.findChildren<QPushButton*>())
+        if (b->text() == QStringLiteral("Send"))
+            send = b;
+    QVERIFY(input && send);
+
+    // offline: greyed, Enter keeps the line
+    input->setText(QStringLiteral("hello"));
+    QVERIFY(!send->isEnabled());
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(input->text(), QStringLiteral("hello"));
+
+    QVERIFY(QMetaObject::invokeMethod(&panel, "onConnectClicked"));
+    QTRY_VERIFY(send->isEnabled());   // Status: a raw line
+    input->setText(QStringLiteral("/me waves"));
+    QVERIFY(!send->isEnabled());      // no channel to wave in
+
+    invoke(panel, "onUserJoined", QStringLiteral("#a"), QStringLiteral("tester"));
+    QVERIFY(send->isEnabled());
+    QTest::keyClick(input, Qt::Key_Return);
+    QVERIFY(input->text().isEmpty());
+    QVERIFY(!send->isEnabled());
+
+    // kicked: text goes nowhere, a command still does
+    QVERIFY(QMetaObject::invokeMethod(&panel, "onUserKicked", Q_ARG(QString, QStringLiteral("#a")),
+                                      Q_ARG(QString, QStringLiteral("tester")), Q_ARG(QString, QStringLiteral("op")),
+                                      Q_ARG(QString, QString())));
+    input->setText(QStringLiteral("hello"));
+    QVERIFY(!send->isEnabled());
+    input->setText(QStringLiteral("/join #a"));
+    QVERIFY(send->isEnabled());
+
+    QVERIFY(QMetaObject::invokeMethod(&panel, "onConnectClicked"));   // disconnects
+    QVERIFY(!send->isEnabled());
 }
 
 QTEST_MAIN(TestIrcTabActivity)

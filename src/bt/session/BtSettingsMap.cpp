@@ -87,7 +87,9 @@ lt::settings_pack BtSettingsMap::toPack(const BtSettings& s)
                                 | lt::alert_category::tracker | lt::alert_category::performance_warning
                                 | lt::alert_category::dht | lt::alert_category::ip_block
                                 // piece_finished_alert, for an ed3k join
-                                | lt::alert_category::piece_progress;
+                                | lt::alert_category::piece_progress
+                                // file_completed_alert: a torrent's complete files are shared before it ends
+                                | lt::alert_category::file_progress;
     // Torrent Verbose + peer connect log: connect failures, disconnects, peer errors
     if (s.peerConnectLog)
         mask |= lt::alert_category::connect | lt::alert_category::peer;

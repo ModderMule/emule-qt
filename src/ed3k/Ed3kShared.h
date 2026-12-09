@@ -63,15 +63,15 @@ struct SharedEntry {
     ::ed3k::UploadPriority priority = ::ed3k::UploadPriority::Normal;
     /// the user's own rating (0 none, 1..5) and comment: its NOTE record (Protocol.md §10.7)
     std::uint32_t rating = 0;
-    QString comment;
+    QString comment{};
     /// media length in seconds and kbit/s of its keyword record (FileInfo), 0 = unknown
     std::uint32_t duration = 0;
     std::uint32_t bitrate = 0;
     /// media tags of its keyword record (FileInfo §5.4, cut to 128 B, codec 32 B); empty = unknown
-    QString artist;
-    QString album;
-    QString title;
-    QString codec;
+    QString artist{};
+    QString album{};
+    QString title{};
+    QString codec{};
     /// hashed while eD2K was disabled (KnownFile::isEd3kOnly): no ed2k name, no ALIAS
     bool ed3kOnly = false;
     /// the share list's date of it (secs, stat'ed off the main thread); 0 = unknown
@@ -248,7 +248,8 @@ protected:
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     void onBlobFetched(const QString& owner, int member, const ::ed3k::Root& root, const QByteArray& data) override;
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
-    [[nodiscard]] bool sharedGone(const Shared& s) const override;
+    [[nodiscard]] GoneCheck goneCheck(const Shared& s) const override;
+    [[nodiscard]] bool sharedGone(const Shared& s, const FileStat& stat) const override;
     [[nodiscard]] ::ed3k::UploadPriority uploadPriority(const Shared& s) const override;
     [[nodiscard]] bool powerShared(const Shared& s) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
@@ -276,7 +277,7 @@ private:
         qint64 diskOffset = -1; ///< in shared-hashes.dat; -1: not stored
         quint32 diskLen = 0;
         QByteArray diskCheck;   ///< MD5 of the stored values (a torn write reads as a miss)
-        QByteArray ed2k;        ///< eD2K hash of a path-keyed entry, when hashed for it
+        QByteArray ed2k{};      ///< eD2K hash of a path-keyed entry, when hashed for it
     };
     struct File {
         SharedEntry entry;
@@ -291,15 +292,17 @@ private:
         bool declined = false;   ///< shared, not published: declined (decline.txt)
         int rehashTries = 0;    ///< hashes that failed (unreadable)
         bool aliasOnly = false; ///< only its `ed2k` ALIAS (setAliasOnlyFiles), never served here
-        bool aliasWaits = false;   ///< alias-only: its root not shared yet, tried again
+        bool aliasWaits = false;   ///< ALIAS refused (alias-only: its root not shared yet), tried again
         int aliasTries = 0;        ///< alias-only: refused for that; the first retry is soon
+        bool aliasQueued = false;  ///< in m_aliasPending: its `ed2k` ALIAS goes out with a batch
     };
 
     /// File::mtimeMs not read yet: hashNext stats it (no disk on add, #200)
     static constexpr qint64 kMtimeUnknown = std::numeric_limits<qint64>::min();
 
     /// @p aliasOnly: setAliasOnlyFiles (not served, its `ed2k` ALIAS only)
-    void add(const SharedEntry& entry, bool aliasOnly = false);
+    /// @p stat: of its file, just taken on a worker.
+    void add(const SharedEntry& entry, bool aliasOnly = false, const FileStat* stat = nullptr);
     /// The cached ms date of @p entry when the share list's date says it is that file
     /// (same size, same second): no stat needed. nullopt: unknown, or a date to stat.
     [[nodiscard]] std::optional<qint64> listedDateMs(const SharedEntry& entry, bool byPath, bool aliasOnly) const;
@@ -311,6 +314,13 @@ private:
     void share(File& f, Hashed& h);
     /// The records of shared @p f: source and keywords, note, `ed2k` ALIAS (none when declined).
     void publishFile(File& f, const ::ed3k::Root& root, std::uint64_t size);
+    /// The `ed2k` ALIAS of shared @p f queued: a share-list scan of thousands of files
+    /// published them all in one main-thread pass (report 82: 8 s core stall)
+    void queueEd2kAlias(File& f, const QByteArray& md4);
+    /// up to kAliasBatch queued ALIAS records out; the rest on the next turn
+    void drainEd2kAliases();
+    /// The `ed2k` ALIAS of a shared file; refused: aliasWaits, tried again each minute.
+    void publishEd2kAlias(File& f, const ::ed3k::Root& root, std::uint64_t size);
     /// Alias-only @p f: its `ed2k` ALIAS of @p h (no hash for eD2K: nothing). Its root not
     /// shared (yet): tried again by the priority timer.
     void publishAliasOnly(File& f, const Hashed& h);
@@ -322,6 +332,7 @@ private:
     void enqueueHash(File& f);
     /// one file per disk in flight
     void hashNext();
+    void startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume);
     /// files waiting, all disks
     [[nodiscard]] std::size_t hashQueueSize() const;
     /// the disk of @p path (cached per directory)
@@ -411,11 +422,14 @@ private:
     bool m_pruning = false;
     qint64 m_prunedAtMs = 0;
     int m_rehashMs = kRehashMs;
-    /// reported by sharedGone() (const): handled on the next turn
-    mutable std::set<QByteArray> m_suspects;
+    /// reported by sharedGone() (const), with what it saw: handled on the next turn
+    mutable std::map<QByteArray, std::optional<FileStat>> m_suspects;
     mutable QTimer m_recheckTimer;
     QTimer m_priorityTimer;
     QTimer m_aliasRetry;   ///< alias-only files whose join shares the root a moment later
+    bool m_aliasBusy = false;   ///< engine refused an ALIAS with Busy in this refreshPriorities pass
+    std::deque<QByteArray> m_aliasPending;   ///< MD4s of queueEd2kAlias, in order
+    QTimer m_aliasDrain;   ///< drainEd2kAliases, one batch per turn
     QTimer m_stoppedSave;  ///< primeStopped: the index saved once a burst is over
     bool m_stoppedDirty = false;   ///< primeStopped changed the index, not saved yet
     bool m_cacheLoaded = false;   ///< loadCache() ran: m_cache holds the index (stop() keeps it)

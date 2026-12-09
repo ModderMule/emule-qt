@@ -30,10 +30,12 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QThread>
 #include "utils/Exceptions.h"
 
 #include <QTest>
@@ -124,6 +126,7 @@ private slots:
     void processHelloPacket_kadRouteHashMustMatch();
     void outOfPartReqs_onlyEndsARunningTransfer();
     void leavingDownloading_releasesTheBlockReservations();
+    void playerWaiting_asksLittleAheadAndFromItsWindow();
     void unaskedBlockData_endsTheTransferAfterTooMuchOfIt();
     void twoFruitlessSessions_pauseTheSource();
     void fruitlessPause_survivesAReconnectByUserHash();
@@ -208,6 +211,8 @@ private slots:
     // Phase 3 tests — download
     void setDownloadState_emitsSignalPhase3();
     void calculateDownloadRate_computation();
+    void calculateDownloadRate_catchesUpWithinFiveSeconds();
+    void upDatarateRecent_catchesUpWithinFiveSeconds();
     void clearDownloadBlockRequests_cleansUp();
     void unzip_decompresses();
     void unzip_capsABomb();
@@ -2419,6 +2424,40 @@ void tst_UpDownClient::calculateDownloadRate_computation()
     QCOMPARE(rate, 0u);
 }
 
+void tst_UpDownClient::calculateDownloadRate_catchesUpWithinFiveSeconds()
+{
+    // New source: 2 s of nothing (requests, slow start), then 10 KB per 100 ms tick
+    struct Exposer : UpDownClient { using UpDownClient::accumulateDownBytes; };
+    Exposer client;
+    QElapsedTimer t;
+    t.start();
+    uint32 rate = 0;
+    while (t.elapsed() < 5000) {
+        if (t.elapsed() >= 2000)
+            client.accumulateDownBytes(10'000);
+        rate = client.calculateDownloadRate();
+        QThread::msleep(100);
+    }
+    // ~100 KB/s minus sleep overshoot; the old 50 s window gave ~60 %
+    QVERIFY2(rate > 85'000 && rate < 110'000, qPrintable(QString::number(rate)));
+}
+
+void tst_UpDownClient::upDatarateRecent_catchesUpWithinFiveSeconds()
+{
+    // 20 KB/s for 3 s, then 100 KB/s for 5 s (10 KB per 100 ms tick)
+    struct Exposer : UpDownClient { using UpDownClient::addUpRateSample; };
+    Exposer client;
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 8000) {
+        client.addUpRateSample(t.elapsed() < 3000 ? 2'000 : 10'000, getTickCount());
+        QThread::msleep(100);
+    }
+    const uint32 rate = client.upDatarateRecent();
+    // ~100 KB/s minus sleep overshoot; the 10 s window of upDatarate() is still ~70 %
+    QVERIFY2(rate > 85'000 && rate < 110'000, qPrintable(QString::number(rate)));
+}
+
 void tst_UpDownClient::clearDownloadBlockRequests_cleansUp()
 {
     UpDownClient client;
@@ -3933,6 +3972,72 @@ struct DownloadingPair {
 
 // MFC SetDownloadState clears them (srchybrid/DownloadClient.cpp:687). They used to stay
 // reserved until the source disconnected, so nobody else was given those blocks.
+// A player waits for bytes (PartFile::playFrom): eD2K cannot take a request back, so the
+// source is asked little ahead, and blocks reserved but never asked outside the player's
+// window go back (each seek used to queue behind 3 × blockCount blocks)
+void tst_UpDownClient::playerWaiting_asksLittleAheadAndFromItsWindow()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    auto* sock = new ClientReqSocket();
+    sock->connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(sock->waitForConnected(5000));
+    const auto teardown = qScopeGuard([&] {
+        sock->deleteLater();
+        QCoreApplication::processEvents();
+    });
+
+    const uint64 seek = PARTSIZE * 2 + 1000;
+    auto inWindow = [](const Pending_Block_Struct* p, const Gap& w) {
+        return p->block->endOffset >= w.start && p->block->startOffset <= w.end;
+    };
+
+    {
+        // nothing asked yet: two blocks, both the player's
+        DownloadingPair p;
+        p.client.setSocket(sock);
+        p.client.setDownloadState(DownloadState::Downloading);
+        QCOMPARE(p.file.playFrom(seek), seek);
+        const auto window = p.file.playerWindow();
+        QVERIFY(window);
+        QCOMPARE(window->start, seek);
+        p.client.sendBlockRequests();
+        QCOMPARE(p.client.pendingBlocks().size(), size_t{2});
+        for (const auto* pending : p.client.pendingBlocks()) {
+            QVERIFY(pending->queued);
+            QVERIFY(inWindow(pending, *window));
+        }
+        p.client.setSocket(nullptr);
+    }
+    {
+        // asked before the seek: what was sent stays, what was only reserved goes back
+        DownloadingPair p;
+        p.client.setSocket(sock);
+        p.client.setDownloadState(DownloadState::Downloading);
+        p.client.sendBlockRequests();
+        p.client.createBlockRequests(3);
+        std::vector<const Pending_Block_Struct*> sent;
+        for (const auto* pending : p.client.pendingBlocks()) {
+            if (pending->queued)
+                sent.push_back(pending);
+        }
+        QVERIFY(!sent.empty());
+        QVERIFY(p.client.pendingBlocks().size() > sent.size());
+        QCOMPARE(p.file.playFrom(seek), seek);
+        const auto window = p.file.playerWindow();
+        QVERIFY(window);
+        p.client.sendBlockRequests();
+        // what was asked stays; anything else is the player's
+        for (const auto* pending : p.client.pendingBlocks())
+            QVERIFY(std::ranges::find(sent, pending) != sent.end() || inWindow(pending, *window));
+        QVERIFY(std::ranges::all_of(sent, [&](const auto* b) {
+            return std::ranges::find(p.client.pendingBlocks(), b) != p.client.pendingBlocks().end();
+        }));
+        QCOMPARE(p.file.requestedBlockList().size(), p.client.pendingBlocks().size());
+        p.client.setSocket(nullptr);
+    }
+}
+
 void tst_UpDownClient::leavingDownloading_releasesTheBlockReservations()
 {
     DownloadingPair p;

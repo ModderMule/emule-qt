@@ -91,11 +91,16 @@ private slots:
     // Incremental reload, hashing retries, the watcher
     void kadPublishTimes_surviveARestartUntilTheFilesChange();
     void kadPublishStore_roundTripAndDamage();
+    void kadSourcePublish_dueAgainWhenAdvertisedIPv6Changes();
+    void kadSourcePublish_dueAgainWhenKadIPv4Changes();
     void hashing_aFileChangedSinceTheScanIsNotAFailure();
     void hashFailure_givenUpSurvivesARestart();
     void hashOrder_coldStartTakesTheSmallFilesFirst();
     void hashing_volumesRunSideBySideOneVolumeInSequence();
     void hashing_bigFilesAreNotHandedOutAhead();
+    void hashProgress_countsTheRunByBytes();
+    void hashProgress_fullRehashCounts();
+    void hashEta_slowestDiskDecides();
     void hashing_laterVolumeDoesNotWalkEarlierQueue();
     void reload_nameWithWindowsReservedCharsIsNotRehashed();
     void reload_eD2kDisabledListsNewFilesForEd3kAlone();
@@ -106,6 +111,7 @@ private slots:
     void reload_leavesUnchangedFilesAlone();
     void reload_aShiftedDateOnALocalTimeVolumeIsNotAChangedFile();
     void reload_followsDeleteChangeAndRename();
+    void reload_aVolumeGoneAndBackRejoinsWithoutHashing();
     void incomingTree_sharesSubfoldersButNotOwnOnes();
     void incomingTree_otherDirsStayFlat();
     void stillWriting_keepsATorrentOutUntilDone();
@@ -1106,6 +1112,75 @@ void tst_SharedFileList::kadPublishTimes_surviveARestartUntilTheFilesChange()
     }
 }
 
+void tst_SharedFileList::kadSourcePublish_dueAgainWhenAdvertisedIPv6Changes()
+{
+    // source records carry our IPv6 (TAG_IPV6): a new one makes every file due (aMule)
+    ShareEnv env;
+    env.put(QStringLiteral("alpha.bin"), QByteArray(700, 'a'));
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+    KnownFile* file = nullptr;
+    shared.forEachFile([&](KnownFile* f) { file = f; });
+    QVERIFY(file);
+
+    const bool hadAssume = thePrefs.ipv6AssumeReachable();
+    SharedFileList* hadList = theApp.sharedFileList;
+    thePrefs.setIpv6AssumeReachable(true);
+    theApp.sharedFileList = &shared;
+    const auto restore = qScopeGuard([&] {
+        theApp.setPublicIPv6Override(Address{});
+        theApp.sharedFileList = hadList;
+        thePrefs.setIpv6AssumeReachable(hadAssume);
+    });
+
+    const time_t later = std::time(nullptr) + 3600;
+    const Address a = Address::fromString(QStringLiteral("2606:4700::42"));
+    theApp.setPublicIPv6Override(a);
+    file->setLastPublishTimeKadSrc(later);
+    theApp.setPublicIPv6Override(a);   // unchanged: stays published
+    QCOMPARE(file->lastPublishTimeKadSrc(), later);
+    theApp.setPublicIPv6Override(Address::fromString(QStringLiteral("2606:4700::43")));
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+    file->setLastPublishTimeKadSrc(later);
+    theApp.setPublicIPv6Override(Address{});   // withdrawn: the records name it, due too
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+}
+
+void tst_SharedFileList::kadSourcePublish_dueAgainWhenKadIPv4Changes()
+{
+    // the storing node keeps the IPv4 the publish came from: a new one makes every file due
+    ShareEnv env;
+    env.put(QStringLiteral("alpha.bin"), QByteArray(700, 'a'));
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+    KnownFile* file = nullptr;
+    shared.forEachFile([&](KnownFile* f) { file = f; });
+    QVERIFY(file);
+
+    SharedFileList* hadList = theApp.sharedFileList;
+    theApp.sharedFileList = &shared;
+    kad::Kademlia kad;
+    kad.start();
+    const auto restore = qScopeGuard([&] {
+        kad.getPrefs()->setIPAddress(0);
+        kad.stop();
+        theApp.sharedFileList = hadList;
+    });
+
+    const time_t later = std::time(nullptr) + 3600;
+    kad.getPrefs()->setIPAddress(0);
+    kad.getPrefs()->setIPAddress(0x2D010101);   // first address: nothing published yet
+    file->setLastPublishTimeKadSrc(later);
+    kad.getPrefs()->setIPAddress(0x2D010101);   // unchanged: stays published
+    QCOMPARE(file->lastPublishTimeKadSrc(), later);
+    kad.getPrefs()->setIPAddress(0x2D010102);
+    QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+}
+
 void tst_SharedFileList::kadPublishStore_roundTripAndDamage()
 {
     eMule::testing::TempDir tmp;
@@ -1277,6 +1352,41 @@ void tst_SharedFileList::reload_followsDeleteChangeAndRename()
     QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, grown) != nullptr, 10000);
     QVERIFY(QByteArray(reinterpret_cast<const char*>(sharedAt(shared, grown)->fileHash()), 16) != grownHash);
     QCOMPARE(shared.getCount(), 2);
+}
+
+// An external volume unmounted and mounted again: its files leave, then rejoin from
+// known.met, the same records, nothing hashed.
+void tst_SharedFileList::reload_aVolumeGoneAndBackRejoinsWithoutHashing()
+{
+    ShareEnv env;
+    const QString a = env.put(QStringLiteral("movie.mkv"), QByteArray(900, 'm'));
+    const QString b = env.put(QStringLiteral("song.mp3"), QByteArray(700, 's'));
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
+    KnownFile* const fileA = sharedAt(shared, a);
+    KnownFile* const fileB = sharedAt(shared, b);
+    QVERIFY(fileA && fileB);
+
+    // unmounted: the share directory is not there
+    const QString away = env.shareDir + QStringLiteral(" (unmounted)");
+    QVERIFY(QDir().rename(env.shareDir, away));
+    RESCAN(shared, reload());
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 0, 10000);
+    QCOMPARE(knownFiles.count(), size_t{2});   // the records stay
+
+    // mounted again
+    QSignalSpy added(&shared, &SharedFileList::fileAdded);
+    QVERIFY(QDir().rename(away, env.shareDir));
+    RESCAN(shared, rescanDirectory(env.shareDir));
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
+    QCOMPARE(sharedAt(shared, a), fileA);
+    QCOMPARE(sharedAt(shared, b), fileB);
+    QCOMPARE(shared.getHashingCount(), 0);
+    QCOMPARE(knownFiles.count(), size_t{2});
 }
 
 // #124: incoming shared with its subfolders; hidden and the app's own folders not. A
@@ -1457,7 +1567,7 @@ void tst_SharedFileList::hashFailure_isRetriedThenRememberedUntilTheFileChanges(
 {
 #ifdef Q_OS_WIN
     QSKIP("needs POSIX permissions to make a file unreadable");
-#endif
+#else
     ShareEnv env;
     const QString locked = env.put(QStringLiteral("locked.bin"), QByteArray(400, 'l'));
     QVERIFY(QFile::setPermissions(locked, QFileDevice::Permissions{}));
@@ -1491,6 +1601,7 @@ void tst_SharedFileList::hashFailure_isRetriedThenRememberedUntilTheFileChanges(
     RESCAN(shared, reload());
     QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
     QVERIFY(!shared.m_hashFailures.contains(key));
+#endif
 }
 
 void tst_SharedFileList::hashing_aFileChangedSinceTheScanIsNotAFailure()
@@ -1734,6 +1845,107 @@ void tst_SharedFileList::hashing_bigFilesAreNotHandedOutAhead()
     QCOMPARE(shared.m_hashing.size(), 2);
     QCOMPARE(shared.getHashingCount(), 3);
     QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 3, 60000);
+}
+
+// Waiting, read and dropped work: done + left is the run; a new run starts at 0.
+void tst_SharedFileList::hashProgress_countsTheRunByBytes()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(!writeFile(dir, QStringLiteral("f%1.bin").arg(i), QByteArray(1000, char('a' + i))).isEmpty());
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(dir);
+    thePrefs.setSharedDirs({});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    QCOMPARE(shared.hashProgress().percent(), 100);   // nothing to do
+
+    RESCAN(shared, reload());
+    HashProgress p = shared.hashProgress();
+    QCOMPARE(p.files, 4);
+    QCOMPARE(p.disks.size(), size_t{1});
+    // bytesRead() of the worker may move some of it to done already
+    QCOMPARE(p.disks[0].done + p.disks[0].left, 4 * hashWork(1000));
+
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getHashingCount(), 0, 10000);
+    p = shared.hashProgress();
+    QCOMPARE(p.disks[0].done, 4 * hashWork(1000));
+    QCOMPARE(p.disks[0].left, uint64{0});
+    QCOMPARE(p.percent(), 100);
+
+    // a new run: done starts again; a file dropped unread is not done
+    {
+        QMutexLocker locker(&shared.m_hashMutex);
+        shared.queueForHash({dir, QStringLiteral("gone.bin"), {}, SharedFileList::pathKey(dir + QStringLiteral("/gone.bin")),
+                             500, 0, QStringLiteral("x")});
+    }
+    p = shared.hashProgress();
+    QCOMPARE(p.files, 1);
+    QCOMPARE(p.percent(), 0);
+    {
+        QMutexLocker locker(&shared.m_hashMutex);
+        shared.hashNextFile();
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getHashingCount(), 0, 10000);
+    for (const HashProgress::Disk& d : shared.hashProgress().disks) {
+        QCOMPARE(d.done, uint64{0});
+        QCOMPARE(d.left, uint64{0});
+    }
+}
+
+void tst_SharedFileList::hashProgress_fullRehashCounts()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(!writeFile(dir, QStringLiteral("r%1.bin").arg(i), QByteArray(700, char('a' + i))).isEmpty());
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(dir);
+    thePrefs.setSharedDirs({});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 3, 10000);
+
+    QCOMPARE(shared.rehashAllFiles(), 3);
+    const HashProgress p = shared.hashProgress();
+    QCOMPARE(p.files, 3);
+    uint64 all = 0;
+    for (const HashProgress::Disk& d : p.disks)
+        all += d.done + d.left;
+    QCOMPARE(all, 3 * hashWork(700));
+    QTRY_VERIFY_WITH_TIMEOUT(!shared.isRehashingAllFiles(), 10000);
+    for (const HashProgress::Disk& d : shared.hashProgress().disks)
+        QCOMPARE(d.left, uint64{0});
+}
+
+void tst_SharedFileList::hashEta_slowestDiskDecides()
+{
+    const int fast = 0;
+    const int slow = 0;
+    HashEtaEstimator eta;
+    const auto at = [&](qint64 ms, uint64 fastDone, uint64 fastLeft, uint64 slowDone, uint64 slowLeft) {
+        HashProgress p;
+        p.files = 2;
+        p.disks = {{&fast, fastDone, fastLeft}, {&slow, slowDone, slowLeft}};
+        eta.sample(p, ms);
+        return eta.secondsLeft();
+    };
+    QCOMPARE(at(0, 0, 1000, 0, 1000), -1);               // no speed yet
+    QCOMPARE(at(1000, 100, 900, 10, 990), -1);           // too short to tell
+    QCOMPARE(at(10000, 1000, 0, 100, 900), 90);          // fast disk done, slow: 10/s
+    QCOMPARE(at(20000, 1000, 0, 300, 700), 46);          // 15/s over the window
+    // stalled for the whole window: not known
+    for (qint64 ms = 21000; ms <= 81000; ms += 1000)
+        static_cast<void>(at(ms, 1000, 0, 300, 700));
+    QCOMPARE(eta.secondsLeft(), -1);
+    // a new run forgets the old speed; the end is 0
+    QCOMPARE(at(82000, 0, 100, 0, 100), -1);
+    eta.sample({}, 83000);
+    QCOMPARE(eta.secondsLeft(), 0);
 }
 
 // A name Windows would not allow stays as it is in the record. Changed to '-', it

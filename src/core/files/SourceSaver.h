@@ -17,6 +17,7 @@
 #include "net/Address.h"
 #include "utils/Types.h"
 
+#include <QByteArray>
 #include <QString>
 #include <QStringView>
 
@@ -138,12 +139,18 @@ public:
     /// Read a list file. A missing file yields an empty vector without logging.
     [[nodiscard]] static std::vector<SavedSource> read(const QString& path,
                                                       bool dropExpired = true);
+    /// Parse a whole list file's bytes.
+    [[nodiscard]] static std::vector<SavedSource> parse(const QByteArray& data,
+                                                       bool dropExpired = true);
 
     /// Write a list file atomically (temp + rename), creating the directory if needed.
     /// @p ed2kLink goes into the second header line, as MorphXT does, purely as a
     /// met-recovery aid — neither parser reads it back.
     static bool write(const QString& path, const std::vector<SavedSource>& records,
                       const QString& ed2kLink);
+    /// The bytes write() puts on disk.
+    [[nodiscard]] static QByteArray encode(const std::vector<SavedSource>& records,
+                                           const QString& ed2kLink);
 
     /// "yymmddhhmm" @p minutesFromNow in the future, local time (MorphXT CalcExpiration).
     [[nodiscard]] static QString calcExpiration(int minutesFromNow);
@@ -166,7 +173,9 @@ public:
     SourceSaver();
 
     /// Periodic tick from PartFile::process(). Honours the 10-minute resave timer and the
-    /// 60-minute reload timer. Returns true when a list was written.
+    /// 60-minute reload timer. Returns true when a save was queued or started.
+    /// No disk I/O on the calling thread: the list is read once on the pool, writes go
+    /// through BackgroundFileWriter (report 83: QFile::open stalled the core 8.8 s).
     bool process(PartFile* file);
 
     /// Write now, ignoring the resave timer — the clean-shutdown path, where the live source
@@ -199,6 +208,12 @@ private:
                                                                const QString& expiration);
     static void mergePrevious(std::vector<SavedSource>& out,
                               const std::vector<SavedSource>& previous, int maxToSave);
+    /// Merges the live sources into the cached list and queues its write; @p previous
+    /// gets the cached list before the merge (expired entries dropped).
+    void saveCached(PartFile* file, std::vector<SavedSource>& previous);
+    /// Pool read done: cache @p records, save, inject them when @p reload.
+    void loaded(PartFile* file, std::vector<SavedSource> records, bool reload);
+    [[nodiscard]] static QString ed2kLinkFor(const PartFile* file);
     [[nodiscard]] static int injectRecords(PartFile* file,
                                            const std::vector<SavedSource>& records);
     [[nodiscard]] static int32 jitter();
@@ -207,6 +222,9 @@ private:
 
     uint64 m_lastSaved  = 0;
     uint64 m_lastLoaded = 0;
+    /// What the list file holds (or will once queued writes land); nullopt: not read yet.
+    std::optional<std::vector<SavedSource>> m_cache;
+    bool m_loadBusy = false;   ///< pool read in flight
 };
 
 } // namespace eMule

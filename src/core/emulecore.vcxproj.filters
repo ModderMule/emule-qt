@@ -66,6 +66,9 @@
     <ClCompile Include="archive\ExternalUnpacker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="archive\ArchiveVolumeWriter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="archive\ArchiveUnpack.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -351,6 +354,12 @@
     <ClCompile Include="files\KnownFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\DownloadHistory.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="files\SimilarNames.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\KnownFileList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -502,6 +511,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\FolderList.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\CandidateName.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\PathUtils.cpp">
@@ -881,6 +893,9 @@
     <ClInclude Include="archive\ExternalUnpacker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="archive\ArchiveVolumeWriter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="net\HttpDefaults.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -945,6 +960,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\ArgStr.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CounterRate.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\CreditsText.h">
@@ -1083,6 +1101,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="geo\IP2Country.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="transfer\EndgameTrim.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="transfer\ImportParts.h">
@@ -1244,6 +1265,12 @@
     <QtMoc Include="files\KnownFile.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="files\DownloadHistory.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\SimilarNames.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="files\KnownFileList.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1391,6 +1418,9 @@
     <ClInclude Include="utils\BackgroundFileWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="files\HashProgress.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="files\SideHasher.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1413,6 +1443,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FolderList.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CandidateName.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PathUtils.h">

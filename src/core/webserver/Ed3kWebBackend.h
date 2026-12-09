@@ -24,6 +24,10 @@ public:
     /// GetEd3kStatus (running, nodeId, contacts, router, users, rates, endpoints…); empty: unknown.
     [[nodiscard]] virtual QCborMap status() const { return {}; }
 
+    /// The connected peers that stated a credit address: [{node (hex), address (0x…), queued, proved}].
+    /// Read live, kept nowhere (credit.md §9).
+    [[nodiscard]] virtual QCborArray creditPeers() const { return {}; }
+
     struct AddResult {
         QString root;    ///< 64 hex; empty on failure
         QString error;   ///< English

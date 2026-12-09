@@ -66,6 +66,7 @@
 #include "client/UpDownClient.h"
 #include "files/KnownFile.h"
 #include "files/KnownFileList.h"
+#include "files/SimilarNames.h"
 #include "files/PartFileConvert.h"
 #include "files/PartFile.h"
 #include "media/MediaInfo.h"
@@ -322,7 +323,7 @@ QString localFolderOf(const uint8* hash)
 
 /// determineKnownType() for an ed3k row: its 16 B hash is half the root, no MD4. An ed3k
 /// download of the root, else the MD4 (the row's alias, or a shared file hashed to that
-/// root) through the eD2K lists. @p sharedRoots: Ed3kBridge::sharedRootIndex(), built lazily.
+/// root) through the eD2K lists, else ed3k's own cancelled list. @p sharedRoots: Ed3kBridge::sharedRootIndex(), built lazily.
 SearchFile::KnownType determineEd3kKnownType(const QByteArray& root, QByteArray md4,
                                              std::optional<QHash<QByteArray, QByteArray>>& sharedRoots,
                                              QString& folder)
@@ -350,6 +351,8 @@ SearchFile::KnownType determineEd3kKnownType(const QByteArray& root, QByteArray 
         folder = dlFolder;
         return SearchFile::KnownType::Downloaded;
     }
+    if (Ed3kDownloadsBridge::wasCancelled(root))
+        return SearchFile::KnownType::Cancelled;
     return SearchFile::KnownType::Unknown;
 }
 
@@ -575,6 +578,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::ClearAllSearches:     handleClearAllSearches(msg); break;
     case IpcMsgType::DownloadSearchFile:   handleDownloadSearchFile(msg); break;
     case IpcMsgType::GetKnownTypes:        handleGetKnownTypes(msg); break;
+    case IpcMsgType::FindSimilarFiles:     handleFindSimilarFiles(msg); break;
     case IpcMsgType::GetSharedFiles:       handleGetSharedFiles(msg); break;
     case IpcMsgType::SetSharedFilePriority: handleSetSharedFilePriority(msg); break;
     case IpcMsgType::SetPowerShareMode: handleSetPowerShareMode(msg); break;
@@ -653,6 +657,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::SetFileShared:        handleSetFileShared(msg); break;
     case IpcMsgType::BrowseDirectory:      handleBrowseDirectory(msg); break;
     case IpcMsgType::ListFolders:          handleListFolders(msg); break;
+    case IpcMsgType::CheckFolders:         handleCheckFolders(msg); break;
     case IpcMsgType::ListenIpcAddress:     handleListenIpcAddress(msg); break;
     case IpcMsgType::GetSharedDirState:    handleGetSharedDirState(msg); break;
     case IpcMsgType::GetCategories:        handleGetCategories(msg); break;
@@ -901,7 +906,7 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
         addEd3kSourceCounts(waiting, *power, sourceCounts);
     }
     addQueuePositions(uploading, waiting, ed2kScores);
-    // BitTorrent peers of joined torrents (all torrents in single transfer mode)
+    // BitTorrent peers of joined torrents (btPeersInTransfers), all torrents in single transfer mode
     Ed3kUploadsBridge::appendNetworkUploading(uploading);
     QCborMap result;
     result.insert(QStringLiteral("uploading"), uploading);
@@ -986,7 +991,7 @@ void IpcClientHandler::handleGetKnownClients(const IpcMessage& msg)
             clients.append(m);
         });
     }
-    Ed3kUploadsBridge::appendBuddies(clients);
+    Ed3kUploadsBridge::appendKnown(clients);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(clients)));
 }
 
@@ -1713,6 +1718,11 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
             QString folder;
             types.append(static_cast<int>(determineEd3kKnownType(root, md4, sharedRoots, folder)));
             folders.append(folder);
+        } else if (hashStr.startsWith(QStringLiteral("bt:"))) {
+            // torrent id: in the list, or its history (BtBridge::knownTypeOf)
+            const int t = BtBridge::knownTypeOf(hashStr);
+            types.append(t != 0 ? t : static_cast<int>(SearchFile::KnownType::Unknown));
+            folders.append(QString());
         } else if (hexToHash(hashStr, hashBuf)) {
             types.append(static_cast<int>(determineKnownType(hashBuf)));
             folders.append(localFolderOf(hashBuf));
@@ -1724,6 +1734,83 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
     IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, QCborValue(types));
     reply.append(QCborValue(folders));
     sendMessage(reply);
+}
+
+void IpcClientHandler::handleFindSimilarFiles(const IpcMessage& msg)
+{
+    // [name, hash?, excludeSame?]: Similar Files tab. Nothing is indexed: the names are
+    // copied here (shared QStrings), scored on the pool and dropped with the reply.
+    constexpr int kMinScore = 50;
+    constexpr std::size_t kMaxResults = 100;
+    struct Snapshot {
+        QString query;
+        std::vector<QString> names;
+        std::vector<MD4Key> hashes;
+    };
+    struct Ranked {
+        std::vector<MD4Key> hashes;
+        std::vector<int> scores;
+    };
+    auto snap = std::make_shared<Snapshot>();
+    snap->query = msg.fieldString(0);
+    uint8 subject[16]{};
+    const bool hasSubject = hexToHash(msg.fieldString(1), subject);
+    const bool excludeSame = msg.fieldBool(2);
+    bool sameFound = false;
+
+    const auto take = [&](const KnownFile* f) {
+        if (hasSubject && std::memcmp(f->fileHash(), subject, 16) == 0) {
+            sameFound = !excludeSame;   // the same file: 100 %, whatever its name
+            return;
+        }
+        snap->names.push_back(f->fileName());
+        snap->hashes.emplace_back(f->fileHash());
+    };
+    // known.met holds every hashed file (shared or not); unfinished downloads are only
+    // in the queue. A file in both counts once, as the download.
+    if (theApp.downloadQueue) {
+        for (const PartFile* pf : theApp.downloadQueue->files())
+            take(pf);
+    }
+    if (theApp.knownFileList) {
+        theApp.knownFileList->forEachFile([&](const KnownFile* f) {
+            if (!theApp.downloadQueue || !theApp.downloadQueue->userFileByID(f->fileHash()))
+                take(f);
+        });
+    }
+    const MD4Key subjectKey = hasSubject ? MD4Key(subject) : MD4Key();
+
+    offCoreThread(this, [snap] {
+        const auto matches = SimilarNames::rank(snap->query, snap->names, kMinScore, kMaxResults);
+        Ranked r;
+        for (const auto& m : matches) {
+            r.hashes.push_back(snap->hashes[m.index]);
+            r.scores.push_back(m.score);
+        }
+        return r;
+    }, [seqId = msg.seqId(), sameFound, subjectKey](IpcClientHandler& self, const Ranked& r) {
+        QCborArray rows;
+        const auto add = [&rows](const MD4Key& key, int score) {
+            const uint8* hash = key.data.data();
+            const KnownFile* f = theApp.downloadQueue ? theApp.downloadQueue->userFileByID(hash) : nullptr;
+            if (!f && theApp.knownFileList)
+                f = theApp.knownFileList->findKnownFileByID(hash);
+            if (!f)
+                return;   // gone while scoring
+            rows.append(QCborMap{
+                {QStringLiteral("name"), f->fileName()},
+                {QStringLiteral("hash"), encodeBase16(std::span<const uint8>(hash, 16))},
+                {QStringLiteral("size"), static_cast<qint64>(static_cast<uint64>(f->fileSize()))},
+                {QStringLiteral("folder"), localFolderOf(hash)},
+                {QStringLiteral("status"), static_cast<int>(determineKnownType(hash))},
+                {QStringLiteral("score"), score}});
+        };
+        if (sameFound)
+            add(subjectKey, 100);
+        for (std::size_t i = 0; i < r.hashes.size(); ++i)
+            add(r.hashes[i], r.scores[i]);
+        self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(rows)));
+    });
 }
 
 void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
@@ -3979,6 +4066,29 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
 }
 
 // ---------------------------------------------------------------------------
+// handleCheckFolders — which shared/incoming folders are there, for a GUI anywhere
+// ---------------------------------------------------------------------------
+
+void IpcClientHandler::handleCheckFolders(const IpcMessage& msg)
+{
+    QStringList paths;
+    for (const QCborValue& v : msg.fieldArray(0))
+        paths.append(v.toString());
+    const QPointer<IpcClientHandler> self(this);
+    const int seqId = msg.seqId();
+    // off the core thread: a sleeping disk takes seconds
+    QThreadPool::globalInstance()->start([self, seqId, paths] {
+        QCborArray states;
+        for (const QString& p : paths)
+            states.append(static_cast<int>(pathState(p)));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seqId, states = std::move(states)] {
+            if (self)
+                self->sendMessage(IpcMessage::makeResult(seqId, true, states));
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
 // handleListenIpcAddress — where the IPC server listens; move it now
 // ---------------------------------------------------------------------------
 
@@ -5595,6 +5705,8 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtEnabled(val.toBool());
     else if (key == QStringLiteral("btSingleTransfer"))
         thePrefs.setBtSingleTransfer(val.toBool());
+    else if (key == QStringLiteral("btPeersInTransfers"))
+        thePrefs.setBtPeersInTransfers(val.toBool());
     else if (key == QStringLiteral("btListenPort"))
         thePrefs.setBtListenPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("btDownloadDir"))
@@ -5659,6 +5771,8 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtI2pTrackers(Preferences::rpcUrlList(val));
     else if (key == QStringLiteral("btPublicTrackers"))
         thePrefs.setBtPublicTrackers(Preferences::rpcUrlList(val));
+    else if (key == QStringLiteral("btDefaultTrackers"))
+        thePrefs.setBtDefaultTrackers(Preferences::rpcUrlList(val));
     else if (key == QStringLiteral("btI2pRouterPort"))
         thePrefs.setBtI2pRouterPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("btI2pShare"))
@@ -5717,6 +5831,10 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kAnonUsenet(val.toBool());
     else if (key == QStringLiteral("ed3kAnonHoster"))
         thePrefs.setEd3kAnonHoster(val.toBool());
+    else if (key == QStringLiteral("ed3kJoinAskFiles"))
+        thePrefs.setEd3kJoinAskFiles(val.toBool());
+    else if (key == QStringLiteral("ed3kJoinPremiumHostersOnly"))
+        thePrefs.setEd3kJoinPremiumHostersOnly(val.toBool());
     else if (key == QStringLiteral("ed3kUdpPort"))
         thePrefs.setEd3kUdpPort(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 1, 65535)));
     else if (key == QStringLiteral("ed3kCreditRpc"))
@@ -5768,6 +5886,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kChain(chain);   // chaintube chain (chaintube.md §4.2): chainConfigure again
     else if (Ed3kHosterPrefs h = thePrefs.ed3kHoster(); Preferences::applyEd3kHosterKey(h, key, val))
         thePrefs.setEd3kHoster(h);   // hoster links (hoster.md): the join reconfigures
+    else if (Ed3kMediaPrefs m = thePrefs.ed3kMedia(); Preferences::applyEd3kMediaKey(m, key, val))
+        thePrefs.setEd3kMedia(m);   // media server (chaintube.md §5.6): rebinds
     else
         return false;
     return true;
@@ -6146,14 +6266,6 @@ void IpcClientHandler::handleGetIndexers(const IpcMessage& msg)
 void IpcClientHandler::handleSetIndexers(const IpcMessage& msg)
 {
     const QCborArray incoming = msg.fieldArray(0);
-    if (incoming.size() > Preferences::kMaxIndexers) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false,
-            QCborValue(tr("At most %1 indexers can be configured.")
-                           .arg(Preferences::kMaxIndexers))));
-        return;
-    }
-
     QHash<QString, QString> storedKeys;
     for (const auto& existing : thePrefs.indexers())
         storedKeys.insert(existing.key(), existing.apiKey);
@@ -6165,48 +6277,16 @@ void IpcClientHandler::handleSetIndexers(const IpcMessage& msg)
             continue;
         const QCborMap map = value.toMap();
         IndexerConfig config = indexerConfigFromCbor(map);
-
-        if (config.name.isEmpty()) {
-            sendMessage(IpcMessage::makeResult(
-                msg.seqId(), false, QCborValue(tr("An indexer needs a name."))));
-            return;
-        }
-        if (!config.apiUrl().isValid()) {
-            sendMessage(IpcMessage::makeResult(
-                msg.seqId(), false,
-                QCborValue(tr("\"%1\" is not a usable URL for %2.")
-                               .arg(config.url, config.name))));
-            return;
-        }
-
         if (map.contains(QStringLiteral("apiKey")))
             config.apiKey = map.value(QStringLiteral("apiKey")).toString();
         else
             config.apiKey = storedKeys.value(config.key());
-
         configs.append(config);
     }
 
-    // Drop the caps sidecar of an account the user removed, so a later account
-    // that happens to reuse the name does not inherit a stranger's categories.
-    for (const auto& existing : thePrefs.indexers()) {
-        const bool stillThere = std::ranges::any_of(configs,
-                                                    [&existing](const IndexerConfig& kept) {
-                                                        return kept.key() == existing.key();
-                                                    });
-        if (!stillThere) {
-            indexer::IndexerCapsStore::remove(existing);
-            if (indexer::theIndexerSearchList) {
-                indexer::theIndexerSearchList->passwordFlags()->forget(
-                    indexer::slugForSource(existing.displayName()));
-            }
-        }
-    }
-
-    thePrefs.setIndexers(configs);
-    if (!thePrefs.save()) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false, QCborValue(tr("Could not write preferences.yml."))));
+    // shared with the REST API: count, name, URL, unique names
+    if (const QString error = saveIndexerConfigs(configs); !error.isEmpty()) {
+        sendMessage(IpcMessage::makeResult(msg.seqId(), false, QCborValue(error)));
         return;
     }
 
@@ -6366,12 +6446,6 @@ void IpcClientHandler::handleShowIndexerFeed(const IpcMessage& msg)
 
 void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)
 {
-    if (!indexer::theIndexerSearchList) {
-        sendMessage(IpcMessage::makeResult(msg.seqId(), false,
-                                           QCborValue(tr("The daemon is still starting."))));
-        return;
-    }
-
     const QCborMap map = msg.fieldMap(0);
     IndexerConfig config = indexerConfigFromCbor(map);
 
@@ -6389,41 +6463,22 @@ void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)
         }
     }
 
-    if (!config.apiUrl().isValid()) {
-        sendMessage(IpcMessage::makeResult(
-            msg.seqId(), false,
-            QCborValue(tr("\"%1\" is not a usable URL.").arg(config.url))));
-        return;
-    }
-
     // QPointer, not this: the probe is a network round trip and the client may
     // disconnect during it. Same reasoning as handleTestNewsServer.
     QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
 
-    indexer::theIndexerSearchList->probeCaps(
-        config, [self, seqId](bool ok, const indexer::IndexerCaps& caps,
-                              const QString& error) {
+    const QString error = testIndexerAccount(config, [self, seqId](const IndexerTestOutcome& out) {
         if (!self)
             return;
-
         QCborArray payload;
-        payload.append(ok);
-        if (ok) {
-            // What the indexer calls itself plus what it can do — enough for a
-            // user to see that the right account answered.
-            payload.append(caps.serverTitle.isEmpty()
-                               ? tr("Connected. %1 categories.").arg(caps.categories.size())
-                               : tr("%1 — %2 categories.")
-                                     .arg(argStr(caps.serverTitle),
-                                          argStr(caps.categories.size())));
-            payload.append(QString{});
-        } else {
-            payload.append(QString{});
-            payload.append(error);
-        }
+        payload.append(out.ok);
+        payload.append(out.message);
+        payload.append(out.error);
         self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(payload)));
     });
+    if (!error.isEmpty())
+        sendMessage(IpcMessage::makeResult(seqId, false, QCborValue(error)));
 }
 
 void IpcClientHandler::handleGetIndexerCaps(const IpcMessage& msg)
@@ -6622,6 +6677,13 @@ void IpcClientHandler::handleInspectIndexerResult(const IpcMessage& msg)
             } else {
                 out.insert(QStringLiteral("content"), payload);
                 out.insert(QStringLiteral("fileName"), name);
+            }
+            // a torrent's info hashes: Copy Magnet Link on a row with a .torrent
+            if (torrent) {
+                QString inspectError;
+                const QCborMap info = BtBridge::inspectTorrent(payload, inspectError);
+                for (const auto* key : {"infoHashV1", "infoHashV2", "name"})
+                    out.insert(QLatin1StringView(key), info.value(QLatin1StringView(key)));
             }
             self->sendMessage(IpcMessage::makeResult(seqId, true, out));
             return;

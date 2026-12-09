@@ -299,6 +299,57 @@ ffi::Result<std::vector<ffi::PostId>> Ed3kRooms::post(const ffi::Room& room, con
     return ids;
 }
 
+ffi::Result<ffi::PostId> Ed3kRooms::changePost(const ffi::Room& room, const ffi::PostId& target, const std::optional<QString>& text)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    const auto key = keyOf(room);
+    if (!key)
+        return std::unexpected(key.error());
+    const QByteArray t = text ? text->toUtf8() : QByteArray();
+    // an own post of an earlier run, that the core may not hold (§2.8: the target's member key only)
+    const Room* r = find(room);
+    const auto p = r ? std::ranges::find(r->posts, target, &Post::id) : decltype(r->posts.end()){};
+    const std::uint64_t sent = r && p != r->posts.end() && p->author == r->memberKey && !p->edits ? p->sent : 0;
+    auto id = e->roomChange(*key, m_session.now(), room, target, text ? std::optional(viewOf(t)) : std::nullopt, sent);
+    m_session.pump();
+    return id;
+}
+
+std::vector<Ed3kRooms::Post> Ed3kRooms::shownPosts(const Room& r)
+{
+    std::map<ffi::PostId, std::vector<const Post*>> changes;
+    for (const Post& p : r.posts)
+        if (p.counted && p.edits)
+            changes[*p.edits].push_back(&p);
+    std::vector<Post> out;
+    out.reserve(r.posts.size());
+    for (const Post& p : r.posts) {
+        if (hiddenChange(r, p))
+            continue;
+        out.push_back(p);
+        if (const auto it = changes.find(p.id); it != changes.end())
+            applyChanges(out.back(), it->second);
+    }
+    return out;
+}
+
+std::optional<Ed3kRooms::Post> Ed3kRooms::shownPost(const Room& r, const ffi::PostId& id)
+{
+    // the newest is at the end
+    const auto it = std::ranges::find(r.posts.rbegin(), r.posts.rend(), id, &Post::id);
+    if (it == r.posts.rend() || hiddenChange(r, *it))
+        return std::nullopt;
+    std::vector<const Post*> changes;
+    for (const Post& q : r.posts)
+        if (q.counted && q.edits == id)
+            changes.push_back(&q);
+    Post p = *it;
+    applyChanges(p, changes);
+    return p;
+}
+
 bool Ed3kRooms::waitsInfo(const ffi::Room& room) const
 {
     auto* e = m_session.engine();
@@ -918,6 +969,7 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
             r->moderated = in->moderated;
             r->mods = in->mods;
             readLimits(*r);
+            countChanges(*r);   // a window may be longer now (§2.8)
             save();
             emit roomsChanged();
             if (r->reModSelf)   // not from inside the poll: setInfo pumps
@@ -1350,6 +1402,11 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
     post.sent = p.sent;
     post.text = fromStd(p.text);
     post.replyTo = p.replyTo;
+    post.edits = p.edits;
+    post.retract = p.retract;
+    if (post.edits)
+        if (const auto now = r.renamed.find(*post.edits); now != r.renamed.end())
+            post.edits = now->second;
     if (post.replyTo)
         if (const auto now = r.renamed.find(*post.replyTo); now != r.renamed.end())
             post.replyTo = now->second;   // an answer to a post stored under its old id
@@ -1378,6 +1435,16 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
         emit postShown(bytesOf(p.room.bytes), bytesOf(p.id));
         return;
     }
+    // §2.8: a change that counts shows in its post, else as any post
+    std::optional<ffi::PostId> changed;
+    if (post.edits) {
+        readEditLimits(r);
+        const auto target = std::ranges::find(r.posts, *post.edits, &Post::id);
+        if (target != r.posts.end() && changeCounts(r, post, *target)) {
+            post.counted = true;
+            changed = post.edits;
+        }
+    }
     r.posts.push_back(std::move(post));
     const std::size_t max = historyMax();
     while (r.posts.size() > max) {
@@ -1385,11 +1452,93 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
         r.posts.pop_front();
     }
     postsChanged(p.room);
-    emit postShown(bytesOf(p.room.bytes), bytesOf(p.id));
+    // a change whose target isn't held is not shown
+    const bool shown = changed || !p.edits || r.postIds.contains(r.posts.back().edits.value_or(ffi::PostId{}));
+    if (shown)
+        emit postShown(bytesOf(p.room.bytes), bytesOf(changed.value_or(p.id)));
+    // its changes came first: those that don't count show now
+    QList<ffi::PostId> late;
+    if (!changed)
+        for (const Post& q : r.posts)
+            if (q.edits == p.id && !q.counted)
+                late.append(q.id);
+    if (late.isEmpty())
+        return;
+    countChanges(r, p.id);
+    for (const auto& id : std::as_const(late))
+        if (shownPost(r, id))
+            emit postShown(bytesOf(p.room.bytes), bytesOf(id));
+}
+
+bool Ed3kRooms::hiddenChange(const Room& r, const Post& p)
+{
+    return p.counted || (p.edits && !r.postIds.contains(*p.edits));
+}
+
+bool Ed3kRooms::changeCounts(const Room& r, const Post& change, const Post& target)
+{
+    if (change.edits != target.id || change.author != target.author || target.edits || change.sent < target.sent)
+        return false;
+    const std::uint32_t window = change.retract ? r.editLimits.retractSecs : r.editLimits.editSecs;
+    return window > 0 && change.sent - target.sent <= window;
+}
+
+void Ed3kRooms::countChanges(Room& r, std::optional<ffi::PostId> only)
+{
+    QList<QByteArray> folded;
+    std::set<ffi::PostId> targets;
+    readEditLimits(r);
+    for (Post& q : r.posts) {
+        if (!q.edits || q.counted || (only && *only != *q.edits))
+            continue;
+        const auto target = std::ranges::find(r.posts, *q.edits, &Post::id);
+        if (target == r.posts.end() || !changeCounts(r, q, *target))
+            continue;
+        q.counted = true;
+        folded.append(bytesOf(q.id));
+        targets.insert(target->id);
+    }
+    if (folded.isEmpty())
+        return;
+    postsChanged(r.room);
+    const QByteArray room = bytesOf(r.room.bytes);
+    emit postsRemoved(room, folded);
+    for (const auto& id : targets)
+        emit postShown(room, bytesOf(id));
+}
+
+void Ed3kRooms::readEditLimits(Room& r)
+{
+    auto* e = m_session.engine();
+    if (!e || r.waitingHide)
+        return;
+    if (const auto l = e->roomEditLimits(r.key, m_session.now(), r.room))
+        r.editLimits = *l;
+}
+
+void Ed3kRooms::applyChanges(Post& p, const std::vector<const Post*>& changes)
+{
+    const Post* last = nullptr;
+    for (const Post* c : changes) {
+        if (c->retract) {   // final
+            p.retracted = true;
+            p.text.clear();
+            p.media.reset();
+            return;
+        }
+        // the latest `sent`, of equal ones the higher id
+        if (!last || c->sent > last->sent || (c->sent == last->sent && c->id > last->id))
+            last = c;
+    }
+    if (last) {
+        p.text = last->text;
+        p.edited = true;
+    }
 }
 
 void Ed3kRooms::readLimits(Room& r)
 {
+    readEditLimits(r);
     auto* e = m_session.engine();
     if (!e || r.waitingHide)
         return;
@@ -1456,6 +1605,9 @@ void Ed3kRooms::loadPosts(Room& r)
         post.sent = std::uint64_t(m.value(QStringLiteral("sent")).toInteger());
         post.text = m.value(QStringLiteral("text")).toString();
         post.replyTo = arrayFrom<16>(m.value(QStringLiteral("replyTo")).toByteArray());
+        post.edits = arrayFrom<16>(m.value(QStringLiteral("edits")).toByteArray());
+        post.retract = post.edits && m.value(QStringLiteral("retract")).toBool();
+        post.counted = post.edits && m.value(QStringLiteral("counted")).toBool();
         if (const QCborMap md = m.value(QStringLiteral("media")).toMap(); !md.isEmpty())
             if (const auto root = arrayFrom<32>(md.value(QStringLiteral("root")).toByteArray())) {
                 Ed3kRoomMedia::Media x;
@@ -1485,6 +1637,9 @@ void Ed3kRooms::loadPosts(Room& r)
         if (q.replyTo)
             if (const auto now = r.renamed.find(*q.replyTo); now != r.renamed.end())
                 q.replyTo = now->second;
+        if (q.edits)
+            if (const auto now = r.renamed.find(*q.edits); now != r.renamed.end())
+                q.edits = now->second;
         r.unconfirmed.insert(q.id);
     }
     if (merged)
@@ -1494,7 +1649,7 @@ void Ed3kRooms::loadPosts(Room& r)
 
 bool Ed3kRooms::samePost(const Post& a, const Post& b)
 {
-    return a.author == b.author && a.sent == b.sent && a.text == b.text && a.media.has_value() == b.media.has_value()
+    return a.author == b.author && a.sent == b.sent && a.text == b.text && a.edits == b.edits && a.media.has_value() == b.media.has_value()
         && (!a.media || a.media->root == b.media->root);
 }
 
@@ -1509,9 +1664,12 @@ void Ed3kRooms::renamePost(Room& r, Post& post, const ffi::PostId& id)
         if (now == old)
             now = id;
     r.renamed[old] = id;
-    for (Post& q : r.posts)
+    for (Post& q : r.posts) {
         if (q.replyTo == old)
             q.replyTo = id;
+        if (q.edits == old)
+            q.edits = id;
+    }
 }
 
 void Ed3kRooms::postsChanged(const ffi::Room& room)
@@ -1557,6 +1715,11 @@ void Ed3kRooms::writePosts(const Room& r) const
             m.insert(QStringLiteral("moderator"), true);
         if (p.replyTo)
             m.insert(QStringLiteral("replyTo"), bytesOf(*p.replyTo));
+        if (p.edits) {
+            m.insert(QStringLiteral("edits"), bytesOf(*p.edits));
+            m.insert(QStringLiteral("retract"), p.retract);
+            m.insert(QStringLiteral("counted"), p.counted);
+        }
         if (p.media) {
             // the file key only in a sealed posts file (a room with a secret)
             QCborMap md{

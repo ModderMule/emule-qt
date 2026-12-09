@@ -53,6 +53,23 @@ std::optional<IncomingRequest> IncomingLog::find(uint64 id) const
     return std::nullopt;
 }
 
+void IncomingLog::resolveName(IncomingRequest& request) const
+{
+    if (!m_nameResolver || !request.hasTarget || !request.name.isEmpty())
+        return;
+    switch (request.type) {
+    case IncomingType::SourceSearch:
+    case IncomingType::NotesSearch:
+    case IncomingType::PublishSource:
+    case IncomingType::PublishNotes:
+        request.name = m_nameResolver(request.target);
+        request.nameLookedUp = !request.name.isEmpty();
+        break;
+    default:
+        break;
+    }
+}
+
 void IncomingLog::clear()
 {
     const QMutexLocker lock(&m_mutex);
@@ -80,6 +97,7 @@ IncomingNote::~IncomingNote()
             m_request.hasAsker = true;
         }
     }
+    m_log.resolveName(m_request);
     m_log.add(std::move(m_request));
 }
 

@@ -11,6 +11,8 @@
 /// Scheduled checks are conditional: the ETag / Last-Modified of the last download
 /// go back to the server, and an unchanged list (HTTP 304) is not downloaded again.
 /// updateNow() always downloads in full: the user asked for it.
+/// A list that states its version or build date in its header never replaces one
+/// stating a newer one (stale mirror); a URL other than the configured one does.
 
 #include "net/ScheduledUpdater.h"
 
@@ -46,8 +48,9 @@ signals:
     void updateFinished(bool ok, int entries, const QString& message);
 
 private:
-    void run(const QString& url, bool conditional);
-    void onDownloaded(const QString& source, const HttpFileDownload::Result& r);
+    /// @p keepNewer: keep the list on disk when it states a newer version/date
+    void run(const QString& url, bool conditional, bool keepNewer);
+    void onDownloaded(const QString& source, bool keepNewer, const HttpFileDownload::Result& r);
     void finish(bool ok, int entries, const QString& message);
 
     IPFilter* m_filter = nullptr;

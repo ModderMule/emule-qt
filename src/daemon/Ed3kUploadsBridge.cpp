@@ -12,8 +12,10 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <span>
+#include <utility>
 
 #include "BtBridge.h"
 #include "Ed3kHosterBridge.h"
@@ -62,14 +64,17 @@ QString hexOf(std::span<const std::uint8_t> bytes)
 constexpr std::uint64_t kPiece = 4 * 1024 * 1024;
 constexpr std::uint64_t kBlock = 256 * 1024;   ///< ed3k block (§12.2)
 
-/// The relay partners, read at most once a second (asked per row).
-const ed3k::Ed3kBuddies& buddies()
+/// The relay partners, read at most once a second (asked per row). By value (shared QHash):
+/// a caller looping over it calls buddyOf() per row, whose refresh freed the hash under the loop.
+ed3k::Ed3kBuddies buddies()
 {
     static ed3k::Ed3kBuddies cached;
     static const ed3k::Ed3kUploads* of = nullptr;
     static QElapsedTimer age;
-    if (!s_uploads)
-        return cached = {};
+    if (!s_uploads) {
+        cached = {};
+        return {};
+    }
     if (of != s_uploads || !age.isValid() || age.hasExpired(1000)) {
         cached = s_uploads->session().buddies();
         of = s_uploads;
@@ -353,16 +358,17 @@ std::optional<::ed3k::NodeId> nodeIdOf(const QString& hex)
 }
 
 /// A node as a client map: no file. @p endpoint "ip:port" when it is not connected.
-QCborMap nodeRow(const ::ed3k::NodeId& node, const QString& endpoint = {})
+QCborMap nodeRow(const ::ed3k::NodeId& node, const QString& endpoint = {},
+                 ::ed3k::KeyKind key = ::ed3k::KeyKind::Node)
 {
     SourceInfo s;
-    s.key = ::ed3k::KeyKind::Node;
+    s.key = key;
     s.node = node;
     const Seen seen = seenOf(s);
     const QString id = hexOf(node.bytes);
     QString addr = seen.address;
     int port = seen.port;
-    if (addr.isEmpty() && !endpoint.isEmpty()) {
+    if (addr.isEmpty() && !endpoint.isEmpty() && key == ::ed3k::KeyKind::Node) {
         const qsizetype colon = endpoint.lastIndexOf(u':');
         addr = endpoint.left(colon);
         if (addr.startsWith(u'[') && addr.endsWith(u']'))
@@ -519,6 +525,24 @@ QCborArray downloadSources(const QByteArray& root)
     return out;
 }
 
+std::uint64_t downloadRate(const QByteArray& root)
+{
+    std::uint64_t rate = 0;
+#ifdef EMULE_HAVE_ED3K
+    ::ed3k::Root r;
+    if (!s_uploads || root.size() != qsizetype(r.bytes.size()))
+        return rate;
+    std::copy(root.begin(), root.end(), r.bytes.begin());
+    // as sourceToCbor's datarate: only a held slot for this file moves bytes
+    for (const auto& s : ed3k::Ed3kJoinBase::sourcesAt(s_uploads->session(), r))
+        if (s.holding && !s.otherFile)
+            rate += s_uploads->downRate(s.key, s.node);
+#else
+    (void)root;
+#endif
+    return rate;
+}
+
 void appendDownloading(QCborArray& out)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -537,19 +561,54 @@ void appendDownloading(QCborArray& out)
 #endif
 }
 
-void appendBuddies([[maybe_unused]] QCborArray& clients)
+void appendKnown([[maybe_unused]] QCborArray& clients)
 {
 #ifdef EMULE_HAVE_ED3K
     if (!s_uploads)
         return;
-    const ed3k::Ed3kBuddies& b = buddies();
-    const auto add = [&clients](const QHash<QString, QString>& nodes, const QHash<QString, QString>* but) {
-        for (const auto& [id, endpoint] : nodes.asKeyValueRange())
-            if (const auto node = nodeIdOf(id); node && (!but || !but->contains(id)))
-                clients.append(nodeRow(*node, endpoint));
+    // was: the relay partners only; the peers of transfers were missing
+    std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, QCborMap> rows;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const auto addJoin = [](QCborMap& row, const QString& tag) {
+        QCborArray joins = row.value(QStringLiteral("joins")).toArray();
+        if (tag.isEmpty() || joins.contains(tag))
+            return;
+        joins.append(tag);
+        row.insert(QStringLiteral("joins"), joins);
+        if (row.value(QStringLiteral("join")).toString().isEmpty())
+            row.insert(QStringLiteral("join"), tag);   // the icon's badge
     };
-    add(b.served, nullptr);
-    add(b.ours, &b.served);
+    for (const auto& list : {s_uploads->uploading(), s_uploads->waiting()})
+        for (const auto& r : list) {
+            QCborMap m = rowToCbor(r, now);
+            m.remove(QStringLiteral("upStatus"));   // no bar in this list
+            m.remove(QStringLiteral("upPartCount"));
+            // one row per node: the joins of all its files
+            QCborMap& row = rows.try_emplace({r.key, r.node}, std::move(m)).first->second;
+            addJoin(row, ed3k::Ed3kJoinBase::networkJoinAt(s_uploads->session(), r.root));
+        }
+    for (const auto& s : ed3k::Ed3kJoinBase::sourceNodesAt(s_uploads->session())) {
+        const auto it = rows.try_emplace({s.key, s.node}).first;
+        if (it->second.isEmpty()) {
+            it->second = nodeRow(s.node, {}, s.key);
+            if (s.endpoint && it->second.value(QStringLiteral("addr")).toString().isEmpty()) {
+                const QHostAddress address = ed3k::toQHostAddress(*s.endpoint);
+                it->second.insert(QStringLiteral("addr"), address.toString());
+                it->second.insert(QStringLiteral("port"), int(s.endpoint->port));
+                it->second.insert(QStringLiteral("cc"), countryCodeOf(address));
+            }
+        }
+        for (const QString& tag : s.joins)
+            addJoin(it->second, tag);
+        it->second.insert(QStringLiteral("downloadState"), s.holding ? QStringLiteral("Downloading") : QStringLiteral("OnQueue"));
+    }
+    const ed3k::Ed3kBuddies b = buddies();   // own copy: nodeRow() refreshes the cache
+    for (const auto* nodes : {&b.served, &b.ours})
+        for (const auto& [id, endpoint] : nodes->asKeyValueRange())
+            if (const auto node = nodeIdOf(id); node && !rows.contains({::ed3k::KeyKind::Node, *node}))
+                rows.emplace(std::pair{::ed3k::KeyKind::Node, *node}, nodeRow(*node, endpoint));
+    for (const auto& [node, m] : rows)
+        clients.append(m);
 #endif
 }
 
@@ -681,7 +740,7 @@ QCborArray joinsOf([[maybe_unused]] const QByteArray& root)
     std::copy(root.begin(), root.end(), r.bytes.begin());
     const auto states = ed3k::Ed3kJoinBase::joinStatesAt(s_uploads->session(), r);
     // every network, also one whose join does not run (BitTorrent off, not built)
-    for (const QString tag : {QStringLiteral("ed2k"), QStringLiteral("torrent"), QStringLiteral("usenet"), QStringLiteral("hoster")}) {
+    for (const QString& tag : {QStringLiteral("ed2k"), QStringLiteral("torrent"), QStringLiteral("usenet"), QStringLiteral("hoster")}) {
         using Kind = ed3k::Ed3kJoinBase::JoinState::Kind;
         QCborMap row{{QStringLiteral("network"), tag}};
         const auto st = std::ranges::find(states, tag, &ed3k::Ed3kJoinBase::JoinState::tag);
@@ -717,10 +776,11 @@ void appendNetworkDownloading([[maybe_unused]] QCborArray& out)
     // single transfer mode: every job fetching now (unjoined ones get paused), also joined ones
     // whose ed3k member is not open yet (set still searched) — as appendNetworkUploading
     QStringList torrents = thePrefs.btSingleTransferOn() ? BtBridge::jobIds(true) : QStringList();
+    const bool peers = thePrefs.btSingleTransferOn() || thePrefs.btPeersInTransfers();
     QStringList usenet = thePrefs.usenetSingleTransferOn() ? UsenetBridge::jobIds(true) : QStringList();
     QStringList hoster = thePrefs.hosterSingleTransferOn() ? Ed3kHosterBridge::owners() : QStringList();
     for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(s_uploads->session())) {
-        QStringList* ids = job.tag == QLatin1String("torrent") ? &torrents
+        QStringList* ids = job.tag == QLatin1String("torrent") ? (peers ? &torrents : nullptr)
                          : job.tag == QLatin1String("usenet")  ? &usenet
                          : job.tag == QLatin1String("hoster")  ? &hoster
                                                                : nullptr;
@@ -740,6 +800,9 @@ void appendNetworkUploading([[maybe_unused]] QCborArray& uploading)
 {
 #ifdef EMULE_HAVE_ED3K
     if (!s_uploads)
+        return;
+    // joined torrents' peers only with btPeersInTransfers; all torrents in single transfer mode
+    if (!thePrefs.btSingleTransferOn() && !thePrefs.btPeersInTransfers())
         return;
     QStringList ids = thePrefs.btSingleTransferOn() ? BtBridge::jobIds(false) : QStringList();
     for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(s_uploads->session()))

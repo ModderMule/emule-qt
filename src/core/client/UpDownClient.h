@@ -47,6 +47,7 @@ class StreamTransport;
 class Friend;
 class KnownFile;
 class PartFile;
+struct Gap;
 class AbstractFile;
 class Packet;
 class SafeMemFile;
@@ -585,6 +586,8 @@ public:
     void setReqUpFileId(const uint8* id);
 
     [[nodiscard]] uint32 upDatarate() const { return m_upDatarate; }
+    /// Over the last 3 s, for per-file sums (upDatarate() is 10 s, for slot checks)
+    [[nodiscard]] uint32 upDatarateRecent() const;
 
     [[nodiscard]] uint16 upPartCount() const { return m_upPartCount; }
     [[nodiscard]] const std::vector<uint8>& upPartStatus() const { return m_upPartStatus; }
@@ -1103,7 +1106,8 @@ public:
     void processAcceptUpload();
     bool addRequestForAnotherFile(PartFile* file);
     void clearDownloadBlockRequests();
-    void createBlockRequests(int blockCount);
+    /// @p maxPending: most blocks asked and not yet in; -1 = 3 × @p blockCount
+    void createBlockRequests(int blockCount, int maxPending = -1);
     virtual void sendBlockRequests();
     virtual void processBlockPacket(const uint8* data, uint32 size,
                                     bool packed, bool i64Offsets);
@@ -1261,6 +1265,8 @@ private slots:
 
 protected:
     void accumulateDownBytes(uint32 bytes) { m_downDataRateMS += bytes; }
+    /// file bytes sent since the last call: upDatarate() / upDatarateRecent() samples
+    void addUpRateSample(uint32 sentBytesFile, uint64 curTick);
     /// Credit payload bytes that did not arrive as ed2k block packets — the HTTP
     /// paths write into the part file themselves, so processBlockPacket's own
     /// accounting never runs for them.
@@ -1284,6 +1290,12 @@ protected:
 private:
     /// ed3k Kad seed hook for a peer with a valid hash (bootstrap.md §1 source 4).
     void maybeSeedEd3kFromPeer();
+    /// ed3k §14.2: offer an Untried source's user hash to ed3k. @p wait: eD2K dial waits.
+    /// True: an ed3k attempt runs (route Pending).
+    bool offerEd3kHint(bool wait);
+    /// eD2K reached the peer (hello / UDP re-ask answer): a hard ed3k failure older than
+    /// ED3K_RETRY_AFTER is tried again, then the hint is offered (eD2K goes on alongside).
+    void offerEd3kAfterEd2k();
     /// Fill a missing buddy address from the Kad routing table. True when one is known.
     bool resolveBuddyAddress();
     /// Send KADEMLIA_CALLBACK_REQ to the known buddy. Needs a buddy address and m_reqFile.
@@ -1393,6 +1405,9 @@ private:
     // -- Phase 3 — private helpers ------------------------------------------
     int filePrioAsNumber() const;
     void clearPendingBlockRequest(const Pending_Block_Struct* pending);
+    /// A player waits (PartFile::playerWindow): blocks reserved but never asked, outside
+    /// @p window, go back to the file
+    void dropUnsentBlocksOutside(const Gap& window);
     bool doSwap(PartFile* swapTo, bool removeCompletely, const QString& reason);
     bool swapToRightFile(PartFile* swapTo, PartFile* curFile, bool ignoreSuspensions,
                          bool swapToIsNNP, bool curFileIsNNP,
@@ -1418,6 +1433,7 @@ private:
     std::optional<std::array<uint8, 16>> m_kadRouteHash;   ///< setKadRouteHash()
     uint32 m_kadPointerSourceIP = 0;                        ///< setKadPointerSource()
     Ed3kRoute m_ed3kRoute = Ed3kRoute::Untried;
+    uint64 m_ed3kFailedAt = 0;   ///< tick of a hard ed3k failure; 0: none / no derived hash
     QString m_username;
     uint32 m_userIDHybrid = 0;
     Address m_connectAddress;

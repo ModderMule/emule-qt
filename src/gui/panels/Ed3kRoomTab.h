@@ -49,6 +49,8 @@ public:
         QString replyTo;    ///< post id, empty none
         QString authorId;   ///< member ID hex (§1.1)
         Ed3kRoomMediaView::Ref media;   ///< §2.6; root empty: none
+        bool edited = false;      ///< §2.8
+        bool retracted = false;   ///< §2.8: taken back, no text
     };
     /// Draws one post: @p shown the member as listed, @p own our own post.
     /// The moderator star as an inline image of the log (§6); the post renderer puts it first.
@@ -105,7 +107,7 @@ public:
 
     /// All posts at once (GetEd3kRoomPosts); drawn again.
     void setPosts(const QVector<Post>& posts);
-    /// A new post; false when held already.
+    /// A new post; false when held already (a changed one is drawn again, §2.8).
     bool addPost(const Post& post);
     void removePosts(const QStringList& ids);
     [[nodiscard]] static Post postFrom(const QCborMap& map);
@@ -118,6 +120,8 @@ public:
     [[nodiscard]] QString nickOf(const QString& key) const { return m_members.value(key, QStringLiteral("?")); }
     /// The post drawn at @p pos of the log's viewport; empty: none there.
     [[nodiscard]] QString postIdAt(const QPoint& pos) const;
+    /// Own post @p p may be changed (@p retract: taken back) now (§2.8).
+    [[nodiscard]] bool canChange(const Post& p, bool retract) const;
     /// The post the next one answers (§2.5); empty: none.
     void setReplyTo(const QString& id) { m_replyTo = id; }
     [[nodiscard]] const QString& replyTo() const { return m_replyTo; }
@@ -130,6 +134,8 @@ public:
     /// #17: the bar with the own member key shows (a ROOM_MEMBER refusal).
     [[nodiscard]] bool showsMemberKeyBar() const;
     void showMemberKeyBar(bool on);
+    /// False while an anonymous room waits for hiding: it is not joined then.
+    [[nodiscard]] bool canPost() const { return !m_row.value(QStringLiteral("waitingHide")).toBool(); }
     /// "Import admit" makes sense: the room is known closed or moderated, or refused us (#17).
     [[nodiscard]] bool admitImportable() const;
     /// The room takes media (§2.6): its largest file, bytes; 0 none.
@@ -151,6 +157,8 @@ signals:
     void replyRequested(const QString& id);
     /// The post menu: mute (or unmute) a member ID.
     void muteRequested(const QString& memberId, bool on);
+    /// The post menu: change the text of own post @p id, or take it back (§2.8).
+    void changeRequested(const QString& id, bool retract);
     /// The bar: import an admit.
     void importAdmitRequested();
     /// A click asks for a post's file (FetchEd3kRoomMedia).
@@ -170,7 +178,7 @@ public:
 private:
     /// Appends @p p to the log, marked as its post (postIdAt); nothing when muted.
     void draw(const Post& p);
-    [[nodiscard]] QString render(const Post& p) const;
+    [[nodiscard]] QString render(const Post& post) const;
     void buildMemberKeyBar();
 
     QString m_room;

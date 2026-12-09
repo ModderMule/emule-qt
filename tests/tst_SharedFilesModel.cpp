@@ -1,6 +1,7 @@
 /// @file tst_SharedFilesModel.cpp
 /// @brief The shared-files model takes a new list and single rows without a reset.
 
+#include "controls/HashProgressBar.h"
 #include "controls/SharedFilesModel.h"
 #include "dialogs/FileDetailsMerge.h"
 #include "utils/SharedDirState.h"
@@ -18,6 +19,7 @@ class tst_SharedFilesModel : public QObject {
     Q_OBJECT
 
 private slots:
+    void hashProgressBar_showsAndHidesAfterTheEnd();
     void mergeFileDetails_sumsAgreesAndLists();
     void mergeFileDetails_ownCommentMergesLikeMfc();
     void altSort_sessionFiguresAndKadFirst();
@@ -48,6 +50,7 @@ private slots:
     void fileSetMenuFollowsMfc();
     void numericColumnsAreRightAligned();
     void ratioColumns();
+    void powerShareSourceColumns();
 };
 
 namespace {
@@ -779,7 +782,38 @@ void tst_SharedFilesModel::numericColumnsAreRightAligned()
                                 SharedFilesModel::ColTransferred, SharedFilesModel::ColCompleteSources,
                                 SharedFilesModel::ColAccepted, SharedFilesModel::ColLength,
                                 SharedFilesModel::ColBitrate, SharedFilesModel::ColRatio,
-                                SharedFilesModel::ColSessionRatio}));
+                                SharedFilesModel::ColSessionRatio, SharedFilesModel::ColCompleteEstimate,
+                                SharedFilesModel::ColLocalComplete, SharedFilesModel::ColServerComplete,
+                                SharedFilesModel::ColKadSources, SharedFilesModel::ColEd3kSources}));
+}
+
+void tst_SharedFilesModel::powerShareSourceColumns()
+{
+    SharedFilesModel model;
+    SharedFileRow r = row(0, "a.avi");
+    r.sources.completeEstimate = 4;
+    r.sources.serverSources = 9;
+    r.sources.serverComplete = 0;
+    r.sources.kadSources = 7;
+    r.sources.partialPeers = 3;
+    model.setFiles({r, row(1, "b.avi")});
+    const auto cell = [&](int file, int column, int role = Qt::DisplayRole) {
+        return model.index(file, column).data(role);
+    };
+    QCOMPARE(cell(0, SharedFilesModel::ColCompleteEstimate).toString(), QStringLiteral("4"));
+    QCOMPARE(cell(0, SharedFilesModel::ColServerComplete).toString(), QStringLiteral("0 of 9"));
+    QCOMPARE(cell(0, SharedFilesModel::ColKadSources, Qt::UserRole).toInt(), 7);
+    QVERIFY(cell(0, SharedFilesModel::ColKadSources, Qt::ToolTipRole).toString().endsWith(QStringLiteral(": 3")));
+    QCOMPARE(cell(0, SharedFilesModel::ColEd3kSources).toString(), QString());   // unknown
+    QVERIFY(cell(0, SharedFilesModel::ColEd3kSources, SharedFilesModel::UndefinedRole).toBool());
+    QVERIFY(!cell(0, SharedFilesModel::ColServerComplete, SharedFilesModel::UndefinedRole).toBool());
+    for (int c = SharedFilesModel::ColCompleteEstimate; c <= SharedFilesModel::ColEd3kSources; ++c) {
+        QVERIFY(cell(1, c, SharedFilesModel::UndefinedRole).toBool());
+        QVERIFY(!model.headerData(c, Qt::Horizontal).toString().isEmpty());
+        QVERIFY(!model.headerData(c, Qt::Horizontal, Qt::ToolTipRole).toString().isEmpty());
+    }
+    // other columns keep theirs
+    QVERIFY(!model.headerData(SharedFilesModel::ColFileName, Qt::Horizontal, Qt::ToolTipRole).isValid());
 }
 
 // eMuleAI's Ratio columns: uploaded / size, all-time and this session
@@ -797,6 +831,35 @@ void tst_SharedFilesModel::ratioColumns()
     QCOMPARE(model.index(0, SharedFilesModel::ColRatio).data(Qt::UserRole).toDouble(), 2.34);
     QCOMPARE(model.index(1, SharedFilesModel::ColRatio).data().toString(), QString());
     QCOMPARE(model.headerData(SharedFilesModel::ColRatio, Qt::Horizontal).toString(), QStringLiteral("Ratio"));
+}
+
+// Shown while files are hashed, 100% for a few seconds, then gone
+void tst_SharedFilesModel::hashProgressBar_showsAndHidesAfterTheEnd()
+{
+    HashProgressBar bar;
+    bar.setProgress(0, 100, 0);   // what an idle core pushes
+    QVERIFY(bar.isHidden());
+
+    bar.setProgress(5, 12, -1);
+    QVERIFY(!bar.isHidden());
+    QCOMPARE(bar.percent(), 12);
+    QCOMPARE(bar.text(), QStringLiteral("12%"));
+    bar.setProgress(4, 40, 185);
+    QCOMPARE(bar.text(), QStringLiteral("40% (3:05 mins left)"));
+
+    bar.setProgress(0, 100, 0);
+    QVERIFY(!bar.isHidden());
+    QCOMPARE(bar.text(), QStringLiteral("100%"));
+    QTRY_VERIFY_WITH_TIMEOUT(bar.isHidden(), HashProgressBar::kDoneShownMs + 3000);
+
+    // more files within those seconds: it stays
+    bar.setProgress(1, 50, 10);
+    bar.setProgress(0, 100, 0);
+    bar.setProgress(1, 0, -1);
+    QTest::qWait(HashProgressBar::kDoneShownMs + 500);
+    QVERIFY(!bar.isHidden());
+    bar.reset();
+    QVERIFY(bar.isHidden());
 }
 
 QTEST_MAIN(tst_SharedFilesModel)

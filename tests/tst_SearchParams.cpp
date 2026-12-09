@@ -28,6 +28,7 @@ private slots:
     void automatic_bigServerAndShortList_picksServer();
     void automatic_bigServerButLongList_picksKad();
     void automatic_serverThresholds_areExact();
+    void automatic_hashTerm_picksServer();
 };
 
 void tst_SearchParams::construct_default()
@@ -219,6 +220,19 @@ void tst_SearchParams::automatic_serverThresholds_areExact()
     QCOMPARE(resolveAutomaticSearchType(s), SearchType::Kademlia);
     s.serverFiles = 5000001;
     QCOMPARE(resolveAutomaticSearchType(s), SearchType::Ed2kServer);
+}
+
+void tst_SearchParams::automatic_hashTerm_picksServer()
+{
+    // ed2k::<hash> only servers answer, whatever the ladder would pick
+    AutoSearchState s = bothNetworks();
+    s.hashTerm = true;
+    QCOMPARE(resolveAutomaticSearchType(s), SearchType::Ed2kServer);
+    s.serverIsStatic = false;
+    s.serverConnected = false;   // Kad only: the UDP sweep asks the servers
+    QCOMPARE(resolveAutomaticSearchType(s), SearchType::Ed2kGlobal);
+    s.kadConnected = false;
+    QVERIFY(!resolveAutomaticSearchType(s).has_value());
 }
 
 void tst_SearchParams::blendMeta_onlyBesideEd2kAndKad()

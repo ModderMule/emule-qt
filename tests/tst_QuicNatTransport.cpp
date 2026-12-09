@@ -220,6 +220,19 @@ private slots:
         QVERIFY(ep.heardFrom(spoofed.back()));
     }
 
+    // a peer restarts on the same endpoint with a new hash: the new rendezvous wins (#314)
+    void rendezvousReplacesOldPeerHash()
+    {
+        Pair p;
+        p.a.learnPeerHash(p.epB, hashOf(50));
+        const uint8 one = 0;
+        QVERIFY(p.a.handleFrame(OP_NATT_FRAME_KEY, &one, 1, p.epB, true));
+        QVERIFY(p.a.heardFrom(p.epB));
+        QVERIFY(p.connect(3000));
+        QCOMPARE(p.ioB.undecryptable, 0);
+        QCOMPARE(p.connA->peerHash(), p.hB);
+    }
+
     void handshakeProofAndBulkBothWays()
     {
         Pair p;

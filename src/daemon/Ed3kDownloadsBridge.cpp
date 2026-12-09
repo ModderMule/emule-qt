@@ -15,6 +15,7 @@
 
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kDownloads.h"
+#include "Ed3kEd2kJoin.h"
 #include "Ed3kSearch.h"
 #include "Ed3kSession.h"
 #include "media/MediaInfo.h"
@@ -23,6 +24,7 @@
 #include "app/AppContext.h"
 #include "files/KnownFile.h"
 #include "files/SharedFileList.h"
+#include "search/SearchList.h"
 #include "transfer/UploadQueue.h"
 #include "utils/BlockRuns.h"
 #include "utils/Log.h"
@@ -44,6 +46,7 @@ namespace {
 #ifdef EMULE_HAVE_ED3K
 ed3k::Ed3kDownloads* s_downloads = nullptr;
 ed3k::Ed3kSearch* s_search = nullptr;
+ed3k::Ed3kEd2kJoin* s_ed2kJoin = nullptr;
 #endif
 
 IpcMessage failure(int seqId, const QString& error)
@@ -149,6 +152,8 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
         // batch 15: "Node" / "Anonymous" (hops.md §1)
         {QStringLiteral("key"), s_downloads ? ed3k::Ed3kHide::keyName(s_downloads->keyOfRoot(i.root)) : QString()},
     };
+    if (i.movePermille >= 0)
+        m.insert(QStringLiteral("movePermille"), i.movePermille);
     if (i.completionPermille >= 0) {
         m.insert(QStringLiteral("completionPermille"), i.completionPermille);
         m.insert(QStringLiteral("copying"), i.copying);
@@ -192,6 +197,31 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
     return m;
 }
 
+/// The eD2K hash of an ed3k search row of @p root (its hash = the root's head); empty: none.
+QByteArray searchRowMd4(const ffi::Root& root)
+{
+    if (!theApp.searchList)
+        return {};
+    return theApp.searchList->ed3kEd2kOf(reinterpret_cast<const uint8*>(root.bytes.data()));
+}
+
+/// §14.4: a known eD2K hash makes it one eD2K download fed from ed3k too. true: answered.
+bool addJoint(int seq, const ffi::Root& root, const QByteArray& md4, std::uint64_t size, const QString& name, int category,
+              bool paused, const std::function<void(const IpcMessage&)>& reply)
+{
+    if (!s_ed2kJoin || md4.size() != 16)
+        return false;
+    const auto r = s_ed2kJoin->addDownload(root, md4, size, name, category, paused);
+    if (r && !*r)
+        return false;
+    if (!r)
+        reply(failure(seq, r.error()));
+    else
+        reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("root"), hexOf(root)},
+                                                         {QStringLiteral("ed2k"), QString::fromLatin1(md4.toHex())}}));
+    return true;
+}
+
 void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<void(const IpcMessage&)>& reply)
 {
     const int seq = msg.seqId();
@@ -215,18 +245,37 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
         spec.name = msg.fieldString(2);
         spec.category = int(msg.fieldInt(3));
         spec.paused = msg.fieldBool(4);
+        if (spec.name.isEmpty())
+            spec.name = hexOf(*root);
+        // field 5: the row's eD2K hash (GUI); the web UI's rows are looked up here
+        QByteArray md4 = QByteArray::fromHex(msg.fieldString(5).toLatin1());
+        if (md4.size() != 16)
+            md4 = searchRowMd4(*root);
+        if (!d.contains(*root) && addJoint(seq, *root, md4, spec.size, spec.name, spec.category, spec.paused, reply))
+            break;
         if (auto r = d.add(spec))
             ok(QCborMap{{QStringLiteral("root"), hexOf(*root)}});
         else
             reply(failure(seq, r.error()));
         break;
     }
-    case IpcMsgType::AddEd3kDownloadLink:
+    case IpcMsgType::AddEd3kDownloadLink: {
+        // a link naming its eD2K hash and no HTTP source (ws=/wh= are ed3k's): one eD2K download
+        const QByteArray utf8 = msg.fieldString(0).trimmed().toUtf8();
+        if (auto p = ffi::parseFileLink(std::string_view(utf8.constData(), std::size_t(utf8.size())));
+            p && p->ed2k && p->ws.empty() && p->wh.empty() && !d.contains(p->root)
+            && std::ranges::none_of(p->other, [](const auto& kv) { return kv.first == "bt"; })) {
+            const QByteArray md4(reinterpret_cast<const char*>(p->ed2k->data()), qsizetype(p->ed2k->size()));
+            const QString name = p->name ? QString::fromUtf8(p->name->data(), qsizetype(p->name->size())) : hexOf(p->root);
+            if (addJoint(seq, p->root, md4, p->size, name, int(msg.fieldInt(1)), msg.fieldBool(2), reply))
+                break;
+        }
         if (auto r = d.addLink(msg.fieldString(0), int(msg.fieldInt(1)), msg.fieldBool(2)))
             ok(QCborMap{{QStringLiteral("root"), hexOf(*r)}});
         else
             reply(failure(seq, r.error()));
         break;
+    }
     case IpcMsgType::Ed3kDownloadControl: {
         const int action = int(msg.fieldInt(1));
         // a torrent/usenet/hoster row of single transfer mode: its own network acts
@@ -328,6 +377,19 @@ bool downloadOf([[maybe_unused]] const QByteArray& root, bool& inProgress, QStri
 #endif
 }
 
+bool wasCancelled([[maybe_unused]] const QByteArray& root)
+{
+#ifdef EMULE_HAVE_ED3K
+    ffi::Root r;
+    if (!s_downloads || root.size() != qsizetype(r.bytes.size()))
+        return false;
+    std::memcpy(r.bytes.data(), root.constData(), r.bytes.size());
+    return s_downloads->wasCancelled(r);
+#else
+    return false;
+#endif
+}
+
 bool fileOf([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] QString& path, [[maybe_unused]] QString& name)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -349,6 +411,13 @@ void setSearch([[maybe_unused]] ed3k::Ed3kSearch* search)
 {
 #ifdef EMULE_HAVE_ED3K
     s_search = search;
+#endif
+}
+
+void setEd2kJoin([[maybe_unused]] ed3k::Ed3kEd2kJoin* join)
+{
+#ifdef EMULE_HAVE_ED3K
+    s_ed2kJoin = join;
 #endif
 }
 
@@ -499,14 +568,16 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
             gaps.append(v);
         m.insert(QStringLiteral("archiveGaps"), gaps);
     }
-    m.insert(QStringLiteral("canRecoverArchive"), false);
+    // verified blocks are on disk in place: the same preview copy as a torrent's
+    m.insert(QStringLiteral("canRecoverArchive"), info->state != State::Complete && info->done > 0);
     return m;
 #else
     return std::nullopt;
 #endif
 }
 
-UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] qint64 offset)
+UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] qint64 offset,
+                              [[maybe_unused]] bool steer)
 {
     UsenetStreamSource src;
 #ifdef EMULE_HAVE_ED3K
@@ -516,7 +587,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     const auto info = s_downloads->info(*r);
     if (!info || info->state == ed3k::Ed3kDownloadInfo::State::Failed || info->path.isEmpty())
         return src;
-    const auto held = s_downloads->playFrom(*r, std::uint64_t(offset));
+    const auto held = s_downloads->playFrom(*r, std::uint64_t(offset), steer);
     if (!held)
         return src;
     src.found = true;
@@ -524,6 +595,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     src.totalSize = qint64(info->size);
     src.availableEnd = qint64(*held);
     src.complete = info->state == ed3k::Ed3kDownloadInfo::State::Complete;
+    src.progress = qint64(info->done);
     src.pieces = {{info->path, 0, 0, qint64(info->size)}};
 #endif
     return src;
@@ -543,6 +615,7 @@ std::optional<ArchiveSource> archiveSource([[maybe_unused]] const QString& hexRo
     s.complete = info->state == State::Complete;
     s.volumes = {ArchiveVolume{info->path, s.size, s.complete ? QList<qint64>() : gapPairsOf(*info)}};
     s.waiting = info->state == State::Downloading && thePrefs.downloadSeeking();
+    s.canRecover = !s.complete && info->done > 0;
     return s;
 #else
     return std::nullopt;
