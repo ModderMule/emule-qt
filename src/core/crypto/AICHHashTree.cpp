@@ -369,13 +369,13 @@ bool AICHHashTree::setHash(FileDataIO& input, uint32 hashIdent,
         if (!m_left)
             m_left = std::make_unique<AICHHashTree>(
                 nLeft, true, (nLeft <= PARTSIZE) ? EMBLOCKSIZE : PARTSIZE);
-        return m_left->setHash(input, hashIdent, level);
+        return m_left->setHash(input, hashIdent, level, allowOverwrite);
     }
 
     if (!m_right)
         m_right = std::make_unique<AICHHashTree>(
             nRight, false, (nRight <= PARTSIZE) ? EMBLOCKSIZE : PARTSIZE);
-    return m_right->setHash(input, hashIdent, level);
+    return m_right->setHash(input, hashIdent, level, allowOverwrite);
 }
 
 // ---------------------------------------------------------------------------

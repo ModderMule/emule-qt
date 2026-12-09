@@ -11,6 +11,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#include <memory>
+
 namespace eMule::indexer {
 
 namespace {
@@ -20,6 +22,50 @@ void countIndexer(uint64 IndexerCounters::* field)
 {
     if (theApp.statistics)
         ++(theApp.statistics->indexerSession().*field);
+}
+
+[[nodiscard]] bool isHttpScheme(const QUrl& url)
+{
+    return url.isValid()
+        && (url.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) == 0
+            || url.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0);
+}
+
+[[nodiscard]] bool isSchemeDowngrade(const QUrl& from, const QUrl& to)
+{
+    return from.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0
+        && to.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) == 0;
+}
+
+struct BoundedBuffer {
+    QByteArray data;
+    bool tooLarge = false;
+    bool unsafeRedirect = false;
+};
+
+void attachGuards(QNetworkReply* reply, const QUrl& initialUrl,
+                  const std::shared_ptr<BoundedBuffer>& buf)
+{
+    QObject::connect(reply, &QNetworkReply::redirected, reply,
+                     [reply, initialUrl, buf](const QUrl& target) {
+        if (!isHttpScheme(target) || isSchemeDowngrade(initialUrl, target)) {
+            buf->unsafeRedirect = true;
+            reply->abort();
+        }
+    });
+    QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply, buf]() {
+        if (buf->tooLarge || buf->unsafeRedirect)
+            return;
+        const qint64 remaining = IndexerClient::kMaxResponseBytes - buf->data.size();
+        const QByteArray chunk = reply->read(remaining + 1);
+        if (buf->data.size() + chunk.size() > IndexerClient::kMaxResponseBytes) {
+            buf->tooLarge = true;
+            buf->data.clear();
+            reply->abort();
+            return;
+        }
+        buf->data.append(chunk);
+    });
 }
 
 } // namespace
@@ -71,6 +117,7 @@ void IndexerClient::abortAll()
 }
 
 void IndexerClient::finish(QNetworkReply* reply, const QUrl& requestUrl,
+                           QByteArray body, bool tooLarge,
                            const std::function<void(bool, const QByteArray&,
                                                     const QString&)>& done)
 {
@@ -79,15 +126,24 @@ void IndexerClient::finish(QNetworkReply* reply, const QUrl& requestUrl,
     const bool counted = m_pending.remove(reply);
     reply->deleteLater();
 
-    const QByteArray body = reply->readAll();
+    if (!tooLarge) {
+        const qint64 remaining = kMaxResponseBytes - body.size();
+        const QByteArray rest = reply->read(remaining + 1);
+        if (body.size() + rest.size() > kMaxResponseBytes) {
+            tooLarge = true;
+            body.clear();
+        } else {
+            body.append(rest);
+        }
+    }
 
     if (counted) {
         countIndexer(&IndexerCounters::apiRequests);
-        if (body.size() > kMaxResponseBytes || reply->error() != QNetworkReply::NoError)
+        if (tooLarge || reply->error() != QNetworkReply::NoError)
             countIndexer(&IndexerCounters::apiErrors);
     }
 
-    if (body.size() > kMaxResponseBytes) {
+    if (tooLarge) {
         done(false, {},
              QStringLiteral("the indexer returned more than %1 MB")
                  .arg(kMaxResponseBytes / (1024 * 1024)));
@@ -116,20 +172,34 @@ void IndexerClient::finish(QNetworkReply* reply, const QUrl& requestUrl,
 void IndexerClient::probeCaps(const IndexerConfig& config, CapsCallback done)
 {
     const QUrl url = buildIndexerCapsUrl(config);
-    if (!url.isValid()) {
+    if (!isHttpScheme(url)) {
         done(false, {}, tr("\"%1\" is not a usable URL.").arg(config.url));
         return;
     }
 
     QNetworkRequest request = Http::makeRequest(url);
     request.setTransferTimeout(config.timeoutMs);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
 
     QNetworkReply* reply = m_nam->get(request);
     m_pending.insert(reply);
+    auto buf = std::make_shared<BoundedBuffer>();
+    attachGuards(reply, url, buf);
 
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, url, done = std::move(done)]() {
-        finish(reply, url, [&done](bool ok, const QByteArray& body, const QString& error) {
+            [this, reply, url, buf, done = std::move(done)]() {
+        if (buf->unsafeRedirect) {
+            if (m_pending.remove(reply)) {
+                countIndexer(&IndexerCounters::apiRequests);
+                countIndexer(&IndexerCounters::apiErrors);
+            }
+            reply->deleteLater();
+            done(false, {}, tr("Refused unsafe redirect."));
+            return;
+        }
+        finish(reply, url, std::move(buf->data), buf->tooLarge,
+               [&done](bool ok, const QByteArray& body, const QString& error) {
             if (!ok && body.isEmpty()) {
                 done(false, {}, error);
                 return;
@@ -156,7 +226,7 @@ void IndexerClient::search(const IndexerConfig& config, const IndexerQuery& quer
                            const IndexerCaps* caps, SearchCallback done)
 {
     const QUrl url = buildIndexerSearchUrl(config, query, caps);
-    if (!url.isValid()) {
+    if (!isHttpScheme(url)) {
         done(false, {}, tr("\"%1\" is not a usable URL.").arg(config.url));
         return;
     }
@@ -166,23 +236,37 @@ void IndexerClient::search(const IndexerConfig& config, const IndexerQuery& quer
 void IndexerClient::searchUrl(const QUrl& url, int timeoutMs, const QString& sourceName,
                               SearchCallback done)
 {
-    if (!url.isValid()) {
+    if (!isHttpScheme(url)) {
         done(false, {}, tr("That is not a usable URL."));
         return;
     }
 
     QNetworkRequest request = Http::makeRequest(url);
     request.setTransferTimeout(timeoutMs);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
 
     QNetworkReply* reply = m_nam->get(request);
     m_pending.insert(reply);
+    auto buf = std::make_shared<BoundedBuffer>();
+    attachGuards(reply, url, buf);
 
     const QString name = sourceName;
     const QString slug = slugForSource(sourceName);
 
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, url, name, slug, done = std::move(done)]() {
-        finish(reply, url, [&](bool ok, const QByteArray& body, const QString& error) {
+            [this, reply, url, buf, name, slug, done = std::move(done)]() {
+        if (buf->unsafeRedirect) {
+            if (m_pending.remove(reply)) {
+                countIndexer(&IndexerCounters::apiRequests);
+                countIndexer(&IndexerCounters::apiErrors);
+            }
+            reply->deleteLater();
+            done(false, {}, tr("Refused unsafe redirect."));
+            return;
+        }
+        finish(reply, url, std::move(buf->data), buf->tooLarge,
+               [&](bool ok, const QByteArray& body, const QString& error) {
             if (!ok && body.isEmpty()) {
                 done(false, {}, error);
                 return;
@@ -243,8 +327,8 @@ void IndexerClient::fetch(const IndexerConfig& config, const QUrl& url, FetchCal
 
 void IndexerClient::fetchUrl(const QUrl& url, int timeoutMs, FetchCallback done)
 {
-    if (!url.isValid()) {
-        done(false, {}, tr("The result carries no download URL."));
+    if (!isHttpScheme(url)) {
+        done(false, {}, tr("The result carries no usable download URL."));
         return;
     }
 
@@ -257,8 +341,11 @@ void IndexerClient::fetchUrl(const QUrl& url, int timeoutMs, FetchCallback done)
     HttpFileDownload::fetch(this, url, opts,
                             [url, done = std::move(done)](const HttpFileDownload::Result& r) {
         countIndexer(&IndexerCounters::nzbFetches);
-        if (const QByteArray failure = r.headers.value("x-dnzb-failure"); r.ok && !failure.isEmpty())
-            rememberFailureUrl(url, url.resolved(QUrl(QString::fromUtf8(failure.trimmed()))));
+        if (const QByteArray failure = r.headers.value("x-dnzb-failure"); r.ok && !failure.isEmpty()) {
+            const QUrl resolved = url.resolved(QUrl(QString::fromUtf8(failure.trimmed())));
+            if (isHttpScheme(resolved) && !isSchemeDowngrade(url, resolved))
+                rememberFailureUrl(url, resolved);
+        }
         // Jackett's /dl answers 302 -> magnet: when the tracker has no .torrent
         if (!r.ok && r.refusedRedirect.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0) {
             done(true, r.refusedRedirect.toString(QUrl::FullyEncoded).toUtf8(), {});

@@ -1400,11 +1400,13 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
                 // would let a single host cast the whole threshold on its own. Without a
                 // socket there is no observed address, so the claim is unverifiable and
                 // simply does not count.
+                // Only IPv6 peers can observe our IPv6 egress, and key IPv6 voters by /64
+                // prefix (peerKey()) so one subscriber cannot cast multiple votes from a /64.
                 const Address peerAddr = m_socket ? Address::fromQHostAddress(m_socket->peerAddress())
                                                   : Address{};
-                if (!peerAddr.isNull()) {
+                if (peerAddr.isIPv6()) {
                     theApp.recordPeerObservedIPv6(Address::fromIPv6Bytes(tag.hashValue()),
-                                                  peerAddr.toString().toUtf8());
+                                                  peerAddr.peerKey().toString().toUtf8());
                 }
             }
             break;
@@ -2041,7 +2043,40 @@ void UpDownClient::processMuleCommentPacket(const uint8* data, uint32 size)
     QString comment;
     const uint32 commentLen = file.readUInt32();
     if (commentLen > 0) {
-        comment = file.readString(true, commentLen);
+        const qint64 remaining = file.length() - file.position();
+        if (remaining <= 0 || static_cast<qint64>(commentLen) > remaining)
+            return;
+        constexpr uint32 kMaxCommentWireBytes = 3u + static_cast<uint32>(MAXFILECOMMENTLEN) * 4u;
+        if (commentLen > kMaxCommentWireBytes) {
+            QByteArray raw(static_cast<qsizetype>(kMaxCommentWireBytes), Qt::Uninitialized);
+            file.read(raw.data(), static_cast<qint64>(kMaxCommentWireBytes));
+            // Capping raw bytes can split a trailing multi-byte UTF-8 codepoint, which would
+            // fail stateless UTF-8 validation and fall back to Latin-1 mojibake. Trim up to 3
+            // trailing bytes of an incomplete UTF-8 sequence before decoding.
+            qsizetype trimmedLen = raw.size();
+            qsizetype start = trimmedLen - 1;
+            while (start > 0 && (trimmedLen - start) < 4
+                   && (static_cast<uint8>(raw[start]) & 0xC0) == 0x80) {
+                --start;
+            }
+            const auto lead = static_cast<uint8>(raw[start]);
+            qsizetype expectedLen = 0;
+            if ((lead & 0x80) == 0)
+                expectedLen = 1;
+            else if ((lead & 0xE0) == 0xC0)
+                expectedLen = 2;
+            else if ((lead & 0xF0) == 0xE0)
+                expectedLen = 3;
+            else if ((lead & 0xF8) == 0xF0)
+                expectedLen = 4;
+            if (expectedLen > 1 && (trimmedLen - start) < expectedLen)
+                trimmedLen = start;
+            raw.truncate(trimmedLen);
+            SafeMemFile slice(raw);
+            comment = slice.readString(true, static_cast<uint32>(trimmedLen));
+        } else {
+            comment = file.readString(true, commentLen);
+        }
         if (comment.length() > MAXFILECOMMENTLEN)
             comment.truncate(MAXFILECOMMENTLEN);
     }
@@ -3830,7 +3865,7 @@ void UpDownClient::processPublicKeyPacket(const uint8* data, uint32 size)
         theApp.clientList->addTrackClient(this);
 
     // MFC: strict validation — keyLen must fill entire packet, size 10-250
-    if (!m_socket || !m_credits || !data || data[0] != size - 1 || size < 10 || size > 250)
+    if (!m_socket || !m_credits || !data || size < 10 || size > 250 || data[0] != size - 1)
         return;
 
     if (!theApp.clientCredits || !theApp.clientCredits->cryptoAvailable())
@@ -4013,7 +4048,8 @@ bool UpDownClient::hasPassedSecureIdent(bool passIfUnavailable) const
         return passIfUnavailable;
     }
 
-    const IdentState state = m_credits->currentIdentState(m_connectAddress);
+    const Address& identAddr = !m_userAddress.isNull() ? m_userAddress : m_connectAddress;
+    const IdentState state = m_credits->currentIdentState(identAddr);
     if (state == IdentState::Identified)
         return true;
 
@@ -4793,7 +4829,10 @@ void UpDownClient::processReaskCallbackTCP(const uint8* data, uint32 size)
     dataIn.readHash16(reqFileHash);
 
     // A zero file hash means an embedded opcode follows (compatibility target's NAT
-    // rendezvous, OP_RENDEZVOUS). A stock buddy relays it unchanged.
+    // rendezvous, OP_RENDEZVOUS). A stock buddy relays it unchanged. Dispatch before
+    // vetting destAddr: KadBuddyNatPath::onRendezvous legitimately handles a LAN outer
+    // IPv4 paired with a public IPv4 tail or IPv6 extension and vets the resolved
+    // endpoints itself.
     if (std::all_of(reqFileHash, reqFileHash + 16, [](uint8 b) { return b == 0; })) {
         const auto pos = static_cast<uint32>(dataIn.position());
         if (size > pos && data[pos] == OP_RENDEZVOUS && theApp.natRendezvous) {
@@ -4802,6 +4841,14 @@ void UpDownClient::processReaskCallbackTCP(const uint8* data, uint32 size)
                 kadInst->sendBuddyRefresh(*this, true);
             theApp.natRendezvous->handleRendezvousFromBuddy(destEP, data + pos + 1, size - pos - 1);
         }
+        return;
+    }
+
+    const bool allowLan = !thePrefs.filterLANIPs();
+    if (destPort == 0 || !isGoodIP(destAddr, allowLan))
+        return;
+    if (theApp.ipFilter && theApp.ipFilter->isFiltered(destAddr, thePrefs.ipFilterLevel())) {
+        theApp.ipFilter->logLastHit(u"OP_REASKCALLBACKTCP");
         return;
     }
 
@@ -6115,6 +6162,16 @@ void UpDownClient::processSharedDirsAnswer(const uint8* data, uint32 size)
     if (dirCount == 0) {
         m_fileListRequested = 0;
         logStatusInfo(QStringLiteral("User %1 shares no files").arg(statusName()));
+        return;
+    }
+
+    // Each directory entry requires at least a 2-byte length prefix; cap to prevent packet-flood DoS.
+    constexpr uint32 kMaxSharedDirs = 4096;
+    const qint64 remaining = io.length() - io.position();
+    if (remaining < 2 || dirCount > kMaxSharedDirs || static_cast<qint64>(dirCount) > remaining / 2) {
+        m_fileListRequested = 0;
+        logDebug([&]() -> QString { return QStringLiteral("processSharedDirsAnswer: invalid dirCount %1 for %2 bytes")
+                     .arg(dirCount).arg(remaining); });
         return;
     }
 

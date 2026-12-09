@@ -13,6 +13,8 @@
 
 #include <cstdint>
 
+class tst_KadSearch;
+
 namespace eMule::kad {
 
 class KadClientSearcher;
@@ -92,6 +94,7 @@ public:
 private:
     friend class RoutingZone;
     friend class Kademlia;
+    friend class ::tst_KadSearch;
 
     static void findNode(const UInt128& id, bool complete);
     static bool findNodeSpecial(const UInt128& id, KadClientSearcher* requester);

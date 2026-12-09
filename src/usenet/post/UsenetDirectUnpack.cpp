@@ -41,6 +41,7 @@ void UsenetDirectUnpack::endOfSet()
 
 void UsenetDirectUnpack::cancel()
 {
+    QMutexLocker lock(&m_mutex);
     m_cancelled.store(true);
     m_wake.wakeAll();
 }

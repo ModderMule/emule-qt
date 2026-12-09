@@ -23,6 +23,12 @@ NatPmpBackend::NatPmpBackend(QObject* parent)
     m_clock.start();
 }
 
+void NatPmpBackend::shutdown()
+{
+    m_externalAddress = Address{};
+    UdpMappingBackend::shutdown();
+}
+
 // ---------------------------------------------------------------------------
 // Encode
 // ---------------------------------------------------------------------------
@@ -30,6 +36,7 @@ NatPmpBackend::NatPmpBackend(QObject* parent)
 QByteArray NatPmpBackend::encodeProbe(const Channel& channel)
 {
     Q_UNUSED(channel)
+    m_externalAddress = Address{};
     // The external-address request creates nothing on the router, and its reply
     // gives us the WAN address for free.
     return natpmp::encodeExternalAddressRequest();
@@ -72,8 +79,11 @@ bool NatPmpBackend::decodeReply(std::span<const uint8> datagram, const Transacti
         return false;
 
     if (response->kind == natpmp::ReplyKind::ExternalAddress) {
-        if (!response->externalAddress.isNull())
+        if (response->resultCode == static_cast<uint16>(natpmp::Result::Success)
+            && !response->externalAddress.isNull()) {
+            m_externalAddress = response->externalAddress;
             emit externalAddressLearned(response->externalAddress);
+        }
         return false;   // not an answer to a mapping request
     }
     if (response->kind != natpmp::ReplyKind::Map)
@@ -96,6 +106,7 @@ bool NatPmpBackend::decodeReply(std::span<const uint8> datagram, const Transacti
 
     ok = true;
     mapping.externalPort = response->mappedExternalPort;
+    mapping.externalAddress = m_externalAddress;
     mapping.lifetimeSecs = portmap::clampGrantedLifetime(response->lifetimeSecs, false);
     return true;
 }
@@ -111,8 +122,11 @@ void NatPmpBackend::inspectProbeReply(std::span<const uint8> datagram)
     const auto response = natpmp::decode(datagram);
     if (!response.has_value())
         return;
-    if (!response->externalAddress.isNull())
+    if (response->resultCode == static_cast<uint16>(natpmp::Result::Success)
+        && !response->externalAddress.isNull()) {
+        m_externalAddress = response->externalAddress;
         emit externalAddressLearned(response->externalAddress);
+    }
     checkEpoch(response->secondsSinceEpoch);
 }
 

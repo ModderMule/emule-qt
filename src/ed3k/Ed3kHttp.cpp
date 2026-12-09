@@ -398,6 +398,10 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
             }
             return true;
         }
+        if (end > kMaxHeaderBytes) {
+            fail(id);
+            return false;
+        }
         const QByteArray block = r.in.left(end);
         r.in.remove(0, end + 4);
         const qsizetype eol = block.indexOf("\r\n");
@@ -419,9 +423,19 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
                 continue;
             const QByteArray name = line.left(colon).trimmed().toLower();
             const QByteArray value = line.mid(colon + 1).trimmed();
-            if (name == "content-length")
-                r.contentLength = value.toLongLong(&ok);
-            else if (name == "transfer-encoding" && value.toLower().contains("chunked"))
+            if (name == "content-length") {
+                bool clOk = false;
+                const qint64 cl = value.toLongLong(&clOk);
+                if (!clOk || cl < 0) {
+                    fail(id);
+                    return false;
+                }
+                if (r.contentLength >= 0 && r.contentLength != cl) {
+                    fail(id);
+                    return false;
+                }
+                r.contentLength = cl;
+            } else if (name == "transfer-encoding" && value.toLower().contains("chunked"))
                 r.chunked = true;
         }
         if (r.status == 204 || r.status == 304)
@@ -429,8 +443,9 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
         r.headersDone = true;
     }
 
-    const auto tooLong = [&r](qint64 more) {
-        return qint64(r.body.size()) + more > qint64(std::min<std::uint64_t>(r.ev.maxLen, std::numeric_limits<qint32>::max()));
+    const qint64 limit = qint64(std::min<std::uint64_t>(r.ev.maxLen, std::numeric_limits<qint32>::max()));
+    const auto tooLong = [&r, limit](qint64 more) {
+        return more > limit - qint64(r.body.size());
     };
     if (r.noBody) {
         finish(id);
@@ -481,8 +496,12 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
                 fail(id);
                 return false;
             }
-            if (r.in.size() < eol + 2 + size + 2)
+            if (r.in.size() - eol < 4 || size > qint64(r.in.size() - eol - 4))
                 return true;
+            if (r.in.at(eol + 2 + size) != '\r' || r.in.at(eol + 2 + size + 1) != '\n') {
+                fail(id);
+                return false;
+            }
             r.body.append(r.in.mid(eol + 2, size));
             r.in.remove(0, eol + 2 + size + 2);
         }

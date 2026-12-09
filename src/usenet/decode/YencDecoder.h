@@ -112,6 +112,13 @@ public:
     /// article ends as SizeMismatch.
     [[nodiscard]] bool partValid() const { return m_partValid; }
 
+    /// Inclusive 1-based end offset from `=ypart end=`, or 0 when absent.
+    [[nodiscard]] qint64 partEnd() const { return m_endOffset; }
+
+    /// true when streaming aborted early because payload exceeded configured or
+    /// declared bounds.
+    [[nodiscard]] bool limitExceeded() const { return m_limitExceeded; }
+
     /// Bytes this part contributes.
     [[nodiscard]] qint64 partSize() const { return m_decodedBytes; }
 
@@ -121,6 +128,18 @@ public:
     /// Whether the article carried `=ypart`. Single-part posts legitimately do
     /// not, and then the part simply starts at offset 0.
     [[nodiscard]] bool hasPartHeader() const { return m_sawPart; }
+
+    /// Whether `=ybegin` carried a `part=` field.
+    [[nodiscard]] bool hasPartField() const { return m_hasPartField; }
+
+    /// Whether this article requires `=ypart` before payload can be placed
+    /// (true multipart posts, or a malformed `part=`/`total=` header field).
+    /// Single-part posts emitted with `=ybegin part=1 [total=1]` and no
+    /// `=ypart` decode cleanly at offset 0.
+    [[nodiscard]] bool requiresPartHeader() const
+    {
+        return m_part > 1 || m_total > 1 || m_badPartField;
+    }
 
     [[nodiscard]] quint32 calculatedCrc() const { return m_crc; }
     [[nodiscard]] quint32 expectedCrc() const { return m_expectedCrc; }
@@ -146,6 +165,8 @@ private:
 
     bool m_sawBegin = false;
     bool m_sawPart = false;
+    bool m_hasPartField = false;    ///< =ybegin carried a part= field
+    bool m_badPartField = false;    ///< =ybegin part= or total= was invalid/overflowing
     bool m_partValid = true;        ///< =ypart had decimal begin/end, 1 <= begin <= end <= m_maxEnd
     qint64 m_maxEnd = 0;            ///< see setMaxEnd()
     bool m_escape = false;          ///< an '=' ended the previous line
@@ -169,6 +190,9 @@ private:
     // feedRaw() state
     bool m_rawData = false;         ///< in the payload, decoding blocks
     bool m_sawEnd = false;
+    bool m_limitExceeded = false;   ///< aborted streaming: payload exceeded bounds
+    bool m_skipOverlongLine = false;
+    bool m_overlongLineSeen = false;
     QByteArray m_lineBuf;           ///< a raw line split across reads
 
     /// rapidyenc's RapidYencDecoderState, held opaquely so this header does not

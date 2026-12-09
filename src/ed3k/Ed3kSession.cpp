@@ -688,19 +688,43 @@ void Ed3kSession::pump()
 
 void Ed3kSession::addPeerBytes(::ed3k::KeyKind key, const ::ed3k::NodeId& node, std::uint64_t up, std::uint64_t down)
 {
-    PeerBytes& b = m_peerBytes[{key, node}];
-    b.up += up;
-    b.down += down;
-    if (down == 0)
-        return;
+    constexpr std::size_t kMaxPeerBytesEntries = 4096;
+    constexpr qint64 kPeerStatsStaleMs = 60LL * 60 * 1000;
+
     if (!m_rateClock.isValid())
         m_rateClock.start();
     const qint64 now = m_rateClock.elapsed();
+
+    PeerBytesEntry& entry = m_peerBytes[{key, node}];
+    entry.bytes.up += up;
+    entry.bytes.down += down;
+    entry.lastSeen = now;
+
+    if (m_peerBytes.size() > kMaxPeerBytesEntries) {
+        std::erase_if(m_peerBytes, [&](const auto& kv) {
+            return now - kv.second.lastSeen > kPeerStatsStaleMs;
+        });
+        while (m_peerBytes.size() > kMaxPeerBytesEntries) {
+            auto oldest = std::ranges::min_element(m_peerBytes, {}, [](const auto& kv) {
+                return kv.second.lastSeen;
+            });
+            m_peerBytes.erase(oldest);
+        }
+    }
+
+    if (down == 0)
+        return;
     // drop peers gone quiet, at most once a second
     if (now - m_recentPruned >= 1000) {
         m_recentPruned = now;
         std::erase_if(m_recentDown, [&](const auto& kv) {
             return kv.second.blocks.empty() || now - kv.second.blocks.back().first > kRateWindowMs;
+        });
+        std::erase_if(m_peerBytes, [&](const auto& kv) {
+            return now - kv.second.lastSeen > kPeerStatsStaleMs;
+        });
+        std::erase_if(m_peerFileDown, [&](const auto& kv) {
+            return now - kv.second.lastSeen > kPeerStatsStaleMs;
         });
     }
     RecentDown& r = m_recentDown[{key, node}];
@@ -738,18 +762,39 @@ std::uint64_t Ed3kSession::downRate(::ed3k::KeyKind key, const ::ed3k::NodeId& n
 Ed3kSession::PeerBytes Ed3kSession::peerBytes(::ed3k::KeyKind key, const ::ed3k::NodeId& node) const
 {
     const auto it = m_peerBytes.find({key, node});
-    return it == m_peerBytes.end() ? PeerBytes{} : it->second;
+    return it == m_peerBytes.end() ? PeerBytes{} : it->second.bytes;
 }
 
 void Ed3kSession::addPeerFileDown(::ed3k::KeyKind key, const ::ed3k::NodeId& node, const ::ed3k::Root& root, std::uint64_t down)
 {
-    m_peerFileDown[{key, node, root}] += down;
+    constexpr std::size_t kMaxPeerFileDownEntries = 8192;
+    constexpr qint64 kPeerStatsStaleMs = 60LL * 60 * 1000;
+
+    if (!m_rateClock.isValid())
+        m_rateClock.start();
+    const qint64 now = m_rateClock.elapsed();
+
+    PeerFileDownEntry& entry = m_peerFileDown[{key, node, root}];
+    entry.down += down;
+    entry.lastSeen = now;
+
+    if (m_peerFileDown.size() > kMaxPeerFileDownEntries) {
+        std::erase_if(m_peerFileDown, [&](const auto& kv) {
+            return now - kv.second.lastSeen > kPeerStatsStaleMs;
+        });
+        while (m_peerFileDown.size() > kMaxPeerFileDownEntries) {
+            auto oldest = std::ranges::min_element(m_peerFileDown, {}, [](const auto& kv) {
+                return kv.second.lastSeen;
+            });
+            m_peerFileDown.erase(oldest);
+        }
+    }
 }
 
 std::uint64_t Ed3kSession::peerFileDown(::ed3k::KeyKind key, const ::ed3k::NodeId& node, const ::ed3k::Root& root) const
 {
     const auto it = m_peerFileDown.find({key, node, root});
-    return it == m_peerFileDown.end() ? 0 : it->second;
+    return it == m_peerFileDown.end() ? 0 : it->second.down;
 }
 
 // ---------------------------------------------------------------------------

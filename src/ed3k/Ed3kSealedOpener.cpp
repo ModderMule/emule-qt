@@ -33,6 +33,7 @@ struct Ed3kSealedCipher::Job {
     QFile in;
     QFile out;
     bool begun = false;
+    bool succeeded = false;
     std::uint64_t offset = 0;   ///< plain bytes done
     std::uint64_t size = 0;     ///< plain size
 };
@@ -111,7 +112,7 @@ void Ed3kSealedCipher::step()
     Job& job = *m_jobs.front();
     if (!run(job)) {
         const QString output = job.output;
-        const bool ok = !QFileInfo::exists(job.out.fileName()) && QFileInfo::exists(output);
+        const bool ok = job.succeeded;
         m_jobs.pop_front();
         jobDone(output, ok);
     }
@@ -178,12 +179,14 @@ bool Ed3kSealedCipher::run(Job& job)
             QFile::remove(job.output);
         if (!QFile::rename(job.out.fileName(), job.output))
             return fail("not renamed");
+        job.succeeded = true;
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a member sealed: %1").arg(job.output); });
         return false;
     }
     // never over a file the user has (file-set.md §5.3)
     if (QFileInfo::exists(job.output) || !QFile::rename(job.out.fileName(), job.output))
         return fail("the plain file is there");
+    job.succeeded = true;
     logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a sealed member opened: %1").arg(job.output); });
     return false;
 }

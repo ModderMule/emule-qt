@@ -349,6 +349,7 @@ void AutoUpdater::onManifest(QNetworkReply* reply)
 
     m_version = info.latest;
     m_package = QDir(m_stateDir).filePath(fileName);
+    m_sha256 = d.sha256;
     logInfo(QStringLiteral("Auto-update: downloading v%1 (%2 bytes)").arg(m_version).arg(d.size));
     setStage(QStringLiteral("downloading"), d.url);
     m_download = std::make_unique<HttpStreamDownload>(m_nam);
@@ -402,6 +403,8 @@ void AutoUpdater::handOver()
                      QStringLiteral("--log"), QDir(m_stateDir).filePath(kLogFile),
                      QStringLiteral("--result"), QDir(m_stateDir).filePath(kResultFile),
                      QStringLiteral("--wait-pid"), QString::number(QCoreApplication::applicationPid())};
+    if (!m_sha256.isEmpty())
+        args << QStringLiteral("--sha256") << m_sha256;
     for (const Gui& g : guis) {
         if (g.pid > 0)
             args << QStringLiteral("--wait-pid") << QString::number(g.pid);

@@ -7,6 +7,7 @@
 #include "archive/ArchiveReader.h"
 
 #include "files/PartFile.h"
+#include "nntp/NntpCommand.h"
 #include "nzb/NzbInfo.h"
 #include "stream/UsenetArticleGrab.h"
 #include "transfer/DownloadQueue.h"
@@ -408,13 +409,23 @@ UsenetHelperFeed::UsenetHelperFeed(QList<NewsServer> servers, const QNetworkProx
     f.fileName = name;
     f.subject = name;
     f.partsTotal = int(ids.size());
+    int validIds = 0;
     for (qsizetype i = 0; i < ids.size(); ++i) {
         usenet::NzbSegment seg;
-        seg.messageId = usenet::normalizeMessageId(ids.at(i));
+        QString msgId = usenet::normalizeMessageId(ids.at(i));
+        if (usenet::bracketMessageId(msgId).isEmpty())
+            msgId.clear();
+        else
+            ++validIds;
+        seg.messageId = std::move(msgId);
         seg.number = int(i) + 1;
         seg.bytes = qint64(m_part);
         seg.position = int(i);
         f.segments.append(seg);
+    }
+    if (validIds == 0) {
+        m_note = QStringLiteral("no articles");
+        return;
     }
     nzb.files.append(f);
     if (!m_grab->begin(nzb, m_note))

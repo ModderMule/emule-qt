@@ -15,10 +15,12 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSaveFile>
 #include <QTimer>
 
 #include <algorithm>
@@ -33,6 +35,23 @@ namespace {
 /// A restored tab older than this can no longer be grabbed.
 constexpr qint64 kGrabCacheMaxAgeSecs = 30 * 24 * 3600;
 constexpr qsizetype kGrabCacheMaxEntries = 5000;
+
+bool savePrivateFile(const QString& path, const QByteArray& data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (file.write(data) != data.size()) {
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit())
+        return false;
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return true;
+}
 
 } // namespace
 
@@ -350,7 +369,7 @@ void IndexerSearchList::flushGrabCache()
     BackgroundFileWriter::instance().write(
         grabCachePath(),
         QJsonDocument(QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("grabs"), arr}}).toJson(QJsonDocument::Compact),
-        {});
+        &savePrivateFile);
 }
 
 // ---------------------------------------------------------------------------

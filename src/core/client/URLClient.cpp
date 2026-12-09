@@ -414,7 +414,14 @@ QByteArray URLClient::buildGetHeader() const
     request += m_urlPathLocal;
     request += " HTTP/1.1\r\n";
     request += "Host: ";
-    request += m_urlHost.toUtf8();
+    const QByteArray hostUtf8 = m_urlHost.toUtf8();
+    if (hostUtf8.contains(':') && !hostUtf8.startsWith('[')) {
+        request += '[';
+        request += hostUtf8;
+        request += ']';
+    } else {
+        request += hostUtf8;
+    }
     if (m_urlPort != (m_urlTls ? 443 : 80)) {
         request += ':';
         request += QByteArray::number(m_urlPort);

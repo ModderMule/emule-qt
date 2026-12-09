@@ -77,7 +77,9 @@ void applyAttr(IndexerResult& row, QStringView key, QStringView value)
     } else if (key == QLatin1String("coverurl")) {
         // http(s) only: the daemon fetches it
         if (const QUrl url(value.trimmed().toString());
-            url.isValid() && url.scheme().startsWith(QLatin1String("http")))
+            url.isValid()
+            && (url.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) == 0
+                || url.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0))
             row.coverUrl = url;
     } else if (key == QLatin1String("password")) {
         // The field is specified as a flag — 0 none, 1 maybe, 2 yes — and "-1"
@@ -143,7 +145,9 @@ struct ItemExtras {
     return url.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0;
 }
 
-void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras)
+constexpr int kMaxXmlDepth = 16;
+
+void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras, int depth = 0)
 {
     while (xml.readNextStartElement()) {
         const auto name = xml.name();
@@ -200,7 +204,10 @@ void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras)
 
         // -- plain tracker RSS (nyaa:, tv:, ezRSS torrent:) --
         if (name == QLatin1String("torrent")) {
-            readItem(xml, row, extras);   // ezRSS nests infoHash/magnetURI here
+            if (depth < kMaxXmlDepth)
+                readItem(xml, row, extras, depth + 1);   // ezRSS nests infoHash/magnetURI here
+            else
+                xml.skipCurrentElement();
             continue;
         }
         if (isInfoHashName(name)) {

@@ -108,6 +108,7 @@ private:
     /// the caller decide what it means. @p body is filled even on an error,
     /// because that is where the indexer explains itself.
     void finish(QNetworkReply* reply, const QUrl& requestUrl,
+                QByteArray body, bool tooLarge,
                 const std::function<void(bool ok, const QByteArray& body,
                                          const QString& error)>& done);
 

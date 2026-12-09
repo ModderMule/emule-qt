@@ -30,6 +30,7 @@ public:
     {
         return family == PortMapFamily::IPv4;
     }
+    void shutdown() override;
 
 protected:
     [[nodiscard]] QByteArray encodeProbe(const Channel& channel) override;
@@ -46,7 +47,8 @@ protected:
 private:
     void checkEpoch(uint32 secondsSinceEpoch);
 
-    uint32 m_lastSssoe = 0;
+    Address m_externalAddress;
+    uint32  m_lastSssoe = 0;
     qint64 m_lastSssoeAtSecs = 0;
     bool   m_haveSssoe = false;
     QElapsedTimer m_clock;

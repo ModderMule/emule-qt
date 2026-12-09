@@ -97,6 +97,8 @@ private:
     /// Frames are not authenticated: spoofed endpoints must not grow the maps
     static constexpr std::size_t kMaxPeers = 4096;
     static constexpr std::size_t kEvictPeers = 512;
+    /// Cap concurrent connections from one remote IP (/64 for IPv6) to prevent slot starvation
+    static constexpr std::size_t kMaxConnectionsPerIP = 8;
 
     void onTimer();
     void routeQuic(const uint8* data, size_t len, const Endpoint& from);

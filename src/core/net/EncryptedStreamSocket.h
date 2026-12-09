@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 namespace eMule {
@@ -27,9 +28,9 @@ namespace eMule {
 
 inline constexpr int kErrWrongHeader = 0x01;
 inline constexpr int kErrTooBig = 0x02;
-inline constexpr int kErrSendQueueOverflow = 0x03;
 inline constexpr int kErrEncryption = 0x03;
 inline constexpr int kErrEncryptionNotAllowed = 0x04;
+inline constexpr int kErrSendQueueOverflow = 0x05;
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -100,8 +101,9 @@ public:
     /// the transport's peer. @p announce emits connected() (queued), as an outgoing
     /// connect would; an accepted link stays quiet like setSocketDescriptor().
     void attachTransport(std::shared_ptr<StreamTransport> transport, bool announce);
-    [[nodiscard]] bool hasTransport() const { return m_transport != nullptr; }
-    [[nodiscard]] StreamTransport* transport() const { return m_transport.get(); }
+    [[nodiscard]] bool hasTransport() const { std::lock_guard lock(m_transportMutex); return m_transport != nullptr; }
+    [[nodiscard]] StreamTransport* transport() const { std::lock_guard lock(m_transportMutex); return m_transport.get(); }
+    [[nodiscard]] std::shared_ptr<StreamTransport> transportSnapshot() const { std::lock_guard lock(m_transportMutex); return m_transport; }
 
     [[nodiscard]] qint64 bytesAvailable() const override;
     [[nodiscard]] qint64 bytesToWrite() const override;
@@ -192,6 +194,7 @@ private:
 
     void closeTransport();
 
+    mutable std::mutex m_transportMutex;
     std::shared_ptr<StreamTransport> m_transport;
     ObfuscationConfig m_config;
     std::optional<RC4Key> m_sendKey;

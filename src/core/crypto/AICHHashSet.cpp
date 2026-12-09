@@ -784,7 +784,7 @@ bool AICHRecoveryHashSet::readRecoveryData(uint64 partStartPos, SafeMemFile& in)
             return false;
         }
 
-        for (uint32 i = 0; i < hashesToRead; ++i) {
+        for (uint32 i = 0; i < hashesAvailable; ++i) {
             const uint32 hashIdent = in.readUInt32();
             if (hashIdent == 1 || hashIdent > 0x400000
                 || !m_hashTree.setHash(in, hashIdent, -1, false))

@@ -620,11 +620,14 @@ QString ArchiveReader::safeEntryPath(const QString& destDir, const QString& entr
     QString name = entryName;
     name.replace(u'\\', u'/');
 
-    // Absolute, UNC, or drive-qualified: no rewrite makes these safe.
-    if (name.startsWith(u'/'))
+    // Absolute, UNC, or drive-qualified paths: no rewrite makes these safe.
+    if (name.startsWith(u'/') || (name.size() >= 2 && name.at(1) == u':'))
         return {};
-    if (name.size() >= 2 && name.at(1) == u':')
+#ifdef Q_OS_WIN
+    // Windows Alternate Data Stream (ADS) colon anywhere in a path component.
+    if (name.contains(u':'))
         return {};
+#endif
 
     QStringList safeParts;
     for (const QString& rawPart : name.split(u'/', Qt::SkipEmptyParts)) {
@@ -1103,8 +1106,14 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
             QDir().mkpath(destPath);
             continue;
         }
-        const bool regular = archive_entry_filetype(entry) == AE_IFREG;
-        ArchiveContentsTap* tap = regular ? m_impl->tap : nullptr;
+        if (archive_entry_filetype(entry) != AE_IFREG) {
+            logWarning(QStringLiteral("ArchiveReader: skipping non-regular member '%1' in '%2'")
+                           .arg(rawName, m_impl->filePath));
+            m_impl->rejected.append(rawName);
+            archive_read_data_skip(ar);
+            continue;
+        }
+        ArchiveContentsTap* tap = m_impl->tap;
         if (tap)
             tap->entryBegin(normalizedEntryPath(rawName));
         // only the tap reads it: the same pass hashes what is not written

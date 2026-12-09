@@ -34,6 +34,7 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <utility>
 
 
 namespace eMule::kad {
@@ -740,6 +741,21 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
         return;
     }
 
+    static const UInt128 zero(uint32{0});
+    // NodeSpecial: if the responding contact itself is the exact target node ID,
+    // notify the requester immediately and stop without querying further.
+    if (m_type == SearchType::NodeSpecial && m_nodeSpecialSearchRequester && uFromDistance == zero) {
+        m_responded[uFromDistance] = false;
+        ++m_totalRequestAnswers;
+        ++m_answers;
+        const uint32 ip = pFromContact->address().toUint32();
+        const uint16 tcpPort = pFromContact->getTCPPort();
+        auto* req = std::exchange(m_nodeSpecialSearchRequester, nullptr);
+        prepareToStop();
+        req->kadSearchIPByNodeIDResult(KadClientSearchResult::Succeeded, ip, tcpPort);
+        return;
+    }
+
     // Anti-spam: reject duplicate IPs and limit to 2 per /24 subnet (MFC Search.cpp:379-423).
     std::map<uint32, uint32> receivedIPs;
     std::map<uint32, uint32> receivedSubnets;
@@ -748,6 +764,7 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
 
     bool providedCloserContacts = false;
     bool historyCloser = false;   // MFC sets it before the filters below
+    Contact* nodeSpecialFreshMatch = nullptr;
 
     for (auto* contact : results) {
         // Every listed contact goes to the graph, filtered or not (MFC Search.cpp:391-395)
@@ -763,7 +780,19 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
         // in m_tried, so no separate m_best check needed.
         // Rejected contacts are NOT deleted here — m_deleteList owns them all.
         UInt128 dist = contact->getDistance();
-        if (m_tried.count(dist) > 0 || m_possible.count(dist) > 0)
+        const bool isFreshNodeSpecialMatch =
+            m_type == SearchType::NodeSpecial
+            && m_nodeSpecialSearchRequester != nullptr
+            && dist == zero
+            && m_responded.count(zero) == 0
+            && [&] {
+                   auto tit = m_tried.find(zero);
+                   if (tit == m_tried.end())
+                       return false;
+                   return tit->second->address() != contact->address()
+                          || tit->second->getTCPPort() != contact->getTCPPort();
+               }();
+        if (!isFreshNodeSpecialMatch && (m_tried.count(dist) > 0 || m_possible.count(dist) > 0))
             continue;
 
         // Reject duplicate IPs (MFC Search.cpp:403-407)
@@ -787,6 +816,12 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
         if (dist < uFromDistance)
             providedCloserContacts = true;
 
+        if (isFreshNodeSpecialMatch) {
+            if (!nodeSpecialFreshMatch)
+                nodeSpecialFreshMatch = contact;
+            continue;
+        }
+
         // Add to possible contacts
         m_possible[contact->getDistance()] = contact;
     }
@@ -803,6 +838,25 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
     // answers. MFC Search.cpp:460.
     if (m_type == SearchType::NodeComplete || m_type == SearchType::NodeSpecial)
         ++m_answers;
+
+    // NodeSpecial: check if exact match (distance 0) was found BEFORE auto-querying
+    // closer contacts (toAutoQuery would otherwise erase dist==0 from m_possible
+    // and keep sending unnecessary queries). Matches MFC Search.cpp:878-885.
+    if (m_type == SearchType::NodeSpecial && m_nodeSpecialSearchRequester) {
+        Contact* match = nodeSpecialFreshMatch;
+        if (!match) {
+            if (auto itZero = m_possible.find(zero); itZero != m_possible.end())
+                match = itZero->second;
+        }
+        if (match != nullptr) {
+            const uint32 ip = match->address().toUint32();
+            const uint16 tcpPort = match->getTCPPort();
+            auto* req = std::exchange(m_nodeSpecialSearchRequester, nullptr);
+            prepareToStop();
+            req->kadSearchIPByNodeIDResult(KadClientSearchResult::Succeeded, ip, tcpPort);
+            return;
+        }
+    }
 
     // Auto-query closer contacts using persistent m_best (MFC Search.cpp:429-452).
     // m_best tracks the top ALPHA_QUERY closest contacts discovered so far.
@@ -837,22 +891,6 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
                 continue;                   // stays in m_possible for a later round
             m_tried[dist] = contact;
             m_possible.erase(dist);
-        }
-    }
-
-    // NodeSpecial: check if exact match (distance 0) was found among results.
-    // Matches MFC Search.cpp:878-885.
-    if (m_type == SearchType::NodeSpecial && m_nodeSpecialSearchRequester) {
-        static const UInt128 zero(uint32{0});
-        for (auto& [dist, contact] : m_possible) {
-            if (dist == zero) {
-                m_nodeSpecialSearchRequester->kadSearchIPByNodeIDResult(
-                    KadClientSearchResult::Succeeded,
-                    contact->address().toUint32(), contact->getTCPPort());
-                m_nodeSpecialSearchRequester = nullptr;
-                prepareToStop();
-                break;
-            }
         }
     }
 }
@@ -2001,11 +2039,13 @@ void Search::storePacket(bool flushRemaining)
             // Matches MFC Search.cpp:878-885.
             static const UInt128 zero(uint32{0});
             if (dist == zero && m_nodeSpecialSearchRequester) {
-                m_nodeSpecialSearchRequester->kadSearchIPByNodeIDResult(
-                    KadClientSearchResult::Succeeded,
-                    contact->address().toUint32(), contact->getTCPPort());
-                m_nodeSpecialSearchRequester = nullptr;
-                sent = true;
+                const uint32 ip = contact->address().toUint32();
+                const uint16 tcpPort = contact->getTCPPort();
+                m_storeSent[dist] = true;
+                auto* req = std::exchange(m_nodeSpecialSearchRequester, nullptr);
+                prepareToStop();
+                req->kadSearchIPByNodeIDResult(KadClientSearchResult::Succeeded, ip, tcpPort);
+                return;
             }
             break;
         }

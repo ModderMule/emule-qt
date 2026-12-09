@@ -3,6 +3,8 @@
 #include "Platform.h"
 #include "Updater.h"
 
+#include <cstdio>
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -12,6 +14,8 @@
 #include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <softpub.h>
+#include <wintrust.h>
 
 namespace fs = std::filesystem;
 
@@ -199,8 +203,54 @@ bool launchDetached(const std::vector<std::string>& argv, std::string& error)
     return true;
 }
 
+bool verifyAuthenticode(const fs::path& package, Logger& log, std::string& error)
+{
+    const std::wstring file = package.native();
+    WINTRUST_FILE_INFO fileInfo{};
+    fileInfo.cbStruct = sizeof(WINTRUST_FILE_INFO);
+    fileInfo.pcwszFilePath = file.c_str();
+
+    WINTRUST_DATA trustData{};
+    trustData.cbStruct = sizeof(WINTRUST_DATA);
+    trustData.dwUIChoice = WTD_UI_NONE;
+    trustData.fdwRevocationChecks = WTD_REVOKE_NONE;
+    trustData.dwUnionChoice = WTD_CHOICE_FILE;
+    trustData.pFile = &fileInfo;
+    trustData.dwStateAction = WTD_STATEACTION_VERIFY;
+    trustData.dwProvFlags = WTD_SAFER_FLAG;
+
+    GUID policyGuid = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    const LONG status = ::WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE),
+                                         &policyGuid, &trustData);
+    const LONG lastError = static_cast<LONG>(::GetLastError());
+    trustData.dwStateAction = WTD_STATEACTION_CLOSE;
+    ::WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &policyGuid, &trustData);
+
+    if (status == ERROR_SUCCESS)
+        return true;
+
+    // Unsigned releases rely on the HTTPS manifest + --sha256 check already done
+    // before launch; reject any present-but-invalid/untrusted/revoked signature.
+    if (status == TRUST_E_NOSIGNATURE
+        && (lastError == TRUST_E_NOSIGNATURE || lastError == ERROR_SUCCESS)) {
+        log.line("installer is unsigned; relying on SHA-256 verification");
+        return true;
+    }
+
+    const unsigned long code = static_cast<unsigned long>(
+        status == TRUST_E_NOSIGNATURE && lastError != ERROR_SUCCESS ? lastError : status);
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "0x%08lx", code);
+    error = std::string("installer Authenticode signature verification failed (") + buf + ")";
+    log.line(error);
+    return false;
+}
+
 bool runInnoSetup(const fs::path& package, Logger& log, std::string& error)
 {
+    if (!verifyAuthenticode(package, log, error))
+        return false;
+
     const HRESULT hr = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     std::wstring params = L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
     if (!log.file().empty())

@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 
 #include <array>
+#include <limits>
+#include <optional>
 
 #if EMULE_HAVE_RAPIDYENC
 #  include <rapidyenc.h>
@@ -15,6 +17,10 @@ namespace eMule::usenet {
 namespace {
 
 bool s_lineModeForTests = false;
+
+/// Cap for buffered non-payload lines in feedRaw() so a peer omitting LF cannot
+/// exhaust memory.
+constexpr qsizetype kMaxRawLineBytes = 64 * 1024;
 
 #if EMULE_HAVE_RAPIDYENC
 /// Both tables at once, thread-safe, once per process.
@@ -46,22 +52,32 @@ void ensureRapidInit()
     return table;
 }
 
-/// Value of `key=` in a yEnc header line, up to the next space. Returns a view
-/// into @p line, so it must not outlive it. The key must start a word, or
-/// "crc32=" would be found inside "pcrc32=".
-QByteArrayView headerValue(QByteArrayView line, const char* key)
+constexpr bool isHeaderSpace(char c)
+{
+    return c == ' ' || c == '\t';
+}
+
+/// Value of `key=` in a yEnc header line, up to the next space or tab. Returns
+/// a view into @p line, so it must not outlive it. The key must start a word,
+/// or "crc32=" would be found inside "pcrc32=".
+std::optional<QByteArrayView> findHeaderValue(QByteArrayView line, const char* key)
 {
     const QByteArrayView needle(key, static_cast<qsizetype>(qstrlen(key)));
     qsizetype at = line.indexOf(needle);
-    while (at > 0 && line[at - 1] != ' ')
+    while (at > 0 && !isHeaderSpace(line[at - 1]))
         at = line.indexOf(needle, at + 1);
     if (at < 0)
-        return {};
+        return std::nullopt;
     const qsizetype from = at + needle.size();
-    qsizetype to = line.indexOf(' ', from);
-    if (to < 0)
-        to = line.size();
+    qsizetype to = from;
+    while (to < line.size() && !isHeaderSpace(line[to]))
+        ++to;
     return line.sliced(from, to - from);
+}
+
+QByteArrayView headerValue(QByteArrayView line, const char* key)
+{
+    return findHeaderValue(line, key).value_or(QByteArrayView{});
 }
 
 qint64 headerNumber(QByteArrayView line, const char* key, qint64 fallback = 0)
@@ -74,10 +90,10 @@ qint64 headerNumber(QByteArrayView line, const char* key, qint64 fallback = 0)
     return ok ? n : fallback;
 }
 
-/// `key=` as a plain decimal number (digits only), or -1 when absent or not one.
-qint64 headerDecimal(QByteArrayView line, const char* key)
+/// Plain non-negative decimal integer (digits only), or -1 when empty,
+/// non-decimal, or wider than 18 digits.
+qint64 parseDecimal(QByteArrayView value)
 {
-    const auto value = headerValue(line, key);
     if (value.isEmpty() || value.size() > 18)
         return -1;
     qint64 n = 0;
@@ -87,6 +103,43 @@ qint64 headerDecimal(QByteArrayView line, const char* key)
         n = n * 10 + (c - '0');
     }
     return n;
+}
+
+/// `key=` as a plain decimal number (digits only), or -1 when absent or not one.
+qint64 headerDecimal(QByteArrayView line, const char* key)
+{
+    return parseDecimal(headerValue(line, key));
+}
+
+/// Strict 32-bit hex CRC parser: accepts optional 0x/0X prefix and redundant
+/// leading zeros (keeping at least 1 digit), rejects non-hex chars and values
+/// wider than 32 bits.
+bool parseStrictHex32(QByteArrayView text, quint32& out)
+{
+    if (text.startsWith("0x") || text.startsWith("0X"))
+        text = text.sliced(2);
+    if (text.isEmpty())
+        return false;
+    while (text.size() > 1 && text.front() == '0')
+        text = text.sliced(1);
+    if (text.size() > 8)
+        return false;
+
+    quint32 parsed = 0;
+    for (const char ch : text) {
+        quint32 nibble = 0;
+        if (ch >= '0' && ch <= '9')
+            nibble = quint32(ch - '0');
+        else if (ch >= 'a' && ch <= 'f')
+            nibble = quint32(ch - 'a' + 10);
+        else if (ch >= 'A' && ch <= 'F')
+            nibble = quint32(ch - 'A' + 10);
+        else
+            return false;
+        parsed = (parsed << 4) | nibble;
+    }
+    out = parsed;
+    return true;
 }
 
 } // namespace
@@ -117,6 +170,8 @@ void YencDecoder::reset()
     m_status = Status::NoBinaryData;
     m_sawBegin = false;
     m_sawPart = false;
+    m_hasPartField = false;
+    m_badPartField = false;
     m_partValid = true;
     m_escape = false;
     m_fileName.clear();
@@ -134,6 +189,9 @@ void YencDecoder::reset()
     m_out.clear();
     m_rawData = false;
     m_sawEnd = false;
+    m_limitExceeded = false;
+    m_skipOverlongLine = false;
+    m_overlongLineSeen = false;
     m_lineBuf.clear();
     // Must be cleared with m_escape, which it mirrors on the SIMD path: a
     // leftover escape state would silently corrupt the *next* article.
@@ -142,6 +200,9 @@ void YencDecoder::reset()
 
 void YencDecoder::feedLine(QByteArrayView line)
 {
+    if (m_sawEnd)
+        return;
+
     if (line.startsWith("=ybegin ")) {
         parseBegin(line);
         return;
@@ -158,7 +219,9 @@ void YencDecoder::feedLine(QByteArrayView line)
     // Anything before =ybegin is the article's own headers (Subject:, From:,
     // ...), which BODY does not send but ARTICLE would. Ignore rather than
     // decode: treating them as payload corrupts the file silently.
-    if (!m_sawBegin)
+    // A true multipart article (or malformed part=/total=) must also receive
+    // =ypart before payload so it can never silently overwrite offset 0.
+    if (!m_sawBegin || (requiresPartHeader() && !m_sawPart))
         return;
 
     decodeInto(line);
@@ -170,15 +233,39 @@ void YencDecoder::parseBegin(QByteArrayView line)
     m_status = Status::Incomplete;
     m_beginLine = line.toByteArray();
 
-    m_part = int(headerNumber(line, "part=", 0));
-    m_total = int(headerNumber(line, "total=", 0));
-    m_fileSize = headerNumber(line, "size=", 0);
+    m_hasPartField = false;
+    m_badPartField = false;
+    m_part = 0;
+    m_total = 0;
 
     // name= runs to the end of the line, not to the next space -- filenames
-    // contain spaces. But some posters emit the =ypart header glued onto the
-    // same line, in which case the name stops there and the rest is a real
-    // =ypart to parse (usenet.md §2; NZBGet's Decoder.h::ParseName does the same).
-    const qsizetype nameAt = line.indexOf(QByteArrayView("name=", 5));
+    // contain spaces. Slice header fields before name= so tokens inside a
+    // filename never spoof part=/total=/size=.
+    qsizetype nameAt = line.indexOf(QByteArrayView("name=", 5));
+    while (nameAt > 0 && !isHeaderSpace(line[nameAt - 1]))
+        nameAt = line.indexOf(QByteArrayView("name=", 5), nameAt + 1);
+    const QByteArrayView headerPrefix = nameAt >= 0 ? line.first(nameAt) : line;
+
+    if (const auto partVal = findHeaderValue(headerPrefix, "part=")) {
+        m_hasPartField = true;
+        const qint64 part = parseDecimal(*partVal);
+        if (part <= 0 || part > std::numeric_limits<int>::max())
+            m_badPartField = true;
+        else
+            m_part = int(part);
+    }
+    if (const auto totalVal = findHeaderValue(headerPrefix, "total=")) {
+        const qint64 total = parseDecimal(*totalVal);
+        if (total <= 0 || total > std::numeric_limits<int>::max())
+            m_badPartField = true;
+        else
+            m_total = int(total);
+    }
+    m_fileSize = headerNumber(headerPrefix, "size=", 0);
+
+    // Some posters emit the =ypart header glued onto the same line, in which
+    // case the name stops there and the rest is a real =ypart to parse
+    // (usenet.md §2; NZBGet's Decoder.h::ParseName does the same).
     if (nameAt >= 0) {
         QByteArrayView tail = line.sliced(nameAt + 5);
         const qsizetype glued = tail.indexOf(QByteArrayView("=ypart ", 7));
@@ -217,21 +304,39 @@ void YencDecoder::parseEnd(QByteArrayView line)
     // pcrc32 covers this part. A single-part post has no =ypart and carries
     // crc32 instead, which is then the same bytes; on a multi-part post crc32
     // is the whole file and says nothing about this article.
+    bool crcMalformed = false;
     auto crcText = headerValue(line, m_sawPart ? "pcrc32=" : "crc32=");
     if (crcText.isEmpty() && !m_sawPart)
         crcText = headerValue(line, "pcrc32=");
     if (!crcText.isEmpty()) {
-        bool ok = false;
-        m_expectedCrc = QByteArray(crcText.data(), crcText.size()).toUInt(&ok, 16);
-        m_haveExpectedCrc = ok;
+        quint32 parsed = 0;
+        if (parseStrictHex32(crcText, parsed)) {
+            m_expectedCrc = parsed;
+            m_haveExpectedCrc = true;
+        } else {
+            crcMalformed = true;
+        }
     }
 
     if (!m_sawBegin) {
         m_status = Status::NoBinaryData;
         return;
     }
+    if (m_overlongLineSeen) {
+        m_status = Status::Malformed;
+        return;
+    }
+    if (m_limitExceeded) {
+        m_status = Status::SizeMismatch;
+        return;
+    }
     // usenet.md §4: decoded length must be =yend size; no size fails too
     if (m_expectedSize < 0 || m_expectedSize != m_decodedBytes) {
+        m_status = Status::SizeMismatch;
+        return;
+    }
+    // A true multipart article without =ypart has no valid file offset.
+    if (requiresPartHeader() && !m_sawPart) {
         m_status = Status::SizeMismatch;
         return;
     }
@@ -241,8 +346,8 @@ void YencDecoder::parseEnd(QByteArrayView line)
         m_status = Status::SizeMismatch;
         return;
     }
-    // No checksum at all happens; absence is not failure.
-    if (m_haveExpectedCrc && m_expectedCrc != m_crc) {
+    // Malformed CRC hex must fail rather than silently skipping verification.
+    if (crcMalformed || (m_haveExpectedCrc && m_expectedCrc != m_crc)) {
         m_status = Status::CrcMismatch;
         return;
     }
@@ -276,13 +381,7 @@ void YencDecoder::decodeInto(QByteArrayView line)
         auto* state = reinterpret_cast<RapidYencDecoderState*>(&m_rapidState);
         produced = qsizetype(rapidyenc_decode_ex(0, line.data(), out,
                                                  size_t(line.size()), state));
-        if (produced > 0) {
-            const QByteArrayView decoded(m_out.constData(), produced);
-            m_crc = yencCrc32(m_crc, decoded);
-            m_decodedBytes += produced;
-            if (m_sink)
-                m_sink(decoded);
-        }
+        emitDecoded(produced);
     }
 #else
     for (qsizetype i = 0; i < line.size(); ++i) {
@@ -307,14 +406,7 @@ void YencDecoder::decodeInto(QByteArrayView line)
         out[produced++] = static_cast<char>(static_cast<quint8>(ch - 42));
     }
 
-    if (produced == 0)
-        return;
-
-    const QByteArrayView decoded(m_out.constData(), produced);
-    m_crc = yencCrc32(m_crc, decoded);
-    m_decodedBytes += produced;
-    if (m_sink)
-        m_sink(decoded);
+    emitDecoded(produced);
 #endif
 }
 
@@ -352,13 +444,40 @@ qsizetype YencDecoder::feedRaw(QByteArrayView wire, bool& ended)
             continue;
         }
 
+        if (m_skipOverlongLine) {
+            const qsizetype nl = wire.indexOf('\n', pos);
+            if (nl < 0)
+                return wire.size();
+            pos = nl + 1;
+            m_skipOverlongLine = false;
+            continue;
+        }
+
         const qsizetype nl = wire.indexOf('\n', pos);
         if (nl < 0) {
+            if (m_lineBuf.size() + (wire.size() - pos) > kMaxRawLineBytes) {
+                m_overlongLineSeen = true;
+                m_limitExceeded = true;
+                m_status = Status::Malformed;
+                m_lineBuf.clear();
+                m_skipOverlongLine = true;
+                return wire.size();
+            }
             m_lineBuf.append(wire.sliced(pos));
             return wire.size();
         }
 
-        QByteArrayView line = wire.sliced(pos, nl + 1 - pos);
+        const qsizetype lineChunkLen = nl + 1 - pos;
+        if (m_lineBuf.size() + lineChunkLen > kMaxRawLineBytes) {
+            m_overlongLineSeen = true;
+            m_limitExceeded = true;
+            m_status = Status::Malformed;
+            m_lineBuf.clear();
+            pos = nl + 1;
+            continue;
+        }
+
+        QByteArrayView line = wire.sliced(pos, lineChunkLen);
         pos = nl + 1;
         if (!m_lineBuf.isEmpty()) {
             m_lineBuf.append(line);
@@ -425,6 +544,10 @@ YencDecoder::RawLine YencDecoder::handleRawLine(QByteArrayView lineWithEol)
     if (line.startsWith('.'))
         line = line.sliced(1);
 
+    // Anything after =yend is ignored until the terminating ".".
+    if (m_sawEnd)
+        return RawLine::Consumed;
+
     // =ybegin stays in line mode: =ypart may follow, and when it does not
     // (single-part posts) the next line is payload and says so itself.
     if (line.startsWith("=ybegin ")) {
@@ -440,8 +563,9 @@ YencDecoder::RawLine YencDecoder::handleRawLine(QByteArrayView lineWithEol)
         return RawLine::Consumed;
     }
 
-    // Headers before =ybegin and anything after =yend are not payload.
-    if (!m_sawBegin || m_sawEnd)
+    // Headers before =ybegin and payload before =ypart on a multipart article
+    // are not decoded.
+    if (!m_sawBegin || (requiresPartHeader() && !m_sawPart))
         return RawLine::Consumed;
 
 #if EMULE_HAVE_RAPIDYENC
@@ -476,8 +600,33 @@ qsizetype YencDecoder::decodeRawBlock(QByteArrayView wire, bool& control, bool& 
 
 void YencDecoder::emitDecoded(qsizetype produced)
 {
-    if (produced <= 0)
+    if (produced <= 0 || m_limitExceeded)
         return;
+    if (requiresPartHeader() && !m_sawPart)
+        return;
+
+    // Enforce streaming size bounds before forwarding bytes to the sink so an
+    // oversized single-part or multipart article cannot exhaust disk space
+    // before =yend arrives. Single-part =ybegin size= is not used as a hard
+    // streaming cap because some posters emit an inaccurate =ybegin size=;
+    // m_maxEnd bounds streaming and parseEnd() verifies =yend size= and crc32.
+    if (m_maxEnd > 0) {
+        if (!m_partValid || m_offset > m_maxEnd
+            || m_decodedBytes > m_maxEnd - m_offset
+            || produced > m_maxEnd - m_offset - m_decodedBytes) {
+            m_limitExceeded = true;
+            m_status = Status::SizeMismatch;
+            return;
+        }
+        if (m_sawPart && m_endOffset > 0
+            && (m_decodedBytes > m_endOffset - m_offset
+                || produced > m_endOffset - m_offset - m_decodedBytes)) {
+            m_limitExceeded = true;
+            m_status = Status::SizeMismatch;
+            return;
+        }
+    }
+
     const QByteArrayView decoded(m_out.constData(), produced);
     m_crc = yencCrc32(m_crc, decoded);
     m_decodedBytes += produced;

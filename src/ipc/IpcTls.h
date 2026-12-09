@@ -38,6 +38,9 @@ public:
     /// Milliseconds a peer gets to start or finish TLS.
     void setHandshakeTimeout(int ms) { m_handshakeTimeoutMs = ms; }
 
+    /// Maximum concurrent pre-handshake sockets allowed before new ones are dropped.
+    void setMaxPendingHandshakes(int maxPending) { m_maxPendingHandshakes = maxPending; }
+
 signals:
     /// @p socket is ready for IPC frames (plain loopback, or TLS done). Owned by
     /// this server until the receiver re-parents it.
@@ -58,6 +61,8 @@ private:
     QSslKey m_key;
     bool m_loopbackIsRemote = false;
     int m_handshakeTimeoutMs = 15000;
+    int m_maxPendingHandshakes = 32;
+    int m_pendingCount = 0;
 };
 
 } // namespace eMule::Ipc

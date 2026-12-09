@@ -32,7 +32,7 @@ endif()
 
 if(WIN32)
     target_compile_definitions(emuleqt-updater PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(emuleqt-updater PRIVATE shell32 ole32)
+    target_link_libraries(emuleqt-updater PRIVATE shell32 ole32 wintrust)
     emule_add_win_resources(emuleqt-updater "${CMAKE_SOURCE_DIR}/resources/emuleqt-updater.rc")
     if(MINGW)
         target_link_options(emuleqt-updater PRIVATE -municode)

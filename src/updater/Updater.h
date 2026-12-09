@@ -29,6 +29,7 @@ struct Options {
     PackageFormat format = PackageFormat::None;
     std::filesystem::path target;
     std::string version;
+    std::string sha256;
     std::vector<std::int64_t> waitPids;
     int waitTimeoutSec = 120;
     std::vector<std::filesystem::path> keepExisting;
@@ -55,6 +56,8 @@ public:
     static bool isUnder(const std::filesystem::path& rel, const std::filesystem::path& base);
     // FNV-1a 64 of the file content as 16 hex chars; empty when unreadable
     static std::string fileHash(const std::filesystem::path& file);
+    // SHA-256 of the file content as 64 lowercase hex chars; empty when unreadable
+    static std::string fileSha256(const std::filesystem::path& file);
 
     // Per --keep-edited dir: file hashes the last update installed, keyed by the
     // generic path relative to that dir

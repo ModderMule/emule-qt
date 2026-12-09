@@ -109,6 +109,29 @@ NntpError authRefusal(const QString& text)
                                         : NntpError::AuthFailed;
 }
 
+/// Maximum length of a single NNTP line (RFC 3977 is 512 bytes for commands /
+/// responses; 64 KiB leaves wide headroom for non-conformant servers while
+/// bounding memory).
+constexpr qsizetype kMaxNntpLineBytes = 64 * 1024;
+
+bool hasForbiddenLineChars(QByteArrayView line)
+{
+    for (const char c : line) {
+        if (c == '\r' || c == '\n' || c == '\0')
+            return true;
+    }
+    return false;
+}
+
+bool hasForbiddenCredentialChars(const QString& s)
+{
+    for (const QChar c : s) {
+        if (c == u'\r' || c == u'\n' || c == u'\0')
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 NntpSocket::NntpSocket(QObject* parent)
@@ -209,6 +232,15 @@ void NntpSocket::sendCommand(NntpCommand* command)
     if (!command)
         return;
 
+    const QByteArray requestLine = command->requestLine();
+    if (requestLine.isEmpty() || hasForbiddenLineChars(requestLine)) {
+        logUsenetWarning(QStringLiteral("NNTP: %1 refusing invalid command line")
+                       .arg(m_server.displayName()));
+        rejectCommandAsync(command, NntpError::ProtocolError,
+                           QStringLiteral("Invalid NNTP command"));
+        return;
+    }
+
     // Re-authenticating after a 480: goes out with the replayed ones, in order.
     if (!m_replay.isEmpty()) {
         m_replay.append(command);
@@ -219,16 +251,15 @@ void NntpSocket::sendCommand(NntpCommand* command)
     // running command. Keeps the wire busy while the current body drains.
     if (m_state == State::CommandStatus || m_state == State::CommandBody) {
         m_pipeline.append(command);
-        sendLine(command->requestLine());
+        sendLine(requestLine);
         return;
     }
 
     if (m_state != State::Ready) {
         logUsenetWarning(QStringLiteral("NNTP: %1 not ready, dropping command")
                        .arg(m_server.displayName()));
-        command->fail(NntpError::ProtocolError, QStringLiteral("Connection not ready"));
-        command->onComplete();
-        emit commandFinished(command);
+        rejectCommandAsync(command, NntpError::ProtocolError,
+                           QStringLiteral("Connection not ready"));
         return;
     }
 
@@ -238,7 +269,9 @@ void NntpSocket::sendCommand(NntpCommand* command)
     m_command = command;
     m_state = State::CommandStatus;
     m_bodyBytes = 0;
-    sendLine(command->requestLine());
+    sendLine(requestLine);
+    if (m_state == State::Disconnected)
+        return;
     m_latencyClock.start();   // only a command on an idle line times the server
     armResponseTimer();
 }
@@ -265,6 +298,7 @@ void NntpSocket::abort()
     m_command = nullptr;
     m_pipeline.clear();
     m_replay.clear();
+    m_deferredFailed.clear();
     disarmTimers();
     enterDisconnected();
     if (m_socket)
@@ -458,13 +492,16 @@ void NntpSocket::onSslErrors(const QList<QSslError>& errors)
 
 void NntpSocket::onEncrypted()
 {
-    if (m_state != State::StartTlsSent)
+    if (m_state != State::TlsUpgrading)
         return;
 
     // RFC 4642: after a successful upgrade the session resets to its initial
-    // state, so authentication has to happen again on the encrypted channel —
-    // which is the entire point of doing it.
-    beginAuthOrReady();
+    // state, so send MODE READER before authentication/commands, matching the
+    // implicit-TLS and cleartext paths.
+    m_state = State::ModeReaderSent;
+    sendLine(QByteArrayLiteral("MODE READER"));
+    if (m_state != State::Disconnected)
+        armResponseTimer();
 }
 
 void NntpSocket::onSocketDisconnected()
@@ -517,6 +554,11 @@ void NntpSocket::sendLine(QByteArrayView line)
 {
     if (!m_socket)
         return;
+    if (line.isEmpty() || hasForbiddenLineChars(line)) {
+        fail(NntpError::ProtocolError,
+             QStringLiteral("Refused to send invalid NNTP command line"));
+        return;
+    }
     QByteArray out;
     out.reserve(line.size() + 2);
     out.append(line);
@@ -555,7 +597,7 @@ void NntpSocket::drain()
     qsizetype pos = m_inPos;
     const auto keepPos = qScopeGuard([this, &pos] { m_inPos = pos; });
 
-    while (m_state != State::Disconnected) {
+    while (m_state != State::Disconnected && m_state != State::TlsUpgrading) {
         if (pos < m_in.size()) {
             const QByteArrayView unread(m_in.constData() + pos, m_in.size() - pos);
 
@@ -575,8 +617,14 @@ void NntpSocket::drain()
                 // Not ended means it took everything (partial lines it buffers
                 // itself), so all that is left to do is read more.
             } else if (const qsizetype nl = unread.indexOf('\n'); nl >= 0) {
+                if (nl > kMaxNntpLineBytes) {
+                    fail(NntpError::ProtocolError,
+                         QStringLiteral("NNTP response line exceeded maximum length"));
+                    break;
+                }
                 QByteArrayView line = unread.first(nl);
                 pos += nl + 1;
+                m_inPos = pos;
                 // Strip CR. Everything downstream works on the bare line.
                 while (line.endsWith('\r'))
                     line.chop(1);
@@ -588,7 +636,15 @@ void NntpSocket::drain()
                 } else {
                     handleStatusLine(line);
                 }
+                if (m_state == State::TlsUpgrading || m_state == State::Disconnected) {
+                    pos = m_inPos;
+                    break;
+                }
                 continue;
+            } else if (unread.size() > kMaxNntpLineBytes) {
+                fail(NntpError::ProtocolError,
+                     QStringLiteral("NNTP response line exceeded maximum length"));
+                break;
             }
         }
 
@@ -596,14 +652,18 @@ void NntpSocket::drain()
         if (pos > 0) {
             m_in.remove(0, pos);
             pos = 0;
+            m_inPos = 0;
         }
 
         // Take everything we may: only a read that empties Qt's buffer makes
-        // QSslSocket decrypt more. A limit of 0 means unlimited.
+        // QSslSocket decrypt more. A limit of 0 means unlimited. Cap single
+        // chunks to 256 KiB so a peer cannot force a huge allocation before
+        // the line-length guard fires; the loop continues while data remains.
         const qint64 available = m_socket->bytesAvailable();
         if (available <= 0)
             break;
-        qint64 want = available;
+        constexpr qint64 kMaxChunkBytes = 256 * 1024;
+        qint64 want = std::min(available, kMaxChunkBytes);
         if (m_readRateLimit > 0) {
             // Out of budget. The refill timer calls back into drain(), so the
             // buffered remainder is not stranded waiting for a readyRead that
@@ -628,13 +688,16 @@ void NntpSocket::drain()
 void NntpSocket::handleStatusLine(QByteArrayView raw)
 {
     const QString line = QString::fromLatin1(raw);
-    bool codeOk = false;
-    const int code = line.left(3).toInt(&codeOk);
+    const auto isAsciiDigit = [](char c) { return c >= '0' && c <= '9'; };
+    const bool codeOk = raw.size() >= 3
+        && isAsciiDigit(raw[0]) && isAsciiDigit(raw[1]) && isAsciiDigit(raw[2])
+        && (raw.size() == 3 || raw[3] == ' ' || raw[3] == '-');
     if (!codeOk) {
         fail(NntpError::ProtocolError,
              QStringLiteral("Unparseable response: %1").arg(line));
         return;
     }
+    const int code = (raw[0] - '0') * 100 + (raw[1] - '0') * 10 + (raw[2] - '0');
     const QString text = line.mid(4).trimmed();
 
     if (m_responseTimer)
@@ -668,10 +731,21 @@ void NntpSocket::handleStatusLine(QByteArrayView raw)
 
     case State::StartTlsSent:
         if (code == kTlsProceed) {
+            // CVE-2011-0411: any trailing plaintext bytes already buffered after
+            // 382 could be injected into the post-TLS command stream.
+            if (m_inPos < m_in.size() || (m_socket && m_socket->bytesAvailable() > 0)) {
+                fail(NntpError::TlsFailed,
+                     QStringLiteral("Unexpected plaintext data buffered after STARTTLS 382"));
+                break;
+            }
+            m_in.clear();
+            m_inPos = 0;
+            m_state = State::TlsUpgrading;
             // onEncrypted() picks the sequence back up. Nothing may be written
             // between here and the handshake completing.
             m_socket->startClientEncryption();
-            armResponseTimer();
+            if (m_state != State::Disconnected)
+                armResponseTimer();
         } else {
             fail(NntpError::TlsFailed, QStringLiteral("STARTTLS refused: %1").arg(line));
         }
@@ -693,10 +767,16 @@ void NntpSocket::handleStatusLine(QByteArrayView raw)
 
     case State::AuthUserSent:
         if (code == kAuthPasswordRequired) {
+            if (hasForbiddenCredentialChars(m_server.pass)) {
+                fail(NntpError::AuthFailed,
+                     QStringLiteral("Password contains invalid control characters"));
+                break;
+            }
             m_state = State::AuthPassSent;
             const QByteArray passLine = QByteArrayLiteral("AUTHINFO PASS ") + m_server.pass.toUtf8();
             sendLine(passLine);
-            armResponseTimer();
+            if (m_state != State::Disconnected)
+                armResponseTimer();
         } else if (isSuccess(code)) {
             // Some providers authenticate on the user name alone.
             authAccepted();
@@ -786,6 +866,7 @@ void NntpSocket::handleStatusLine(QByteArrayView raw)
 
     case State::Disconnected:
     case State::Connecting:
+    case State::TlsUpgrading:
     case State::CommandBody:   // body lines go to handleBodyLine
         break;
     }
@@ -814,10 +895,16 @@ void NntpSocket::beginAuthOrReady()
         enterReady();
         return;
     }
+    if (hasForbiddenCredentialChars(m_server.user) || hasForbiddenCredentialChars(m_server.pass)) {
+        fail(NntpError::AuthFailed,
+             QStringLiteral("Credentials contain invalid control characters"));
+        return;
+    }
     m_state = State::AuthUserSent;
     const QByteArray line = QByteArrayLiteral("AUTHINFO USER ") + m_server.user.toUtf8();
     sendLine(line);
-    armResponseTimer();
+    if (m_state != State::Disconnected)
+        armResponseTimer();
 }
 
 void NntpSocket::authAccepted()
@@ -840,8 +927,13 @@ void NntpSocket::replayCommands()
     m_bodyBytes = 0;
 
     sendLine(m_command->requestLine());
-    for (NntpCommand* queued : std::as_const(m_pipeline))
+    if (m_state == State::Disconnected)
+        return;
+    for (NntpCommand* queued : std::as_const(m_pipeline)) {
         sendLine(queued->requestLine());
+        if (m_state == State::Disconnected)
+            return;
+    }
     armResponseTimer();
 }
 
@@ -891,6 +983,21 @@ void NntpSocket::finishCommand()
         cmd->onComplete();
         emit commandFinished(cmd);
     }
+}
+
+void NntpSocket::rejectCommandAsync(NntpCommand* command, NntpError error, QString text)
+{
+    command->fail(error, std::move(text));
+    command->onComplete();
+    m_deferredFailed.append(command);
+    QMetaObject::invokeMethod(
+        this,
+        [this, command] {
+            if (!m_deferredFailed.removeOne(command))
+                return;
+            emit commandFinished(command);
+        },
+        Qt::QueuedConnection);
 }
 
 void NntpSocket::fail(NntpError error, const QString& text)

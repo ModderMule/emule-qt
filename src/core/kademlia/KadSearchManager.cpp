@@ -43,9 +43,10 @@ void SearchManager::stopSearch(uint32 searchID, bool /*delayDelete*/)
 {
     for (auto it = s_searches.begin(); it != s_searches.end(); ++it) {
         if (it->second->getSearchID() == searchID) {
-            it->second->prepareToStop();
-            delete it->second;
+            Search* search = it->second;
             s_searches.erase(it);
+            search->prepareToStop();
+            delete search;
             notifySearchesChanged();
             return;
         }
@@ -54,11 +55,12 @@ void SearchManager::stopSearch(uint32 searchID, bool /*delayDelete*/)
 
 void SearchManager::stopAllSearches()
 {
-    for (auto& [target, search] : s_searches) {
+    SearchMap searches = std::move(s_searches);
+    s_searches.clear();
+    for (auto& [target, search] : searches) {
         search->prepareToStop();
         delete search;
     }
-    s_searches.clear();
     notifySearchesChanged();
 }
 
@@ -288,9 +290,10 @@ void SearchManager::processPublishResult(const UInt128& target, uint8 load, bool
         default: break;
         }
         if (maxAnswers > 0 && it->second->getAnswers() >= maxAnswers) {
-            it->second->prepareToStop();
-            delete it->second;
+            Search* search = it->second;
             s_searches.erase(it);
+            search->prepareToStop();
+            delete search;
             notifySearchesChanged();
         }
     }
@@ -340,18 +343,20 @@ bool SearchManager::alreadySearchingFor(const UInt128& target)
 void SearchManager::cancelNodeFWCheckUDPSearch()
 {
     // Cancel *every* match, not just the first. MFC SearchManager.cpp:487-493.
-    bool removed = false;
+    std::vector<Search*> toDelete;
     for (auto it = s_searches.begin(); it != s_searches.end();) {
         if (it->second->getSearchType() == SearchType::NodeFwCheckUDP) {
-            it->second->prepareToStop();
-            delete it->second;
+            toDelete.push_back(it->second);
             it = s_searches.erase(it);
-            removed = true;
         } else {
             ++it;
         }
     }
-    if (removed)
+    for (Search* search : toDelete) {
+        search->prepareToStop();
+        delete search;
+    }
+    if (!toDelete.empty())
         notifySearchesChanged();
 }
 
@@ -394,26 +399,37 @@ void SearchManager::findNode(const UInt128& id, bool complete)
 
 bool SearchManager::findNodeSpecial(const UInt128& id, KadClientSearcher* requester)
 {
-    auto* search = prepareLookup(SearchType::NodeSpecial, true, id);
-    if (search) {
-        search->setNodeSpecialSearchRequester(requester);
-        return true;
+    auto* search = prepareLookup(SearchType::NodeSpecial, false, id);
+    if (!search)
+        return false;
+    search->setNodeSpecialSearchRequester(requester);
+    if (!startSearch(search)) {
+        search->setNodeSpecialSearchRequester(nullptr);
+        delete search;
+        return false;
     }
-    return false;
+    return true;
 }
 
 void SearchManager::cancelNodeSpecial(const KadClientSearcher* requester)
 {
-    for (auto it = s_searches.begin(); it != s_searches.end(); ++it) {
+    std::vector<Search*> toDelete;
+    for (auto it = s_searches.begin(); it != s_searches.end();) {
         if (it->second->getSearchType() == SearchType::NodeSpecial
             && it->second->getNodeSpecialSearchRequester() == requester) {
-            it->second->prepareToStop();
-            delete it->second;
-            s_searches.erase(it);
-            notifySearchesChanged();
-            return;
+            toDelete.push_back(it->second);
+            it = s_searches.erase(it);
+        } else {
+            ++it;
         }
     }
+    for (Search* search : toDelete) {
+        search->setNodeSpecialSearchRequester(nullptr);
+        search->prepareToStop();
+        delete search;
+    }
+    if (!toDelete.empty())
+        notifySearchesChanged();
 }
 
 void SearchManager::jumpStart()
@@ -421,7 +437,13 @@ void SearchManager::jumpStart()
     // Find stalled searches and jump-start them; also prune expired ones.
     // Matches MFC CSearchManager::JumpStart() which is the main deletion path.
     time_t now = time(nullptr);
-    bool anyRemoved = false;
+    std::vector<Search*> toDelete;
+    struct PendingStep {
+        UInt128 target;
+        Search* search;
+        bool stop;
+    };
+    std::vector<PendingStep> toStep;
 
     for (auto it = s_searches.begin(); it != s_searches.end();) {
         Search* search = it->second;
@@ -466,9 +488,14 @@ void SearchManager::jumpStart()
                 stop = true;
             break;
         case SearchType::Node:
-        case SearchType::NodeSpecial:
         case SearchType::NodeFwCheckUDP:
             if (now >= search->m_created + kSearchNodeLifetime)
+                del = true;
+            break;
+        case SearchType::NodeSpecial:
+            if (now >= search->m_created + kSearchNodeLifetime
+                || search->stopping()
+                || search->getNodeSpecialSearchRequester() == nullptr)
                 del = true;
             break;
         case SearchType::NodeComplete:
@@ -517,20 +544,32 @@ void SearchManager::jumpStart()
         }
 
         if (del) {
-            search->retryUnstoredSource();
-            delete search;
+            toDelete.push_back(search);
             it = s_searches.erase(it);
-            anyRemoved = true;
         } else {
-            if (stop)
-                search->prepareToStop();
-            else
-                search->jumpStart();
+            toStep.push_back({it->first, search, stop});
             ++it;
         }
     }
 
-    if (anyRemoved)
+    // Step surviving searches outside the s_searches iteration so callbacks that
+    // mutate s_searches (e.g. starting/cancelling searches) cannot invalidate iterators.
+    for (const PendingStep& step : toStep) {
+        auto it = s_searches.find(step.target);
+        if (it == s_searches.end() || it->second != step.search)
+            continue;
+        if (step.stop)
+            step.search->prepareToStop();
+        else
+            step.search->jumpStart();
+    }
+
+    for (Search* search : toDelete) {
+        search->retryUnstoredSource();
+        delete search;
+    }
+
+    if (!toDelete.empty())
         notifySearchesChanged();
 }
 

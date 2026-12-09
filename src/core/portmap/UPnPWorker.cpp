@@ -114,12 +114,14 @@ void UPnPWorker::discover(const QString& bindAddress)
                                         igd->wanIP, sizeof(igd->wanIP));
     freeUPNPDevlist(devices);
 
-    if (aborted())
+    if (aborted()) {
+        if (result > 0)
+            FreeUPNPUrls(&igd->urls);
         return;
+    }
 
-    if (result == UPNP_NO_IGD || result == UPNP_UNKNOWN_DEVICE
-        || result == UPNP_DISCONNECTED_IGD) {
-        if (result != UPNP_NO_IGD)
+    if (result != UPNP_CONNECTED_IGD && result != UPNP_PRIVATEIP_IGD) {
+        if (result > 0)
             FreeUPNPUrls(&igd->urls);
         emit discovered(false, took(QStringLiteral("no usable IGD (code %1)").arg(result)),
                         Address{}, false);
@@ -159,10 +161,11 @@ void UPnPWorker::discover(const QString& bindAddress)
     }
 
     m_igd = std::move(igd);
+    m_externalAddress = privateWan ? Address{} : externalAddress;
     emit discovered(true,
                     took(privateWan ? QStringLiteral("IGD behind a second NAT")
                                     : QStringLiteral("IGD found")),
-                    privateWan ? Address{} : externalAddress,
+                    m_externalAddress,
                     m_pinholesAvailable);
 }
 
@@ -215,6 +218,7 @@ void UPnPWorker::deleteMapping(const PortMapping& mapping)
 void UPnPWorker::releaseIGD()
 {
     m_igd.reset();
+    m_externalAddress = Address{};
 }
 
 // ---------------------------------------------------------------------------
@@ -257,6 +261,14 @@ bool UPnPWorker::addPortMapping(const PortMapRequest& request, uint32 lifetimeSe
                                      internalPort.constData(), internalPort.constData(),
                                      m_igd->lanIP, description.constData(), protocol,
                                      nullptr, lease.constData());
+        if (result == kOnlyPermanentLeasesSupported) {
+            lease = QByteArray("0");
+            lifetimeSecs = 0;
+            result = UPNP_AddPortMapping(m_igd->urls.controlURL, m_igd->data.first.servicetype,
+                                         internalPort.constData(), internalPort.constData(),
+                                         m_igd->lanIP, description.constData(), protocol,
+                                         nullptr, lease.constData());
+        }
         std::snprintf(reservedPort, sizeof(reservedPort), "%u", request.internalPort);
     }
 
@@ -267,6 +279,7 @@ bool UPnPWorker::addPortMapping(const PortMapRequest& request, uint32 lifetimeSe
 
     const uint16 granted = static_cast<uint16>(QByteArray(reservedPort).toUInt());
     out.externalPort = granted != 0 ? granted : request.internalPort;
+    out.externalAddress = m_externalAddress;
     out.lifetimeSecs = lifetimeSecs;
     out.method = PortMapMethod::UPnP;
     return true;

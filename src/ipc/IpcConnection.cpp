@@ -139,7 +139,7 @@ void IpcConnection::onReadyRead()
     }
     m_readBuffer.append(m_socket->readAll());
     if (m_inputLimit > 0 && m_readBuffer.size() > m_inputLimit) {
-        closeInput(QStringLiteral("%1 bytes before the handshake").arg(m_readBuffer.size()));
+        closeInput(QStringLiteral("Input buffer limit exceeded (%1 bytes)").arg(m_readBuffer.size()));
         return;
     }
 
@@ -188,8 +188,13 @@ void IpcConnection::drain()
     });
 
     // What a handler's nested event loop left in the socket on an earlier pass
-    if (!m_inputClosed && m_socket->bytesAvailable() > 0)
+    if (!m_inputClosed && m_socket->bytesAvailable() > 0) {
         m_readBuffer.append(m_socket->readAll());
+        if (m_inputLimit > 0 && m_readBuffer.size() > m_inputLimit) {
+            closeInput(QStringLiteral("Input buffer limit exceeded (%1 bytes)").arg(m_readBuffer.size()));
+            return;
+        }
+    }
 
     // One pass gets m_budgetMs, then the event loop gets a turn: input and paint
     // must not wait for a backlog to clear. Decoding takes at most half of it, so
@@ -267,21 +272,31 @@ void IpcConnection::decodeFrames(const QElapsedTimer& clock, int budgetMs)
         if (budgetMs > 0 && !m_queue.empty() && clock.elapsed() >= budgetMs)
             break;
 
+        // Check for oversized frame in progress before waiting for more bytes
+        if (m_readBuffer.size() >= FrameHeaderSize) {
+            const auto payloadLen = qFromBigEndian<uint32_t>(
+                reinterpret_cast<const uint8_t*>(m_readBuffer.constData()));
+            if (payloadLen > MaxPayloadSize || (m_inputLimit > 0 && qint64(payloadLen) > m_inputLimit)) {
+                closeInput(QStringLiteral("Oversized frame: %1 bytes").arg(payloadLen));
+                return;
+            }
+        }
+
         // TLS (when used) sits below the socket: frames are plain here
-        auto result = tryDecodeFrame(m_readBuffer);
-        if (!result)
+        auto outcome = decodeFrame(m_readBuffer);
+        if (outcome.status == FrameDecodeStatus::Incomplete)
             break;
+        if (outcome.status == FrameDecodeStatus::ProtocolError) {
+            closeInput(outcome.error.isEmpty() ? QStringLiteral("Invalid IPC frame") : outcome.error);
+            return;
+        }
 
-        m_readBuffer.remove(0, result->bytesConsumed);
-        enqueue(IpcMessage(std::move(result->message)));
-    }
-
-    // Check for oversized frame in progress
-    if (m_readBuffer.size() >= FrameHeaderSize) {
-        const auto payloadLen = qFromBigEndian<uint32_t>(
-            reinterpret_cast<const uint8_t*>(m_readBuffer.constData()));
-        if (payloadLen > MaxPayloadSize || (m_inputLimit > 0 && qint64(payloadLen) > m_inputLimit))
-            closeInput(QStringLiteral("Oversized frame: %1 bytes").arg(payloadLen));
+        m_readBuffer.remove(0, outcome.result.bytesConsumed);
+        enqueue(IpcMessage(std::move(outcome.result.message)));
+        if (m_maxQueuedMessages > 0 && static_cast<int>(m_queue.size()) > m_maxQueuedMessages) {
+            closeInput(QStringLiteral("Incoming message queue limit exceeded (%1)").arg(m_queue.size()));
+            return;
+        }
     }
 }
 

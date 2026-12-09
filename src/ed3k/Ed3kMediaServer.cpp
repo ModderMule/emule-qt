@@ -25,6 +25,7 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <limits>
 
 namespace eMule::ed3k {
 
@@ -112,13 +113,23 @@ std::uint16_t Ed3kMediaServer::port() const
     return m_server ? m_port : 0;
 }
 
-bool Ed3kMediaServer::originAllowed(const QStringList& sites, const QByteArray& origin)
+std::optional<QByteArray> Ed3kMediaServer::canonicalAllowedOrigin(const QStringList& sites, const QByteArray& origin)
 {
-    const QUrl o(QString::fromLatin1(origin.trimmed()));
-    if (!o.isValid() || o.host().isEmpty() || (o.scheme() != QLatin1String("https") && o.scheme() != QLatin1String("http")))
-        return false;
-    const QString host = o.host().toLower();
-    const QString full = o.scheme() + QLatin1String("://") + host + (o.port() > 0 ? QLatin1Char(':') + QString::number(o.port()) : QString());
+    if (origin.contains('\r') || origin.contains('\n') || origin.contains('@'))
+        return std::nullopt;
+    const QUrl o(QString::fromLatin1(origin.trimmed()), QUrl::StrictMode);
+    if (!o.isValid() || o.host().isEmpty() || o.port() == 0
+        || (o.scheme() != QLatin1String("https") && o.scheme() != QLatin1String("http"))
+        || !o.userInfo().isEmpty() || !o.path().isEmpty() || o.hasQuery() || o.hasFragment())
+        return std::nullopt;
+    const QString asciiHost = o.host(QUrl::FullyEncoded).toLower();
+    if (asciiHost.isEmpty())
+        return std::nullopt;
+    const QString hostUrl = asciiHost.contains(QLatin1Char(':'))
+                                ? (QLatin1Char('[') + asciiHost + QLatin1Char(']'))
+                                : asciiHost;
+    const QString full = o.scheme() + QLatin1String("://") + hostUrl
+                         + (o.port() > 0 ? QLatin1Char(':') + QString::number(o.port()) : QString());
     for (QString s : sites) {
         s = s.trimmed().toLower();
         while (s.endsWith(QLatin1Char('/')))
@@ -126,16 +137,53 @@ bool Ed3kMediaServer::originAllowed(const QStringList& sites, const QByteArray& 
         if (s.isEmpty())
             continue;
         if (s.contains(QLatin1String("://"))) {
-            if (s == full)
-                return true;
+            if (s.contains(QLatin1Char('@')))
+                continue;
+            const QUrl su(s, QUrl::StrictMode);
+            if (!su.isValid() || su.host().isEmpty() || su.port() == 0
+                || (su.scheme() != QLatin1String("https") && su.scheme() != QLatin1String("http"))
+                || !su.userInfo().isEmpty() || !su.path().isEmpty() || su.hasQuery() || su.hasFragment())
+                continue;
+            const QString sHost = su.host(QUrl::FullyEncoded).toLower();
+            if (sHost.isEmpty())
+                continue;
+            const QString sHostUrl = sHost.contains(QLatin1Char(':'))
+                                         ? (QLatin1Char('[') + sHost + QLatin1Char(']'))
+                                         : sHost;
+            const QString sFull = su.scheme() + QLatin1String("://") + sHostUrl
+                                  + (su.port() > 0 ? QLatin1Char(':') + QString::number(su.port()) : QString());
+            if (sFull == full)
+                return full.toLatin1();
         } else if (s.startsWith(QLatin1String("*."))) {
-            if (host.endsWith(s.mid(1)) && host.size() > s.size() - 1)
-                return true;
-        } else if (host == s) {
-            return true;
+            const QString base = s.mid(2);
+            if (base.isEmpty() || base.contains(QLatin1Char(':')) || asciiHost.contains(QLatin1Char(':')))
+                continue;
+            const QByteArray ace = QUrl::toAce(base);
+            if (ace.isEmpty())
+                continue;
+            const QString suffix = QLatin1Char('.') + QString::fromLatin1(ace).toLower();
+            if (asciiHost.endsWith(suffix) && asciiHost.size() > suffix.size())
+                return full.toLatin1();
+        } else if (s.contains(QLatin1Char(':'))) {
+            QStringView v(s);
+            if (v.startsWith(QLatin1Char('[')) && v.endsWith(QLatin1Char(']')))
+                v = v.mid(1, v.size() - 2);
+            QHostAddress ip;
+            if (ip.setAddress(v.toString()) && ip.protocol() == QAbstractSocket::IPv6Protocol
+                && asciiHost == ip.toString().toLower())
+                return full.toLatin1();
+        } else {
+            const QByteArray ace = QUrl::toAce(s);
+            if (!ace.isEmpty() && asciiHost == QString::fromLatin1(ace).toLower())
+                return full.toLatin1();
         }
     }
-    return false;
+    return std::nullopt;
+}
+
+bool Ed3kMediaServer::originAllowed(const QStringList& sites, const QByteArray& origin)
+{
+    return canonicalAllowedOrigin(sites, origin).has_value();
 }
 
 QByteArray Ed3kMediaServer::typeLines(const QByteArray& head)
@@ -166,11 +214,17 @@ std::optional<QByteArray> Ed3kMediaServer::bodyOfBlob(std::uint64_t size, std::s
     if (!body || body->empty())
         return std::nullopt;
     // http-source.md §3.1: its length follows from the size (another one is refused)
-    std::uint64_t count = (size + kBlock - 1) / kBlock;
+    if (size == 0)
+        return std::nullopt;
+    std::uint64_t count = (size - 1) / kBlock + 1;
     std::uint64_t nodes = 0;
-    for (; count > 1; count = (count + 1) / 2)
+    for (; count > 1; count = (count - 1) / 2 + 1) {
+        if (nodes > std::numeric_limits<std::uint64_t>::max() - count)
+            return std::nullopt;
         nodes += count;
-    if (std::uint64_t(body->size()) != nodes * 32)
+    }
+    if (nodes > std::numeric_limits<std::uint64_t>::max() / 32
+        || std::uint64_t(body->size()) != nodes * 32)
         return std::nullopt;
     return QByteArray(reinterpret_cast<const char*>(body->data()), qsizetype(body->size()));
 }
@@ -315,7 +369,8 @@ void Ed3kMediaServer::onRequest(const QHttpServerRequest& req, QHttpServerRespon
         return;
     }
     const QByteArray origin = req.value("origin").trimmed();
-    const bool originOk = !origin.isEmpty() && originAllowed(m_config.origins, origin);
+    const auto allowedOrigin = origin.isEmpty() ? std::nullopt : canonicalAllowedOrigin(m_config.origins, origin);
+    const bool originOk = allowedOrigin.has_value();
     // a page of a site the operator did not name gets nothing (nor makes the node fetch)
     if (!origin.isEmpty() && !originOk) {
         answer(resp, 403, "this site is not served here\n", kPlain);
@@ -323,7 +378,7 @@ void Ed3kMediaServer::onRequest(const QHttpServerRequest& req, QHttpServerRespon
     }
     QByteArray cors;
     if (originOk)
-        cors = "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n"
+        cors = "Access-Control-Allow-Origin: " + *allowedOrigin + "\r\nVary: Origin\r\n"
                "Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges, ETag, Retry-After, X-Ed3k-Preparing\r\n";
     const auto method = req.method();
     if (method == QHttpServerRequest::Method::Options) {

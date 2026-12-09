@@ -11,6 +11,7 @@
 
 #include <QByteArray>
 #include <QCborArray>
+#include <QString>
 
 #include <cstdint>
 #include <optional>
@@ -2022,11 +2023,30 @@ inline constexpr const char* ProtocolVersion = "1.1";   // 1.1: TLS replaces AES
 /// Convenience: encode a QCborArray directly into a frame.
 [[nodiscard]] QByteArray encodeFrame(const QCborArray& message);
 
+/// Status of a frame decode attempt.
+enum class FrameDecodeStatus {
+    Ok,            ///< A complete valid frame was decoded.
+    Incomplete,    ///< Need more bytes from the peer.
+    ProtocolError, ///< Frame framing or CBOR payload is invalid; disconnect peer.
+};
+
 /// Result of a frame decode attempt.
 struct DecodeResult {
     QCborArray message;    ///< Decoded CBOR array.
     int bytesConsumed = 0; ///< Total bytes consumed (header + payload).
 };
+
+/// Full outcome of a frame decode attempt, distinguishing incomplete frames
+/// from protocol errors so callers can disconnect immediately on bad input.
+struct FrameDecodeOutcome {
+    FrameDecodeStatus status = FrameDecodeStatus::Incomplete;
+    DecodeResult result;
+    QString error;
+};
+
+/// Decode one frame from the front of @p buffer, distinguishing incomplete data
+/// from framing/CBOR protocol errors.
+[[nodiscard]] FrameDecodeOutcome decodeFrame(const QByteArray& buffer);
 
 /// Try to decode one frame from the front of @p buffer.
 /// Returns std::nullopt if insufficient data or invalid framing.

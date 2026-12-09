@@ -161,6 +161,10 @@ std::expected<std::vector<lt::create_file_entry>, QString> listFiles(const BtCre
     natural.setCaseSensitivity(Qt::CaseInsensitive);
     const QDir dir(root.absoluteFilePath());
     const QString rootName = root.fileName();
+    const QString canonRoot = root.canonicalFilePath();
+    if (canonRoot.isEmpty())
+        return std::unexpected(QStringLiteral("Cannot resolve root directory: %1").arg(root.filePath()));
+    const QString canonPrefix = canonRoot.endsWith(u'/') ? canonRoot : canonRoot + u'/';
 
     QStringList names;
     if (!p.onlyFiles.isEmpty()) {
@@ -185,13 +189,24 @@ std::expected<std::vector<lt::create_file_entry>, QString> listFiles(const BtCre
         return natural.compare(a.mid(sa + 1), b.mid(sb + 1)) < 0;
     });
     for (const QString& name : names) {
-        if (name.isEmpty() || name.startsWith(u'/') || name.split(u'/').contains(QStringLiteral("..")))
+#ifdef Q_OS_WIN
+        const bool hasColon = !p.onlyFiles.isEmpty() && name.contains(u':');
+#else
+        constexpr bool hasColon = false;
+#endif
+        if (name.isEmpty() || name.startsWith(u'/') || name.contains(u'\\') || hasColon
+            || QDir::isAbsolutePath(name) || name.split(u'/').contains(QStringLiteral("..")))
             return std::unexpected(QStringLiteral("Invalid file name: %1").arg(name));
         if (p.ignoreDotfiles && std::ranges::any_of(name.split(u'/'), [](const QString& s) { return isDotName(s); }))
             continue;
         const QFileInfo fi(dir.filePath(name));
+        if (fi.isSymLink())
+            return std::unexpected(QStringLiteral("Symlink not allowed: %1").arg(name));
         if (!fi.isFile())
             return std::unexpected(QStringLiteral("Not a file: %1").arg(fi.filePath()));
+        const QString canonFile = fi.canonicalFilePath();
+        if (canonFile.isEmpty() || !canonFile.startsWith(canonPrefix))
+            return std::unexpected(QStringLiteral("Path escapes root directory: %1").arg(name));
         files.emplace_back(QString(rootName + u'/' + name).toStdString(), fi.size());
     }
     if (files.empty())

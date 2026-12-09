@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QObject>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -32,7 +33,45 @@ QString sanitizeName(const QString& raw)
 
     if (out.isEmpty())
         out = QStringLiteral("file");
-    return out.left(180);
+
+    constexpr qsizetype kMaxNameLen = 180;
+    if (out.size() <= kMaxNameLen)
+        return out;
+
+    // Preserve compound archive/PAR2 suffixes and trailing extensions when
+    // truncating overlong names so PAR2 matching, RAR multi-volume ordering,
+    // and media type detection stay intact.
+    constexpr qsizetype kMaxSimpleExtLen = 24;
+    constexpr qsizetype kMaxCompoundSuffixLen = 32;
+    static const QRegularExpression kCompoundSuffixRe(
+        QStringLiteral(R"((\.vol\d+\+\d+\.par2|\.part\d+\.rar|\.tar\.(?:gz|xz|bz2|zst|lzma)|\.(?:7z|zip)\.\d+)$)"),
+        QRegularExpression::CaseInsensitiveOption);
+
+    QString suffix;
+    if (const auto match = kCompoundSuffixRe.match(out); match.hasMatch()) {
+        const QString candidate = match.captured(1);
+        if (candidate.size() <= kMaxCompoundSuffixLen && candidate.size() < out.size())
+            suffix = candidate;
+    }
+    if (suffix.isEmpty()) {
+        const qsizetype dot = out.lastIndexOf(QLatin1Char('.'));
+        if (dot > 0) {
+            const QString candidate = out.mid(dot);
+            const bool hasSpace = std::ranges::any_of(candidate, [](QChar c) { return c.isSpace(); });
+            if (candidate.size() > 1 && candidate.size() <= kMaxSimpleExtLen && !hasSpace)
+                suffix = candidate;
+        }
+    }
+
+    if (!suffix.isEmpty() && suffix.size() < kMaxNameLen) {
+        QString stem = out.left(kMaxNameLen - suffix.size());
+        while (stem.size() > 1
+               && (stem.endsWith(QLatin1Char(' ')) || stem.endsWith(QLatin1Char('.')))) {
+            stem.chop(1);
+        }
+        return stem + suffix;
+    }
+    return out.left(kMaxNameLen);
 }
 
 QString describeUsenetItemStatus(UsenetItemStatus s)

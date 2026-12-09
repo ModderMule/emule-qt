@@ -28,6 +28,7 @@
 #include "utils/Log.h"
 
 #include <openssl/bn.h>
+#include <openssl/crypto.h>
 
 #include <QPointer>
 
@@ -79,11 +80,14 @@ void EncryptedStreamSocket::attachTransport(std::shared_ptr<StreamTransport> tra
     if (!transport)
         return;
     closeTransport();
-    m_transport = std::move(transport);
-    m_transport->setSink(this);
+    {
+        std::lock_guard lock(m_transportMutex);
+        m_transport = transport;
+    }
+    transport->setSink(this);
 
-    const Endpoint peer = m_transport->peerEndpoint();
-    const Endpoint local = m_transport->localEndpoint();
+    const Endpoint peer = transport->peerEndpoint();
+    const Endpoint local = transport->localEndpoint();
     setPeerAddress(peer.address().toQHostAddress());
     setPeerPort(peer.port());
     setLocalAddress(local.address().toQHostAddress());
@@ -96,23 +100,25 @@ void EncryptedStreamSocket::attachTransport(std::shared_ptr<StreamTransport> tra
 
     if (announce) {
         QMetaObject::invokeMethod(this, [this] {
-            if (m_transport && state() == QAbstractSocket::ConnectedState)
+            if (hasTransport() && state() == QAbstractSocket::ConnectedState)
                 emit connected();
         }, Qt::QueuedConnection);
     }
-    if (m_transport->bytesAvailable() > 0)
+    if (transport->bytesAvailable() > 0)
         QMetaObject::invokeMethod(this, [this] { transportReadable(); }, Qt::QueuedConnection);
 }
 
 qint64 EncryptedStreamSocket::bytesAvailable() const
 {
     const qint64 own = QTcpSocket::bytesAvailable();
-    return m_transport ? own + m_transport->bytesAvailable() : own;
+    const auto t = transportSnapshot();
+    return t ? own + t->bytesAvailable() : own;
 }
 
 qint64 EncryptedStreamSocket::bytesToWrite() const
 {
-    return m_transport ? m_transport->pendingSend() : QTcpSocket::bytesToWrite();
+    const auto t = transportSnapshot();
+    return t ? t->pendingSend() : QTcpSocket::bytesToWrite();
 }
 
 uint64 EncryptedStreamSocket::negotiationBufferBytes() const
@@ -133,16 +139,18 @@ void EncryptedStreamSocket::close()
 
 qint64 EncryptedStreamSocket::readData(char* data, qint64 maxSize)
 {
-    if (!m_transport)
+    const auto t = transportSnapshot();
+    if (!t)
         return QTcpSocket::readData(data, maxSize);
-    return m_transport->read(data, maxSize);
+    return t->read(data, maxSize);
 }
 
 qint64 EncryptedStreamSocket::writeData(const char* data, qint64 size)
 {
-    if (!m_transport)
+    const auto t = transportSnapshot();
+    if (!t)
         return QTcpSocket::writeData(data, size);
-    const qint64 n = m_transport->write(data, size);
+    const qint64 n = t->write(data, size);
     if (n < 0) {
         setSocketError(QAbstractSocket::RemoteHostClosedError);
         setErrorString(QStringLiteral("Stream transport closed"));
@@ -152,19 +160,19 @@ qint64 EncryptedStreamSocket::writeData(const char* data, qint64 size)
 
 void EncryptedStreamSocket::transportReadable()
 {
-    if (m_transport && state() == QAbstractSocket::ConnectedState)
+    if (hasTransport() && state() == QAbstractSocket::ConnectedState)
         emit readyRead();
 }
 
 void EncryptedStreamSocket::transportWritten(qint64 bytes)
 {
-    if (m_transport && bytes > 0)
+    if (hasTransport() && bytes > 0)
         emit bytesWritten(bytes);
 }
 
 void EncryptedStreamSocket::transportLost(QAbstractSocket::SocketError error, const QString& reason)
 {
-    if (!m_transport)
+    if (!hasTransport())
         return;
     // The error handler may delete this socket: nothing touches it after a dead guard
     const QPointer<EncryptedStreamSocket> guard(this);
@@ -351,6 +359,10 @@ int EncryptedStreamSocket::processReceivedData(void* buf, int len)
     case StreamCryptState::Pending:
     case StreamCryptState::PendingServer:
         logDebug(QStringLiteral("EncryptedStreamSocket: Received data before sending on outgoing connection"));
+        if (m_config.cryptLayerRequired || thePrefs.cryptLayerRequired()) {
+            onError(kErrEncryptionNotAllowed);
+            return 0;
+        }
         m_streamCryptState = StreamCryptState::None;
         break;
 
@@ -566,10 +578,10 @@ int EncryptedStreamSocket::negotiate(const uint8* buffer, int len)
                 // Server LowID/firewall tests use a smaller max padding (16); regular clients use the
                 // configured length. Mirrors srchybrid/EncryptedStreamSocket.cpp:525-529.
                 const uint32 peerIpNet = htonl(peerAddress().toIPv4Address());
-                const uint8 paddingBase = (theApp.serverConnect
-                                           && theApp.serverConnect->awaitingTestFromIP(peerIpNet))
-                                              ? uint8{16}
-                                              : static_cast<uint8>(m_config.cryptTCPPaddingLength + 1);
+                const uint32 paddingBase = (theApp.serverConnect
+                                            && theApp.serverConnect->awaitingTestFromIP(peerIpNet))
+                                               ? 16u
+                                               : (static_cast<uint32>(m_config.cryptTCPPaddingLength) + 1u);
                 uint8 padding = static_cast<uint8>(getRandomUInt16() % paddingBase);
                 fileResponse.writeUInt8(padding);
                 for (int i = padding; --i >= 0;)
@@ -636,10 +648,31 @@ int EncryptedStreamSocket::negotiate(const uint8* buffer, int len)
                 BIGNUM* bnA = BN_bin2bn(m_dhExponentA.data(), static_cast<int>(m_dhExponentA.size()), nullptr);
                 BIGNUM* bnResult = BN_new();
 
+                // Validate server public value g^b in [2, p - 2] to reject small-subgroup/trivial keys
+                BIGNUM* bnPMinus1 = bnP ? BN_dup(bnP) : nullptr;
+                if (bnPMinus1)
+                    BN_sub_word(bnPMinus1, 1);
+                const bool validPub = ctx && bnGbModP && bnP && bnPMinus1 && bnA && bnResult
+                    && BN_cmp(bnGbModP, BN_value_one()) > 0
+                    && BN_cmp(bnGbModP, bnPMinus1) < 0;
+                BN_free(bnPMinus1);
+                if (!validPub) {
+                    OPENSSL_cleanse(m_dhExponentA.data(), m_dhExponentA.size());
+                    OPENSSL_cleanse(aBuffer, sizeof(aBuffer));
+                    BN_free(bnResult);
+                    BN_free(bnA);
+                    BN_free(bnP);
+                    BN_free(bnGbModP);
+                    BN_CTX_free(ctx);
+                    logDebug([&]() -> QString { return QStringLiteral("EncryptedStreamSocket: Invalid DH public key from server %1").arg(dbgGetIPString()); });
+                    onError(kErrEncryption);
+                    return -1;
+                }
+
                 BN_mod_exp(bnResult, bnGbModP, bnA, bnP, ctx);
 
                 // Clear the exponent
-                m_dhExponentA.fill(0);
+                OPENSSL_cleanse(m_dhExponentA.data(), m_dhExponentA.size());
 
                 // Encode shared secret as 96 bytes big-endian
                 std::memset(aBuffer, 0, sizeof(aBuffer));
@@ -660,6 +693,7 @@ int EncryptedStreamSocket::negotiate(const uint8* buffer, int len)
                 aBuffer[kPrimeSizeBytes] = kMagicValueServer;
                 MD5Hasher md5Recv(aBuffer, kPrimeSizeBytes + 1);
                 m_receiveKey = rc4CreateKey({md5Recv.getRawHash(), 16});
+                OPENSSL_cleanse(aBuffer, sizeof(aBuffer));
 
                 m_negotiatingState = NegotiatingState::Server_MagicValue;
                 m_receiveBytesWanted = 4;
@@ -843,9 +877,13 @@ uint8 EncryptedStreamSocket::getSemiRandomNotProtocolMarker()
 
 void EncryptedStreamSocket::closeTransport()
 {
-    if (!m_transport)
-        return;
-    auto transport = std::move(m_transport);
+    std::shared_ptr<StreamTransport> transport;
+    {
+        std::lock_guard lock(m_transportMutex);
+        if (!m_transport)
+            return;
+        transport = std::move(m_transport);
+    }
     transport->setSink(nullptr);
     transport->close();
 }

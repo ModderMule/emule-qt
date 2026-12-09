@@ -149,8 +149,11 @@ private:
 
 [[nodiscard]] std::pair<int, int> piecesOf(const lt::file_storage& fs, lt::file_index_t f)
 {
+    const std::int64_t fileSize = fs.file_size(f);
+    if (fileSize <= 0)
+        return {0, -1};
     const auto first = fs.map_file(f, 0, 0).piece;
-    const auto last = fs.map_file(f, fs.file_size(f) - 1, 0).piece;
+    const auto last = fs.map_file(f, fileSize - 1, 0).piece;
     return {int(first), int(last)};
 }
 
@@ -268,6 +271,8 @@ BtLocateScan locateTorrentFiles(const lt::torrent_info& ti, const QStringList& f
         // whole pieces first: most wrong files stop here
         for (const int t : v1) {
             const auto [first, last] = piecesOf(fs, lt::file_index_t(t));
+            if (first > last)
+                continue;
             QStringList passed;
             std::vector<int> own;
             for (int p = first; p <= last; ++p)

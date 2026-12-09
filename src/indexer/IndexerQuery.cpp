@@ -25,7 +25,17 @@ constexpr std::array kSecretParams{
     QLatin1StringView{"apikey"}, QLatin1StringView{"api_key"},
     QLatin1StringView{"r"},      QLatin1StringView{"token"},
     QLatin1StringView{"passkey"}, QLatin1StringView{"rss_token"},
+    QLatin1StringView{"key"},    QLatin1StringView{"auth"},
 };
+
+[[nodiscard]] bool isSecretParam(QStringView key)
+{
+    for (const auto param : kSecretParams) {
+        if (key.compare(param, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
 
 /// Start from whatever the user configured, keeping any query they typed — a
 /// self-hosted endpoint may need an extra parameter we know nothing about.
@@ -149,24 +159,31 @@ QUrl buildIndexerSearchUrl(const IndexerConfig& config, const IndexerQuery& quer
 QString redactApiKey(const QUrl& url)
 {
     if (!url.isValid())
-        return url.toString();
+        return redactApiKey(url.toString());
 
-    QUrlQuery query(url.query());
+    QUrl copy = url;
     bool touched = false;
-    for (const auto param : kSecretParams) {
-        const QString name(param);
-        if (!query.hasQueryItem(name))
-            continue;
-        query.removeAllQueryItems(name);
-        query.addQueryItem(name, QString(kRedacted));
+
+    if (!copy.password().isEmpty()) {
+        copy.setPassword({});
         touched = true;
+    }
+
+    const QUrlQuery query(copy.query(QUrl::FullyEncoded));
+    auto items = query.queryItems(QUrl::FullyEncoded);
+    for (auto& [k, v] : items) {
+        if (isSecretParam(QUrl::fromPercentEncoding(k.toUtf8()))) {
+            v = QString(kRedacted);
+            touched = true;
+        }
     }
 
     if (!touched)
         return url.toString();
 
-    QUrl copy = url;
-    copy.setQuery(query);
+    QUrlQuery redacted;
+    redacted.setQueryItems(items);
+    copy.setQuery(redacted);
     return copy.toString();
 }
 
@@ -175,11 +192,15 @@ QString redactApiKey(const QString& text)
     // Qt's network error strings embed the request URL verbatim, so the key
     // arrives inside prose that no QUrl parse will reach.
     static const QRegularExpression re(
-        QStringLiteral("([?&](?:apikey|api_key|r|token|passkey|rss_token)=)[^&\\s\"'<>]*"),
+        QStringLiteral("([?&](?:apikey|api_key|r|token|passkey|rss_token|key|auth)=)[^&\\s\"'<>]*"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression authRe(
+        QStringLiteral("(https?://[^/\\s:@]*):[^/\\s@]+@"),
         QRegularExpression::CaseInsensitiveOption);
 
     QString out = text;
     out.replace(re, QStringLiteral("\\1") + QString(kRedacted));
+    out.replace(authRe, QStringLiteral("\\1@"));
     return out;
 }
 

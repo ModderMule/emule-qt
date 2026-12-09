@@ -266,8 +266,10 @@ bool FileIdentifier::readHashSetsFromPacket(FileDataIO& file, bool& md4, bool& a
     }
 
     if (aichPresent && !aich) {
-        // Skip unwanted AICH hashset
-        file.seek(file.readUInt16() * static_cast<qint64>(kAICHHashSize), 1);
+        // Skip unwanted AICH hashset (20-byte master hash + uint16 count + part hashes)
+        AICHHash dummy(file);
+        const uint16 count = file.readUInt16();
+        file.seek(static_cast<qint64>(count) * static_cast<qint64>(kAICHHashSize), 1);
     } else if (!aichPresent || !hasAICHHash()) {
         aich = false;
     } else if (aich) {

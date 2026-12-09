@@ -32,33 +32,60 @@ QByteArray encodeFrame(const QCborArray& message)
 }
 
 // ---------------------------------------------------------------------------
-// tryDecodeFrame
+// decodeFrame / tryDecodeFrame
 // ---------------------------------------------------------------------------
 
-std::optional<DecodeResult> tryDecodeFrame(const QByteArray& buffer)
+FrameDecodeOutcome decodeFrame(const QByteArray& buffer)
 {
     if (buffer.size() < FrameHeaderSize)
-        return std::nullopt;
+        return {FrameDecodeStatus::Incomplete, {}, {}};
 
     // Read big-endian uint32 payload length
     const auto payloadLen = qFromBigEndian<uint32_t>(
         reinterpret_cast<const uint8_t*>(buffer.constData()));
 
-    if (payloadLen > MaxPayloadSize)
-        return std::nullopt;  // Oversized — caller should disconnect
+    if (payloadLen > MaxPayloadSize) {
+        return {
+            FrameDecodeStatus::ProtocolError,
+            {},
+            QStringLiteral("Oversized frame: %1 bytes").arg(payloadLen),
+        };
+    }
 
     const int totalLen = FrameHeaderSize + static_cast<int>(payloadLen);
     if (buffer.size() < totalLen)
-        return std::nullopt;  // Incomplete frame
+        return {FrameDecodeStatus::Incomplete, {}, {}};
 
     // Extract and decode CBOR payload
     const QByteArray payload = buffer.mid(FrameHeaderSize, static_cast<int>(payloadLen));
-    QCborValue value = QCborValue::fromCbor(payload);
+    QCborParserError parseError{};
+    QCborValue value = QCborValue::fromCbor(payload, &parseError);
 
-    if (!value.isArray())
-        return std::nullopt;  // Protocol violation
+    if (parseError.error != QCborError::NoError) {
+        return {
+            FrameDecodeStatus::ProtocolError,
+            {},
+            QStringLiteral("Invalid CBOR payload: %1").arg(parseError.errorString()),
+        };
+    }
 
-    return DecodeResult{value.toArray(), totalLen};
+    if (!value.isArray()) {
+        return {
+            FrameDecodeStatus::ProtocolError,
+            {},
+            QStringLiteral("Invalid IPC frame: CBOR payload is not an array"),
+        };
+    }
+
+    return {FrameDecodeStatus::Ok, DecodeResult{value.toArray(), totalLen}, {}};
+}
+
+std::optional<DecodeResult> tryDecodeFrame(const QByteArray& buffer)
+{
+    auto outcome = decodeFrame(buffer);
+    if (outcome.status == FrameDecodeStatus::Ok)
+        return std::move(outcome.result);
+    return std::nullopt;
 }
 
 } // namespace eMule::Ipc

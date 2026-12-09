@@ -725,9 +725,10 @@ SocketSentBytes EMSocket::send(uint32 maxNumberOfBytesToSend, uint32 minFragSize
             // Use Qt's write() when called from the socket's owning thread to
             // preserve Qt's event notification system (readyRead on the peer).
             qint64 result;
-            if (!ownerThread && hasTransport()) {
+            const auto t = !ownerThread ? transportSnapshot() : nullptr;
+            if (t) {
                 // One queue for both threads: no ordering to protect
-                result = transport()->write(m_sendBuffer + m_sent, toSend);
+                result = t->write(m_sendBuffer + m_sent, toSend);
                 if (result == 0) {
                     m_rawBusy.store(true, std::memory_order_relaxed);
                     return ret;
@@ -926,6 +927,11 @@ void EMSocket::clearQueues()
         m_standardQueue.clear();
         m_controlQueueBytes = 0;
         m_standardQueueBytes = 0;
+
+        delete[] m_sendBuffer;
+        m_sendBuffer = nullptr;
+        m_sendBufferLen = 0;
+        m_sent = 0;
     }
 
     m_downloadLimit = 0;
@@ -934,11 +940,6 @@ void EMSocket::clearQueues()
     m_pendingHeaderSize = 0;
     m_pendingPacket.reset();
     m_pendingPacketSize = 0;
-
-    delete[] m_sendBuffer;
-    m_sendBuffer = nullptr;
-    m_sendBufferLen = 0;
-    m_sent = 0;
 }
 
 void EMSocket::truncateQueues()
@@ -1067,7 +1068,7 @@ bool EMSocket::rawBusyNow() const
 {
     if (!m_rawBusy.load(std::memory_order_relaxed))
         return false;
-    if (const auto* t = transport()) {
+    if (const auto t = transportSnapshot()) {
         const bool blocked = t->blocksWrite();
         if (!blocked)
             m_rawBusy.store(false, std::memory_order_relaxed);
@@ -1101,6 +1102,7 @@ uint64 EMSocket::sendBacklog() const
 
 bool EMSocket::hasQueues(bool onlyStandardPackets) const
 {
+    std::lock_guard lock(m_sendLock);
     return m_sendBuffer != nullptr
         || !m_standardQueue.empty()
         || (!m_controlQueue.empty() && !onlyStandardPackets);
@@ -1116,6 +1118,7 @@ bool EMSocket::hasControlQueue() const
 
 bool EMSocket::isEnoughFileDataQueued(uint32 nMinFilePayloadBytes) const
 {
+    std::lock_guard lock(m_sendLock);
     for (const auto& entry : m_standardQueue) {
         if (entry.actualPayloadSize > nMinFilePayloadBytes)
             return true;
@@ -1132,8 +1135,8 @@ bool EMSocket::useBigSendBuffer(uint32 bytesPerSec)
     if (!m_sendBufSizer.needs(want))
         return m_useBigSendBuffers;
 
-    if (hasTransport()) {
-        const qint64 got = transport()->setSendBufferLimit(want);
+    if (const auto t = transportSnapshot()) {
+        const qint64 got = t->setSendBufferLimit(want);
         m_sendBufSizer.noteResult(want, got);
         m_useBigSendBuffers = got >= kBusyThreshold;
         return m_useBigSendBuffers;
@@ -1217,7 +1220,7 @@ void EMSocket::dataReceived(const uint8* /*data*/, uint32 /*size*/)
 uint64 EMSocket::sendBacklogPast(int64 kernelAllowance) const
 {
     int64 kernel = 0;
-    if (const auto* t = transport()) {
+    if (const auto t = transportSnapshot()) {
         // unacked bytes stand in for the kernel queue; Qt's buffer is unused
         return static_cast<uint64>(std::max<int64>(t->pendingSend() - kernelAllowance, 0));
     }

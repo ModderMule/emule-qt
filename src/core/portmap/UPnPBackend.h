@@ -17,6 +17,8 @@
 
 #include <QThread>
 
+#include <cstdint>
+
 namespace eMule {
 
 class UPnPWorker;
@@ -45,9 +47,10 @@ public:
 private:
     void ensureThread();
 
-    QThread     m_thread;
-    UPnPWorker* m_worker = nullptr;      ///< owned by m_thread, deleted on quit
+    QThread*    m_thread = nullptr;      ///< detached on shutdown timeout so ~QThread never aborts
+    UPnPWorker* m_worker = nullptr;      ///< owned by m_thread, deleted on finished()
     QString     m_bindAddress;
+    uint64_t    m_gen = 0;               ///< bumped on shutdown/restart to drop stale queued signals
     bool        m_ready = false;
     bool        m_pinholesAvailable = false;
     bool        m_probing = false;

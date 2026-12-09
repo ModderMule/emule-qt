@@ -4,8 +4,10 @@
 /// @brief Forwards MCP JSON-RPC messages from stdin to the daemon's /mcp endpoint.
 
 #include <QByteArray>
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QSslCertificate>
 #include <QUrl>
 
 #include <functional>
@@ -19,7 +21,8 @@ public:
     struct Target {
         QUrl url;               ///< http(s)://host:port/mcp
         QByteArray apiKey;
-        bool insecureTls = false;   ///< accept a self-signed certificate
+        bool insecureTls = false;   ///< accept any HTTPS certificate (--insecure)
+        QList<QSslCertificate> pinnedCerts; ///< local server cert(s) pinned from preferences.yml
     };
 
     /// Where a local daemon listens, read from @p configDir/preferences.yml.

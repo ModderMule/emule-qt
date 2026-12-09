@@ -46,7 +46,14 @@ void IpcTlsServer::incomingConnection(qintptr handle)
         socket->deleteLater();
         return;
     }
+    if (m_maxPendingHandshakes > 0 && m_pendingCount >= m_maxPendingHandshakes) {
+        emit rejected(peerText(socket), QStringLiteral("too many pending TLS handshakes"));
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
     socket->setProperty(kStateProp, 0);
+    ++m_pendingCount;
 
     // A peer that never finishes is dropped, TLS or not
     QPointer<QSslSocket> guard(socket);
@@ -114,6 +121,8 @@ void IpcTlsServer::finish(QSslSocket* socket, bool isLocal)
     if (socket->property(kStateProp).toInt() != 0)
         return;
     socket->setProperty(kStateProp, 1);
+    if (m_pendingCount > 0)
+        --m_pendingCount;
     disconnect(socket, nullptr, this, nullptr);   // our handshake slots are done
     emit ready(socket, isLocal);
     // Frames that arrived with the peek / handshake raise no new readyRead
@@ -126,9 +135,11 @@ void IpcTlsServer::finish(QSslSocket* socket, bool isLocal)
 
 void IpcTlsServer::drop(QSslSocket* socket, const QString& reason)
 {
-    if (socket->property(kStateProp).toInt() == 2)
+    if (socket->property(kStateProp).toInt() != 0)
         return;
     socket->setProperty(kStateProp, 2);
+    if (m_pendingCount > 0)
+        --m_pendingCount;
     emit rejected(peerText(socket), reason);
     disconnect(socket, nullptr, this, nullptr);
     socket->abort();

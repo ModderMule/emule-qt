@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cstring>
+#include <limits>
+#include <optional>
 
 namespace eMule::usenet {
 
@@ -55,6 +57,17 @@ constexpr quint64 kFileTimePresent = 0x0002;
 constexpr quint64 kFileCrcPresent  = 0x0004;
 
 constexpr quint64 kExtraRecFileEncryption = 1;
+
+[[nodiscard]] bool checkedAdd(qint64 base, quint64 delta, qint64& out)
+{
+    if (base < 0)
+        return false;
+    constexpr auto kMaxI64 = static_cast<quint64>(std::numeric_limits<qint64>::max());
+    if (delta > kMaxI64 - static_cast<quint64>(base))
+        return false;
+    out = base + static_cast<qint64>(delta);
+    return true;
+}
 
 /// A bounds-checked forward cursor. Every read either succeeds or trips `bad`,
 /// after which further reads are no-ops returning zero — so a caller may read a
@@ -108,7 +121,11 @@ public:
         for (int shift = 0; shift < 70; shift += 7) {
             if (!want(1))
                 return 0;
-            const quint8 b = quint8(m_buf.at(int(m_at++)));
+            const quint8 b = quint8(m_buf.at(qsizetype(m_at++)));
+            if (shift == 63 && (b & 0x7E)) {
+                m_bad = true;
+                return 0;
+            }
             out |= quint64(b & 0x7F) << shift;
             if (!(b & 0x80))
                 return out;
@@ -125,7 +142,7 @@ public:
         }
         if (!want(n))
             return {};
-        const QByteArray out = m_buf.mid(int(m_at), int(n));
+        const QByteArray out = m_buf.mid(qsizetype(m_at), qsizetype(n));
         m_at += n;
         return out;
     }
@@ -135,7 +152,7 @@ private:
     {
         if (m_bad)
             return false;
-        if (n < 0 || m_at < 0 || m_at + n > m_buf.size()) {
+        if (n < 0 || m_at < 0 || m_at > m_buf.size() || n > m_buf.size() - m_at) {
             m_bad = true;
             return false;
         }
@@ -229,10 +246,12 @@ RarVolume parseRar4(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
         // LONG_BLOCK means an ADD_SIZE field follows the common header. On a
         // *file* header that field is PACK_SIZE itself — read it twice and every
         // subsequent offset is four bytes wrong.
-        qint64 addSize = 0;
+        quint64 addSize = 0;
         if ((flags & kLhdLongBlock) && type != kRar4TypeFile)
             addSize = c.u32();
 
+        std::optional<RarEntry> entry;
+        bool entrySolid = false;
         if (type == kRar4TypeMain) {
             if (flags & kMhdPassword) {
                 out.status = RarParse::Unsupported;
@@ -268,36 +287,66 @@ RarVolume parseRar4(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
                 return out;                    // NeedMoreBytes
             }
 
+            const quint64 packedFull = (packHigh << 32) | packLow;
+            const quint64 unpackedFull = (unpHigh << 32) | unpLow;
+            constexpr auto kMaxI64 = static_cast<quint64>(std::numeric_limits<qint64>::max());
+            if (packedFull > kMaxI64 || unpackedFull > kMaxI64) {
+                out.status = RarParse::Unsupported;
+                out.reason = QStringLiteral("Archive entry size overflow");
+                return out;
+            }
+
+            qint64 headerOffset = 0;
+            qint64 dataOffset = 0;
+            if (!checkedAdd(base, static_cast<quint64>(blockStart), headerOffset)
+                || !checkedAdd(headerOffset, quint64(headSize), dataOffset)) {
+                out.status = RarParse::Unsupported;
+                out.reason = QStringLiteral("Archive entry offset overflow");
+                return out;
+            }
+
             e.name = rar4Name(rawName);
             e.stored = (method == kRar4MethodStore);
             e.encrypted = (flags & kLhdPassword) != 0;
             e.splitBefore = (flags & kLhdSplitBefore) != 0;
             e.splitAfter = (flags & kLhdSplitAfter) != 0;
-            e.packedSize = qint64((packHigh << 32) | packLow);
-            e.unpackedSize = qint64((unpHigh << 32) | unpLow);
-            e.headerOffset = base + blockStart;
-            e.dataOffset = base + blockStart + headSize;
+            e.packedSize = static_cast<qint64>(packedFull);
+            e.unpackedSize = static_cast<qint64>(unpackedFull);
+            e.headerOffset = headerOffset;
+            e.dataOffset = dataOffset;
 
             if (flags & kLhdSolid)
-                out.solid = true;
+                entrySolid = true;
             if (flags & kLhdSalt)
                 e.encrypted = true;
 
-            out.entries.append(e);
-            out.status = RarParse::Ok;
+            entry = std::move(e);
 
             // The next block sits past this entry's payload. Usually that is far
             // outside the probe window and the walk ends here — but a release
             // that packs a small .nfo ahead of the feature puts both headers in
             // the same window, and stopping at the first is how such a set came
             // to be mapped as a 500-byte "movie".
-            addSize = e.packedSize;
+            addSize = packedFull;
         }
 
-        const qint64 next = blockStart + headSize + addSize;
-        if (next <= blockStart)
+        qint64 next = 0;
+        qint64 newNextOffset = 0;
+        if (!checkedAdd(blockStart, quint64(headSize), next)
+            || !checkedAdd(next, addSize, next)
+            || next <= blockStart
+            || !checkedAdd(base, static_cast<quint64>(next), newNextOffset)) {
+            out.status = RarParse::Unsupported;
+            out.reason = QStringLiteral("Archive block offset overflow");
             return out;
-        out.nextOffset = base + next;
+        }
+        if (entry) {
+            if (entrySolid)
+                out.solid = true;
+            out.entries.append(std::move(*entry));
+            out.status = RarParse::Ok;
+        }
+        out.nextOffset = newNextOffset;
         c.seek(next);
         if (c.pos() >= buf.size()) {
             if (!out.entries.isEmpty())
@@ -325,8 +374,8 @@ bool rar5ExtraSaysEncrypted(const QByteArray& buf, qint64 start, qint64 end)
             return false;
         if (type == kExtraRecFileEncryption)
             return true;
-        const qint64 next = afterSize + qint64(size);
-        if (next <= recStart)
+        qint64 next = 0;
+        if (!checkedAdd(afterSize, size, next) || next <= recStart || next > end)
             return false;
         c.seek(next);
     }
@@ -354,8 +403,8 @@ RarVolume parseRar5(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
             return out;
         }
         const qint64 bodyStart = c.pos();
-        const qint64 headerEnd = bodyStart + qint64(headerSize);
-        if (headerSize == 0 || headerEnd <= sizeFieldAt)
+        qint64 headerEnd = 0;
+        if (headerSize == 0 || !checkedAdd(bodyStart, headerSize, headerEnd) || headerEnd <= sizeFieldAt)
             return out;
 
         if (verifyCrc) {
@@ -386,6 +435,8 @@ RarVolume parseRar5(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
 
         if (c.bad())
             return out;
+        if (extraSize > headerSize)
+            return out;
 
         if (type == kRar5TypeArcCrypt) {
             out.status = RarParse::Unsupported;
@@ -394,6 +445,8 @@ RarVolume parseRar5(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
             return out;
         }
 
+        std::optional<RarEntry> entry;
+        bool entrySolid = false;
         if (type == kRar5TypeMain) {
             const quint64 arcFlags = c.vint();
             out.solid = (arcFlags & kArcSolid) != 0;
@@ -419,32 +472,57 @@ RarVolume parseRar5(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
             const quint64 compInfo = c.vint();
             c.vint();                          // host OS
             const quint64 nameLength = c.vint();
-            const QByteArray rawName = c.bytes(qint64(nameLength));
+            if (c.bad()) {
+                if (!out.entries.isEmpty())
+                    out.status = RarParse::Ok;
+                return out;                    // NeedMoreBytes
+            }
+            constexpr auto kMaxI64 = static_cast<quint64>(std::numeric_limits<qint64>::max());
+            if (unpackedSize > kMaxI64 || dataSize > kMaxI64 || nameLength > kMaxI64
+                || nameLength > headerSize) {
+                out.status = RarParse::Unsupported;
+                out.reason = QStringLiteral("Archive entry size overflow");
+                return out;
+            }
+            const QByteArray rawName = c.bytes(static_cast<qint64>(nameLength));
             if (c.bad()) {
                 if (!out.entries.isEmpty())
                     out.status = RarParse::Ok;
                 return out;                    // NeedMoreBytes
             }
 
+            qint64 headerOffset = 0;
+            qint64 dataOffset = 0;
+            if (!checkedAdd(base, static_cast<quint64>(blockStart), headerOffset)
+                || !checkedAdd(base, static_cast<quint64>(headerEnd), dataOffset)) {
+                out.status = RarParse::Unsupported;
+                out.reason = QStringLiteral("Archive entry offset overflow");
+                return out;
+            }
+
             e.name = QString::fromUtf8(rawName);
             e.stored = ((compInfo >> 7) & 0x07) == 0;
             e.splitBefore = (flags & kHdrSplitBefore) != 0;
             e.splitAfter = (flags & kHdrSplitAfter) != 0;
-            e.packedSize = qint64(dataSize);
-            e.unpackedSize = qint64(unpackedSize);
-            e.headerOffset = base + blockStart;
-            e.dataOffset = base + headerEnd;
+            e.packedSize = static_cast<qint64>(dataSize);
+            e.unpackedSize = static_cast<qint64>(unpackedSize);
+            e.headerOffset = headerOffset;
+            e.dataOffset = dataOffset;
 
             if ((compInfo >> 6) & 0x01)
-                out.solid = true;
+                entrySolid = true;
             if (extraSize > 0) {
-                const qint64 extraStart = headerEnd - qint64(extraSize);
-                if (extraStart >= bodyStart && headerEnd <= buf.size())
+                if (extraSize > static_cast<quint64>(headerEnd - bodyStart)) {
+                    out.status = RarParse::Unsupported;
+                    out.reason = QStringLiteral("Archive extra area exceeds header size");
+                    return out;
+                }
+                const qint64 extraStart = headerEnd - static_cast<qint64>(extraSize);
+                if (headerEnd <= buf.size())
                     e.encrypted = rar5ExtraSaysEncrypted(buf, extraStart, headerEnd);
             }
 
-            out.entries.append(e);
-            out.status = RarParse::Ok;
+            entry = std::move(e);
             // Keep walking: a second header may share this window. See the RAR4
             // branch for why stopping at the first one was wrong.
         } else if (type == kRar5TypeEndOfArc) {
@@ -453,10 +531,21 @@ RarVolume parseRar5(const QByteArray& buf, qint64 startPos, qint64 base, bool ve
             return out;
         }
 
-        const qint64 next = headerEnd + qint64(dataSize);
-        if (next <= blockStart)
+        qint64 next = 0;
+        qint64 newNextOffset = 0;
+        if (!checkedAdd(headerEnd, dataSize, next) || next <= blockStart
+            || !checkedAdd(base, static_cast<quint64>(next), newNextOffset)) {
+            out.status = RarParse::Unsupported;
+            out.reason = QStringLiteral("Archive block offset overflow");
             return out;
-        out.nextOffset = base + next;
+        }
+        if (entry) {
+            if (entrySolid)
+                out.solid = true;
+            out.entries.append(std::move(*entry));
+            out.status = RarParse::Ok;
+        }
+        out.nextOffset = newNextOffset;
         c.seek(next);
         if (c.bad() || c.pos() >= buf.size()) {
             if (!out.entries.isEmpty())

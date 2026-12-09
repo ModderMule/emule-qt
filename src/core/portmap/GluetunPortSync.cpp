@@ -43,11 +43,14 @@ void GluetunPortSync::applyPreferences()
     if (!on) {
         if (m_timer.isActive())
             logInfo(QStringLiteral("Gluetun: port sync off"));
+        ++m_gen;
         m_timer.stop();
         m_port = 0;
         return;
     }
     if (changed || !m_timer.isActive()) {
+        if (changed)
+            ++m_gen;
         m_legacyPortRoute = false;
         m_legacyStatusRoute = false;
         m_warnedUnreachable = false;
@@ -125,9 +128,12 @@ void GluetunPortSync::get(const QString& path, std::function<void(int, const QBy
     if (!m_apiKey.isEmpty())
         req.setRawHeader("X-API-Key", m_apiKey);
     req.setTransferTimeout(kRequestTimeoutMs);
+    const uint64_t gen = m_gen;
     QNetworkReply* reply = m_nam.get(req);
-    connect(reply, &QNetworkReply::finished, this, [reply, done = std::move(done)] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, gen, done = std::move(done)] {
         reply->deleteLater();
+        if (gen != m_gen)
+            return;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         done(status, reply->readAll());
     });

@@ -56,12 +56,22 @@ inline IrcMessage IrcMessage::parse(const QString& rawLine)
 
     qsizetype pos = 0;
 
-    // 1. Parse optional prefix
-    if (rawLine[0] == u':') {
-        const auto spaceIdx = rawLine.indexOf(u' ', 1);
+    // 0. Skip optional IRCv3 message tags (@key=val;key2=val2 )
+    if (pos < rawLine.size() && rawLine[pos] == u'@') {
+        const auto spaceIdx = rawLine.indexOf(u' ', pos + 1);
         if (spaceIdx < 0)
             return msg; // malformed
-        msg.prefix = rawLine.mid(1, spaceIdx - 1);
+        pos = spaceIdx + 1;
+        while (pos < rawLine.size() && rawLine[pos] == u' ')
+            ++pos;
+    }
+
+    // 1. Parse optional prefix
+    if (pos < rawLine.size() && rawLine[pos] == u':') {
+        const auto spaceIdx = rawLine.indexOf(u' ', pos + 1);
+        if (spaceIdx < 0)
+            return msg; // malformed
+        msg.prefix = rawLine.mid(pos + 1, spaceIdx - pos - 1);
         pos = spaceIdx + 1;
 
         // Decompose prefix: nick!user@host

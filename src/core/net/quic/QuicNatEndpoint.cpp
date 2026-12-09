@@ -381,6 +381,15 @@ void QuicNatEndpoint::routeQuic(const uint8* data, size_t len, const Endpoint& f
     if (m_conns.size() >= kMaxConnections || !m_io.admit(from.address()))
         return;
 
+    const Address fromKey = from.address().peerKey();
+    std::size_t perIpCount = 0;
+    for (const auto& c : m_conns) {
+        if (!c->finished() && c->peerEndpoint().address().peerKey() == fromKey)
+            ++perIpCount;
+    }
+    if (perIpCount >= kMaxConnectionsPerIP)
+        return;
+
     const Hash16 hash = match->hash;
     if (from != match->peer) {
         const auto known = m_peers.find(match->peer);

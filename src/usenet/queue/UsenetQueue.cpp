@@ -3165,7 +3165,7 @@ void UsenetQueue::sealFile(ItemRuntime& rt, int fileIndex)
     QString name = rt.item->bestFileName(fileIndex);
     if (name.isEmpty())
         name = QStringLiteral("%1-%2").arg(argStr(rt.item->name), argStr(fileIndex));
-    name = QFileInfo(name).fileName();       // never let a stranger choose a directory
+    name = sanitizeName(QFileInfo(name).fileName());   // never let a stranger choose a directory or illegal name
 
     const QString itemDir = QFileInfo(st.tempPath).absolutePath();
 

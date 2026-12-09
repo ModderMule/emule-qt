@@ -188,10 +188,17 @@ QHttpServerResponse WebServer::handleQBit(const QString& group, const QString& n
                                           const QHttpServerRequest& req)
 {
     const QUrlQuery args = requestArgs(req);
+    const bool isPost = req.method() == QHttpServerRequest::Method::Post;
+    const auto methodNotAllowed = []() {
+        return text("Method Not Allowed", QHttpServerResponse::StatusCode::MethodNotAllowed);
+    };
+
     if (group == L("auth")) {
         if (name == L("login"))
-            return qbitLogin(req, args);
+            return isPost ? qbitLogin(req, args) : methodNotAllowed();
         if (name == L("logout")) {
+            if (!isPost)
+                return methodNotAllowed();
             m_qbitSessions.remove(cookieValue(req, "SID"));
             return text("Ok.");
         }
@@ -227,7 +234,7 @@ QHttpServerResponse WebServer::handleQBit(const QString& group, const QString& n
             }));
         }
         if (name == L("setPreferences"))
-            return text({});
+            return isPost ? text({}) : methodNotAllowed();
         return text({}, QHttpServerResponse::StatusCode::NotFound);
     }
     if (group == L("torrents"))
@@ -293,8 +300,11 @@ QHttpServerResponse WebServer::qbitLogin(const QHttpServerRequest& req, const QU
 
     QHttpServerResponse resp = text("Ok.");
     QHttpHeaders headers = resp.headers();
-    headers.append(QHttpHeaders::WellKnownHeader::SetCookie,
-                   QByteArrayLiteral("SID=") + sid + QByteArrayLiteral("; HttpOnly; SameSite=Strict; path=/"));
+    QByteArray cookie = QByteArrayLiteral("SID=") + sid
+        + QByteArrayLiteral("; HttpOnly; SameSite=Strict; path=/");
+    if (m_config.httpsEnabled)
+        cookie += QByteArrayLiteral("; Secure");
+    headers.append(QHttpHeaders::WellKnownHeader::SetCookie, cookie);
     resp.setHeaders(std::move(headers));
     return resp;
 }
@@ -333,6 +343,8 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         return json(QJsonDocument(cats));
     }
     if (name == L("createCategory")) {
+        if (req.method() != QHttpServerRequest::Method::Post)
+            return text("Method Not Allowed", QHttpServerResponse::StatusCode::MethodNotAllowed);
         const QString title = arg(args, "category").trimmed();
         if (title.isEmpty())
             return text("Invalid category name", QHttpServerResponse::StatusCode::BadRequest);
@@ -341,8 +353,11 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         return qbitCategoryIndex(title, true) >= 0
             ? text({}) : text("Fails.", QHttpServerResponse::StatusCode::Conflict);
     }
-    if (name == L("add"))
+    if (name == L("add")) {
+        if (req.method() != QHttpServerRequest::Method::Post)
+            return text("Method Not Allowed", QHttpServerResponse::StatusCode::MethodNotAllowed);
         return qbitAdd(args, req);
+    }
 
     if (name == L("properties") || name == L("files")) {
         const QList<PartFile*> files = qbitFiles(arg(args, "hash"));
@@ -374,6 +389,15 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
     }
 
     const QStringList hashes = md4List(arg(args, "hashes"));
+    if (name == L("delete") || name == L("pause") || name == L("stop") || name == L("resume")
+        || name == L("start") || name == L("setCategory") || name == L("topPrio")
+        || name == L("bottomPrio") || name == L("increasePrio") || name == L("decreasePrio")
+        || name == L("setShareLimits") || name == L("setForceStart") || name == L("setSuperSeeding")
+        || name == L("addTags") || name == L("removeTags") || name == L("setAutoManagement")
+        || name == L("recheck") || name == L("reannounce") || name == L("setLocation")) {
+        if (req.method() != QHttpServerRequest::Method::Post)
+            return text("Method Not Allowed", QHttpServerResponse::StatusCode::MethodNotAllowed);
+    }
     if (name == L("delete")) {
         const bool deleteFiles = truthy(arg(args, "deleteFiles"));
         for (PartFile* file : qbitFiles(arg(args, "hashes"))) {

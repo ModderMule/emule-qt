@@ -186,6 +186,8 @@ private:
     PortMapMethod m_activeMethod = PortMapMethod::None;
     PortMapMethod m_preferredMethod = PortMapMethod::None;
     Address       m_externalAddress;
+    Address       m_externalAddressV4;
+    Address       m_externalAddressV6;
     uint32        m_enabledMask = BitAll;
     uint32        m_leaseSeconds = 3600;
     int           m_reprobeAttempt = 0;

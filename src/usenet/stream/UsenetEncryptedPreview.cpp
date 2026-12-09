@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutexLocker>
 
 namespace eMule::usenet {
 
@@ -25,9 +26,12 @@ UsenetEncryptedPreview::~UsenetEncryptedPreview() = default;
 void UsenetEncryptedPreview::cancel()
 {
     m_cancelled.store(true);
-    // The pointer is only ever cleared on this object's own thread after the
-    // tool has exited, so a cancel arriving mid-run always finds a live one.
-    if (ExternalUnpacker* running = m_running.get())
+    std::shared_ptr<ExternalUnpacker> running;
+    {
+        QMutexLocker lock(&m_runningMutex);
+        running = m_running;
+    }
+    if (running)
         running->cancel();
 }
 
@@ -56,6 +60,12 @@ void UsenetEncryptedPreview::run(const eMule::usenet::UsenetEncryptedPreviewJob&
         result.memberSize = memberSize;
         result.refused = refused;
     }
+    if (m_cancelled.load()) {
+        result.cancelled = true;
+        result.path = job.outPath;
+        emit finished(result);
+        return;
+    }
     if (member.isEmpty() || memberSize <= 0) {
         emit finished(result);
         return;
@@ -69,11 +79,28 @@ void UsenetEncryptedPreview::run(const eMule::usenet::UsenetEncryptedPreviewJob&
     // high-water rule cannot help once the bytes are already gone.
     const QString partial = job.outPath + QStringLiteral(".partial");
 
-    m_running = std::make_unique<ExternalUnpacker>(job.externalTool);
+    auto unpacker = std::make_shared<ExternalUnpacker>(job.externalTool);
+    {
+        QMutexLocker lock(&m_runningMutex);
+        m_running = unpacker;
+    }
+    if (m_cancelled.load()) {
+        {
+            QMutexLocker lock(&m_runningMutex);
+            m_running.reset();
+        }
+        result.cancelled = true;
+        result.path = job.outPath;
+        emit finished(result);
+        return;
+    }
     const qint64 bytes =
-        m_running->streamMemberTo(job.volumes, member, partial, job.password);
+        unpacker->streamMemberTo(job.volumes, member, partial, job.password);
     const bool cancelled = m_cancelled.load();
-    m_running.reset();
+    {
+        QMutexLocker lock(&m_runningMutex);
+        m_running.reset();
+    }
 
     result.cancelled = cancelled;
     result.path = job.outPath;

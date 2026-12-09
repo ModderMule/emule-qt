@@ -6,11 +6,15 @@
 #include "app/AppConfig.h"
 #include "utils/ArgStr.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSslConfiguration>
+#include <QSslError>
 
 #include <yaml-cpp/yaml.h>
 
@@ -51,7 +55,21 @@ McpStdioBridge::Target McpStdioBridge::targetFromConfig(const QString& configDir
             host = u'[' + host + u']';
 
         target.apiKey = QByteArray::fromStdString(ws["apiKey"].as<std::string>(std::string()));
-        target.insecureTls = https;   // a local daemon's certificate is usually self-signed
+        if (https) {
+            QString certPath = QString::fromStdString(ws["certPath"].as<std::string>(std::string()));
+            if (!certPath.isEmpty()) {
+                if (QFileInfo(certPath).isRelative())
+                    certPath = QDir(configDir).filePath(certPath);
+                QFile certFile(certPath);
+                if (certFile.open(QIODevice::ReadOnly)) {
+                    for (const QSslCertificate& cert :
+                         QSslCertificate::fromData(certFile.readAll(), QSsl::Pem)) {
+                        if (!cert.isNull())
+                            target.pinnedCerts.append(cert);
+                    }
+                }
+            }
+        }
         target.url = QUrl(QStringLiteral("%1://%2:%3/mcp")
                               .arg(argStr(https ? QStringLiteral("https") : QStringLiteral("http")), argStr(host),
                                    argStr(port)));
@@ -110,7 +128,12 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
             return plain ? utf8 : QByteArray("=?base64?") + utf8.toBase64() + QByteArray("?=");
         };
         const QString method = message.value(QLatin1StringView("method")).toString();
-        request.setRawHeader(QByteArrayLiteral("MCP-Protocol-Version"), version.toLatin1());
+        const QByteArray verBytes = version.toLatin1();
+        const bool cleanVersion = !verBytes.isEmpty()
+            && std::all_of(verBytes.begin(), verBytes.end(),
+                           [](char c) { return c >= 0x20 && c < 0x7f; });
+        if (cleanVersion)
+            request.setRawHeader(QByteArrayLiteral("MCP-Protocol-Version"), verBytes);
         request.setRawHeader(QByteArrayLiteral("Mcp-Method"), headerValue(method));
         if (method == QLatin1StringView("tools/call"))
             request.setRawHeader(QByteArrayLiteral("Mcp-Name"),
@@ -119,8 +142,31 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
 
     ++m_pending;
     QNetworkReply* reply = m_nam.post(request, line);
-    if (m_target.insecureTls)
+    if (m_target.insecureTls) {
         connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
+    } else if (!m_target.pinnedCerts.isEmpty()) {
+        connect(reply, &QNetworkReply::sslErrors, this,
+                [this, reply](const QList<QSslError>& errors) {
+                    const QSslCertificate peer = reply->sslConfiguration().peerCertificate();
+                    if (peer.isNull() || !m_target.pinnedCerts.contains(peer))
+                        return;
+                    const bool allAllowed = !errors.isEmpty()
+                        && std::ranges::all_of(errors, [](const QSslError& err) {
+                               switch (err.error()) {
+                               case QSslError::SelfSignedCertificate:
+                               case QSslError::SelfSignedCertificateInChain:
+                               case QSslError::HostNameMismatch:
+                               case QSslError::UnableToGetLocalIssuerCertificate:
+                               case QSslError::UnableToVerifyFirstCertificate:
+                                   return true;
+                               default:
+                                   return false;
+                               }
+                           });
+                    if (allAllowed)
+                        reply->ignoreSslErrors(errors);
+                });
+    }
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, id, expectsReply] {
         reply->deleteLater();

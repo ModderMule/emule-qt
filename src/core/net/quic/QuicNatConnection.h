@@ -71,10 +71,10 @@ public:
     /// The endpoint goes away: drop without a sound.
     void detach();
 
-    [[nodiscard]] State state() const { return m_state; }
+    [[nodiscard]] State state() const { return m_state.load(std::memory_order_acquire); }
     [[nodiscard]] bool isServer() const { return m_server; }
     [[nodiscard]] const Hash16& peerHash() const { return m_peerHash; }
-    [[nodiscard]] bool finished() const { return m_state == State::Closed; }
+    [[nodiscard]] bool finished() const { return m_state.load(std::memory_order_acquire) == State::Closed; }
     [[nodiscard]] QString closeReason() const { return m_closeReason; }
     /// The client's original destination CID (server side), for retransmitted Initials.
     [[nodiscard]] const ngtcp2_cid& originalDcid() const { return m_odcid; }
@@ -125,7 +125,7 @@ private:
     ngtcp2_cid m_odcid{};
     ngtcp2_cid m_scid{};
 
-    State m_state = State::Handshaking;
+    std::atomic<State> m_state{State::Handshaking};
     QString m_closeReason;
     StreamTransportSink* m_sink = nullptr;
 
@@ -160,7 +160,7 @@ private:
     bool m_heardPeer = false;
 
     std::optional<std::pair<QString, uint64>> m_pendingFail;
-    bool m_closeRequested = false;
+    std::atomic<bool> m_closeRequested{false};
     uint64 m_closeDeadlineNs = 0;
     uint64 m_startNs = 0;
 };

@@ -465,10 +465,15 @@ bool WebServer::originAllowed(const QHttpServerRequest& req) const
         return true;
     // The page was served by this server.
     const QUrl url(text);
+    if (!url.isValid() || url.host().isEmpty())
+        return false;
     const QByteArray host = req.headers().combinedValue(QByteArrayLiteral("Host"));
-    const QString self = url.port() > 0 ? QStringLiteral("%1:%2").arg(argStr(url.host()), argStr(url.port()))
-                                        : url.host();
-    return !host.isEmpty() && QString::fromLatin1(host) == self;
+    QString authority = url.host();
+    if (authority.contains(QLatin1Char(':')))
+        authority = QLatin1Char('[') + authority + QLatin1Char(']');
+    if (url.port() > 0)
+        authority += QLatin1Char(':') + QString::number(url.port());
+    return !host.isEmpty() && QString::fromLatin1(host).compare(authority, Qt::CaseInsensitive) == 0;
 }
 
 QFuture<QJsonValue> WebServer::handleMcpMessage(const QJsonValue& message)

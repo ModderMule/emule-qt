@@ -15,6 +15,8 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 
 namespace eMule {
 
@@ -171,6 +173,9 @@ void PortMapper::stop(bool releaseMappings)
     }
     m_state = State::Stopped;
     m_activeMethod = PortMapMethod::None;
+    m_externalAddress = Address{};
+    m_externalAddressV4 = Address{};
+    m_externalAddressV6 = Address{};
     setStatus(PortMapStatus::Unknown);
 }
 
@@ -289,6 +294,9 @@ void PortMapper::connectBackend(PortMapBackend* backend)
 void PortMapper::beginProbe()
 {
     m_state = State::Probing;
+    m_externalAddress = Address{};
+    m_externalAddressV4 = Address{};
+    m_externalAddressV6 = Address{};
     setStatus(PortMapStatus::Probing);
 
     m_candidates.clear();
@@ -730,7 +738,10 @@ void PortMapper::scheduleRenewal(Active& active)
                                               active.renewAttempt, m_renewalRandom);
     }
 
-    active.renewTimer->start(static_cast<int>(delaySecs) * 1000);
+    const int64_t delayMs = std::min<int64_t>(
+        static_cast<int64_t>(delaySecs) * 1000,
+        static_cast<int64_t>(std::numeric_limits<int>::max()));
+    active.renewTimer->start(static_cast<int>(delayMs));
 }
 
 void PortMapper::releaseAll()
@@ -779,9 +790,20 @@ void PortMapper::recomputeStatus()
 
 void PortMapper::noteExternalAddress(const Address& address)
 {
-    if (address.isNull() || m_externalAddress == address)
+    if (address.isNull())
         return;
-    m_externalAddress = address;
+
+    if (address.isIPv4()) {
+        if (m_externalAddressV4 == address)
+            return;
+        m_externalAddressV4 = address;
+    } else if (address.isIPv6()) {
+        if (m_externalAddressV6 == address)
+            return;
+        m_externalAddressV6 = address;
+    } else {
+        return;
+    }
 
     if (!address.isPublicIP()) {
         // Carrier-grade NAT (100.64.0.0/10) and double NAT both land here: the
@@ -793,7 +815,15 @@ void PortMapper::noteExternalAddress(const Address& address)
         logInfo(QStringLiteral("PortMap: external address %1").arg(address.toString()));
     }
 
-    emit externalAddressChanged(address);
+    // Prefer IPv4 for the single exposed externalAddress() when both IPv4 and
+    // IPv6 are learned (e.g. dual-stack PCP mappings), so an IPv6 GUA reply
+    // does not overwrite the WAN IPv4 address.
+    const Address preferred = !m_externalAddressV4.isNull() ? m_externalAddressV4
+                                                            : m_externalAddressV6;
+    if (m_externalAddress != preferred) {
+        m_externalAddress = preferred;
+        emit externalAddressChanged(m_externalAddress);
+    }
     recomputeStatus();
 }
 

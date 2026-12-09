@@ -206,8 +206,8 @@ void Friend::updateFriendConnectionState(FriendConnectReport report)
                 m_connectState = FriendConnectState::KadSearching;
                 m_lastKadSearch = now;
                 reportProgress(ChatConnectProgress::SearchingKad);
-                kad->findIPByNodeID(*this, m_kadID.data());
-                break;
+                if (kad->findIPByNodeID(*this, m_kadID.data()))
+                    break;
             }
         }
         m_connectState = FriendConnectState::None;

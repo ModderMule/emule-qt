@@ -116,6 +116,8 @@ std::expected<Response, QString> parseResponse(const QByteArray& body, const Hea
         const QByteArray payload = body.mid(pos, len);
         pos += len;
 
+        if (flag & 0x01)
+            return std::unexpected(QStringLiteral("compressed gRPC-Web frames are not supported"));
         if (flag & 0x80) {
             for (const QByteArray& line : payload.split('\n')) {
                 const qsizetype colon = line.indexOf(':');
@@ -124,8 +126,6 @@ std::expected<Response, QString> parseResponse(const QByteArray& body, const Hea
                                      QByteArrayView(line).mid(colon + 1));
             }
         } else {
-            if (flag & 0x01)
-                return std::unexpected(QStringLiteral("compressed gRPC-Web frames are not supported"));
             if (r.data)
                 return std::unexpected(QStringLiteral("more than one message in a unary reply"));
             r.data = payload;
@@ -160,7 +160,10 @@ std::optional<QByteArray> statusDetail(const QByteArray& rpcStatus, QByteArrayVi
             else if (afield == 2)
                 value = abytes;
         }
-        if (aok && typeUrl.endsWith(typeName))
+        if (aok && (typeUrl == typeName
+                    || (typeUrl.size() > typeName.size()
+                        && typeUrl.endsWith(typeName)
+                        && typeUrl.at(typeUrl.size() - typeName.size() - 1) == '/')))
             return value;
     }
     return std::nullopt;

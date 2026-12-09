@@ -453,8 +453,10 @@ private slots:
     void requestSharedFileList_deniedAndAnsweredAreReported();
     // Peer that closes a plain hello gets one obfuscated browse dial
     void requestSharedFileList_retriesObfuscatedOnce();
-    // OP_REASKCALLBACKTCP — the IPv6 sentinel relay form
+    // OP_REASKCALLBACKTCP — the IPv6 sentinel relay form & LAN/rendezvous filtering
     void reaskCallbackTcp_parsesIPv6SentinelForm();
+    void reaskCallbackTcp_filtersLanDestWhenFilterLanEnabled();
+    void reaskCallbackTcp_lanOuterRendezvousStillReachesNatHub();
     // OP_QUEUEFULL threshold — MFC srchybrid/ClientUDPSocket.cpp:299
     void reaskFilePing_queueFullThresholdFollowsQueueSizePref();
     void reaskFilePing_answersOnlyAWaitingClient();
@@ -2137,6 +2139,12 @@ void tst_CallbackAndQueueRank::reaskCallbackTcp_parsesIPv6SentinelForm()
     } uploadQueueReset;
 
     const Address requesterV6 = Address::fromString(QStringLiteral("::1"));
+    const bool prevFilterLan = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    struct FilterLanReset {
+        bool prev;
+        ~FilterLanReset() { thePrefs.setFilterLANIPs(prev); }
+    } filterLanReset{prevFilterLan};
 
     std::array<uint8, 16> unknownHash{};
     unknownHash.fill(0xEE);   // deliberately not in m_sharedFiles
@@ -2162,6 +2170,104 @@ void tst_CallbackAndQueueRank::reaskCallbackTcp_parsesIPv6SentinelForm()
 
     m_clientList->setBuddy(nullptr, BuddyStatus::None);
     delete buddy;
+}
+
+void tst_CallbackAndQueueRank::reaskCallbackTcp_filtersLanDestWhenFilterLanEnabled()
+{
+    QUdpSocket requester;
+    QVERIFY(requester.bind(QHostAddress::LocalHost, 0));
+    const uint16 requesterPort = requester.localPort();
+
+    auto* buddy = new UpDownClient();
+    m_clientList->setBuddy(buddy, BuddyStatus::Connected);
+    const auto buddyGuard = qScopeGuard([&] {
+        m_clientList->setBuddy(nullptr, BuddyStatus::None);
+        delete buddy;
+    });
+
+    UploadQueue uploadQueue;
+    theApp.uploadQueue = &uploadQueue;
+    const auto queueGuard = qScopeGuard([] { theApp.uploadQueue = nullptr; });
+
+    const bool prevFilterLan = thePrefs.filterLANIPs();
+    const auto filterGuard = qScopeGuard([prevFilterLan] { thePrefs.setFilterLANIPs(prevFilterLan); });
+
+    const Address loopback = Address::fromString(QStringLiteral("127.0.0.1"));
+    std::array<uint8, 16> unknownHash{};
+    unknownHash.fill(0xED);
+
+    std::vector<uint8> payload(4 + 2 + 16);
+    pokeUInt32(payload.data(), loopback.toNetworkUint32());
+    pokeUInt16(payload.data() + 4, requesterPort);
+    std::memcpy(payload.data() + 6, unknownHash.data(), 16);
+
+    // With filterLANIPs == true, a normal reask callback targeting loopback/LAN must be dropped.
+    thePrefs.setFilterLANIPs(true);
+    buddy->processReaskCallbackTCP(payload.data(), static_cast<uint32>(payload.size()));
+    flushUDPSocket(m_receiverUDP);
+    QTest::qWait(200);
+    QCoreApplication::processEvents();
+    QVERIFY2(!requester.hasPendingDatagrams(),
+             "reask callback to loopback must be dropped when filterLANIPs is enabled");
+
+    // Sanity check: the exact same payload succeeds once filterLANIPs is disabled.
+    // Re-attach buddy in case ClientList::process() cleared it during the qWait(200) above.
+    m_clientList->setBuddy(buddy, BuddyStatus::Connected);
+    thePrefs.setFilterLANIPs(false);
+    buddy->processReaskCallbackTCP(payload.data(), static_cast<uint32>(payload.size()));
+    flushUDPSocket(m_receiverUDP);
+    QTRY_VERIFY_WITH_TIMEOUT(requester.hasPendingDatagrams(), 3000);
+    const QByteArray reply = requester.receiveDatagram().data();
+    QVERIFY(reply.size() >= 2);
+    const auto* raw = reinterpret_cast<const uint8*>(reply.constData());
+    QCOMPARE(raw[0], static_cast<uint8>(OP_EMULEPROT));
+    QCOMPARE(raw[1], static_cast<uint8>(OP_FILENOTFOUND));
+}
+
+void tst_CallbackAndQueueRank::reaskCallbackTcp_lanOuterRendezvousStillReachesNatHub()
+{
+    const bool prevFilterLan = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(true);
+    const auto filterGuard = qScopeGuard([prevFilterLan] { thePrefs.setFilterLANIPs(prevFilterLan); });
+
+    natt::test::HubFixture f;
+    f.env->quic = true;
+    theApp.natRendezvous = f.hub.get();
+    const auto hubGuard = qScopeGuard([] { theApp.natRendezvous = nullptr; });
+
+    auto* buddy = new UpDownClient();
+    m_clientList->setBuddy(buddy, BuddyStatus::Connected);
+    const auto buddyGuard = qScopeGuard([&] {
+        m_clientList->setBuddy(nullptr, BuddyStatus::None);
+        delete buddy;
+    });
+
+    // Outer IPv4 is RFC1918 LAN (filtered when filterLANIPs == true), while the embedded
+    // OP_RENDEZVOUS tail carries a public IPv4 endpoint. Dispatch must inspect reqFileHash
+    // first and forward to handleRendezvousFromBuddy so KadBuddyNatPath can use the tail.
+    const Address lanOuter = Address::fromString(QStringLiteral("10.0.0.5"));
+    const Address publicTail = Address::fromString(QStringLiteral("93.184.216.34"));
+    constexpr uint16 kTailPort = 7777;
+
+    std::vector<uint8> payload(4 + 2 + 16 + 1 + 40, 0);
+    pokeUInt32(payload.data(), lanOuter.toNetworkUint32());
+    pokeUInt16(payload.data() + 4, 6000);
+    // bytes 6..21: all-zero reqFileHash -> embedded opcode
+    payload[22] = OP_RENDEZVOUS;
+    uint8* body = payload.data() + 23;
+    std::memset(body, 0x42, 16);                                            // requester hash
+    body[16] = CONNECT_OPT_NATT_ENDPOINT_HINT | CONNECT_OPT_NATT_QUIC;
+    std::memset(body + 17, 0xF0, 16);                                       // file hash
+    pokeUInt32(body + 33, publicTail.toNetworkUint32());                    // public IPv4 tail
+    pokeUInt16(body + 37, kTailPort);
+
+    buddy->processReaskCallbackTCP(payload.data(), static_cast<uint32>(payload.size()));
+
+    const auto attempts = f.hub->attempts();
+    QCOMPARE(attempts.size(), size_t{1});
+    QCOMPARE(attempts[0]->role, natt::Role::Target);
+    QCOMPARE(attempts[0]->path, natt::PathKind::KadBuddy);
+    QCOMPARE(attempts[0]->peerUdp, Endpoint(publicTail, kTailPort));
 }
 
 // ===========================================================================

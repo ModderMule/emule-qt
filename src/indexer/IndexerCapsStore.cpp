@@ -5,11 +5,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QTimeZone>
 
 #include <yaml-cpp/yaml.h>
-
-#include <fstream>
 
 namespace eMule::indexer {
 
@@ -57,8 +56,13 @@ bool IndexerCapsStore::load(const IndexerConfig& config, IndexerCaps& out)
     if (!QFile::exists(path))
         return false;
 
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray raw = file.readAll();
+
     try {
-        const YAML::Node root = YAML::LoadFile(path.toStdString());
+        const YAML::Node root = YAML::Load(std::string(raw.constData(), static_cast<size_t>(raw.size())));
         if (!root.IsMap())
             return false;
 
@@ -143,13 +147,18 @@ bool IndexerCapsStore::save(const IndexerConfig& config, const IndexerCaps& caps
     out << YAML::EndMap;
 
     const QString path = pathFor(config);
-    std::ofstream file(path.toStdString());
-    if (!file) {
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
         logWarning(QStringLiteral("Indexers: could not write %1").arg(path));
         return false;
     }
-    file << out.c_str();
-    return file.good();
+    const auto size = static_cast<qint64>(out.size());
+    if (file.write(out.c_str(), size) != size || !file.commit()) {
+        file.cancelWriting();
+        logWarning(QStringLiteral("Indexers: could not write %1").arg(path));
+        return false;
+    }
+    return true;
 }
 
 void IndexerCapsStore::remove(const IndexerConfig& config)

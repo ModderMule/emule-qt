@@ -327,8 +327,11 @@ void EnodeNatPath::onRegisterAck(bool ipv6, const Endpoint& from, const Address&
     const Endpoint sentTo = natEndpoint(ipv6);
     if (sentTo.address().isNull())
         return;
-    const bool useAddr = !addr.isNull() && addr.isIPv6() == ipv6;
-    const Endpoint to(useAddr ? addr : sentTo.address(), port != 0 ? port : sentTo.port());
+    const bool useAddr = !addr.isNull() && addr.isIPv6() == ipv6 && isGoodIP(addr) && env().admit(addr);
+    const uint16 effectivePort = port != 0 ? port : sentTo.port();
+    if (effectivePort == 0)
+        return;
+    const Endpoint to(useAddr ? addr : sentTo.address(), effectivePort);
     if (!(to == sentTo)) {
         log(QStringLiteral("register ack from %1: PR_NAT now to %2").arg(from.toString(), to.toString()));
         (ipv6 ? m_learnedV6 : m_learnedV4) = Learned{defaultNatEndpoint(ipv6), to};

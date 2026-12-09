@@ -82,25 +82,38 @@ void UPnPBackend::releaseMapping(const PortMapping& mapping)
 
 void UPnPBackend::shutdown()
 {
-    if (m_worker != nullptr)
-        m_worker->requestAbort();
+    ++m_gen;
 
-    if (m_thread.isRunning()) {
-        m_thread.quit();
-        if (!m_thread.wait(kShutdownWaitMs)) {
-            // Deliberately leak rather than terminate(): killing the thread
-            // inside a SOAP call would leave the socket and the UPNPUrls
-            // allocation unrecoverable, and the process is exiting anyway.
-            logWarning(QStringLiteral("UPnP: worker did not finish in %1 ms; "
-                                      "abandoning it rather than terminating")
-                           .arg(kShutdownWaitMs));
-            m_worker = nullptr;
-            return;
+    if (m_worker != nullptr) {
+        m_worker->requestAbort();
+        m_worker->disconnect(this);
+    }
+
+    if (m_thread != nullptr) {
+        QThread* thread = m_thread;
+        m_thread = nullptr;
+        if (thread->isRunning()) {
+            thread->quit();
+            if (!thread->wait(kShutdownWaitMs)) {
+                // Detach the hung thread rather than terminating or destroying
+                // a running QThread (which aborts via qFatal). deleteLater() was
+                // already wired to finished() before start(), so when the blocked
+                // SOAP call eventually unblocks, finished() cleans up both the
+                // worker and the thread; a subsequent probe() gets a fresh thread.
+                logWarning(QStringLiteral("UPnP: worker did not finish in %1 ms; "
+                                          "detaching thread rather than terminating")
+                               .arg(kShutdownWaitMs));
+            } else {
+                delete thread;
+            }
+        } else {
+            delete thread;
         }
     }
     m_worker = nullptr;
     m_ready = false;
     m_probing = false;
+    m_pinholesAvailable = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,17 +122,26 @@ void UPnPBackend::shutdown()
 
 void UPnPBackend::ensureThread()
 {
-    if (m_worker != nullptr)
+    if (m_worker != nullptr && m_thread != nullptr)
         return;
 
+    ++m_gen;
+    const uint64_t gen = m_gen;
+
+    m_thread = new QThread;
     m_worker = new UPnPWorker;
-    m_worker->moveToThread(&m_thread);
+    m_worker->moveToThread(m_thread);
     // The worker belongs to the thread, so it must be destroyed there.
-    connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
+    // Wire m_thread's own deleteLater before start() so detaching a hung thread
+    // on shutdown timeout has no TOCTOU race with finished().
+    connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
+    connect(m_thread, &QThread::finished, m_thread, &QObject::deleteLater);
 
     connect(m_worker, &UPnPWorker::discovered, this,
-            [this](bool ok, const QString& detail, const Address& externalAddress,
-                   bool pinholesAvailable) {
+            [this, gen](bool ok, const QString& detail, const Address& externalAddress,
+                        bool pinholesAvailable) {
+                if (gen != m_gen)
+                    return;
                 m_ready = ok;
                 m_pinholesAvailable = ok && pinholesAvailable;
                 if (ok && !externalAddress.isNull())
@@ -131,12 +153,14 @@ void UPnPBackend::ensureThread()
             });
 
     connect(m_worker, &UPnPWorker::mapped, this,
-            [this](const PortMapping& mapping, bool ok, const QString& error) {
+            [this, gen](const PortMapping& mapping, bool ok, const QString& error) {
+                if (gen != m_gen)
+                    return;
                 emit mappingResult(mapping, ok, error);
             });
 
-    m_thread.setObjectName(QStringLiteral("UPnP-Worker"));
-    m_thread.start();
+    m_thread->setObjectName(QStringLiteral("UPnP-Worker"));
+    m_thread->start();
 }
 
 } // namespace eMule

@@ -240,8 +240,8 @@ bool RoutingZone::add(Contact* contact, bool& update, bool& ipVerified)
                                .arg(existing->getVersion()).arg(contact->getVersion()));
                     update = false;
                 }
-            } else if (m_bin->changeContactIPAddress(existing, contact->address().toUint32())
-                       && contact->getVersion() >= existing->getVersion()) {
+            } else if (contact->getVersion() >= existing->getVersion()
+                       && m_bin->changeContactIPAddress(existing, contact->address().toUint32())) {
                 // Everything else (Kad2 >= 0.49a with the key checked or unset,
                 // and first-HELLO updates) may do a full update. The version
                 // guard stops an older response from downgrading a newer entry.

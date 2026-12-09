@@ -109,6 +109,7 @@ DecryptResult EncryptedDatagramSocket::decryptReceivedClient(
     do {
         --byTries;
         MD5Hasher md5;
+        bool hasKey = false;
 
         switch (byCurrentTry) {
         case 0: // Kad packet with NodeID as key
@@ -118,6 +119,7 @@ DecryptResult EncryptedDatagramSocket::decryptReceivedClient(
                 md4cpy(keyData, kadID);
                 pokeUInt16(&keyData[16], randomKeyPart);
                 md5.calculate(keyData, sizeof keyData);
+                hasKey = true;
             }
             break;
 
@@ -143,6 +145,7 @@ DecryptResult EncryptedDatagramSocket::decryptReceivedClient(
                     pokeUInt16(&keyData[21], randomKeyPart);
                     md5.calculate(keyData, sizeof keyData);
                 }
+                hasKey = true;
             }
             break;
 
@@ -153,6 +156,7 @@ DecryptResult EncryptedDatagramSocket::decryptReceivedClient(
                 pokeUInt32(keyData, kadRecvKey);
                 pokeUInt16(&keyData[4], randomKeyPart);
                 md5.calculate(keyData, sizeof keyData);
+                hasKey = true;
             }
             break;
 
@@ -160,9 +164,12 @@ DecryptResult EncryptedDatagramSocket::decryptReceivedClient(
             break;
         }
 
+        byCurrentTry = (byCurrentTry + 1) % 3;
+        if (!hasKey)
+            continue;
+
         keyReceiveKey = rc4CreateKey({md5.getRawHash(), 16}, true);
         rc4Crypt(&buf[3], reinterpret_cast<uint8*>(&dwValue), 4, keyReceiveKey);
-        byCurrentTry = (byCurrentTry + 1) % 3;
     } while (dwValue != kMagicValueUDPSyncClient && byTries > 0);
 
     if (dwValue == kMagicValueUDPSyncClient) {

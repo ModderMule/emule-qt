@@ -18,6 +18,7 @@
 #include <QElapsedTimer>
 
 #include <map>
+#include <optional>
 
 namespace eMule {
 
@@ -48,7 +49,7 @@ private:
     /// NOT_AUTHORIZED against our own mapping until it expires (section 11.3).
     /// Memory-only — persisting it would turn a capability into an on-disk
     /// secret for no benefit.
-    [[nodiscard]] pcp::Nonce nonceFor(const PortMapRequest& request);
+    [[nodiscard]] std::optional<pcp::Nonce> nonceFor(const PortMapRequest& request);
 
     /// The persisted per-install secret the nonces are derived from, minting it
     /// on first use.

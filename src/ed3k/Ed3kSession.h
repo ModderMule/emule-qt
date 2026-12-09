@@ -437,8 +437,16 @@ private:
     Ed3kTraffic m_trafficBase;   ///< of the engines before this one
     std::unique_ptr<Ed3kHide> m_hide;
     ::ed3k::KeyKind m_eventKey = ::ed3k::KeyKind::Node;
-    std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, PeerBytes> m_peerBytes;
-    std::map<std::tuple<::ed3k::KeyKind, ::ed3k::NodeId, ::ed3k::Root>, std::uint64_t> m_peerFileDown;
+    struct PeerBytesEntry {
+        PeerBytes bytes;
+        qint64 lastSeen = 0;
+    };
+    struct PeerFileDownEntry {
+        std::uint64_t down = 0;
+        qint64 lastSeen = 0;
+    };
+    std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, PeerBytesEntry> m_peerBytes;
+    std::map<std::tuple<::ed3k::KeyKind, ::ed3k::NodeId, ::ed3k::Root>, PeerFileDownEntry> m_peerFileDown;
     /// downRate(): recent blocks per peer, and when its burst began
     struct RecentDown {
         std::deque<std::pair<qint64, std::uint64_t>> blocks;   ///< ms since start, bytes

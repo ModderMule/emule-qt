@@ -101,6 +101,7 @@ signals:
 
 private slots:
     void onReadyRead();
+    void flushSendQueue();
 
 private:
     bool processPacket(const uint8* packet, uint32 size, uint8 opcode,
@@ -118,9 +119,9 @@ private:
 
     UdpSocketSet m_socket;
     std::deque<ServerUDPPacket> m_controlQueue;
+    std::deque<ServerUDPPacket> m_sendReadyQueue;
     HostResolver* m_hostResolver = nullptr;   // created on first dynIP send
     mutable std::mutex m_sendLock;
-    bool m_wouldBlock = false;
 
     static constexpr size_t kMaxQueuedPackets = 1024;
 };

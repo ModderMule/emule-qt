@@ -135,9 +135,10 @@ std::shared_ptr<lt::plugin> BtPeerGate::plugin() const
 void BtPeerGate::drop(const lt::info_hash_t& hashes, Drop which) const
 {
     std::scoped_lock lock(m_state->mutex);
-    if (const auto it = m_state->torrents.find(hashes); it != m_state->torrents.end())
-        if (const auto t = it->second.lock())
-            static_cast<GateTorrent*>(t.get())->request(which);
+    for (const auto& [h, weak] : m_state->torrents)
+        if (same(h, hashes))
+            if (const auto t = weak.lock())
+                static_cast<GateTorrent*>(t.get())->request(which);
 }
 
 void BtPeerGate::setStrict(const lt::info_hash_t& hashes, bool on) const

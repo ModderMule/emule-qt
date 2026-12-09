@@ -25,6 +25,8 @@ public:
             if (m_pos >= m_data.size())
                 return false;
             const auto b = std::uint8_t(m_data[m_pos++]);
+            if (shift == 63 && b > 1)
+                return false;
             out |= std::uint64_t(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
                 return true;

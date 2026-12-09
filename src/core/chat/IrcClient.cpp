@@ -10,12 +10,47 @@
 #include "net/ProxySettings.h"
 #include "utils/Log.h"
 
-#include <QTcpSocket>
+#include <QPointer>
+#include <QSslError>
+#include <QSslSocket>
+
+#include <algorithm>
 
 namespace eMule {
 
 static constexpr auto kDefaultIrcPort = 6667;
+static constexpr auto kDefaultIrcTlsPort = 6697;
 static constexpr auto kIrcVersion = "(SMIRCv00.69)";
+
+namespace {
+
+/// Strip CR, LF, and NUL to prevent IRC command injection.
+[[nodiscard]] QString sanitizeIrcLine(QString s)
+{
+    s.remove(u'\r');
+    s.remove(u'\n');
+    s.remove(QChar(0));
+    return s;
+}
+
+/// Strip CR, LF, NUL, and ASCII spaces from single-token IRC parameters (nick, channel, target, key).
+[[nodiscard]] QString sanitizeIrcToken(QString s)
+{
+    s = sanitizeIrcLine(std::move(s));
+    s.remove(u' ');
+    return s;
+}
+
+/// RFC 2812 channel prefixes: '#', '&', '+', '!'.
+[[nodiscard]] bool isChannelName(const QString& name)
+{
+    if (name.isEmpty())
+        return false;
+    const QChar c = name.front();
+    return c == u'#' || c == u'&' || c == u'+' || c == u'!';
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Construction / destruction
@@ -39,33 +74,74 @@ IrcClient::~IrcClient()
 // ---------------------------------------------------------------------------
 
 void IrcClient::connectToServer(const QString& serverAddress, const QString& nick,
-                                const QString& user)
+                                const QString& user, bool useTls)
 {
     if (m_socket)
         disconnect();
 
     m_serverAddress = serverAddress;
-    m_nick = nick.left(25);
-    m_user = user;
-    m_version = QStringLiteral("eMule Qt %1").arg(QLatin1StringView(kIrcVersion));
+    m_nick = sanitizeIrcToken(nick).left(25);
+    m_user = sanitizeIrcToken(user);
+    m_version = sanitizeIrcLine(QStringLiteral("eMule Qt %1").arg(QLatin1StringView(kIrcVersion)));
     m_loggedIn = false;
+    m_suppressNextSocketError = false;
 
-    // Parse host:port
-    QString host = serverAddress;
+    // Parse host:port, [ipv6]:port, or host:+port (TLS)
+    QString host = serverAddress.trimmed();
     int port = kDefaultIrcPort;
-    const auto colonIdx = serverAddress.lastIndexOf(u':');
-    if (colonIdx > 0) {
+    bool tls = useTls;
+    auto parsePort = [&](QString portStr) {
+        const bool wantTls = portStr.startsWith(u'+');
+        if (wantTls)
+            portStr.remove(0, 1);
+        if (portStr.isEmpty() || !std::ranges::all_of(portStr, [](QChar c) { return c.isDigit(); }))
+            return false;
         bool ok = false;
-        const int p = serverAddress.mid(colonIdx + 1).toInt(&ok);
+        const int p = portStr.toInt(&ok);
         if (ok && p > 0 && p <= 65535) {
             port = p;
-            host = serverAddress.left(colonIdx);
+            if (wantTls)
+                tls = true;
+            return true;
         }
+        return false;
+    };
+
+    if (host.startsWith(u'[')) {
+        const auto closeIdx = host.indexOf(u']');
+        if (closeIdx > 1) {
+            const QString rest = host.mid(closeIdx + 1);
+            host = host.mid(1, closeIdx - 1);
+            if (rest.startsWith(u':'))
+                parsePort(rest.mid(1));
+        }
+    } else if (host.count(u':') == 1) {
+        const auto colonIdx = host.indexOf(u':');
+        if (parsePort(host.mid(colonIdx + 1)))
+            host = host.left(colonIdx);
     }
 
-    m_socket = new QTcpSocket(this);
-    QObject::connect(m_socket, &QTcpSocket::connected,
-                     this, &IrcClient::onSocketConnected);
+    if (port == kDefaultIrcTlsPort)
+        tls = true;
+
+    m_socket = new QSslSocket(this);
+    if (tls) {
+        QObject::connect(m_socket, &QSslSocket::encrypted,
+                         this, &IrcClient::onSocketConnected);
+        QObject::connect(m_socket, &QSslSocket::sslErrors,
+                         this, [this, sock = QPointer<QSslSocket>(m_socket)](const QList<QSslError>& errors) {
+                             const QString msg = errors.isEmpty()
+                                 ? QStringLiteral("TLS handshake failed")
+                                 : errors.first().errorString();
+                             m_suppressNextSocketError = true;
+                             emit socketError(msg);
+                             if (sock && sock == m_socket)
+                                 sock->abort();
+                         });
+    } else {
+        QObject::connect(m_socket, &QTcpSocket::connected,
+                         this, &IrcClient::onSocketConnected);
+    }
     QObject::connect(m_socket, &QTcpSocket::disconnected,
                      this, &IrcClient::onSocketDisconnected);
     QObject::connect(m_socket, &QTcpSocket::readyRead,
@@ -82,13 +158,17 @@ void IrcClient::connectToServer(const QString& serverAddress, const QString& nic
         m_socket = nullptr;
         return;
     }
-    m_socket->connectToHost(host, static_cast<quint16>(port));
+    if (tls)
+        m_socket->connectToHostEncrypted(host, static_cast<quint16>(port));
+    else
+        m_socket->connectToHost(host, static_cast<quint16>(port));
 }
 
 void IrcClient::disconnect()
 {
     m_connected = false;
     m_loggedIn = false;
+    m_suppressNextSocketError = false;
     m_readBuffer.clear();
 
     if (m_socket) {
@@ -112,64 +192,91 @@ void IrcClient::sendRaw(const QString& line)
     if (!m_socket || m_socket->state() != QTcpSocket::ConnectedState)
         return;
 
+    const QString clean = sanitizeIrcLine(line);
+    if (clean.isEmpty())
+        return;
+
     QByteArray data;
     if (thePrefs.ircEnableUTF8())
-        data = line.toUtf8();
+        data = clean.toUtf8();
     else
-        data = line.toLatin1();
+        data = clean.toLatin1();
     data.append("\r\n");
 
     m_socket->write(data);
     m_socket->flush();
-    emit rawLineSent(line);
+    emit rawLineSent(clean);
 }
 
 void IrcClient::sendMessage(const QString& target, const QString& message)
 {
-    sendRaw(QStringLiteral("PRIVMSG %1 :%2").arg(target, message));
+    const QString cleanTarget = sanitizeIrcToken(target);
+    if (cleanTarget.isEmpty())
+        return;
+    sendRaw(QStringLiteral("PRIVMSG %1 :%2").arg(cleanTarget, sanitizeIrcLine(message)));
 }
 
 void IrcClient::joinChannel(const QString& channel, const QString& key)
 {
-    if (key.isEmpty())
-        sendRaw(QStringLiteral("JOIN %1").arg(channel));
+    const QString cleanChan = sanitizeIrcToken(channel);
+    if (cleanChan.isEmpty())
+        return;
+    const QString cleanKey = sanitizeIrcToken(key);
+    if (cleanKey.isEmpty())
+        sendRaw(QStringLiteral("JOIN %1").arg(cleanChan));
     else
-        sendRaw(QStringLiteral("JOIN %1 %2").arg(channel, key));
+        sendRaw(QStringLiteral("JOIN %1 %2").arg(cleanChan, cleanKey));
 }
 
 void IrcClient::partChannel(const QString& channel, const QString& reason)
 {
-    if (reason.isEmpty())
-        sendRaw(QStringLiteral("PART %1").arg(channel));
+    const QString cleanChan = sanitizeIrcToken(channel);
+    if (cleanChan.isEmpty())
+        return;
+    const QString cleanReason = sanitizeIrcLine(reason);
+    if (cleanReason.isEmpty())
+        sendRaw(QStringLiteral("PART %1").arg(cleanChan));
     else
-        sendRaw(QStringLiteral("PART %1 :%2").arg(channel, reason));
+        sendRaw(QStringLiteral("PART %1 :%2").arg(cleanChan, cleanReason));
 }
 
 void IrcClient::changeNick(const QString& newNick)
 {
-    sendRaw(QStringLiteral("NICK %1").arg(newNick));
+    const QString cleanNick = sanitizeIrcToken(newNick);
+    if (cleanNick.isEmpty())
+        return;
+    sendRaw(QStringLiteral("NICK %1").arg(cleanNick));
 }
 
 void IrcClient::sendCtcp(const QString& target, const QString& command,
                          const QString& params)
 {
-    if (params.isEmpty())
-        sendRaw(QStringLiteral("PRIVMSG %1 :\001%2\001").arg(target, command));
+    const QString cleanTarget = sanitizeIrcToken(target);
+    const QString cleanCmd = sanitizeIrcToken(command);
+    if (cleanTarget.isEmpty() || cleanCmd.isEmpty())
+        return;
+    const QString cleanParams = sanitizeIrcLine(params);
+    if (cleanParams.isEmpty())
+        sendRaw(QStringLiteral("PRIVMSG %1 :\001%2\001").arg(cleanTarget, cleanCmd));
     else
-        sendRaw(QStringLiteral("PRIVMSG %1 :\001%2 %3\001").arg(target, command, params));
+        sendRaw(QStringLiteral("PRIVMSG %1 :\001%2 %3\001").arg(cleanTarget, cleanCmd, cleanParams));
 }
 
 void IrcClient::requestChannelList(const QString& filter)
 {
-    if (filter.isEmpty())
+    const QString cleanFilter = sanitizeIrcToken(filter);
+    if (cleanFilter.isEmpty())
         sendRaw(QStringLiteral("LIST"));
     else
-        sendRaw(QStringLiteral("LIST %1").arg(filter));
+        sendRaw(QStringLiteral("LIST %1").arg(cleanFilter));
 }
 
 void IrcClient::requestMode(const QString& channel)
 {
-    sendRaw(QStringLiteral("MODE %1").arg(channel));
+    const QString cleanChan = sanitizeIrcToken(channel);
+    if (cleanChan.isEmpty())
+        return;
+    sendRaw(QStringLiteral("MODE %1").arg(cleanChan));
 }
 
 void IrcClient::executePerform(const QString& performString)
@@ -206,6 +313,7 @@ void IrcClient::executePerform(const QString& performString)
 void IrcClient::onSocketConnected()
 {
     m_connected = true;
+    m_suppressNextSocketError = false;
     emit connected();
 
     // Send login sequence: USER + NICK (matching MFC CIrcMain::SendLogin)
@@ -229,11 +337,21 @@ void IrcClient::onSocketDisconnected()
 
 void IrcClient::onSocketReadyRead()
 {
+    // an IRC line has 512 bytes (8 KiB with tags): no server sends this much
+    constexpr qsizetype kMaxLine = 64 * 1024;
     m_readBuffer.append(m_socket->readAll());
 
-    // Process complete lines (terminated by \n)
+    // Process complete lines (terminated by \n), rejecting any line exceeding kMaxLine
     qsizetype idx;
     while ((idx = m_readBuffer.indexOf('\n')) >= 0) {
+        if (idx > kMaxLine) {
+            m_readBuffer.clear();
+            emit socketError(QStringLiteral("Line too long"));
+            if (m_socket)
+                m_socket->abort();
+            return;
+        }
+
         QByteArray rawLine = m_readBuffer.left(idx);
         m_readBuffer.remove(0, idx + 1);
 
@@ -251,10 +369,10 @@ void IrcClient::onSocketReadyRead()
             line = QString::fromLatin1(rawLine);
 
         processLine(line);
+        if (!m_socket)
+            return;
     }
 
-    // an IRC line has 512 bytes (8 KiB with tags): no server sends this much without an end
-    constexpr qsizetype kMaxLine = 64 * 1024;
     if (m_readBuffer.size() > kMaxLine && m_socket) {
         m_readBuffer.clear();
         emit socketError(QStringLiteral("Line too long"));
@@ -265,6 +383,10 @@ void IrcClient::onSocketReadyRead()
 
 void IrcClient::onSocketError()
 {
+    if (m_suppressNextSocketError) {
+        m_suppressNextSocketError = false;
+        return;
+    }
     if (m_socket)
         emit socketError(m_socket->errorString());
 }
@@ -278,7 +400,7 @@ void IrcClient::processLine(const QString& line)
     emit rawLineReceived(line);
 
     // Handle PING directly (no prefix, must respond quickly)
-    if (line.startsWith(u"PING ")) {
+    if (line.startsWith(u"PING ", Qt::CaseInsensitive)) {
         QString reply = line;
         reply.replace(0, 4, QStringLiteral("PONG"));
         sendRaw(reply);
@@ -287,7 +409,7 @@ void IrcClient::processLine(const QString& line)
     }
 
     // Handle ERROR
-    if (line.startsWith(u"ERROR")) {
+    if (line.startsWith(u"ERROR", Qt::CaseInsensitive)) {
         emit statusMessage(line);
         return;
     }
@@ -301,7 +423,15 @@ void IrcClient::processLine(const QString& line)
 
 void IrcClient::dispatchMessage(const IrcMessage& msg)
 {
-    const QString& cmd = msg.command;
+    const QString cmd = msg.command.toUpper();
+
+    if (cmd == u"PING") {
+        const QString token = msg.params.value(0);
+        sendRaw(token.isEmpty() ? QStringLiteral("PONG")
+                                : QStringLiteral("PONG :%1").arg(sanitizeIrcLine(token)));
+        emit pingPong();
+        return;
+    }
 
     if (cmd == u"PRIVMSG") {
         handlePrivMsg(msg);
@@ -398,7 +528,7 @@ void IrcClient::handlePrivMsg(const IrcMessage& msg)
     QString message = msg.params[1];
 
     // Determine if private message (target is our nick) or channel
-    if (!target.startsWith(u'#'))
+    if (!isChannelName(target))
         target = msg.nickname;
 
     // Check for CTCP (starts with \001)
@@ -435,16 +565,22 @@ void IrcClient::handlePrivMsg(const IrcMessage& msg)
             return;
         }
 
-        // Auto-respond to VERSION
-        if (ctcpCmd == u"VERSION") {
-            sendRaw(QStringLiteral("NOTICE %1 :\001VERSION %2\001")
-                        .arg(msg.nickname, m_version));
+        // Auto-respond to VERSION (rate-limited)
+        if (ctcpCmd == u"VERSION" && allowCtcpAutoReply()) {
+            const QString replyNick = sanitizeIrcToken(msg.nickname);
+            if (!replyNick.isEmpty()) {
+                sendRaw(QStringLiteral("NOTICE %1 :\001VERSION %2\001")
+                            .arg(replyNick, m_version));
+            }
         }
 
-        // Auto-respond to PING (CTCP ping)
-        if (ctcpCmd == u"PING") {
-            sendRaw(QStringLiteral("NOTICE %1 :\001PING %2\001")
-                        .arg(msg.nickname, ctcpParams));
+        // Auto-respond to PING (CTCP ping, rate-limited)
+        if (ctcpCmd == u"PING" && allowCtcpAutoReply()) {
+            const QString replyNick = sanitizeIrcToken(msg.nickname);
+            if (!replyNick.isEmpty()) {
+                sendRaw(QStringLiteral("NOTICE %1 :\001PING %2\001")
+                            .arg(replyNick, sanitizeIrcLine(ctcpParams.left(64))));
+            }
         }
 
         emit ctcpRequestReceived(msg.nickname, ctcpCmd, ctcpParams);
@@ -452,10 +588,33 @@ void IrcClient::handlePrivMsg(const IrcMessage& msg)
     }
 
     // Normal message
-    if (target.startsWith(u'#'))
+    if (isChannelName(target))
         emit channelMessageReceived(target, msg.nickname, message);
     else
         emit privateMessageReceived(msg.nickname, message);
+}
+
+bool IrcClient::allowCtcpAutoReply()
+{
+    constexpr int kMaxTokens = 3;
+    constexpr qint64 kRefillIntervalMs = 3000;
+    if (!m_ctcpRefillTimer.isValid()) {
+        m_ctcpRefillTimer.start();
+        m_ctcpLastRefillMs = 0;
+    } else {
+        const qint64 nowMs = m_ctcpRefillTimer.elapsed();
+        if (nowMs > m_ctcpLastRefillMs) {
+            const qint64 added = (nowMs - m_ctcpLastRefillMs) / kRefillIntervalMs;
+            if (added > 0) {
+                m_ctcpReplyTokens = std::min(kMaxTokens, m_ctcpReplyTokens + static_cast<int>(added));
+                m_ctcpLastRefillMs += added * kRefillIntervalMs;
+            }
+        }
+    }
+    if (m_ctcpReplyTokens <= 0)
+        return false;
+    --m_ctcpReplyTokens;
+    return true;
 }
 
 void IrcClient::handleNumeric(const IrcMessage& msg)

@@ -47,9 +47,9 @@ qsizetype skipValue(const QByteArray& d, qsizetype pos, int depth = 0)
             return -1;
         bool ok = false;
         const qint64 len = d.mid(pos, colon - pos).toLongLong(&ok);
-        if (!ok || len < 0 || colon + 1 + len > d.size())
+        if (!ok || len < 0 || len > d.size() - (colon + 1))
             return -1;
-        return colon + 1 + len;
+        return colon + 1 + static_cast<qsizetype>(len);
     }
     return -1;
 }

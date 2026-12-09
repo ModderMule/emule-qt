@@ -446,6 +446,7 @@ bool ClientCreditsList::createKeyPair(const QString& keyPath)
         logError(QStringLiteral("Failed to create key file: %1").arg(keyPath));
         return false;
     }
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     file.write(base64);
     file.close();
 
@@ -572,6 +573,10 @@ uint8 ClientCreditsList::createSignature(ClientCredits* target, uint8* output, u
 
     const RSA* rsa = EVP_PKEY_get0_RSA(m_signKey.get());
     if (!rsa)
+        return 0;
+
+    const int keyBytes = RSA_size(rsa);
+    if (keyBytes <= 0 || static_cast<uint32>(keyBytes) > maxSize)
         return 0;
 
     unsigned int rsaSigLen = 0;

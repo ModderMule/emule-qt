@@ -68,6 +68,11 @@ QString FileDataIO::readString(bool optUTF8, uint32 rawSize)
     if (rawSize == 0)
         return {};
 
+    const qint64 pos = position();
+    const qint64 len = length();
+    if (len < pos || static_cast<qint64>(rawSize) > len - pos)
+        throw FileException("String length exceeds remaining data");
+
     QByteArray raw(static_cast<qsizetype>(rawSize), Qt::Uninitialized);
     read(raw.data(), rawSize);
 

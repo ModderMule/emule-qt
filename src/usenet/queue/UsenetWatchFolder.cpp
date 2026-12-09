@@ -19,6 +19,8 @@ namespace eMule::usenet {
 
 namespace {
 
+constexpr qint64 kMaxNzbFileBytes = 64 * 1024 * 1024;
+
 /// `name`, `name (2)`, `name (3)`… Same shape as UsenetPostProcessor's, and for
 /// the same reason: two releases can honestly share a filename.
 QString uniqueIn(const QString& dir, const QString& fileName)
@@ -145,8 +147,25 @@ void UsenetWatchFolder::consume(const QString& path)
         // next scan is thirty seconds away and costs nothing.
         return;
     }
-    const QByteArray data = file.readAll();
+    if (file.size() > kMaxNzbFileBytes) {
+        logUsenetWarning(QStringLiteral("Usenet: \"%1\" exceeds maximum NZB size (%2 MiB)")
+                             .arg(QFileInfo(path).fileName())
+                             .arg(kMaxNzbFileBytes / (1024 * 1024)));
+        file.close();
+        m_queue->stats().noteAdd(UsenetAddOrigin::WatchFolder, UsenetAddOutcome::Invalid);
+        fileTo(path, kFailedDir);
+        return;
+    }
+    const QByteArray data = file.read(kMaxNzbFileBytes + 1);
     file.close();
+    if (data.size() > kMaxNzbFileBytes) {
+        logUsenetWarning(QStringLiteral("Usenet: \"%1\" exceeds maximum NZB size (%2 MiB)")
+                             .arg(QFileInfo(path).fileName())
+                             .arg(kMaxNzbFileBytes / (1024 * 1024)));
+        m_queue->stats().noteAdd(UsenetAddOrigin::WatchFolder, UsenetAddOutcome::Invalid);
+        fileTo(path, kFailedDir);
+        return;
+    }
 
     QString error;
     UsenetAddOutcome outcome = UsenetAddOutcome::Failed;

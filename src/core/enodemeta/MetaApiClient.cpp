@@ -19,6 +19,8 @@
 #include <QNetworkRequest>
 #include <QPointer>
 #include <QSslCertificate>
+#include <QSslConfiguration>
+#include <QSslError>
 #include <QSslKey>
 #include <QtProtobuf/QProtobufSerializer>
 #include <QtProtobuf/qprotobufregistration.h>
@@ -31,6 +33,7 @@ constexpr qint64 kCapsTtlMs = 10 * 60 * 1000;
 constexpr int kTransferTimeoutMs = 30'000;
 constexpr qint64 kSmallReplyMax = 1 << 20;          // caps / auth replies
 constexpr qint64 kDefaultMetafileMax = 64LL << 20;  // when caps says nothing
+constexpr qint64 kHardMaxMetafileBytes = 64LL << 20;
 constexpr qint64 kFrameSlack = 64 * 1024;
 constexpr qint64 kSearchReplyMax = 8LL << 20;       // one page of rows
 
@@ -43,6 +46,14 @@ CallResult protocolError(const QString& msg)
     r.grpcCode = -1;
     r.message = msg;
     return r;
+}
+
+void logPinMismatch(const QString& pin)
+{
+    static LogRepeatGate gate(3'600'000);   // every request repeats it
+    if (const QString line = gate.filter(pin, QStringLiteral("Meta API: TLS certificate does not match the pinned key"));
+        !line.isEmpty())
+        logWarning(line);
 }
 
 } // namespace
@@ -105,18 +116,27 @@ void MetaApiClient::getCaps(const MetaEndpoint& ep, Callback<pb::Caps> cb)
 void MetaApiClient::getMetaFile(const MetaEndpoint& ep, const QByteArray& hash16, const QString& catalogId,
                                 const QString& token, quint32 maxBytes, Callback<pb::MetaFile> cb)
 {
+    if (hash16.size() != 16) {
+        CallResult r;
+        r.grpcCode = grpcweb::InvalidArgument;
+        r.message = QStringLiteral("invalid meta hash length");
+        cb(r, pb::MetaFile{});
+        return;
+    }
+
     QProtobufSerializer ser;
     pb::GetMetaFileRequest req;
     req.setMetaHash(hash16);
     req.setCatalogId(catalogId);
 
-    const qint64 cap = (maxBytes > 0 ? static_cast<qint64>(maxBytes) : kDefaultMetafileMax) + kFrameSlack;
+    const qint64 requested = maxBytes > 0 ? static_cast<qint64>(maxBytes) : kDefaultMetafileMax;
+    const qint64 cap = std::min(requested, kHardMaxMetafileBytes) + kFrameSlack;
     call(ep, kMetaApi, "GetMetaFile", req.serialize(&ser), token, cap,
          [hash16, cb = std::move(cb)](CallResult r, const QByteArray& payload) {
              pb::MetaFile file;
              if (r.ok() && !decode(payload, file))
                  r = protocolError(QStringLiteral("unreadable MetaFile reply"));
-             if (r.ok() && hash16.size() == 16) {
+             if (r.ok()) {
                  // same check the server ran — the row and the bytes crossed two transports
                  const auto v = verifyMetaFile(reinterpret_cast<const uint8*>(hash16.constData()),
                                                file.content());
@@ -257,23 +277,44 @@ void MetaApiClient::call(const MetaEndpoint& ep, QByteArrayView service, QByteAr
             cb(protocolError(tr("Refusing to send an account token over unencrypted HTTP.")), {});
             return;
         }
+        if (token.contains(u'\r') || token.contains(u'\n')) {
+            cb(protocolError(tr("Invalid account token.")), {});
+            return;
+        }
         req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
     }
 
-    QNetworkReply* reply = m_nam->post(req, grpcweb::frame(request));
+    // self-signed / bare-IP TLS and CA-signed pin enforcement: accept only the pinned certificate.
+    // Clearing the CA list forces every certificate (both CA-signed and self-signed) through
+    // sslErrors() before any HTTP bytes or Bearer/login credentials are sent.
+    const bool pinnedTls = url.scheme() == u"https" && !ep.pin.isEmpty();
+    if (pinnedTls) {
+        QSslConfiguration ssl = req.sslConfiguration();
+        ssl.setCaCertificates({});
+        req.setSslConfiguration(ssl);
+    }
 
-    // self-signed / bare-IP TLS: accept only the certificate the server pinned
-    if (url.scheme() == u"https" && !ep.pin.isEmpty()) {
+    QNetworkReply* reply = m_nam->post(req, grpcweb::frame(request));
+    reply->setProperty("maxBytes", maxBytes);
+
+    if (pinnedTls) {
         const QString pin = ep.pin;
+        reply->setProperty("expectedPin", pin);
         connect(reply, &QNetworkReply::sslErrors, reply, [reply, pin](const QList<QSslError>& errors) {
             const QSslCertificate cert = reply->sslConfiguration().peerCertificate();
-            if (!cert.isNull() && spkiPin(cert.publicKey().toDer()) == pin)
+            if (!cert.isNull() && spkiPin(cert.publicKey().toDer()) == pin) {
                 reply->ignoreSslErrors(errors);
-            else {
-                static LogRepeatGate gate(3'600'000);   // every request repeats it
-                if (const QString line = gate.filter(pin, QStringLiteral("Meta API: TLS certificate does not match the pinned key"));
-                    !line.isEmpty())
-                    logWarning(line);
+            } else {
+                logPinMismatch(pin);
+                reply->setProperty("pinMismatch", true);
+            }
+        });
+        connect(reply, &QNetworkReply::encrypted, reply, [reply, pin]() {
+            const QSslCertificate cert = reply->sslConfiguration().peerCertificate();
+            if (cert.isNull() || spkiPin(cert.publicKey().toDer()) != pin) {
+                logPinMismatch(pin);
+                reply->setProperty("pinMismatch", true);
+                reply->abort();
             }
         });
     }
@@ -293,6 +334,24 @@ void MetaApiClient::call(const MetaEndpoint& ep, QByteArrayView service, QByteAr
 
 void MetaApiClient::finish(QNetworkReply* reply, const RawCallback& cb)
 {
+    if (reply->property("pinMismatch").toBool()) {
+        cb(protocolError(tr("The server's TLS certificate does not match the pinned key.")), {});
+        return;
+    }
+
+    // Backstop against pooled keep-alive connection reuse where sslErrors()/encrypted() do not re-fire
+    if (const QString expectedPin = reply->property("expectedPin").toString(); !expectedPin.isEmpty()) {
+        const QSslCertificate cert = reply->sslConfiguration().peerCertificate();
+        const bool gotResponse = reply->error() == QNetworkReply::NoError
+                                 || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid()
+                                 || reply->bytesAvailable() > 0;
+        if (cert.isNull() ? gotResponse : spkiPin(cert.publicKey().toDer()) != expectedPin) {
+            logPinMismatch(expectedPin);
+            cb(protocolError(tr("The server's TLS certificate does not match the pinned key.")), {});
+            return;
+        }
+    }
+
     if (reply->property("tooLarge").toBool()) {
         CallResult r;
         r.grpcCode = grpcweb::ResourceExhausted;
@@ -302,6 +361,14 @@ void MetaApiClient::finish(QNetworkReply* reply, const RawCallback& cb)
     }
 
     const QByteArray body = reply->readAll();
+    const qint64 maxBytes = reply->property("maxBytes").toLongLong();
+    if (maxBytes > 0 && body.size() > maxBytes) {
+        CallResult r;
+        r.grpcCode = grpcweb::ResourceExhausted;
+        r.message = tr("The server's reply is larger than allowed.");
+        cb(r, {});
+        return;
+    }
     const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
     auto parsed = grpcweb::parseResponse(body, reply->rawHeaderPairs());

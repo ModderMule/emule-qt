@@ -98,7 +98,14 @@ GroupCommand::GroupCommand(QString group)
 
 QByteArray GroupCommand::requestLine() const
 {
-    return QByteArrayLiteral("GROUP ") + m_group.toLatin1();
+    const auto trimmed = QStringView(m_group).trimmed();
+    if (trimmed.isEmpty())
+        return {};
+    for (const QChar c : trimmed) {
+        if (c == u'\r' || c == u'\n' || c == u'\0' || c.isSpace())
+            return {};
+    }
+    return QByteArrayLiteral("GROUP ") + trimmed.toLatin1();
 }
 
 void GroupCommand::onStatus(int code, const QString& text)
@@ -140,7 +147,10 @@ StatCommand::StatCommand(QString messageId)
 
 QByteArray StatCommand::requestLine() const
 {
-    return QByteArrayLiteral("STAT ") + bracketMessageId(m_messageId);
+    const QByteArray id = bracketMessageId(m_messageId);
+    if (id.isEmpty())
+        return {};
+    return QByteArrayLiteral("STAT ") + id;
 }
 
 void StatCommand::onStatus(int code, const QString& text)
@@ -170,7 +180,10 @@ BodyCommand::BodyCommand(QString messageId, YencDecoder::Sink sink)
 
 QByteArray BodyCommand::requestLine() const
 {
-    return QByteArrayLiteral("BODY ") + bracketMessageId(m_messageId);
+    const QByteArray id = bracketMessageId(m_messageId);
+    if (id.isEmpty())
+        return {};
+    return QByteArrayLiteral("BODY ") + id;
 }
 
 bool BodyCommand::hasBodyFor(int code) const
@@ -238,8 +251,17 @@ void BodyCommand::onComplete()
 QByteArray bracketMessageId(const QString& messageId)
 {
     const auto trimmed = QStringView(messageId).trimmed();
-    if (trimmed.startsWith(u'<') && trimmed.endsWith(u'>'))
+    if (trimmed.isEmpty())
+        return {};
+    for (const QChar c : trimmed) {
+        if (c == u'\r' || c == u'\n' || c == u'\0' || c.isSpace())
+            return {};
+    }
+    if (trimmed.startsWith(u'<') && trimmed.endsWith(u'>')) {
+        if (trimmed.size() <= 2)
+            return {};
         return trimmed.toLatin1();
+    }
     return QByteArrayLiteral("<") + trimmed.toLatin1() + QByteArrayLiteral(">");
 }
 

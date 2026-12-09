@@ -762,17 +762,30 @@ bool WebServer::start(const WebServerConfig& config)
     // Per client address; Qt answers 429 itself
     QHttpServerConfiguration serverConfig;
     serverConfig.setRateLimitPerSecond(m_config.rateLimitPerSecond);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+    serverConfig.setMaximumBodySize(kAuthBodyCap);
+#endif
     m_server->setConfiguration(serverConfig);
 
     registerRoutes();
 
-    // After-request handler: CORS, then gzip. CORS is opt-in per origin
-    // (corsAllowedOrigins); by default nothing here is meant to be read by a
+    // After-request handler: security headers, CORS, then gzip. CORS is opt-in per
+    // origin (corsAllowedOrigins); by default nothing here is meant to be read by a
     // page from another origin.
     const bool gzipEnabled = m_config.gzipEnabled;
     const QStringList corsOrigins = m_config.corsAllowedOrigins;
     m_server->addAfterRequestHandler(this,
         [gzipEnabled, corsOrigins](const QHttpServerRequest& req, QHttpServerResponse& resp) {
+            {
+                QHttpHeaders secHdrs = resp.headers();
+                if (!secHdrs.contains(QByteArrayLiteral("X-Content-Type-Options")))
+                    secHdrs.append(QByteArrayLiteral("X-Content-Type-Options"), QByteArrayLiteral("nosniff"));
+                if (!secHdrs.contains(QByteArrayLiteral("X-Frame-Options")))
+                    secHdrs.append(QByteArrayLiteral("X-Frame-Options"), QByteArrayLiteral("DENY"));
+                if (!secHdrs.contains(QByteArrayLiteral("Referrer-Policy")))
+                    secHdrs.append(QByteArrayLiteral("Referrer-Policy"), QByteArrayLiteral("no-referrer"));
+                resp.setHeaders(std::move(secHdrs));
+            }
             addCorsHeaders(corsOrigins, req, resp);
             if (!gzipEnabled || resp.statusCode() != QHttpServerResponse::StatusCode::Ok)
                 return;
@@ -2278,20 +2291,43 @@ void WebServer::sendIncomingStream(QHttpServerResponder& responder, IncomingSend
             mimeName = real.mimeType;
     }
 
+    const auto isActiveWebType = [](const QString& mime) {
+        const QString lower = mime.toLower();
+        return lower == QLatin1StringView("text/html")
+            || lower == QLatin1StringView("application/xhtml+xml")
+            || lower == QLatin1StringView("image/svg+xml")
+            || lower == QLatin1StringView("text/xml")
+            || lower == QLatin1StringView("application/xml")
+            || lower == QLatin1StringView("application/javascript")
+            || lower == QLatin1StringView("text/javascript")
+            || lower == QLatin1StringView("application/x-javascript")
+            || lower.endsWith(QLatin1StringView("+xml"));
+    };
+    const bool forceAttachment = isActiveWebType(mimeName);
+    if (forceAttachment)
+        mimeName = QStringLiteral("application/octet-stream");
+
     QHttpHeaders headers;
     headers.append(QHttpHeaders::WellKnownHeader::ContentType, mimeName);
+    headers.append(
+        QByteArrayLiteral("Content-Security-Policy"),
+        forceAttachment
+            ? QStringLiteral("sandbox")
+            : QStringLiteral("default-src 'none'; media-src 'self'; img-src 'self'; "
+                             "object-src 'self'; style-src 'unsafe-inline'; "
+                             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"));
+    headers.append(QByteArrayLiteral("X-Content-Type-Options"), QStringLiteral("nosniff"));
     // Unlike the download route this one keeps the promise, so it may make it.
     headers.append(QByteArrayLiteral("Accept-Ranges"), QStringLiteral("bytes"));
     if (send.hasRange) {
         headers.append(QByteArrayLiteral("Content-Range"),
                        QStringLiteral("bytes %1-%2/%3").arg(send.start).arg(send.end).arg(send.size));
     }
-    // inline, not attachment: this route exists to be played. Quoted the same way
-    // the download route quotes it — a name carrying a quote would otherwise end
-    // the header value early.
+    // inline for safe media playback, attachment for active web content to prevent stored XSS.
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
-                   QStringLiteral("inline; filename=\"%1\"; filename*=UTF-8''%2")
-                       .arg(QString(name).remove(QLatin1Char('"')).remove(QLatin1Char('\\')),
+                   QStringLiteral("%1; filename=\"%2\"; filename*=UTF-8''%3")
+                       .arg(forceAttachment ? QStringLiteral("attachment") : QStringLiteral("inline"),
+                            QString(name).remove(QLatin1Char('"')).remove(QLatin1Char('\\')),
                             QString::fromLatin1(QUrl::toPercentEncoding(name))));
 
     responder.write(device, headers,
@@ -5088,13 +5124,15 @@ QByteArray WebServer::sessionCookie(const QString& sessionId, bool secure) const
 
 bool WebServer::sameOrigin(const QHttpServerRequest& request)
 {
-    // Browsers send Origin with every cross-site POST. No header: not a browser
-    // form from elsewhere (curl, same-origin GET-era clients).
-    const QByteArray origin = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Origin);
-    if (origin.isEmpty())
+    // Browsers send Origin with cross-site POSTs; fall back to Referer when Origin
+    // is absent. Neither header: not a browser form from elsewhere (curl, etc.).
+    QByteArray source = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Origin);
+    if (source.isEmpty())
+        source = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Referer);
+    if (source.isEmpty())
         return true;
     const QByteArray host = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Host);
-    const QUrl url(QString::fromLatin1(origin));
+    const QUrl url(QString::fromLatin1(source));
     if (!url.isValid() || url.host().isEmpty())
         return false;
     QString authority = url.host();

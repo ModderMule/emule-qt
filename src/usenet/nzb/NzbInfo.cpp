@@ -23,6 +23,11 @@ QString normalizeMessageId(const QString& text)
     // One enclosing pair only; a lone bracket stays (was: each stripped alone).
     if (id.size() >= 2 && id.startsWith(u'<') && id.endsWith(u'>'))
         id = id.sliced(1, id.size() - 2);
+    // Reject CR, LF, or NUL inside an ID (NNTP CRLF command injection).
+    for (const QChar c : id) {
+        if (c == u'\r' || c == u'\n' || c == u'\0')
+            return {};
+    }
     return id.toString();
 }
 

@@ -48,8 +48,12 @@ QByteArray PcpBackend::encodeProbe(const Channel& channel)
 QByteArray PcpBackend::encodeMap(const Channel& channel, const PortMapRequest& request,
                                  uint32 lifetimeSecs, Transaction& transaction)
 {
+    const auto nonce = nonceFor(request);
+    if (!nonce.has_value())
+        return {};
+
     pcp::MapRequest message;
-    message.nonce = nonceFor(request);
+    message.nonce = *nonce;
     message.protocol = toPcpProtocol(request.protocol);
     message.internalPort = request.internalPort;
     // Ask for the same external port; a different grant still works, we then
@@ -67,8 +71,12 @@ QByteArray PcpBackend::encodeMap(const Channel& channel, const PortMapRequest& r
 
 QByteArray PcpBackend::encodeDelete(const Channel& channel, const PortMapping& mapping)
 {
+    const auto nonce = nonceFor(mapping.request);
+    if (!nonce.has_value())
+        return {};
+
     pcp::MapRequest message;
-    message.nonce = nonceFor(mapping.request);
+    message.nonce = *nonce;
     message.protocol = toPcpProtocol(mapping.request.protocol);
     message.internalPort = mapping.request.internalPort;
     message.clientAddress = channel.localAddress;
@@ -144,7 +152,7 @@ void PcpBackend::inspectProbeReply(std::span<const uint8> datagram)
 // Private
 // ---------------------------------------------------------------------------
 
-pcp::Nonce PcpBackend::nonceFor(const PortMapRequest& request)
+std::optional<pcp::Nonce> PcpBackend::nonceFor(const PortMapRequest& request)
 {
     const auto key = std::make_tuple(static_cast<uint8>(request.family),
                                      static_cast<uint8>(request.protocol),
@@ -163,6 +171,8 @@ pcp::Nonce PcpBackend::nonceFor(const PortMapRequest& request)
     // Deriving keeps the property that matters (unguessable by other hosts on
     // this LAN) while making it reproducible for the same port on this install.
     QByteArray material = secret();
+    if (material.isEmpty())
+        return std::nullopt;
     material.append(static_cast<char>(request.family));
     material.append(static_cast<char>(request.protocol));
     material.append(static_cast<char>((request.internalPort >> 8) & 0xFF));

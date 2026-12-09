@@ -5,6 +5,7 @@
 #include "TestHelpers.h"
 
 #include "files/KnownFile.h"
+#include "kademlia/KadClientSearcher.h"
 #include "kademlia/KadContact.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadUDPListener.h"
@@ -94,6 +95,11 @@ private slots:
     void httpCacheTags_roundTripThroughTheKadCodec();
     void httpCacheTags_cappedAndScreened();
     void httpCacheTags_carryTheRealFileSize();
+
+    // NodeSpecial exact-match, cancel, and jumpStart reaping
+    void nodeSpecial_exactMatchNotifiesOnceAndStops();
+    void nodeSpecial_cancelClearsRequesterSilently();
+    void nodeSpecial_jumpStartReapsOnlyAfterFound();
 
 private:
     void cleanupSearchManager();
@@ -1576,6 +1582,186 @@ void tst_KadSearch::keywordResults_ignoredOnceStoppedPastTheTotal()
     result();
     QCOMPARE(search->getAnswers(), uint32{6});
     delete search;
+}
+
+namespace {
+
+class FakeClientSearcher final : public KadClientSearcher {
+public:
+    void kadSearchNodeIDByIPResult(KadClientSearchResult, const uchar*) override {}
+    void kadSearchIPByNodeIDResult(KadClientSearchResult status, uint32 ip, uint16 port) override
+    {
+        ++calls;
+        lastStatus = status;
+        lastIP = ip;
+        lastPort = port;
+    }
+
+    int calls = 0;
+    KadClientSearchResult lastStatus = KadClientSearchResult::Timeout;
+    uint32 lastIP = 0;
+    uint16 lastPort = 0;
+};
+
+} // namespace
+
+void tst_KadSearch::nodeSpecial_exactMatchNotifiesOnceAndStops()
+{
+    eMule::testing::KadFixture kadFixture;
+    const UInt128 zero(uint32{0});
+
+    // (1) Neighbor returns exact match (dist == 0): notify once and stop without auto-querying.
+    Search* search = startWalk(SearchType::NodeSpecial, 6);
+    QVERIFY(search != nullptr);
+    FakeClientSearcher requester;
+    search->setNodeSpecialSearchRequester(&requester);
+
+    const uint32 packetsBefore = search->getKadPacketSent();
+    const std::size_t triedBefore = search->m_tried.size();
+
+    constexpr uint32 kFoundIP = 0x51020304u;
+    constexpr uint16 kFoundTcpPort = 4663;
+    ContactArray results;
+    results.push_back(new Contact(walkTarget(), kFoundIP, 5500, kFoundTcpPort,
+                                  walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false));
+    SearchManager::processResponse(walkTarget(), walkIP(1), walkPort(1), results);
+
+    QCOMPARE(requester.calls, 1);
+    QCOMPARE(requester.lastStatus, KadClientSearchResult::Succeeded);
+    QCOMPARE(requester.lastIP, kFoundIP);
+    QCOMPARE(requester.lastPort, kFoundTcpPort);
+    QVERIFY(search->stopping());
+    QVERIFY(search->getNodeSpecialSearchRequester() == nullptr);
+    QCOMPARE(search->getKadPacketSent(), packetsBefore);
+    QCOMPARE(search->m_tried.size(), triedBefore);
+
+    SearchManager::stopAllSearches();
+    QCOMPARE(requester.calls, 1);
+
+    // (2) Stale unresponded m_tried[zero] entry: neighbor's fresh dist == 0 contact wins.
+    Search* search2 = startWalk(SearchType::NodeSpecial, 6);
+    QVERIFY(search2 != nullptr);
+    FakeClientSearcher requester2;
+    search2->setNodeSpecialSearchRequester(&requester2);
+    auto* staleContact = new Contact(walkTarget(), 0x50010101u, 5501, 4662,
+                                     walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false);
+    search2->m_tried[zero] = staleContact;
+    search2->m_deleteList.push_back(staleContact);
+
+    const uint32 packetsBefore2 = search2->getKadPacketSent();
+    constexpr uint32 kFreshIP = 0x52030405u;
+    constexpr uint16 kFreshTcpPort = 4664;
+    ContactArray freshResults;
+    freshResults.push_back(new Contact(walkTarget(), kFreshIP, 5502, kFreshTcpPort,
+                                       walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false));
+    SearchManager::processResponse(walkTarget(), walkIP(1), walkPort(1), freshResults);
+
+    QCOMPARE(requester2.calls, 1);
+    QCOMPARE(requester2.lastStatus, KadClientSearchResult::Succeeded);
+    QCOMPARE(requester2.lastIP, kFreshIP);
+    QCOMPARE(requester2.lastPort, kFreshTcpPort);
+    QVERIFY(search2->stopping());
+    QCOMPARE(search2->getKadPacketSent(), packetsBefore2);
+    SearchManager::stopAllSearches();
+    QCOMPARE(requester2.calls, 1);
+
+    // (3) Target node itself responding satisfies the lookup immediately.
+    Search* search3 = startWalk(SearchType::NodeSpecial, 6);
+    QVERIFY(search3 != nullptr);
+    FakeClientSearcher requester3;
+    search3->setNodeSpecialSearchRequester(&requester3);
+    constexpr uint32 kDirectIP = 0x53040506u;
+    constexpr uint16 kDirectUdpPort = 5503;
+    constexpr uint16 kDirectTcpPort = 4665;
+    auto* directContact = new Contact(walkTarget(), kDirectIP, kDirectUdpPort, kDirectTcpPort,
+                                      walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false);
+    search3->m_tried[zero] = directContact;
+    search3->m_deleteList.push_back(directContact);
+
+    const uint32 packetsBefore3 = search3->getKadPacketSent();
+    ContactArray empty;
+    SearchManager::processResponse(walkTarget(), kDirectIP, kDirectUdpPort, empty);
+
+    QCOMPARE(requester3.calls, 1);
+    QCOMPARE(requester3.lastStatus, KadClientSearchResult::Succeeded);
+    QCOMPARE(requester3.lastIP, kDirectIP);
+    QCOMPARE(requester3.lastPort, kDirectTcpPort);
+    QVERIFY(search3->stopping());
+    QCOMPARE(search3->getKadPacketSent(), packetsBefore3);
+    SearchManager::stopAllSearches();
+    QCOMPARE(requester3.calls, 1);
+}
+
+void tst_KadSearch::nodeSpecial_cancelClearsRequesterSilently()
+{
+    eMule::testing::KadFixture kadFixture;
+
+    FakeClientSearcher requester;
+    QVERIFY(SearchManager::findNodeSpecial(walkTarget(), &requester));
+    QVERIFY(SearchManager::alreadySearchingFor(walkTarget()));
+
+    // Duplicate findNodeSpecial fails without notifying the new requester.
+    FakeClientSearcher duplicate;
+    QVERIFY(!SearchManager::findNodeSpecial(walkTarget(), &duplicate));
+    QCOMPARE(duplicate.calls, 0);
+
+    // Cancelling removes the search silently — no NotFound callback.
+    SearchManager::cancelNodeSpecial(&requester);
+    QVERIFY(!SearchManager::alreadySearchingFor(walkTarget()));
+    QCOMPARE(requester.calls, 0);
+
+    // Even when dist == 0 is already in m_responded, cancel must not fire Succeeded via prepareToStop().
+    Search* search = startWalk(SearchType::NodeSpecial, 3);
+    QVERIFY(search != nullptr);
+    search->setNodeSpecialSearchRequester(&requester);
+    const UInt128 zero(uint32{0});
+    auto* exact = new Contact(walkTarget(), 0x54050607u, 5504, 4666,
+                              walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false);
+    search->m_tried[zero] = exact;
+    search->m_responded[zero] = false;
+    search->m_deleteList.push_back(exact);
+
+    SearchManager::cancelNodeSpecial(&requester);
+    QVERIFY(!SearchManager::alreadySearchingFor(walkTarget()));
+    QCOMPARE(requester.calls, 0);
+}
+
+void tst_KadSearch::nodeSpecial_jumpStartReapsOnlyAfterFound()
+{
+    eMule::testing::KadFixture kadFixture;
+
+    Search* search = startWalk(SearchType::NodeSpecial, 6);
+    QVERIFY(search != nullptr);
+    FakeClientSearcher requester;
+    search->setNodeSpecialSearchRequester(&requester);
+
+    // Non-matching response: search must stay alive across jumpStart().
+    respond(1);
+    QCOMPARE(requester.calls, 0);
+    QVERIFY(!search->stopping());
+
+    SearchManager::jumpStart();
+    QVERIFY(SearchManager::alreadySearchingFor(walkTarget()));
+    QCOMPARE(requester.calls, 0);
+
+    // Exact match found: requester notified, search stops, and next jumpStart() reaps it immediately.
+    constexpr uint32 kFoundIP = 0x55060708u;
+    constexpr uint16 kFoundTcpPort = 4667;
+    ContactArray results;
+    results.push_back(new Contact(walkTarget(), kFoundIP, 5505, kFoundTcpPort,
+                                  walkTarget(), KADEMLIA_VERSION, KadUDPKey(), false));
+    SearchManager::processResponse(walkTarget(), walkIP(2), walkPort(2), results);
+
+    QCOMPARE(requester.calls, 1);
+    QCOMPARE(requester.lastStatus, KadClientSearchResult::Succeeded);
+    QCOMPARE(requester.lastIP, kFoundIP);
+    QCOMPARE(requester.lastPort, kFoundTcpPort);
+    QVERIFY(search->stopping());
+    QVERIFY(SearchManager::alreadySearchingFor(walkTarget()));
+
+    SearchManager::jumpStart();
+    QVERIFY(!SearchManager::alreadySearchingFor(walkTarget()));
+    QCOMPARE(requester.calls, 1);
 }
 
 QTEST_GUILESS_MAIN(tst_KadSearch)

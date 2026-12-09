@@ -340,8 +340,18 @@ void tst_KadUDPListener::firewalledReq_repeatedMakesOneClient()
     SafeMemFile io;
     io.writeUInt8(KADEMLIA_FIREWALLED_REQ);
     io.writeUInt16(kNodeTcp);
+    // Unauthenticated v1 FIREWALLED_REQ must be dropped (TCP reflection defense).
     deliver(io.buffer(), kNodeIP);
-    deliver(io.buffer(), kNodeIP);
+    QCOMPARE(clients.clientCount(), 0);
+
+    // Authenticated requests from the same IP still deduplicate to one client.
+    const auto deliverVerified = [&](const QByteArray& pkt, uint32 ip) {
+        Kademlia::getInstanceUDPListener()->processPacket(
+            reinterpret_cast<const uint8*>(pkt.constData()), static_cast<uint32>(pkt.size()),
+            ip, kNodeUdp, true, KadUDPKey(0));
+    };
+    deliverVerified(io.buffer(), kNodeIP);
+    deliverVerified(io.buffer(), kNodeIP);
 
     QCOMPARE(clients.clientCount(), 1);
     UpDownClient* probe = clients.findByConnIP(qToBigEndian(kNodeIP), kNodeTcp);

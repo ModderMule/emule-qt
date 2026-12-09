@@ -33,10 +33,15 @@ final class GuardedBrowser extends PluginBrowser<Plugin> {
         return b.cloneBrowser(new GuardedBrowser(plugin));
     }
 
-    /** As JD's PluginBrowser: a browser with the plugin's own settings. */
+    /** As JD's PluginBrowser (r54283): init plugin's browser, @p plugin as working plugin. */
     @Override
-    public Browser createNewBrowserInstance() {
-        return of(getPlugin());
+    public Browser createNewBrowserInstance(final Plugin plugin) {
+        final Browser b = of(getInitPlugin());
+        if (b instanceof GuardedBrowser && plugin != null) {
+            return ((GuardedBrowser) b).setPlugin(plugin);
+        }
+        // plugin's own browser class: JD's path sets the working plugin
+        return b instanceof GuardedBrowser ? b : super.createNewBrowserInstance(plugin);
     }
 
     @Override

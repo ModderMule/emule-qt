@@ -142,6 +142,7 @@
 #include <QThreadPool>
 
 #include <optional>
+#include <utility>
 
 #include <openssl/crypto.h>
 
@@ -757,17 +758,81 @@ void IpcClientHandler::handleHandshake(const IpcMessage& msg)
         m_connection->close();
         return;
     }
+    const QString peerIp = m_connection->socket()
+        ? m_connection->socket()->peerAddress().toString()
+        : QString();
+
+    struct AuthFailRecord {
+        int failures = 0;
+        qint64 windowStartMs = 0;
+        qint64 blockedUntilMs = 0;
+    };
+    static QHash<QString, AuthFailRecord> s_authFailures;
+    constexpr int kAuthMaxFailures = 5;
+    constexpr qint64 kAuthWindowMs = 60'000;
+    constexpr qint64 kAuthBaseBackoffMs = 5'000;
+    constexpr qint64 kAuthMaxBackoffMs = 300'000;
+    constexpr int kAuthMapCap = 1024;
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!m_isLocal && !peerIp.isEmpty()) {
+        const auto it = s_authFailures.constFind(peerIp);
+        if (it != s_authFailures.constEnd() && nowMs < it->blockedUntilMs) {
+            logWarning(QStringLiteral("IPC auth rate-limited for %1").arg(peerIp));
+            sendMessage(IpcMessage::makeError(msg.seqId(), 429,
+                QStringLiteral("Too many failed authentication attempts")));
+            m_connection->close();
+            return;
+        }
+    }
+
+    // Require a valid token for all remote clients, and for local clients when
+    // they present a token (local clients may connect without one).
     const QString clientToken = msg.fieldString(1);
+    const QStringList tokens = thePrefs.ipcTokens();
     if (!m_isLocal || !clientToken.isEmpty()) {
         const QByteArray given = clientToken.toUtf8();
-        const QStringList tokens = thePrefs.ipcTokens();
-        const bool ok = std::ranges::any_of(tokens, [&given](const QString& t) {
+        const bool ok = !given.isEmpty() && std::ranges::any_of(tokens, [&given](const QString& t) {
             const QByteArray want = t.toUtf8();
             return want.size() == given.size()
                 && CRYPTO_memcmp(want.constData(), given.constData(),
                                  static_cast<size_t>(want.size())) == 0;
         });
         if (!ok) {
+            if (!m_isLocal && !peerIp.isEmpty()) {
+                if (s_authFailures.size() >= kAuthMapCap && !s_authFailures.contains(peerIp)) {
+                    for (auto it = s_authFailures.begin(); it != s_authFailures.end(); ) {
+                        if (nowMs - it->windowStartMs > kAuthWindowMs && nowMs >= it->blockedUntilMs)
+                            it = s_authFailures.erase(it);
+                        else
+                            ++it;
+                    }
+                    if (s_authFailures.size() >= kAuthMapCap) {
+                        auto oldest = s_authFailures.begin();
+                        auto evictKey = [nowMs](const AuthFailRecord& r) {
+                            return std::pair<qint64, qint64>{
+                                r.blockedUntilMs > nowMs ? r.blockedUntilMs : 0,
+                                r.windowStartMs};
+                        };
+                        for (auto it = oldest; ++it != s_authFailures.end(); ) {
+                            if (evictKey(*it) < evictKey(*oldest))
+                                oldest = it;
+                        }
+                        s_authFailures.erase(oldest);
+                    }
+                }
+                auto& rec = s_authFailures[peerIp];
+                if (nowMs - rec.windowStartMs > kAuthWindowMs && nowMs >= rec.blockedUntilMs) {
+                    rec.failures = 0;
+                    rec.windowStartMs = nowMs;
+                }
+                ++rec.failures;
+                if (rec.failures >= kAuthMaxFailures) {
+                    const int exp = std::min(rec.failures - kAuthMaxFailures, 6);
+                    const qint64 backoff = std::min(kAuthBaseBackoffMs << exp, kAuthMaxBackoffMs);
+                    rec.blockedUntilMs = nowMs + backoff;
+                }
+            }
             logWarning(QStringLiteral("IPC auth failed — invalid token"));
             sendMessage(IpcMessage::makeError(msg.seqId(), 403,
                 QStringLiteral("Authentication failed")));
@@ -775,10 +840,13 @@ void IpcClientHandler::handleHandshake(const IpcMessage& msg)
             return;
         }
     }
+    if (!peerIp.isEmpty())
+        s_authFailures.remove(peerIp);
 
     m_handshaked = true;
     m_handshakeTimer.stop();
-    m_connection->setInputLimit(0);
+    m_connection->setInputLimit(Ipc::MaxWriteBacklog);
+    m_connection->setMaxQueuedMessages(65536);
     // Fields 2-4: a GUI names itself, so the auto-updater can start it again
     m_isGui = msg.fieldString(2) == QStringLiteral("gui");
     m_guiPid = msg.fieldInt(3);
@@ -3584,6 +3652,11 @@ void IpcClientHandler::handleStopDownload(const IpcMessage& msg)
 
 void IpcClientHandler::handleOpenDownloadFile(const IpcMessage& msg)
 {
+    if (!m_isLocal) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 403,
+            QStringLiteral("Opening files is only allowed for local clients")));
+        return;
+    }
     const QString hash = msg.fieldString(0);
     if (!theApp.downloadQueue) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 503, QStringLiteral("Download queue unavailable")));
@@ -3619,6 +3692,11 @@ void IpcClientHandler::handleOpenDownloadFile(const IpcMessage& msg)
 
 void IpcClientHandler::handleOpenDownloadFolder(const IpcMessage& msg)
 {
+    if (!m_isLocal) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 403,
+            QStringLiteral("Opening folders is only allowed for local clients")));
+        return;
+    }
     const QString hash = msg.fieldString(0);
     if (!theApp.downloadQueue) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 503, QStringLiteral("Download queue unavailable")));

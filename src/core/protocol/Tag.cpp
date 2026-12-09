@@ -142,6 +142,10 @@ Tag::Tag(FileDataIO& data, bool optUTF8)
         if (nameLen == 1) {
             m_nameId = data.readUInt8();
         } else if (nameLen > 0) {
+            const qint64 pos = data.position();
+            const qint64 len = data.length();
+            if (len < pos || static_cast<qint64>(nameLen) > len - pos)
+                throw FileException("Tag name length exceeds remaining data");
             m_name.resize(nameLen);
             data.read(m_name.data(), nameLen);
         }
@@ -184,7 +188,9 @@ Tag::Tag(FileDataIO& data, bool optUTF8)
     case TAGTYPE_BLOB: {
         const uint32 blobLen = data.readUInt32();
         // Peer-supplied length: check before allocating (MFC Packets.cpp:496).
-        if (static_cast<qint64>(blobLen) > data.length() - data.position())
+        const qint64 pos = data.position();
+        const qint64 len = data.length();
+        if (len < pos || static_cast<qint64>(blobLen) > len - pos)
             throw FileException("Tag blob length exceeds remaining data");
         QByteArray blob(static_cast<qsizetype>(blobLen), Qt::Uninitialized);
         data.read(blob.data(), blobLen);
@@ -193,6 +199,10 @@ Tag::Tag(FileDataIO& data, bool optUTF8)
     }
     case TAGTYPE_BSOB: {
         const uint8 bsobLen = data.readUInt8();
+        const qint64 pos = data.position();
+        const qint64 len = data.length();
+        if (len < pos || static_cast<qint64>(bsobLen) > len - pos)
+            throw FileException("Tag BSOB length exceeds remaining data");
         QByteArray bsob(bsobLen, Qt::Uninitialized);
         data.read(bsob.data(), bsobLen);
         m_value = std::move(bsob);
@@ -425,7 +435,15 @@ bool Tag::writeNewEd2kTag(FileDataIO& data, UTF8Mode encode) const
         }
 
         // Use compact string types STR1–STR16 if the string is short enough
-        const auto rawLen = static_cast<uint32>(raw.size());
+        qsizetype clamped = std::min<qsizetype>(raw.size(), 0xFFFF);
+        if (raw.size() > 0xFFFF && encode != UTF8Mode::None) {
+            // Walk back up to 3 bytes so clamping never splits a multi-byte UTF-8 sequence.
+            for (int step = 0; step < 3 && clamped > 0
+                              && (static_cast<uint8>(raw[clamped]) & 0xC0) == 0x80; ++step) {
+                --clamped;
+            }
+        }
+        const auto rawLen = static_cast<uint32>(clamped);
         if (rawLen >= 1 && rawLen <= 16) {
             writeNameAndType(static_cast<uint8>(TAGTYPE_STR1 + rawLen - 1));
             data.write(raw.constData(), rawLen);

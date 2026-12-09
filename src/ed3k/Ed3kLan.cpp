@@ -236,10 +236,13 @@ void Ed3kLan::rescan()
             m_sock6->leaveMulticastGroup(kGroup6, ni);
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: LAN discovery off on %1").arg(iface.name); });
     }
+    std::map<std::uint32_t, Iface> active;
     for (const auto& [index, iface] : next) {
         const auto old = m_up.find(index);
-        if (old != m_up.end() && old->second == iface)
+        if (old != m_up.end() && old->second == iface) {
+            active.emplace(index, iface);
             continue;
+        }
         if (old == m_up.end()) {
             const QNetworkInterface ni = QNetworkInterface::interfaceFromIndex(int(index));
             if (m_sock4 && ni.isValid() && !m_sock4->joinMulticastGroup(kGroup4, ni))
@@ -252,12 +255,23 @@ void Ed3kLan::rescan()
             nets.push_back(ffi::LanNet{toAddress(ip, 0), std::uint8_t(prefix)});
         if (auto ok = e->lanInterface(t, index, m_nodePort, nets); !ok) {
             logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: LAN interface %1 refused (error %2)").arg(iface.name, errorName(ok.error())); });
+            if (old == m_up.end()) {
+                const QNetworkInterface ni = QNetworkInterface::interfaceFromIndex(int(index));
+                if (m_sock4 && ni.isValid())
+                    m_sock4->leaveMulticastGroup(kGroup4, ni);
+                if (m_sock6 && ni.isValid())
+                    m_sock6->leaveMulticastGroup(kGroup6, ni);
+            } else {
+                // Keep the previous accepted state so a future rescan retries the new nets.
+                active.emplace(index, old->second);
+            }
             continue;
         }
         if (old == m_up.end())
             logEd3k(QStringLiteral("ed3k: LAN discovery on %1").arg(iface.name));
+        active.emplace(index, iface);
     }
-    m_up = std::move(next);
+    m_up = std::move(active);
     m_session.pump();
 }
 

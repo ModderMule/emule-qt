@@ -49,8 +49,18 @@ QString trManifest(const char* text)
 bool isHttpUrl(const QString& s)
 {
     const QUrl url(s, QUrl::StrictMode);
-    return url.isValid() && !url.host().isEmpty()
-           && (url.scheme() == QStringLiteral("https") || url.scheme() == QStringLiteral("http"));
+    if (!url.isValid() || url.host().isEmpty())
+        return false;
+    if (url.scheme() == QStringLiteral("https"))
+        return true;
+    // Plain HTTP is only permitted for loopback test servers (127.0.0.1 / ::1 / localhost)
+    if (url.scheme() == QStringLiteral("http")) {
+        const QString h = url.host();
+        return h == QLatin1StringView("127.0.0.1")
+            || h == QLatin1StringView("::1")
+            || h.compare(QLatin1StringView("localhost"), Qt::CaseInsensitive) == 0;
+    }
+    return false;
 }
 
 } // namespace

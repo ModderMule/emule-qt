@@ -10,21 +10,43 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QTimeZone>
 
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
-#include <fstream>
 
 namespace eMule::indexer {
 
 namespace {
 
 constexpr QLatin1StringView kItemsSuffix{".items.json"};
+
+bool savePrivateFile(const QString& path, const QByteArray& data)
+{
+    const QString parentDir = QFileInfo(path).absolutePath();
+    QDir().mkpath(parentDir);
+    QFile::setPermissions(parentDir,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (file.write(data) != data.size()) {
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit())
+        return false;
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return true;
+}
 
 QJsonObject itemToJson(const IndexerResult& row)
 {
@@ -185,6 +207,8 @@ QString IndexerFeedStore::directory()
 {
     const QString dir = QDir(thePrefs.configDir()).filePath(QStringLiteral("Feeds"));
     QDir().mkpath(dir);
+    QFile::setPermissions(dir,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     return dir;
 }
 
@@ -199,8 +223,13 @@ bool IndexerFeedStore::load(const IndexerFeed& feed, FeedState& out)
     if (!QFile::exists(path))
         return false;
 
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray raw = file.readAll();
+
     try {
-        const YAML::Node root = YAML::LoadFile(path.toStdString());
+        const YAML::Node root = YAML::Load(std::string(raw.constData(), static_cast<size_t>(raw.size())));
         if (!root.IsMap())
             return false;
 
@@ -282,13 +311,12 @@ bool IndexerFeedStore::save(const IndexerFeed& feed, const FeedState& state)
     out << YAML::EndMap;
 
     const QString path = pathFor(feed);
-    std::ofstream file(path.toStdString());
-    if (!file) {
+    const QByteArray bytes(out.c_str(), static_cast<qsizetype>(out.size()));
+    if (!savePrivateFile(path, bytes)) {
         logWarning(QStringLiteral("Feeds: could not write %1").arg(path));
         return false;
     }
-    file << out.c_str();
-    return file.good();
+    return true;
 }
 
 QString IndexerFeedStore::itemsPathFor(const IndexerFeed& feed)
@@ -323,7 +351,7 @@ void IndexerFeedStore::saveItems(const IndexerFeed& feed, const QList<IndexerRes
             rows.append(itemToJson(row));
         return QJsonDocument(QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("items"), rows}})
             .toJson(QJsonDocument::Compact);
-    }, {});
+    }, &savePrivateFile);
 }
 
 void IndexerFeedStore::remove(const IndexerFeed& feed)

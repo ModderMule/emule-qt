@@ -9,7 +9,22 @@
 #include <QFileInfo>
 #include <QXmlStreamReader>
 
+#include <algorithm>
+
 namespace eMule::usenet {
+
+namespace {
+
+constexpr qint64 kMaxNzbFileBytes = 64 * 1024 * 1024;
+
+bool hasForbiddenNntpTokenChars(const QString& s)
+{
+    return std::ranges::any_of(s, [](QChar c) {
+        return c == u'\r' || c == u'\n' || c == u'\0' || c.isSpace();
+    });
+}
+
+} // namespace
 
 bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
 {
@@ -51,7 +66,7 @@ bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
 
             } else if (name == QLatin1String("group") && inFile) {
                 const QString group = xml.readElementText().trimmed();
-                if (!group.isEmpty())
+                if (!group.isEmpty() && !hasForbiddenNntpTokenChars(group))
                     current.groups.append(group);
 
             } else if (name == QLatin1String("segment") && inFile) {
@@ -63,7 +78,12 @@ bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
                 segment.number = segment.numberText.toInt();
                 // Entities resolved by the reader: usenet.md §1 mᵢ. A child
                 // element gives no mᵢ (empty id), not a failed NZB.
-                segment.messageId = normalizeMessageId(segmentText(xml));
+                // Reject control chars or internal whitespace to prevent NNTP
+                // command injection when the ID is later sent over the wire.
+                QString msgId = normalizeMessageId(segmentText(xml));
+                if (hasForbiddenNntpTokenChars(msgId))
+                    msgId.clear();
+                segment.messageId = std::move(msgId);
                 if (!segment.messageId.isEmpty()) {
                     current.segments.append(segment);
                 } else {
@@ -122,8 +142,19 @@ bool NzbFile::parseFile(const QString& path, NzbInfo& out, QString& error)
         return false;
     }
 
-    const QByteArray data = file.readAll();
+    if (file.size() > kMaxNzbFileBytes) {
+        error = QStringLiteral("NZB file exceeds maximum allowed size (%1 MiB)")
+                    .arg(kMaxNzbFileBytes / (1024 * 1024));
+        return false;
+    }
+
+    const QByteArray data = file.read(kMaxNzbFileBytes + 1);
     file.close();
+    if (data.size() > kMaxNzbFileBytes) {
+        error = QStringLiteral("NZB file exceeds maximum allowed size (%1 MiB)")
+                    .arg(kMaxNzbFileBytes / (1024 * 1024));
+        return false;
+    }
 
     QString baseName = QFileInfo(path).completeBaseName();
     const QString fromName = takePasswordFromName(baseName);

@@ -138,6 +138,7 @@ private:
     qint64 m_retryAfter = 0;    ///< failure back-off (not persisted)
     QString m_version;
     QString m_package;
+    QString m_sha256;
     bool m_busy = false;
 };
 

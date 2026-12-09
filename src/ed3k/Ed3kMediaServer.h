@@ -98,6 +98,8 @@ public:
     /// Whether @p origin (`scheme://host[:port]`) is one of @p sites: `https://site.example`
     /// (that origin), `site.example` (http and https, any port), `*.site.example` (subdomains).
     [[nodiscard]] static bool originAllowed(const QStringList& sites, const QByteArray& origin);
+    /// Canonical `scheme://host[:port]` when @p origin is valid and allowed by @p sites.
+    [[nodiscard]] static std::optional<QByteArray> canonicalAllowedOrigin(const QStringList& sites, const QByteArray& origin);
     /// The Content-Type lines for a member starting with @p head (16 bytes or the whole member).
     [[nodiscard]] static QByteArray typeLines(const QByteArray& head);
     /// Retry-After of a 403 "preparing" (a large member being fetched to disk).

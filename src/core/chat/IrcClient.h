@@ -11,11 +11,12 @@
 #include "chat/IrcNickList.h"
 #include "utils/Types.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 
-class QTcpSocket;
+class QSslSocket;
 
 namespace eMule {
 
@@ -32,9 +33,11 @@ public:
 
     // -- Connection -----------------------------------------------------------
 
-    /// Connect to an IRC server. Address format: "host:port" or just "host".
+    /// Connect to an IRC server. Address format: "host:port", "[ipv6]:port",
+    /// "host:+6697" (TLS), or just "host". TLS is enabled if @p useTls is true,
+    /// the port has a leading '+', or the port is 6697.
     void connectToServer(const QString& serverAddress, const QString& nick,
-                         const QString& user = {});
+                         const QString& user = {}, bool useTls = false);
 
     /// Disconnect from the current server.
     void disconnect();
@@ -155,8 +158,9 @@ private:
     void dispatchMessage(const IrcMessage& msg);
     void handlePrivMsg(const IrcMessage& msg);
     void handleNumeric(const IrcMessage& msg);
+    [[nodiscard]] bool allowCtcpAutoReply();
 
-    QTcpSocket* m_socket = nullptr;
+    QSslSocket* m_socket = nullptr;
     QByteArray m_readBuffer;
     QString m_serverAddress;
     QString m_nick;
@@ -164,7 +168,11 @@ private:
     QString m_version;
     bool m_connected = false;
     bool m_loggedIn = false;
+    bool m_suppressNextSocketError = false;
     IrcServerModes m_modes;
+    int m_ctcpReplyTokens = 3;
+    QElapsedTimer m_ctcpRefillTimer;
+    qint64 m_ctcpLastRefillMs = 0;
 };
 
 } // namespace eMule

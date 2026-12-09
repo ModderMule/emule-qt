@@ -177,9 +177,9 @@ qint64 QuicNatConnection::read(char* data, qint64 maxLen)
 void QuicNatConnection::close()
 {
     m_sink = nullptr;
-    if (m_state == State::Closed || m_closeRequested)
+    if (m_state.load(std::memory_order_acquire) == State::Closed
+        || m_closeRequested.exchange(true, std::memory_order_acq_rel))
         return;
-    m_closeRequested = true;
     m_closeDeadlineNs = (m_ep ? m_ep->nowNs() : 0) + kCloseLingerMs * kMs;
     postFlush();
 }
@@ -196,7 +196,8 @@ qint64 QuicNatConnection::write(const char* data, qint64 len)
     if (len <= 0)
         return 0;
     std::lock_guard lock(m_sendMx);
-    if (m_state == State::Closed || m_closeRequested)
+    if (m_state.load(std::memory_order_acquire) == State::Closed
+        || m_closeRequested.load(std::memory_order_acquire))
         return -1;
     const auto pending = static_cast<qint64>(m_end - m_acked);
     if (pending >= m_limit)
@@ -338,7 +339,8 @@ void QuicNatConnection::onTimer(uint64 nowNs)
         const QByteArray again = m_lastLong;
         sendPacket(reinterpret_cast<const uint8*>(again.constData()), static_cast<size_t>(again.size()));
     }
-    if (m_state == State::Handshaking && nowNs - m_startNs > kHandshakeTimeoutMs * kMs) {
+    const State st = m_state.load(std::memory_order_acquire);
+    if ((st == State::Handshaking || st == State::Proving) && nowNs - m_startNs >= kHandshakeTimeoutMs * kMs) {
         fail(QStringLiteral("handshake timed out"));
         return;
     }
@@ -423,9 +425,10 @@ uint64 QuicNatConnection::nextDeadlineNs() const
     uint64 t = ngtcp2_conn_get_expiry2(m_conn);
     if (!m_heardPeer && m_resendLeft > 0)
         t = std::min(t, m_nextResendNs);
-    if (m_state == State::Handshaking)
+    const State st = m_state.load(std::memory_order_acquire);
+    if (st == State::Handshaking || st == State::Proving)
         t = std::min(t, m_startNs + kHandshakeTimeoutMs * kMs);
-    if (m_closeRequested)
+    if (m_closeRequested.load(std::memory_order_acquire))
         t = std::min(t, m_closeDeadlineNs);
     return t;
 }
@@ -433,8 +436,7 @@ uint64 QuicNatConnection::nextDeadlineNs() const
 void QuicNatConnection::detach()
 {
     m_ep = nullptr;
-    if (m_state != State::Closed) {
-        m_state = State::Closed;
+    if (m_state.exchange(State::Closed, std::memory_order_acq_rel) != State::Closed) {
         m_closeReason = QStringLiteral("transport shut down");
         if (m_sink)
             m_sink->transportLost(QAbstractSocket::RemoteHostClosedError, m_closeReason);
@@ -450,8 +452,7 @@ int QuicNatConnection::cbHandshakeCompleted()
 {
     if (!QuicTls::alpnMatches(m_ssl))
         return failLater(QStringLiteral("wrong ALPN"));
-    m_state = State::Proving;
-    ngtcp2_conn_set_keep_alive_timeout(m_conn, kKeepAliveMs * kMs);
+    m_state.store(State::Proving, std::memory_order_release);
     openLocalStream();
     return 0;
 }
@@ -663,8 +664,9 @@ void QuicNatConnection::finishClose(const QString& reason, bool notify)
         if (n > 0)
             sendPacket(buf.data(), static_cast<size_t>(n));
     }
-    const State was = m_state;
-    m_state = State::Closed;
+    const State was = m_state.exchange(State::Closed, std::memory_order_acq_rel);
+    if (was == State::Closed)
+        return;
     m_closeReason = reason;
     if (notify && was == State::Established)
         notifyLost(reason);
@@ -732,9 +734,11 @@ void QuicNatConnection::queueProof()
 
 void QuicNatConnection::maybeEstablish()
 {
-    if (m_state != State::Proving || !m_proofQueued || !m_proofAccepted)
+    if (m_state.load(std::memory_order_acquire) != State::Proving || !m_proofQueued || !m_proofAccepted)
         return;
-    m_state = State::Established;
+    m_state.store(State::Established, std::memory_order_release);
+    if (m_conn)
+        ngtcp2_conn_set_keep_alive_timeout(m_conn, kKeepAliveMs * kMs);
     if (m_ep)
         m_ep->connectionEstablished(*this);
 }

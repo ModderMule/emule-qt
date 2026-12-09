@@ -16,6 +16,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <cstdint>
 #include <functional>
 
 namespace eMule {
@@ -51,6 +52,7 @@ private:
     QString m_status;
     QString m_publicIp;
     bool m_warnedUnreachable = false;
+    uint64_t m_gen = 0;
 };
 
 } // namespace eMule

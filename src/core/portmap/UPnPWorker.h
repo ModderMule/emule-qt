@@ -74,6 +74,7 @@ private:
 
     std::unique_ptr<IGDState> m_igd;
     std::atomic<bool>         m_abort{false};
+    Address                   m_externalAddress;
     bool                      m_pinholesAvailable = false;
 };
 

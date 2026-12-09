@@ -4,10 +4,28 @@
 #include "nntp/NntpSocket.h"
 #include "queue/ArticleWriter.h"
 
+#include <QPointer>
+
 #include <algorithm>
 #include <limits>
 
 namespace eMule::usenet {
+
+namespace {
+
+bool isValidGroupName(const QString& group)
+{
+    const auto trimmed = QStringView(group).trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    for (const QChar c : trimmed) {
+        if (c == u'\r' || c == u'\n' || c == u'\0' || c.isSpace())
+            return false;
+    }
+    return true;
+}
+
+} // namespace
 
 ArticleFetcher::ArticleFetcher(QObject* parent)
     : QObject(parent)
@@ -60,6 +78,7 @@ qint64 ArticleFetcher::pipelineLookahead(qint64 bytesPerSecond, qint64 bufferCap
 bool ArticleFetcher::beginRun(NntpSocket* socket, const NzbSegment& segment,
                               const QStringList& groups)
 {
+    ++m_runId;
     m_socket = socket;
     m_segment = segment;
     m_groups = groups;
@@ -72,6 +91,7 @@ bool ArticleFetcher::beginRun(NntpSocket* socket, const NzbSegment& segment,
     m_decodedBytes = 0;
     m_decodedOffset = 0;
     m_writeError.clear();
+    m_boundsExceeded = false;
     m_positioned = false;
     m_articleExists = false;
     m_nearlyDone = false;
@@ -96,7 +116,8 @@ void ArticleFetcher::startVerb()
     // kept a follower's BODY from being pipelined. BODY by message-id does not
     // depend on the group, so a GROUP still in flight ahead of us is harmless.
     // Any of the file's groups will do, so one already selected is kept.
-    if (!m_groups.isEmpty() && !m_groups.contains(m_socket->selectedGroup())) {
+    if (!m_groups.isEmpty()
+        && (m_socket->selectedGroup().isEmpty() || !m_groups.contains(m_socket->selectedGroup()))) {
         startGroup();
         return;
     }
@@ -108,6 +129,12 @@ void ArticleFetcher::startVerb()
 
 void ArticleFetcher::startGroup()
 {
+    while (m_groupIndex < m_groups.size() && !isValidGroupName(m_groups.at(m_groupIndex)))
+        ++m_groupIndex;
+    if (m_groupIndex >= m_groups.size()) {
+        finishAsync(NntpError::GroupNotFound, QStringLiteral("No valid newsgroup in article"));
+        return;
+    }
     const QString& group = m_groups.at(m_groupIndex);
     m_groupCommand = std::make_unique<GroupCommand>(group);
     m_socket->setSelectedGroup(group);   // optimistic; undone on failure
@@ -116,28 +143,58 @@ void ArticleFetcher::startGroup()
 
 void ArticleFetcher::startStat()
 {
+    if (bracketMessageId(m_segment.messageId).isEmpty()) {
+        finishAsync(NntpError::ArticleNotFound,
+                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId));
+        return;
+    }
     m_statCommand = std::make_unique<StatCommand>(m_segment.messageId);
     m_socket->sendCommand(m_statCommand.get());
 }
 
 void ArticleFetcher::startBody()
 {
+    if (bracketMessageId(m_segment.messageId).isEmpty()) {
+        finishAsync(NntpError::ArticleNotFound,
+                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId));
+        return;
+    }
+
+    const qint64 maxFileEnd = m_maxFileEnd;
+
     // The sink runs inside the socket's readyRead, once per decoded line. It
     // seeks lazily: the offset only becomes known when =ypart arrives, which is
     // after =ybegin and before any payload.
     m_bodyCommand = std::make_unique<BodyCommand>(
-        m_segment.messageId, [this](QByteArrayView chunk) {
-            if (!m_writeError.isEmpty())
+        m_segment.messageId, [this, maxFileEnd](QByteArrayView chunk) {
+            if (!m_writeError.isEmpty() || m_boundsExceeded)
                 return;
 
+            const YencDecoder& dec = m_bodyCommand->decoder();
             // a range it can't have: nothing written, fails as a size mismatch at =yend
-            if (!m_bodyCommand->decoder().partValid())
+            if (!dec.partValid() || dec.limitExceeded()
+                || (dec.requiresPartHeader() && !dec.hasPartHeader())) {
                 return;
+            }
+
+            const qint64 offset = dec.offset();
+            if (maxFileEnd > 0
+                && (offset > maxFileEnd || m_decodedBytes > maxFileEnd - offset
+                    || chunk.size() > maxFileEnd - offset - m_decodedBytes)) {
+                m_boundsExceeded = true;
+                return;
+            }
+            if (dec.hasPartHeader() && dec.partEnd() > 0
+                && (m_decodedBytes > dec.partEnd() - offset
+                    || chunk.size() > dec.partEnd() - offset - m_decodedBytes)) {
+                m_boundsExceeded = true;
+                return;
+            }
 
             if (!m_positioned) {
                 // YencDecoder::offset() has already applied the 1-based
                 // correction; a single-part post with no =ypart reports 0.
-                m_decodedOffset = m_bodyCommand->decoder().offset();
+                m_decodedOffset = offset;
                 if (!m_writer->seekTo(m_decodedOffset, m_writeError))
                     return;
                 m_positioned = true;
@@ -146,20 +203,23 @@ void ArticleFetcher::startBody()
                 return;
             m_decodedBytes += chunk.size();
         });
-    m_bodyCommand->setMaxEnd(m_maxFileEnd);
+    m_bodyCommand->setMaxEnd(maxFileEnd);
 
+    connect(m_socket, &NntpSocket::bodyProgress,
+            this, &ArticleFetcher::onBodyProgress, Qt::UniqueConnection);
+
+    const QPointer<ArticleFetcher> self(this);
+    const quint64 runId = m_runId;
     m_socket->sendCommand(m_bodyCommand.get());
+    if (!self || m_runId != runId || !m_bodyCommand || m_bodyCommand->failed())
+        return;
 
-    if (m_socket) {
-        connect(m_socket, &NntpSocket::bodyProgress,
-                this, &ArticleFetcher::onBodyProgress, Qt::UniqueConnection);
-        onBodyProgress();
-    }
+    onBodyProgress();
 }
 
 void ArticleFetcher::onBodyProgress()
 {
-    if (!m_bodyCommand || m_bodyCommand->failed())
+    if (!m_socket || !m_bodyCommand || m_bodyCommand->failed())
         return;
     // Still queued behind another command: nothing of ours drained yet.
     const qint64 drained = m_socket->currentCommand() == m_bodyCommand.get()
@@ -238,6 +298,11 @@ void ArticleFetcher::onCommandFinished(NntpCommand* command)
         finish(m_bodyCommand->error(), m_bodyCommand->errorText());
         return;
     }
+    if (m_boundsExceeded) {
+        m_checksumFailed = true;
+        finish(NntpError::ArticleCorrupt, QStringLiteral("Decoded article exceeded size bounds"));
+        return;
+    }
     finish(NntpError::None, QString{});
 }
 
@@ -250,6 +315,26 @@ void ArticleFetcher::finish(NntpError error, const QString& text)
                    this, &ArticleFetcher::onBodyProgress);
     }
     emit finished(error, text);
+}
+
+void ArticleFetcher::finishAsync(NntpError error, const QString& text)
+{
+    if (m_socket) {
+        disconnect(m_socket, &NntpSocket::commandFinished,
+                   this, &ArticleFetcher::onCommandFinished);
+        disconnect(m_socket, &NntpSocket::bodyProgress,
+                   this, &ArticleFetcher::onBodyProgress);
+        m_socket = nullptr;
+    }
+    const quint64 runId = m_runId;
+    QMetaObject::invokeMethod(
+        this,
+        [this, runId, error, text] {
+            if (runId != m_runId)
+                return;
+            finish(error, text);
+        },
+        Qt::QueuedConnection);
 }
 
 } // namespace eMule::usenet

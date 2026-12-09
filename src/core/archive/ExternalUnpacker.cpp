@@ -204,12 +204,15 @@ ExternalUnpacker::Result ExternalUnpacker::extract(const QStringList& volumes,
     QStringList redacted;
     if (m_kind == Kind::SevenZip) {
         args = { QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-bd"),
-                 passwordArg(password), QStringLiteral("-o") + staging, archive };
+                 passwordArg(password), QStringLiteral("-o") + staging,
+                 QStringLiteral("--"), archive };
     } else {
         // The trailing separator is what makes unrar treat it as a directory;
         // without it a set with one member is written to a *file* of that name.
+        // -ol- prevents extracting symlinks into staging.
         args = { QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o+"),
-                 passwordArg(password), archive, staging + QLatin1Char('/') };
+                 QStringLiteral("-ol-"), passwordArg(password), QStringLiteral("--"),
+                 archive, staging + QLatin1Char('/') };
     }
     redacted = args;
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
@@ -265,18 +268,21 @@ QList<ExternalUnpacker::Member> ExternalUnpacker::listMembers(const QStringList&
     QStringList args;
     if (m_kind == Kind::SevenZip) {
         args = { QStringLiteral("l"), QStringLiteral("-slt"), QStringLiteral("-y"),
-                 passwordArg(password), volumes.first() };
+                 passwordArg(password), QStringLiteral("--"), volumes.first() };
     } else {
-        args = { QStringLiteral("lb"), passwordArg(password), volumes.first() };
+        args = { QStringLiteral("lb"), passwordArg(password), QStringLiteral("--"), volumes.first() };
     }
     QStringList redacted = args;
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
 
     QByteArray captured;
+    error.clear();
     // const because listing changes nothing the caller can see; the cancel flag
     // is atomic and the tool path is fixed at construction.
     auto* self = const_cast<ExternalUnpacker*>(this);
-    self->run(args, redacted, {}, &captured, error);
+    const int rc = self->run(args, redacted, {}, &captured, error);
+    if (rc != 0 || !error.isEmpty())
+        return {};
 
     QList<Member> members;
     const QString text = QString::fromUtf8(captured);
@@ -339,9 +345,9 @@ ExternalUnpacker::Result ExternalUnpacker::extractStreamed(const QStringList& vo
     QStringList args;
     if (m_kind == Kind::SevenZip)
         args = {QStringLiteral("x"), QStringLiteral("-so"), QStringLiteral("-y"), QStringLiteral("-bd"), passwordArg(password),
-                volumes.first()};
+                QStringLiteral("--"), volumes.first()};
     else
-        args = {QStringLiteral("p"), QStringLiteral("-inul"), passwordArg(password), volumes.first()};
+        args = {QStringLiteral("p"), QStringLiteral("-inul"), passwordArg(password), QStringLiteral("--"), volumes.first()};
     QStringList redacted = args;
     redacted.replaceInStrings(passwordArg(password), QStringLiteral("-p<hidden>"));
 
@@ -524,6 +530,9 @@ qint64 ExternalUnpacker::streamMemberTo(const QStringList& volumes, const QStrin
 
 QString ExternalUnpacker::passwordArg(const QString& password) const
 {
+    // Note: Neither 7z nor unrar supports passing archive passwords via environment
+    // variables, and reading from stdin requires an interactive TTY. -p<password> is
+    // therefore the only non-interactive mechanism; callers redact it from all logs.
     if (!password.isEmpty())
         return QStringLiteral("-p") + password;
 
@@ -568,6 +577,7 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
     QElapsedTimer diskClock;
     diskClock.start();
 
+    constexpr qsizetype kMaxCapturedBytes = 16 * 1024 * 1024;
     for (;;) {
         const bool done = process.waitForFinished(200);
 
@@ -585,8 +595,14 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
         // release's file list in memory. When a caller *is* capturing, the part
         // that matters is at the *front* — a listing's `----------` marker —
         // and trimming from the left would silently return no members at all.
-        if (!captured && tail.size() > 64 * 1024)
+        if (!captured && tail.size() > 64 * 1024) {
             tail = tail.right(32 * 1024);
+        } else if (captured && tail.size() > kMaxCapturedBytes) {
+            process.kill();
+            process.waitForFinished(2'000);
+            error = QStringLiteral("output limit exceeded");
+            break;
+        }
 
         if (done || process.state() == QProcess::NotRunning)
             break;
@@ -624,6 +640,9 @@ int ExternalUnpacker::run(const QStringList& args, const QStringList& redactedAr
     } else {
         tail += process.readAll();
     }
+
+    if (captured && tail.size() > kMaxCapturedBytes)
+        error = QStringLiteral("output limit exceeded");
 
     if (captured)
         *captured = tail;

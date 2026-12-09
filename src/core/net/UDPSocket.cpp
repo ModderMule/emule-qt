@@ -195,20 +195,51 @@ bool UDPSocket::hasControlQueue() const
 
 SocketSentBytes UDPSocket::sendControlData(uint32 maxNumberOfBytesToSend, uint32 /*minFragSize*/)
 {
-    std::lock_guard lock(m_sendLock);
-
+    // Called from the UploadBandwidthThrottler thread.
+    // Do NOT touch m_socket directly here — QUdpSocket belongs to the main thread.
+    // Move budgeted packets into m_sendReadyQueue and flush them on the owning thread.
     SocketSentBytes result;
     result.success = true;
+    bool hasReady = false;
+    {
+        std::lock_guard lock(m_sendLock);
 
-    while (!m_controlQueue.empty() && result.sentBytesControlPackets < maxNumberOfBytesToSend) {
-        auto& pkt = m_controlQueue.front();
+        while (!m_controlQueue.empty() && result.sentBytesControlPackets < maxNumberOfBytesToSend) {
+            auto& pkt = m_controlQueue.front();
 
-        // Bound to one family: the other one has no route from this socket.
-        if (!BindAddress::canReach(pkt.destination.address())) {
+            // Bound to one family: the other one has no route from this socket.
+            if (!BindAddress::canReach(pkt.destination.address())) {
+                m_controlQueue.pop_front();
+                continue;
+            }
+
+            result.sentBytesControlPackets += static_cast<uint32>(pkt.data.size());
+            m_sendReadyQueue.push_back(std::move(pkt));
             m_controlQueue.pop_front();
-            continue;
         }
 
+        hasReady = !m_sendReadyQueue.empty();
+    }
+
+    if (hasReady) {
+        if (QThread::currentThread() == thread())
+            flushSendQueue();
+        else
+            QMetaObject::invokeMethod(this, &UDPSocket::flushSendQueue, Qt::QueuedConnection);
+    }
+
+    return result;
+}
+
+void UDPSocket::flushSendQueue()
+{
+    std::deque<ServerUDPPacket> toSend;
+    {
+        std::lock_guard lock(m_sendLock);
+        toSend.swap(m_sendReadyQueue);
+    }
+
+    for (const auto& pkt : toSend) {
         qint64 sent = 0;
         if (const Address source = IPv6SourcePin::sourceFor(pkt.destination.address());
             source.isNull()) {
@@ -233,15 +264,10 @@ SocketSentBytes UDPSocket::sendControlData(uint32 maxNumberOfBytesToSend, uint32
             // *unconnected* QUdpSocket, so ICMP errors are neither delivered
             // synchronously nor attributable to a prior destination. Dead servers are
             // still reaped via the TCP-connect path (#27) and stat-ping failedCount.
-            m_wouldBlock = true;
-            break;
+            // Continue so a single send error does not drop the rest of the batch.
+            continue;
         }
-
-        result.sentBytesControlPackets += static_cast<uint32>(sent);
-        m_controlQueue.pop_front();
     }
-
-    return result;
 }
 
 // ---------------------------------------------------------------------------

@@ -188,7 +188,9 @@ bool BtAddSource::applyStopAfterMetadata(lt::add_torrent_params& atp, const BtSe
 
 bool BtAddSource::isI2pTracker(const std::string& url)
 {
-    const QString host = QUrl(QString::fromStdString(url)).host();
+    QString host = QUrl(QString::fromStdString(url)).host();
+    while (host.endsWith(u'.'))
+        host.chop(1);
     return host.endsWith(QLatin1StringView(".i2p"), Qt::CaseInsensitive);
 }
 

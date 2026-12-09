@@ -24,6 +24,7 @@
 /// runs it only while a preview is actually open, no more often than
 /// kMinRerunMs, and only when new volumes have sealed since the last run.
 
+#include <QMutex>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -99,7 +100,8 @@ signals:
     void finished(const eMule::usenet::UsenetEncryptedPreviewResult& result);
 
 private:
-    std::unique_ptr<ExternalUnpacker> m_running;
+    QMutex m_runningMutex;
+    std::shared_ptr<ExternalUnpacker> m_running;
     std::atomic<bool> m_cancelled{false};
 };
 

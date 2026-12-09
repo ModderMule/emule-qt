@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <optional>
 
 namespace eMule::usenet {
@@ -58,11 +59,20 @@ std::optional<bool> mp4MoovFirst(const QByteArray& head)
             return true;
         if (type == "mdat")
             return false;
-        if (size == 1 && pos + 16 <= head.size())
+        quint64 header = 8;
+        if (size == 1) {
+            if (pos + 16 > head.size())
+                return false;
             size = qFromBigEndian<quint64>(head.constData() + pos + 8);
-        if (size < 8)
+            header = 16;
+        }
+        const auto remaining = static_cast<quint64>(head.size() - pos);
+        if (size < header
+            || size > static_cast<quint64>(std::numeric_limits<qint64>::max())
+            || size > remaining) {
             return false;
-        pos += qint64(size);
+        }
+        pos += static_cast<qint64>(size);
     }
     return false;
 }
