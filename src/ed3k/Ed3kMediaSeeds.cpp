@@ -190,7 +190,9 @@ void Ed3kMediaSeeds::pump()
         case Ed3kMediaFiles::Fetch::Held:
             continue;
         case Ed3kMediaFiles::Fetch::Failed:
-            return;   // not running: the next tick
+            if (!media.canFetch())
+                return;   // not running: the next tick
+            [[fallthrough]];   // this file only (size, refused download): the others go on
         default:
             // given up, too large or busy: the others first
             m_failed[f.root] = now;

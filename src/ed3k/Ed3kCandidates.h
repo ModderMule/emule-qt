@@ -16,7 +16,9 @@
 ///   torrent  | eD2K file          | the torrent's piece hashes (pieces wholly in the file, or
 ///            | file of a torrent  |   with padding): libtorrent judges what add_piece gives it
 ///
-/// One candidate at a time per download. Unproven it gets kUnproven units (eD2K parts, pieces).
+/// One candidate per other network of a download (was: one at a time); a new one only once every
+/// one in use is proven, so a guess under test is always alone. Unproven it gets kUnproven units
+/// (eD2K parts, pieces), none another candidate fills.
 /// The first unit that passes proves it, the first that fails drops it for good (refused, kept
 /// in candidates.json): its hidden download is deleted, its bytes in unproven parts are gaps
 /// again, the download goes on by its own hash. A proven one that fails later is dropped the
@@ -34,6 +36,12 @@
 /// When (#300): open search results at once when a download starts (a row of another network
 /// found by the same search), the first network lookup after kWarmupMs short of sources, then
 /// again after kLookupLadderMs (persisted per file). A lookup no network could run is no lookup.
+/// #320: the open search results also with enough sources (they cost nothing); only the network
+/// lookups wait for a download short of sources.
+///
+/// Discarded for now (#320): judge "needs a guess" by speed (ETA or rate under a goal, as torrents
+/// by their ETA) instead of the source count: many sources may still be slow. Kept the count:
+/// simpler, and the open search results now come at once anyway.
 
 #include "Ed3kCandidateFeeds.h"
 #include "Ed3kDownloads.h"
@@ -48,6 +56,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -87,6 +96,17 @@ struct CandidateHit {
     [[nodiscard]] QString key() const { return QStringLiteral("%1:%2").arg(int(kind)).arg(QString::fromLatin1(id.toHex())); }
 };
 
+/// A candidate in use, for the GUI (#320).
+struct CandidateInfo {
+    CandidateHit::Kind kind = CandidateHit::Kind::Ed3k;
+    QByteArray id;
+    QString name;
+    bool proven = false;
+    std::uint64_t bytes = 0;    ///< taken from it into the download
+    std::uint64_t rate = 0;     ///< its own network's download rate, bytes/s
+    int sources = -1;           ///< its own network's sources; -1: not known
+};
+
 class Ed3kCandidates : public QObject {
     Q_OBJECT
 
@@ -99,6 +119,8 @@ public:
     static constexpr int kMaxWrong = 3;
     /// Hidden downloads at once.
     static constexpr int kMaxFeeds = 3;
+    /// Candidates of one download at once: one per other network (#320).
+    static constexpr std::size_t kMaxPerDownload = 2;
     /// A download with this many sources needs no guess (pref ed3kCandidateSources).
     // was: static constexpr int kEnoughSources = 3;
     static constexpr int kEnoughSources = 100;
@@ -174,8 +196,13 @@ public:
 
     // -- state ------------------------------------------------------------------
 
-    /// The candidate in use of a download (md4 or root).
+    /// The first candidate in use of a download (md4 or root).
     [[nodiscard]] std::optional<CandidateHit> current(const QByteArray& target) const;
+    /// Every candidate in use of a download (#320).
+    [[nodiscard]] std::vector<CandidateInfo> candidatesOf(const QByteArray& target) const;
+    /// Every download with a candidate in use: target, the download's name, its candidates.
+    void forEachCandidate(const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
+    /// Any candidate of the download proven.
     [[nodiscard]] bool isConfirmed(const QByteArray& target) const;
     [[nodiscard]] bool isRefused(const QByteArray& target, const CandidateHit& hit) const;
     /// The step reached; Done: waits for the next lookup.
@@ -191,6 +218,31 @@ signals:
     void refused(const QByteArray& target, const QString& key);
 
 private:
+    /// One candidate in use (#320: several per download).
+    struct Cand {
+        CandidateHit hit;
+        std::unique_ptr<Ed3kCandidateFeed> feed;   ///< null: an ed3k root (Ed3kEd2kJoin)
+        QString feedDir;                 ///< its folder, used once
+        bool isConfirmed = false;
+        qint64 openedAt = 0;
+        qint64 progressAt = 0;
+        std::uint64_t lastReceived = 0;
+        std::uint64_t bytes = 0;         ///< taken from it
+        std::uint64_t both = 0;          ///< ed3k target: passed MD4 and the root
+        std::set<std::uint64_t> offered; ///< eD2K target: blocks written from the feed, cut at part borders
+        std::set<std::uint32_t> parts;   ///< eD2K target: parts it may write to
+        std::vector<std::uint64_t> units;   ///< ed3k target: the unproven units
+        int lateFails = 0;
+        bool reading = false;
+        bool hashing = false;
+        std::shared_ptr<std::atomic<bool>> hashCancel;
+        bool rootProven = false;         ///< the whole candidate hashed to the root
+        std::set<int> unitPieces;        ///< torrent target, unproven: the pieces it may fill
+        std::map<int, qint64> sent;      ///< torrent target: pieces handed to libtorrent, waiting for its verdict
+        qint64 rateAt = 0;               ///< rate: received() at rateAt
+        std::uint64_t rateBase = 0;
+        std::uint64_t rate = 0;
+    };
     struct Job {
         bool ed3kTarget = false;
         bool torrentTarget = false;      ///< a file of a torrent (#300)
@@ -205,24 +257,10 @@ private:
         std::uint64_t generation = 0;    ///< of the search
         std::deque<CandidateHit> hits;
         std::set<QString> tried;         ///< this lookup
-        std::optional<CandidateHit> current;
-        std::unique_ptr<Ed3kCandidateFeed> feed;   ///< null: an ed3k root (Ed3kEd2kJoin)
-        QString feedDir;                 ///< its folder, used once
-        bool isConfirmed = false;
-        qint64 openedAt = 0;
-        qint64 progressAt = 0;
-        std::uint64_t lastReceived = 0;
-        std::uint64_t bytes = 0;         ///< taken
-        std::uint64_t both = 0;          ///< ed3k target: of the candidate in use, passed MD4 and the root
-        std::set<std::uint64_t> offered; ///< eD2K target: blocks written from the feed, cut at part borders
-        std::set<std::uint32_t> parts;   ///< eD2K target: parts it may write to
-        std::vector<std::uint64_t> units;   ///< ed3k target: the unproven units
-        int lateFails = 0;
+        // was: one candidate (current, feed, isConfirmed … here); #320: one per other network
+        std::vector<std::unique_ptr<Cand>> cands;
+        std::uint64_t bytes = 0;         ///< taken, all candidates
         int wrong[3] = {};
-        bool reading = false;
-        bool hashing = false;
-        std::shared_ptr<std::atomic<bool>> hashCancel;
-        bool rootProven = false;         ///< the whole candidate hashed to the root
         qint64 retryAt = 0;              ///< no lookup before (none could run)
         bool ranNetwork = false;         ///< this lookup asked a network
         bool memoryDone = false;         ///< open search results looked at, once per job
@@ -234,8 +272,22 @@ private:
         int pieceCount = 0;
         std::uint64_t torrentTotal = 0;
         std::vector<CandidateRange> pads;   ///< padding files (zeros), torrent space
-        std::set<int> unitPieces;        ///< unproven: the pieces it may fill
-        std::map<int, qint64> sent;      ///< pieces handed to libtorrent, waiting for its verdict
+
+        [[nodiscard]] bool anyConfirmed() const
+        {
+            return std::ranges::any_of(cands, [](const auto& c) { return c->isConfirmed; });
+        }
+        [[nodiscard]] Cand* candOf(const QString& key) const
+        {
+            const auto it = std::ranges::find_if(cands, [&key](const auto& c) { return c->hit.key() == key; });
+            return it == cands.end() ? nullptr : it->get();
+        }
+        /// the ed3k root of an eD2K download (Ed3kEd2kJoin's)
+        [[nodiscard]] Cand* rootCand() const
+        {
+            const auto it = std::ranges::find_if(cands, [](const auto& c) { return !c->feed; });
+            return it == cands.end() ? nullptr : it->get();
+        }
     };
     struct Piece {
         int index = 0;
@@ -262,31 +314,43 @@ private:
     void onFound(const QByteArray& target, std::uint64_t generation, Hits hits);
     /// The next hit opened; false: none left.
     bool openNext(Job& job, qint64 now);
+    /// Another candidate may be opened beside those in use: all proven, room left (#320).
+    [[nodiscard]] static bool roomForMore(const Job& job);
     /// The early ALIAS of an ed3k download's eD2K candidate, when enough passed both hashes.
-    void publishAlias(Job& job);
+    void publishAlias(Job& job, Cand& cand);
     [[nodiscard]] bool wanted(const Job& job, const CandidateHit& hit) const;
-    void pump(Job& job, qint64 now);
-    void allow(Job& job);
-    void readMore(Job& job);
+    /// false: @p cand was dropped
+    bool pump(Job& job, Cand& cand, qint64 now);
+    void allow(Job& job, Cand& cand);
+    /// What another candidate of the job is told to fetch: of @p n proven ones, @p i's share.
+    [[nodiscard]] static std::pair<std::size_t, std::size_t> shareOf(const Job& job, const Cand& cand);
+    /// ed3k target: the proven feeds' busy ranges to the download (left to them)
+    void fetchedElsewhere(Job& job);
+    void readMore(Job& job, Cand& cand);
     void onRead(const QByteArray& target, const QString& key, std::vector<Chunk> chunks);
-    void hashWhole(Job& job);
+    void hashWhole(Job& job, Cand& cand);
     /// torrent target: the job of one file, from the layout; false: no piece of it can be judged
     bool setupTorrent(Job& job, const QString& id, int fileIndex) const;
     /// torrent target: pieces of the file whose bytes are all in it or padding
     [[nodiscard]] std::pair<int, int> usablePieces(const Job& job) const;
     [[nodiscard]] CandidateRange pieceInFile(const Job& job, int piece) const;
-    /// torrent target: the pieces it may fill now (missing, not handed on yet)
-    [[nodiscard]] std::vector<int> openPieces(const Job& job) const;
-    void allowTorrent(Job& job);
-    void readPieces(Job& job);
+    /// torrent target: the pieces @p cand may fill now (missing, not handed on yet, no other
+    /// one's under test)
+    [[nodiscard]] std::vector<int> openPieces(const Job& job, const Cand& cand) const;
+    void allowTorrent(Job& job, Cand& cand);
+    void readPieces(Job& job, Cand& cand);
     void onPiecesRead(const QByteArray& target, const QString& key, std::vector<Piece> pieces);
     void onPieceResult(const QString& id, int piece, bool passed);
-    /// The chunk at @p offset into the eD2K part file, inside job.parts.
-    void writeToPartFile(Job& job, const Chunk& chunk);
-    void confirm(Job& job);
-    void wrong(Job& job, const QString& why);
-    /// Drops the candidate in use. @p unproven: its bytes in unproven parts go too.
-    void dropCurrent(Job& job, bool unproven);
+    /// The chunk at @p offset into the eD2K part file, inside cand.parts.
+    void writeToPartFile(Job& job, Cand& cand, const Chunk& chunk);
+    void confirm(Job& job, Cand& cand);
+    void wrong(Job& job, Cand& cand, const QString& why);
+    /// Drops @p cand (gone after). @p unproven: its bytes in unproven parts go too.
+    void dropCand(Job& job, Cand& cand, bool unproven);
+    /// Every candidate of the job, each unproven one's bytes too.
+    void dropAll(Job& job, bool everything = false);
+    /// The candidates proven in an earlier run (candidates.json).
+    [[nodiscard]] std::vector<CandidateHit> keptProven(const Job& job) const;
     void endJob(const QByteArray& target);
     /// false: there but not readable (Windows: a virus scanner has it)
     bool load(int tries);

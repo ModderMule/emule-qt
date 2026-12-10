@@ -2346,6 +2346,10 @@ void DownloadQueue::onEntityRemoved(PartFile* file)
     if (file == m_lastUdpFile)
         m_lastUdpFile = nullptr;
 
+    // Not MFC: stale per-file stamps would pass to a new file at the same address
+    if (m_clientList)
+        m_clientList->forEachClient([file](UpDownClient* c) { c->forgetPartFile(file); });
+
     // Part files are shared files now, so a file leaving the queue has to leave the
     // shared map with it — the caller deletes the object next, and a stale pointer in
     // SharedFileList::m_map would be read by the next server offer or Kad publish.

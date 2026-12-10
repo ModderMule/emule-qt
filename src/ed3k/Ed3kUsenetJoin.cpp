@@ -100,6 +100,7 @@ struct Ed3kUsenetJoin::Post {
         std::optional<QDeadlineTimer> holdUntil;
         bool readHeld = false;   ///< sealing waited for reads of the item
         bool claimSearched = false;
+        bool usenetArticleSeen = false;   ///< usenet.md §4.2: >= 1 valid article fetched from Usenet
         int rehashTries = 0;
         /// ACCEPT_RANGEs merged: they come per block, an article across two blocks is
         /// only accepted inside their union (acceptExternalRange: wholly inside)
@@ -435,6 +436,8 @@ void Ed3kUsenetJoin::onArticleDecoded(const QString& itemId, int fileIndex, qint
     if (tag != 0)
         m_serverKeys.insert(tag, serverKey);
 
+    if (crcOk && std::size_t(fileIndex) < post->members.size())
+        post->members[std::size_t(fileIndex)].usenetArticleSeen = true;
     if (crcOk && !rawYbeginLine.isEmpty()) {
         const auto ok = post->join.ybegin(std::uint64_t(fileIndex), idView,
                                           std::string_view(rawYbeginLine.constData(), std::size_t(rawYbeginLine.size())));
@@ -465,12 +468,39 @@ void Ed3kUsenetJoin::onFilesRepaired(const QString& itemId, const QList<int>& fi
 {
     const auto post = findPost(itemId);
     auto* e = m_session.engine();
+    const auto* item = m_queue.findItem(itemId);
     if (!post || !e)
         return;
+    // usenet.md §4.2: repair packets verify a claim only when fetched from Usenet via NZB message IDs
+    bool usenetPar2 = false;
+    if (item) {
+        const auto isPar2 = [](const QString& n) {
+            return n.endsWith(QLatin1String(".par2"), Qt::CaseInsensitive);
+        };
+        for (int i = 0; i < item->nzb.files.size() && std::size_t(i) < post->members.size(); ++i) {
+            if (!post->members[std::size_t(i)].usenetArticleSeen)
+                continue;
+            const auto mem = post->join.member(std::uint64_t(i));
+            const QString memName = mem ? QString::fromStdString(mem->name) : QString();
+            if (isPar2(item->nzb.files.at(i).fileName) || isPar2(memName)) {
+                usenetPar2 = true;
+                break;
+            }
+        }
+    }
     for (const int f : fileIndices) {
         auto p = findPost(itemId);
         if (!p)
             break;
+        const bool memberHasUsenet = f >= 0 && std::size_t(f) < p->members.size()
+                                     && p->members[std::size_t(f)].usenetArticleSeen;
+        if (!p->link && !memberHasUsenet && !usenetPar2) {
+            // usenet.md §4.2: expired NZB with neither articles nor Usenet-fetched .par2 cannot verify ALIAS
+            reportProblem(itemId, f,
+                          tr("ed3k: \"%1\" has no Usenet articles or Usenet-fetched PAR2 files to verify its ALIAS")
+                              .arg(postName(itemId)));
+            continue;
+        }
         auto reads = p->join.memberRepaired(e, std::uint64_t(f));
         if (!reads) {
             logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k usenet: repaired file %1 of %2 not taken (error %3)")
@@ -1468,8 +1498,21 @@ void Ed3kUsenetJoin::setRefused(const QString& itemId, const ffi::Root& root, bo
         post->listRoot.reset();
     }
     if (fromLink) {
-        // §4.1: nobody to blame; the post goes on from Usenet, BLAKE3 still the judge
+        // usenet.md §6: invalid/mismatched <meta type="ed3k"> is ignored and client starts as §4.2
         reportProblem(itemId, -1, tr("ed3k: the ed3k link of \"%1\" names no post set of it").arg(postName(itemId)));
+        if (const auto post = findPost(itemId)) {
+            post->link.reset();
+            auto* e = m_session.engine();
+            const auto* item = m_queue.findItem(itemId);
+            if (e && item && !item->nzb.files.isEmpty()) {
+                if (auto fresh = ffi::UsenetJoin::create(*e, nzbSegments(item->nzb), std::nullopt)) {
+                    post->join = std::move(*fresh);
+                    if (auto search = ffi::UsenetSearch::create(post->join))
+                        post->search.emplace(std::move(*search));
+                    startPostSearch(itemId);
+                }
+            }
+        }
         return;
     }
     // §4.2 step 2, §8: its publishers blamed, the next set tried; none left: `nzb-file`

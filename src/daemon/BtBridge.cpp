@@ -2,6 +2,7 @@
 
 #include "BandwidthCoordinator.h"
 #include "BtCreateBridge.h"
+#include "Ed3kBridge.h"
 #include "Ed3kUploadsBridge.h"
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
@@ -145,7 +146,7 @@ QList<int> wantedFilesOf(const IpcMessage& msg)
 
 QCborMap toCbor(const bt::BtTorrentRow& r)
 {
-    return QCborMap{
+    QCborMap m{
         {QStringLiteral("id"), r.id},
         {QStringLiteral("name"), r.name},
         {QStringLiteral("savePath"), r.savePath},
@@ -192,6 +193,9 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("moveProgress"), r.moveProgress},
         {QStringLiteral("ed3kJoined"), Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id)},
     };
+    // #320: its files' candidate files (Networks column)
+    Ed3kBridge::appendTorrentCandidates(m, r.id);
+    return m;
 }
 
 QCborMap optionsToCbor(const bt::BtTorrentOptions& o)
@@ -339,6 +343,8 @@ QCborMap detailsToCbor(const QString& id)
         {QStringLiteral("peers"), peers},
         // joined with ed3k: its ed3k sources (Ed3kUploadsBridge::jobSources rows)
         {QStringLiteral("ed3kPeers"), Ed3kUploadsBridge::jobSources(QStringLiteral("torrent"), id)},
+        // #320: its files' candidate files as peers
+        {QStringLiteral("candidates"), Ed3kBridge::torrentCandidateSources(id)},
         {QStringLiteral("trackers"), trackers},
         {QStringLiteral("availabilityMap"), s_session->availabilityMap(id)},
     };

@@ -220,7 +220,8 @@ void TorrentListsPane::refresh()
 void TorrentListsPane::applyDetails(const QCborMap& details)
 {
     m_stack->setCurrentWidget(m_tabs);
-    applyPeers(details.value(QStringLiteral("peers")).toArray(), details.value(QStringLiteral("ed3kPeers")).toArray());
+    applyPeers(details.value(QStringLiteral("peers")).toArray(), details.value(QStringLiteral("ed3kPeers")).toArray(),
+               details.value(QStringLiteral("candidates")).toArray());
     applyTrackers(details.value(QStringLiteral("trackers")).toArray());
     applyFiles(details.value(QStringLiteral("files")).toArray());
 }
@@ -388,7 +389,7 @@ void TorrentListsPane::showNote(const QString& text)
     m_stack->setCurrentWidget(m_note);
 }
 
-void TorrentListsPane::applyPeers(const QCborArray& peers, const QCborArray& ed3kPeers)
+void TorrentListsPane::applyPeers(const QCborArray& peers, const QCborArray& ed3kPeers, const QCborArray& candidates)
 {
     // In place by address, so the selection survives the poll
     QHash<QString, QTreeWidgetItem*> existing = itemsByKey(m_peers);
@@ -456,6 +457,40 @@ void TorrentListsPane::applyPeers(const QCborArray& peers, const QCborArray& ed3
         setCell(item, PeerUploaded, QString(), QVariant::fromValue(qint64(0)), true);
         setCell(item, PeerSource, QStringLiteral("ed3k"));
         item->setToolTip(PeerClient, e.toolTip());
+    }
+    // #320: candidate files of other networks: the candidate client icon in the lock column
+    for (const auto& v : candidates) {
+        const QCborMap m = v.toMap();
+        const auto net = candidateNetOf(m.value(QStringLiteral("candNet")).toString());
+        if (!net)
+            continue;
+        const QString key = m.value(QStringLiteral("userHash")).toString();
+        QTreeWidgetItem* item = existing.take(key);
+        if (!item) {
+            item = new SortableTreeItem(m_peers);
+            item->setData(0, kKeyRole, key);
+        }
+        const bool proven = m.value(QStringLiteral("candProven")).toBool();
+        const qint64 rate = m.value(QStringLiteral("datarate")).toInteger();
+        const qint64 taken = m.value(QStringLiteral("transferredDown")).toInteger();
+        const QString name = m.value(QStringLiteral("userName")).toString();
+        const QString tip = candidateText(*net, proven) + u'\n' + name;
+        item->setIcon(PeerLock, candidateClientIcon(*net, proven));
+        item->setData(PeerLock, SortRole, 4);
+        item->setToolTip(PeerLock, tip);
+        setCell(item, PeerUp, QString(), QVariant::fromValue(qint64(0)), true);
+        setCell(item, PeerDown, rateText(rate), QVariant::fromValue(rate), true);
+        setCell(item, PeerProgress, QString(), 0.0, true);
+        setCell(item, PeerStatus, proven ? tr("Candidate, proven") : tr("Candidate, under test"));
+        item->setToolTip(PeerStatus, QString());
+        setCell(item, PeerAddress, QString());
+        setFlag(item, PeerAddress, QString());
+        item->setToolTip(PeerAddress, QString());
+        setCell(item, PeerClient, name);
+        item->setToolTip(PeerClient, tip);
+        setCell(item, PeerDownloaded, formatByteSize(taken), QVariant::fromValue(taken), true);
+        setCell(item, PeerUploaded, QString(), QVariant::fromValue(qint64(0)), true);
+        setCell(item, PeerSource, transferNetsText({transferNetOf(*net)}));
     }
     qDeleteAll(existing);
     m_peers->setSortingEnabled(true);

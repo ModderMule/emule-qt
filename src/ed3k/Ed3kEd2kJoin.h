@@ -89,6 +89,8 @@ public:
     [[nodiscard]] Pair pairOf(const QByteArray& md4) const;
     /// Bytes written into the part file from ed3k.
     [[nodiscard]] std::uint64_t ed3kBytes(const QByteArray& md4) const;
+    /// Parts an untrusted root guess of @p md4 may fill (no other candidate's, #320); empty: none.
+    [[nodiscard]] std::set<std::uint32_t> candidatePartsOf(const QByteArray& md4) const;
     /// What File Details shows for a tracked file.
     struct FileInfo {
         std::optional<ffi::Root> root;

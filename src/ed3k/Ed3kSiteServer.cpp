@@ -213,17 +213,16 @@ void Ed3kSiteServer::onRequest(const QHttpServerRequest& req, QHttpServerRespond
     }
     p->key = host->key;
     p->id = QByteArray(host->text.data(), qsizetype(host->text.size()));
-    m_names.siteShown(p->key, p->id);   // §6.1: followed while shown (or held)
+    const bool crossSiteNav = ffi::siteIsCrossSiteSetNav(kind, viewOf(method), viewOf(fetchSite),
+                                                         viewOf(req.value("sec-fetch-mode")),
+                                                         viewOf(req.value("sec-fetch-user"))).value_or(false);
     const QByteArray manifest = m_names.siteManifest(p->key, p->id);
     if (!manifest.isEmpty()) {
-        // one kept from an earlier run: followed for the user, for a newer version (§6.2)
-        // if (p->user && !m_names.siteFollowed(p->key, p->id))
-        //     (void)m_names.followSite(p->key, p->id);
-        // §6.1 (#16): MUST follow while shown, so on any request; a held site not followed has
-        // its head checked before a member is served (60 s, then 504)
-        if (!m_names.siteFollowed(p->key, p->id))
+        m_names.siteShown(p->key, p->id);   // §6.1: followed while shown (or held)
+        // §6.2: unconfirmed cross-site navigation serves a held set without triggering network lookups
+        if (!crossSiteNav && !m_names.siteFollowed(p->key, p->id))
             (void)m_names.followSite(p->key, p->id);
-        if (m_names.siteHeadPending(p->key, p->id)) {
+        if (!crossSiteNav && m_names.siteHeadPending(p->key, p->id)) {
             p->headWait = true;
             park(std::move(p));
             return;
@@ -231,11 +230,13 @@ void Ed3kSiteServer::onRequest(const QHttpServerRequest& req, QHttpServerRespond
         servePage(std::move(p), manifest);
         return;
     }
+    // §6.2: unconfirmed cross-site navigation to an unheld set is rejected (403), never fetched
+    if (crossSiteNav) {
+        answer(p->responder, 403, {}, kPlain, p->head);
+        return;
+    }
+    m_names.siteShown(p->key, p->id);   // §6.1: followed while shown (or held)
     // a set not held is fetched only for the user (§6.2)
-    // was: followed for the user, else 404 (503 when the follow failed); now siteSetStatus
-    // (§6.3, batch 11 ruling #9): wait for the manifest, 504 after 60 s, 503 when not fetched
-    // if (p->user)
-    //     (void)m_names.followSite(p->key, p->id);
     if (p->user && m_names.followSite(p->key, p->id))
         m_fetching.try_emplace(fetchKey(p->key, p->id), nowS());
     p->parkedAt = nowMs();

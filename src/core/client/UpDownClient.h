@@ -1169,6 +1169,8 @@ public:
                            PartFile* toFile = nullptr, bool allowSame = true,
                            bool isAboutToAsk = false);
     void dontSwapTo(PartFile* file);
+    /// Drop per-file swap/reask stamps of a file leaving the queue (address may be reused)
+    void forgetPartFile(const PartFile* file);
     void removeFileFromOtherLists(PartFile* file);
     /// Drop every A4AF link, on this side and on each file's.
     void removeFromAllOtherLists();
@@ -1657,6 +1659,8 @@ private:
     bool m_helloAnswerPending = false;
     bool m_pendingFileRequest = false;
     bool m_incomingConnection = false;
+    /// An OP_HELLO was parsed on this object: later ones never merge it into a known client
+    bool m_helloSeen = false;
     bool m_addNextConnect = false;
     bool m_sourceExchangeSwapped = false;
     bool m_secIdentSent = false;

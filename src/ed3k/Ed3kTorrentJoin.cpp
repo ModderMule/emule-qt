@@ -509,11 +509,24 @@ void Ed3kTorrentJoin::onBlobFetched(const QString& owner, int member, const ffi:
     if (!j || member != kSetManifest)
         return;
     if (j->link && root == *j->link) {
-        // §4.1: the manifest of the link
-        if (!setManifest(owner, spanOf(data)))
-            reportProblem(owner, -1, tr("ed3k: the ed3k link of \"%1\" names no set of this torrent").arg(name(owner)));
-        else
+        // torrent.md §7: manifest must pass §3 and match magnet's btih; else ignore xs and fall back to §4.2
+        if (setManifest(owner, spanOf(data))) {
             keepBlob(owner, data, name(owner), root);
+            return;
+        }
+        reportProblem(owner, -1, tr("ed3k: the ed3k link of \"%1\" names no set of this torrent").arg(name(owner)));
+        j->link.reset();
+        j->linkSize = 0;
+        if (auto* e = m_session.engine()) {
+            const QByteArray infoDict = m_bt.infoSection(owner);
+            if (!infoDict.isEmpty()) {
+                if (auto fresh = ffi::Torrent::create(*e, spanOf(infoDict), std::nullopt)) {
+                    j->torrent = std::move(*fresh);
+                    updateJudging(*j);
+                    startSetSearch(owner);
+                }
+            }
+        }
         return;
     }
     // was: §4.2 a set a record claims, here; now onSetManifest (the base routes it)

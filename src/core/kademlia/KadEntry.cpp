@@ -768,6 +768,18 @@ uint16 KeyEntry::addRemoveAICHHash(const QByteArray& hash, bool add)
     if (!add)
         return kNoAICHHash;
 
+    // Not MFC: reuse a slot no publisher references any more (popularity is the
+    // ref count; publishers capped at 100 < 255), so a publisher flipping its hash
+    // cannot grow the list without bound nor reach index kNoAICHHash.
+    for (std::size_t i = 0; i < m_aichHashPopularity.size(); ++i) {
+        if (m_aichHashPopularity[i] == 0) {
+            m_aichHashes[i] = hash;
+            m_aichHashPopularity[i] = 1;
+            return static_cast<uint16>(i);
+        }
+    }
+    if (m_aichHashes.size() >= kNoAICHHash)
+        return kNoAICHHash;
     m_aichHashes.push_back(hash);
     m_aichHashPopularity.push_back(1);
     return static_cast<uint16>(m_aichHashes.size() - 1);

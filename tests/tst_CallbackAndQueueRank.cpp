@@ -432,6 +432,8 @@ private slots:
     void udpReaskViaCallback_heldBackOverTheRelayLimit();
     // A4AF swap between two files
     void swapToAnotherFile_swapsSourceAndTracksA4AF();
+    // Multipacket answer whose status swaps the source: later sub-answers stay on the old file
+    void multiPacketAnswer_swapMidPacketKeepsAichOffNewFile();
     // LowID callback completion — inbound socket attaches to the waiting source
     void lowIdCallback_attachesInboundSocketToWaitingSource();
     void natRendezvous_startsWhenBothFirewalled();
@@ -1345,6 +1347,73 @@ void tst_CallbackAndQueueRank::swapToAnotherFile_swapsSourceAndTracksA4AF()
     QCOMPARE(client->remoteQueueRank(), 0u);
 
     // Cleanup
+    m_downloadQueue->removeSource(client);
+    m_clientList->removeClient(client);
+    m_downloadQueue->removeFile(fileA);
+    m_downloadQueue->removeFile(fileB);
+}
+
+// ===========================================================================
+// OP_MULTIPACKETANSWER: the OP_FILESTATUS sub-answer finds no needed part and swaps the
+// source to its A4AF file; the AICH sub-answer after it is still about the first file.
+// MFC snapshots reqfile before the loop (ListenSocket.cpp:1060-1108). Reading m_reqFile
+// voted file A's AICH root into file B.
+// ===========================================================================
+
+void tst_CallbackAndQueueRank::multiPacketAnswer_swapMidPacketKeepsAichOffNewFile()
+{
+    std::array<uint8, 16> hashA{};
+    std::memset(hashA.data(), 0xA3, 16);
+    std::array<uint8, 16> hashB{};
+    std::memset(hashB.data(), 0xB3, 16);
+
+    auto* fileA = new PartFile();
+    fileA->setFileName(QStringLiteral("mpA.bin"));
+    fileA->setFileSize(EMFileSize(1024 * 1024));
+    fileA->setFileHash(hashA.data());
+    QVERIFY(fileA->createPartFile(m_tmpDir->filePath(QStringLiteral("temp"))));
+    m_downloadQueue->addDownload(fileA);
+
+    auto* fileB = new PartFile();
+    fileB->setFileName(QStringLiteral("mpB.bin"));
+    fileB->setFileSize(EMFileSize(2 * 1024 * 1024));
+    fileB->setFileHash(hashB.data());
+    QVERIFY(fileB->createPartFile(m_tmpDir->filePath(QStringLiteral("temp"))));
+    m_downloadQueue->addDownload(fileB);
+
+    auto* client = new UpDownClient();
+    client->setUserIDHybrid(htonl(0x7F000001));
+    client->setConnectAddress(Address::fromNetworkOrder(0x7F000001));
+    client->setUserPort(4663);
+    client->setReqFile(fileA);
+    fileA->addSource(client);
+    client->addRequestForAnotherFile(fileB);
+    client->setDownloadState(DownloadState::Connected);
+    m_clientList->addClient(client);
+
+    // hash A, OP_FILESTATUS (no part), OP_AICHFILEHASHANS
+    SafeMemFile data;
+    data.writeHash16(hashA.data());
+    data.writeUInt8(OP_FILESTATUS);
+    data.writeUInt16(fileA->ed2kPartCount());
+    for (int i = 0; i < (fileA->ed2kPartCount() + 7) / 8; ++i)
+        data.writeUInt8(0);
+    data.writeUInt8(OP_AICHFILEHASHANS);
+    for (int i = 0; i < 20; ++i)
+        data.writeUInt8(static_cast<uint8>(0x51 + i));
+    const QByteArray packet = data.buffer();
+
+    QVERIFY(QMetaObject::invokeMethod(client, "onExtPacketReceived", Qt::DirectConnection,
+                                      Q_ARG(const uint8*, reinterpret_cast<const uint8*>(packet.constData())),
+                                      Q_ARG(uint32, static_cast<uint32>(packet.size())),
+                                      Q_ARG(uint8, OP_MULTIPACKETANSWER)));
+
+    // The status swapped it (the scenario)...
+    QCOMPARE(client->reqFile(), fileB);
+    // ...and file A's AICH root did not land on file B's source
+    QVERIFY2(client->reqFileAICHHash() == nullptr,
+             "AICH sub-answer for file A was applied after the swap to file B");
+
     m_downloadQueue->removeSource(client);
     m_clientList->removeClient(client);
     m_downloadQueue->removeFile(fileA);

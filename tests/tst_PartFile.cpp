@@ -109,6 +109,9 @@ private slots:
     void requestContainerCheckReadsOffTheMainThread();
     void rightFileHasHigherPrio_ordering();
     void writePartStatus_basic();
+    void writePartStatus_bufferedPartIsNotAdvertised();
+    void loadPartFile_discardsAHashsetNotMatchingTheFileHash();
+    void savePartFile_keepsCountersPast4GiB();
     void validSourcesCount_countsMfcStates();
     void updatePartsInfo_rebuildsFrequencyAndCompleteCount();
     void lastSeenComplete_setWhenEveryPartHasASource();
@@ -2461,6 +2464,7 @@ struct TwoPartFixture {
         hashSet.resize(2);
         KnownFile::createHashFromMemory(data.data(), PARTSIZE, hashSet[0].data(), nullptr);
         KnownFile::createHashFromMemory(data.data() + PARTSIZE, kTail, hashSet[1].data(), nullptr);
+        pf.fileIdentifier().calculateMD4HashByHashSet(false, false);   // a reload checks the set
     }
 
     void write(uint64 start, uint64 end, const uint8* from = nullptr)
@@ -2729,6 +2733,9 @@ void tst_PartFile::uniqueDestination_followsMfcsNaming()
              QStringLiteral("/in.d/a.tar(1).gz"));
     QCOMPARE(with(QStringLiteral("/in.d/noext"), {QStringLiteral("/in.d/noext")}),
              QStringLiteral("/in.d/noext(1)"));
+    // Windows-style separators: a dot in the folder is not the extension
+    QCOMPARE(with(QStringLiteral("C:\\in.d\\noext"), {QStringLiteral("C:\\in.d\\noext")}),
+             QStringLiteral("C:\\in.d\\noext(1)"));
 }
 
 // C65: "Allocate full file size" had no reader.
@@ -3171,6 +3178,129 @@ void tst_PartFile::createdDate_survivesReload()
     PartFile loaded;
     QCOMPARE(loaded.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
     QCOMPARE(qint64(loaded.createdDate()), born.toSecsSinceEpoch());
+}
+
+// MFC WritePartStatus asks IsCompleteBD: a part still in the write buffer is not
+// on disk, so it is not offered yet.
+void tst_PartFile::writePartStatus_bufferedPartIsNotAdvertised()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/bufstatus");
+    QDir().mkpath(tempDir);
+    PartFile pf;
+    pf.setFileSize(PARTSIZE + 1000);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+
+    const auto data = makePattern(1000);
+    pf.writeToBuffer(1000, data.data(), PARTSIZE, PARTSIZE + 999, nullptr);
+    QVERIFY(pf.isComplete(1));   // the gap is gone already
+
+    const auto partBits = [&pf] {
+        SafeMemFile f;
+        pf.writePartStatus(f);
+        f.seek(0, 0);
+        [[maybe_unused]] const uint16 count = f.readUInt16();
+        return f.readUInt8();
+    };
+    QCOMPARE(partBits() & 0x02, 0);
+
+    pf.flushBuffer();
+    QCOMPARE(partBits() & 0x02, 0x02);
+}
+
+// M9: MFC LoadMD4HashsetFromFile(file, false) checks the set against the file hash.
+// A damaged set failed every part and banned the senders; now it is asked for anew.
+void tst_PartFile::loadPartFile_discardsAHashsetNotMatchingTheFileHash()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/badhashset");
+    QDir().mkpath(tempDir);
+    PartFile pf;
+    pf.setFileName(QStringLiteral("hashset.bin"));
+    pf.setFileSize(PARTSIZE * 2 + 100);
+    QVERIFY(pf.createPartFile(tempDir));
+    auto& hashSet = pf.fileIdentifier().getRawMD4HashSet();
+    hashSet.resize(3);
+    for (size_t i = 0; i < hashSet.size(); ++i)
+        hashSet[i].fill(static_cast<uint8>(0x30 + i));
+    QVERIFY(pf.fileIdentifier().calculateMD4HashByHashSet(false, false));
+    QVERIFY(pf.fileIdentifier().hasExpectedMD4HashCount());
+    QVERIFY(pf.savePartFile());
+    BackgroundFileWriter::instance().flush();
+
+    {
+        PartFile good;
+        QCOMPARE(good.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
+        QVERIFY(!good.isMD4HashsetNeeded());
+        QCOMPARE(good.fileIdentifier().getAvailableMD4PartHashCount(), uint16{3});
+    }
+    BackgroundFileWriter::instance().flush();   // the destructor's save lands first
+
+    // version, date, file hash, count, then the first part hash
+    QFile met(tempDir + u'/' + pf.partMetFileName());
+    QVERIFY(met.open(QIODevice::ReadWrite));
+    QByteArray raw = met.readAll();
+    QCOMPARE(raw.mid(1 + 4 + 16 + 2, 16), QByteArray(16, '\x30'));
+    raw[1 + 4 + 16 + 2] = '\x31';
+    QVERIFY(met.seek(0));
+    QCOMPARE(met.write(raw), raw.size());
+    met.close();
+
+    PartFile bad;
+    QCOMPARE(bad.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
+    QVERIFY(md4equ(bad.fileHash(), pf.fileHash()));
+    QVERIFY(bad.isMD4HashsetNeeded());
+    QCOMPARE(bad.fileIdentifier().getAvailableMD4PartHashCount(), uint16{0});
+}
+
+// L6: MFC writes FT_CORRUPTED/FT_COMPRESSION as uint64 for large files; a uint32
+// cut them at 4 GiB on every save.
+void tst_PartFile::savePartFile_keepsCountersPast4GiB()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/bigcounters");
+    QDir().mkpath(tempDir);
+    PartFile pf;
+    pf.setFileName(QStringLiteral("counters.bin"));
+    pf.setFileSize(10000);
+    const uint8 hash[16] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+    pf.setFileHash(hash);
+    QVERIFY(pf.createPartFile(tempDir));
+    QVERIFY(pf.savePartFile());
+    BackgroundFileWriter::instance().flush();
+
+    // Append both as uint64 tags (no hashset: the tag count is at 1 + 4 + 16 + 2)
+    const uint64 loss = uint64{5} << 30;
+    const uint64 gain = uint64{6} << 30;
+    const QString metPath = tempDir + u'/' + pf.partMetFileName();
+    QFile met(metPath);
+    QVERIFY(met.open(QIODevice::ReadWrite));
+    QByteArray raw = met.readAll();
+    uint32 count = 0;
+    std::memcpy(&count, raw.constData() + 23, 4);
+    count += 2;
+    std::memcpy(raw.data() + 23, &count, 4);
+    const auto tag64 = [](uint8 id, uint64 value) {
+        QByteArray tag;
+        tag.append(static_cast<char>(TAGTYPE_UINT64 | 0x80));
+        tag.append(static_cast<char>(id));
+        tag.append(reinterpret_cast<const char*>(&value), 8);
+        return tag;
+    };
+    raw += tag64(FT_CORRUPTED, loss) + tag64(FT_COMPRESSION, gain);
+    QVERIFY(met.seek(0));
+    QCOMPARE(met.write(raw), raw.size());
+    met.close();
+
+    PartFile loaded;
+    QCOMPARE(loaded.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
+    QCOMPARE(loaded.corruptionLoss(), loss);
+    QCOMPARE(loaded.compressionGain(), gain);
+    QVERIFY(loaded.savePartFile());
+    BackgroundFileWriter::instance().flush();
+
+    PartFile again;
+    QCOMPARE(again.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
+    QCOMPARE(again.corruptionLoss(), loss);
+    QCOMPARE(again.compressionGain(), gain);
 }
 
 QTEST_GUILESS_MAIN(tst_PartFile)

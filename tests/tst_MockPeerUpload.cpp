@@ -42,6 +42,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QPointer>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -69,6 +71,9 @@ constexpr uint16 kFriendPeerPort2 = 4782;
 constexpr uint16 kSessionPeerPort = 4792;
 constexpr uint16 kFullBlockPeerPort  = 4802;   // one per data row of the full-block test
 constexpr uint16 kFullBlockPeerPort2 = 4812;
+constexpr uint16 kBuddyClaimPeerPort = 4822;
+constexpr uint16 kSocketSwapPeerPort = 4832;
+constexpr uint16 kSecondHelloPeerPort = 4842;
 
 /// UploadPipelineFixture publishes neither of these globals, and it is shared with
 /// tst_HttpCacheMultiPeer, so the friend tests install them for their own duration only —
@@ -121,6 +126,9 @@ private slots:
     void uploadFlow_sessionUpAndCreditsAreCounted();
     void uploadFlow_threeFullBlocksAllServed_data();
     void uploadFlow_threeFullBlocksAllServed();
+    void buddyClaim_dispatchedFromSocket();
+    void socketSwap_slotSocketRegisteredWithThrottler();
+    void secondHello_neverRetiresQueuedClient();
     void cleanupTestCase();
 
 private:
@@ -166,6 +174,9 @@ private:
     std::array<uint8, 16> m_friendUserHash2{};
     std::array<uint8, 16> m_sessionUserHash{};
     std::array<std::array<uint8, 16>, 2> m_fullBlockUserHash{};
+    std::array<uint8, 16> m_buddyClaimUserHash{};
+    std::array<uint8, 16> m_socketSwapUserHash{};
+    std::array<uint8, 16> m_secondHelloUserHash{};
 };
 
 // ---------------------------------------------------------------------------
@@ -196,6 +207,9 @@ void tst_MockPeerUpload::initTestCase()
         b = static_cast<uint8>(dist(rng));
     for (auto& h : m_fullBlockUserHash)
         for (auto& b : h)
+            b = static_cast<uint8>(dist(rng));
+    for (auto* h : {&m_buddyClaimUserHash, &m_socketSwapUserHash, &m_secondHelloUserHash})
+        for (auto& b : *h)
             b = static_cast<uint8>(dist(rng));
 }
 
@@ -1205,6 +1219,153 @@ void tst_MockPeerUpload::uploadFlow_threeFullBlocksAllServed()
 
     mock.disconnectFromHost();
     QTRY_VERIFY_WITH_TIMEOUT(!m_pipe.uploadQueue->hasActiveUploads(), 10000);
+}
+
+// ---------------------------------------------------------------------------
+// OP_BUDDYCLAIM reaches UpDownClient from the wire (ExtSX buddy route). The socket's
+// extended dispatch had no case for it, so a claim was dropped as an unknown opcode.
+// Whatever acceptBuddyClaim() decides, a claim is always answered.
+// ---------------------------------------------------------------------------
+
+void tst_MockPeerUpload::buddyClaim_dispatchedFromSocket()
+{
+    QVERIFY(theApp.clientList);
+    theApp.clientList->removeAllTrackedClients();
+
+    MockPeerSocket mock;
+    mock.setObfuscationConfig(thePrefs.obfuscationConfig());
+    mock.setConnectionEncryption(true, thePrefs.userHash().data(), false);
+    mock.connectToHost(QHostAddress::LocalHost, m_pipe.listenSocket->serverPort());
+    QVERIFY(mock.waitForConnected(5000));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.isEncryptionLayerReady(), 5000);
+
+    mock.sendPacket(buildHelloPacket(m_buddyClaimUserHash.data(), kBuddyClaimPeerPort));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.hasOpcode(OP_HELLOANSWER), 5000);
+    mock.sendPacket(buildEmuleInfo());
+    QTRY_VERIFY_WITH_TIMEOUT(mock.hasOpcode(OP_EMULEINFOANSWER, OP_EMULEPROT), 5000);
+
+    SafeMemFile claim;
+    claim.writeUInt8(BUDDYCLAIM_CLAIM);
+    std::array<uint8, 16> buddyID{};
+    buddyID.fill(0x5C);
+    claim.writeHash16(buddyID.data());
+    mock.sendPacket(std::make_unique<Packet>(claim, OP_EMULEPROT, OP_BUDDYCLAIM));
+
+    QTRY_VERIFY_WITH_TIMEOUT(mock.hasOpcode(OP_BUDDYCLAIM, OP_EMULEPROT), 5000);
+
+    mock.disconnectFromHost();
+}
+
+// ---------------------------------------------------------------------------
+// A slot holder whose socket is replaced (attachToAlreadyKnown: the peer reconnects) keeps
+// its slot; the new socket must go to the throttler, which only learnt the slot's socket at
+// grant time. Same path as a callback slot that gets its socket after the grant.
+// ---------------------------------------------------------------------------
+
+void tst_MockPeerUpload::socketSwap_slotSocketRegisteredWithThrottler()
+{
+    QVERIFY(theApp.clientList);
+    theApp.clientList->removeAllTrackedClients();
+    thePrefs.setMaxUpload(0);
+
+    // The throttler thread runs from construction: publish it, so the replaced socket's
+    // destructor takes itself off the list (see ScopedThrottlerGlobal)
+    ScopedThrottlerGlobal throttlerGlobal(m_pipe.throttler);
+    m_pipe.uploadQueue->setThrottler(m_pipe.throttler);
+    // disconnected() nulls the socket before the slot ends, so nothing unlists it: by
+    // pointer here, never dereferenced
+    std::vector<EMSocket*> listed;
+    const auto restore = qScopeGuard([this, &listed] {
+        m_pipe.uploadQueue->setThrottler(nullptr);
+        for (EMSocket* sock : listed)
+            m_pipe.throttler->removeFromStandardList(sock);
+    });
+
+    MockPeerSocket first;
+    UpDownClient* client = nullptr;
+    handshakeMockPeer(first, m_socketSwapUserHash.data(), kSocketSwapPeerPort,
+                      m_randomFileHash.data(), client);
+    QVERIFY(client);
+    EMSocket* const firstSock = client->getFileUploadSocket();
+    QVERIFY(firstSock);
+    listed.push_back(firstSock);
+    QVERIFY(m_pipe.throttler->isInStandardList(firstSock));
+
+    // Same peer reconnects: same hash, address and port
+    MockPeerSocket second;
+    second.setObfuscationConfig(thePrefs.obfuscationConfig());
+    second.setConnectionEncryption(true, thePrefs.userHash().data(), false);
+    second.connectToHost(QHostAddress::LocalHost, m_pipe.listenSocket->serverPort());
+    QVERIFY(second.waitForConnected(5000));
+    QTRY_VERIFY_WITH_TIMEOUT(second.isEncryptionLayerReady(), 5000);
+    second.sendPacket(buildHelloPacket(m_socketSwapUserHash.data(), kSocketSwapPeerPort));
+    QTRY_VERIFY_WITH_TIMEOUT(second.hasOpcode(OP_HELLOANSWER), 5000);
+
+    QTRY_VERIFY_WITH_TIMEOUT(client->getFileUploadSocket()
+                             && client->getFileUploadSocket() != firstSock, 5000);
+    QVERIFY(m_pipe.uploadQueue->isDownloading(client));
+    listed.push_back(client->getFileUploadSocket());
+    QVERIFY2(m_pipe.throttler->isInStandardList(client->getFileUploadSocket()),
+             "The slot's new socket was never handed to the throttler — the slot sends nothing");
+
+    second.disconnectFromHost();
+    QTRY_VERIFY_WITH_TIMEOUT(!m_pipe.uploadQueue->isDownloading(client), 10000);
+}
+
+// ---------------------------------------------------------------------------
+// A second OP_HELLO on a live connection must not merge the client into another known
+// client (MFC: a listed client matches itself in AttachToAlreadyKnown). The merge used to
+// de-list and deleteLater() the client while it still held an upload slot → use after free
+// in UploadQueue::process(). And removeClient() detaches from the queues like MFC.
+// ---------------------------------------------------------------------------
+
+void tst_MockPeerUpload::secondHello_neverRetiresQueuedClient()
+{
+    QVERIFY(theApp.clientList);
+    theApp.clientList->removeAllTrackedClients();
+    thePrefs.setMaxUpload(0);
+
+    MockPeerSocket mock;
+    UpDownClient* client = nullptr;
+    handshakeMockPeer(mock, m_secondHelloUserHash.data(), kSecondHelloPeerPort,
+                      m_randomFileHash.data(), client);
+    QVERIFY(client);
+    QPointer<UpDownClient> slotHolder(client);
+    QVERIFY(m_pipe.uploadQueue->isDownloading(client));
+
+    // A known, socket-less client with the same user hash elsewhere
+    auto* known = new UpDownClient(this);
+    known->setUserHash(m_secondHelloUserHash.data());
+    known->setConnectAddress(Address::fromString(QStringLiteral("81.20.7.9")));
+    known->setUserPort(4662);
+    theApp.clientList->addClient(known);
+    QPointer<UpDownClient> knownGuard(known);
+    const auto cleanup = qScopeGuard([&] {
+        if (knownGuard) {
+            theApp.clientList->removeClient(knownGuard);
+            delete knownGuard;
+        }
+    });
+
+    const int answersBefore = mock.countOpcode(OP_HELLOANSWER, OP_EDONKEYPROT);
+    mock.sendPacket(buildHelloPacket(m_secondHelloUserHash.data(), kSecondHelloPeerPort));
+    QTRY_VERIFY_WITH_TIMEOUT(mock.countOpcode(OP_HELLOANSWER, OP_EDONKEYPROT) > answersBefore,
+                             5000);
+    QTest::qWait(300);   // process ticks, and any deleteLater
+
+    QVERIFY2(slotHolder, "The slot holder was retired by its own second hello");
+    QVERIFY(knownGuard);
+    QVERIFY2(!known->socket(), "The connection was merged into another known client");
+    QVERIFY(m_pipe.uploadQueue->isDownloading(client));
+
+    // removeClient() takes it off the uploading list too (MFC ClientList.cpp:167-179)
+    theApp.clientList->removeClient(client);
+    QVERIFY(!m_pipe.uploadQueue->isDownloading(client));
+    QVERIFY(!m_pipe.uploadQueue->isOnUploadQueue(client));
+    QVERIFY(!theApp.clientList->isValidClient(client));
+
+    mock.disconnectFromHost();
+    QTest::qWait(200);
 }
 
 // ---------------------------------------------------------------------------

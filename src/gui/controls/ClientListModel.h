@@ -45,7 +45,7 @@ enum class ClientListMode {
 
 /// The network of a client row (GetUploads "network"; absent = eD2K). Bt, Usenet, Hoster:
 /// the Downloading list's clients of torrent/usenet/hoster jobs joined with ed3k.
-enum class ClientNetwork { Ed2k, Ed3k, Bt, Usenet, Hoster };
+enum class ClientNetwork { Ed2k, Ed3k, Bt, Usenet, Hoster, Candidate };
 
 /// Row data for one client displayed in any of the 4 bottom tabs.
 struct ClientRow {
@@ -77,12 +77,15 @@ struct ClientRow {
     bool isFriend = false;
     bool isUrl = false;            ///< HTTP source, not an eD2K client
     ClientNetwork network = ClientNetwork::Ed2k;   ///< ed3k: a node of the ed3k upload queue, no eD2K actions
-    /// Bt, Usenet, Hoster: not a peer of eD2K or ed3k, no actions but Find
+    /// Bt, Usenet, Hoster, Candidate: not a peer of eD2K or ed3k, no actions but Find
     [[nodiscard]] bool isOtherNetwork() const { return network >= ClientNetwork::Bt; }
     bool anonymous = false;     ///< ed3k: the anonymous node's queue (hops.md §1), no address
     BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
     bool ed3kProxy = false;     ///< ed3k upload of a hoster proxy stream (hoster icon second)
+    std::optional<CandidateNet> candidate;   ///< Candidate: a candidate file of that network (#320)
+    bool candidateProven = false;
+    int candidateSources = -1;  ///< Candidate: its own network's sources; -1: not known
     QStringList ed3kJoins;      ///< ed3k, Known Clients: joins of all the node's files
     bool noViewShared = false;     ///< peer refuses "View Shared Files"
     int64_t upDatarate = 0;       // bytes/sec upload rate

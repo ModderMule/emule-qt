@@ -562,6 +562,13 @@ void tst_Ed3kSession::rpcPostedToTheConfiguredEndpoint()
                                             .toJson(QJsonDocument::Compact);
                 reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
                         + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+            } else if (call.value(QStringLiteral("method")).toString() == QStringLiteral("eth_getBlockByNumber")) {
+                const QByteArray body = QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                                                                  {QStringLiteral("id"), call.value(QStringLiteral("id"))},
+                                                                  {QStringLiteral("result"), QJsonObject{{QStringLiteral("number"), QStringLiteral("0x10")}}}})
+                                            .toJson(QJsonDocument::Compact);
+                reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                        + QByteArray::number(body.size()) + "\r\n\r\n" + body;
             } else {
                 reply = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n";
             }
@@ -590,12 +597,13 @@ void tst_Ed3kSession::rpcPostedToTheConfiguredEndpoint()
         ok = e.chainConfigure(1, content, comment, vote, 1).has_value() && e.chainRead(now, ED3K_CHAIN_CONTENT, 7).has_value();
     });
     QVERIFY(ok);
-    QTRY_VERIFY_WITH_TIMEOUT(requests.size() >= 2, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(requests.size() >= 3, 10000);
     const QByteArray& first = requests.at(0);
     QVERIFY(first.startsWith("POST /rpc HTTP/1.1\r\n"));
     QVERIFY(first.contains("Content-Type: application/json\r\n"));
     QVERIFY(first.contains("eth_chainId"));
-    QVERIFY(requests.at(1).contains("eth_call"));   // the answer was taken
+    QVERIFY(requests.at(1).contains("eth_getBlockByNumber"));
+    QVERIFY(requests.at(2).contains("eth_call"));   // the answer was taken
     QTRY_COMPARE_WITH_TIMEOUT(failed, 1, 10000);
     s.stop();
 }

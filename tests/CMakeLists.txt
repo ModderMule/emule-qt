@@ -1742,7 +1742,8 @@ emule_add_test(tst_Ed3kDownloadRows FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/PriorityText.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/RatingIcons.cpp"
-            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileTypeIcons.cpp")
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileTypeIcons.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc")   # #320: the candidate icon's bases
 target_include_directories(tst_Ed3kDownloadRows PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_SOURCE_DIR}/src/core"

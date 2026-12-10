@@ -490,6 +490,15 @@ const Ed3kJoinBase::Download* Ed3kJoinBase::downloadOf(const ffi::Root& root) co
     return it == m_downloads.end() ? nullptr : it->second.get();
 }
 
+std::uint64_t Ed3kJoinBase::inMemoryBytes(const QString& owner) const
+{
+    std::uint64_t sum = 0;
+    for (const auto& [root, d] : m_downloads)
+        if (d->inMemory && d->owner == owner)
+            sum += d->size;
+    return sum;
+}
+
 void Ed3kJoinBase::addSource(const ffi::Root& root, const ffi::Source& hinted)
 {
     auto* e = m_session.engine();
@@ -501,12 +510,55 @@ void Ed3kJoinBase::addSource(const ffi::Root& root, const ffi::Source& hinted)
     const ffi::Source source = heldNodeOf(root, hinted);
     // was: ToDo: turns at a source node (§12.5) for the anonymous node's downloads (done:
     // NodeTurns by key and node, the anonymous node's downloads take turns like the node's)
+    // a full Kad source arriving while an in-flight eD2K hint targets the same peer: supersede
+    // the hint placeholder so only the real 16-byte node ID stays in turns().holders
+    if (!hinted.hint) {
+        constexpr std::size_t kHintBytes = 12;
+        auto& t = turns();
+        const TurnNode real = turnNode(root, hinted.id);
+        for (auto hi = t.holders.begin(); hi != t.holders.end(); ++hi) {
+            if (hi->first.first == real.first && hi->second.join == this && hi->second.root == root && hi->second.source.hint
+                && !(hi->first.second == hinted.id)
+                && std::equal(hi->first.second.bytes.begin(), hi->first.second.bytes.begin() + kHintBytes, hinted.id.bytes.begin())) {
+                const TurnNode oldKey = hi->first;
+                const std::uint64_t oldStream = hi->second.stream;
+                t.holders.erase(hi);
+                if (auto w = t.waiting.extract(oldKey)) {
+                    auto& q = t.waiting[real];
+                    std::ranges::move(w.mapped(), std::back_inserter(q));
+                }
+                if (auto sw = t.queuedSwitch.extract(oldKey); sw && !t.queuedSwitch.contains(real)) {
+                    sw.key() = real;
+                    t.queuedSwitch.insert(std::move(sw));
+                }
+                m_streams.erase(oldStream);
+                d.streams.erase(oldStream);
+                d.sourceHave.erase(oldStream);
+                d.usableStatus.erase(oldStream);
+                d.rates.erase(oldStream);
+                std::erase_if(d.outstanding, [oldStream](const auto& o) { return o.second == oldStream; });
+                (void)e->streamClose(m_session.now(), oldStream);
+                break;
+            }
+        }
+    }
     // a node streaming this file already: e.g. a leaf with new relays since it was asked
     if (refreshStream(root, source)) {
         // the hint's client is told by the stream it joined
         if (hinted.hint && !source.hint)
-            if (const auto h = turns().holders.find(turnNode(root, source.id)); h != turns().holders.end())
-                onStreamOpened(root, h->second.stream, hinted);
+            if (const auto h = turns().holders.find(turnNode(root, source.id)); h != turns().holders.end()) {
+                const std::uint64_t st = h->second.stream;
+                onStreamOpened(root, st, hinted);
+                // stream already usable before this hint arrived: deliver status on next loop turn
+                // (callers set Ed3kRoute::Pending after offerHint() returns Started)
+                if (const auto us = d.usableStatus.find(st); us != d.usableStatus.end()) {
+                    ffi::event::FileStatus saved = us->second;
+                    QMetaObject::invokeMethod(this, [this, st, saved = std::move(saved)] {
+                        if (m_streams.contains(st))
+                            onStreamStatus(saved);
+                    }, Qt::QueuedConnection);
+                }
+            }
         return;
     }
     // was: if (d.streams.size() >= kMaxStreams || d.asked.contains(source.id)) (now by priority)
@@ -2442,9 +2494,13 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             requestBlocks(root);
         }
     } else if (const auto* fs = std::get_if<ev::FileStatus>(&event)) {
-        if (const auto it = m_streams.find(fs->stream); it != m_streams.end() && fs->have)
-            if (const auto d = m_downloads.find(it->second); d != m_downloads.end())
-                d->second->sourceHave[fs->stream] = *fs->have;   // absent: unchanged
+        if (const auto it = m_streams.find(fs->stream); it != m_streams.end())
+            if (const auto d = m_downloads.find(it->second); d != m_downloads.end()) {
+                if (fs->have)
+                    d->second->sourceHave[fs->stream] = *fs->have;   // absent: unchanged
+                if (fs->usable)
+                    d->second->usableStatus[fs->stream] = *fs;
+            }
         const bool ours = m_streams.contains(fs->stream);
         if (ours && !fs->usable)
             (void)m_session.engine()->streamClose(m_session.now(), fs->stream);
@@ -2469,6 +2525,7 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
             if (const auto d = m_downloads.find(root); d != m_downloads.end()) {
                 d->second->streams.erase(sc->stream);
                 d->second->sourceHave.erase(sc->stream);
+                d->second->usableStatus.erase(sc->stream);
                 d->second->rates.erase(sc->stream);
                 std::erase_if(d->second->outstanding, [&](const auto& o) { return o.second == sc->stream; });
                 // was: ToDo: search sources again when the last stream closed (done: searchSourcesAgain)
@@ -2603,7 +2660,8 @@ void Ed3kJoinBase::finishBlock(std::uint64_t id, const ffi::Root& root, std::opt
         (void)e->blockFail(t, id);
         return;
     }
-    std::memcpy(buf->bytes().data(), data->constData(), std::size_t(data->size()));
+    if (!data->isEmpty())
+        std::memcpy(buf->bytes().data(), data->constData(), std::size_t(data->size()));
     (void)e->blockProvide(t, id, std::move(*buf));
 }
 
@@ -2726,7 +2784,8 @@ void Ed3kJoinBase::onBlock(const ffi::event::Block& b)
         return;
     if (d.memory.size() != qsizetype(d.size))
         d.memory.resize(qsizetype(d.size));
-    std::memcpy(d.memory.data() + b.offset, b.data.data(), b.data.size());
+    if (!b.data.empty())
+        std::memcpy(d.memory.data() + b.offset, b.data.data(), b.data.size());
     d.got.insert(b.offset);
     if (d.got.size() < std::size_t((d.size + kBlock - 1) / kBlock)) {
         requestBlocks(b.root);
@@ -3799,12 +3858,40 @@ std::vector<std::uint64_t> Ed3kJoinBase::stillWanted(const Download& d) const
 void Ed3kJoinBase::nodeAnswered(std::uint64_t stream, const ffi::NodeId& node)
 {
     const auto held = nodeHeldBy(stream);
-    if (!held || held->second == node)
+    if (!held)
         return;
     auto& t = turns();
+    const TurnNode real{held->first, node};
+    if (held->second == node) {
+        // real node answered: clean up any lingering superseded hint placeholder for the same peer
+        constexpr std::size_t kHintBytes = 12;
+        const auto hReal = t.holders.find(real);
+        if (hReal == t.holders.end())
+            return;
+        const ffi::Root root = hReal->second.root;
+        for (auto hi = t.holders.begin(); hi != t.holders.end();) {
+            if (hi->first.first == real.first && hi->second.join == this && hi->second.root == root && hi->second.source.hint
+                && hi->second.stream != stream
+                && std::equal(hi->first.second.bytes.begin(), hi->first.second.bytes.begin() + kHintBytes, node.bytes.begin())) {
+                const std::uint64_t staleStream = hi->second.stream;
+                hi = t.holders.erase(hi);
+                m_streams.erase(staleStream);
+                if (const auto d = m_downloads.find(root); d != m_downloads.end()) {
+                    d->second->streams.erase(staleStream);
+                    d->second->sourceHave.erase(staleStream);
+                    d->second->usableStatus.erase(staleStream);
+                    d->second->rates.erase(staleStream);
+                }
+                if (auto* e = m_session.engine())
+                    (void)e->streamClose(m_session.now(), staleStream);
+            } else {
+                ++hi;
+            }
+        }
+        return;
+    }
     const auto h = t.holders.find(*held);
     // a Kad source of the same peer holds the node already: left as it is
-    const TurnNode real{held->first, node};
     if (h == t.holders.end() || !h->second.source.hint || t.holders.contains(real))
         return;
     // keyed by the 12 hint bytes, its Hello / bytes / buddy were never found (rows showed "ed3k")

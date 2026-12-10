@@ -246,6 +246,10 @@ struct StatsSnapshot {
     HttpCacheCounters sesHttpCache;
     HttpCacheCounters cumHttpCache;
 
+    // --- eD2K NAT traversal --- ("nattSession"/"nattCumulative", like the HTTP Cache)
+    NattCounters sesNatt;
+    NattCounters cumNatt;
+
     // --- Cumulative sessions ---
     qint64 cumUpSuccessful = 0;
     qint64 cumUpFailed = 0;

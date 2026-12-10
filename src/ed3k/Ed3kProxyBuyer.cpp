@@ -782,8 +782,8 @@ void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
         const bool known = b->plan.compared(from.link);
         k.at = now();
         apply(*b, b->plan.commit(from, k));
-        // its first piece fits the proven root: verified from here on
-        if (b->root && !known && m_streams.contains(cm->stream) && b->plan.compared(from.link))
+        // its first piece fits the proven root: verified from here on (proxy.md §6.3: need both root and cvs)
+        if (b->root && !b->cvs.empty() && !known && m_streams.contains(cm->stream) && b->plan.compared(from.link))
             (void)m_engine->rooted(cm->stream, *b->root, std::span<const ffi::Key32>(b->cvs));
         emit progressed(b->id);
     } else if (const auto* blk = std::get_if<ev::ProxyBlock>(&event)) {
@@ -1331,7 +1331,20 @@ void Ed3kProxyBuyer::connectProxies(Buy& b)
             continue;
         ffi::ProxyRequestInfo r;
         r.source = b.sources[from];
-        r.link = b.links[o.link].url.toStdString();
+        // proxy.md §4, §10.3: strip userinfo and normalize default http/https port
+        {
+            QUrl clean(b.links[o.link].url, QUrl::StrictMode);
+            if (clean.isValid()) {
+                clean.setUserInfo({});
+                const QString sch = clean.scheme().toLower();
+                if ((sch == QLatin1String("http") && clean.port() == 80)
+                    || (sch == QLatin1String("https") && clean.port() == 443))
+                    clean.setPort(-1);
+                r.link = clean.toString(QUrl::FullyEncoded).toStdString();
+            } else {
+                r.link = b.links[o.link].url.toStdString();
+            }
+        }
         r.linkId = b.links[o.link].id;
         if (b.plan.size() > 0)
             r.size = b.plan.size();
@@ -1611,7 +1624,7 @@ void Ed3kProxyBuyer::onStatus(std::uint64_t stream, const ev::ProxyStatus& s)
         }
         it->second.ready = true;
         // a link nothing compared yet may be another file: its first commitment tells
-        if (b->root && b->plan.compared(n.link))
+        if (b->root && !b->cvs.empty() && b->plan.compared(n.link))
             (void)m_engine->rooted(stream, *b->root, std::span<const ffi::Key32>(b->cvs));
         fill(stream);
         break;
@@ -1859,8 +1872,10 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
     for (const auto& [s, st] : m_streams)
         if (st.id == id && st.ready && b.plan.compared(st.link))
             mine.push_back(s);
-    for (const std::uint64_t s : mine)
-        (void)m_engine->rooted(s, root, std::span<const ffi::Key32>(b.cvs));
+    if (!b.cvs.empty()) {
+        for (const std::uint64_t s : mine)
+            (void)m_engine->rooted(s, root, std::span<const ffi::Key32>(b.cvs));
+    }
     b.verifyFinal = false;
     emit verified(id, QByteArray(reinterpret_cast<const char*>(root.bytes.data()), 32));
     if (Buy* still = buy(id); still && !still->wholeTold)
@@ -1950,13 +1965,25 @@ bool Ed3kProxyBuyer::ownCan(const Buy& b) const
 
 void Ed3kProxyBuyer::queueLate(Buy& b)
 {
-    // §7.1: one per proxy over all links, under any it fetched
+    // proxy.md §7.1: one late receipt per proxy over all mirrors, using the most recently
+    // fetched mirror's link_id
+    std::map<Ed3kProxyPlan::Node, std::pair<std::int64_t, const Ed3kProxyPlan::Proxy*>> latest;
     for (const auto& [n, p] : b.plan.proxies()) {
-        const std::uint64_t bytes = b.plan.bytesFrom(n.node);
-        auto& counted = b.counted[n.node];
-        if (bytes <= counted || b.plan.bytesOf(n) == 0)
+        if (b.plan.bytesOf(n) == 0)
             continue;
-        queueLate(b, p, bytes - counted);
+        std::int64_t newest = std::numeric_limits<std::int64_t>::min();
+        for (const auto& [idx, c] : p.commits)
+            newest = std::max(newest, c.at);
+        auto it = latest.find(n.node);
+        if (it == latest.end() || newest > it->second.first)
+            latest[n.node] = {newest, &p};
+    }
+    for (const auto& [node, chosen] : latest) {
+        const std::uint64_t bytes = b.plan.bytesFrom(node);
+        auto& counted = b.counted[node];
+        if (bytes <= counted)
+            continue;
+        queueLate(b, *chosen.second, bytes - counted);
         counted = bytes;
         m_dirty = true;
     }

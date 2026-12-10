@@ -256,6 +256,8 @@ protected:
         qint64 searchedAt = 0;
         /// stream → the uploader's piece bitmap as FileStatus told it (missing bits held)
         std::map<std::uint64_t, std::vector<std::uint8_t>> sourceHave;
+        /// stream → last usable FileStatus (for late eD2K hints joining an already-open stream)
+        std::map<std::uint64_t, ffi::event::FileStatus> usableStatus;
         /// the key it is downloaded under (hops.md §1; Ed3kHide::keyFor at open)
         ffi::KeyKind key = ffi::KeyKind::Node;
         /// anonymous key: downloadOpen done (after the first anonFileRequest held the root there)
@@ -428,6 +430,8 @@ protected:
     [[nodiscard]] bool downloading(const ffi::Root& root) const { return m_downloads.contains(root); }
     /// The open download of @p root (streams, outstanding blocks); null: none.
     [[nodiscard]] const Download* downloadOf(const ffi::Root& root) const;
+    /// Bytes of the fetches into memory (fetchBlob) of @p owner: their sizes, held once a block came.
+    [[nodiscard]] std::uint64_t inMemoryBytes(const QString& owner) const;
     /// A source of a download's root: asked for the file.
     void addSource(const ffi::Root& root, const ffi::Source& source);
     void requestBlocks(const ffi::Root& root);

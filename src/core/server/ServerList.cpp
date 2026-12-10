@@ -1086,8 +1086,10 @@ void ServerList::processStatusResponse(const uint8* data, uint32 size, const End
         return;
     }
 
+    // No ping pending → challenge() is 0; a 0 reply must not match it (spoofed
+    // reply would overwrite UDP key/ports and vote on our IP). MFC accepts it.
     const uint32 challenge = peekUInt32(data);
-    if (challenge != server->challenge()) {
+    if (server->challenge() == 0 || challenge != server->challenge()) {
         logDebug([&]() -> QString { return QStringLiteral("ServerList: OP_GLOBSERVSTATRES challenge mismatch from %1 "
                                 "(got 0x%2, expected 0x%3)")
                      .arg(argStr(server->name()),
@@ -1262,7 +1264,11 @@ void ServerList::processDescResponse(const uint8* data, uint32 size, const Endpo
                 }
             }
         } else {
-            // Legacy format: two length-prefixed strings.
+            // Legacy format: two length-prefixed strings. Only as the answer to our
+            // pending request (MFC takes any) — no challenge to tie it to otherwise.
+            if (server->descReqChallenge() == 0)
+                return;
+            server->setDescReqChallenge(0);
             const QString name = srvinfo.readString(true);
             const QString desc = srvinfo.readString(true);
             server->setName(name);

@@ -606,6 +606,8 @@ bool Ed3kNames::fetchSiteMember(const ffi::Root& root, std::uint64_t size)
         return false;
     if (downloading(root))
         return true;
+    if (!memberFetchFits(size, kSiteMemberMax))
+        return false;
     if (!fetchBlob(root, size, kSiteOwner, 0, kSiteMemberMax))
         return false;
     pumpSession();
@@ -655,10 +657,21 @@ bool Ed3kNames::fetchMediaMember(const ffi::Root& root, std::uint64_t size)
         return false;
     if (downloading(root))
         return true;
+    // the media cache is where it lands: fetches under way count against it too
+    if (!memberFetchFits(size, m_mediaMemberMax) || inMemoryBytes(kMediaOwner) + size > m_mediaCache->max())
+        return false;
     if (!fetchBlob(root, size, kMediaOwner, 0, m_mediaMemberMax))
         return false;
     pumpSession();
     return true;
+}
+
+void Ed3kNames::dropMemberFetch(const ffi::Root& root)
+{
+    if (const Download* d = downloadOf(root); d && d->inMemory && (d->owner == kSiteOwner || d->owner == kMediaOwner)) {
+        logDebug([&]() -> QString { return QStringLiteral("member fetch of %1 B ended: nobody waits for it").arg(d->size); });
+        stopDownload(root);
+    }
 }
 
 QByteArray Ed3kNames::toBytes(std::span<const std::uint8_t> bytes)
@@ -931,6 +944,15 @@ bool Ed3kNames::onPinnedEvent(const ffi::Event& ev)
         }
         return !site;
     }
+    return false;
+}
+
+bool Ed3kNames::memberFetchFits(std::uint64_t size, std::uint64_t max) const
+{
+    const std::uint64_t held = inMemoryBytes(kSiteOwner) + inMemoryBytes(kMediaOwner);
+    if (size <= max && held + size <= kMemberFetchRamMax)
+        return true;
+    logDebug([&]() -> QString { return QStringLiteral("member of %1 B not fetched: %2 B fetching into memory already").arg(size).arg(held); });
     return false;
 }
 

@@ -1897,7 +1897,8 @@ bool KnownFile::createHashFromFile(const QString& filePath, uint64 length,
 bool KnownFile::createHashFromMemory(const uint8* data, uint32 size,
                                      uint8* md4HashOut, AICHHashTree* aichTree)
 {
-    QByteArray ba(reinterpret_cast<const char*>(data), static_cast<qsizetype>(size));
+    // no copy: a part is 9.28 MB and the data outlives the read
+    QByteArray ba = QByteArray::fromRawData(reinterpret_cast<const char*>(data), static_cast<qsizetype>(size));
     QBuffer buffer(&ba);
     buffer.open(QIODevice::ReadOnly);
 

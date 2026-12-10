@@ -40,7 +40,7 @@ namespace {
 bool isExpandable(const DownloadRow& d)
 {
     return !d.isComplete()
-        && (!d.sources.empty() || d.sourceCount > 0 || d.jointSrcCount > 0
+        && (!d.sources.empty() || d.sourceCount > 0 || d.jointSrcCount > 0 || !d.candidates.isEmpty()
             || ((d.a4afSrcCount > 0 || d.jointA4afCount > 0) && thePrefs.showExtControls()));
 }
 
@@ -169,8 +169,18 @@ int downloadStateSortOrder(const QString& state)
     return 15;
 }
 
-/// #261: the networks a file row runs on — its own first, then the joined ones
+QList<TransferNet> ownNetworks(const DownloadRow& d);
+
+/// #261: the networks a file row runs on — its own first, then the joined ones; #320: then
+/// its candidate files' networks
 QList<TransferNet> rowNetworks(const DownloadRow& d)
+{
+    QList<TransferNet> nets = ownNetworks(d);
+    appendCandidateNets(nets, d.candidates);
+    return nets;
+}
+
+QList<TransferNet> ownNetworks(const DownloadRow& d)
 {
     const TransferNet ed3k = d.ed3kKey == QLatin1String("Anonymous") ? TransferNet::Ed3kAnon : TransferNet::Ed3k;
     if (!d.isEd3k())
@@ -220,6 +230,13 @@ QString sourceTooltipText(const SourceRow& s, bool extended)
     if (s.isUrl)
         return QStringLiteral("URL: %1\n").arg(s.userName)
                + DownloadListModel::tr("Available parts: %1").arg(s.availPartCount);
+    // #320: a candidate file, no client behind it
+    if (s.candidate) {
+        QString info = candidateText(*s.candidate, s.candidateProven) + u'\n' + s.userName;
+        if (s.candidateSources >= 0)
+            info += u'\n' + DownloadListModel::tr("Sources: %1").arg(s.candidateSources);
+        return info;
+    }
 
     QString info = DownloadListModel::tr("User Name: %1").arg(s.userName.isEmpty()
                                                ? QStringLiteral("(%1)").arg(DownloadListModel::tr("Unknown")) : s.userName);
@@ -401,7 +418,8 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         if (role == Qt::DisplayRole) {
             switch (index.column()) {
             case ColFileName:      return clientNameText(s.userName);
-            case ColSize:          return sourceFromDisplay(s.sourceFrom);
+            // #320: a candidate file: its network
+            case ColSize:          return s.candidate ? transferNetsText({transferNetOf(*s.candidate)}) : sourceFromDisplay(s.sourceFrom);
             // MFC shows the bytes received from this source in both columns; an
             // A4AF source shows neither that nor a speed (DownloadListCtrl.cpp:493-507).
             // Not MFC: both count this file only; Client Details keeps the session total.
@@ -434,6 +452,10 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
 
         // Two icons, as MFC: how the source stands, then its software
         // (DownloadListCtrl.cpp:563-630).
+        // #320: a candidate file: its state, then the candidate client icon
+        if (s.candidate && role == Qt::DecorationRole && index.column() == ColFileName)
+            return iconPair(sourceStateIcon(sourceStateIconKind(s.downloadState, false, false)),
+                            candidateClientIcon(*s.candidate, s.candidateProven));
         if (role == Qt::DecorationRole && index.column() == ColFileName)
             return CountryFlags::withFlag(
                 withBuddyIcon(iconPair(sourceStateIcon(sourceStateIconKind(s.downloadState, s.remoteQueueFull, s.a4af)),
@@ -533,6 +555,10 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         switch (role) {
         case Qt::DecorationRole: return transferNetsIcon(rowNetworks(d));
         case Qt::ToolTipRole:
+            // #320: which candidate files, proven or under test
+            if (!d.candidates.isEmpty())
+                return QString(transferNetsText(rowNetworks(d)) + u'\n' + candidatesText(d.candidates));
+            return transferNetsText(rowNetworks(d));
         case Qt::UserRole:       return transferNetsText(rowNetworks(d));
         default:                 break;
         }
@@ -1029,6 +1055,9 @@ int DownloadListModel::statusRank(const DownloadRow& d)
 
 QString DownloadListModel::sourceStatusText(const SourceRow& s) const
 {
+    // #320: a candidate file: proven or under test
+    if (s.candidate)
+        return s.candidateProven ? tr("Candidate, proven") : tr("Candidate, under test");
     // MFC GetSourceItemDisplayText, case 8 (srchybrid/DownloadListCtrl.cpp:520-547)
     const bool ext = thePrefs.showExtControls();
     QString text;

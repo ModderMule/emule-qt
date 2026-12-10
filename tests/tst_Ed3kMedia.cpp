@@ -21,6 +21,7 @@
 #include <QFileInfo>
 #include <QHttpServer>
 #include <QHttpServerResponder>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -232,6 +233,7 @@ struct FileServer {
     QTcpServer tcp;
     QHash<QString, QByteArray> files;
     int gets = 0;
+    bool badRange = false;      ///< a Range is answered 206 with no body and a Content-Range not asked for
     QList<QByteArray> ranges;   ///< Range headers asked
     qint64 served = 0;          ///< body bytes sent
     FileServer()
@@ -247,6 +249,12 @@ struct FileServer {
             if (range.startsWith("bytes=") && range.endsWith('-')) {
                 ranges << range;
                 const qsizetype from = range.mid(6).chopped(1).toLongLong();
+                if (badRange) {
+                    QHttpHeaders h;
+                    h.append(QHttpHeaders::WellKnownHeader::ContentRange, "bytes 0-0/" + QByteArray::number(it->size()));
+                    resp.write(QByteArray(), h, QHttpServerResponder::StatusCode::PartialContent);
+                    return;
+                }
                 QHttpHeaders h;
                 h.append(QHttpHeaders::WellKnownHeader::ContentType, "application/octet-stream");
                 h.append(QHttpHeaders::WellKnownHeader::ContentRange,
@@ -281,6 +289,9 @@ private slots:
     void setFoundByRootAlone();
     void seedsFetchedAndPinned();
     void httpReadGoesOnAfterRestart();
+    void httpFailedInDoneRestartsOnce();
+    void restedSeedReadsHttpAgain();
+    void oneFailedSeedFileLetsOthersGo();
 };
 
 void tst_Ed3kMedia::originsOfTheOperator()
@@ -733,8 +744,21 @@ void tst_Ed3kMedia::setFoundByRootAlone()
     QVERIFY(a.start(loopback(da.path())));
     QVERIFY(b.start(loopback(db.path())));
     const QByteArray playlist = "#EXTM3U\n#EXT-X-VERSION:7\n";
-    const QByteArray key(32, 'k');
-    const QByteArray manifest = manifestOf({{QStringLiteral("master.m3u8"), playlist}}, key, "vid-1");
+    ::ed3k::Key32 seed{};
+    seed.fill(0x2A);
+    ::ed3k::SetFields sf;
+    sf.title = "video";
+    sf.created = 1'700'000'000;
+    for (const char ch : QByteArrayLiteral("vid-1"))
+        sf.id.push_back(std::byte(ch));
+    sf.seq = 1;
+    ::ed3k::SetMemberIn sm;
+    sm.root = rootOf(playlist);
+    sm.size = std::uint64_t(playlist.size());
+    sm.path = "master.m3u8";
+    const auto signedManifest = ::ed3k::setManifestWrite(std::uint64_t(QDateTime::currentSecsSinceEpoch()), seed, sf, std::span(&sm, 1));
+    QVERIFY(signedManifest);
+    const QByteArray manifest(reinterpret_cast<const char*>(signedManifest->bytes().data()), qsizetype(signedManifest->size()));
     const auto b3 = rootOf(manifest);
     Sharer share(a, da.path());
     share.start();
@@ -743,6 +767,7 @@ void tst_Ed3kMedia::setFoundByRootAlone()
 
     Ed3kNames names(b, db.path());
     names.setSearchEnabled(false);
+    QSignalSpy pinnedSpy(&names, &Ed3kNames::pinnedReady);
     Ed3kMediaServer media(b, names);
     media.setWaitMs(20'000);
     Ed3kMediaPrefs cfg;
@@ -754,23 +779,17 @@ void tst_Ed3kMedia::setFoundByRootAlone()
     const QByteArray base = "/ed3k/v1/set/" + b32(b3) + "/master.m3u8";
 
     QCOMPARE(request(port, host, base).status, 404);   // no size: nothing to fetch by
-    bool followed = false;
     QTimer feed;
     connect(&feed, &QTimer::timeout, &names, [&] {
         names.addSiteSource(b3, sourceOf(a));
         names.addSiteSource(rootOf(playlist), sourceOf(a));
-        // the follow the lookup started (key and id from the manifest): its SetManifest
-        if (!followed && names.pinnedPending(b3)) {
-            followed = true;
-            names.setPinnedManifest(b3, manifest);
-        }
     });
     feed.start(100);
     const Http got = request(port, host, base + "?sz=" + QByteArray::number(manifest.size()));
     feed.stop();
     QCOMPARE(got.status, 200);
     QCOMPARE(got.body, playlist);
-    QVERIFY(followed);
+    QVERIFY(pinnedSpy.count() >= 1);
     names.stop();
     share.stop();
 }
@@ -934,6 +953,114 @@ void tst_Ed3kMedia::httpReadGoesOnAfterRestart()
     // g: only the rest; b: the rest, then all of it
     QCOMPARE(web.served, (good.size() - 3 * kBlock) + (bad.size() - 2 * kBlock) + bad.size());
     QVERIFY(!QFileInfo::exists(pathOf(*rootGood, QStringLiteral(".got"))));
+    names.stop();
+}
+
+namespace {
+QStringList g_restarts;
+}
+
+// M10: a read that fails inside onHttpDone (range not asked, no body) goes over to ed3k once
+void tst_Ed3kMedia::httpFailedInDoneRestartsOnce()
+{
+    QTemporaryDir db;
+    QVERIFY(db.isValid());
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    constexpr qsizetype kBlock = 256 * 1024;
+    const QByteArray good = testBytes(6 * kBlock + 9, 11);
+    const std::optional<::ed3k::Root> root = rootOf(good);
+    FileServer web;
+    web.badRange = true;
+    web.files.insert(QStringLiteral("/g"), good);
+    QVERIFY(web.listen());
+
+    QString dir;
+    {
+        Ed3kNames first(b, db.path());
+        dir = first.mediaFiles().dir();
+        first.stop();
+    }
+    QVERIFY(QDir().mkpath(dir));
+    const auto pathOf = [&](const QString& suffix) { return QDir(dir).filePath(QString::fromLatin1(b32(*root)) + suffix); };
+    QVERIFY(writeFile(pathOf(QStringLiteral(".part")), good.left(2 * kBlock)));
+    QVERIFY(writeFile(pathOf(QStringLiteral(".got")), gotHttpOf(std::uint64_t(good.size()), 2 * kBlock, (web.base() + QStringLiteral("/g")).toUtf8())));
+
+    g_restarts.clear();
+    const QtMessageHandler previous = qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& msg) {
+        if (msg.contains(QStringLiteral("starts again")))
+            g_restarts.append(msg);
+    });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+    Ed3kNames names(b, db.path());
+    names.setSearchEnabled(false);
+    auto& files = names.mediaFiles();
+    QSignalSpy failed(&files, &Ed3kMediaFiles::fileFailed);
+    QTRY_VERIFY_WITH_TIMEOUT(!web.ranges.isEmpty(), 10'000);
+    QTRY_VERIFY_WITH_TIMEOUT(!g_restarts.isEmpty(), 10'000);
+    QTest::qWait(300);
+    QCOMPARE(g_restarts.size(), 1);   // was: twice (the done handler went on with the failed read)
+    QVERIFY(files.isFetching(*root));  // over ed3k now
+    QCOMPARE(failed.count(), 0);
+    names.stop();
+}
+
+// M11: a seed whose HTTP read failed went over to ed3k and was given up; after the rest the
+// URL is read again (it never completed before: restart() had dropped the URL for good)
+void tst_Ed3kMedia::restedSeedReadsHttpAgain()
+{
+    QTemporaryDir db;
+    QVERIFY(db.isValid());
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    constexpr qsizetype kBlock = 256 * 1024;
+    const QByteArray body = testBytes(3 * kBlock + 17, 12);
+    const std::optional<::ed3k::Root> root = rootOf(body);
+    const auto size = std::uint64_t(body.size());
+    FileServer web;
+    QVERIFY(web.listen());   // nothing there yet: 404
+    const QUrl url(web.base() + QStringLiteral("/s"));
+
+    Ed3kNames names(b, db.path());
+    names.setSearchEnabled(false);
+    auto& files = names.mediaFiles();
+    files.setTimes(200, 400);
+    files.setRetries(0);
+    QSignalSpy failed(&files, &Ed3kMediaFiles::fileFailed);
+    QCOMPARE(files.fetch(*root, size, url, true), Ed3kMediaFiles::Fetch::Started);
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 10'000);   // 404, then no ed3k source
+    QCOMPARE(files.fetch(*root, size, url, true), Ed3kMediaFiles::Fetch::GaveUp);
+
+    web.files.insert(QStringLiteral("/s"), body);
+    QTest::qWait(450);
+    QCOMPARE(files.fetch(*root, size, url, true), Ed3kMediaFiles::Fetch::Started);
+    QTRY_VERIFY_WITH_TIMEOUT(!files.held(*root, size).isEmpty(), 15'000);
+    QCOMPARE(readFile(files.held(*root, size)), body);
+    names.stop();
+}
+
+// L26: one seed file refused (another size of its root fetching) does not hold back the others
+void tst_Ed3kMedia::oneFailedSeedFileLetsOthersGo()
+{
+    QTemporaryDir db;
+    QVERIFY(db.isValid());
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kNames names(b, db.path());
+    names.setSearchEnabled(false);
+    auto& files = names.mediaFiles();
+    auto x = rootOf("seed file x");
+    auto y = rootOf("seed file y");
+    if (y < x)
+        std::swap(x, y);   // x is looked at first
+    QCOMPARE(files.fetch(x, 5000), Ed3kMediaFiles::Fetch::Started);   // x at another size: x's seed is refused
+
+    Ed3kMediaSeeds seeds(names, db.path() + QStringLiteral("/seeds-test.tsv"));
+    seeds.addFile(x, 4000);
+    seeds.addFile(y, 3000);
+    seeds.setActive(true);
+    seeds.pump();
+    QVERIFY(files.isFetching(y));   // was: the loop ended at x
     names.stop();
 }
 

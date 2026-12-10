@@ -1890,7 +1890,7 @@ void tst_Ed3kProxyBuyer::joinSwitchAndPersistence()
         r.slot(s);
         r.commitOf(s, 0, 1, 3 * kPiece);
         r.blocks(s, 0, 3 * kPiece);
-        QCOMPARE(join.item(id)->done, kPiece);
+        QTRY_COMPARE(join.item(id)->done, kPiece);
         QCOMPARE(join.playFrom(id, 0).value(), kPiece);
         join.stop();
         join.setProxyBuyer(nullptr);

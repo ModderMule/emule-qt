@@ -9,6 +9,8 @@
 #include "client/UpDownClient.h"
 #include "files/KnownFile.h"
 #include "net/Packet.h"
+#include "stats/Statistics.h"
+#include "app/AppContext.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 
@@ -137,11 +139,41 @@ void tst_UploadDiskIOThread::createStandardPackets_basic()
 
 void tst_UploadDiskIOThread::createPackedPackets_basic()
 {
-    // Similar to above — the internal methods are private, testing through integration
-    UploadDiskIOThread thread;
-    QTest::qWait(10);
-    thread.endThread();
-    QVERIFY(true);
+    // A 1 MiB block of 16-letter text: half its size, many 32 KiB packets.
+    // 32768 x 1 MiB overflowed uint32 in the payload split.
+    QRandomGenerator rng(7);
+    QByteArray data(1024 * 1024, Qt::Uninitialized);
+    for (char& c : data)
+        c = static_cast<char>('a' + rng.bounded(16));
+    std::vector<uint8> compressed;
+    QVERIFY(UploadDiskIOThread::compressBlock(data, compressed));
+    const uint64 comp = compressed.size();
+    const uint64 orig = static_cast<uint64>(data.size());
+    QVERIFY(comp > 3 * 40000);
+
+    const uint8 hash[16] = {1, 2, 3};
+    Statistics stats;
+    theApp.statistics = &stats;
+    for (const uint64 start : {uint64{0}, uint64{5} * 1024 * 1024 * 1024}) {
+        const bool i64 = start + orig > UINT32_MAX;
+        const uint64 overheadBefore = stats.upDataOverheadFileRequest();
+        const auto packets = UploadDiskIOThread::createPackedPackets(hash, true, start, start + orig, data);
+        QVERIFY(packets.size() > 3);
+        uint64 total = 0;
+        for (qsizetype i = 0; i < packets.size(); ++i) {
+            const auto& p = packets[i];
+            QCOMPARE(int{p->opcode}, int{i64 ? OP_COMPRESSEDPART_I64 : OP_COMPRESSEDPART});
+            const uint32 header = i64 ? 28 : 24;
+            if (i + 1 < packets.size())
+                QCOMPARE(uint64{p->statsPayload}, (p->size - header) * orig / comp);
+            total += p->statsPayload;
+        }
+        QCOMPARE(total, orig);
+        // header bytes as sent: 28 for the I64 form
+        QCOMPARE(stats.upDataOverheadFileRequest() - overheadBefore,
+                 static_cast<uint64>(packets.size()) * (i64 ? 28u : 24u));
+    }
+    theApp.statistics = nullptr;
 }
 
 void tst_UploadDiskIOThread::queueBlockRead_emitsSignal()

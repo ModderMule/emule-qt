@@ -211,7 +211,7 @@ void Ed3kHttp::begin(std::unique_ptr<Request> r)
         // queued: the timer belongs to the request fail() destroys
         QMetaObject::invokeMethod(this, [this, id] { fail(id); }, Qt::QueuedConnection);
     });
-    r->timer.start(std::chrono::seconds(std::clamp<std::uint64_t>(r->ev.timeoutS, 1, 600)));
+    armTimer(*r, r->rpc ? kRpcTimeoutS : kConnectTimeoutS);
 
     Request& ref = *r;
     m_requests[id] = std::move(r);
@@ -245,6 +245,13 @@ void Ed3kHttp::begin(std::unique_ptr<Request> r)
     QHostInfo::lookupHost(host, this, [resolved = std::move(resolved)](const QHostInfo& info) {
         resolved(info.addresses());
     });
+}
+
+void Ed3kHttp::armTimer(Request& r, std::uint64_t phaseS)
+{
+    const std::uint64_t cap = r.ev.timeoutS > 0 ? r.ev.timeoutS : phaseS;
+    const std::uint64_t secs = std::clamp<std::uint64_t>(r.rpc ? cap : std::min(phaseS, cap), 1, 600);
+    r.timer.start(std::chrono::seconds(secs));
 }
 
 void Ed3kHttp::resolveNext(Request& r)
@@ -302,10 +309,16 @@ void Ed3kHttp::connectTo(Request& r, const QHostAddress& ip, std::uint16_t port)
     r.socket = s;
     // the literal address goes to the proxy, never the name; a LAN address goes direct; an
     // anonymous report through its proxy only
-    if (r.reportProxy)
-        s->setProxy(*r.reportProxy);
-    else
-        s->setProxy(bypassesProxy(ip.toString()) ? QNetworkProxy(QNetworkProxy::NoProxy) : m_proxy);
+    const QNetworkProxy proxy = r.reportProxy
+                                    ? *r.reportProxy
+                                    : (bypassesProxy(ip.toString()) ? QNetworkProxy(QNetworkProxy::NoProxy) : m_proxy);
+    // http-source.md §3.2: refuse plain-forwarding HTTP proxies without CONNECT
+    if (proxy.type() == QNetworkProxy::HttpCachingProxy) {
+        logEd3kDebug([&]() -> QString { return QStringLiteral("http %1: plain-forwarding HTTP proxy unsupported").arg(id); });
+        QTimer::singleShot(0, this, [this, id] { fail(id); });
+        return;
+    }
+    s->setProxy(proxy);
     // the bindAddress pref: leave through the selected interface or not at all (loopback stays local)
     const bool proxied = s->proxy().type() != QNetworkProxy::NoProxy;
     if (!ip.isLoopback() && !InterfacePin::prepareOutgoing(*s, proxied)) {
@@ -313,6 +326,8 @@ void Ed3kHttp::connectTo(Request& r, const QHostAddress& ip, std::uint16_t port)
         QTimer::singleShot(0, this, [this, id] { fail(id); });
         return;
     }
+    if (!r.rpc)
+        armTimer(r, kConnectTimeoutS);
     connect(s, &QTcpSocket::readyRead, this, [this, id] { onReadyRead(id); });
     connect(s, &QTcpSocket::errorOccurred, this, [this, id](QAbstractSocket::SocketError) { onSocketError(id); });
     connect(s, &QTcpSocket::disconnected, this, [this, id] { onDisconnected(id); });
@@ -330,6 +345,8 @@ void Ed3kHttp::onConnected(std::uint64_t id)
     Request& r = *it->second;
     r.tcpUp = true;
     r.connected = true;
+    if (!r.rpc)
+        armTimer(r, kHeadersTimeoutS);
     r.socket->write(requestBytes(r));
 }
 
@@ -339,7 +356,12 @@ void Ed3kHttp::onReadyRead(std::uint64_t id)
     if (it == m_requests.end())
         return;
     Request& r = *it->second;
-    r.in.append(r.socket->readAll());
+    const QByteArray chunk = r.socket->readAll();
+    if (!chunk.isEmpty()) {
+        r.in.append(chunk);
+        if (r.headersDone && !r.rpc)
+            armTimer(r, kBodyIdleTimeoutS);
+    }
     if (parse(r, false))
         reportProgress(r);
 }
@@ -441,6 +463,8 @@ bool Ed3kHttp::parse(Request& r, bool atEnd)
         if (r.status == 204 || r.status == 304)
             r.noBody = true;
         r.headersDone = true;
+        if (!r.noBody && !r.rpc)
+            armTimer(r, kBodyIdleTimeoutS);
     }
 
     const qint64 limit = qint64(std::min<std::uint64_t>(r.ev.maxLen, std::numeric_limits<qint32>::max()));

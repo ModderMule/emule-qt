@@ -480,7 +480,9 @@ void Ed3kProxy::onEvent(const PolledEvent& event, bool* handled)
         }
     } else if (const auto* p = std::get_if<ev::ProxyPaid>(&e)) {
         if (m_store)
-            m_store->pin(keyOf(p->linkId), p->size, nowS());
+            // proxy.md §8/§10.1: blobs are pinned only while actively served (inUse), not for
+            // 7 days across idle turns; touch LRU so recently paid blobs stay warm.
+            m_store->touch(keyOf(p->linkId), p->size, nowS());
         m_stateDirty = true;
         if (!m_stateTimer.isActive())
             m_stateTimer.start();
@@ -586,12 +588,13 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         return refuse(ask, kTooLarge);
     if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }, true))
         return refuse(ask, kBusy);
-    // §4: link checks of http-source.md §5 before Check: http(s), a host, no login in it
+    // §4, §10.3: link checks of http-source.md §5 before Check: https, host, no userinfo, default port 443 only
     const QUrl url(link, QUrl::StrictMode);
     const QString scheme = url.scheme().toLower();
     const QString name = url.host(QUrl::EncodeUnicode);
-    if (!url.isValid() || (scheme != QLatin1String("http") && scheme != QLatin1String("https")) || name.isEmpty()
-        || !url.userInfo().isEmpty()) {
+    const int port = url.port();
+    const bool badPort = port != -1 && port != 443;
+    if (!url.isValid() || scheme != QLatin1String("https") || name.isEmpty() || !url.userInfo().isEmpty() || badPort) {
         logHoster(QStringLiteral("proxy: a requested link %1 fails the link checks").arg(link));
         return refuse(ask, kFiltered);
     }
@@ -661,9 +664,9 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
         logHoster(QStringLiteral("proxy: a requested file '%1' is filtered").arg(ev.name));
         return refuse(a.ask, kFiltered);
     }
-    // some hosters tell the size only with the transfer
+    // some hosters tell the size only with the transfer; proxy.md §4: size == 0 -> REFUSED{GONE}
     if (ev.size == 0)
-        return a.probe ? refuse(a.ask, kBusy) : startProbe(std::move(a), ev);
+        return a.probe ? refuse(a.ask, kGone) : startProbe(std::move(a), ev);
     if (!a.looked)
         return lookThenChecked(std::move(a), ev);
     const std::uint64_t size = ev.size;
@@ -1500,7 +1503,8 @@ bool Ed3kProxy::answerBlock(std::uint64_t id, const Key& root, std::uint64_t off
                 if (!plain) {
                     (void)e->blockFail(now, id);
                 } else if (auto buf = ffi::Buffer::alloc(std::size_t(plain->size())); buf) {
-                    std::memcpy(buf->bytes().data(), plain->constData(), std::size_t(plain->size()));
+                    if (!plain->isEmpty())
+                        std::memcpy(buf->bytes().data(), plain->constData(), std::size_t(plain->size()));
                     (void)e->blockProvide(now, id, std::move(*buf));
                 } else {
                     (void)e->blockFail(now, id);

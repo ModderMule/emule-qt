@@ -44,6 +44,7 @@ private slots:
     void aNetworkJobRow();
     void aCompletingRowShowsItsStep();
     void networksColumn();
+    void candidatesShowAsNetworksAndSources();
 };
 
 void tst_Ed3kDownloadRows::aCompletingRowShowsItsStep()
@@ -254,6 +255,58 @@ void tst_Ed3kDownloadRows::networksColumn()
                                                {QStringLiteral("network"), QStringLiteral("usenet")},
                                                {QStringLiteral("joined"), false}});
     QCOMPARE(nets(job), QStringLiteral("Usenet"));
+}
+
+// #320: candidate files in the Networks column and as source rows with the candidate icon
+void tst_Ed3kDownloadRows::candidatesShowAsNetworksAndSources()
+{
+    const QString hash = QString(64, u'd');
+    const QCborMap m{{QStringLiteral("root"), hash},
+                     {QStringLiteral("candidates"),
+                      QCborArray{QCborMap{{QStringLiteral("net"), QStringLiteral("torrent")}, {QStringLiteral("proven"), true},
+                                          {QStringLiteral("name"), QStringLiteral("same.movie.bin")}, {QStringLiteral("bytes"), 10}},
+                                 QCborMap{{QStringLiteral("net"), QStringLiteral("ed2k")}, {QStringLiteral("name"), QStringLiteral("same.bin")}},
+                                 QCborMap{{QStringLiteral("net"), QStringLiteral("usenet")}}}}};   // unknown: left out
+    const DownloadRow row = ed3kDownloadRow(m);
+    QCOMPARE(row.candidates.size(), qsizetype(2));
+    QVERIFY(row.candidates.at(0).proven && !row.candidates.at(1).proven);
+
+    DownloadListModel model;
+    model.setDownloads({row});
+    const QModelIndex nets = model.index(0, DownloadListModel::ColNetworks);
+    QCOMPARE(model.data(nets, Qt::UserRole).toString(), QStringLiteral("ed3k, BitTorrent candidate, eD2K candidate"));
+    const QString tip = model.data(nets, Qt::ToolTipRole).toString();
+    QVERIFY2(tip.contains(QStringLiteral("same.movie.bin")) && tip.contains(QStringLiteral("under test")), qPrintable(tip));
+    const QList<QSize> sizes = model.data(nets, Qt::DecorationRole).value<QIcon>().availableSizes();
+    QVERIFY(!sizes.isEmpty() && sizes.constFirst().width() * 16 == sizes.constFirst().height() * (16 + 2 * 18));
+    // expandable with only candidates feeding it
+    QVERIFY(model.hasChildren(model.index(0, 0)));
+
+    SourceRow src;
+    src.userName = QStringLiteral("same.movie.bin");
+    src.userHash = QStringLiteral("cand:torrent:07");
+    src.candidate = CandidateNet::Torrent;
+    src.candidateProven = true;
+    src.candidateSources = 12;
+    src.downloadState = QStringLiteral("Downloading");
+    src.software = QStringLiteral("BitTorrent candidate");
+    model.setSources(hash, {src});
+    const QModelIndex s = model.index(0, DownloadListModel::ColFileName, model.index(0, 0));
+    QVERIFY(s.isValid());
+    QCOMPARE(model.data(s.siblingAtColumn(DownloadListModel::ColStatus), Qt::DisplayRole).toString(), QStringLiteral("Candidate, proven"));
+    QCOMPARE(model.data(s.siblingAtColumn(DownloadListModel::ColSize), Qt::DisplayRole).toString(), QStringLiteral("BitTorrent candidate"));
+    QVERIFY(!model.data(s, Qt::DecorationRole).value<QIcon>().isNull());
+    const QString srcTip = sourceTooltipText(src, false);
+    QVERIFY2(srcTip.contains(QStringLiteral("proven")) && srcTip.contains(QStringLiteral("12")), qPrintable(srcTip));
+    // under test and proven: two icons
+    QVERIFY(candidateClientIcon(CandidateNet::Torrent, true).cacheKey() != candidateClientIcon(CandidateNet::Torrent, false).cacheKey());
+    // EMULE_SCREENSHOT_DIR: the icons at 4x, to look at
+    if (const QString dir = qEnvironmentVariable("EMULE_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        int n = 0;
+        for (const CandidateNet net : {CandidateNet::Ed2k, CandidateNet::Ed3k, CandidateNet::Torrent})
+            for (const bool proven : {false, true})
+                QVERIFY(candidateClientIcon(net, proven).pixmap(64, 64).save(QStringLiteral("%1/candidate-%2.png").arg(dir).arg(n++)));
+    }
 }
 
 QTEST_MAIN(tst_Ed3kDownloadRows)

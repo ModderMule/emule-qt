@@ -86,6 +86,25 @@ using Reader = Ed3kProtoReader;
 //     qsizetype m_pos = 0;
 // };
 
+constexpr std::array<std::uint8_t, 32> kEmptyBlake3Root{
+    0xaf, 0x13, 0x49, 0xb9, 0xf5, 0xf9, 0xa1, 0xa6, 0xa0, 0x40, 0x4d, 0xea, 0x36, 0xdc, 0xc9, 0x49,
+    0x9b, 0xcb, 0x25, 0xc9, 0xad, 0xc1, 0x12, 0xb7, 0xcc, 0x9a, 0x93, 0xca, 0xe4, 0x1f, 0x32, 0x62};
+constexpr std::uint32_t kInfoMax = 32u * 1024u * 1024u;        // torrent.md §3
+constexpr std::uint32_t kArticleListMax = 32u * 1024u * 1024u; // usenet.md §3
+constexpr qsizetype kMessageIdMax = 248;                       // usenet.md §1
+
+bool validMessageId(QByteArrayView id)
+{
+    if (id.isEmpty() || id.size() > kMessageIdMax)
+        return false;
+    for (const char ch : id) {
+        const auto c = std::uint8_t(ch);
+        if (c < 0x21 || c > 0x7E || c == '<' || c == '>')
+            return false;
+    }
+    return true;
+}
+
 struct RawMember {
     Ed3kSetEntry entry;
     QString name;
@@ -96,6 +115,7 @@ std::optional<RawMember> parseMember(QByteArrayView data)
 {
     Reader r(data);
     RawMember m;
+    bool hasRoot = false;
     while (!r.atEnd()) {
         std::uint32_t field = 0;
         std::uint32_t wire = 0;
@@ -114,6 +134,7 @@ std::optional<RawMember> parseMember(QByteArrayView data)
                 if (b.size() != qsizetype(m.entry.root.bytes.size()))
                     return std::nullopt;
                 std::memcpy(m.entry.root.bytes.data(), b.data(), m.entry.root.bytes.size());
+                hasRoot = true;
             } else if (field == 3) {
                 m.name = QString::fromUtf8(b);
             } else if (field == 5) {
@@ -142,7 +163,12 @@ std::optional<RawMember> parseMember(QByteArrayView data)
             return std::nullopt;
         }
     }
-    if (m.name.isEmpty())
+    // file-set.md §2.3: size-0 member must carry BLAKE3(""); hidden-set.md §4.2: sealed >= 12 B
+    if (!hasRoot || m.name.isEmpty())
+        return std::nullopt;
+    if (m.entry.size == 0 && m.entry.root.bytes != kEmptyBlake3Root)
+        return std::nullopt;
+    if (m.entry.sealed && m.entry.size < 12)
         return std::nullopt;
     return m;
 }
@@ -170,9 +196,11 @@ std::optional<Ed3kSetTorrent> parseTorrent(QByteArrayView data)
             return std::nullopt;
         }
     }
-    // §1: at least one infohash, of its size
+    // torrent.md §1 & §3: at least one infohash of its size; info (32 B) and info_size (<= 32 MiB)
     if ((t.btih.isEmpty() && t.btmh.isEmpty()) || (!t.btih.isEmpty() && t.btih.size() != 20)
         || (!t.btmh.isEmpty() && t.btmh.size() != 32))
+        return std::nullopt;
+    if (t.infoSize > kInfoMax || (!t.info.isEmpty() && (t.info.size() != 32 || t.infoSize == 0)))
         return std::nullopt;
     return t;
 }
@@ -201,7 +229,8 @@ std::optional<Ed3kSetUsenet> parseUsenet(QByteArrayView data)
             return std::nullopt;
         }
     }
-    if (list.size() != qsizetype(u.list.bytes.size()) || u.listSize == 0)
+    // usenet.md §3: post id 32 B, list root 32 B, list_size 1..=32 MiB
+    if (u.id.size() != 32 || list.size() != qsizetype(u.list.bytes.size()) || u.listSize == 0 || u.listSize > kArticleListMax)
         return std::nullopt;
     std::memcpy(u.list.bytes.data(), list.constData(), u.list.bytes.size());
     return u;
@@ -221,10 +250,13 @@ std::optional<Ed3kArticlePost> parsePost(QByteArrayView data)
         if (wire == 2 && (field == 1 || field == 3)) {
             if (!r.bytes(b))
                 return std::nullopt;
-            if (field == 1)
+            if (field == 1) {
                 p.name = QString::fromUtf8(b);
-            else
+            } else {
+                if (!validMessageId(b))
+                    return std::nullopt;
                 p.ids.append(QString::fromUtf8(b));
+            }
         } else if (wire == 0 && field == 2) {
             if (!r.varint(v))
                 return std::nullopt;
@@ -233,6 +265,8 @@ std::optional<Ed3kArticlePost> parsePost(QByteArrayView data)
             return std::nullopt;
         }
     }
+    if (p.ids.isEmpty())
+        return std::nullopt;
     return p;
 }
 

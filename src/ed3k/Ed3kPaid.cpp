@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -103,6 +104,29 @@ std::optional<QByteArrayView> bodyOf(QByteArrayView signedMsg)
         }
     }
     return body;
+}
+
+/// subscription.md §3: pay_url handed to the browser must be https with a usable host,
+/// no userinfo, no fragment, and no loopback/private/local target (private allowed on named networks).
+bool payUrlAllowed(const QString& raw, bool namedNetwork)
+{
+    const QUrl u(raw, QUrl::StrictMode);
+    if (!u.isValid() || u.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0)
+        return false;
+    const QString host = u.host(QUrl::EncodeUnicode).toLower();
+    if (host.isEmpty() || !u.userInfo().isEmpty() || u.hasFragment())
+        return false;
+    if (host == QLatin1String("localhost") || host.endsWith(QLatin1String(".localhost"))
+        || host.endsWith(QLatin1String(".local")))
+        return false;
+    QHostAddress ip;
+    if (ip.setAddress(host)) {
+        if (ip.isNull() || ip.isMulticast() || ip.isBroadcast() || ip.isLinkLocal())
+            return false;
+        if (!namedNetwork && (ip.isLoopback() || ip.isSiteLocal() || ip.isUniqueLocalUnicast() || !ip.isGlobal()))
+            return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -294,6 +318,9 @@ std::expected<QString, QString> Ed3kPaid::buy(const QString& scopeHex, bool anon
         return std::unexpected(tr("This subscription is no longer sold."));
     if (offer->payUrl.isEmpty() || offer->passUrl.isEmpty())
         return std::unexpected(tr("The seller sells passes by hand only (no web shop in the offer)."));
+    const bool namedNetwork = !m_session.settings().network.isEmpty();
+    if (!payUrlAllowed(offer->payUrl, namedNetwork))
+        return std::unexpected(tr("The payment URL in the offer is not allowed."));
     // §5.1: a holder key of its own per subscription, kept for renewals; never the node key
     if (!s->holder) {
         QDir().mkpath(paidDir());
@@ -958,7 +985,8 @@ void Ed3kPaid::acceptScopes(const std::vector<ffi::Scope>& scopes)
 QString Ed3kPaid::payLinkOf(const Sub& s) const
 {
     const auto offer = Ed3kPaidOffer::parse(s.offer);
-    if (!offer || offer->payUrl.isEmpty() || !s.holder)
+    const bool namedNetwork = !m_session.settings().network.isEmpty();
+    if (!offer || offer->payUrl.isEmpty() || !s.holder || !payUrlAllowed(offer->payUrl, namedNetwork))
         return {};
     return withQuery(offer->payUrl, s.scope, *s.holder);
 }

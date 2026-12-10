@@ -28,6 +28,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 
 #include <array>
@@ -43,6 +44,7 @@ class QHttpServerRequest;
 class QHttpServerResponder;
 class QSslServer;
 class QTcpServer;
+class QTcpSocket;
 class QUrlQuery;
 
 namespace eMule {
@@ -310,6 +312,9 @@ public:
     /// For the log: a URL with its stream token masked, and which headers carry secrets.
     [[nodiscard]] static QString redactedUrl(const QUrl& url);
     [[nodiscard]] static bool isSecretHeader(QStringView name);
+    /// Content-Disposition of @p kind (inline, attachment) for @p name (RFC 6266): a quoted ASCII
+    /// fallback without quotes, backslashes or control characters, and filename*=UTF-8''.
+    [[nodiscard]] static QString contentDisposition(QStringView kind, const QString& name);
     [[nodiscard]] const WebServerConfig& config() const { return m_requestedConfig; }
     [[nodiscard]] uint16 port() const;
     /// Bound to TLS (HTTPS requested and the cert/key loaded).
@@ -843,18 +848,23 @@ private:
     // The web interface has one search at a time, like its single result page.
     uint32  m_webSearchID = 0;
     QString m_webSearchTitle;
-    QString m_webSearchNotice;      ///< shown once on the search page
-    bool    m_webSearchFailed = false;
     uint8   m_webBlendMeta = 0;         ///< kBlendMeta* the form ticked last
-    /// Notices shown once on the Torrents / Hoster pages
-    QString m_webTorrentNotice;
-    bool    m_webTorrentFailed = false;
-    QString m_webHosterNotice;
-    bool    m_webHosterFailed = false;
-    QString m_webPrefsNotice;       ///< shown once on the options page
-    bool    m_webPrefsFailed = false;
-    QString m_webUiNotice;          ///< shown once by the next page: add, chat, scheduler, speed
-    bool    m_webUiFailed = false;
+    /// Notices shown once, per web session (a guest never sees the admin's)
+    struct WebNotices {
+        QString search;               ///< search page
+        bool    searchFailed = false;
+        QString torrent;              ///< Torrents page
+        bool    torrentFailed = false;
+        QString hoster;               ///< Hoster page
+        bool    hosterFailed = false;
+        QString prefs;                ///< options page
+        bool    prefsFailed = false;
+        QString ui;                   ///< the next page: add, chat, scheduler, speed
+        bool    uiFailed = false;
+    };
+    std::map<QString, WebNotices> m_notices;   ///< by session id; dropped when the session ends
+    QString m_noticeSession;                   ///< session of the request handled now (webSession())
+    [[nodiscard]] WebNotices& notices() { return m_notices[m_noticeSession]; }
     /// A live poll's stream token (`st=`): reused while valid, so a playing preview keeps its link.
     QString m_reuseStreamToken;
 
@@ -904,6 +914,7 @@ private:
     // Open event streams; gone with the server
     struct EventClient {
         quintptr key = 0;                               ///< the connection's socket
+        QPointer<QTcpSocket> socket;                    ///< its backlog is watched (sendEvent)
         std::unique_ptr<QHttpServerResponder> responder;
         QSet<QString> topics;                           ///< empty = all
     };

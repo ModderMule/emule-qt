@@ -1209,6 +1209,18 @@ bool UploadQueue::removeFromWaitingQueue(UpDownClient* client)
     return true;
 }
 
+void UploadQueue::attachUploadSocket(UpDownClient* client)
+{
+    if (!m_throttler || !client)
+        return;
+    const auto it = std::ranges::find(m_uploadingList, client);
+    if (it == m_uploadingList.end())
+        return;
+    // addToStandardList drops a stale entry of the same socket first
+    if (EMSocket* sock = client->getFileUploadSocket())
+        m_throttler->addToStandardList(static_cast<int>(it - m_uploadingList.begin()), sock);
+}
+
 // ===========================================================================
 // checkForTimeOver — MFC CUploadQueue::CheckForTimeOver
 // ===========================================================================

@@ -111,6 +111,12 @@ int UploadBandwidthThrottler::standardListSize() const
     return static_cast<int>(m_standardOrder.size());
 }
 
+bool UploadBandwidthThrottler::isInStandardList(const ThrottledFileSocket* socket) const
+{
+    std::lock_guard lock(m_sendMutex);
+    return std::ranges::find(m_standardOrder, socket) != m_standardOrder.end();
+}
+
 void UploadBandwidthThrottler::addToStandardList(int index, ThrottledFileSocket* socket)
 {
     if (!socket)

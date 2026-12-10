@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <ctime>
+#include <vector>
 
 namespace eMule { class SafeFile; }
 
@@ -41,16 +42,19 @@ public:
 
     // -- Contact management ---------------------------------------------------
 
-    /// Validate IP and add a contact (main entry point).
+    /// Validate IP and add a contact (main entry point). @p outIPVerified (MFC
+    /// bIPVerified by ref) gets the stored flag after an add or update.
     bool add(const UInt128& id, uint32 ip, uint16 udpPort, uint16 tcpPort,
              uint8 version, const KadUDPKey& udpKey, bool ipVerified,
-             bool update, bool fromHello, bool fromNodesDat);
+             bool update, bool fromHello, bool fromNodesDat,
+             bool* outIPVerified = nullptr);
 
     /// Add without IP validation (already checked). Returns true if the contact was
     /// added or an existing entry updated, false if the table was not touched.
     bool addUnfiltered(const UInt128& id, uint32 ip, uint16 udpPort, uint16 tcpPort,
                        uint8 version, const KadUDPKey& udpKey, bool ipVerified,
-                       bool update, bool fromHello, bool fromNodesDat);
+                       bool update, bool fromHello, bool fromNodesDat,
+                       bool* outIPVerified = nullptr);
 
     /// Tree-walk add of a pre-built contact. True only for a new entry; `update`
     /// is cleared unless an existing entry was updated.
@@ -92,7 +96,8 @@ public:
     /// search response can rewrite routing entries and forge handshake state.
     bool addOrUpdateContact(const UInt128& id, uint32 ip, uint16 udpPort, uint16 tcpPort,
                             uint8 version, const KadUDPKey& udpKey, bool ipVerified,
-                            bool update = true, bool fromHello = true);
+                            bool update = true, bool fromHello = true,
+                            bool* outIPVerified = nullptr);
 
     // -- Maintenance ----------------------------------------------------------
 
@@ -114,6 +119,11 @@ public:
     void setNextSmallTimer(time_t t) { m_nextSmallTimer = t; }
 
     [[nodiscard]] uint32 estimateCount() const;
+
+    /// Leaf zones under this one (this one if a leaf).
+    void getLeaves(std::vector<RoutingZone*>& out);
+    /// Merge rejects still pinned by a search, freed once unpinned (root only).
+    [[nodiscard]] std::size_t orphanCount() const { return m_orphans.size(); }
 
     /// Build the keyspace target this zone's refresh lookup should probe:
     /// (zoneIndex << (128 - level)) padded with random low bits, XORed with the
@@ -160,6 +170,11 @@ private:
     [[nodiscard]] uint32 getMaxDepth() const;
     [[nodiscard]] RoutingBin* randomBin() const;
 
+    /// Contact that failed re-add on merge: delete, or park on the root's
+    /// orphan list while a search still pins it (inUse).
+    void dropMergedContact(Contact* c);
+    void freeUnusedOrphans();
+
     void readBootstrapNodesDat(SafeFile& sf);
     void randomLookup();
     void setAllContactsVerified();
@@ -171,6 +186,7 @@ private:
     uint32 m_level = 0;
     time_t m_nextSmallTimer = 0;
     time_t m_nextBigTimer = 0;
+    std::vector<Contact*> m_orphans;   // root only: merge rejects still pinned by searches
 
     static UInt128 s_localKadId;
     static QString s_nodesFilename;

@@ -104,6 +104,10 @@ RoutingZone::~RoutingZone()
         delete m_subZones[0];
         delete m_subZones[1];
     }
+    // Searches are stopped before the root goes (Kademlia::stop).
+    for (auto* c : m_orphans)
+        delete c;
+    m_orphans.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -112,7 +116,7 @@ RoutingZone::~RoutingZone()
 
 bool RoutingZone::add(const UInt128& id, uint32 ip, uint16 udpPort, uint16 tcpPort,
                       uint8 version, const KadUDPKey& udpKey, bool ipVerified,
-                      bool update, bool fromHello, bool fromNodesDat)
+                      bool update, bool fromHello, bool fromNodesDat, bool* outIPVerified)
 {
     // Reject ourselves
     if (id == s_localKadId)
@@ -146,13 +150,14 @@ bool RoutingZone::add(const UInt128& id, uint32 ip, uint16 udpPort, uint16 tcpPo
         return false;
 
     return addUnfiltered(id, ip, udpPort, tcpPort, version, udpKey, ipVerified,
-                         update, fromHello, fromNodesDat);
+                         update, fromHello, fromNodesDat, outIPVerified);
 }
 
 bool RoutingZone::addUnfiltered(const UInt128& id, uint32 ip, uint16 udpPort,
                                 uint16 tcpPort, uint8 version,
                                 const KadUDPKey& udpKey, bool ipVerified,
-                                bool update, bool fromHello, bool /*fromNodesDat*/)
+                                bool update, bool fromHello, bool /*fromNodesDat*/,
+                                bool* outIPVerified)
 {
     // Reject Kad1 (version 1) contacts
     if (version <= KADEMLIA_VERSION1_46c)
@@ -170,8 +175,13 @@ bool RoutingZone::addUnfiltered(const UInt128& id, uint32 ip, uint16 udpPort,
 
     // Counted here, not in the tree walk: readFile() inserts below this, and a
     // contact reloaded from nodes.dat is not a contact learned.
+    // MFC passes bIPVerified by reference: an update reports the stored flag back,
+    // so the caller skips the ACK/challenge for an already verified contact.
     bool verifiedOut = ipVerified;
-    if (add(contact, update, verifiedOut)) {
+    const bool added = add(contact, update, verifiedOut);
+    if (outIPVerified)
+        *outIPVerified = verifiedOut;
+    if (added) {
         countKad(&KadCounters::contactsAdded);
         return true;
     }
@@ -302,10 +312,10 @@ bool RoutingZone::add(Contact* contact, bool& update, bool& ipVerified)
 bool RoutingZone::addOrUpdateContact(const UInt128& id, uint32 ip, uint16 udpPort,
                                      uint16 tcpPort, uint8 version,
                                      const KadUDPKey& udpKey, bool ipVerified,
-                                     bool update, bool fromHello)
+                                     bool update, bool fromHello, bool* outIPVerified)
 {
     return add(id, ip, udpPort, tcpPort, version, udpKey, ipVerified,
-               update, fromHello, false /*fromNodesDat*/);
+               update, fromHello, false /*fromNodesDat*/, outIPVerified);
 }
 
 // ---------------------------------------------------------------------------
@@ -451,6 +461,9 @@ void RoutingZone::getBootstrapContacts(ContactArray& result, uint32 maxRequired)
 
 void RoutingZone::consolidate()
 {
+    // Root frees orphans no search pins any more.
+    if (!m_superZone)
+        freeUnusedOrphans();
     if (isLeaf())
         return;
 
@@ -490,12 +503,14 @@ void RoutingZone::consolidate()
         // Delete any contact that fails re-insertion (subnet/IP limits), matching
         // split(); the old code discarded the bool return, leaking the contact and
         // undercounting the global-IP tracker. MFC RoutingZone.cpp:719-724.
+        // A contact pinned by a running search (inUse) is parked on the root's
+        // orphan list instead: deleting it is a use-after-free in that search.
         for (auto* c : entries)
             if (!m_bin->addContact(c))
-                delete c;
+                dropMergedContact(c);
         for (auto* c : entries1)
             if (!m_bin->addContact(c))
-                delete c;
+                dropMergedContact(c);
 
         // Re-register as a leaf zone AND reset its big timer (MFC Consolidate →
         // StartTimer, RoutingZone.cpp:726,741-746); the old code left m_nextBigTimer
@@ -656,9 +671,23 @@ uint32 RoutingZone::estimateCount() const
         fwModify = prefs->statsFirewalledModifyTotal();
 
     // 2^(level-2) * K * density * firewall-inflation (ldexp avoids the 32-bit
-    // overflow a shift would hit for deep zones).
-    return static_cast<uint32>(std::ldexp(static_cast<double>(kK) * fModify * fwModify,
-                                          static_cast<int>(m_level) - 2));
+    // overflow a shift would hit for deep zones). Clamped: out-of-range
+    // double → uint32 is UB at high levels.
+    const double est = std::ldexp(static_cast<double>(kK) * fModify * fwModify,
+                                  static_cast<int>(m_level) - 2);
+    if (!(est > 0.0))
+        return 0;
+    return est >= static_cast<double>(UINT32_MAX) ? UINT32_MAX : static_cast<uint32>(est);
+}
+
+void RoutingZone::getLeaves(std::vector<RoutingZone*>& out)
+{
+    if (isLeaf()) {
+        out.push_back(this);
+        return;
+    }
+    m_subZones[0]->getLeaves(out);
+    m_subZones[1]->getLeaves(out);
 }
 
 UInt128 RoutingZone::makeRandomLookupTarget(const UInt128& zoneIndex, uint32 level,
@@ -1095,6 +1124,33 @@ void RoutingZone::readBootstrapNodesDat(SafeFile& sf)
     }
     logKad(QStringLiteral("Kad: queued %1 bootstrap contacts (of %2) for probing")
                .arg(kept).arg(numContacts));
+}
+
+// ---------------------------------------------------------------------------
+// Private methods — merge orphans
+// ---------------------------------------------------------------------------
+
+void RoutingZone::dropMergedContact(Contact* c)
+{
+    emit contactRemoved(c);
+    if (!c->inUse()) {
+        delete c;
+        return;
+    }
+    RoutingZone* root = this;
+    while (root->m_superZone)
+        root = root->m_superZone;
+    root->m_orphans.push_back(c);
+}
+
+void RoutingZone::freeUnusedOrphans()
+{
+    std::erase_if(m_orphans, [](Contact* c) {
+        if (c->inUse())
+            return false;
+        delete c;
+        return true;
+    });
 }
 
 } // namespace eMule::kad

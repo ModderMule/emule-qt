@@ -808,6 +808,8 @@ private slots:
     void incomingListingShowsFilesAndFolders();
     void incomingRefusesToEscapeTheIncomingDir();
     void incomingDownloadSendsTheWholeFileAsAnAttachment();
+    void incomingLinksKeepAPercentInTheName();
+    void contentDispositionQuotesTheName();
     void incomingStreamHonoursARangeRequest();
     void incomingStreamServesABoundedRangeWithoutCapping();
     void incomingStreamRejectsARangeItCannotSatisfy();
@@ -1687,6 +1689,17 @@ void tst_WebServer::corsAllowedOriginsOptIn()
         QVERIFY(r.headers.value(QStringLiteral("access-control-allow-methods")).contains(QStringLiteral("PATCH")));
         QVERIFY(r.headers.value(QStringLiteral("access-control-allow-headers"))
                     .contains(QStringLiteral("X-Api-Key"), Qt::CaseInsensitive));
+        // PUT routes, the Bearer key and MCP's own headers; /mcp takes the same origins
+        QVERIFY(r.headers.value(QStringLiteral("access-control-allow-methods")).contains(QStringLiteral("PUT")));
+        QVERIFY(r.headers.value(QStringLiteral("access-control-allow-headers"))
+                    .contains(QStringLiteral("Authorization"), Qt::CaseInsensitive));
+        r = ask(port, QByteArrayLiteral("OPTIONS"), QStringLiteral("/mcp"), good, false);
+        QCOMPARE(r.statusCode, 204);
+        QCOMPARE(r.headers.value(acao), QString::fromLatin1(good));
+        QVERIFY(r.headers.value(QStringLiteral("access-control-allow-headers"))
+                    .contains(QStringLiteral("Mcp-Method"), Qt::CaseInsensitive));
+        QVERIFY(!hasCors(ask(port, QByteArrayLiteral("OPTIONS"), QStringLiteral("/mcp"),
+                             QByteArrayLiteral("http://evil.test"), false)));
 
         // Unlisted origin, no origin, and anything outside /api/v1/: nothing
         QVERIFY(!hasCors(ask(port, QByteArrayLiteral("GET"), stats, QByteArrayLiteral("http://evil.test"), true)));
@@ -3778,6 +3791,40 @@ void tst_WebServer::incomingDownloadSendsTheWholeFileAsAnAttachment()
     QVERIFY(disposition.contains(QStringLiteral("big.bin")));
 }
 
+// A "%41" in a file name is the name, not an encoded "A" (L17)
+void tst_WebServer::incomingLinksKeepAPercentInTheName()
+{
+    const QString name = QStringLiteral("100%41 x.txt");
+    const QString path = QDir(m_incoming->path()).filePath(name);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("percent");
+    }
+    const auto cleanup = qScopeGuard([&] { QFile::remove(path); });
+
+    const auto listing = sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming")), {});
+    QCOMPARE(listing.statusCode, 200);
+    const QString html = QString::fromUtf8(listing.rawBody);
+    QVERIFY2(html.contains(QStringLiteral("file=100%2541%20x.txt")), qPrintable(html.left(4000)));
+
+    const auto got = sendRanged(QStringLiteral("/api/v1/incoming/download?token=%1&file=100%2541%20x.txt")
+                                    .arg(m_webServer->streamToken()), {});
+    QCOMPARE(got.statusCode, 200);
+    QCOMPARE(got.rawBody, QByteArrayLiteral("percent"));
+}
+
+// RFC 6266: quoted fallback without quotes, backslashes or line breaks, plus filename* (L20)
+void tst_WebServer::contentDispositionQuotesTheName()
+{
+    const QString cd = WebServer::contentDisposition(u"attachment", QStringLiteral("a\"b\r\nSet-Cookie: x\\ \u00e9.txt"));
+    QVERIFY2(cd.startsWith(QStringLiteral("attachment; filename=\"abSet-Cookie: x _.txt\"; filename*=UTF-8''")), qPrintable(cd));
+    QVERIFY(!cd.contains(QLatin1Char('\r')) && !cd.contains(QLatin1Char('\n')));
+    QVERIFY(cd.endsWith(QStringLiteral("a%22b%0D%0ASet-Cookie%3A%20x%5C%20%C3%A9.txt")));
+    QCOMPARE(WebServer::contentDisposition(u"inline", QStringLiteral("big.bin")),
+             QStringLiteral("inline; filename=\"big.bin\"; filename*=UTF-8''big.bin"));
+}
+
 void tst_WebServer::incomingStreamHonoursARangeRequest()
 {
     const QString url = incomingUrl(QStringLiteral("/api/v1/incoming/stream"),
@@ -5197,8 +5244,12 @@ void tst_WebServer::webUi_guestsCannotAdd()
     const uint16 port = server->port();
     const QString guest = webLogin(port, QStringLiteral("guest-pw"));
     QVERIFY(!guest.isEmpty());
+    const QString admin = webLogin(port, QStringLiteral("admin-pw"));
+    QVERIFY(!admin.isEmpty());
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(guest), "w=add&links=https%3A%2F%2Ffiles.test%2Fb", kForm);
     QVERIFY(hoster.calls.isEmpty());
+    // one-shot notices are per session: the admin neither sees nor takes the guest's
+    QVERIFY(!rawGetBody(port, QStringLiteral("/?ses=%1&w=transfer").arg(admin)).contains(QStringLiteral("Guests cannot change anything.")));
     QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=transfer").arg(guest)).contains(QStringLiteral("Guests cannot change anything.")));
     const quint32 before = m_preferences->configuredMaxDownload();
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(guest), "w=speed&maxdown=7", kForm);
@@ -6705,6 +6756,12 @@ void tst_WebServer::api_preferenceSchemaHoldsNoSecrets()
     QCOMPARE(patch("{\"proxyPassword\":\"x\"}"), 400);
     QCOMPARE(patch("{\"usenetExternalUnpacker\":\"/bin/sh\"}"), 400);
     QCOMPARE(patch("{\"maxSourcesPerFile\":5001}"), 400);
+    // programs run by the core and the media server's reach are not set remotely
+    QCOMPARE(patch("{\"ed3kHosterUploadArchiverCommand\":\"/bin/sh -c id\"}"), 400);
+    QCOMPARE(patch("{\"ed3kHosterUploadArchiver\":1}"), 400);
+    QCOMPARE(patch("{\"ed3kMediaBind\":\"0.0.0.0\"}"), 400);
+    QCOMPARE(patch("{\"ed3kMediaToken\":\"\"}"), 400);
+    QVERIFY(!values.contains(QStringLiteral("ed3kMediaToken")));
 
     // The same table holds the IPC setter to its ranges.
     const PrefSpec* spec = findPreferenceSpec(u"maxSourcesPerFile");

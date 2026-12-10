@@ -7,8 +7,10 @@
 #include "kademlia/KadUInt128.h"
 #include "protocol/Tag.h"
 #include "utils/SafeFile.h"
+#include "utils/Opcodes.h"
 
 #include <QTest>
+#include <QtEndian>
 
 using namespace eMule;
 using namespace eMule::kad;
@@ -17,6 +19,7 @@ class tst_KadIO : public QObject {
     Q_OBJECT
 
 private slots:
+    void fileSizeTagValue_acceptsIntAndBsob8();
     void readWriteUInt128_roundTrip();
     void readWriteKadTag_string();
     void readWriteKadTag_uint64();
@@ -185,6 +188,27 @@ void tst_KadIO::readWriteBsob_roundTrip()
     QByteArray read = io::readBsob(file);
 
     QCOMPARE(read, original);
+}
+
+// 0.50a sends > 4 GiB sizes as BSOB(8) LE (MFC Search.cpp:1082).
+void tst_KadIO::fileSizeTagValue_acceptsIntAndBsob8()
+{
+    constexpr uint64 kBig = 0x0000000140000123ull;
+    QByteArray le(8, '\0');
+    qToLittleEndian<quint64>(kBig, le.data());
+
+    QCOMPARE(io::fileSizeTagValue(Tag(uint8{FT_FILESIZE}, uint32{1000})), uint64{1000});
+    QCOMPARE(io::fileSizeTagValue(Tag(uint8{FT_FILESIZE}, kBig)), kBig);
+    QCOMPARE(io::fileSizeTagValue(Tag::makeBsob(uint8{FT_FILESIZE}, le)), kBig);
+
+    // Round trip through the wire reader too
+    SafeMemFile f;
+    io::writeKadTagBsob(f, QByteArray(1, char(FT_FILESIZE)), le);
+    f.seek(0, SEEK_SET);
+    QCOMPARE(io::fileSizeTagValue(io::readKadTag(f)), kBig);
+
+    QCOMPARE(io::fileSizeTagValue(Tag::makeBsob(uint8{FT_FILESIZE}, le.left(7))), uint64{0});
+    QCOMPARE(io::fileSizeTagValue(Tag(uint8{FT_FILESIZE}, QStringLiteral("x"))), uint64{0});
 }
 
 QTEST_GUILESS_MAIN(tst_KadIO)

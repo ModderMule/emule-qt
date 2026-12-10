@@ -7,6 +7,7 @@
 #include "net/natt/UdpKeyIpTable.h"
 
 #include "app/AppContext.h"
+#include "stats/Statistics.h"
 #include "utils/OtherFunctions.h"
 
 #include <QDateTime>
@@ -390,8 +391,22 @@ void tst_NatRendezvous::handoff_fromStrangerOrWrongHash_dropped()
     QCOMPARE(f.env->failed.size(), size_t{1});
 }
 
+namespace {
+
+// theApp.statistics for one test: the hub counts into it
+struct StatsGuard {
+    Statistics stats;
+    StatsGuard() { theApp.statistics = &stats; }
+    ~StatsGuard() { theApp.statistics = nullptr; }
+    StatsGuard(const StatsGuard&) = delete;
+    StatsGuard& operator=(const StatsGuard&) = delete;
+};
+
+} // namespace
+
 void tst_NatRendezvous::handoff_withoutIPv6_failsAndMarks()
 {
+    StatsGuard g;
     HubFixture f;
     f.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
     const PeerInfo peer = f.peerOnServer(77);
@@ -407,6 +422,8 @@ void tst_NatRendezvous::handoff_withoutIPv6_failsAndMarks()
     f.advance(1000);
     QVERIFY(!f.hub->canStart(peer));
     QVERIFY(!f.hub->mayKeepLowIdSource(peer));
+    QCOMPARE(g.stats.nattSession().requestsFailed, uint64{1});
+    QCOMPARE(g.stats.nattSession().requestsOk, uint64{0});
 }
 
 void tst_NatRendezvous::attempt_timesOut()
@@ -715,6 +732,7 @@ void tst_NatRendezvous::ext_ipv6SessionWithToken_punchesOverIPv4()
 
 void tst_NatRendezvous::connected_finishesAttempt()
 {
+    StatsGuard g;
     HubFixture f;
     f.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
     const PeerInfo peer = f.peerOnServer(77);
@@ -727,6 +745,11 @@ void tst_NatRendezvous::connected_finishesAttempt()
     QCOMPARE(finished.first().at(1).toBool(), true);
     QVERIFY(f.hub->attempts().empty());
     QVERIFY(!f.hub->hasFailed(peer));
+    const NattCounters& c = g.stats.nattSession();
+    QCOMPARE(c.requests, uint64{1});
+    QCOMPARE(c.punches, uint64{1});
+    QCOMPARE(c.requestsOk, uint64{1});
+    QCOMPARE(c.requestsFailed + c.answers, uint64{0});
 }
 
 // ed2k-server re-sends 0x61 for a few s; a copy after the attempt ended must not start a

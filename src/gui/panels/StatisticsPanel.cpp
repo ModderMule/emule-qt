@@ -573,6 +573,13 @@ void StatisticsPanel::buildTree()
     m_itemConnSesMaxDown = new QTreeWidgetItem(connSesDown, {tr("Max Download Rate: 0 KB/s")});
     m_itemConnSesMaxAvgDown = new QTreeWidgetItem(connSesDown, {tr("Max Average Download Rate: 0 KB/s")});
 
+    // eD2K NAT-T rendezvous (not in MFC)
+    auto* connSesNatt = new QTreeWidgetItem(connSession, {tr("NAT Traversal")});
+    connSesNatt->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
+    m_nattSessionRows.clear();
+    buildCounterRows(connSesNatt, nattCounterRows(), true, m_nattSessionRows);
+    fillCounterRows(m_nattSessionRows, {});
+
     // Connection > Cumulative
     auto* connCum = new QTreeWidgetItem(connection, {tr("Cumulative")});
     connCum->setIcon(0, cumulativeIcon);
@@ -595,6 +602,12 @@ void StatisticsPanel::buildTree()
     m_itemConnCumAvgDown = new QTreeWidgetItem(connCumDown, {tr("Average Download Rate: 0 KB/s")});
     m_itemConnCumMaxDown = new QTreeWidgetItem(connCumDown, {tr("Max Download Rate: 0 KB/s")});
     m_itemConnCumMaxAvgDown = new QTreeWidgetItem(connCumDown, {tr("Max Average Download Rate: 0 KB/s")});
+
+    auto* connCumNatt = new QTreeWidgetItem(connCum, {tr("NAT Traversal")});
+    connCumNatt->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
+    m_nattCumulativeRows.clear();
+    buildCounterRows(connCumNatt, nattCounterRows(), false, m_nattCumulativeRows);
+    fillCounterRows(m_nattCumulativeRows, {});
 
     // ===== Time Statistics =====
     m_itemTimeHeader = new QTreeWidgetItem(m_tree, {tr("Time Statistics")});
@@ -1247,6 +1260,10 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
         fillCounterRows(*upRows, v);
         fillCounterRows(*downRows, v);
     }
+
+    // === NAT Traversal (eD2K) ===
+    fillCounterRows(m_nattSessionRows, nattValues(stats.value(QStringLiteral("nattSession")).toMap()));
+    fillCounterRows(m_nattCumulativeRows, nattValues(stats.value(QStringLiteral("nattCumulative")).toMap()));
 
     setOH(m_itemUpCumOverheadTotal, tr("Total Overhead (Packets)"), "cumUpOhTotal", "cumUpOhTotalPkt");
     setOH(m_itemUpCumOverheadFileReq, tr("File Request Overhead (Packets)"), "cumUpOhFileReq", "cumUpOhFileReqPkt");
@@ -1961,6 +1978,7 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
         v.insert(QStringLiteral("avgDownRate"), downMs > 0 ? v.value(QStringLiteral("wireRecv")) * 1000 / downMs : qint64(0));
         v.insert(QStringLiteral("avgUpRate"), upMs > 0 ? v.value(QStringLiteral("wireSent")) * 1000 / upMs : qint64(0));
         v.insert(QStringLiteral("runtimeMs"), runtimeSecs * 1000);
+        v.insert(QStringLiteral("punchDials"), v.value(QStringLiteral("punchOk")) + v.value(QStringLiteral("punchFailed")));
         return v;
     };
     QHash<QString, qint64> v = scopeValues(QStringLiteral("session"), m_sessionUptime);
@@ -2697,6 +2715,13 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::ed3kCounterRows()
         {QT_TR_NOOP("Records Published: %1"), "published", F::Count, nullptr, 1, true},
         {QT_TR_NOOP("Most Records Published: %1"), "peakPublished", F::Count, nullptr, 1},
 
+        // dials that needed a hole punch (§9.5); a cancelled one is neither
+        {QT_TR_NOOP("NAT Traversal"), nullptr},
+        {QT_TR_NOOP("Punch Rounds: %1"), "punchRounds", F::Count, nullptr, 1},
+        {QT_TR_NOOP("Punched Dials: %1"), "punchDials", F::Count, nullptr, 1},
+        {QT_TR_NOOP("Connected: %1 %2"), "punchOk", F::Count, "punchDials", 2, false, true},
+        {QT_TR_NOOP("Failed: %1 %2"), "punchFailed", F::Count, "punchDials", 2, false, true},
+
         {QT_TR_NOOP("Upload Queue"), nullptr, F::Count, nullptr, 0, true},
         {QT_TR_NOOP("Upload Slots: %1"), "queue.slotCount", F::Count, nullptr, 1, true},
         {QT_TR_NOOP("Uploading: %1"), "queue.holders", F::Count, nullptr, 1, true},
@@ -3133,6 +3158,36 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::httpCacheDownloadR
         {QT_TR_NOOP("Chunks Found in Kad: %1"), "kadChunks"},
     };
     return kRows;
+}
+
+std::span<const StatisticsPanel::CounterRow> StatisticsPanel::nattCounterRows()
+{
+    using F = RowFormat;
+    // Keys are NattCounters' (core/stats/NetworkCounters.h) plus nattValues()'
+    static constexpr CounterRow kRows[] = {
+        {QT_TR_NOOP("Requested by Us: %1"), "requests"},
+        {QT_TR_NOOP("Connected: %1 %2"), "requestsOk", F::Count, "requestsDone", 1, false, true},
+        {QT_TR_NOOP("Failed: %1 %2"), "requestsFailed", F::Count, "requestsDone", 1, false, true},
+        {QT_TR_NOOP("Requested by Peers: %1"), "answers"},
+        {QT_TR_NOOP("Connected: %1 %2"), "answersOk", F::Count, "answersDone", 1, false, true},
+        {QT_TR_NOOP("Failed: %1 %2"), "answersFailed", F::Count, "answersDone", 1, false, true},
+        {QT_TR_NOOP("Punched: %1"), "punches"},
+        {QT_TR_NOOP("Connected: %1 %2"), "punchesOk", F::Count, "punches", 1, false, true},
+    };
+    return kRows;
+}
+
+QHash<QString, qint64> StatisticsPanel::nattValues(const QCborMap& block)
+{
+    QHash<QString, qint64> v = counterValues(block);
+    const auto sum = [&v](const char* a, const char* b) {
+        return v.value(QLatin1StringView(a)) + v.value(QLatin1StringView(b));
+    };
+    // shares of finished attempts: one still running is neither
+    v.insert(QStringLiteral("requestsDone"), sum("requestsOk", "requestsFailed"));
+    v.insert(QStringLiteral("answersDone"), sum("answersOk", "answersFailed"));
+    v.insert(QStringLiteral("punchesOk"), sum("requestsOk", "answersOk"));
+    return v;
 }
 
 void StatisticsPanel::buildHttpCacheBranch(QTreeWidgetItem* transfer, const QIcon& detailIcon,

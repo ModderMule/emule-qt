@@ -57,6 +57,8 @@ public:
     [[nodiscard]] virtual QString path() const = 0;
     /// Bytes fetched.
     [[nodiscard]] virtual std::uint64_t received() const = 0;
+    /// Its own network's sources, for the GUI (#320); -1: not known.
+    [[nodiscard]] virtual int sources() const { return -1; }
     /// false: gone, refused, or not the file it claimed to be.
     [[nodiscard]] virtual bool alive() const = 0;
 };
@@ -75,6 +77,7 @@ public:
     [[nodiscard]] std::vector<CandidateRange> busy() const override;
     [[nodiscard]] QString path() const override;
     [[nodiscard]] std::uint64_t received() const override;
+    [[nodiscard]] int sources() const override;
     [[nodiscard]] bool alive() const override;
 
 private:
@@ -105,6 +108,7 @@ public:
     [[nodiscard]] std::vector<CandidateRange> ready() override;
     [[nodiscard]] QString path() const override;
     [[nodiscard]] std::uint64_t received() const override;
+    [[nodiscard]] int sources() const override;
     [[nodiscard]] bool alive() const override;
     /// Peers by hand (tests).
     [[nodiscard]] const QString& torrentId() const { return m_id; }

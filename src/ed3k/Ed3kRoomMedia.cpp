@@ -16,6 +16,7 @@
 #include <QSaveFile>
 #include <QTimer>
 
+#include <openssl/crypto.h>
 #include <openssl/rand.h>
 
 #include <algorithm>
@@ -75,7 +76,7 @@ Ed3kRoomMedia::~Ed3kRoomMedia()
 {
     for (auto& [root, e] : m_entries)
         if (e.media.key)
-            std::ranges::fill(*e.media.key, 0);
+            OPENSSL_cleanse(e.media.key->data(), e.media.key->size());
 }
 
 void Ed3kRoomMedia::attach(const QString& roomsDir)
@@ -209,7 +210,7 @@ ffi::Result<Ed3kRoomMedia::Media> Ed3kRoomMedia::add(const ffi::Room& room, ffi:
             return std::unexpected(ffi::Error::State);
         wire = std::move(*out);
         m.key = k;
-        std::ranges::fill(k, 0);
+        OPENSSL_cleanse(k.data(), k.size());
     }
     ffi::Hasher h;
     if (auto ok = h.update(std::as_bytes(std::span(wire.constData(), std::size_t(wire.size())))); !ok)
@@ -253,7 +254,7 @@ void Ed3kRoomMedia::roomLeft(const ffi::Room& room)
                 (void)engine->roomMediaDrop(it->second.key, m_session.now(), it->first);
         }
         if (it->second.media.key)
-            std::ranges::fill(*it->second.media.key, 0);
+            OPENSSL_cleanse(it->second.media.key->data(), it->second.media.key->size());
         it = m_entries.erase(it);
     }
     m_autoTimes.erase(room);

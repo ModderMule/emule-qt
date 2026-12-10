@@ -135,12 +135,12 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `sitePort` | `0` | IPC/REST `ed3kSitePort`: TCP port of the website server (name.md §6.2); 0 = a random free port, picked once at load and saved (it is part of every site's origin) |
 | `media.enabled` | `false` | IPC/REST `ed3kMediaEnabled`: run the media server (chaintube.md §5.6, "Media server"): an opt-in chaintube host |
 | `media.port` | `0` | IPC/REST `ed3kMediaPort`; 0 = a random free port, picked once at load and saved (a web player's setting names it) |
-| `media.bind` | `[127.0.0.1, ::1]` | IPC/REST `ed3kMediaBind` (separated by spaces): addresses listened on; `*` = all. Others than loopback make the node a public host |
+| `media.bind` | `[127.0.0.1, ::1]` | IPC `ed3kMediaBind` (separated by spaces; read-only over REST/MCP): addresses listened on; `*` = all. Others than loopback make the node a public host |
 | `media.origins` | `[]` | IPC/REST `ed3kMediaOrigins`: the sites served (CORS): `https://site.example`, `site.example` (http and https, any port), `*.site.example` (subdomains). Empty: no web page gets anything |
 | `media.hostNames` | `[]` | IPC/REST `ed3kMediaHostNames`: names answered besides the bound addresses and `localhost` (a public host behind a name); others 421 |
 | `media.fetch` | `1` | IPC/REST `ed3kMediaFetch`: who starts fetching a set or member not held: 0 nobody, 1 pages of `origins`, players on loopback (no Origin) and `token` holders, 2 anyone |
 | `media.cacheMB` | `20480` | IPC/REST `ed3kMediaCacheMB`: `Config/ed3k/names/media-cache/` (LRU), and the same again for large members on disk (`media-files/`, LRU); seeds not counted |
-| `media.token` | `""` | IPC/REST `ed3kMediaToken`: asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
+| `media.token` | `""` | IPC `ed3kMediaToken` (not over REST/MCP): asked of non-loopback clients (`?token=`, `Authorization: Bearer`) when set |
 | `media.followsPerMinute` | `10` | YAML only: new pinned follows per minute (429 beyond) |
 | `media.fetchMaxMB` | `64` | YAML only (1–16384): largest member fetched into RAM for a request. A larger one not held whole on disk is fetched to disk (`Ed3kMediaFiles`), answered 403 "preparing" meanwhile |
 | `media.fetchRetries` | `3` | YAML only (0–1000): a disk fetch with no block for 10 min is opened anew (sources searched again) this often, then given up: 404 + `Retry-After: 3600` for 1 h, part file kept |
@@ -1608,6 +1608,26 @@ after `kWarmupMs` (30 s) short of sources, one job at a time; the next lookup af
 (2, 5, 10, 20, 30, 60 min, 6 h, then `searchGap` 24 h), counted in `candidates.json` (`lookups`, `searched`).
 A lookup no network could run (none connected) is no lookup: again after 60 s. An ALIAS root without sources
 is still waited for 5 min (`kAliasWaitMs`).
+
+**#320 (2026-12-09).** Was: one candidate at a time per download, the open search results only
+while short of sources, nothing in the GUI.
+- **One candidate per other network** (`kMaxPerDownload` 2): a new one only once every one in use is
+  proven, so a guess under test is always alone (a failed part names it). Unproven: its units are no
+  other candidate's (eD2K parts, ed3k units, pieces; also the join's root guess, `candidatePartsOf`).
+  Proven ones split what is fetched (`unit % n`), each writes/reads what it has; a mixed part failing
+  counts as the late fail of each. A network with a candidate in use is not asked again. The proven
+  ones are kept as a `proven` array in `candidates.json` (was: one `confirmed` object, still read).
+- **Open search results with enough sources:** the Memory step runs once per job whatever the
+  source count (it costs nothing); only the network steps wait for a download short of sources.
+- **Beside an ALIAS root with sources:** torrents may come (`mayTry`; was: only after its root had
+  no source for 5 min). The ALIAS search still goes first.
+- **GUI:** download rows carry `candidates` (`Ed3kBridge::appendCandidates`: net, proven, name,
+  bytes, rate) → Networks column "BitTorrent candidate" etc. with the candidate client icon
+  (`candidateClientIcon`: the network's icon, amber "?" under test, green check proven). Source
+  rows (`network` "candidate", `candNet`, `candProven`, `candSources`) in the Transfers sources,
+  the Downloading list and a torrent's Peers tab; no client actions but Copy File Name.
+- Discarded for now: "needs a guess" by speed (ETA, rate) instead of the source count (comment in
+  `Ed3kCandidates.h`).
 
 **Merged search rows (#300, GUI).** With candidate files, ed3k and BitTorrent on, a torrent row (file or
 single-file torrent) of the same size as an eD2K row (≥ 1 MiB) and a like name is left out of the list and

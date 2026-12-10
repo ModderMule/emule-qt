@@ -37,6 +37,7 @@ QList<TransferNet> torrentNetworks(const TorrentRow& r)
         nets << TransferNet::I2p;
     if (r.ed3kJoined)
         nets << TransferNet::Ed3k;
+    appendCandidateNets(nets, r.candidates);   // #320
     return nets;
 }
 
@@ -166,6 +167,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.i2p = flag("i2p");
     r.i2pMode = i32("i2pMode", r.i2p ? 1 : 0);   // older core: the flag alone
     r.ed3kJoined = flag("ed3kJoined");
+    r.candidates = TransferCandidate::listOf(m.value(QLatin1StringView("candidates")).toArray());   // #320
     r.addedAt = i64("addedAt");
     r.completedAt = i64("completedAt");
     r.seedingSeconds = i64("seedingSeconds");
@@ -311,7 +313,8 @@ QVariant TorrentListModel::data(const QModelIndex& index, int role) const
             return tip;
         }
         if (index.column() == ColNetworks)
-            return transferNetsText(torrentNetworks(*r));
+            return r->candidates.isEmpty() ? transferNetsText(torrentNetworks(*r))
+                                           : QString(transferNetsText(torrentNetworks(*r)) + u'\n' + candidatesText(r->candidates));
         if (index.column() == ColStatus && !r->error.isEmpty())
             return r->error;
         if (index.column() == ColProgress) {

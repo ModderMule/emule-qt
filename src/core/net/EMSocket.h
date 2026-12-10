@@ -92,7 +92,14 @@ public:
 
     void setDownloadLimit(uint32 limit);
     void disableDownloadLimit();
-    void clearDownloadLimit() { m_downloadLimitEnable = false; }
+    /// Lifts the limit without re-entering the read path; a pass held back by it
+    /// runs deferred (the capped Qt buffer may never re-emit readyRead by itself).
+    void clearDownloadLimit();
+
+    /// Cap on Qt's read buffer: when the download limit holds reads back, Qt stops
+    /// reading from the kernel and the TCP window closes (MFC has no app buffer).
+    /// Packets are assembled across passes, so larger ones still arrive.
+    static constexpr qint64 kReadBufferCap = 512 * 1024;
 
     // --- Queue inspection ---
 
@@ -207,6 +214,8 @@ private:
 
     // --- Download partial packet state ---
     uint32 m_pendingPacketSize = 0;
+    /// Bytes allocated for m_pendingPacket->pBuffer; grows as data arrives.
+    uint32 m_pendingPacketCap = 0;
     std::unique_ptr<Packet> m_pendingPacket;
 
     // Download partial header

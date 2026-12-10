@@ -89,6 +89,7 @@ private slots:
     void getNumContacts();
     void getBootstrapContacts();
     void consolidate_mergesUnderfull();
+    void consolidate_keepsPinnedRejects();
     void estimateCount_lowLevel();
     void verifyContact_setsFlag();
     void writeReadRoundTrip();
@@ -579,6 +580,68 @@ void tst_KadRoutingZone::consolidate_mergesUnderfull()
     zone.consolidate();
     // After consolidate, contact count should be preserved
     QCOMPARE(zone.getNumContacts(), beforeConsolidate);
+}
+
+// A contact that fails re-add on merge (here: 3rd/4th of one /24 in one bin) used
+// to be deleted even while a search pinned it (inUse) → use-after-free.
+void tst_KadRoutingZone::consolidate_keepsPinnedRejects()
+{
+    RoutingZone zone(m_localId, m_tmpDir->filePath(QStringLiteral("nodes.dat")));
+
+    // id on @p side of the root split (distance bit 0), unique low bits
+    const auto sideId = [this](uint32 side, uint32 seed) {
+        UInt128 dist(seed);
+        dist.setBitNumber(0, side);
+        UInt128 id(m_localId);
+        id.xorWith(dist);
+        return id;
+    };
+    const auto add = [&zone](const UInt128& id, uint32 ip) {
+        return zone.add(id, ip, 4672, 4662, KADEMLIA_VERSION, KadUDPKey(), true,
+                        false, false, false);
+    };
+    constexpr uint32 kSubnet = (91u << 24) | (7u << 16) | (3u << 8);   // 91.7.3.x
+
+    std::vector<UInt128> others;
+    // Root bin (K=10): side 0 gets two of the /24 + 3 others, side 1 five others.
+    QVERIFY(add(sideId(0, 1), kSubnet | 11));
+    QVERIFY(add(sideId(0, 2), kSubnet | 22));
+    for (uint32 i = 0; i < 8; ++i) {
+        const UInt128 id = sideId(i < 3 ? 0 : 1, 100 + i);
+        QVERIFY(add(id, makePublicIP(40 + i)));
+        others.push_back(id);
+    }
+    // 11th splits the root; side 1's fresh bin takes two more of the /24.
+    const UInt128 pinnedId = sideId(1, 3);
+    QVERIFY(add(pinnedId, kSubnet | 33));
+    QVERIFY(add(sideId(1, 4), kSubnet | 44));
+    QCOMPARE(zone.getNumContacts(), uint32{12});
+
+    // Drop the others: 4 left (< K/2), so consolidate merges.
+    for (const UInt128& id : others)
+        zone.getContact(id)->expire();
+    std::vector<RoutingZone*> leaves;
+    zone.getLeaves(leaves);
+    QCOMPARE(leaves.size(), std::size_t{2});
+    for (auto* leaf : leaves)
+        leaf->onSmallTimer();
+    QCOMPARE(zone.getNumContacts(), uint32{4});
+
+    Contact* pinned = zone.getContact(pinnedId);
+    QVERIFY(pinned != nullptr);
+    pinned->incUse();   // as Search::addInUse does
+
+    zone.consolidate();
+    leaves.clear();
+    zone.getLeaves(leaves);
+    QCOMPARE(leaves.size(), std::size_t{1});
+    QCOMPARE(zone.getNumContacts(), uint32{2});   // the /24 limit: 2 per bin
+    QCOMPARE(zone.orphanCount(), std::size_t{1});
+    QVERIFY(pinned->getClientID() == pinnedId);   // still alive (ASan: no UAF)
+
+    pinned->decUse();
+    zone.consolidate();
+    QCOMPARE(zone.orphanCount(), std::size_t{0});
 }
 
 // ---------------------------------------------------------------------------

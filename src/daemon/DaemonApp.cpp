@@ -970,10 +970,10 @@ bool DaemonApp::start()
         ed3k::Ed3kSearch::Verdict v;
         if (!m_ed3kFilters)
             return v;
-        // #18 (filter-list §1): the record's publisher, and for a signed manifest known here
-        // also the set's author; either one marks it
+        // #18 (filter-list.md §1, §3): publisher + set author; never match Subject.ED2K against
+        // unverified FileInfo.ed2k claims on Kad keyword search rows
         const auto setAuthor = m_ed3kSets ? m_ed3kSets->authorOfManifest(f.root) : std::nullopt;
-        const auto j = m_ed3kFilters->judge(f.root, f.ed2k, f.publisher, setAuthor);
+        const auto j = m_ed3kFilters->judge(f.root, std::nullopt, f.publisher, setAuthor);
         if (!j)
             return v;
         v.shown = {int(j->verdict), false, j->own, j->shown, j->disagree, j->by, j->reason};
@@ -1259,20 +1259,18 @@ bool DaemonApp::start()
         // the hoster proxy (proxy.md): offers fetches with premium accounts, its blob store
         m_hosterProxy = std::make_unique<ed3k::Ed3kProxy>(*m_ed3kSession, *m_hosterJoin, thePrefs.configDir());
         Ed3kProxyBridge::setProxy(m_hosterProxy.get());
-        // §10.2: files a followed filter list (or the own one) refuses or hides are not offered or seeded
+        // proxy.md §10.2: local operator policy only (own local Subject.FILE blocklist; never
+        // user-followed shared filter lists)
         m_hosterProxy->setFilter([this](const ed3k::Ed3kProxy::Key& root) {
-            if (!m_ed3kFilters)
+            if (!m_ed3kFilters || (!m_ed3kFilters->ownHide() && !m_ed3kFilters->ownRefuse()))
                 return false;
             ::ed3k::Root r;
             std::copy(root.begin(), root.end(), r.bytes.begin());
             const auto j = m_ed3kFilters->judge(r, std::nullopt, std::nullopt);
-            return j && (j->refuse || j->hide) && !j->shown;
+            return j && j->own && j->verdict != ::ed3k::FilterVerdict::Good
+                   && j->verdict != ::ed3k::FilterVerdict::None && !j->shown;
         }, [this] {
-            if (!m_ed3kFilters)
-                return false;
-            const auto lists = m_ed3kFilters->lists();
-            return m_ed3kFilters->ownHide() || m_ed3kFilters->ownRefuse()
-                   || std::ranges::any_of(lists, [](const auto& l) { return l.hide || l.refuse; });
+            return m_ed3kFilters && (m_ed3kFilters->ownHide() || m_ed3kFilters->ownRefuse());
         });
         m_hosterProxy->setCanSell([this] {
             if (!m_ed3kCredit)
@@ -1672,6 +1670,7 @@ void DaemonApp::stop()
         m_hosterJoin->setForeignOpensOf(m_aliasHelpers.get(), {});
     }
     m_aliasHelpers.reset();     // its hidden torrents and grabs while their sessions run
+    Ed3kBridge::setCandidates(nullptr);
     m_ed3kCandidates.reset();   // while the queue and libtorrent still run
     if (m_ed2kJoin)
         m_ed2kJoin->stop();
@@ -2460,6 +2459,7 @@ void DaemonApp::startEd3kCandidates()
 #endif
     m_ed3kCandidates->setLimits(thePrefs.ed3kCandidateSources(), thePrefs.ed3kCandidateAliasPercent());
     m_ed3kCandidates->setEnabled(thePrefs.ed3kCandidates());
+    Ed3kBridge::setCandidates(m_ed3kCandidates.get());   // #320: the GUI's rows
 #endif
 }
 

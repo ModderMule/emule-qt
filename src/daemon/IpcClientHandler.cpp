@@ -171,6 +171,21 @@ void offCoreThread(IpcClientHandler* handler, Work work, Reply reply)
     });
 }
 
+/// As above; @p land takes the result on the core thread first even when the handler is gone
+/// (a GUI that disconnects mid-scan must not drop the work found).
+template <typename Work, typename Land, typename Reply>
+void offCoreThread(IpcClientHandler* handler, Work work, Land land, Reply reply)
+{
+    QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(handler), work, land, reply] {
+        auto result = work();
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, land, reply, result = std::move(result)]() mutable {
+            land(result);   // may note what it did in the result
+            if (self)
+                reply(*self, result);
+        });
+    });
+}
+
 /// GetUploads: `nextPos` on every waiting row, one estimated order over eD2K and both ed3k
 /// queues (node, anonymous). eD2K's rank is its score's place (UploadQueue::waitingPosition),
 /// ed3k's the engine's; each queue moves by the slots it holds (mergedQueuePositions).
@@ -432,7 +447,13 @@ IpcClientHandler::~IpcClientHandler() = default;
 
 void IpcClientHandler::sendMessage(const IpcMessage& msg)
 {
-    m_connection->sendMessage(msg);
+    if (m_connection->sendMessage(msg) == IpcConnection::SendResult::TooLarge) {
+        logWarning(QStringLiteral("IPC: message %1 above %2 bytes not sent")
+                       .arg(argStr(int(msg.type())), argStr(Ipc::MaxPayloadSize)));
+        // the GUI waits for a reply: a refusal instead
+        if (msg.type() == IpcMsgType::Result && msg.seqId() != 0)
+            m_connection->sendMessage(IpcMessage::makeResult(msg.seqId(), false, QStringLiteral("reply too large")));
+    }
     // Older identical reads held while loading: same answer, their own seqId
     if (!m_sharedReplies.isEmpty() && msg.seqId() != 0) {
         if (const auto it = m_sharedReplies.constFind(msg.seqId()); it != m_sharedReplies.constEnd()) {
@@ -899,6 +920,8 @@ void IpcClientHandler::handleGetDownloads(const IpcMessage& msg)
             } else {
                 // joint download: its ed3k peers need the expand arrow too
                 Ed3kBridge::appendJointCounts(row, QByteArray(reinterpret_cast<const char*>(pf->fileHash()), 16));
+                // #320: its candidate files (Networks column)
+                Ed3kBridge::appendCandidates(row, QByteArray(reinterpret_cast<const char*>(pf->fileHash()), 16));
             }
             files.append(row);
         }
@@ -997,6 +1020,8 @@ void IpcClientHandler::handleGetDownloadClients(const IpcMessage& msg)
     Ed3kUploadsBridge::appendDownloading(clients);
     // torrent/usenet/hoster jobs joined with ed3k: their own network's clients beside the ed3k ones
     Ed3kUploadsBridge::appendNetworkDownloading(clients);
+    // #320: candidate files of other networks feeding a download
+    Ed3kBridge::appendCandidateDownloading(clients);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(clients)));
 }
 
@@ -1017,6 +1042,8 @@ void IpcClientHandler::handleGetDownloadSources(const IpcMessage& msg)
             peerRate += row.toMap().value(QStringLiteral("datarate")).toInteger();
         if (auto web = Ed3kDownloadsBridge::webSourceRow(root, peerRate))
             rows.append(*web);
+        for (const auto& row : Ed3kBridge::candidateSources(root))   // #320
+            rows.append(row);
         sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(rows)));
         return;
     }
@@ -1041,6 +1068,9 @@ void IpcClientHandler::handleGetDownloadSources(const IpcMessage& msg)
     if (const QByteArray root = Ed3kBridge::jointRoot(QByteArray(reinterpret_cast<const char*>(hashBuf), 16)); !root.isEmpty())
         for (const auto& row : Ed3kUploadsBridge::downloadSources(root))
             clients.append(row);
+    // #320: its candidate files
+    for (const auto& row : Ed3kBridge::candidateSources(QByteArray(reinterpret_cast<const char*>(hashBuf), 16)))
+        clients.append(row);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(clients)));
 }
 
@@ -3396,10 +3426,11 @@ void IpcClientHandler::handleScanImportFolder(const IpcMessage& msg)
 
     offCoreThread(this,
         [folder, removeSource] { return PartFileConvert::findJobs(folder, /*recursive=*/true, removeSource); },
-        [seqId](IpcClientHandler& self, const std::vector<ConvertJob>& found) {
+        [](const std::vector<ConvertJob>& found) {
             PartFileConvert::addJobs(found);
             PartFileConvert::processQueue();
-
+        },
+        [seqId](IpcClientHandler& self, const std::vector<ConvertJob>&) {
             // Return the full job list
             QCborArray arr;
             const int count = PartFileConvert::jobCount();
@@ -3478,6 +3509,7 @@ void IpcClientHandler::handleImportLegacyProfile(const IpcMessage& msg)
         bool restart = false;
         QString configDir;
         std::vector<ConvertJob> jobs;
+        int queued = 0;   ///< jobs added (land step)
     };
     const int seqId = msg.seqId();
     offCoreThread(this,
@@ -3525,6 +3557,15 @@ void IpcClientHandler::handleImportLegacyProfile(const IpcMessage& msg)
             }
             return out;
         },
+        // the jobs are queued (moved sources!) even when the GUI went away meanwhile
+        [](Outcome& out) {
+            if (out.error.isEmpty() && !out.restart) {
+                const int before = PartFileConvert::jobCount();
+                PartFileConvert::addJobs(out.jobs);
+                PartFileConvert::processQueue();
+                out.queued = PartFileConvert::jobCount() - before;
+            }
+        },
         [seqId](IpcClientHandler& self, const Outcome& out) {
             if (!out.error.isEmpty()) {
                 self.sendMessage(IpcMessage::makeResult(seqId, false, out.error));
@@ -3537,12 +3578,9 @@ void IpcClientHandler::handleImportLegacyProfile(const IpcMessage& msg)
                 DaemonApp::requestRestart();
                 return;
             }
-            const int before = PartFileConvert::jobCount();
-            PartFileConvert::addJobs(out.jobs);
-            PartFileConvert::processQueue();
             self.sendMessage(IpcMessage::makeResult(seqId, true,
                                                     QCborMap{{QStringLiteral("restart"), false},
-                                                             {QStringLiteral("queued"), PartFileConvert::jobCount() - before}}));
+                                                             {QStringLiteral("queued"), out.queued}}));
         });
 }
 

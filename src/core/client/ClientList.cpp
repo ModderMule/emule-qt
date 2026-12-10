@@ -23,6 +23,7 @@
 #include "kademlia/KadLog.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadPrefs.h"
+#include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
@@ -80,9 +81,24 @@ void ClientList::addClient(UpDownClient* client, bool skipDupTest)
 
 void ClientList::removeClient(UpDownClient* client, const QString& reason)
 {
-    Q_UNUSED(reason);
-    // EntityList::removeEntity: find -> erase -> onEntityRemoved() (emits clientRemoved).
-    removeEntity(client);
+    if (!client)
+        return;
+    // Detach from every queue before the object goes — MFC ClientList.cpp:167-179.
+    if (contains(client)) {
+        if (theApp.uploadQueue) {
+            theApp.uploadQueue->removeFromUploadQueue(
+                client, QStringLiteral("ClientList::removeClient: ") + reason);
+            theApp.uploadQueue->removeFromWaitingQueue(client);
+        }
+        if (theApp.downloadQueue)
+            theApp.downloadQueue->removeSource(client);
+        // EntityList::removeEntity: find -> erase -> onEntityRemoved() (emits clientRemoved).
+        removeEntity(client);
+    }
+    // MFC RemoveFromKadList: next processKadList() sees the loss and re-arms the search
+    if (m_buddy == client)
+        m_buddy = nullptr;
+    removeConnectingClient(client);
 }
 
 bool ClientList::isValidClient(const UpDownClient* client) const

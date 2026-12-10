@@ -9,6 +9,7 @@
 #include "IpcMessage.h"
 
 #include <QByteArray>
+#include <QCborArray>
 #include <QCborMap>
 #include <QHash>
 
@@ -21,6 +22,7 @@ class Ed3kSession;
 class Ed3kBootstrap;
 class Ed3kEd2kJoin;
 class Ed3kShared;
+class Ed3kCandidates;
 } // namespace ed3k
 
 namespace Ed3kBridge {
@@ -58,6 +60,19 @@ void appendSharedInfo(QCborMap& details, const QByteArray& md4);
 [[nodiscard]] QHash<QByteArray, QByteArray> sharedRootIndex();
 /// Network Info: `ed3kTotal`, `ed3kHashing`, `ed3kPublished` while sharing is on.
 void appendSharedCounts(QCborMap& shared);
+
+/// Candidate files (#320); set by DaemonApp, null when absent.
+void setCandidates(ed3k::Ed3kCandidates* candidates);
+/// Download row of @p target (16 B MD4, 32 B root): `candidates`, one map per candidate in
+/// use: `net` ("ed2k", "ed3k", "torrent"), `proven`, `name`, `bytes`, `rate`. Nothing: none.
+void appendCandidates(QCborMap& row, const QByteArray& target);
+/// The same for a torrent row: its files' candidates.
+void appendTorrentCandidates(QCborMap& row, const QString& id);
+/// Source rows of a download's candidates (`network` "candidate", `candNet`, `candProven`,
+/// `candSources`, the usual source keys): eD2K/ed3k download, torrent, every download.
+[[nodiscard]] QCborArray candidateSources(const QByteArray& target);
+[[nodiscard]] QCborArray torrentCandidateSources(const QString& id);
+void appendCandidateDownloading(QCborArray& out);
 
 /// Whether the daemon was built with the ed3k module.
 [[nodiscard]] bool available();

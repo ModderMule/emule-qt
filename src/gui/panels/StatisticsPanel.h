@@ -395,6 +395,9 @@ private:
     [[nodiscard]] static std::span<const CounterRow> usenetQueueRows();
     [[nodiscard]] static std::span<const CounterRow> httpCacheUploadRows();
     [[nodiscard]] static std::span<const CounterRow> httpCacheDownloadRows();
+    [[nodiscard]] static std::span<const CounterRow> nattCounterRows();
+    /// Derived keys of a NattCounters CBOR block: the shares' 100 % figures.
+    [[nodiscard]] static QHash<QString, qint64> nattValues(const QCborMap& block);
     void buildUsenetBranch(const QIcon& detailIcon, const QIcon& cumulativeIcon);
     void buildHttpCacheBranch(QTreeWidgetItem* transfer, const QIcon& detailIcon,
                               const QIcon& cumulativeIcon);
@@ -417,6 +420,8 @@ private:
     QList<CounterItem> m_hcUpCumulativeRows;
     QList<CounterItem> m_hcDownSessionRows;
     QList<CounterItem> m_hcDownCumulativeRows;
+    QList<CounterItem> m_nattSessionRows;      ///< Connection › Session › NAT Traversal (eD2K)
+    QList<CounterItem> m_nattCumulativeRows;
 
     // --- Kademlia ---
     //

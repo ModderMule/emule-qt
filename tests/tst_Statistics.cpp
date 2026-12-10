@@ -53,6 +53,7 @@ private slots:
     void countersCbor_roundTripsAndMissingKeysReadZero();
     void cumulativeUsenet_isBasePlusSession();
     void cumulativeKad_isBasePlusSessionAndFlushIsIdempotent();
+    void cumulativeNatt_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeHoster_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeEd3k_isBasePlusSessionAndFlushIsIdempotent();
     void overheadStatsUpdated_signal();
@@ -592,6 +593,30 @@ void tst_Statistics::cumulativeKad_isBasePlusSessionAndFlushIsIdempotent()
     stats.flushCumulativeToPrefs(prefs, {});
     QCOMPARE(prefs.cumKad(), total);
     QCOMPARE(stats.cumulativeKad(), total);
+}
+
+void tst_Statistics::cumulativeNatt_isBasePlusSessionAndFlushIsIdempotent()
+{
+    Preferences prefs;
+    NattCounters banked;
+    banked.requests = 100;
+    banked.requestsOk = 40;
+    prefs.setCumNatt(banked);
+
+    Statistics stats;
+    stats.init(prefs);
+    stats.nattSession().requests += 5;
+    stats.nattSession().requestsOk += 2;
+    stats.nattSession().punches += 3;
+
+    const NattCounters total = stats.cumulativeNatt();
+    QCOMPARE(total.requests, uint64{105});
+    QCOMPARE(total.requestsOk, uint64{42});
+    QCOMPARE(total.punches, uint64{3});
+
+    stats.flushCumulativeToPrefs(prefs, {});
+    stats.flushCumulativeToPrefs(prefs, {});
+    QCOMPARE(prefs.cumNatt(), total);
 }
 
 void tst_Statistics::cumulativeHoster_isBasePlusSessionAndFlushIsIdempotent()

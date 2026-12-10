@@ -36,6 +36,7 @@
 
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kBootstrap.h"
+#include "Ed3kCandidates.h"
 #include "Ed3kEd2kJoin.h"
 #include "Ed3kHide.h"
 #include "Ed3kSession.h"
@@ -54,6 +55,65 @@ bool s_connectWanted = false;
 ed3k::Ed3kBootstrap* s_bootstrap = nullptr;
 ed3k::Ed3kEd2kJoin* s_ed2kJoin = nullptr;
 ed3k::Ed3kShared* s_shared = nullptr;
+ed3k::Ed3kCandidates* s_candidates = nullptr;
+
+#ifdef EMULE_HAVE_ED3K
+QString candidateNet(ed3k::CandidateHit::Kind kind)
+{
+    switch (kind) {
+    case ed3k::CandidateHit::Kind::Ed3k:    return QStringLiteral("ed3k");
+    case ed3k::CandidateHit::Kind::Ed2k:    return QStringLiteral("ed2k");
+    case ed3k::CandidateHit::Kind::Torrent: return QStringLiteral("torrent");
+    }
+    return {};
+}
+
+/// candidates of @p target, or of every file of torrent @p torrentId (target "bt:<id>:<file>")
+void forCandidates(const QByteArray& target, const QString& torrentId,
+                   const std::function<void(const QString&, const ed3k::CandidateInfo&)>& visit)
+{
+    if (!s_candidates || !s_candidates->isEnabled())
+        return;
+    const QByteArray prefix = torrentId.isEmpty() ? QByteArray() : ed3k::Ed3kCandidates::torrentTarget(torrentId, 0).chopped(1);
+    s_candidates->forEachCandidate([&](const QByteArray& t, const QString& name, const ed3k::CandidateInfo& c) {
+        if (prefix.isEmpty() ? t == target : t.startsWith(prefix))
+            visit(name, c);
+    });
+}
+
+QCborMap candidateSummary(const ed3k::CandidateInfo& c)
+{
+    return QCborMap{{QStringLiteral("net"), candidateNet(c.kind)},
+                    {QStringLiteral("proven"), c.proven},
+                    {QStringLiteral("name"), c.name},
+                    {QStringLiteral("bytes"), qint64(c.bytes)},
+                    {QStringLiteral("rate"), qint64(c.rate)}};
+}
+
+/// a candidate as a source row (Transfers, Downloading list, torrent peers)
+QCborMap candidateSourceRow(const ed3k::CandidateInfo& c, const QString& fileName)
+{
+    const QString net = candidateNet(c.kind);
+    return QCborMap{
+        {QStringLiteral("network"), QStringLiteral("candidate")},
+        {QStringLiteral("candNet"), net},
+        {QStringLiteral("candProven"), c.proven},
+        {QStringLiteral("candSources"), c.sources},
+        {QStringLiteral("userName"), c.name},
+        {QStringLiteral("userHash"), QStringLiteral("cand:%1:%2").arg(net, QString::fromLatin1(c.id.toHex()))},
+        {QStringLiteral("softwareId"), -1},
+        {QStringLiteral("downloadState"), c.rate > 0 ? QStringLiteral("Downloading") : QStringLiteral("None")},
+        {QStringLiteral("transferredDown"), qint64(c.bytes)},
+        {QStringLiteral("sessionDown"), qint64(c.bytes)},
+        {QStringLiteral("fileDown"), qint64(c.bytes)},
+        {QStringLiteral("datarate"), qint64(c.rate)},
+        {QStringLiteral("noViewSharedFiles"), true},
+        {QStringLiteral("sourceFrom"), -1},
+        {QStringLiteral("fileName"), fileName},
+        {QStringLiteral("reqFileName"), fileName},   // Downloading list: the file it feeds
+    };
+}
+#endif
 
 /// OpenEd3kNodesLink, AnswerEd3kBootstrapAsk (1030-1031). False: not one of them.
 bool handleBootstrap(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -169,6 +229,59 @@ void setBootstrap(ed3k::Ed3kBootstrap* bootstrap)
 void setEd2kJoin(ed3k::Ed3kEd2kJoin* join)
 {
     s_ed2kJoin = join;
+}
+
+void setCandidates(ed3k::Ed3kCandidates* candidates)
+{
+    s_candidates = candidates;
+}
+
+void appendCandidates([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QByteArray& target)
+{
+#ifdef EMULE_HAVE_ED3K
+    QCborArray list;
+    forCandidates(target, {}, [&list](const QString&, const ed3k::CandidateInfo& c) { list.append(candidateSummary(c)); });
+    if (!list.isEmpty())
+        row.insert(QLatin1StringView("candidates"), list);
+#endif
+}
+
+void appendTorrentCandidates([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QString& id)
+{
+#ifdef EMULE_HAVE_ED3K
+    QCborArray list;
+    forCandidates({}, id, [&list](const QString&, const ed3k::CandidateInfo& c) { list.append(candidateSummary(c)); });
+    if (!list.isEmpty())
+        row.insert(QLatin1StringView("candidates"), list);
+#endif
+}
+
+QCborArray candidateSources([[maybe_unused]] const QByteArray& target)
+{
+    QCborArray out;
+#ifdef EMULE_HAVE_ED3K
+    forCandidates(target, {}, [&out](const QString& name, const ed3k::CandidateInfo& c) { out.append(candidateSourceRow(c, name)); });
+#endif
+    return out;
+}
+
+QCborArray torrentCandidateSources([[maybe_unused]] const QString& id)
+{
+    QCborArray out;
+#ifdef EMULE_HAVE_ED3K
+    forCandidates({}, id, [&out](const QString& name, const ed3k::CandidateInfo& c) { out.append(candidateSourceRow(c, name)); });
+#endif
+    return out;
+}
+
+void appendCandidateDownloading([[maybe_unused]] QCborArray& out)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_candidates && s_candidates->isEnabled())
+        s_candidates->forEachCandidate([&out](const QByteArray&, const QString& name, const ed3k::CandidateInfo& c) {
+            out.append(candidateSourceRow(c, name));
+        });
+#endif
 }
 
 void setShared(ed3k::Ed3kShared* shared)
@@ -477,7 +590,7 @@ void sampleCounters()
 {
 #ifdef EMULE_HAVE_ED3K
     // last raw totals: the engine's own reset with each restart, a drop counts from 0
-    static std::array<std::uint64_t, 7> last{};
+    static std::array<std::uint64_t, 10> last{};
     Statistics* stats = theApp.statistics;
     if (!s_session || !stats)
         return;
@@ -487,13 +600,16 @@ void sampleCounters()
     if (auto* e = s_session->engine())
         if (const auto sum = e->hopsTotals(s_session->now()))
             forwarded = sum->bytes;
-    const std::array<std::uint64_t, 7> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
-                                           st.stats.sent_file, st.stats.sent_other, forwarded};
+    const std::array<std::uint64_t, 10> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
+                                            st.stats.sent_file, st.stats.sent_other, forwarded,
+                                            st.stats.punch_rounds, st.stats.punch_ok, st.stats.punch_failed};
     Ed3kCounters& c = stats->ed3kSession();
     uint64 Ed3kCounters::* const fields[] = {&Ed3kCounters::wireRecv, &Ed3kCounters::wireSent,
                                              &Ed3kCounters::recvFile, &Ed3kCounters::recvOther,
                                              &Ed3kCounters::sentFile, &Ed3kCounters::sentOther,
-                                             &Ed3kCounters::forwarded};
+                                             &Ed3kCounters::forwarded, &Ed3kCounters::punchRounds,
+                                             &Ed3kCounters::punchOk, &Ed3kCounters::punchFailed};
+    static_assert(std::size(fields) == std::tuple_size_v<decltype(now)>);
     for (size_t i = 0; i < now.size(); ++i) {
         c.*fields[i] += now[i] >= last[i] ? now[i] - last[i] : now[i];
         last[i] = now[i];

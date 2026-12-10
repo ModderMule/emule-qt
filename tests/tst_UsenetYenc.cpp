@@ -240,7 +240,9 @@ void tst_UsenetYenc::singlePartArticleHasNoOffset()
 
     QByteArrayList lines{QByteArrayLiteral("=ybegin line=128 size=1000 name=whole.bin")};
     lines += encodeYenc(data);
-    lines.append(QByteArrayLiteral("=yend size=1000"));
+    lines.append(QStringLiteral("=yend size=1000 crc32=%1")
+                     .arg(yencCrc32(0, data), 8, 16, QLatin1Char('0'))
+                     .toLatin1());
 
     const QByteArray out = decodeAll(decoder, lines);
     QCOMPARE(out, data);
@@ -317,7 +319,10 @@ void tst_UsenetYenc::escapeStraddlingALineIsHonoured()
     decoder.feedLine(QByteArrayLiteral("=ybegin line=128 size=1 name=split.bin"));
     decoder.feedLine(QByteArrayLiteral("="));       // escape, payload continues
     decoder.feedLine(QByteArrayLiteral("@"));       // 0x40 - 64 - 42 = 0xD6
-    decoder.feedLine(QByteArrayLiteral("=yend size=1"));
+    const QByteArray expectedByte(1, static_cast<char>(0xD6));
+    decoder.feedLine(QStringLiteral("=yend size=1 crc32=%1")
+                         .arg(yencCrc32(0, expectedByte), 8, 16, QLatin1Char('0'))
+                         .toLatin1());
 
     QCOMPARE(out.size(), 1);
     QCOMPARE(static_cast<quint8>(out.at(0)), quint8(0xD6));
@@ -372,23 +377,29 @@ void tst_UsenetYenc::singlePartCrcIsVerified()
     QCOMPARE(r.out, data);
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
-    // Some posters write pcrc32 on a single part; it is the same bytes.
+    // usenet.md §4: single-part requires crc32= (no pcrc32= fallback, even if matching).
     QByteArrayList pcrc = head + encodeYenc(data);
-    pcrc << QByteArrayLiteral("=yend size=300 pcrc32=deadbeef");
+    pcrc << QByteArrayLiteral("=yend size=300 pcrc32=") + crc;
     decodeRaw(decoder, toWire(pcrc), {64});
     QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
 
-    // And no checksum at all is still not a failure.
+    // usenet.md §4: missing crc32= on a single-part article fails.
     QByteArrayList none = head + encodeYenc(data);
     none << QByteArrayLiteral("=yend size=300");
     decodeRaw(decoder, toWire(none), {64});
-    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+    QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
+
+    // usenet.md §4: single-part =ybegin size must equal =yend size.
+    QByteArrayList badSize{QByteArrayLiteral("=ybegin line=128 size=999 name=one.nfo")};
+    badSize += encodeYenc(data);
+    badSize << QByteArrayLiteral("=yend size=300 crc32=") + crc;
+    decodeRaw(decoder, toWire(badSize), {64});
+    QCOMPARE(decoder.status(), YencDecoder::Status::SizeMismatch);
 }
 
 void tst_UsenetYenc::wholeFileCrcOnAMultiPartIsNotThePartsCrc()
 {
-    // On a multi-part post crc32 is the whole file's. It must neither be taken
-    // for this part's checksum nor be found inside the word "pcrc32".
+    // On a multi-part post crc32 is the whole file's; pcrc32 is required (usenet.md §4).
     const QByteArray data = patternBytes(400);
     const QByteArray pcrc = QByteArray::number(yencCrc32(0, data), 16);
     const QByteArrayList head = QByteArrayList{
@@ -400,8 +411,9 @@ void tst_UsenetYenc::wholeFileCrcOnAMultiPartIsNotThePartsCrc()
                                              + pcrc + " crc32=deadbeef"});
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
-    decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=deadbeef")});
-    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+    // Missing pcrc32 on a multi-part post fails even if crc32 is present.
+    decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=") + pcrc});
+    QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
 
     decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=")
                                              + pcrc + " pcrc32=deadbeef"});
@@ -453,6 +465,7 @@ void tst_UsenetYenc::ypartLengthMismatchIsReported_data()
     QTest::newRow("no begin") << QByteArrayLiteral("=ypart end=400") << false << false;
     QTest::newRow("begin 0") << QByteArrayLiteral("=ypart begin=0 end=299") << false << false;
     QTest::newRow("begin above end") << QByteArrayLiteral("=ypart begin=400 end=101") << false << false;
+    QTest::newRow("end above file size") << QByteArrayLiteral("=ypart begin=702 end=1001") << false << false;
     QTest::newRow("not decimal") << QByteArrayLiteral("=ypart begin=+101 end=400") << false << false;
     QTest::newRow("glued no end") << QByteArrayLiteral("=ypart begin=1") << true << false;
     QTest::newRow("glued no begin or end") << QByteArrayLiteral("=ypart ") << true << false;
@@ -501,7 +514,9 @@ void tst_UsenetYenc::headersBeforeYbeginAreIgnored()
                          QByteArrayLiteral(""),
                          QByteArrayLiteral("=ybegin line=128 size=100 name=x.bin")};
     lines += encodeYenc(data);
-    lines.append(QByteArrayLiteral("=yend size=100"));
+    lines.append(QStringLiteral("=yend size=100 crc32=%1")
+                     .arg(yencCrc32(0, data), 8, 16, QLatin1Char('0'))
+                     .toLatin1());
 
     QCOMPARE(decodeAll(decoder, lines), data);
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);

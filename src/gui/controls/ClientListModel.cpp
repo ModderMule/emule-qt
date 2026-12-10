@@ -90,6 +90,8 @@ QList<TransferNet> clientNetworks(const ClientRow& c)
     case ClientNetwork::Bt:     return {TransferNet::Torrent};
     case ClientNetwork::Usenet: return {TransferNet::Usenet};
     case ClientNetwork::Hoster: return {TransferNet::Hoster};
+    case ClientNetwork::Candidate:
+        return c.candidate ? QList<TransferNet>{transferNetOf(*c.candidate)} : QList<TransferNet>{};
     case ClientNetwork::Ed3k:   break;
     }
     QList<TransferNet> nets{c.anonymous ? TransferNet::Ed3kAnon : TransferNet::Ed3k};
@@ -184,6 +186,25 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
     if (c.network == ClientNetwork::Ed3k && role == Qt::UserRole && m_mode == ClientListMode::Downloading
         && index.column() == 7)
         return 100;   // after eD2K's source types, before the other networks (100 + Ed3kJoin)
+
+    // #320: a candidate file feeding a download: the candidate client icon, its network as the
+    // source type
+    if (c.network == ClientNetwork::Candidate && c.candidate) {
+        if (role == Qt::DecorationRole && index.column() == 0)
+            return candidateClientIcon(*c.candidate, c.candidateProven);
+        if (role == Qt::ToolTipRole && index.column() == 0) {
+            QString text = candidateText(*c.candidate, c.candidateProven) + u'\n' + c.userName;
+            if (c.candidateSources >= 0)
+                text += u'\n' + tr("Sources: %1").arg(c.candidateSources);
+            return text;
+        }
+        if (m_mode == ClientListMode::Downloading && index.column() == 7 && role == Qt::DisplayRole)
+            return transferNetsText({transferNetOf(*c.candidate)});
+        if (m_mode == ClientListMode::Downloading && index.column() == 7 && role == Qt::UserRole)
+            return 110;   // after the other networks (100 + Ed3kJoin)
+        if (role == FileSizeRole)
+            return QVariant::fromValue(qint64(0));
+    }
 
     // BitTorrent peers, news servers, hosters of a job joined with ed3k: their network's icon,
     // its name as the source type

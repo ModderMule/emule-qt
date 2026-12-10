@@ -96,6 +96,8 @@ public:
     /// Percent of @p root's blocks written (0-100); nullopt: not fetching.
     [[nodiscard]] std::optional<int> progress(const ::ed3k::Root& root) const;
     [[nodiscard]] bool isFetching(const ::ed3k::Root& root) const { return m_fetching.contains(root); }
+    /// Started with an engine: a Failed fetch is then the file's own (size, refused download).
+    [[nodiscard]] bool canFetch() const;
     /// The complete file of @p root here; empty: none.
     [[nodiscard]] QString held(const ::ed3k::Root& root, std::uint64_t size) const;
     /// @p root was served now (LRU).

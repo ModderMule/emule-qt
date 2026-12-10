@@ -220,6 +220,7 @@ public:
         QString url;
         qint64 checkedAt = 0;        ///< ms since the epoch: the vouch or the last recheck
         bool offline = false;        ///< the last recheck found it gone: withdrawn
+        bool aliasConfirmed = false; ///< hoster.md §4.1: whole-file confirmed (eligible for ALIAS SAME)
         bool unknown = false;        ///< the last recheck could not tell: kept (not saved)
         bool aliasOut = false;       ///< the core keeps its ALIAS record (not saved)
         bool checking = false;       ///< a recheck runs (not saved)
@@ -771,7 +772,8 @@ private:
     bool checkHash(Entry& e);
     void hashChecked(quint32 id, std::uint64_t link, const QString& digest);
     /// §4.1: @p link of @p e vouched for under @p root: kept to publish with the file.
-    void vouch(Entry& e, std::uint64_t link, const ::ed3k::Root& root);
+    /// @p aliasConfirmed: whole-file correspondence confirmed (eligible for ALIAS SAME).
+    void vouch(Entry& e, std::uint64_t link, const ::ed3k::Root& root, bool aliasConfirmed);
     /// The bytes of a rootless @p e are bad (checksum): dropped, Failed (a mirror follows).
     void dropBadFile(Entry& e, const QString& type);
     /// @p dir/@p name, or "name (n).ext" when taken
@@ -858,9 +860,9 @@ private:
     /// The own Checks of its link and mirrors: checksums, whether they resume.
     void checkProxyLinks(Entry& e);
     /// §6.3: @p e's own link is vouched for and published with the complete file.
-    void shareOwnLink(Entry& e);
+    void shareOwnLink(Entry& e, bool aliasConfirmed = false);
     /// The same of any link of it.
-    void shareLink(Entry& e, const QString& url);
+    void shareLink(Entry& e, const QString& url, bool aliasConfirmed = false);
     /// hoster.md §4.1: looks for a record of the checksum told; false: none to look for.
     bool lookUpHash(Entry& e);
     /// Whole and @p proven (own checksum) or not: to incoming, held out of sharing when not.

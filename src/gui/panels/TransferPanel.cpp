@@ -173,6 +173,16 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
                                                            : ClientNetwork::Hoster;
         row.noViewShared = true;
     }
+    // #320: a candidate file of another network feeding a download
+    if (network == QLatin1String("candidate")) {
+        row.network = ClientNetwork::Candidate;
+        row.noViewShared = true;
+        row.candidate = candidateNetOf(m.value(QStringLiteral("candNet")).toString());
+        row.candidateProven = m.value(QStringLiteral("candProven")).toBool();
+        row.candidateSources = static_cast<int>(m.value(QStringLiteral("candSources")).toInteger(-1));
+        if (row.candidate)
+            row.software = transferNetsText({transferNetOf(*row.candidate)});
+    }
     // ed3k upload queue rows (Ed3kUploadsBridge): no eD2K client behind them
     if (network == QLatin1String("ed3k")) {
         row.network = ClientNetwork::Ed3k;
@@ -1102,7 +1112,8 @@ QWidget* TransferPanel::createDownloadsSection()
         if (proxyIdx.parent().isValid()) {
             const QModelIndex catSrcIdx = m_categoryProxy->mapToSource(proxyIdx);
             const QModelIndex srcIdx = m_downloadProxy->mapToSource(catSrcIdx);
-            if (const auto* src = m_downloadModel->sourceAt(srcIdx)) {
+            // #320: a candidate file has no client to show
+            if (const auto* src = m_downloadModel->sourceAt(srcIdx); src && !src->candidate) {
                 const QString parentHash = m_downloadModel->hashAt(srcIdx.parent().row());
                 fetchAndShowClientDetails(src->userHash,
                                           makeSourceWalker(parentHash, src->userHash));
@@ -1166,7 +1177,8 @@ QWidget* TransferPanel::createDownloadsSection()
                 showDownloadDetails(m_downloadModel->hashAt(srcIdx.row()));
                 return;
             }
-            if (const auto* src = m_downloadModel->sourceAt(srcIdx)) {
+            // #320: a candidate file has no client to show
+            if (const auto* src = m_downloadModel->sourceAt(srcIdx); src && !src->candidate) {
                 const QString parentHash = m_downloadModel->hashAt(srcIdx.parent().row());
                 fetchAndShowClientDetails(src->userHash,
                                           makeSourceWalker(parentHash, src->userHash));
@@ -1805,6 +1817,7 @@ void TransferPanel::requestDownloads()
             row.jointSrcCount     = static_cast<int>(m.value(QStringLiteral("ed3kSources")).toInteger());
             row.jointA4afCount    = static_cast<int>(m.value(QStringLiteral("ed3kA4af")).toInteger());
             row.jointEd3k         = m.value(QStringLiteral("ed3kJoined")).toBool();
+            row.candidates        = TransferCandidate::listOf(m.value(QStringLiteral("candidates")).toArray());   // #320
             row.priority          = m.value(QStringLiteral("downPriority")).toString();
             row.isAutoDownPriority = m.value(QStringLiteral("isAutoDownPriority")).toBool();
             row.isPaused          = m.value(QStringLiteral("isPaused")).toBool();
@@ -1951,6 +1964,14 @@ void TransferPanel::requestDownloadSources(const QString& hash)
             src.ed3kAnon        = src.ed3k && m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
             src.ed3kJoin        = m.value(QStringLiteral("join")).toString();
             src.buddy           = buddyRoleOf(m.value(QStringLiteral("buddy")).toString());
+            // #320: a candidate file of another network
+            if (m.value(QStringLiteral("network")).toString() == QLatin1String("candidate")) {
+                src.candidate = candidateNetOf(m.value(QStringLiteral("candNet")).toString());
+                src.candidateProven = m.value(QStringLiteral("candProven")).toBool();
+                src.candidateSources = static_cast<int>(m.value(QStringLiteral("candSources")).toInteger(-1));
+                if (src.candidate)
+                    src.software = transferNetsText({transferNetOf(*src.candidate)});
+            }
             for (const auto& name : m.value(QStringLiteral("a4afFiles")).toArray())
                 src.a4afFiles << name.toString();
             if (auto spm = m.value(QStringLiteral("sourcePartMap")).toArray(); !spm.isEmpty()) {
@@ -3444,6 +3465,14 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
 void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& parentHash,
                                           const QPoint& globalPos)
 {
+    // #320: a candidate file of another network: no client behind it, only its name
+    if (src.candidate) {
+        QMenu candMenu(this);
+        const QString name = src.userName;
+        candMenu.addAction(menuIcon("Copy.ico"), tr("Copy File Name"), this, [name]() { eMule::Clipboard::setText(name); });
+        candMenu.exec(globalPos);
+        return;
+    }
     // an ed3k source: a node, none of the eD2K client actions (as the ed3k upload rows)
     if (src.ed3k) {
         QMenu ed3kMenu(this);

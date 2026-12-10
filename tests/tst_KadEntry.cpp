@@ -23,6 +23,7 @@ class tst_KadEntry : public QObject {
     Q_OBJECT
 
 private slots:
+    void aichHash_unusedSlotIsReused();
     void construct_default();
     void addTag_andGetInt();
     void addTag_andGetStr();
@@ -511,6 +512,27 @@ void tst_KadEntry::aich_expiredPublisherReleasesItsHash()
     QCOMPARE(trackingDataOf(e).aichCount, uint16{1});
     e.cleanUpTrackedPublishers(now + HR2S(25));
     QCOMPARE(trackingDataOf(e).aichCount, uint16{0});
+}
+
+// A publisher flipping its AICH hash grew the list forever (index could reach the
+// 0xFFFF "none" sentinel); an unreferenced slot is reused now.
+void tst_KadEntry::aichHash_unusedSlotIsReused()
+{
+    KeyEntry entry;
+    const QByteArray a(20, 'a');
+    const QByteArray b(20, 'b');
+    QCOMPARE(entry.addRemoveAICHHash(a, true), uint16{0});
+    QCOMPARE(entry.addRemoveAICHHash(a, true), uint16{0});    // popularity 2
+    QCOMPARE(entry.addRemoveAICHHash(b, true), uint16{1});
+    entry.addRemoveAICHHash(a, false);
+    QCOMPARE(entry.addRemoveAICHHash(QByteArray(20, 'c'), true), uint16{2});   // a still used
+    entry.addRemoveAICHHash(a, false);
+    for (int i = 0; i < 1000; ++i) {
+        const QByteArray h(20, char('d' + i % 20));
+        QCOMPARE(entry.addRemoveAICHHash(h, true), uint16{0});   // a's slot
+        entry.addRemoveAICHHash(h, false);
+    }
+    QCOMPARE(entry.aichHashCount(), uint16{3});
 }
 
 QTEST_GUILESS_MAIN(tst_KadEntry)

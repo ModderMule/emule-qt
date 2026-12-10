@@ -5,6 +5,8 @@
 #include "kademlia/KadIO.h"
 #include "kademlia/KadLog.h"
 
+#include <QtEndian>
+
 
 namespace eMule::kad::io {
 
@@ -273,6 +275,17 @@ void writeKadTagList(FileDataIO& f, const std::vector<Tag>& tags)
     f.writeUInt8(static_cast<uint8>(tags.size()));
     for (const auto& tag : tags)
         writeKadTag(f, tag);
+}
+
+uint64 fileSizeTagValue(const Tag& tag)
+{
+    if (tag.isInt())
+        return tag.intValue();
+    if (tag.isInt64(false))
+        return tag.int64Value();
+    if (tag.isBsob() && tag.blobValue().size() == 8)
+        return qFromLittleEndian<quint64>(tag.blobValue().constData());
+    return 0;
 }
 
 } // namespace eMule::kad::io

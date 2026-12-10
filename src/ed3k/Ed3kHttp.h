@@ -58,9 +58,12 @@ public:
         std::function<void(std::uint64_t id, std::uint64_t bytes)> progress{};
     };
 
-    /// RPC limits of mode B (packmule_udp::http RPC_BODY_MAX, host_io::RPC_TIMEOUT_S)
+    /// RPC and phase timeout limits (http-source.md §3.1, bootstrap.md §3, packmule_udp::http)
     static constexpr std::uint64_t kRpcBodyMax = 16u << 20;
     static constexpr std::uint64_t kRpcTimeoutS = 30;
+    static constexpr std::uint64_t kConnectTimeoutS = 15;
+    static constexpr std::uint64_t kHeadersTimeoutS = 30;
+    static constexpr std::uint64_t kBodyIdleTimeoutS = 30;
 
     Ed3kHttp(Answers answers, QString userAgent, QObject* parent = nullptr);
     ~Ed3kHttp() override;
@@ -94,6 +97,7 @@ private:
 
     /// Arms the timeout and connects (literal) or resolves the name.
     void begin(std::unique_ptr<Request> r);
+    void armTimer(Request& r, std::uint64_t phaseS);
     void resolveNext(Request& r);
     void connectTo(Request& r, const QHostAddress& ip, std::uint16_t port);
     void onConnected(std::uint64_t id);

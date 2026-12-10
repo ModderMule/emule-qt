@@ -498,6 +498,7 @@ bool ClientReqSocket::processExtPacket(const uint8* packet, uint32 size, uint8 o
     case OP_CALLBACK:
     case OP_BUDDYPING:
     case OP_BUDDYPONG:
+    case OP_BUDDYCLAIM:   // not MFC: ExtSX buddy claim, see docs/protocol/extxs-buddy-route.md
     case OP_CHATCAPTCHAREQ:
     case OP_CHATCAPTCHARES:
     case OP_FWCHECKUDPREQ:

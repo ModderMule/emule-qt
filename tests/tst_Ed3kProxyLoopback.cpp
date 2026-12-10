@@ -21,7 +21,7 @@ using namespace eMule::ed3k::test;
 namespace {
 
 const QString kHost = QStringLiteral("192.168.77.7");   // a literal: no DNS; nothing connects there
-const QString kLink = QStringLiteral("http://192.168.77.7/f/abc");
+const QString kLink = QStringLiteral("https://192.168.77.7/f/abc");
 
 QByteArray content(qsizetype n)
 {

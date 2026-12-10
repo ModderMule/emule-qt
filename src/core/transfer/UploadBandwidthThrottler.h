@@ -39,6 +39,7 @@ public:
 
     // Socket management
     int standardListSize() const;
+    [[nodiscard]] bool isInStandardList(const ThrottledFileSocket* socket) const;
     void addToStandardList(int index, ThrottledFileSocket* socket);
     bool removeFromStandardList(ThrottledFileSocket* socket);
     void queueForSendingControlPacket(ThrottledControlSocket* socket);

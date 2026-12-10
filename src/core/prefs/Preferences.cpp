@@ -599,6 +599,7 @@ struct Preferences::Data {
     UsenetCounters cumUsenet;
     IndexerCounters cumIndexer;
     KadCounters cumKad;
+    NattCounters cumNatt;
     BtCounters cumBt;
     HosterCounters cumHoster;
     Ed3kCounters cumEd3k;
@@ -2064,6 +2065,8 @@ IndexerCounters Preferences::cumIndexer() const { return get(&Data::cumIndexer);
 void Preferences::setCumIndexer(const IndexerCounters& val) { set(&Data::cumIndexer, val); }
 KadCounters Preferences::cumKad() const { return get(&Data::cumKad); }
 void Preferences::setCumKad(const KadCounters& val) { set(&Data::cumKad, val); }
+NattCounters Preferences::cumNatt() const { return get(&Data::cumNatt); }
+void Preferences::setCumNatt(const NattCounters& val) { set(&Data::cumNatt, val); }
 BtCounters Preferences::cumBt() const { return get(&Data::cumBt); }
 void Preferences::setCumBt(const BtCounters& val) { set(&Data::cumBt, val); }
 HosterCounters Preferences::cumHoster() const { return get(&Data::cumHoster); }
@@ -2207,6 +2210,7 @@ void Preferences::forEachCumulativeStat(D& d, F&& f)
     f("cumUsenet", d.cumUsenet);
     f("cumIndexer", d.cumIndexer);
     f("cumKad", d.cumKad);
+    f("cumNatt", d.cumNatt);
     f("cumBt", d.cumBt);
     f("cumHoster", d.cumHoster);
     f("cumEd3k", d.cumEd3k);
@@ -6510,6 +6514,7 @@ bool Preferences::load(const QString& filePath)
             m_data->cumUsenet = readStatValue(st["cumUsenet"], m_data->cumUsenet);
             m_data->cumIndexer = readStatValue(st["cumIndexer"], m_data->cumIndexer);
             m_data->cumKad = readStatValue(st["cumKad"], m_data->cumKad);
+            m_data->cumNatt = readStatValue(st["cumNatt"], m_data->cumNatt);
             m_data->cumBt = readStatValue(st["cumBt"], m_data->cumBt);
             m_data->cumHoster = readStatValue(st["cumHoster"], m_data->cumHoster);
             m_data->cumEd3k = readStatValue(st["cumEd3k"], m_data->cumEd3k);
@@ -8346,6 +8351,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     emitStatValue(out, m_data->cumIndexer);
     out << YAML::Key << "cumKad" << YAML::Value;
     emitStatValue(out, m_data->cumKad);
+    out << YAML::Key << "cumNatt" << YAML::Value;
+    emitStatValue(out, m_data->cumNatt);
     out << YAML::Key << "cumBt" << YAML::Value;
     emitStatValue(out, m_data->cumBt);
     out << YAML::Key << "cumHoster" << YAML::Value;

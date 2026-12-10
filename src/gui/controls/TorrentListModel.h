@@ -21,6 +21,8 @@
 #include <QList>
 #include <QString>
 
+#include "utils/ClientIcons.h"
+
 #include <vector>
 
 namespace eMule {
@@ -88,6 +90,7 @@ struct TorrentRow {
     int i2pMode = 0;
     /// ed3k serves it too (torrent join)
     bool ed3kJoined = false;
+    QList<TransferCandidate> candidates;   ///< candidate files feeding its files (#320)
     qint64 addedAt = 0;      ///< Unix seconds
     qint64 completedAt = 0;
     qint64 seedingSeconds = 0;

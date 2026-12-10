@@ -649,6 +649,7 @@ void tst_Ed3kNames::theGateRefusesOtherHostsAndSites()
     ::ed3k::Key32 key{};
     key.fill(3);
     names.setSiteManifest(key, "blog", manifestOf(QStringLiteral("index.html"), "x"));
+    names.siteCache().putMember(rootOf("x"), "x");
     Ed3kSiteServer sites(s, names);
     QTRY_VERIFY_WITH_TIMEOUT(sites.isListening(), 5000);
     const std::uint16_t port = sites.port();
@@ -664,8 +665,19 @@ void tst_Ed3kNames::theGateRefusesOtherHostsAndSites()
     QCOMPARE(request(port, host, "/", kUser, "PUT").status, 405);
     QCOMPARE(request(port, host, "/", "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: no-cors\r\n").status, 403);
     QCOMPARE(request(port, host, "/", {}).status, 403);   // no Sec-Fetch-Site
-    // a readable host only for the user: a page cannot make the client resolve a name
+    // a readable host only for the user: a page cannot make the client resolve a name (name.md §6.2)
     QCOMPARE(request(port, "alice.ed3k.localhost:" + p, "/", "Sec-Fetch-Site: cross-site\r\n").status, 403);
+    QCOMPARE(request(port, "alice.ed3k.localhost:" + p, "/",
+                     "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-User: ?1\r\n").status, 403);
+    // name.md §6.2: cross-site navigation to an unheld <id>.<key>.localhost is refused (403) without fetching
+    const QByteArray unheldHost = QUrl(sites.originUrl(key, "other")).host().toLatin1() + ':' + p;
+    QCOMPARE(request(port, unheldHost, "/",
+                     "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-User: ?1\r\n").status, 403);
+    QVERIFY(!names.siteFollowed(key, "other"));
+    // held <id>.<key>.localhost served on cross-site navigate without calling followSite
+    QCOMPARE(request(port, host, "/",
+                     "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-User: ?1\r\n").status, 200);
+    QVERIFY(!names.siteFollowed(key, "blog"));
     names.stop();
     s.stop();
     // not running: not listening (the port serves websites while the node runs)

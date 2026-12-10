@@ -41,4 +41,8 @@ void writeKadTagBsob(FileDataIO& f, const QByteArray& tagName, const QByteArray&
 std::vector<Tag> readKadTagList(FileDataIO& f, bool optACP = false);
 void writeKadTagList(FileDataIO& f, const std::vector<Tag>& tags);
 
+/// FT_FILESIZE value: int, uint64, or BSOB(8) little-endian (0.50a publishes
+/// > 4 GiB sizes that way). 0 for anything else. MFC Search.cpp:1082.
+[[nodiscard]] uint64 fileSizeTagValue(const Tag& tag);
+
 } // namespace eMule::kad::io

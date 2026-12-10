@@ -167,6 +167,8 @@ public:
     [[nodiscard]] const IndexerCounters& indexerSession() const { return m_indexerSession; }
     [[nodiscard]] KadCounters& kadSession();
     [[nodiscard]] const KadCounters& kadSession() const { return m_kadSession; }
+    [[nodiscard]] NattCounters& nattSession();
+    [[nodiscard]] const NattCounters& nattSession() const { return m_nattSession; }
     [[nodiscard]] BtCounters& btSession();
     [[nodiscard]] const BtCounters& btSession() const { return m_btSession; }
     [[nodiscard]] HosterCounters& hosterSession();
@@ -178,6 +180,7 @@ public:
     [[nodiscard]] UsenetCounters cumulativeUsenet() const;
     [[nodiscard]] IndexerCounters cumulativeIndexer() const;
     [[nodiscard]] KadCounters cumulativeKad() const;
+    [[nodiscard]] NattCounters cumulativeNatt() const;
     [[nodiscard]] BtCounters cumulativeBt() const;
     [[nodiscard]] HosterCounters cumulativeHoster() const;
     [[nodiscard]] Ed3kCounters cumulativeEd3k() const;
@@ -361,6 +364,7 @@ public:
         UsenetCounters usenet;
         IndexerCounters indexer;
         KadCounters kad;
+        NattCounters natt;
         BtCounters bt;
         HosterCounters hoster;
         Ed3kCounters ed3k;
@@ -454,6 +458,7 @@ private:
     UsenetCounters m_usenetSession;
     IndexerCounters m_indexerSession;
     KadCounters m_kadSession;
+    NattCounters m_nattSession;
     BtCounters m_btSession;
     HosterCounters m_hosterSession;
     Ed3kCounters m_ed3kSession;

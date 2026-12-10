@@ -249,30 +249,64 @@ std::optional<Ed3kFilters::Judgement> Ed3kFilters::judge(const std::optional<ffi
         return std::nullopt;
     std::optional<Judgement> out;
     bool first = true;
+    bool fileHarmful = false;
     for (const auto& [subject, id] : asks) {
         const auto j = e->filterJudge(subject, id, first ? setAuthor : std::nullopt);
         first = false;
         if (!j || (j->said.empty() && !j->own && !j->hide && !j->refuse && !j->shown))
             continue;
+        // filter-list.md §3: ignore GOOD verdicts on Subject.ED2K (MD4 is collision-broken)
+        const bool isEd2k = subject == ffi::FilterSubject::Ed2k;
+        const bool isAuthor = subject == ffi::FilterSubject::Author;
+        const bool ownGood = j->own && j->own->first == ffi::FilterVerdict::Good;
+        const bool ignoreOwn = (isEd2k && ownGood) || (isAuthor && fileHarmful && ownGood);
+        const bool subjectHarmful = subject == ffi::FilterSubject::File
+            && ((j->own && j->own->first == ffi::FilterVerdict::Harmful)
+                || std::ranges::any_of(j->said, [](const auto& s) {
+                       return !s.setAuthor && s.verdict == ffi::FilterVerdict::Harmful;
+                   }));
+        if (subjectHarmful)
+            fileHarmful = true;
         Judgement& r = out ? *out : out.emplace();
         // the core applied the modes, the own verdict and the user's choice to show it
         r.hide = r.hide || j->hide;
         r.refuse = r.refuse || j->refuse;
-        r.shown = r.shown || j->shown;
-        if (j->own && !r.own) {
+        if (!(isAuthor && fileHarmful))
+            r.shown = r.shown || j->shown;
+        if (j->own && !ignoreOwn && !r.own) {
             r.own = true;
             r.verdict = j->own->first;
             r.reason = textOf(j->own->second);
             r.by.clear();
-        } else if (!r.own && r.verdict == ffi::FilterVerdict::None && !j->said.empty()) {
-            const auto& s = j->said.front();
-            r.verdict = s.verdict;
-            r.by = textOf(s.title.empty() ? s.label : s.title);
-            r.reason = textOf(s.reason);
+        } else if (!r.own && r.verdict == ffi::FilterVerdict::None) {
+            const auto picked = std::ranges::find_if(j->said, [&](const auto& s) {
+                if (isEd2k && s.verdict == ffi::FilterVerdict::Good)
+                    return false;
+                if ((isAuthor || s.setAuthor) && fileHarmful && s.verdict == ffi::FilterVerdict::Good)
+                    return false;
+                return true;
+            });
+            if (picked != j->said.end()) {
+                r.verdict = picked->verdict;
+                r.by = textOf(picked->title.empty() ? picked->label : picked->title);
+                r.reason = textOf(picked->reason);
+            }
         }
-        const bool good = std::ranges::any_of(j->said, [](const auto& s) { return s.verdict == ffi::FilterVerdict::Good; });
-        const bool bad = std::ranges::any_of(j->said, [](const auto& s) { return marks(s.verdict); });
-        r.disagree = r.disagree || (good && bad);
+        // filter-list.md §3: evaluate disagreement per specificity (direct vs set_author);
+        // AUTHOR GOOD never disagrees with FILE HARMFUL, and ED2K GOOD is ignored
+        const bool directGood = !isEd2k && std::ranges::any_of(j->said, [](const auto& s) {
+            return !s.setAuthor && s.verdict == ffi::FilterVerdict::Good;
+        });
+        const bool directBad = std::ranges::any_of(j->said, [](const auto& s) {
+            return !s.setAuthor && marks(s.verdict);
+        });
+        const bool authorGood = !fileHarmful && std::ranges::any_of(j->said, [](const auto& s) {
+            return s.setAuthor && s.verdict == ffi::FilterVerdict::Good;
+        });
+        const bool authorBad = std::ranges::any_of(j->said, [](const auto& s) {
+            return s.setAuthor && marks(s.verdict);
+        });
+        r.disagree = r.disagree || (directGood && directBad) || (authorGood && authorBad);
     }
     if (out && out->shown) {
         out->hide = false;

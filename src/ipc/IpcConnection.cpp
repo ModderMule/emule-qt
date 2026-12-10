@@ -54,6 +54,8 @@ IpcConnection::SendResult IpcConnection::sendMessage(const IpcMessage& msg)
     }
 
     const QByteArray cborBytes = msg.toArray().toCborValue().toCbor();
+    if (quint64(cborBytes.size()) > MaxPayloadSize)
+        return SendResult::TooLarge;
     m_socket->write(encodeFrame(cborBytes));
     m_socket->flush();
     return SendResult::Sent;

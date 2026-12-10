@@ -906,7 +906,10 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         case ffi::State::Gateway:
         case ffi::State::GwRooms:
         case ffi::State::KadStore:
-            break;   // not saved on change (KadStore: own timer)
+        case ffi::State::Mail:
+        case ffi::State::Service:
+        case ffi::State::Bridge:
+            break;   // not saved on change (KadStore: own timer; Mail/Service/Bridge: unused here)
         }
     } else if (std::holds_alternative<e::RoomPost>(ev)) {
         // held posts are in the rooms blob: a crash loses at most kRoomsSaveEvery of history

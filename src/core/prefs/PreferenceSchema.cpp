@@ -355,8 +355,9 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kMediaEnabled", "Serve ed3k sets by path over HTTP to the web players of the sites named in "
                                   "ed3kMediaOrigins (a chaintube host). Default off.");
     t << advanced(number("ed3kMediaPort", 1, 65535, "", "TCP port of the ed3k media server."));
-    t << advanced(text("ed3kMediaBind", 1024, "Addresses the media server listens on, separated by spaces. Default "
-                                              "127.0.0.1 ::1; other addresses make it a public host."));
+    // bind and token: not over REST/MCP (a remote change opens the server; the token is a secret, not in the schema)
+    t << readOnly(advanced(text("ed3kMediaBind", 1024, "Addresses the media server listens on, separated by spaces. Default "
+                                              "127.0.0.1 ::1; other addresses make it a public host.")));
     t << text("ed3kMediaOrigins", 4096, "Sites the media server serves, separated by spaces: https://site.example, "
                                         "site.example (http and https) or *.site.example (its subdomains).");
     t << advanced(text("ed3kMediaHostNames", 1024, "Host names the media server answers to besides its addresses and "
@@ -364,8 +365,6 @@ using Kind = PrefSpec::Kind;
     t << advanced(number("ed3kMediaFetch", 0, 2, "", "Who may make the media server fetch a set it does not hold: "
                                                      "0 = nobody, 1 = the sites above and local players, 2 = anyone."));
     t << advanced(number("ed3kMediaCacheMB", 64, 16777216, "MiB", "Disk cache of the sets fetched for the media server."));
-    t << advanced(text("ed3kMediaToken", 256, "Token asked of clients that are not on this computer (?token= or "
-                                              "Authorization: Bearer); empty = none."));
     t << advanced(text("ed3kNodeLists", 8192, "Node list sources for the first ed3k contact (ed3k:nodes?url=...&key=... "
                                               "links, separated by spaces)."));
     t << flag("ed3kNodeListAuto", "Fetch ed3k node lists from the sources automatically when too few nodes answer.");
@@ -430,9 +429,10 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterUploadEnabled", "Allow uploads of shared files to file hosters (lockerup).");
     t << number("ed3kHosterUploadPartSize", 10, 4096, "MiB", "Volume size of uploaded archives, the same for every hoster.");
     t << number("ed3kHosterUploadMode", 0, 1, "", "0 = plain archive any unpacker opens, 1 = sealed volumes (ed3k clients only).");
-    t << number("ed3kHosterUploadArchiver", 0, 1, "", "0 = built-in zip, 1 = external archive tool (ed3kHosterUploadArchiverCommand).");
-    t << advanced(text("ed3kHosterUploadArchiverCommand", 2048, "External archiver command; {in} {out} {dir} {name} {part} {partMB} "
-                                                                 "{password}. A token holding {password} is dropped without one."));
+    // the archiver runs a program: not set over REST/MCP, like ed3kHosterJava
+    t << readOnly(number("ed3kHosterUploadArchiver", 0, 1, "", "0 = built-in zip, 1 = external archive tool (ed3kHosterUploadArchiverCommand)."));
+    t << readOnly(advanced(text("ed3kHosterUploadArchiverCommand", 2048, "External archiver command; {in} {out} {dir} {name} {part} {partMB} "
+                                                                          "{password}. A token holding {password} is dropped without one.")));
     t << text("ed3kHosterUploadPassword", 256, "Archive password; public: it is published with the PACKED record.");
     t << number("ed3kHosterUploadCopies", 1, 8, "", "Hosters each volume goes to.");
     t << number("ed3kHosterUploadMaxParallel", 1, 8, "", "Uploads at once.");

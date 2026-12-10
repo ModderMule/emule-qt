@@ -474,6 +474,8 @@ private slots:
     void aRefusedCandidateStaysRefusedAfterARestart();
     void theUserMayAddTheCandidateItself();
     void switchedOffNothingIsLeft();
+    void openResultsComeAlsoWithEnoughSources();
+    void aProvenCandidateGetsOneOfAnotherNetworkBeside();
 
 private:
     PartFile* addPartFile(const QByteArray& data, const QString& name = kName);
@@ -608,14 +610,16 @@ void tst_Ed3kCandidates::onlyDownloadsShortOfSourcesAreLookedUp()
     w.downloads->addSourceTo(root, sourceOf(w.a));
     w.cand->setLimits(1, 50);
     w.asked.clear();
+    // #320: the open search results also with enough sources; no network
+    const auto networkAsked = [&w] {
+        return std::ranges::any_of(w.asked, [](Ed3kCandidates::Step s) { return s != Ed3kCandidates::Step::Memory; });
+    };
     QTRY_VERIFY_WITH_TIMEOUT(w.downloads->info(root)->sources >= 1, 30000);
     QTest::qWait(300);
-    if (w.asked.empty()) {
-        w.cand->tick();
-        QVERIFY(w.asked.empty());   // one source, one is enough
-    }
+    w.cand->tick();
+    QVERIFY(!networkAsked());   // one source, one is enough
     w.cand->setLimits(2, 50);
-    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), !w.asked.empty()), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), networkAsked()), 10000);
 }
 
 // -- eD2K download, ed3k root ------------------------------------------------
@@ -1549,6 +1553,86 @@ void tst_Ed3kCandidates::switchedOffNothingIsLeft()
     QTest::qWait(3000);
     QVERIFY(w.asked.empty());
     QCOMPARE(w.downloads->info(root)->state, Ed3kDownloadInfo::State::Downloading);
+}
+
+// #320: a row of another network the same search found costs nothing: taken with enough sources
+void tst_Ed3kCandidates::openResultsComeAlsoWithEnoughSources()
+{
+    using Step = Ed3kCandidates::Step;
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const auto root = w.serve(data);
+    w.cand->setEnabled(false);   // its job starts with the source there
+    w.downloads->held = true;
+    QVERIFY(w.downloads->add(Ed3kDownloadSpec{.root = root, .size = kThreeParts, .name = kName}).has_value());
+    w.downloads->addSourceTo(root, sourceOf(w.a));
+    QTRY_VERIFY_WITH_TIMEOUT(w.downloads->info(root)->sources >= 1, 30000);
+    w.cand->setLimits(1, 50);
+    const QByteArray hash = ed2kOf(data).hash;
+    w.finds[Step::Memory] = {ed2kHit(hash, kThreeParts)};
+    w.asked.clear();
+    w.cand->setEnabled(true);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), m_queue->fileByID(u8(hash)) != nullptr), 30000);
+    QVERIFY(w.cand->current(bytesOf(root)).has_value());
+    // the networks not asked: enough sources
+    QVERIFY(std::ranges::all_of(w.asked, [](Step s) { return s == Step::Memory; }));
+}
+
+// #320: one candidate per network; another beside a proven one, never beside one under test
+void tst_Ed3kCandidates::aProvenCandidateGetsOneOfAnotherNetworkBeside()
+{
+    using Step = Ed3kCandidates::Step;
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    const QByteArray data = payload(kThreeParts, 1);
+    const auto roots = w.share({{QStringLiteral("same.bin"), data}});
+    QCOMPARE(roots.size(), std::size_t(1));
+    w.downloads->held = true;   // block values, no blocks
+    QVERIFY(w.downloads->add(Ed3kDownloadSpec{.root = roots[0], .size = kThreeParts, .name = kName}).has_value());
+    w.downloads->addSourceTo(roots[0], sourceOf(w.a));
+    QTRY_VERIFY_WITH_TIMEOUT(w.downloads->hasBlockValues(roots[0]), 30000);
+    const QByteArray target = bytesOf(roots[0]);
+    const Ed2k ed2k = ed2kOf(data);
+    // eD2K: a real hidden download; the torrent: the whole file at hand
+    DownloadQueue* queue = m_queue.get();
+    w.cand->setOpenFeed([queue, data](const CandidateHit& hit, const Ed3kCandidates::Query& q,
+                                      const QString& dir) -> std::unique_ptr<Ed3kCandidateFeed> {
+        if (hit.kind == CandidateHit::Kind::Ed2k)
+            return std::make_unique<Ed2kCandidateFeed>(*queue, hit.id, q.size, hit.name, dir);
+        return std::make_unique<FakeFeed>(dir, data, std::vector<CandidateRange>{{0, std::uint64_t(data.size())}});
+    });
+    CandidateHit torrent = ed3kHit({}, kThreeParts);
+    torrent.kind = CandidateHit::Kind::Torrent;
+    torrent.id = QByteArray(16, char(7));
+    torrent.fetch = [](const auto&) {};
+    w.cand->setSearchGap(0);   // the timer may have looked before
+    w.finds[Step::Ed2kKad] = {ed2kHit(ed2k.hash, kThreeParts)};
+    w.finds[Step::Torrents] = {torrent};
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
+    // under test: alone
+    QTest::qWait(300);
+    w.cand->tick();
+    QCOMPARE(w.cand->candidatesOf(target).size(), std::size_t(1));
+    QCOMPARE(w.cand->candidatesOf(target).front().kind, CandidateHit::Kind::Ed2k);
+    PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
+    QVERIFY(hidden && hidden->fileIdentifier().setMD4HashSet(ed2k.parts));
+    const uint32 first = hidden->isPartAllowed(0) ? 0 : 1;
+    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    give(hidden, data, first * PARTSIZE, (first + 1) * PARTSIZE);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !confirmed.isEmpty(); }));
+    // proven: the torrent beside it
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.cand->candidatesOf(target).size() == 2; }));
+    const auto infos = w.cand->candidatesOf(target);
+    QVERIFY(std::ranges::any_of(infos, [](const CandidateInfo& i) { return i.kind == CandidateHit::Kind::Ed2k && i.proven; }));
+    QVERIFY(std::ranges::any_of(infos, [](const CandidateInfo& i) { return i.kind == CandidateHit::Kind::Torrent; }));
+    QSignalSpy done(w.downloads.get(), &Ed3kDownloads::completed);
+    QVERIFY(flushUntil([&] { w.cand->tick(); return !done.isEmpty(); }));
+    QCOMPARE(md4(readFile(done.first().at(1).toString())), md4(data));
+    QCOMPARE(confirmed.count(), 2);
+    // the hidden downloads gone with the job
+    w.cand->tick();
+    QVERIFY(w.hiddenEmpty());
 }
 
 // ---------------------------------------------------------------------------

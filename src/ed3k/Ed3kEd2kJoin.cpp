@@ -374,6 +374,13 @@ std::optional<ffi::Root> Ed3kEd2kJoin::candidateOf(const QByteArray& md4) const
     return it != m_files.end() && it->second.candidate ? it->second.root : std::nullopt;
 }
 
+std::set<std::uint32_t> Ed3kEd2kJoin::candidatePartsOf(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return it != m_files.end() && it->second.candidate && it->second.pair != Pair::Trusted ? it->second.candidateParts
+                                                                                        : std::set<std::uint32_t>{};
+}
+
 void Ed3kEd2kJoin::withdrawCandidate(const QByteArray& md4)
 {
     const auto it = m_files.find(md4);

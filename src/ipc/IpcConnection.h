@@ -39,6 +39,7 @@ public:
         Held,       ///< state push kept back until the peer catches up
         Overflow,   ///< backlog past the hard limit: connection dropped
         Closed,
+        TooLarge,   ///< above MaxPayloadSize: not sent (the peer would drop the connection)
     };
 
     /// Send a message over the connection. Past the hard write limit the peer is

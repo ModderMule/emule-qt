@@ -4322,6 +4322,9 @@ void tst_DownloadQueue::disconnect_failedSourceLeavesTheFile()
         auto client = makePreHelloSource(fileA, "81.2.69.180", 4662);
         QCOMPARE(dq.checkAndAddSource(fileA, client.get()), client.get());
         cl.removeClient(client.get());   // owned by this scope, not by the list
+        // removeClient() drops the source as MFC RemoveClient does: link it back
+        client->setReqFile(fileA);
+        fileA->addSource(client.get());
         client->setDownloadState(state);
         if (connecting)
             client->setConnectingState(ConnectingState::DirectTCP);
@@ -4423,6 +4426,9 @@ void tst_DownloadQueue::disconnect_proxyFailureKeepsTheSource()
         auto client = makePreHelloSource(fileA, "81.2.69.182", 4662);
         QCOMPARE(dq.checkAndAddSource(fileA, client.get()), client.get());
         cl.removeClient(client.get());
+        // removeClient() drops the source as MFC RemoveClient does: link it back
+        client->setReqFile(fileA);
+        fileA->addSource(client.get());
         client->setDownloadState(DownloadState::OnQueue);
         client->setConnectingState(ConnectingState::DirectTCP);
 

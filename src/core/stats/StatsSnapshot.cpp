@@ -425,6 +425,8 @@ StatsSnapshot collectStatsSnapshot()
         if (const auto* hc = theApp.httpCache)
             out.sesHttpCache = hc->sessionCounters();
 
+        out.sesNatt = s->nattSession();
+
         out.sesCompressionGain = static_cast<qint64>(s->sesCompressionGain());
         out.sesCorruptionLoss = static_cast<qint64>(s->sesCorruptionLoss());
         out.sesIchPartsSaved = static_cast<qint64>(s->sesIchPartsSaved());
@@ -454,6 +456,7 @@ StatsSnapshot collectStatsSnapshot()
         out.cumUpFromPartfile = static_cast<qint64>(cum.upFromPartfile);
 
         out.cumHttpCache = cum.httpCache;
+        out.cumNatt = cum.natt;
 
         out.cumUpSuccessful = static_cast<qint64>(cum.upSuccessfulSessions);
         out.cumUpFailed = static_cast<qint64>(cum.upFailedSessions);
@@ -876,6 +879,8 @@ QCborMap toCborMap(const StatsSnapshot& s)
     // HTTP Cache counter has to be named.
     m.insert(QStringLiteral("httpCacheSession"), countersToCbor(s.sesHttpCache));
     m.insert(QStringLiteral("httpCacheCumulative"), countersToCbor(s.cumHttpCache));
+    m.insert(QStringLiteral("nattSession"), countersToCbor(s.sesNatt));
+    m.insert(QStringLiteral("nattCumulative"), countersToCbor(s.cumNatt));
 
     // Cumulative sessions
     put(QStringLiteral("cumUpSuccessful"), s.cumUpSuccessful);

@@ -110,6 +110,9 @@ private slots:
     void downloadRateLimiting();
     void drainsBufferWhenPeerGoesQuiet();
     void drainsBufferWhenPeerCloses();
+    void readBuffer_boundedWhileThrottled();
+    void readBuffer_largePacketAssembledUnderCap();
+    void readBuffer_clearDownloadLimitResumesCappedRead();
     void retryChainQuiescesWhenEncryptionNotReady();
     void sharedReadBuffer_twoSocketsInterleave();
     void nestedPassDoesNotCorruptOuterBuffer();
@@ -166,6 +169,8 @@ constexpr std::size_t kBurstPackets = 80;                  ///< ~5.2 MB total, ~
 /// on an empty socket.
 [[nodiscard]] bool sendBurstWithoutReading(TestEMSocket& sock, QTcpSocket* peer)
 {
+    // These cases need > 2 MB in Qt's buffer: lift the read buffer cap
+    sock.setReadBufferSize(0);
     sock.setDownloadLimit(0);
 
     const std::vector<char> payload(kBurstPayload, '\xAB');
@@ -597,6 +602,122 @@ void tst_EMSocket::drainsBufferWhenPeerCloses()
     QTRY_COMPARE_WITH_TIMEOUT(clientSocket.receivedPackets.size(), kBurstPackets, 10000);
     QCOMPARE(clientSocket.lastErrorCode, int(QAbstractSocket::RemoteHostClosedError));
 
+    clientSocket.close();
+}
+
+// ---------------------------------------------------------------------------
+// Qt read buffer is capped: a throttled or unsolicited sender cannot grow it
+// past kReadBufferCap (the TCP window closes instead), and once the budget
+// frees the socket still reads everything — readyRead re-fires.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// Writes @p packets framed packets of @p payloadSize to @p peer.
+void writeBurst(QTcpSocket* peer, std::size_t packets, uint32 payloadSize)
+{
+    const std::vector<char> payload(payloadSize, '\x5A');
+    for (std::size_t i = 0; i < packets; ++i)
+        writeRawPacket(peer, OP_EDONKEYPROT, 0x01, payload.data(), payloadSize);
+}
+
+} // namespace
+
+void tst_EMSocket::readBuffer_boundedWhileThrottled()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+    TestEMSocket clientSocket;
+    clientSocket.connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(clientSocket.waitForConnected(5000));
+    QCOMPARE(clientSocket.readBufferSize(), EMSocket::kReadBufferCap);
+
+    clientSocket.setDownloadLimit(0);
+    constexpr std::size_t kPackets = 128;               // 8 MiB, far past cap + kernel
+    constexpr uint32 kPayload = 65536;
+    writeBurst(serverSide, kPackets, kPayload);
+    QTest::qWait(500);
+
+    // Qt stopped reading at the cap; the rest waits in the kernel / at the peer
+    QVERIFY(clientSocket.bytesAvailable() > 0);
+    QVERIFY2(clientSocket.bytesAvailable() <= EMSocket::kReadBufferCap,
+             qPrintable(QString::number(clientSocket.bytesAvailable())));
+    QVERIFY(clientSocket.receivedPackets.empty());
+    QVERIFY(serverSide->bytesToWrite() > 0);            // window closed on the sender
+
+    // Budget granted in slices, as PartFile does per tick
+    QTimer refill;
+    connect(&refill, &QTimer::timeout, &clientSocket, [&] { clientSocket.setDownloadLimit(400 * 1024); });
+    refill.start(20);
+    QTRY_COMPARE_WITH_TIMEOUT(clientSocket.receivedPackets.size(), kPackets, 20000);
+    refill.stop();
+    QVERIFY(clientSocket.bytesAvailable() <= EMSocket::kReadBufferCap);
+    QCOMPARE(clientSocket.receivedPackets.back().data.size(), std::size_t(kPayload));
+
+    serverSide->close();
+    clientSocket.close();
+}
+
+void tst_EMSocket::readBuffer_largePacketAssembledUnderCap()
+{
+    // A packet near the 2 MB limit is ~4x the cap: assembled across passes
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+    TestEMSocket clientSocket;
+    clientSocket.connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(clientSocket.waitForConnected(5000));
+
+    constexpr uint32 kBig = 1'999'000;
+    std::vector<char> payload(kBig);
+    for (uint32 i = 0; i < kBig; ++i)
+        payload[i] = static_cast<char>(i * 7 + 3);
+    writeRawPacket(serverSide, OP_EDONKEYPROT, 0x02, payload.data(), kBig);
+    writeRawPacket(serverSide, OP_EDONKEYPROT, 0x03, "end", 3);
+
+    QTRY_COMPARE_WITH_TIMEOUT(clientSocket.receivedPackets.size(), std::size_t(2), 10000);
+    QCOMPARE(clientSocket.receivedPackets[0].opcode, uint8(0x02));
+    QVERIFY(clientSocket.receivedPackets[0].data == payload);
+    QCOMPARE(clientSocket.receivedPackets[1].opcode, uint8(0x03));
+
+    serverSide->close();
+    clientSocket.close();
+}
+
+void tst_EMSocket::readBuffer_clearDownloadLimitResumesCappedRead()
+{
+    // UpDownClient lifts the limit with clearDownloadLimit() when leaving
+    // Downloading. With Qt's buffer at the cap no new readyRead comes, so the
+    // held-back pass must be re-armed by the call itself.
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+    TestEMSocket clientSocket;
+    clientSocket.connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(clientSocket.waitForConnected(5000));
+
+    clientSocket.setDownloadLimit(0);
+    constexpr std::size_t kPackets = 48;                 // 3 MiB
+    writeBurst(serverSide, kPackets, 65536);
+    QVERIFY(QTest::qWaitFor([&] { return clientSocket.bytesAvailable() >= EMSocket::kReadBufferCap / 2; }, 5000));
+    QTest::qWait(200);
+    QVERIFY(clientSocket.pendingOnReceive());
+
+    clientSocket.clearDownloadLimit();
+    QVERIFY(clientSocket.receivedPackets.empty());       // deferred, not re-entrant
+    QTRY_COMPARE_WITH_TIMEOUT(clientSocket.receivedPackets.size(), kPackets, 10000);
+
+    serverSide->close();
     clientSocket.close();
 }
 

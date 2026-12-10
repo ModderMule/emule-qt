@@ -167,6 +167,9 @@ private slots:
     void shouldReceiveCryptUDPPackets_followsMfcRule();
     void processFileStatus_exactMultipleAcceptsEd2kCount();
     void processFileStatus_completeSourceCountsAllParts();
+    void processFileStatus_wrongPartCountThrows();
+    void processFileStatus_truncatedBitmapThrows();
+    void sendBlockRequests_largeOffsetWithoutLargeFileSupportCancels();
     void isSourceRequestAllowed_followsRarityAndSoftCap();
     void processChangeClientID_lowIdAdoptedOnlyWithKnownServer();
     void processChangeClientID_highIdMustMatchThePeerAddress();
@@ -3539,6 +3542,95 @@ void tst_UpDownClient::processFileStatus_completeSourceCountsAllParts()
     QVERIFY(client.isPartAvailable(0));
     QVERIFY(client.isPartAvailable(3));
     QVERIFY(!client.isPartAvailable(4));
+}
+
+// A wrong part count leaves the bitmap unread: what follows (REASKACK rank) would be read
+// from it. MFC DownloadClient.cpp:527-536 throws.
+void tst_UpDownClient::processFileStatus_wrongPartCountThrows()
+{
+    PartFile file;
+    file.setFileName(QStringLiteral("count.bin"));
+    file.setFileSize(EMFileSize(PARTSIZE * 3 + 100));
+    QCOMPARE(file.ed2kPartCount(), uint16{4});
+
+    UpDownClient client;
+    client.setReqFile(&file);
+    SafeMemFile data;
+    data.writeUInt16(9);          // wrong count
+    data.writeUInt16(0x0F0F);     // bitmap bytes
+    data.writeUInt16(7);          // a REASKACK rank behind it
+    data.seek(0, SEEK_SET);
+
+    QVERIFY_THROWS_EXCEPTION(FileException, client.processFileStatus(true, data, &file));
+    QCOMPARE(client.partCount(), uint16{0});
+}
+
+void tst_UpDownClient::processFileStatus_truncatedBitmapThrows()
+{
+    UpDownClient client;
+    SafeMemFile data;
+    data.writeUInt16(20);         // needs 3 bitmap bytes
+    data.writeUInt8(0xFF);
+    data.seek(0, SEEK_SET);
+
+    QVERIFY_THROWS_EXCEPTION(FileException, client.processFileStatus(false, data, nullptr));
+    // used to be taken for a complete source
+    QVERIFY(!client.completeSource());
+    QCOMPARE(client.partCount(), uint16{0});
+}
+
+// A block past 4 GiB cannot go out in 32-bit OP_REQUESTPARTS: MFC DownloadClient.cpp:831-836
+// cancels instead of truncating the offsets.
+void tst_UpDownClient::sendBlockRequests_largeOffsetWithoutLargeFileSupportCancels()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    auto* sock = new ClientReqSocket();
+    sock->connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(sock->waitForConnected(5000));
+    const auto teardown = qScopeGuard([&] {
+        sock->deleteLater();
+        QCoreApplication::processEvents();
+    });
+
+    PartFile file;
+    uint8 hash[16];
+    fillHash(hash, 0x4B);
+    file.setFileHash(hash);
+    file.setFileName(QStringLiteral("large.bin"));
+    file.setFileSize(EMFileSize(PARTSIZE * 500 + 1000));
+    QVERIFY(file.isLargeFile());
+    const uint16 parts = file.ed2kPartCount();
+    QCOMPARE(parts, file.partCount());
+
+    UpDownClient client;
+    client.setReqFile(&file);
+    QVERIFY(!client.supportsLargeFiles());
+
+    // the source has only parts past 4 GiB
+    constexpr uint16 firstLarge = 450;
+    QVERIFY(uint64{firstLarge} * PARTSIZE > 0xFFFFFFFFull);
+    SafeMemFile data;
+    data.writeUInt16(parts);
+    for (uint16 byte = 0; byte < (parts + 7) / 8; ++byte) {
+        uint8 bits = 0;
+        for (uint16 bit = 0; bit < 8; ++bit)
+            if (const uint16 part = byte * 8 + bit; part >= firstLarge && part < parts)
+                bits |= static_cast<uint8>(1u << bit);
+        data.writeUInt8(bits);
+    }
+    data.seek(0, SEEK_SET);
+    client.processFileStatus(false, data, &file);
+    QVERIFY(client.isPartAvailable(firstLarge));
+    QVERIFY(!client.isPartAvailable(0));
+
+    client.setSocket(sock);
+    client.setDownloadState(DownloadState::Downloading);
+    client.sendBlockRequests();
+
+    QCOMPARE(client.downloadState(), DownloadState::Error);
+    QVERIFY(client.pendingBlocks().empty());
+    client.setSocket(nullptr);
 }
 
 // ---------------------------------------------------------------------------

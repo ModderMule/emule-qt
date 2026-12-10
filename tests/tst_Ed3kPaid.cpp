@@ -185,7 +185,7 @@ Season makeSeason(const Signer& pub, const QByteArray& scope, std::uint64_t base
     for (std::uint32_t i = 1; i < length; ++i)
         k = h("ed3k v1 paid chain", scope + k);
     const QByteArray anchor = h("ed3k v1 paid anchor", scope + k);
-    const QByteArray chain = Ed3kProtoWriter().bytes(1, scope).varint(2, base).varint(3, length).bytes(4, anchor).data();
+    const QByteArray chain = Ed3kProtoWriter().bytes(1, scope).varint(2, base).varint(3, length).bytes(4, anchor).varint(5, 1).data();
     s.signedChain = Ed3kProtoWriter().bytes(1, chain).bytes(2, pub.signature(QByteArray("ed3k v1 paid season") + chain)).data();
     return s;
 }
@@ -909,8 +909,8 @@ void tst_Ed3kPaid::anAnonymousScopeTakesItsKeyedEvents()
     const std::uint32_t period = 3600;
     const std::uint64_t t0 = now - 10 * period;
     const Season season = makeSeason(pub, scopeRaw, (now - t0) / period, 24);
-    const QByteArray offer = makeOffer(pub, season, now - 60, t0, period, QStringLiteral("https://127.0.0.1:1/pay"),
-                                       QStringLiteral("https://127.0.0.1:1/pass"));
+    const QByteArray offer = makeOffer(pub, season, now - 60, t0, period, QStringLiteral("https://127.0.0.1:4443/pay"),
+                                       QStringLiteral("https://127.0.0.1:4443/pass"));
 
     auto paid = std::make_unique<Ed3kPaid>(b, db.path());
     paid->follow(pub.key(), *scope, Ed3kPaid::Kind::HiddenSet, QStringLiteral("Anon Pass"));

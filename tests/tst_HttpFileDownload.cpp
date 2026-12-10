@@ -19,6 +19,8 @@
 
 #include <zlib.h>
 
+#include <memory>
+
 using namespace eMule;
 
 namespace {
@@ -89,6 +91,7 @@ private slots:
     void fetch_redirectLimit();
     void fetch_refusesNonHttpRedirect();
     void fetch_abortStillCallsBack();
+    void fetch_maxBytesEnforcedWhileStreaming();
     void fetch_contextDestroyedNoCallback();
     void fetchBlocking_returnsData();
 };
@@ -348,6 +351,41 @@ void tst_HttpFileDownload::fetch_refusesNonHttpRedirect()
     QTRY_VERIFY_WITH_TIMEOUT(cap.called, 10000);
     QVERIFY(!cap.r.ok);
     QCOMPARE(server.requestCount(), 1);
+}
+
+void tst_HttpFileDownload::fetch_maxBytesEnforcedWhileStreaming()
+{
+    // Server announces 100 MB, streams 512 KiB and stalls: the cap must fire on the
+    // bytes already in, not wait for a finish that never comes.
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    connect(&server, &QTcpServer::newConnection, &server, [&server] {
+        while (QTcpSocket* s = server.nextPendingConnection()) {
+            auto request = std::make_shared<QByteArray>();
+            connect(s, &QTcpSocket::readyRead, s, [s, request] {
+                *request += s->readAll();
+                if (!request->contains("\r\n\r\n"))
+                    return;
+                request->clear();
+                s->write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+                         "Content-Length: 100000000\r\n\r\n");
+                s->write(QByteArray(512 * 1024, 'x'));
+            });
+        }
+    });
+
+    HttpFileDownload::Options opts;
+    opts.maxBytes = 64 * 1024;
+    opts.timeoutMs = 60000;
+    QObject ctx;
+    Capture cap;
+    HttpFileDownload::fetch(&ctx, QUrl(QStringLiteral("http://127.0.0.1:%1/big.dat").arg(server.serverPort())),
+                            opts, cap.cb());
+
+    QTRY_VERIFY_WITH_TIMEOUT(cap.called, 10000);
+    QVERIFY(!cap.r.ok);
+    QVERIFY2(cap.r.error.contains(u"exceeds"), qPrintable(cap.r.error));
+    QCOMPARE(cap.calls, 1);
 }
 
 void tst_HttpFileDownload::fetch_abortStillCallsBack()

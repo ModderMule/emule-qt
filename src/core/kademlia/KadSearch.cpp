@@ -1166,11 +1166,9 @@ void Search::processResultKeyword(const UInt128& answer, TagList& info, uint32 f
             }
             break;
         case FT_FILESIZE:
-            if (tag.isInt()) {
-                fileSize = tag.intValue();
-                hasFileSize = true;
-            } else if (tag.isInt64(false)) {
-                fileSize = tag.int64Value();
+            // int, uint64 or BSOB(8); MFC bFileSize = (uSize > 0)
+            if (const uint64 v = io::fileSizeTagValue(tag); v > 0) {
+                fileSize = v;
                 hasFileSize = true;
             }
             break;
@@ -2114,10 +2112,7 @@ void Search::processSizeProbeResult(const UInt128& answer, const TagList& info)
     uint64 size = 0;
     for (const auto& tag : info) {
         if (tag.nameId() == FT_FILESIZE) {
-            if (tag.isInt())
-                size = tag.intValue();
-            else if (tag.isInt64(false))
-                size = tag.int64Value();
+            size = io::fileSizeTagValue(tag);
         } else if (tag.nameId() == FT_FILESIZE_HI && tag.isInt()) {
             size |= static_cast<uint64>(tag.intValue()) << 32;
         }

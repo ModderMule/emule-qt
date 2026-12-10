@@ -126,6 +126,7 @@ private:
     void startHop(const QUrl& url);
     void onReplyFinished();
     void complete(HttpFileDownload::Result result);
+    [[nodiscard]] QString sizeLimitError() const;
 
     HttpFileDownload::Options m_opts;
     HttpFileDownload::Callback m_done;

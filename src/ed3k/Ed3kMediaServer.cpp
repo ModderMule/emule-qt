@@ -479,7 +479,12 @@ void Ed3kMediaServer::route(std::unique_ptr<Pending> p)
         return;
     }
     if (rest.startsWith("file/")) {
-        const auto root = rootOf(QString::fromLatin1(rest.mid(5)));
+        // chaintube.md §5.6: `/ed3k/v1/file/<root>.hashes` serves the block-hash body
+        QByteArray id = rest.mid(5);
+        const bool hashes = id.endsWith(".hashes");
+        if (hashes)
+            id.chop(7);
+        const auto root = rootOf(QString::fromLatin1(id));
         if (!root) {
             reply(*p, 404, {}, kPlain);
             return;
@@ -495,7 +500,10 @@ void Ed3kMediaServer::route(std::unique_ptr<Pending> p)
             reply(*p, 404, "unknown file: add sz\n", kPlain);
             return;
         }
-        serveFile(std::move(p), *root, size);
+        if (hashes)
+            serveHashBody(std::move(p), *root, size);
+        else
+            serveFile(std::move(p), *root, size);
         return;
     }
     reply(*p, 404, {}, kPlain);

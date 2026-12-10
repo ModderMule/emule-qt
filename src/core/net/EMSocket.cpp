@@ -74,6 +74,9 @@ namespace {
 /// Maximum read buffer size (~2MB, matching original).
 constexpr std::size_t kMaxReadBuffer = 2'000'000;
 
+/// First allocation for an incoming packet body.
+constexpr uint32 kInitialPacketAlloc = 64 * 1024;
+
 // One read buffer for every socket, as MFC's `static char GlobalReadBuffer[2000000]`
 // inside CEMSocket::OnReceive (srchybrid/EMSocket.cpp:256-259). A buffer per socket
 // costs hundreds of MB with hundreds of peers. thread_local rather than a plain
@@ -141,6 +144,9 @@ EMSocket::EMSocket(QObject* parent)
     const uint64 now = getTickCount();
     m_lastCalledSend = now;
     m_lastSent = now - SEC2MS(1);
+
+    // Bounded, or a throttled/unsolicited sender grows it without limit
+    setReadBufferSize(kReadBufferCap);
 
     connect(this, &QTcpSocket::readyRead, this, &EMSocket::onReadyRead);
     connect(this, &QTcpSocket::connected, this, &EMSocket::onConnected);
@@ -436,13 +442,26 @@ void EMSocket::readIncoming(bool peerShutdown)
 
                 m_pendingPacket = std::make_unique<Packet>(const_cast<char*>(rptr));
                 rptr += kPacketHeaderSize;
-                m_pendingPacket->pBuffer = new char[m_pendingPacket->size + 1];
+                // Header length is the peer's word: allocate up front only up to
+                // kInitialPacketAlloc, grow as the bytes actually arrive.
+                m_pendingPacketCap = std::min(m_pendingPacket->size + 1, kInitialPacketAlloc);
+                m_pendingPacket->pBuffer = new char[m_pendingPacketCap];
                 m_pendingPacketSize = 0;
             }
 
             // Copy available data into the pending packet
             uint32 toCopy = std::min(m_pendingPacket->size - m_pendingPacketSize,
                                      static_cast<uint32>(rend - rptr));
+            if (m_pendingPacketSize + toCopy > m_pendingPacketCap) {
+                const uint32 full = m_pendingPacket->size + 1;
+                const uint32 cap = std::min(full, std::max(m_pendingPacketSize + toCopy,
+                                                           m_pendingPacketCap * 2));
+                char* grown = new char[cap];
+                std::memcpy(grown, m_pendingPacket->pBuffer, m_pendingPacketSize);
+                delete[] m_pendingPacket->pBuffer;
+                m_pendingPacket->pBuffer = grown;
+                m_pendingPacketCap = cap;
+            }
             std::memcpy(&m_pendingPacket->pBuffer[m_pendingPacketSize], rptr, toCopy);
             m_pendingPacketSize += toCopy;
             rptr += toCopy;
@@ -505,6 +524,13 @@ void EMSocket::disableDownloadLimit()
     m_downloadLimitEnable = false;
     if (m_pendingOnReceive)
         onReadyRead();
+}
+
+void EMSocket::clearDownloadLimit()
+{
+    m_downloadLimitEnable = false;
+    if (m_pendingOnReceive)
+        scheduleReadRearm();
 }
 
 // ---------------------------------------------------------------------------
@@ -940,6 +966,7 @@ void EMSocket::clearQueues()
     m_pendingHeaderSize = 0;
     m_pendingPacket.reset();
     m_pendingPacketSize = 0;
+    m_pendingPacketCap = 0;
 }
 
 void EMSocket::truncateQueues()
@@ -955,7 +982,7 @@ uint64 EMSocket::bufferedBytes() const
     n += static_cast<uint64>(std::max<qint64>(0, bytesToWrite()));
     n += static_cast<uint64>(std::max<qint64>(0, bytesAvailable()));
     if (m_pendingPacket)
-        n += m_pendingPacket->size;
+        n += m_pendingPacketCap;
     std::lock_guard lock(m_sendLock);
     n += m_controlQueueBytes + m_standardQueueBytes;
     if (m_sendBuffer)

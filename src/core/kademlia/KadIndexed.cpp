@@ -735,8 +735,7 @@ void Indexed::loadKeyFile(const QString& path)
                         if (tag.isStr() && entry->getCommonFileName().isEmpty())
                             entry->setFileName(tag.strValue());
                     } else if (tag.nameId() == FT_FILESIZE) {
-                        entry->m_size = tag.isInt() ? tag.intValue()
-                                      : tag.isInt64(false) ? tag.int64Value() : 0;
+                        entry->m_size = io::fileSizeTagValue(tag);
                     } else if (entry->addTag(tag)) {
                         mirrorAddressTag(*entry, tag);   // only what was kept
                     }

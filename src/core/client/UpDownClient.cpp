@@ -2935,6 +2935,10 @@ void UpDownClient::onHandshakeCompleted()
         packet->prot = OP_EDONKEYPROT;
         sendPacket(std::move(packet));
     }
+    // Not MFC (drops a sockless slot): a callback slot's socket, or one swapped in by
+    // attachToAlreadyKnown, was never registered with the throttler at grant time
+    if (theApp.uploadQueue)
+        theApp.uploadQueue->attachUploadSocket(this);
 
     // (c) requestSharedFileList() armed the counter and dialled; send the request
     //     now. MFC BaseClient.cpp:1567-1573 — note the strict "== 1": once the peer
@@ -5383,14 +5387,20 @@ void UpDownClient::onHelloReceived(const uint8* data, uint32 size, uint8 opcode)
         io.readUInt8();
         clearHelloProperties();
         const bool isMule = processHelloTypePacket(io);
+        // Merge only on the first hello. MFC re-runs AttachToAlreadyKnown, but a listed client
+        // matches itself there; ours skips self, so a repeat hello (other hash) could retire a
+        // queued client.
+        const bool firstHello = !m_helloSeen;
+        m_helloSeen = true;
 
         // The peer has now identified itself, so this throwaway can finally be matched
         // against clients we already know — in particular a LowID source sitting in
         // WaitCallback because we asked it, via server or Kad, to dial us.
         // MFC ListenSocket.cpp:262-266.
-        if (m_incomingConnection && theApp.clientList) {
+        if (firstHello && m_incomingConnection && theApp.clientList) {
             auto* sender = qobject_cast<ClientReqSocket*>(m_socket);
             if (auto* known = theApp.clientList->attachToAlreadyKnown(this, sender)) {
+                known->m_helloSeen = true;
                 // The socket now belongs to `known`. Re-parse the hello onto it (MFC
                 // re-runs ProcessHelloPacket on the survivor) and let it finish the
                 // handshake in our place.

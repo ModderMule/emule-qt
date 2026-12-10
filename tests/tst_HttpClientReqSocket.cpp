@@ -3,8 +3,10 @@
 
 #include "TestHelpers.h"
 #include "net/HttpClientReqSocket.h"
+#include "client/UpDownClient.h"
 #include "utils/Opcodes.h"
 
+#include <QPointer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTest>
@@ -12,6 +14,24 @@
 #include <cstring>
 
 using namespace eMule;
+
+namespace {
+
+/// Body handler that rejects every body chunk (URLClient: data nobody asked for).
+class RejectingBodySocket : public HttpClientReqSocket {
+public:
+    using HttpClientReqSocket::HttpClientReqSocket;
+    int bodyCalls = 0;
+
+protected:
+    bool processHttpResponseBody(const uint8*, uint32) override
+    {
+        ++bodyCalls;
+        return false;
+    }
+};
+
+} // namespace
 
 class tst_HttpClientReqSocket : public QObject {
     Q_OBJECT
@@ -22,6 +42,8 @@ private slots:
     void httpStateTransitions();
     void parseSimpleHttpResponse();
     void httpDownSocketConstruction();
+    void rejectedBodyDisconnects();
+    void rejectedStatusDisconnects();
 };
 
 // ---------------------------------------------------------------------------
@@ -116,6 +138,67 @@ void tst_HttpClientReqSocket::httpDownSocketConstruction()
     HttpClientDownSocket downSock;
     QVERIFY(downSock.isRawDataMode());
     QCOMPARE(downSock.httpState(), HttpSocketState::RecvExpected);
+}
+
+// ---------------------------------------------------------------------------
+// Test: a rejected body chunk drops the socket and errors the client (MFC
+// CHttpClientReqSocket::DataReceived) instead of streaming on unreaped
+// ---------------------------------------------------------------------------
+
+void tst_HttpClientReqSocket::rejectedBodyDisconnects()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+    UpDownClient client;
+    QPointer<RejectingBodySocket> sock = new RejectingBodySocket(&client);
+    QSignalSpy responseSpy(sock.data(), &HttpClientReqSocket::httpResponseReceived);
+    QSignalSpy goneSpy(sock.data(), &ClientReqSocket::clientDisconnected);
+    sock->connectToHost(QHostAddress::LocalHost, server.serverPort());
+
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(sock->waitForConnected(5000));
+
+    serverSide->write("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n");
+    serverSide->flush();
+    QTRY_COMPARE_WITH_TIMEOUT(responseSpy.count(), 1, 3000);
+    QCOMPARE(sock->httpState(), HttpSocketState::RecvBody);
+    QCOMPARE(goneSpy.count(), 0);
+
+    // body arrives in its own read: the RecvBody path
+    serverSide->write(QByteArray(4096, 'B'));
+    serverSide->flush();
+
+    QTRY_COMPARE_WITH_TIMEOUT(goneSpy.count(), 1, 3000);
+    QCOMPARE(sock ? sock->bodyCalls : 1, 1);
+    QCOMPARE(client.downloadState(), DownloadState::Error);
+    QTRY_VERIFY_WITH_TIMEOUT(sock.isNull(), 3000);                    // reaped
+    QTRY_COMPARE_WITH_TIMEOUT(serverSide->state(), QAbstractSocket::UnconnectedState, 3000);
+}
+
+void tst_HttpClientReqSocket::rejectedStatusDisconnects()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+
+    UpDownClient client;
+    QPointer<HttpClientReqSocket> sock = new HttpClientReqSocket(&client);
+    QSignalSpy goneSpy(sock.data(), &ClientReqSocket::clientDisconnected);
+    sock->connectToHost(QHostAddress::LocalHost, server.serverPort());
+
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(sock->waitForConnected(5000));
+
+    serverSide->write("HTTP/1.1 404 Not Found\r\n\r\n");
+    serverSide->flush();
+
+    QTRY_COMPARE_WITH_TIMEOUT(goneSpy.count(), 1, 3000);
+    QCOMPARE(client.downloadState(), DownloadState::Error);
+    QTRY_VERIFY_WITH_TIMEOUT(sock.isNull(), 3000);
 }
 
 QTEST_MAIN(tst_HttpClientReqSocket)

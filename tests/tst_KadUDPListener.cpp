@@ -52,6 +52,7 @@ private slots:
 
     // Answers nobody asked for
     void findBuddyRes_unrequestedIsIgnored();
+    void findBuddyRes_keepsOfferKeyForRefresh();
     void findBuddyRes_offerIsRememberedAcrossRestart();
     void buddySearch_asksRememberedNodeAfterRestart();
     void firewalledAckRes_countsOnlyAskedNodesOnce();
@@ -64,6 +65,7 @@ private slots:
     void searchSourceReq_minimalPacketIsServed();
     void searchNotesReq_minimalPacketIsServed();
     void publishSource_sizeFeedsTheServingFilter();
+    void publishSource_bsobFileSizeIsRead();
     void publishSource_countsReachabilityPerSourceType();
     void searchSourceReq_pagingCountsBeforeTheSizeFilter();
     void publishNotes_rejectedNoteGetsNoAnswer();
@@ -77,9 +79,12 @@ private slots:
     // Bootstrap
     void bootstrapRes_contactsStartUnverified();
     void bootstrapRes_sendsHelloToEachContact();
+    void bootstrapRes_emptyListIsAccepted();
 
     // Statistics
     void helloReq_firewalledNodeIsSeenButNotAdded();
+    void helloReq_verifiedContactNeedsNoAck();
+    void helloReq_refusedUpdateKeepsCryptoInfo();
 
     // createSearchExpressionTree
     void searchExprTree_tokenizesStringTerm();
@@ -229,6 +234,33 @@ void tst_KadUDPListener::findBuddyRes_unrequestedIsIgnored()
     theApp.clientList = nullptr;
 }
 
+// The node's sender key is our receiver key for the buddy refresh when it is not in
+// the routing table; it was read but never stored, so every refresh was skipped.
+void tst_KadUDPListener::findBuddyRes_keepsOfferKeyForRefresh()
+{
+    ClientList clients;
+    theApp.clientList = &clients;
+    Kademlia::setClientList(&clients);
+    eMule::testing::KadFixture kadFixture;
+    auto* listener = Kademlia::getInstanceUDPListener();
+
+    QVERIFY(listener->buddyOfferKey(kNodeIP, kNodeUdp).isEmpty());
+    const KadUDPKey nodeKey(0x5EED1234, 0x0A0B0C0D);
+    listener->sendFindBuddyReq(kNodeIP, kNodeUdp, KadUDPKey(0), nullptr);
+    const QByteArray answer = buddyAnswer();
+    listener->processPacket(reinterpret_cast<const uint8*>(answer.constData()),
+                            static_cast<uint32>(answer.size()), kNodeIP, kNodeUdp, false, nodeKey);
+
+    const KadUDPKey stored = listener->buddyOfferKey(kNodeIP, kNodeUdp);
+    QVERIFY(!stored.isEmpty());
+    QCOMPARE(stored.getKeyValue(0x0A0B0C0D), uint32{0x5EED1234});
+    QVERIFY(listener->buddyOfferKey(kNodeIP, kNodeUdp + 1).isEmpty());
+
+    clients.deleteAll();
+    Kademlia::setClientList(nullptr);
+    theApp.clientList = nullptr;
+}
+
 // A node that offered is kept in kadbuddies.dat and asked directly after a restart.
 void tst_KadUDPListener::findBuddyRes_offerIsRememberedAcrossRestart()
 {
@@ -340,18 +372,10 @@ void tst_KadUDPListener::firewalledReq_repeatedMakesOneClient()
     SafeMemFile io;
     io.writeUInt8(KADEMLIA_FIREWALLED_REQ);
     io.writeUInt16(kNodeTcp);
-    // Unauthenticated v1 FIREWALLED_REQ must be dropped (TCP reflection defense).
+    // Legacy pre-v7 peers send KADEMLIA_FIREWALLED_REQ without UDP receiver keys;
+    // unkeyed requests must still be accepted and deduplicated per IP.
     deliver(io.buffer(), kNodeIP);
-    QCOMPARE(clients.clientCount(), 0);
-
-    // Authenticated requests from the same IP still deduplicate to one client.
-    const auto deliverVerified = [&](const QByteArray& pkt, uint32 ip) {
-        Kademlia::getInstanceUDPListener()->processPacket(
-            reinterpret_cast<const uint8*>(pkt.constData()), static_cast<uint32>(pkt.size()),
-            ip, kNodeUdp, true, KadUDPKey(0));
-    };
-    deliverVerified(io.buffer(), kNodeIP);
-    deliverVerified(io.buffer(), kNodeIP);
+    deliver(io.buffer(), kNodeIP);
 
     QCOMPARE(clients.clientCount(), 1);
     UpDownClient* probe = clients.findByConnIP(qToBigEndian(kNodeIP), kNodeTcp);
@@ -652,6 +676,31 @@ void tst_KadUDPListener::publishSource_sizeFeedsTheServingFilter()
     QCOMPARE(spy.results, 1);
     deliver(sourceRequest(fileID, 0, 0), kNodeIP);      // size unknown to the asker
     QCOMPARE(spy.results, 2);
+}
+
+// 0.50a publishes a > 4 GiB size as an 8-byte BSOB (MFC KademliaUDPListener.cpp:1324);
+// it read as 0, so the entry was refused although PUBLISH_RES went out.
+void tst_KadUDPListener::publishSource_bsobFileSizeIsRead()
+{
+    eMule::testing::KadFixture kadFixture;
+    QTRY_VERIFY(Kademlia::getInstanceIndexed()->isLoaded());
+    const UInt128 fileID(uint32{0x51C0FFE5});
+    constexpr uint64 kSize = 5ull * 1024 * 1024 * 1024 + 123;   // 5 GiB + 123
+    QByteArray sizeLE(8, '\0');
+    qToLittleEndian<quint64>(kSize, sizeLE.data());
+    SentSpy spy;
+
+    deliver(publishRequest(KADEMLIA2_PUBLISH_SOURCE_REQ, fileID, UInt128(uint32{0x51}),
+                           {Tag(uint8{FT_SOURCETYPE}, uint32{1}),
+                            Tag(uint8{FT_SOURCEPORT}, uint32{4662}),
+                            Tag::makeBsob(uint8{FT_FILESIZE}, sizeLE)}),
+            kLanIP);
+    QCOMPARE(spy.publishAnswers, 1);
+
+    deliver(sourceRequest(fileID, 0, 1000), kNodeIP);    // another size: filtered
+    QCOMPARE(spy.results, 0);
+    deliver(sourceRequest(fileID, 0, kSize), kNodeIP);   // stored with the BSOB size
+    QCOMPARE(spy.results, 1);
 }
 
 // Stored source publishes are counted by how the publisher says it is reachable.
@@ -969,6 +1018,18 @@ void tst_KadUDPListener::bootstrapRes_sendsHelloToEachContact()
 }
 
 // The incoming search graph: who asked (by address in our table), our ID, whom we handed out.
+// 16 + 2 + 1 + 2 = 21 bytes is a whole answer listing no contacts; the old 23-byte
+// minimum dropped it. The responder is added, but not as a HELLO (MFC bFromHello=false).
+void tst_KadUDPListener::bootstrapRes_emptyListIsAccepted()
+{
+    eMule::testing::KadFixture kadFixture;
+    QVERIFY(Kademlia::s_bootstrapList.empty());
+    bootstrapAnswer({});
+    const Contact* responder = Kademlia::getInstanceRoutingZone()->getContact(UInt128(uint32{0xB007}));
+    QVERIFY(responder != nullptr);
+    QVERIFY(!responder->getReceivedHelloPacket());
+}
+
 void tst_KadUDPListener::nodeLookupReq_notesAskerAndHandedContacts()
 {
     eMule::testing::KadFixture kadFixture;
@@ -1146,6 +1207,96 @@ void tst_KadUDPListener::helloReq_firewalledNodeIsSeenButNotAdded()
         QCOMPARE(stats->kadSession().contactsAdded, uint64{1});
     }
     theApp.kadNodeCensus = nullptr;
+}
+
+namespace {
+
+/// KADEMLIA2_HELLO_REQ from Kad ID @p idSeed with @p tags.
+QByteArray helloReq(uint32 idSeed, const std::vector<Tag>& tags)
+{
+    SafeMemFile io;
+    io.writeUInt8(KADEMLIA2_HELLO_REQ);
+    io::writeUInt128(io, UInt128(idSeed));
+    io.writeUInt16(kNodeTcp);
+    io.writeUInt8(KADEMLIA_VERSION);
+    io::writeKadTagList(io, tags);
+    return io.buffer();
+}
+
+void deliverKeyed(const QByteArray& packet, uint32 ip, bool validReceiverKey, const KadUDPKey& key)
+{
+    Kademlia::getInstanceUDPListener()->processPacket(
+        reinterpret_cast<const uint8*>(packet.constData()), static_cast<uint32>(packet.size()),
+        ip, kNodeUdp, validReceiverKey, key);
+}
+
+/// KADEMLIA2_HELLO_RES packets sent while alive: did each ask for an ACK?
+struct HelloResSpy {
+    std::vector<bool> askedAck;
+    QMetaObject::Connection conn;
+
+    HelloResSpy()
+    {
+        conn = QObject::connect(Kademlia::getInstanceUDPListener(),
+                                &KademliaUDPListener::packetToSend,
+                                [this](const QByteArray& data) {
+            if (data.isEmpty() || uint8(data[0]) != KADEMLIA2_HELLO_RES)
+                return;
+            SafeMemFile io(data.mid(1 + 16 + 2 + 1));   // past opcode, ID, TCP port, version
+            bool ack = false;
+            for (const Tag& tag : io::readKadTagList(io))
+                if (tag.nameId() == FT_KADMISCOPTIONS && tag.isInt())
+                    ack = (tag.intValue() & 0x04) != 0;
+            askedAck.push_back(ack);
+        });
+    }
+    ~HelloResSpy() { QObject::disconnect(conn); }
+};
+
+} // namespace
+
+// ipVerified went in by value, so a HELLO without a valid receiver key from a contact
+// already verified in the table still asked for an ACK. MFC hands the stored flag back.
+void tst_KadUDPListener::helloReq_verifiedContactNeedsNoAck()
+{
+    eMule::testing::KadFixture kadFixture;
+    const KadUDPKey key(0x1357, theApp.publicIP());
+    HelloResSpy spy;
+
+    deliverKeyed(helloReq(0x7E41, {}), kNodeIP, false, key);   // new, unverified
+    const Contact* c = Kademlia::getInstanceRoutingZone()->getContact(UInt128(uint32{0x7E41}));
+    QVERIFY(c != nullptr);
+    QVERIFY(!c->isIpVerified());
+    QVERIFY(Kademlia::getInstanceRoutingZone()->verifyContact(UInt128(uint32{0x7E41}), kNodeIP));
+
+    deliverKeyed(helloReq(0x7E41, {}), kNodeIP, false, key);   // known and verified
+    QCOMPARE(spy.askedAck.size(), std::size_t{2});
+    QVERIFY(spy.askedAck[0]);
+    QVERIFY(!spy.askedAck[1]);
+}
+
+// A HELLO carrying a known (public) Kad ID with the wrong sender key is refused as an
+// update, but its crypto tags still rewrote the stored contact.
+void tst_KadUDPListener::helloReq_refusedUpdateKeepsCryptoInfo()
+{
+    eMule::testing::KadFixture kadFixture;
+    const uint32 myIP = theApp.publicIP();
+    uint8 hash[16];
+    std::fill(std::begin(hash), std::end(hash), uint8{0xAB});
+
+    deliverKeyed(helloReq(0x0C47, {Tag(uint8{FT_ENCRYPTION}, uint32{0x01})}),
+                 kNodeIP, false, KadUDPKey(0x1111, myIP));
+    const Contact* c = Kademlia::getInstanceRoutingZone()->getContact(UInt128(uint32{0x0C47}));
+    QVERIFY(c != nullptr);
+    QCOMPARE(c->connectOptions(), uint8{0x01});
+
+    // Same ID from elsewhere, another sender key: update denied, nothing rewritten.
+    deliverKeyed(helloReq(0x0C47, {Tag(uint8{FT_ENCRYPTION}, uint32{0x07}),
+                                   Tag(uint8{FT_USER_COUNT}, hash)}),
+                 kNodeIP + 0x10000, false, KadUDPKey(0x2222, myIP));
+    QCOMPARE(c->connectOptions(), uint8{0x01});
+    QVERIFY(c->clientHash() == 0u);
+    QCOMPARE(c->address().toUint32(), kNodeIP);
 }
 
 void tst_KadUDPListener::firewalledAckRes_countsOnlyAskedNodesOnce()

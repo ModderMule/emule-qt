@@ -49,6 +49,9 @@ public:
     /// @param reason  for the verbose slot-end log, as MFC's pszReason
     bool removeFromUploadQueue(UpDownClient* client, const QString& reason = {});
     bool removeFromWaitingQueue(UpDownClient* client);
+    /// A slot holder got its (new) socket: hand it to the throttler in slot order. A callback
+    /// slot has none at grant time, an attach swaps it. No-op off the uploading list.
+    void attachUploadSocket(UpDownClient* client);
 
     /// Put a client rebuilt from uploadqueue.met straight onto the waiting list.
     /// Unlike addClientToQueue() this never takes the empty-queue fast path, so restoring

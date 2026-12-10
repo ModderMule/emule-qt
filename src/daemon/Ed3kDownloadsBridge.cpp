@@ -3,6 +3,7 @@
 
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kOffGate.h"
+#include "Ed3kBridge.h"
 #include "Ed3kUploadsBridge.h"
 #include "SingleTransfer.h"
 #include "webserver/WebServer.h"
@@ -194,6 +195,8 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
         m.insert(QStringLiteral("avail"),
                  QByteArray(reinterpret_cast<const char*>(i.availability.data()), qsizetype(i.availability.size())));
     }
+    // #320: its candidate files (Networks column)
+    Ed3kBridge::appendCandidates(m, QByteArray(reinterpret_cast<const char*>(i.root.bytes.data()), qsizetype(i.root.bytes.size())));
     return m;
 }
 

@@ -14,6 +14,7 @@
 #include <QIODevice>
 
 #include <algorithm>
+#include <set>
 
 namespace eMule::ed3k {
 
@@ -371,13 +372,20 @@ void Ed3kHttpServe::onTick()
     for (auto it = m_pending.begin(); it != m_pending.end();)
         it = (*it)->stream && pumpStream(**it) ? m_pending.erase(it) : std::next(it);
     const qint64 now = nowMs();
+    std::set<ffi::Root> waitedFor;
     for (auto& p : take([&](const Pending& x) { return x.deadline <= now; })) {
+        if (p->member)
+            waitedFor.insert(*p->member);
         // a stream with no block for the whole wait is cut; no first byte: the subclass says
         if (p->started)
             cut(std::move(p));
         else
             expired(std::move(p));
     }
+    // a member fetch into memory nobody waits for any more ends (RAM, M12)
+    for (const ffi::Root& root : waitedFor)
+        if (std::ranges::none_of(m_pending, [&](const auto& x) { return x->member == root; }))
+            m_names.dropMemberFetch(root);
 }
 
 void Ed3kHttpServe::onMemberReady(const QByteArray& root)

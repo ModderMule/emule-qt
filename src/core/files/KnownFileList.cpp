@@ -19,6 +19,7 @@
 
 #include <QFile>
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -475,31 +476,29 @@ KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool
         MetRead result = MetRead::Ok;
         uint32 count = file.readUInt32();
         for (uint32 i = 0; i < count; ++i) {
-            auto* kf = new KnownFile();
+            // owned until listed: a truncated entry throws out of loadFromFile()
+            auto owned = std::make_unique<KnownFile>();
             QByteArray root;
             if (ed3kOnly) {
                 root.resize(32);
                 if (file.read(root.data(), 32) != 32) {
-                    delete kf;
                     result = MetRead::Damaged;
                     break;
                 }
             }
-            if (!kf->loadFromFile(file)) {
+            if (!owned->loadFromFile(file)) {
                 logWarning(QStringLiteral("known.met: corrupt entry %1 of %2").arg(i).arg(count));
-                delete kf;
                 result = MetRead::Damaged;
                 break; // file cursor is at unknown position, can't continue
             }
 
             if (ed3kOnly)
-                kf->setEd3kOnlyRoot(root);   // its file hash is the root's head
-            MD4Key key(kf->fileHash());
-            if (m_filesMap.contains(key)) {
-                delete kf;
+                owned->setEd3kOnlyRoot(root);   // its file hash is the root's head
+            MD4Key key(owned->fileHash());
+            if (m_filesMap.contains(key))
                 continue;
-            }
 
+            auto* kf = owned.release();
             m_filesMap[key] = kf;
             indexBySize(kf);
             totalTransferred += kf->statistic.allTimeTransferred();

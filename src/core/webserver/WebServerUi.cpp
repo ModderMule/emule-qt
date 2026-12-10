@@ -263,7 +263,7 @@ void WebServer::addUiHeaderVars(QHash<QString, QString>& vars)
         vars[QStringLiteral("AltSpeed")] = m_preferences->altSpeed() ? QStringLiteral("1") : QStringLiteral("0");
     }
     // one-shot: the page after the action shows it, the live poll after that no more
-    vars[QStringLiteral("UiNotice")] = takeNotice(m_webUiNotice, m_webUiFailed);
+    vars[QStringLiteral("UiNotice")] = takeNotice(notices().ui, notices().uiFailed);
     // unread: the page script counts from the last visit of the Messages page
     vars[QStringLiteral("ChatIn")] = QString::number(m_chatIncoming);
     vars[QStringLiteral("Ed3kTabHidden")] =
@@ -404,8 +404,8 @@ void WebServer::webSpeedAction(const QUrlQuery& form)
     // same bounds as the Options form
     if ((form.hasQueryItem(QStringLiteral("maxdown")) && (!okDown || down > 1'000'000))
         || (form.hasQueryItem(QStringLiteral("maxup")) && (!okUp || up > 1'000'000))) {
-        m_webUiFailed = true;
-        m_webUiNotice = tr("Nothing was saved: a value is missing or out of range.");
+        notices().uiFailed = true;
+        notices().ui = tr("Nothing was saved: a value is missing or out of range.");
         return;
     }
     PrefChanges changes;
@@ -420,8 +420,8 @@ void WebServer::webSpeedAction(const QUrlQuery& form)
 
     if (m_apiBackend) {
         const ApiBackend::PrefApplyReport report = m_apiBackend->applyPreferences(changes);
-        m_webUiFailed = !report.status.ok();
-        m_webUiNotice = m_webUiFailed ? tr("Not saved: %1").arg(report.status.message)
+        notices().uiFailed = !report.status.ok();
+        notices().ui = notices().uiFailed ? tr("Not saved: %1").arg(report.status.message)
                                       : tr("Speed limits changed.");
         return;
     }
@@ -432,8 +432,8 @@ void WebServer::webSpeedAction(const QUrlQuery& form)
         m_preferences->setMaxUpload(up);
     if (hasAlt)
         m_preferences->setAltSpeed(alt);
-    m_webUiFailed = false;
-    m_webUiNotice = tr("Speed limits changed.");
+    notices().uiFailed = false;
+    notices().ui = tr("Speed limits changed.");
 }
 
 // ---------------------------------------------------------------------------
@@ -494,8 +494,8 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                 m_usenetBackend->addNzbUrl(link, options, [this, link](const UsenetWebAddResult& r) {
                     if (r.ok())
                         return;
-                    m_webUiFailed = true;
-                    m_webUiNotice = tr("%1: %2").arg(link.left(80), r.error);
+                    notices().uiFailed = true;
+                    notices().ui = tr("%1: %2").arg(link.left(80), r.error);
                 });
             } else if (m_hosterBackend && m_hosterBackend->available()) {
                 const int n = m_hosterBackend->addLinks(link, {});
@@ -568,15 +568,15 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
 
     if (added == 0 && pending == 0 && errors.isEmpty() && containers.isEmpty())
         return;
-    m_webUiFailed = added == 0 && pending == 0 && containers.isEmpty();
-    m_webUiNotice = tr("%n download(s) added", nullptr, added);
+    notices().uiFailed = added == 0 && pending == 0 && containers.isEmpty();
+    notices().ui = tr("%n download(s) added", nullptr, added);
     if (pending > 0)
-        m_webUiNotice += QStringLiteral(" — ") + tr("%n NZB link(s) being fetched", nullptr, pending);
+        notices().ui += QStringLiteral(" — ") + tr("%n NZB link(s) being fetched", nullptr, pending);
     if (!containers.isEmpty())
-        m_webUiNotice += QStringLiteral(" — ") + tr("%n container(s) opened on the Hoster page", nullptr,
+        notices().ui += QStringLiteral(" — ") + tr("%n container(s) opened on the Hoster page", nullptr,
                                                     int(containers.size()));
     if (!errors.isEmpty())
-        m_webUiNotice += QStringLiteral(" — ") + errors.join(QStringLiteral("; "));
+        notices().ui += QStringLiteral(" — ") + errors.join(QStringLiteral("; "));
 }
 
 // ---------------------------------------------------------------------------
@@ -686,8 +686,8 @@ void WebServer::webEd3kAction(const QUrlQuery& form)
         done += ok ? 1 : 0;
     }
     if (!ids.isEmpty() && done < ids.size()) {
-        m_webUiFailed = true;
-        m_webUiNotice = tr("%1 of %2 download(s) did not take it.").arg(argStr(ids.size() - done), argStr(ids.size()));
+        notices().uiFailed = true;
+        notices().ui = tr("%1 of %2 download(s) did not take it.").arg(argStr(ids.size() - done), argStr(ids.size()));
     }
 }
 
@@ -813,8 +813,8 @@ void WebServer::webMessagesAction(const QUrlQuery& form)
         const QString message = text.left(450);
         const ops::Status st = ops::sendChatMessage(peer, message);
         if (!st.ok()) {
-            m_webUiFailed = true;
-            m_webUiNotice = tr("Not sent: %1").arg(st.message);
+            notices().uiFailed = true;
+            notices().ui = tr("Not sent: %1").arg(st.message);
             return;
         }
         QString name;
@@ -839,13 +839,13 @@ void WebServer::webMessagesAction(const QUrlQuery& form)
                                       hasHash)
             : nullptr;
         if (!f) {
-            m_webUiFailed = true;
-            m_webUiNotice = tr("Failed to add friend: give a user hash, or an address and port.");
+            notices().uiFailed = true;
+            notices().ui = tr("Failed to add friend: give a user hash, or an address and port.");
             return;
         }
         saveFriends();
-        m_webUiFailed = false;
-        m_webUiNotice = tr("Friend added.");
+        notices().uiFailed = false;
+        notices().ui = tr("Friend added.");
         return;
     }
     if (op == u"removefriend") {
@@ -967,8 +967,8 @@ void WebServer::webSchedulerAction(const QUrlQuery& form)
         }
         if (!start.isValid() || (!endText.isEmpty() && !end.isValid()) || day < 0 || day > 10 || !info
             || !isKnownScheduleAction(actionId) || !valueOk) {
-            m_webUiFailed = true;
-            m_webUiNotice = tr("Nothing was saved: a value is missing or out of range.");
+            notices().uiFailed = true;
+            notices().ui = tr("Nothing was saved: a value is missing or out of range.");
             return;
         }
         auto entry = std::make_unique<ScheduleEntry>();
@@ -983,8 +983,8 @@ void WebServer::webSchedulerAction(const QUrlQuery& form)
         entry->values[0] = info->value == SchedValue::None ? QString() : value;
         entry->enabled = true;
         changeSchedules(prefs, [&entry](Scheduler& s) { s.addSchedule(std::move(entry)); });
-        m_webUiFailed = false;
-        m_webUiNotice = tr("Schedule added.");
+        notices().uiFailed = false;
+        notices().ui = tr("Schedule added.");
         return;
     }
 }

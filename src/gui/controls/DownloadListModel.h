@@ -74,6 +74,9 @@ struct SourceRow {
     bool ed3k = false;              ///< an ed3k node (userHash: "ed3k:[anon:]<node>"), no eD2K client
     bool ed3kAnon = false;          ///< ed3k: runs on our anonymous key (hops.md §1)
     QString ed3kJoin;               ///< ed3k: "torrent"/"usenet"/"hoster" join it serves, else empty
+    std::optional<CandidateNet> candidate;   ///< a candidate file of that network (#320), no client
+    bool candidateProven = false;
+    int candidateSources = -1;      ///< its own network's sources; -1: not known
 };
 
 /// The tooltip of a source row, as MFC builds it. @p extended: advanced controls.
@@ -176,6 +179,7 @@ struct DownloadRow {
     QString ed3kKey;    ///< ed3k: "Node" / "Anonymous" (hops.md §1); eD2K rows: empty
     QStringList ed3kAliases;   ///< ed3k: other names of the root known here (ed3kAliasText lines)
     QStringList ed3kAliasNets; ///< ed3k: their networks ("ed2k", "torrent", ...): Networks column
+    QList<TransferCandidate> candidates;   ///< candidate files feeding it (#320): Networks column
     int ed3kWebDropped = 0;    ///< ed3k: HTTP sources not used under the anonymous key (hops.md §1)
     bool ed3kWaitingHashes = false;   ///< ed3k: sources answered, none gave the block hashes yet
     /// single transfer mode: a torrent/usenet/hoster job joined with ed3k ("torrent", "usenet",

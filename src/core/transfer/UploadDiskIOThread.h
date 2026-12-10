@@ -110,6 +110,10 @@ public:
     /// must be at least 5 % smaller, and a block whose head does not shrink is not
     /// compressed at all.
     [[nodiscard]] static bool compressBlock(const QByteArray& data, std::vector<uint8>& out);
+    /// OP_COMPRESSEDPART(_I64) packets for one block, or standard ones when it does not pay
+    static QList<std::shared_ptr<Packet>> createPackedPackets(
+        const uint8* fileHash, bool isPartFile,
+        uint64 startOffset, uint64 endOffset, const QByteArray& data);
 
 signals:
     /// Emitted when block packets are ready to be sent. fileId/start/end name the requested
@@ -183,9 +187,6 @@ private:
     void forgetReader(const UpDownClient* client, const std::shared_ptr<Reader>& reader);
 
     static QList<std::shared_ptr<Packet>> createStandardPackets(
-        const uint8* fileHash, bool isPartFile,
-        uint64 startOffset, uint64 endOffset, const QByteArray& data);
-    static QList<std::shared_ptr<Packet>> createPackedPackets(
         const uint8* fileHash, bool isPartFile,
         uint64 startOffset, uint64 endOffset, const QByteArray& data);
 

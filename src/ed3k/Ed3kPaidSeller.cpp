@@ -151,14 +151,14 @@ Ed3kPaidSeller::Terms termsOf(const QJsonObject& o)
     return t;
 }
 
-/// §3: https with a host, no user name or password; empty = none
+/// §3: https with a host, no user name or password, no #fragment; empty = none
 bool urlOk(const QString& u)
 {
     if (u.isEmpty())
         return true;
     const QUrl url(u, QUrl::StrictMode);
-    return url.isValid() && url.scheme() == QLatin1String("https") && !url.host().isEmpty() && url.userInfo().isEmpty()
-           && u.toUtf8().size() <= 1024;
+    return url.isValid() && url.scheme() == QLatin1String("https") && !url.host().isEmpty()
+           && url.userInfo().isEmpty() && !url.hasFragment() && u.toUtf8().size() <= 1024;
 }
 
 /// the user-visible problem of @p t, empty when fine (§3 limits; the core checks again)
@@ -771,7 +771,16 @@ std::optional<Ed3kPaidSeller::Season> Ed3kPaidSeller::makeSeason(Sale& s, std::u
         return std::nullopt;
     const Secret ss(*seed);
     wipe(std::span<std::uint8_t>{*seed});
-    const auto chain = ffi::paidChainNew(pub.expose(), s.scope, base, length, ss.expose());
+    // subscription.md §4.2: link each new season to its predecessor with monotonic seq >= 1 and prev_anchor
+    std::uint64_t seq = 1;
+    std::optional<ffi::Key32> prevAnchor;
+    if (!s.seasons.empty()) {
+        if (const auto prev = ffi::paidChainRead(s.publisher, s.scope, spanOf(s.seasons.back().chain))) {
+            seq = prev->seq + 1;
+            prevAnchor = prev->anchor;
+        }
+    }
+    const auto chain = ffi::paidChainNewSeq(pub.expose(), s.scope, base, length, seq, prevAnchor, ss.expose());
     if (!chain) {
         logEd3kWarning(QStringLiteral("ed3k: paid scope %1: no season at %2 (error %3)").arg(argStr(Ed3kPaid::hexOf(s.scope)), argStr(base), argStr(int(chain.error()))));
         QFile::remove(QDir(sellDir()).filePath(name));

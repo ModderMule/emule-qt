@@ -570,6 +570,20 @@ WebServer::~WebServer()
     stop();
 }
 
+QString WebServer::contentDisposition(QStringView kind, const QString& name)
+{
+    QString plain;
+    plain.reserve(name.size());
+    for (const QChar c : name) {
+        const char16_t u = c.unicode();
+        if (u == u'"' || u == u'\\' || u < 0x20 || u == 0x7f)
+            continue;
+        plain.append(u >= 0x80 ? QLatin1Char('_') : c);
+    }
+    return kind.toString() + QStringLiteral("; filename=\"") + plain + QStringLiteral("\"; filename*=UTF-8''")
+           + QString::fromLatin1(QUrl::toPercentEncoding(name));
+}
+
 QString WebServer::redactedUrl(const QUrl& url)
 {
     QUrlQuery query(url);
@@ -718,6 +732,7 @@ bool WebServer::start(const WebServerConfig& config)
     m_guiStreamToken = m_streamTokens.mint(QStringLiteral("gui"), std::chrono::milliseconds::zero());
     m_sessionManager->setSessionEndedHandler([this](const QString& sessionId) {
         m_streamTokens.revokeScope(webTokenScope(sessionId));
+        m_notices.erase(sessionId);
     });
 
     // Initialize template engine
@@ -1628,7 +1643,7 @@ void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStream
                        QStringLiteral("bytes %1-%2/%3").arg(argStr(w.start), argStr(w.end), argStr(w.fileSize)));
     }
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
-                   QStringLiteral("inline; filename=\"%1\"").arg(now.fileName));
+                   contentDisposition(u"inline", now.fileName));
 
     if (m_preferences && m_preferences->logWebServer())
         logDebug([&]() -> QString { return QStringLiteral("%1: streaming [%2-%3/%4] (on disk to %5)  hasRange=%6")
@@ -1792,7 +1807,7 @@ QHttpServerResponse WebServer::serveRange(const QList<UsenetStreamPiece>& pieces
                                 w.totalUnknown ? QStringLiteral("*") : QString::number(w.fileSize)));
     }
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
-                   QStringLiteral("inline; filename=\"%1\"").arg(fileName));
+                   contentDisposition(u"inline", fileName));
     resp.setHeaders(std::move(headers));
 
     if (m_preferences && m_preferences->logWebServer())
@@ -1891,14 +1906,17 @@ bool isBrowserPlayable(const QString& fileName)
 QString incomingHref(const QString& path, const QString& token, const QString& lang,
                      const QString& key, const QString& value)
 {
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("token"), token);
+    // encoded by hand: QUrlQuery takes a "%41" in a value as encoded already (a file "100%41.mkv")
+    const auto item = [](const QString& k, const QString& v) {
+        return k + QLatin1Char('=') + QString::fromLatin1(QUrl::toPercentEncoding(v));
+    };
+    QStringList items{item(QStringLiteral("token"), token)};
     if (!lang.isEmpty())
-        query.addQueryItem(QStringLiteral("lang"), lang);
+        items.append(item(QStringLiteral("lang"), lang));
     if (!value.isEmpty())
-        query.addQueryItem(key, value);
+        items.append(item(key, value));
 
-    const QString href = path + QLatin1Char('?') + query.toString(QUrl::FullyEncoded);
+    const QString href = path + QLatin1Char('?') + items.join(QLatin1Char('&'));
     return htmlText(href);
 }
 
@@ -2325,10 +2343,7 @@ void WebServer::sendIncomingStream(QHttpServerResponder& responder, IncomingSend
     }
     // inline for safe media playback, attachment for active web content to prevent stored XSS.
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
-                   QStringLiteral("%1; filename=\"%2\"; filename*=UTF-8''%3")
-                       .arg(forceAttachment ? QStringLiteral("attachment") : QStringLiteral("inline"),
-                            QString(name).remove(QLatin1Char('"')).remove(QLatin1Char('\\')),
-                            QString::fromLatin1(QUrl::toPercentEncoding(name))));
+                   contentDisposition(forceAttachment ? u"attachment" : u"inline", name));
 
     responder.write(device, headers,
                     send.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
@@ -2374,9 +2389,7 @@ void WebServer::sendIncomingDownload(QHttpServerResponder& responder, IncomingSe
     // file, so advertising resumability would be a promise it does not keep. A
     // client that wants ranges has /api/v1/incoming/stream.
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
-                   QStringLiteral("attachment; filename=\"%1\"; filename*=UTF-8''%2")
-                       .arg(QString(name).remove(QLatin1Char('"')).remove(QLatin1Char('\\')),
-                            QString::fromLatin1(QUrl::toPercentEncoding(name))));
+                   contentDisposition(u"attachment", name));
 
     if (send.size == 0) {
         responder.write(QByteArray(), headers, QHttpServerResponse::StatusCode::Ok);
@@ -2904,8 +2917,8 @@ QHttpServerResponse WebServer::handlePost(const QHttpServerRequest& request)
         dispatchActions(form, activePage, uploads);
     else if (activePage == QStringLiteral("add") || activePage == QStringLiteral("speed")
              || activePage == QStringLiteral("scheduler") || activePage == QStringLiteral("messages")) {
-        m_webUiFailed = true;
-        m_webUiNotice = tr("Guests cannot change anything.");
+        notices().uiFailed = true;
+        notices().ui = tr("Guests cannot change anything.");
     }
 
     // Answer with a redirect, so a reload shows the page and repeats nothing. `ret`: the page
@@ -3255,9 +3268,9 @@ void WebServer::webSearchAction(const QUrlQuery& form)
             if (PartFile* file = m_downloadQueue->fileByID(hash.data()))
                 m_downloadQueue->seedFromSearchResult(file, *result);
         }
-        m_webSearchFailed = false;
+        notices().searchFailed = false;
         if (metaRows.isEmpty() || added > 0)
-            m_webSearchNotice = tr("%n download(s) added", nullptr, added);
+            notices().search = tr("%n download(s) added", nullptr, added);
         if (!metaRows.isEmpty())
             grabWebMetaRows(metaRows);
         return;
@@ -3286,7 +3299,7 @@ void WebServer::webSearchAction(const QUrlQuery& form)
         params.blendMeta = m_webBlendMeta;
     }
 
-    m_webSearchFailed = true;   // the notices below all say why nothing was sent
+    notices().searchFailed = true;   // the notices below all say why nothing was sent
 
     // One result page, one search: the previous one makes room.
     if (m_webSearchID != 0)
@@ -3294,15 +3307,15 @@ void WebServer::webSearchAction(const QUrlQuery& form)
 
     const SearchStartResult outcome = startSearch(*m_searchList, params);
     if (!outcome.ok) {
-        m_webSearchNotice = outcome.error;
+        notices().search = outcome.error;
         return;
     }
     m_webSearchID = outcome.searchID;
     m_webSearchTitle = expression;
     if (!outcome.started) {
         // Kept: it is sent as soon as it can be, and this page then fills by itself.
-        m_webSearchFailed = false;
-        m_webSearchNotice = tr("Not sent yet — the search is waiting (%1) and starts by itself.")
+        notices().searchFailed = false;
+        notices().search = tr("Not sent yet — the search is waiting (%1) and starts by itself.")
                                 .arg(outcome.reason);
         return;
     }
@@ -3328,12 +3341,12 @@ void WebServer::webOptionsAction(const QUrlQuery& form)
     const uint32 port = number("port", 65535, ok);
     const uint32 udpPort = number("udpport", 65535, ok);
     if (!ok || nick.isEmpty() || nick.size() > 50 || port == 0) {
-        m_webPrefsFailed = true;
-        m_webPrefsNotice = tr("Nothing was saved: a value is missing or out of range.");
+        notices().prefsFailed = true;
+        notices().prefs = tr("Nothing was saved: a value is missing or out of range.");
         return;
     }
 
-    m_webPrefsFailed = false;
+    notices().prefsFailed = false;
     // The daemon's own apply path: moves the ports when it can and says if not
     if (m_apiBackend) {
         const PrefChanges changes{
@@ -3345,25 +3358,25 @@ void WebServer::webOptionsAction(const QUrlQuery& form)
         };
         const ApiBackend::PrefApplyReport report = m_apiBackend->applyPreferences(changes);
         if (!report.status.ok()) {
-            m_webPrefsFailed = true;
-            m_webPrefsNotice = tr("Not saved: %1").arg(report.status.message);
+            notices().prefsFailed = true;
+            notices().prefs = tr("Not saved: %1").arg(report.status.message);
             return;
         }
         switch (report.ports) {
         case PortApplyResult::Applied:
-            m_webPrefsNotice = tr("Saved. Now listening on TCP %1, UDP %2.")
+            notices().prefs = tr("Saved. Now listening on TCP %1, UDP %2.")
                                    .arg(report.tcpPort).arg(report.udpPort);
             break;
         case PortApplyResult::RestartRequired:
-            m_webPrefsNotice = tr("Saved. The new ports are used after a restart.");
+            notices().prefs = tr("Saved. The new ports are used after a restart.");
             break;
         case PortApplyResult::BindFailed:
-            m_webPrefsFailed = true;
-            m_webPrefsNotice = tr("Saved, but a new port is in use. Still listening on TCP %1, "
+            notices().prefsFailed = true;
+            notices().prefs = tr("Saved, but a new port is in use. Still listening on TCP %1, "
                                   "UDP %2.").arg(report.tcpPort).arg(report.udpPort);
             break;
         case PortApplyResult::Unchanged:
-            m_webPrefsNotice = tr("Saved.");
+            notices().prefs = tr("Saved.");
             break;
         }
         return;
@@ -3382,7 +3395,7 @@ void WebServer::webOptionsAction(const QUrlQuery& form)
         cfg.userNick = nick;
         m_serverConnect->setConfig(cfg);
     }
-    m_webPrefsNotice = portsChanged ? tr("Saved. The new ports are used after a restart.") : tr("Saved.");
+    notices().prefs = portsChanged ? tr("Saved. The new ports are used after a restart.") : tr("Saved.");
 }
 
 QHttpServerResponse WebServer::renderPage(const QString& page, const QString& sessionId,
@@ -3752,9 +3765,9 @@ QString WebServer::buildSearchPage(bool isAdmin)
 {
     QHash<QString, QString> vars;
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
-    vars[QStringLiteral("SearchNotice")] = m_webSearchNotice.isEmpty() ? QString()
-        : QStringLiteral("<p%1>%2</p>").arg(m_webSearchFailed ? QStringLiteral(" class=\"failed\"") : QString(),
-                                            htmlText(std::exchange(m_webSearchNotice, {})));
+    vars[QStringLiteral("SearchNotice")] = notices().search.isEmpty() ? QString()
+        : QStringLiteral("<p%1>%2</p>").arg(notices().searchFailed ? QStringLiteral(" class=\"failed\"") : QString(),
+                                            htmlText(std::exchange(notices().search, {})));
     vars[QStringLiteral("SearchResults")] = QString();
     const auto checked = [this](uint8 bit) {
         return (m_webBlendMeta & bit) ? QStringLiteral(" checked") : QString();
@@ -4034,9 +4047,9 @@ QString WebServer::buildPreferencesPage(bool isAdmin)
 {
     QHash<QString, QString> vars;
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
-    vars[QStringLiteral("PrefsNotice")] = m_webPrefsNotice.isEmpty() ? QString()
-        : QStringLiteral("<p%1>%2</p>").arg(m_webPrefsFailed ? QStringLiteral(" class=\"failed\"") : QString(),
-                                            htmlText(std::exchange(m_webPrefsNotice, {})));
+    vars[QStringLiteral("PrefsNotice")] = notices().prefs.isEmpty() ? QString()
+        : QStringLiteral("<p%1>%2</p>").arg(notices().prefsFailed ? QStringLiteral(" class=\"failed\"") : QString(),
+                                            htmlText(std::exchange(notices().prefs, {})));
     if (m_preferences) {
         vars[QStringLiteral("Nick")] = htmlText(m_preferences->nick());
         vars[QStringLiteral("MaxUpload")] = QString::number(m_preferences->configuredMaxUpload());
@@ -4314,7 +4327,7 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
 
     QHash<QString, QString> vars;
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
-    vars[QStringLiteral("TorrentNotice")] = noticeHtml(m_webTorrentNotice, m_webTorrentFailed);
+    vars[QStringLiteral("TorrentNotice")] = noticeHtml(notices().torrent, notices().torrentFailed);
     vars[QStringLiteral("TorrentSummary")] = htmlText(
         tr("%n torrent(s)", nullptr, int(rows.size())) + QStringLiteral(" — ")
         + tr("Down: %1, up: %2").arg(formatByteRate(double(down)), formatByteRate(double(up))));
@@ -4370,7 +4383,7 @@ QString WebServer::buildHosterPage(bool isAdmin, const QUrlQuery& query)
 
     QHash<QString, QString> vars;
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
-    vars[QStringLiteral("HosterNotice")] = noticeHtml(m_webHosterNotice, m_webHosterFailed);
+    vars[QStringLiteral("HosterNotice")] = noticeHtml(notices().hoster, notices().hosterFailed);
     vars[QStringLiteral("HosterSummary")] = htmlText(
         tr("%n download(s)", nullptr, int(items.size())) + QStringLiteral(" — ") + formatByteRate(double(rate)));
     vars[QStringLiteral("HosterLines")] = lines;
@@ -4492,10 +4505,10 @@ void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& 
             else
                 errors << tr("%1: %2").arg(file.fileName, r.message.isEmpty() ? tr("not added") : r.message);
         }
-        m_webTorrentFailed = added == 0;
-        m_webTorrentNotice = tr("%n torrent(s) added", nullptr, added);
+        notices().torrentFailed = added == 0;
+        notices().torrent = tr("%n torrent(s) added", nullptr, added);
         if (!errors.isEmpty())
-            m_webTorrentNotice += QStringLiteral(" — ") + errors.join(QStringLiteral("; "));
+            notices().torrent += QStringLiteral(" — ") + errors.join(QStringLiteral("; "));
         return;
     }
 
@@ -4514,8 +4527,8 @@ void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& 
         done += ok ? 1 : 0;
     }
     if (!ids.isEmpty() && done < ids.size()) {
-        m_webTorrentFailed = true;
-        m_webTorrentNotice = tr("%1 of %2 torrent(s) did not take it.").arg(ids.size() - done).arg(ids.size());
+        notices().torrentFailed = true;
+        notices().torrent = tr("%1 of %2 torrent(s) did not take it.").arg(ids.size() - done).arg(ids.size());
     }
 }
 
@@ -4532,13 +4545,13 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
         const QStringList links = pastedLines(form);
         if (links.isEmpty() && containers.isEmpty())
             return;
-        m_webHosterFailed = false;
-        m_webHosterNotice.clear();
+        notices().hosterFailed = false;
+        notices().hoster.clear();
         if (!links.isEmpty()) {
             const int added = m_hosterBackend->addLinks(
                 links.join(QLatin1Char('\n')), form.queryItemValue(QStringLiteral("package"), QUrl::FullyDecoded).trimmed());
-            m_webHosterFailed = added == 0;
-            m_webHosterNotice = tr("%n download(s) added", nullptr, added);
+            notices().hosterFailed = added == 0;
+            notices().hoster = tr("%n download(s) added", nullptr, added);
         }
         if (!containers.isEmpty())
             openWebContainers(containers);
@@ -4570,8 +4583,8 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
                 errors << why;
         }
         if (!errors.isEmpty()) {
-            m_webHosterFailed = true;
-            m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(errors.size()).arg(ids.size())
+            notices().hosterFailed = true;
+            notices().hoster = tr("%1 of %2 download(s) did not take it.").arg(errors.size()).arg(ids.size())
                 + QLatin1Char(' ') + errors.constFirst();
         }
         return;
@@ -4580,8 +4593,8 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
     for (const QString& id : ids)
         done += m_hosterBackend->action(id.toUInt(), op) ? 1 : 0;
     if (!ids.isEmpty() && done < ids.size()) {
-        m_webHosterFailed = true;
-        m_webHosterNotice = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());
+        notices().hosterFailed = true;
+        notices().hoster = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());
     }
 }
 
@@ -4598,8 +4611,8 @@ void WebServer::webProxyCacheAction(const QString& op, const QUrlQuery& form)
         const QString why = m_hosterBackend->proxyCacheAction(*action, id.section(QLatin1Char(':'), 0, 0),
                                                               id.section(QLatin1Char(':'), 1).toLongLong(), {});
         if (!why.isEmpty()) {
-            m_webHosterFailed = true;
-            m_webHosterNotice = why;
+            notices().hosterFailed = true;
+            notices().hoster = why;
         }
     }
 }
@@ -4609,22 +4622,25 @@ void WebServer::openWebContainers(const QList<WebUpload>& containers)
     // the resolver answers later; replaced by the first answer
     const QString opening = tr("Opening %n container(s)… refresh to see how it went.", nullptr,
                                int(containers.size()));
-    m_webHosterNotice = m_webHosterNotice.isEmpty() ? opening : m_webHosterNotice + QStringLiteral("; ") + opening;
+    notices().hoster = notices().hoster.isEmpty() ? opening : notices().hoster + QStringLiteral("; ") + opening;
     for (const WebUpload& file : containers) {
         QPointer<WebServer> self(this);
         const QString name = file.fileName;
-        m_hosterBackend->openContainer(file.data, name, [self, name, opening](int added, const QString& error) {
+        m_hosterBackend->openContainer(file.data, name, [self, name, opening, session = m_noticeSession](int added, const QString& error) {
             if (!self)
                 return;
             const QString line = added > 0 ? tr("%1: %n link(s) added", nullptr, added).arg(name)
                                            : tr("%1: no links added: %2").arg(name, error);
             if (added <= 0)
                 logWarning(QStringLiteral("Web hoster: container \"%1\" gave no links: %2").arg(name, error));
-            QString& notice = self->m_webHosterNotice;
+            const auto n = self->m_notices.find(session);
+            if (n == self->m_notices.end())
+                return;   // its session ended
+            QString& notice = n->second.hoster;
             notice.replace(opening, QString());
             if (notice.endsWith(QStringLiteral("; ")))
                 notice.chop(2);
-            self->m_webHosterFailed = self->m_webHosterFailed || added <= 0;
+            n->second.hosterFailed = n->second.hosterFailed || added <= 0;
             notice = notice.isEmpty() ? line : notice + QStringLiteral("; ") + line;
         });
     }
@@ -4652,24 +4668,27 @@ void WebServer::grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes)
     // replaced by the first answer
     const QString fetching = tr("Fetching %n result(s) from the server… refresh to see how it went.", nullptr,
                                 int(picks.size()));
-    if (m_webSearchNotice.isEmpty())
-        m_webSearchNotice = fetching;
+    if (notices().search.isEmpty())
+        notices().search = fetching;
 
     for (const auto& rows : std::as_const(picks)) {
         const SearchFile* row = m_searchList->searchFileByHash(rows.front().data(), m_webSearchID);
         const QString name = row ? row->fileName() : QString();
         QPointer<WebServer> self(this);
-        m_metaGrabBackend->grab(m_webSearchID, rows, [self, name, fetching](bool ok, const QString& message) {
+        m_metaGrabBackend->grab(m_webSearchID, rows, [self, name, fetching, session = m_noticeSession](bool ok, const QString& message) {
             if (!self)
                 return;
             const QString line = ok ? tr("\"%1\" grabbed").arg(name)
                                     : tr("\"%1\" could not be grabbed: %2").arg(name, message);
             if (!ok)
                 logWarning(QStringLiteral("Web search: grab of \"%1\" failed: %2").arg(name, message));
-            QString& notice = self->m_webSearchNotice;
+            const auto n = self->m_notices.find(session);
+            if (n == self->m_notices.end())
+                return;   // its session ended
+            QString& notice = n->second.search;
             if (notice == fetching)
                 notice.clear();
-            self->m_webSearchFailed = self->m_webSearchFailed || !ok;
+            n->second.searchFailed = n->second.searchFailed || !ok;
             notice = notice.isEmpty() ? line : notice + QStringLiteral("; ") + line;
         });
     }
@@ -5084,6 +5103,7 @@ bool WebServer::usenetAvailable() const
 WebServer::WebSessionCheck WebServer::webSession(const QHttpServerRequest& request)
 {
     WebSessionCheck s;
+    m_noticeSession.clear();   // notices of this request: its session's (none without one)
     if (!m_sessionManager)
         return s;
 
@@ -5099,6 +5119,7 @@ WebServer::WebSessionCheck WebServer::webSession(const QHttpServerRequest& reque
     }
     if (id.isEmpty() || !m_sessionManager->isValid(id))
         return s;
+    m_noticeSession = id;
     s.id = id;
     s.valid = true;
     s.admin = m_sessionManager->isAdmin(id);
@@ -5146,7 +5167,9 @@ bool WebServer::sameOrigin(const QHttpServerRequest& request)
 void WebServer::addCorsHeaders(const QStringList& allowed, const QHttpServerRequest& request,
                                QHttpServerResponse& response)
 {
-    if (allowed.isEmpty() || !request.url().path().startsWith(QLatin1StringView("/api/v1/")))
+    // the REST API and MCP (originAllowed() lets the same origins in there)
+    const QString path = request.url().path();
+    if (allowed.isEmpty() || (!path.startsWith(QLatin1StringView("/api/v1/")) && path != QLatin1StringView("/mcp")))
         return;
     const QByteArray origin = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Origin);
     if (origin.isEmpty())
@@ -5179,9 +5202,11 @@ void WebServer::addCorsHeaders(const QStringList& allowed, const QHttpServerRequ
     }
     if (request.method() == QHttpServerRequest::Method::Options) {
         hdrs.append(QHttpHeaders::WellKnownHeader::AccessControlAllowMethods,
-                    QByteArrayLiteral("GET, POST, PATCH, DELETE, OPTIONS"));
+                    QByteArrayLiteral("GET, POST, PUT, PATCH, DELETE, OPTIONS"));
+        // Authorization: the Bearer form of the key; Mcp-*: the headers MCP checks against the body
         hdrs.append(QHttpHeaders::WellKnownHeader::AccessControlAllowHeaders,
-                    QByteArrayLiteral("X-Api-Key, Content-Type"));
+                    QByteArrayLiteral("X-Api-Key, Authorization, Content-Type, MCP-Protocol-Version, Mcp-Method, "
+                                      "Mcp-Name, Mcp-Session-Id, Last-Event-ID"));
         hdrs.append(QHttpHeaders::WellKnownHeader::AccessControlMaxAge, QByteArrayLiteral("600"));
     }
     response.setHeaders(std::move(hdrs));

@@ -98,9 +98,38 @@ enum class SourceStateIcon { Downloading, OnQueue, Connecting, NoNeededOrFull, U
 /// Two 16 px icons side by side, 20 px apart as MFC draws them. @p first may be a pair.
 [[nodiscard]] QIcon iconPair(const QIcon& first, const QIcon& second);
 
+/// The network of a candidate file (#320): a same-size, like-named file of another network
+/// feeding a download once its hash proved it.
+enum class CandidateNet : quint8 { Ed2k, Ed3k, Torrent };
+/// IPC "ed2k", "ed3k", "torrent"; else nullopt.
+[[nodiscard]] std::optional<CandidateNet> candidateNetOf(const QString& token);
+/// Candidate client icon: its network's icon with a badge, amber "?" under test, green check
+/// once proven.
+[[nodiscard]] QIcon candidateClientIcon(CandidateNet net, bool proven);
+/// "Candidate file (BitTorrent), proven".
+[[nodiscard]] QString candidateText(CandidateNet net, bool proven);
+
+/// One "candidates" entry of a download or torrent row (Ed3kBridge::appendCandidates).
+struct TransferCandidate {
+    CandidateNet net = CandidateNet::Ed2k;
+    bool proven = false;
+    QString name;
+    qint64 bytes = 0;
+
+    /// Unknown networks left out.
+    [[nodiscard]] static QList<TransferCandidate> listOf(const QCborArray& list);
+};
+/// Tooltip lines of a row's candidates: one per candidate with its name; empty: none.
+[[nodiscard]] QString candidatesText(const QList<TransferCandidate>& list);
+
 /// One network a transfer runs on (Networks column of Transfers and Torrents, #261).
 /// Public/I2p: the transports a torrent may use; Ed3kAnon: ed3k under our anonymous key.
-enum class TransferNet : quint8 { Ed2k, Ed3k, Ed3kAnon, Torrent, Usenet, Hoster, Public, I2p };
+/// Cand*: a candidate file of that network feeds it (#320).
+enum class TransferNet : quint8 { Ed2k, Ed3k, Ed3kAnon, Torrent, Usenet, Hoster, Public, I2p, CandEd2k, CandEd3k, CandTorrent };
+/// The Networks column entry of a candidate.
+[[nodiscard]] TransferNet transferNetOf(CandidateNet net);
+/// @p nets with one entry per candidate network of @p list not in there yet.
+void appendCandidateNets(QList<TransferNet>& nets, const QList<TransferCandidate>& list);
 /// The network of a torrent/usenet/hoster job; None: nullopt.
 [[nodiscard]] std::optional<TransferNet> transferNetOf(Ed3kJoin network);
 /// @p nets side by side, 16 px each (cached). Empty: a null icon.

@@ -41,6 +41,7 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     row.ed3kWaitingHashes = m.value(QStringLiteral("waitingHashes")).toBool();
     row.ed3kNetwork = m.value(QStringLiteral("network")).toString();   // single transfer mode
     row.ed3kJoined = m.value(QStringLiteral("joined")).toBool(true);
+    row.candidates = TransferCandidate::listOf(m.value(QStringLiteral("candidates")).toArray());   // #320
     for (const auto& a : m.value(QStringLiteral("aliases")).toArray()) {
         if (const QString text = ed3kAliasText(a.toMap()); !text.isEmpty())
             row.ed3kAliases << text;

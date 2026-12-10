@@ -101,7 +101,8 @@ public:
 
     /// Reference-count an AICH hash reported by a publisher.
     /// Returns the hash's stable index. Removal only decrements the popularity
-    /// count — the slot itself is never erased, so indices stay valid.
+    /// count — the slot itself is never erased, so indices stay valid; a new hash
+    /// reuses a slot at popularity 0 (not MFC: bounds the list).
     /// MFC Entry.cpp:715-737.
     uint16 addRemoveAICHHash(const QByteArray& hash, bool add);
     [[nodiscard]] uint16 aichHashCount() const

@@ -133,6 +133,8 @@ public:
 
     /// A member fetched for a website at most (§6.3: members are fetched whole here).
     static constexpr std::uint64_t kSiteMemberMax = 64ULL * 1024 * 1024;
+    /// Website and media members being fetched into memory take at most this much together.
+    static constexpr std::uint64_t kMemberFetchRamMax = 256ULL * 1024 * 1024;
     /// What the website members kept in memory take at most; the oldest go first.
     static constexpr std::uint64_t kSiteCacheMax = 256ULL * 1024 * 1024;
     /// What the manifests and members kept on disk take at most (§6.4), LRU.
@@ -242,6 +244,8 @@ public:
     void setPinnedManifest(const ::ed3k::Root& b3, const QByteArray& manifest);
     /// As fetchSiteMember, kept in the media cache; at most mediaMemberMax.
     bool fetchMediaMember(const ::ed3k::Root& root, std::uint64_t size);
+    /// A member fetch into memory nobody waits for any more (a request expired) ends.
+    void dropMemberFetch(const ::ed3k::Root& root);
     /// Largest media member fetched (ed3k.media.fetchMaxMB); held in RAM while it comes.
     void setMediaMemberMax(std::uint64_t bytes) { m_mediaMemberMax = bytes; }
     [[nodiscard]] std::uint64_t mediaMemberMax() const { return m_mediaMemberMax; }
@@ -319,6 +323,8 @@ private:
     void keepMember(const ::ed3k::Root& root, const QByteArray& data, bool fromDisk = false, bool media = false);
     /// A `SetManifest` / `SetManifestRefused` of a pinned follow; true: taken (not a site's too).
     bool onPinnedEvent(const ::ed3k::Event& ev);
+    /// A member fetch of @p size B into memory fits: at most @p max, all such fetches under kMemberFetchRamMax.
+    [[nodiscard]] bool memberFetchFits(std::uint64_t size, std::uint64_t max) const;
     /// Drops the follow of version @p b3.
     void dropPinned(const ::ed3k::Root& b3);
     [[nodiscard]] static QString siteKey(const ::ed3k::Key32& key, const QByteArray& id);

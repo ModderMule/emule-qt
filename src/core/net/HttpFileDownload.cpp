@@ -157,6 +157,12 @@ void HttpDownloadJob::startHop(const QUrl& url)
 
     m_reply = m_opts.headOnly ? m_nam->head(request) : m_nam->get(request);
     connect(m_reply, &QNetworkReply::finished, this, &HttpDownloadJob::onReplyFinished);
+    // Cap enforced while it streams, not after the whole body sits in RAM. readyRead,
+    // not downloadProgress: Qt chokes progress to one per 100 ms, so a burst then stall never fired
+    connect(m_reply, &QNetworkReply::readyRead, this, [this] {
+        if (m_reply && static_cast<uint64>(m_reply->bytesAvailable()) > m_opts.maxBytes)
+            abort(sizeLimitError());
+    });
 }
 
 void HttpDownloadJob::onReplyFinished()
@@ -216,8 +222,7 @@ void HttpDownloadJob::onReplyFinished()
 
     const QByteArray body = reply->readAll();
     if (static_cast<uint64>(body.size()) > m_opts.maxBytes) {
-        r.error = QStringLiteral("download exceeds %1 MB limit")
-                      .arg(m_opts.maxBytes / (1024 * 1024));
+        r.error = sizeLimitError();
         complete(std::move(r));
         return;
     }
@@ -252,6 +257,11 @@ void HttpDownloadJob::complete(HttpFileDownload::Result result)
         done(result);
     if (self)
         deleteLater();
+}
+
+QString HttpDownloadJob::sizeLimitError() const
+{
+    return QStringLiteral("download exceeds %1 MB limit").arg(m_opts.maxBytes / (1024 * 1024));
 }
 
 } // namespace eMule

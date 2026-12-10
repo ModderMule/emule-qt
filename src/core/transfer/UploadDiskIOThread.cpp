@@ -469,7 +469,8 @@ QList<std::shared_ptr<Packet>> UploadDiskIOThread::createPackedPackets(
         togo -= nPacketSize;
 
         std::shared_ptr<Packet> packet;
-        if (endOffset > UINT32_MAX) {
+        const bool i64 = endOffset > UINT32_MAX;
+        if (i64) {
             // Large file: OP_COMPRESSEDPART_I64 with 28-byte header (16 hash + 8 start + 4 compressedLen)
             packet = std::make_shared<Packet>(OP_COMPRESSEDPART_I64, nPacketSize + 28, OP_EMULEPROT, isPartFile);
             md4cpy(&packet->pBuffer[0], fileHash);
@@ -487,12 +488,13 @@ QList<std::shared_ptr<Packet>> UploadDiskIOThread::createPackedPackets(
             std::memcpy(&packet->pBuffer[20], &compLen, 4);
             std::memcpy(&packet->pBuffer[24], compressed.data() + readPos, nPacketSize);
         }
+        // header bytes as sent (MFC books 24 for the I64 one too)
         if (auto* stats = theApp.statistics)
-            stats->addUpDataOverheadFileRequest(24);
+            stats->addUpDataOverheadFileRequest(i64 ? 28 : 24);
 
-        // Approximate payload size proportional to original
-        uint32 payloadSize = togo > 0
-            ? nPacketSize * originalSize / static_cast<uint32>(compressedSize)
+        // Approximate payload size proportional to original; 64-bit: 32 KiB x a big block overflows
+        const uint32 payloadSize = togo > 0
+            ? static_cast<uint32>(uint64{nPacketSize} * originalSize / compressedSize)
             : originalSize - totalPayloadSize;
         totalPayloadSize += payloadSize;
 

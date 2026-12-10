@@ -47,6 +47,10 @@ constexpr qint64 kSecretLifeMs = 10 * 60 * 1000;
 constexpr int kSecretsMax = 4;
 constexpr int kPreambleWaitMs = 15000;
 constexpr int kPeersMax = 32;
+/// IPC bytes held for a Busy tunnel at most; past that the pipe stops reading
+constexpr qsizetype kToTunnelMax = 1024 * 1024;
+/// Qt read buffer of our pipe end: full → IPC side's writes back up, not our RAM
+constexpr qint64 kPipeReadBuffer = 256 * 1024;
 /// Kad contacts handed to a phone as seeds of its leaf (finding the core again)
 constexpr int kSeedsMax = 8;
 
@@ -203,6 +207,8 @@ struct Pipe {
     QByteArray toTunnel;        ///< read from IPC, not taken by the tunnel yet (Busy)
     QByteArray toIpc;           ///< from the phone before the pipe connected
     bool ipcClosed = false;
+    bool tunnelBusy = false;    ///< tunnel said Busy: hold until TunnelDrained
+    bool sendPosted = false;    ///< one tunnelSend in flight, keeps the byte order
     QElapsedTimer age;
 };
 
@@ -332,6 +338,8 @@ private:
         } else if (const auto* dr = std::get_if<e::TunnelDrained>(&ev)) {
             if (auto it = m_pipes.find(dr->tunnel); it != m_pipes.end()) {
                 *handled = true;
+                it->second.tunnelBusy = false;
+                pullFromIpc(it->second);
                 flushToTunnel(it->second);
             }
         } else if (const auto* f = std::get_if<e::TunnelFinished>(&ev)) {
@@ -409,6 +417,7 @@ private:
         p.bridged = true;
         p.toIpc = first;
         auto* sock = new QTcpSocket(this);
+        sock->setReadBufferSize(kPipeReadBuffer);
         p.client = sock;
         const std::uint64_t id = p.id;
         // our port first: the accept side finds its pipe by it
@@ -425,7 +434,7 @@ private:
             auto it = m_pipes.find(id);
             if (it == m_pipes.end() || !it->second.client)
                 return;
-            it->second.toTunnel += it->second.client->readAll();
+            pullFromIpc(it->second);
             flushToTunnel(it->second);
         });
         connect(sock, &QTcpSocket::disconnected, this, [this, id] {
@@ -433,6 +442,7 @@ private:
             if (it == m_pipes.end())
                 return;
             it->second.ipcClosed = true;
+            pullFromIpc(it->second);
             flushToTunnel(it->second);
         });
         sock->connectToHost(QHostAddress::LocalHost, m_loop.serverPort());
@@ -454,21 +464,51 @@ private:
         }
     }
 
+    /// IPC bytes up to kToTunnelMax; the rest stays in the (capped) pipe socket
+    void pullFromIpc(Pipe& p)
+    {
+        const qsizetype room = kToTunnelMax - p.toTunnel.size();
+        if (p.client && room > 0 && p.client->bytesAvailable() > 0)
+            p.toTunnel += p.client->read(room);
+    }
+
     /// IPC bytes into the tunnel; then its half-close once IPC is gone
     void flushToTunnel(Pipe& p)
     {
+        if (p.tunnelBusy || p.sendPosted)
+            return;   // TunnelDrained / the send's result flushes
         if (!p.toTunnel.isEmpty()) {
             QByteArray data = std::exchange(p.toTunnel, {});
             const std::uint64_t id = p.id;
+            p.sendPosted = true;
             // the tunnel holds up to 4 MiB; past that the rest waits for TunnelDrained
             m_session.post([this, id, data](ffi::Engine& e, ffi::Now now) {
                 auto ok = e.tunnelSend(now, id, std::as_bytes(std::span(data.constData(), std::size_t(data.size()))));
-                if (!ok && ok.error() == ffi::Error::Busy)
-                    if (auto it = m_pipes.find(id); it != m_pipes.end())
-                        it->second.toTunnel.prepend(data);
+                auto it = m_pipes.find(id);
+                if (it == m_pipes.end())
+                    return;
+                Pipe& q = it->second;
+                q.sendPosted = false;
+                if (!ok && ok.error() == ffi::Error::Busy) {
+                    q.tunnelBusy = true;
+                    q.toTunnel.prepend(data);
+                } else if (!ok) {
+                    return;   // tunnel going: TunnelClosed cleans up
+                } else if (!q.toTunnel.isEmpty() || (q.client && q.client->bytesAvailable() > 0)) {
+                    // capped pipe may not re-emit readyRead: pull the rest out of the pump
+                    QTimer::singleShot(0, this, [this, id] {
+                        if (auto jt = m_pipes.find(id); jt != m_pipes.end()) {
+                            pullFromIpc(jt->second);
+                            flushToTunnel(jt->second);
+                        }
+                    });
+                } else if (q.ipcClosed) {
+                    (void)e.tunnelFinish(now, id);   // after the last bytes, never before
+                }
             });
+            return;
         }
-        if (p.ipcClosed && p.toTunnel.isEmpty()) {
+        if (p.ipcClosed && (!p.client || p.client->bytesAvailable() == 0)) {
             const std::uint64_t id = p.id;
             m_session.post([id](ffi::Engine& e, ffi::Now now) { (void)e.tunnelFinish(now, id); });
         }

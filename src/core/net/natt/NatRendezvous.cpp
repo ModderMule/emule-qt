@@ -14,6 +14,7 @@
 #include "net/natt/ForeignCallbackPath.h"
 #include "net/natt/KadBuddyNatPath.h"
 #include "net/natt/LugdunumNatPath.h"
+#include "stats/Statistics.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
@@ -32,6 +33,13 @@ constexpr uint32 kHandoffFullSize = kHandoffBaseSize + 16;    // + ipv6
 bool sameHost(const Endpoint& ep, const Address& addr)
 {
     return !ep.address().isNull() && ep.address() == addr;
+}
+
+// session NAT-T counters; no Statistics in unit tests
+void countNatt(uint64 NattCounters::* field)
+{
+    if (auto* stats = theApp.statistics)
+        ++(stats->nattSession().*field);
 }
 
 } // namespace
@@ -258,6 +266,7 @@ bool NatRendezvous::start(const PeerInfo& peer)
         logDebug([&]() -> QString { return QStringLiteral("NAT-T: rendezvous #%1 via %2 for %3")
                      .arg(argStr(a->id), QLatin1StringView(pathName(a->path)), argStr(peerKey(peer))); });
         m_attempts.push_back(std::move(a));
+        countNatt(&NattCounters::requests);
         return true;
     }
     return false;
@@ -357,6 +366,7 @@ Attempt* NatRendezvous::acceptNotice(PathKind kind, const PeerInfo& peer, const 
     a->deadlineMs = now + kAttemptTimeoutMs;
     Attempt* raw = a.get();
     m_attempts.push_back(std::move(a));
+    countNatt(&NattCounters::answers);
     logDebug([&]() -> QString { return QStringLiteral("NAT-T: %1 notice #%2: %3 at %4")
                  .arg(QLatin1StringView(pathName(kind)), argStr(raw->id),
                       argStr(peerKey(peer)), argStr(peerUdp.toString())); });
@@ -392,6 +402,7 @@ void NatRendezvous::endpointKnown(Attempt& a, const Endpoint& udp, uint16 tcpPor
 
     if (!a.endpointReported) {
         a.endpointReported = true;
+        countNatt(&NattCounters::punches);
         logDebug([&]() -> QString { return QStringLiteral("NAT-T: #%1 peer endpoint %2 (%3)")
                      .arg(argStr(a.id), argStr(udp.toString()), QLatin1StringView(pathName(a.path))); });
         emit peerEndpointReady(a.peer.hash, udp, a.role);
@@ -432,6 +443,7 @@ void NatRendezvous::fail(Attempt& a, const QString& why)
     } else {
         remember(m_noticeFailed, a, now);
     }
+    countNatt(a.role == Role::Requester ? &NattCounters::requestsFailed : &NattCounters::answersFailed);
     emit attemptFinished(a.id, false);
 }
 
@@ -448,6 +460,9 @@ void NatRendezvous::finish(Attempt& a, bool connected)
     a.finished = true;
     remember(m_recentDone, a, m_env->now());
     logDebug([&]() -> QString { return QStringLiteral("NAT-T: #%1 %2 connected").arg(argStr(a.id), argStr(peerKey(a.peer))); });
+    const bool req = a.role == Role::Requester;
+    countNatt(connected ? (req ? &NattCounters::requestsOk : &NattCounters::answersOk)
+                        : (req ? &NattCounters::requestsFailed : &NattCounters::answersFailed));
     emit attemptFinished(a.id, connected);
 }
 

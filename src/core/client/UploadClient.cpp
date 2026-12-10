@@ -1249,6 +1249,12 @@ void UpDownClient::processSetReqFileID(const uint8* data, uint32 size)
 
     KnownFile* file = findUploadFile(data);
     if (!file) {
+        // A download without a complete part yet: MFC ListenSocket.cpp:371-385 says so
+        if (theApp.downloadQueue) {
+            if (const auto* pf = theApp.downloadQueue->fileByID(data);
+                pf && static_cast<uint64>(pf->fileSize()) > PARTSIZE)
+                sendFileNotFound(data);
+        }
         checkFailedFileIdReqs(data);
         return;
     }
@@ -1630,24 +1636,32 @@ void UpDownClient::processMultiPacketAnswerLegacy(const uint8* data, uint32 size
     if (!m_reqFile || !md4equ(fileHash, m_reqFile->fileHash()))
         throw FileException("OP_MULTIPACKETANSWER: not the requested file");
 
+    // Snapshot like MFC: a sub-answer may swap m_reqFile (A4AF on NNP); later ones are
+    // still about this file. Info/status for a swapped-away file throw, as MFC's checks.
+    PartFile* const reqFile = m_reqFile;
+
     // Process sub-responses (same as EXT2 answer)
     while ((dataIn.length() - dataIn.position()) > 0) {
         const uint8 subOpcode = dataIn.readUInt8();
 
         switch (subOpcode) {
         case OP_REQFILENAMEANSWER:
-            processFileInfo(dataIn, m_reqFile);
+            if (reqFile != m_reqFile)
+                throw FileException("OP_MULTIPACKETANSWER: reqfile!=file (ProcessFileInfo)");
+            processFileInfo(dataIn, reqFile);
             break;
 
         case OP_FILESTATUS:
-            processFileStatus(false, dataIn, m_reqFile);
+            if (reqFile != m_reqFile)
+                throw FileException("OP_MULTIPACKETANSWER: reqfile!=file (ProcessFileStatus)");
+            processFileStatus(false, dataIn, reqFile);
             break;
 
         case OP_AICHFILEHASHANS:
             // The answer to the sub-request we send a legacy peer. Falling into the
             // default below meant we never read it — and skipped the upload-slot request
             // that follows this loop, because that default returned.
-            processAICHFileHash(&dataIn, m_reqFile, nullptr);
+            processAICHFileHash(&dataIn, reqFile, nullptr);
             break;
 
         default:
@@ -1658,7 +1672,7 @@ void UpDownClient::processMultiPacketAnswerLegacy(const uint8* data, uint32 size
     }
 
     // Initiate download if processFileStatus didn't already handle it
-    if (m_reqFile && (m_downloadState == DownloadState::Connected
+    if (m_reqFile && m_reqFile == reqFile && (m_downloadState == DownloadState::Connected
                       || m_downloadState == DownloadState::Connecting)) {
         sendStartupLoadReq();
     }
@@ -1714,22 +1728,29 @@ void UpDownClient::processMultiPacketAnswer(const uint8* data, uint32 size)
                           argStr(static_cast<int>(m_downloadState)),
                           argStr(userName())); });
 
+    // Snapshot like MFC, see processMultiPacketAnswerLegacy
+    PartFile* const reqFile = m_reqFile;
+
     // Process sub-responses
     while ((dataIn.length() - dataIn.position()) > 0) {
         const uint8 subOpcode = dataIn.readUInt8();
 
         switch (subOpcode) {
         case OP_REQFILENAMEANSWER:
-            processFileInfo(dataIn, m_reqFile);
+            if (reqFile != m_reqFile)
+                throw FileException("OP_MULTIPACKETANSWER_EXT2: reqfile!=file (ProcessFileInfo)");
+            processFileInfo(dataIn, reqFile);
             break;
 
         case OP_FILESTATUS:
-            processFileStatus(false, dataIn, m_reqFile);
+            if (reqFile != m_reqFile)
+                throw FileException("OP_MULTIPACKETANSWER_EXT2: reqfile!=file (ProcessFileStatus)");
+            processFileStatus(false, dataIn, reqFile);
             break;
 
         case OP_AICHFILEHASHANS:
             // accepted in both answer opcodes (MFC ListenSocket.cpp:1104-1109)
-            processAICHFileHash(&dataIn, m_reqFile, nullptr);
+            processAICHFileHash(&dataIn, reqFile, nullptr);
             break;
 
         default:
@@ -1740,7 +1761,7 @@ void UpDownClient::processMultiPacketAnswer(const uint8* data, uint32 size)
     }
 
     // Ask for a slot unless processFileStatus() / processFileInfo() already did.
-    if (m_reqFile && (m_downloadState == DownloadState::Connected
+    if (m_reqFile && m_reqFile == reqFile && (m_downloadState == DownloadState::Connected
                       || m_downloadState == DownloadState::Connecting)) {
         sendStartupLoadReq();
     }

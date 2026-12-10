@@ -174,6 +174,11 @@ private slots:
         QCOMPARE(terms.size(), 1);
         QCOMPARE(terms.first().query, QStringLiteral("Wanted 2019"));
         QCOMPARE(terms.first().category, 2000);
+        // a "%1" in a title stays text (chained .arg would put the year there)
+        const auto odd = parseRadarrMovies(QJsonDocument::fromJson(R"([{"title":"100%1 Pure","year":2001}])"),
+                                           QStringLiteral("Radarr"), 10);
+        QCOMPARE(odd.size(), 1);
+        QCOMPARE(odd.first().query, QStringLiteral("100%1 Pure 2001"));
     }
 
     void gluetun_parsesBothPortShapes()

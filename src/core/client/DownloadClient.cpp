@@ -480,7 +480,9 @@ void UpDownClient::processFileStatus(bool udpPacket, SafeMemFile& data, PartFile
             logDebug([&]() -> QString { return QStringLiteral("processFileStatus: wrong part count recv=%1 expected=%2")
                            .arg(wirePartCount).arg(file->ed2kPartCount()); });
             m_partCount = 0;
-            return;
+            // MFC DownloadClient.cpp:527-536 throws: the bitmap stays unread, so whatever
+            // follows (REASKACK rank, next multipacket sub-answer) cannot be parsed
+            throw FileException("processFileStatus: wrong part number");
         }
 
         m_completeSource = false;
@@ -491,11 +493,10 @@ void UpDownClient::processFileStatus(bool udpPacket, SafeMemFile& data, PartFile
         // follows when the extra ED2K part starts a new byte.
         const uint16 byteCount = (wirePartCount + 7) / 8;
         if (data.length() - data.position() < byteCount) {
-            // Malformed packet — not enough data for bitmap
-            m_completeSource = true;
+            // Truncated bitmap — MFC's ReadUInt8 throws here
             m_partStatus.clear();
             m_partCount = 0;
-            return;
+            throw FileException("processFileStatus: truncated part bitmap");
         }
         std::vector<uint8> bitmap(byteCount);
         data.read(bitmap.data(), byteCount);
@@ -863,6 +864,14 @@ void UpDownClient::sendBlockRequests()
             break;
         if (!pending->block || pending->queued)
             continue;
+        // 32-bit wire offsets cannot carry it: MFC DownloadClient.cpp:831-836 gives up
+        if (pending->block->endOffset >= 0xFFFFFFFFull && !m_supportsLargeFiles) {
+            logDebug([&]() -> QString { return QStringLiteral("sendBlockRequests: >4 GiB block for %1, no large file support")
+                         .arg(userName()); });
+            sendCancelTransfer();
+            setDownloadState(DownloadState::Error);
+            return;
+        }
         pblock[nr++] = pending;
         pending->queued = 1;
         pending->block->requested = true;
@@ -2029,6 +2038,12 @@ void UpDownClient::dontSwapTo(PartFile* file)
         }
     }
     m_dontSwap.push_front({file, curTick});
+}
+
+void UpDownClient::forgetPartFile(const PartFile* file)
+{
+    std::erase_if(m_dontSwap, [file](const FileStamp& s) { return s.file == file; });
+    m_fileReaskTimes.erase(file);
 }
 
 bool UpDownClient::isSwapSuspended(const PartFile* file, bool allowShortReaskTime,

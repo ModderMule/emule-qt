@@ -242,6 +242,21 @@ Ed3kMediaFiles::Fetch Ed3kMediaFiles::fetch(const ffi::Root& root, std::uint64_t
         f.retries = 0;
         f.blockMs = nowMs();
         f.seed = f.seed || seed;
+        if (f.http.isEmpty() && !http.isEmpty()) {
+            // a failed HTTP read went over to ed3k (restart() drops the URL): the URL asked now is tried again first
+            m_writer.remove(pathOf(root, kPart));
+            m_writer.remove(pathOf(root, kGot));
+            f.got.assign(f.got.size(), false);
+            f.done = f.got;
+            f.written = 0;
+            f.resumed = false;
+            f.http = http;
+            f.httpAt = 0;
+            f.httpResumed = false;
+            startHttp(root, f);
+            logDebug([&]() -> QString { return QStringLiteral("fetching %1 to disk again over HTTP after a rest").arg(base32(root.bytes)); });
+            return Fetch::Started;
+        }
         if (!openFetch(root, f))
             return Fetch::Failed;
         logDebug([&]() -> QString { return QStringLiteral("fetching %1 to disk again after a rest").arg(base32(root.bytes)); });
@@ -278,6 +293,11 @@ Ed3kMediaFiles::Fetch Ed3kMediaFiles::fetch(const ffi::Root& root, std::uint64_t
     });
     pumpSession();
     return Fetch::Started;
+}
+
+bool Ed3kMediaFiles::canFetch() const
+{
+    return m_started && m_session.engine();
 }
 
 std::optional<int> Ed3kMediaFiles::progress(const ffi::Root& root) const
@@ -844,12 +864,16 @@ void Ed3kMediaFiles::onHttpDone(const ffi::Root& root)
         return;
     }
     onHttpData(root);
+    // onHttpData may have failed it: restarted over ed3k or erased
+    const auto again = m_fetching.find(root);
+    if (again == m_fetching.end() || again->second.reply != reply)
+        return;
     if (reply->bytesAvailable() > 0) {
         // the rest waits for the disk: done once read (the write callback reads on)
         QTimer::singleShot(50, this, [this, root] { onHttpDone(root); });
         return;
     }
-    Fetching& f = it->second;
+    Fetching& f = again->second;
     f.reply = nullptr;
     reply->deleteLater();
     if (f.httpAt != f.size) {

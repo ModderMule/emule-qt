@@ -128,6 +128,12 @@ std::uint64_t Ed2kCandidateFeed::received() const
     return pf ? std::uint64_t(pf->transferred()) : 0;
 }
 
+int Ed2kCandidateFeed::sources() const
+{
+    const PartFile* pf = file();
+    return pf ? pf->sourceCount() : -1;
+}
+
 bool Ed2kCandidateFeed::alive() const
 {
     const PartFile* pf = file();
@@ -236,6 +242,12 @@ std::uint64_t BtCandidateFeed::received() const
 {
     const auto row = m_bt ? m_bt->torrent(m_id) : std::nullopt;
     return row ? std::uint64_t(std::max<qint64>(0, row->downloaded)) : 0;
+}
+
+int BtCandidateFeed::sources() const
+{
+    const auto row = m_bt && !m_id.isEmpty() ? m_bt->torrent(m_id) : std::nullopt;
+    return row ? row->peers : -1;
 }
 
 bool BtCandidateFeed::alive() const

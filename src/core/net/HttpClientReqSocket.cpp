@@ -9,6 +9,8 @@
 #include <QByteArray>
 #include <QList>
 
+#include <exception>
+
 namespace eMule {
 
 // ---------------------------------------------------------------------------
@@ -50,7 +52,20 @@ void HttpClientReqSocket::dataReceived(const uint8* data, uint32 size)
     // mid-download even though bytes are arriving the whole time.
     resetTimeOutTimer();
 
-    processHttpPacket(data, size);
+    // MFC CHttpClientReqSocket::DataReceived: a rejected answer or body puts the
+    // client in DS_ERROR and drops the socket, or the body keeps streaming
+    bool ok = false;
+    QString error;
+    try {
+        ok = processHttpPacket(data, size);
+    } catch (const std::exception& ex) {
+        error = QStringLiteral("HTTP socket exception: %1").arg(QLatin1String(ex.what()));
+    }
+    if (ok || m_deleteThis)
+        return;
+    if (m_client)
+        m_client->setDownloadState(DownloadState::Error);
+    disconnect(error.isEmpty() ? QStringLiteral("HTTP socket: answer rejected") : error);
 }
 
 bool HttpClientReqSocket::processHttpPacket(const uint8* data, uint32 size)
@@ -71,21 +86,15 @@ bool HttpClientReqSocket::processHttpPacket(const uint8* data, uint32 size)
                                 bodyStart, bodySize);
 
         if (bodyStart != nullptr) {
-            // Headers complete — process response
-            if (!processHttpResponse()) {
-                disconnect(QStringLiteral("HTTP response processing failed"));
+            // Headers complete — process response; false → dataReceived() drops us
+            if (!processHttpResponse())
                 return false;
-            }
 
             m_httpState = HttpSocketState::RecvBody;
 
             // If body data was included in header packet, process it
-            if (bodySize > 0) {
-                if (!processHttpResponseBody(bodyStart, static_cast<uint32>(bodySize))) {
-                    disconnect(QStringLiteral("HTTP body processing failed"));
-                    return false;
-                }
-            }
+            if (bodySize > 0 && !processHttpResponseBody(bodyStart, static_cast<uint32>(bodySize)))
+                return false;
         }
         return true;
     }

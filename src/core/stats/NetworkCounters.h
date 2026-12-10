@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file NetworkCounters.h
-/// @brief Statistics counter blocks: Usenet, indexers, HTTP Cache, Kademlia, BitTorrent, hoster, ed3k.
+/// @brief Statistics counter blocks: Usenet, indexers, HTTP Cache, Kademlia, eD2K NAT-T, BitTorrent, hoster, ed3k.
 ///
 /// Core owns the storage and the modules do the counting: Statistics holds the
 /// session half, Preferences the banked cumulative half, and the usenet/indexer
@@ -292,6 +292,32 @@ struct KadCounters {
     bool operator==(const KadCounters&) const = default;
 };
 
+/// eD2K NAT traversal (natt::NatRendezvous): LowID<->LowID rendezvous attempts by role.
+/// An attempt still running at shutdown is neither connected nor failed.
+struct NattCounters {
+    uint64 requests = 0;           ///< we asked an introducer (requester)
+    uint64 requestsOk = 0;
+    uint64 requestsFailed = 0;
+    uint64 answers = 0;            ///< a peer asked us through an introducer (target)
+    uint64 answersOk = 0;
+    uint64 answersFailed = 0;
+    uint64 punches = 0;            ///< the peer's endpoint came: punched (both roles)
+
+    template<class F> static constexpr void forEachField(F&& f)
+    {
+        using C = NattCounters;
+        f("requests", &C::requests, CounterAgg::Sum);
+        f("requestsOk", &C::requestsOk, CounterAgg::Sum);
+        f("requestsFailed", &C::requestsFailed, CounterAgg::Sum);
+        f("answers", &C::answers, CounterAgg::Sum);
+        f("answersOk", &C::answersOk, CounterAgg::Sum);
+        f("answersFailed", &C::answersFailed, CounterAgg::Sum);
+        f("punches", &C::punches, CounterAgg::Sum);
+    }
+
+    bool operator==(const NattCounters&) const = default;
+};
+
 /// One news server account, this session only. Its all-time bytes are the
 /// billing meter's (usage.yml), which a statistics reset must never touch.
 struct UsenetServerCounters {
@@ -445,6 +471,10 @@ struct Ed3kCounters {
     uint64 peakConnections = 0;    ///< Max
     uint64 peakContacts = 0;       ///< Max, Kad contacts
     uint64 peakPublished = 0;      ///< Max, files with a source record kept stored
+    // NAT traversal (§9.5), the dialler's punches
+    uint64 punchRounds = 0;        ///< punches asked of relays, up to 3 per dial
+    uint64 punchOk = 0;            ///< dials with a punch that connected
+    uint64 punchFailed = 0;        ///< dials with a punch that did not
 
     template<class F> static constexpr void forEachField(F&& f)
     {
@@ -463,6 +493,9 @@ struct Ed3kCounters {
         f("peakConnections", &C::peakConnections, CounterAgg::Max);
         f("peakContacts", &C::peakContacts, CounterAgg::Max);
         f("peakPublished", &C::peakPublished, CounterAgg::Max);
+        f("punchRounds", &C::punchRounds, CounterAgg::Sum);
+        f("punchOk", &C::punchOk, CounterAgg::Sum);
+        f("punchFailed", &C::punchFailed, CounterAgg::Sum);
     }
 
     bool operator==(const Ed3kCounters&) const = default;
@@ -487,6 +520,7 @@ static_assert(sizeof(UsenetCounters) == counterFieldCount<UsenetCounters>() * si
 static_assert(sizeof(IndexerCounters) == counterFieldCount<IndexerCounters>() * sizeof(uint64));
 static_assert(sizeof(HttpCacheCounters) == counterFieldCount<HttpCacheCounters>() * sizeof(uint64));
 static_assert(sizeof(KadCounters) == counterFieldCount<KadCounters>() * sizeof(uint64));
+static_assert(sizeof(NattCounters) == counterFieldCount<NattCounters>() * sizeof(uint64));
 static_assert(sizeof(BtCounters) == counterFieldCount<BtCounters>() * sizeof(uint64));
 static_assert(sizeof(HosterCounters) == counterFieldCount<HosterCounters>() * sizeof(uint64));
 static_assert(sizeof(Ed3kCounters) == counterFieldCount<Ed3kCounters>() * sizeof(uint64));

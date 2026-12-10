@@ -993,6 +993,7 @@ private:
     std::shared_ptr<RelocateResult> m_relocateResult;
     bool m_relocating = false;
     bool m_resumeAfterRelocate = false;
+    std::vector<uint32> m_aichRecoveryAfterRelocate;   // parts whose recovery data came mid-move
     QString m_completionDir;   ///< moveTo() of a finished file: completes here, not incoming
     QByteArray m_completedAICHMaster;   // root of the set the move thread stored
     bool m_recoveringArchive = false;

@@ -376,7 +376,7 @@ QList<WantedTerm> parseRadarrMovies(const QJsonDocument& doc, const QString& sou
         if (title.isEmpty())
             continue;
         const int year = movie.value(L("year")).toInt();
-        out.append({year > 0 ? QStringLiteral("%1 %2").arg(title).arg(year) : title, kMovieCategory, source});
+        out.append({year > 0 ? title + QLatin1Char(' ') + QString::number(year) : title, kMovieCategory, source});
     }
     return out;
 }

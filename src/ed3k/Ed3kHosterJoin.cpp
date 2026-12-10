@@ -213,7 +213,12 @@ struct Ed3kHosterJoin::Entry {
     bool hashing = false;                ///< checkHash() runs
     bool settling = false;               ///< finish() waits for its queued writes
     /// LinkVouched while hashing: applied once the checksum matched
-    std::optional<std::pair<std::uint64_t, ffi::Root>> heldVouch;
+    struct HeldVouch {
+        std::uint64_t link = 0;
+        ffi::Root root;
+        bool aliasConfirmed = false;
+    };
+    std::optional<HeldVouch> heldVouch;
     bool moving = false;                 ///< moveTo() runs
     bool resumeAfterMove = false;
     std::optional<bool> removeAfterMove; ///< remove() while moving: deleteFile, done once moved
@@ -1619,7 +1624,9 @@ std::optional<Ed3kJoinBase::FileRead> Ed3kHosterJoin::sharedRead(const Shared& s
     const Entry* e = find(idOf(s.owner));
     if (!e || e->item.state != State::Complete || e->moving || e->item.file.isEmpty())
         return std::nullopt;
-    return FileRead{e->item.file, offset, len};
+    // the size it was shared with: an edited file is not served as the old blocks (no mtime:
+    // a move to incoming across disks need not keep it)
+    return FileRead{e->item.file, offset, len, qint64(s.size)};
 }
 
 void Ed3kHosterJoin::onDownloadHashes(const Download& d, const ffi::Bytes& blob)
@@ -3349,22 +3356,30 @@ void Ed3kHosterJoin::onLinkVouched(std::uint64_t link, const ffi::Root& root)
 {
     Entry* e = byLink(link);
     // a rootless link vouches once the file is whole, after the item let go of the link
-    if (const auto d = m_rootlessDone.find(link); !e && d != m_rootlessDone.end())
+    bool fromRootless = false;
+    if (const auto d = m_rootlessDone.find(link); !e && d != m_rootlessDone.end()) {
         e = find(d->second);
+        fromRootless = true;
+    }
     m_rootlessDone.erase(link);
     if (!e)
         e = byRoot(root);
     if (!e)
         return;
+    // hoster.md §4.1: ALIAS SAME requires whole-file confirmation (rootless whole fetch,
+    // all blocks verified from whole-file plain link, or >=128-bit hoster checksum match)
+    auto* eng = m_session.engine();
+    const bool engineConfirmed = eng && eng->linkCanPublishSame(link).value_or(false);
+    const bool confirmed = fromRootless || engineConfirmed || !e->hashName.isEmpty();
     // nothing vouched before the hoster's checksum matched
     if (e->hashing) {
-        e->heldVouch = std::pair{link, root};
+        e->heldVouch = Entry::HeldVouch{link, root, confirmed};
         return;
     }
-    vouch(*e, link, root);
+    vouch(*e, link, root, confirmed);
 }
 
-void Ed3kHosterJoin::vouch(Entry& ent, std::uint64_t link, const ffi::Root& root)
+void Ed3kHosterJoin::vouch(Entry& ent, std::uint64_t link, const ffi::Root& root, bool aliasConfirmed)
 {
     Entry* e = &ent;
     // §4.1: the own link, or a peer's blocks from it verified under the root (§4 publisher)
@@ -3378,11 +3393,22 @@ void Ed3kHosterJoin::vouch(Entry& ent, std::uint64_t link, const ffi::Root& root
         }
         return;
     }
-    if (url.isEmpty() || std::ranges::any_of(e->shared, [&url](const SharedLink& l) { return l.url == url; }))
+    if (url.isEmpty())
         return;
+    if (auto it = std::ranges::find_if(e->shared, [&url](const SharedLink& l) { return l.url == url; });
+        it != e->shared.end()) {
+        if (aliasConfirmed && !it->aliasConfirmed) {
+            it->aliasConfirmed = true;
+            touch(*e);
+            if (e->item.state == State::Complete)
+                publishShared(*e);
+        }
+        return;
+    }
     SharedLink l;
     l.url = url;
     l.checkedAt = nowMs();   // the vouch is the freshest check there is
+    l.aliasConfirmed = aliasConfirmed;
     // own link first
     if (peer == m_peerLinks.end())
         e->shared.prepend(l);
@@ -3594,6 +3620,20 @@ void Ed3kHosterJoin::finish(Entry& e, std::function<void(Entry&)> then)
     // proxy.md §6.3: an own fetch from the link agreed with the root
     const bool vouched = e.item.viaProxy && m_buyer && m_buyer->ownVouched(e.item.id);
     const QStringList mirrors = e.item.viaProxy && m_buyer ? m_buyer->ownVouchedMirrors(e.item.id) : QStringList();
+    // hoster.md §4.1: upgrade links whose whole-file correspondence completed before releasing them
+    if (auto* eng = m_session.engine()) {
+        const auto confirmUrl = [&e](const QString& url) {
+            if (auto it = std::ranges::find_if(e.shared, [&url](const SharedLink& l) { return l.url == url; });
+                it != e.shared.end())
+                it->aliasConfirmed = true;
+        };
+        if ((e.link != 0 && eng->linkCanPublishSame(e.link).value_or(false)) || !e.hashName.isEmpty())
+            confirmUrl(e.item.url);
+        if (e.peerLink != 0 && eng->linkCanPublishSame(e.peerLink).value_or(false)) {
+            if (const auto it = m_peerLinks.find(e.peerLink); it != m_peerLinks.end())
+                confirmUrl(it->second.url);
+        }
+    }
     release(e, true);
     // the incoming folder (a package's own folder in it), with a name that is free; an
     // archive to be unpacked waits in Temp instead: only what it holds goes to incoming
@@ -3658,15 +3698,19 @@ void Ed3kHosterJoin::finishMoved(Entry& e, const QString& to, bool archive, bool
     logInfo(QStringLiteral("completed %1 from %2").arg(QFileInfo(to).fileName(), e.item.host));
     setState(e, State::Complete, archive ? Reason::UnpackWaiting : Reason::None);
     if (vouched)
-        shareOwnLink(e);
+        shareOwnLink(e, !e.hashName.isEmpty());
     for (const QString& url : mirrors)
-        shareLink(e, url);
+        shareLink(e, url, false);
     save();
     if (archive) {
         e.blocks.clear();   // only what it holds is shared
+        if (!e.shared.isEmpty())
+            publishShared(e);
         queueUnpacks();
     } else if (!e.item.unverified) {
         shareDone(e);
+        if (!e.shared.isEmpty())
+            publishShared(e);
         published({to});
     }
 }
@@ -3734,10 +3778,14 @@ void Ed3kHosterJoin::hashChecked(quint32 id, std::uint64_t link, const QString& 
     }
     // finish() may go on later (writes still queued): the held Vouched with it
     finish(*e, [this, held](Entry& e) {
+        if (!e.hashName.isEmpty())
+            if (auto it = std::ranges::find_if(e.shared, [&e](const SharedLink& l) { return l.url == e.item.url; });
+                it != e.shared.end())
+                it->aliasConfirmed = true;
         if (!e.shared.isEmpty())
             publishShared(e);
         if (held)
-            vouch(e, held->first, held->second);
+            vouch(e, held->link, held->root, held->aliasConfirmed || !e.hashName.isEmpty());
     });
 }
 
@@ -4316,7 +4364,8 @@ void Ed3kHosterJoin::publishShared(Entry& e)
         const bool live = m_prefs.publishLinks && !anonFile && linkLive(l, now);
         if (live && urls.size() < kMaxShareLinks && !deleted)
             urls << l.url;
-        const bool wantAlias = live && aliases < kMaxAliasLinks;
+        // hoster.md §4.1: ALIAS SAME only after whole-file confirmation (not 1 verified block)
+        const bool wantAlias = live && l.aliasConfirmed && aliases < kMaxAliasLinks;
         if (wantAlias)
             ++aliases;
         if (wantAlias == l.aliasOut)
@@ -4581,8 +4630,13 @@ void Ed3kHosterJoin::load()
             it.package.clear();
         m_nextPackageId = std::max(m_nextPackageId, it.packageId + 1);
         // before the links list: the item's own link, vouched for now
-        if (e->shared.isEmpty() && o.value(QStringLiteral("vouched")).toBool())
-            e->shared << SharedLink{it.url, nowMs()};
+        if (e->shared.isEmpty() && o.value(QStringLiteral("vouched")).toBool()) {
+            SharedLink sl;
+            sl.url = it.url;
+            sl.checkedAt = nowMs();
+            sl.aliasConfirmed = true;
+            e->shared << sl;
+        }
         if (it.reason == Reason::Unpacking) {   // cut short by a quit: again
             it.reason = Reason::UnpackWaiting;
             it.reasonArg.clear();
@@ -4752,6 +4806,7 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         links.append(QJsonObject{{QStringLiteral("url"), l.url},
                                  {QStringLiteral("checkedAt"), l.checkedAt},
                                  {QStringLiteral("offline"), l.offline},
+                                 {QStringLiteral("aliasConfirmed"), l.aliasConfirmed},
                                  {QStringLiteral("reportCheckAt"), l.reportCheckAt}});
     QJsonObject o{{QStringLiteral("links"), links},
                   {QStringLiteral("have"), have},
@@ -4851,6 +4906,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e) const
         l.url = lo.value(QStringLiteral("url")).toString();
         l.checkedAt = lo.value(QStringLiteral("checkedAt")).toInteger();
         l.offline = lo.value(QStringLiteral("offline")).toBool();
+        l.aliasConfirmed = lo.value(QStringLiteral("aliasConfirmed")).toBool(true);
         l.reportCheckAt = lo.value(QStringLiteral("reportCheckAt")).toInteger();
         if (!l.url.isEmpty())
             e.shared << l;
@@ -5800,9 +5856,9 @@ void Ed3kHosterJoin::onProxyVerified(quint32 id, const QByteArray& root)
             published(files);
         }
         if (vouched)
-            shareOwnLink(*e);
+            shareOwnLink(*e, !e->hashName.isEmpty());
         for (const QString& url : mirrors)
-            shareLink(*e, url);
+            shareLink(*e, url, false);
         changed(*e);
         save();
         return;
@@ -5854,10 +5910,12 @@ void Ed3kHosterJoin::finishProxy(Entry& e, bool proven)
         m_buyer->independent(e.item.id);
         // §6.3: the own Check's checksum of the whole file: the link may be published
         finish(e, [this](Entry& e) {
+            if (!e.hashName.isEmpty())
+                shareOwnLink(e, true);
             // each link whose own Check told that checksum
             for (const auto& c : std::as_const(e.linkChecks))
                 if (c.hashType == e.hashType && c.hash.compare(e.hash, Qt::CaseInsensitive) == 0)
-                    shareLink(e, c.url);
+                    shareLink(e, c.url, true);
             save();
         });
         return;
@@ -5869,18 +5927,27 @@ void Ed3kHosterJoin::finishProxy(Entry& e, bool proven)
     finish(e);
 }
 
-void Ed3kHosterJoin::shareOwnLink(Entry& e)
+void Ed3kHosterJoin::shareOwnLink(Entry& e, bool aliasConfirmed)
 {
-    shareLink(e, e.item.url);
+    shareLink(e, e.item.url, aliasConfirmed);
 }
 
-void Ed3kHosterJoin::shareLink(Entry& e, const QString& url)
+void Ed3kHosterJoin::shareLink(Entry& e, const QString& url, bool aliasConfirmed)
 {
-    if (linkLooksPrivate(url) || std::ranges::any_of(e.shared, [&url](const SharedLink& l) { return l.url == url; }))
+    if (linkLooksPrivate(url))
         return;
+    if (auto it = std::ranges::find_if(e.shared, [&url](const SharedLink& l) { return l.url == url; });
+        it != e.shared.end()) {
+        if (aliasConfirmed && !it->aliasConfirmed) {
+            it->aliasConfirmed = true;
+            publishShared(e);
+        }
+        return;
+    }
     SharedLink l;
     l.url = url;
     l.checkedAt = nowMs();
+    l.aliasConfirmed = aliasConfirmed;
     if (url == e.item.url)
         e.shared.prepend(l);
     else

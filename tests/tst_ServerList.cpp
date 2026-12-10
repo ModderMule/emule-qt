@@ -79,6 +79,7 @@ private slots:
     void statusResponse_oversizedVendorExtension();
     void statusResponse_challengeMismatchIgnored();
     void statusResponse_unknownSenderIgnored();
+    void statusResponse_zeroChallengeWithoutPingIgnored();
     void statusResponse_defaultObfuscationPorts();
 
     // Unlisted servers (foreign NAT callback)
@@ -105,6 +106,7 @@ private slots:
     void descResponse_taggedRefresh();
     void descResponse_wrongChallengeIgnored();
     void descResponse_oldFormat();
+    void descResponse_oldFormatUnsolicitedIgnored();
 
     // server.met write header
     void serverMet_writeHeaderIsE0();
@@ -1784,6 +1786,47 @@ constexpr uint32 kObservedB  = 0x08070685;   // 133.6.7.8
 
 } // namespace
 
+void tst_ServerList::statusResponse_zeroChallengeWithoutPingIgnored()
+{
+    // No ping pending: challenge() == 0. A spoofed reply carrying challenge 0 must
+    // not set UDP key/ports nor vote on our IP.
+    ServerCorroborationGuard corr(1, 3600);
+    PublicIPGuard guard(0);
+    ServerList list;
+    Server* s = list.addServer(makeServer(0x08080808, 4661));
+    QVERIFY(s != nullptr);
+    QCOMPARE(s->challenge(), 0u);
+
+    QByteArray body = makeStatusBody(0, 1000, 2000, 0, 0, 0, SrvUdpFlag::UdpObfuscation,
+                                     0, 4999, 4998, 0xDEADBEEF);
+    body = withObservedIP(body, kObservedA);
+    list.processStatusResponse(reinterpret_cast<const uint8*>(body.constData()),
+                               static_cast<uint32>(body.size()),
+                               udpSenderFor(0x08080808, 4661));
+
+    QCOMPARE(s->users(), 0u);
+    QCOMPARE(s->serverKeyUDPRaw(), 0u);
+    QCOMPARE(s->obfuscationPortUDP(), quint16{0});
+    QCOMPARE(s->obfuscationPortTCP(), quint16{0});
+    QCOMPARE(theApp.serverCorroboratedIP(), uint32{0});   // no IP vote
+
+    // same reply as an answer to a pending ping is taken, once
+    s->setChallenge(0x55AA4321);
+    pokeUInt32(reinterpret_cast<uint8*>(body.data()), 0x55AA4321);
+    list.processStatusResponse(reinterpret_cast<const uint8*>(body.constData()),
+                               static_cast<uint32>(body.size()),
+                               udpSenderFor(0x08080808, 4661));
+    QCOMPARE(s->users(), 1000u);
+    QCOMPARE(s->serverKeyUDPRaw(), 0xDEADBEEFu);
+    QCOMPARE(s->challenge(), 0u);
+    // replay after use: ignored
+    s->setUsers(1);
+    list.processStatusResponse(reinterpret_cast<const uint8*>(body.constData()),
+                               static_cast<uint32>(body.size()),
+                               udpSenderFor(0x08080808, 4661));
+    QCOMPARE(s->users(), 1u);
+}
+
 void tst_ServerList::observedIPv4_adoptedAfterThresholdDistinctServers()
 {
     ServerCorroborationGuard corr(2, 900);
@@ -2056,6 +2099,8 @@ void tst_ServerList::descResponse_oldFormat()
 
     // Legacy format: two length-prefixed strings, no challenge. The first two
     // bytes are the name length (11), which is not INV_SERV_DESC_LEN.
+    // Only taken as the answer to a pending OP_SERVER_DESC_REQ.
+    s->setDescReqChallenge((0x1234u << 16) | INV_SERV_DESC_LEN);
     SafeMemFile f;
     f.writeString(QStringLiteral("Legacy Name"), UTF8Mode::None);
     f.writeString(QStringLiteral("Legacy Desc"), UTF8Mode::None);
@@ -2067,6 +2112,24 @@ void tst_ServerList::descResponse_oldFormat()
 
     QCOMPARE(s->name(), QStringLiteral("Legacy Name"));
     QCOMPARE(s->description(), QStringLiteral("Legacy Desc"));
+    QCOMPARE(s->descReqChallenge(), 0u);   // request used up
+}
+
+void tst_ServerList::descResponse_oldFormatUnsolicitedIgnored()
+{
+    ServerList list;
+    Server* s = list.addServer(makeServer(0x08080808, 4661, QStringLiteral("Old Name")));
+    QVERIFY(s != nullptr);
+    QCOMPARE(s->descReqChallenge(), 0u);   // nothing asked
+
+    SafeMemFile f;
+    f.writeString(QStringLiteral("Spoof Name"), UTF8Mode::None);
+    f.writeString(QStringLiteral("Spoof Desc"), UTF8Mode::None);
+    const QByteArray body = f.buffer();
+    list.processDescResponse(reinterpret_cast<const uint8*>(body.constData()),
+                             static_cast<uint32>(body.size()),
+                             udpSenderFor(0x08080808, 4661));
+    QCOMPARE(s->name(), QStringLiteral("Old Name"));
 }
 
 // ---------------------------------------------------------------------------

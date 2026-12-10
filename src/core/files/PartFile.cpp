@@ -2676,22 +2676,12 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
             file.seek(1, 0);
         }
 
+        // MFC LoadMD4HashsetFromFile(file, false): a set not hashing to the file hash
+        // is dropped, so the hashset is asked for again instead of failing every part
         const auto readHashSet = [this, &file] {
-            uint8 hash[16];
-            file.readHash16(hash);
-            setFileHash(hash);
-
-            const uint16 hashCount = file.readUInt16();
-            auto& md4HashSet = fileIdentifier().getRawMD4HashSet();
-            md4HashSet.clear();
-            md4HashSet.reserve(hashCount);
-            for (uint16 i = 0; i < hashCount; ++i) {
-                std::array<uint8, 16> partHash{};
-                file.readHash16(partHash.data());
-                md4HashSet.push_back(partHash);
-            }
-            if (hashCount > 0)
-                m_md4HashsetNeeded = false;
+            if (!fileIdentifier().loadMD4HashsetFromFile(file, false))
+                logWarning(QStringLiteral("PartFile::loadPartFile: MD4 hashset does not match the file hash, discarded: %1")
+                               .arg(m_partMetFilename));
         };
 
         if (!newStyle) {
@@ -2718,6 +2708,7 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
         uint64 pendingGapStart = UINT64_MAX;
         struct NamedGap { uint64 first = UINT64_MAX; uint64 second = UINT64_MAX; };
         std::map<uint32, NamedGap> namedGaps;   // by index; second = exclusive end
+        bool hadAICHHashSet = false;
 
         for (uint32 i = 0; i < tagCount; ++i) {
             Tag tag(file, true);
@@ -2824,14 +2815,8 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
                     const auto& blob = tag.blobValue();
                     SafeMemFile aichFile(reinterpret_cast<const uint8*>(blob.constData()),
                                          static_cast<qint64>(blob.size()));
-                    bool loadedAICHHashSet = fileIdentifier().loadAICHHashsetFromFile(aichFile, false);
-                    if (loadedAICHHashSet) {
-                        if (fileIdentifier().verifyAICHHashSet())
-                            m_aichPartHashsetNeeded = false;
-                        else
-                            logWarning(QStringLiteral("Failed to verify AICH hashset for '%1'")
-                                           .arg(fileName()));
-                    }
+                    // verified after the loop: size + master hash may come later (MFC)
+                    hadAICHHashSet = fileIdentifier().loadAICHHashsetFromFile(aichFile, false);
                 }
                 break;
             case FT_CORRUPTEDPARTS:
@@ -2885,6 +2870,14 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
                 break;
             }
             }
+        }
+
+        if (hadAICHHashSet) {
+            if (fileIdentifier().verifyAICHHashSet())
+                m_aichPartHashsetNeeded = false;
+            else
+                logWarning(QStringLiteral("Failed to verify AICH hashset for '%1'")
+                               .arg(fileName()));
         }
 
         // eMule re-saving one of our old files keeps the numeric tags as unknown ones
@@ -3154,7 +3147,7 @@ void PartFile::completeFile(bool alreadyVerified)
     // whose folder was set after the download started still gets its file.
     const QString incomingDir = m_completionDir.isEmpty()
         ? thePrefs.incomingDirForCategory(static_cast<int>(m_category)) : m_completionDir;
-    const QString destPath = incomingDir + QDir::separator() + fileName();
+    const QString destPath = incomingDir + u'/' + fileName();
 
     // Re-read the whole file against its hashes before it is delivered and shared under
     // them — MFC CompleteFile(false), srchybrid/PartFile.cpp:2685-2694. Without a hashset
@@ -3526,7 +3519,8 @@ void PartFile::writePartStatus(SafeMemFile& file) const
     for (uint32 i = 0; i < pc; ++i) {
         // The trailing zero-length part is always complete: MFC asks IsCompleteBDSafe
         // over an empty range, which no gap can intersect (PartFile.cpp:1606-1628).
-        if (i >= partCount() || isComplete(i))
+        // Buffered parts are not on disk yet: MFC IsCompleteBD (PartFile.cpp:2103).
+        if (i >= partCount() || isCompleteBDSafe(uint64(i) * PARTSIZE, uint64(i) * PARTSIZE + PARTSIZE - 1))
             bitmap[i / 8] |= static_cast<uint8>(1 << (i % 8));
     }
 
@@ -3944,7 +3938,7 @@ QString FileMoveThread::uniqueDestination(const QString& path,
 
     // MFC PartFile.cpp:2856-2894: "name(N).ext", going on from an (N) the name
     // already ends in. A name without extension gets no trailing dot here.
-    const qsizetype slash = path.lastIndexOf(u'/');
+    const qsizetype slash = std::max(path.lastIndexOf(u'/'), path.lastIndexOf(u'\\'));
     const QString dir = path.left(slash + 1);
     QString stem = path.mid(slash + 1);
     QString ext;
@@ -4357,6 +4351,12 @@ void PartFile::aichRecoveryDataAvailable(uint32 partNumber)
 {
     if (partNumber >= partCount())
         return;
+    // Moving: the handle would reopen the old .part; run once the move is done
+    if (m_relocating) {
+        if (std::ranges::find(m_aichRecoveryAfterRelocate, partNumber) == m_aichRecoveryAfterRelocate.end())
+            m_aichRecoveryAfterRelocate.push_back(partNumber);
+        return;
+    }
 
     // Flush any pending data first (without requesting AICH again)
     flushBuffer(/*forceICH*/ true, /*noAICH*/ true);
@@ -5117,6 +5117,9 @@ void PartFile::finishRelocate()
         m_tmpPath = dir;
         m_partMetFilename = metName;
         m_fullName = dir + u'/' + metName;
+        // setFileName() is ignored on an open QFile: a hash read may have reopened the old one
+        if (m_partFileHandle.isOpen())
+            m_partFileHandle.close();
         m_partFileHandle.setFileName(partFilePath());
         savePartFile();   // the .part.met is written fresh beside the data
 
@@ -5133,6 +5136,8 @@ void PartFile::finishRelocate()
     }
     if (m_destroying)
         return;   // the destructor saves the .part.met where the data is now
+    for (const uint32 part : std::exchange(m_aichRecoveryAfterRelocate, {}))
+        aichRecoveryDataAvailable(part);
     // resumeFile() leaves early on a running file: the pause above is undone here
     if (m_resumeAfterRelocate)
         resumeFile(/*quiet*/ true);
@@ -5629,6 +5634,7 @@ PartFileLoadResult PartFile::importShareazaTempFile(const QString& directory,
 
         // Fragment list: total, remaining, count, then (begin, length) of what is missing
         const bool wideList = version >= 29;
+        bool fragmentsKnown = false;
         const quint64 sizeLE = qToLittleEndian(size);
         if (seekBehind(sd, QByteArray(reinterpret_cast<const char*>(&sizeLE), wideList ? 8 : 4))) {
             sd.seek(sd.pos() - (wideList ? 8 : 4));
@@ -5651,6 +5657,7 @@ PartFileLoadResult PartFile::importShareazaTempFile(const QString& directory,
                 m_gapList.clear();
                 logWarning(QStringLiteral("%1: fragment list is corrupt").arg(filename));
             }
+            fragmentsKnown = !bad;
         } else {
             logWarning(QStringLiteral("%1: no fragment list found").arg(filename));
             sd.seek(basePos);
@@ -5679,6 +5686,13 @@ PartFileLoadResult PartFile::importShareazaTempFile(const QString& directory,
             }
         } else {
             logWarning(QStringLiteral("%1: no hash set found").arg(filename));
+        }
+
+        // No gaps = complete. MFC trusts that; here only when completion can check it
+        // against a hashset, else nothing unverified gets delivered.
+        if (!fragmentsKnown && !fileIdentifier().hasExpectedMD4HashCount()) {
+            logWarning(QStringLiteral("%1: nothing to verify the data against, imported as empty").arg(filename));
+            addGap(0, size - 1);
         }
     } catch (const FileException&) {
         logError(QStringLiteral("%1 is corrupt").arg(filename));
@@ -5803,14 +5817,14 @@ void PartFile::writePartMet(FileDataIO& file)
 
     // Corruption loss
     if (m_corruptionLoss > 0) {
-        Tag(FT_CORRUPTED, static_cast<uint32>(m_corruptionLoss))
+        Tag(FT_CORRUPTED, static_cast<uint64>(m_corruptionLoss))   // shrinks to the smallest int type
             .writeNewEd2kTag(file);
         tagCount++;
     }
 
     // Compression gain
     if (m_compressionGain > 0) {
-        Tag(FT_COMPRESSION, static_cast<uint32>(m_compressionGain))
+        Tag(FT_COMPRESSION, static_cast<uint64>(m_compressionGain))   // shrinks to the smallest int type
             .writeNewEd2kTag(file);
         tagCount++;
     }
@@ -5866,8 +5880,8 @@ void PartFile::writePartMet(FileDataIO& file)
         tagCount++;
     }
 
-    // AICH part hashset (binary blob)
-    if (fileIdentifier().hasExpectedAICHHashCount()) {
+    // AICH part hashset (binary blob); none without a master hash (MFC PartFile.cpp:1335-1343)
+    if (fileIdentifier().hasAICHHash() && fileIdentifier().hasExpectedAICHHashCount()) {
         SafeMemFile aichFile;
         fileIdentifier().writeAICHHashsetToFile(aichFile);
         Tag(FT_AICHHASHSET, aichFile.buffer()).writeNewEd2kTag(file);

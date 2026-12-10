@@ -9,6 +9,7 @@
 #include "webserver/ApiEventHub.h"
 #include "webserver/OpenApiWriter.h"
 #include "utils/ArgStr.h"
+#include "utils/Log.h"
 
 #include <QFile>
 #include <QHttpServer>
@@ -32,6 +33,8 @@ using L = QLatin1StringView;
 
 constexpr int kEventHeartbeatMs = 15000;
 constexpr int kMaxEventStreams = 16;
+// a stream whose client reads nothing is cut past this backlog (the client resumes by Last-Event-ID)
+constexpr qint64 kMaxEventBacklog = 4 * 1024 * 1024;
 /// Rows an MCP tool returns when the model did not ask for a number: a page a
 /// model can read without spending its context on it.
 constexpr int kMcpDefaultPageSize = 50;
@@ -287,6 +290,7 @@ void WebServer::handleEventStream(const QHttpServerRequest& req, QHttpServerResp
 
     EventClient client;
     client.key = reinterpret_cast<quintptr>(socket);
+    client.socket = socket;
     const QStringList topics = query.queryItemValue(QStringLiteral("topics"), QUrl::FullyDecoded)
                                    .split(u',', Qt::SkipEmptyParts);
     for (const QString& topic : topics)
@@ -341,9 +345,21 @@ void WebServer::sendEvent(const QString& type, qint64 id, const QByteArray& data
     const QByteArray frame = QByteArrayLiteral("id: ") + QByteArray::number(id)
                            + QByteArrayLiteral("\nevent: ") + type.toUtf8()
                            + QByteArrayLiteral("\ndata: ") + data + QByteArrayLiteral("\n\n");
+    std::vector<QPointer<QTcpSocket>> stalled;
     for (EventClient& client : m_eventClients) {
+        if (client.socket && client.socket->bytesToWrite() > kMaxEventBacklog) {
+            stalled.push_back(client.socket);
+            continue;
+        }
         if (client.topics.isEmpty() || client.topics.contains(topic))
             client.responder->writeChunk(frame);
+    }
+    // after the loop: an abort drops the client from m_eventClients at once
+    for (const QPointer<QTcpSocket>& socket : stalled) {
+        if (!socket)
+            continue;
+        logWarning(QStringLiteral("REST events: stream of %1 cut, it reads nothing").arg(socket->peerAddress().toString()));
+        socket->abort();
     }
 }
 

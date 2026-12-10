@@ -642,11 +642,14 @@ bool KademliaUDPListener::addContact_KADEMLIA2(const uint8* data, uint32 len, ui
     // denied updates. MFC: line 486.
     bool addedOrUpdated = false;
     if (auto* rz = Kademlia::getInstanceRoutingZone()) {
+        // ipVerified in/out like MFC: an update hands back the stored flag.
         addedOrUpdated = rz->addOrUpdateContact(contactID, ip, contactUdpPort, tcpPort, version,
-                                                udpKey, ipVerified, update);
+                                                udpKey, ipVerified, update, true, &ipVerified);
 
-        // Store crypto info on the contact (from TAG_ENCRYPTION / client hash tags)
-        if (peerConnectOptions || !(peerClientHash == 0u)) {
+        // Store crypto info on the contact (from TAG_ENCRYPTION / client hash tags),
+        // only when the table took this HELLO: a refused update (wrong sender key)
+        // must not rewrite the existing contact.
+        if (addedOrUpdated && (peerConnectOptions || !(peerClientHash == 0u))) {
             if (auto* c = rz->getContact(contactID)) {
                 if (peerConnectOptions)
                     c->setConnectOptions(peerConnectOptions);
@@ -896,7 +899,7 @@ void KademliaUDPListener::process_KADEMLIA2_BOOTSTRAP_RES(const uint8* data, uin
                .arg(ipToString(ip)).arg(udpPort).arg(len));
     countKad(&KadCounters::bootstraps);
 
-    if (len < 23) // minimum: 16 (ID) + 2 (TCP) + 1 (version) + 2 (count) + 2
+    if (len < 21) // 16 (ID) + 2 (TCP) + 1 (version) + 2 (count); 0 contacts is valid
         return;
 
     SafeMemFile io(data, len);
@@ -915,8 +918,10 @@ void KademliaUDPListener::process_KADEMLIA2_BOOTSTRAP_RES(const uint8* data, uin
         // it returns. Once the list is exhausted (normal operation) it is added.
         // Verified only by a valid receiver key, as MFC. MFC KademliaUDPListener.cpp:547.
         if (Kademlia::s_bootstrapList.empty()) {
+            // Not a HELLO: no handshake state stamped (MFC bFromHello=false).
             rz->addOrUpdateContact(bootstrapID, ip, udpPort, bootstrapTCP,
-                                   bootstrapVersion, senderKey, validReceiverKey);
+                                   bootstrapVersion, senderKey, validReceiverKey,
+                                   true /*update*/, false /*fromHello*/);
         }
 
         // Listed contacts start unverified — not MFC, which assumes them verified
@@ -981,39 +986,28 @@ void KademliaUDPListener::process_KADEMLIA2_HELLO_REQ(const uint8* data, uint32 
     // remote's ID, which is the wrong side of the exchange and the wrong payload,
     // so the handshake never functioned in either direction.
     sendMyDetails(KADEMLIA2_HELLO_RES, ip, udpPort, version,
-                  senderKey, &contactID, addedOrUpdated && !validReceiverKey);
+                  senderKey, &contactID, addedOrUpdated && !ipVerified);
 
-    // Peers too old for HELLO_RES_ACK still need verifying. The three version
-    // bands below are disjoint and together cover everything we accept. Only
-    // contacts the routing table took are worth a challenge; the port probe in
-    // the last band needs no table entry.
-    if (!addedOrUpdated) {
-        if (version > KADEMLIA_VERSION5_48a) {
-            if (auto* prefs = Kademlia::getInstancePrefs()) {
-                if (prefs->findExternKadPort(false))
-                    sendNullPacket(KADEMLIA2_PING, ip, udpPort, senderKey, nullptr);
-            }
+    // Peers too old for HELLO_RES_ACK still need verifying; only contacts the
+    // routing table took and that are not verified yet. MFC :575-596.
+    const bool needsCheck = addedOrUpdated && !ipVerified && !hasActiveLegacyChallenge(ip);
+    if (needsCheck && version == KADEMLIA_VERSION7_49a) {
+        // v7 has sender/receiver keys but no HELLO_RES_ACK — a PING whose
+        // PONG we can match proves the IP. A zero challenge is the wildcard
+        // isLegacyChallenge() accepts for PING. MFC :578-581.
+        addLegacyChallenge(contactID, UInt128(), ip, KADEMLIA2_PING);
+        sendNullPacket(KADEMLIA2_PING, ip, udpPort, senderKey, nullptr);
+    } else if (version > KADEMLIA_VERSION5_48a) {
+        // Otherwise piggyback external-port discovery. MFC :590-591.
+        if (auto* prefs = Kademlia::getInstancePrefs()) {
+            if (prefs->findExternKadPort(false))
+                sendNullPacket(KADEMLIA2_PING, ip, udpPort, senderKey, nullptr);
         }
-    } else if (!validReceiverKey && !hasActiveLegacyChallenge(ip)) {
-        if (version == KADEMLIA_VERSION7_49a) {
-            // v7 has sender/receiver keys but no HELLO_RES_ACK — a PING whose
-            // PONG we can match proves the IP. A zero challenge is the wildcard
-            // isLegacyChallenge() accepts for PING. MFC :578-581.
-            addLegacyChallenge(contactID, UInt128(), ip, KADEMLIA2_PING);
-            sendNullPacket(KADEMLIA2_PING, ip, udpPort, senderKey, nullptr);
-        } else if (version < KADEMLIA_VERSION7_49a) {
-            // Pre-v7 supports neither, so fall back to the KADEMLIA2_REQ
-            // challenge. MFC :593-596.
-            sendLegacyChallenge(ip, udpPort, contactID);
-        } else if (version > KADEMLIA_VERSION5_48a) {
-            // v8+ verify via HELLO_RES_ACK, not a challenge — so piggyback
-            // external-port discovery on this exchange instead. Mutually
-            // exclusive with the challenge branches above. MFC :590-591.
-            if (auto* prefs = Kademlia::getInstancePrefs()) {
-                if (prefs->findExternKadPort(false))
-                    sendNullPacket(KADEMLIA2_PING, ip, udpPort, senderKey, nullptr);
-            }
-        }
+    }
+    if (needsCheck && version < KADEMLIA_VERSION7_49a) {
+        // Pre-v7 supports neither, so fall back to the KADEMLIA2_REQ
+        // challenge. MFC :593-596.
+        sendLegacyChallenge(ip, udpPort, contactID);
     }
 
     // Check if firewalled — ask this node to report our external IP.
@@ -1077,7 +1071,7 @@ void KademliaUDPListener::process_KADEMLIA2_HELLO_RES(const uint8* data, uint32 
             ackPacket.writeUInt8(0); // no tags at this time
             sendPacket(ackPacket, KADEMLIA2_HELLO_RES_ACK, ip, udpPort, senderKey, nullptr);
         }
-    } else if (addedOrUpdated && !validReceiverKey && version < KADEMLIA_VERSION7_49a) {
+    } else if (addedOrUpdated && !ipVerified && version < KADEMLIA_VERSION7_49a) {
         // Even though this is an answer to our own request, it can still be
         // spoofed by anyone who can guess we would send a HELLO_REQ, and these
         // versions support no keys. MFC :661-667.
@@ -1607,8 +1601,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_KEY_REQ(const uint8* data, u
                             note->name = keywordLabel(tag.strValue(), keyID);
                     } else if (tag.nameId() == FT_FILESIZE) {
                         if (entry->m_size == 0)
-                            entry->m_size = tag.isInt() ? tag.intValue()
-                                          : tag.isInt64(false) ? tag.int64Value() : 0;
+                            entry->m_size = io::fileSizeTagValue(tag);
                     } else if (Entry::tagLookupKey(tag) == QByteArrayLiteral(TAG_KADAICHHASHPUB)) {
                         // The AICH hash is aggregated across publishers rather
                         // than stored as a plain tag — mergeIPsAndFilenames()
@@ -1765,8 +1758,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_SOURCE_REQ(const uint8* data
                 case FT_FILESIZE:
                     // kept apart: the size filter on serving reads it (MFC :1322-1330)
                     if (entry->m_size == 0)
-                        entry->m_size = tag.isInt() ? tag.intValue()
-                                      : tag.isInt64(false) ? tag.int64Value() : 0;
+                        entry->m_size = io::fileSizeTagValue(tag);
                     break;
                 case FT_SOURCEIP:
                     // Ours comes from the packet address; a publisher's own would win
@@ -1926,8 +1918,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_NOTES_REQ(const uint8* data,
                     }
                 } else if (tag.nameId() == FT_FILESIZE) {
                     if (entry->m_size == 0)
-                        entry->m_size = tag.isInt() ? tag.intValue()
-                                      : tag.isInt64(false) ? tag.int64Value() : 0;
+                        entry->m_size = io::fileSizeTagValue(tag);
                 } else if (tag.nameId() == FT_DESCRIPTION && tag.isStr()) {
                     // Capped: we store and serve it to every searcher.
                     entry->addTag(Tag(uint8{FT_DESCRIPTION},
@@ -1988,15 +1979,11 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED_REQ(const uint8* data, uin
         return;
 
     // We dial ip:tcpPort, so a forged IP points our TCP check at a third party.
+    // Do NOT require m_rxKeyValid here: KADEMLIA_FIREWALLED_REQ (0x50) is sent by
+    // legacy pre-v7 Kad peers (eMule <= 0.48b, older aMule, Shareaza, MLDonkey) that
+    // do not support Kad UDP keys at all (v7+ peers use KADEMLIA_FIREWALLED2_REQ).
+    // Flood/dedup protection comes from inTrackListIsAllowedPacket + requestTCP().
     logReceiverKey("FIREWALLED_REQ", ip, udpPort);
-
-    // Require a valid receiver key just like FIREWALLED2_REQ so an attacker
-    // cannot use legacy v1 FIREWALLED_REQ as an unauthenticated TCP reflector.
-    if (!m_rxKeyValid) {
-        logKad(QStringLiteral("Kad: FIREWALLED_REQ from %1:%2 dropped — no valid receiver key")
-                   .arg(ipToString(ip)).arg(udpPort));
-        return;
-    }
 
     SafeMemFile io(data, len);
     uint16 tcpPort = io.readUInt16();
@@ -2206,7 +2193,7 @@ void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_REQ(const uint8* data, uint
 
 void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_RES(const uint8* data, uint32 len,
                                                           uint32 ip, uint16 udpPort,
-                                                          const KadUDPKey& /*senderKey*/)
+                                                          const KadUDPKey& senderKey)
 {
     // Matches MFC KademliaUDPListener.cpp:1725-1761
     if (len < 34) // 16 (checkID) + 16 (clientHash) + 2 (tcpPort)
@@ -2231,6 +2218,15 @@ void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_RES(const uint8* data, uint
         logKad(QStringLiteral("Kad: FINDBUDDY_RES from %1:%2 — check ID mismatch, ignoring")
                    .arg(ipToString(ip)).arg(udpPort));
         return;
+    }
+
+    // Sender key = our receiver key for the buddy refresh (buddyOfferKey()),
+    // needed when the node is not in the routing table. Bounded map.
+    if (!senderKey.isEmpty()) {
+        const uint64 offerKey = (uint64{ip} << 16) | udpPort;
+        if (m_buddyOfferKeys.size() >= 64 && !m_buddyOfferKeys.contains(offerKey))
+            m_buddyOfferKeys.erase(m_buddyOfferKeys.begin());
+        m_buddyOfferKeys[offerKey] = senderKey;
     }
 
     UInt128 clientHash = io::readUInt128(bio);

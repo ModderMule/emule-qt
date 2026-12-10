@@ -695,6 +695,9 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
     QString text = tr("A link wants to add an ed3k cache server:\n\n%1").arg(what);
     if (!kid.isEmpty())
         text += QLatin1Char('\n') + tr("Upload key: %1").arg(kid);
+    if (url.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) == 0)
+        text += QStringLiteral("\n\n")
+                + tr("Warning: this cache server uses unencrypted HTTP, which exposes the upload key in transit.");
     text += QStringLiteral("\n\n") + tr("Parts of the files you share may be uploaded there with this key. Add this cache server?");
     if (PlainMessageBox::question(m_mainWindow, tr("ed3k cache server"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             != QMessageBox::Yes
