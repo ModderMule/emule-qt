@@ -171,6 +171,21 @@ Ed3kCandidates::Ed3kCandidates(Ed3kSession& session, DownloadQueue* queue, Ed3kE
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kCandidates::tick);
     if (m_join) {
+        // a root guess keeps out of what a hidden download tests or wrote into
+        m_join->setPartsTaken([this](const QByteArray& md4) {
+            std::set<std::uint32_t> out;
+            const auto it = m_jobs.find(md4);
+            if (it == m_jobs.end())
+                return out;
+            for (const auto& c : it->second.cands) {
+                if (!c->feed)
+                    continue;
+                out.insert(c->parts.begin(), c->parts.end());
+                for (const std::uint64_t off : c->offered)
+                    out.insert(std::uint32_t(off / PARTSIZE));
+            }
+            return out;
+        });
         // queued: the join is in the middle of its own state
         connect(m_join, &Ed3kEd2kJoin::pairChanged, this, [this](const QByteArray& md4, Ed3kEd2kJoin::Pair pair) {
             const auto it = m_jobs.find(md4);
@@ -191,6 +206,8 @@ Ed3kCandidates::Ed3kCandidates(Ed3kSession& session, DownloadQueue* queue, Ed3kE
 
 Ed3kCandidates::~Ed3kCandidates()
 {
+    if (m_join)
+        m_join->setPartsTaken({});
     for (auto& [target, job] : m_jobs)
         dropAll(job);
 }
@@ -795,8 +812,9 @@ bool Ed3kCandidates::openNext(Job& job, qint64 now)
 
 bool Ed3kCandidates::roomForMore(const Job& job)
 {
-    // a guess under test stays alone: a failed part names it then
-    return job.cands.size() < kMaxPerDownload && std::ranges::all_of(job.cands, [](const auto& c) { return c->isConfirmed; });
+    // was: a guess under test stayed alone (all_of isConfirmed); each one's units are its own,
+    // so a failed part still names it: one per network, proven or not
+    return job.cands.size() < kMaxPerDownload;
 }
 
 bool Ed3kCandidates::pump(Job& job, Cand& cand, qint64 now)

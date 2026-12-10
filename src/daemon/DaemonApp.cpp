@@ -2445,7 +2445,7 @@ void DaemonApp::startEd3kCandidates()
             return std::make_unique<ed3k::Ed2kCandidateFeed>(*theApp.downloadQueue, hit.id, q.size, hit.name, dir);
 #ifdef EMULE_HAVE_BITTORRENT
         if (hit.kind == Kind::Torrent && m_btSession && m_btSession->isRunning())
-            return std::make_unique<ed3k::BtCandidateFeed>(*m_btSession, hit.fetch, q.size, q.name, dir);
+            return std::make_unique<ed3k::BtCandidateFeed>(*m_btSession, hit.fetch, q.size, q.name, dir, -1, hit.magnet);
 #endif
         return nullptr;
     });

@@ -156,10 +156,11 @@ PartFile* Ed2kCandidateFeed::file() const
 // ---------------------------------------------------------------------------
 
 BtCandidateFeed::BtCandidateFeed(bt::BtSession& bt, const Fetch& fetch, std::uint64_t size, const QString& name, const QString& dir,
-                                 int member)
+                                 int member, const QString& magnet)
     : m_bt(&bt)
     , m_name(name)
     , m_dir(dir)
+    , m_magnet(magnet)
     , m_size(size)
     , m_member(member)
 {
@@ -266,7 +267,7 @@ void BtCandidateFeed::add(const QByteArray& torrent)
         return;
     QDir().mkpath(m_dir);
     const bt::BtAddResult r = torrent.isEmpty() ? bt::BtAddResult{bt::BtAddOutcome::Invalid, {}, QStringLiteral("no torrent file")}
-                                                : m_bt->addCandidate(torrent, m_dir);
+                                                : m_bt->addCandidate(torrent, m_dir, m_magnet);
     if (r.outcome != bt::BtAddOutcome::Added) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("candidate torrent for \"%1\" not added: %2").arg(m_name).arg(r.message); });
         m_dead = true;

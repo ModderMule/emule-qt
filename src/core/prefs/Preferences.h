@@ -261,6 +261,7 @@ struct Ed3kHosterPrefs {
     int recheckHours = 72;         ///< YAML only: a published link is checked again after this; 0: never
     int hashSaveDelay = 60;        ///< YAML only: s before a rootless download's hash state is saved (restart: no rehash); 0: never
     int reportRecheckHours = 6;    ///< YAML only: 3 peers' dead-link reports check it at once, at most this often; 0: never
+    int accountCheckHours = 3;     ///< YAML only: logins (traffic left) of hosters with active downloads checked again; 0: never
     QString sharedPluginDir;       ///< YAML only: resolver plugins, updates, Java once for several instances; empty: per instance
     bool autoUpdate = true;        ///< ed3kHosterAutoUpdate: fetch newer resolver.zip from the update manifest
     int autoUpdateHours = 24;      ///< YAML only: manifest check interval

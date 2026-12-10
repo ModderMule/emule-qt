@@ -1611,9 +1611,11 @@ is still waited for 5 min (`kAliasWaitMs`).
 
 **#320 (2026-12-09).** Was: one candidate at a time per download, the open search results only
 while short of sources, nothing in the GUI.
-- **One candidate per other network** (`kMaxPerDownload` 2): a new one only once every one in use is
-  proven, so a guess under test is always alone (a failed part names it). Unproven: its units are no
-  other candidate's (eD2K parts, ed3k units, pieces; also the join's root guess, `candidatePartsOf`).
+- **One candidate per other network** (`kMaxPerDownload` 2), proven or not (was until 2026-12-10: a
+  new one only once every one in use was proven, so an unproven ed3k root kept a torrent away up to
+  30 min). Unproven: its units are no other candidate's (eD2K parts, ed3k units, pieces; the join's
+  root guess, `candidatePartsOf`, and the other way: `Ed3kEd2kJoin::setPartsTaken` keeps the root
+  guess out of a hidden download's parts and parts it wrote into), so a failed part names one.
   Proven ones split what is fetched (`unit % n`), each writes/reads what it has; a mixed part failing
   counts as the late fail of each. A network with a candidate in use is not asked again. The proven
   ones are kept as a `proven` array in `candidates.json` (was: one `confirmed` object, still read).
@@ -1628,6 +1630,15 @@ while short of sources, nothing in the GUI.
   the Downloading list and a torrent's Peers tab; no client actions but Copy File Name.
 - Discarded for now: "needs a guess" by speed (ETA, rate) instead of the source count (comment in
   `Ed3kCandidates.h`).
+
+**Trackers of a hidden torrent (report 87, 2026-12-10).** A Meta API `.torrent` has no announce list, and the
+fetch takes it over the row's magnet: only DHT was left to find peers, none where DHT got no node (0 nodes,
+peak 0 peers, 100+ seeders elsewhere). `BtSession::addCandidate(torrent, dir, rowMagnet)`: the
+magnet's `tr=` trackers join the `.torrent`; candidates get `btDefaultTrackers` like any public torrent
+(was: none), I2P ones the I2P list as before. A magnet with its own clearnet tracker gets them at metadata
+(may be private); a bare one at once (DHT only = no private torrent's). `btDefaultTrackers` defaults to
+`udp://tracker.opentrackr.org:1337/announce` (was: empty; no migration, a saved list stays), so every
+candidate has a tracker unless the user empties the lists.
 
 **Merged search rows (#300, GUI).** With candidate files, ed3k and BitTorrent on, a torrent row (file or
 single-file torrent) of the same size as an eD2K row (≥ 1 MiB) and a like name is left out of the list and

@@ -10,6 +10,8 @@
 ///   looks for candidates of it: servers, Kads, Meta API. Passes when a network was searched and
 ///   the core quits cleanly. EMULE_CANDIDATE_EXPECT=confirmed|refused asks for that outcome;
 ///   EMULE_CANDIDATE_MIN (default 25) is the time given, EMULE_CANDIDATE_LOG a file for the core's log. Free ports, the own profile untouched.
+///   QtTest ends a function after 5 min: set QTEST_FUNCTION_TIMEOUT (ms) above EMULE_CANDIDATE_MIN.
+///   The core is capped at 80 KB/s (BitTorrent gets ~20): two eD2K parts take ~16 min.
 ///   Nothing is left behind, but the link's file name reaches the searched networks.
 
 #include "LiveCore.h"

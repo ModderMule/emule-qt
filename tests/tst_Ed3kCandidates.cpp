@@ -460,6 +460,7 @@ private slots:
     void aTorrentFeedsADownloadWhoseAliasHasNoSource();
     void aTorrentFeedsAnEd3kDownload();
     void aHiddenTorrentShowsNowhere();
+    void aTorrentWithoutTrackersGetsTheRowsOrPublicOnes();
     void aRevivedCandidateIsNotKept();
     void aFeedOutlivesItsTorrentSession();
 
@@ -475,7 +476,7 @@ private slots:
     void theUserMayAddTheCandidateItself();
     void switchedOffNothingIsLeft();
     void openResultsComeAlsoWithEnoughSources();
-    void aProvenCandidateGetsOneOfAnotherNetworkBeside();
+    void aCandidateGetsOneOfAnotherNetworkBeside();
 
 private:
     PartFile* addPartFile(const QByteArray& data, const QString& name = kName);
@@ -1215,6 +1216,50 @@ void tst_Ed3kCandidates::aHiddenTorrentShowsNowhere()
 }
 
 // the resume data a revive asks for is not written, whether stopped or removed first
+void tst_Ed3kCandidates::aTorrentWithoutTrackersGetsTheRowsOrPublicOnes()
+{
+    // report 87: a Meta API .torrent has no announce list, DHT had no nodes: no peer ever
+    const QByteArray data = payload(kOnePart, 3);
+    const QString dir = m_dir.filePath(QStringLiteral("trackers-leech"));
+    const QString def = QStringLiteral("udp://127.0.0.1:9/announce");
+    const QString row = QStringLiteral("http://127.0.0.1:7/announce");
+    bt::BtSettings settings = btSettings(dir);
+    settings.defaultTrackers = {def};
+    bt::BtSession leech;
+    leech.start(settings);
+    const auto urls = [&leech](const QString& id) {
+        QStringList out;
+        for (const bt::BtTrackerRow& t : leech.trackers(id))
+            out << t.url;
+        out.sort();
+        return out;
+    };
+    const QString rowMagnet = QStringLiteral("magnet:?xt=urn:btih:%1&tr=%2").arg(QStringLiteral("ab").repeated(20), QStringLiteral("http%3A%2F%2F127.0.0.1%3A7%2Fannounce"));
+    // the row's magnet names a tracker: that one and the default list
+    const QByteArray withRow = unseeded(data, QStringLiteral("row"));
+    QVERIFY(!withRow.isEmpty());
+    const auto a = leech.addCandidate(withRow, dir + QStringLiteral("/a"), rowMagnet);
+    QCOMPARE(a.outcome, bt::BtAddOutcome::Added);
+    QTRY_COMPARE_WITH_TIMEOUT(urls(a.id), (QStringList{row, def}), 10000);
+    // none at all: the default list (was: none for candidates)
+    const QByteArray bare = unseeded(payload(kOnePart, 4), QStringLiteral("bare"));
+    const auto b = leech.addCandidate(bare, dir + QStringLiteral("/b"));
+    QCOMPARE(b.outcome, bt::BtAddOutcome::Added);
+    QTRY_COMPARE_WITH_TIMEOUT(urls(b.id), QStringList{def}, 10000);
+    // a bare magnet is no private torrent's (no DHT there): the default list at once
+    const QString hash = QString::fromLatin1(QByteArray(20, '\x5a').toHex());
+    const auto c = leech.addCandidate(QStringLiteral("magnet:?xt=urn:btih:%1").arg(hash).toUtf8(), dir + QStringLiteral("/c"));
+    QCOMPARE(c.outcome, bt::BtAddOutcome::Added);
+    QTRY_COMPARE_WITH_TIMEOUT(urls(c.id), QStringList{def}, 10000);
+    // a magnet with its own tracker may be private: the default list waits for its metadata
+    const auto e = leech.addCandidate(rowMagnet.toUtf8(), dir + QStringLiteral("/e"));
+    QCOMPARE(e.outcome, bt::BtAddOutcome::Added);
+    QTRY_COMPARE_WITH_TIMEOUT(urls(e.id), QStringList{row}, 10000);
+    QTest::qWait(500);
+    QCOMPARE(urls(e.id), QStringList{row});
+    leech.stop();
+}
+
 void tst_Ed3kCandidates::aRevivedCandidateIsNotKept()
 {
     const QByteArray data = payload(kOnePart, 1);
@@ -1579,8 +1624,9 @@ void tst_Ed3kCandidates::openResultsComeAlsoWithEnoughSources()
     QVERIFY(std::ranges::all_of(w.asked, [](Step s) { return s == Step::Memory; }));
 }
 
-// #320: one candidate per network; another beside a proven one, never beside one under test
-void tst_Ed3kCandidates::aProvenCandidateGetsOneOfAnotherNetworkBeside()
+// #320: one candidate per network; was: another only beside a proven one, now beside one under
+// test too (each one's units its own)
+void tst_Ed3kCandidates::aCandidateGetsOneOfAnotherNetworkBeside()
 {
     using Step = Ed3kCandidates::Step;
     World w;
@@ -1610,22 +1656,20 @@ void tst_Ed3kCandidates::aProvenCandidateGetsOneOfAnotherNetworkBeside()
     w.finds[Step::Ed2kKad] = {ed2kHit(ed2k.hash, kThreeParts)};
     w.finds[Step::Torrents] = {torrent};
     QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.cand->current(target).has_value()), 30000);
-    // under test: alone
-    QTest::qWait(300);
-    w.cand->tick();
-    QCOMPARE(w.cand->candidatesOf(target).size(), std::size_t(1));
     QCOMPARE(w.cand->candidatesOf(target).front().kind, CandidateHit::Kind::Ed2k);
+    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    // the eD2K one under test: the torrent beside it all the same
+    QVERIFY(flushUntil([&] { w.cand->tick(); return w.cand->candidatesOf(target).size() == 2; }));
+    QVERIFY(std::ranges::any_of(w.cand->candidatesOf(target), [](const CandidateInfo& i) { return i.kind == CandidateHit::Kind::Torrent; }));
     PartFile* hidden = m_queue->fileByID(u8(ed2k.hash));
     QVERIFY(hidden && hidden->fileIdentifier().setMD4HashSet(ed2k.parts));
-    const uint32 first = hidden->isPartAllowed(0) ? 0 : 1;
-    QSignalSpy confirmed(w.cand.get(), &Ed3kCandidates::confirmed);
+    uint32 first = 0;
+    while (first + 1 < hidden->partCount() && !hidden->isPartAllowed(first))
+        ++first;
     give(hidden, data, first * PARTSIZE, (first + 1) * PARTSIZE);
-    QVERIFY(flushUntil([&] { w.cand->tick(); return !confirmed.isEmpty(); }));
-    // proven: the torrent beside it
-    QVERIFY(flushUntil([&] { w.cand->tick(); return w.cand->candidatesOf(target).size() == 2; }));
-    const auto infos = w.cand->candidatesOf(target);
-    QVERIFY(std::ranges::any_of(infos, [](const CandidateInfo& i) { return i.kind == CandidateHit::Kind::Ed2k && i.proven; }));
-    QVERIFY(std::ranges::any_of(infos, [](const CandidateInfo& i) { return i.kind == CandidateHit::Kind::Torrent; }));
+    QVERIFY(flushUntil([&] { w.cand->tick(); return std::ranges::any_of(w.cand->candidatesOf(target), [](const CandidateInfo& i) {
+        return i.kind == CandidateHit::Kind::Ed2k && i.proven;
+    }); }));
     QSignalSpy done(w.downloads.get(), &Ed3kDownloads::completed);
     QVERIFY(flushUntil([&] { w.cand->tick(); return !done.isEmpty(); }));
     QCOMPARE(md4(readFile(done.first().at(1).toString())), md4(data));

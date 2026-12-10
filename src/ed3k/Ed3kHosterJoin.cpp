@@ -103,12 +103,8 @@ constexpr qint64 kCheckTtlMs = 30 * 60 * 1000;
 constexpr qint64 kProbeTimeoutMs = 60 * 1000;
 constexpr qint64 kProbeQueueMs = 2 * 60 * 1000;
 constexpr std::size_t kMaxChecks = 4096;
-/// an account's premium state is asked again after this
-constexpr qint64 kAccountTtlMs = 6 * 3600 * 1000;
 /// the same while the user looks at the accounts (checkStaleAccounts)
 constexpr qint64 kShownAccountTtlMs = 3600 * 1000;
-/// a multi-hoster's hosts and quotas (links per day) are asked again after this
-constexpr qint64 kDebridTtlMs = 30 * 60 * 1000;
 /// after a check that got no answer
 constexpr qint64 kFailedAccountTtlMs = 30 * 60 * 1000;
 /// what the last answer said counts this long while later checks fail
@@ -3917,7 +3913,7 @@ void Ed3kHosterJoin::retryLater(Entry& e, int seconds, Reason why, const QString
 void Ed3kHosterJoin::onTick()
 {
     const qint64 now = nowMs();
-    // logins past their check interval (multi-hoster quotas every 30 min)
+    // logins of hosters with active downloads past accountCheckHours
     if (now - m_accountsRefreshedAt >= 60 * 1000) {
         m_accountsRefreshedAt = now;
         refreshAccounts();
@@ -4276,6 +4272,16 @@ void Ed3kHosterJoin::refreshAccounts()
     if (!m_prefs.enabled || !m_resolver || !m_resolver->available())
         return;
     const qint64 now = nowMs();
+    // periodic checks (traffic left) only for hosters with active downloads; never checked: once
+    const qint64 ttl = qint64(m_prefs.accountCheckHours) * 3600 * 1000;
+    QStringList active;
+    if (ttl > 0)
+        for (const auto& [id, e] : m_items)
+            if (isActive(e->item.state) && !e->item.host.isEmpty())
+                active << e->item.host;
+    const auto due = [&](const Ed3kHosterAccount& a, auto&& uses) {
+        return !m_accountStatus.contains(keyOf(a)) || std::ranges::any_of(active, uses);
+    };
     for (const Ed3kHosterAccount& a : m_prefs.accounts) {
         if (a.host.isEmpty())
             continue;
@@ -4283,14 +4289,24 @@ void Ed3kHosterJoin::refreshAccounts()
         if (const QString host = siteOf(a.host); !m_siteOf.contains(host)
             && !std::ranges::any_of(m_siteQueries, [&host, this](const auto& q) { return siteOf(q.second) == host; }))
             m_siteQueries[m_resolver->sites(a.host)] = a.host;
-        checkInBackground(a, kAccountTtlMs);
+        const QString site = siteOf(a.host);
+        if (due(a, [&](const QString& h) { return siteOf(h) == site; }))
+            checkInBackground(a, ttl);
     }
-    // multi-hosters: their hosts and daily quotas change, asked more often
     if (!m_prefs.debridEnabled)
         return;
     std::erase_if(m_debridBlocks, [now](const auto& b) { return b.second <= now; });
-    for (const Ed3kHosterAccount& a : m_prefs.debrid)
-        checkInBackground(a, kDebridTtlMs);
+    // multi-hosters: those taking an active download's hoster
+    for (const Ed3kHosterAccount& a : m_prefs.debrid) {
+        const auto it = m_accountStatus.find(keyOf(a));
+        if (due(a, [&](const QString& h) { return it != m_accountStatus.end() && debridHostOf(it->second, h); }))
+            checkInBackground(a, ttl);
+    }
+}
+
+bool Ed3kHosterJoin::isActive(State s)
+{
+    return s != State::Paused && s != State::Complete && s != State::Gone && s != State::Failed;
 }
 
 void Ed3kHosterJoin::checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs)

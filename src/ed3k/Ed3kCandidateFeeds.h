@@ -98,9 +98,10 @@ public:
     using Fetch = std::function<void(std::function<void(QByteArray)>)>;
 
     /// @p member >= 0: the file is the torrent's member-th file without padding (a set's
-    /// member, torrent.md §2), its size checked; else found by size and name.
+    /// member, torrent.md §2), its size checked; else found by size and name. @p magnet: the
+    /// row's trackers for a .torrent without them (BtSession::addCandidate).
     BtCandidateFeed(bt::BtSession& bt, const Fetch& fetch, std::uint64_t size, const QString& name, const QString& dir,
-                    int member = -1);
+                    int member = -1, const QString& magnet = {});
     ~BtCandidateFeed() override;
 
     [[nodiscard]] std::uint64_t unit() const override;
@@ -124,6 +125,7 @@ private:
     QString m_name;
     QString m_dir;
     QString m_path;
+    QString m_magnet;
     std::uint64_t m_size = 0;
     int m_member = -1;
     std::uint64_t m_offset = 0;       ///< of the file in the torrent

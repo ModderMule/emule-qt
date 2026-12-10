@@ -960,7 +960,9 @@ struct Preferences::Data {
     int btMaxConnectionsPerTorrent = Preferences::kDefaultBtMaxConnectionsPerTorrent;
     bool btPortMapping = true;
     QStringList btPublicTrackers = Preferences::defaultBtPublicTrackers();   // Torrent Creator drop-down
-    QStringList btDefaultTrackers;     // added to new public torrents (#302)
+    // added to new public torrents (#302) and candidates; was: empty. One so a torrent without
+    // trackers never hangs on DHT alone (report 87); no migration, a saved list stays
+    QStringList btDefaultTrackers{QStringLiteral("udp://tracker.opentrackr.org:1337/announce")};
     int btI2pMode = Preferences::kBtI2pOff;
     QString btI2pHost = QStringLiteral("127.0.0.1");
     uint16 btI2pPort = Preferences::kDefaultBtI2pSamPort;
@@ -7308,6 +7310,7 @@ bool Preferences::load(const QString& filePath)
                 h.checkMaxPerHost = std::clamp(ho["checkMaxPerHost"].as<int>(h.checkMaxPerHost), 1, 64);
                 h.recheckHours = std::clamp(ho["recheckHours"].as<int>(h.recheckHours), 0, 8760);
                 h.reportRecheckHours = std::clamp(ho["reportRecheckHours"].as<int>(h.reportRecheckHours), 0, 8760);
+                h.accountCheckHours = std::clamp(ho["accountCheckHours"].as<int>(h.accountCheckHours), 0, 8760);
                 h.hashSaveDelay = std::clamp(ho["hashSaveDelay"].as<int>(h.hashSaveDelay), 0, 86400);
                 h.sharedPluginDir = QString::fromStdString(ho["sharedPluginDir"].as<std::string>(h.sharedPluginDir.toStdString())).trimmed();
                 h.autoUpdate = ho["autoUpdate"].as<bool>(h.autoUpdate);
@@ -8998,6 +9001,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "checkMaxPerHost" << YAML::Value << h.checkMaxPerHost;
         out << YAML::Key << "recheckHours" << YAML::Value << h.recheckHours;
         out << YAML::Key << "reportRecheckHours" << YAML::Value << h.reportRecheckHours;
+        out << YAML::Key << "accountCheckHours" << YAML::Value << h.accountCheckHours;
         out << YAML::Key << "hashSaveDelay" << YAML::Value << h.hashSaveDelay;
         out << YAML::Key << "sharedPluginDir" << YAML::Value << h.sharedPluginDir.toStdString();
         out << YAML::Key << "autoUpdate" << YAML::Value << h.autoUpdate;

@@ -69,6 +69,8 @@ public:
     [[nodiscard]] bool isEnabled() const { return m_enabled; }
     /// A root another download of this node holds (plain ed3k downloads): not opened here.
     void setRootTaken(std::function<bool(const ffi::Root&)> taken) { m_rootTaken = std::move(taken); }
+    /// Parts of an md4 another (unproven) candidate tests or wrote into: a root guess keeps out.
+    void setPartsTaken(std::function<std::set<std::uint32_t>(const QByteArray&)> taken) { m_partsTaken = std::move(taken); }
 
     /// An ed3k file of known eD2K hash as one eD2K download fed from both networks (§14.4),
     /// @p root used at once. false: not for here (join off, eD2K off, hiding, declined, a plain
@@ -234,6 +236,7 @@ private:
     DownloadQueue& m_queue;
     bool m_enabled = true;
     std::function<bool(const ffi::Root&)> m_rootTaken;
+    std::function<std::set<std::uint32_t>(const QByteArray&)> m_partsTaken;
     std::map<QByteArray, File> m_files;
     /// addDownload: md4 → root, taken when the file is tracked (ensureFile)
     std::map<QByteArray, ffi::Root> m_seeded;

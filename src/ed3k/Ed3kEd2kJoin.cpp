@@ -977,17 +977,24 @@ void Ed3kEd2kJoin::pickCandidateParts(File& f, const PartFile& pf)
     // a whole block needs both parts it touches: neighbours. Parts without eD2K bytes: a wrong
     // guess costs none of them
     const std::uint32_t parts = pf.partCount();
+    // another candidate's parts beside it: a verdict there would not be this guess's alone
+    const std::set<std::uint32_t> taken = m_partsTaken ? m_partsTaken(f.md4) : std::set<std::uint32_t>{};
+    const auto free = [&](std::uint32_t p) { return p < parts && !taken.contains(p); };
     std::uint32_t best = 0;
     std::uint64_t bestGap = 0;
-    const auto gapAt = [&](std::uint32_t p) { return pf.totalGapSizeInPart(p); };
+    const auto gapAt = [&](std::uint32_t p) { return free(p) ? pf.totalGapSizeInPart(p) : 0; };
     for (std::uint32_t p = 0; p < parts; ++p) {
-        const std::uint64_t gap = gapAt(p) + (p + 1 < parts ? gapAt(p + 1) : 0);
+        if (!free(p))
+            continue;
+        const std::uint64_t gap = gapAt(p) + gapAt(p + 1);
         if (gap > bestGap) {
             bestGap = gap;
             best = p;
         }
     }
-    for (std::uint32_t p = best; p < parts && f.candidateParts.size() < kCandidateParts; ++p)
+    if (bestGap == 0)
+        return;   // nothing free: waits for the next pick
+    for (std::uint32_t p = best; free(p) && f.candidateParts.size() < kCandidateParts; ++p)
         f.candidateParts.insert(p);
 }
 

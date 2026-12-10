@@ -100,7 +100,10 @@ public:
     /// Adds a torrent (a .torrent or a magnet link) that maybe holds a file downloaded
     /// elsewhere: in no list and no signal but the candidate ones, no resume data, gone at
     /// stop(). Nothing is fetched before setCandidatePieces(). Duplicate: the user has it.
-    BtAddResult addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath);
+    /// @p magnet: the search row's link, its trackers join a .torrent without them (a Meta API
+    /// .torrent has none). The default trackers (I2P ones as for any torrent) come too, a bare
+    /// magnet's at once (else only DHT finds its peers, none at all where DHT gets no nodes).
+    BtAddResult addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath, const QString& magnet = {});
     [[nodiscard]] bool isCandidate(const QString& id) const;
     /// The only pieces fetched of a candidate, @p first before the others. Once all are here
     /// libtorrent calls it finished and leaves the seeds: they are dialled again when more is asked.

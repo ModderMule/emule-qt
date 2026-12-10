@@ -2068,7 +2068,7 @@ BtAddResult BtSession::addMagnet(const QString& uri, const QString& savePath, bo
     return d->add(*this, std::move(*atp), savePath, paused, i2pOnly, stopAfterMetadata, BtAddSource::ed3kLinkOf(uri));
 }
 
-BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath)
+BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QString& savePath, const QString& rowMagnet)
 {
     if (!d->ses)
         return {BtAddOutcome::NotRunning, {}, QStringLiteral("BitTorrent is off")};
@@ -2082,6 +2082,27 @@ BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QSt
     const QString id = BtTorrentView::idOf(atp->ti ? atp->ti->info_hashes() : atp->info_hashes);
     if (id.isEmpty() || !d->listedId(atp->ti ? atp->ti->info_hashes() : atp->info_hashes).isEmpty())
         return {BtAddOutcome::Duplicate, id, QStringLiteral("already in the list")};
+    // report 87: a Meta API .torrent has no announce list; DHT alone found no peer there
+    if (!atp->ti || !atp->ti->priv()) {
+        const auto addTracker = [&atp](const std::string& url) {
+            if (url.empty() || std::ranges::find(atp->trackers, url) != atp->trackers.end())
+                return;
+            atp->tracker_tiers.resize(atp->trackers.size(), 0);
+            atp->trackers.push_back(url);
+            atp->tracker_tiers.push_back(0);
+        };
+        if (!isMagnet && !rowMagnet.isEmpty())
+            if (const auto link = BtAddSource::fromMagnet(rowMagnet))
+                for (const std::string& url : link->trackers)
+                    addTracker(url);
+        // the default list (add() below) waits for a magnet's metadata, its privacy unknown till
+        // then; one without any clearnet tracker is no private torrent's (those have no DHT):
+        // it gets them at once, else only DHT could fetch its metadata
+        const bool clearnet = std::ranges::any_of(atp->trackers, [](const std::string& u) { return !BtAddSource::isI2pTracker(u); });
+        if (isMagnet && !clearnet)
+            for (const QString& url : d->settings.defaultTrackers)
+                addTracker(url.trimmed().toStdString());
+    }
     // every file at the default priority (no part file), no piece until setCandidatePieces()
     if (atp->ti)
         atp->piece_priorities.assign(static_cast<std::size_t>(atp->ti->num_pieces()), lt::dont_download);
@@ -3568,9 +3589,9 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         strictOf.emplace();
         stripForI2pOnly(atp, *strictOf);
     }
-    // candidates are hidden feeds, not the user's downloads: no default trackers
-    const bool defaultListHeld =
-        !candidates.contains(BtTorrentView::idOf(hashes)) && BtAddSource::applyDefaultTrackers(atp, settings);
+    // was: none for candidates (hidden feeds); report 87: a Meta API .torrent has no announce
+    // list, without DHT nodes it found no peer
+    const bool defaultListHeld = BtAddSource::applyDefaultTrackers(atp, settings);
     const bool stopAtMetaPending = BtAddSource::applyStopAfterMetadata(atp, settings, stopAfterMetadata);
     const lt::add_torrent_params metaOf = [&atp] {
         lt::add_torrent_params p;

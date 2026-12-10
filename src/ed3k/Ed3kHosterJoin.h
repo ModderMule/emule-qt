@@ -625,6 +625,8 @@ private:
     /// Account checks for stored logins not checked lately (accountTier()); sites queries
     /// for account hosts of unknown aliases.
     void refreshAccounts();
+    /// @p s still downloads (or waits to): its hoster's login is checked every accountCheckHours
+    [[nodiscard]] static bool isActive(State s);
     /// Checks the stored login @p a in the background when its last check is @p ttlMs old.
     void checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs);
     /// The hoster @p host belongs to: its plugin's main domain once the resolver named its

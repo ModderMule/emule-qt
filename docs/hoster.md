@@ -85,8 +85,12 @@ Waiting, File removed, Needs you, No resolver, Failed. Host column tooltip: *Mir
 (2 premium with traffic left and not expired, 1 any other account, 0 none; `accountTier`), then
 links checked online before unchecked ones, else the page's order. Pasted links have no mirrors.
 
-**Account tier**: the join checks each stored login (`accountCheck`) on start, when the accounts
-change and with a link check, at most every 6 h; the manual check in Options fills the same cache.
+**Account tier**: the join checks each stored login (`accountCheck`) once on start and when the
+accounts change. After that, only logins of hosters with active downloads (any state but Paused,
+Complete, Gone, Failed) are checked again for traffic left, every `accountCheckHours` (default 3);
+the same applies to multi-hosters that take an active download's hoster. Failed checks retry
+after 30 min. Options › Accounts checks logins older than 1 h while it is shown; the manual check
+there fills the same cache.
 In memory only. A login that failed to check counts as an account (1), one found not valid as none.
 
 **Traffic total**: JD's `getTrafficMax()` is `max(left, set max)`, so a plugin that finds no total
@@ -445,6 +449,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `checkMaxPerHost` | — (YAML only) | 5 | 1-64: of them at one hoster |
 | `recheckHours` | — (YAML only) | 72 | 0-8760: a published link is checked again after this; 0 = never |
 | `reportRecheckHours` | — (YAML only) | 6 | 0-8760: 3 dead-link reports check a published link at once, at most this often; 0 = reports never check |
+| `accountCheckHours` | — (YAML only) | 3 | 0-8760: logins of hosters with active downloads (and multi-hosters taking them) checked again for traffic left; 0 = only on start and when changed |
 | `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now); a restart goes on from it instead of hashing the part file again; 0 = never saved |
 | `autoUpdate` | `ed3kHosterAutoUpdate` | on | fetch newer resolver plugins (see "Plugin updates"); Options › ed3k › Hoster, Java runtime group |
 | `autoUpdateHours` | — (YAML only) | 24 | 1-8760: manifest check interval |

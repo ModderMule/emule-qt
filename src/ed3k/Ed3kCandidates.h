@@ -16,9 +16,9 @@
 ///   torrent  | eD2K file          | the torrent's piece hashes (pieces wholly in the file, or
 ///            | file of a torrent  |   with padding): libtorrent judges what add_piece gives it
 ///
-/// One candidate per other network of a download (was: one at a time); a new one only once every
-/// one in use is proven, so a guess under test is always alone. Unproven it gets kUnproven units
-/// (eD2K parts, pieces), none another candidate fills.
+/// One candidate per other network of a download (was: one at a time), proven or not (was: a new
+/// one only once every one in use was proven). Unproven it gets kUnproven units (eD2K parts,
+/// pieces), none another candidate fills or wrote into: a verdict names one candidate only.
 /// The first unit that passes proves it, the first that fails drops it for good (refused, kept
 /// in candidates.json): its hidden download is deleted, its bytes in unproven parts are gaps
 /// again, the download goes on by its own hash. A proven one that fails later is dropped the
