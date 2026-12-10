@@ -272,7 +272,8 @@ void Ed3kHttpServe::serveMember(std::unique_ptr<Pending> p, const Member& m, std
     // only verified bytes are sent: the member is fetched first (§6.3)
     if (!fetchMember(m.root, m.size)) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: HTTP member of %1 B not fetched").arg(m.size); });
-        reply(*p, 504, {}, kPlain);
+        // was: reply(*p, 504, {}, kPlain);
+        fetchRefused(*p, m.root, m.size);
         return;
     }
     // a range waits for its blocks, the whole member for all (onTick, onMemberReady; 504 after the wait)
@@ -308,6 +309,12 @@ void Ed3kHttpServe::tooLarge(Pending& p, const ffi::Root& root, std::uint64_t si
 {
     Q_UNUSED(root) Q_UNUSED(size)
     reply(p, 403, tooLargeText(), kPlain);
+}
+
+void Ed3kHttpServe::fetchRefused(Pending& p, const ffi::Root& root, std::uint64_t size)
+{
+    Q_UNUSED(root) Q_UNUSED(size)
+    reply(p, 504, {}, kPlain);
 }
 
 QString Ed3kHttpServe::copyPath(const ffi::Root& root, std::uint64_t size) const

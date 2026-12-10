@@ -144,6 +144,8 @@ protected:
     [[nodiscard]] virtual QByteArray tooLargeText() const;
     /// A member above the fetch cap, no copy here: answered (403 tooLargeText() here).
     virtual void tooLarge(Pending& p, const ::ed3k::Root& root, std::uint64_t size);
+    /// fetchMember() refused a member within the cap (RAM budget full, not running): 504 here.
+    virtual void fetchRefused(Pending& p, const ::ed3k::Root& root, std::uint64_t size);
     /// A whole copy of @p root on disk (Ed3kJoinBase::localCopyPath here); empty: none.
     [[nodiscard]] virtual QString copyPath(const ::ed3k::Root& root, std::uint64_t size) const;
 

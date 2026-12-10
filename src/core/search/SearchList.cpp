@@ -576,14 +576,12 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
     if (parent) {
         // --- Found existing parent with same hash ---
 
-        // A file is Kad-origin only while every answer for it says so. One server that
-        // has the file itself makes it a plain server result, in either arrival order.
-        if (!parent->isKadOrigin() || !fileOwner->isKadOrigin()) {
-            clearKadOrigin(fileOwner.get());
-            clearKadOrigin(parent);
-            for (auto* child : parent->listChildren())
-                clearKadOrigin(child);
-        }
+        // Kad badge once any answer says the server found it on Kad (or a web page),
+        // in either arrival order: legacy clients re-share Kad finds to their servers
+        adoptKadOrigin(parent, *fileOwner);
+        adoptKadOrigin(fileOwner.get(), *parent);
+        for (auto* child : parent->listChildren())
+            adoptKadOrigin(child, *parent);
 
         // If parent has no children yet, create first child as copy of parent
         if (parent->listChildCount() == 0) {
@@ -1505,16 +1503,19 @@ QString SearchList::computeNameWithoutKeywords(const QString& name, const QStrin
 }
 
 // ---------------------------------------------------------------------------
-// clearKadOrigin — private; turn a Kad-origin row into a plain server result
+// adoptKadOrigin — private; carry the stronger server-found origin over
 // ---------------------------------------------------------------------------
 
-void SearchList::clearKadOrigin(SearchFile* file)
+void SearchList::adoptKadOrigin(SearchFile* file, const SearchFile& from)
 {
-    if (!file->isKadOrigin())
+    const auto rank = [](const SearchFile& f) { return f.isKadOrigin() ? (f.isWebOrigin() ? 1 : 2) : 0; };
+    if (rank(from) <= rank(*file))
         return;
-    file->setKadOrigin(false);
-    // The tag too, or a stored search would restore the flag from it
+    file->setKadOrigin(true);
+    file->setWebOrigin(from.isWebOrigin());
+    // The tag too, so a stored search restores the flag
     file->deleteTag(FT_META_NETWORK);
+    file->addTagUnique(Tag(FT_META_NETWORK, static_cast<uint32>(from.isWebOrigin() ? FT_META_NETWORK_WEB : FT_META_NETWORK_KAD)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1564,7 +1565,7 @@ void SearchList::addResultCount(uint32 searchID, const uint8* hash, uint32 count
     m_foundSourcesCount[searchID] += capped ? std::min(count, uint32{5}) : count;
 }
 
-// Before addToList: a merge may clear the Kad origin of a row a server has itself.
+// Before addToList: counts the servers that sent catalogue or Kad-origin rows themselves.
 void SearchList::noteCatalogueSender(uint32 searchID, const SearchFile& file, const Address& server)
 {
     if (!file.isMetaResult() && !file.isKadOrigin())

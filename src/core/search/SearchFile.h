@@ -259,6 +259,7 @@ public:
     void setKadOrigin(bool val) { m_kadOrigin = val; if (!val) m_webOrigin = false; }
     /// A Kad-origin row a web page offered (FT_META_NETWORK 5): web badge, not Kad's.
     [[nodiscard]] bool isWebOrigin() const { return m_webOrigin; }
+    void setWebOrigin(bool val) { m_webOrigin = val && m_kadOrigin; }
 
     /// Every answer reports the same network-wide count (Kad search, torrent swarm,
     /// Kad-origin row, ed3k row with the counts of all publishers): answers are maxed, never summed.

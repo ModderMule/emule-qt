@@ -286,6 +286,18 @@ void Ed3kMediaServer::tooLarge(Pending& p, const ffi::Root& root, std::uint64_t 
           kPlain + "Retry-After: " + QByteArray::number(kPreparingRetrySec) + "\r\nX-Ed3k-Preparing: " + QByteArray::number(done) + "\r\n");
 }
 
+void Ed3kMediaServer::fetchRefused(Pending& p, const ffi::Root& root, std::uint64_t size)
+{
+    // was: 504 always. The RAM fetch is bounded (kMemberFetchRamMax, cacheMB), so a fetchMaxMB
+    // above it gave 504 for good: large ones go to disk (Ed3kMediaFiles) as above fetchMaxMB
+    if (size < kDiskFetchFloor) {
+        reply(p, 504, {}, kPlain);
+        return;
+    }
+    logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: media member of %1 B fetched to disk: no room in RAM").arg(size); });
+    tooLarge(p, root, size);
+}
+
 QString Ed3kMediaServer::copyPath(const ffi::Root& root, std::uint64_t size) const
 {
     if (QString path = Ed3kHttpServe::copyPath(root, size); !path.isEmpty())
@@ -635,7 +647,8 @@ void Ed3kMediaServer::serveTyped(std::unique_ptr<Pending> p, const ffi::Root& ro
                 return;
             }
             if (!fetchMember(root, size)) {
-                reply(*p, 504, {}, kPlain);
+                // was: reply(*p, 504, {}, kPlain);
+                fetchRefused(*p, root, size);
                 return;
             }
             p->member = root;
@@ -680,7 +693,8 @@ void Ed3kMediaServer::serveHashBody(std::unique_ptr<Pending> p, const ffi::Root&
             return;
         }
         if (!fetchMember(root, size)) {
-            reply(*p, 504, {}, kPlain);
+            // was: reply(*p, 504, {}, kPlain);
+            fetchRefused(*p, root, size);
             return;
         }
         p->member = root;

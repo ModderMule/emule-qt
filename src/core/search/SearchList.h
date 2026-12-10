@@ -378,8 +378,9 @@ private:
     /// Compute the name-without-keywords for spam detection.
     static QString computeNameWithoutKeywords(const QString& name, const QString& fileType);
 
-    /// Drop a row's Kad-origin flag and its FT_META_NETWORK tag.
-    static void clearKadOrigin(SearchFile* file);
+    /// Give @p file the origin of @p from (flag + FT_META_NETWORK tag) when it is
+    /// stronger: Kad beats web, web beats none.
+    static void adoptKadOrigin(SearchFile* file, const SearchFile& from);
 
     /// The AICH hash a Kad result's votes agree on, if there is exactly one and enough
     /// publishers reported it. @p votes is the raw TAG_KADAICHHASHRESULT blob.

@@ -96,8 +96,8 @@ private slots:
     void addToList_newNameChildCountsItsSources();
     void resultRow_carriesTheNamesAFileGoesBy();
     void addToList_ownFilesDontCountTowardsTheLimit();
-    void addToList_kadOrigin_serverResultWins_data();
-    void addToList_kadOrigin_serverResultWins();
+    void addToList_kadOrigin_anyKadAnswerWins_data();
+    void addToList_kadOrigin_anyKadAnswerWins();
     void addToList_kadOrigin_keptWhenAllAnswersAreKad();
     void addToList_relayedCountsAreNotSummed_data();
     void addToList_relayedCountsAreNotSummed();
@@ -551,7 +551,7 @@ static bool hasNetworkTag(const SearchFile* file)
                                [](const Tag& t) { return t.nameId() == FT_META_NETWORK; });
 }
 
-void tst_SearchList::addToList_kadOrigin_serverResultWins_data()
+void tst_SearchList::addToList_kadOrigin_anyKadAnswerWins_data()
 {
     QTest::addColumn<bool>("kadFirst");
     QTest::addColumn<QString>("kadName");
@@ -564,7 +564,7 @@ void tst_SearchList::addToList_kadOrigin_serverResultWins_data()
     QTest::newRow("kad then server, other name") << true << QStringLiteral("[kad] other.avi");
 }
 
-void tst_SearchList::addToList_kadOrigin_serverResultWins()
+void tst_SearchList::addToList_kadOrigin_anyKadAnswerWins()
 {
     QFETCH(bool, kadFirst);
     QFETCH(QString, kadName);
@@ -589,16 +589,18 @@ void tst_SearchList::addToList_kadOrigin_serverResultWins()
     QCOMPARE(parent->isKadOrigin(), kadFirst);
     list.addToList(kadFirst ? own : kad);
 
+    // A legacy client re-shared the Kad find to its server: the badge stays / comes back
     qInfo() << "output: parent" << parent->fileName() << "kadOrigin =" << parent->isKadOrigin()
             << "children =" << parent->listChildCount();
-    QVERIFY(!parent->isKadOrigin());
-    QVERIFY(!hasNetworkTag(parent));
+    QVERIFY(parent->isKadOrigin());
+    QVERIFY(!parent->isWebOrigin());
+    QVERIFY(hasNetworkTag(parent));
     QVERIFY(!parent->fileName().startsWith(QLatin1Char('[')));
     QVERIFY(parent->listChildCount() >= 1);
     for (const auto* child : parent->listChildren()) {
         qInfo() << "output: child" << child->fileName() << "kadOrigin =" << child->isKadOrigin();
-        QVERIFY(!child->isKadOrigin());
-        QVERIFY(!hasNetworkTag(child));
+        QVERIFY(child->isKadOrigin());
+        QVERIFY(hasNetworkTag(child));
     }
 
 }
