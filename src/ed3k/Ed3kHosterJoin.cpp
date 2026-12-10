@@ -2233,11 +2233,11 @@ void Ed3kHosterJoin::startRootless(Entry& e)
     if (e.wholeAt >= kMinResume) {
         e.sizing = true;
         const quint32 id = e.item.id;
-        const std::uint64_t link = e.link;
+        const std::uint64_t linkId = e.link;
         const QString file = e.item.file;
-        m_writer.sizeOf(file, [this, id, link, file](qint64 size) {
+        m_writer.sizeOf(file, [this, id, linkId, file](qint64 size) {
             Entry* e = find(id);
-            if (!e || e->link != link || !e->sizing || e->item.file != file)
+            if (!e || e->link != linkId || !e->sizing || e->item.file != file)
                 return;   // the item let go of the link meanwhile
             e->sizing = false;
             const bool open = std::exchange(e->openAfterResume, false);

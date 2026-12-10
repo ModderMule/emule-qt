@@ -155,6 +155,7 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
                                switch (err.error()) {
                                case QSslError::SelfSignedCertificate:
                                case QSslError::SelfSignedCertificateInChain:
+                               case QSslError::CertificateUntrusted:   // Schannel's self-signed error
                                case QSslError::HostNameMismatch:
                                case QSslError::UnableToGetLocalIssuerCertificate:
                                case QSslError::UnableToVerifyFirstCertificate:
