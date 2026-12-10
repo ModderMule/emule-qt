@@ -1707,7 +1707,7 @@ void SharedFileList::onHashingFinished(KnownFile* file, uint64 generation)
         QMutexLocker hashLocker(&m_hashMutex);
         const UnknownFileEntry hashed = takeHashing(pathKey(file->filePath()));   // its worker is free
         // a file read OK: its volume is there (again)
-        if (!m_volumeHolds.isEmpty() && m_volumeHolds.remove(hashed.volume) > 0)
+        if (!m_volumeHolds.isEmpty() && m_volumeHolds.remove(hashed.volume))
             logInfo(QStringLiteral("Hashing on %1 goes on: a file was read").arg(hashed.volume));
         // Reject stale completions from a previous generation
         if (generation != m_generation) {
