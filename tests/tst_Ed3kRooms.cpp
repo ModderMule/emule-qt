@@ -1209,7 +1209,19 @@ void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
     // by a word, over IPC
     Ed3kRoomsBridge::setDirectory(&bd, [](const QByteArray&) { return QStringLiteral("Alice"); });
     const auto directory = [&] { return ask(&rb, IpcMessage(IpcMsgType::GetEd3kRoomDirectory, 6)).fieldMap(1); };
-    const auto rowsFound = [&] { return directory().value(QStringLiteral("rooms")).toArray(); };
+    // the official room is always a row: left out here
+    const auto rowsFound = [&] {
+        QCborArray out;
+        for (const QCborValue& r : directory().value(QStringLiteral("rooms")).toArray())
+            if (!r.toMap().value(QStringLiteral("official")).toBool())
+                out.append(r);
+        return out;
+    };
+    const auto officialRows = [&] {
+        return std::ranges::count_if(directory().value(QStringLiteral("rooms")).toArray(),
+                                     [](const QCborValue& r) { return r.toMap().value(QStringLiteral("official")).toBool(); });
+    };
+    QCOMPARE(officialRows(), 1);
     QDeadlineTimer deadline(60000);
     // the last push of a search says it ended: the GUI asks only on a push
     bool pushedSearching = false;
@@ -1225,8 +1237,12 @@ void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
     }
     // the own room at once, by a part of its title
     QVERIFY(ad.search(QStringLiteral("MALADE")));
-    QCOMPARE(ad.found().size(), std::size_t(1));
-    QVERIFY(ad.found().front().own);
+    {
+        const auto f = ad.found();
+        QCOMPARE(f.size(), std::size_t(2));   // + the official room
+        QCOMPARE(std::ranges::count_if(f, &Ed3kRoomDirectory::Found::official), 1);
+        QVERIFY(std::ranges::find_if(f, [](const auto& x) { return !x.official; })->own);
+    }
     QTRY_VERIFY_WITH_TIMEOUT(!ad.searching(), 40000);
     // file names
     QCOMPARE(eMule::ed3k::Ed3kRoomFiles::fileNameOf(QStringLiteral("eMuleQt Chat")), QStringLiteral("eMuleQt Chat emul emule emuleq.ed3kroom"));
@@ -1281,6 +1297,7 @@ void tst_Ed3kRooms::listedRoomIsFoundAndRecommended()
     QVERIFY(rowOf(ra, *room).value(QStringLiteral("recommended")).toBool());
     // §5.1: the room info held, unlisted now, beats the entry found
     QTRY_COMPARE_WITH_TIMEOUT(rowsFound().size(), 0, 10000);
+    QCOMPARE(officialRows(), 1);
     Ed3kRoomsBridge::setDirectory(nullptr);
     ad.stop();
     bd.stop();

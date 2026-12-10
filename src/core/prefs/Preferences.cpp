@@ -958,11 +958,14 @@ struct Preferences::Data {
     int btUploadSharePercent = Preferences::kDefaultBtSharePercent;
     int btMaxConnections = Preferences::kDefaultBtMaxConnections;
     int btMaxConnectionsPerTorrent = Preferences::kDefaultBtMaxConnectionsPerTorrent;
+    int btMaxUploads = Preferences::kDefaultBtMaxUploads;                         // 0 = no limit
+    int btMaxUploadsPerTorrent = Preferences::kDefaultBtMaxUploadsPerTorrent;     // 0 = no limit
     bool btPortMapping = true;
     QStringList btPublicTrackers = Preferences::defaultBtPublicTrackers();   // Torrent Creator drop-down
     // added to new public torrents (#302) and candidates; was: empty. One so a torrent without
     // trackers never hangs on DHT alone (report 87); no migration, a saved list stays
     QStringList btDefaultTrackers{QStringLiteral("udp://tracker.opentrackr.org:1337/announce")};
+    QString btWatchDir;   // .torrent watch folder, empty = off
     int btI2pMode = Preferences::kBtI2pOff;
     QString btI2pHost = QStringLiteral("127.0.0.1");
     uint16 btI2pPort = Preferences::kDefaultBtI2pSamPort;
@@ -2887,6 +2890,18 @@ void Preferences::setBtMaxConnectionsPerTorrent(int val)
     set(&Data::btMaxConnectionsPerTorrent, std::clamp(val, 2, kMaxBtConnections));
 }
 
+int Preferences::btMaxUploads() const { return get(&Data::btMaxUploads); }
+void Preferences::setBtMaxUploads(int val)
+{
+    set(&Data::btMaxUploads, std::clamp(val, 0, kMaxBtConnections));
+}
+
+int Preferences::btMaxUploadsPerTorrent() const { return get(&Data::btMaxUploadsPerTorrent); }
+void Preferences::setBtMaxUploadsPerTorrent(int val)
+{
+    set(&Data::btMaxUploadsPerTorrent, std::clamp(val, 0, kMaxBtConnections));
+}
+
 bool Preferences::btPortMapping() const { return get(&Data::btPortMapping); }
 void Preferences::setBtPortMapping(bool val) { set(&Data::btPortMapping, val); }
 
@@ -2926,6 +2941,12 @@ void Preferences::setBtPublicTrackers(const QStringList& val)
         if (const QString t = u.trimmed(); !t.isEmpty() && !out.contains(t))
             out << t;
     set(&Data::btPublicTrackers, out);
+}
+
+QString Preferences::btWatchDir() const { return get(&Data::btWatchDir); }
+void Preferences::setBtWatchDir(const QString& val)
+{
+    set(&Data::btWatchDir, sanitizeWatchDir(val, configDir(), incomingDir(), tempDirs()));
 }
 
 QStringList Preferences::btDefaultTrackers() const { return get(&Data::btDefaultTrackers); }
@@ -5078,6 +5099,9 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("btMaxConnections"), static_cast<qint64>(btMaxConnections()));
     prefs.insert(QStringLiteral("btMaxConnectionsPerTorrent"),
                  static_cast<qint64>(btMaxConnectionsPerTorrent()));
+    prefs.insert(QStringLiteral("btMaxUploads"), static_cast<qint64>(btMaxUploads()));
+    prefs.insert(QStringLiteral("btMaxUploadsPerTorrent"),
+                 static_cast<qint64>(btMaxUploadsPerTorrent()));
     prefs.insert(QStringLiteral("btPortMapping"), btPortMapping());
     prefs.insert(QStringLiteral("btI2pMode"), static_cast<qint64>(btI2pMode()));
     prefs.insert(QStringLiteral("btI2pHost"), btI2pHost());
@@ -5090,6 +5114,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("btI2pTrackers"), btI2pTrackers().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("btPublicTrackers"), btPublicTrackers().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("btDefaultTrackers"), btDefaultTrackers().join(QLatin1Char(' ')));
+    prefs.insert(QStringLiteral("btWatchDir"), btWatchDir());
     prefs.insert(QStringLiteral("btI2pRouterPort"), static_cast<qint64>(btI2pRouterPort()));
     prefs.insert(QStringLiteral("btI2pShare"), static_cast<qint64>(btI2pShare()));
     prefs.insert(QStringLiteral("btI2pBrowserProxy"), btI2pBrowserProxy());
@@ -5556,6 +5581,10 @@ void Preferences::updateFromCbor(const QCborMap& p)
             int(num("btMaxConnections", kDefaultBtMaxConnections, 2, kMaxBtConnections));
         m_data->btMaxConnectionsPerTorrent = int(num("btMaxConnectionsPerTorrent",
             kDefaultBtMaxConnectionsPerTorrent, 2, kMaxBtConnections));
+        m_data->btMaxUploads =
+            int(num("btMaxUploads", kDefaultBtMaxUploads, 0, kMaxBtConnections));
+        m_data->btMaxUploadsPerTorrent = int(num("btMaxUploadsPerTorrent",
+            kDefaultBtMaxUploadsPerTorrent, 0, kMaxBtConnections));
         m_data->btPortMapping = p.value(QStringLiteral("btPortMapping")).toBool(true);
         m_data->btI2pMode = int(num("btI2pMode", kBtI2pOff, kBtI2pOff, kBtI2pExternal));
         m_data->btI2pHost = p.value(QStringLiteral("btI2pHost")).toString(QStringLiteral("127.0.0.1"));
@@ -7100,6 +7129,10 @@ bool Preferences::load(const QString& filePath)
             m_data->btMaxConnectionsPerTorrent = std::clamp(
                 bt["maxConnectionsPerTorrent"].as<int>(m_data->btMaxConnectionsPerTorrent),
                 2, kMaxBtConnections);
+            m_data->btMaxUploads = std::clamp(
+                bt["maxUploads"].as<int>(m_data->btMaxUploads), 0, kMaxBtConnections);
+            m_data->btMaxUploadsPerTorrent = std::clamp(
+                bt["maxUploadsPerTorrent"].as<int>(m_data->btMaxUploadsPerTorrent), 0, kMaxBtConnections);
             m_data->btPortMapping = bt["portMapping"].as<bool>(m_data->btPortMapping);
             if (auto list = bt["publicTrackers"]; list && list.IsSequence()) {
                 QStringList urls;
@@ -7116,6 +7149,10 @@ bool Preferences::load(const QString& filePath)
                         urls << u;
                 m_data->btDefaultTrackers = urls;
             }
+            if (bt["watchDir"])   // sanitised as in the setter: a hand-edited file may name the temp tree
+                m_data->btWatchDir = sanitizeWatchDir(QString::fromStdString(bt["watchDir"].as<std::string>("")),
+                                                      resolveConfigDir(m_data->configDir), m_data->incomingDir,
+                                                      m_data->tempDirs);
             if (auto i2p = bt["i2p"]) {
                 m_data->btI2pMode = std::clamp(i2p["mode"].as<int>(m_data->btI2pMode), kBtI2pOff, kBtI2pExternal);
                 if (const QString host = QString::fromStdString(i2p["host"].as<std::string>("")).trimmed(); !host.isEmpty())
@@ -7355,6 +7392,7 @@ bool Preferences::load(const QString& filePath)
                     h.proxyCacheSeed = px["seed"].as<bool>(h.proxyCacheSeed);
                     h.proxyFloor = std::max(px["floor"].as<quint64>(h.proxyFloor), Ed3kHosterPrefs::kProxyPriceMin);
                     h.proxyMaxSize = px["maxSize"].as<quint64>(h.proxyMaxSize);
+                    h.proxyPartialDays = std::clamp(px["partialDays"].as<int>(h.proxyPartialDays), 0, 3650);
                     h.proxyCacheDir = QString::fromStdString(px["cacheDir"].as<std::string>(h.proxyCacheDir.toStdString())).trimmed();
                     h.proxyDeny = QString::fromStdString(px["deny"].as<std::string>(h.proxyDeny.toStdString())).trimmed();
                 }
@@ -8829,6 +8867,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "uploadSharePercent" << YAML::Value << m_data->btUploadSharePercent;
     out << YAML::Key << "maxConnections" << YAML::Value << m_data->btMaxConnections;
     out << YAML::Key << "maxConnectionsPerTorrent" << YAML::Value << m_data->btMaxConnectionsPerTorrent;
+    out << YAML::Key << "maxUploads" << YAML::Value << m_data->btMaxUploads;
+    out << YAML::Key << "maxUploadsPerTorrent" << YAML::Value << m_data->btMaxUploadsPerTorrent;
     out << YAML::Key << "portMapping" << YAML::Value << m_data->btPortMapping;
     out << YAML::Key << "publicTrackers" << YAML::Value << YAML::BeginSeq;
     for (const QString& u : m_data->btPublicTrackers)
@@ -8838,6 +8878,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     for (const QString& u : m_data->btDefaultTrackers)
         out << u.toStdString();
     out << YAML::EndSeq;
+    if (!m_data->btWatchDir.isEmpty())
+        out << YAML::Key << "watchDir" << YAML::Value << m_data->btWatchDir.toStdString();
     out << YAML::Key << "i2p" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "mode" << YAML::Value << m_data->btI2pMode;
     out << YAML::Key << "host" << YAML::Value << m_data->btI2pHost.toStdString();
@@ -9046,6 +9088,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "seed" << YAML::Value << h.proxyCacheSeed;
         out << YAML::Key << "floor" << YAML::Value << h.proxyFloor;
         out << YAML::Key << "maxSize" << YAML::Value << h.proxyMaxSize;
+        out << YAML::Key << "partialDays" << YAML::Value << h.proxyPartialDays;
         out << YAML::Key << "cacheDir" << YAML::Value << h.proxyCacheDir.toStdString();
         out << YAML::Key << "deny" << YAML::Value << h.proxyDeny.toStdString();
         out << YAML::EndMap;

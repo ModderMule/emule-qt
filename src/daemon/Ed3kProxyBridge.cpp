@@ -7,6 +7,8 @@
 #include <QCborArray>
 #include <QCoreApplication>
 
+#include <algorithm>
+
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kProxy.h"
 
@@ -142,6 +144,9 @@ QCborMap proxyCacheToCbor()
                     {QStringLiteral("whole"), b->whole()},
                     {QStringLiteral("root"), b->root ? ed3k::Ed3kProxyStore::hex(*b->root) : QString()},
                     {QStringLiteral("sold"), qint64(b->sold)},
+                    {QStringLiteral("held"), qint64(std::min(b->held(), b->size))},
+                    {QStringLiteral("fetching"), s_proxy->isFetching(b->linkId, b->size)},
+                    {QStringLiteral("served"), s_proxy->isServed(b->linkId, b->size)},
                 });
             }
         }

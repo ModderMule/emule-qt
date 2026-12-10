@@ -53,6 +53,7 @@
 #endif
 #include "panels/Ed3kOwnSetsView.h"
 #include "panels/Ed3kProxyCacheView.h"
+#include "panels/SharedHashingView.h"
 
 #include "search/SearchParams.h"
 #include "utils/Opcodes.h"
@@ -140,7 +141,7 @@ bool inIncomingTree(const QString& path)
             return false;   // hidden: not walked
         // the app's own folders below the root (with --config incoming is in the config dir)
         QStringList own = thePrefs.tempDirs();
-        own << thePrefs.configDir() << thePrefs.usenetTempDir() << thePrefs.usenetWatchDir();
+        own << thePrefs.configDir() << thePrefs.usenetTempDir() << thePrefs.usenetWatchDir() << thePrefs.btWatchDir();
         for (const QString& dir : std::as_const(own)) {
             const QString k = SharedDirState::dirKey(dir);
             if (SharedDirState::isBelowKey(k, rootKey) && (key == k || SharedDirState::isBelowKey(key, k)))
@@ -239,6 +240,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
     m_ipc = client;
     m_ownSetsView->setIpcClient(client);
     m_proxyCacheView->setIpcClient(client);
+    m_hashingView->setIpcClient(client);
     if (client && MenuDump::level() > 0 && !findChild<QTimer*>(QStringLiteral("menuDump"))) {
         auto* dump = new QTimer(this);
         dump->setObjectName(QStringLiteral("menuDump"));
@@ -280,6 +282,7 @@ void SharedFilesPanel::setIpcClient(IpcClient* client)
     connect(m_ipc, &IpcClient::sharedFileRemoved, this, &SharedFilesPanel::onSharedFileRemovedPush);
     connect(m_ipc, &IpcClient::sharedHashingChanged, this, [this](int count, int percent, qint64 secondsLeft) {
         m_hashProgress->setProgress(count, percent, secondsLeft);
+        updateHashingNode(count);
         updateRetryFailedButton();
         if (m_browseDir.isEmpty())   // a browsed folder has its own header
             showFilesCount(m_haveSnapshot ? m_model->fileCount() : 0);
@@ -432,10 +435,15 @@ void SharedFilesPanel::onFolderSelectionChanged()
     const bool ownSets = item == m_ownSetsItem;
     // Proxy cache: the hoster proxy's blobs, likewise
     const bool proxyCache = item == m_proxyCacheItem;
+    // Hashing: the hash queue, likewise
+    const bool hashing = item == m_hashingItem;
     m_listStack->setCurrentWidget(ownSets      ? static_cast<QWidget*>(m_ownSetsView)
                                   : proxyCache ? static_cast<QWidget*>(m_proxyCacheView)
+                                  : hashing    ? static_cast<QWidget*>(m_hashingView)
                                                : m_fileView);
-    m_networkBar->setEnabled(!ownSets && !proxyCache);   // filters the file list only
+    m_networkBar->setEnabled(!ownSets && !proxyCache && !hashing);   // filters the file list only
+    if (hashing)
+        return;   // the view polls while on screen
     if (ownSets) {
         m_ownSetsView->refresh();
         return;
@@ -1057,6 +1065,11 @@ QWidget* SharedFilesPanel::createTopSection()
     m_proxyCacheItem->setIcon(0, skinIcon(QStringLiteral(":/icons/FolderOpen.ico")));
     m_proxyCacheItem->setHidden(!thePrefs.hosterDownloadsOn());
 
+    // Hashing: the files being hashed or queued for it, with progress per file
+    m_hashingItem = new QTreeWidgetItem(m_allSharedItem, {tr("Hashing")});
+    m_hashingItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
+    m_hashingItem->setIcon(0, skinIcon(QStringLiteral(":/icons/StatsTime.ico")));
+
     m_allDirsItem = new QTreeWidgetItem(m_folderTree, {tr("All Directories")});
     m_allDirsItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
     m_allDirsItem->setData(0, kRoleFsItem, true);
@@ -1261,6 +1274,10 @@ QWidget* SharedFilesPanel::createTopSection()
     m_listStack->addWidget(m_ownSetsView);
     m_proxyCacheView = new Ed3kProxyCacheView;
     m_listStack->addWidget(m_proxyCacheView);
+    m_hashingView = new SharedHashingView;
+    m_listStack->addWidget(m_hashingView);
+    connect(m_hashingView, &SharedHashingView::totalChanged, this,
+            [this](qint64 total) { updateHashingNode(static_cast<int>(total)); });
     rightLayout->addWidget(m_listStack, 1);
     m_horzSplitter->addWidget(rightWidget);
 
@@ -3559,6 +3576,12 @@ void SharedFilesPanel::mergeServerNodes(const QList<std::pair<QString, QList<Fol
             item->child(i)->setIcon(0, QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon));
         applyShareState(item);
     }
+}
+
+void SharedFilesPanel::updateHashingNode(int count)
+{
+    if (m_hashingItem)
+        m_hashingItem->setText(0, count > 0 ? tr("Hashing (%1)").arg(count) : tr("Hashing"));
 }
 
 } // namespace eMule

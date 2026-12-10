@@ -12,6 +12,7 @@
 /// - askFriends(): every friend looked up in Kad (friendFind) and asked on the connection.
 ///   Not again while one runs, nor within kFriendsEveryS of the last (§5.2).
 /// - Rooms found are kept until their `listed` passes, for this run.
+/// - The official eMuleQt room (kOfficialKey) is always in found(), listed or not.
 
 #include "Ed3kFfi.h"
 #include "Ed3kRoomFiles.h"
@@ -47,6 +48,8 @@ public:
     /// an own `listed` is renewed below this (§2.1: before half of it passed)
     static constexpr std::uint64_t kRenewBelowS = 20 * 24 * 3600;
     static constexpr std::size_t kFoundMax = 2000;
+    /// the eMuleQt room, always in found() (`key=…&id=…` of its public link)
+    static constexpr const char* kOfficialKey = "key=b62rvpi4oawzn7o54efqj34k5s5d66k2yalveabg6u653pgkc7jq&id=h2id42fprwhvs";
 
     /// One room found, signed by its room key.
     struct Found {
@@ -60,6 +63,7 @@ public:
         bool kad = false;         ///< found by a search
         bool own = false;         ///< a listed room of the user, matched here
         bool marked = false;      ///< a filter list marks its publisher
+        bool official = false;    ///< the built-in eMuleQt room: always shown
         std::set<::ed3k::NodeId> friends;   ///< friends that recommend it
         QString key;              ///< key and id of the link: the same room
     };

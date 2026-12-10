@@ -45,6 +45,7 @@ class DiskWaitWatch;
 class TreeLoadSpinner;
 class Ed3kOwnSetsView;
 class Ed3kProxyCacheView;
+class SharedHashingView;
 class FilterEdit;
 class HashProgressBar;
 class IpcClient;
@@ -288,6 +289,9 @@ private:
     /// Proxy cache: the hoster proxy's blobs (shown in the stack like the own sets)
     QTreeWidgetItem* m_proxyCacheItem = nullptr;
     Ed3kProxyCacheView* m_proxyCacheView = nullptr;
+    /// Hashing: the files the core is hashing or has queued for it
+    QTreeWidgetItem* m_hashingItem = nullptr;
+    SharedHashingView* m_hashingView = nullptr;
     QStackedWidget* m_listStack = nullptr;
 
     // IPC
@@ -343,6 +347,8 @@ private:
     /// Fetch the categories and rebuild the nodes under Incoming / Incomplete Files.
     void requestCategoryNodes();
     void rebuildCategoryNodes(const QList<std::pair<QString, QString>>& categories);
+    /// "Hashing (n)" on the tree node; plain "Hashing" when the queue is empty.
+    void updateHashingNode(int count);
     /// Hashes of every file the list shows right now, in view order.
     [[nodiscard]] QStringList listedHashes() const;
 

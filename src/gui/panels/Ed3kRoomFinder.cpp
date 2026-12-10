@@ -191,6 +191,8 @@ void Ed3kRoomFinder::setFound(const QCborArray& rooms)
             kind << tr("marked by a filter list");
         item->setText(2, kind.join(QStringLiteral(", ")));
         QStringList source;
+        if (r.value(QStringLiteral("official")).toBool())
+            source << tr("official");
         if (r.value(QStringLiteral("own")).toBool())
             source << tr("own room");
         for (const QCborValue& f : r.value(QStringLiteral("friends")).toArray())
@@ -200,7 +202,7 @@ void Ed3kRoomFinder::setFound(const QCborArray& rooms)
         item->setText(3, source.join(QStringLiteral(", ")));
         item->setData(0, kSearchedRole, r.value(QStringLiteral("kad")).toBool() || r.value(QStringLiteral("own")).toBool());
         const qint64 until = r.value(QStringLiteral("until")).toInteger();
-        item->setText(4, QLocale().toString(QDateTime::fromSecsSinceEpoch(until).date(), QLocale::ShortFormat));
+        item->setText(4, until > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(until).date(), QLocale::ShortFormat) : QString());
         item->setData(4, SortRole, until);
     }
     for (QTreeWidgetItem* gone : std::as_const(held))

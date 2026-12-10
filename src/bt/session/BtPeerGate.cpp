@@ -47,14 +47,16 @@ private:
     lt::peer_connection_handle m_pc;
 };
 
+using StrictFlag = std::shared_ptr<std::atomic<bool>>;
+
 class GateTorrent final : public lt::torrent_plugin {
 public:
-    explicit GateTorrent(bool strict) : m_strict(strict) {}
+    explicit GateTorrent(StrictFlag strict) : m_strict(std::move(strict)) {}
 
     std::shared_ptr<lt::peer_plugin> new_connection(lt::peer_connection_handle const& pc) override
     {
         m_peers.push_back(pc);
-        if (m_strict.load() && !isI2p(pc))
+        if (m_strict->load() && !isI2p(pc))
             return std::make_shared<Refuse>(pc);
         return {};
     }
@@ -64,7 +66,7 @@ public:
         // network thread: drop closed connections, then the unwanted kind
         std::erase_if(m_peers, [](const lt::peer_connection_handle& pc) { return !pc.native_handle(); });
         auto which = static_cast<BtPeerGate::Drop>(m_drop.exchange(0));
-        if (m_strict.load())
+        if (m_strict->load())
             which = BtPeerGate::Drop::Direct;
         if (which == BtPeerGate::Drop::None)
             return;
@@ -74,12 +76,70 @@ public:
     }
 
     void request(BtPeerGate::Drop which) { m_drop.store(static_cast<int>(which)); }
-    void setStrict(bool on) { m_strict.store(on); }
 
 private:
     std::vector<lt::peer_connection_handle> m_peers;   ///< network thread only
     std::atomic<int> m_drop{0};
-    std::atomic<bool> m_strict;
+    StrictFlag m_strict;
+};
+
+/// ut_pex's local message id (ut_pex.cpp extension_index)
+constexpr int kUtPexMsg = 1;
+
+/// ut_pex of one connection: while strict, no ut_pex handshake and no peer list taken.
+/// An I2P peer of a mixed session may send clearnet endpoints we would dial
+class StrictPexPeer final : public lt::peer_plugin {
+public:
+    StrictPexPeer(std::shared_ptr<lt::peer_plugin> inner, StrictFlag strict)
+        : m_inner(std::move(inner)), m_strict(std::move(strict))
+    {
+    }
+    lt::string_view type() const override { return m_inner->type(); }
+    void add_handshake(lt::entry& e) override
+    {
+        if (!m_strict->load())
+            m_inner->add_handshake(e);
+    }
+    bool on_extension_handshake(lt::bdecode_node const& h) override
+    {
+        return m_strict->load() || m_inner->on_extension_handshake(h);
+    }
+    bool on_extended(int length, int msg, lt::span<char const> body) override
+    {
+        if (m_strict->load())
+            return msg == kUtPexMsg;
+        return m_inner->on_extended(length, msg, body);
+    }
+    void tick() override
+    {
+        if (!m_strict->load())
+            m_inner->tick();
+    }
+
+private:
+    std::shared_ptr<lt::peer_plugin> m_inner;
+    StrictFlag m_strict;
+};
+
+/// libtorrent's ut_pex for one torrent, held off its connections while strict
+class StrictPexTorrent final : public lt::torrent_plugin {
+public:
+    StrictPexTorrent(std::shared_ptr<lt::torrent_plugin> inner, StrictFlag strict)
+        : m_inner(std::move(inner)), m_strict(std::move(strict))
+    {
+    }
+    std::shared_ptr<lt::peer_plugin> new_connection(lt::peer_connection_handle const& pc) override
+    {
+        auto p = m_inner->new_connection(pc);
+        if (!p)
+            return {};
+        return std::make_shared<StrictPexPeer>(std::move(p), m_strict);
+    }
+    void tick() override { m_inner->tick(); }
+
+private:
+    std::shared_ptr<lt::torrent_plugin> m_inner;
+    StrictFlag m_strict;
 };
 
 /// one torrent: a v1 or v2 hash in common (a magnet's v1 before a hybrid's metadata)
@@ -94,10 +154,24 @@ struct BtPeerGate::State {
     std::mutex mutex;
     std::map<lt::info_hash_t, std::weak_ptr<GateTorrent>> torrents;
     std::vector<lt::info_hash_t> strict;
+    /// one flag per torrent, shared by its gate and its ut_pex
+    std::vector<std::pair<lt::info_hash_t, std::weak_ptr<std::atomic<bool>>>> flags;
 
     [[nodiscard]] bool isStrict(const lt::info_hash_t& h) const
     {
         return std::ranges::any_of(strict, [&h](const lt::info_hash_t& s) { return same(s, h); });
+    }
+    /// under mutex
+    [[nodiscard]] StrictFlag flagOf(const lt::info_hash_t& h)
+    {
+        std::erase_if(flags, [](const auto& e) { return e.second.expired(); });
+        for (const auto& [fh, weak] : flags)
+            if (same(fh, h))
+                if (auto f = weak.lock())
+                    return f;
+        auto f = std::make_shared<std::atomic<bool>>(isStrict(h));
+        flags.emplace_back(h, f);
+        return f;
     }
 };
 
@@ -110,7 +184,7 @@ public:
     std::shared_ptr<lt::torrent_plugin> new_torrent(lt::torrent_handle const& h, lt::client_data_t) override
     {
         std::scoped_lock lock(m_state->mutex);
-        auto t = std::make_shared<GateTorrent>(m_state->isStrict(h.info_hashes()));
+        auto t = std::make_shared<GateTorrent>(m_state->flagOf(h.info_hashes()));
         std::erase_if(m_state->torrents, [](const auto& e) { return e.second.expired(); });
         m_state->torrents[h.info_hashes()] = t;
         return t;
@@ -118,6 +192,24 @@ public:
 
 private:
     std::shared_ptr<BtPeerGate::State> m_state;
+};
+
+class PexPlugin final : public lt::plugin {
+public:
+    PexPlugin(std::shared_ptr<BtPeerGate::State> s, BtPeerGate::MakePex make) : m_state(std::move(s)), m_make(make) {}
+
+    std::shared_ptr<lt::torrent_plugin> new_torrent(lt::torrent_handle const& h, lt::client_data_t data) override
+    {
+        auto inner = m_make(h, data);
+        if (!inner)
+            return {};
+        std::scoped_lock lock(m_state->mutex);
+        return std::make_shared<StrictPexTorrent>(std::move(inner), m_state->flagOf(h.info_hashes()));
+    }
+
+private:
+    std::shared_ptr<BtPeerGate::State> m_state;
+    BtPeerGate::MakePex m_make;
 };
 
 } // namespace
@@ -130,6 +222,11 @@ BtPeerGate::BtPeerGate()
 std::shared_ptr<lt::plugin> BtPeerGate::plugin() const
 {
     return std::make_shared<GatePlugin>(m_state);
+}
+
+std::shared_ptr<lt::plugin> BtPeerGate::pexPlugin(MakePex make) const
+{
+    return std::make_shared<PexPlugin>(m_state, make);
 }
 
 void BtPeerGate::drop(const lt::info_hash_t& hashes, Drop which) const
@@ -147,10 +244,10 @@ void BtPeerGate::setStrict(const lt::info_hash_t& hashes, bool on) const
     std::erase_if(m_state->strict, [&hashes](const lt::info_hash_t& s) { return same(s, hashes); });
     if (on)
         m_state->strict.push_back(hashes);
-    for (const auto& [h, weak] : m_state->torrents)
+    for (const auto& [h, weak] : m_state->flags)
         if (same(h, hashes))
-            if (const auto t = weak.lock())
-                static_cast<GateTorrent*>(t.get())->setStrict(on);
+            if (const auto f = weak.lock())
+                f->store(on);
 }
 
 } // namespace eMule::bt

@@ -704,6 +704,7 @@ private:
     QCheckBox*      m_btStopAfterMetadataCheck = nullptr;
     QCheckBox*      m_btSelectedFileOnlyCheck = nullptr;
     QLabel*         m_btDefaultTrackersLabel = nullptr;
+    QLineEdit*      m_btWatchDirEdit = nullptr;
     QStringList     m_btDefaultTrackers;   ///< btDefaultTrackers, edited in TrackerListDialog
     QButtonGroup*   m_btShareGroup = nullptr;   ///< btShareMode: ids 0 none, 1 public, 2 all
     QPushButton*    m_btDownloadDirBrowse = nullptr;
@@ -724,6 +725,8 @@ private:
     QCheckBox*      m_btPortMappingCheck = nullptr;
     QSpinBox*       m_btMaxConnSpin = nullptr;
     QSpinBox*       m_btMaxConnPerTorrentSpin = nullptr;
+    QSpinBox*       m_btMaxUploadsSpin = nullptr;
+    QSpinBox*       m_btMaxUploadsPerTorrentSpin = nullptr;
     QSpinBox*       m_btDownShareSpin = nullptr;
     QSpinBox*       m_btUpShareSpin = nullptr;
     QLabel*         m_btGlobalLimitsLabel = nullptr;

@@ -164,17 +164,19 @@ QList<DesktopFile> desktopFiles(const QString& exePath, const QString& dataHome,
                           .arg(QLatin1String(kNzbMimeType))});
     }
     if (types.torrent) {
-        // shared-mime-info knows the type already; this only makes sure of the glob
+        // shared-mime-info knows the type already: makes sure of the glob, and shows
+        // the app (tray) donkey on .torrent files while we claim them
         files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kTorrentMimeFileName)),
                       QStringLiteral(
                           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                           "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n"
                           "  <mime-type type=\"%1\">\n"
                           "    <comment>BitTorrent seed file</comment>\n"
+                          "    <icon name=\"%2\"/>\n"
                           "    <glob pattern=\"*.torrent\"/>\n"
                           "  </mime-type>\n"
                           "</mime-info>\n")
-                          .arg(QLatin1String(kTorrentMimeType))});
+                          .arg(QLatin1String(kTorrentMimeType), QLatin1String(kDesktopId))});
     }
     if (types.dlc) {
         files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kDlcMimeFileName)),
@@ -753,12 +755,16 @@ bool isStale(FileTypes types)
     const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (dataHome.isEmpty())
         return false;
-    const DesktopFile entry = desktopFiles(exePath(), dataHome, types, s_menuEntry).constFirst();
-    QFile file(entry.path);
+    const QList<DesktopFile> wanted = desktopFiles(exePath(), dataHome, types, s_menuEntry);
+    QFile entry(wanted.constFirst().path);
     // gone: deleted by the user, not ours to put back
-    if (!file.open(QIODevice::ReadOnly))
+    if (!entry.open(QIODevice::ReadOnly))
         return false;
-    return file.readAll() != entry.contents.toUtf8();
+    // mime files too: an older release wrote them without the icon
+    return std::any_of(wanted.begin(), wanted.end(), [](const DesktopFile& want) {
+        QFile file(want.path);
+        return file.open(QIODevice::ReadOnly) && file.readAll() != want.contents.toUtf8();
+    });
 }
 
 bool applyFileTypes(FileTypes types, QString& error, bool setDefault)

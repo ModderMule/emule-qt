@@ -379,6 +379,9 @@
     <ClCompile Include="panels\Ed3kProxyCacheView.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="panels\SharedHashingView.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="panels\Ed3kRoomMediaView.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1085,6 +1088,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="panels\Ed3kProxyCacheView.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="panels\SharedHashingView.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="panels\Ed3kRoomMediaView.h">

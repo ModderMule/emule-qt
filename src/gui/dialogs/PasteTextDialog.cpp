@@ -30,8 +30,8 @@ PasteTextDialog::PasteTextDialog(const Chrome& chrome, QWidget* parent)
 
     auto* layout = new QVBoxLayout(this);
 
-    auto* label = new QLabel(chrome.label, this);
-    layout->addWidget(label);
+    m_label = new QLabel(chrome.label, this);
+    layout->addWidget(m_label);
 
     m_edit = new QPlainTextEdit(this);
     m_edit->setPlaceholderText(chrome.placeholder);
@@ -143,6 +143,20 @@ QPushButton* PasteTextDialog::addActionButton(const QString& text)
     auto* button = new QPushButton(text, this);
     m_buttonRow->insertWidget(0, button);
     return button;
+}
+
+void PasteTextDialog::replaceTextBox(QWidget* widget)
+{
+    auto* box = qobject_cast<QVBoxLayout*>(layout());
+    const int at = box->indexOf(m_edit);
+    m_edit->hide();
+    box->insertWidget(at, widget, 1);
+    m_label->setBuddy(widget);
+}
+
+void PasteTextDialog::setBoxLabel(const QString& text)
+{
+    m_label->setText(text);
 }
 
 QString PasteTextDialog::text() const

@@ -52,6 +52,15 @@ BtI2pPage::BtI2pPage(IpcClient* ipc, QWidget* parent)
     note->setWordWrap(true);
     mainLayout->addWidget(note);
 
+    // live router state, from GetBtStatus and PushBtStatus
+    auto* statusRow = new QHBoxLayout;
+    statusRow->addWidget(new QLabel(tr("Status:"), this));
+    m_statusLabel = new QLabel(this);
+    m_statusLabel->setWordWrap(true);
+    m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    statusRow->addWidget(m_statusLabel, 1);
+    mainLayout->addLayout(statusRow);
+
     // -- Router -------------------------------------------------------------
     auto* routerGroup = new QGroupBox(tr("Router"), this);
     auto* routerForm = new QFormLayout(routerGroup);
@@ -91,7 +100,8 @@ BtI2pPage::BtI2pPage(IpcClient* ipc, QWidget* parent)
     m_browserProxyPortSpin = new QSpinBox(routerGroup);
     m_browserProxyPortSpin->setRange(1, 65535);
     m_browserProxyPortSpin->setValue(Preferences::kDefaultBtI2pBrowserProxyPort);
-    m_browserProxyPortSpin->setToolTip(tr("Port of the browser proxy"));
+    m_browserProxyPortSpin->setToolTip(tr("Port of the browser proxy. With a router of your own: the port of its "
+                                          "HTTP proxy (usually 4444), used for .i2p indexers and feeds."));
     auto* proxyRow = new QHBoxLayout;
     proxyRow->addWidget(m_browserProxyCheck);
     proxyRow->addWidget(new QLabel(tr("Port:"), routerGroup));
@@ -152,10 +162,6 @@ BtI2pPage::BtI2pPage(IpcClient* ipc, QWidget* parent)
     samRow->addWidget(m_portSpin);
     routerForm->addRow(tr("SAM bridge:"), samRow);
 
-    m_statusLabel = new QLabel(routerGroup);
-    m_statusLabel->setWordWrap(true);
-    m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    routerForm->addRow(tr("Status:"), m_statusLabel);
     mainLayout->addWidget(routerGroup);
 
     // -- Torrents -----------------------------------------------------------
@@ -334,7 +340,9 @@ void BtI2pPage::updateEnabled()
     m_routerPortSpin->setEnabled(mode == Preferences::kBtI2pBundled);
     m_shareSpin->setEnabled(mode == Preferences::kBtI2pBundled);
     m_browserProxyCheck->setEnabled(mode == Preferences::kBtI2pBundled);
-    m_browserProxyPortSpin->setEnabled(mode == Preferences::kBtI2pBundled && m_browserProxyCheck->isChecked());
+    // own router: its HTTP proxy port, for .i2p indexers and feeds
+    m_browserProxyPortSpin->setEnabled((mode == Preferences::kBtI2pBundled && m_browserProxyCheck->isChecked())
+                                       || mode == Preferences::kBtI2pExternal);
     m_statusPageCheck->setEnabled(mode == Preferences::kBtI2pBundled);
     for (QWidget* w : std::initializer_list<QWidget*>{m_statusPagePortSpin, m_statusPageUserEdit, m_statusPagePassEdit})
         w->setEnabled(mode == Preferences::kBtI2pBundled && m_statusPageCheck->isChecked());
@@ -384,10 +392,11 @@ void BtI2pPage::applyStatus(const QCborMap& status)
         return;
     }
     QString text;
-    // I2pRouter::State: 0 stopped, 1 starting, 2 ready, 3 failed, 4 downloading; stopped = external router
+    // I2pRouter::State: 0 stopped, 1 starting, 2 ready, 3 failed, 4 downloading, 5 tunnels; stopped = external router
     switch (status.value(QStringLiteral("i2pRouter")).toInteger(0)) {
     case 1: text = tr("Bundled router starting..."); break;
-    case 2: text = tr("Bundled router running"); break;
+    case 2: text = tr("Bundled router ready, tunnels built"); break;
+    case 5: text = tr("Bundled router building tunnels..."); break;
     case 3: text = tr("Bundled router failed: %1").arg(status.value(QStringLiteral("i2pRouterError")).toString()); break;
     case 4:
         text = tr("Downloading the I2P router... %1%").arg(status.value(QStringLiteral("i2pRouterProgress")).toInteger(0));

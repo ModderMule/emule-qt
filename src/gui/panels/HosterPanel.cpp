@@ -43,6 +43,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCborArray>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -98,6 +99,9 @@ constexpr int kHostRole = Qt::UserRole + 4;
 constexpr int kHostsRole = Qt::UserRole + 5;
 /// ColName: fetched for an ed3k node (hoster proxy), read-only; on its package row too
 constexpr int kServedRole = Qt::UserRole + 6;
+/// Proxy cache rows (GetProxyCache): read-only items and their package, past the daemon's
+/// served ids (1 << 40 on)
+constexpr qint64 kCacheBase = qint64(1) << 41;
 /// buckets of a hoster progress bar
 constexpr int kBarBuckets = 128;
 
@@ -188,6 +192,7 @@ QString servedStateText(int state)
     case 2: return HosterPanel::tr("Waiting for the node");
     case 3: return HosterPanel::tr("Complete");
     case 4: return HosterPanel::tr("Node stopped asking");
+    case 5: return HosterPanel::tr("Partial, nobody asking");
     default: return {};
     }
 }
@@ -468,7 +473,23 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_filterBar->setRowOn(theUiState.showHosterStatusFilter());
     m_filter = m_filterBar->activeFilter();
     connect(m_filterBar, &StatusFilterBar::filterChanged, this, &HosterPanel::setFilter);
-    layout->addWidget(m_filterBar);
+    // the hoster proxy's cache (Shared Files › Proxy cache) as rows here, ext controls only
+    auto* filterRow = new QHBoxLayout;
+    filterRow->setContentsMargins(0, 0, 0, 0);
+    m_filterBar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    filterRow->addWidget(m_filterBar);
+    m_showCache = new QCheckBox(tr("Show proxy downloads"), this);
+    m_showCache->setToolTip(tr("Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only"));
+    m_showCache->setChecked(theUiState.showHosterProxyCache());
+    m_showCache->setVisible(thePrefs.showExtControls());
+    connect(m_showCache, &QCheckBox::toggled, this, [this](bool on) {
+        theUiState.setShowHosterProxyCache(on);
+        applyProxyCache(m_cacheRows);
+        pollProxyCache();
+    });
+    filterRow->addWidget(m_showCache);
+    filterRow->addStretch(1);
+    layout->addLayout(filterRow);
     updateFilterCounts();
     setAcceptDrops(true);
 
@@ -573,6 +594,9 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::hosterAccountChecked, this, &HosterPanel::onAccountChecked);
     connect(m_ipc, &IpcClient::hosterLinksExpanded, this, &HosterPanel::onLinks);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, [this](const IpcMessage& msg) { applyStatus(msg.fieldMap(0)); });
+    connect(m_ipc, &IpcClient::proxyCacheChanged, this, [this](const IpcMessage& msg) {
+        applyProxyCache(msg.fieldMap(0).value(QStringLiteral("rows")).toArray());
+    });
     m_grabber->setIpcClient(ipc);
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
     m_uploads->setIpcClient(ipc);
@@ -636,6 +660,9 @@ void HosterPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showHosterStatusFilter());
     m_textFilter->setShown(thePrefs.showExtControls());
+    m_showCache->setVisible(thePrefs.showExtControls());
+    applyProxyCache(m_cacheRows);
+    pollProxyCache();
 }
 
 void HosterPanel::addLinks(const QStringList& links, const QString& package)
@@ -866,6 +893,10 @@ void HosterPanel::refresh()
         m_bulkFill = true;
         for (const QCborValue& v : res.value(QStringLiteral("items")).toArray())
             upsert(v.toMap());
+        // cleared with the rest: made again
+        m_cacheIds.clear();
+        m_cacheAt.clear();
+        applyProxyCache(m_cacheRows);
         m_bulkFill = false;
         updateProxyFeedback();
         updateFilterCounts();
@@ -877,6 +908,8 @@ void HosterPanel::pollSources()
 {
     if (!m_ipc || !m_ipc->isConnected() || !m_enabled)
         return;
+    // fetch state and bytes of the cache move without a push
+    pollProxyCache();
     IpcMessage req(IpcMsgType::GetHosterItems);
     req.append(true);
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
@@ -941,7 +974,7 @@ void HosterPanel::upsert(const QCborMap& item)
     const qint64 pkg = item.value(QStringLiteral("packageId")).toInteger();
     const bool served = item.value(QStringLiteral("served")).toBool();
     QString pkgName = item.value(QStringLiteral("package")).toString();
-    if (served) {
+    if (served && !item.value(QStringLiteral("proxyCache")).toBool()) {
         // a node's links: named after the node
         QString node = item.value(QStringLiteral("nodeName")).toString();
         if (node.isEmpty())
@@ -949,8 +982,12 @@ void HosterPanel::upsert(const QCborMap& item)
         pkgName = tr("Hoster proxy for %1").arg(node);
     }
     QTreeWidgetItem* parent = pkg != 0 ? packageRow(pkg, pkgName) : nullptr;
-    if (parent && served)
+    if (parent && served && !parent->data(ColName, kServedRole).toBool()) {
+        // proxy packages: the toolbar's hoster icon, not a folder
+        static const QIcon hoster = skinIcon(QStringLiteral(":/icons/Hoster.ico"));
         parent->setData(ColName, kServedRole, true);
+        parent->setIcon(ColName, hoster);
+    }
     QTreeWidgetItem* row = m_rows.value(id);
     if (row && row->parent() != parent) {
         // moved between packages: take it out, put it back under the new parent
@@ -1121,7 +1158,13 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
     const bool known = it.value(QStringLiteral("verified")).toBool();
-    if (it.value(QStringLiteral("served")).toBool()) {
+    if (it.value(QStringLiteral("proxyCache")).toBool()) {
+        const QString served = servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()));
+        row->setText(ColStatus, served);
+        row->setToolTip(ColStatus, served);
+        row->setText(ColSource, tr("proxy cache"));
+        row->setToolTip(ColSource, tr("In the hoster proxy cache, read only (Shared Files, Proxy cache)"));
+    } else if (it.value(QStringLiteral("served")).toBool()) {
         // hoster proxy: fetched for an ed3k node, nothing to change here
         const QString served = servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()));
         row->setText(ColStatus, served);
@@ -1973,6 +2016,85 @@ void HosterPanel::refreshHosterIcons(const QString& host)
         update(row);
     m_hostsDelegate->clearIcons();   // package rows with several hosts
     m_tree->viewport()->update();
+}
+
+bool HosterPanel::proxyCacheShown() const
+{
+    return m_showCache && m_showCache->isChecked() && thePrefs.showExtControls();
+}
+
+void HosterPanel::pollProxyCache()
+{
+    if (!proxyCacheShown() || !m_ipc || !m_ipc->isConnected())
+        return;
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetProxyCache), [self = QPointer(this)](const IpcMessage& r) {
+        if (self && r.fieldBool(0))
+            self->applyProxyCache(r.fieldMap(1).value(QStringLiteral("rows")).toArray());
+    });
+}
+
+void HosterPanel::applyProxyCache(const QCborArray& rows)
+{
+    m_cacheRows = rows;
+    QSet<qint64> keep;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const bool bulk = m_bulkFill;
+    m_bulkFill = true;   // counts once below
+    for (const QCborValue& v : proxyCacheShown() ? rows : QCborArray{}) {
+        const QCborMap m = v.toMap();
+        // a node's row shows it already
+        if (m.value(QStringLiteral("served")).toBool())
+            continue;
+        const QString link = m.value(QStringLiteral("link")).toString();
+        const qint64 size = m.value(QStringLiteral("size")).toInteger();
+        const QString key = link + u'-' + QString::number(size);
+        qint64& id = m_cacheIds[key];
+        if (id == 0)
+            id = kCacheBase + ++m_nextCacheId;
+        keep.insert(id);
+        const bool whole = m.value(QStringLiteral("whole")).toBool();
+        const bool fetching = m.value(QStringLiteral("fetching")).toBool();
+        const qint64 held = m.value(QStringLiteral("held")).toInteger();
+        qint64 speed = 0;
+        if (const auto prev = m_cacheAt.constFind(id); fetching && prev != m_cacheAt.cend() && now > prev->second
+                                                       && held >= prev->first)
+            speed = (held - prev->first) * 1000 / (now - prev->second);
+        m_cacheAt.insert(id, {held, now});
+        QString name = m.value(QStringLiteral("name")).toString();
+        if (name.isEmpty())
+            name = link.left(16);
+        upsert(QCborMap{{QStringLiteral("id"), id},
+                        {QStringLiteral("name"), name},
+                        {QStringLiteral("host"), m.value(QStringLiteral("host"))},
+                        {QStringLiteral("size"), size},
+                        {QStringLiteral("done"), held},
+                        {QStringLiteral("speed"), speed},
+                        {QStringLiteral("state"), whole ? kStateComplete : fetching ? kStateDownloading : kStatePaused},
+                        {QStringLiteral("reason"), 0},
+                        {QStringLiteral("served"), true},
+                        {QStringLiteral("proxyCache"), true},
+                        {QStringLiteral("servedState"), whole ? 3 : fetching ? 1 : 5},
+                        {QStringLiteral("packageId"), kCacheBase},
+                        {QStringLiteral("package"), tr("Hoster proxy cache")}});
+    }
+    for (auto it = m_cacheIds.begin(); it != m_cacheIds.end();) {
+        if (keep.contains(it.value())) {
+            ++it;
+            continue;
+        }
+        const qint64 id = it.value();
+        m_cacheAt.remove(id);
+        it = m_cacheIds.erase(it);
+        const qint64 pkg = m_items.take(id).value(QStringLiteral("packageId")).toInteger();
+        delete m_rows.take(id);
+        if (pkg != 0)
+            updatePackage(pkg);
+    }
+    m_bulkFill = bulk;
+    if (!bulk) {
+        updateFilterCounts();
+        updateProxyFeedback();
+    }
 }
 
 } // namespace eMule

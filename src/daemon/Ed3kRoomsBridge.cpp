@@ -234,6 +234,7 @@ QCborMap directoryToCbor(const ed3k::Ed3kRoomDirectory& d, bool running)
             {QStringLiteral("kad"), f.kad},
             {QStringLiteral("own"), f.own},
             {QStringLiteral("marked"), f.marked},
+            {QStringLiteral("official"), f.official},
             {QStringLiteral("friends"), friends},
         });
     }

@@ -23,6 +23,7 @@
 #include <libtorrent/bdecode.hpp>
 #include <libtorrent/bencode.hpp>
 #include <libtorrent/extensions.hpp>
+#include <libtorrent/extensions/i2p_pex.hpp>
 #include <libtorrent/extensions/smart_ban.hpp>
 #include <libtorrent/extensions/ut_metadata.hpp>
 #include <libtorrent/extensions/ut_pex.hpp>
@@ -100,6 +101,9 @@ constexpr int kCountersEveryTicks = 1800;
 constexpr int kI2pNameRetryTicks = 120;
 constexpr int kHeldProbeTicks = 30;   // save folder back? looked for this often
 constexpr int kI2pNameRetries = 30;
+/// .i2p trackers announced before libtorrent's SAM session had its tunnels: asked again
+/// this often, past libtorrent's backoff (7, 15, 27, 45, 95 s...)
+constexpr int kI2pEndpointRetryTicks = 10;
 /// stop() waits this long for resume data
 constexpr qint64 kStopWaitMs = 5000;
 /// Counter samples kept for demand(): the longest rate window plus a sample
@@ -129,9 +133,11 @@ const QString kI2pOnlyFile = QStringLiteral("i2p-only.json");
 const QString kI2pListWaitFile = QStringLiteral("i2p-list-wait.json");
 /// magnets waiting for metadata before they get the default trackers (#302)
 const QString kDefaultListWaitFile = QStringLiteral("default-trackers-wait.json");
-/// what a strict I2P only torrent switches off: peers it would find in the clear
-constexpr lt::torrent_flags_t kI2pOnlyOff = lt::torrent_flags::disable_dht | lt::torrent_flags::disable_pex
-                                          | lt::torrent_flags::disable_lsd;
+/// what a strict I2P only torrent switches off: peers it would find in the clear. Not PEX:
+/// i2p_pex is its way to more I2P peers; BtPeerGate holds ut_pex off instead
+constexpr lt::torrent_flags_t kI2pOnlyOff = lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd;
+/// strict torrents of older runs had PEX off too: back on at resume
+constexpr lt::torrent_flags_t kI2pOnlyOffOld = kI2pOnlyOff | lt::torrent_flags::disable_pex;
 
 /// A torrent plugin of libtorrent as a session plugin: the explicit list of extensions.
 struct TorrentPlugin final : lt::plugin {
@@ -141,11 +147,16 @@ struct TorrentPlugin final : lt::plugin {
     Make make;
 };
 
-std::vector<std::shared_ptr<lt::plugin>> extensions(const BtSettings& s)
+std::vector<std::shared_ptr<lt::plugin>> extensions(const BtSettings& s, const BtPeerGate& gate)
 {
     std::vector<std::shared_ptr<lt::plugin>> out;
-    if (s.pex)
-        out.push_back(std::make_shared<TorrentPlugin>(&lt::create_ut_pex_plugin));
+    if (s.pex) {
+        out.push_back(gate.pexPlugin(&lt::create_ut_pex_plugin));
+#if TORRENT_USE_I2P
+        // I2P peers of I2P torrents only; the one peer source of i2pd and I2PSnark besides trackers
+        out.push_back(std::make_shared<TorrentPlugin>(&lt::create_i2p_pex_plugin));
+#endif
+    }
     out.push_back(std::make_shared<TorrentPlugin>(&lt::create_ut_metadata_plugin));
     out.push_back(std::make_shared<TorrentPlugin>(&lt::create_smart_ban_plugin));
     return out;
@@ -464,7 +475,7 @@ struct BtSession::Impl {
     QSet<QString> limitOverride;
     /// seed limits that differ from the global ones
     std::map<QString, BtTorrentOptions> seedLimits;
-    /// I2P only, also while the session mixes: no clearnet tracker, web seed, DHT, PEX or
+    /// I2P only, also while the session mixes: no clearnet tracker, web seed, DHT, ut_pex or
     /// LSD; the peer gate refuses direct peers. Back as they were when it leaves (kI2pOnlyFile)
     struct I2pOnly {
         std::vector<std::pair<std::string, int>> trackers;   ///< url, tier
@@ -527,6 +538,9 @@ struct BtSession::Impl {
     /// .i2p tracker urls by torrent SAM could not resolve (INVALID_KEY: unknown name or no
     /// lease set yet) → re-asks so far. libtorrent's backoff grows towards an hour
     std::map<QString, std::map<std::string, int>> i2pNameMisses;
+    /// .i2p tracker urls by torrent that failed with "waiting for i2p acceptor": the SAM
+    /// session was still building tunnels. Asked again until any other answer
+    std::map<QString, std::set<std::string>> i2pEndpointWaits;
     /// external_ip_alert: our address as peers, trackers and DHT see it
     QString externalIPv4;
     QString externalIPv6;
@@ -1424,6 +1438,8 @@ struct BtSession::Impl {
     void noteI2pName(const lt::alert* a);
     /// announce the remembered misses again, past libtorrent's backoff
     void retryI2pNames();
+    /// announce the trackers that waited for the SAM session again
+    void retryI2pEndpointWaits();
     /// settings as a pack, with the setRateLimits() caps over the configured ones
     [[nodiscard]] lt::settings_pack pack(const BtSettings& s) const;
     /// bytes/s of one counter over at least @p windowMs, from rateSamples
@@ -1477,11 +1493,19 @@ struct BtSession::Impl {
             r.moveProgress = w->second.progress;
         return r;
     }
+    /// upload slots per torrent for libtorrent; -1 = no limit
+    static int uploadSlots(const BtSettings& s) { return s.maxUploadsPerTorrent > 0 ? s.maxUploadsPerTorrent : -1; }
+    /// libtorrent reports -1 (no limit) back as kLtNoLimit
+    static bool sameSlots(int a, int b) { return (a <= 0 || a >= kLtNoLimit) ? (b <= 0 || b >= kLtNoLimit) : a == b; }
     /// unset or unlimited per-torrent connections → the configured default; IP filter on
     void defaultConnections(lt::add_torrent_params& atp) const
     {
         if (atp.max_connections <= 0 || atp.max_connections >= kLtNoLimit)
             atp.max_connections = settings.maxConnectionsPerTorrent;
+        // no per-torrent override: always the configured slots, also over resume data
+        // resume data keeps a torrent's own slots; else the default
+        if (atp.max_uploads <= 0 || atp.max_uploads >= kLtNoLimit)
+            atp.max_uploads = uploadSlots(settings);
         // the app's IP filter for every torrent, also one whose resume data had it off (#177)
         atp.flags |= lt::torrent_flags::apply_ip_filter;
     }
@@ -1529,7 +1553,7 @@ void BtSession::start(const BtSettings& settings)
     if (settings.networkBlocked)
         params.flags |= lt::session::paused;
     d->blockedPeers = 0;
-    params.extensions = extensions(settings);
+    params.extensions = extensions(settings, d->peerGate);
     params.extensions.push_back(BtJoinDiskIo::pumpPlugin([impl = d.get()] { return impl->io.load(); }));
     params.extensions.push_back(d->peerGate.plugin());
     params.disk_io_constructor = BtJoinDiskIo::constructor([this](BtJoinDiskIo* io) { d->io = io; });
@@ -1697,8 +1721,14 @@ void BtSession::start(const BtSettings& settings)
         BtAddSource::spreadI2pTiers(atp.trackers, atp.tracker_tiers);
         d->defaultConnections(atp);
         const lt::info_hash_t resumed = atp.ti ? atp.ti->info_hashes() : atp.info_hashes;
-        if (d->i2pOnly.contains(id))
+        if (const auto strict = d->i2pOnly.find(id); strict != d->i2pOnly.end()) {
             d->peerGate.setStrict(resumed, true);
+            if (strict->second.flagsSet & lt::torrent_flags::disable_pex) {
+                atp.flags &= ~lt::torrent_flags::disable_pex;
+                strict->second.flagsSet &= ~lt::torrent_flags::disable_pex;
+                i2pOnlyDirty = true;
+            }
+        }
         // listed (isResuming, listedId) while the probe runs
         d->resuming.insert(id);
     }
@@ -1855,6 +1885,7 @@ bool BtSession::isResuming(const QString& id) const
 void BtSession::applySettings(const BtSettings& settings)
 {
     const int oldPerTorrent = d->settings.maxConnectionsPerTorrent;
+    const int oldUploadsPerTorrent = d->settings.maxUploadsPerTorrent;
     const bool wasBlocked = d->settings.networkBlocked;
     const bool wasPreviewFirst = d->settings.previewPiecesFirst;
     if (d->settings.i2pSamHost != settings.i2pSamHost || d->settings.i2pSamPort != settings.i2pSamPort
@@ -1891,6 +1922,12 @@ void BtSession::applySettings(const BtSettings& settings)
         for (const auto& [id, h] : d->handles)
             if (h.is_valid() && h.max_connections() == oldPerTorrent)
                 h.set_max_connections(settings.maxConnectionsPerTorrent);
+    if (oldUploadsPerTorrent != settings.maxUploadsPerTorrent) {
+        const int oldSlots = oldUploadsPerTorrent > 0 ? oldUploadsPerTorrent : -1;
+        for (const auto& [id, h] : d->handles)
+            if (h.is_valid() && Impl::sameSlots(h.max_uploads(), oldSlots))
+                h.set_max_uploads(Impl::uploadSlots(settings));
+    }
 }
 
 void BtSession::setRateLimits(quint32 downKb, quint32 upKb)
@@ -2499,6 +2536,8 @@ std::optional<BtTorrentOptions> BtSession::options(const QString& id) const
     const int peers = h.max_connections();
     // 0 = the configured default per torrent
     o.maxPeers = peers <= 0 || peers >= kLtNoLimit || peers == d->settings.maxConnectionsPerTorrent ? 0 : peers;
+    const int upSlots = h.max_uploads();
+    o.maxUploads = upSlots <= 0 || upSlots >= kLtNoLimit || upSlots == d->settings.maxUploadsPerTorrent ? 0 : upSlots;
     o.i2pMode = d->i2pModeOf(id);
     return o;
 }
@@ -2519,6 +2558,7 @@ bool BtSession::setOptions(const QString& id, const BtTorrentOptions& options)
     h.set_download_limit(kbToBytes(options.downloadLimitKb));
     h.set_upload_limit(kbToBytes(options.uploadLimitKb));
     h.set_max_connections(options.maxPeers > 0 ? options.maxPeers : d->settings.maxConnectionsPerTorrent);
+    h.set_max_uploads(options.maxUploads > 0 ? options.maxUploads : Impl::uploadSlots(d->settings));
     if (options.i2pMode && *options.i2pMode != d->i2pModeOf(id))
         setI2pMode(id, *options.i2pMode);
 
@@ -3534,6 +3574,8 @@ void BtSession::tick()
     }
     if (d->ticks % kI2pNameRetryTicks == 0)
         d->retryI2pNames();
+    if (d->ticks % kI2pEndpointRetryTicks == 0)
+        d->retryI2pEndpointWaits();
     if (d->ticks % kHeldProbeTicks == 0)
         for (const QString& id : d->storageHeld.keys())
             d->probeHeld(this, id, false);
@@ -3858,6 +3900,14 @@ void BtSession::Impl::noteI2pName(const lt::alert* a)
     if (!t || !BtAddSource::isI2pTracker(t->tracker_url()))
         return;
     const QString id = resolveId(t->handle.info_hashes());
+    const bool waits = ta && ta->error == lt::errors::no_i2p_endpoint && handles.contains(id);
+    if (waits) {
+        i2pEndpointWaits[id].insert(ta->tracker_url());
+    } else if (auto it = i2pEndpointWaits.find(id); it != i2pEndpointWaits.end()) {
+        it->second.erase(t->tracker_url());
+        if (it->second.empty())
+            i2pEndpointWaits.erase(it);
+    }
     if (tr) {
         if (auto it = i2pNameMisses.find(id); it != i2pNameMisses.end()) {
             it->second.erase(t->tracker_url());
@@ -3887,6 +3937,25 @@ void BtSession::Impl::retryI2pNames()
             ++u;
         }
         it = urls.empty() ? i2pNameMisses.erase(it) : std::next(it);
+    }
+}
+
+void BtSession::Impl::retryI2pEndpointWaits()
+{
+    if (!settings.hasSam()) {
+        i2pEndpointWaits.clear();
+        return;
+    }
+    for (auto it = i2pEndpointWaits.begin(); it != i2pEndpointWaits.end();) {
+        const lt::torrent_handle h = handle(it->first);
+        if (!h.is_valid()) {
+            it = i2pEndpointWaits.erase(it);
+            continue;
+        }
+        // a fail again while tunnels still build is cheap: no network, answered at once
+        for (const std::string& url : it->second)
+            h.force_reannounce(0, url, lt::torrent_handle::ignore_min_interval);
+        ++it;
     }
 }
 
@@ -3938,7 +4007,7 @@ void BtSession::Impl::loadI2pOnly()
         for (const QJsonValue& w : o.value(QStringLiteral("webSeeds")).toArray())
             s.webSeeds.push_back(w.toString().toStdString());
         const auto flags = lt::torrent_flags_t(static_cast<std::uint64_t>(o.value(QStringLiteral("flagsSet")).toInteger()));
-        s.flagsSet = flags & kI2pOnlyOff;
+        s.flagsSet = flags & kI2pOnlyOffOld;
         i2pOnly[it.key()] = std::move(s);
     }
 }

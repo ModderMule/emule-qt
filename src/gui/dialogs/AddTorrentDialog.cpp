@@ -5,6 +5,9 @@
 #include "dialogs/AddTorrentDialog.h"
 
 #include "app/IpcClient.h"
+#include "app/SkinIcons.h"
+#include "controls/FileCheckButtons.h"
+#include "controls/TorrentFileTree.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
 #include "utils/StatusBarNotifier.h"
@@ -12,18 +15,29 @@
 #include "utils/TorrentLinks.h"
 #include "utils/ScrollMessageBox.h"
 
+#include <QCborArray>
+#include <QCborMap>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHeaderView>
 #include <QMessageBox>
 #include <QPointer>
 #include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <memory>
 
 namespace eMule {
 
 namespace {
+
+enum Column { ColName, ColSize };
+
+/// On a torrent row: its files are listed under it (else it stands for all of them)
+constexpr int kListedRole = Qt::UserRole + 10;
 
 PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode)
 {
@@ -38,7 +52,7 @@ PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode)
         ? AddTorrentDialog::tr("Paste one or more magnet:?xt=urn:btih:… links here, one per line...")
         : QString();
     c.acceptText = AddTorrentDialog::tr("Download");
-    c.defaultSize = QSize(500, 300);
+    c.defaultSize = magnets ? QSize(500, 300) : QSize(560, 480);
     c.readOnlyText = !magnets;
     c.savePathLabel = AddTorrentDialog::tr("Save to:");
     c.pausedOption = true;
@@ -76,6 +90,7 @@ AddTorrentDialog::AddTorrentDialog(IpcClient* ipc, Mode mode, const QStringList&
         for (const QString& p : items)
             names << QFileInfo(p).fileName();
         setLines(names);
+        buildFileTree();
     } else if (!items.isEmpty()) {
         setLines(items);
     } else {
@@ -112,18 +127,37 @@ void AddTorrentDialog::onAccepted()
             return;
         }
     } else {
+        m_wanted.clear();
+        QStringList noneTicked;
         for (const QString& path : std::as_const(m_paths)) {
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly)) {
+            if (!m_fileData.contains(path)) {
                 unreadable << QFileInfo(path).fileName();
                 continue;
             }
-            fileData.insert(path, file.readAll());
+            // a torrent with no file ticked is not added
+            if (QTreeWidgetItem* root = m_roots.value(path)) {
+                if (root->data(ColName, kListedRole).toBool()) {   // its files are listed
+                    if (!TorrentFileTree::anyChecked(root, ColName)) {
+                        noneTicked << root->text(ColName);
+                        continue;
+                    }
+                    if (const QList<int> wanted = TorrentFileTree::checkedFiles(root, ColName); !wanted.isEmpty())
+                        m_wanted.insert(path, wanted);
+                } else if (root->checkState(ColName) == Qt::Unchecked) {
+                    noneTicked << root->text(ColName);
+                    continue;
+                }
+            }
+            fileData.insert(path, m_fileData.value(path));
             keys << path;
         }
         if (!unreadable.isEmpty()) {
             ScrollMessageBox::warning(this, windowTitle(),
                                  tr("Cannot read:\n\n%1").arg(unreadable.join(QLatin1Char('\n'))));
+        }
+        if (keys.isEmpty() && !noneTicked.isEmpty()) {
+            QMessageBox::information(this, windowTitle(), tr("Tick at least one file to download."));
+            return;
         }
     }
 
@@ -174,6 +208,7 @@ void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QBy
     const std::optional<bool> i2pOnly = option(kI2pOption);
     const std::optional<bool> stop = option(kStopOption);
     const bool files = m_mode == Mode::Files;
+    const QHash<QString, QList<int>> wanted = m_wanted;
 
     auto added = std::make_shared<int>(0);
     auto problems = std::make_shared<QStringList>();
@@ -187,8 +222,9 @@ void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QBy
     setBusy(true);
     m_ipc->sendBatchRequest(
         keys,
-        [files, fileData, savePath, paused, i2pOnly, stop](const QString& key) {
-            return files ? gui::torrentFileRequest(fileData.value(key), savePath, paused, i2pOnly, stop)
+        [files, fileData, wanted, savePath, paused, i2pOnly, stop](const QString& key) {
+            return files ? gui::torrentFileRequest(fileData.value(key), savePath, paused, i2pOnly, stop,
+                                                   wanted.value(key))
                          : gui::magnetRequest(key, savePath, paused, i2pOnly, stop);
         },
         this,
@@ -224,6 +260,108 @@ void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QBy
             problems->append(r.dropped ? tr("Could not reach the eMule core.")
                                        : gui::btAddOutcomeText(r.outcome, titleOf(key), r.detail));
         });
+}
+
+void AddTorrentDialog::buildFileTree()
+{
+    setBoxLabel(tr("Files to download:"));
+    m_tree = new QTreeWidget(this);
+    m_tree->setColumnCount(2);
+    m_tree->setHeaderLabels({tr("File Name"), tr("Size")});
+    m_tree->setUniformRowHeights(true);
+    m_tree->header()->setStretchLastSection(false);
+    m_tree->header()->setSectionResizeMode(ColName, QHeaderView::Stretch);
+    m_tree->header()->setSectionResizeMode(ColSize, QHeaderView::ResizeToContents);
+
+    auto* box = new QWidget(this);
+    auto* boxLayout = new QVBoxLayout(box);
+    boxLayout->setContentsMargins(0, 0, 0, 0);
+    boxLayout->addWidget(m_tree, 1);
+    boxLayout->addWidget(FileCheckButtons::create(box, [this](FileCheckButtons::Bulk mode) {
+        FileCheckButtons::applyToLeaves(m_tree, ColName, mode);
+    }));
+    replaceTextBox(box);
+
+    for (const QString& path : std::as_const(m_paths)) {
+        auto* root = new QTreeWidgetItem(m_tree);
+        root->setText(ColName, QFileInfo(path).fileName());
+        root->setToolTip(ColName, QDir::toNativeSeparators(path));
+        root->setIcon(ColName, skinIcon(QStringLiteral(":/icons/Torrent.ico")));
+        root->setData(ColName, TorrentFileTree::kFileIndexRole, -1);
+        // auto tristate once the files are listed: a row with only a note under it has no state then
+        root->setFlags(root->flags() | Qt::ItemIsUserCheckable);
+        root->setCheckState(ColName, Qt::Checked);
+        m_roots.insert(path, root);
+
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            showNote(root, tr("Cannot read this file."));
+            root->setCheckState(ColName, Qt::Unchecked);
+            root->setFlags(root->flags() & ~Qt::ItemIsUserCheckable);
+            continue;
+        }
+        m_fileData.insert(path, file.readAll());
+        inspect(path);
+    }
+    if (m_tree->topLevelItemCount() == 1)
+        m_tree->expandToDepth(1);   // the torrent and its own folder
+    else
+        m_tree->expandToDepth(0);
+}
+
+void AddTorrentDialog::inspect(const QString& path)
+{
+    QTreeWidgetItem* root = m_roots.value(path);
+    if (!m_ipc || !m_ipc->isConnected()) {
+        showNote(root, tr("Not connected to the eMule core: all files download."));
+        return;
+    }
+    showNote(root, tr("Reading the file list…"));
+
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::InspectTorrentFile);
+    msg.append(QCborValue(m_fileData.value(path)));
+    const QPointer<AddTorrentDialog> self(this);
+    m_ipc->sendRequest(std::move(msg), [self, path](const Ipc::IpcMessage& reply) {
+        if (!self)
+            return;
+        QTreeWidgetItem* root = self->m_roots.value(path);
+        if (!root)
+            return;
+        if (!reply.isValid() || !reply.fieldBool(0)) {
+            // an older core or a broken file: the add says which
+            const QString why = reply.isValid() ? reply.fieldString(1) : QString();
+            self->showNote(root, why.isEmpty() ? tr("No file list: all files download.") : why);
+            return;
+        }
+        const QCborArray files = reply.fieldMap(1).value(QStringLiteral("files")).toArray();
+        const bool wasChecked = root->checkState(ColName) != Qt::Unchecked;
+        qDeleteAll(root->takeChildren());
+        self->m_tree->setSortingEnabled(false);
+        if (TorrentFileTree::appendCheckable(root, files, ColName, ColSize) == 0) {
+            self->showNote(root, tr("No file list: all files download."));
+        } else {
+            root->setData(ColName, kListedRole, true);
+            root->setFlags(root->flags() | Qt::ItemIsAutoTristate);
+            if (!wasChecked)   // unticked while reading: keep it so (reaches its files)
+                root->setCheckState(ColName, Qt::Unchecked);
+        }
+        self->m_tree->setSortingEnabled(true);
+        self->m_tree->sortByColumn(ColName, Qt::AscendingOrder);
+        root->setExpanded(true);
+        if (self->m_tree->topLevelItemCount() == 1 && root->childCount() == 1)
+            root->child(0)->setExpanded(true);   // the torrent's own folder
+    });
+}
+
+void AddTorrentDialog::showNote(QTreeWidgetItem* root, const QString& text)
+{
+    qDeleteAll(root->takeChildren());
+    auto* note = new QTreeWidgetItem(root);
+    note->setText(ColName, text);
+    note->setData(ColName, TorrentFileTree::kFileIndexRole, -1);
+    note->setForeground(ColName, palette().brush(QPalette::Disabled, QPalette::Text));
+    note->setFlags(Qt::ItemIsEnabled);
+    root->setExpanded(true);
 }
 
 } // namespace eMule

@@ -131,6 +131,12 @@ void HashingThread::runRehash(const Job& job)
     emit partFileRehashed(job.rehashFileHash, partOk, job.rehashToken);
 }
 
+QString HashingThread::currentPath() const
+{
+    QMutexLocker locker(&m_currentMutex);
+    return m_currentPath;
+}
+
 void HashingThread::run()
 {
     DiskLoadLimiter::lowerThisThread();
@@ -165,6 +171,10 @@ void HashingThread::run()
         const KnownFile::FileStamp scanned{job.scannedSize, job.scannedMtime};
         bool changedSinceScan = false;
         const QString path = job.directory + u'/' + job.filename;
+        {
+            QMutexLocker current(&m_currentMutex);
+            m_currentPath = path;
+        }
         // new files only: one read for eD2K and ed3k (a full rehash keeps what ed3k has)
         std::unique_ptr<SideHash> side;
         if (m_side && !job.fullRehash)
@@ -177,6 +187,10 @@ void HashingThread::run()
 
         // before the result is sent: the core then counts the whole file as done
         m_bytesRead.store(0, std::memory_order_relaxed);
+        {
+            QMutexLocker current(&m_currentMutex);
+            m_currentPath.clear();
+        }
 
         // Stopped mid-file: neither hashed nor failed, it is hashed at the next start
         if (m_cancel.load(std::memory_order_relaxed)) {
@@ -690,7 +704,7 @@ SharedFileList::ShareRules SharedFileList::shareRules() const
     }
     // the app's own folders stay out, wherever they sit
     QStringList own = thePrefs.tempDirs();
-    own << thePrefs.configDir() << thePrefs.usenetWatchDir();
+    own << thePrefs.configDir() << thePrefs.usenetWatchDir() << thePrefs.btWatchDir();
     for (const QString& dir : own)
         if (!dir.isEmpty())
             rules.treeExcluded.append(pathKey(QDir(dir).absolutePath()));
@@ -825,6 +839,20 @@ bool SharedFileList::excludeFile(const QString& filePath)
     }
 
     m_singleExcludedFiles.insert(fileKey, filePath);
+
+    // Still waiting for a hash: no worker time. On a worker it finishes and is
+    // dropped by onHashingFinished's shouldBeShared check
+    {
+        QMutexLocker hashLocker(&m_hashMutex);
+        for (auto& [worker, queue] : m_waitingForHash) {
+            std::erase_if(queue, [&, &tally = m_hashTally[worker]](const UnknownFileEntry& e) {
+                if (e.key != fileKey)
+                    return false;
+                tally.waiting -= hashWork(e.size);
+                return true;
+            });
+        }
+    }
 
     // It need not be in the map — it may still be hashing, or not loaded yet.
     KnownFile* shared = nullptr;
@@ -2585,6 +2613,57 @@ HashProgress SharedFileList::hashProgress() const
         progress.disks.push_back({worker, tally.done + reading, left - reading});
     }
     return progress;
+}
+
+std::vector<SharedFileList::HashQueueRow> SharedFileList::hashQueue(size_t limit) const
+{
+    std::vector<HashQueueRow> rows;
+    const auto full = [&] { return rows.size() >= limit; };
+    const auto pathOf = [](const QString& dir, const QString& name) { return dir + u'/' + name; };
+    QHash<HashingThread*, QString> reading;
+    for (HashingThread* worker : m_hashWorkers)
+        if (QString path = worker->currentPath(); !path.isEmpty())
+            reading.insert(worker, std::move(path));
+
+    // a full rehash: busy files first, then the rest
+    for (auto it = m_fullRehash.busy.cbegin(); it != m_fullRehash.busy.cend() && !full(); ++it) {
+        const QString path = pathOf(it->directory, it->filename);
+        const bool now = reading.value(it.key()) == path;
+        rows.push_back({path, it->size, now ? std::min(it.key()->bytesRead(), it->size) : 0,
+                        now ? HashQueueRow::Reading : HashQueueRow::FullRehash});
+    }
+
+    QMutexLocker hashLocker(&m_hashMutex);
+    std::vector<HashQueueRow> onWorker;
+    for (const Hashing& h : m_hashing) {
+        const QString path = pathOf(h.entry.directory, h.entry.filename);
+        if (h.worker && reading.value(h.worker) == path) {
+            if (!full())
+                rows.push_back({path, h.entry.size, std::min(h.worker->bytesRead(), h.entry.size),
+                                HashQueueRow::Reading});
+        } else {
+            onWorker.push_back({path, h.entry.size, 0, HashQueueRow::OnWorker});
+        }
+    }
+    for (HashQueueRow& row : onWorker) {
+        if (full())
+            break;
+        rows.push_back(std::move(row));
+    }
+    for (const auto& [worker, queue] : m_waitingForHash)
+        for (const UnknownFileEntry& entry : queue) {
+            if (full())
+                return rows;
+            rows.push_back({pathOf(entry.directory, entry.filename), entry.size, 0, HashQueueRow::Waiting});
+        }
+    hashLocker.unlock();
+    for (const auto& queue : m_fullRehash.waiting)
+        for (const FullRehashItem& item : queue) {
+            if (full())
+                return rows;
+            rows.push_back({pathOf(item.directory, item.filename), item.size, 0, HashQueueRow::FullRehash});
+        }
+    return rows;
 }
 
 int SharedFileList::failedHashCount() const

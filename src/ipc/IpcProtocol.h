@@ -118,6 +118,9 @@ enum class IpcMsgType : int {
                                 ///<   resolves yields an empty string, never an error.
     SetPowerShareMode    = 164, ///< [hash: string, mode: int] — PowerShareMode 0-2, -1 = as in the options
     RetryFailedHashes    = 165, ///< [] → [count] — hash the given-up files again
+    /// [limit?] → [ok, {total, rows: [{path, size, done, state}]}] — files being hashed,
+    /// read ones first; state 0 reading, 1 handed to a worker, 2 waiting, 3 full rehash
+    GetHashingFiles      = 166,
     GetFriends           = 170,
     AddFriend            = 171,  ///< [hash, name, ip, port, addr: string] — addr wins if set
     RemoveFriend         = 172,  ///< [hash, addr: string, port] — addr+port when hash empty
@@ -906,9 +909,9 @@ enum class IpcMsgType : int {
     RecheckTorrent          = 808,
     /// [id: string] -> bool
     ReannounceTorrent       = 809,
-    /// [id: string, {downloadLimitKb, uploadLimitKb, maxPeers, ratioMode,
+    /// [id: string, {downloadLimitKb, uploadLimitKb, maxPeers, maxUploads, ratioMode,
     ///  ratioPercent, seedTimeMode, seedTimeMinutes, minSeedsMode, minSeeds}] -> bool
-    /// Limits in KiB/s, 0 = none; maxPeers 0 = default; modes are BtLimitMode
+    /// Limits in KiB/s, 0 = none; maxPeers / maxUploads 0 = default; modes are BtLimitMode
     /// (0 global, 1 unlimited, 2 custom)
     SetTorrentOptions       = 810,
     /// [id: string, urls: [string]] -> bool
@@ -964,6 +967,10 @@ enum class IpcMsgType : int {
     /// GetKnownTypes numbering: 2 in the list, 3 removed complete, 4 removed unfinished (BT
     /// history, rememberCancelledFiles), 5 none or unreadable. Engine off: history only.
     GetTorrentKnownTypes    = 825,   // was RecoverTorrentArchive, now CreateArchivePreview 1237
+    /// [torrentBytes] -> [ok, BtBridge::inspectTorrent's map] or [false, error]. Parse a
+    /// .torrent without adding it: the Add Torrent dialog's file tree. `files[].index` is
+    /// what AddTorrentFile's wantedFiles names. Works with the engine off.
+    InspectTorrentFile      = 826,
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //

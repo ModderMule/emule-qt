@@ -4,6 +4,7 @@
 #include "BtIds.h"
 #include "BtSession.h"
 #include "add/BtAddSource.h"
+#include "add/BtWatchFolder.h"
 #include "session/BtSettingsMap.h"
 #include "torrent/BtTorrentView.h"
 #include "prefs/Preferences.h"
@@ -39,6 +40,7 @@ private slots:
     void inspectTorrentFile();
     void i2pSettingsMap();
     void proxySettingsMap();
+    void uploadSlotsMap();
     void i2pAddPolicy();
     void defaultTrackersPolicy();
     void defaultTrackersOnAdd();
@@ -52,6 +54,7 @@ private slots:
     void addDoesNotWait();
     void stopRightAfterAddKeepsIt();
     void removeWhileAdding();
+    void watchFolderAddsTorrents();
 };
 
 void tst_BtSmoke::constructs()
@@ -114,6 +117,17 @@ void tst_BtSmoke::bindSelectionMapsToInterfaces()
     s.networkBlocked = true;
     QCOMPARE(BtSettingsMap::listenInterfaces(s), std::string());
     QCOMPARE(BtSettingsMap::outgoingInterfaces(s), std::string());
+}
+
+// upload slots (#324): unchoke_slots_limit, 0 = no limit (-1)
+void tst_BtSmoke::uploadSlotsMap()
+{
+    BtSettings s;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), 20);
+    s.maxUploads = 7;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), 7);
+    s.maxUploads = 0;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), -1);
 }
 
 // blocked at start: the session comes up paused, unblocking resumes it
@@ -730,8 +744,8 @@ void tst_BtSmoke::i2pOnlyStrictInMixedSession()
     s.i2pMixed = true;
     s.i2pTrackers = {QStringLiteral("http://tracker.example.i2p/a")};
     const QString aside = QDir(s.stateDir).filePath(QStringLiteral("i2p-only.json"));
-    const lt::torrent_flags_t off = lt::torrent_flags::disable_dht | lt::torrent_flags::disable_pex
-                                  | lt::torrent_flags::disable_lsd;
+    // PEX stays on: i2p_pex finds I2P peers, the peer gate holds ut_pex off
+    const lt::torrent_flags_t off = lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd;
     BtSession session;
     session.start(s);
     const auto added = session.addMagnet(
@@ -756,6 +770,7 @@ void tst_BtSmoke::i2pOnlyStrictInMixedSession()
 
     session.stop();
     QCOMPARE(resumedFlags(s.stateDir) & off, off);
+    QVERIFY(!(resumedFlags(s.stateDir) & lt::torrent_flags::disable_pex));
     session.start(s);
     QTRY_VERIFY(session.options(added.id).has_value());
     QCOMPARE(session.options(added.id)->i2pMode, BtI2pMode::I2pOnly);
@@ -819,6 +834,48 @@ void tst_BtSmoke::peerFlagsChokeDirection()
     QCOMPARE(BtTorrentView::peerFlags(p), QStringLiteral("K"));
     p.flags = lt::peer_info::outgoing_connection | lt::peer_info::remote_choked;
     QCOMPARE(BtTorrentView::peerFlags(p), QStringLiteral("?"));
+}
+
+void tst_BtSmoke::watchFolderAddsTorrents()
+{
+    QTemporaryDir dir;
+    BtSettings s;
+    s.listenPort = 0;
+    s.dht = false;
+    s.lsd = false;
+    s.stateDir = dir.filePath(QStringLiteral("BT"));
+    s.downloadDir = dir.filePath(QStringLiteral("Incoming"));
+    BtSession session;
+    session.start(s);
+
+    const QDir watch(dir.filePath(QStringLiteral("Watch")));
+    QVERIFY(QDir().mkpath(watch.path()));
+    const auto put = [&watch](const QString& name, const QByteArray& data) {
+        QFile f(watch.filePath(name));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    };
+    const QByteArray torrent = QByteArray("d8:announce27:http://tracker.example/annc4:infod6:lengthi10e4:name1:a"
+                                          "12:piece lengthi16384e6:pieces20:")
+                             + QByteArray(20, 'x') + QByteArray("ee");
+    put(QStringLiteral("a.torrent"), torrent);
+    put(QStringLiteral("b.torrent"), torrent);   // the same torrent: a duplicate, not a failure
+    put(QStringLiteral("bad.torrent"), "not bencoded");
+    put(QStringLiteral("note.txt"), "left alone");
+
+    BtWatchFolder folder(&session);
+    folder.setDirectory(watch.path());
+    folder.applyPreferences();   // first sight only: may still be written
+    QVERIFY(!QFileInfo::exists(watch.filePath(QStringLiteral("_processed/a.torrent"))));
+    QTest::qWait(eMule::WatchFolder::kSettleMs + 200);
+    folder.scan();
+
+    QVERIFY(QFileInfo::exists(watch.filePath(QStringLiteral("_processed/a.torrent"))));
+    QVERIFY(QFileInfo::exists(watch.filePath(QStringLiteral("_processed/b.torrent"))));
+    QVERIFY(QFileInfo::exists(watch.filePath(QStringLiteral("_failed/bad.torrent"))));
+    QVERIFY(QFileInfo::exists(watch.filePath(QStringLiteral("note.txt"))));
+    QCOMPARE(session.torrents().size(), qsizetype(1));
+    session.stop();
 }
 
 QTEST_GUILESS_MAIN(tst_BtSmoke)

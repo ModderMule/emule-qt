@@ -67,6 +67,11 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   `btDownLimitKb`, `uploadLineKb`, `ed2kUploadBudgetKb`, `btUpLimitKb`; KB/s, 0 = unlimited.
 - Connections: `btMaxConnections` (session) and `btMaxConnectionsPerTorrent` (the default of
   every torrent; a torrent's own "max peers" 0 means this default).
+- Upload slots (#324, as qBittorrent): `btMaxUploads` → `unchoke_slots_limit` (default 20) and
+  `btMaxUploadsPerTorrent` → every torrent's `max_uploads` (default 4); 0 = no limit (-1 to
+  libtorrent). Per-torrent override `maxUploads` in Options… / the inspector's Options tab /
+  REST `PATCH /api/v1/torrents/{id}` (0 = default), kept in the resume data like `maxPeers`.
+  A changed default moves only the torrents still on the old one.
 - LSD while `bindAddress` selects an interface: off, as libtorrent binds LSD to
   `0.0.0.0:6771` regardless. YAML only: `bittorrent.lsdWhenBound: true` keeps it on.
 
@@ -216,7 +221,8 @@ Torrent options › I2P: Direct only / I2P only / I2P and direct.
 - libtorrent has one torrent flag (`i2p_torrent`) and one session switch (`allow_i2p_mixed`, Options › BitTorrent › I2P mixed mode). With mixed on, a flagged torrent also takes direct peers, clearnet trackers, DHT, PEX, LSD.
 - So "I2P only" is strict, mixed mode or not (`BtSession::Impl::I2pOnly`):
   - flag set, I2P trackers added (not on private torrents)
-  - clearnet trackers + web seeds set aside, `disable_dht|disable_pex|disable_lsd` set (only the ones not already on are remembered), peer list cleared
+  - clearnet trackers + web seeds set aside, `disable_dht|disable_lsd` set (only the ones not already on are remembered), peer list cleared
+  - PEX stays on: `i2p_pex` (I2PSnark/i2pd compatible) finds more I2P peers. `ut_pex` runs through `BtPeerGate::pexPlugin`, which skips its handshake and swallows its messages while strict (an I2P peer of a mixed session may list clearnet peers). Older strict records with `disable_pex` get PEX back at resume
   - `BtPeerGate::setStrict`: direct peers refused at handshake and dropped each tick. An incoming direct peer still reaches the shared listen port and sends the info hash first
   - clearnet trackers added while strict also go aside
   - kept in `BT/i2p-only.json`; flags + trackers in the resume data
@@ -225,6 +231,11 @@ Torrent options › I2P: Direct only / I2P only / I2P and direct.
 - Older flagged torrents without a strict record: I2P only while mixed mode is off, shown as "I2P and direct" while it is on, as before.
 - Default trackers (#302, `btDefaultTrackers`, empty by default; Options › BitTorrent › New torrents, REST `/torrents/default-trackers`): added to new public torrents in `Impl::add` (`BtAddSource::applyDefaultTrackers`, after `applyI2p`), each in a tier of its own after the torrent's (`BtTrackerEdit::ownTiers`), duplicates skipped, I2P tiers stay last. Private and I2P-flagged torrents and candidates get none. Magnet = private unknown: always waits for metadata, then added if public and not I2P only by then. Pending state: `BT/default-trackers-wait.json`, settled on resume if metadata came in. Listed torrents never change when the list does.
 - Trackers are otherwise only added by the user, except the editable I2P list. A magnet's private flag is unknown until metadata: with own trackers the list waits, public = added then, private = never. Asked-for I2P only can't wait (clearnet trackers are set aside), so the list goes in at once and comes out again if metadata says private. Pending state: `BT/i2p-list-wait.json`.
+- `.i2p` HTTP (indexers, feeds, `.torrent` links): `GuardedNetworkAccessManager::routeFor` sends every `*.i2p` host (redirect hops too) to the router's HTTP proxy, ahead of the app proxy and the bound interface. Bundled router: i2pd's HTTP proxy always runs (the browser port when that is on, else a free loopback port; `I2pRouter::httpProxy()` while SAM is open). External router: `btI2pHost` + `btI2pBrowserProxyPort` (default 4444). No router: not sent (held reply), and a redirect hop gets a dead loopback route, so the name never reaches DNS. `.i2p` requests wait at least `kI2pMinTimeoutMs` (120 s) for a lease set lookup. Set by `DaemonApp::applyI2pHttpRoute` on each router state change.
+
+## Watch folder
+
+`btWatchDir` (Options › BitTorrent › New torrents, YAML `bittorrent.watchDir`, sanitised like `usenetWatchDir`): `.torrent` files dropped there are added as from the Add button without the dialog (default save folder, I2P and stop-after-metadata defaults), then moved to `_processed/` (added or duplicate) or `_failed/` (not a torrent, over 30 MiB). `BtWatchFolder` derives `WatchFolder` (core/files), as `UsenetWatchFolder` does: settle 2 s, rescan 30 s, 3 attempts on a transient failure. Waits while the session is off. Kept out of the share like the other own folders.
 
 ## Logging
 

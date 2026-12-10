@@ -160,6 +160,7 @@
     <ClCompile Include="BtSession.cpp" />
     <ClCompile Include="BtTrackerList.cpp" />
     <ClCompile Include="add\BtAddSource.cpp" />
+    <ClCompile Include="add\BtWatchFolder.cpp" />
     <ClCompile Include="create\BtTorrentCreator.cpp" />
     <ClCompile Include="session\BtJoinDiskIo.cpp" />
     <ClCompile Include="session\BtLocateFiles.cpp" />
@@ -174,6 +175,7 @@
     <ClInclude Include="BtTrackerList.h" />
     <ClInclude Include="BtTypes.h" />
     <ClInclude Include="add\BtAddSource.h" />
+    <ClInclude Include="add\BtWatchFolder.h" />
     <ClInclude Include="session\BtJoinDiskIo.h" />
     <ClInclude Include="session\BtLocateFiles.h" />
     <ClInclude Include="session\BtStorageCheck.h" />

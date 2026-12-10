@@ -273,6 +273,10 @@ using Kind = PrefSpec::Kind;
                 "BitTorrent peer connections, all torrents together.");
     t << number("btMaxConnectionsPerTorrent", 2, Preferences::kMaxBtConnections, "",
                 "BitTorrent peer connections per torrent.");
+    t << number("btMaxUploads", 0, Preferences::kMaxBtConnections, "",
+                "BitTorrent upload slots (unchoked peers), all torrents together. 0 = no limit.");
+    t << number("btMaxUploadsPerTorrent", 0, Preferences::kMaxBtConnections, "",
+                "BitTorrent upload slots (unchoked peers) per torrent. 0 = no limit.");
     t << flag("btPortMapping", "Map the BitTorrent port with UPnP/NAT-PMP (needs port mapping on).");
     t << number("btI2pMode", 0, 2, "", "I2P for BitTorrent: 0 = off, 1 = bundled i2pd router, "
                 "2 = external router (SAM bridge at btI2pHost:btI2pPort).");

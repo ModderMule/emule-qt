@@ -91,6 +91,7 @@ private slots:
     // The click itself, through a real widget
     void clickingAnAnchorDeliversThePlainLink();
     void clickingDoesNotNavigateTheBrowser();
+    void tagFreeHtmlLineIsNotShownRaw();
 
     // Smileys (utils/Smileys.h), matched on the raw text
     void aSmileyWithAngleBracketsRenders();
@@ -370,6 +371,20 @@ void TestTextLinks::placeholderCharactersFromAPeerAreDropped()
 {
     const QString sneaky = QStringLiteral("a") + QChar(u'\uE000') + QStringLiteral("b");
     QCOMPARE(eMule::Smileys::render(sneaky), QStringLiteral("ab"));
+}
+
+/// IRC "/msg" echo " -> *NickServ* x" escapes to a line with no tag; plain append()
+/// took it for plain text and showed "-&gt;" verbatim.
+void TestTextLinks::tagFreeHtmlLineIsNotShownRaw()
+{
+    const QString html = QStringLiteral(" -> *NickServ* a & b").toHtmlEscaped();
+    QTextBrowser raw;
+    raw.append(html);
+    QVERIFY(raw.toPlainText().contains(QStringLiteral("&gt;")));   // the trap itself
+
+    QTextBrowser browser;
+    eMule::TextLinks::appendHtml(&browser, html);
+    QCOMPARE(browser.toPlainText().trimmed(), QStringLiteral("-> *NickServ* a & b"));
 }
 
 QTEST_MAIN(TestTextLinks)

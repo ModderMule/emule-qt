@@ -103,6 +103,10 @@ public:
     };
     /// Links fetched for nodes, oldest first.
     [[nodiscard]] QList<ServedRow> served() const;
+    /// A hoster open of the blob runs now (Proxy cache rows).
+    [[nodiscard]] bool isFetching(const Key& linkId, std::uint64_t size) const;
+    /// A served() row names the blob.
+    [[nodiscard]] bool isServed(const Key& linkId, std::uint64_t size) const;
     /// The user removes a blob (the engine forgets it). False: none.
     bool removeBlob(const Key& linkId, std::uint64_t size);
     /// Seeding of one blob on/off. False: none.

@@ -211,6 +211,7 @@ void Ed3kProxy::setConfig(const Ed3kHosterPrefs& prefs, bool on)
         emit cacheChanged();
     }
     m_store->setCap(prefs.proxyCache);
+    m_store->setPartialDays(prefs.proxyPartialDays);
     sweepStore();
     if (seedChanged && m_started)
         announceBlobs();
@@ -319,6 +320,18 @@ QList<Ed3kProxy::ServedRow> Ed3kProxy::served() const
         out.append(row);
     }
     return out;
+}
+
+bool Ed3kProxy::isFetching(const Key& linkId, std::uint64_t size) const
+{
+    return std::ranges::any_of(m_fetches, [&](const auto& f) {
+        return f.second.linkId == linkId && f.second.size == size && f.second.task != 0 && !f.second.done;
+    });
+}
+
+bool Ed3kProxy::isServed(const Key& linkId, std::uint64_t size) const
+{
+    return std::ranges::any_of(m_served, [&](const auto& r) { return r.second.linkId == linkId && r.second.size == size; });
 }
 
 bool Ed3kProxy::removeBlob(const Key& linkId, std::uint64_t size)

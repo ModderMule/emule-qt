@@ -161,6 +161,7 @@ const QStringList& actionNames()
         {s("downloadLimitKb"), m.value(L("downloadLimitKb")).toInteger()},
         {s("uploadLimitKb"), m.value(L("uploadLimitKb")).toInteger()},
         {s("maxPeers"), m.value(L("maxPeers")).toInteger()},
+        {s("maxUploads"), m.value(L("maxUploads")).toInteger()},
         {s("ratioMode"), mode("ratioMode")},
         {s("ratio"), static_cast<double>(m.value(L("ratioPercent")).toInteger(100)) / 100.0},
         {s("seedTimeMode"), mode("seedTimeMode")},
@@ -450,7 +451,7 @@ void WebServer::addTorrentOperations()
         Operation op = make("torrents.edit", Method::Patch, "/api/v1/torrents/{id}",
                             "Change a torrent's options",
                             "Only the fields sent change. Speed limits in KiB/s, 0 = the global "
-                            "limit; maxPeers 0 = the default. ratioMode / seedTimeMode / minSeedsMode: "
+                            "limit; maxPeers / maxUploads 0 = the default. ratioMode / seedTimeMode / minSeedsMode: "
                             "global (the preferences), unlimited (seed forever) or custom (stop at "
                             "\"ratio\" / \"seedTimeMinutes\" / \"minSeeds\" other seeds). The reply "
                             "holds the options now.");
@@ -460,6 +461,7 @@ void WebServer::addTorrentOperations()
             bodyInt(s("downloadLimitKb"), s("KiB/s; 0 = global limit.")).range(0, 1048576),
             bodyInt(s("uploadLimitKb"), s("KiB/s; 0 = global limit.")).range(0, 1048576),
             bodyInt(s("maxPeers"), s("Connections; 0 = default.")).range(0, 65535),
+            bodyInt(s("maxUploads"), s("Upload slots; 0 = default.")).range(0, 65535),
             bodyStr(s("ratioMode"), s("Seed ratio limit.")).oneOf(limitModeNames()),
             bodyNum(s("ratio"), s("Stop seeding at this ratio (custom).")).range(0.01, 1000),
             bodyStr(s("seedTimeMode"), s("Seed time limit.")).oneOf(limitModeNames()),
@@ -486,6 +488,7 @@ void WebServer::addTorrentOperations()
                 setInt("downloadLimitKb");
                 setInt("uploadLimitKb");
                 setInt("maxPeers");
+                setInt("maxUploads");
                 setMode("ratioMode");
                 setMode("seedTimeMode");
                 setInt("seedTimeMinutes");

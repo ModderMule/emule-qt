@@ -5,13 +5,16 @@
 ///
 /// Not shipped: I2pdInstaller fetches the pinned release into <config>/I2P/bin the first
 /// time it is wanted (or when a newer one is pinned). Runs i2pd as a child with its data under <config>/I2P, SAM on a free loopback port,
-/// every other client service off. Ready once the SAM port answers; libtorrent gets the
-/// bridge only then. Opt-in: an HTTP proxy for browsers, loopback by default. A crash restarts it with a growing pause.
+/// every other client service off. Tunnels once the SAM port answers (libtorrent gets the
+/// bridge from then on), Ready once a test SAM session got its tunnels. Its HTTP proxy always runs: the
+/// browsers' port when that is on (opt-in, loopback by default), else a free loopback port
+/// for the app's own .i2p fetches (indexers, feeds, .torrent links). A crash restarts it with a growing pause.
 
 #include "net/I2pdInstaller.h"
 #include "utils/SidecarProcess.h"
 
 #include <QElapsedTimer>
+#include <QNetworkProxy>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -32,6 +35,8 @@ public:
         Ready = 2,
         Failed = 3,
         Downloading = 4,
+        /// SAM answers, tunnels still building: .i2p sites not reachable yet
+        Tunnels = 5,
     };
 
     struct Config {
@@ -58,6 +63,9 @@ public:
 
     static constexpr int kReadyTimeoutMs = 90 * 1000;
     static constexpr int kPollMs = 500;
+    /// a test SAM session slower than this is dropped and retried
+    static constexpr int kTunnelTimeoutMs = 3 * 60 * 1000;
+    static constexpr int kTunnelRetryMs = 10 * 1000;
     static constexpr int kStopGraceMs = 5000;
     /// hosts.txt feeds of the bundled router's address book; i2pd.conf may override.
     /// i2pd fetches one random feed per 12 h. identiguy.i2p dropped: no lease set (#168)
@@ -121,8 +129,14 @@ public:
     void stop();
 
     [[nodiscard]] State state() const { return m_state; }
-    /// SAM port while Starting or Ready; 0 otherwise.
+    /// SAM port while Starting, Tunnels or Ready; 0 otherwise.
     [[nodiscard]] quint16 samPort() const { return m_samPort; }
+    /// SAM answers (Tunnels or Ready): libtorrent may use it
+    [[nodiscard]] bool samOpen() const { return m_state == State::Tunnels || m_state == State::Ready; }
+    /// The HTTP proxy for the app's .i2p requests while samOpen(); NoProxy otherwise.
+    [[nodiscard]] QNetworkProxy httpProxy() const;
+    /// @p config with the HTTP proxy it runs: the browsers' one, else loopback on @p freePort
+    [[nodiscard]] static Config withHttpProxy(Config config, quint16 freePort);
     /// Why it is Failed (or the last crash); English.
     [[nodiscard]] QString lastError() const { return m_error; }
     /// 0..100 while Downloading
@@ -138,6 +152,9 @@ private:
     void onInstalled(bool ok);
     void setState(State s);
     void poll();
+    /// SESSION CREATE on a transient destination: its OK = tunnels built
+    void probeTunnels();
+    void dropTunnelProbe();
     void onLine(const QByteArray& line);
     void onFinished(int exitCode, bool crashed, bool expected);
     void fail(const QString& error);
@@ -153,12 +170,17 @@ private:
     bool m_wanted = false;
     State m_state = State::Stopped;
     quint16 m_samPort = 0;
+    /// where its HTTP proxy listens: a wildcard bind is reached on loopback
+    QString m_httpProxyHost;
+    quint16 m_httpProxyPort = 0;
     QString m_error;
     QTimer m_pollTimer;
     QTimer m_restartTimer;
     QElapsedTimer m_launchedAt;
     int m_restartDelayMs = kFirstRestartMs;
     QTcpSocket* m_probe = nullptr;
+    QTcpSocket* m_tunnelProbe = nullptr;
+    QTimer m_tunnelTimer;
     I2pdInstaller m_installer;
     /// the pin whose download failed this run: an older install is used then
     QString m_failedRelease;

@@ -395,6 +395,7 @@
     <ClCompile Include="utils\SettingsUtils.cpp" />
     <ClCompile Include="files\ShareableFile.cpp" />
     <ClCompile Include="files\SharedDirWatcher.cpp" />
+    <ClCompile Include="files\WatchFolder.cpp" />
     <ClCompile Include="files\ShareDiskWorker.cpp" />
     <ClCompile Include="files\SharedFileList.cpp" />
     <ClCompile Include="net\SmtpClient.cpp" />
@@ -755,6 +756,7 @@
     <ClInclude Include="files\ShareableFile.h" />
     <ClInclude Include="files\SourceSaver.h" />
     <QtMoc Include="files\SharedDirWatcher.h" />
+    <QtMoc Include="files\WatchFolder.h" />
     <QtMoc Include="files\ShareDiskWorker.h" />
     <QtMoc Include="files\SharedFileList.h" />
     <QtMoc Include="net\SmtpClient.h" />

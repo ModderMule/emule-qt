@@ -606,6 +606,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::SetPowerShareMode: handleSetPowerShareMode(msg); break;
     case IpcMsgType::ReloadSharedFiles: handleReloadSharedFiles(msg); break;
     case IpcMsgType::RetryFailedHashes: handleRetryFailedHashes(msg); break;
+    case IpcMsgType::GetHashingFiles: handleGetHashingFiles(msg); break;
     case IpcMsgType::RehashAllSharedFiles: handleRehashAllSharedFiles(msg); break;
     case IpcMsgType::MigrateEd2kCompat:    handleMigrateEd2kCompat(msg); break;
     case IpcMsgType::GetEd2kLink:       handleGetEd2kLink(msg); break;
@@ -2020,6 +2021,30 @@ void IpcClientHandler::handleRetryFailedHashes(const IpcMessage& msg)
 {
     const int count = theApp.sharedFileList ? theApp.sharedFileList->retryFailedHashes() : 0;
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, count));
+}
+
+void IpcClientHandler::handleGetHashingFiles(const IpcMessage& msg)
+{
+    // the list is for a view: a share of 100k new files sends the head only
+    constexpr qint64 kDefaultLimit = 2000;
+    constexpr qint64 kMaxLimit = 10000;
+    const qint64 asked = msg.fieldCount() > 0 ? msg.fieldInt(0) : kDefaultLimit;
+    const auto limit = static_cast<size_t>(std::clamp<qint64>(asked > 0 ? asked : kDefaultLimit, 1, kMaxLimit));
+    QCborMap reply;
+    QCborArray rows;
+    if (theApp.sharedFileList) {
+        for (const auto& row : theApp.sharedFileList->hashQueue(limit)) {
+            QCborMap m;
+            m.insert(QStringLiteral("path"), row.path);
+            m.insert(QStringLiteral("size"), static_cast<qint64>(row.size));
+            m.insert(QStringLiteral("done"), static_cast<qint64>(row.done));
+            m.insert(QStringLiteral("state"), static_cast<int>(row.state));
+            rows.append(m);
+        }
+        reply.insert(QStringLiteral("total"), theApp.sharedFileList->getHashingCount());
+    }
+    reply.insert(QStringLiteral("rows"), rows);
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true, reply));
 }
 
 void IpcClientHandler::handleRehashAllSharedFiles(const IpcMessage& msg)
@@ -5377,6 +5402,8 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setUsenetMetaSelectedFileOnly(val.toBool());
     else if (key == QStringLiteral("usenetWatchDir"))
         thePrefs.setUsenetWatchDir(val.toString());
+    else if (key == QStringLiteral("btWatchDir"))
+        thePrefs.setBtWatchDir(val.toString());
     else if (key == QStringLiteral("indexerResultLimit"))
         thePrefs.setIndexerResultLimit(int(val.toInteger()));
     else if (key == QStringLiteral("indexerMaxPages"))
@@ -5911,6 +5938,10 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtMaxConnections(int(val.toInteger()));
     else if (key == QStringLiteral("btMaxConnectionsPerTorrent"))
         thePrefs.setBtMaxConnectionsPerTorrent(int(val.toInteger()));
+    else if (key == QStringLiteral("btMaxUploads"))
+        thePrefs.setBtMaxUploads(int(val.toInteger()));
+    else if (key == QStringLiteral("btMaxUploadsPerTorrent"))
+        thePrefs.setBtMaxUploadsPerTorrent(int(val.toInteger()));
     else if (key == QStringLiteral("btPortMapping"))
         thePrefs.setBtPortMapping(val.toBool());
     else if (key == QStringLiteral("btI2pMode"))

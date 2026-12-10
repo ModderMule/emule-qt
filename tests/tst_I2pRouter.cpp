@@ -4,6 +4,7 @@
 /// A shell script stands in for i2pd ($EMULE_I2PD): it opens the SAM port it was given.
 /// EMULE_I2PD_LIVE=1 also fetches the pinned release from GitHub.
 
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/I2pRouter.h"
 #include "net/I2pdInstaller.h"
 
@@ -16,6 +17,7 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QNetworkReply>
 #include <QTest>
 
 #include <memory>
@@ -40,7 +42,12 @@ namespace {
                 "s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
                 "s.bind((\"127.0.0.1\", int(sys.argv[1]))); s.listen(4)\n"
                 "while True:\n"
-                "    c,_=s.accept(); c.close()' \"$PORT\"\n");
+                "    c,_=s.accept(); f=c.makefile(\"rwb\", 0)\n"
+                "    for l in f:\n"
+                "        if l.startswith(b\"HELLO\"): f.write(b\"HELLO REPLY RESULT=OK VERSION=3.3\\n\")\n"
+                "        elif l.startswith(b\"SESSION CREATE\"):\n"
+                "            time.sleep(1); f.write(b\"SESSION STATUS RESULT=OK DESTINATION=x\\n\")\n"
+                "    c.close()' \"$PORT\"\n");
     } else {
         f.write("exit 3\n");
     }
@@ -90,6 +97,8 @@ class tst_I2pRouter : public QObject {
 
 private slots:
     void arguments();
+    void httpProxyAlwaysRuns();
+    void i2pHostsTakeTheRouterProxy();
     void seedAddressBook();
     void readyOnceSamAnswers();
     void crashRestartsWithPause();
@@ -214,7 +223,15 @@ void tst_I2pRouter::readyOnceSamAnswers()
     router.start(configIn(dir));
     QCOMPARE(router.state(), I2pRouter::State::Starting);
     QVERIFY(router.samPort() != 0);
+    // SAM answers first, the test session's OK comes a second later
+    QTRY_COMPARE_WITH_TIMEOUT(router.state(), I2pRouter::State::Tunnels, 15000);
+    QVERIFY(router.samOpen());
     QTRY_COMPARE_WITH_TIMEOUT(router.state(), I2pRouter::State::Ready, 15000);
+    // browser proxy off: its own loopback HTTP proxy for .i2p fetches all the same
+    const QNetworkProxy http = router.httpProxy();
+    QCOMPARE(http.type(), QNetworkProxy::HttpProxy);
+    QCOMPARE(http.hostName(), QStringLiteral("127.0.0.1"));
+    QVERIFY(http.port() != 0 && http.port() != router.samPort());
     QVERIFY(QFile::exists(dir.filePath(QStringLiteral("I2P/i2pd.conf"))));
     QVERIFY(QFile::exists(dir.filePath(QStringLiteral("I2P/tunnels.conf"))));
     QFile args(dir.filePath(QStringLiteral("args.txt")));
@@ -222,14 +239,64 @@ void tst_I2pRouter::readyOnceSamAnswers()
     const QByteArray line = args.readAll();
     QVERIFY(line.contains("--address4=10.8.0.2"));
     QVERIFY(line.contains("--port=23456"));
+    QVERIFY(line.contains(QStringLiteral("--httpproxy.port=%1").arg(http.port()).toUtf8()));
     // same config again: no restart
     const int changes = int(spy.count());
     router.start(configIn(dir));
     QCOMPARE(int(spy.count()), changes);
     router.stop();
     QCOMPARE(router.state(), I2pRouter::State::Stopped);
+    QCOMPARE(router.httpProxy().type(), QNetworkProxy::NoProxy);
     qunsetenv("EMULE_I2PD");
 #endif
+}
+
+void tst_I2pRouter::httpProxyAlwaysRuns()
+{
+    I2pRouter::Config c;
+    // browser proxy off: one on loopback at the free port
+    I2pRouter::Config run = I2pRouter::withHttpProxy(c, 41000);
+    QCOMPARE(run.browserProxyPort, quint16(41000));
+    QCOMPARE(run.browserProxyAddress, QStringLiteral("127.0.0.1"));
+    QVERIFY(I2pRouter::arguments(run, 40000, {}).contains(QStringLiteral("--httpproxy.enabled=true")));
+    // no free port: off, as before
+    QCOMPARE(I2pRouter::withHttpProxy(c, 0).browserProxyPort, quint16(0));
+    // browser proxy on: that one, bind kept
+    c.browserProxyPort = 4444;
+    c.browserProxyAddress = QStringLiteral("0.0.0.0");
+    run = I2pRouter::withHttpProxy(c, 41000);
+    QCOMPARE(run.browserProxyPort, quint16(4444));
+    QCOMPARE(run.browserProxyAddress, QStringLiteral("0.0.0.0"));
+}
+
+void tst_I2pRouter::i2pHostsTakeTheRouterProxy()
+{
+    using Nam = GuardedNetworkAccessManager;
+    Nam nam;
+    QVERIFY(Nam::isI2pHost(QStringLiteral("insulaocculta.i2p")));
+    QVERIFY(Nam::isI2pHost(QStringLiteral("ABC.b32.I2P")));
+    QVERIFY(!Nam::isI2pHost(QStringLiteral("i2p.example.org")));
+    QCOMPARE(Nam::timeoutFor(QUrl(QStringLiteral("http://x.i2p/a")), 30000), Nam::kI2pMinTimeoutMs);
+    QCOMPARE(Nam::timeoutFor(QUrl(QStringLiteral("http://example.org/a")), 30000), 30000);
+
+    // no router: a dead loopback route, never NoProxy (= a DNS lookup of the name)
+    Nam::setI2pProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    const QNetworkProxy dead = nam.routeFor(QStringLiteral("tracker.i2p"));
+    QCOMPARE(dead.type(), QNetworkProxy::HttpProxy);
+    QCOMPARE(dead.hostName(), QStringLiteral("127.0.0.1"));
+    // and a request is not sent at all
+    QNetworkReply* reply = nam.get(QNetworkRequest(QUrl(QStringLiteral("http://insulaocculta.i2p/torznab/api?t=caps"))));
+    QSignalSpy done(reply, &QNetworkReply::finished);
+    QVERIFY(done.wait(2000));
+    QCOMPARE(reply->error(), QNetworkReply::NetworkSessionFailedError);
+    reply->deleteLater();
+
+    // a router: its proxy, also ahead of the app's clearnet proxy
+    const QNetworkProxy router(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 4444);
+    Nam::setI2pProxy(router);
+    QCOMPARE(nam.routeFor(QStringLiteral("insulaocculta.i2p")), router);
+    QVERIFY(nam.routeFor(QStringLiteral("localhost")) != router);
+    Nam::setI2pProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 }
 
 void tst_I2pRouter::crashRestartsWithPause()

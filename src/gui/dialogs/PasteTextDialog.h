@@ -22,6 +22,7 @@
 class QCheckBox;
 class QComboBox;
 class QHBoxLayout;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
@@ -125,12 +126,20 @@ protected:
     /// place QDialogButtonBox gives an ActionRole button.
     QPushButton* addActionButton(const QString& text);
 
+    /// Show @p widget where the box was (the box stays, hidden: lines() and
+    /// setLines() still work). For a read-only list better shown another way.
+    void replaceTextBox(QWidget* widget);
+
+    /// Replace the label above the box.
+    void setBoxLabel(const QString& text);
+
     /// Called when the accept button is pressed. The subclass decides whether
     /// and when to accept() — neither of these dialogs can close synchronously,
     /// because both are waiting on the daemon.
     virtual void onAccepted() = 0;
 
 private:
+    QLabel* m_label = nullptr;
     QPlainTextEdit* m_edit = nullptr;
     QLineEdit* m_password = nullptr;   ///< null unless Chrome::passwordLabel was set
 

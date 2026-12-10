@@ -51,6 +51,9 @@
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>BitTorrent File</string>
+			<!-- .torrent files show the app (tray) donkey while we are the handler -->
+			<key>CFBundleTypeIconFile</key>
+			<string>Mule.icns</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>torrent</string>

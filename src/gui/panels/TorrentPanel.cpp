@@ -41,6 +41,7 @@
 #include "utils/ArgStr.h"
 
 #include <QAction>
+#include <QTimer>
 #include <QCborArray>
 #include <QApplication>
 #include <QCheckBox>
@@ -245,8 +246,17 @@ void TorrentPanel::promptAddTorrentFiles()
     const QStringList paths = QFileDialog::getOpenFileNames(
         this, tr("Add Torrent Files"), QString(),
         tr("Torrent files (*.torrent);;All files (*)"));
+    promptAddTorrentPaths(paths);
+}
+
+void TorrentPanel::promptAddTorrentPaths(const QStringList& paths)
+{
     if (paths.isEmpty())
         return;
+    if (!m_ipc || !m_ipc->isConnected()) {
+        QMessageBox::warning(this, tr("Add Torrent Files"), tr("Not connected to the eMule core."));
+        return;
+    }
     AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Files, paths, this);
     if (dlg.exec() == QDialog::Accepted)
         m_poller->refreshNow();
@@ -274,12 +284,24 @@ void TorrentPanel::promptAddTorrentData(const QString& name, const QByteArray& t
         m_poller->refreshNow();
 }
 
+void TorrentPanel::queueAddTorrentPaths(const QStringList& paths)
+{
+    const bool scheduled = !m_queuedPaths.isEmpty();
+    for (const QString& p : paths)
+        if (!m_queuedPaths.contains(p))
+            m_queuedPaths << p;
+    if (scheduled || m_queuedPaths.isEmpty())
+        return;
+    QTimer::singleShot(150, this, [this] { promptAddTorrentPaths(std::exchange(m_queuedPaths, {})); });
+}
+
 bool TorrentPanel::acceptTorrentDrop(const QMimeData* mime)
 {
     const QStringList files = gui::torrentDropFiles(mime);
     if (files.isEmpty())
         return false;
-    addTorrentFiles(files);
+    // after the drop returns: no modal dialog inside the drag (the source waits)
+    queueAddTorrentPaths(files);
     return true;
 }
 

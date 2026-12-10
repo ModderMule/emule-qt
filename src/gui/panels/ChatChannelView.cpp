@@ -51,7 +51,7 @@ void ChatChannelView::setTopicHtml(const QString& html)
 
 void ChatChannelView::append(const QString& html)
 {
-    m_log->append(html);
+    TextLinks::appendHtml(m_log, html);
 }
 
 void ChatChannelView::applyFont(const QFont& font)

@@ -24,7 +24,7 @@ class TorrentOptionsForm : public QWidget {
 
 public:
     /// One setting; a setting is one or two map keys.
-    enum Field { FieldDown = 0, FieldUp, FieldRatio, FieldSeedTime, FieldMinSeeds, FieldMaxPeers, FieldI2p, FieldCount };
+    enum Field { FieldDown = 0, FieldUp, FieldRatio, FieldSeedTime, FieldMinSeeds, FieldMaxPeers, FieldMaxUploads, FieldI2p, FieldCount };
 
     explicit TorrentOptionsForm(QWidget* parent = nullptr);
 
@@ -67,6 +67,7 @@ private:
     QComboBox* m_minSeedsMode = nullptr;
     QSpinBox* m_minSeeds = nullptr;
     QSpinBox* m_maxPeers = nullptr;
+    QSpinBox* m_maxUploads = nullptr;
     QComboBox* m_i2pMode = nullptr;
     QLabel* m_variesLabel[FieldCount] = {};
 

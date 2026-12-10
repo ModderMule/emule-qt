@@ -200,4 +200,12 @@ inline void wireLinkClicks(QTextBrowser* browser, QObject* context,
                      [fn = std::move(onLink)](const QUrl& href) { fn(fromHref(href)); });
 }
 
+/// Append one HTML line to @p browser. append() guesses HTML vs plain text
+/// (Qt::mightBeRichText) and a line without tags is shown raw: "&gt;" verbatim.
+/// The wrapping <span> forces the HTML branch.
+inline void appendHtml(QTextEdit* browser, const QString& html)
+{
+    browser->append(QStringLiteral("<span>") + html + QStringLiteral("</span>"));
+}
+
 } // namespace eMule::TextLinks

@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTcpServer>
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <utility>
 
 #ifndef Q_OS_WIN
 #include <csignal>
@@ -56,6 +58,12 @@ I2pRouter::I2pRouter(QObject* parent)
     connect(&m_pollTimer, &QTimer::timeout, this, &I2pRouter::poll);
     m_restartTimer.setSingleShot(true);
     connect(&m_restartTimer, &QTimer::timeout, this, &I2pRouter::launch);
+    // timeout of a running probe, or the pause before the next one
+    m_tunnelTimer.setSingleShot(true);
+    connect(&m_tunnelTimer, &QTimer::timeout, this, [this] {
+        dropTunnelProbe();
+        probeTunnels();
+    });
     connect(&m_proc, &SidecarProcess::lineRead, this, &I2pRouter::onLine);
     connect(&m_proc, &SidecarProcess::finished, this, &I2pRouter::onFinished);
     connect(&m_proc, &SidecarProcess::failedToStart, this, [this] {
@@ -205,6 +213,24 @@ bool I2pRouter::available() const
     return !m_binary.isEmpty() || I2pdInstaller::supported();
 }
 
+I2pRouter::Config I2pRouter::withHttpProxy(Config config, quint16 freePort)
+{
+    if (config.browserProxyPort == 0 && freePort != 0) {
+        config.browserProxyAddress = QStringLiteral("127.0.0.1");
+        config.browserProxyPort = freePort;
+    }
+    if (config.browserProxyAddress.isEmpty())
+        config.browserProxyAddress = QStringLiteral("127.0.0.1");
+    return config;
+}
+
+QNetworkProxy I2pRouter::httpProxy() const
+{
+    if (!samOpen() || m_httpProxyPort == 0)
+        return QNetworkProxy(QNetworkProxy::NoProxy);
+    return {QNetworkProxy::HttpProxy, m_httpProxyHost, m_httpProxyPort};
+}
+
 void I2pRouter::start(const Config& config)
 {
     const bool changed = !(config == m_config);
@@ -216,6 +242,7 @@ void I2pRouter::start(const Config& config)
         logTorrent(QStringLiteral("I2P: router settings changed, restarting it"));
         // onFinished launches again
         m_pollTimer.stop();
+        dropTunnelProbe();
         m_proc.stop(kStopGraceMs);
         return;
     }
@@ -237,8 +264,10 @@ void I2pRouter::stop()
         m_probe->deleteLater();
         m_probe = nullptr;
     }
+    dropTunnelProbe();
     m_proc.stop(kStopGraceMs);
     m_samPort = 0;
+    m_httpProxyPort = 0;
     m_error.clear();
     setState(State::Stopped);
 }
@@ -285,9 +314,20 @@ void I2pRouter::launch()
         fail(QStringLiteral("no free loopback port for the SAM bridge"));
         return;
     }
+    // the browsers' proxy, else one on loopback for the app alone
+    quint16 ownProxy = 0;
+    if (m_config.browserProxyPort == 0)
+        for (int i = 0; i < 3 && (ownProxy == 0 || ownProxy == m_samPort); ++i)
+            ownProxy = freeLoopbackPort();
+    const Config run = withHttpProxy(m_config, ownProxy == m_samPort ? 0 : ownProxy);
+    m_httpProxyPort = run.browserProxyPort;
+    m_httpProxyHost = run.browserProxyAddress;
+    if (const QHostAddress h(m_httpProxyHost); h == QHostAddress::AnyIPv4 || h == QHostAddress::AnyIPv6)
+        m_httpProxyHost = h == QHostAddress::AnyIPv6 ? QStringLiteral("::1") : QStringLiteral("127.0.0.1");
     m_error.clear();
-    logTorrent(QStringLiteral("I2P: starting the router, port %1, SAM on 127.0.0.1:%2").arg(m_config.routerPort).arg(m_samPort));
-    m_proc.start(m_binary, arguments(m_config, m_samPort, certs), m_config.dataDir);
+    logTorrent(QStringLiteral("I2P: starting the router, port %1, SAM on 127.0.0.1:%2, HTTP proxy on %3:%4")
+                   .arg(m_config.routerPort).arg(m_samPort).arg(m_httpProxyHost).arg(m_httpProxyPort));
+    m_proc.start(m_binary, arguments(run, m_samPort, certs), m_config.dataDir);
     m_launchedAt.start();
     m_pollTimer.start();
     // last: stateChanged re-enters start() (applyBtConfig), which must see it running.
@@ -352,14 +392,75 @@ void I2pRouter::poll()
             return;
         m_pollTimer.stop();
         m_restartDelayMs = kFirstRestartMs;
-        logTorrent(QStringLiteral("I2P: router ready after %1 s").arg(m_launchedAt.elapsed() / 1000));
-        setState(State::Ready);
+        logTorrent(QStringLiteral("I2P: SAM bridge open after %1 s, building tunnels").arg(m_launchedAt.elapsed() / 1000));
+        setState(State::Tunnels);
+        probeTunnels();
     };
     // macOS 27 emits connected() for a refused connect too, with no peer: check the port
     connect(probe, &QTcpSocket::connected, this,
             [done, probe, port = m_samPort] { done(probe->peerPort() == port); });
     connect(probe, &QTcpSocket::errorOccurred, this, [done] { done(false); });
     probe->connectToHost(QHostAddress::LocalHost, m_samPort);
+}
+
+void I2pRouter::probeTunnels()
+{
+    if (m_state != State::Tunnels || m_tunnelProbe || m_samPort == 0)
+        return;
+    m_tunnelProbe = new QTcpSocket(this);
+    QTcpSocket* sock = m_tunnelProbe;
+    m_tunnelTimer.start(kTunnelTimeoutMs);
+    const auto retry = [this] {
+        dropTunnelProbe();
+        if (m_state == State::Tunnels)
+            m_tunnelTimer.start(kTunnelRetryMs);
+    };
+    connect(sock, &QTcpSocket::connected, this, [sock] {
+        sock->write("HELLO VERSION MIN=3.1 MAX=3.3\n");
+    });
+    connect(sock, &QTcpSocket::errorOccurred, this, [this, sock, retry] {
+        if (sock == m_tunnelProbe)
+            retry();
+    });
+    connect(sock, &QTcpSocket::readyRead, this, [this, sock, retry] {
+        while (sock == m_tunnelProbe && sock->canReadLine()) {
+            const QByteArray line = sock->readLine().trimmed();
+            if (line.startsWith("HELLO REPLY")) {
+                if (!line.contains("RESULT=OK")) {
+                    retry();
+                    return;
+                }
+                // i2pd answers only once the destination's tunnels are up; the session
+                // ends with this socket. No lease set published: nobody dials it
+                const QByteArray id = "emuleqt-probe-" + QByteArray::number(QRandomGenerator::global()->generate(), 16);
+                sock->write("SESSION CREATE STYLE=STREAM ID=" + id
+                            + " DESTINATION=TRANSIENT SIGNATURE_TYPE=7"
+                              " inbound.quantity=1 outbound.quantity=1 i2cp.dontPublishLeaseSet=true\n");
+            } else if (line.startsWith("SESSION STATUS")) {
+                if (!line.contains("RESULT=OK")) {
+                    logTorrentDebug(QStringLiteral("I2P: test session refused: %1").arg(QString::fromUtf8(line.left(200))));
+                    retry();
+                    return;
+                }
+                dropTunnelProbe();
+                logTorrent(QStringLiteral("I2P: router ready, tunnels built after %1 s").arg(m_launchedAt.elapsed() / 1000));
+                setState(State::Ready);
+                return;
+            }
+        }
+    });
+    sock->connectToHost(QHostAddress::LocalHost, m_samPort);
+}
+
+void I2pRouter::dropTunnelProbe()
+{
+    m_tunnelTimer.stop();
+    if (!m_tunnelProbe)
+        return;
+    QTcpSocket* sock = std::exchange(m_tunnelProbe, nullptr);
+    sock->disconnect(this);
+    sock->abort();
+    sock->deleteLater();
 }
 
 void I2pRouter::onLine(const QByteArray& line)
@@ -381,7 +482,9 @@ void I2pRouter::onLine(const QByteArray& line)
 void I2pRouter::onFinished(int exitCode, bool crashed, bool expected)
 {
     m_pollTimer.stop();
+    dropTunnelProbe();
     m_samPort = 0;
+    m_httpProxyPort = 0;
     if (!m_wanted) {
         setState(State::Stopped);
         return;

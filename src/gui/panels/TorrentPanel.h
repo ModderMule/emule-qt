@@ -44,7 +44,7 @@ public:
 
     void setIpcClient(IpcClient* ipc);
 
-    /// Add .torrent files from disk (drop, Finder, command line), no dialog.
+    /// Add .torrent files from disk (a script's command line), no dialog.
     /// The bytes travel, not the path. @p askKnown: ask first about ones removed before.
     void addTorrentFiles(const QStringList& paths, bool askKnown = true);
 
@@ -63,10 +63,18 @@ public:
     /// Pick .torrent files, then the same save path / paused choice.
     void promptAddTorrentFiles();
 
+    /// The Add Torrent dialog (file tree, save path, paused) for .torrent files on disk.
+    void promptAddTorrentPaths(const QStringList& paths);
+
+    /// promptAddTorrentPaths shortly after: files arriving together (a Finder/Explorer
+    /// selection is one open event per file, a drop) share one dialog.
+    void queueAddTorrentPaths(const QStringList& paths);
+
     /// One .torrent's bytes (an ed3k room post) in the Add Torrent dialog; nothing added without OK.
     void promptAddTorrentData(const QString& name, const QByteArray& torrentBytes);
 
-    /// Take every local .torrent in @p mime. False when there was none.
+    /// Every local .torrent in @p mime into the Add Torrent dialog, after the drop returns.
+    /// False when there was none.
     bool acceptTorrentDrop(const QMimeData* mime);
 
     /// "Add Magnet Link…", shared with the Tools menu.
@@ -179,6 +187,7 @@ private:
 
     QCborMap m_status;
     bool m_statusKnown = false;
+    QStringList m_queuedPaths;   ///< queueAddTorrentPaths, not shown yet
 
     QPointer<TorrentDetailsDialog> m_detailsDialog;
     /// switchToSubTab() waiting for the first rows; -1 = none

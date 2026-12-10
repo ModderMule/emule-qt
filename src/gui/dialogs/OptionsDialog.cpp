@@ -6314,6 +6314,31 @@ QWidget* OptionsDialog::createBitTorrentPage()
         addLayout->addLayout(row);
         updateBtDefaultTrackersLabel();
     }
+    {
+        // .torrent watch folder (BtWatchFolder), like Usenet's for .nzb
+        auto* row = new QHBoxLayout;
+        row->addWidget(new QLabel(tr("Watch folder:"), addGroup));
+        m_btWatchDirEdit = new QLineEdit(addGroup);
+        m_btWatchDirEdit->setPlaceholderText(tr("No folder is being watched"));
+        m_btWatchDirEdit->setToolTip(
+            tr(".torrent files dropped into this folder are added with the defaults above, then "
+               "moved to its _processed folder (or _failed when unusable). A file is only read once "
+               "it has stopped changing.\n\nIt cannot be inside your temp, incoming or "
+               "configuration folders: the daemon writes there itself."));
+        row->addWidget(m_btWatchDirEdit, 1);
+        auto* browse = new QPushButton(tr("Browse…"), addGroup);
+        row->addWidget(browse);
+        addLayout->addLayout(row);
+        connect(m_btWatchDirEdit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
+        connect(browse, &QPushButton::clicked, this, [this] {
+            const QString dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Watch folder"),
+                                                                         m_btWatchDirEdit->text());
+            if (dir.isEmpty())
+                return;
+            m_btWatchDirEdit->setText(dir);
+            markDirty();
+        });
+    }
     mainLayout->addWidget(addGroup);
 
     // -- Queue --------------------------------------------------------------
@@ -6562,6 +6587,22 @@ QWidget* OptionsDialog::createBtConnectionPage()
     m_btMaxConnPerTorrentSpin->setValue(Preferences::kDefaultBtMaxConnectionsPerTorrent);
     connForm->addRow(tr("Max. connections per torrent:"), m_btMaxConnPerTorrentSpin);
 
+    // upload slots = unchoked peers, as qBittorrent (#324)
+    const auto slotSpin = [connGroup](int def, const QString& tip) {
+        auto* spin = new QSpinBox(connGroup);
+        spin->setRange(0, Preferences::kMaxBtConnections);
+        spin->setSpecialValueText(tr("No limit"));
+        spin->setValue(def);
+        spin->setToolTip(tip);
+        return spin;
+    };
+    m_btMaxUploadsSpin = slotSpin(Preferences::kDefaultBtMaxUploads,
+                                  tr("Peers uploaded to at once, all torrents together."));
+    connForm->addRow(tr("Max. upload slots:"), m_btMaxUploadsSpin);
+    m_btMaxUploadsPerTorrentSpin = slotSpin(Preferences::kDefaultBtMaxUploadsPerTorrent,
+                                            tr("Peers uploaded to at once, per torrent."));
+    connForm->addRow(tr("Max. upload slots per torrent:"), m_btMaxUploadsPerTorrentSpin);
+
     mainLayout->addWidget(connGroup);
     mainLayout->addStretch();
 
@@ -6569,6 +6610,7 @@ QWidget* OptionsDialog::createBtConnectionPage()
     for (QCheckBox* box : {m_btPortMappingCheck, m_btDhtCheck, m_btLsdCheck, m_btPexCheck, m_btAnnounceToAllCheck})
         connect(box, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     for (QSpinBox* box : {m_btPortSpin, m_btMaxConnSpin, m_btMaxConnPerTorrentSpin,
+                          m_btMaxUploadsSpin, m_btMaxUploadsPerTorrentSpin,
                           m_btDownShareSpin, m_btUpShareSpin, m_btMaxDownSpin, m_btMaxUpSpin})
         connect(box, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     // Live from the eD2K Connection page, built before this one
@@ -8406,6 +8448,8 @@ void OptionsDialog::saveSettings()
         req.append(m_btStopAfterMetadataCheck->isChecked());
         req.append(QStringLiteral("btDefaultTrackers"));
         req.append(QCborArray::fromStringList(m_btDefaultTrackers));
+        req.append(QStringLiteral("btWatchDir"));
+        req.append(m_btWatchDirEdit->text().trimmed());
         req.append(QStringLiteral("btShareMode"));
         req.append(qint64(m_btShareGroup->checkedId()));
         req.append(QStringLiteral("btMetaSelectedFileOnly"));
@@ -8440,6 +8484,10 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_btMaxConnSpin->value()));
         req.append(QStringLiteral("btMaxConnectionsPerTorrent"));
         req.append(static_cast<qint64>(m_btMaxConnPerTorrentSpin->value()));
+        req.append(QStringLiteral("btMaxUploads"));
+        req.append(static_cast<qint64>(m_btMaxUploadsSpin->value()));
+        req.append(QStringLiteral("btMaxUploadsPerTorrent"));
+        req.append(static_cast<qint64>(m_btMaxUploadsPerTorrentSpin->value()));
         req.append(QStringLiteral("btDownloadSharePercent"));
         req.append(static_cast<qint64>(m_btDownShareSpin->value()));
         req.append(QStringLiteral("btUploadSharePercent"));
@@ -9468,6 +9516,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_btStopAfterMetadataCheck->setChecked(prefs.value(QStringLiteral("btStopAfterMetadata")).toBool(false));
     m_btDefaultTrackers = Preferences::rpcUrlList(prefs.value(QStringLiteral("btDefaultTrackers")));
     updateBtDefaultTrackersLabel();
+    m_btWatchDirEdit->setText(prefs.value(QStringLiteral("btWatchDir")).toString());
     if (auto* r = m_btShareGroup->button(int(prefs.value(QStringLiteral("btShareMode")).toInteger(2))))
         r->setChecked(true);
     m_btSelectedFileOnlyCheck->setChecked(prefs.value(QStringLiteral("btMetaSelectedFileOnly")).toBool(true));
@@ -9502,6 +9551,11 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_btMaxConnPerTorrentSpin->setValue(
         int(prefs.value(QStringLiteral("btMaxConnectionsPerTorrent"))
                 .toInteger(Preferences::kDefaultBtMaxConnectionsPerTorrent)));
+    m_btMaxUploadsSpin->setValue(int(prefs.value(QStringLiteral("btMaxUploads"))
+                                         .toInteger(Preferences::kDefaultBtMaxUploads)));
+    m_btMaxUploadsPerTorrentSpin->setValue(
+        int(prefs.value(QStringLiteral("btMaxUploadsPerTorrent"))
+                .toInteger(Preferences::kDefaultBtMaxUploadsPerTorrent)));
     m_btDownShareSpin->setValue(int(prefs.value(QStringLiteral("btDownloadSharePercent"))
                                         .toInteger(Preferences::kDefaultBtSharePercent)));
     m_btUpShareSpin->setValue(int(prefs.value(QStringLiteral("btUploadSharePercent"))

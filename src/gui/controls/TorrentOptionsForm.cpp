@@ -133,6 +133,7 @@ TorrentOptionsForm::TorrentOptionsForm(QWidget* parent)
     auto* peers = new QGroupBox(tr("Peer Connections"), this);
     auto* peerForm = makeForm(peers);
     m_maxPeers = new QSpinBox(peers);
+    m_maxPeers->setObjectName(QStringLiteral("maxPeers"));
     m_maxPeers->setRange(0, 10'000);
     m_maxPeers->setSpecialValueText(tr("Default"));
     m_maxPeers->setMinimumWidth(110);
@@ -142,6 +143,20 @@ TorrentOptionsForm::TorrentOptionsForm(QWidget* parent)
     peerRow->addStretch(1);
     peerForm->addRow(tr("Maximum peers:"), peerRow);
     connect(m_maxPeers, &QSpinBox::valueChanged, this, [this] { markEdited(FieldMaxPeers); });
+    // #324: own upload slots, else BitTorrent › Connection's per-torrent value
+    m_maxUploads = new QSpinBox(peers);
+    m_maxUploads->setObjectName(QStringLiteral("maxUploads"));
+    m_maxUploads->setRange(0, 10'000);
+    m_maxUploads->setSpecialValueText(tr("Default"));
+    m_maxUploads->setMinimumWidth(110);
+    m_maxUploads->setToolTip(tr("Peers this torrent uploads to at once. Default: the value in the "
+                                "BitTorrent connection options."));
+    auto* uploadRow = new QHBoxLayout;
+    uploadRow->addWidget(m_maxUploads);
+    uploadRow->addWidget(addVariesLabel(FieldMaxUploads, peers));
+    uploadRow->addStretch(1);
+    peerForm->addRow(tr("Upload slots:"), uploadRow);
+    connect(m_maxUploads, &QSpinBox::valueChanged, this, [this] { markEdited(FieldMaxUploads); });
     m_i2pMode = new QComboBox(peers);
     m_i2pMode->addItem(tr("Direct only"), I2pDirect);
     m_i2pMode->addItem(tr("I2P only"), I2pOnly);
@@ -195,6 +210,7 @@ QCborMap TorrentOptionsForm::options() const
         {QStringLiteral("downloadLimitKb"), m_limitDown->isChecked() ? m_limitDownKb->value() : 0},
         {QStringLiteral("uploadLimitKb"), m_limitUp->isChecked() ? m_limitUpKb->value() : 0},
         {QStringLiteral("maxPeers"), m_maxPeers->value()},
+        {QStringLiteral("maxUploads"), m_maxUploads->value()},
         {QStringLiteral("ratioMode"), m_ratioMode->currentData().toInt()},
         {QStringLiteral("ratioPercent"), qRound(m_ratio100->value() * 100.0)},
         {QStringLiteral("seedTimeMode"), m_seedTimeMode->currentData().toInt()},
@@ -244,6 +260,7 @@ QList<QString> TorrentOptionsForm::keysOf(Field field)
     case FieldSeedTime: return {QStringLiteral("seedTimeMode"), QStringLiteral("seedTimeMinutes")};
     case FieldMinSeeds: return {QStringLiteral("minSeedsMode"), QStringLiteral("minSeeds")};
     case FieldMaxPeers: return {QStringLiteral("maxPeers")};
+    case FieldMaxUploads: return {QStringLiteral("maxUploads")};
     case FieldI2p: return {QStringLiteral("i2pMode")};
     case FieldCount: break;
     }
@@ -268,6 +285,7 @@ void TorrentOptionsForm::fill(const QCborMap& options)
     if (up > 0)
         m_limitUpKb->setValue(up);
     m_maxPeers->setValue(int(options.value(QStringLiteral("maxPeers")).toInteger()));
+    m_maxUploads->setValue(int(options.value(QStringLiteral("maxUploads")).toInteger()));
     selectMode(m_ratioMode, int(options.value(QStringLiteral("ratioMode")).toInteger()));
     // 0 = never set: the spin boxes keep their defaults
     if (const qint64 ratio = options.value(QStringLiteral("ratioPercent")).toInteger(); ratio > 0)

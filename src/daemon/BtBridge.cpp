@@ -204,6 +204,7 @@ QCborMap optionsToCbor(const bt::BtTorrentOptions& o)
         {QStringLiteral("downloadLimitKb"), o.downloadLimitKb},
         {QStringLiteral("uploadLimitKb"), o.uploadLimitKb},
         {QStringLiteral("maxPeers"), o.maxPeers},
+        {QStringLiteral("maxUploads"), o.maxUploads},
         {QStringLiteral("ratioMode"), static_cast<int>(o.ratioMode)},
         {QStringLiteral("ratioPercent"), o.ratioPercent},
         {QStringLiteral("seedTimeMode"), static_cast<int>(o.seedTimeMode)},
@@ -234,6 +235,7 @@ bt::BtTorrentOptions optionsFromCbor(const QCborMap& m)
     o.downloadLimitKb = perTorrent(QStringLiteral("downloadLimitKb"), thePrefs.maxDownload());
     o.uploadLimitKb = perTorrent(QStringLiteral("uploadLimitKb"), thePrefs.maxUpload());
     o.maxPeers = static_cast<int>(std::max<qint64>(0, m.value(QStringLiteral("maxPeers")).toInteger()));
+    o.maxUploads = static_cast<int>(std::clamp<qint64>(m.value(QStringLiteral("maxUploads")).toInteger(), 0, 65535));
     o.ratioMode = limitModeOf(m.value(QStringLiteral("ratioMode")).toInteger());
     o.ratioPercent = static_cast<int>(m.value(QStringLiteral("ratioPercent")).toInteger(100));
     o.seedTimeMode = limitModeOf(m.value(QStringLiteral("seedTimeMode")).toInteger());
@@ -257,6 +259,8 @@ bt::BtTorrentOptions mergeOptions(const bt::BtTorrentOptions& base, const QCborM
         o.uploadLimitKb = sent.uploadLimitKb;
     if (has("maxPeers"))
         o.maxPeers = sent.maxPeers;
+    if (has("maxUploads"))
+        o.maxUploads = sent.maxUploads;
     if (has("ratioMode"))
         o.ratioMode = sent.ratioMode;
     if (has("ratioPercent"))
@@ -744,6 +748,14 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         reply(IpcMessage::makeResult(seq, true, types));
         return true;
     }
+    if (msg.type() == IpcMsgType::InspectTorrentFile) {
+        // a parse only, no engine needed
+        QString error;
+        const QCborMap info = inspectTorrent(msg.field(0).toByteArray(), error);
+        reply(info.isEmpty() ? IpcMessage::makeResult(seq, false, QCborValue(error))
+                             : IpcMessage::makeResult(seq, true, info));
+        return true;
+    }
     if (!s_session || !s_session->isRunning()) {
         // the list is empty, not an error, while BitTorrent is off
         if (msg.type() == IpcMsgType::GetTorrents)
@@ -1024,6 +1036,8 @@ bt::BtSettings settingsFromPrefs()
     s.maxActiveSeeds = thePrefs.btMaxActiveSeeds();
     s.maxConnections = thePrefs.btMaxConnections();
     s.maxConnectionsPerTorrent = thePrefs.btMaxConnectionsPerTorrent();
+    s.maxUploads = thePrefs.btMaxUploads();
+    s.maxUploadsPerTorrent = thePrefs.btMaxUploadsPerTorrent();
     s.seedRatioPercent = thePrefs.btSeedRatioPercent();
     s.seedTimeLimitMinutes = thePrefs.btSeedTimeLimitMinutes();
     s.seedMinSeeds = thePrefs.btSeedMinSeeds();
@@ -1064,8 +1078,9 @@ bt::BtSettings settingsFromPrefs()
     if (mode == Preferences::kBtI2pExternal) {
         s.i2pSamHost = thePrefs.btI2pHost();
         s.i2pSamPort = thePrefs.btI2pPort();
-    } else if (mode == Preferences::kBtI2pBundled && s_router && s_router->state() == I2pRouter::State::Ready) {
-        // SAM only once it answers: else libtorrent logs a failed open per retry
+    } else if (mode == Preferences::kBtI2pBundled && s_router && s_router->samOpen()) {
+        // SAM only once it answers: else libtorrent logs a failed open per retry. Its
+        // session waits for tunnels itself
         s.i2pSamHost = QStringLiteral("127.0.0.1");
         s.i2pSamPort = s_router->samPort();
     }

@@ -166,6 +166,7 @@ void UiState::load(const QString& configDir)
         }
         m_showTorrentStatusFilter = root["showTorrentStatusFilter"].as<bool>(m_showTorrentStatusFilter);
         m_showHosterStatusFilter = root["showHosterStatusFilter"].as<bool>(m_showHosterStatusFilter);
+        m_showHosterProxyCache = root["showHosterProxyCache"].as<bool>(m_showHosterProxyCache);
         m_hosterAddPaused = root["hosterAddPaused"].as<bool>(m_hosterAddPaused);
         m_grabberAddPaused = root["grabberAddPaused"].as<bool>(m_grabberAddPaused);
         m_hosterAddDir = QString::fromStdString(root["hosterAddDir"].as<std::string>(std::string()));
@@ -333,6 +334,7 @@ void UiState::save(const QString& configDir)
     }
     out << YAML::Key << "showTorrentStatusFilter" << YAML::Value << m_showTorrentStatusFilter;
     out << YAML::Key << "showHosterStatusFilter" << YAML::Value << m_showHosterStatusFilter;
+    out << YAML::Key << "showHosterProxyCache" << YAML::Value << m_showHosterProxyCache;
     out << YAML::Key << "hosterAddPaused" << YAML::Value << m_hosterAddPaused;
     out << YAML::Key << "grabberAddPaused" << YAML::Value << m_grabberAddPaused;
     out << YAML::Key << "hosterAddDir" << YAML::Value << m_hosterAddDir.toStdString();

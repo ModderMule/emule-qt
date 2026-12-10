@@ -44,4 +44,13 @@ int fillCheckable(QTreeWidget* tree, const QCborArray& files, int nameColumn, in
 /// Whether a fillCheckable() tree has any file checked.
 [[nodiscard]] bool anyChecked(QTreeWidget* tree, int column);
 
+/// As fillCheckable() with every file checked, under @p root (one row per torrent,
+/// several torrents in one tree), nothing cleared; @p root gets the summed size.
+/// Sorting is the caller's. @return the number of files added.
+int appendCheckable(QTreeWidgetItem* root, const QCborArray& files, int nameColumn, int sizeColumn);
+
+/// checkedFiles() / anyChecked() over the files under @p root only.
+[[nodiscard]] QList<int> checkedFiles(QTreeWidgetItem* root, int column);
+[[nodiscard]] bool anyChecked(QTreeWidgetItem* root, int column);
+
 } // namespace eMule::TorrentFileTree

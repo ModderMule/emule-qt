@@ -417,6 +417,7 @@ void tst_BtLocalSwarm::peersTrackersAndOptions()
     BtTorrentOptions opts;
     opts.uploadLimitKb = 256;
     opts.maxPeers = 20;
+    opts.maxUploads = 6;
     opts.ratioMode = BtLimitMode::Custom;
     opts.ratioPercent = 250;
     opts.seedTimeMode = BtLimitMode::Unlimited;
@@ -428,6 +429,7 @@ void tst_BtLocalSwarm::peersTrackersAndOptions()
     QCOMPARE(got->uploadLimitKb, 256);
     QCOMPARE(got->downloadLimitKb, 0);
     QCOMPARE(got->maxPeers, 20);
+    QCOMPARE(got->maxUploads, 6);
     QCOMPARE(got->ratioMode, BtLimitMode::Custom);
     QCOMPARE(got->ratioPercent, 250);
     QCOMPARE(got->seedTimeMode, BtLimitMode::Unlimited);
@@ -488,6 +490,7 @@ void tst_BtLocalSwarm::peersTrackersAndOptions()
     QVERIFY(restored.has_value());
     QCOMPARE(restored->uploadLimitKb, 256);
     QCOMPARE(restored->maxPeers, 20);
+    QCOMPARE(restored->maxUploads, 6);
     QCOMPARE(restored->ratioMode, BtLimitMode::Custom);
     QCOMPARE(restored->ratioPercent, 250);
     QCOMPARE(restored->seedTimeMode, BtLimitMode::Unlimited);
@@ -499,6 +502,7 @@ void tst_BtLocalSwarm::peersTrackersAndOptions()
     const auto cleared = again.options(seedId);
     QCOMPARE(cleared->uploadLimitKb, 0);
     QCOMPARE(cleared->maxPeers, 0);
+    QCOMPARE(cleared->maxUploads, 0);
     QCOMPARE(cleared->ratioMode, BtLimitMode::Global);
     QCOMPARE(cleared->minSeedsMode, BtLimitMode::Global);
     eMule::BackgroundFileWriter::instance().flush();   // saves are queued (report 43)

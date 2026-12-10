@@ -78,6 +78,7 @@
 #include "UsenetSession.h"
 #ifdef EMULE_HAVE_BITTORRENT
 #include "BtSession.h"
+#include "add/BtWatchFolder.h"
 #include "BtTypes.h"
 #endif
 #ifdef EMULE_HAVE_ED3K
@@ -1360,6 +1361,7 @@ bool DaemonApp::start()
 #ifdef EMULE_HAVE_BITTORRENT
     m_btSession = std::make_unique<bt::BtSession>();
     btSession = m_btSession.get();
+    m_btWatchFolder = std::make_unique<bt::BtWatchFolder>(m_btSession.get());
     BtBridge::setSession(m_btSession.get());
 #ifdef EMULE_HAVE_ED3K
     ArchiveContentsBridge::setTargets(m_archiveContents.get(), m_ed3kDownloads.get(), m_hosterJoin.get(), m_btSession.get());
@@ -1819,6 +1821,7 @@ void DaemonApp::stop()
     BtCreateBridge::shutdown();
     BtBridge::setSession(nullptr);
 #ifdef EMULE_HAVE_BITTORRENT
+    m_btWatchFolder.reset();
     if (m_btSession)
         m_btSession->stop();
     if (theApp.sharedFileList)
@@ -2127,6 +2130,10 @@ void DaemonApp::applyBtConfig()
     else if (enabled)
         m_btSession->applySettings(settings);
     applyI2pRouter(settings);
+    if (m_btWatchFolder) {
+        m_btWatchFolder->setDirectory(thePrefs.btWatchDir());
+        m_btWatchFolder->applyPreferences();
+    }
 #ifdef EMULE_HAVE_ED3K
     if (m_torrentJoin) {
         m_torrentJoin->setI2pJoins(thePrefs.btI2pEd3kJoin());
@@ -2176,6 +2183,8 @@ void DaemonApp::guardSavedTorrents()
 void DaemonApp::applyI2pRouter(const bt::BtSettings& settings)
 {
 #ifdef EMULE_HAVE_BITTORRENT
+    // each router state change comes here (stateChanged -> applyBtConfig)
+    applyI2pHttpRoute();
     if (!m_i2pRouter)
         return;
     if (!BtBridge::wantsI2pRouter(settings, m_enginesHeld)) {
@@ -3366,6 +3375,19 @@ BindAddress::Resolution DaemonApp::hosterBind(bool direct)
     if (direct)
         return {};   // Unrestricted: no pin, no relay
     return BindAddress::current();
+}
+
+void DaemonApp::applyI2pHttpRoute()
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    QNetworkProxy p(QNetworkProxy::NoProxy);
+    // a router of the user's: its HTTP proxy on the SAM host (Java I2P and i2pd: 4444)
+    if (thePrefs.btI2pMode() == Preferences::kBtI2pExternal && !thePrefs.btI2pHost().isEmpty())
+        p = QNetworkProxy(QNetworkProxy::HttpProxy, thePrefs.btI2pHost(), thePrefs.btI2pBrowserProxyPort());
+    else if (m_i2pRouter)
+        p = m_i2pRouter->httpProxy();
+    GuardedNetworkAccessManager::setI2pProxy(p);
+#endif
 }
 
 } // namespace eMule

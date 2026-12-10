@@ -81,6 +81,7 @@ private slots:
     void pinnedBlobsAloneRefuse();
     void pinnedGoEarlyForNewAsk();
     void capZeroDropsUnpinned();
+    void idlePartialBlobsExpire();
     void exportWritesADecryptedCopy();
     void budgetFollowsShareReserveAndDay();
     void budgetFallbackCapWithoutTrafficMax();
@@ -401,6 +402,40 @@ void tst_Ed3kProxyStore::capZeroDropsUnpinned()
     QVERIFY(s.find(keyOf(2), kPiece));
     QVERIFY(s.remove(keyOf(2), kPiece));
     QVERIFY(s.blobs().isEmpty());
+}
+
+void tst_Ed3kProxyStore::idlePartialBlobsExpire()
+{
+    QTemporaryDir dir;
+    Ed3kProxyStore s(dir.filePath(QStringLiteral("blobs")), dir.filePath(QStringLiteral("proxy.json")), testCipher);
+    QList<Key> dropped;
+    s.setOnDropped([&](const Key& k, std::uint64_t) { dropped.append(k); });
+    const auto partial = [&s](const Key& link, qint64 at) {
+        const auto& b = s.ensure(link, 3 * kPiece, QStringLiteral("p.bin"), QStringLiteral("hoster.example"), at);
+        QVERIFY(Ed3kProxyStore::writePiece(s.pathOf(link, 3 * kPiece), b.key, 0, pattern(qsizetype(kPiece), 'a'), s.cipher()));
+        QVERIFY(s.commit(link, 3 * kPiece, piece(0)));
+        s.touch(link, 3 * kPiece, at);
+    };
+    constexpr qint64 day = 86400;
+    partial(keyOf(1), 0);            // idle 3 days: goes
+    partial(keyOf(2), 0);            // pinned: stays
+    s.pin(keyOf(2), 3 * kPiece, 0, 7);
+    s.touch(keyOf(2), 3 * kPiece, 0);
+    partial(keyOf(3), 0);            // in use: stays
+    partial(keyOf(4), day);          // asked 2 days ago: stays
+    fill(s, keyOf(5), 1, 0);         // whole: left to the cap
+    const auto use3 = [](const Ed3kProxyStore::Blob& b) { return b.linkId == keyOf(3); };
+    s.sweep(3 * day - 1, use3);
+    QVERIFY(dropped.isEmpty());
+    s.sweep(3 * day, use3);
+    QCOMPARE(dropped, QList<Key>{keyOf(1)});
+    QVERIFY(s.find(keyOf(2), 3 * kPiece));
+    QVERIFY(s.find(keyOf(3), 3 * kPiece));
+    QVERIFY(s.find(keyOf(4), 3 * kPiece));
+    QVERIFY(s.find(keyOf(5), kPiece));
+    s.setPartialDays(0);             // 0: kept to the cap
+    s.sweep(100 * day);
+    QCOMPARE(dropped.size(), 1);
 }
 
 void tst_Ed3kProxyStore::exportWritesADecryptedCopy()

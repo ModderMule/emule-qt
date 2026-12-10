@@ -10,7 +10,7 @@
 /// - metadata (keys, names, pieces with their commitments, pins) in one JSON file, owner-only
 ///   like other secrets; never in the store folder
 /// - a cache: LRU eviction of whole unpinned blobs at the cap, pinned ones too for a new request;
-///   cap 0 = a blob goes once unpinned
+///   cap 0 = a blob goes once unpinned; partial unpinned ones idle setPartialDays() go anyway
 ///
 /// Engine free: the cipher is handed in, so it is testable without ed3k.hpp. Daemon thread;
 /// the static file helpers (writePiece, readPlain, exportFile) also run on workers.
@@ -97,6 +97,8 @@ public:
     [[nodiscard]] QString dir() const { return m_dir; }
     [[nodiscard]] const Cipher& cipher() const { return m_cipher; }
     void setCap(std::uint64_t bytes) { m_cap = bytes; }
+    /// sweep(): partial unpinned blobs nobody fetched or asked for in @p days go; 0 = never
+    void setPartialDays(int days) { m_partialDays = days; }
     /// Called for each blob makeRoom()/sweep()/remove() dropped: the engine forgets it (proxyBlobDrop).
     void setOnDropped(std::function<void(const Key& linkId, std::uint64_t size)> fn) { m_onDropped = std::move(fn); }
     [[nodiscard]] std::uint64_t cap() const { return m_cap; }
@@ -139,7 +141,7 @@ public:
     /// Whether makeRoom() would find it; drops nothing.
     [[nodiscard]] bool hasRoom(std::uint64_t incoming, qint64 now, const std::function<bool(const Blob&)>& inUse = {},
                                bool dropPinned = false) const;
-    /// Cap 0 / over the cap: drops unpinned blobs not in use. Each dropped: setOnDropped(). Files
+    /// Cap 0 / over the cap: drops unpinned blobs not in use; also partial ones idle setPartialDays(). Each dropped: setOnDropped(). Files
     /// open when their blob went are tried again.
     void sweep(qint64 now, const std::function<bool(const Blob&)>& inUse = {});
 
@@ -198,6 +200,7 @@ private:
     std::function<bool(const Blob&)> m_moveInUse;
     Cipher m_cipher;
     std::uint64_t m_cap = 50ULL << 30;
+    int m_partialDays = 3;
     std::map<QString, Blob> m_blobs;   ///< fileName → blob
     QStringList m_leftovers;           ///< files to delete, open when their blob went (Windows)
     bool m_metaLocked = false;         ///< load() could not read the metadata

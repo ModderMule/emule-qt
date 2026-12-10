@@ -386,6 +386,15 @@ public:
         m_showHosterStatusFilter = on;
         scheduleSave();
     }
+    /// Hoster window: blobs of the hoster proxy cache as read-only rows (ext controls only).
+    [[nodiscard]] bool showHosterProxyCache() const { return m_showHosterProxyCache; }
+    void setShowHosterProxyCache(bool on)
+    {
+        if (m_showHosterProxyCache == on)
+            return;
+        m_showHosterProxyCache = on;
+        scheduleSave();
+    }
     /// Transfers tab: the downloads' status filter (CategoryFilterProxy::StatusFilter).
     [[nodiscard]] int downloadStatusFilter() const { return m_downloadStatusFilter; }
     void setDownloadStatusFilter(int filter)
@@ -714,6 +723,7 @@ private:
     QList<std::pair<int, Qt::SortOrder>> m_downloadSortHistoryKeys;
     bool m_showTorrentStatusFilter = true;
     bool m_showHosterStatusFilter = true;
+    bool m_showHosterProxyCache = false;
     bool m_hosterAddPaused = false;
     bool m_grabberAddPaused = false;
     QString m_hosterAddDir;

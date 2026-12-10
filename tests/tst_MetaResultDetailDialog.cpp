@@ -5,6 +5,7 @@
 #include "dialogs/MetaResultDetailDialog.h"
 #include "controls/ArchiveContentsView.h"
 #include "controls/TorrentFileTree.h"
+#include "controls/SortableItems.h"
 
 #include "controls/PreviewImageView.h"
 #include "controls/PreviewNfoView.h"
@@ -46,6 +47,7 @@ private slots:
     void torrentChecksAllByDefault();
     void torrentFileRowChecksOnlyItsFile();
     void torrentSelectNoneThenFolderCheck();
+    void treeRootsKeepTorrentsApart();
     void previewTabsOnlyWhenTheNzbPromisesThem();
     void imagesAreAskedForOnceWhenTheTabOpens();
     void imagesShowOrAMessage();
@@ -350,6 +352,42 @@ void tst_MetaResultDetailDialog::torrentSelectNoneThenFolderCheck()
     QVERIFY(dir);
     dir->setCheckState(MetaResultDetailDialog::TorrentName, Qt::Checked);
     QCOMPARE(TorrentFileTree::checkedFiles(tree, MetaResultDetailDialog::TorrentName), (QList<int>{0}));
+}
+
+void tst_MetaResultDetailDialog::treeRootsKeepTorrentsApart()
+{
+    // Add Torrent's tree: one row per torrent, files under it
+    auto file = [](int index, const char* path, qint64 size, bool pad = false) {
+        return QCborMap{{QStringLiteral("index"), index}, {QStringLiteral("path"), QString::fromLatin1(path)},
+                        {QStringLiteral("size"), size}, {QStringLiteral("pad"), pad}};
+    };
+    QTreeWidget tree;
+    tree.setColumnCount(2);
+    auto* a = new QTreeWidgetItem(&tree);
+    a->setFlags(a->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsAutoTristate);
+    auto* b = new QTreeWidgetItem(&tree);
+    b->setFlags(b->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsAutoTristate);
+    QCOMPARE(TorrentFileTree::appendCheckable(
+                 a, QCborArray{file(0, "x/dir/one.bin", 100), file(1, "x/pad", 7, true), file(2, "x/two.bin", 50)}, 0, 1),
+             2);
+    QCOMPARE(TorrentFileTree::appendCheckable(b, QCborArray{file(0, "single.iso", 900)}, 0, 1), 1);
+    QCOMPARE(a->data(1, SortRole).toLongLong(), 150);
+    QCOMPARE(a->childCount(), 1);   // folder x
+    QCOMPARE(a->child(0)->data(1, SortRole).toLongLong(), 150);
+
+    // all checked = empty list, per root
+    QVERIFY(TorrentFileTree::checkedFiles(a, 0).isEmpty());
+    QVERIFY(TorrentFileTree::anyChecked(b, 0));
+
+    b->setCheckState(0, Qt::Unchecked);   // reaches its file
+    QVERIFY(!TorrentFileTree::anyChecked(b, 0));
+    QVERIFY(TorrentFileTree::anyChecked(a, 0));
+
+    QTreeWidgetItem* dir = a->child(0)->child(0);
+    QCOMPARE(dir->text(0), QStringLiteral("dir"));
+    dir->setCheckState(0, Qt::Unchecked);
+    QCOMPARE(TorrentFileTree::checkedFiles(a, 0), (QList<int>{2}));
+    QCOMPARE(a->checkState(0), Qt::PartiallyChecked);
 }
 
 namespace {

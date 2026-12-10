@@ -182,6 +182,30 @@ std::vector<Ed3kRoomDirectory::Found> Ed3kRoomDirectory::found() const
         mine.link = Ed3kRooms::linkWithName(QStringLiteral("ed3k:room?") + f.key, mine.title);
         out.push_back(std::move(mine));
     }
+    // the official room: always an entry, the info found or held when there is one
+    const QString officialKey = QString::fromLatin1(kOfficialKey);
+    if (const auto it = std::ranges::find(out, officialKey, &Found::key); it != out.end()) {
+        it->official = true;
+    } else {
+        Found o;
+        o.key = officialKey;
+        o.title = QStringLiteral("eMuleQt official");
+        o.about = QStringLiteral("eMuleQt talk and support");
+        o.moderated = true;
+        o.official = true;
+        const QString link = QStringLiteral("ed3k:room?") + o.key;
+        if (const auto h = held.find(Ed3kRooms::linkIdent(link)); h != held.end()) {
+            const Ed3kRooms::Room& r = *h->second;
+            o.title = r.title.simplified();
+            o.about = r.about;
+            o.moderated = r.moderated;
+            o.media = r.mediaMax > 0;
+            o.seq = r.infoSeq;
+            o.until = r.listedUntil > now ? r.listedUntil : 0;
+        }
+        o.link = Ed3kRooms::linkWithName(link, o.title);
+        out.push_back(std::move(o));
+    }
     return out;
 }
 

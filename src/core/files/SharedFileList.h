@@ -100,6 +100,8 @@ public:
     void requestStop();
     /// Bytes read of the shared file being hashed; 0 between files. Any thread.
     [[nodiscard]] uint64 bytesRead() const { return m_bytesRead.load(std::memory_order_relaxed); }
+    /// directory + '/' + filename of the shared file being read; empty between files. Any thread.
+    [[nodiscard]] QString currentPath() const;
 
 signals:
     void hashingFinished(eMule::KnownFile* file, uint64 generation);
@@ -132,6 +134,8 @@ private:
     /// m_stopRequested for the job being read: checked there without the mutex
     std::atomic<bool> m_cancel{false};
     std::atomic<uint64> m_bytesRead{0};
+    mutable QMutex m_currentMutex;
+    QString m_currentPath;   ///< guarded by m_currentMutex
     std::shared_ptr<const SideHasherSlot> m_side;
 };
 
@@ -382,6 +386,17 @@ public:
     [[nodiscard]] int failedHashCount() const;
     /// Network volumes whose hashing waits for them to come back. Main thread.
     [[nodiscard]] int pausedHashVolumes() const;
+    /// One file of hashQueue().
+    struct HashQueueRow {
+        enum State { Reading, OnWorker, Waiting, FullRehash };
+        QString path;
+        uint64 size = 0;
+        uint64 done = 0;   // bytes read, Reading only
+        State state = Waiting;
+    };
+    /// The files being hashed or waiting for it, the ones being read first; at most
+    /// @p limit rows. Main thread.
+    [[nodiscard]] std::vector<HashQueueRow> hashQueue(size_t limit) const;
     /// Hash every given-up file again, now. Returns how many. Main thread.
     int retryFailedHashes();
 

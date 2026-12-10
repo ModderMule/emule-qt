@@ -111,8 +111,12 @@ void Ed3kProxyCacheView::showRows(const QCborArray& rows)
         item->setText(ColHost, m.value(QStringLiteral("host")).toString());
         const qint64 have = m.value(QStringLiteral("have")).toInteger();
         const qint64 total = std::max<qint64>(1, m.value(QStringLiteral("total")).toInteger());
-        item->setText(ColHave, m.value(QStringLiteral("whole")).toBool() ? tr("Complete")
-                                                                         : tr("%1 of %2 pieces").arg(have).arg(total));
+        QString haveText = m.value(QStringLiteral("whole")).toBool() ? tr("Complete")
+                                                                     : tr("%1 of %2 pieces").arg(have).arg(total);
+        // a hoster open runs now (Hoster window: Show proxy cache)
+        if (m.value(QStringLiteral("fetching")).toBool())
+            haveText = tr("%1, fetching").arg(haveText);
+        item->setText(ColHave, haveText);
         item->setData(ColHave, SortRole, double(have) / double(total));
         const qint64 lastUse = m.value(QStringLiteral("lastUse")).toInteger();
         item->setText(ColLastUse, when(lastUse));

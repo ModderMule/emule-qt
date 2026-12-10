@@ -6,6 +6,7 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "prefs/Preferences.h"
 #include "controls/HighSpeedCreditsLabel.h"
 
 #include <QDateTime>
@@ -19,6 +20,7 @@
 #include "IpcProtocol.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QCborArray>
 #include <QCborMap>
 #include <QDialog>
@@ -42,6 +44,7 @@
 #include <QTreeWidget>
 
 using namespace eMule;
+using namespace Qt::StringLiterals;
 using Ipc::IpcMessage;
 using Ipc::IpcMsgType;
 
@@ -170,6 +173,66 @@ private slots:
         pushRemoved(ipc, base + 2);
         pushRemoved(ipc, base + 1);
         QCOMPARE(tree->topLevelItemCount(), 1);
+    }
+
+    // "Show proxy downloads" (ext controls): blobs as read-only rows; one a node's row names shows there only
+    void proxyCacheRowsFollowTheSwitch()
+    {
+        const bool ext = thePrefs.showExtControls();
+        const bool was = theUiState.showHosterProxyCache();
+        thePrefs.setShowExtControls(true);
+        theUiState.setShowHosterProxyCache(false);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        auto* box = panel.findChild<QCheckBox*>();
+        QVERIFY(tree && box);
+        const auto blob = [](const QString& link, const QString& name, bool whole, bool fetching, bool served) {
+            return QCborMap{{QStringLiteral("link"), link},
+                            {QStringLiteral("size"), qint64(10 << 20)},
+                            {QStringLiteral("name"), name},
+                            {QStringLiteral("host"), QStringLiteral("a.test")},
+                            {QStringLiteral("held"), qint64(whole ? 10 << 20 : 4 << 20)},
+                            {QStringLiteral("whole"), whole},
+                            {QStringLiteral("fetching"), fetching},
+                            {QStringLiteral("served"), served}};
+        };
+        const auto pushCache = [&ipc](const QCborArray& rows) {
+            IpcMessage msg(IpcMsgType::PushProxyCache, 0);
+            msg.append(QCborMap{{QStringLiteral("rows"), rows}});
+            emit ipc.proxyCacheChanged(msg);
+        };
+        const QCborArray rows{blob(u"aa"_s, u"a.mkv"_s, false, true, false), blob(u"bb"_s, u"b.mkv"_s, false, false, false),
+                              blob(u"cc"_s, u"c.mkv"_s, true, false, false), blob(u"dd"_s, u"d.mkv"_s, false, true, true)};
+        pushCache(rows);
+        QCOMPARE(tree->topLevelItemCount(), 0);   // switch off
+
+        box->setChecked(true);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QCOMPARE(pkg->text(0), u"Hoster proxy cache"_s);
+        QCOMPARE(pkg->childCount(), 3);   // d.mkv: its node's row
+        QHash<QString, QString> status;
+        for (int i = 0; i < pkg->childCount(); ++i) {
+            status.insert(pkg->child(i)->text(0), pkg->child(i)->text(5));
+            QCOMPARE(pkg->child(i)->text(6), u"proxy cache"_s);
+        }
+        QCOMPARE(status.value(u"a.mkv"_s), u"Fetching for the node"_s);
+        QCOMPARE(status.value(u"b.mkv"_s), u"Partial, nobody asking"_s);
+        QCOMPARE(status.value(u"c.mkv"_s), u"Complete"_s);
+
+        pushCache(QCborArray{rows.at(2)});   // a and b evicted
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 1);
+
+        box->setChecked(false);
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        box->setChecked(true);
+        thePrefs.setShowExtControls(false);
+        panel.applyDisplayOptions();
+        QCOMPARE(tree->topLevelItemCount(), 0);   // ext controls off: no cache rows
+        thePrefs.setShowExtControls(ext);
+        theUiState.setShowHosterProxyCache(was);
     }
 
     void proxyItemsTellWhereTheyStand()

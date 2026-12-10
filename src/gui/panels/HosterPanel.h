@@ -14,14 +14,16 @@
 #include "app/ClickNLoadServer.h"
 #include "controls/AbstractListView.h"
 
+#include <QCborArray>
 #include <QCborMap>
+#include <QHash>
 #include <QMap>
 #include <QPointer>
 #include <QSet>
 #include <QWidget>
 
 class QAction;
-class QCborArray;
+class QCheckBox;
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QDropEvent;
@@ -184,6 +186,13 @@ private:
     void setHosterIcon(QTreeWidgetItem* row, const QString& host, bool force = false);
     /// Composes them again for rows of @p host (all: empty), when one came or flags toggled.
     void refreshHosterIcons(const QString& host);
+    /// "Show proxy cache" checked and ext controls on.
+    [[nodiscard]] bool proxyCacheShown() const;
+    /// GetProxyCache (IPC 1242) while proxyCacheShown().
+    void pollProxyCache();
+    /// Proxy cache blobs as read-only rows in one package; a blob a node's row names shows there only.
+    /// Not shown: the rows go.
+    void applyProxyCache(const QCborArray& rows);
 
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;
@@ -218,6 +227,11 @@ private:
     qint64 m_proxyItem = 0;   ///< the proxy download that moved last
     QString m_proxyNote;      ///< why a proxy action was refused
     int m_proxyBuy = 1;                  ///< the core's ed3kHosterProxyBuy
+    QCheckBox* m_showCache = nullptr;    ///< "Show proxy cache", ext controls only
+    QCborArray m_cacheRows;              ///< last GetProxyCache / PushProxyCache rows
+    QHash<QString, qint64> m_cacheIds;   ///< "link-size" → its item id
+    QHash<qint64, std::pair<qint64, qint64>> m_cacheAt;   ///< item id → (held, ms): speed
+    qint64 m_nextCacheId = 0;
 };
 
 } // namespace eMule

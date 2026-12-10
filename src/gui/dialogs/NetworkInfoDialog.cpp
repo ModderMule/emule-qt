@@ -691,10 +691,11 @@ QString NetworkInfoDialog::i2pHtml(const QCborMap& bt)
     QString html = heading(tr("BitTorrent over I2P")) + QStringLiteral("<table cellpadding='1'>");
     html += row(tr("Router:"), mode == 1 ? tr("Bundled (i2pd)") : tr("External"));
     if (mode == 1) {
-        // I2pRouter::State: Stopped, Starting, Ready, Failed, Downloading
+        // I2pRouter::State: Stopped, Starting, Ready, Failed, Downloading, Tunnels
         QString state;
         switch (bt.value(QStringLiteral("i2pRouter")).toInteger()) {
         case 1: state = tr("Starting"); break;
+        case 5: state = tr("Building tunnels"); break;
         case 2: state = tr("Ready"); break;
         case 3: state = tr("Failed"); break;
         case 4: state = tr("Downloading (%1%)").arg(bt.value(QStringLiteral("i2pRouterProgress")).toInteger()); break;

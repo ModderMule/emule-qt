@@ -51,6 +51,9 @@ struct BtSettings {
     /// peer connections, session-wide and the default per torrent
     int maxConnections = 200;
     int maxConnectionsPerTorrent = 100;
+    /// upload slots (unchoked peers), session-wide and per torrent; 0 = no limit
+    int maxUploads = 20;
+    int maxUploadsPerTorrent = 4;
     /// stop seeding at this ratio, percent; 0 = no limit
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit
@@ -292,7 +295,7 @@ enum class BtLimitMode : quint8 {
 /// Peers a torrent takes. Values are IPC: append only.
 enum class BtI2pMode : quint8 {
     Direct = 0,    ///< no I2P trackers, I2P peers dropped
-    I2pOnly = 1,   ///< I2P peers only; while the session mixes: no clearnet trackers, web seeds, DHT, PEX, LSD
+    I2pOnly = 1,   ///< I2P peers only; while the session mixes: no clearnet trackers, web seeds, DHT, ut_pex, LSD
     Mixed = 2,     ///< I2P trackers on a normal torrent: both kinds
 };
 
@@ -305,6 +308,8 @@ struct BtTorrentOptions {
     int uploadLimitKb = 0;
     /// 0 = the session default
     int maxPeers = 0;
+    /// upload slots; 0 = the session default (#324)
+    int maxUploads = 0;
     BtLimitMode ratioMode = BtLimitMode::Global;
     int ratioPercent = 100;
     BtLimitMode seedTimeMode = BtLimitMode::Global;

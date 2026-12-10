@@ -66,6 +66,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetPowerShareMode:    return QStringLiteral("SetPowerShareMode");
     case T::ReloadSharedFiles:    return QStringLiteral("ReloadSharedFiles");
     case T::RetryFailedHashes:    return QStringLiteral("RetryFailedHashes");
+    case T::GetHashingFiles:      return QStringLiteral("GetHashingFiles");
     case T::GetEd2kLink:          return QStringLiteral("GetEd2kLink");
     case T::GetFriends:           return QStringLiteral("GetFriends");
     case T::AddFriend:            return QStringLiteral("AddFriend");
@@ -225,6 +226,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetBtStatus:          return QStringLiteral("GetBtStatus");
     case T::GetTorrentFilePreview: return QStringLiteral("GetTorrentFilePreview");
     case T::GetTorrentKnownTypes: return QStringLiteral("GetTorrentKnownTypes");
+    case T::InspectTorrentFile:   return QStringLiteral("InspectTorrentFile");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");

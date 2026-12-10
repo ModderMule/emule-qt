@@ -1251,13 +1251,13 @@ void IrcPanel::appendToChannel(const QString& channel, const QString& html)
         return;
 
     if (it->log)
-        it->log->append(html);
+        TextLinks::appendHtml(it->log, html);
 }
 
 void IrcPanel::appendToStatus(const QString& html)
 {
     if (m_statusBrowser)
-        m_statusBrowser->append(html);
+        TextLinks::appendHtml(m_statusBrowser, html);
 }
 
 void IrcPanel::appendInfo(const QString& key, const QString& text, IrcRouting::LineColor color)

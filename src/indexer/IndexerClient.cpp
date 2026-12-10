@@ -178,7 +178,7 @@ void IndexerClient::probeCaps(const IndexerConfig& config, CapsCallback done)
     }
 
     QNetworkRequest request = Http::makeRequest(url);
-    request.setTransferTimeout(config.timeoutMs);
+    request.setTransferTimeout(GuardedNetworkAccessManager::timeoutFor(url, config.timeoutMs));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
 
@@ -242,7 +242,7 @@ void IndexerClient::searchUrl(const QUrl& url, int timeoutMs, const QString& sou
     }
 
     QNetworkRequest request = Http::makeRequest(url);
-    request.setTransferTimeout(timeoutMs);
+    request.setTransferTimeout(GuardedNetworkAccessManager::timeoutFor(url, timeoutMs));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
 
@@ -335,7 +335,7 @@ void IndexerClient::fetchUrl(const QUrl& url, int timeoutMs, FetchCallback done)
     // The one place HttpFileDownload is the right tool: a single shot with a
     // size cap and transparent unwrapping of a gzipped .nzb.
     HttpFileDownload::Options opts;
-    opts.timeoutMs = timeoutMs;
+    opts.timeoutMs = GuardedNetworkAccessManager::timeoutFor(url, timeoutMs);
     opts.maxBytes = kMaxResponseBytes;
 
     HttpFileDownload::fetch(this, url, opts,

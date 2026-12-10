@@ -30,7 +30,7 @@ fields of `ed3kHosterAccounts` rows `proxy`, `proxyShare`, `proxyReserve`, `prox
 | `proxyReserve` | 0 | bytes of `trafficLeft` kept |
 | `proxyFallbackCap` | 40 GiB/day | when `trafficMax` unlimited/unknown |
 
-Global (`ed3k: hoster: proxy: {cache, seed, floor, maxSize, cacheDir}`):
+Global (`ed3k: hoster: proxy: {cache, seed, floor, maxSize, partialDays, cacheDir}`):
 
 | IPC key | Default | Meaning |
 |---|---|---|
@@ -40,6 +40,7 @@ Global (`ed3k: hoster: proxy: {cache, seed, floor, maxSize, cacheDir}`):
 | `ed3kHosterProxyMaxSize` | 8 GiB | non-resumable cap, 0 = no limit |
 | `ed3kHosterProxyCacheDir` | `<first temp dir>/HosterProxy` | blob folder; changed: blobs move over in the background |
 | `ed3kHosterProxyDeny` | empty | names and links never fetched: wildcards by `;` (plain text: contained) → `FILTERED` (§10.2) |
+| YAML only `partialDays` | 3 | partial unpinned blobs not fetched or asked for this many days go (store sweep); 0 = kept to the cap; whole blobs always to the cap |
 
 GUI: Options › Hoster › "Proxy for others" tab (cache, folder, seeding, floor, max size) and a
 checkable group in the Edit hoster account dialog, both with the §2/§10.3 warning text.
@@ -120,13 +121,18 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 
 | Id | Name | Payload |
 |---|---|---|
-| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold}]}`; keys never leave the daemon |
+| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold, held, fetching, served}]}` (`fetching`: a hoster open runs; `served`: a Hoster window row of a node names it); keys never leave the daemon |
 | 1243 | `ProxyCacheAction` | `[action (1 remove, 2 seed on, 3 seed off, 4 export), link hex, size, folder]` |
 | 1167 | `PushProxyCache` | `[{...GetProxyCache...}]`, coalesced 500 ms |
 
 1244-1249 kept free for the proxy. Routed by `Ed3kBridge` (range 1242-1249, before the others).
 
 Web: proxy cache on the Hoster page; REST `/hoster-proxy/cache`.
+
+Hoster window: links fetched for a node show as read-only "Hoster proxy for <node>" rows (`Ed3kProxy::served`, ids
+from 1 << 40, kept 1 h after the node's stream ends). "Show proxy downloads" right of the status filter row (ext controls,
+UiState `showHosterProxyCache`, default off) adds every other blob as a read-only row in a "Hoster proxy cache" package
+(ids from 1 << 41, GUI only): Fetching / Partial, nobody asking / Complete, polled with the 2 s source poll.
 
 ## Tests
 

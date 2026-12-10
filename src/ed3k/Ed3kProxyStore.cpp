@@ -399,14 +399,14 @@ void Ed3kProxyStore::sweep(qint64 now, const std::function<bool(const Blob&)>& i
         m_unsaved = true;
         m_saveTimer.start();
     }
-    if (m_cap > 0) {
-        (void)makeRoom(0, now, inUse);
-        return;
-    }
+    const qint64 idleS = qint64(m_partialDays) * 86400;
     bool dropped = false;
     for (auto it = m_blobs.begin(); it != m_blobs.end();) {
         const auto next = std::next(it);
-        if (!it->second.pinned(now) && !(inUse && inUse(it->second))) {
+        const Blob& b = it->second;
+        // cap 0: any unpinned blob; else partial ones nobody asked for in m_partialDays
+        const bool idle = m_cap == 0 || (m_partialDays > 0 && !b.whole() && now - b.lastUse >= idleS);
+        if (idle && !b.pinned(now) && !(inUse && inUse(b))) {
             drop(it);
             dropped = true;
         }
@@ -414,6 +414,8 @@ void Ed3kProxyStore::sweep(qint64 now, const std::function<bool(const Blob&)>& i
     }
     if (dropped)
         dirty();
+    if (m_cap > 0)
+        (void)makeRoom(0, now, inUse);
 }
 
 void Ed3kProxyStore::moveBlobs(const std::function<bool(const Blob&)>& inUse)

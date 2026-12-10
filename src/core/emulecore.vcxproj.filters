@@ -645,6 +645,9 @@
     <ClCompile Include="files\SharedDirWatcher.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\WatchFolder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\ShareDiskWorker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1620,6 +1623,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <QtMoc Include="files\SharedDirWatcher.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="files\WatchFolder.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="files\ShareDiskWorker.h">

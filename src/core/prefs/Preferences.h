@@ -281,6 +281,7 @@ struct Ed3kHosterPrefs {
     quint64 proxyMaxSize = 8ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size (proxy.md §2: initial 8 GiB); 0 = no limit
     QString proxyDeny;                     ///< ed3kHosterProxyDeny: names and links never fetched for others, wildcards by ';'
     QString proxyCacheDir;                 ///< ed3kHosterProxyCacheDir: empty = hosterProxyTempDir()
+    int proxyPartialDays = 3;              ///< YAML only (proxy: partialDays): partial unpinned blobs nobody asked for this long go; 0 = keep to the cap
     // proxy download (through others' proxies), YAML `ed3k: hoster: proxyBuy:`
     int proxyBuy = 1;                      ///< ed3kHosterProxyBuy: 0 off, 1 per download by hand, 2 by itself without premium
     quint64 proxyBuyMaxPrice = kProxyPriceMin;  ///< ed3kHosterProxyBuyMaxPrice: highest bid, µ credits per MiB
@@ -1746,6 +1747,11 @@ public:
     void setBtMaxConnections(int val);
     [[nodiscard]] int btMaxConnectionsPerTorrent() const;
     void setBtMaxConnectionsPerTorrent(int val);
+    /// Upload slots (unchoked peers), session-wide and per torrent; 0 = no limit
+    [[nodiscard]] int btMaxUploads() const;
+    void setBtMaxUploads(int val);
+    [[nodiscard]] int btMaxUploadsPerTorrent() const;
+    void setBtMaxUploadsPerTorrent(int val);
 
     /// Map the listen port through the app's PortMapper (needs enableUPnP).
     [[nodiscard]] bool btPortMapping() const;
@@ -1778,6 +1784,10 @@ public:
     /// Torrent Creator's public tracker drop-down: defaults + user-added, minus removed.
     [[nodiscard]] QStringList btPublicTrackers() const;
     void setBtPublicTrackers(const QStringList& val);
+    /// .torrent files dropped here are added (BtWatchFolder); empty = off. Sanitised as
+    /// usenetWatchDir: not at or below temp, incoming or config.
+    [[nodiscard]] QString btWatchDir() const;
+    void setBtWatchDir(const QString& val);
     /// Announce URLs added to new public torrents (not private/ALT, not I2P); empty by default.
     [[nodiscard]] QStringList btDefaultTrackers() const;
     void setBtDefaultTrackers(const QStringList& val);
@@ -1833,6 +1843,9 @@ public:
     static constexpr int kDefaultBtMaxConnections = 200;
     static constexpr int kDefaultBtMaxConnectionsPerTorrent = 100;
     static constexpr int kMaxBtConnections = 5000;
+    // as qBittorrent
+    static constexpr int kDefaultBtMaxUploads = 20;
+    static constexpr int kDefaultBtMaxUploadsPerTorrent = 4;
     static constexpr int kMaxBtSeedRatioPercent = 10000;
     static constexpr int kMaxBtSeedTimeLimitMinutes = 525600;   // one year
     static constexpr int kMaxBtSeedMinSeeds = 1000;

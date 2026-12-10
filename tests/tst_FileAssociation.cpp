@@ -244,6 +244,7 @@ void tst_FileAssociation::torrentClaimsTheFileTypeAndTheMagnetScheme()
 
     const QString mime = contentsOf(files, QStringLiteral("emuleqt-torrent.xml"));
     QVERIFY(mime.contains(QStringLiteral("*.torrent")));
+    QVERIFY(mime.contains(QStringLiteral("<icon name=\"emuleqt\"/>")));   // app (tray) donkey
     QVERIFY(FileAssociation::xdgMimeTypes(kTorrent).contains(QStringLiteral("x-scheme-handler/magnet")));
 }
 

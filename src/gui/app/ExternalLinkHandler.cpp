@@ -410,7 +410,14 @@ void ExternalLinkHandler::openFileNow(const QString& path, bool askKnown)
         if (!m_mainWindow->requireBitTorrent())
             return;
         m_mainWindow->switchToTab(MainWindow::TabTorrents);
-        torrents->addTorrentFiles({path}, askKnown);
+        // opened in Finder/Explorer/a file manager: the Add Torrent dialog; a script's
+        // command line adds without asking. A dialog wants the window up (tray too).
+        if (askKnown) {
+            m_mainWindow->restoreWindow();
+            torrents->queueAddTorrentPaths({path});
+        } else {
+            torrents->addTorrentFiles({path}, false);
+        }
         return;
     }
 #endif

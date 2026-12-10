@@ -502,10 +502,7 @@ void tst_TorrentDetailsGui::inspectorOptions()
 
     // an edit goes out after a short pause, once
     QSignalSpy sent(&dialog, &TorrentDetailsDialog::optionsSent);
-    QSpinBox* maxPeers = nullptr;
-    for (QSpinBox* s : dialog.findChildren<QSpinBox*>())
-        if (s->specialValueText() == QLatin1String("Default"))
-            maxPeers = s;
+    auto* maxPeers = dialog.findChild<QSpinBox*>(QStringLiteral("maxPeers"));
     QVERIFY(maxPeers);
     maxPeers->setValue(40);
     maxPeers->setValue(45);
@@ -523,30 +520,33 @@ void tst_TorrentDetailsGui::optionsForMany()
     QCborMap b = a;
     b.insert(QStringLiteral("uploadLimitKb"), 80);
     b.insert(QStringLiteral("ratioPercent"), 200);
+    b.insert(QStringLiteral("maxUploads"), 6);
     TorrentOptionsDialog dlg({a, b});
     TorrentOptionsForm* form = dlg.form();
     QVERIFY(!form->varies(TorrentOptionsForm::FieldDown));
     QVERIFY(form->varies(TorrentOptionsForm::FieldUp));
     QVERIFY(form->varies(TorrentOptionsForm::FieldRatio));
     QVERIFY(!form->varies(TorrentOptionsForm::FieldMaxPeers));
+    QVERIFY(form->varies(TorrentOptionsForm::FieldMaxUploads));
     // nothing touched: nothing sent
     QVERIFY(dlg.changedOptions().isEmpty());
 
     // one setting changed: only its keys go out, for every torrent
-    QSpinBox* maxPeers = nullptr;
-    for (QSpinBox* s : dlg.findChildren<QSpinBox*>())
-        if (s->specialValueText() == QLatin1String("Default"))
-            maxPeers = s;
+    auto* maxPeers = dlg.findChild<QSpinBox*>(QStringLiteral("maxPeers"));
     QVERIFY(maxPeers);
     maxPeers->setValue(70);
     const QCborMap e = dlg.changedOptions();
     QCOMPARE(e.size(), 1);
     QCOMPARE(e.value(QStringLiteral("maxPeers")).toInteger(), 70);
+    auto* maxUploads = dlg.findChild<QSpinBox*>(QStringLiteral("maxUploads"));
+    QVERIFY(maxUploads);
+    maxUploads->setValue(3);
+    QCOMPARE(dlg.changedOptions().value(QStringLiteral("maxUploads")).toInteger(), 3);
 
     // the ratio pair goes together
     auto* ratioMode = dlg.findChildren<QComboBox*>().first();
     ratioMode->setCurrentIndex(ratioMode->findData(1));
-    QCOMPARE(dlg.changedOptions().size(), 3);
+    QCOMPARE(dlg.changedOptions().size(), 4);   // maxPeers, maxUploads, ratio pair
     QCOMPARE(dlg.changedOptions().value(QStringLiteral("ratioMode")).toInteger(), 1);
     QVERIFY(dlg.changedOptions().contains(QStringLiteral("ratioPercent")));
 }
