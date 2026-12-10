@@ -130,6 +130,7 @@ qint64 UdpSocketSet::writeDatagram(const QNetworkDatagram& datagram)
     QUdpSocket* socket = pickLocked(datagram.destinationAddress(), datagram.senderAddress(), keepSender);
     if (!socket) {
         m_sendError = QStringLiteral("no socket bound for the family of %1").arg(datagram.destinationAddress().toString());
+        m_sendErrorCode = QAbstractSocket::UnsupportedSocketOperationError;
         return -1;
     }
     qint64 sent = 0;
@@ -140,8 +141,10 @@ qint64 UdpSocketSet::writeDatagram(const QNetworkDatagram& datagram)
         const QByteArray data = datagram.data();
         sent = socket->writeDatagram(data, datagram.destinationAddress(), static_cast<quint16>(datagram.destinationPort()));
     }
-    if (sent < 0)
+    if (sent < 0) {
         m_sendError = socket->errorString();
+        m_sendErrorCode = socket->error();
+    }
     return sent;
 }
 
@@ -157,11 +160,14 @@ qint64 UdpSocketSet::writeDatagram(const char* data, qint64 len, const QHostAddr
     QUdpSocket* socket = pickLocked(host, {}, keepSender);
     if (!socket) {
         m_sendError = QStringLiteral("no socket bound for the family of %1").arg(host.toString());
+        m_sendErrorCode = QAbstractSocket::UnsupportedSocketOperationError;
         return -1;
     }
     const qint64 sent = socket->writeDatagram(data, len, host, port);
-    if (sent < 0)
+    if (sent < 0) {
         m_sendError = socket->errorString();
+        m_sendErrorCode = socket->error();
+    }
     return sent;
 }
 
@@ -169,6 +175,12 @@ QString UdpSocketSet::sendErrorString() const
 {
     std::lock_guard guard(m_lock);
     return m_sendError;
+}
+
+QAbstractSocket::SocketError UdpSocketSet::sendError() const
+{
+    std::lock_guard guard(m_lock);
+    return m_sendErrorCode;
 }
 
 void UdpSocketSet::setSocketOption(QAbstractSocket::SocketOption option, const QVariant& value)

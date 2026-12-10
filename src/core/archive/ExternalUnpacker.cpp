@@ -281,7 +281,12 @@ QList<ExternalUnpacker::Member> ExternalUnpacker::listMembers(const QStringList&
     // is atomic and the tool path is fixed at construction.
     auto* self = const_cast<ExternalUnpacker*>(this);
     const int rc = self->run(args, redacted, {}, &captured, error);
-    if (rc != 0 || !error.isEmpty())
+    // 7z exits 1 on warnings and 2 on an incomplete volume set, yet still lists
+    // what it read: a download in progress must keep its members. Its -slt
+    // parser only takes "Path = " records. unrar lb prints bare lines, so only
+    // its warning code (1) is trusted.
+    const int maxRc = m_kind == Kind::SevenZip ? 2 : 1;
+    if (rc < 0 || rc > maxRc || !error.isEmpty())
         return {};
 
     QList<Member> members;

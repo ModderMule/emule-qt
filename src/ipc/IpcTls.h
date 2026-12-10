@@ -8,6 +8,7 @@
 /// because of the 16 MiB cap). The certificate is self-signed; the GUI pins its
 /// SHA-256 fingerprint on first connect.
 
+#include <QHash>
 #include <QSslCertificate>
 #include <QSslKey>
 #include <QTcpServer>
@@ -38,8 +39,12 @@ public:
     /// Milliseconds a peer gets to start or finish TLS.
     void setHandshakeTimeout(int ms) { m_handshakeTimeoutMs = ms; }
 
-    /// Maximum concurrent pre-handshake sockets allowed before new ones are dropped.
+    /// Maximum concurrent pre-handshake sockets from remote peers before new
+    /// ones are dropped. Loopback is exempt, so a remote flood never locks out
+    /// the local GUI.
     void setMaxPendingHandshakes(int maxPending) { m_maxPendingHandshakes = maxPending; }
+    /// Same, per remote IP, so one peer cannot use up the whole budget.
+    void setMaxPendingPerIp(int maxPending) { m_maxPendingPerIp = maxPending; }
 
 signals:
     /// @p socket is ready for IPC frames (plain loopback, or TLS done). Owned by
@@ -56,13 +61,16 @@ private:
     void decideFirstByte(QSslSocket* socket, bool isLocal);
     void finish(QSslSocket* socket, bool isLocal);
     void drop(QSslSocket* socket, const QString& reason);
+    void releasePending(QSslSocket* socket);
 
     QSslCertificate m_cert;
     QSslKey m_key;
     bool m_loopbackIsRemote = false;
     int m_handshakeTimeoutMs = 15000;
     int m_maxPendingHandshakes = 32;
-    int m_pendingCount = 0;
+    int m_maxPendingPerIp = 4;
+    int m_pendingCount = 0;                 ///< remote pre-handshake sockets
+    QHash<QString, int> m_pendingPerIp;     ///< same, by peer IP
 };
 
 } // namespace eMule::Ipc

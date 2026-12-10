@@ -276,6 +276,12 @@ void NntpSocket::sendCommand(NntpCommand* command)
     armResponseTimer();
 }
 
+void NntpSocket::forgetCommand(const NntpCommand* command)
+{
+    if (command)
+        m_deferredFailed.removeAll(const_cast<NntpCommand*>(command));
+}
+
 void NntpSocket::close()
 {
     if (!m_socket || m_state == State::Disconnected)

@@ -189,12 +189,16 @@ std::expected<std::vector<lt::create_file_entry>, QString> listFiles(const BtCre
         return natural.compare(a.mid(sa + 1), b.mid(sb + 1)) < 0;
     });
     for (const QString& name : names) {
+        // '\\' and ':' are separators / drive marks on Windows only; elsewhere they
+        // are plain name characters a folder may hold
 #ifdef Q_OS_WIN
         const bool hasColon = !p.onlyFiles.isEmpty() && name.contains(u':');
+        const bool hasBackslash = name.contains(u'\\');
 #else
         constexpr bool hasColon = false;
+        constexpr bool hasBackslash = false;
 #endif
-        if (name.isEmpty() || name.startsWith(u'/') || name.contains(u'\\') || hasColon
+        if (name.isEmpty() || name.startsWith(u'/') || hasBackslash || hasColon
             || QDir::isAbsolutePath(name) || name.split(u'/').contains(QStringLiteral("..")))
             return std::unexpected(QStringLiteral("Invalid file name: %1").arg(name));
         if (p.ignoreDotfiles && std::ranges::any_of(name.split(u'/'), [](const QString& s) { return isDotName(s); }))

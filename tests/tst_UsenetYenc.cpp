@@ -143,6 +143,8 @@ private slots:
     void wholeFileCrcOnAMultiPartIsNotThePartsCrc();
     void sizeMismatchIsReported();
     void yendWithoutSizeFails();
+    void badPartFieldDecodesAsSinglePart();
+    void sizeAfterNameIsRead();
     void ypartLengthMismatchIsReported_data();
     void ypartLengthMismatchIsReported();
     void articleWithoutYbeginIsRejected();
@@ -231,6 +233,33 @@ void tst_UsenetYenc::roundTripsEveryByteValue()
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
     QCOMPARE(decoder.fileName(), QStringLiteral("all.bin"));
     QCOMPARE(decoder.fileSize(), 256);
+}
+
+// A malformed part= counts as absent: a single-part post still decodes at 0
+void tst_UsenetYenc::badPartFieldDecodesAsSinglePart()
+{
+    const QByteArray data = patternBytes(500);
+    YencDecoder decoder;
+    QByteArrayList lines{QByteArrayLiteral("=ybegin part=x line=128 size=500 name=odd.bin")};
+    lines += encodeYenc(data);
+    lines << QByteArrayLiteral("=yend size=500 crc32=") + QByteArray::number(yencCrc32(0, data), 16);
+    QCOMPARE(decodeAll(decoder, lines), data);
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+    QCOMPARE(decoder.offset(), 0);
+}
+
+// yEnc allows any field order; size= after name= is read when none comes before
+void tst_UsenetYenc::sizeAfterNameIsRead()
+{
+    const QByteArray data = patternBytes(300);
+    YencDecoder decoder;
+    QByteArrayList lines{QByteArrayLiteral("=ybegin part=2 total=3 line=128 name=late size.bin size=1000"),
+                         QByteArrayLiteral("=ypart begin=301 end=600")};
+    lines += encodeYenc(data);
+    lines << QByteArrayLiteral("=yend size=300 part=2 pcrc32=") + QByteArray::number(yencCrc32(0, data), 16);
+    QCOMPARE(decodeAll(decoder, lines), data);
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+    QCOMPARE(decoder.fileSize(), 1000);
 }
 
 void tst_UsenetYenc::singlePartArticleHasNoOffset()
@@ -377,29 +406,36 @@ void tst_UsenetYenc::singlePartCrcIsVerified()
     QCOMPARE(r.out, data);
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
-    // usenet.md §4: single-part requires crc32= (no pcrc32= fallback, even if matching).
+    // Some posters write pcrc32 on a single part; it is the same bytes.
     QByteArrayList pcrc = head + encodeYenc(data);
     pcrc << QByteArrayLiteral("=yend size=300 pcrc32=") + crc;
     decodeRaw(decoder, toWire(pcrc), {64});
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+
+    QByteArrayList pcrcBad = head + encodeYenc(data);
+    pcrcBad << QByteArrayLiteral("=yend size=300 pcrc32=deadbeef");
+    decodeRaw(decoder, toWire(pcrcBad), {64});
     QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
 
-    // usenet.md §4: missing crc32= on a single-part article fails.
+    // No checksum at all is not a failure (usenet.md §4).
     QByteArrayList none = head + encodeYenc(data);
     none << QByteArrayLiteral("=yend size=300");
     decodeRaw(decoder, toWire(none), {64});
-    QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
-    // usenet.md §4: single-part =ybegin size must equal =yend size.
+    // An inaccurate =ybegin size on a single part is not a failure: =yend size
+    // and the CRC say what was posted.
     QByteArrayList badSize{QByteArrayLiteral("=ybegin line=128 size=999 name=one.nfo")};
     badSize += encodeYenc(data);
     badSize << QByteArrayLiteral("=yend size=300 crc32=") + crc;
     decodeRaw(decoder, toWire(badSize), {64});
-    QCOMPARE(decoder.status(), YencDecoder::Status::SizeMismatch);
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 }
 
 void tst_UsenetYenc::wholeFileCrcOnAMultiPartIsNotThePartsCrc()
 {
-    // On a multi-part post crc32 is the whole file's; pcrc32 is required (usenet.md §4).
+    // On a multi-part post crc32 is the whole file's. It must neither be taken
+    // for this part's checksum nor be found inside the word "pcrc32".
     const QByteArray data = patternBytes(400);
     const QByteArray pcrc = QByteArray::number(yencCrc32(0, data), 16);
     const QByteArrayList head = QByteArrayList{
@@ -411,9 +447,10 @@ void tst_UsenetYenc::wholeFileCrcOnAMultiPartIsNotThePartsCrc()
                                              + pcrc + " crc32=deadbeef"});
     QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
-    // Missing pcrc32 on a multi-part post fails even if crc32 is present.
-    decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=") + pcrc});
-    QCOMPARE(decoder.status(), YencDecoder::Status::CrcMismatch);
+    // No pcrc32 on a multi-part post: crc32 (the whole file's) is not used,
+    // and a missing CRC is not a failure.
+    decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=deadbeef")});
+    QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
 
     decodeAll(decoder, head + QByteArrayList{QByteArrayLiteral("=yend size=400 part=1 crc32=")
                                              + pcrc + " pcrc32=deadbeef"});

@@ -261,7 +261,10 @@ void YencDecoder::parseBegin(QByteArrayView line)
         else
             m_total = int(total);
     }
-    m_fileSize = headerNumber(headerPrefix, "size=", 0);
+    // size= before name= wins; some posters write it after name= (yEnc 1.3
+    // allows any order), then take it from the whole line
+    m_fileSize = findHeaderValue(headerPrefix, "size=") ? headerNumber(headerPrefix, "size=", 0)
+                                                         : headerNumber(line, "size=", 0);
 
     // Some posters emit the =ypart header glued onto the same line, in which
     // case the name stops there and the rest is a real =ypart to parse
@@ -303,11 +306,14 @@ void YencDecoder::parseEnd(QByteArrayView line)
     m_sawEnd = true;
     m_expectedSize = headerNumber(line, "size=", -1);
 
-    // usenet.md §4: multi-part requires pcrc32=, single-part requires crc32= (no fallback,
-    // and missing CRC fails).
+    // usenet.md §4: pcrc32 covers this part. A single-part post carries crc32,
+    // which is then the same bytes (pcrc32 accepted too); on a multi-part post
+    // crc32 is the whole file and says nothing about this article.
     const bool multipart = m_sawPart || requiresPartHeader();
     bool crcMalformed = false;
-    const auto crcText = headerValue(line, multipart ? "pcrc32=" : "crc32=");
+    auto crcText = headerValue(line, multipart ? "pcrc32=" : "crc32=");
+    if (crcText.isEmpty() && !multipart)
+        crcText = headerValue(line, "pcrc32=");
     if (!crcText.isEmpty()) {
         quint32 parsed = 0;
         if (parseStrictHex32(crcText, parsed)) {
@@ -340,19 +346,16 @@ void YencDecoder::parseEnd(QByteArrayView line)
         m_status = Status::SizeMismatch;
         return;
     }
-    // usenet.md §4: single-part =yend size must equal =ybegin size
-    if (!m_sawPart && (m_fileSize <= 0 || m_expectedSize != m_fileSize)) {
-        m_status = Status::SizeMismatch;
-        return;
-    }
     // =ypart: decoded length must be end - begin + 1 too (usenet.md §4, ruling 47).
     // m_offset is begin - 1, so that is end - m_offset. Missing/out-of-range begin/end fails.
     if (m_sawPart && (!m_partValid || m_endOffset - m_offset != m_decodedBytes)) {
         m_status = Status::SizeMismatch;
         return;
     }
-    // usenet.md §4: required CRC (pcrc32/crc32) must be present, valid hex, and match.
-    if (crcMalformed || !m_haveExpectedCrc || m_expectedCrc != m_crc) {
+    // usenet.md §4: a CRC that is there must be valid hex and match. Some
+    // posters send none; absence is not failure (SABnzbd/NZBGet agree), the
+    // size checks above and PAR2 / the member root still catch damage.
+    if (crcMalformed || (m_haveExpectedCrc && m_expectedCrc != m_crc)) {
         m_status = Status::CrcMismatch;
         return;
     }

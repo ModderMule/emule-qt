@@ -37,6 +37,10 @@ namespace eMule::usenet {
 
 class NzbFile {
 public:
+    /// Largest .nzb read from disk: ~1.5 M segments, so a multi-TB season pack
+    /// still fits; only a runaway file stops.
+    static constexpr qint64 kMaxFileBytes = 256 * 1024 * 1024;
+
     /// Parse @p data. On failure returns false and sets @p error to something a
     /// user can act on. A file that parses but contains no <file> elements is
     /// a *failure*, not an empty success: it is almost always an HTML error page

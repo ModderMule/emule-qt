@@ -37,6 +37,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QTemporaryFile>
 #include <QUrl>
@@ -491,12 +492,17 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                 UsenetWebAddOptions options;
                 options.paused = paused;
                 ++pending;
-                m_usenetBackend->addNzbUrl(link, options, [this, link](const UsenetWebAddResult& r) {
-                    if (r.ok())
-                        return;
-                    notices().uiFailed = true;
-                    notices().ui = tr("%1: %2").arg(link.left(80), r.error);
-                });
+                // answers later: write to the session that asked, not the current one
+                m_usenetBackend->addNzbUrl(link, options,
+                    [self = QPointer<WebServer>(this), link, session = m_noticeSession](const UsenetWebAddResult& r) {
+                        if (r.ok() || !self)
+                            return;
+                        const auto n = self->m_notices.find(session);
+                        if (n == self->m_notices.end())
+                            return;   // its session ended
+                        n->second.uiFailed = true;
+                        n->second.ui = tr("%1: %2").arg(link.left(80), r.error);
+                    });
             } else if (m_hosterBackend && m_hosterBackend->available()) {
                 const int n = m_hosterBackend->addLinks(link, {});
                 if (n > 0)

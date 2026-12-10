@@ -1821,9 +1821,9 @@ void BtSession::stop()
     d->torrentUp.clear();
     d->i2pOnlySweep.clear();
     d->metaStopped.clear();
-    for (auto& [_, loc] : d->locating)
-        loc.cancel->store(true);
-    d->locating.clear();
+    // cancelled at the top already; a run started since still answers its caller
+    while (!d->locating.empty())
+        d->cancelLocate(d->locating.begin()->first);
     d->deleteAfter.clear();
     d->lastFileError.clear();
     d->lastFileErrorAt.invalidate();

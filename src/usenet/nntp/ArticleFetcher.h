@@ -24,6 +24,7 @@
 #include "nzb/NzbInfo.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <atomic>
@@ -149,8 +150,10 @@ private:
     void onBodyProgress();
     void finish(NntpError error, const QString& text);
     void finishAsync(NntpError error, const QString& text);
+    /// Frees this run's commands; the socket drops queued rejections of them.
+    void releaseCommands();
 
-    NntpSocket* m_socket = nullptr;
+    QPointer<NntpSocket> m_socket;
     ArticleWriter* m_writer = nullptr;
     NzbSegment m_segment;
     ArticleProgress m_progress;

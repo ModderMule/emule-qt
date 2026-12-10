@@ -798,7 +798,7 @@ bool WebServer::start(const WebServerConfig& config)
                 if (!secHdrs.contains(QByteArrayLiteral("X-Frame-Options")))
                     secHdrs.append(QByteArrayLiteral("X-Frame-Options"), QByteArrayLiteral("DENY"));
                 if (!secHdrs.contains(QByteArrayLiteral("Referrer-Policy")))
-                    secHdrs.append(QByteArrayLiteral("Referrer-Policy"), QByteArrayLiteral("no-referrer"));
+                    secHdrs.append(QByteArrayLiteral("Referrer-Policy"), QByteArrayLiteral("same-origin"));
                 resp.setHeaders(std::move(secHdrs));
             }
             addCorsHeaders(corsOrigins, req, resp);

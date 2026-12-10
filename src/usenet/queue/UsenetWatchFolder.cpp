@@ -5,6 +5,7 @@
 #include "queue/UsenetWatchFolder.h"
 
 #include "queue/UsenetQueue.h"
+#include "nzb/NzbFile.h"
 
 #include "files/SharedDirWatcher.h"
 #include "prefs/Preferences.h"
@@ -19,7 +20,7 @@ namespace eMule::usenet {
 
 namespace {
 
-constexpr qint64 kMaxNzbFileBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxNzbFileBytes = NzbFile::kMaxFileBytes;
 
 /// `name`, `name (2)`, `name (3)`… Same shape as UsenetPostProcessor's, and for
 /// the same reason: two releases can honestly share a filename.

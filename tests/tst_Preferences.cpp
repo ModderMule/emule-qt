@@ -1016,9 +1016,9 @@ private slots:
     {
         const Ed3kHosterPrefs def;
         QCOMPARE(def.proxyCache, 50ULL << 30);
-        QVERIFY(!def.proxyCacheSeed);
+        QVERIFY(def.proxyCacheSeed);
         QCOMPARE(def.proxyFloor, quint64(3'000'000));
-        QCOMPARE(def.proxyMaxSize, 1ULL << 30);
+        QCOMPARE(def.proxyMaxSize, 8ULL << 30);
         const Ed3kHosterAccount acc0;
         QVERIFY(acc0.proxy);
         QCOMPARE(acc0.proxyShare, 50);
@@ -1035,7 +1035,7 @@ private slots:
             a.proxyFallbackCap = 7ULL << 30;
             h.accounts = {a};
             h.proxyCache = 0;
-            h.proxyCacheSeed = true;
+            h.proxyCacheSeed = false;
             h.proxyFloor = 3'500'000;
             h.proxyMaxSize = 4ULL << 30;
             h.proxyCacheDir = QStringLiteral("/data/proxy");
@@ -1052,7 +1052,7 @@ private slots:
         QCOMPARE(h.accounts.at(0).proxyReserve, 5ULL << 30);
         QCOMPARE(h.accounts.at(0).proxyFallbackCap, 7ULL << 30);
         QCOMPARE(h.proxyCache, quint64(0));
-        QVERIFY(h.proxyCacheSeed);
+        QVERIFY(!h.proxyCacheSeed);
         QCOMPARE(h.proxyFloor, quint64(3'500'000));
         QCOMPARE(h.proxyMaxSize, 4ULL << 30);
         QCOMPARE(h.proxyCacheDir, QStringLiteral("/data/proxy"));

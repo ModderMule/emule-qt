@@ -32,7 +32,10 @@ ArticleFetcher::ArticleFetcher(QObject* parent)
 {
 }
 
-ArticleFetcher::~ArticleFetcher() = default;
+ArticleFetcher::~ArticleFetcher()
+{
+    releaseCommands();
+}
 
 void ArticleFetcher::fetch(NntpSocket* socket, const NzbSegment& segment,
                            ArticleWriter* writer, const QStringList& groups)
@@ -79,6 +82,7 @@ bool ArticleFetcher::beginRun(NntpSocket* socket, const NzbSegment& segment,
                               const QStringList& groups)
 {
     ++m_runId;
+    releaseCommands();   // on the socket that had them
     m_socket = socket;
     m_segment = segment;
     m_groups = groups;
@@ -95,9 +99,6 @@ bool ArticleFetcher::beginRun(NntpSocket* socket, const NzbSegment& segment,
     m_positioned = false;
     m_articleExists = false;
     m_nearlyDone = false;
-    m_groupCommand.reset();
-    m_bodyCommand.reset();
-    m_statCommand.reset();
 
     // Busy is fine: the command is pipelined behind the running one.
     if (!m_socket || !m_socket->acceptsCommands()) {
@@ -324,6 +325,10 @@ void ArticleFetcher::finishAsync(NntpError error, const QString& text)
                    this, &ArticleFetcher::onCommandFinished);
         disconnect(m_socket, &NntpSocket::bodyProgress,
                    this, &ArticleFetcher::onBodyProgress);
+        for (const NntpCommand* c : {static_cast<const NntpCommand*>(m_groupCommand.get()),
+                                     static_cast<const NntpCommand*>(m_statCommand.get()),
+                                     static_cast<const NntpCommand*>(m_bodyCommand.get())})
+            m_socket->forgetCommand(c);
         m_socket = nullptr;
     }
     const quint64 runId = m_runId;
@@ -335,6 +340,18 @@ void ArticleFetcher::finishAsync(NntpError error, const QString& text)
             finish(error, text);
         },
         Qt::QueuedConnection);
+}
+
+void ArticleFetcher::releaseCommands()
+{
+    if (m_socket) {
+        m_socket->forgetCommand(m_groupCommand.get());
+        m_socket->forgetCommand(m_statCommand.get());
+        m_socket->forgetCommand(m_bodyCommand.get());
+    }
+    m_groupCommand.reset();
+    m_bodyCommand.reset();
+    m_statCommand.reset();
 }
 
 } // namespace eMule::usenet

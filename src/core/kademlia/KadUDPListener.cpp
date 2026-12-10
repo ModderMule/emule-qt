@@ -1979,11 +1979,24 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED_REQ(const uint8* data, uin
         return;
 
     // We dial ip:tcpPort, so a forged IP points our TCP check at a third party.
-    // Do NOT require m_rxKeyValid here: KADEMLIA_FIREWALLED_REQ (0x50) is sent by
-    // legacy pre-v7 Kad peers (eMule <= 0.48b, older aMule, Shareaza, MLDonkey) that
-    // do not support Kad UDP keys at all (v7+ peers use KADEMLIA_FIREWALLED2_REQ).
-    // Flood/dedup protection comes from inTrackListIsAllowedPacket + requestTCP().
+    // KADEMLIA_FIREWALLED_REQ (0x50) is what pre-v7 Kad peers send (eMule <= 0.48b,
+    // older aMule, Shareaza, MLDonkey); they have no UDP keys. v7+ use FIREWALLED2_REQ,
+    // so 0x50 without a valid receiver key is taken only from a pre-v7 contact whose
+    // IP is verified (legacy KADEMLIA2_REQ challenge): an unkeyed forged source can't
+    // pass that, and v7+ peers have no reason to send 0x50 unkeyed.
+    // ToDo: stop answering unkeyed FIREWALLED_REQ altogether around 2027-12, when
+    // pre-v7 Kad peers have gone (check the census share first).
     logReceiverKey("FIREWALLED_REQ", ip, udpPort);
+    if (!m_rxKeyValid) {
+        const auto* rz = Kademlia::getInstanceRoutingZone();
+        const Contact* c = rz ? rz->getContact(ip, udpPort, false) : nullptr;
+        if (!c || c->getVersion() >= KADEMLIA_VERSION7_49a || !c->isIpVerified()) {
+            logKad(QStringLiteral("Kad: FIREWALLED_REQ from %1:%2 dropped — no valid receiver key, "
+                                  "not a verified pre-v7 contact")
+                       .arg(ipToString(ip)).arg(udpPort));
+            return;
+        }
+    }
 
     SafeMemFile io(data, len);
     uint16 tcpPort = io.readUInt16();

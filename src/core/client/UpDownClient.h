@@ -1637,9 +1637,15 @@ private:
     uint64 m_reqEnd = 0;
     uint64 m_urlStartPos = UINT64_MAX;
 
+    /// Ask the next queued shared directory, keeping kSharedDirsInFlight out.
+    void askNextSharedDirs();
+
     // -- Misc ---------------------------------------------------------------
     uint32 m_searchID = 0;
     int m_fileListRequested = 0;
+    /// Directories of an OP_ASKSHAREDDIRSANS not asked yet: asked a few at a
+    /// time as answers come, so a long list floods neither side
+    std::deque<QString> m_sharedDirsToAsk;
     bool m_dialedPlain = false;             // last outgoing dial had no obfuscation
     bool m_browseObfuscatedDial = false;    // next dial: obfuscated browse retry
     uint8 m_supportSecIdent = 0;

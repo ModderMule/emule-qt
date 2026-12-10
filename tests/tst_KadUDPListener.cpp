@@ -372,8 +372,25 @@ void tst_KadUDPListener::firewalledReq_repeatedMakesOneClient()
     SafeMemFile io;
     io.writeUInt8(KADEMLIA_FIREWALLED_REQ);
     io.writeUInt16(kNodeTcp);
+
+    // Unkeyed from no known contact: a forged source could aim our TCP dial
+    // anywhere, so it is dropped.
+    // (own IP per case: the flood tracker would drop repeats from one IP)
+    const uint32 unknown = kNodeIP + 1, unverified = kNodeIP + 2;
+    deliver(io.buffer(), unknown);
+    QCOMPARE(clients.clientCount(), 0);
+
+    // An unverified pre-v7 contact: still dropped (its HELLO is forgeable too).
+    auto* zone = Kademlia::getInstanceRoutingZone();
+    QVERIFY(zone->addOrUpdateContact(UInt128(uint32{0x0BAE}), unverified, kNodeUdp, kNodeTcp,
+                                     KADEMLIA_VERSION6_49aBETA, KadUDPKey(0), false));
+    deliver(io.buffer(), unverified);
+    QCOMPARE(clients.clientCount(), 0);
+
     // Legacy pre-v7 peers send KADEMLIA_FIREWALLED_REQ without UDP receiver keys;
-    // unkeyed requests must still be accepted and deduplicated per IP.
+    // from a verified one, unkeyed requests are accepted and deduplicated per IP.
+    QVERIFY(zone->addOrUpdateContact(UInt128(uint32{0x0BAD}), kNodeIP, kNodeUdp, kNodeTcp,
+                                     KADEMLIA_VERSION6_49aBETA, KadUDPKey(0), true));
     deliver(io.buffer(), kNodeIP);
     deliver(io.buffer(), kNodeIP);
 

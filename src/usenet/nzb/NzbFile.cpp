@@ -15,7 +15,7 @@ namespace eMule::usenet {
 
 namespace {
 
-constexpr qint64 kMaxNzbFileBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxNzbFileBytes = NzbFile::kMaxFileBytes;
 
 bool hasForbiddenNntpTokenChars(const QString& s)
 {

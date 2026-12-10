@@ -65,6 +65,10 @@ public:
     /// when not connected and authenticated.
     void sendCommand(NntpCommand* command);
 
+    /// The owner is about to free @p command: a rejection still queued for it
+    /// is not emitted (its pointer would dangle, or match a new command).
+    void forgetCommand(const NntpCommand* command);
+
     /// Whether sendCommand() would take a command now (ready or running one).
     [[nodiscard]] bool acceptsCommands() const
     {

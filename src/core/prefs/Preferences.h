@@ -273,10 +273,10 @@ struct Ed3kHosterPrefs {
     QList<Ed3kHosterAccount> debrid;
     // hoster proxy (proxy.md §10.1), YAML `ed3k: hoster: proxy:`
     quint64 proxyCache = 50ULL << 30;      ///< ed3kHosterProxyCache: blob store cap in bytes; 0 = no cache
-    bool proxyCacheSeed = false;           ///< ed3kHosterProxyCacheSeed: whole blobs seeded under their root (proxy.md §10.1: initial off)
+    bool proxyCacheSeed = true;            ///< ed3kHosterProxyCacheSeed: whole blobs seeded under their root (proxy.md §10.1: initial on)
     static constexpr quint64 kProxyPriceMin = 3'000'000;   ///< proxy downloads: at least 3 credits per MiB, both sides
     quint64 proxyFloor = kProxyPriceMin;   ///< ed3kHosterProxyFloor: µ credits per MiB
-    quint64 proxyMaxSize = 1ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size (proxy.md §2: initial 1 GiB); 0 = no limit
+    quint64 proxyMaxSize = 8ULL << 30;     ///< ed3kHosterProxyMaxSize: non-resumable links up to this size (proxy.md §2: initial 8 GiB); 0 = no limit
     QString proxyDeny;                     ///< ed3kHosterProxyDeny: names and links never fetched for others, wildcards by ';'
     QString proxyCacheDir;                 ///< ed3kHosterProxyCacheDir: empty = hosterProxyTempDir()
     // proxy download (through others' proxies), YAML `ed3k: hoster: proxyBuy:`

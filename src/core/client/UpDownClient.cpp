@@ -3118,6 +3118,7 @@ bool UpDownClient::disconnected(const QString& reason, bool fromSocket)
         });
     } else if (m_fileListRequested) {
         m_fileListRequested = 0;
+        m_sharedDirsToAsk.clear();
         logStatusWarning(QStringLiteral("Failed to retrieve shared files from user %1")
                              .arg(statusName()));
     }
@@ -3433,6 +3434,7 @@ void UpDownClient::requestSharedFileList()
 
     logStatusInfo(QStringLiteral("Requesting shared files from '%1'").arg(statusName()));
     m_fileListRequested = 1;
+    m_sharedDirsToAsk.clear();
     tryToConnect(true);
 }
 
@@ -6175,30 +6177,35 @@ void UpDownClient::processSharedDirsAnswer(const uint8* data, uint32 size)
         return;
     }
 
-    // Each directory entry requires at least a 2-byte length prefix; cap to prevent packet-flood DoS.
-    constexpr uint32 kMaxSharedDirs = 4096;
+    // Each directory entry requires at least a 2-byte length prefix: a count the
+    // packet can't hold is a lie
     const qint64 remaining = io.length() - io.position();
-    if (remaining < 2 || dirCount > kMaxSharedDirs || static_cast<qint64>(dirCount) > remaining / 2) {
+    if (remaining < 2 || static_cast<qint64>(dirCount) > remaining / 2) {
         m_fileListRequested = 0;
         logDebug([&]() -> QString { return QStringLiteral("processSharedDirsAnswer: invalid dirCount %1 for %2 bytes")
                      .arg(dirCount).arg(remaining); });
         return;
     }
 
-    // Request files for each directory
-    m_fileListRequested = static_cast<int>(dirCount);
-    for (uint32 i = 0; i < dirCount; ++i) {
-        const QString dirName = io.readString(m_unicodeSupport);
+    // All directories are listed (the packet bounds them), but asked a few at a
+    // time as answers come: one OP_ASKSHAREDFILESDIR per directory at once
+    // flooded both sides. Beyond kMaxSharedDirs the rest is left out.
+    constexpr uint32 kMaxSharedDirs = 65536;
+    const uint32 kept = std::min(dirCount, kMaxSharedDirs);
+    m_sharedDirsToAsk.clear();
+    for (uint32 i = 0; i < kept; ++i) {
+        QString dirName = io.readString(m_unicodeSupport);
         // MFC IDS_SHAREDANSW (ListenSocket.cpp:798)
         logStatusInfo(QStringLiteral("User %1 (%2) shares directory '%3'")
                           .arg(argStr(statusName()), argStr(m_userIDHybrid), argStr(dirName)));
-
-        SafeMemFile reqData;
-        reqData.writeString(dirName, peerStringMode());
-
-        auto packet = std::make_unique<Packet>(reqData, OP_EDONKEYPROT, OP_ASKSHAREDFILESDIR);
-        sendPacket(std::move(packet));
+        m_sharedDirsToAsk.push_back(std::move(dirName));
     }
+    if (kept < dirCount)
+        logStatusWarning(QStringLiteral("User %1 (%2) shares %3 directories, only the first %4 are listed")
+                             .arg(argStr(statusName()), argStr(m_userIDHybrid))
+                             .arg(dirCount).arg(kept));
+    m_fileListRequested = static_cast<int>(kept);
+    askNextSharedDirs();
 }
 
 // ===========================================================================
@@ -6225,6 +6232,7 @@ void UpDownClient::processSharedFilesDirAnswer(const uint8* data, uint32 size)
     // The rest is the file list; processSharedFileList() counts the answer.
     const auto pos = static_cast<uint32>(io.position());
     processSharedFileList(data + pos, size - pos, dirName, true);
+    askNextSharedDirs();   // one answered, the next one out
     if (m_fileListRequested == 0)
         logStatusInfo(QStringLiteral("User %1 (%2) finished sending lists of shared files")
                           .arg(argStr(statusName()), argStr(m_userIDHybrid)));
@@ -6239,6 +6247,7 @@ void UpDownClient::processSharedDenied()
     // Ends this request only (MFC ListenSocket.cpp:833-839): the peer may allow
     // it later, e.g. once we are its friend.
     m_fileListRequested = 0;
+    m_sharedDirsToAsk.clear();
     logStatusWarning(QStringLiteral("User %1 (%2) denied access to list of shared directories/files")
                          .arg(argStr(statusName()), argStr(m_userIDHybrid)));
 }
@@ -6941,6 +6950,27 @@ void UpDownClient::maybeSeedEd3kFromPeer()
 {
     if (theApp.ed3kKadSeed && hasValidHash())
         theApp.ed3kKadSeed(*this);
+}
+
+// ===========================================================================
+// askNextSharedDirs — pace OP_ASKSHAREDFILESDIR
+// ===========================================================================
+
+void UpDownClient::askNextSharedDirs()
+{
+    // m_fileListRequested counts answers still due: the queued ones plus those out
+    constexpr int kSharedDirsInFlight = 32;
+    if (m_fileListRequested <= 0) {
+        m_sharedDirsToAsk.clear();
+        return;
+    }
+    while (!m_sharedDirsToAsk.empty()
+           && m_fileListRequested - static_cast<int>(m_sharedDirsToAsk.size()) < kSharedDirsInFlight) {
+        SafeMemFile reqData;
+        reqData.writeString(m_sharedDirsToAsk.front(), peerStringMode());
+        m_sharedDirsToAsk.pop_front();
+        sendPacket(std::make_unique<Packet>(reqData, OP_EDONKEYPROT, OP_ASKSHAREDFILESDIR));
+    }
 }
 
 } // namespace eMule

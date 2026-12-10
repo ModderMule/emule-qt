@@ -239,7 +239,8 @@ void UDPSocket::flushSendQueue()
         toSend.swap(m_sendReadyQueue);
     }
 
-    for (const auto& pkt : toSend) {
+    while (!toSend.empty()) {
+        ServerUDPPacket& pkt = toSend.front();
         qint64 sent = 0;
         if (const Address source = IPv6SourcePin::sourceFor(pkt.destination.address());
             source.isNull()) {
@@ -264,9 +265,33 @@ void UDPSocket::flushSendQueue()
             // *unconnected* QUdpSocket, so ICMP errors are neither delivered
             // synchronously nor attributable to a prior destination. Dead servers are
             // still reaped via the TCP-connect path (#27) and stat-ping failedCount.
-            // Continue so a single send error does not drop the rest of the batch.
-            continue;
+            //
+            // A full send buffer (ENOBUFS/EAGAIN in a global search sweep burst) is
+            // passing: put this packet and the rest of the batch back at the front
+            // for the throttler's next round. A packet failing kMaxSendAttempts
+            // times, or one that can never go (too large, no socket for the
+            // family), is dropped, and the rest of the batch still goes.
+            const QAbstractSocket::SocketError error = m_socket.sendError();
+            const bool hopeless = error == QAbstractSocket::DatagramTooLargeError
+                                  || error == QAbstractSocket::UnsupportedSocketOperationError;
+            if (hopeless || ++pkt.sendAttempts >= kMaxSendAttempts) {
+                logServerVerbose([&]() -> QString {
+                    return QStringLiteral("UDPSocket: dropped packet to %1: %2")
+                        .arg(pkt.destination.toString(), m_socket.sendErrorString());
+                });
+                toSend.pop_front();
+                continue;
+            }
+            std::lock_guard lock(m_sendLock);
+            while (!toSend.empty()) {
+                m_controlQueue.push_front(std::move(toSend.back()));
+                toSend.pop_back();
+            }
+            while (m_controlQueue.size() > kMaxQueuedPackets)
+                m_controlQueue.pop_back();
+            return;
         }
+        toSend.pop_front();
     }
 }
 

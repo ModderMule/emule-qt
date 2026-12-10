@@ -31,6 +31,7 @@ class Server;
 struct ServerUDPPacket {
     std::vector<uint8> data;
     Endpoint destination;   ///< Destination address + port.
+    uint8 sendAttempts = 0; ///< failed writes so far (send buffer full)
 };
 
 // ---------------------------------------------------------------------------
@@ -124,6 +125,9 @@ private:
     mutable std::mutex m_sendLock;
 
     static constexpr size_t kMaxQueuedPackets = 1024;
+    /// A packet whose write fails this often is dropped, so a destination that
+    /// always fails cannot pin the queue (audit 12-09 H5)
+    static constexpr uint8 kMaxSendAttempts = 3;
 };
 
 } // namespace eMule

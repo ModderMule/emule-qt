@@ -133,12 +133,13 @@ public:
     [[nodiscard]] bool hasPartField() const { return m_hasPartField; }
 
     /// Whether this article requires `=ypart` before payload can be placed
-    /// (true multipart posts, or a malformed `part=`/`total=` header field).
-    /// Single-part posts emitted with `=ybegin part=1 [total=1]` and no
-    /// `=ypart` decode cleanly at offset 0.
+    /// (true multipart posts). Single-part posts emitted with `=ybegin part=1
+    /// [total=1]` and no `=ypart` decode cleanly at offset 0. A malformed
+    /// `part=`/`total=` counts as absent: =ypart, when it comes, still places
+    /// the payload, and without one offset 0 is right for a single-part post.
     [[nodiscard]] bool requiresPartHeader() const
     {
-        return m_part > 1 || m_total > 1 || m_badPartField;
+        return m_part > 1 || m_total > 1;
     }
 
     [[nodiscard]] quint32 calculatedCrc() const { return m_crc; }

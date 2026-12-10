@@ -63,6 +63,8 @@ public:
     qint64 writeDatagram(const char* data, qint64 len, const QHostAddress& host, quint16 port);
     /// The error of the last failed send.
     [[nodiscard]] QString sendErrorString() const;
+    /// Its code; UnsupportedSocketOperationError when no socket can send to the family.
+    [[nodiscard]] QAbstractSocket::SocketError sendError() const;
 
     /// Set on every socket, now and bound later.
     void setSocketOption(QAbstractSocket::SocketOption option, const QVariant& value);
@@ -97,6 +99,7 @@ private:
     QHash<int, QVariant> m_options;
     QString m_error;
     QString m_sendError;
+    QAbstractSocket::SocketError m_sendErrorCode = QAbstractSocket::UnknownSocketError;
     bool m_follow = false;
 };
 

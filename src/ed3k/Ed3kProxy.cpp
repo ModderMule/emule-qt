@@ -588,13 +588,16 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         return refuse(ask, kTooLarge);
     if (size && !m_store->hasRoom(*size, nowS(), [this](const Ed3kProxyStore::Blob& b) { return inUse(b); }, true))
         return refuse(ask, kBusy);
-    // §4, §10.3: link checks of http-source.md §5 before Check: https, host, no userinfo, default port 443 only
+    // §4, §10.3: link checks of http-source.md §5 before Check: http(s), host, no userinfo,
+    // the scheme's default port only (many hosters still hand out http links)
     const QUrl url(link, QUrl::StrictMode);
     const QString scheme = url.scheme().toLower();
     const QString name = url.host(QUrl::EncodeUnicode);
+    const bool https = scheme == QLatin1String("https");
     const int port = url.port();
-    const bool badPort = port != -1 && port != 443;
-    if (!url.isValid() || scheme != QLatin1String("https") || name.isEmpty() || !url.userInfo().isEmpty() || badPort) {
+    const bool badPort = port != -1 && port != (https ? 443 : 80);
+    if (!url.isValid() || (!https && scheme != QLatin1String("http")) || name.isEmpty() || !url.userInfo().isEmpty()
+        || badPort) {
         logHoster(QStringLiteral("proxy: a requested link %1 fails the link checks").arg(link));
         return refuse(ask, kFiltered);
     }

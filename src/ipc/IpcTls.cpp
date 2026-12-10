@@ -15,6 +15,7 @@ namespace {
 
 constexpr char kTlsRecordHandshake = 0x16;
 constexpr const char* kStateProp = "ipcTlsState";   // 0 pending, 1 ready, 2 dropped
+constexpr const char* kCountedProp = "ipcTlsCounted"; // peer IP while counted against the caps
 
 QString peerText(const QSslSocket* s)
 {
@@ -46,14 +47,26 @@ void IpcTlsServer::incomingConnection(qintptr handle)
         socket->deleteLater();
         return;
     }
-    if (m_maxPendingHandshakes > 0 && m_pendingCount >= m_maxPendingHandshakes) {
-        emit rejected(peerText(socket), QStringLiteral("too many pending TLS handshakes"));
-        socket->abort();
-        socket->deleteLater();
-        return;
+    // Caps count remote peers only: a remote flood must not lock out the local
+    // GUI (loopback still gets the handshake timeout)
+    const bool loopback = socket->peerAddress().isLoopback() && !m_loopbackIsRemote;
+    if (!loopback) {
+        const QString ip = socket->peerAddress().toString();
+        int& perIp = m_pendingPerIp[ip];
+        if ((m_maxPendingHandshakes > 0 && m_pendingCount >= m_maxPendingHandshakes)
+            || (m_maxPendingPerIp > 0 && perIp >= m_maxPendingPerIp)) {
+            if (perIp == 0)
+                m_pendingPerIp.remove(ip);
+            emit rejected(peerText(socket), QStringLiteral("too many pending TLS handshakes"));
+            socket->abort();
+            socket->deleteLater();
+            return;
+        }
+        ++perIp;
+        ++m_pendingCount;
+        socket->setProperty(kCountedProp, ip);
     }
     socket->setProperty(kStateProp, 0);
-    ++m_pendingCount;
 
     // A peer that never finishes is dropped, TLS or not
     QPointer<QSslSocket> guard(socket);
@@ -68,7 +81,6 @@ void IpcTlsServer::incomingConnection(qintptr handle)
 
     // First byte decides: TLS record or plain frame. Remote plain is dropped at
     // once (Secure Transport would sit on it until the handshake timeout).
-    const bool loopback = socket->peerAddress().isLoopback() && !m_loopbackIsRemote;
     if (socket->bytesAvailable() > 0)
         decideFirstByte(socket, loopback);
     else
@@ -121,8 +133,7 @@ void IpcTlsServer::finish(QSslSocket* socket, bool isLocal)
     if (socket->property(kStateProp).toInt() != 0)
         return;
     socket->setProperty(kStateProp, 1);
-    if (m_pendingCount > 0)
-        --m_pendingCount;
+    releasePending(socket);
     disconnect(socket, nullptr, this, nullptr);   // our handshake slots are done
     emit ready(socket, isLocal);
     // Frames that arrived with the peek / handshake raise no new readyRead
@@ -138,12 +149,24 @@ void IpcTlsServer::drop(QSslSocket* socket, const QString& reason)
     if (socket->property(kStateProp).toInt() != 0)
         return;
     socket->setProperty(kStateProp, 2);
-    if (m_pendingCount > 0)
-        --m_pendingCount;
+    releasePending(socket);
     emit rejected(peerText(socket), reason);
     disconnect(socket, nullptr, this, nullptr);
     socket->abort();
     socket->deleteLater();
+}
+
+void IpcTlsServer::releasePending(QSslSocket* socket)
+{
+    const QString ip = socket->property(kCountedProp).toString();
+    if (ip.isEmpty())
+        return;   // loopback, never counted
+    socket->setProperty(kCountedProp, QVariant());
+    if (m_pendingCount > 0)
+        --m_pendingCount;
+    const auto it = m_pendingPerIp.find(ip);
+    if (it != m_pendingPerIp.end() && --it.value() <= 0)
+        m_pendingPerIp.erase(it);
 }
 
 } // namespace eMule::Ipc
