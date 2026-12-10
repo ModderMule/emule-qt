@@ -108,6 +108,22 @@ QByteArray manifestOf(const QString& path, const QByteArray& data)
     return manifestOf({{path, data}});
 }
 
+/// A one-member manifest naming @p root and @p size without the bytes (a member too large to build).
+QByteArray manifestNaming(const QString& path, const ::ed3k::Root& root, std::uint64_t size)
+{
+    QByteArray set;
+    bytesField(set, 1, "video");
+    QByteArray member;
+    bytesField(member, 1, Ed3kNames::toBytes(root.bytes));
+    varint(member, 2 << 3 | 0);
+    varint(member, size);
+    bytesField(member, 3, path.toUtf8());
+    bytesField(set, 3, member);
+    QByteArray file("ed3kset\x01", 8);
+    bytesField(file, 1, set);
+    return file;
+}
+
 /// Node A's side: serves blobs from memory.
 class Sharer final : public Ed3kJoinBase {
 public:
@@ -284,6 +300,7 @@ private slots:
     void fetchPolicyAndFollowLimit();
     void hashBodiesAndFetchCap();
     void largeMemberPreparedOnDisk();
+    void fetchMaxAboveRamGoesToDisk();
     void partFilesGoOnAfterRestart();
     void stalledFetchIsGivenUp();
     void setFoundByRootAlone();
@@ -626,6 +643,40 @@ void tst_Ed3kMedia::largeMemberPreparedOnDisk()
     QCOMPARE(again.mediaFiles().held(*root, std::uint64_t(video.size())), QDir(filesDir).filePath(QString::fromLatin1(b32(*root))));
     again.stop();
     share.stop();
+}
+
+// ed3k.media.fetchMaxMB above the RAM budget (kMemberFetchRamMax): a member within the setting
+// the RAM fetch refuses goes to disk (403 "preparing"), not 504 for good
+void tst_Ed3kMedia::fetchMaxAboveRamGoesToDisk()
+{
+    QTemporaryDir db;
+    QVERIFY(db.isValid());
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    ::ed3k::Root root{};
+    std::ranges::fill(root.bytes, std::uint8_t(0x5A));
+    const std::uint64_t size = Ed3kNames::kMemberFetchRamMax + 3 * 256 * 1024;   // above the RAM budget
+    const QByteArray manifest = manifestNaming(QStringLiteral("video.mp4"), root, size);
+    const auto b3 = rootOf(manifest);
+
+    Ed3kNames names(b, db.path());
+    names.setSearchEnabled(false);
+    names.setPinnedManifest(b3, manifest);
+    Ed3kMediaServer media(b, names);
+    Ed3kMediaPrefs cfg;
+    cfg.enabled = true;
+    cfg.fetch = Ed3kMediaPrefs::kFetchOrigins;
+    cfg.fetchMaxMB = 1024;   // the member is within it
+    media.setConfig(cfg);
+    QTRY_VERIFY_WITH_TIMEOUT(media.isListening(), 5000);
+    const std::uint16_t port = media.port();
+    const QByteArray host = "127.0.0.1:" + QByteArray::number(port);
+
+    const Http first = request(port, host, "/ed3k/v1/set/" + b32(b3) + "/video.mp4");
+    QCOMPARE(first.status, 403);
+    QVERIFY(first.has("x-ed3k-preparing: 0"));
+    QVERIFY(names.mediaFiles().progress(root));
+    names.stop();
 }
 
 // part files of the last run: the fetch goes on from the blocks its .got names; hashed whole

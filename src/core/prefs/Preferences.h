@@ -150,7 +150,8 @@ struct Ed3kMediaPrefs {
     int cacheMB = 20480;           ///< ed3kMediaCacheMB: disk cache of pinned sets and their members
     QString token;                 ///< ed3kMediaToken: asked of non-loopback clients when set
     int followsPerMinute = 10;     ///< YAML only: new sets fetched per minute at most
-    /// YAML only: largest member fetched (held in RAM while it comes); bigger ones not held 403
+    /// YAML only: largest member fetched into RAM (all such ≤ 256 MiB together); bigger ones,
+    /// and those ≥ 16 MiB RAM has no room for, fetched to disk (403 "preparing" meanwhile)
     int fetchMaxMB = 64;
     /// YAML only: a disk fetch with no block for Ed3kMediaFiles::kStallMs is retried (sources
     /// searched anew) this often, then given up (404 for a while)

@@ -28,7 +28,8 @@
 /// Members as Ed3kHttpServe: memory, whole copy on disk, else fetched (at most
 /// ed3k.media.fetchMaxMB, held in RAM while it comes) into the media cache; one range
 /// 206, 416 beyond the end; streamed while blocks verify.
-/// - Larger ones (ed3k-first.md phase 5): fetched to disk (Ed3kMediaFiles, minutes), answered
+/// - Larger ones (ed3k-first.md phase 5), and those of kDiskFetchFloor and up the RAM fetch
+///   refuses (all RAM fetches ≤ kMemberFetchRamMax 256 MiB, so a fetchMaxMB above it): fetched to disk (Ed3kMediaFiles, minutes), answered
 ///   meanwhile with 403 + `X-Ed3k-Preparing: <percent>` + `Retry-After` + no-store, which a
 ///   player shows as "preparing"; served from disk once complete. Their hash bodies the same.
 ///
@@ -102,6 +103,9 @@ public:
     [[nodiscard]] static std::optional<QByteArray> canonicalAllowedOrigin(const QStringList& sites, const QByteArray& origin);
     /// The Content-Type lines for a member starting with @p head (16 bytes or the whole member).
     [[nodiscard]] static QByteArray typeLines(const QByteArray& head);
+    /// A member at least this large the RAM fetch refuses (budget full, kMemberFetchRamMax,
+    /// cacheMB) is fetched to disk instead (403 "preparing"); smaller ones 504 (retried soon).
+    static constexpr std::uint64_t kDiskFetchFloor = 16ULL * 1024 * 1024;
     /// Retry-After of a 403 "preparing" (a large member being fetched to disk).
     static constexpr int kPreparingRetrySec = 120;
     /// Hash bodies kept in RAM at most (LRU).
@@ -114,6 +118,7 @@ protected:
     bool fetchMember(const ::ed3k::Root& root, std::uint64_t size) override;
     [[nodiscard]] QByteArray tooLargeText() const override;
     void tooLarge(Pending& p, const ::ed3k::Root& root, std::uint64_t size) override;
+    void fetchRefused(Pending& p, const ::ed3k::Root& root, std::uint64_t size) override;
     [[nodiscard]] QString copyPath(const ::ed3k::Root& root, std::uint64_t size) const override;
 
 private:
