@@ -20603,13 +20603,13 @@ Toch versturen?</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+159"/>
-        <location line="+939"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+164"/>
+        <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-790"/>
+        <location line="-791"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt afsluiten</translation>
     </message>
@@ -20665,12 +20665,12 @@ U gebruikt %2. De website van eMule Qt openen?</translation>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1341"/>
+        <location line="+1359"/>
         <source>Version Check</source>
         <translation>Versiecontrole</translation>
     </message>
     <message>
-        <location line="-1347"/>
+        <location line="-1365"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>U gebruikt de nieuwste versie van eMule Qt (v%1).</translation>
     </message>
@@ -20703,7 +20703,7 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
         <translation>eMule versie %1 is klaar</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K: verbonden (laag-ID)</translation>
     </message>
@@ -20729,12 +20729,12 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1856"/>
+        <location line="+1874"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-1847"/>
+        <location line="-1865"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K-server: %1  (%2 gebruikers)</translation>
     </message>
@@ -20775,12 +20775,12 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1761"/>
+        <location line="+1779"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-1712"/>
+        <location line="-1730"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: verbonden</translation>
     </message>
@@ -20860,12 +20860,12 @@ Router: %6</translation>
         <translation>In: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+644"/>
+        <location line="+661"/>
         <source>Backup Config...</source>
         <translation>Configuratie back-uppen...</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+220"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -20979,19 +20979,19 @@ Zet ze aan onder Opties → ed3k → Hoster en probeer het opnieuw.</translation
         <translation type="vanished">In: %1(%2)</translation>
     </message>
     <message>
-        <location line="-2725"/>
-        <location line="+1567"/>
+        <location line="-2743"/>
+        <location line="+1585"/>
         <source>Up: %1</source>
         <translation>Uit: %1</translation>
     </message>
     <message>
-        <location line="-1566"/>
-        <location line="+1571"/>
+        <location line="-1584"/>
+        <location line="+1589"/>
         <source>Down: %1</source>
         <translation>In: %1</translation>
     </message>
     <message>
-        <location line="-1525"/>
+        <location line="-1543"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
@@ -21100,7 +21100,7 @@ De core is losgekoppeld: hij blijft draaien met alle downloads en uploads. Open 
         <translation>Logregel</translation>
     </message>
     <message>
-        <location line="+208"/>
+        <location line="+225"/>
         <source>eMule Log</source>
         <translation>eMule-log</translation>
     </message>
@@ -21130,7 +21130,7 @@ De core is losgekoppeld: hij blijft draaien met alle downloads en uploads. Open 
         <translation>eMule-instellingenwizard voor eerste keer...</translation>
     </message>
     <message>
-        <location line="-930"/>
+        <location line="-947"/>
         <source>Unlimited</source>
         <translation>Onbeperkt</translation>
     </message>
@@ -21159,7 +21159,7 @@ Dubbelklik om te wijzigen</translation>
         <translation>Poorttest mislukt: een probe kwam niet door</translation>
     </message>
     <message>
-        <location line="+714"/>
+        <location line="+731"/>
         <source>IP Filter...</source>
         <translation>IP-filter...</translation>
     </message>
@@ -21235,12 +21235,12 @@ Dubbelklik om te wijzigen</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+97"/>
+        <location line="+98"/>
         <source>Not connected to the core.</source>
         <translation>Niet verbonden met de core.</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-91"/>
         <source>Web Interface Disabled</source>
         <translation>Webinterface uitgeschakeld</translation>
     </message>
@@ -21255,7 +21255,7 @@ Schakel hem in onder Opties → Webinterface en probeer het opnieuw.</translatio
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2002"/>
+        <location line="+2003"/>
         <source>Open Options</source>
         <translation>Opties openen</translation>
     </message>
@@ -37922,7 +37922,7 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
 <context>
     <name>eMule::TrayMenuManager</name>
     <message>
-        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+71"/>
+        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+78"/>
         <source>eMule Speed</source>
         <translation>eMule-snelheid</translation>
     </message>
@@ -37971,6 +37971,11 @@ De bronnen zien dan het adres van deze node; wachtrijplaatsen gaan verloren.</nu
         <location line="+8"/>
         <source>Options</source>
         <translation>Opties</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Always on Top</source>
+        <translation>Altijd bovenop</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -39129,7 +39134,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message numerus="yes">
         <location line="+290"/>
         <location line="+1281"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+572"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+578"/>
         <source>%n download(s) added</source>
         <translation>
             <numerusform>%n download toegevoegd</numerusform>
@@ -39143,14 +39148,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-164"/>
-        <location line="+563"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-169"/>
+        <location line="+568"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>Er is niets opgeslagen: een waarde ontbreekt of valt buiten het bereik.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-547"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-552"/>
         <source>Not saved: %1</source>
         <translation>Niet opgeslagen: %1</translation>
     </message>
@@ -39197,7 +39202,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="+331"/>
         <location line="+487"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+445"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+450"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
@@ -39325,7 +39330,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <location line="+43"/>
         <location line="+612"/>
         <location line="+1227"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-482"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-487"/>
         <location line="+135"/>
         <source>Downloading</source>
         <translation>Downloaden</translation>
@@ -39484,7 +39489,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+353"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+358"/>
         <source>Down: %1, up: %2</source>
         <translation>Down: %1, up: %2</translation>
     </message>
@@ -39561,17 +39566,17 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-190"/>
-        <location line="+40"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-195"/>
+        <location line="+45"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-31"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-36"/>
         <location line="+8"/>
         <location line="+12"/>
-        <location line="+18"/>
+        <location line="+23"/>
         <location line="+21"/>
         <location line="+12"/>
         <source>not added</source>
@@ -39724,7 +39729,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="-893"/>
         <location line="+894"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-403"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-408"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-184"/>
         <source>High</source>
         <translation>Hoog</translation>
@@ -40141,7 +40146,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+44"/>
-        <location line="+39"/>
+        <location line="+44"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>BitTorrent is off.</source>
         <translation>BitTorrent staat uit.</translation>
@@ -41602,7 +41607,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>ed3k-netwerk</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-507"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-512"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>ed3k is off.</source>
         <translation>ed3k staat uit.</translation>

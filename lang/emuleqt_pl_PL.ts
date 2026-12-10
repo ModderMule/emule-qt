@@ -20706,13 +20706,13 @@ Wysłać mimo to?</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+159"/>
-        <location line="+939"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+164"/>
+        <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-790"/>
+        <location line="-791"/>
         <source>Quit eMule Qt</source>
         <translation>Zakończ eMule Qt</translation>
     </message>
@@ -20768,12 +20768,12 @@ Używasz wersji %2. Otworzyć stronę eMule Qt?</translation>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1341"/>
+        <location line="+1359"/>
         <source>Version Check</source>
         <translation>Sprawdzanie wersji</translation>
     </message>
     <message>
-        <location line="-1347"/>
+        <location line="-1365"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>Używasz najnowszej wersji eMule Qt (v%1).</translation>
     </message>
@@ -20806,7 +20806,7 @@ Włącz co najmniej jedną w Opcje → Połączenie, aby się połączyć.</tran
         <translation>eMule w wersji %1 gotowy do pracy</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K: Podłączony (niskie ID)</translation>
     </message>
@@ -20832,12 +20832,12 @@ Włącz co najmniej jedną w Opcje → Połączenie, aby się połączyć.</tran
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1856"/>
+        <location line="+1874"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Rozłączony</translation>
     </message>
     <message>
-        <location line="-1847"/>
+        <location line="-1865"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>Serwer eD2K: %1  (%2 użytkowników)</translation>
     </message>
@@ -20878,12 +20878,12 @@ Włącz co najmniej jedną w Opcje → Połączenie, aby się połączyć.</tran
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1761"/>
+        <location line="+1779"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Rozłączony</translation>
     </message>
     <message>
-        <location line="-1712"/>
+        <location line="-1730"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: Podłączony</translation>
     </message>
@@ -20963,12 +20963,12 @@ Router: %6</translation>
         <translation>Pobr.: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+644"/>
+        <location line="+661"/>
         <source>Backup Config...</source>
         <translation>Kopia zapasowa konfiguracji...</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+220"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -21082,19 +21082,19 @@ Włącz je w Opcje → ed3k → Hoster i spróbuj ponownie.</translation>
         <translation type="vanished">Pobr.: %1(%2)</translation>
     </message>
     <message>
-        <location line="-2725"/>
-        <location line="+1567"/>
+        <location line="-2743"/>
+        <location line="+1585"/>
         <source>Up: %1</source>
         <translation>Wysł.: %1</translation>
     </message>
     <message>
-        <location line="-1566"/>
-        <location line="+1571"/>
+        <location line="-1584"/>
+        <location line="+1589"/>
         <source>Down: %1</source>
         <translation>Pobr.: %1</translation>
     </message>
     <message>
-        <location line="-1525"/>
+        <location line="-1543"/>
         <source>Connected</source>
         <translation>Podłączony</translation>
     </message>
@@ -21203,7 +21203,7 @@ Rdzeń jest odłączony: działa dalej ze wszystkimi pobieraniami i wysyłaniami
         <translation>Wpis logu</translation>
     </message>
     <message>
-        <location line="+208"/>
+        <location line="+225"/>
         <source>eMule Log</source>
         <translation>Log eMule</translation>
     </message>
@@ -21233,7 +21233,7 @@ Rdzeń jest odłączony: działa dalej ze wszystkimi pobieraniami i wysyłaniami
         <translation>Kreator pierwszego uruchomienia eMule...</translation>
     </message>
     <message>
-        <location line="-930"/>
+        <location line="-947"/>
         <source>Unlimited</source>
         <translation>Bez limitu</translation>
     </message>
@@ -21262,7 +21262,7 @@ Kliknij dwukrotnie, aby zmienić</translation>
         <translation>Test portu nieudany: sonda nie dotarła</translation>
     </message>
     <message>
-        <location line="+714"/>
+        <location line="+731"/>
         <source>IP Filter...</source>
         <translation>Filtr IP...</translation>
     </message>
@@ -21338,12 +21338,12 @@ Kliknij dwukrotnie, aby zmienić</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+97"/>
+        <location line="+98"/>
         <source>Not connected to the core.</source>
         <translation>Brak połączenia z rdzeniem.</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-91"/>
         <source>Web Interface Disabled</source>
         <translation>Interfejs WWW wyłączony</translation>
     </message>
@@ -21358,7 +21358,7 @@ Włącz go w Opcje → Interfejs WWW i spróbuj ponownie.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2002"/>
+        <location line="+2003"/>
         <source>Open Options</source>
         <translation>Otwórz opcje</translation>
     </message>
@@ -38073,7 +38073,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
 <context>
     <name>eMule::TrayMenuManager</name>
     <message>
-        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+71"/>
+        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+78"/>
         <source>eMule Speed</source>
         <translation>Prędkość eMule</translation>
     </message>
@@ -38122,6 +38122,11 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location line="+8"/>
         <source>Options</source>
         <translation>Opcje</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Always on Top</source>
+        <translation>Zawsze na wierzchu</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -39296,7 +39301,7 @@ Dla tego wydania ustawiono hasło.</translation>
     <message numerus="yes">
         <location line="+290"/>
         <location line="+1281"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+572"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+578"/>
         <source>%n download(s) added</source>
         <translation>
             <numerusform>Dodano %n pobieranie</numerusform>
@@ -39311,14 +39316,14 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-164"/>
-        <location line="+563"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-169"/>
+        <location line="+568"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>Nic nie zapisano: brakuje wartości lub jest poza zakresem.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-547"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-552"/>
         <source>Not saved: %1</source>
         <translation>Nie zapisano: %1</translation>
     </message>
@@ -39365,7 +39370,7 @@ Dla tego wydania ustawiono hasło.</translation>
     <message>
         <location line="+331"/>
         <location line="+487"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+445"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+450"/>
         <source>Connected</source>
         <translation>Podłączony</translation>
     </message>
@@ -39494,7 +39499,7 @@ Dla tego wydania ustawiono hasło.</translation>
         <location line="+43"/>
         <location line="+612"/>
         <location line="+1227"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-482"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-487"/>
         <location line="+135"/>
         <source>Downloading</source>
         <translation>Pobieranie</translation>
@@ -39654,7 +39659,7 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+353"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+358"/>
         <source>Down: %1, up: %2</source>
         <translation>Pobieranie: %1, wysyłanie: %2</translation>
     </message>
@@ -39734,17 +39739,17 @@ Dla tego wydania ustawiono hasło.</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-190"/>
-        <location line="+40"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-195"/>
+        <location line="+45"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-31"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-36"/>
         <location line="+8"/>
         <location line="+12"/>
-        <location line="+18"/>
+        <location line="+23"/>
         <location line="+21"/>
         <location line="+12"/>
         <source>not added</source>
@@ -39903,7 +39908,7 @@ Dla tego wydania ustawiono hasło.</translation>
     <message>
         <location line="-893"/>
         <location line="+894"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-403"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-408"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-184"/>
         <source>High</source>
         <translation>Wysoki</translation>
@@ -40322,7 +40327,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
     </message>
     <message>
         <location line="+44"/>
-        <location line="+39"/>
+        <location line="+44"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>BitTorrent is off.</source>
         <translation>BitTorrent jest wyłączony.</translation>
@@ -41785,7 +41790,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Sieć ed3k</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-507"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-512"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>ed3k is off.</source>
         <translation>ed3k jest wyłączony.</translation>

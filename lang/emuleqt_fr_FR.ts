@@ -21004,19 +21004,19 @@ Envoyer quand même ?</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+159"/>
-        <location line="+939"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+164"/>
+        <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-741"/>
+        <location line="-742"/>
         <location line="+31"/>
         <source>New Version Available</source>
         <translation>Nouvelle version disponible</translation>
     </message>
     <message>
-        <location line="+399"/>
+        <location line="+400"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K : Connecté (LowID)</translation>
     </message>
@@ -21032,12 +21032,12 @@ Envoyer quand même ?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1856"/>
+        <location line="+1874"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K : Déconnecté</translation>
     </message>
     <message>
-        <location line="-1758"/>
+        <location line="-1776"/>
         <source>Kad: Connected</source>
         <translation>Kad : Connecté</translation>
     </message>
@@ -21053,7 +21053,7 @@ Envoyer quand même ?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1761"/>
+        <location line="+1779"/>
         <source>Kad: Disconnected</source>
         <translation>Kad : Déconnecté</translation>
     </message>
@@ -21121,7 +21121,7 @@ Activez-les dans Options → ed3k → Hoster, puis réessayez.</translation>
         <translation>Utilisateurs : %1 | Fichiers : %2</translation>
     </message>
     <message>
-        <location line="-2108"/>
+        <location line="-2109"/>
         <source>Open Incoming Folder...</source>
         <translation>Ouvrir le dossier d&apos;arrivée...</translation>
     </message>
@@ -21161,14 +21161,14 @@ Activez-les dans Options → ed3k → Hoster, puis réessayez.</translation>
         <translation>Fonctionnalités</translation>
     </message>
     <message>
-        <location line="-1345"/>
+        <location line="-1363"/>
         <location line="+7"/>
-        <location line="+1341"/>
+        <location line="+1359"/>
         <source>Version Check</source>
         <translation>Vérification de version</translation>
     </message>
     <message>
-        <location line="-1453"/>
+        <location line="-1471"/>
         <source>Quit eMule Qt</source>
         <translation>Quitter eMule Qt</translation>
     </message>
@@ -21249,7 +21249,7 @@ Activez-en au moins un dans Options → Connexion pour vous connecter.</translat
         <translation>eMule version %1 prêt</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+100"/>
         <source>Unlimited</source>
         <translation>Illimité</translation>
     </message>
@@ -21392,18 +21392,18 @@ Routeur : %6</translation>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1567"/>
+        <location line="+1585"/>
         <source>Up: %1</source>
         <translation>E : %1</translation>
     </message>
     <message>
-        <location line="-1566"/>
-        <location line="+1571"/>
+        <location line="-1584"/>
+        <location line="+1589"/>
         <source>Down: %1</source>
         <translation>R : %1</translation>
     </message>
     <message>
-        <location line="-1525"/>
+        <location line="-1543"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
@@ -21512,7 +21512,7 @@ Le noyau est détaché : il continue de tourner avec tous les téléchargements 
         <translation>Entrée de journal</translation>
     </message>
     <message>
-        <location line="+208"/>
+        <location line="+225"/>
         <source>eMule Log</source>
         <translation>Journal eMule</translation>
     </message>
@@ -21583,12 +21583,12 @@ Le noyau est détaché : il continue de tourner avec tous les téléchargements 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+97"/>
+        <location line="+98"/>
         <source>Not connected to the core.</source>
         <translation>Non connecté au noyau.</translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-91"/>
         <source>Web Interface Disabled</source>
         <translation>Interface web désactivée</translation>
     </message>
@@ -21603,7 +21603,7 @@ Activez-la dans Options → Interface web, puis réessayez.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2002"/>
+        <location line="+2003"/>
         <source>Open Options</source>
         <translation>Ouvrir les options</translation>
     </message>
@@ -21842,7 +21842,7 @@ Activez-le dans Options → BitTorrent, puis réessayez.</translation>
         <translation>Lien eD2K</translation>
     </message>
     <message>
-        <location line="-2212"/>
+        <location line="-2230"/>
         <source>Up: %1 (%2)</source>
         <translation>E : %1 (%2)</translation>
     </message>
@@ -21852,7 +21852,7 @@ Activez-le dans Options → BitTorrent, puis réessayez.</translation>
         <translation>R : %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1790"/>
+        <location line="+1808"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation>Compilé sans le résolveur d&apos;hébergeurs, impossible d&apos;ouvrir %1.</translation>
     </message>
@@ -38735,7 +38735,7 @@ Les sources voient alors l&apos;adresse de ce nœud ; les places en file d&apos;
 <context>
     <name>eMule::TrayMenuManager</name>
     <message>
-        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+71"/>
+        <location filename="../src/gui/app/TrayMenuManager.cpp" line="+78"/>
         <source>eMule Speed</source>
         <translation>Vitesse eMule</translation>
     </message>
@@ -38784,6 +38784,11 @@ Les sources voient alors l&apos;adresse de ce nœud ; les places en file d&apos;
         <location line="+8"/>
         <source>Options</source>
         <translation>Options</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Always on Top</source>
+        <translation>Toujours au premier plan</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -39986,7 +39991,7 @@ Un mot de passe est défini pour cette release.</translation>
     <message numerus="yes">
         <location line="+290"/>
         <location line="+1281"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+572"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+578"/>
         <source>%n download(s) added</source>
         <translation>
             <numerusform>%n téléchargement ajouté</numerusform>
@@ -40004,14 +40009,14 @@ Un mot de passe est défini pour cette release.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-164"/>
-        <location line="+563"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-169"/>
+        <location line="+568"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>Rien n’a été enregistré : une valeur est manquante ou hors limites.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-547"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-552"/>
         <source>Not saved: %1</source>
         <translation>Non enregistré : %1</translation>
     </message>
@@ -40058,7 +40063,7 @@ Un mot de passe est défini pour cette release.</translation>
     <message>
         <location line="+331"/>
         <location line="+487"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+445"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+450"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
@@ -40157,7 +40162,7 @@ Un mot de passe est défini pour cette release.</translation>
         <location line="+43"/>
         <location line="+612"/>
         <location line="+1227"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-482"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-487"/>
         <location line="+135"/>
         <source>Downloading</source>
         <translation>En téléchargement</translation>
@@ -40343,7 +40348,7 @@ Un mot de passe est défini pour cette release.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+353"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+358"/>
         <source>Down: %1, up: %2</source>
         <translation>Réception : %1, envoi : %2</translation>
     </message>
@@ -40420,17 +40425,17 @@ Un mot de passe est défini pour cette release.</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-190"/>
-        <location line="+40"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-195"/>
+        <location line="+45"/>
         <source>%1: %2</source>
         <translation>%1 : %2</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-31"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-36"/>
         <location line="+8"/>
         <location line="+12"/>
-        <location line="+18"/>
+        <location line="+23"/>
         <location line="+21"/>
         <location line="+12"/>
         <source>not added</source>
@@ -40576,7 +40581,7 @@ Un mot de passe est défini pour cette release.</translation>
     <message>
         <location line="-893"/>
         <location line="+894"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-564"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-569"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-148"/>
         <source>High</source>
         <translation>Haute</translation>
@@ -41016,7 +41021,7 @@ Le réseau inactif prête sa part à l&apos;autre.</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServer.cpp" line="+4"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+757"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+762"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+8"/>
         <source>KB/s</source>
         <translation>Ko/s</translation>
@@ -41128,7 +41133,7 @@ Le réseau inactif prête sa part à l&apos;autre.</translation>
         <translation>Demander aussi</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-759"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-764"/>
         <source>Very High</source>
         <translation>Très haute</translation>
     </message>
@@ -41290,7 +41295,7 @@ Le réseau inactif prête sa part à l&apos;autre.</translation>
     </message>
     <message>
         <location line="+44"/>
-        <location line="+39"/>
+        <location line="+44"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+14"/>
         <source>BitTorrent is off.</source>
         <translation>BitTorrent est désactivé.</translation>
@@ -42450,7 +42455,7 @@ Le réseau inactif prête sa part à l&apos;autre.</translation>
         <translation>Réseau ed3k</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-59"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-64"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>ed3k is off.</source>
         <translation>ed3k est désactivé.</translation>

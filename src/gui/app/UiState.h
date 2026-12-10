@@ -296,6 +296,14 @@ public:
         scheduleSave();
     }
 
+    /// Main window pinned above other apps' windows (tray menu, ext controls only). Port extra.
+    [[nodiscard]] bool mainAlwaysOnTop() const { return m_mainAlwaysOnTop; }
+    void setMainAlwaysOnTop(bool on)
+    {
+        m_mainAlwaysOnTop = on;
+        scheduleSave();
+    }
+
     /// Download progress on the taskbar button / Dock (MFC ShowWin7TaskbarGoodies).
     [[nodiscard]] bool showTaskbarProgress() const { return m_showTaskbarProgress; }
     void setShowTaskbarProgress(bool on)
@@ -700,6 +708,7 @@ private:
     bool m_lowIdHintDisabled = false;
     bool m_showCountryFlags = true;
     bool m_showTaskbarProgress = true;
+    bool m_mainAlwaysOnTop = false;
     bool m_showDownloadStatusFilter = false;
     bool m_downloadSortHistory = false;
     QList<std::pair<int, Qt::SortOrder>> m_downloadSortHistoryKeys;

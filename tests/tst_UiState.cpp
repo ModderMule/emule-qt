@@ -26,6 +26,7 @@ private slots:
     void fallbacks_whenNeverSaved();
     void language_roundTripAndFallback();
     void dateFormat_roundTripAndModes();
+    void mainAlwaysOnTop_roundTrip();
     void legacyStore_importedThenRemoved();
     void legacyStore_yamlValueWins();
     void headerState_newColumnsStayMovable();
@@ -128,6 +129,22 @@ void tst_UiState::dateFormat_roundTripAndModes()
              QLocale(QStringLiteral("en_GB")).toString(dt, QLocale::ShortFormat));
     setDateFormat(DateFormatMode::System, QString());
     QCOMPARE(toDisplayString(dt), QLocale().toString(dt, QLocale::ShortFormat));
+}
+
+// Tray menu "Always on Top": off unless chosen, kept across starts
+void tst_UiState::mainAlwaysOnTop_roundTrip()
+{
+    QTemporaryDir cfg;
+    {
+        UiState s;
+        s.load(cfg.path());
+        QVERIFY(!s.mainAlwaysOnTop());
+        s.setMainAlwaysOnTop(true);
+        s.save();
+    }
+    UiState r;
+    r.load(cfg.path());
+    QVERIFY(r.mainAlwaysOnTop());
 }
 
 // #107: every resizable dialog reopens at the size it was left at

@@ -249,6 +249,10 @@ public:
     /// @param activationToken Wayland xdg-activation token of the launch that asked
     ///        (a second start from the dock); empty: none
     void restoreWindow(const QString& activationToken = {});
+    /// Pin the main window above other apps' windows (saved in uistate.yml)
+    void setAlwaysOnTop(bool on);
+    /// Pin in force: saved choice, ext controls on, platform can pin (not Wayland)
+    [[nodiscard]] static bool alwaysOnTopEffective();
     /// Click'n'Load listens while its switch (Options) and hoster downloads are on.
     void updateClickNLoad();
 
@@ -370,6 +374,10 @@ private slots:
     void raiseBlockingDialog();
 
 private:
+    /// Push alwaysOnTopEffective() to the window; no-op when unchanged
+    void applyAlwaysOnTop();
+    /// Give @p w the pin too (or take back one we gave), so it isn't hidden behind us
+    static void liftAbovePinned(QWidget* w, bool on);
     void updateNetworkStatsLabel();
     /// Status bar text for the load stage the core reports.
     [[nodiscard]] QString coreLoadingText() const;

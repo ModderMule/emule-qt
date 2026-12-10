@@ -154,6 +154,7 @@ void UiState::load(const QString& configDir)
         m_lowIdHintDisabled = root["lowIdHintDisabled"].as<bool>(m_lowIdHintDisabled);
         m_showCountryFlags = root["showCountryFlags"].as<bool>(m_showCountryFlags);
         m_showTaskbarProgress = root["showTaskbarProgress"].as<bool>(m_showTaskbarProgress);
+        m_mainAlwaysOnTop = root["mainAlwaysOnTop"].as<bool>(m_mainAlwaysOnTop);
         m_showDownloadStatusFilter = root["showDownloadStatusFilter"].as<bool>(m_showDownloadStatusFilter);
         m_downloadSortHistory = root["downloadSortHistory"].as<bool>(m_downloadSortHistory);
         // column + 1, negative = descending
@@ -321,6 +322,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "lowIdHintDisabled" << YAML::Value << m_lowIdHintDisabled;
     out << YAML::Key << "showCountryFlags" << YAML::Value << m_showCountryFlags;
     out << YAML::Key << "showTaskbarProgress" << YAML::Value << m_showTaskbarProgress;
+    out << YAML::Key << "mainAlwaysOnTop" << YAML::Value << m_mainAlwaysOnTop;
     out << YAML::Key << "showDownloadStatusFilter" << YAML::Value << m_showDownloadStatusFilter;
     out << YAML::Key << "downloadSortHistory" << YAML::Value << m_downloadSortHistory;
     {

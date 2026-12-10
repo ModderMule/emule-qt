@@ -151,6 +151,11 @@ QStringList skinFilesIn(const QString& dir, const QStringList& filters)
     }
     return out;
 }
+
+bool isWaylandPlatform()
+{
+    return QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+}
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
@@ -278,7 +283,11 @@ MainWindow::MainWindow(QWidget* parent)
         connect(m_trayMenu, &QMenu::aboutToShow, this, [this]() {
             m_trayMenu->updateState(m_ed2kConnected, m_kadRunning,
                                     m_ipc && m_ipc->isConnected());
+            m_trayMenu->setAlwaysOnTopState(thePrefs.showExtControls() && !isWaylandPlatform(),
+                                            alwaysOnTopEffective());
         });
+        connect(m_trayMenu, &TrayMenuManager::alwaysOnTopToggled,
+                this, &MainWindow::setAlwaysOnTop);
         connect(m_trayMenu, &TrayMenuManager::restoreRequested, this, [this]() {
             restoreWindow();
         });
@@ -717,6 +726,7 @@ void MainWindow::showOptionsDialog(int page)
     updateClickNLoad();
 #endif
     m_sharedFilesPanel->refreshSharedDirs();   // Directories page edits the share
+    applyAlwaysOnTop();   // ext controls switched off: the pin goes with its menu entry
     updateWindowTitle();
 
     m_serverPanel->logWidget()->setIpcTabVisible(thePrefs.enableIpcLog());
@@ -1421,6 +1431,18 @@ void MainWindow::restoreWindow(const QString& activationToken)
         activateWindow();
 }
 
+void MainWindow::setAlwaysOnTop(bool on)
+{
+    theUiState.setMainAlwaysOnTop(on);
+    applyAlwaysOnTop();
+}
+
+bool MainWindow::alwaysOnTopEffective()
+{
+    // Wayland: no protocol lets a client pin itself, Qt drops the hint
+    return theUiState.mainAlwaysOnTop() && thePrefs.showExtControls() && !isWaylandPlatform();
+}
+
 void MainWindow::updateClickNLoad()
 {
 #ifdef EMULE_HAVE_HOSTER_JD
@@ -1481,6 +1503,7 @@ void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
     m_trayHiddenState = Qt::WindowNoState;   // restoreWindow() already used it; any other show drops it
+    applyAlwaysOnTop();   // saved pin: the native window exists from here on
     // windowHandle() exists from the first show on and survives hide()
     if (m_waylandMinimizeHooked || !QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
         return;
@@ -1530,6 +1553,10 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
             m_quitRequested = true;
         return false;
     }
+    // Pinned: every other window of ours opens above it, else a modal hides behind it
+    if (event->type() == QEvent::Show && obj != this && obj->isWidgetType()
+        && windowFlags().testFlag(Qt::WindowStaysOnTopHint))
+        liftAbovePinned(static_cast<QWidget*>(obj), true);
     if (event->type() == QEvent::MouseButtonDblClick) {
         if (obj == m_statusEd3k) {
             showEd3kNetworkInfo();
@@ -1890,6 +1917,7 @@ void MainWindow::onFirstTimeWizard()
             m_transferPanel->applyDisplayOptions();
             m_sharedFilesPanel->applyDisplayOptions();
             m_searchPanel->applyDisplayOptions();
+            applyAlwaysOnTop();
         }
         // A core launched for the wizard waits with its auto-connect. Sent after the
         // wizard's SetPreferences, so the ports are rebound first. No-op otherwise.
@@ -3848,6 +3876,44 @@ bool MainWindow::requireFeature(bool on, const QString& title, const QString& te
     if (box.clickedButton() == openOptions)
         showOptionsDialog(page);
     return false;
+}
+
+void MainWindow::liftAbovePinned(QWidget* w, bool on)
+{
+    // macOS: a dialog stays at normal level, below the pinned main window, even with
+    // it as parent. Windows: an unowned one does. Menus and tooltips sit above anyway.
+    if (!w->isWindow())
+        return;
+    const Qt::WindowType type = w->windowType();
+    if (type != Qt::Window && type != Qt::Dialog && type != Qt::Sheet && type != Qt::Tool)
+        return;
+    static constexpr char kLifted[] = "emuleLiftedAbovePin";
+    if (on == w->windowFlags().testFlag(Qt::WindowStaysOnTopHint))
+        return;   // own pin (MiniMule) or already done
+    if (!on && !w->property(kLifted).toBool())
+        return;   // pinned by itself, not by us
+    w->setProperty(kLifted, on);
+    w->overrideWindowFlags(w->windowFlags().setFlag(Qt::WindowStaysOnTopHint, on));
+    if (QWindow* handle = w->windowHandle())
+        handle->setFlag(Qt::WindowStaysOnTopHint, on);
+}
+
+void MainWindow::applyAlwaysOnTop()
+{
+    const bool on = alwaysOnTopEffective();
+    if (windowFlags().testFlag(Qt::WindowStaysOnTopHint) == on)
+        return;   // widget flags mirror the native window, also before it exists
+    // Widget flags without the reparent setWindowFlag() does (it hides the window)...
+    overrideWindowFlags(windowFlags().setFlag(Qt::WindowStaysOnTopHint, on));
+    // ...and the native window live: HWND_TOPMOST, NSModalPanelWindowLevel, _NET_WM_STATE_ABOVE
+    if (QWindow* handle = windowHandle())
+        handle->setFlag(Qt::WindowStaysOnTopHint, on);
+    // Windows already open follow: up with the pin, back down without it
+    for (QWidget* w : QApplication::topLevelWidgets()) {
+        if (w != this && w->isVisible())
+            liftAbovePinned(w, on);
+    }
+    logDebug(QStringLiteral("Main window always on top: %1").arg(on ? QStringLiteral("on") : QStringLiteral("off")));
 }
 
 } // namespace eMule

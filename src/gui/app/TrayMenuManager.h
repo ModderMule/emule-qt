@@ -25,6 +25,9 @@ public:
     /// Refresh slider ranges/values and connect action state.
     void updateState(bool ed2kConnected, bool kadRunning, bool ipcConnected);
 
+    /// "Always on Top" entry: shown with ext controls on a platform that can pin
+    void setAlwaysOnTopState(bool visible, bool checked);
+
 protected:
     /// Throttle steps down per click: it keeps the menu open
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -34,6 +37,7 @@ signals:
     void connectRequested();
     void disconnectRequested();
     void optionsRequested();
+    void alwaysOnTopToggled(bool on);
     void exitRequested();
 
 private:
@@ -46,6 +50,7 @@ private:
     QAction* m_disconnectAction = nullptr;
     QAction* m_usenetPauseAction = nullptr;
     QAction* m_throttleAction = nullptr;
+    QAction* m_alwaysOnTopAction = nullptr;
     SpeedLimitWidget* m_speed = nullptr;
 };
 

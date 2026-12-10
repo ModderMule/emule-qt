@@ -50,6 +50,13 @@ void TrayMenuManager::updateState(bool ed2kConnected, bool kadRunning, bool ipcC
     updateThrottleAction();
 }
 
+void TrayMenuManager::setAlwaysOnTopState(bool visible, bool checked)
+{
+    m_alwaysOnTopAction->setVisible(visible);
+    QSignalBlocker block(m_alwaysOnTopAction);
+    m_alwaysOnTopAction->setChecked(checked);
+}
+
 void TrayMenuManager::mouseReleaseEvent(QMouseEvent* event)
 {
     if (QAction* action = actionAt(event->position().toPoint());
@@ -125,6 +132,12 @@ void TrayMenuManager::buildMenu()
     connect(optionsAction, &QAction::triggered, this, &TrayMenuManager::optionsRequested);
 
     addSeparator();
+
+    // Pin the main window above other apps (port extra, ext controls only)
+    m_alwaysOnTopAction = addAction(tr("Always on Top"));
+    m_alwaysOnTopAction->setCheckable(true);
+    m_alwaysOnTopAction->setVisible(false);
+    connect(m_alwaysOnTopAction, &QAction::toggled, this, &TrayMenuManager::alwaysOnTopToggled);
 
     // Restore (bold, matches MFC)
     auto* restoreAction = addAction(
