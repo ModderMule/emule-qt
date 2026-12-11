@@ -84,6 +84,9 @@ public:
     /// The "Proxy cache" node (hoster proxy, proxy.md §10.1): shown while ed3k and hosters are on.
     void setProxyCacheVisible(bool visible);
 
+    /// File Details for one shared file at a tab (FileDetailDialog::Tab); --file-details.
+    void showFileDetails(const QString& hash, int tab) { fetchAndShowSharedFileDetails(hash, tab); }
+
 signals:
     /// Ask MainWindow to run this search in the Search panel and switch to it.
     /// Emitted by "Search Author's Collections…", which needs an explicit method and

@@ -131,6 +131,16 @@ private:
         QStringLiteral("Open Client Details for a user hash once the core is connected (with --screenshot)."),
         QStringLiteral("hash")};
 
+    QCommandLineOption m_fileDetailsOption{
+        QStringLiteral("file-details"),
+        QStringLiteral("Open File Details of a shared file at Archive Preview once the core is connected (with --screenshot)."),
+        QStringLiteral("hash")};
+
+    QCommandLineOption m_fileDetailsTabOption{
+        QStringLiteral("file-details-tab"),
+        QStringLiteral("Tab title to show with --file-details instead of Archive Preview, e.g. \"Similar Files\"."),
+        QStringLiteral("title")};
+
     QCommandLineOption m_networkInfoOption{
         QStringLiteral("network-info"),
         QStringLiteral("Open Network Info once the core is connected (with --screenshot).")};
@@ -203,6 +213,8 @@ private:
     int m_screenshotDelay = 3000;
     int m_optionsPage = -1;
     QString m_clientDetailsHash;
+    QString m_fileDetailsHash;
+    QString m_fileDetailsTab;
     bool m_networkInfo = false;
     int m_ed3kSetsTab = -1;   // Ed3kSetsDialog::Tab; -1 = not asked
     QString m_searchTerms;

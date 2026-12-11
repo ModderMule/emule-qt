@@ -134,6 +134,11 @@ jobs:
         run: scripts/build-macos-deps.sh "$BUILD_ARCH" "$RUNNER_TEMP/macos-deps"
 
       - name: Set up ccache
+        # brew install inside the action hung ~2 h on macos-26-intel (v0.8.15)
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         uses: hendrikmuhs/ccache-action@v1
         with:
           key: macos-intel

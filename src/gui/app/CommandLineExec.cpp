@@ -15,6 +15,8 @@
 #include "app/SingleInstance.h"
 #include "dialogs/DetailDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
+#include "dialogs/FileDetailDialog.h"
+#include "panels/SharedFilesPanel.h"
 #include "dialogs/OptionsDialog.h"
 #include "panels/IrcPanel.h"
 #include "panels/KadPanel.h"
@@ -53,6 +55,8 @@ void CommandLineExec::parse(QApplication& app)
     m_parser.addOption(m_delayOption);
     m_parser.addOption(m_optionsOption);
     m_parser.addOption(m_clientDetailsOption);
+    m_parser.addOption(m_fileDetailsOption);
+    m_parser.addOption(m_fileDetailsTabOption);
     m_parser.addOption(m_networkInfoOption);
     m_parser.addOption(m_ed3kSetsOption);
     m_parser.addOption(m_searchOption);
@@ -84,6 +88,8 @@ void CommandLineExec::parse(QApplication& app)
     m_shellOpen = m_parser.isSet(m_shellOpenOption);
     m_screenshotDelay = m_parser.value(m_delayOption).toInt();
     m_clientDetailsHash = m_parser.value(m_clientDetailsOption);
+    m_fileDetailsHash = m_parser.value(m_fileDetailsOption);
+    m_fileDetailsTab = m_parser.value(m_fileDetailsTabOption);
     m_networkInfo = m_parser.isSet(m_networkInfoOption);
     if (m_parser.isSet(m_ed3kSetsOption))
         m_ed3kSetsTab = m_parser.value(m_ed3kSetsOption).compare(QLatin1String("live"), Qt::CaseInsensitive) == 0
@@ -240,6 +246,34 @@ void CommandLineExec::setupScreenshotTimer(QApplication& app, MainWindow& mainWi
         else if (ipc)
             QObject::connect(ipc, &IpcClient::connected, &mainWindow, open,
                              Qt::SingleShotConnection);
+    }
+    if (!m_fileDetailsHash.isEmpty() && mainWindow.sharedFilesPanel()) {
+        // a moment after connect so the shared list is known
+        IpcClient* ipc = mainWindow.ipcClient();
+        const QString hash = m_fileDetailsHash;
+        const QString tabTitle = m_fileDetailsTab;
+        auto open = [&mainWindow, hash, tabTitle] {
+            QTimer::singleShot(1500, &mainWindow, [&mainWindow, hash, tabTitle] {
+                mainWindow.sharedFilesPanel()->showFileDetails(hash, FileDetailDialog::ArchivePreview);
+                if (tabTitle.isEmpty())
+                    return;
+                // tabs added late (Similar Files) have no enum: pick by title once the dialog is up
+                QTimer::singleShot(800, &mainWindow, [tabTitle] {
+                    for (QWidget* w : QApplication::topLevelWidgets()) {
+                        if (!qobject_cast<FileDetailDialog*>(w))
+                            continue;
+                        for (auto* tabs : w->findChildren<QTabWidget*>())
+                            for (int i = 0; i < tabs->count(); ++i)
+                                if (tabs->tabText(i).remove(QLatin1Char('&')).compare(tabTitle, Qt::CaseInsensitive) == 0)
+                                    tabs->setCurrentIndex(i);
+                    }
+                });
+            });
+        };
+        if (ipc && ipc->isConnected())
+            open();
+        else if (ipc)
+            QObject::connect(ipc, &IpcClient::connected, &mainWindow, open, Qt::SingleShotConnection);
     }
     if (m_networkInfo) {
         // modal: queued so the connect handler returns; the screenshot grabs the modal widget

@@ -48,7 +48,7 @@ Website: [emule-qt.org](https://emule-qt.org/)
 - **NAT Traversal for LowID Clients** — Two LowID peers can now transfer to each other (IPv6 fallback, QUIC): a server or Kad buddy introduces them, both punch their NATs, and the link runs over direct TCP/IPv6 when both have it, else over an obfuscated QUIC stream compatible with eMuleAI and aMule ([details](https://emule-qt.org/features/nat-traversal/))
 - **REST API** — A JSON `/api/v1/*` interface with API-key auth alongside the classic web UI, for scripts and dashboards; browser apps on another origin are opted in with `webserver.corsAllowedOrigins` in `preferences.yml`
 - **CLI Control** — Drive a running daemon from the shell: `--add-link`, `--add-nzb`, `--add-torrent`, `--connect`, `--disconnect`, `--connect-kad`
-- **MCP Server for AI Assistants** — A Model Context Protocol endpoint at `/mcp` on the web server's port, so an assistant can search, queue and manage downloads (eD2K, ed3k, Usenet, BitTorrent, hosters, newznab/torznab indexers) through 90 tools that share the REST API's validation and code; read-only switch, API-key auth, and an `emuleqt-mcp` stdio bridge for clients that only start a local program ([details](docs/rest-api.md#mcp))
+- **MCP Server for AI Assistants** — A Model Context Protocol endpoint at `/mcp` on the web server's port, so an assistant can search, queue and manage downloads (eD2K, ed3k, Usenet, BitTorrent, hosters, newznab/torznab indexers) through more than 100 tools that share the REST API's validation and code; read-only switch, API-key auth, and an `emuleqt-mcp` stdio bridge for clients that only start a local program ([details](docs/rest-api.md#mcp))
 - **Extended Source Exchange** — Source exchange widened with each source's server endpoint, user hash, and obfuscation options, negotiated per peer
 - **Save/Load Sources** — Each part file's best sources are written to disk and re-injected on restart, so a download resumes at speed instead of rebuilding its source list
 - **Country Flags** — MorphXT-style flags next to every client, source, server, Kad contact, friend and news server, from a MaxMind GeoLite2 database the daemon keeps up to date ([details](https://emule-qt.org/features/country-flags/))
@@ -58,6 +58,8 @@ Website: [emule-qt.org](https://emule-qt.org/)
 - **Hardened Kademlia** — Node reputation with one-node-per-IP enforcement, variance-based adaptive timeouts, and a public IP adopted only once several independent peers agree on it
 - **Persistent Statistics** — Graph history is collected in the core rather than the window, so traces survive a GUI restart and two GUIs on one daemon see the same picture
 - **Modern Foundation** — C++23 and Qt 6 throughout, human-readable YAML configuration with encrypted secrets, a cross-platform crash handler, and 150+ automated test executables
+
+[Comparison with eMule, qBittorrent, JDownloader and SABnzbd](https://emule-qt.org/features/comparison/)
 
 ## Building
 
