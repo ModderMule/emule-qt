@@ -414,6 +414,8 @@ protected:
     virtual void onHideChanged(bool hiding) { Q_UNUSED(hiding) }
     [[nodiscard]] virtual bool hasOwner(const QString& owner) const = 0;
     virtual void saveOwner(const QString& owner) = 0;
+    /// true: saveOwner writes every owner's state (one file); saveDirty calls it once a pass
+    [[nodiscard]] virtual bool savesAllOwners() const { return false; }
 
     // -- ed3k downloads ----------------------------------------------------
 

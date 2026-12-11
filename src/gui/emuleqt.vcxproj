@@ -521,6 +521,7 @@
     <ClInclude Include="utils\BadgeIcons.h" />
     <ClInclude Include="utils\ChatEditDialogs.h" />
     <ClInclude Include="utils\ColorUtils.h" />
+    <ClInclude Include="utils\SortHold.h" />
     <ClInclude Include="utils\ViewNavigation.h" />
     <ClInclude Include="utils\MenuDump.h" />
     <ClInclude Include="utils\ViewSelection.h" />

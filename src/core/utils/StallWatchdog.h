@@ -37,8 +37,9 @@ public:
     static constexpr int kKeptReports = 10;
 
     /// Call on the main thread, after QCoreApplication exists. sleepGap 0: no sleep guard.
+    /// name: the process in logs and reports ("GUI": files gui-stall-*), empty: the core.
     explicit StallWatchdog(QString crashDir, std::chrono::milliseconds limit = kDefaultLimit,
-                           std::chrono::milliseconds sleepGap = kDefaultSleepGap);
+                           std::chrono::milliseconds sleepGap = kDefaultSleepGap, QString name = {});
     ~StallWatchdog();
     StallWatchdog(const StallWatchdog&) = delete;
     StallWatchdog& operator=(const StallWatchdog&) = delete;
@@ -79,6 +80,8 @@ private:
     const QString m_crashDir;
     const std::chrono::milliseconds m_limit;
     const std::chrono::milliseconds m_sleepGap;
+    const QString m_name;         ///< "Core", "GUI"
+    const QString m_filePrefix;   ///< "stall-", "gui-stall-"
     const std::shared_ptr<Beat> m_beat = std::make_shared<Beat>();
     std::atomic<int> m_stalls{0};
 

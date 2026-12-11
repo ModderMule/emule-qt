@@ -502,6 +502,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(true);
     m_tree->sortByColumn(ColName, Qt::AscendingOrder);
+    m_sortHold.setView(m_tree);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
@@ -886,17 +887,20 @@ void HosterPanel::refresh()
         if (!r.fieldBool(0))
             return;
         const QCborMap res = r.fieldMap(1);
+        m_sortHold.hold();   // per row it sorted all rows: the GUI hung for minutes
         m_tree->clear();
         m_rows.clear();
         m_packages.clear();
         m_items.clear();
         m_bulkFill = true;
+        m_bulkPackages.clear();
         for (const QCborValue& v : res.value(QStringLiteral("items")).toArray())
             upsert(v.toMap());
         // cleared with the rest: made again
         m_cacheIds.clear();
         m_cacheAt.clear();
         applyProxyCache(m_cacheRows);
+        updateBulkPackages();
         m_bulkFill = false;
         updateProxyFeedback();
         updateFilterCounts();
@@ -989,6 +993,8 @@ void HosterPanel::upsert(const QCborMap& item)
         parent->setIcon(ColName, hoster);
     }
     QTreeWidgetItem* row = m_rows.value(id);
+    if (!row || row->parent() != parent)
+        m_sortHold.hold();
     if (row && row->parent() != parent) {
         // moved between packages: take it out, put it back under the new parent
         if (QTreeWidgetItem* old = row->parent())
@@ -1008,10 +1014,18 @@ void HosterPanel::upsert(const QCborMap& item)
     }
     fillRow(row, item);
     applyFilter(row);
-    if (oldPackage != 0 && oldPackage != pkg)
-        updatePackage(oldPackage);
-    if (pkg != 0)
-        updatePackage(pkg);
+    if (m_bulkFill) {
+        // summed once at the end: per item it went over all the package's items
+        if (oldPackage != 0 && oldPackage != pkg)
+            m_bulkPackages.insert(oldPackage);
+        if (pkg != 0)
+            m_bulkPackages.insert(pkg);
+    } else {
+        if (oldPackage != 0 && oldPackage != pkg)
+            updatePackage(oldPackage);
+        if (pkg != 0)
+            updatePackage(pkg);
+    }
     if (!m_bulkFill) {
         updateFilterCounts();
         updateProxyFeedback();
@@ -1034,6 +1048,7 @@ QTreeWidgetItem* HosterPanel::packageRow(qint64 id, const QString& name)
 {
     if (QTreeWidgetItem* row = m_packages.value(id))
         return row;
+    m_sortHold.hold();
     auto* row = new HosterRow(m_tree);
     row->setData(ColName, kItemIdRole, 0);
     row->setData(ColName, kPackageIdRole, id);
@@ -1966,6 +1981,9 @@ void HosterPanel::applyFilter(QTreeWidgetItem* row)
     };
     const bool hide = !matchesFilter(m_items.value(row->data(ColName, kItemIdRole).toLongLong()), m_filter)
                       || (!m_textTokens.isEmpty() && !textMatches());
+    // only on a change: after a row was added, setHidden/setSelected sort all rows
+    if (hide == row->isHidden())
+        return;
     if (hide)
         row->setSelected(false);
     row->setHidden(hide);
@@ -1976,6 +1994,8 @@ void HosterPanel::syncPackageVisibility(QTreeWidgetItem* row)
     bool shown = false;
     for (int i = 0; i < row->childCount() && !shown; ++i)
         shown = !row->child(i)->isHidden();
+    if (shown != row->isHidden())
+        return;
     if (!shown)
         row->setSelected(false);
     row->setHidden(!shown);
@@ -2092,9 +2112,16 @@ void HosterPanel::applyProxyCache(const QCborArray& rows)
     }
     m_bulkFill = bulk;
     if (!bulk) {
+        updateBulkPackages();
         updateFilterCounts();
         updateProxyFeedback();
     }
+}
+
+void HosterPanel::updateBulkPackages()
+{
+    for (const qint64 id : std::exchange(m_bulkPackages, {}))
+        updatePackage(id);
 }
 
 } // namespace eMule

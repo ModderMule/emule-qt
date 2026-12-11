@@ -26,6 +26,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QElapsedTimer>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -406,6 +407,33 @@ private slots:
         QCOMPARE(tree->topLevelItemCount(), 2);
         for (int i = 0; i < tree->topLevelItemCount(); ++i)
             QCOMPARE(tree->topLevelItem(i)->childCount(), 0);
+    }
+
+    /// Thousands of new rows in a burst (link checks at start) sort once, not per row: the GUI hung
+    void aBurstOfNewRowsSortsOnce()
+    {
+        theUiState.setHosterFilter(0);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        tree->sortByColumn(0, Qt::AscendingOrder);
+        constexpr int kRows = 3000;
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 1; i <= kRows; ++i)
+            push(ipc, item(i, QStringLiteral("file %1.rar").arg((i * 7919) % 10007, 5, 10, QLatin1Char('0')), 7,
+                           QStringLiteral("Release")));
+        QCoreApplication::processEvents();
+        QVERIFY2(timer.elapsed() < 10000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
+        QVERIFY(tree->isSortingEnabled());
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QCOMPARE(pkg->childCount(), kRows);
+        for (int i = 1; i < kRows; ++i)
+            QVERIFY(pkg->child(i - 1)->text(0) <= pkg->child(i)->text(0));
+        QCOMPARE(pkg->text(1), formatByteSize(100 * kRows));
     }
 
     /// The status filter row hides rows of other states; a package shows while an item does

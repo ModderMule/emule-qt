@@ -313,6 +313,7 @@ protected:
     [[nodiscard]] QString keptMemberPath(const QString& owner, int member) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
+    [[nodiscard]] bool savesAllOwners() const override { return true; }
     /// eMule's kPr* as the turn order at a source shared by several downloads.
     [[nodiscard]] int downloadPriority(const Download& d) const override;
     [[nodiscard]] int downloadSourceLimit(const Download& d) const override;

@@ -428,7 +428,7 @@ void BugReportDialog::prefillCrashDump()
     if (!crashDir.exists())
         return;
 
-    // .stall: the core's main-thread stack when its event loop stopped (StallWatchdog)
+    // .stall: the core or GUI main-thread stack when its event loop stopped (StallWatchdog)
     // was: the newest of all three; a stall at the restart after a crash hid the crash (report 58)
     // skip dumps already sent: one old crash rode along on every later report
     const auto unsent = [&crashDir](const QStringList& globs) {

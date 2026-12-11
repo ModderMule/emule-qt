@@ -511,6 +511,7 @@ protected:
     void onOtherEvent(const ::ed3k::Event& event) override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
+    [[nodiscard]] bool savesAllOwners() const override { return true; }
     [[nodiscard]] LogCategory logCategory() const override;   ///< emule.hoster: the Hoster tab
 
 private:

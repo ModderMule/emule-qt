@@ -2938,8 +2938,12 @@ void Ed3kJoinBase::endLocalCopy(const ffi::Root& root)
 
 void Ed3kJoinBase::saveDirty()
 {
-    const auto dirty = m_dirty;
-    m_dirty.clear();
+    const auto dirty = std::exchange(m_dirty, {});
+    if (savesAllOwners() && !dirty.isEmpty()) {
+        // once, not once per owner: 500 dirty hoster items serialized all 500 each (8 s stall)
+        saveOwner(*dirty.cbegin());
+        return;
+    }
     for (const QString& owner : dirty)
         saveOwner(owner);
 }

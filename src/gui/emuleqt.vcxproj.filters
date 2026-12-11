@@ -910,6 +910,9 @@
     <ClInclude Include="utils\ColorUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\SortHold.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\NzbAdd.h">
       <Filter>Header Files</Filter>
     </ClInclude>

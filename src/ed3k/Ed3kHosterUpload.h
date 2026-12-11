@@ -109,6 +109,7 @@ protected:
     [[nodiscard]] std::optional<FileRead> sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const override;
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
+    [[nodiscard]] bool savesAllOwners() const override { return true; }
 
 private:
     struct Running {

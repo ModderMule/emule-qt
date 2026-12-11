@@ -8,6 +8,7 @@
 /// and sends the edits. A package row holds its links; a link's check box enables it.
 
 #include "controls/AbstractListView.h"
+#include "utils/SortHold.h"
 
 #include <QCborMap>
 #include <QHash>
@@ -82,6 +83,7 @@ private:
 
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;
+    SortHold m_sortHold;   ///< a burst of pushes sorts once
     QLabel* m_statusLabel = nullptr;
     QPushButton* m_startBtn = nullptr;
     QPushButton* m_clearBtn = nullptr;

@@ -100,6 +100,7 @@ static void unixSignalHandler(int)
 #include "prefs/Preferences.h"
 #include "utils/BundleEnvironment.h"
 #include "utils/CrashHandler.h"
+#include "utils/StallWatchdog.h"
 #include "utils/Log.h"
 #include "utils/ModalHost.h"
 
@@ -983,6 +984,17 @@ int main(int argc, char* argv[])
     // Opens emuleqt.log / emuleqt_Verbose.log if the GUI switch is on. Re-run
     // once the daemon's GetPreferences answer lands, and after the Options dialog.
     eMule::LogWidget::applyLogFileSettings();
+
+    // A GUI loop that stops (beachball) leaves its stack in crashes/gui-stall-*.stall
+    std::optional<eMule::StallWatchdog> stallWatchdog;
+    stallWatchdog.emplace(eMule::CrashHandler::crashDir(), eMule::StallWatchdog::kDefaultLimit,
+                          std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()),
+                          QStringLiteral("GUI"));
+    stallWatchdog->setPhase(QStringLiteral("GUI start"));
+    QTimer::singleShot(0, &app, [&stallWatchdog] {
+        if (stallWatchdog)
+            stallWatchdog->setPhase({});
+    });
 
     // Before the translators: the language lives here, preferences.yml is only
     // the fallback for setups that never picked one in this GUI (#75)
@@ -2045,6 +2057,7 @@ int main(int argc, char* argv[])
     cli.setupScreenshotTimer(app, mainWindow);
 
     const int result = QApplication::exec();
+    stallWatchdog.reset();   // the teardown runs outside the loop
 
     // Write disconnected online signature on exit
     if (eMule::thePrefs.enableOnlineSignature()) {

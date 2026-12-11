@@ -22,6 +22,8 @@
 #include <QSet>
 #include <QWidget>
 
+#include "utils/SortHold.h"
+
 class QAction;
 class QCheckBox;
 class QDragEnterEvent;
@@ -138,6 +140,8 @@ private:
     QTreeWidgetItem* packageRow(qint64 id, const QString& name);
     /// Sums the children of package @p id into its row; drops the row once empty.
     void updatePackage(qint64 id);
+    /// Package rows the bulk fill touched: summed once
+    void updateBulkPackages();
     void showContextMenu(const QPoint& pos);
     void act(const QString& op);
     void onPuzzle(const Ipc::IpcMessage& msg);
@@ -205,6 +209,8 @@ private:
     int m_textColumn = 0;
     PanelPoller* m_sourcePoller = nullptr;
     bool m_bulkFill = false;   ///< refresh() fills: counts once at the end
+    QSet<qint64> m_bulkPackages;   ///< packages to sum after the bulk fill
+    SortHold m_sortHold;   ///< rows added: one sort per loop turn, not per row
     QAction* m_addAction = nullptr;
     QList<QPointer<HosterPuzzleDialog>> m_puzzleDialogs;   ///< open ones, for "Skip hoster"
     bool m_enabled = false;

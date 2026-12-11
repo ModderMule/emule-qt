@@ -281,10 +281,13 @@ QString symbolizeFrames(const DWORD64* frames, int count)
 
 } // namespace
 
-StallWatchdog::StallWatchdog(QString crashDir, std::chrono::milliseconds limit, std::chrono::milliseconds sleepGap)
+StallWatchdog::StallWatchdog(QString crashDir, std::chrono::milliseconds limit, std::chrono::milliseconds sleepGap,
+                             QString name)
     : m_crashDir(std::move(crashDir))
     , m_limit(limit)
     , m_sleepGap(sleepGap)
+    , m_name(name.isEmpty() ? QStringLiteral("Core") : name)
+    , m_filePrefix(name.isEmpty() ? QStringLiteral("stall-") : name.toLower() + QStringLiteral("-stall-"))
 {
     m_beat->lastNs.store(nowNs());
 #ifdef Q_OS_WIN
@@ -368,7 +371,7 @@ void StallWatchdog::watch()
         const int64_t last = m_beat->lastNs.load();
         if (stallFromNs != 0 && last > stallFromNs) {
             const auto ms = (last - stallFromNs) / 1'000'000;
-            logWarning(QStringLiteral("Core main thread ran again after a %1 ms stall").arg(ms));
+            logWarning(QStringLiteral("%1 main thread ran again after a %2 ms stall").arg(m_name).arg(ms));
             stallFromNs = 0;
             if (m_lateStackPending)
                 reportLateStack(true);
@@ -415,8 +418,8 @@ void StallWatchdog::report(std::chrono::milliseconds stalledFor)
     m_stalls.fetch_add(1);
 
     QString text;
-    text += QStringLiteral("eMule Qt core v%1: main thread stalled for %2 ms at %3\n")
-                .arg(kAppVersion)
+    text += QStringLiteral("eMule Qt %1 v%2: main thread stalled for %3 ms at %4\n")
+                .arg(m_name.toLower(), QString(kAppVersion))
                 .arg(stalledFor.count())
                 .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs));
     {
@@ -436,7 +439,7 @@ void StallWatchdog::report(std::chrono::milliseconds stalledFor)
     QString path;
     if (!m_crashDir.isEmpty() && QDir().mkpath(m_crashDir)) {
         path = QDir(m_crashDir).filePath(
-            QStringLiteral("stall-%1.stall")
+            m_filePrefix + QStringLiteral("%1.stall")
                 .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
         QFile f(path);
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -451,7 +454,8 @@ void StallWatchdog::report(std::chrono::milliseconds stalledFor)
     }
 
     // Reaches the GUI once the loop runs again; the file is there even if never
-    logWarning(QStringLiteral("Core main thread stalled for %1 ms%2")
+    logWarning(QStringLiteral("%1 main thread stalled for %2 ms%3")
+                   .arg(m_name)
                    .arg(stalledFor.count())
                    .arg(path.isEmpty() ? QString() : QStringLiteral(", stack in ") + path));
     // stack in the file: verbose log only
@@ -499,7 +503,7 @@ void StallWatchdog::reportLateStack(bool loopRan)
 void StallWatchdog::pruneReports() const
 {
     QDir dir(m_crashDir);
-    const QFileInfoList old = dir.entryInfoList({QStringLiteral("stall-*.stall")}, QDir::Files, QDir::Time);
+    const QFileInfoList old = dir.entryInfoList({m_filePrefix + QStringLiteral("*.stall")}, QDir::Files, QDir::Time);
     for (qsizetype i = kKeptReports; i < old.size(); ++i)
         QFile::remove(old.at(i).absoluteFilePath());
 }

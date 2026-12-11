@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -55,6 +56,7 @@ class tst_StallWatchdog : public QObject {
 private slots:
     void runningLoop_noReport();
     void blockedLoop_reportedOnceWithStack();
+    void named_ownFilesLeaveCoreReports();
     void systemSleep_notAStall();
     void phase_namedAndReportedEachLimit();
     void kernelBlocked_stackAddedOnceCallReturns();
@@ -99,6 +101,30 @@ void tst_StallWatchdog::blockedLoop_reportedOnceWithStack()
 #if (!defined(Q_OS_WIN) && __has_include(<execinfo.h>)) || (defined(Q_OS_WIN) && (defined(_M_X64) || defined(_M_ARM64)))
     QVERIFY2(text.contains("#2 "), text.constData());   // frames past the top one
 #endif
+}
+
+void tst_StallWatchdog::named_ownFilesLeaveCoreReports()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // a full set of core reports: the GUI's pruning must not touch them
+    for (int i = 0; i < StallWatchdog::kKeptReports; ++i) {
+        QFile f(dir.filePath(QStringLiteral("stall-2026010%1-000000.stall").arg(i)));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+    }
+    StallWatchdog watchdog(dir.path(), 400ms, StallWatchdog::kDefaultSleepGap, QStringLiteral("GUI"));
+    runLoopFor(300ms);
+    blockFor(1000ms);
+    runLoopFor(300ms);
+    QCOMPARE(watchdog.stallCount(), 1);
+
+    const QFileInfo report(watchdog.lastReportPath());
+    QVERIFY2(report.fileName().startsWith(QStringLiteral("gui-stall-")), qPrintable(report.fileName()));
+    QFile f(report.absoluteFilePath());
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(f.readAll().startsWith("eMule Qt gui v"));
+    QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("stall-*.stall")}, QDir::Files).size(),
+             StallWatchdog::kKeptReports);
 }
 
 void tst_StallWatchdog::phase_namedAndReportedEachLimit()

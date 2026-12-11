@@ -126,6 +126,7 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(true);
     m_tree->sortByColumn(ColName, Qt::AscendingOrder);
+    m_sortHold.setView(m_tree);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
@@ -238,7 +239,7 @@ void LinkGrabberPanel::refresh()
 void LinkGrabberPanel::apply(const QCborMap& m, bool all)
 {
     m_filling = true;
-    m_tree->setSortingEnabled(false);
+    m_sortHold.hold();   // sorted once per loop turn, not per push
     if (all) {
         m_tree->clear();
         m_packages.clear();
@@ -271,7 +272,6 @@ void LinkGrabberPanel::apply(const QCborMap& m, bool all)
     }
     for (const qint64 id : std::as_const(touched))
         updatePackage(id);
-    m_tree->setSortingEnabled(true);
     m_filling = false;
     setCrawling(int(m.value(QStringLiteral("crawling")).toInteger()));
 }
