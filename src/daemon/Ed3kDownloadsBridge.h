@@ -9,6 +9,7 @@
 /// holding it; only when one told its bitmap).
 
 #include "IpcMessage.h"
+#include "SingleTransfer.h"
 #include "archive/ArchiveListing.h"
 
 #include <QCborMap>
@@ -90,6 +91,9 @@ void fetchFirst(const QString& hexRoot, const ArchiveGaps& ranges);
 
 /// GetEd3kDownloads, also what PushEd3kDownloads carries.
 [[nodiscard]] QCborMap listToCbor();
+
+/// The plain ed3k downloads as jobs (size, done, transferring, state) for DownloadProgress.
+[[nodiscard]] QList<SingleTransfer::Job> progressJobs();
 
 /// Broadcasts PushEd3kDownloads on every change of @p downloads for as long as it lives.
 void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc::IpcMessage&)> broadcast);

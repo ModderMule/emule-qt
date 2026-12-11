@@ -4,6 +4,7 @@
 #include "IpcClientHandler.h"
 #include "BandwidthCoordinator.h"
 #include "BtBridge.h"
+#include "DownloadProgress.h"
 #include "Ed3kBridge.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kFriendsBridge.h"
@@ -2730,6 +2731,8 @@ void IpcClientHandler::handleGetStats(const IpcMessage& msg)
     // Likewise daemon-only: the split is Usenet's, and core must not know Usenet.
     UsenetBridge::insertDownloadSplit(stats);
     BtBridge::insertRates(stats);
+    // taskbar / Dock progress over every network (the totalDown* keys are eD2K's alone)
+    DownloadProgress::insert(stats);
 
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(stats)));
 }

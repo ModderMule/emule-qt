@@ -304,8 +304,10 @@ std::expected<QStringList, QString> Ed3kHosterUpload::startUploads(const QList<Q
     const QStringList useHosts = hosts.isEmpty() ? m_prefs.hosts : hosts;
     if (useHosts.isEmpty())
         return std::unexpected(QStringLiteral("no hoster chosen (Options › ed3k › Hoster Upload)"));
+    // hosts without login (gofile, buzzheavier, ...) upload with no account
     for (const QString& h : useHosts)
-        if (!accountFor(h))
+        if (const UploadHostInfo* info = hostFor(m_hosts, h);
+            !accountFor(h) && !(info && info->login == QLatin1StringView("none")))
             return std::unexpected(QStringLiteral("no account for %1 in Options › ed3k › Hoster").arg(h));
     QStringList ids;
     QStringList why;

@@ -7334,7 +7334,7 @@ Utworzyć nowy klucz anonimowy?</translation>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+75"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
         <source>Upload shared files to file hosters</source>
         <translation>Wysyłaj udostępniane pliki do hostingów plików</translation>
     </message>
@@ -7349,12 +7349,11 @@ Utworzyć nowy klucz anonimowy?</translation>
         <translation>Hostingi</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, in this order.</source>
-        <translation>Hostingi z kontem w Opcje › ed3k › Hoster. Zaznaczone przyjmują wysyłane pliki, w tej kolejności.</translation>
+        <translation type="vanished">Hostingi z kontem w Opcje › ed3k › Hoster. Zaznaczone przyjmują wysyłane pliki, w tej kolejności.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Up</source>
         <translation>Wysyłanie</translation>
     </message>
@@ -7482,7 +7481,12 @@ Utworzyć nowy klucz anonimowy?</translation>
         <translation type="vanished">Z limitu wysyłania, gdy nie ustawiono własnej prędkości. Wysyłanie eD2K i ed3k ma pierwszeństwo.</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-58"/>
+        <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
+        <translation>Hostingi z kontem w Opcje › ed3k › Hoster oraz hostingi przyjmujące wysyłanie bez logowania. Zaznaczone przyjmują wysyłane pliki, w tej kolejności. Wyszarzone wymagają najpierw konta.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Kept for hoster uploads while eD2K, ed3k and BitTorrent upload too; they come first. When they leave the upload limit idle, hoster uploads take more.</source>
         <translation>Zarezerwowane dla wysyłania na hostingi, gdy eD2K, ed3k i BitTorrent też wysyłają; one mają pierwszeństwo. Gdy nie wykorzystują limitu wysyłania, wysyłanie na hostingi bierze więcej.</translation>
     </message>
@@ -7629,7 +7633,12 @@ Utworzyć nowy klucz anonimowy?</translation>
         <translation>Maks. plików dziennie:</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+182"/>
+        <source>%1 (needs an account)</source>
+        <translation>%1 (wymaga konta)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>No hoster account yet: add one under Options › ed3k › Hoster.</source>
         <translation>Brak konta hostingu: dodaj je w Opcje › ed3k › Hoster.</translation>
     </message>
@@ -14402,7 +14411,7 @@ Kontynuować?</translation>
         </translation>
     </message>
     <message>
-        <location line="+117"/>
+        <location line="+124"/>
         <source>ed3k node list</source>
         <translation>Lista węzłów ed3k</translation>
     </message>
@@ -16372,7 +16381,7 @@ Do niego: %2</translation>
         <translation>Pokaż pobierania proxy</translation>
     </message>
     <message>
-        <location line="+1593"/>
+        <location line="+1597"/>
         <source>Hoster proxy cache</source>
         <translation>Pamięć podręczna proxy hostera</translation>
     </message>
@@ -16381,7 +16390,7 @@ Do niego: %2</translation>
         <translation type="vanished">Archiwum wymaga hasła</translation>
     </message>
     <message>
-        <location line="-1622"/>
+        <location line="-1626"/>
         <source>Hoster downloads</source>
         <translation>Pobierania z hostingów</translation>
     </message>
@@ -16398,7 +16407,7 @@ Do niego: %2</translation>
         <translation type="vanished">Pobieranie przez proxy...</translation>
     </message>
     <message>
-        <location line="+957"/>
+        <location line="+961"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Proxy pozna link i twój adres. Kontynuować?</translation>
     </message>
@@ -16493,7 +16502,7 @@ Kontynuować?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1609"/>
+        <location line="-1613"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nie znaleziono wysyłającego z kontem premium dla tego hostingu, nastąpi ponowna próba</translation>
     </message>
@@ -16514,7 +16523,7 @@ Kontynuować?</translation>
         <translation type="vanished">Proxy jest nieosiągalne, nastąpi ponowna próba</translation>
     </message>
     <message>
-        <location line="+1003"/>
+        <location line="+1007"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Włącz pobieranie przez proxy za kredyty...</translation>
     </message>
@@ -16605,7 +16614,7 @@ Kontynuować?</translation>
         <translation type="vanished">Opcje...</translation>
     </message>
     <message>
-        <location line="-1214"/>
+        <location line="-1218"/>
         <source>File Name</source>
         <translation>Nazwa pliku</translation>
     </message>
@@ -16683,23 +16692,23 @@ Kontynuować?</translation>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1165"/>
+        <location line="+1169"/>
         <source>Not connected to the eMule core.</source>
         <translation>Brak połączenia z rdzeniem eMule.</translation>
     </message>
     <message>
-        <location line="-1181"/>
+        <location line="-1185"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1036"/>
+        <location line="+1040"/>
         <source>Open DLC</source>
         <translation>Otwórz DLC</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1106"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Nie można odczytać %1.</translation>
@@ -16743,7 +16752,7 @@ Kontynuować?</translation>
         </translation>
     </message>
     <message>
-        <location line="+230"/>
+        <location line="+234"/>
         <source>%1 of %2 complete</source>
         <translation>Ukończono %1 z %2</translation>
     </message>
@@ -16769,7 +16778,7 @@ Kontynuować?</translation>
         <translation>Znany w ed3k: każdy blok jest weryfikowany, peery pomagają</translation>
     </message>
     <message>
-        <location line="-919"/>
+        <location line="-923"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Szukanie proxy za kredyty dla tego hostingu</translation>
     </message>
@@ -16854,7 +16863,7 @@ Kontynuować?</translation>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1552"/>
+        <location line="+1556"/>
         <source>Downloads (%1)</source>
         <translation>Pobierane (%1)</translation>
     </message>
@@ -16863,7 +16872,7 @@ Kontynuować?</translation>
         <translation type="vanished">Pokaż pamięć podręczną proxy</translation>
     </message>
     <message>
-        <location line="-1508"/>
+        <location line="-1512"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Pliki pobrane przez Twoje konta hostera dla węzłów ed3k (proxy hostera), tylko do odczytu</translation>
     </message>
@@ -16888,7 +16897,7 @@ Kontynuować?</translation>
         <translation>Proxy hostera dla %1</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+183"/>
         <source>proxy cache</source>
         <translation>pamięć podręczna proxy</translation>
     </message>
@@ -16943,13 +16952,13 @@ Kontynuować?</translation>
         <translation>Wznów</translation>
     </message>
     <message>
-        <location line="-700"/>
-        <location line="+731"/>
+        <location line="-704"/>
+        <location line="+735"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location line="-1021"/>
+        <location line="-1025"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Archiwum wymaga hasła (Ustaw hasło…)</translation>
     </message>
@@ -17064,34 +17073,34 @@ Kontynuować?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1344"/>
+        <location line="+1348"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1330"/>
-        <location line="+833"/>
+        <location line="-1334"/>
+        <location line="+837"/>
         <source>Add Links...</source>
         <translation>Dodaj linki...</translation>
     </message>
     <message>
-        <location line="-832"/>
+        <location line="-836"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Linki do plików w hostingach, jeden w wierszu</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+831"/>
+        <location line="+835"/>
         <source>Open DLC...</source>
         <translation>Otwórz DLC...</translation>
     </message>
     <message>
-        <location line="-830"/>
+        <location line="-834"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Dodaje linki z kontenera linków (.dlc, .rsdf, .ccf); możesz go też upuścić tutaj</translation>
     </message>
     <message>
-        <location line="+690"/>
+        <location line="+694"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>niezweryfikowany</translation>
@@ -37343,7 +37352,7 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+140"/>
         <source>Torrent download completed: %1</source>
         <translation>Ukończono pobieranie torrenta: %1</translation>
     </message>
@@ -37363,37 +37372,39 @@ Dla prywatnego torrenta nie zaznaczaj żadnego; podaj poniżej URL prywatnego tr
         <location line="+14"/>
         <location line="+31"/>
         <location line="+11"/>
-        <location line="+16"/>
-        <location line="+872"/>
+        <location line="+14"/>
+        <location line="+11"/>
+        <location line="+884"/>
         <source>Not connected to the eMule core.</source>
         <translation>Brak połączenia z rdzeniem eMule.</translation>
     </message>
     <message>
-        <location line="-969"/>
-        <location line="+107"/>
+        <location line="-990"/>
+        <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation>Nie można odczytać %1.</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-46"/>
         <source>Add Magnet Links</source>
         <translation>Dodaj linki magnet</translation>
     </message>
     <message>
         <location line="+11"/>
         <location line="+4"/>
-        <location line="+12"/>
+        <location line="+10"/>
+        <location line="+11"/>
         <location line="+10"/>
         <source>Add Torrent Files</source>
         <translation>Dodaj pliki torrent</translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="-30"/>
         <source>Torrent files (*.torrent);;All files (*)</source>
         <translation>Pliki torrent (*.torrent);;Wszystkie pliki (*)</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+122"/>
         <source>Add Torrent…</source>
         <translation>Dodaj torrent…</translation>
     </message>

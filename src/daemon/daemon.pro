@@ -117,6 +117,7 @@ SOURCES += \
     Ed3kFiltersBridge.cpp \
     Ed3kUploadsBridge.cpp \
     SingleTransfer.cpp \
+    DownloadProgress.cpp \
     Ed3kHideBridge.cpp \
     IpcStreamBridge.cpp \
     Ed3kTunnelBridge.cpp \
@@ -178,6 +179,7 @@ HEADERS += \
     Ed3kFiltersBridge.h \
     Ed3kUploadsBridge.h \
     SingleTransfer.h \
+    DownloadProgress.h \
     Ed3kHideBridge.h \
     IpcStreamBridge.h \
     Ed3kTunnelBridge.h \

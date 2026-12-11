@@ -7334,7 +7334,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+75"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
         <source>Upload shared files to file hosters</source>
         <translation>Загружать общие файлы на файлообменники</translation>
     </message>
@@ -7349,12 +7349,11 @@ Make a new anonymous key?</source>
         <translation>Хостеры</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, in this order.</source>
-        <translation>Хостеры с аккаунтом в Настройки › ed3k › Хостер. Отмеченные принимают загрузки в этом порядке.</translation>
+        <translation type="vanished">Хостеры с аккаунтом в Настройки › ed3k › Хостер. Отмеченные принимают загрузки в этом порядке.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Up</source>
         <translation>Отдача</translation>
     </message>
@@ -7482,7 +7481,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">От лимита отдачи, если не задана собственная скорость. Загрузки eD2K и ed3k идут первыми.</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-58"/>
+        <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
+        <translation>Хостеры с учётной записью в Настройки › ed3k › Hoster и хостеры, принимающие загрузки без входа. Отмеченные получают загрузки в этом порядке. Серым хостерам сначала нужна учётная запись.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Kept for hoster uploads while eD2K, ed3k and BitTorrent upload too; they come first. When they leave the upload limit idle, hoster uploads take more.</source>
         <translation>Резервируется для загрузок на хостеры, пока eD2K, ed3k и BitTorrent тоже отдают; у них приоритет. Если они не используют лимит отдачи, загрузки на хостеры берут больше.</translation>
     </message>
@@ -7629,7 +7633,12 @@ Make a new anonymous key?</source>
         <translation>Файлов в день не более:</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+182"/>
+        <source>%1 (needs an account)</source>
+        <translation>%1 (нужна учётная запись)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>No hoster account yet: add one under Options › ed3k › Hoster.</source>
         <translation>Аккаунта хостера пока нет: добавьте его в Настройки › ed3k › Хостер.</translation>
     </message>
@@ -14402,7 +14411,7 @@ Go on?</source>
         </translation>
     </message>
     <message>
-        <location line="+117"/>
+        <location line="+124"/>
         <source>ed3k node list</source>
         <translation>Список узлов ed3k</translation>
     </message>
@@ -16372,7 +16381,7 @@ Towards it: %2</source>
         <translation>Показать прокси-загрузки</translation>
     </message>
     <message>
-        <location line="+1593"/>
+        <location line="+1597"/>
         <source>Hoster proxy cache</source>
         <translation>Кэш прокси хостера</translation>
     </message>
@@ -16381,7 +16390,7 @@ Towards it: %2</source>
         <translation type="vanished">Архиву нужен пароль</translation>
     </message>
     <message>
-        <location line="-1622"/>
+        <location line="-1626"/>
         <source>Hoster downloads</source>
         <translation>Загрузки с хостеров</translation>
     </message>
@@ -16398,7 +16407,7 @@ Towards it: %2</source>
         <translation type="vanished">Загрузка через прокси...</translation>
     </message>
     <message>
-        <location line="+957"/>
+        <location line="+961"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Прокси узнает ссылку и ваш адрес. Продолжить?</translation>
     </message>
@@ -16493,7 +16502,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1609"/>
+        <location line="-1613"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Не найден премиум-отдающий для этого хостера, попытка повторится</translation>
     </message>
@@ -16514,7 +16523,7 @@ Continue?</source>
         <translation type="vanished">Прокси недоступен, попытка будет повторена</translation>
     </message>
     <message>
-        <location line="+1003"/>
+        <location line="+1007"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Включить загрузку через прокси за кредиты...</translation>
     </message>
@@ -16605,7 +16614,7 @@ Continue?</source>
         <translation type="vanished">Параметры...</translation>
     </message>
     <message>
-        <location line="-1214"/>
+        <location line="-1218"/>
         <source>File Name</source>
         <translation>Имя файла</translation>
     </message>
@@ -16683,23 +16692,23 @@ Continue?</source>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1165"/>
+        <location line="+1169"/>
         <source>Not connected to the eMule core.</source>
         <translation>Нет соединения с ядром eMule.</translation>
     </message>
     <message>
-        <location line="-1181"/>
+        <location line="-1185"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1036"/>
+        <location line="+1040"/>
         <source>Open DLC</source>
         <translation>Открыть DLC</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1106"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Не удаётся прочитать %1.</translation>
@@ -16743,7 +16752,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+230"/>
+        <location line="+234"/>
         <source>%1 of %2 complete</source>
         <translation>Завершено %1 из %2</translation>
     </message>
@@ -16769,7 +16778,7 @@ Continue?</source>
         <translation>Известен в ed3k: каждый блок проверяется, пиры помогают</translation>
     </message>
     <message>
-        <location line="-919"/>
+        <location line="-923"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Поиск прокси за кредиты для этого хостера</translation>
     </message>
@@ -16854,7 +16863,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1552"/>
+        <location line="+1556"/>
         <source>Downloads (%1)</source>
         <translation>Загрузки (%1)</translation>
     </message>
@@ -16863,7 +16872,7 @@ Continue?</source>
         <translation type="vanished">Показать кэш прокси</translation>
     </message>
     <message>
-        <location line="-1508"/>
+        <location line="-1512"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Файлы, загруженные вашими аккаунтами хостеров для узлов ed3k (прокси хостера), только чтение</translation>
     </message>
@@ -16888,7 +16897,7 @@ Continue?</source>
         <translation>Прокси хостера для %1</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+183"/>
         <source>proxy cache</source>
         <translation>кэш прокси</translation>
     </message>
@@ -16943,13 +16952,13 @@ Continue?</source>
         <translation>Продолжить</translation>
     </message>
     <message>
-        <location line="-700"/>
-        <location line="+731"/>
+        <location line="-704"/>
+        <location line="+735"/>
         <source>Remove</source>
         <translation>Удалить</translation>
     </message>
     <message>
-        <location line="-1021"/>
+        <location line="-1025"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Архиву нужен пароль (Задать пароль…)</translation>
     </message>
@@ -17064,34 +17073,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1344"/>
+        <location line="+1348"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1330"/>
-        <location line="+833"/>
+        <location line="-1334"/>
+        <location line="+837"/>
         <source>Add Links...</source>
         <translation>Добавить ссылки...</translation>
     </message>
     <message>
-        <location line="-832"/>
+        <location line="-836"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Ссылки на файлы на хостерах, по одной в строке</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+831"/>
+        <location line="+835"/>
         <source>Open DLC...</source>
         <translation>Открыть DLC...</translation>
     </message>
     <message>
-        <location line="-830"/>
+        <location line="-834"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Добавляет ссылки из контейнера ссылок (.dlc, .rsdf, .ccf); его можно также перетащить сюда</translation>
     </message>
     <message>
-        <location line="+690"/>
+        <location line="+694"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>не проверено</translation>
@@ -37343,7 +37352,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+140"/>
         <source>Torrent download completed: %1</source>
         <translation>Загрузка торрента завершена: %1</translation>
     </message>
@@ -37363,37 +37372,39 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+14"/>
         <location line="+31"/>
         <location line="+11"/>
-        <location line="+16"/>
-        <location line="+872"/>
+        <location line="+14"/>
+        <location line="+11"/>
+        <location line="+884"/>
         <source>Not connected to the eMule core.</source>
         <translation>Нет соединения с ядром eMule.</translation>
     </message>
     <message>
-        <location line="-969"/>
-        <location line="+107"/>
+        <location line="-990"/>
+        <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation>Не удаётся прочитать %1.</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-46"/>
         <source>Add Magnet Links</source>
         <translation>Добавить magnet-ссылки</translation>
     </message>
     <message>
         <location line="+11"/>
         <location line="+4"/>
-        <location line="+12"/>
+        <location line="+10"/>
+        <location line="+11"/>
         <location line="+10"/>
         <source>Add Torrent Files</source>
         <translation>Добавить торрент-файлы</translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="-30"/>
         <source>Torrent files (*.torrent);;All files (*)</source>
         <translation>Торрент-файлы (*.torrent);;Все файлы (*)</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+122"/>
         <source>Add Torrent…</source>
         <translation>Добавить торрент…</translation>
     </message>

@@ -6,7 +6,10 @@
 
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
 
+#include <QCborArray>
 #include <QCborMap>
+#include <QPointer>
+#include <QStringList>
 #include <QWidget>
 
 class QCheckBox;
@@ -18,6 +21,8 @@ class QSpinBox;
 
 namespace eMule {
 
+class IpcClient;
+
 namespace Ipc {
 class IpcMessage;
 } // namespace Ipc
@@ -26,9 +31,10 @@ class Ed3kHosterUploadPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit Ed3kHosterUploadPage(QWidget* parent);
+    Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent);
 
-    /// From the GetPreferences map (ed3kHosterUpload*, ed3kHosterAccounts). Signals stay quiet.
+    /// From the GetPreferences map (ed3kHosterUpload*, ed3kHosterAccounts), then lockerup's hosts
+    /// from the core (GetHosterUploadHosts). Signals stay quiet.
     void load(const QCborMap& prefs);
     /// Appends the ed3kHosterUpload* key/value pairs to a SetPreferences request.
     void appendTo(Ipc::IpcMessage& req) const;
@@ -39,11 +45,15 @@ signals:
 private:
     /// Greys what the switches turn off.
     void updateEnabled();
-    /// Hosts of the accounts (Options › ed3k › Hoster), the chosen ones checked, in their order.
-    void fillHosts(const QStringList& accounts, const QStringList& chosen);
+    /// Hosts to upload to: the chosen ones checked, in their order, then the accounts (Options › ed3k › Hoster)
+    /// and hosts without login; hosts that need an account we lack are greyed.
+    void fillHosts(const QStringList& chosen);
     [[nodiscard]] QStringList chosenHosts() const;
     void moveHost(int delta);
 
+    QPointer<IpcClient> m_ipc;
+    QStringList m_accounts;   ///< account domains (Options › ed3k › Hoster)
+    QCborArray m_catalogue;   ///< GetHosterUploadHosts' hosts; empty until the core answers
     QCheckBox* m_enabledCheck = nullptr;
     QListWidget* m_hostsList = nullptr;
     QSpinBox* m_copiesSpin = nullptr;

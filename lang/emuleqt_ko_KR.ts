@@ -7520,7 +7520,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+75"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
         <source>Upload shared files to file hosters</source>
         <translation>공유 파일을 파일 호스터에 업로드</translation>
     </message>
@@ -7535,12 +7535,11 @@ Make a new anonymous key?</source>
         <translation>호스터</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, in this order.</source>
-        <translation>옵션 › ed3k › 호스터에 계정이 있는 호스터입니다. 선택한 호스터가 이 순서대로 업로드를 받습니다.</translation>
+        <translation type="vanished">옵션 › ed3k › 호스터에 계정이 있는 호스터입니다. 선택한 호스터가 이 순서대로 업로드를 받습니다.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Up</source>
         <translation>업로드</translation>
     </message>
@@ -7668,7 +7667,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">자체 속도를 설정하지 않았을 때 적용되는 업로드 제한 비율입니다. eD2K와 ed3k 업로드가 우선합니다.</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-58"/>
+        <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
+        <translation>옵션 › ed3k › Hoster에 계정이 있는 호스터와 로그인 없이 업로드를 받는 호스터입니다. 체크한 호스터가 이 순서대로 업로드를 받습니다. 회색 호스터는 먼저 계정이 필요합니다.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Kept for hoster uploads while eD2K, ed3k and BitTorrent upload too; they come first. When they leave the upload limit idle, hoster uploads take more.</source>
         <translation>eD2K, ed3k, BitTorrent도 업로드하는 동안 호스터 업로드용으로 확보됩니다(이들이 우선). 이들이 업로드 한도를 쓰지 않으면 호스터 업로드가 더 많이 사용합니다.</translation>
     </message>
@@ -7815,7 +7819,12 @@ Make a new anonymous key?</source>
         <translation>하루 최대 파일 수:</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+182"/>
+        <source>%1 (needs an account)</source>
+        <translation>%1 (계정 필요)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>No hoster account yet: add one under Options › ed3k › Hoster.</source>
         <translation>호스터 계정이 없습니다. 옵션 › ed3k › 호스터에서 추가하세요.</translation>
     </message>
@@ -14548,7 +14557,7 @@ Go on?</source>
         </translation>
     </message>
     <message>
-        <location line="+117"/>
+        <location line="+124"/>
         <source>ed3k node list</source>
         <translation>ed3k 노드 목록</translation>
     </message>
@@ -16604,7 +16613,7 @@ Towards it: %2</source>
         <translation>프록시 다운로드 표시</translation>
     </message>
     <message>
-        <location line="+1593"/>
+        <location line="+1597"/>
         <source>Hoster proxy cache</source>
         <translation>호스터 프록시 캐시</translation>
     </message>
@@ -16613,7 +16622,7 @@ Towards it: %2</source>
         <translation type="vanished">압축 파일에 암호가 필요합니다</translation>
     </message>
     <message>
-        <location line="-1622"/>
+        <location line="-1626"/>
         <source>Hoster downloads</source>
         <translation>호스터 다운로드</translation>
     </message>
@@ -16630,7 +16639,7 @@ Towards it: %2</source>
         <translation type="vanished">프록시 다운로드...</translation>
     </message>
     <message>
-        <location line="+957"/>
+        <location line="+961"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>프록시가 링크와 당신의 주소를 알게 됩니다. 계속할까요?</translation>
     </message>
@@ -16725,7 +16734,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1609"/>
+        <location line="-1613"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>이 호스터의 프리미엄 업로더를 찾지 못함, 다시 시도함</translation>
     </message>
@@ -16746,7 +16755,7 @@ Continue?</source>
         <translation type="vanished">프록시에 연결할 수 없습니다. 다시 시도합니다</translation>
     </message>
     <message>
-        <location line="+1003"/>
+        <location line="+1007"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>크레딧 프록시 다운로드 사용...</translation>
     </message>
@@ -16831,7 +16840,7 @@ Continue?</source>
         <translation type="vanished">옵션...</translation>
     </message>
     <message>
-        <location line="-1214"/>
+        <location line="-1218"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -16907,23 +16916,23 @@ Continue?</source>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1165"/>
+        <location line="+1169"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="-1181"/>
+        <location line="-1185"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1036"/>
+        <location line="+1040"/>
         <source>Open DLC</source>
         <translation>DLC 열기</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1106"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1을(를) 읽을 수 없습니다.</translation>
@@ -16963,7 +16972,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+230"/>
+        <location line="+234"/>
         <source>%1 of %2 complete</source>
         <translation>%2개 중 %1개 완료</translation>
     </message>
@@ -16989,7 +16998,7 @@ Continue?</source>
         <translation>ed3k에 알려짐: 모든 블록 검증, 피어 지원</translation>
     </message>
     <message>
-        <location line="-919"/>
+        <location line="-923"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>이 호스터의 크레딧 프록시를 찾는 중</translation>
     </message>
@@ -17072,7 +17081,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1552"/>
+        <location line="+1556"/>
         <source>Downloads (%1)</source>
         <translation>다운로드 (%1)</translation>
     </message>
@@ -17081,7 +17090,7 @@ Continue?</source>
         <translation type="vanished">프록시 캐시 표시</translation>
     </message>
     <message>
-        <location line="-1508"/>
+        <location line="-1512"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>호스터 계정이 ed3k 노드를 위해 가져온 파일(호스터 프록시), 읽기 전용</translation>
     </message>
@@ -17106,7 +17115,7 @@ Continue?</source>
         <translation>%1을(를) 위한 호스터 프록시</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+183"/>
         <source>proxy cache</source>
         <translation>프록시 캐시</translation>
     </message>
@@ -17161,13 +17170,13 @@ Continue?</source>
         <translation>재개</translation>
     </message>
     <message>
-        <location line="-700"/>
-        <location line="+731"/>
+        <location line="-704"/>
+        <location line="+735"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-1021"/>
+        <location line="-1025"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>압축 파일에 비밀번호가 필요합니다 (비밀번호 설정…)</translation>
     </message>
@@ -17280,34 +17289,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1344"/>
+        <location line="+1348"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1330"/>
-        <location line="+833"/>
+        <location line="-1334"/>
+        <location line="+837"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-832"/>
+        <location line="-836"/>
         <source>Links to files at hosters, one per line</source>
         <translation>호스터의 파일 링크, 한 줄에 하나씩</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+831"/>
+        <location line="+835"/>
         <source>Open DLC...</source>
         <translation>DLC 열기...</translation>
     </message>
     <message>
-        <location line="-830"/>
+        <location line="-834"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>링크 컨테이너(.dlc, .rsdf, .ccf)의 링크를 추가합니다. 여기에 끌어다 놓을 수도 있습니다</translation>
     </message>
     <message>
-        <location line="+690"/>
+        <location line="+694"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>검증 안 됨</translation>
@@ -37849,7 +37858,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+140"/>
         <source>Torrent download completed: %1</source>
         <translation>토렌트 다운로드 완료: %1</translation>
     </message>
@@ -37869,37 +37878,39 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+14"/>
         <location line="+31"/>
         <location line="+11"/>
-        <location line="+16"/>
-        <location line="+872"/>
+        <location line="+14"/>
+        <location line="+11"/>
+        <location line="+884"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="-969"/>
-        <location line="+107"/>
+        <location line="-990"/>
+        <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation>%1을(를) 읽을 수 없습니다.</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-46"/>
         <source>Add Magnet Links</source>
         <translation>마그넷 링크 추가</translation>
     </message>
     <message>
         <location line="+11"/>
         <location line="+4"/>
-        <location line="+12"/>
+        <location line="+10"/>
+        <location line="+11"/>
         <location line="+10"/>
         <source>Add Torrent Files</source>
         <translation>토렌트 파일 추가</translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="-30"/>
         <source>Torrent files (*.torrent);;All files (*)</source>
         <translation>토렌트 파일 (*.torrent);;모든 파일 (*)</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+122"/>
         <source>Add Torrent…</source>
         <translation>토렌트 추가…</translation>
     </message>

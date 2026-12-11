@@ -7520,7 +7520,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+75"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
         <source>Upload shared files to file hosters</source>
         <translation>共有ファイルをファイルホスターにアップロード</translation>
     </message>
@@ -7535,12 +7535,11 @@ Make a new anonymous key?</source>
         <translation>ホスター</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, in this order.</source>
-        <translation>オプション › ed3k › ホスター にアカウントがあるホスター。チェックしたものが、この順にアップロードを受け付けます。</translation>
+        <translation type="vanished">オプション › ed3k › ホスター にアカウントがあるホスター。チェックしたものが、この順にアップロードを受け付けます。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Up</source>
         <translation>上り</translation>
     </message>
@@ -7668,7 +7667,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">独自の速度が設定されていない場合は、アップロード制限の割合になります。eD2K と ed3k のアップロードが優先されます。</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-58"/>
+        <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
+        <translation>オプション › ed3k › Hoster にアカウントがあるホスターと、ログインなしでアップロードできるホスター。チェックしたものがこの順でアップロードを受けます。灰色のホスターには先にアカウントが必要です。</translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Kept for hoster uploads while eD2K, ed3k and BitTorrent upload too; they come first. When they leave the upload limit idle, hoster uploads take more.</source>
         <translation>eD2K、ed3k、BitTorrent もアップロード中はホスターへのアップロード用に確保されます（それらが優先）。それらがアップロード上限を使っていないときは、ホスターへのアップロードがより多く使います。</translation>
     </message>
@@ -7815,7 +7819,12 @@ Make a new anonymous key?</source>
         <translation>1日あたりの最大ファイル数:</translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+182"/>
+        <source>%1 (needs an account)</source>
+        <translation>%1（アカウントが必要）</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>No hoster account yet: add one under Options › ed3k › Hoster.</source>
         <translation>ホスターのアカウントがありません。オプション › ed3k › ホスター で追加してください。</translation>
     </message>
@@ -14548,7 +14557,7 @@ Go on?</source>
         </translation>
     </message>
     <message>
-        <location line="+117"/>
+        <location line="+124"/>
         <source>ed3k node list</source>
         <translation>ed3k ノードリスト</translation>
     </message>
@@ -16604,7 +16613,7 @@ Towards it: %2</source>
         <translation>プロキシのダウンロードを表示</translation>
     </message>
     <message>
-        <location line="+1593"/>
+        <location line="+1597"/>
         <source>Hoster proxy cache</source>
         <translation>ホスタープロキシキャッシュ</translation>
     </message>
@@ -16613,7 +16622,7 @@ Towards it: %2</source>
         <translation type="vanished">アーカイブにはパスワードが必要です</translation>
     </message>
     <message>
-        <location line="-1622"/>
+        <location line="-1626"/>
         <source>Hoster downloads</source>
         <translation>ホスターダウンロード</translation>
     </message>
@@ -16630,7 +16639,7 @@ Towards it: %2</source>
         <translation type="vanished">プロキシダウンロード...</translation>
     </message>
     <message>
-        <location line="+957"/>
+        <location line="+961"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>プロキシにリンクとあなたのアドレスが伝わります。続行しますか？</translation>
     </message>
@@ -16725,7 +16734,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1609"/>
+        <location line="-1613"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>このホスターのプレミアムアップローダーが見つかりません。再試行します</translation>
     </message>
@@ -16746,7 +16755,7 @@ Continue?</source>
         <translation type="vanished">プロキシに接続できません。再試行します</translation>
     </message>
     <message>
-        <location line="+1003"/>
+        <location line="+1007"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>クレジットプロキシダウンロードを有効化...</translation>
     </message>
@@ -16831,7 +16840,7 @@ Continue?</source>
         <translation type="vanished">オプション...</translation>
     </message>
     <message>
-        <location line="-1214"/>
+        <location line="-1218"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
     </message>
@@ -16907,23 +16916,23 @@ Continue?</source>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1165"/>
+        <location line="+1169"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="-1181"/>
+        <location line="-1185"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1036"/>
+        <location line="+1040"/>
         <source>Open DLC</source>
         <translation>DLC を開く</translation>
     </message>
     <message>
-        <location line="-1102"/>
+        <location line="-1106"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
@@ -16963,7 +16972,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+230"/>
+        <location line="+234"/>
         <source>%1 of %2 complete</source>
         <translation>%2 件中 %1 件完了</translation>
     </message>
@@ -16989,7 +16998,7 @@ Continue?</source>
         <translation>ed3k で既知: 全ブロックを検証、ピアも協力</translation>
     </message>
     <message>
-        <location line="-919"/>
+        <location line="-923"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>このホスターのクレジットプロキシを検索中</translation>
     </message>
@@ -17072,7 +17081,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1552"/>
+        <location line="+1556"/>
         <source>Downloads (%1)</source>
         <translation>ダウンロード (%1)</translation>
     </message>
@@ -17081,7 +17090,7 @@ Continue?</source>
         <translation type="vanished">プロキシキャッシュを表示</translation>
     </message>
     <message>
-        <location line="-1508"/>
+        <location line="-1512"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>ホスターアカウントが ed3k ノードのために取得したファイル（ホスタープロキシ）、読み取り専用</translation>
     </message>
@@ -17106,7 +17115,7 @@ Continue?</source>
         <translation>%1 のためのホスタープロキシ</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+183"/>
         <source>proxy cache</source>
         <translation>プロキシキャッシュ</translation>
     </message>
@@ -17161,13 +17170,13 @@ Continue?</source>
         <translation>再開</translation>
     </message>
     <message>
-        <location line="-700"/>
-        <location line="+731"/>
+        <location line="-704"/>
+        <location line="+735"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location line="-1021"/>
+        <location line="-1025"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>アーカイブにパスワードが必要です（パスワードを設定…）</translation>
     </message>
@@ -17280,34 +17289,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1344"/>
+        <location line="+1348"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1330"/>
-        <location line="+833"/>
+        <location line="-1334"/>
+        <location line="+837"/>
         <source>Add Links...</source>
         <translation>リンクを追加...</translation>
     </message>
     <message>
-        <location line="-832"/>
+        <location line="-836"/>
         <source>Links to files at hosters, one per line</source>
         <translation>ホスター上のファイルへのリンク（1 行に 1 つ）</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+831"/>
+        <location line="+835"/>
         <source>Open DLC...</source>
         <translation>DLC を開く...</translation>
     </message>
     <message>
-        <location line="-830"/>
+        <location line="-834"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>リンクコンテナ (.dlc, .rsdf, .ccf) のリンクを追加します。ここにドロップすることもできます</translation>
     </message>
     <message>
-        <location line="+690"/>
+        <location line="+694"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>未検証</translation>
@@ -37849,7 +37858,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+139"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+140"/>
         <source>Torrent download completed: %1</source>
         <translation>Torrent のダウンロードが完了しました: %1</translation>
     </message>
@@ -37869,37 +37878,39 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+14"/>
         <location line="+31"/>
         <location line="+11"/>
-        <location line="+16"/>
-        <location line="+872"/>
+        <location line="+14"/>
+        <location line="+11"/>
+        <location line="+884"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="-969"/>
-        <location line="+107"/>
+        <location line="-990"/>
+        <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-46"/>
         <source>Add Magnet Links</source>
         <translation>マグネットリンクを追加</translation>
     </message>
     <message>
         <location line="+11"/>
         <location line="+4"/>
-        <location line="+12"/>
+        <location line="+10"/>
+        <location line="+11"/>
         <location line="+10"/>
         <source>Add Torrent Files</source>
         <translation>Torrent ファイルを追加</translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="-30"/>
         <source>Torrent files (*.torrent);;All files (*)</source>
         <translation>Torrent ファイル (*.torrent);;すべてのファイル (*)</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+122"/>
         <source>Add Torrent…</source>
         <translation>Torrent を追加…</translation>
     </message>

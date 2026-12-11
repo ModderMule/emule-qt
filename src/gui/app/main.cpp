@@ -1597,14 +1597,14 @@ int main(int argc, char* argv[])
                 mainWindow.updateMiniMule(completedDl, freeSpace);
                 mainWindow.setSaveFolderSpace(stats.value(QStringLiteral("saveFolderSpace")).toMap());
 
-                // Taskbar / Dock progress over the whole download queue
+                // Taskbar / Dock progress over every network's unpaused downloads
                 auto num = [&](QLatin1StringView k) {
                     return stats.value(QString(k)).toInteger();
                 };
-                mainWindow.updateTaskbarProgress(num(QLatin1StringView("totalDownSize")),
-                                                 num(QLatin1StringView("totalDownDone")),
-                                                 num(QLatin1StringView("downTransferring")),
-                                                 num(QLatin1StringView("downErrors")));
+                mainWindow.updateTaskbarProgress(num(QLatin1StringView("progressDownSize")),
+                                                 num(QLatin1StringView("progressDownDone")),
+                                                 num(QLatin1StringView("progressTransferring")),
+                                                 num(QLatin1StringView("progressErrors")));
 
                 // Write online signature file if enabled
                 if (eMule::thePrefs.enableOnlineSignature()) {

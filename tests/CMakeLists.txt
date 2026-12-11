@@ -2028,6 +2028,11 @@ target_include_directories(tst_TaskbarProgress PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_TaskbarProgress PRIVATE Qt6::Widgets)
+# Its numbers, summed over every network by the daemon
+emule_add_test(tst_DownloadProgress FOLDER "Ipc"
+    SOURCES tst_DownloadProgress.cpp "${CMAKE_SOURCE_DIR}/src/daemon/DownloadProgress.cpp"
+    LIBRARIES eMule::Core)
+target_include_directories(tst_DownloadProgress PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 
 # Link codec shared by the Server Info, chat and IRC panes — header-only, so nothing
 # but the test itself is compiled. Widgets is for QTextDocument: one case replays the

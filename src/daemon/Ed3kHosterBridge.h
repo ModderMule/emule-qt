@@ -92,6 +92,9 @@ void appendDownloading(QCborArray& out, const QString& owner);
 bool transferControl(const QString& owner, int action, qint64 value);
 /// Join owners ("h<id>") of every hoster item: all of them are ed3k joins.
 [[nodiscard]] QStringList owners();
+/// Jobs of every hoster item for the taskbar / Dock progress (DownloadProgress): Gone left out,
+/// a dead link is no error the user can fix
+[[nodiscard]] QList<SingleTransfer::Job> progressJobs();
 
 /// The "hoster" map of GetEd3kStatus: {compiled, enabled, java: {state, path, version, error,
 /// progress}, resolver: {available, reason, description}, clipboard, linkGrabber, grabAll,

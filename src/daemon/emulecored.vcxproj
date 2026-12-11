@@ -222,6 +222,7 @@
     <ClCompile Include="Ed3kFiltersBridge.cpp" />
     <ClCompile Include="Ed3kUploadsBridge.cpp" />
     <ClCompile Include="SingleTransfer.cpp" />
+    <ClCompile Include="DownloadProgress.cpp" />
     <ClCompile Include="Ed3kHideBridge.cpp" />
     <ClCompile Include="IpcStreamBridge.cpp" />
     <ClCompile Include="Ed3kTunnelBridge.cpp" />
@@ -296,6 +297,7 @@
     <ClInclude Include="Ed3kFiltersBridge.h" />
     <ClInclude Include="Ed3kUploadsBridge.h" />
     <ClInclude Include="SingleTransfer.h" />
+    <ClInclude Include="DownloadProgress.h" />
     <ClInclude Include="Ed3kHideBridge.h" />
     <ClInclude Include="IpcStreamBridge.h" />
     <ClInclude Include="Ed3kTunnelBridge.h" />

@@ -1062,7 +1062,7 @@ QWidget* SharedFilesPanel::createTopSection()
     // Proxy cache (proxy.md §10.1): what the hoster proxy fetched for others; never shared files
     m_proxyCacheItem = new QTreeWidgetItem(m_allSharedItem, {tr("Proxy cache")});
     m_proxyCacheItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
-    m_proxyCacheItem->setIcon(0, skinIcon(QStringLiteral(":/icons/FolderOpen.ico")));
+    m_proxyCacheItem->setIcon(0, skinIcon(QStringLiteral(":/icons/Hoster.ico")));
     m_proxyCacheItem->setHidden(!thePrefs.hosterDownloadsOn());
 
     // Hashing: the files being hashed or queued for it, with progress per file

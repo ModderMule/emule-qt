@@ -7,6 +7,7 @@
 #include "dialogs/Ed3kHosterUploadPage.h"
 
 #include "IpcMessage.h"
+#include "app/IpcClient.h"
 #include "prefs/Preferences.h"
 
 #include <QCborArray>
@@ -23,11 +24,22 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <vector>
 
 namespace eMule {
 
 namespace {
+
+constexpr int kNameRole = Qt::UserRole;
+
+/// @p account is @p domain or one of its subdomains (as the core matches accounts)
+bool sameSite(const QString& account, const QString& domain)
+{
+    const QString a = account.toLower();
+    const QString d = domain.toLower();
+    return a == d || a.endsWith(QLatin1Char('.') + d);
+}
 
 /// Left-aligned rows (macOS centers forms), only line edits take the full width; mirrored in RTL.
 QFormLayout* newForm()
@@ -67,8 +79,9 @@ QStringList splitList(const QString& text)
 
 } // namespace
 
-Ed3kHosterUploadPage::Ed3kHosterUploadPage(QWidget* parent)
+Ed3kHosterUploadPage::Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent)
     : QWidget(parent)
+    , m_ipc(ipc)
 {
     auto* layout = new QVBoxLayout(this);
 
@@ -85,8 +98,9 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(QWidget* parent)
     // --- hosters ---
     auto* hostGroup = new QGroupBox(tr("Hosters"), m_settings);
     auto* hostLayout = new QVBoxLayout(hostGroup);
-    auto* hostHint = new QLabel(tr("Hosters with an account in Options › ed3k › Hoster. Checked ones take uploads, "
-                                   "in this order."), hostGroup);
+    auto* hostHint = new QLabel(tr("Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads "
+                                   "without login. Checked ones take uploads, in this order. Greyed hosters need an "
+                                   "account first."), hostGroup);
     hostHint->setWordWrap(true);
     hostLayout->addWidget(hostHint);
     auto* hostRow = new QHBoxLayout;
@@ -229,11 +243,12 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
     const auto flag = [&](const char* k, bool fallback) { return prefs.value(key(k)).toBool(fallback); };
 
     m_enabledCheck->setChecked(flag("Enabled", d.enabled));
-    QStringList accounts;
+    m_accounts.clear();
     for (const QCborValue& a : prefs.value(QStringLiteral("ed3kHosterAccounts")).toArray())
-        if (const QString host = a.toMap().value(QStringLiteral("host")).toString(); !host.isEmpty() && !accounts.contains(host))
-            accounts.append(host);
-    fillHosts(accounts, listOf(prefs.value(key("Hosts"))));
+        if (const QString host = a.toMap().value(QStringLiteral("host")).toString(); !host.isEmpty() && !m_accounts.contains(host))
+            m_accounts.append(host);
+    const QStringList chosen = listOf(prefs.value(key("Hosts")));
+    fillHosts(chosen);
     m_copiesSpin->setValue(num("Copies", d.copies));
     m_partSpin->setValue(num("PartSize", d.partSize));
     m_modeCombo->setCurrentIndex(std::max(0, m_modeCombo->findData(num("Mode", d.mode))));
@@ -261,6 +276,18 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
     m_maxJobsSpin->setValue(num("AutoMaxJobs", d.autoMaxJobs));
     blockers.clear();
     updateEnabled();
+    // lockerup's hosts: the ones without login need no account
+    if (m_ipc)
+        m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetHosterUploadHosts),
+                           [self = QPointer<Ed3kHosterUploadPage>(this), chosen](const Ipc::IpcMessage& resp) {
+            if (!self || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
+                return;
+            self->m_catalogue = resp.fieldMap(1).value(QStringLiteral("hosts")).toArray();
+            // keeps what was checked or moved meanwhile; an untouched list keeps the saved choice
+            const QStringList now = self->chosenHosts();
+            const QSignalBlocker block(self->m_hostsList);
+            self->fillHosts(now.isEmpty() ? chosen : now);
+        });
 }
 
 void Ed3kHosterUploadPage::appendTo(Ipc::IpcMessage& req) const
@@ -315,23 +342,58 @@ void Ed3kHosterUploadPage::updateEnabled()
         w->setEnabled(popular);
 }
 
-void Ed3kHosterUploadPage::fillHosts(const QStringList& accounts, const QStringList& chosen)
+void Ed3kHosterUploadPage::fillHosts(const QStringList& chosen)
 {
-    m_hostsList->clear();
-    // chosen first, in their order; then the other accounts
+    // name: the account's domain, else the hoster's (as the core and Upload to Hosters name them)
+    QStringList usable;
+    QStringList locked;
+    QStringList matched;
+    for (const QCborValue& v : std::as_const(m_catalogue)) {
+        const QCborMap h = v.toMap();
+        const QString host = h.value(QStringLiteral("host")).toString();
+        QStringList names{host};
+        for (const QCborValue& d : h.value(QStringLiteral("domains")).toArray())
+            names.append(d.toString());
+        QString account = h.value(QStringLiteral("account")).toString();
+        for (const QString& a : std::as_const(m_accounts))
+            if (std::ranges::any_of(names, [&a](const QString& n) { return sameSite(a, n); })) {
+                account = a;
+                matched.append(a);
+            }
+        if (!account.isEmpty())
+            usable.append(account);
+        else if (h.value(QStringLiteral("login")).toString() == u"none")
+            usable.append(host);
+        else
+            locked.append(host);
+    }
+    // accounts lockerup does not know (or before the core answered)
+    for (const QString& a : std::as_const(m_accounts))
+        if (!matched.contains(a) && !usable.contains(a))
+            usable.append(a);
+    // chosen first, in their order; then accounts, then hosts without login (catalogue order)
     QStringList order;
     for (const QString& h : chosen)
-        if (accounts.contains(h) && !order.contains(h))
+        if (usable.contains(h) && !order.contains(h))
             order.append(h);
-    for (const QString& h : accounts)
+    for (const QString& h : std::as_const(m_accounts))
+        if (usable.contains(h) && !order.contains(h))
+            order.append(h);
+    for (const QString& h : std::as_const(usable))
         if (!order.contains(h))
             order.append(h);
-    for (const QString& h : order) {
+    m_hostsList->clear();
+    for (const QString& h : std::as_const(order)) {
         auto* item = new QListWidgetItem(h, m_hostsList);
+        item->setData(kNameRole, h);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(chosen.contains(h) ? Qt::Checked : Qt::Unchecked);
     }
-    if (order.isEmpty()) {
+    for (const QString& h : std::as_const(locked)) {
+        auto* item = new QListWidgetItem(tr("%1 (needs an account)").arg(h), m_hostsList);
+        item->setFlags(Qt::NoItemFlags);
+    }
+    if (order.isEmpty() && locked.isEmpty()) {
         auto* item = new QListWidgetItem(tr("No hoster account yet: add one under Options › ed3k › Hoster."), m_hostsList);
         item->setFlags(Qt::NoItemFlags);
     }
@@ -342,7 +404,7 @@ QStringList Ed3kHosterUploadPage::chosenHosts() const
     QStringList out;
     for (int i = 0; i < m_hostsList->count(); ++i)
         if (const QListWidgetItem* item = m_hostsList->item(i); item->flags() != Qt::NoItemFlags && item->checkState() == Qt::Checked)
-            out.append(item->text());
+            out.append(item->data(kNameRole).toString());
     return out;
 }
 

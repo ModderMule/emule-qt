@@ -762,6 +762,32 @@ QCborMap listToCbor()
     return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("downloads"), list}};
 }
 
+QList<SingleTransfer::Job> progressJobs()
+{
+    QList<SingleTransfer::Job> out;
+#ifdef EMULE_HAVE_ED3K
+    if (!s_downloads)
+        return out;
+    using S = SingleTransfer::RowState;
+    using D = ed3k::Ed3kDownloadInfo::State;
+    for (const auto& i : s_downloads->list()) {
+        SingleTransfer::Job j;
+        j.size = qint64(i.size);
+        j.done = qint64(i.done + i.unchecked);   // a whole HTTP read: on disk, checked at the end
+        j.transferring = i.transferring;
+        switch (i.state) {
+        case D::Paused: j.state = S::Paused; break;
+        case D::Verifying: j.state = S::Checking; break;
+        case D::Complete: j.state = S::Complete; break;
+        case D::Failed: j.state = S::Error; break;
+        case D::Downloading: break;
+        }
+        out << j;
+    }
+#endif
+    return out;
+}
+
 void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcMessage&)> broadcast)
 {
 #ifdef EMULE_HAVE_ED3K

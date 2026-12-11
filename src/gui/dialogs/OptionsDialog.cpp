@@ -974,7 +974,7 @@ void OptionsDialog::setupPages()
     connect(m_uploadsPage, &UploadsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageUploads,        m_uploadsPage);
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
-    m_hosterUploadPage = new Ed3kHosterUploadPage(this);
+    m_hosterUploadPage = new Ed3kHosterUploadPage(m_ipc, this);
     connect(m_hosterUploadPage, &Ed3kHosterUploadPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageEd3kHosterUpload, m_hosterUploadPage);
 #else

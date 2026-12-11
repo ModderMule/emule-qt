@@ -679,6 +679,24 @@ QStringList owners()
     return out;
 }
 
+QList<SingleTransfer::Job> progressJobs()
+{
+    QList<SingleTransfer::Job> out;
+#ifdef EMULE_HAVE_ED3K
+    if (!s_join)
+        return out;
+    for (const auto& item : s_join->items()) {
+        // Was: Gone counted as Error like Failed (bar red while dead links stay listed).
+        // Revert: drop this check.
+        if (item.state == ed3k::Ed3kHosterJoin::State::Gone)
+            continue;
+        if (const auto job = transferJob(QStringLiteral("h%1").arg(item.id)))
+            out << *job;
+    }
+#endif
+    return out;
+}
+
 QString moveTo([[maybe_unused]] const QString& id, [[maybe_unused]] const QString& dir,
                [[maybe_unused]] const QString& dest, [[maybe_unused]] QString* folder)
 {
