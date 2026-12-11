@@ -110,7 +110,9 @@ uint64 UpDownClient::score(bool sysValue, bool isDownloading, bool onlyBaseValue
         // alone in that case. Unreachable through isUploadingToPeer(), which implies
         // setUploadState(Uploading) ran and stamped the time.
         score  = static_cast<double>(m_uploadTime - waitTime);
-        score += (curTick >= m_uploadTime + MIN2MS(15)) ? MIN2MS(15) : MIN2MS(30);
+        // a resumed slot's 15 min count from where it started before the restart
+        const uint64 slotStart = m_uploadTime - std::min<uint64>(m_slotCarryMs, m_uploadTime);
+        score += (curTick >= slotStart + MIN2MS(15)) ? MIN2MS(15) : MIN2MS(30);
     }
 
     // The credit ratio, gated on the preference — MFC srchybrid/UploadClient.cpp:224-225.
@@ -1141,6 +1143,12 @@ uint32 UpDownClient::getUpStartTimeDelay() const
         return 0;
     const uint64 curTick = getTickCount();
     return (curTick >= m_uploadTime) ? static_cast<uint32>(curTick - m_uploadTime) : 0;
+}
+
+uint32 UpDownClient::slotSessionAgeMs() const
+{
+    const uint64 age = uint64{getUpStartTimeDelay()} + m_slotCarryMs;
+    return static_cast<uint32>(std::min<uint64>(age, UINT32_MAX));
 }
 
 // ===========================================================================

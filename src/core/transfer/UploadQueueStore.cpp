@@ -84,7 +84,7 @@ UploadQueueFile::Contents UploadQueueFile::read(const QString& path)
         }
 
         const uint8 version = file.readUInt8();
-        if (version != kUploadQueueFileVersion) {
+        if (version != kUploadQueueFileVersion && version != 1) {
             logWarning(QStringLiteral("uploadqueue.met: unsupported version %1 (expected %2) — ignoring")
                            .arg(version).arg(kUploadQueueFileVersion));
             return out;
@@ -129,6 +129,12 @@ UploadQueueFile::Contents UploadQueueFile::read(const QString& path)
             rec.clientVersion    = file.readUInt32();
             rec.emuleVersion     = file.readUInt8();
             rec.compatibleClient = file.readUInt8();
+
+            if (version >= 2) {
+                rec.hadSlot     = file.readUInt8() != 0;
+                rec.slotSeconds = file.readUInt32();
+                rec.slotPayload = file.readUInt64();
+            }
 
             records.push_back(std::move(rec));
         }
@@ -195,6 +201,10 @@ bool UploadQueueFile::write(const QString& path,
                 file.writeUInt32(rec.clientVersion);
                 file.writeUInt8(rec.emuleVersion);
                 file.writeUInt8(rec.compatibleClient);
+
+                file.writeUInt8(rec.hadSlot ? 1 : 0);
+                file.writeUInt32(rec.slotSeconds);
+                file.writeUInt64(rec.slotPayload);
             }
 
             commitAndReplace(file, tmpPath, path, theApp.commitFilesNow());
@@ -280,6 +290,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         return 0;
 
     int added = 0;
+    int resumed = 0;
     const auto tickNow = getTickCount();
 
     for (const QueuedClientRecord& rec : contents.records) {
@@ -312,6 +323,10 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         if (!dedupAddr.isNull() && clients->findByAddress(dedupAddr, rec.userPort))
             continue;
 
+        // Slot holders within the window get their slot back; past it, they wait from zero
+        // like anyone whose slot ended (MFC clears the wait at slot end)
+        const bool resumeSlot = rec.hadSlot && offline < kSlotResumeSeconds;
+
         UpDownClient* client = buildClient(rec, v4, v6);
         if (!client)
             continue;
@@ -328,7 +343,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         // to lastUpRequest — that really is "time since we last heard from them" — and not
         // to the wait time, since they were not queued while we were down. Relative order
         // among restored clients is preserved either way.
-        client->restoreWaitStartTime(rec.waitedSeconds * 1000);
+        client->restoreWaitStartTime(rec.hadSlot && !resumeSlot ? 0 : rec.waitedSeconds * 1000);
         client->setLastUpRequest(tickNow - uint64{sinceRequest} * 1000);
 
         // Mandatory: without an upload file, score() returns 0 *and* the queue's noFile
@@ -339,18 +354,23 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
 
         // Must land in the queue on this same tick — ClientList::process() reaps any client
         // that is not socketed, transferring, or on the upload queue.
-        if (!queue->addRestoredClient(client)) {
+        const bool queued = resumeSlot
+            ? queue->addRestoredSlot(client, rec.slotSeconds * 1000,  rec.slotPayload)
+            : queue->addRestoredClient(client);
+        if (!queued) {
             clients->removeClient(client, QStringLiteral("upload queue restore rejected"));
             delete client;
             continue;
         }
 
         ++added;
+        if (resumeSlot)
+            ++resumed;
     }
 
     if (added > 0) {
-        logInfo(QStringLiteral("Upload queue: restored %1 waiting client(s) from %2 stored")
-                    .arg(added).arg(contents.records.size()));
+        logInfo(QStringLiteral("Upload queue: restored %1 client(s) from %2 stored, %3 with their upload slot")
+                    .arg(added).arg(contents.records.size()).arg(resumed));
     }
     return added;
 }
@@ -456,6 +476,25 @@ std::vector<QueuedClientRecord> UploadQueueStore::collectRecords(const UploadQue
     };
 
     std::vector<Scored> scored;
+    std::vector<QueuedClientRecord> holders;
+
+    // Live slots first and outside the cap: there are only a handful. A slot still dialling
+    // (Connecting) never started, so its client is saved as the waiter it was.
+    queue->forEachUploading([&](UpDownClient* client) {
+        if (!client || client->isBanned())
+            return;
+        QueuedClientRecord rec;
+        if (!makeRecord(client, rec))
+            return;
+        if (client->uploadState() == UploadState::Uploading) {
+            rec.hadSlot     = true;
+            rec.slotSeconds = client->slotSessionAgeMs() / 1000;
+            rec.slotPayload = client->slotSessionPayloadUp();
+            holders.push_back(std::move(rec));
+        } else {
+            scored.push_back({std::move(rec), client->queueScore()});
+        }
+    });
 
     queue->forEachWaiting([&](UpDownClient* client) {
         if (!client || client->isBanned())
@@ -476,8 +515,8 @@ std::vector<QueuedClientRecord> UploadQueueStore::collectRecords(const UploadQue
     if (scored.size() > static_cast<size_t>(kMaxSavedQueueClients))
         scored.resize(static_cast<size_t>(kMaxSavedQueueClients));
 
-    std::vector<QueuedClientRecord> out;
-    out.reserve(scored.size());
+    std::vector<QueuedClientRecord> out = std::move(holders);
+    out.reserve(out.size() + scored.size());
     for (Scored& s : scored)
         out.push_back(std::move(s.record));
     return out;

@@ -4,6 +4,7 @@
 #include "TestFixtures.h"
 #include "TestHelpers.h"
 #include "transfer/UploadQueue.h"
+#include "transfer/UploadQueueStore.h"
 #include "transfer/UploadBandwidthThrottler.h"
 #include "transfer/UploadDiskIOThread.h"
 #include "app/AppContext.h"
@@ -169,6 +170,11 @@ private slots:
     // A slot is never opened for a peer we could not dial
     void addUpNextClient_declinesWhenTheDialFails();
     void findBestClient_considersIpv6ReachableLowIdPeer();
+
+    // Upload slots across a restart (upload queue store)
+    void restoredSlot_grantedAtOnceWithCarriedBudget();
+    void restoredSlot_undialableStaysAWaiter();
+    void restoredSlot_savedWithItsBudget();
 
     // score()'s three base values — MFC srchybrid/UploadClient.cpp:208-227
     void score_uploadingClientUsesFrozenBase();
@@ -3257,6 +3263,98 @@ void tst_UploadQueue::addUpNextClient_declinesWhenTheDialFails()
     QVERIFY(queue.addUpNextClient(connected));
     QCOMPARE(queue.uploadQueueLength(), 1);
     QCOMPARE(connected->uploadState(), UploadState::Uploading);
+}
+
+// ===========================================================================
+// Upload slots across a restart
+// ===========================================================================
+
+void tst_UploadQueue::restoredSlot_grantedAtOnceWithCarriedBudget()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const bool savedChunks = thePrefs.transferFullChunks();
+    const auto restore = qScopeGuard([&] { thePrefs.setTransferFullChunks(savedChunks); });
+
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    env.fillWaitingList(queue, 3, env.veryLow());
+    const int before = queue.uploadQueueLength();
+
+    // every slot is taken: the one it held before the restart is granted all the same
+    auto* holder = env.makeClient(160, env.veryHigh());
+    QVERIFY(env.connectSocket(holder) != nullptr);
+    QVERIFY(queue.addRestoredSlot(holder, SESSIONMAXTIME + 60'000, SESSIONMAXTRANS + 1));
+    QCOMPARE(queue.uploadQueueLength(), before + 1);
+    QCOMPARE(holder->uploadState(), UploadState::Uploading);
+    QCOMPARE(queue.waitingUserCount(), 3);
+
+    // the slot's own age is fresh, the session limits see the carry
+    QVERIFY(holder->getUpStartTimeDelay() < 60'000);
+    QVERIFY(holder->slotSessionAgeMs() > SESSIONMAXTIME);
+    QVERIFY(holder->slotSessionPayloadUp() > SESSIONMAXTRANS);
+    thePrefs.setTransferFullChunks(false);
+    QVERIFY2(queue.checkForTimeOver(holder), "time used before the restart counts");
+    thePrefs.setTransferFullChunks(true);
+    QVERIFY2(queue.checkForTimeOver(holder), "payload sent before the restart counts");
+
+    // the next slot starts from nothing again
+    holder->resetSessionUp();
+    QCOMPARE(holder->slotCarryMs(), 0u);
+    QCOMPARE(holder->slotSessionPayloadUp(), uint64{0});
+}
+
+void tst_UploadQueue::restoredSlot_undialableStaysAWaiter()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+
+    UploadQueue queue;
+    env.wire(queue);
+
+    // Low-ID without any route: no dial, so no slot — but it keeps its place
+    auto* unreachable = env.makeClient(161, env.veryHigh());
+    QVERIFY(unreachable->hasLowID());
+    QVERIFY(queue.addRestoredSlot(unreachable, 60'000, 1000));
+    QCOMPARE(queue.uploadQueueLength(), 0);
+    QCOMPARE(queue.waitingUserCount(), 1);
+    QCOMPARE(unreachable->uploadState(), UploadState::OnUploadQueue);
+}
+
+void tst_UploadQueue::restoredSlot_savedWithItsBudget()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const bool savedPref = thePrefs.rememberUploadQueue();
+    const auto restore = qScopeGuard([&] { thePrefs.setRememberUploadQueue(savedPref); });
+    thePrefs.setRememberUploadQueue(true);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("uploadqueue.met"));
+
+    UploadQueue queue;
+    env.wire(queue);
+    auto* holder = env.makeClient(162, env.veryHigh());
+    QVERIFY(env.connectSocket(holder) != nullptr);
+    QVERIFY(queue.addRestoredSlot(holder, 120'000, 5'000'000));
+    auto* waiter = env.makeClient(163, env.veryLow());
+    QVERIFY(queue.addClientToQueue(waiter));
+    QCOMPARE(queue.waitingUserCount(), 1);
+
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, path), 0);   // no file yet: unblocks saving
+    QVERIFY(store.saveNow(&queue, path));
+
+    const auto contents = UploadQueueFile::read(path);
+    QCOMPARE(contents.records.size(), size_t{2});
+    const QueuedClientRecord& slot = contents.records.front();
+    QCOMPARE(std::memcmp(slot.userHash.data(), holder->userHash(), 16), 0);
+    QVERIFY(slot.hadSlot);
+    QVERIFY(slot.slotSeconds >= 120);
+    QCOMPARE(slot.slotPayload, uint64{5'000'000});
+    QVERIFY(!contents.records.back().hadSlot);
 }
 
 void tst_UploadQueue::findBestClient_considersIpv6ReachableLowIdPeer()

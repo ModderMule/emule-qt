@@ -59,6 +59,12 @@ public:
     /// earns a slot. Returns false when the shared admission gates reject the client.
     bool addRestoredClient(UpDownClient* client);
 
+    /// A client that held an upload slot when the store was saved: granted a slot again at
+    /// once (dial + OP_ACCEPTUPLOADREQ, the normal grant), outside the slot count, with the
+    /// slot time and payload it had used carried over. A dial that cannot start leaves it a
+    /// plain waiter. Returns false when the admission gates reject the client.
+    bool addRestoredSlot(UpDownClient* client, uint32 carryMs, uint64 carryPayload);
+
     /// One-shot load once we are online, then a self-throttled periodic save.
     /// Driven from CoreSession::onTimer()'s 1 s branch, like the clients.met/server.met
     /// autosaves. See transfer/UploadQueueStore.h for the policy.

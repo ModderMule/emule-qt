@@ -500,6 +500,8 @@ public:
         m_curSessionUp = m_transferredUp;
         m_addedPayloadQueueSession = 0;
         m_curQueueSessionPayloadUp = 0;
+        m_slotCarryMs = 0;
+        m_slotCarryPayload = 0;
     }
 
     [[nodiscard]] uint64 sessionDown() const { return m_transferredDown - m_curSessionDown; }
@@ -603,6 +605,20 @@ public:
     void setCollectionUploadSlot(bool v) { m_collectionUploadSlot = v; }
 
     [[nodiscard]] uint32 getUpStartTimeDelay() const;
+
+    /// Slot time and payload a resumed slot used before the restart (upload queue store).
+    /// Set right after the grant; resetSessionUp() clears it with the next slot.
+    void setSlotCarry(uint32 ms, uint64 payload)
+    {
+        m_slotCarryMs = ms;
+        m_slotCarryPayload = payload;
+    }
+    [[nodiscard]] uint32 slotCarryMs() const { return m_slotCarryMs; }
+    /// Slot age for the session limits: getUpStartTimeDelay() plus the carry. The slot's own
+    /// age (stall checks, stats) stays getUpStartTimeDelay().
+    [[nodiscard]] uint32 slotSessionAgeMs() const;
+    /// queueSessionPayloadUp() plus the carry, for the session limits.
+    [[nodiscard]] uint64 slotSessionPayloadUp() const { return m_curQueueSessionPayloadUp + m_slotCarryPayload; }
 
     // -- Download tracking accessors ----------------------------------------
 
@@ -1499,6 +1515,8 @@ private:
     uint64 m_curSessionUp = 0;
     uint64 m_curQueueSessionPayloadUp = 0;
     uint64 m_addedPayloadQueueSession = 0;
+    uint32 m_slotCarryMs = 0;          ///< setSlotCarry()
+    uint64 m_slotCarryPayload = 0;
     uint64 m_uploadTime = 0;
     uint64 m_upTotalTime = 0;      ///< ms in finished Uploading sessions
     uint64 m_lastUpRequest = 0;

@@ -54,6 +54,8 @@ const QString kHopsFile = QStringLiteral("hops.dat");
 const QString kRoomsFile = QStringLiteral("rooms.dat");   // secret (generation keys): owner-only
 const QString kNamesFile = QStringLiteral("names.dat");
 const QString kPaidFile = QStringLiteral("paid.dat");
+// upload slots held at shutdown, offered again after a quick restart (packmule resume.rs)
+const QString kSlotsFile = QStringLiteral("upload-slots.dat");
 
 // toAddress / toQHostAddress: moved to Ed3kPlumbing (shared with Ed3kLan)
 
@@ -1250,6 +1252,9 @@ void Ed3kSession::loadState()
     put(ffi::State::Rooms, kRoomsFile);
     put(ffi::State::Names, kNamesFile);
     put(ffi::State::Paid, kPaidFile);
+    // "Remember the upload queue" covers the slots of both networks
+    if (thePrefs.rememberUploadQueue())
+        put(ffi::State::Slots, kSlotsFile);
     // was: put(ffi::State::KadStore, kKadStoreFile), read here on the main thread
     putBlob(ffi::State::KadStore, kKadStoreFile,
             m_kadStoreRead.valid() ? m_kadStoreRead.get() : readBlob(filePath(kKadStoreFile)));
@@ -1288,6 +1293,8 @@ void Ed3kSession::saveState(bool all)
     saveSlot(ffi::State::Rooms, kRoomsFile);
     saveSlot(ffi::State::Names, kNamesFile);
     saveSlot(ffi::State::Paid, kPaidFile);
+    if (thePrefs.rememberUploadQueue())
+        saveSlot(ffi::State::Slots, kSlotsFile);
     // the records held for others, so they are not lost to the network until republished
     saveSlot(ffi::State::KadStore, kKadStoreFile);
     saveFriends();

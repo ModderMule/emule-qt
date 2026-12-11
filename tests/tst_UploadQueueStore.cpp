@@ -48,6 +48,8 @@ private slots:
     void codec_truncatedFileYieldsNothing();
     void codec_garbageVersionRejected();
     void codec_emptyRecordListRoundTrips();
+    void codec_slotFieldsRoundTrip();
+    void codec_versionOneStillReads();
 
     // -- record eligibility --------------------------------------------------
     void record_needsHashFileAndPort();
@@ -70,6 +72,7 @@ private slots:
     void load_skipsFilteredAddress();
     void load_skipsClientAlreadyKnown();
     void load_marksLoadedEvenWhenFileMissing();
+    void load_expiredSlotHolderWaitsFromZero();
 
     // -- obfuscation ---------------------------------------------------------
     void obfuscation_cryptFlagsAndKadVersionSurvive();
@@ -275,6 +278,40 @@ void tst_UploadQueueStore::codec_emptyRecordListRoundTrips()
     const auto contents = UploadQueueFile::read(storePath());
     QVERIFY(contents.records.empty());
     QCOMPARE(contents.savedAtUnix, 1'700'000'000u);
+}
+
+void tst_UploadQueueStore::codec_slotFieldsRoundTrip()
+{
+    QueuedClientRecord rec = makeRecord(4, m_fileHash);
+    rec.hadSlot     = true;
+    rec.slotSeconds = 1234;
+    rec.slotPayload = 0x1'2345'6789ull;
+    QVERIFY(UploadQueueFile::write(storePath(), {rec, makeRecord(5, m_fileHash)}, 1'700'000'000u));
+
+    const auto contents = UploadQueueFile::read(storePath());
+    QCOMPARE(contents.records.size(), size_t{2});
+    QVERIFY(contents.records[0].hadSlot);
+    QCOMPARE(contents.records[0].slotSeconds, 1234u);
+    QCOMPARE(contents.records[0].slotPayload, 0x1'2345'6789ull);
+    QVERIFY(!contents.records[1].hadSlot);
+}
+
+// A file of the last release (version 1: no slot fields) is still restored.
+void tst_UploadQueueStore::codec_versionOneStillReads()
+{
+    QVERIFY(UploadQueueFile::write(storePath(), {makeRecord(6, m_fileHash)}, 1'700'000'000u));
+
+    QFile f(storePath());
+    QVERIFY(f.open(QIODevice::ReadWrite));
+    const char v1 = 1;
+    QCOMPARE(f.write(&v1, 1), qint64(1));
+    QVERIFY(f.resize(f.size() - 13));   // hadSlot u8 + slotSeconds u32 + slotPayload u64
+    f.close();
+
+    const auto contents = UploadQueueFile::read(storePath());
+    QCOMPARE(contents.records.size(), size_t{1});
+    QCOMPARE(contents.records.front().userName, QStringLiteral("peer-6"));
+    QVERIFY(!contents.records.front().hadSlot);
 }
 
 // ===========================================================================
@@ -563,6 +600,27 @@ void tst_UploadQueueStore::load_skipsClientAlreadyKnown()
     QCOMPARE(queue.waitingUserCount(), 0);
 
     m_clientList->removeClient(&existing);
+}
+
+// Past kSlotResumeSeconds a slot is not dialled back: the peer waits from zero, as anyone
+// whose slot ended.
+void tst_UploadQueueStore::load_expiredSlotHolderWaitsFromZero()
+{
+    const uint32 now = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
+    QueuedClientRecord rec = makeRecord(7, m_fileHash);
+    rec.hadSlot       = true;
+    rec.slotSeconds   = 300;
+    rec.waitedSeconds = 3000;
+    QVERIFY(UploadQueueFile::write(storePath(), {rec}, now - kSlotResumeSeconds - 5));
+
+    UploadQueue queue;
+    QSignalSpy startedSpy(&queue, &UploadQueue::uploadStarted);
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, storePath()), 1);
+    QCOMPARE(queue.uploadQueueLength(), 0);
+    QCOMPARE(startedSpy.count(), 0);
+    QCOMPARE(queue.waitingUserCount(), 1);
+    queue.forEachWaiting([](UpDownClient* c) { QVERIFY(c->getWaitTimeDelay() < 5000); });
 }
 
 void tst_UploadQueueStore::load_marksLoadedEvenWhenFileMissing()

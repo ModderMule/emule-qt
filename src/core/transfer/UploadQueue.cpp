@@ -1111,6 +1111,37 @@ bool UploadQueue::addRestoredClient(UpDownClient* client)
     return true;
 }
 
+bool UploadQueue::addRestoredSlot(UpDownClient* client, uint32 carryMs, uint64 carryPayload)
+{
+    if (!client)
+        return false;
+    // Ban / duplicate gates only: the waiting-list caps are not for a slot it already held
+    if (checkWaitingListAdmission(client, "addRestoredSlot", false) != QueueAdmission::Ok)
+        return false;
+
+    m_waitingList.push_back(client);
+    client->setUploadState(UploadState::OnUploadQueue);
+    emit clientAddedToQueue(client);
+
+    if (static_cast<int>(m_uploadingList.size()) >= MAX_UP_CLIENTS_ALLOWED)
+        return true;   // waits like the others
+    if (addUpNextClient(client)) {
+        // after the grant: addUpNextClient()'s resetSessionUp() clears any carry
+        client->setSlotCarry(carryMs, carryPayload);
+        logDebug([&]() -> QString {
+            return QStringLiteral("Upload queue: resuming slot of %1 (%2 s, %3 bytes used before restart)")
+                .arg(argStr(client->userName()), argStr(carryMs / 1000), argStr(carryPayload)); });
+        return true;
+    }
+    // no dial: back on the waiting list, where addUpNextClient() took it from
+    if (!isOnUploadQueue(client) && !isDownloading(client)) {
+        m_waitingList.push_back(client);
+        client->setUploadState(UploadState::OnUploadQueue);
+        emit clientAddedToQueue(client);
+    }
+    return true;
+}
+
 // ===========================================================================
 // Upload queue store — see transfer/UploadQueueStore.h
 // ===========================================================================
@@ -1260,8 +1291,8 @@ bool UploadQueue::checkForTimeOver(const UpDownClient* client)
     if (thePrefs.transferFullChunks()) {
         // Let the client have a fixed amount per session — but keep going if nobody else
         // needs the slot.
-        if (client->queueSessionPayloadUp() > SESSIONMAXTRANS && !forceNewClient()
-            && !(client->queueSessionPayloadUp() <= kSessionStretch * uint64{SESSIONMAXTRANS}
+        if (client->slotSessionPayloadUp() > SESSIONMAXTRANS && !forceNewClient()
+            && !(client->slotSessionPayloadUp() <= kSessionStretch * uint64{SESSIONMAXTRANS}
                  && keepsProductiveSlot(client))) {
             if (thePrefs.logUlDlEvents()) {
                 logDebug([&]() -> QString { return QStringLiteral("%1: upload session ended — max transferred amount")
@@ -1273,8 +1304,8 @@ bool UploadQueue::checkForTimeOver(const UpDownClient* client)
     }
 
     // Try to keep clients from downloading forever — again, only if the slot is wanted.
-    if (client->getUpStartTimeDelay() > SESSIONMAXTIME && !forceNewClient()
-        && !(client->getUpStartTimeDelay() <= kSessionStretch * uint64{SESSIONMAXTIME}
+    if (client->slotSessionAgeMs() > SESSIONMAXTIME && !forceNewClient()
+        && !(client->slotSessionAgeMs() <= kSessionStretch * uint64{SESSIONMAXTIME}
              && keepsProductiveSlot(client))) {
         if (thePrefs.logUlDlEvents()) {
             logDebug([&]() -> QString { return QStringLiteral("%1: upload session ended — max time %2 min")

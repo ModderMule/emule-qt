@@ -8,7 +8,8 @@
 /// format to stay compatible with and no MFC original to port — the layout below is ours.
 ///
 /// The queue is global rather than per file, so this is one file for the whole client:
-/// `<ConfigDir>/uploadqueue.met`, holding the top kMaxSavedQueueClients waiters by score.
+/// `<ConfigDir>/uploadqueue.met`, holding the top kMaxSavedQueueClients waiters by score
+/// and every slot holder.
 ///
 /// Why it is worth persisting at all: a peer's earned queue position lives in
 /// ClientCredits::m_secureWaitTime, which clients.met does not store, so without this a
@@ -17,6 +18,12 @@
 /// restored peer re-asks us on its own, ClientList::attachToAlreadyKnown() re-homes the
 /// incoming socket onto the restored object, so it keeps its place instead of being
 /// rejected as a duplicate. That merge is what makes the whole feature work.
+///
+/// Slot holders are the exception: after a restart within kSlotResumeSeconds they are
+/// dialled and granted their slot again, the normal grant (OP_ACCEPTUPLOADREQ), with the
+/// slot time and payload they had used. A downloader keeps a source whose upload slot broke
+/// as queued (MFC Disconnected(): DS_DOWNLOADING → DS_ONQUEUE) until its next reask fails,
+/// so the accept restarts its download. No protocol change.
 
 #include "net/Address.h"
 #include "utils/Types.h"
@@ -46,8 +53,14 @@ inline constexpr auto kUploadQueueFileName = "uploadqueue.met";
 
 /// Layout version. Bumped on any field change; an unknown value yields an empty read
 /// rather than a partial one. There is no cross-client compatibility to preserve, so this
-/// is the entire forward-compatibility story.
-inline constexpr uint8 kUploadQueueFileVersion = 1;
+/// is the entire forward-compatibility story. Version 1 (no slot fields) still reads.
+inline constexpr uint8 kUploadQueueFileVersion = 2;
+
+/// Offline at most this long, a slot holder gets its slot back; longer, it is a waiter
+/// from zero. MFC FILEREASKTIME (29 min): the downloader's TCP reask is due by then, a
+/// failed one drops us (RemoveSource + dead source). Peer that already dropped us answers
+/// the accept with OP_CANCELTRANSFER, which frees the slot: costs one dial, nothing more.
+inline constexpr uint32 kSlotResumeSeconds = 29 * 60;
 
 // ---------------------------------------------------------------------------
 // QueuedClientRecord
@@ -88,6 +101,11 @@ struct QueuedClientRecord {
     uint32 sinceLastRequestSeconds  = 0;  ///< since we last heard from it
     uint32 askedCount               = 0;
 
+    // -- version 2: an upload slot at save time --------------------------------
+    bool   hadSlot      = false;
+    uint32 slotSeconds  = 0;   ///< UpDownClient::slotSessionAgeMs() / 1000
+    uint64 slotPayload  = 0;   ///< UpDownClient::slotSessionPayloadUp()
+
     // -- display only, refreshed on the next handshake -------------------------
     QString userName;
     uint32  clientVersion    = 0;
@@ -117,6 +135,7 @@ struct QueuedClientRecord {
 ///     uint8  kadVersion | uint8 udpVer
 ///     uint32 waitedSeconds | uint32 sinceLastRequestSeconds | uint32 askedCount
 ///     string userName | uint32 clientVersion | uint8 emuleVersion | uint8 compatibleClient
+///     version 2: uint8 hadSlot | uint32 slotSeconds | uint64 slotPayload
 /// @endcode
 class UploadQueueFile {
 public:
