@@ -49,6 +49,9 @@ public:
     /// Returns true if handshake has completed.
     [[nodiscard]] bool isHandshaked() const;
 
+    /// The core is stopping: requests are dropped unread, the objects they reach go away
+    void stopReading() { m_stopped = true; }
+
     /// A paired phone over the ed3k tunnel (Ed3kTunnelBridge): remote, token required, no
     /// inner TLS (QUIC encrypts and pins the node key).
     void setTunnel(bool on) { m_isTunnel = on; }
@@ -381,6 +384,7 @@ private:
     bool m_isLocal = true;
     bool m_isTunnel = false;
     bool m_handshaked = false;
+    bool m_stopped = false;   ///< stopReading()
     bool m_isGui = false;
     qint64 m_guiPid = 0;
     QStringList m_guiRelaunch;

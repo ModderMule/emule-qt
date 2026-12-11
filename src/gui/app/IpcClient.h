@@ -345,6 +345,11 @@ public:
     /// Use this when the GUI launched the daemon and is about to close.
     void sendShutdown();
 
+    /// Ask the core to quit and stay connected: its stop steps come as coreStopping(),
+    /// the connection's end (the core's: its IPC server stops last) as coreStopped().
+    /// No reconnect, no keepalive, no disconnected() after this.
+    void requestStop();
+
     /// Ask the daemon to restart itself. The connection drops and auto-reconnect
     /// picks the new one up.
     void sendRestart();
@@ -390,6 +395,12 @@ signals:
 
     /// coreLink(), connectAttempts() or loadStage() changed.
     void coreLinkChanged();
+
+    /// The core is on stop step @p stage (PushCoreStopping): begin, ed3k, usenet, bt, ed2k, files
+    void coreStopping(const QString& stage);
+
+    /// After requestStop(): the core closed the connection, or it was not connected
+    void coreStopped();
 
     /// The remote core at @p hostPort shows a different TLS certificate than the
     /// one pinned. Nothing was sent; reconnecting stops until trustNewCertificate().
@@ -662,6 +673,7 @@ private:
     int m_sharedHashPaused = 0;
     bool m_usenetEnginePaused = false;
     bool m_autoReconnect = false;
+    bool m_stopping = false;   // requestStop()
     bool m_waitingOnBusyCore = false;   // this connection outlived a reply timer
     bool m_busyLoading = false;         // that wait began on a loading core: unbounded
     QElapsedTimer m_busySince;          // since that first timeout

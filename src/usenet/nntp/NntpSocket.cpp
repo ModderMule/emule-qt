@@ -24,6 +24,7 @@ namespace {
 /// reader is the queue's tick on the daemon thread, hence atomic; relaxed, since
 /// nothing is ordered against it.
 std::atomic<qint64> g_wireBytesRead{0};
+std::atomic<bool> g_skipBoundInterface{false};   ///< usenetDirect
 
 /// Open authenticated connections, for statistics. Written by the worker
 /// threads on connect and close only, so a mutex costs nothing that matters.
@@ -212,7 +213,11 @@ void NntpSocket::connectToServer(const NewsServer& server)
     // from `port == 465` — NNTP uses 563 and 443, and STARTTLS runs on 119.
     // Bound to an interface: leave through it or not at all. Reported as the local
     // route failing, which parks the queue and never blames the provider.
-    if (!InterfacePin::prepareOutgoing(*m_socket, m_proxy.type() != QNetworkProxy::NoProxy)) {
+    // usenetDirect: default route, like hoster downloads (a VPN can be much slower).
+    // NNTP only on purpose: the switch removes the VPN bandwidth bottleneck; indexer
+    // and RSS requests are small, so they stay on the bound interface.
+    if (!g_skipBoundInterface.load(std::memory_order_relaxed)
+        && !InterfacePin::prepareOutgoing(*m_socket, m_proxy.type() != QNetworkProxy::NoProxy)) {
         fail(NntpError::ProxyFailed,
              QStringLiteral("the selected network interface is not available"));
         return;
@@ -365,6 +370,16 @@ qint64 NntpSocket::bufferedBytes() const
 qint64 NntpSocket::readBufferCapBytes() const
 {
     return readBufferCap(m_readRateLimit);
+}
+
+void NntpSocket::setSkipBoundInterface(bool skip)
+{
+    g_skipBoundInterface.store(skip, std::memory_order_relaxed);
+}
+
+bool NntpSocket::skipBoundInterface()
+{
+    return g_skipBoundInterface.load(std::memory_order_relaxed);
 }
 
 qint64 NntpSocket::totalWireBytesRead()

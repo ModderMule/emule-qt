@@ -146,6 +146,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushCoreLoading:      return QStringLiteral("PushCoreLoading");
     case T::PushCoreRestarting:   return QStringLiteral("PushCoreRestarting");
     case T::PushCoreUpdating:     return QStringLiteral("PushCoreUpdating");
+    case T::PushCoreStopping:     return QStringLiteral("PushCoreStopping");
     case T::PushSharedFileUpdate: return QStringLiteral("PushSharedFileUpdate");
     case T::PushSharedFileRemoved: return QStringLiteral("PushSharedFileRemoved");
     case T::PushSharedHashing:    return QStringLiteral("PushSharedHashing");
@@ -640,6 +641,24 @@ void IpcClient::sendShutdown()
 
     // Disable auto-reconnect — the daemon is going away intentionally
     disconnectFromDaemon();
+}
+
+void IpcClient::requestStop()
+{
+    if (!isConnected()) {
+        emit coreStopped();
+        return;
+    }
+    m_stopping = true;
+    m_autoReconnect = false;
+    m_reconnectTimer.stop();
+    // The core turns no loop while it stops: no pong comes
+    m_keepaliveTimer.stop();
+    m_keepaliveTimeoutTimer.stop();
+    sendRequest(IpcMessage(IpcMsgType::Shutdown), [](const IpcMessage& reply) {
+        if (reply.type() == IpcMsgType::Error)
+            logWarning(QStringLiteral("Core refused the shutdown request"));
+    });
 }
 
 void IpcClient::sendRestart()
@@ -1587,6 +1606,16 @@ void IpcClient::onMessageReceived(const IpcMessage& msg)
 
 void IpcClient::onConnectionLost()
 {
+    if (m_stopping) {
+        m_handshakeTimer.stop();
+        m_keepaliveTimer.stop();
+        m_keepaliveTimeoutTimer.stop();
+        m_handshaked = false;
+        failPendingRequests();
+        setCoreLink(CoreLink::Offline);
+        emit coreStopped();
+        return;
+    }
     m_handshakeTimer.stop();
     m_keepaliveTimer.stop();
     m_keepaliveTimeoutTimer.stop();
@@ -1671,6 +1700,9 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
             else
                 setCoreLink(link);
         }
+        break;
+    case IpcMsgType::PushCoreStopping:
+        emit coreStopping(msg.fieldString(0));
         break;
     case IpcMsgType::PushCoreRestarting:
         expectRestart();

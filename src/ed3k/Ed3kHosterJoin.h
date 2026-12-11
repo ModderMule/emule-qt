@@ -285,6 +285,11 @@ public:
 
     void start() override;
     void stop() override;
+    /// Temp dir scans (scratch removal, .met listing and reads) on a worker; start() finishes
+    /// once its scan is in. Off (tests): all inline.
+    void setBackgroundScans(bool on) { m_bgScans = on; }
+    /// start() waits for its scan (background scans).
+    [[nodiscard]] bool isStarting() const { return m_startState != StartState::None; }
 
     /// Every http(s) link in @p text becomes an item (duplicates skipped); their ids.
     /// @p package, @p paused, @p destDir: see addMirrored().
@@ -629,6 +634,8 @@ private:
     [[nodiscard]] static bool isActive(State s);
     /// Checks the stored login @p a in the background when its last check is @p ttlMs old.
     void checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs);
+    /// Its last check (or failure) is younger than @p ttlMs: no new check due.
+    [[nodiscard]] bool accountFresh(const Ed3kHosterAccount& a, qint64 ttlMs) const;
     /// The hoster @p host belongs to: its plugin's main domain once the resolver named its
     /// aliases (rg.to → rapidgator.net); else @p host, lower case, without "www.".
     [[nodiscard]] QString siteOf(const QString& host) const;
@@ -688,7 +695,7 @@ private:
     /// from it, no rehash.
     void saveHashState(Entry& e, qint64 now);
     /// readMet: <part>.hash of the same link as the kept hash state.
-    void loadHashState(Entry& e) const;
+    static void loadHashState(Entry& e);
     [[nodiscard]] std::uint64_t resumeOffset(const Entry& e) const;
     /// Reads what the resolver wrote past Ask::fed and hands it in.
     void feed(Ed3kResolver::TaskId task);
@@ -883,10 +890,20 @@ private:
     void touch(Entry& e);
     /// Items of .met files in the temp dirs not known yet (copied in) are taken up.
     void scanTempDirs();
+    /// A scan on the worker; its .met files back in scanDone().
+    void launchScan();
+    struct ScanFound;
+    void scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found);
+    /// The .met at @p metPath (read as @p e) becomes an item unless known; false: the list is full.
+    bool takeUp(const QString& metPath, std::unique_ptr<Entry> e, QSet<QString>& keys);
+    /// start() after its scan.
+    void finishStart();
+    [[nodiscard]] QSet<QString> itemKeys() const;
     [[nodiscard]] QJsonObject toJson(const Entry& e) const;
     /// Fields toJson() wrote; id, file and package id are the caller's.
-    void fromJson(const QJsonObject& o, Entry& e) const;
-    [[nodiscard]] std::unique_ptr<Entry> readMet(const QString& metPath) const;
+    static void fromJson(const QJsonObject& o, Entry& e);
+    /// Any thread: touches no member.
+    [[nodiscard]] static std::unique_ptr<Entry> readMet(const QString& metPath);
     void writeMet(Entry& e);
     /// The part file of a new item: <temp dir on the disk of its dest folder>/<key>.hoster.part.
     [[nodiscard]] QString partPathFor(const Entry& e) const;
@@ -922,6 +939,12 @@ private:
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
+    enum class StartState : std::uint8_t { None, Wanted, Scanning };
+    bool m_bgScans = false;
+    StartState m_startState = StartState::None;
+    bool m_scanRunning = false;
+    bool m_scanAgain = false;   ///< asked while one ran
+    quint32 m_scanGen = 0;      ///< stop() drops scans in flight
     QString m_incomingDir;
     std::map<quint32, std::unique_ptr<Entry>> m_items;
     quint32 m_nextId = 1;

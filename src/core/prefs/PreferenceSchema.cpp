@@ -220,6 +220,9 @@ using Kind = PrefSpec::Kind;
     t << flag("usenetSingleTransfer", "Single transfer mode (ed3k only): no Usenet window; downloads joined with "
                                       "ed3k show in Transfers, the others are paused. Needs ed3k.");
     t << flag("usenetPaused", "Pause all Usenet downloads.");
+    t << flag("usenetDirect", "Usenet server connections skip the bound network interface (e.g. a VPN) and "
+                              "leave directly. The news server sees this computer's own address. P2P stays "
+                              "on the bound interface.");
     t << flag("usenetPar2Repair", "Repair damaged Usenet downloads with PAR2.");
     t << flag("usenetUnpack", "Unpack archives after a Usenet download.");
     t << flag("usenetCleanupAfterUnpack", "Delete archives and PAR2 files after a good unpack.");

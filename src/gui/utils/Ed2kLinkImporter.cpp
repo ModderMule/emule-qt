@@ -229,7 +229,7 @@ QString Ed2kLinkImporter::skipReason(SearchFile::KnownType type)
     switch (type) {
     case SearchFile::KnownType::Shared:      return tr("already shared");
     case SearchFile::KnownType::Downloading: return tr("already downloading");
-    case SearchFile::KnownType::Downloaded:  return tr("already downloaded");
+    case SearchFile::KnownType::Downloaded:  return tr("already known");
     case SearchFile::KnownType::Cancelled:   return tr("previously cancelled");
     default:                                 return {};
     }

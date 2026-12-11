@@ -662,6 +662,7 @@ private:
     gui::FileAssociation::FileTypes m_claimedTypes;  // macOS: what the dialog was loaded with
     QCheckBox*    m_usenetCleanupCheck = nullptr;
     QCheckBox*    m_usenetSfvCheck = nullptr;
+    QCheckBox*    m_usenetDirectCheck = nullptr;   ///< usenetDirect
     QCheckBox*    m_usenetShareCheck = nullptr;   ///< usenetShareFiles
     QCheckBox*    m_usenetDeobfuscateCheck = nullptr;
     QSpinBox*     m_usenetPropagationSpin = nullptr;

@@ -1518,6 +1518,9 @@ public:
     /// PAR2 is off, or this build has no PAR2 support.
     [[nodiscard]] bool usenetSfvCheck() const;
     void setUsenetSfvCheck(bool val);
+    /// NNTP connections skip the bound interface (VPN) and leave by the default route.
+    [[nodiscard]] bool usenetDirect() const;
+    void setUsenetDirect(bool val);
     /// Share finished Usenet downloads on eD2K/Kad (and ed3k). Off keeps them out of the share.
     [[nodiscard]] bool usenetShareFiles() const;
     void setUsenetShareFiles(bool val);

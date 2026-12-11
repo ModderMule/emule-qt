@@ -67,6 +67,13 @@ public:
     /// True when a handshaked client is there to receive a push.
     [[nodiscard]] bool hasReadyClient() const;
 
+    /// The core stops: no new clients, requests dropped, broadcasts dropped. The
+    /// clients stay connected for announceStop() until stop().
+    void beginShutdown();
+
+    /// PushCoreStopping [@p stage] to each client, written now: no loop turns in the teardown
+    void announceStop(QLatin1StringView stage);
+
     /// Number of currently connected clients.
     [[nodiscard]] int clientCount() const;
 
@@ -137,6 +144,7 @@ private:
     std::vector<std::unique_ptr<IpcClientHandler>> m_clients;
     std::function<void(const Ipc::IpcMessage&)> m_pushTap;
     QString m_errorText;
+    bool m_closing = false;   ///< beginShutdown()
 };
 
 } // namespace eMule

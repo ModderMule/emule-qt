@@ -42,6 +42,9 @@ public:
     UsenetArticleGrab(QList<NewsServer> servers, const QNetworkProxy& proxy, QObject* parent = nullptr);
     ~UsenetArticleGrab() override;
 
+    /// A server answered for an article (had it or not): the outcome is worth keeping.
+    [[nodiscard]] bool serverAnswered() const { return m_answered; }
+
 signals:
     /// Raw bytes read from @p accountId's server (article + handshake).
     void bytesUsed(const QString& accountId, qint64 bytes);
@@ -107,6 +110,7 @@ private:
     QHash<int, QMap<qint64, qint64>> m_ranges;   ///< file -> decoded offset -> length
     int m_missing = 0;
     bool m_done = false;
+    bool m_answered = false;
 };
 
 } // namespace eMule::usenet

@@ -52,6 +52,10 @@ public:
     /// Steady-clock now in ns
     [[nodiscard]] static int64_t nowNs();
 
+    /// What the main thread is busy with outside the loop (e.g. the core start), empty: the loop.
+    /// Named in reports; a stall in a phase gets a new stack every limit while it lasts.
+    void setPhase(const QString& phase);
+
 private:
     /// Shared with queued beats: one still queued at destruction finds it alive
     struct Beat {
@@ -82,6 +86,7 @@ private:
     std::condition_variable m_cv;
     bool m_stop = false;
     QString m_lastReport;
+    QString m_phase;   ///< setPhase()
     bool m_lateStackPending = false;   ///< watcher thread only: the stack signal went unanswered
 
 #ifdef Q_OS_WIN

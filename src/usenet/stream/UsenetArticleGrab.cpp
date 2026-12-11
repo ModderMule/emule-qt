@@ -265,6 +265,7 @@ void UsenetArticleGrab::onFetchFinished(Lane& lane, NntpError error, const QStri
         lane.writer.reset();
     }
     if (error == NntpError::None) {
+        m_answered = true;
         articleDone(lane.job, *lane.fetcher);
         m_ranges[lane.job.file].insert(lane.fetcher->decodedOffset(), lane.fetcher->decodedBytes());
         lane.job = {};
@@ -273,6 +274,7 @@ void UsenetArticleGrab::onFetchFinished(Lane& lane, NntpError error, const QStri
         return;
     }
     if (escalatesToNextLevel(error)) {
+        m_answered = true;   // this server said it has not got it
         dropSocket(lane, true);
         ++lane.level;
         runLane(lane);

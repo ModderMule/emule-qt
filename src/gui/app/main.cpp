@@ -39,6 +39,8 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <sys/socket.h>
@@ -164,12 +166,96 @@ QPixmap splashPixmap()
     return pm;
 }
 
+/// Splash with one status line (what starts or stops) in the free space under the logo text
+class StatusSplash : public QSplashScreen {
+public:
+    StatusSplash() : QSplashScreen(splashPixmap()) {}
+
+    /// Painted now: the caller may block (shutdown wait) before the loop turns again
+    void setStatus(const QString& text)
+    {
+        if (text == m_status)
+            return;
+        m_status = text;
+        eMule::logInfo(QStringLiteral("Splash: %1").arg(text));
+        repaint();
+    }
+
+protected:
+    void drawContents(QPainter* painter) override
+    {
+        if (m_status.isEmpty())
+            return;
+        QFont font(QStringLiteral("Arial"));
+        font.setPixelSize(11);
+        painter->setFont(font);
+        painter->setPen(QColor(0xc8, 0xd4, 0xe0));
+        const QRect box(22, 200, 200, 16);
+        painter->drawText(box, Qt::AlignLeft | Qt::AlignVCenter,
+                          QFontMetrics(font).elidedText(m_status, Qt::ElideRight, box.width()));
+    }
+
+private:
+    QString m_status;
+};
+
+/// Splash text for a core stop step (IpcClient::coreStopping), empty for an unknown one
+QString stopStageText(const QString& stage)
+{
+    static const std::pair<const char*, const char*> kStages[] = {
+        {"begin",  QT_TRANSLATE_NOOP("Splash", "Stopping services...")},
+        {"ed3k",   QT_TRANSLATE_NOOP("Splash", "Stopping ed3k and file hosters...")},
+        {"usenet", QT_TRANSLATE_NOOP("Splash", "Stopping Usenet...")},
+        {"bt",     QT_TRANSLATE_NOOP("Splash", "Saving BitTorrent state...")},
+        {"ed2k",   QT_TRANSLATE_NOOP("Splash", "Saving eD2K and Kad...")},
+        {"files",  QT_TRANSLATE_NOOP("Splash", "Writing files...")},
+    };
+    for (const auto& [id, text] : kStages) {
+        if (stage == QLatin1StringView(id))
+            return QCoreApplication::translate("Splash", text);
+    }
+    return {};
+}
+
+/// Splash text for where the core start is; empty: nothing new to say
+QString coreLinkText(const eMule::IpcClient& ipc)
+{
+    using Link = eMule::IpcClient::CoreLink;
+    switch (ipc.coreLink()) {
+    case Link::Starting:
+        return QCoreApplication::translate("Splash", "Starting the core...");
+    case Link::Connecting:
+    case Link::Handshaking:
+        return QCoreApplication::translate("Splash", "Connecting to the core...");
+    case Link::Loading: {
+        // CoreSession's load stages; none yet: the IP filter, its first
+        static const std::pair<const char*, const char*> kStages[] = {
+            {"",             QT_TRANSLATE_NOOP("Splash", "Loading the IP filter...")},
+            {"credits",      QT_TRANSLATE_NOOP("Splash", "Loading client credits...")},
+            {"known-files",  QT_TRANSLATE_NOOP("Splash", "Loading known files...")},
+            {"shared-files", QT_TRANSLATE_NOOP("Splash", "Loading shared files...")},
+            {"part-files",   QT_TRANSLATE_NOOP("Splash", "Loading downloads...")},
+            {"network",      QT_TRANSLATE_NOOP("Splash", "Starting networks...")},
+        };
+        for (const auto& [id, text] : kStages) {
+            if (ipc.loadStage() == QLatin1StringView(id))
+                return QCoreApplication::translate("Splash", text);
+        }
+        return {};
+    }
+    case Link::Ready:
+        return QCoreApplication::translate("Splash", "Loading lists...");
+    default:
+        return {};
+    }
+}
+
 /// Keeps the splash past the main window while the first core connect is pending.
-/// Gone on connect, on a failure that is no core still launching, under any modal
+/// Gone once the core has loaded, on a failure that is no core still launching, under any modal
 /// dialog (connect/start-problem), on a click, or after kSplashMaxMs.
 /// Connect/failure/no-core closes wait until minShownMs since the splash went up.
 /// ipc null: IPC off, nothing to wait for.
-void holdSplashForFirstConnect(QSplashScreen* splash, const QElapsedTimer& shown, int minShownMs,
+void holdSplashForFirstConnect(StatusSplash* splash, const QElapsedTimer& shown, int minShownMs,
                                eMule::IpcClient* ipc)
 {
     if (!splash)
@@ -177,7 +263,7 @@ void holdSplashForFirstConnect(QSplashScreen* splash, const QElapsedTimer& shown
     constexpr int kSplashMaxMs = 10'000;
     constexpr int kSplashPollMs = 100;
 
-    QPointer<QSplashScreen> guard(splash);
+    QPointer<StatusSplash> guard(splash);
     auto elapsed = std::make_shared<QElapsedTimer>();
     elapsed->start();
     auto closed = std::make_shared<bool>(false);   // poll may fire once more before deleteLater
@@ -201,8 +287,19 @@ void holdSplashForFirstConnect(QSplashScreen* splash, const QElapsedTimer& shown
     };
 
     if (ipc) {
-        // Context = splash: every connection goes with it
-        QObject::connect(ipc, &eMule::IpcClient::connected, splash, [done] { done("connected"); });
+        // Context = splash: every connection goes with it. The core's start and load
+        // steps as the link reports them
+        splash->setStatus(QCoreApplication::translate("Splash", "Starting the core..."));
+        QObject::connect(ipc, &eMule::IpcClient::coreLinkChanged, splash, [ipc, guard, done] {
+            if (guard) {
+                if (const QString text = coreLinkText(*ipc); !text.isEmpty())
+                    guard->setStatus(text);
+            }
+            if (ipc->coreLink() == eMule::IpcClient::CoreLink::Ready)
+                done("core loaded");
+        });
+        if (ipc->coreLink() == eMule::IpcClient::CoreLink::Ready)
+            done("core loaded");
         QObject::connect(ipc, &eMule::IpcClient::connectionFailed, splash, [ipc, done] {
             if (!ipc->daemonStarting())
                 done("connect failed");   // a dialog or the offline state follows
@@ -664,6 +761,125 @@ void terminateUnreachableDaemon(qint64 pid, bool launchedByUs, const QString& co
         eMule::logWarning(QStringLiteral("Core not reachable at exit, left running (pid %1)").arg(pid));
 }
 
+/// Holds the app's quit while the attached core stops: the main window closes, the
+/// splash names the core's stop steps (IPC: a remote core too), and the quit goes on
+/// once its connection ends, and a local core's process with it.
+/// On the normal loop: on macOS aboutToQuit runs inside AppKit's terminate, which
+/// exit()s as soon as a window shows there.
+class CoreShutdownGate : public QObject {
+public:
+    struct Hooks {
+        std::function<bool()> coreToStop;     ///< a quit now stops the connected core and waits
+        std::function<qint64()> localPid;     ///< its process when local, else 0
+        std::function<void()> stopCore;       ///< sends the stop request, returns at once
+    };
+
+    CoreShutdownGate(QWidget* window, eMule::IpcClient* ipc, Hooks hooks)
+        : QObject(ipc), m_window(window), m_ipc(ipc), m_hooks(std::move(hooks))
+    {
+        m_poll.setInterval(kPollMs);
+        connect(&m_poll, &QTimer::timeout, this, &CoreShutdownGate::poll);
+        qApp->installEventFilter(this);
+    }
+
+    /// The core was asked to stop here: aboutToQuit has nothing left to do for it
+    [[nodiscard]] bool handled() const { return m_begun; }
+
+protected:
+    /// Nothing but a decision here: inside AppKit's terminate a window shown or a
+    /// queued quit run (repaint flushes posted events) is a nested terminate → exit()
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched != qApp || event->type() != QEvent::Quit || m_released)
+            return false;
+        if (!m_starting && !m_begun) {
+            if (!m_hooks.coreToStop())
+                return false;
+            m_starting = true;
+            QTimer::singleShot(0, this, &CoreShutdownGate::begin);
+        }
+        event->ignore();   // also closeEvent's own queued quit, or a repeat
+        return true;
+    }
+
+private:
+    void begin()
+    {
+        m_starting = false;
+        if (!m_hooks.coreToStop()) {
+            release();   // gone or detached meanwhile: a plain quit
+            return;
+        }
+        // As a plain quit would: Confirm Exit, window state saved
+        if (m_window && m_window->isVisible()) {
+            m_window->close();
+            if (m_window->isVisible())
+                return;   // answered No
+        }
+        m_begun = true;
+        m_pid = m_hooks.localPid();
+        m_waited.start();
+        m_splash = std::make_unique<StatusSplash>();
+        m_splash->setStatus(QCoreApplication::translate("Splash", "Shutting down..."));
+        m_splash->show();
+        connect(m_ipc, &eMule::IpcClient::coreStopping, this, [this](const QString& stage) {
+            if (const QString text = stopStageText(stage); !text.isEmpty())
+                m_splash->setStatus(text);
+        });
+        connect(m_ipc, &eMule::IpcClient::coreStopped, this, [this] {
+            if (!m_disconnected.isValid())
+                m_disconnected.start();
+        });
+        // Once the splash is up
+        QTimer::singleShot(50, this, [this] {
+            m_hooks.stopCore();
+            m_poll.start();
+        });
+    }
+
+    void release()
+    {
+        m_released = true;
+        QCoreApplication::quit();
+    }
+
+    void poll()
+    {
+        // The connection ends with the core's IPC server, its last step; the process right after
+        const bool gone = m_disconnected.isValid()
+                          && (m_pid <= 0 || !processAlive(m_pid) || m_disconnected.hasExpired(kExitAfterIpcMs));
+        if (!gone && !m_waited.hasExpired(kGiveUpMs)) {
+            if (!m_splash->isVisible())
+                m_splash->show();   // a click hides it
+            return;
+        }
+        if (gone)
+            eMule::logInfo(QStringLiteral("Core stopped after %1 ms").arg(m_waited.elapsed()));
+        else
+            eMule::logWarning(QStringLiteral("Core still stopping after %1 s, GUI exits").arg(kGiveUpMs / 1000));
+        m_poll.stop();
+        m_splash->close();
+        release();
+    }
+
+    /// Past the core's own 90 s quit deadline, when it is killed anyway
+    static constexpr int kGiveUpMs = 95'000;
+    /// A local core's process past its IPC end: stats and prefs saved
+    static constexpr int kExitAfterIpcMs = 10'000;
+    static constexpr int kPollMs = 100;
+    QPointer<QWidget> m_window;
+    eMule::IpcClient* m_ipc;
+    Hooks m_hooks;
+    qint64 m_pid = 0;
+    bool m_starting = false;   ///< begin() queued
+    bool m_begun = false;
+    bool m_released = false;
+    std::unique_ptr<StatusSplash> m_splash;
+    QElapsedTimer m_waited;
+    QElapsedTimer m_disconnected;   ///< coreStopped()
+    QTimer m_poll;
+};
+
 } // anonymous namespace
 
 int main(int argc, char* argv[])
@@ -914,10 +1130,11 @@ int main(int argc, char* argv[])
                                 && eMule::theUiState.firstStartWizardDone();
 
     // Splash screen
-    QSplashScreen* splash = nullptr;
+    StatusSplash* splash = nullptr;
     QElapsedTimer splashShown;
     if (eMule::thePrefs.showSplashScreen() && !startMinimized) {
-        splash = new QSplashScreen(splashPixmap());
+        splash = new StatusSplash;
+        splash->setStatus(QCoreApplication::translate("Splash", "Opening the window..."));
         splash->show();
         splashShown.start();
         QApplication::processEvents();
@@ -1664,28 +1881,58 @@ int main(int argc, char* argv[])
             watchdog->start(2000);
         });
 
+        // Attached (launched by us, or by the user's choice) stops the core.
+        // A screenshot run leaves a core it found running alone: another GUI may use it.
+        const auto stopsCore = [weOwnDaemon, screenshot = cli.screenshotMode()] {
+            return eMule::CoreAttachment::instance().stopsOnExit() && (!screenshot || *weOwnDaemon);
+        };
+        // The connected core's process when it is this profile's local one. Only when the
+        // profile's lock names it: a containerised core's pid means nothing here
+        const auto localCorePid = [&ipcClient]() -> qint64 {
+            const qint64 pid = ipcClient.corePid();
+            return pid > 0 && eMule::AppConfig::corePidFor(eMule::AppConfig::configDir()) == pid
+                           && processAlive(pid) ? pid : 0;
+        };
+        // SIGTERM too: a core whose event loop is stuck never reads the request,
+        // the signal still starts its exit deadline (#129)
+        const auto signalLocalCore = [](qint64 pid) {
+#ifndef Q_OS_WIN
+            if (pid > 0)
+                stopCoreProcess(pid);
+#else
+            Q_UNUSED(pid);
+#endif
+        };
+        const auto stopConnectedCore = [&ipcClient, localCorePid, signalLocalCore] {
+            eMule::logInfo(QStringLiteral("Shutting down daemon (attached)..."));
+            const qint64 pid = localCorePid();
+            ipcClient.sendShutdown();
+            signalLocalCore(pid);
+        };
+        // Waited for under the splash, local or remote; the GUI goes once it is down
+        auto* shutdownGate = new CoreShutdownGate(&mainWindow, &ipcClient, {
+            .coreToStop = [&ipcClient, coreUpdating, stopsCore] {
+                return !*coreUpdating && ipcClient.isConnected() && stopsCore();
+            },
+            .localPid = localCorePid,
+            .stopCore = [&ipcClient, localCorePid, signalLocalCore] {
+                eMule::logInfo(QStringLiteral("Shutting down daemon (attached)..."));
+                const qint64 pid = localCorePid();
+                ipcClient.requestStop();
+                signalLocalCore(pid);
+            },
+        });
+
         QObject::connect(&app, &QCoreApplication::aboutToQuit,
-                         &ipcClient, [&ipcClient, weOwnDaemon, daemonPid, coreUpdating,
-                                      screenshot = cli.screenshotMode()]() {
-            if (*coreUpdating) {
+                         &ipcClient, [&ipcClient, weOwnDaemon, daemonPid, coreUpdating, stopsCore,
+                                      stopConnectedCore, shutdownGate]() {
+            if (*coreUpdating || shutdownGate->handled()) {
                 ipcClient.disconnectFromDaemon();
                 return;
             }
-            // Attached (launched by us, or by the user's choice) stops the core.
-            // A screenshot run leaves a core it found running alone: another GUI may use it.
-            const bool stopCore = eMule::CoreAttachment::instance().stopsOnExit()
-                                  && (!screenshot || *weOwnDaemon);
+            const bool stopCore = stopsCore();
             if (stopCore && ipcClient.isConnected()) {
-                eMule::logInfo(QStringLiteral("Shutting down daemon (attached)..."));
-                [[maybe_unused]] const qint64 corePid = ipcClient.corePid();   // used off Windows only
-                ipcClient.sendShutdown();
-#ifndef Q_OS_WIN
-                // SIGTERM too: a core whose event loop is stuck never reads the request,
-                // the signal still starts its exit deadline (#129). Only when the profile's
-                // lock names it: a containerised core's pid means nothing here
-                if (corePid > 0 && eMule::AppConfig::corePidFor(eMule::AppConfig::configDir()) == corePid)
-                    stopCoreProcess(corePid);
-#endif
+                stopConnectedCore();
             } else {
                 ipcClient.disconnectFromDaemon();
                 // Attached, but the connection is down: there is nobody to ask

@@ -3289,6 +3289,56 @@ private slots:
         QVERIFY(!QFile::exists(hashFile));   // gone with the .met at the end
     }
 
+    /// background scans (the daemon): start() lists and reads the .met files on a worker, the
+    /// last run's scratch goes there too; the item comes back and completes once the scan is in
+    void restart_backgroundScanTakesUpMet()
+    {
+        Rig r;
+        r.resolver.data = content(1024 * 1024 + 33);
+        r.resolver.stallAt = 600 * 1024;
+        QVERIFY(r.start(true));
+        const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/bgs"));
+        QCOMPARE(ids.size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->item(ids[0])->done > 0, 20000);
+        r.join->stop();
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        eMule::BackgroundFileWriter::instance().flush();
+        const QString scratch = r.tmp.filePath(QStringLiteral("temp/ed3k-hoster/77"));
+        QVERIFY(QDir().mkpath(scratch));
+        r.join->setBackgroundScans(true);
+        r.join->setResolver(&r.resolver);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        QVERIFY(r.join->isStarting());
+        QVERIFY(!r.join->isStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 10000);
+        QVERIFY(!r.join->isStarting());
+        QVERIFY(!QFileInfo::exists(scratch));
+        const quint32 id = idOf(*r.join, QStringLiteral("https://fake.example/f/bgs"));
+        QVERIFY(id != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 60000);
+        QFile f(r.join->item(id)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
+    }
+
+    /// background scans: a stop() before the scan is in drops it; no start, nothing taken up
+    void start_backgroundScanDroppedByStop()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        r.join->stop();
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setBackgroundScans(true);
+        r.join->setResolver(&r.resolver);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        r.join->stop();
+        QVERIFY(!r.join->isStarting());
+        QTest::qWait(300);
+        QVERIFY(!r.join->isStarted());
+    }
+
     /// a package named after its first file: its folder drops the file's extension; release
     /// names with dots stay whole
     void move_packageFolderDropsExtension()

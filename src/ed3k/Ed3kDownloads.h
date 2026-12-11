@@ -63,6 +63,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -178,6 +179,9 @@ public:
     void setDirs(const QString& tempDir, const QString& incomingDir) { setDirs(QStringList{tempDir}, incomingDir); }
     /// a temp dir back (disk plugged in again): its downloads taken up
     void rescanTempDirs() { scanTempDirs(); }
+    /// temp dirs listed and .met files read on a worker (a sleeping disk stalls the thread)
+    void setBackgroundScans(bool on) { m_bgScans = on; }
+    [[nodiscard]] bool isStarting() const { return m_startState != StartState::None; }
     /// The incoming dir of a category (eMule's categories); empty: the incoming dir.
     void setCategoryDir(std::function<QString(int)> dirOf) { m_categoryDir = std::move(dirOf); }
     /// After a file was verified and moved (and shared here).
@@ -376,7 +380,7 @@ private:
     void dropSharedDuplicate(const ::ed3k::Root& root);
     const Entry* entryOfId(int id) const;
     Entry* entryOfId(int id);
-    [[nodiscard]] std::uint64_t blockCount(std::uint64_t size) const;
+    [[nodiscard]] static std::uint64_t blockCount(std::uint64_t size);
     void openEntry(Entry& e);
     /// Every block held: hash on a worker, then finish().
     void verify(Entry& e);
@@ -438,7 +442,14 @@ private:
     void load();
     /// Takes up the *.ed3k.part.met of the temp dirs not in the list yet.
     void scanTempDirs();
-    [[nodiscard]] std::optional<Entry> readMet(const QString& metPath) const;
+    /// scanTempDirs() on a worker; scanDone() takes the .met files up
+    void launchScan();
+    struct ScanFound;
+    void scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found);
+    void takeUp(const QString& metPath, std::optional<Entry> e);
+    /// the rest of start() once the temp dirs are scanned
+    void finishStart();
+    [[nodiscard]] static std::optional<Entry> readMet(const QString& metPath, const QString& incomingDir);
     void writeMet(Entry& e);
     /// The block values kept beside the part file, once per run.
     void loadHashes(Entry& e);
@@ -461,6 +472,12 @@ private:
     Ed3kCancelledFiles m_cancelled;
     int m_nextId = 0;
     QStringList m_tempDirs;
+    enum class StartState : std::uint8_t { None, Wanted, Scanning };
+    bool m_bgScans = false;
+    StartState m_startState = StartState::None;
+    bool m_scanRunning = false;
+    bool m_scanAgain = false;
+    quint32 m_scanGen = 0;
     QString m_incomingDir;
     std::function<void(const Ed3kDownloadInfo&)> m_completedHook;
     AnonAddedHook m_anonAdded;

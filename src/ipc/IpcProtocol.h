@@ -1672,6 +1672,9 @@ enum class IpcMsgType : int {
     /// (--autoupdate). reopened: a local GUI the updater starts again; it quits
     /// without stopping the core. Others stay and reconnect.
     PushCoreUpdating     = 442,
+    /// [stage: string] — the core is stopping and on this step: begin, ed3k, usenet,
+    /// bt, ed2k, files. The IPC server goes last, so the connection's end is the core's.
+    PushCoreStopping     = 443,
     PushLogMessage       = 450,  ///< [logId, category, severity: QtMsgType, message, timestamp: unix s]
     /// [entries: array of [logId, category, severity, message, timestamp]] — every
     /// line of one relay flush in a single frame, same entry shape as SyncLogs.

@@ -149,6 +149,8 @@ private slots:
     void pauseAndResume();
     void aCopyToAnotherVolumeRunsOnAWorker();
     void aPartFileIsTakenUpAfterARestart();
+    void aBackgroundScanTakesUpAPartFile();
+    void aBackgroundStartIsDroppedByStop();
     void aCancelledRootIsRememberedAfterARestart();
     void blockValuesOutliveTwoRestarts_data();
     void blockValuesOutliveTwoRestarts();
@@ -385,6 +387,70 @@ void tst_Ed3kDownloads::aPartFileIsTakenUpAfterARestart()
     QVERIFY(std::uint64_t(progress.count()) < (std::uint64_t(data.size()) + kBlock - 1) / kBlock);
     QVERIFY(readFile(d.info(a.root)->path) == data);
     QCOMPARE(d.info(a.root)->transferred, std::uint64_t(data.size()));   // both runs
+    d.stop();
+}
+
+void tst_Ed3kDownloads::aBackgroundScanTakesUpAPartFile()
+{
+    const QByteArray data = payload(int(9 * kBlock + 41), 8);
+    Seeder a;
+    QVERIFY(a.start(data, QStringLiteral("bg.bin")));
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = QDir(db.path()).filePath(QStringLiteral("temp"));
+    const QString in = QDir(db.path()).filePath(QStringLiteral("in"));
+    std::uint64_t held = 0;
+    {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        connect(&d, &Ed3kDownloads::progress, &d, [&d](const ::ed3k::Root& root, std::uint64_t) { d.pause(root); });
+        QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("bg.bin"), {}, {}, 0, false, 1}).has_value());
+        d.addSourceTo(a.root, sourceOf(a.session));
+        QTRY_VERIFY_WITH_TIMEOUT(d.info(a.root)->state == Ed3kDownloadInfo::State::Paused, 60000);
+        held = d.info(a.root)->done;
+        d.stop();
+    }
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundScans(true);
+    d.setDirs(temp, in);
+    d.start();
+    // the temp dirs are read on a worker: started once the scan is in
+    QVERIFY(d.isStarting());
+    QVERIFY(!d.isStarted());
+    QTRY_VERIFY_WITH_TIMEOUT(d.isStarted(), 10000);
+    QVERIFY(!d.isStarting());
+    const auto loaded = d.info(a.root);
+    QVERIFY(loaded);
+    QCOMPARE(loaded->state, Ed3kDownloadInfo::State::Paused);
+    QCOMPARE(loaded->done, held);
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+    QVERIFY(d.resume(a.root));
+    d.addSourceTo(a.root, sourceOf(a.session));
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+    QVERIFY(readFile(d.info(a.root)->path) == data);
+    d.stop();
+}
+
+void tst_Ed3kDownloads::aBackgroundStartIsDroppedByStop()
+{
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setBackgroundScans(true);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    QVERIFY(d.isStarting());
+    d.stop();
+    QVERIFY(!d.isStarting());
+    QTest::qWait(300);
+    QVERIFY(!d.isStarted());
+    d.start();   // a new start scans again
+    QTRY_VERIFY_WITH_TIMEOUT(d.isStarted(), 10000);
     d.stop();
 }
 

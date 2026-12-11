@@ -98,6 +98,24 @@ private slots:
 #endif
     }
 
+    // a mounted volume answers from the mount table: a folder not made yet on it is present
+    // and its root is the mount point, no stat of the (maybe busy) disk
+    void volumeRootOfPath_mountedVolumeByName()
+    {
+#if defined(Q_OS_UNIX)
+        if (QStorageInfo(QStringLiteral("/dev")).rootPath() != QStringLiteral("/dev"))
+            QSKIP("/dev is no mount here");
+        const QString missing = QStringLiteral("/dev/emuleqt-no-such/deeper");
+        QVERIFY(!eMule::volumeMissing(missing));
+        QCOMPARE(eMule::volumeRootOfPath(missing), QStringLiteral("/dev"));
+        QCOMPARE(eMule::volumeRootOfPath(QStringLiteral("/dev")), QStringLiteral("/dev"));
+        // a name that only starts like the mount point is not on it
+        QVERIFY(eMule::volumeRootOfPath(QStringLiteral("/devices-emuleqt-none")) != QStringLiteral("/dev"));
+#else
+        QSKIP("needs a mount table");
+#endif
+    }
+
     // FileRelocate (#187)
     void relocateFile_renamesAndReplacesTheTarget()
     {

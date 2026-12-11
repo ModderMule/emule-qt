@@ -150,6 +150,12 @@ public:
     [[nodiscard]] static QHash<QString, int> openConnectionsByAccount();
     [[nodiscard]] static int openConnectionCount();
 
+    /// usenetDirect: new connections skip the bound interface (VPN) and take the
+    /// default route. Process-wide, any thread; open connections keep their route.
+    /// Indexers and RSS ignore it: it exists to lift the VPN bandwidth bottleneck.
+    static void setSkipBoundInterface(bool skip);
+    [[nodiscard]] static bool skipBoundInterface();
+
     /// How long to wait for a response before giving up. Default 60 s, matching
     /// NZBGet's ServerPool timeout.
     void setResponseTimeout(int ms);

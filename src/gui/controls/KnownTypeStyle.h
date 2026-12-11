@@ -24,14 +24,14 @@ namespace eMule {
     switch (knownType) {
     case 1:  return QObject::tr("Shared");
     case 2:  return QObject::tr("Downloading");
-    case 3:  return QObject::tr("Downloaded");
+    case 3:  return QObject::tr("Known");
     case 4:  return QObject::tr("Cancelled");
     default: return {};
     }
 }
 
-/// Row colour, matching MFC eMule: red for something we have or are already
-/// getting, green for something we finished or gave up on. An invalid QColor
+/// Row colour, one per state: Shared green, Downloading red, Known blue, Cancelled
+/// amber (MFC used red/green pairs). Skin keys still win. An invalid QColor
 /// means "leave the row alone". @p paused: a Downloading file that is paused or stopped.
 [[nodiscard]] inline QColor knownTypeColor(int knownType, bool paused = false)
 {
@@ -54,10 +54,10 @@ namespace eMule {
         return *skin;
 
     switch (knownType) {
-    case 1:  return roleColor(TextRole::Error);   // Shared
-    case 2:  return roleColor(TextRole::Error);   // Downloading
-    case 3:  return roleColor(TextRole::Good);    // Downloaded
-    case 4:  return roleColor(TextRole::Good);    // Cancelled
+    case 1:  return roleColor(TextRole::Good);      // Shared
+    case 2:  return roleColor(TextRole::Error);     // Downloading
+    case 3:  return roleColor(TextRole::Success);   // Known
+    case 4:  return roleColor(TextRole::Caution);   // Cancelled
     default: return {};
     }
 }

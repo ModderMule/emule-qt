@@ -39,6 +39,7 @@
 #include <QHostAddress>
 #include <QLockFile>
 #include <QTcpServer>
+#include <QTimer>
 #include <QProcess>
 #include <QThreadPool>
 #include <QLoggingCategory>
@@ -438,6 +439,13 @@ int main(int argc, char* argv[])
     const QString lastRun = lastRunNote(configDir);
     writeRunMarker(configDir);
 
+    // A stuck event loop leaves its stack in crashes/ (report 20). Before start(): a slow core
+    // start (the GUI waits for it) leaves a stack each limit, marked as the start
+    std::optional<eMule::StallWatchdog> stallWatchdog;
+    stallWatchdog.emplace(eMule::CrashHandler::crashDir(), eMule::StallWatchdog::kDefaultLimit,
+                          std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
+    stallWatchdog->setPhase(QStringLiteral("core start"));
+
     // Create and start daemon
     eMule::DaemonApp daemon;
     daemon.setTranslationRouter(&translations);
@@ -462,11 +470,12 @@ int main(int argc, char* argv[])
                        .arg(eMule::argStr(ipcHost.isEmpty() ? QStringLiteral("127.0.0.1") : ipcHost),
                             eMule::argStr(ipcPort)));
 
-    // A stuck event loop leaves its stack in crashes/ (report 20). After start():
-    // loading the share may take long before the loop runs at all
-    std::optional<eMule::StallWatchdog> stallWatchdog;
-    stallWatchdog.emplace(eMule::CrashHandler::crashDir(), eMule::StallWatchdog::kDefaultLimit,
-                          std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
+    // was: the stall watchdog made here, after start()
+    // the start ends with the loop's first turn (the deferred loads queued by start())
+    QTimer::singleShot(0, &app, [&stallWatchdog] {
+        if (stallWatchdog)
+            stallWatchdog->setPhase({});
+    });
 
     // Second half of the eMule / aMule import: unfinished downloads of the old temp dirs.
     // Moved, not copied: no disk doubled, and the old client cannot run the same download.

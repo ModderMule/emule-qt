@@ -4193,6 +4193,15 @@ QWidget* OptionsDialog::createUsenetPage()
     shareRow->addStretch();
     limitsLayout->addLayout(shareRow);
 
+    // same switch as Hoster › Downloading
+    m_usenetDirectCheck = new QCheckBox(tr("Skip the bound network interface (VPN)"), limitsGroup);
+    m_usenetDirectCheck->setToolTip(
+        tr("Usenet server connections leave directly instead of through the network interface "
+           "bound in Connection (e.g. a VPN, which can be much slower). The news server sees "
+           "this computer's own address. P2P stays on the bound interface. A proxy set for "
+           "Usenet is still used."));
+    limitsLayout->addWidget(m_usenetDirectCheck);
+
     advancedLayout->addWidget(limitsGroup);
 
     // Before downloading, so it goes above "After downloading" rather than into
@@ -4487,7 +4496,7 @@ QWidget* OptionsDialog::createUsenetPage()
     for (QCheckBox* box : {m_usenetPar2Check, m_usenetRenameCheck, m_usenetUnpackCheck,
                            m_usenetDirectUnpackCheck, m_usenetEncryptedPreviewCheck,
                            m_usenetCleanupCheck, m_usenetSfvCheck, m_usenetDeobfuscateCheck,
-                           m_usenetShareCheck}) {
+                           m_usenetShareCheck, m_usenetDirectCheck}) {
         connect(box, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     }
     connect(m_usenetPropagationSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
@@ -8394,6 +8403,8 @@ void OptionsDialog::saveSettings()
         req.append(m_usenetCleanupCheck->isChecked());
         req.append(QStringLiteral("usenetSfvCheck"));
         req.append(m_usenetSfvCheck->isChecked());
+        req.append(QStringLiteral("usenetDirect"));
+        req.append(m_usenetDirectCheck->isChecked());
         req.append(QStringLiteral("usenetShareFiles"));
         req.append(m_usenetShareCheck->isChecked());
         req.append(QStringLiteral("usenetUnrepairableAction"));
@@ -9426,6 +9437,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_usenetUnpackerEdit->setText(
         prefs.value(QStringLiteral("usenetExternalUnpacker")).toString());
     m_usenetSfvCheck->setChecked(prefs.value(QStringLiteral("usenetSfvCheck")).toBool(true));
+    m_usenetDirectCheck->setChecked(prefs.value(QStringLiteral("usenetDirect")).toBool(false));
     m_usenetShareCheck->setChecked(prefs.value(QStringLiteral("usenetShareFiles")).toBool(true));
     m_usenetUnrepairableCombo->setCurrentIndex(
         int(prefs.value(QStringLiteral("usenetUnrepairableAction")).toInteger(1)));

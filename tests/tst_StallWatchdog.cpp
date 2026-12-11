@@ -56,6 +56,7 @@ private slots:
     void runningLoop_noReport();
     void blockedLoop_reportedOnceWithStack();
     void systemSleep_notAStall();
+    void phase_namedAndReportedEachLimit();
     void kernelBlocked_stackAddedOnceCallReturns();
     void linuxSyscall_namesTheFile();
     void backgroundWriter_newestWinsAndReadsBack();
@@ -98,6 +99,28 @@ void tst_StallWatchdog::blockedLoop_reportedOnceWithStack()
 #if (!defined(Q_OS_WIN) && __has_include(<execinfo.h>)) || (defined(Q_OS_WIN) && (defined(_M_X64) || defined(_M_ARM64)))
     QVERIFY2(text.contains("#2 "), text.constData());   // frames past the top one
 #endif
+}
+
+void tst_StallWatchdog::phase_namedAndReportedEachLimit()
+{
+    // the core start runs before the loop: a long one may stall in several places
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    StallWatchdog watchdog(dir.path(), 400ms);
+    watchdog.setPhase(QStringLiteral("core start"));
+    blockFor(2000ms);
+    watchdog.setPhase({});
+    runLoopFor(500ms);
+    QVERIFY2(watchdog.stallCount() >= 3, QByteArray::number(watchdog.stallCount()).constData());
+    QFile f(watchdog.lastReportPath());
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(f.readAll().contains("During: core start"));
+
+    // outside a phase: one report per stall, as before
+    const int before = watchdog.stallCount();
+    blockFor(2000ms);
+    runLoopFor(500ms);
+    QCOMPARE(watchdog.stallCount(), before + 1);
 }
 
 void tst_StallWatchdog::systemSleep_notAStall()

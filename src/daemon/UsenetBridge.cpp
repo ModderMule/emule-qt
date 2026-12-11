@@ -651,15 +651,16 @@ QString rememberPreviewNzb(const QByteArray& data)
     return token;
 }
 
-void finishPreview(const QString& token, PreviewSlot slot, const QCborMap& result)
+/// @p keep false: answered once, asked again next time (no server yet, all failed).
+void finishPreview(const QString& token, PreviewSlot slot, const QCborMap& result, bool keep)
 {
     auto& entries = previewEntries();
     const auto it = entries.find(token);
     if (it == entries.end())
         return;
     PreviewPending& p = (*it).*slot;
-    p.done = true;
-    p.result = result;
+    p.done = keep;
+    p.result = keep ? result : QCborMap();
     it->at = QDateTime::currentSecsSinceEpoch();
     auto waiters = std::exchange(p.waiters, {});
     for (auto& w : waiters)
@@ -810,7 +811,8 @@ void fetchPreviewImages(const QString& token, const QUrl& coverUrl,
                 list.append(imageMap(img));
             logUsenet(QStringLiteral("Usenet: preview found %1 image(s)").arg(images->size()));
             finishPreview(token, &PreviewEntry::images,
-                          QCborMap{{QStringLiteral("images"), list}, {QStringLiteral("note"), note}});
+                          QCborMap{{QStringLiteral("images"), list}, {QStringLiteral("note"), note}},
+                          note.isEmpty() || job->serverAnswered());
             job->deleteLater();
         });
         job->start(nzb);
@@ -853,7 +855,8 @@ void fetchPreviewNfo(const QString& token, std::function<void(bool ok, const QCb
             list.append(QCborMap{{QStringLiteral("name"), nfo.name}, {QStringLiteral("text"), nfo.text}});
         logUsenet(QStringLiteral("Usenet: preview found %1 NFO(s)").arg(nfos.size()));
         finishPreview(token, &PreviewEntry::nfo,
-                      QCborMap{{QStringLiteral("nfos"), list}, {QStringLiteral("note"), note}});
+                      QCborMap{{QStringLiteral("nfos"), list}, {QStringLiteral("note"), note}},
+                      note.isEmpty() || job->serverAnswered());
         job->deleteLater();
     });
     job->start(*parsed);

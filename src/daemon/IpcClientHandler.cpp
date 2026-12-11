@@ -496,6 +496,8 @@ void IpcClientHandler::replayDeferred()
 
 void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
 {
+    if (m_stopped)
+        return;
     // Require handshake first for all non-handshake messages
     if (!m_handshaked && msg.type() != IpcMsgType::Handshake) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 401,
@@ -5375,6 +5377,8 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setUsenetUseProxy(val.toBool());
     else if (key == QStringLiteral("usenetSfvCheck"))
         thePrefs.setUsenetSfvCheck(val.toBool());
+    else if (key == QStringLiteral("usenetDirect"))
+        thePrefs.setUsenetDirect(val.toBool());
     else if (key == QStringLiteral("usenetShareFiles"))
         thePrefs.setUsenetShareFiles(val.toBool());
     else if (key == QStringLiteral("usenetUnrepairableAction"))

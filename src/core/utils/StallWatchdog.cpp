@@ -322,6 +322,12 @@ StallWatchdog::~StallWatchdog()
 #endif
 }
 
+void StallWatchdog::setPhase(const QString& phase)
+{
+    const std::scoped_lock lock(m_mutex);
+    m_phase = phase;
+}
+
 QString StallWatchdog::lastReportPath() const
 {
     const std::scoped_lock lock(m_mutex);
@@ -342,6 +348,7 @@ void StallWatchdog::watch()
 {
     const auto tick = std::min<std::chrono::milliseconds>(std::chrono::seconds(1), m_limit / 4);
     int64_t stallFromNs = 0;   // != 0: a stall was reported, waiting for the loop to run
+    int64_t lastReportNs = 0;   // when the last report of this stall was written
     int64_t lastTickNs = nowNs();
     std::unique_lock lock(m_mutex);
     while (!m_cv.wait_for(lock, tick, [this] { return m_stop; })) {
@@ -373,7 +380,19 @@ void StallWatchdog::watch()
         const auto stalled = std::chrono::milliseconds((nowNs() - m_beat->lastNs.load()) / 1'000'000);
         if (stallFromNs == 0 && stalled >= m_limit) {
             stallFromNs = m_beat->lastNs.load();
+            lastReportNs = nowNs();
             report(stalled);
+        } else if (stallFromNs != 0 && !m_lateStackPending && nowNs() - lastReportNs >= m_limit.count() * 1'000'000) {
+            // a long phase (the core start) may stall in several places: one stack each limit
+            bool inPhase = false;
+            {
+                const std::scoped_lock phaseLock(m_mutex);
+                inPhase = !m_phase.isEmpty();
+            }
+            if (inPhase) {
+                lastReportNs = nowNs();
+                report(stalled);
+            }
         }
         lock.lock();
     }
@@ -400,6 +419,11 @@ void StallWatchdog::report(std::chrono::milliseconds stalledFor)
                 .arg(kAppVersion)
                 .arg(stalledFor.count())
                 .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs));
+    {
+        const std::scoped_lock lock(m_mutex);
+        if (!m_phase.isEmpty())
+            text += QStringLiteral("During: %1\n").arg(m_phase);
+    }
     if (const QString kernel = mainThreadKernelState(); !kernel.isEmpty())
         text += kernel + u'\n';
     if (const QString call = mainThreadSyscall(); !call.isEmpty())

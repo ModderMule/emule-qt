@@ -910,6 +910,7 @@ struct Preferences::Data {
     bool usenetPaused = false;
     bool usenetUseProxy = true;
     bool usenetSfvCheck = true;
+    bool usenetDirect = false;         // NNTP skips the bound interface (VPN)
     bool usenetShareFiles = true;      // finished Usenet downloads shared on eD2K/Kad (and ed3k)
     int usenetUnrepairableAction = 1;  // 0 keep going, 1 pause, 2 fail
     bool usenetDeobfuscateNames = true;     // rename obfuscated payload to the job name
@@ -2564,6 +2565,16 @@ bool Preferences::usenetSfvCheck() const
 void Preferences::setUsenetSfvCheck(bool val)
 {
     set(&Data::usenetSfvCheck, val);
+}
+
+bool Preferences::usenetDirect() const
+{
+    return get(&Data::usenetDirect);
+}
+
+void Preferences::setUsenetDirect(bool val)
+{
+    set(&Data::usenetDirect, val);
 }
 
 bool Preferences::usenetShareFiles() const { return get(&Data::usenetShareFiles); }
@@ -5046,6 +5057,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("usenetPaused"), usenetPaused());
     prefs.insert(QStringLiteral("usenetUseProxy"), usenetUseProxy());
     prefs.insert(QStringLiteral("usenetSfvCheck"), usenetSfvCheck());
+    prefs.insert(QStringLiteral("usenetDirect"), usenetDirect());
     prefs.insert(QStringLiteral("usenetShareFiles"), usenetShareFiles());
     prefs.insert(QStringLiteral("usenetUnrepairableAction"),
                  static_cast<qint64>(usenetUnrepairableAction()));
@@ -6939,6 +6951,7 @@ bool Preferences::load(const QString& filePath)
             m_data->usenetPaused = un["paused"].as<bool>(m_data->usenetPaused);
             m_data->usenetUseProxy = un["useProxy"].as<bool>(m_data->usenetUseProxy);
             m_data->usenetSfvCheck = un["sfvCheck"].as<bool>(m_data->usenetSfvCheck);
+            m_data->usenetDirect = un["direct"].as<bool>(m_data->usenetDirect);
             m_data->usenetShareFiles = un["shareFiles"].as<bool>(m_data->usenetShareFiles);
             m_data->usenetUnrepairableAction = std::clamp(
                 un["unrepairableAction"].as<int>(m_data->usenetUnrepairableAction), 0, 2);
@@ -8752,6 +8765,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "paused" << YAML::Value << m_data->usenetPaused;
     out << YAML::Key << "useProxy" << YAML::Value << m_data->usenetUseProxy;
     out << YAML::Key << "sfvCheck" << YAML::Value << m_data->usenetSfvCheck;
+    out << YAML::Key << "direct" << YAML::Value << m_data->usenetDirect;
     out << YAML::Key << "shareFiles" << YAML::Value << m_data->usenetShareFiles;
     out << YAML::Key << "unrepairableAction" << YAML::Value << m_data->usenetUnrepairableAction;
     out << YAML::Key << "deobfuscateNames" << YAML::Value << m_data->usenetDeobfuscateNames;

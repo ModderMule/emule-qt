@@ -25,8 +25,93 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD)
+#include <sys/mount.h>
+#include <sys/param.h>
+#endif
 
 namespace eMule {
+
+namespace {
+
+/// Mount points from the kernel's table, longest first. Read without touching any disk
+/// (MNT_NOWAIT, /proc/self/mounts): a busy or sleeping disk cannot stall the caller.
+/// Cached a short while, any thread. Empty on Windows or when the table cannot be read.
+QStringList mountPoints()
+{
+#if defined(Q_OS_WIN)
+    return {};
+#else
+    static constexpr qint64 kRefreshMs = 2000;
+    static QMutex mutex;
+    static QStringList cached;
+    static qint64 readAtMs = -kRefreshMs;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    QMutexLocker locker(&mutex);
+    if (nowMs - readAtMs < kRefreshMs)
+        return cached;
+    QStringList points;
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD)
+    // getfsstat, not getmntinfo: that one fills a static buffer, not thread safe
+    if (const int n = ::getfsstat(nullptr, 0, MNT_NOWAIT); n > 0) {
+        std::vector<struct statfs> buf(std::size_t(n) + 4);
+        const int got = ::getfsstat(buf.data(), int(buf.size() * sizeof(struct statfs)), MNT_NOWAIT);
+        for (int i = 0; i < got; ++i)
+            points << QFile::decodeName(buf[std::size_t(i)].f_mntonname);
+    }
+#else
+    QFile f(QStringLiteral("/proc/self/mounts"));
+    if (f.open(QIODevice::ReadOnly)) {
+        // "dev mountpoint type ...": spaces in a mount point come as \040
+        for (const QByteArray& line : f.readAll().split('\n')) {
+            const QList<QByteArray> parts = line.split(' ');
+            if (parts.size() < 2)
+                continue;
+            QByteArray mp = parts.at(1);
+            QByteArray out;
+            out.reserve(mp.size());
+            for (qsizetype i = 0; i < mp.size(); ++i) {
+                if (mp.at(i) == '\\' && i + 3 < mp.size()) {
+                    out.append(char(mp.mid(i + 1, 3).toInt(nullptr, 8)));
+                    i += 3;
+                } else {
+                    out.append(mp.at(i));
+                }
+            }
+            points << QFile::decodeName(out);
+        }
+    }
+#endif
+    std::ranges::sort(points, [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    cached = points;
+    readAtMs = nowMs;
+    return cached;
+#endif
+}
+
+/// The mount point holding @p path by its name alone, no disk asked. Empty when it is
+/// only the root ("/") or unknown: a symlink or a folder of the root disk may lead
+/// anywhere, the caller asks the disk then.
+QString mountedVolumeOf(const QString& path)
+{
+    if (path.isEmpty() || QDir::isRelativePath(path))
+        return {};
+    const QString p = QDir::cleanPath(path);
+#if defined(Q_OS_MACOS)
+    constexpr auto cs = Qt::CaseInsensitive;
+#else
+    constexpr auto cs = Qt::CaseSensitive;
+#endif
+    for (const QString& mp : mountPoints()) {
+        if (mp.isEmpty() || mp == QLatin1String("/"))
+            continue;
+        if (p.compare(mp, cs) == 0 || (p.startsWith(mp, cs) && p.at(mp.size()) == u'/'))
+            return mp;
+    }
+    return {};
+}
+
+} // namespace
 
 QString appDirectory(AppDir dir)
 {
@@ -145,6 +230,9 @@ bool volumeMissing(const QString& path)
 {
     if (path.isEmpty())
         return false;
+    // on a mounted volume by name: present, without a stat that waits for a busy disk
+    if (!mountedVolumeOf(QFileInfo(path).absoluteFilePath()).isEmpty())
+        return false;
     QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 #if defined(Q_OS_WIN)
     // "//server/share/…": the climb below ends at "/", the current drive's root, which exists
@@ -238,7 +326,12 @@ QString cachedVolumeRoot(const QString& dir)
 
 QString volumeRootOfPath(const QString& path)
 {
-    if (path.isEmpty() || volumeMissing(path))
+    if (path.isEmpty())
+        return {};
+    // the mount table answers for an external disk: no stat on the main thread
+    if (QString mp = mountedVolumeOf(QFileInfo(path).absoluteFilePath()); !mp.isEmpty())
+        return mp;
+    if (volumeMissing(path))
         return {};
     // QStorageInfo of a folder not made yet is invalid: ask its nearest parent
     QString probe = QDir::cleanPath(QFileInfo(path).absoluteFilePath());

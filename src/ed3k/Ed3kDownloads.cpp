@@ -23,6 +23,7 @@
 #include <QUrl>
 #include <QIODevice>
 #include <QPointer>
+#include <QSet>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -101,32 +102,29 @@ Ed3kDownloads::~Ed3kDownloads()
 
 void Ed3kDownloads::start()
 {
-    if (m_started || !m_session.isRunning())
+    if (m_started || m_startState != StartState::None || !m_session.isRunning())
         return;
+    if (m_bgScans) {
+        // the temp dirs may be on a disk that sleeps: finishStart() once the scan is in
+        m_startState = StartState::Wanted;
+        if (m_scanRunning)
+            m_scanAgain = true;
+        else
+            launchScan();
+        return;
+    }
     beginStart();
     scanTempDirs();   // .met files copied in meanwhile
-    // before anything is opened: a duplicate of a shared file never touches the engine
-    std::vector<ffi::Root> duplicates;
-    for (const auto& [root, e] : m_entries)
-        if (isSharedDuplicate(e))
-            duplicates.push_back(root);
-    for (const auto& root : duplicates)
-        dropSharedDuplicate(root);
-    for (auto& [root, e] : m_entries) {
-        if (e.info.state == Ed3kDownloadInfo::State::Downloading)
-            openEntry(e);
-        else if (e.info.state == Ed3kDownloadInfo::State::Paused)
-            sharePieces(e);
-    }
-    // the complete ones: hashed again, then shared (keptMemberPath)
-    shareKept();
-    logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
-    markChanged();
-    pumpSession();
+    finishStart();
 }
 
 void Ed3kDownloads::stop()
 {
+    // a scan in flight is dropped; start() scans again
+    ++m_scanGen;
+    m_scanRunning = false;
+    m_scanAgain = false;
+    m_startState = StartState::None;
     if (!m_started)
         return;
     saveNow();
@@ -930,7 +928,7 @@ Ed3kDownloads::Entry* Ed3kDownloads::entryOfId(int id)
     return const_cast<Entry*>(std::as_const(*this).entryOfId(id));
 }
 
-std::uint64_t Ed3kDownloads::blockCount(std::uint64_t size) const
+std::uint64_t Ed3kDownloads::blockCount(std::uint64_t size)
 {
     return size / kBlock + (size % kBlock != 0 ? 1 : 0);
 }
@@ -1342,36 +1340,117 @@ void Ed3kDownloads::load()
 
 void Ed3kDownloads::scanTempDirs()
 {
+    if (m_bgScans) {
+        if (m_scanRunning)
+            m_scanAgain = true;
+        else
+            launchScan();
+        return;
+    }
     flushBlobWrites();   // a .met still queued is listed too
-    for (const QString& metPath : metFilesIn(m_tempDirs, kMetSuffix)) {
-        auto e = readMet(metPath);
-        if (!e) {
-            logWarning(QStringLiteral("%1 does not parse: left alone").arg(metPath));
-            continue;
-        }
-        if (const Entry* known = entryOf(e->info.root)) {
-            if (QFileInfo(metPathOf(*known)) != QFileInfo(metPath))
-                logWarning(QStringLiteral("%1: \"%2\" is in the list already (%3)").arg(metPath, known->info.name, known->info.partPath));
-            continue;
-        }
-        e->id = m_nextId++;
-        const ffi::Root root = e->info.root;
-        logInfo(QStringLiteral("download of \"%1\" taken up from %2 (%3 of %4 B)")
-                    .arg(argStr(e->info.name), argStr(metPath), argStr(e->info.done), argStr(e->info.size)));
-        auto [it, inserted] = m_entries.emplace(root, std::move(*e));
-        emit added(root);
-        markChanged();
-        if (m_started) {
-            if (it->second.info.state == Ed3kDownloadInfo::State::Downloading)
-                openEntry(it->second);
-            else if (it->second.info.state == Ed3kDownloadInfo::State::Paused)
-                sharePieces(it->second);
-            pumpSession();
-        }
+    for (const QString& metPath : metFilesIn(m_tempDirs, kMetSuffix))
+        takeUp(metPath, readMet(metPath, m_incomingDir));
+}
+
+struct Ed3kDownloads::ScanFound {
+    std::vector<std::pair<QString, std::optional<Entry>>> mets;
+};
+
+void Ed3kDownloads::launchScan()
+{
+    m_scanRunning = true;
+    const bool forStart = m_startState == StartState::Wanted;
+    if (forStart)
+        m_startState = StartState::Scanning;
+    // the .met files of the list are not read again
+    QSet<QString> known;
+    for (const auto& [root, e] : m_entries)
+        known.insert(QFileInfo(metPathOf(e)).absoluteFilePath());
+    QPointer<Ed3kDownloads> self(this);
+    QThreadPool::globalInstance()->start([self, gen = m_scanGen, forStart, dirs = m_tempDirs, incoming = m_incomingDir,
+                                          known = std::move(known)] {
+        flushBlobWrites();   // a .met still queued is listed too
+        auto found = std::make_shared<ScanFound>();
+        for (const QString& metPath : metFilesIn(dirs, kMetSuffix))
+            if (!known.contains(QFileInfo(metPath).absoluteFilePath()))
+                found->mets.emplace_back(metPath, readMet(metPath, incoming));
+        QMetaObject::invokeMethod(
+            self.data(), [self, gen, forStart, found] {
+                if (self)
+                    self->scanDone(gen, forStart, found);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Ed3kDownloads::scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found)
+{
+    if (gen != m_scanGen)
+        return;   // stopped meanwhile
+    m_scanRunning = false;
+    for (auto& [metPath, e] : found->mets)
+        takeUp(metPath, std::move(e));
+    if (forStart && m_startState == StartState::Scanning) {
+        m_startState = StartState::None;
+        if (m_session.isRunning())
+            finishStart();
+    }
+    if (std::exchange(m_scanAgain, false))
+        launchScan();
+}
+
+void Ed3kDownloads::takeUp(const QString& metPath, std::optional<Entry> e)
+{
+    if (!e) {
+        logWarning(QStringLiteral("%1 does not parse: left alone").arg(metPath));
+        return;
+    }
+    if (const Entry* known = entryOf(e->info.root)) {
+        if (QFileInfo(metPathOf(*known)) != QFileInfo(metPath))
+            logWarning(QStringLiteral("%1: \"%2\" is in the list already (%3)").arg(metPath, known->info.name, known->info.partPath));
+        return;
+    }
+    e->id = m_nextId++;
+    const ffi::Root root = e->info.root;
+    logInfo(QStringLiteral("download of \"%1\" taken up from %2 (%3 of %4 B)")
+                .arg(argStr(e->info.name), argStr(metPath), argStr(e->info.done), argStr(e->info.size)));
+    auto [it, inserted] = m_entries.emplace(root, std::move(*e));
+    emit added(root);
+    markChanged();
+    if (m_started) {
+        if (it->second.info.state == Ed3kDownloadInfo::State::Downloading)
+            openEntry(it->second);
+        else if (it->second.info.state == Ed3kDownloadInfo::State::Paused)
+            sharePieces(it->second);
+        pumpSession();
     }
 }
 
-std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPath) const
+void Ed3kDownloads::finishStart()
+{
+    if (!m_started)
+        beginStart();
+    // before anything is opened: a duplicate of a shared file never touches the engine
+    std::vector<ffi::Root> duplicates;
+    for (const auto& [root, e] : m_entries)
+        if (isSharedDuplicate(e))
+            duplicates.push_back(root);
+    for (const auto& root : duplicates)
+        dropSharedDuplicate(root);
+    for (auto& [root, e] : m_entries) {
+        if (e.info.state == Ed3kDownloadInfo::State::Downloading)
+            openEntry(e);
+        else if (e.info.state == Ed3kDownloadInfo::State::Paused)
+            sharePieces(e);
+    }
+    // the complete ones: hashed again, then shared (keptMemberPath)
+    shareKept();
+    logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
+    markChanged();
+    pumpSession();
+}
+
+std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPath, const QString& incomingDir)
 {
     const QByteArray raw = readBlob(metPath);
     if (raw.isEmpty())
@@ -1450,8 +1529,8 @@ std::optional<Ed3kDownloads::Entry> Ed3kDownloads::readMet(const QString& metPat
     e.info.state = Ed3kDownloadInfo::State(state);
     if (e.info.state == Ed3kDownloadInfo::State::Verifying)
         e.info.state = Ed3kDownloadInfo::State::Downloading;
-    if (TargetKind(targetKind) == TargetKind::Incoming && !target.isEmpty() && !m_incomingDir.isEmpty())
-        e.info.targetPath = QDir::cleanPath(QDir(m_incomingDir).filePath(target));
+    if (TargetKind(targetKind) == TargetKind::Incoming && !target.isEmpty() && !incomingDir.isEmpty())
+        e.info.targetPath = QDir::cleanPath(QDir(incomingDir).filePath(target));
     else if (TargetKind(targetKind) == TargetKind::Absolute)
         e.info.targetPath = target;
     // the part file is beside the .met, wherever it was copied to
