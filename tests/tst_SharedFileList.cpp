@@ -1,6 +1,7 @@
 /// @file tst_SharedFileList.cpp
 /// @brief Tests for files/SharedFileList — shared file management, hashing thread.
 
+#include "utils/BackgroundFileWriter.h"
 #include "TestHelpers.h"
 #include "TestFixtures.h"
 #include "client/ClientList.h"
@@ -2176,6 +2177,7 @@ void tst_SharedFileList::reload_eD2kDisabledListsNewFilesForEd3kAlone()
 
     // kept apart from known.met
     knownFiles.save();
+    eMule::BackgroundFileWriter::instance().flush();   // saves are queued
     QVERIFY(QFileInfo::exists(tmp.filePath(QStringLiteral("known_ed3k.met"))));
     {
         KnownFileList again;
@@ -2203,6 +2205,7 @@ void tst_SharedFileList::reload_eD2kDisabledListsNewFilesForEd3kAlone()
     QVERIFY(!ed2k->getED2kLink().isEmpty());
     QCOMPARE(ed2k->upPriority(), uint8(kPrHigh));   // the user's settings follow
     knownFiles.save();
+    eMule::BackgroundFileWriter::instance().flush();
     QVERIFY(!QFileInfo::exists(tmp.filePath(QStringLiteral("known_ed3k.met"))));
 }
 

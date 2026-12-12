@@ -72,6 +72,8 @@ bool KnownFileList::init(const QString& configDir)
 
 void KnownFileList::save()
 {
+    if (m_configDir.isEmpty())
+        return;   // never init()ed (tests): "/known.met" only failed, now it would hold up the writer
     const QString knownPath = m_configDir + QStringLiteral("/known.met");
     if (thePrefs.wantsFileSavingLog())
         logDebug([&]() -> QString { return QStringLiteral("Saving known files list file \"%1\"").arg(knownPath); });

@@ -112,8 +112,9 @@ void tst_SharedFileLargeSet::hashExternalPath()
     if (extPath.isEmpty())
         QSKIP("SHARED_FILES_TESTPATH not set — skipping external path test");
 
-    QVERIFY2(QDir(extPath).exists(),
-             qPrintable(QStringLiteral("SHARED_FILES_TESTPATH does not exist: %1").arg(extPath)));
+    // an external drive not plugged in: nothing to test, not a failure
+    if (!QDir(extPath).exists())
+        QSKIP(qPrintable(QStringLiteral("SHARED_FILES_TESTPATH not available: %1").arg(extPath)));
 
     // Count eligible files (must match SharedFileList filtering exactly)
     int eligible = 0;
