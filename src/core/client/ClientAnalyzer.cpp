@@ -11,7 +11,9 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <QCoreApplication>
 #include <QStringList>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <cstring>
@@ -465,8 +467,29 @@ bool ClientAnalyzer::load(const QString& filePath)
     return true;
 }
 
+void ClientAnalyzer::loadAsync(const QString& filePath, std::function<void(bool)> done)
+{
+    m_loading = true;
+    QThreadPool::globalInstance()->start([life = std::weak_ptr<int>(m_life), this, filePath, done = std::move(done)]() mutable {
+        auto read = std::make_shared<ClientAnalyzer>();
+        const bool ok = read->load(filePath);
+        QMetaObject::invokeMethod(qApp, [life, this, read, ok, done = std::move(done)] {
+            if (life.expired())
+                return;
+            m_loading = false;
+            // merge keeps the records made meanwhile
+            m_records.merge(read->m_records);
+            m_corrupt.merge(read->m_corrupt);
+            if (done)
+                done(ok);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void ClientAnalyzer::save(const QString& filePath)
 {
+    if (m_loading)
+        return;
     if (!m_dirty && !BackgroundFileWriter::instance().failed(filePath))
         return;
     m_dirty = false;

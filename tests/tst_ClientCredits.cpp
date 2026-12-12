@@ -15,6 +15,7 @@
 #include <QTest>
 
 #include <cstring>
+#include <optional>
 #include <ctime>
 
 using namespace eMule;
@@ -47,6 +48,7 @@ private slots:
 
     // ClientCreditsList
     void persistence_roundTrip();
+    void persistence_loadsOnAWorker();
     void persistence_expiry();
     void persistence_versionCompat();
     void getCredit_createNew();
@@ -295,6 +297,27 @@ void tst_ClientCredits::waitTime()
 // ---------------------------------------------------------------------------
 // ClientCreditsList — persistence
 // ---------------------------------------------------------------------------
+
+// loadListAsync: read on a worker, taken in on the context's thread
+void tst_ClientCredits::persistence_loadsOnAWorker()
+{
+    TempDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("clients.met"));
+    {
+        ClientCreditsList list;
+        list.getCredit(testHash)->addUploaded(7000, ip(0x01020304));
+        QVERIFY(list.saveList(path));
+    }
+    ClientCreditsList list;
+    QObject context;
+    std::optional<bool> read;
+    list.loadListAsync(path, &context, [&](bool ok) { read = ok; });
+    QCOMPARE(list.creditCount(), std::size_t{0});   // not on this thread
+    QTRY_VERIFY(read.has_value());
+    QVERIFY(*read);
+    QCOMPARE(list.creditCount(), std::size_t{1});
+    QCOMPARE(list.getCredit(testHash)->uploadedTotal(), uint64{7000});
+}
 
 void tst_ClientCredits::persistence_roundTrip()
 {

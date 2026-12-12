@@ -13,6 +13,8 @@
 /// models whose Qt::UserRole answers feed a QSortFilterProxyModel — plus the MFC
 /// colour cues those same models carry in Qt::ForegroundRole.
 
+#include "controls/ChangedRows.h"
+#include "utils/SortHold.h"
 #include "controls/BarShader.h"
 #include "controls/ClientListModel.h"
 #include "controls/DownloadListModel.h"
@@ -37,6 +39,10 @@
 #include "utils/StringUtils.h"
 #include "utils/TooltipDelayStyle.h"
 
+#include <QRandomGenerator>
+#include <QTreeWidget>
+#include <map>
+#include <numbers>
 #include <QCborArray>
 #include <QCborMap>
 #include <QDateTime>
@@ -225,6 +231,9 @@ private slots:
     // --- progress bars (BarShader, MFC CBarShader) --------------------------
     void barShaderShadesRoundBars();
     void barShaderBlendsSubPixelSpans();
+    void barShaderMatchesTheRectByRectDraw();
+    void changedRowsMakesRunsOrOneSpan();
+    void moveSelectedRowsKeepsBothSorted();
     void downloadBarDrawsDataWhereItSits();
     void completingFileShowsItsProgress();
     void barRangesAreCappedKeepingTheEnds();
@@ -1810,6 +1819,228 @@ void tst_ListSorting::barShaderBlendsSubPixelSpans()
     const QImage over = renderBar(10, 4, [&](QPainter& p, const QRect& r) { shader.draw(p, r, true, 0); });
     QCOMPARE(over.pixelColor(6, 1), QColor(0, 0, 255));
     QCOMPARE(over.pixelColor(7, 1), QColor(255, 0, 0));
+}
+
+namespace {
+
+std::vector<float> refModifiers(int height, int level)
+{
+    // MFC: depth 2 is the deepest; m_Modifiers[count-1] is always 1
+    const int count = std::max(1, (height + 1) / 2);
+    if (count < 2)
+        return std::vector<float>(static_cast<size_t>(count), 1.0f);
+
+    const int depth = 7 - std::clamp(level, 1, 5);
+    const double piOverDepth = std::numbers::pi / depth;
+    const double base = piOverDepth * (depth / 2.0 - 1);
+    const double increment = piOverDepth / (count - 1);
+
+    std::vector<float> mods(static_cast<size_t>(count));
+    for (int i = 0; i < count; ++i)
+        mods[static_cast<size_t>(i)] = static_cast<float>(std::sin(base + i * increment));
+    return mods;
+}
+
+void refFillBarRect(QPainter& painter, const QRect& rect, const QColor& color,
+                            bool flat, int level)
+{
+    if (rect.isEmpty())
+        return;
+    if (flat || color.rgb() == qRgb(0, 0, 0)) {
+        painter.fillRect(rect, color);
+        return;
+    }
+
+    // Rows darken symmetrically towards the top and bottom edge
+    const std::vector<float> mods = refModifiers(rect.height(), level);
+    const int top = rect.top();
+    const int bottom = rect.top() + rect.height();
+    for (size_t i = 0; i < mods.size(); ++i) {
+        const float m = mods[i];
+        const QColor shaded(int(float(color.red()) * m + .5f), int(float(color.green()) * m + .5f),
+                            int(float(color.blue()) * m + .5f));
+        const int row = static_cast<int>(i);
+        painter.fillRect(rect.left(), top + row, rect.width(), 1, shaded);
+        if (bottom - row - 1 != top + row)
+            painter.fillRect(rect.left(), bottom - row - 1, rect.width(), 1, shaded);
+    }
+}
+
+/// BarShader as it was (a map of spans, a fillRect per run and row): what the one-image
+/// draw must reproduce to the pixel.
+struct RefBarShader {
+    uint64_t m_fileSize;
+    std::map<uint64_t, QColor> m_spans;
+    explicit RefBarShader(uint64_t size) : m_fileSize(size) { fill(Qt::black); }
+    void fill(const QColor& color)
+    {
+        m_spans.clear();
+        m_spans[0] = color;
+        m_spans[m_fileSize] = Qt::black;
+    }
+    void fillRange(uint64_t start, uint64_t end, const QColor& color)
+    {
+        end = std::min(end, m_fileSize);
+        if (start >= end)
+            return;
+
+        // colour of the byte at 'end' carries on after the new span
+        const QColor endColor = std::prev(m_spans.upper_bound(end))->second;
+        m_spans.erase(m_spans.lower_bound(start), m_spans.upper_bound(end));
+        m_spans[start] = color;
+        m_spans[end] = endColor;
+    }
+    void draw(QPainter& painter, const QRect& rect, bool flat, int level) const
+    {
+        const int width = rect.width();
+        if (width <= 0 || rect.height() <= 0)
+            return;
+
+        struct Span { double start; double end; QColor color; };
+        std::vector<Span> spans;
+        spans.reserve(m_spans.size());
+        for (auto it = m_spans.begin(); std::next(it) != m_spans.end(); ++it)
+            spans.push_back({double(it->first), double(std::next(it)->first), it->second});
+        if (spans.empty())
+            return;
+
+        // Per pixel column: the covering colour, or the weighted average of every span
+        // inside it (MFC Draw()'s sub-pixel branch). Equal neighbours merge into one rect.
+        const double bytesPerPixel = double(m_fileSize) / width;
+        size_t first = 0;
+        int runStart = 0;
+        QRgb runColor = 0;
+        const auto flush = [&](int endColumn) {
+            if (endColumn > runStart)
+                refFillBarRect(painter, QRect(rect.left() + runStart, rect.top(), endColumn - runStart,
+                                           rect.height()),
+                            QColor(runColor), flat, level);
+        };
+
+        for (int px = 0; px < width; ++px) {
+            const double b0 = px * bytesPerPixel;
+            const double b1 = (px + 1) * bytesPerPixel;
+            while (first + 1 < spans.size() && spans[first].end <= b0)
+                ++first;
+
+            QRgb rgb;
+            if (spans[first].end >= b1 || first + 1 == spans.size()) {
+                rgb = spans[first].color.rgb();
+            } else {
+                double r = 0, g = 0, b = 0;
+                for (size_t k = first; k < spans.size() && spans[k].start < b1; ++k) {
+                    const double w = (std::min(spans[k].end, b1) - std::max(spans[k].start, b0))
+                                     / bytesPerPixel;
+                    r += spans[k].color.red() * w;
+                    g += spans[k].color.green() * w;
+                    b += spans[k].color.blue() * w;
+                }
+                rgb = qRgb(std::clamp(int(r + .5), 0, 255), std::clamp(int(g + .5), 0, 255),
+                           std::clamp(int(b + .5), 0, 255));
+            }
+
+            if (px == 0) {
+                runColor = rgb;
+            } else if (rgb != runColor) {
+                flush(px);
+                runStart = px;
+                runColor = rgb;
+            }
+        }
+        flush(width);
+    }
+};
+
+} // namespace
+
+void tst_ListSorting::barShaderMatchesTheRectByRectDraw()
+{
+    const QColor colors[] = {QColor(0, 0, 0), QColor(0, 224, 0), QColor(0, 210, 255), QColor(255, 0, 0),
+                             QColor(160, 160, 160), QColor(255, 208, 0), QColor(0, 92, 255)};
+    QRandomGenerator rng(4711);
+    for (int round = 0; round < 300; ++round) {
+        const uint64_t size = 1 + rng.bounded(quint32(round % 3 == 0 ? 300u : 50'000'000u));
+        BarShader now(size);
+        RefBarShader before(size);
+        const QColor base = colors[rng.bounded(7)];
+        now.fill(base);
+        before.fill(base);
+        const int ranges = round % 5 == 0 ? 2000 : rng.bounded(20);
+        for (int i = 0; i < ranges; ++i) {
+            const uint64_t from = rng.bounded(quint32(size));
+            const uint64_t to = from + rng.bounded(quint32(size / 4 + 2));
+            const QColor& c = colors[rng.bounded(7)];
+            now.fillRange(from, to, c);
+            before.fillRange(from, to, c);
+        }
+        const int width = 1 + rng.bounded(300);
+        const int height = 1 + rng.bounded(24);
+        const bool flat = rng.bounded(2) == 0;
+        const int level = 1 + rng.bounded(5);
+        for (const qreal dpr : {1.0, 2.0}) {
+            const auto render = [&](const auto& shader) {
+                QImage image(QSize(width + 6, height + 6) * dpr, QImage::Format_RGB32);
+                image.setDevicePixelRatio(dpr);
+                image.fill(Qt::white);
+                QPainter painter(&image);
+                shader.draw(painter, QRect(3, 2, width, height), flat, level);
+                return image;
+            };
+            QVERIFY2(render(now) == render(before),
+                     qPrintable(QStringLiteral("round %1 %2x%3 flat %4 level %5 dpr %6")
+                                    .arg(round).arg(width).arg(height).arg(flat).arg(level).arg(dpr)));
+        }
+    }
+}
+
+void tst_ListSorting::changedRowsMakesRunsOrOneSpan()
+{
+    QList<std::pair<int, int>> got;
+    const auto take = [&got](int first, int last) { got.append({first, last}); };
+    ChangedRows rows;
+    rows.flush(take);
+    QVERIFY(got.isEmpty());
+    for (const int r : {7, 3, 4, 5, 9})
+        rows.add(r);
+    rows.flush(take);
+    QCOMPARE(got, (QList<std::pair<int, int>>{{3, 5}, {7, 7}, {9, 9}}));
+    got.clear();
+    for (int r = 0; r < 100; r += 2)
+        rows.add(r);
+    rows.flush(take);
+    QCOMPARE(got, (QList<std::pair<int, int>>{{0, 98}}));
+    got.clear();
+    for (int r = 0; r < 10000; r += 100)   // far apart: one each
+        rows.add(r);
+    rows.flush(take);
+    QCOMPARE(got.size(), 100);
+}
+
+void tst_ListSorting::moveSelectedRowsKeepsBothSorted()
+{
+    QTreeWidget from;
+    QTreeWidget to;
+    for (QTreeWidget* w : {&from, &to}) {
+        w->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        w->setSortingEnabled(true);
+        w->sortByColumn(0, Qt::AscendingOrder);
+    }
+    for (const char* name : {"d", "a", "c", "b", "e"})
+        from.addTopLevelItem(new QTreeWidgetItem({QString::fromLatin1(name)}));
+    to.addTopLevelItem(new QTreeWidgetItem({QStringLiteral("bb")}));
+    for (const int i : {1, 3, 4})   // b, d, e
+        from.topLevelItem(i)->setSelected(true);
+    from.topLevelItem(4)->setHidden(true);
+    moveSelectedRows(&from, &to);
+    const auto names = [](const QTreeWidget& w) {
+        QStringList list;
+        for (int i = 0; i < w.topLevelItemCount(); ++i)
+            list << w.topLevelItem(i)->text(0);
+        return list.join(u' ');
+    };
+    QCOMPARE(names(from), QStringLiteral("a c e"));
+    QCOMPARE(names(to), QStringLiteral("b bb d"));
+    QVERIFY(from.isSortingEnabled() && to.isSortingEnabled());
 }
 
 void tst_ListSorting::downloadBarDrawsDataWhereItSits()

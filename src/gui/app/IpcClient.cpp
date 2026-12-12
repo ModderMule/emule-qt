@@ -748,19 +748,23 @@ void IpcClient::sendPoll(const QObject* owner, IpcMessage msg, ResponseCallback 
     // reply for a connection since dropped must not release the poll of the new one.
     auto seq = std::make_shared<int>(-1);
     m_polls.insert(identity, Poll{});
-    *seq = sendRequest(std::move(msg), [this, owner, identity, seq, callback](const IpcMessage& reply) {
+    const QPointer<const QObject> guard(owner);   // a panel may go with a poll on its way
+    *seq = sendRequest(std::move(msg), [this, owner, guard, identity, seq, callback](const IpcMessage& reply) {
         Poll next;
         if (const auto it = m_polls.find(identity); it != m_polls.end() && it->seqId == *seq) {
             next = std::move(*it);
             m_polls.erase(it);
         }
+        if (owner && !guard)
+            return;
         if (callback)
             callback(reply);
         // One turn of the event loop first: applying a list and asking for the next
         // back to back would leave no room for input on a machine that is behind.
         if (next.again && reply.isValid()) {
-            QTimer::singleShot(0, this, [this, owner, next = std::move(next)]() mutable {
-                sendPoll(owner, std::move(next.msg), std::move(next.callback));
+            QTimer::singleShot(0, this, [this, owner, guard, next = std::move(next)]() mutable {
+                if (!owner || guard)
+                    sendPoll(owner, std::move(next.msg), std::move(next.callback));
             });
         }
     });

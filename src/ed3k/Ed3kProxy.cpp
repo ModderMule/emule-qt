@@ -13,6 +13,8 @@
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
 
+#include <QCoreApplication>
+#include <QThreadPool>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -164,6 +166,7 @@ Ed3kProxy::Ed3kProxy(Ed3kSession& session, Ed3kHosterJoin& hoster, const QString
         loadState();
         publishAds();
         saveBudget();
+        readDiskFree();
     });
 }
 
@@ -277,6 +280,7 @@ void Ed3kProxy::start()
     m_ads.clear();
     m_resumeAt.clear();
     publishAds();
+    readDiskFree();
     m_timer.start();
 }
 
@@ -286,6 +290,7 @@ void Ed3kProxy::stop()
         return;
     m_stateDirty = true;   // a late receipt may be on its way
     saveState();   // needs the engine
+    flushBlobWrites(statePath());
     m_started = false;
     m_timer.stop();
     m_stateTimer.stop();
@@ -318,6 +323,7 @@ void Ed3kProxy::stop()
     }
     m_ads.clear();
     saveBudget();
+    flushBlobWrites(budgetPath());
     if (m_store)
         (void)m_store->save();
 }
@@ -621,8 +627,8 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
         return refuse(ask, kFiltered);
     }
     // §10.1: free disk below the floor → new links BUSY (a link with a blob of any size isn't new)
-    if (const QStorageInfo disk(QFileInfo::exists(m_storeDir) ? m_storeDir : stateDir(m_configDir));
-        m_store->otherSizes(linkId, 0).isEmpty() && disk.isValid() && std::uint64_t(disk.bytesAvailable()) < kDiskFloor)
+    // was: QStorageInfo here (read by readDiskFree every 15 s)
+    if (m_diskFree < kDiskFloor && m_store->otherSizes(linkId, 0).isEmpty())
         return refuse(ask, kBusy);
     const QDateTime now = QDateTime::currentDateTime();
     if (m_budget.quota(site, *limits, traffic, now, reservedAt(site)) == 0)
@@ -905,7 +911,7 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
                                     cipher = m_store->cipher()] {
             auto plain = Ed3kProxyStore::readPlain(path, key, std::uint64_t(index) * kPiece, std::uint32_t(pieceLen), cipher);
             QMetaObject::invokeMethod(
-                self.data(),
+                QCoreApplication::instance(),
                 [self, linkId, size, index, plain = std::move(plain)] {
                     if (!self)
                         return;
@@ -1344,7 +1350,7 @@ void Ed3kProxy::pump(FetchId id)
                 break;
             }
             QMetaObject::invokeMethod(
-                self.data(),
+                QCoreApplication::instance(),
                 [self, id, i, plain = std::move(plain)] {
                     if (self)
                         self->pieceCopied(id, i, plain);
@@ -1553,7 +1559,7 @@ bool Ed3kProxy::answerBlock(std::uint64_t id, const Key& root, std::uint64_t off
                                 cipher = m_store->cipher()] {
         auto plain = Ed3kProxyStore::readPlain(path, key, offset, len, cipher);
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, id, plain = std::move(plain)] {
                 if (!self)
                     return;
@@ -1747,9 +1753,9 @@ void Ed3kProxy::saveBudget()
 {
     if (!m_store)
         return;
-    const QString path = QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy-budget.json"));
+    const QString path = budgetPath();
     // nothing sold yet: no file
-    if (m_budget.isEmpty() && !QFile::exists(path))
+    if (m_budget.isEmpty() && m_budgetSaved.isEmpty() && !QFile::exists(path))
         return;
     // locked when read: what it says is sold today must not be lost
     if (m_budgetLocked) {
@@ -1759,13 +1765,19 @@ void Ed3kProxy::saveBudget()
         m_budget.mergeJson(QJsonDocument::fromJson(data).object());
         m_budgetLocked = false;
     }
-    (void)writeOwnerOnly(path, QJsonDocument(m_budget.toJson()).toJson(QJsonDocument::Compact));
+    // was: written every 15 s (an fsync on the main thread), changed or not
+    QByteArray json = QJsonDocument(m_budget.toJson()).toJson(QJsonDocument::Compact);
+    if (json == m_budgetSaved && !blobWriteFailed(path))
+        return;
+    writeBlobLater(path, std::as_bytes(std::span{json.constData(), std::size_t(json.size())}));
+    m_budgetSaved = std::move(json);
 }
 
 void Ed3kProxy::loadBudget()
 {
     QByteArray data;
-    const auto found = readStateFile(QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy-budget.json")), data, kReadTries);
+    flushBlobWrites(budgetPath());
+    const auto found = readStateFile(budgetPath(), data, kReadTries);
     m_budgetLocked = found == StateFile::Locked;
     if (found == StateFile::Read)
         m_budget.fromJson(QJsonDocument::fromJson(data).object());
@@ -1775,6 +1787,8 @@ void Ed3kProxy::saveState()
 {
 #ifdef EMULE_PROXY_ENGINE
     auto* e = engine();
+    if (blobWriteFailed(statePath()))
+        m_stateDirty = true;
     if (!m_stateDirty || !m_started || !e)
         return;
     loadState();   // never over what was saved before
@@ -1784,10 +1798,7 @@ void Ed3kProxy::saveState()
     if (!state)
         return;
     m_stateDirty = false;
-    const auto b = state->bytes();
-    QString error;
-    if (!writeOwnerOnly(statePath(), QByteArrayView(reinterpret_cast<const char*>(b.data()), qsizetype(b.size())), &error))
-        logHosterWarning(QStringLiteral("proxy: cannot save %1: %2").arg(statePath(), error));
+    writeBlobLater(statePath(), std::as_bytes(std::span{state->bytes()}));   // the writer logs a failed write
 #endif
 }
 
@@ -1806,6 +1817,7 @@ void Ed3kProxy::loadState()
     if (m_stateLoaded || !e)
         return;
     QByteArray data;
+    flushBlobWrites(statePath());
     const auto found = readStateFile(statePath(), data);
     if (found == StateFile::Locked)
         return;   // tried again, not saved over till then
@@ -1823,6 +1835,26 @@ void Ed3kProxy::loadState()
         logHosterWarning(QStringLiteral("proxy: %1 is unreadable (kept as .bad), late receipts for earlier sales are lost").arg(statePath()));
     }
 #endif
+}
+
+void Ed3kProxy::readDiskFree()
+{
+    QThreadPool::globalInstance()->start([self = QPointer<Ed3kProxy>(this), dir = m_storeDir, state = stateDir(m_configDir)] {
+        const QStorageInfo disk(QFileInfo::exists(dir) ? dir : state);
+        const std::uint64_t free = disk.isValid() ? std::uint64_t(disk.bytesAvailable()) : std::numeric_limits<std::uint64_t>::max();
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, free] {
+                if (self)
+                    self->m_diskFree = free;
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+QString Ed3kProxy::budgetPath() const
+{
+    return QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy-budget.json"));
 }
 
 QString Ed3kProxy::statePath() const

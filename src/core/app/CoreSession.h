@@ -295,6 +295,7 @@ private:
     bool m_partMetsListed = false;    ///< m_pendingPartMets came back from the pool
     bool m_partMetsAwaited = false;   ///< loadStep() stopped to wait for that
     bool m_knownFilesLoaded = false;  ///< known.met was read: saving it is safe
+    bool m_knownFilesAwaited = false; ///< loadStep() stopped to wait for known.met
     bool m_sharedFilesScanned = false;  ///< the share is listed: a shared-only save is safe
     bool m_creditsLoaded = false;     ///< same for clients.met
     int m_startReads = 0;             ///< start-up reads on workers (IP filter, credits) not back yet

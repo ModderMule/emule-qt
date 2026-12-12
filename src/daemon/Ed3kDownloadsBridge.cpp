@@ -12,6 +12,8 @@
 #include <QCborMap>
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QPointer>
+#include <QThreadPool>
 #include <QUrl>
 
 #ifdef EMULE_HAVE_ED3K
@@ -442,7 +444,11 @@ bool searchKad([[maybe_unused]] const QByteArray& root)
 #endif
 }
 
-std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] bool generalOnly)
+namespace {
+
+/// detailsOf() without what is read from the file; @p media: media info may be read from it
+std::optional<QCborMap> memoryDetailsOf([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] bool generalOnly,
+                                        [[maybe_unused]] bool& media)
 {
 #ifdef EMULE_HAVE_ED3K
     const auto r = rootOf(hexRoot);
@@ -476,7 +482,6 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
         {QStringLiteral("completedSize"), done},
         {QStringLiteral("percentCompleted"), info->size > 0 ? 100.0 * double(done) / double(info->size) : 0.0},
         {QStringLiteral("downTransferred"), done},
-        {QStringLiteral("sizeOnDisk"), QFileInfo(info->path).size()},
         {QStringLiteral("status"), status},
         {QStringLiteral("downPriority"), prio},
         {QStringLiteral("datarate"), qint64(info->rate)},
@@ -551,11 +556,7 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
     m.insert(QStringLiteral("namesSearchRunning"), s_search && s_search->namesRunning(rootBytes));
     m.insert(QStringLiteral("kadConnected"), theApp.ed3kConnected && theApp.ed3kConnected());
     // Media Info: read from the file once its head is here (eD2K reads it at completion)
-    if (info->state == State::Complete || info->previewPossible) {
-        MediaInfo mi;
-        if (extractMediaInfo(info->path, mi))
-            insertMediaInfoFields(m, mi);
-    }
+    media = info->state == State::Complete || info->previewPossible;
     // ed3k Link tab
     ffi::FileLink link;
     link.root = info->root;
@@ -576,6 +577,35 @@ std::optional<QCborMap> detailsOf([[maybe_unused]] const QString& hexRoot, [[may
     return m;
 #else
     return std::nullopt;
+#endif
+}
+
+} // namespace
+
+void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
+               const std::function<void(const std::optional<QCborMap>&)>& reply)
+{
+    bool media = false;
+    auto details = memoryDetailsOf(hexRoot, generalOnly, media);
+    if (!details) {
+        reply(std::nullopt);
+        return;
+    }
+#ifdef EMULE_HAVE_ED3K
+    // the file's size and media head: a slow or sleeping disk never stops the core
+    QThreadPool::globalInstance()->start([m = std::move(*details), media, reply, guard = QPointer(guard)]() mutable {
+        const QString path = m.value(QStringLiteral("dataPath")).toString();
+        m.insert(QStringLiteral("sizeOnDisk"), QFileInfo(path).size());
+        MediaInfo mi;
+        if (media && extractMediaInfo(path, mi))
+            insertMediaInfoFields(m, mi);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [m = std::optional(std::move(m)), reply, guard] {
+            if (guard)
+                reply(m);
+        });
+    });
+#else
+    (void)guard;
 #endif
 }
 

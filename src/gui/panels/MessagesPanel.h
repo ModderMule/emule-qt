@@ -70,7 +70,11 @@ public:
     void startSession(const QString& userHash, const QString& userName);
 
     /// Re-read the options this panel acts on ("Show smileys").
-    void applyDisplayOptions() { updateChatDisplay(); }
+    void applyDisplayOptions()
+    {
+        m_displayedMsgs.clear();   // links, smileys, colours: all again
+        updateChatDisplay();
+    }
 
     /// Set a custom font on the chat browser.
     void setCustomFont(const QFont& font);
@@ -218,6 +222,7 @@ private:
     // Active chat friend hash
     QString m_activeFriendHash;
     QString m_displayedFriendHash;   ///< chat the browser currently shows
+    QList<size_t> m_displayedMsgs;   ///< hash of each message it shows, for append-only updates
 
     // Chat history (session-only, keyed by friend hash)
     QMap<QString, QVector<ChatMsg>> m_chatHistory;

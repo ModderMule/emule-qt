@@ -1418,7 +1418,12 @@ private:
     void maybeAddAsPassiveSource(KnownFile* file);
     /// Answer an OP_AICHREQUEST with real recovery data when we can. False means the
     /// caller owes the peer the empty "cannot serve" answer.
+    /// True: the answer follows once a worker has read the set (a refusal if it cannot).
     bool canServeAICHRecovery(const uint8* fileHash, uint16 part, const AICHHash& masterHash);
+    /// The 16-byte hash alone: "asked, cannot serve".
+    void sendAICHRefusal(const uint8* fileHash);
+    static constexpr int kMaxAICHAnswersPending = 4;
+    int m_aichAnswersPending = 0;
 
     // -- Phase 3 — private helpers ------------------------------------------
     int filePrioAsNumber() const;

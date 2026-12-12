@@ -128,30 +128,28 @@ StatisticsPanel::StatisticsPanel(QWidget* parent)
 void StatisticsPanel::setIpcClient(IpcClient* client)
 {
     m_ipc = client;
+    if (!m_ipc) {
+        m_treePoller->setEnabled(false);
+        m_graphPoller->setEnabled(false);
+        return;
+    }
 
-    if (m_ipc && m_ipc->isConnected()) {
+    const auto enable = [this] {
         m_treePoller->setInterval(m_ipc->pollingInterval());
         m_treePoller->setEnabled(true);
         m_graphPoller->setEnabled(true);
         applySettings();
-    } else if (m_ipc) {
-        connect(m_ipc, &IpcClient::connected, this, [this]() {
-            m_treePoller->setInterval(m_ipc->pollingInterval());
-            m_treePoller->setEnabled(true);
-            m_graphPoller->setEnabled(true);
-            applySettings();
-        });
-        connect(m_ipc, &IpcClient::disconnected, this, [this]() {
-            m_treePoller->setEnabled(false);
-            m_graphPoller->setEnabled(false);
-            // Leave the traces on screen: they are the daemon's, and reconnecting to
-            // the same daemon resumes them. A daemon that restarted reports a new
-            // epoch, which clears them at that point instead.
-        });
-    } else {
+    };
+    connect(m_ipc, &IpcClient::connected, this, enable);
+    connect(m_ipc, &IpcClient::disconnected, this, [this]() {
         m_treePoller->setEnabled(false);
         m_graphPoller->setEnabled(false);
-    }
+        // Leave the traces on screen: they are the daemon's, and reconnecting to
+        // the same daemon resumes them. A daemon that restarted reports a new
+        // epoch, which clears them at that point instead.
+    });
+    if (m_ipc->isConnected())
+        enable();
 }
 
 int StatisticsPanel::connectionsRatio()

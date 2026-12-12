@@ -10,6 +10,7 @@
 #include <QReadWriteLock>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -90,8 +91,13 @@ bool LogFile::log(const QString& message)
 
 bool LogFile::log(QLatin1StringView category, const QString& message)
 {
-    // Built outside the lock, encoded once. Milliseconds, so a file line can be
-    // lined up against the console output (see installConsoleMessagePattern).
+    return append(format(category, message));   // built outside the lock
+}
+
+QByteArray LogFile::format(QLatin1StringView category, const QString& message)
+{
+    // Milliseconds, so a file line can be lined up against the console output
+    // (see installConsoleMessagePattern).
     QByteArray line = QDateTime::currentDateTime()
                           .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
                           .toLatin1();
@@ -103,19 +109,31 @@ bool LogFile::log(QLatin1StringView category, const QString& message)
     }
     line += message.toUtf8();
     line += '\n';
+    return line;
+}
 
+bool LogFile::append(const QByteArray& line, bool flush)
+{
     QMutexLocker lock(&m_mutex);
     if (!m_file.isOpen())
         return false;
 
     m_file.write(line);
-    m_file.flush();
+    if (flush)
+        m_file.flush();
     m_bytesWritten += static_cast<std::size_t>(line.size());
 
     if (m_bytesWritten >= m_maxFileSize)
         rotateLocked();
 
     return true;
+}
+
+void LogFile::flush()
+{
+    QMutexLocker lock(&m_mutex);
+    if (m_file.isOpen())
+        m_file.flush();
 }
 
 void LogFile::startNewLogFile()
@@ -499,6 +517,7 @@ void asyncConsoleHandler(QtMsgType type, const QMessageLogContext& context, cons
     std::lock_guard lock(c->mutex);
     if (c->bytes + line.size() > kAsyncConsoleMaxBytes) {
         ++c->dropped;
+        c->wake.notify_one();
         return;
     }
     c->bytes += line.size();
@@ -514,7 +533,7 @@ bool consoleWritesStderr()
 #ifdef Q_OS_WIN
     return GetConsoleWindow() != nullptr;
 #else
-    const int tty = ::open("/dev/tty", O_RDONLY);
+    const int tty = ::open("/dev/tty", O_RDONLY | O_NOCTTY | O_CLOEXEC);
     if (tty < 0)
         return false;
     ::close(tty);
@@ -565,7 +584,7 @@ constexpr const char* kSinkSuffix[SinkCount] = {".log", "_Verbose.log", "_Kad.lo
 // mutex, so threads logging to different files never wait on each other.
 QReadWriteLock s_sinkLock;
 LogFile s_sinks[SinkCount];   ///< SinkLog: non-debug lines; SinkVerbose: debug lines of the rest
-bool s_sinkEnabled = false;   ///< guarded by s_sinkLock
+std::atomic_bool s_sinkEnabled = false;
 
 void closeSinksLocked()
 {
@@ -573,11 +592,80 @@ void closeSinksLocked()
         f.close();
 }
 
+/// Lines on their way to the files: a slow config disk held up the core thread per line.
+/// Leaked like AsyncConsole, for the same reason.
+struct SinkQueue {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::condition_variable drained;
+    std::deque<std::pair<Sink, QByteArray>> lines;
+    qsizetype bytes = 0;
+    qint64 dropped = 0;
+    bool writing = false;
+};
+constexpr qsizetype kSinkQueueMaxBytes = 8 * 1024 * 1024;
+constexpr int kSinkCloseWaitMs = 5000;
+
+void sinkQueueRun(SinkQueue* q)
+{
+    std::unique_lock lock(q->mutex);
+    for (;;) {
+        q->wake.wait(lock, [q] { return !q->lines.empty(); });
+        std::deque<std::pair<Sink, QByteArray>> batch;
+        batch.swap(q->lines);
+        q->bytes = 0;
+        const qint64 dropped = std::exchange(q->dropped, 0);
+        q->writing = true;
+        lock.unlock();
+        {
+            QReadLocker files(&s_sinkLock);   // open ones only: closed, append() does nothing
+            std::array<bool, SinkCount> touched{};
+            for (const auto& [sink, line] : batch) {
+                s_sinks[sink].append(line, /*flush*/ false);
+                touched[sink] = true;
+            }
+            if (dropped > 0)
+                s_sinks[SinkLog].append(LogFile::format({}, QStringLiteral("%1 log lines dropped: disk too slow").arg(dropped)));
+            for (int i = 0; i < SinkCount; ++i)
+                if (touched[std::size_t(i)])
+                    s_sinks[i].flush();
+        }
+        batch.clear();
+        lock.lock();
+        q->writing = false;
+        if (q->lines.empty())
+            q->drained.notify_all();
+    }
+}
+
+SinkQueue& sinkQueue()
+{
+    static SinkQueue* const queue = [] {
+        auto* q = new SinkQueue;
+        std::thread(sinkQueueRun, q).detach();
+        std::atexit([] {
+            flushLogFileSink(1000);
+            s_sinkEnabled = false;   // s_sinks goes next
+        });
+        return q;
+    }();
+    return *queue;
+}
+
 } // namespace
+
+void flushLogFileSink(int timeoutMs)
+{
+    SinkQueue& q = sinkQueue();
+    std::unique_lock lock(q.mutex);
+    q.drained.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                       [&q] { return q.lines.empty() && !q.writing; });
+}
 
 void applyLogFileSink(const QString& dir, const QString& baseName,
                       bool enabled, uint32 maxSize)
 {
+    flushLogFileSink(kSinkCloseWaitMs);   // the lines so far, to the files so far
     QString failedPath;
     {
         QWriteLocker lock(&s_sinkLock);
@@ -633,14 +721,27 @@ void writeToLogFileSink(QtMsgType type, const char* category, const QString& msg
     else if (type == QtDebugMsg)
         sink = SinkVerbose;
 
-    QReadLocker lock(&s_sinkLock);
-    if (!s_sinkEnabled)
+    if (!s_sinkEnabled.load(std::memory_order_acquire))
         return;
-    s_sinks[sink].log(category ? QLatin1StringView(category) : QLatin1StringView{}, msg);
+    QByteArray line = LogFile::format(category ? QLatin1StringView(category) : QLatin1StringView{}, msg);
+    SinkQueue& q = sinkQueue();
+    {
+        std::lock_guard lock(q.mutex);
+        if (q.bytes + line.size() > kSinkQueueMaxBytes) {
+            ++q.dropped;
+        } else {
+            q.bytes += line.size();
+            q.lines.emplace_back(sink, std::move(line));
+        }
+    }
+    q.wake.notify_one();
+    if (type == QtFatalMsg)
+        flushLogFileSink(1000);   // the process ends next
 }
 
 void closeLogFileSink()
 {
+    flushLogFileSink(kSinkCloseWaitMs);
     QWriteLocker lock(&s_sinkLock);
     s_sinkEnabled = false;
     closeSinksLocked();

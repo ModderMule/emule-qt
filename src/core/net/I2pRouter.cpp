@@ -13,8 +13,6 @@
 #include <QTcpSocket>
 
 #include <algorithm>
-#include <chrono>
-#include <thread>
 #include <utility>
 
 #ifndef Q_OS_WIN
@@ -187,14 +185,24 @@ int I2pRouter::seedAddressBook(const QString& dataDir)
         have = f.readAll();
         f.close();
     }
-    QSet<QByteArray> names;
-    for (const QByteArray& line : have.split('\n'))
+    // views only: the book holds some ten thousand lines
+    QSet<QByteArrayView> names;
+    for (const SeedHost& h : kSeedHosts)
+        names.insert(QByteArrayView(h.name));
+    const QByteArrayView all(have);
+    for (qsizetype at = 0; at < all.size() && !names.isEmpty();) {
+        qsizetype end = all.indexOf('\n', at);
+        if (end < 0)
+            end = all.size();
+        const QByteArrayView line = all.sliced(at, end - at);
         if (const qsizetype comma = line.indexOf(','); comma > 0)
-            names.insert(line.left(comma).trimmed());
+            names.remove(line.first(comma).trimmed());
+        at = end + 1;
+    }
     QByteArray add;
     int count = 0;
     for (const SeedHost& h : kSeedHosts) {
-        if (names.contains(QByteArray(h.name)))
+        if (!names.contains(QByteArrayView(h.name)))
             continue;
         add += QByteArray(h.name) + ',' + h.b32 + '\n';
         ++count;
@@ -257,6 +265,7 @@ void I2pRouter::stop()
 {
     m_wanted = false;
     m_restartTimer.stop();
+    m_stalePid = 0;
     m_pollTimer.stop();
     m_installer.abort();
     if (m_probe) {
@@ -302,7 +311,8 @@ void I2pRouter::launch()
               "# (SAM, ports, services off), which win over this file.\n");
     writeOnce(data.filePath(QStringLiteral("tunnels.conf")), "# no tunnels: libtorrent opens its own over SAM\n");
     data.mkpath(QStringLiteral("tunnels.d"));
-    stopStaleRouter(m_config.dataDir);
+    if (stoppingStaleRouter())
+        return;
     if (const int seeded = seedAddressBook(m_config.dataDir); seeded > 0)
         logTorrent(QStringLiteral("I2P: %1 tracker names added to the router's address book").arg(seeded));
     const QString certs = findCertificates(m_binary);
@@ -518,39 +528,53 @@ quint16 I2pRouter::freeLoopbackPort()
     return probe.serverPort();
 }
 
-void I2pRouter::stopStaleRouter(const QString& dataDir)
+qint64 I2pRouter::staleRouter(const QString& dataDir)
 {
 #ifdef Q_OS_WIN
     Q_UNUSED(dataDir);
+    return 0;
 #else
     // i2pd lockf()s its pid file: F_GETLK names the holder
     const QByteArray path = QFile::encodeName(QDir(dataDir).filePath(QStringLiteral("i2pd.pid")));
-    const int fd = ::open(path.constData(), O_RDWR);
+    const int fd = ::open(path.constData(), O_RDWR | O_CLOEXEC);
     if (fd < 0)
-        return;
-    const auto holder = [fd]() -> pid_t {
-        struct flock fl{};
-        fl.l_type = F_WRLCK;
-        fl.l_whence = SEEK_SET;
-        if (::fcntl(fd, F_GETLK, &fl) != 0 || fl.l_type == F_UNLCK)
-            return 0;
-        return fl.l_pid;
-    };
-    pid_t pid = holder();
-    if (pid > 0 && pid != ::getpid()) {
-        logTorrentWarning(QStringLiteral("I2P: a router left by an earlier run still runs (pid %1), stopping it").arg(pid));
-        ::kill(pid, SIGTERM);
-        // i2pd quits on SIGTERM in about a second; killed after 5
-        for (int i = 0; i < 50 && holder() == pid; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        if (holder() == pid) {
-            ::kill(pid, SIGKILL);
-            for (int i = 0; i < 20 && holder() == pid; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-    }
+        return 0;
+    struct flock fl{};
+    fl.l_type = F_WRLCK;
+    fl.l_whence = SEEK_SET;
+    const bool held = ::fcntl(fd, F_GETLK, &fl) == 0 && fl.l_type != F_UNLCK;
     ::close(fd);
+    return held && fl.l_pid > 0 && fl.l_pid != ::getpid() ? fl.l_pid : 0;
 #endif
+}
+
+bool I2pRouter::stoppingStaleRouter()
+{
+    constexpr int kStalePollMs = 100;
+    constexpr qint64 kStaleKillMs = 5000;   // i2pd quits on SIGTERM in about a second
+    constexpr qint64 kStaleGiveUpMs = 7000;
+    const qint64 pid = staleRouter(m_config.dataDir);
+    if (pid == 0) {
+        m_stalePid = 0;
+        return false;
+    }
+#ifndef Q_OS_WIN
+    if (pid != m_stalePid) {
+        logTorrentWarning(QStringLiteral("I2P: a router left by an earlier run still runs (pid %1), stopping it").arg(pid));
+        ::kill(static_cast<pid_t>(pid), SIGTERM);
+        m_stalePid = pid;
+        m_staleKilled = false;
+        m_staleSince.start();
+    } else if (m_staleSince.elapsed() >= kStaleGiveUpMs) {
+        m_stalePid = 0;
+        return false;   // tried anyway, as before
+    } else if (!m_staleKilled && m_staleSince.elapsed() >= kStaleKillMs) {
+        m_staleKilled = true;
+        ::kill(static_cast<pid_t>(pid), SIGKILL);
+    }
+#endif
+    m_restartTimer.start(kStalePollMs);
+    return true;
 }
 
 } // namespace eMule

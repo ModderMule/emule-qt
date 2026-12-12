@@ -46,6 +46,7 @@
 #include <QCborArray>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
@@ -334,12 +335,23 @@ QByteArray linearBar(const QList<std::pair<qint64, qint64>>& parts)
     if (total <= 0)
         return {};
     QByteArray bar(kBarBuckets, '\0');
+    // parts before this one end in front of the bucket: one pass over a package of thousands
+    qsizetype first = 0;
+    double firstOffset = 0;
     for (int b = 0; b < kBarBuckets; ++b) {
         const double from = double(total) * b / kBarBuckets;
         const double to = double(total) * (b + 1) / kBarBuckets;
+        while (first < parts.size()) {
+            const double next = firstOffset + double(std::max<qint64>(parts[first].first, 0));
+            if (next > from)
+                break;
+            firstOffset = next;
+            ++first;
+        }
         double have = 0;
-        double offset = 0;
-        for (const auto& [size, done] : parts) {
+        double offset = firstOffset;
+        for (qsizetype i = first; i < parts.size() && offset < to; ++i) {
+            const auto& [size, done] = parts[i];
             const double end = offset + double(std::clamp<qint64>(done, 0, std::max<qint64>(size, 0)));
             have += std::max(0.0, std::min(to, end) - std::max(from, offset));
             offset += double(std::max<qint64>(size, 0));
@@ -519,6 +531,10 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setSortingEnabled(true);
     m_tree->sortByColumn(ColName, Qt::AscendingOrder);
     m_sortHold.setView(m_tree);
+    m_summaryTimer = new QTimer(this);
+    m_summaryTimer->setSingleShot(true);
+    m_summaryTimer->setInterval(0);
+    connect(m_summaryTimer, &QTimer::timeout, this, &HosterPanel::updateSummaries);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
@@ -596,6 +612,14 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
     // the ed3k sources of joined items change without a push
     m_sourcePoller = new PanelPoller(this, [this] { pollSources(); });
     m_sourcePoller->setInterval(2000);
+    // the cache's and the uploads' lists are pushed only while this panel is on screen
+    m_sourcePoller->setOnScreenHook([this, hold = m_ipc->pushGroupHold(Ipc::PushGroupHoster)](bool on) {
+        hold(on);
+#ifdef EMULE_HAVE_HOSTER_UPLOAD
+        if (on)
+            m_uploads->refresh();   // its tab shows the count
+#endif
+    });
     m_sourcePoller->setEnabled(m_ipc->isConnected());
     connect(m_ipc, &IpcClient::connected, this, [this] { m_sourcePoller->setEnabled(true); });
     connect(m_ipc, &IpcClient::disconnected, this, [this] { m_sourcePoller->setEnabled(false); });
@@ -949,6 +973,7 @@ void HosterPanel::applySources(const QCborMap& sources)
             const Ed3kJobSource e = Ed3kJobSource::fromCbor(v.toMap());
             QTreeWidgetItem* child = existing.take(e.key);
             if (!child) {
+                m_sortHold.hold();   // else the next child(i) sorts all rows
                 child = new HosterRow(row);
                 child->setData(ColName, kItemIdRole, it.key());
                 child->setData(ColName, kSourceKeyRole, e.key);
@@ -967,6 +992,8 @@ void HosterPanel::applySources(const QCborMap& sources)
             child->setText(ColSource, e.addressText());
             child->setToolTip(ColSource, tip);
         }
+        if (!existing.isEmpty())
+            m_sortHold.hold();
         qDeleteAll(existing);
     }
 }
@@ -1030,22 +1057,14 @@ void HosterPanel::upsert(const QCborMap& item)
     }
     fillRow(row, item);
     applyFilter(row);
-    if (m_bulkFill) {
-        // summed once at the end: per item it went over all the package's items
-        if (oldPackage != 0 && oldPackage != pkg)
-            m_bulkPackages.insert(oldPackage);
-        if (pkg != 0)
-            m_bulkPackages.insert(pkg);
-    } else {
-        if (oldPackage != 0 && oldPackage != pkg)
-            updatePackage(oldPackage);
-        if (pkg != 0)
-            updatePackage(pkg);
-    }
-    if (!m_bulkFill) {
-        updateFilterCounts();
-        updateProxyFeedback();
-    }
+    // summed once at the end, or when the loop turns (a burst of progress pushes):
+    // per item it went over all the package's items, and all items for the counts
+    if (oldPackage != 0 && oldPackage != pkg)
+        m_bulkPackages.insert(oldPackage);
+    if (pkg != 0)
+        m_bulkPackages.insert(pkg);
+    if (!m_bulkFill && !m_summaryTimer->isActive())
+        m_summaryTimer->start();
     if (askPassword)
         QMetaObject::invokeMethod(this, [this, id] { promptArchivePassword({id}); }, Qt::QueuedConnection);
 }
@@ -1055,9 +1074,9 @@ void HosterPanel::removeRow(qint64 id)
     const qint64 pkg = m_items.take(id).value(QStringLiteral("packageId")).toInteger();
     delete m_rows.take(id);
     if (pkg != 0)
-        updatePackage(pkg);
-    updateFilterCounts();
-    updateProxyFeedback();
+        m_bulkPackages.insert(pkg);
+    if (!m_summaryTimer->isActive())
+        m_summaryTimer->start();
 }
 
 QTreeWidgetItem* HosterPanel::packageRow(qint64 id, const QString& name)
@@ -2129,14 +2148,23 @@ void HosterPanel::applyProxyCache(const QCborArray& rows)
         const qint64 pkg = m_items.take(id).value(QStringLiteral("packageId")).toInteger();
         delete m_rows.take(id);
         if (pkg != 0)
-            updatePackage(pkg);
+            m_bulkPackages.insert(pkg);
     }
     m_bulkFill = bulk;
-    if (!bulk) {
-        updateBulkPackages();
-        updateFilterCounts();
-        updateProxyFeedback();
-    }
+    if (!bulk)
+        updateSummaries();
+}
+
+void HosterPanel::updateSummaries()
+{
+    m_summaryTimer->stop();
+    QElapsedTimer took;
+    took.start();
+    updateBulkPackages();
+    updateFilterCounts();
+    updateProxyFeedback();
+    // pushes that come one per loop turn: a long list is not summed for each
+    m_summaryTimer->setInterval(SortHold::paceMs(took.elapsed()));
 }
 
 void HosterPanel::updateBulkPackages()

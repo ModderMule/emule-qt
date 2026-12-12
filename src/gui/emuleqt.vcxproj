@@ -453,6 +453,7 @@
     <ClInclude Include="controls\BarShader.h" />
     <ClInclude Include="controls\PartBarPainter.h" />
     <ClInclude Include="controls\AbstractTableModel.h" />
+    <ClInclude Include="controls\ChangedRows.h" />
     <ClInclude Include="app\AppIcon.h" />
     <ClInclude Include="controls\TrayMeterIcon.h" />
     <ClInclude Include="utils\TaskbarProgress.h" />

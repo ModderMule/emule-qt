@@ -15,6 +15,7 @@
 #include "queue/UsenetHistory.h"
 #include "queue/UsenetQueueItem.h"
 #include "queue/UsenetQueueStore.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QFile>
 #include <QTest>
@@ -158,6 +159,7 @@ void tst_UsenetHistory::theHistorySurvivesARestart()
         QVERIFY(history.save());
     }
 
+    BackgroundFileWriter::instance().flush();
     QVERIFY(QFile::exists(UsenetHistory::historyPath()));
 
     UsenetHistory reloaded;

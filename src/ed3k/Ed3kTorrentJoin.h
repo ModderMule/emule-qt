@@ -208,6 +208,8 @@ private:
     /// A block of member @p index written into its file and handed on (ed3kBlock → pieces for
     /// BitTorrent). false: not written.
     bool takeBlock(const QString& id, int index, std::uint64_t offset, std::span<const std::byte> data);
+    /// Queued ed3k blocks of @p j's files dropped, a write in progress waited for.
+    void discardMemberWrites(const Join& j);
     /// takeBlock()'s write landed (@p error empty): the block goes to the join, its pieces to BitTorrent.
     void blockWritten(const QString& id, int index, std::uint64_t offset, std::uint32_t size, const QString& path,
                       const QString& error);

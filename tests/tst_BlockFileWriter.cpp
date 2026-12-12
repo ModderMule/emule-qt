@@ -9,6 +9,10 @@
 #include <QTest>
 #include <QThread>
 
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
+
 using namespace eMule;
 
 class TestBlockFileWriter : public QObject {
@@ -25,6 +29,8 @@ private slots:
     void remove_runsWhenTheWriterGoes();
     void discard_keepsAQueuedRemove();
     void sizeOf_tellsAfterTheQueuedOnes();
+    void remove_leavesNoBytesCounted();
+    void discard_closesTheFile();
 };
 
 void TestBlockFileWriter::write_landsInOrderThenTellsOnTheContextThread()
@@ -204,6 +210,64 @@ void TestBlockFileWriter::sizeOf_tellsAfterTheQueuedOnes()
     QCOMPARE(told, qint64(-2));   // never right away
     QTRY_COMPARE(told, qint64(4 * 1024 * 1024));
     QVERIFY(!otherThread);
+}
+
+// remove() under a write in progress left the dropped ones' bytes counted for good
+void TestBlockFileWriter::remove_leavesNoBytesCounted()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("b.part"));
+    BlockFileWriter w(this);
+    bool told = false;
+    for (int round = 0; round < 20; ++round) {
+        for (int i = 0; i < 16; ++i)
+            w.write(path, std::uint64_t(i) * 1048576, QByteArray(1048576, 'x'), {});
+        QVERIFY(w.queuedBytes() > 0 || w.queuedBytes(path) == 0);
+        (void)w.whenWritten(path, [&told](const QString&) { told = true; });
+        w.remove(path);
+        QVERIFY(w.queuedBytes(path) <= 1048576);   // at most the one in progress
+        w.flush(path);
+        QCOMPARE(w.queuedBytes(path), std::uint64_t(0));
+    }
+    QTest::qWait(50);
+    QVERIFY(!told);   // dropped with the writes
+    QCOMPARE(w.queuedBytes(), std::uint64_t(0));
+}
+
+// discard() while other jobs of the file or of another one are queued: not left open
+void TestBlockFileWriter::discard_closesTheFile()
+{
+#ifdef Q_OS_UNIX
+    const auto isOpen = [](const QString& path) {
+        struct stat want{};
+        if (::stat(QFile::encodeName(path).constData(), &want) != 0)
+            return false;
+        for (int fd = 0; fd < 256; ++fd) {
+            struct stat st{};
+            if (::fstat(fd, &st) == 0 && st.st_dev == want.st_dev && st.st_ino == want.st_ino)
+                return true;
+        }
+        return false;
+    };
+    QTemporaryDir dir;
+    const QString a = dir.filePath(QStringLiteral("a.part"));
+    const QString b = dir.filePath(QStringLiteral("b.part"));
+    BlockFileWriter w(this);
+    for (int round = 0; round < 50; ++round) {
+        for (int i = 0; i < 8; ++i) {
+            w.write(a, std::uint64_t(i) * 65536, QByteArray(65536, 'a'), {});
+            w.write(b, std::uint64_t(i) * 65536, QByteArray(65536, 'b'), {});
+        }
+        w.sizeOf(a, [](qint64) {});
+        QThread::usleep(unsigned(round * 10));
+        w.discard(a);
+        QVERIFY(!isOpen(a));
+        w.flush(b);
+        QVERIFY(!isOpen(b));
+    }
+#else
+    QSKIP("looks at file descriptors");
+#endif
 }
 
 QTEST_MAIN(TestBlockFileWriter)

@@ -144,8 +144,12 @@ inline void paintChunkDots(QPainter& painter, const QRect& rect, uint64_t fileSi
     const bool flat = useFlatBar();
     const QColor dot = flat ? QColor(128, 128, 128) : QColor(255, 255, 255);
     const double w = rect.width();
+    int lastX = rect.left() - 1;
     for (uint64_t i = partSize; i < fileSize; i += partSize) {
         const int x = rect.left() + int(double(i) * w / double(fileSize));
+        if (x == lastX)
+            continue;   // a big file has many parts per pixel
+        lastX = x;
         BarShader::fillBarRect(painter, QRect(x, rect.top(), 1, kProgressStripHeight), dot, flat,
                                barDepth3D());
     }

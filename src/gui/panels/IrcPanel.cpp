@@ -687,6 +687,7 @@ void IrcPanel::onChannelListed(const QString& channel, int userCount,
         && userCount < thePrefs.ircChannelFilter().section(QLatin1Char('|'), 1, 1).toInt())
         return;
 
+    m_channelSort.hold();
     auto* item = new SortableTreeItem(m_channelListWidget);
     item->setText(0, channel);
     item->setText(1, QString::number(userCount));
@@ -1097,6 +1098,7 @@ int IrcPanel::ensureChannelTab(const QString& name, IrcChannel::Type type)
         });
 
         m_channelListWidget = tree;
+        m_channelSort.setView(tree);
         ch.widget = tree;
 
         // right after Status: the ed3k rooms tabs may be there already (batch 12)
@@ -1243,6 +1245,14 @@ IrcChannel* IrcPanel::activeChannel()
 // Display helpers
 // ---------------------------------------------------------------------------
 
+/// Keeps as many lines as a log pane: channels ran for days without an end.
+static void appendHtmlTrimmed(QTextBrowser* browser, const QString& html)
+{
+    TextLinks::appendHtml(browser, html);
+    if (auto* log = qobject_cast<LogTextView*>(browser))
+        (void)log->trimTo(static_cast<int>(thePrefs.maxLogLines()));
+}
+
 void IrcPanel::appendToChannel(const QString& channel, const QString& html)
 {
     const QString key = channel.toLower();
@@ -1251,13 +1261,13 @@ void IrcPanel::appendToChannel(const QString& channel, const QString& html)
         return;
 
     if (it->log)
-        TextLinks::appendHtml(it->log, html);
+        appendHtmlTrimmed(it->log, html);
 }
 
 void IrcPanel::appendToStatus(const QString& html)
 {
     if (m_statusBrowser)
-        TextLinks::appendHtml(m_statusBrowser, html);
+        appendHtmlTrimmed(m_statusBrowser, html);
 }
 
 void IrcPanel::appendInfo(const QString& key, const QString& text, IrcRouting::LineColor color)

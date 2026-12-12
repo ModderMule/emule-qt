@@ -137,6 +137,9 @@ private:
     [[nodiscard]] static QString javaIn(const QString& home);
     void abortTransfer();
 
+    /// candidates() for a worker; @p sharedRuntime empty: none.
+    [[nodiscard]] static QStringList candidatesIn(const QString& prefPath, const QString& sharedRuntime, const QString& ownRuntime);
+
     QString m_baseDir;
     QString m_legacyDir;
     QString m_sharedDir;

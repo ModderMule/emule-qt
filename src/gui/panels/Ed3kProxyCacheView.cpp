@@ -61,17 +61,30 @@ Ed3kProxyCacheView::Ed3kProxyCacheView(QWidget* parent)
     layout->addWidget(m_list);
 }
 
+Ed3kProxyCacheView::~Ed3kProxyCacheView()
+{
+    holdPushes(false);
+}
+
 void Ed3kProxyCacheView::setIpcClient(IpcClient* ipc)
 {
     if (m_ipc)
         disconnect(m_ipc, nullptr, this, nullptr);
+    holdPushes(false);
     m_ipc = ipc;
+    m_hold = m_ipc ? m_ipc->pushGroupHold(Ipc::PushGroupHoster) : nullptr;
+    holdPushes(isVisible());
     if (!m_ipc)
         return;
     connect(m_ipc, &IpcClient::proxyCacheChanged, this, [this](const IpcMessage& msg) {
+        if (!isVisible())
+            return;   // the Hoster window's: fetched again on show
         showRows(msg.fieldMap(0).value(QStringLiteral("rows")).toArray());
     });
-    connect(m_ipc, &IpcClient::connected, this, &Ed3kProxyCacheView::refresh);
+    connect(m_ipc, &IpcClient::connected, this, [this] {
+        if (isVisible())
+            refresh();
+    });
 }
 
 void Ed3kProxyCacheView::refresh()
@@ -198,6 +211,27 @@ void Ed3kProxyCacheView::act(int action, const QString& link, qint64 size, const
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
+
+void Ed3kProxyCacheView::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    holdPushes(true);
+    refresh();
+}
+
+void Ed3kProxyCacheView::hideEvent(QHideEvent* event)
+{
+    QWidget::hideEvent(event);
+    holdPushes(false);
+}
+
+void Ed3kProxyCacheView::holdPushes(bool on)
+{
+    if (!m_hold || on == m_held)
+        return;
+    m_held = on;
+    m_hold(on);
+}
 
 void Ed3kProxyCacheView::onContextMenu(const QPoint& pos)
 {

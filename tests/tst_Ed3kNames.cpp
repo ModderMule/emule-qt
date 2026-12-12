@@ -825,6 +825,7 @@ void tst_Ed3kNames::theSiteCacheDropsTheOldestAndBrokenFiles()
     cache.putManifest(QStringLiteral("aa.bb"), "manifest");
     QCOMPARE(cache.manifest(QStringLiteral("aa.bb")), std::optional<QByteArray>("manifest"));
     // the totals come back after a restart
+    eMule::BackgroundFileWriter::instance().flush();   // writes are queued
     Ed3kSiteCache again(d.filePath(QStringLiteral("c")), 250);
     QCOMPARE(again.bytes(), cache.bytes());
     // a broken file: not sent, removed

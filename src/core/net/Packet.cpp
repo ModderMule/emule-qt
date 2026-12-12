@@ -67,6 +67,20 @@ Packet::Packet(const Packet& other)
         std::memcpy(pBuffer, other.pBuffer, size);
 }
 
+Packet::Packet(Packet&& other) noexcept
+    : pBuffer(std::exchange(other.pBuffer, nullptr))
+    , size(std::exchange(other.size, 0))
+    , statsPayload(other.statsPayload)
+    , opcode(other.opcode)
+    , prot(other.prot)
+    , m_completeBuffer(std::exchange(other.m_completeBuffer, nullptr))
+    , m_tempBuffer(std::exchange(other.m_tempBuffer, nullptr))
+    , m_packed(other.m_packed)
+    , m_fromPartFile(other.m_fromPartFile)
+{
+    std::memcpy(m_head, other.m_head, kPacketHeaderSize);
+}
+
 // ---------------------------------------------------------------------------
 // Packet — destructor
 // ---------------------------------------------------------------------------

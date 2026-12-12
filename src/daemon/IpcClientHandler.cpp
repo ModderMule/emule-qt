@@ -158,13 +158,27 @@ using namespace Ipc;
 
 namespace {
 
+/// Disk reads for requests. Own pool, never deleted: a listing stuck on an offline share
+/// neither takes the global pool's threads nor holds up the exit (a QThreadPool's dtor waits).
+QThreadPool& diskPool()
+{
+    static QThreadPool* pool = [] {
+        auto* p = new QThreadPool;
+        p->setMaxThreadCount(std::max(4, QThread::idealThreadCount()));
+        return p;
+    }();
+    return *pool;
+}
+
 /// Runs @p work on the pool and hands its result to @p reply on the core thread, if the
 /// handler still exists then. Folder reads off the core thread (#84).
 template <typename Work, typename Reply>
 void offCoreThread(IpcClientHandler* handler, Work work, Reply reply)
 {
-    QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(handler), work, reply] {
+    diskPool().start([self = QPointer<IpcClientHandler>(handler), work, reply] {
         auto result = work();
+        if (!QCoreApplication::instance())
+            return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, reply, result = std::move(result)] {
             if (self)
                 reply(*self, result);
@@ -177,8 +191,10 @@ void offCoreThread(IpcClientHandler* handler, Work work, Reply reply)
 template <typename Work, typename Land, typename Reply>
 void offCoreThread(IpcClientHandler* handler, Work work, Land land, Reply reply)
 {
-    QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(handler), work, land, reply] {
+    diskPool().start([self = QPointer<IpcClientHandler>(handler), work, land, reply] {
         auto result = work();
+        if (!QCoreApplication::instance())
+            return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, land, reply, result = std::move(result)]() mutable {
             land(result);   // may note what it did in the result
             if (self)
@@ -971,6 +987,8 @@ void IpcClientHandler::handleCancelDownload(const IpcMessage& msg)
 
 void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
 {
+    // [skipWaiting]: On Queue is off screen. A popular share has thousands waiting.
+    const bool withWaiting = !msg.fieldBool(0);
     QCborArray uploading;
     QCborArray waiting;
     std::vector<uint64> ed2kScores;   // per eD2K waiting row, for its rank
@@ -987,21 +1005,24 @@ void IpcClientHandler::handleGetUploads(const IpcMessage& msg)
             addSourceCounts(m, c->uploadFile(), sourceCounts);
             uploading.append(m);
         });
-        theApp.uploadQueue->forEachWaiting([&](UpDownClient* c) {
-            QCborMap m = toCbor(*c);
-            addSourceCounts(m, c->uploadFile(), sourceCounts);
-            waiting.append(m);
-            ed2kScores.push_back(c->queueScore());
-        });
+        if (withWaiting) {
+            theApp.uploadQueue->forEachWaiting([&](UpDownClient* c) {
+                QCborMap m = toCbor(*c);
+                addSourceCounts(m, c->uploadFile(), sourceCounts);
+                waiting.append(m);
+                ed2kScores.push_back(c->queueScore());
+            });
+        }
     }
     // the ed3k upload queue next to eD2K's (network "ed3k")
-    Ed3kUploadsBridge::appendRows(uploading, waiting);
+    Ed3kUploadsBridge::appendRows(uploading, waiting, withWaiting);
     const auto* da = DaemonApp::instance();
     if (const PowerShare* power = da && da->coreSession() ? da->coreSession()->powerShare() : nullptr) {
         addEd3kSourceCounts(uploading, *power, sourceCounts);
         addEd3kSourceCounts(waiting, *power, sourceCounts);
     }
-    addQueuePositions(uploading, waiting, ed2kScores);
+    if (withWaiting)
+        addQueuePositions(uploading, waiting, ed2kScores);
     // BitTorrent peers of joined torrents (btPeersInTransfers), all torrents in single transfer mode
     Ed3kUploadsBridge::appendNetworkUploading(uploading);
     QCborMap result;
@@ -1949,34 +1970,35 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
     const bool hasCursor = hexToHash(msg.fieldString(0), afterHash);
     const qint64 limit = std::max<qint64>(msg.fieldInt(1), 0);
 
-    // Collected under the map lock, built outside it.
-    std::vector<KnownFile*> all;
-    std::unordered_set<MD4Key> seen;
+    const auto less = [](const uint8* a, const uint8* b) { return std::memcmp(a, b, 16) < 0; };
+
+    // Collected under the map lock, built outside it. Only what lies behind the cursor:
+    // was: every page gathered, deduplicated and sorted the whole share.
+    std::vector<KnownFile*> rest;
+    qint64 total = 0;
     const auto collect = [&](KnownFile* kf) {
-        if (seen.insert(MD4Key(kf->fileHash())).second)
-            all.push_back(kf);
+        ++total;
+        if (!hasCursor || less(afterHash, kf->fileHash()))
+            rest.push_back(kf);
     };
     if (theApp.sharedFileList)
         theApp.sharedFileList->forEachFile(collect);
     // Also include PartFiles with at least some completed data
     if (theApp.downloadQueue) {
         for (auto* pf : theApp.downloadQueue->files()) {
-            if (static_cast<uint64>(pf->completedSize()) > 0)
+            // a shared one was in the map walk already
+            if (static_cast<uint64>(pf->completedSize()) > 0
+                && !(theApp.sharedFileList && theApp.sharedFileList->getFileByID(pf->fileHash())))
                 collect(pf);
         }
     }
 
-    const auto less = [](const uint8* a, const uint8* b) { return std::memcmp(a, b, 16) < 0; };
-    std::ranges::sort(all, [&](const KnownFile* a, const KnownFile* b) {
-        return less(a->fileHash(), b->fileHash());
-    });
-    auto first = all.begin();
-    if (hasCursor) {
-        first = std::upper_bound(all.begin(), all.end(), afterHash,
-            [&](const uint8* hash, const KnownFile* f) { return less(hash, f->fileHash()); });
-    }
-    const auto remaining = static_cast<qint64>(all.end() - first);
+    const auto byHash = [&](const KnownFile* a, const KnownFile* b) { return less(a->fileHash(), b->fileHash()); };
+    const auto remaining = static_cast<qint64>(rest.size());
     const qint64 count = limit > 0 ? std::min(limit, remaining) : remaining;
+    if (count < remaining)
+        std::ranges::nth_element(rest, rest.begin() + count, byHash);
+    std::ranges::sort(rest.begin(), rest.begin() + count, byHash);
 
     // One pass over the upload queue and one resolution of the share rules for the
     // whole reply, not one of each per file.
@@ -1985,7 +2007,7 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
         ? theApp.sharedFileList->shareRules() : SharedFileList::ShareRules{};
 
     QCborArray files;
-    for (auto it = first; it != first + count; ++it) {
+    for (auto it = rest.begin(); it != rest.begin() + count; ++it) {
         const auto loadIt = loads.find(MD4Key((*it)->fileHash()));
         files.append(sharedFileRow(*it, rules, loadIt != loads.end() ? loadIt->second : SharedFileLoad{}));
     }
@@ -1993,7 +2015,7 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
     QCborMap result;
     result.insert(QStringLiteral("files"), files);
     result.insert(QStringLiteral("more"), count < remaining);
-    result.insert(QStringLiteral("total"), static_cast<qint64>(all.size()));
+    result.insert(QStringLiteral("total"), total);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(result)));
 }
 
@@ -2135,12 +2157,14 @@ void IpcClientHandler::handleGetEd2kLink(const IpcMessage& msg)
     const bool html       = msg.fieldBool(3);
     // Optional, newer GUIs: a line of media info under each HTML link
     const bool mediaInfo  = html && msg.fieldCount() > 4 && msg.fieldBool(4);
+    constexpr qsizetype kMediaLineReserve = 1024;   // bytes of the reply kept for one
     int mediaBudget = 100;   // files read for it; each read is bounded (kMediaReadBudget)
 
     // One entry per requested hash, empty for anything we cannot resolve: the selection
     // moves under the GUI between its poll and this reply, and failing the whole batch over
     // one stale row would blank a list of otherwise good links.
-    QCborArray links;
+    QStringList links;
+    QList<std::pair<qsizetype, QString>> mediaFiles;   // link index, path
     qsizetype budget = 8 * 1024 * 1024;   // hard stop well inside Ipc::MaxPayloadSize
     int taken = 0;
 
@@ -2169,21 +2193,36 @@ void IpcClientHandler::handleGetEd2kLink(const IpcMessage& msg)
             const auto* known = dynamic_cast<const KnownFile*>(file);
             if (known && !dynamic_cast<const PartFile*>(file)) {
                 --mediaBudget;
-                MediaInfo mi;
-                if (extractMediaInfo(known->filePath(), mi)) {
-                    if (const QString summary = mediaInfoSummary(mi); !summary.isEmpty())
-                        link += QStringLiteral("<br><small>%1</small>").arg(summary.toHtmlEscaped());
-                }
+                mediaFiles.append({links.size(), known->filePath()});
+                budget -= kMediaLineReserve;
             }
         }
         budget -= link.size();
         links.append(link);
     }
 
-    QCborArray result;
-    result.append(links);
-    result.append(!ownLinkSourceHints().empty());   // global state — one answer per batch
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(result)));
+    const bool hints = !ownLinkSourceHints().empty();   // global state — one answer per batch
+    const auto answer = [seqId = msg.seqId(), hints](IpcClientHandler& self, const QStringList& all) {
+        self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(QCborArray{QCborArray::fromStringList(all), hints})));
+    };
+    if (mediaFiles.isEmpty()) {
+        answer(*this, links);
+        return;
+    }
+    // was: up to 100 files read on the core thread
+    offCoreThread(this,
+        [links, mediaFiles] {
+            QStringList all = links;
+            for (const auto& [index, path] : mediaFiles) {
+                MediaInfo mi;
+                if (!extractMediaInfo(path, mi))
+                    continue;
+                if (const QString summary = mediaInfoSummary(mi); !summary.isEmpty())
+                    all[index] += QStringLiteral("<br><small>%1</small>").arg(summary.toHtmlEscaped());
+            }
+            return all;
+        },
+        answer);
 }
 
 void IpcClientHandler::handleReloadIPFilter(const IpcMessage& msg)
@@ -4232,7 +4271,7 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
     const QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
     // off the core thread: a NAS folder can take a while (#84)
-    QThreadPool::globalInstance()->start([self, seqId, path, tree] {
+    diskPool().start([self, seqId, path, tree] {
         QCborArray rows;
         bool found = true;
         if (path.isEmpty()) {
@@ -4273,7 +4312,7 @@ void IpcClientHandler::handleCheckFolders(const IpcMessage& msg)
     const QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
     // off the core thread: a sleeping disk takes seconds
-    QThreadPool::globalInstance()->start([self, seqId, paths] {
+    diskPool().start([self, seqId, paths] {
         QCborArray states;
         for (const QString& p : paths)
             states.append(static_cast<int>(pathState(p)));
@@ -4338,7 +4377,7 @@ void IpcClientHandler::handleListenIpcAddress(const IpcMessage& msg)
     }
     // A name: its own addresses plus loopback, as at start. DNS off the core thread.
     const QPointer<IpcClientHandler> self(this);
-    QThreadPool::globalInstance()->start([self, value, apply, reply] {
+    diskPool().start([self, value, apply, reply] {
         const auto own = OwnAddress::ownBindAddressesOf(value, thePrefs.ipcListenTemporaryIpv6());
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, value, own, apply, reply] {
             if (!self)
@@ -4380,7 +4419,7 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
     };
     const QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
-    QThreadPool::globalInstance()->start([self, seqId, dirPath] {
+    diskPool().start([self, seqId, dirPath] {
         std::optional<QList<Row>> rows;   // none: no such folder
         if (const QDir dir(dirPath); dir.exists()) {
             rows.emplace();
@@ -4515,10 +4554,13 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
     const QString hash = msg.fieldString(0);
     // an ed3k download (its root, 64 hex): the General page's fields
     if (hash.size() == 64) {
-        if (auto details = Ed3kDownloadsBridge::detailsOf(hash, msg.fieldCount() > 1 && msg.fieldBool(1)))
-            sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(*details)));
-        else
-            sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Download not found")));
+        Ed3kDownloadsBridge::detailsOf(hash, msg.fieldCount() > 1 && msg.fieldBool(1), this,
+            [this, seqId = msg.seqId()](const std::optional<QCborMap>& details) {
+                if (details)
+                    sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(*details)));
+                else
+                    sendMessage(IpcMessage::makeError(seqId, 404, QStringLiteral("Download not found")));
+            });
         return;
     }
     if (!theApp.downloadQueue) {
@@ -4557,8 +4599,8 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
         pf->filePath().isEmpty() ? pf->partDataPath() : pf->filePath());
     details.insert(QLatin1StringView("a4afSourceCount"), static_cast<qint64>(pf->a4afSourceCount()));
     // The rest of MFC's General page (FileDetailDialogInfo.cpp:132-320)
-    details.insert(QLatin1StringView("sizeOnDisk"),
-        static_cast<qint64>(diskFileSize(pf->filePath().isEmpty() ? pf->partDataPath() : pf->filePath())));
+    // sizeOnDisk: added off the core thread below, a stat can wait for a sleeping disk
+    const QString dataPath = pf->filePath().isEmpty() ? pf->partDataPath() : pf->filePath();
     details.insert(QLatin1StringView("partCount"),          static_cast<qint64>(pf->partCount()));
     details.insert(QLatin1StringView("availablePartCount"), static_cast<qint64>(pf->availablePartCount()));
     details.insert(QLatin1StringView("md4HashsetAvailable"),  pf->fileIdentifier().hasExpectedMD4HashCount());
@@ -4578,7 +4620,12 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
         details.insert(QLatin1StringView("aichHash"),
             pf->aichRecoveryHashSet().getMasterHash().getString());
     if (generalOnly) {
-        sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
+        offCoreThread(this, [dataPath] { return diskFileSize(dataPath); },
+            [seqId = msg.seqId(), details](IpcClientHandler& self, uint64 onDisk) {
+                QCborMap reply = details;
+                reply.insert(QLatin1StringView("sizeOnDisk"), static_cast<qint64>(onDisk));
+                self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(reply)));
+            });
         return;
     }
 
@@ -4677,28 +4724,27 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
     // Media Info from the .part itself once its head is on disk (MFC FileInfoDialog.cpp:801,
     // 16 KiB): the bytes sit at their file offsets, so the readers work on it. Off the core
     // thread, the .part may live on a slow disk (#235).
-    if (pf->status() != PartFileStatus::Complete && pf->isCompleteBDSafe(0, 16 * 1024 - 1)) {
-        const QString dataPath = pf->filePath().isEmpty() ? pf->partDataPath() : pf->filePath();
-        const auto size = static_cast<uint64>(pf->fileSize());
-        offCoreThread(this,
-            [dataPath, size] {
-                std::optional<MediaInfo> mi(std::in_place);
+    const bool readMedia = pf->status() != PartFileStatus::Complete && pf->isCompleteBDSafe(0, 16 * 1024 - 1);
+    const auto size = static_cast<uint64>(pf->fileSize());
+    offCoreThread(this,
+        [dataPath, size, readMedia] {
+            std::optional<MediaInfo> mi;
+            if (readMedia) {
+                mi.emplace();
                 if (!extractMediaInfo(dataPath, *mi))
                     mi.reset();
                 else
                     mi->fileSize = size;   // the .part on disk may be shorter
-                return mi;
-            },
-            [seqId = msg.seqId(), details](IpcClientHandler& self, const std::optional<MediaInfo>& mi) {
-                QCborMap reply = details;
-                if (mi)
-                    insertMediaInfoFields(reply, *mi);
-                self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(reply)));
-            });
-        return;
-    }
-
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
+            }
+            return std::pair(static_cast<qint64>(diskFileSize(dataPath)), mi);
+        },
+        [seqId = msg.seqId(), details](IpcClientHandler& self, const std::pair<qint64, std::optional<MediaInfo>>& read) {
+            QCborMap reply = details;
+            reply.insert(QLatin1StringView("sizeOnDisk"), read.first);
+            if (read.second)
+                insertMediaInfoFields(reply, *read.second);
+            self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(reply)));
+        });
 }
 
 // ---------------------------------------------------------------------------

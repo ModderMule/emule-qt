@@ -47,6 +47,9 @@ public:
     [[nodiscard]] bool isRunning() const;
     /// A torrent of the last run, still on its way in (async add at start): no row yet.
     [[nodiscard]] bool isResuming(const QString& id) const;
+    /// start() reads the resume files on a worker; the torrents come after it returns
+    /// (isResuming() is true for any id until then). Off: read in start() (tests).
+    void setBackgroundResumeReads(bool on);
 
     /// New settings while running. PEX changes when the session starts again.
     void applySettings(const BtSettings& settings);
@@ -143,6 +146,8 @@ public:
     /// The rows as of the last status update (≤ 1 s old); candidates left out.
     [[nodiscard]] QList<BtTorrentRow> torrents() const;
     [[nodiscard]] std::optional<BtTorrentRow> torrent(const QString& id) const;
+    /// torrents() without a copy, i2pMode not filled in: sums over all rows
+    void forEachTorrent(const std::function<void(const BtTorrentRow&)>& fn) const;
     /// Detail queries answer from the last libtorrent answer and ask for a new one: the
     /// first call may be empty, the next (≤ 1 s) has it. Never waits for libtorrent's thread.
     [[nodiscard]] QList<BtFileRow> files(const QString& id) const;

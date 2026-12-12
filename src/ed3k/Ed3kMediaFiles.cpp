@@ -8,6 +8,7 @@
 
 #include "net/GuardedNetworkAccessManager.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -331,6 +332,9 @@ void Ed3kMediaFiles::setPinned(std::set<ffi::Root> roots)
 
 void Ed3kMediaFiles::setOffer(const ffi::Root& root, const QString& url, const QString& hashesUrl)
 {
+    // the same again (the seeds' tick): told already, shareFile() tells it to a new engine
+    if (const auto it = m_offers.find(root); it == m_offers.end() ? url.isEmpty() : it->second.url == url && it->second.hashes == hashesUrl)
+        return;
     if (url.isEmpty())
         m_offers.erase(root);
     else
@@ -359,6 +363,12 @@ std::vector<std::uint64_t> Ed3kMediaFiles::wantedBlocks(const Download& d) const
         if (!f->got[i])
             wanted.push_back(std::uint64_t(i) * kBlock);
     return wanted;
+}
+
+bool Ed3kMediaFiles::writesBehind(const Download& d) const
+{
+    ffi::Root root;
+    return fetchingOf(d.member, &root) && m_writer.queuedBytes(pathOf(root, kPart)) >= kHttpQueueMax;
 }
 
 void Ed3kMediaFiles::onFileBlock(const Download& d, const ffi::event::Block& b)
@@ -847,6 +857,8 @@ void Ed3kMediaFiles::onHttpData(const ffi::Root& root)
                 return;
             if (!error.isEmpty())
                 abandon(root, error);
+            else if (again->second.reply->isFinished())
+                onHttpDone(root);   // the rest, which waited for the disk
             else
                 onHttpData(root);   // room again
         });
@@ -869,8 +881,8 @@ void Ed3kMediaFiles::onHttpDone(const ffi::Root& root)
     if (again == m_fetching.end() || again->second.reply != reply)
         return;
     if (reply->bytesAvailable() > 0) {
-        // the rest waits for the disk: done once read (the write callback reads on)
-        QTimer::singleShot(50, this, [this, root] { onHttpDone(root); });
+        // the rest waits for the disk: a write queued calls here again
+        // was: asked every 50 ms
         return;
     }
     Fetching& f = again->second;
@@ -919,7 +931,7 @@ void Ed3kMediaFiles::verifyWhole(const ffi::Root& root, std::function<void(std::
             if (cancel->load() || !self)
                 return;
             QMetaObject::invokeMethod(
-                self.data(),
+                QCoreApplication::instance(),
                 [self, then = std::move(then), blob = std::move(blob)]() mutable {
                     if (self)
                         then(std::move(blob));

@@ -14,6 +14,8 @@
 #include "utils/ArgStr.h"
 
 #include <QCoreApplication>
+#include <QPointer>
+#include <QThreadPool>
 #include <QDateTime>
 #include <QDir>
 #include <QDnsLookup>
@@ -38,6 +40,8 @@ const QString kMediaOwner = QStringLiteral("media");
 const QString kListsFile = QStringLiteral("name-lists.dat");
 const QString kPetnamesFile = QStringLiteral("name-petnames.dat");
 /// websites kept across restarts (§6.4, Ed3kSiteCache)
+/// members smaller than this are read and hashed in place (a ms or two)
+constexpr std::uint64_t kPreloadMin = 1024 * 1024;
 const QString kSiteCacheDir = QStringLiteral("site-cache");
 /// pinned set versions for the media server (chaintube.md §5.6)
 const QString kMediaCacheDir = QStringLiteral("media-cache");
@@ -581,6 +585,38 @@ std::optional<QByteArray> Ed3kNames::siteMember(const ffi::Root& root)
     return m_members.back().second;
 }
 
+bool Ed3kNames::preloadSiteMember(const ffi::Root& root)
+{
+    if (m_preloading.contains(root))
+        return true;
+    if (downloadOf(root) || std::ranges::any_of(m_members, [&](const auto& m) { return m.first == root; }))
+        return false;
+    const bool media = !m_cache->hasMember(root);
+    Ed3kSiteCache& cache = media ? *m_mediaCache : *m_cache;
+    if (cache.memberSize(root) < kPreloadMin)
+        return false;
+    const QString path = cache.memberPath(root);
+    if (path.isEmpty())
+        return false;
+    m_preloading.insert(root);
+    m_session.readPool(path).start([self = QPointer<Ed3kNames>(this), root, media, path] {
+        auto data = Ed3kSiteCache::readVerified(path, root);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, root, media, data = std::move(data)] {
+                if (!self || !self->m_preloading.erase(root))
+                    return;
+                if (data)
+                    self->keepMember(root, *data, true);
+                else
+                    (media ? self->m_mediaCache : self->m_cache)->dropMember(root);
+                emit self->siteMemberReady(toBytes(root.bytes));
+            },
+            Qt::QueuedConnection);
+    });
+    return true;
+}
+
 std::optional<QByteArray> Ed3kNames::siteMemberRange(const ffi::Root& root, std::uint64_t offset, std::uint64_t len)
 {
     if (len == 0)
@@ -623,6 +659,11 @@ void Ed3kNames::setMediaCacheMax(std::uint64_t bytes)
 QByteArray Ed3kNames::pinnedManifest(const ffi::Root& b3)
 {
     return m_mediaCache->manifest(pinnedKey(b3)).value_or(QByteArray());
+}
+
+bool Ed3kNames::hasPinnedManifest(const ffi::Root& b3) const
+{
+    return m_mediaCache->hasManifest(pinnedKey(b3));
 }
 
 bool Ed3kNames::followPinned(const ffi::Key32& key, const QByteArray& id, const ffi::Root& b3, std::uint64_t sz)

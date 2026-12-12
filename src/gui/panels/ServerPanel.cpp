@@ -876,8 +876,19 @@ QWidget* ServerPanel::createControlsPanel()
 // My Info refresh
 // ---------------------------------------------------------------------------
 
+void ServerPanel::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    if (m_myInfoStale)
+        refreshMyInfo();
+}
+
 void ServerPanel::refreshMyInfo()
 {
+    // pushes come several times a second: the page is made when somebody sees it
+    m_myInfoStale = !isVisible();
+    if (m_myInfoStale)
+        return;
     // Format Kad-style IP (first octet in MSB, same as QHostAddress) to dotted string
     auto fmtIP = [](uint32_t ip) -> QString {
         return QHostAddress(static_cast<quint32>(ip)).toString();

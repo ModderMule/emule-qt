@@ -12,6 +12,7 @@
 #include "SharedFileOrigins.h"
 #include "net/BindAddress.h"
 
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QSet>
@@ -53,7 +54,7 @@ class AutoUpdater;
 class I2pRouter;
 
 namespace usenet { class UsenetSession; }
-namespace bt { class BtSession; class BtWatchFolder; struct BtSettings; }
+namespace bt { class BtSession; class BtWatchFolder; struct BtSavedTorrent; struct BtSettings; }
 namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
@@ -188,7 +189,12 @@ private:
     void applyI2pHttpRoute();
     /// BitTorrent off: the share guard learns the torrents from their resume data, so
     /// btShareMode and unfinished files still keep them out of the eD2K / ed3k share.
+    /// Resume files read on a worker; dropped when BitTorrent started meanwhile.
     void guardSavedTorrents();
+#ifdef EMULE_HAVE_BITTORRENT
+    /// guardSavedTorrents()' read back: the guard learns @p saved, the share follows
+    void guardTorrents(const QList<bt::BtSavedTorrent>& saved);
+#endif
 
     /// Start, stop or restart the ed3k node after an ed3k* preference moved.
     /// Reached through IpcServer::ed3kConfigChanged.

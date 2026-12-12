@@ -22,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <thread>
 
 class QFile;
@@ -62,6 +63,8 @@ public:
     void sizeOf(const QString& path, Sized sized);
     /// Bytes queued or being written for @p path.
     [[nodiscard]] std::uint64_t queuedBytes(const QString& path) const;
+    /// Bytes queued or being written for every path.
+    [[nodiscard]] std::uint64_t queuedBytes() const;
 
 private:
     enum class Kind : std::uint8_t {
@@ -69,6 +72,7 @@ private:
         Barrier,   ///< no write: done() once the ones before it landed
         Remove,
         Size,
+        Close,     ///< discard(): the open file let go of
     };
     struct Job {
         QString path;
@@ -87,6 +91,7 @@ private:
     /// Runs @p job, lock not held; the error, empty: done. @p size: what a Size job found.
     QString runJob(const Job& job, qint64& size);
     [[nodiscard]] bool queued(const QString& path) const;   ///< lock held
+    [[nodiscard]] bool queuedWrite(const QString& path) const;   ///< lock held: a Write only
 
     QObject* m_context;   ///< owns this writer (outlives the worker)
     mutable std::mutex m_mutex;
@@ -95,6 +100,8 @@ private:
     std::deque<Job> m_jobs;
     std::map<QString, std::uint64_t> m_bytes;   ///< queued + writing, by path
     std::optional<QString> m_writing;
+    std::uint64_t m_writingBytes = 0;   ///< of the job running now
+    std::set<QString> m_open;           ///< paths of m_files, for discard()
     bool m_stop = false;
     // worker only: files with writes queued, closed once none are
     std::map<QString, std::unique_ptr<QFile>> m_files;

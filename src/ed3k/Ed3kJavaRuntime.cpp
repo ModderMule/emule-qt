@@ -9,6 +9,7 @@
 #include "utils/Log.h"
 #include "utils/SafeRemove.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -25,6 +26,7 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <ranges>
@@ -101,13 +103,30 @@ bool Ed3kJavaRuntime::locate(const QString& prefPath)
     adoptInstance();
     m_info.reset();
     m_verifyInstall = false;
-    m_queue = candidates(prefPath);
+    m_queue.clear();
     setState(State::Probing);
-    probeNext();
+    // java_home, the registry and 30 folders: not on the main thread
+    const QString shared = m_sharedDir.isEmpty() ? QString() : sharedRuntimeDir();
+    QThreadPool::globalInstance()->start([self = QPointer<Ed3kJavaRuntime>(this), prefPath, shared, own = instanceRuntimeDir()] {
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, found = candidatesIn(prefPath, shared, own)] {
+                if (!self || self->m_state != State::Probing)
+                    return;
+                self->m_queue = found;
+                self->probeNext();
+            },
+            Qt::QueuedConnection);
+    });
     return true;
 }
 
 QStringList Ed3kJavaRuntime::candidates(const QString& prefPath) const
+{
+    return candidatesIn(prefPath, m_sharedDir.isEmpty() ? QString() : sharedRuntimeDir(), instanceRuntimeDir());
+}
+
+QStringList Ed3kJavaRuntime::candidatesIn(const QString& prefPath, const QString& sharedRuntime, const QString& ownRuntime)
 {
     QStringList out;
     const auto add = [&out](const QString& path) {
@@ -118,9 +137,9 @@ QStringList Ed3kJavaRuntime::candidates(const QString& prefPath) const
             out << clean;
     };
     add(prefPath);
-    if (!m_sharedDir.isEmpty())
-        add(javaIn(sharedRuntimeDir()));
-    add(javaIn(instanceRuntimeDir()));
+    if (!sharedRuntime.isEmpty())
+        add(javaIn(sharedRuntime));
+    add(javaIn(ownRuntime));
     const QString javaHome = QProcessEnvironment::systemEnvironment().value(QStringLiteral("JAVA_HOME"));
     if (!javaHome.isEmpty())
         add(QDir(javaHome).filePath(QStringLiteral("bin/") + exe(QStringLiteral("java"))));
@@ -539,17 +558,33 @@ void Ed3kJavaRuntime::unpackDone(bool ok)
     removeDirTree(tmp);
     if (!installed)
         return;
-#ifdef Q_OS_MACOS
-    // downloaded by us, not a browser: no quarantine flag is expected; drop one anyway
-    QProcess::execute(QStringLiteral("xattr"), {QStringLiteral("-dr"), QStringLiteral("com.apple.quarantine"), runtimeDir()});
-#endif
     logHoster(QStringLiteral("hoster: Java runtime installed at %1").arg(runtimeDir()));
     // only the new one: a failing one must end in Failed, not Missing (a new fetch)
     m_info.reset();
     m_queue = {javaIn(runtimeDir())};
     m_verifyInstall = true;
     setState(State::Probing);
+#ifdef Q_OS_MACOS
+    // downloaded by us, not a browser: no quarantine flag is expected; drop one anyway
+    // was: QProcess::execute, the main thread waited for it
+    auto* p = new QProcess(this);
+    m_tar = p;   // ended as the unpacker is
+    connect(p, &QProcess::finished, this, [this, p] {
+        m_tar = nullptr;
+        p->deleteLater();
+        probeNext();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        m_tar = nullptr;
+        p->deleteLater();
+        probeNext();
+    });
+    p->start(QStringLiteral("xattr"), {QStringLiteral("-dr"), QStringLiteral("com.apple.quarantine"), runtimeDir()});
+#else
     probeNext();
+#endif
 }
 
 bool Ed3kJavaRuntime::installTree(const QString& home)

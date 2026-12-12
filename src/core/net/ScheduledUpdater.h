@@ -26,7 +26,7 @@ public:
     /// Stop the tick and abort a running download (its callback still fires).
     virtual void stop();
 
-    [[nodiscard]] bool isRunning() const { return m_job && !m_job->isFinished(); }
+    [[nodiscard]] bool isRunning() const { return m_staging || (m_job && !m_job->isFinished()); }
 
     /// Run when due and not backing off.
     virtual void checkSchedule() = 0;
@@ -42,6 +42,7 @@ protected:
 
     /// The running download, from HttpFileDownload::fetch(this, ...).
     QPointer<HttpDownloadJob> m_job;
+    bool m_staging = false;   ///< a finished download is being written on a worker
 
 private:
     QTimer m_timer;

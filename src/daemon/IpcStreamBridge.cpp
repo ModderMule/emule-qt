@@ -17,6 +17,7 @@
 #include "webserver/WebServer.h"
 
 #include <QCborMap>
+#include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <utility>
 
 namespace eMule::IpcStreamBridge {
 
@@ -47,21 +49,29 @@ struct Source {
     qint64 availableEnd = 0;   ///< readable up to here (seeking on and unfinished)
     bool complete = false;
     bool seekable = false;     ///< bytes are waited for and fetched first
+    bool statIt = false;       ///< size not read yet: the pool does (measured)
 };
 
 Source fromFile(const QString& path, const QString& name, bool complete)
 {
     Source s;
-    const QFileInfo fi(path);
-    if (path.isEmpty() || !fi.exists())
-        return s;
-    s.found = true;
+    s.found = !path.isEmpty();
     s.path = path;
     s.name = name;
-    s.size = fi.size();
-    s.availableEnd = s.size;
     s.complete = complete;
+    s.statIt = s.found;
     return s;
+}
+
+/// Reads what fromFile() left out; pool
+void measure(Source& s)
+{
+    if (!std::exchange(s.statIt, false))
+        return;
+    const QFileInfo fi(s.path);
+    s.found = fi.exists();
+    s.size = s.found ? fi.size() : 0;
+    s.availableEnd = s.size;
 }
 
 /// ed3k download by its 64-hex root
@@ -138,48 +148,74 @@ IpcMessage failure(int seqId, const QString& error)
     return IpcMessage::makeResult(seqId, false, QCborMap{{QStringLiteral("error"), error}});
 }
 
-void handleStat(const IpcMessage& msg, const QObject* owner, const Reply& reply)
+IpcMessage statAnswer(int seqId, const Source& s)
 {
-    const Source s = resolve(msg.fieldString(0), 0, owner);
-    if (!s.found) {
-        reply(failure(msg.seqId(), QStringLiteral("File not found")));
-        return;
-    }
-    reply(IpcMessage::makeResult(msg.seqId(), true, QCborMap{
+    if (!s.found)
+        return failure(seqId, QStringLiteral("File not found"));
+    return IpcMessage::makeResult(seqId, true, QCborMap{
         {QStringLiteral("name"), s.name},
         {QStringLiteral("size"), s.size},
         {QStringLiteral("complete"), s.complete},
         {QStringLiteral("seekable"), s.seekable},
-    }));
+    });
 }
 
-/// Reads [offset, offset+len) in the pool, answers on @p owner's thread
-void readAndReply(const Source& s, qint64 offset, qint64 len, int seqId, QObject* owner, const Reply& reply)
+IpcMessage dataAnswer(int seqId, const Source& s, const QByteArray& data, bool waiting = false)
 {
-    QThreadPool::globalInstance()->start([s, offset, len, seqId, guard = QPointer(owner), reply] {
-        QByteArray data;
-        QString error;
+    QCborMap m{
+        {QStringLiteral("data"), data},
+        {QStringLiteral("size"), s.size},
+        {QStringLiteral("availableEnd"), s.availableEnd},
+        {QStringLiteral("complete"), s.complete},
+    };
+    if (waiting)
+        m.insert(QStringLiteral("waiting"), true);
+    return IpcMessage::makeResult(seqId, true, m);
+}
+
+/// Builds the answer in the pool, sends it on the core thread while @p owner lives
+template <typename Make>
+void answerFromPool(QObject* owner, const Reply& reply, Make make)
+{
+    QThreadPool::globalInstance()->start([guard = QPointer(owner), reply, make = std::move(make)] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [guard, reply, answer = make()] {
+            if (guard)
+                reply(answer);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void handleStat(const IpcMessage& msg, QObject* owner, const Reply& reply)
+{
+    const Source s = resolve(msg.fieldString(0), 0, owner);
+    if (!s.statIt) {
+        reply(statAnswer(msg.seqId(), s));
+        return;
+    }
+    answerFromPool(owner, reply, [s, seqId = msg.seqId()] {
+        Source m = s;
+        measure(m);
+        return statAnswer(seqId, m);
+    });
+}
+
+/// Reads up to @p len bytes at @p offset in the pool
+void readAndReply(const Source& source, qint64 offset, qint64 len, int seqId, QObject* owner, const Reply& reply)
+{
+    answerFromPool(owner, reply, [source, offset, len, seqId] {
+        Source s = source;
+        measure(s);
+        if (!s.found)
+            return failure(seqId, QStringLiteral("File not found"));
+        const qint64 readable = s.availableEnd - offset;
+        if (readable <= 0)   // past the end: empty, not an error (a player probing the tail)
+            return dataAnswer(seqId, s, {}, s.size <= 0);
         QFile f(s.path);
         if (!f.open(QIODevice::ReadOnly))
-            error = f.errorString();
-        else if (!f.seek(offset))
-            error = QStringLiteral("Seek failed");
-        else
-            data = f.read(len);
-        QMetaObject::invokeMethod(guard.data(), [s, seqId, guard, reply, data = std::move(data), error] {
-            if (!guard)
-                return;
-            if (!error.isEmpty()) {
-                reply(failure(seqId, error));
-                return;
-            }
-            reply(IpcMessage::makeResult(seqId, true, QCborMap{
-                {QStringLiteral("data"), data},
-                {QStringLiteral("size"), s.size},
-                {QStringLiteral("availableEnd"), s.availableEnd},
-                {QStringLiteral("complete"), s.complete},
-            }));
-        }, Qt::QueuedConnection);
+            return failure(seqId, f.errorString());
+        if (!f.seek(offset))
+            return failure(seqId, QStringLiteral("Seek failed"));
+        return dataAnswer(seqId, s, f.read(std::min(len, readable)));
     });
 }
 
@@ -199,29 +235,21 @@ void tryRead(const std::shared_ptr<Wait>& w, QObject* owner, const Reply& reply)
         reply(failure(w->seqId, QStringLiteral("File not found")));
         return;
     }
-    if (w->offset >= s.size && s.size > 0) {
-        // past the end: empty, not an error (a player probing the tail)
-        reply(IpcMessage::makeResult(w->seqId, true, QCborMap{
-            {QStringLiteral("data"), QByteArray()},
-            {QStringLiteral("size"), s.size},
-            {QStringLiteral("availableEnd"), s.availableEnd},
-            {QStringLiteral("complete"), s.complete},
-        }));
+    if (s.statIt) {
+        readAndReply(s, w->offset, w->len, w->seqId, owner, reply);
         return;
     }
-    const qint64 readable = s.availableEnd - w->offset;
-    if (readable > 0) {
-        readAndReply(s, w->offset, std::min(w->len, readable), w->seqId, owner, reply);
+    if (w->offset >= s.size && s.size > 0) {
+        // past the end: empty, not an error (a player probing the tail)
+        reply(dataAnswer(w->seqId, s, {}));
+        return;
+    }
+    if (s.availableEnd > w->offset) {
+        readAndReply(s, w->offset, w->len, w->seqId, owner, reply);
         return;
     }
     if (!s.seekable || w->clock.elapsed() >= kWaitMaxMs) {
-        reply(IpcMessage::makeResult(w->seqId, true, QCborMap{
-            {QStringLiteral("data"), QByteArray()},
-            {QStringLiteral("size"), s.size},
-            {QStringLiteral("availableEnd"), s.availableEnd},
-            {QStringLiteral("complete"), s.complete},
-            {QStringLiteral("waiting"), true},
-        }));
+        reply(dataAnswer(w->seqId, s, {}, true));
         return;
     }
     // bytes asked for first (playFrom); look again soon

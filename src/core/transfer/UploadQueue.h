@@ -399,6 +399,8 @@ private:
     uint32 m_failedUpCount = 0;
     uint32 m_totalUploadTime = 0;   // seconds, successful sessions only
     uint64 m_lastStartUpload = 0;
+    uint64 m_noCandidateUntil = 0;         ///< nobody waiting could take a slot: no scan until then
+    std::size_t m_noCandidateWaiting = 0;  ///< ... with that many waiting
     uint64 m_lastWaiterPurge = 0;   // purgeStaleWaiters() timer
 
     /// Best score on the waiting list, refreshed by updateMaxClientScore() and read only by

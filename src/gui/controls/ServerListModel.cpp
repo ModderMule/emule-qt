@@ -250,6 +250,7 @@ void ServerListModel::refreshFromCborArray(const QCborArray& servers)
         row.addr6     = m.value(QStringLiteral("addr6")).toString();
         row.cc        = m.value(QStringLiteral("cc")).toString();
         row.serverId  = static_cast<uint32_t>(m.value(QStringLiteral("serverId")).toInteger());
+        row.indexNodeConnected = namesConnectedNode(row);
         rows.push_back(std::move(row));
     }
 
@@ -316,12 +317,14 @@ void ServerListModel::setConnectedIndexNodes(const QStringList& nodeIds)
     if (ids == m_indexNodeIds)
         return;
     m_indexNodeIds = std::move(ids);
+    for (ServerRow& r : m_rows)
+        r.indexNodeConnected = namesConnectedNode(r);
     refreshEmphasis();
 }
 
-bool ServerListModel::isIndexNodeConnected(const ServerRow& r) const
+bool ServerListModel::namesConnectedNode(const ServerRow& r) const
 {
-    if (r.ed3kLink.isEmpty())
+    if (r.ed3kLink.isEmpty() || m_indexNodeIds.isEmpty())
         return false;
     const QString link = r.ed3kLink.toLower();
     return std::ranges::any_of(m_indexNodeIds, [&](const QString& id) { return link.contains(id); });

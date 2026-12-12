@@ -3818,8 +3818,26 @@ QWidget* OptionsDialog::createWebInterfacePage()
         if (keyPath == certPath)
             keyPath += QStringLiteral("_key.pem");
 
-        QProcess proc;
-        proc.start(QStringLiteral("openssl"), {
+        // was: waitForFinished(10000), the window frozen while the key was made
+        auto* proc = new QProcess(this);
+        m_webCreateCertBtn->setEnabled(false);
+        const auto done = [this, proc, certPath, keyPath](bool ok) {
+            if (proc->property("done").toBool())
+                return;   // finished and errorOccurred may both come
+            proc->setProperty("done", true);
+            proc->deleteLater();
+            updateWebEnabledStates();   // the button again
+            if (!ok)
+                return;
+            m_webCertEdit->setText(certPath);
+            m_webKeyEdit->setText(keyPath);
+            markDirty();
+        };
+        connect(proc, &QProcess::finished, this, [done](int code, QProcess::ExitStatus status) {
+            done(status == QProcess::NormalExit && code == 0);
+        });
+        connect(proc, &QProcess::errorOccurred, this, [done](QProcess::ProcessError) { done(false); });
+        proc->start(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-x509"),
             QStringLiteral("-newkey"), QStringLiteral("rsa:2048"),
             QStringLiteral("-keyout"), keyPath,
@@ -3828,12 +3846,6 @@ QWidget* OptionsDialog::createWebInterfacePage()
             QStringLiteral("-nodes"),
             QStringLiteral("-subj"), QStringLiteral("/CN=eMule Web Server")
         });
-        proc.waitForFinished(10000);
-        if (proc.exitCode() == 0) {
-            m_webCertEdit->setText(certPath);
-            m_webKeyEdit->setText(keyPath);
-            markDirty();
-        }
     });
 
     // Mark dirty for all editable controls. m_webEnabledCheck and

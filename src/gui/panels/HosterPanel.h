@@ -33,6 +33,7 @@ class QInputDialog;
 class QLabel;
 class QMimeData;
 class QTabWidget;
+class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -186,6 +187,8 @@ private:
     /// A package row shows while one of its items does.
     static void syncPackageVisibility(QTreeWidgetItem* row);
     void updateFilterCounts();
+    /// What the pushes left to sum: the packages of m_bulkPackages, the counts, the proxy line.
+    void updateSummaries();
     /// The favicon and server flag of @p host in @p row's Hoster column (none: empty host).
     void setHosterIcon(QTreeWidgetItem* row, const QString& host, bool force = false);
     /// Composes them again for rows of @p host (all: empty), when one came or flags toggled.
@@ -209,7 +212,8 @@ private:
     int m_textColumn = 0;
     PanelPoller* m_sourcePoller = nullptr;
     bool m_bulkFill = false;   ///< refresh() fills: counts once at the end
-    QSet<qint64> m_bulkPackages;   ///< packages to sum after the bulk fill
+    QSet<qint64> m_bulkPackages;   ///< packages to sum after the bulk fill, or by m_summaryTimer
+    QTimer* m_summaryTimer = nullptr;   ///< after live pushes: packages, counts, proxy line, once per loop turn
     SortHold m_sortHold;   ///< rows added: one sort per loop turn, not per row
     QAction* m_addAction = nullptr;
     QList<QPointer<HosterPuzzleDialog>> m_puzzleDialogs;   ///< open ones, for "Skip hoster"

@@ -323,6 +323,8 @@ public:
     /// The directories holding an individually-shared file, each once.
     [[nodiscard]] QStringList singleSharedDirs() const;
 
+    [[nodiscard]] bool isSingleSharedKey(const QString& key) const { return m_singleSharedFiles.contains(key); }
+
     /// Persisted single-shared / excluded path lists (Config/sharedfiles.dat).
     void loadSharedFilesConfig();
     void saveSharedFilesConfig() const;

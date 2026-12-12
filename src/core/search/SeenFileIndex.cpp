@@ -13,6 +13,7 @@
 #include <QSqlQuery>
 #include <QThread>
 #include <QVariant>
+#include <QtEndian>
 
 namespace eMule {
 
@@ -40,9 +41,11 @@ bool exec(QSqlQuery& query, const QString& sql)
 // SeenFileWriter — owns the write connection, lives on the worker thread
 // ---------------------------------------------------------------------------
 
-SeenFileWriter::SeenFileWriter(std::shared_ptr<std::atomic<quint64>> committed)
+SeenFileWriter::SeenFileWriter(std::shared_ptr<std::atomic<quint64>> committed,
+                               std::shared_ptr<SeenFileFilter> filter)
 : m_connection(nextConnectionName("write"))
 , m_committed(std::move(committed))
+, m_filter(std::move(filter))
 {
 }
 
@@ -91,6 +94,17 @@ bool SeenFileWriter::open(const QString& path)
             }
         }
     }
+    {
+        QSqlDatabase db = QSqlDatabase::database(m_connection);
+        // Last batch in the file, written with it: a reader learns from one snapshot what
+        // it holds. Counts from 0 each run. An older version ignores the table.
+        QSqlQuery query(db);
+        if (!exec(query, QStringLiteral("CREATE TABLE IF NOT EXISTS progress (id INTEGER PRIMARY KEY, seq INTEGER NOT NULL)"))
+            || !exec(query, QStringLiteral("INSERT OR REPLACE INTO progress (id, seq) VALUES (0, 0)"))) {
+            db.close();
+            return false;
+        }
+    }
     m_isOpen = true;
     return true;
 }
@@ -101,6 +115,7 @@ void SeenFileWriter::write(const eMule::SeenFileIndex::Batch& batch, int maxName
     const auto done = qScopeGuard([this, seq] {
         if (m_committed)
             m_committed->store(seq, std::memory_order_release);
+        emit written();
     });
     if (!m_isOpen || batch.isEmpty())
         return;
@@ -149,6 +164,10 @@ void SeenFileWriter::write(const eMule::SeenFileIndex::Batch& batch, int maxName
                 logWarning(QStringLiteral("seenfiles.db: %1").arg(trim.lastError().text()));
         }
     }
+    QSqlQuery progress(db);
+    progress.prepare(QStringLiteral("UPDATE progress SET seq = ? WHERE id = 0"));
+    progress.addBindValue(static_cast<qlonglong>(seq));
+    progress.exec();
     if (!db.commit())
         logWarning(QStringLiteral("seenfiles.db: commit failed — %1").arg(db.lastError().text()));
 }
@@ -178,6 +197,19 @@ void SeenFileWriter::prune(qint64 nowSecs, qint64 maxAgeSecs, int maxFiles)
     db.commit();
 }
 
+void SeenFileWriter::fillFilter()
+{
+    if (!m_isOpen || !m_filter)
+        return;
+    QSqlQuery query(QSqlDatabase::database(m_connection));
+    query.setForwardOnly(true);
+    if (!exec(query, QStringLiteral("SELECT hash FROM files")))
+        return;   // not ready: every lookup asks the file
+    while (query.next())
+        m_filter->add(query.value(0).toByteArray());
+    m_filter->setReady();
+}
+
 void SeenFileWriter::close()
 {
     if (m_isOpen) {
@@ -188,8 +220,56 @@ void SeenFileWriter::close()
 }
 
 // ---------------------------------------------------------------------------
+// SeenFileFilter
+// ---------------------------------------------------------------------------
+
+void SeenFileFilter::add(const QByteArray& hash)
+{
+    if (hash.size() != 16)
+        return;
+    for (int i = 0; i < kProbes; ++i) {
+        const quint32 bit = bitOf(hash, i);
+        m_bits[bit / 64].fetch_or(quint64(1) << (bit % 64), std::memory_order_relaxed);
+    }
+}
+
+bool SeenFileFilter::mayContain(const QByteArray& hash) const
+{
+    if (hash.size() != 16 || !m_ready.load(std::memory_order_acquire))
+        return true;
+    for (int i = 0; i < kProbes; ++i) {
+        const quint32 bit = bitOf(hash, i);
+        if (!(m_bits[bit / 64].load(std::memory_order_relaxed) & (quint64(1) << (bit % 64))))
+            return false;
+    }
+    return true;
+}
+
+quint32 SeenFileFilter::bitOf(const QByteArray& hash, int probe)
+{
+    // an MD4 is random already: its words are the hash functions
+    return qFromLittleEndian<quint32>(hash.constData() + probe * 4) % quint32(kWords * 64);
+}
+
+// ---------------------------------------------------------------------------
 // SeenFileIndex
 // ---------------------------------------------------------------------------
+
+struct SeenFileIndex::Queries {
+    explicit Queries(const QSqlDatabase& database) : db(database), progress(db), file(db), names(db)
+    {
+        for (QSqlQuery* q : {&progress, &file, &names})
+            q->setForwardOnly(true);
+        ok = progress.prepare(QStringLiteral("SELECT seq FROM progress WHERE id = 0"))
+            && file.prepare(QStringLiteral("SELECT first_seen, last_seen, seen_count FROM files WHERE hash = ?"))
+            && names.prepare(QStringLiteral("SELECT name FROM names WHERE hash = ?"));
+    }
+    QSqlDatabase db;
+    QSqlQuery progress;
+    QSqlQuery file;
+    QSqlQuery names;
+    bool ok = false;
+};
 
 SeenFileIndex::SeenFileIndex(QObject* parent)
     : QObject(parent)
@@ -222,8 +302,13 @@ bool SeenFileIndex::open(const QString& path)
 
     m_thread = new QThread(this);
     m_thread->setObjectName(QStringLiteral("SeenFiles"));
-    m_writer = new SeenFileWriter(m_committed);
+    m_committed->store(0);
+    m_lastSeq = 0;
+    m_filter = std::make_shared<SeenFileFilter>();
+    m_writer = new SeenFileWriter(m_committed, m_filter);
     m_writer->moveToThread(m_thread);
+    // else the last batch of a burst stays in memory until the next lookup
+    connect(m_writer, &SeenFileWriter::written, this, &SeenFileIndex::dropCommitted);
     m_thread->start();
 
     bool opened = false;
@@ -238,6 +323,9 @@ bool SeenFileIndex::open(const QString& path)
         if (!opened)
             logWarning(QStringLiteral("seenfiles.db: cannot open %1 for reading — %2")
                            .arg(path, db.lastError().text()));
+        else
+            m_queries = std::make_unique<Queries>(db);
+        opened = opened && m_queries->ok;
     }
     if (!opened) {
         close();
@@ -247,6 +335,7 @@ bool SeenFileIndex::open(const QString& path)
     m_open = true;
     m_pruneTimer.start();
     prune(QDateTime::currentSecsSinceEpoch());
+    QMetaObject::invokeMethod(m_writer, "fillFilter", Qt::QueuedConnection);   // after the prune
     return true;
 }
 
@@ -260,9 +349,12 @@ void SeenFileIndex::note(const uint8* fileHash, const QString& name, uint64 size
     if (!isActive() || !fileHash)
         return;
 
-    Sighting& seen = m_pending[QByteArray(reinterpret_cast<const char*>(fileHash), 16)];
-    if (seen.count == 0)
+    const QByteArray key(reinterpret_cast<const char*>(fileHash), 16);
+    Sighting& seen = m_pending[key];
+    if (seen.count == 0) {
         seen.firstSeen = nowSecs;
+        m_filter->add(key);
+    }
     seen.lastSeen = nowSecs;
     seen.size = size;
     ++seen.count;
@@ -282,33 +374,34 @@ SeenFileIndex::Info SeenFileIndex::lookup(const uint8* fileHash)
         return info;
     const QByteArray key(reinterpret_cast<const char*>(fileHash), 16);
 
-    // What is on disk, read with the writer's progress the same before and after:
-    // a batch committed during the read would be counted twice or not at all
-    QSet<QString> names;
-    quint64 committed = 0;
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        const quint64 before = m_committed->load(std::memory_order_acquire);
-        info = {};
-        names.clear();
-        QSqlQuery query(QSqlDatabase::database(m_readConnection));
-        query.prepare(QStringLiteral("SELECT first_seen, last_seen, seen_count FROM files WHERE hash = ?"));
-        query.addBindValue(key);
-        if (query.exec() && query.next()) {
-            info.firstSeen = query.value(0).toLongLong();
-            info.lastSeen = query.value(1).toLongLong();
-            info.seenCount = query.value(2).toUInt();
-            info.known = true;
+    if (!m_filter->mayContain(key))
+        return info;   // most results of a search: no file asked
 
-            query.prepare(QStringLiteral("SELECT name FROM names WHERE hash = ?"));
-            query.addBindValue(key);
-            if (query.exec())
-                while (query.next())
-                    names.insert(query.value(0).toString());
-        }
-        committed = m_committed->load(std::memory_order_acquire);
-        if (committed == before)
-            break;
+    // What is on disk, with the last batch it holds, from one snapshot: a batch committed
+    // meanwhile would else be counted twice or not at all. A batch given up is never in
+    // the file, so the writer's own count (read before) goes in too.
+    QSet<QString> names;
+    quint64 committed = m_committed->load(std::memory_order_acquire);
+    Queries& q = *m_queries;
+    const bool snapshot = q.db.transaction();
+    if (q.progress.exec() && q.progress.next())
+        committed = std::max(committed, q.progress.value(0).toULongLong());
+    q.progress.finish();
+    q.file.bindValue(0, key);
+    if (q.file.exec() && q.file.next()) {
+        info.firstSeen = q.file.value(0).toLongLong();
+        info.lastSeen = q.file.value(1).toLongLong();
+        info.seenCount = q.file.value(2).toUInt();
+        info.known = true;
+        q.names.bindValue(0, key);
+        if (q.names.exec())
+            while (q.names.next())
+                names.insert(q.names.value(0).toString());
+        q.names.finish();
     }
+    q.file.finish();   // an open read would keep the WAL from being reused
+    if (snapshot)
+        q.db.commit();
 
     // ...plus what was not committed at the read, and what still waits
     for (const auto& [seq, batch] : m_inFlight)
@@ -355,10 +448,10 @@ void SeenFileIndex::prune(qint64 nowSecs)
 {
     if (!m_open)
         return;
-    QMetaObject::invokeMethod(m_writer, "prune", Qt::BlockingQueuedConnection,
+    // was: BlockingQueuedConnection; three full-table deletes behind every queued batch
+    QMetaObject::invokeMethod(m_writer, "prune", Qt::QueuedConnection,
                               Q_ARG(qint64, nowSecs), Q_ARG(qint64, m_limits.maxAgeSecs),
                               Q_ARG(int, m_limits.maxFiles));
-    dropCommitted();   // the writes before it are done
 }
 
 // ---------------------------------------------------------------------------
@@ -397,6 +490,7 @@ void SeenFileIndex::close()
     m_pruneTimer.stop();
     m_pending.clear();
 
+    m_queries.reset();   // before its connection
     if (!m_readConnection.isEmpty()) {
         { QSqlDatabase db = QSqlDatabase::database(m_readConnection, false); db.close(); }
         QSqlDatabase::removeDatabase(m_readConnection);

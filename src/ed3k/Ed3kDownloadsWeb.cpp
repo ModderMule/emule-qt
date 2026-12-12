@@ -151,6 +151,7 @@ void Ed3kDownloads::webAttach(Entry& e)
                              : eng->httpAddUserSource(m_session.now(), e.info.root, e.info.size, src);
         if (id) {
             e.web.source = *id;
+            m_webSources[*id] = &e;
             e.web.fetch.reset();
             e.web.whole = false;
             e.web.wholeNext = 0;
@@ -182,6 +183,7 @@ void Ed3kDownloads::webDetach(Entry& e)
     }
     const int urlIndex = e.web.urlIndex;
     const bool loggedAnon = e.web.loggedAnon;
+    m_webSources.erase(e.web.source);
     e.web = Web{};
     e.web.urlIndex = urlIndex;
     e.web.loggedAnon = loggedAnon;
@@ -197,6 +199,7 @@ void Ed3kDownloads::webDrive()
 {
     if (!m_started || !m_session.engine())
         return;
+    const bool behind = blockWritesBehind();   // a slow disk: the next fetch waits (tick)
     bool fetched = false;
     // the anonymous proxy or its switch went away: those sources stop (rows show them dropped)
     const bool anonAllowed = anonWebAllowed();
@@ -216,7 +219,7 @@ void Ed3kDownloads::webDrive()
             webAttach(e);   // a dropped one: the next URL
             continue;
         }
-        if (e.web.fetch || e.web.resuming || !e.web.retryAt.hasExpired())
+        if (behind || e.web.fetch || e.web.resuming || !e.web.retryAt.hasExpired())
             continue;
         webFetch(e);
         fetched = fetched || e.web.fetch.has_value();
@@ -243,7 +246,7 @@ void Ed3kDownloads::webFetch(Entry& e)
         // blocks peers have asked for already are skipped: the same bytes twice otherwise
         const Download* d = downloadOf(e.info.root);
         const auto wanted = [&](std::size_t i) {
-            return !e.have[i] && !(d && d->outstanding.contains(std::uint64_t(i) * kBlock));
+            return !e.have[i] && !e.writing.contains(i) && !(d && d->outstanding.contains(std::uint64_t(i) * kBlock));
         };
         const auto firstFrom = [&](std::size_t at, const auto& want) {
             for (std::size_t i = at; i < e.have.size(); ++i)
@@ -251,7 +254,7 @@ void Ed3kDownloads::webFetch(Entry& e)
                     return i;
             return e.have.size();
         };
-        const auto missing = [&](std::size_t i) { return !e.have[i]; };
+        const auto missing = [&](std::size_t i) { return !e.have[i] && !e.writing.contains(i); };
         const std::size_t start = std::min(from, e.have.size());
         std::size_t index = firstFrom(start, wanted);
         if (index == e.have.size())
@@ -298,6 +301,7 @@ void Ed3kDownloads::webFetch(Entry& e)
         e.web.retryAt.setRemainingTime(kBusyRetryMs);
         break;
     case ffi::Error::Stale:
+        m_webSources.erase(e.web.source);
         e.web = Web{.urlIndex = e.web.urlIndex, .loggedAnon = e.web.loggedAnon};   // gone at the engine: added again
         break;
     case ffi::Error::Denied:
@@ -361,11 +365,13 @@ void Ed3kDownloads::webUnverified(Entry& e, std::uint64_t offset, const ffi::Byt
     };
     // verified blocks stay: bytes of this source are not trusted before HttpWhole
     const std::uint64_t end = offset + std::uint64_t(data.size());
+    // as storeBlock(): a folder gone later is an unplugged disk, never made anew
+    const bool started = e.info.done > 0 || e.wholeAt > 0 || !e.writing.empty();
     for (std::uint64_t at = offset; at < end;) {
         const std::uint64_t index = at / kBlock;
         const std::uint64_t next = std::min(end, (index + 1) * kBlock);
         if (index < e.have.size() && !e.have[std::size_t(index)] && !e.writing.contains(index))
-            writeBlockData(path, at, std::span{data}.subspan(std::size_t(at - offset), std::size_t(next - at)), true, written);
+            writeBlockData(path, at, std::span{data}.subspan(std::size_t(at - offset), std::size_t(next - at)), !started, written);
         at = next;
     }
     e.web.whole = true;
@@ -432,6 +438,7 @@ void Ed3kDownloads::webDropped(Entry& e, std::uint32_t code)
         logWarning(QStringLiteral("\"%1\": HTTP source %2 dropped (%3)").arg(e.info.name, e.webUrls.at(e.web.urlIndex), codeName(code)));
     if (auto* eng = m_session.engine(); eng && e.web.fetch)
         (void)eng->httpCancel(m_session.now(), *e.web.fetch);
+    m_webSources.erase(e.web.source);
     e.web = Web{.urlIndex = e.web.urlIndex + 1, .loggedAnon = e.web.loggedAnon};   // the next URL, if any (webDrive)
     // its bytes are not trusted: another source reads whole from 0
     if (std::exchange(e.wholeAt, 0) > 0)
@@ -497,8 +504,14 @@ void Ed3kDownloads::webCheckPrefix(Entry& e)
         return;
     const ffi::Root root = e.info.root;
     if (whenBlocksWritten(e.info.partPath, [this, root] {
-            if (Entry* e = entryOf(root); e && std::exchange(e->prefixWaiting, false))
-                webCheckPrefix(*e);
+            Entry* e = entryOf(root);
+            if (!e || !std::exchange(e->prefixWaiting, false))
+                return;
+            webCheckPrefix(*e);
+            if (!e->prefixChecking) {   // nothing to check: its blocks are not held back any more
+                requestBlocks(root);
+                pumpSession();
+            }
         })) {
         e.prefixWaiting = true;
         return;
@@ -591,6 +604,8 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
     sharePieces(*e);
     if (more)
         webCheckPrefix(*e);
+    requestBlocks(root);   // the wrong ones (heldBack till now)
+    pumpSession();
     QTimer::singleShot(0, this, [this] { webDrive(); });
 }
 
@@ -598,10 +613,8 @@ Ed3kDownloads::Entry* Ed3kDownloads::entryOfWebSource(std::uint64_t source)
 {
     if (source == 0)
         return nullptr;
-    for (auto& [root, e] : m_entries)
-        if (e.web.source == source)
-            return &e;
-    return nullptr;
+    const auto it = m_webSources.find(source);
+    return it == m_webSources.end() || it->second->web.source != source ? nullptr : it->second;
 }
 
 } // namespace eMule::ed3k

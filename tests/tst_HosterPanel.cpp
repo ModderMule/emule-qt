@@ -66,11 +66,17 @@ QCborMap item(qint64 id, const QString& name, qint64 pkg, const QString& package
                     {QStringLiteral("package"), package}};
 }
 
-void push(IpcClient& ipc, const QCborMap& it)
+void emitItem(IpcClient& ipc, const QCborMap& it)
 {
     IpcMessage msg(IpcMsgType::PushHosterItem, 0);
     msg.append(it);
     emit ipc.hosterItemChanged(msg);
+}
+
+void push(IpcClient& ipc, const QCborMap& it)
+{
+    emitItem(ipc, it);
+    QCoreApplication::processEvents();   // packages and counts are summed when the loop turns
 }
 
 void pushRemoved(IpcClient& ipc, qint64 id)
@@ -78,6 +84,7 @@ void pushRemoved(IpcClient& ipc, qint64 id)
     IpcMessage msg(IpcMsgType::PushHosterItemRemoved, 0);
     msg.append(id);
     emit ipc.hosterItemRemoved(msg);
+    QCoreApplication::processEvents();
 }
 
 /// The core's ed3k status with these "hoster" switches.
@@ -443,7 +450,7 @@ private slots:
         QElapsedTimer timer;
         timer.start();
         for (int i = 1; i <= kRows; ++i)
-            push(ipc, item(i, QStringLiteral("file %1.rar").arg((i * 7919) % 10007, 5, 10, QLatin1Char('0')), 7,
+            emitItem(ipc, item(i, QStringLiteral("file %1.rar").arg((i * 7919) % 10007, 5, 10, QLatin1Char('0')), 7,
                            QStringLiteral("Release")));
         QCoreApplication::processEvents();
         QVERIFY2(timer.elapsed() < 10000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
@@ -454,6 +461,34 @@ private slots:
         for (int i = 1; i < kRows; ++i)
             QVERIFY(pkg->child(i - 1)->text(0) <= pkg->child(i)->text(0));
         QCOMPARE(pkg->text(1), formatByteSize(100 * kRows));
+    }
+
+    /// The same when every row comes in a loop turn of its own, as over a socket: totals, counts
+    /// and the sort went over all rows per turn
+    void rowsOfManyLoopTurnsAreSummedTogether()
+    {
+        theUiState.setHosterFilter(0);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        tree->sortByColumn(0, Qt::AscendingOrder);
+        constexpr int kRows = 3000;
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 1; i <= kRows; ++i) {
+            emitItem(ipc, item(i, QStringLiteral("file %1.rar").arg((i * 7919) % 10007, 5, 10, QLatin1Char('0')), 7,
+                               QStringLiteral("Release")));
+            QCoreApplication::processEvents();
+        }
+        qInfo("%lld ms", static_cast<long long>(timer.elapsed()));
+        QVERIFY2(timer.elapsed() < 3000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
+        QTRY_VERIFY(tree->isSortingEnabled());
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QTRY_COMPARE(pkg->text(1), formatByteSize(100 * kRows));
+        for (int i = 1; i < kRows; ++i)
+            QVERIFY(pkg->child(i - 1)->text(0) <= pkg->child(i)->text(0));
     }
 
     /// The status filter row hides rows of other states; a package shows while an item does

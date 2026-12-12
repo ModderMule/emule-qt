@@ -451,10 +451,11 @@ void Ed3kCandidates::collect(qint64 now)
         }
     }
     if (m_downloads && m_downloads->isStarted())
-        for (const Ed3kDownloadInfo& d : m_downloads->list())
-            if (d.state == Ed3kDownloadInfo::State::Downloading && d.size >= kMinSize
-                && m_downloads->keyOfRoot(d.root) != ::ed3k::KeyKind::Anon && !(m_rootServed && m_rootServed(d.root)))
-                add(rootBytes(d.root), true, d.name, d.size);
+        // was: list(), every row with its bitmaps and availability made for four fields
+        m_downloads->forEachDownloading([&](const ::ed3k::Root& root, const QString& name, std::uint64_t size) {
+            if (size >= kMinSize && m_downloads->keyOfRoot(root) != ::ed3k::KeyKind::Anon && !(m_rootServed && m_rootServed(root)))
+                add(rootBytes(root), true, name, size);
+        });
 #ifdef EMULE_HAVE_BITTORRENT
     // #300: the largest unfinished files of a torrent being downloaded
     std::set<QString> seen;
@@ -524,8 +525,7 @@ int Ed3kCandidates::sourcesOf(const Job& job) const
     }
 #endif
     if (job.ed3kTarget) {
-        const auto d = m_downloads ? m_downloads->info(job.root) : std::nullopt;
-        return d ? d->sources : m_enoughSources;
+        return m_downloads ? m_downloads->sourceCountOf(job.root).value_or(m_enoughSources) : m_enoughSources;
     }
     const PartFile* pf = partFile(job);
     if (!pf)
@@ -1516,9 +1516,10 @@ void Ed3kCandidates::onPiecesRead(const QByteArray& target, const QString& key, 
 
 void Ed3kCandidates::onPieceResult(const QString& id, int piece, bool passed)
 {
-    for (auto& [target, job] : m_jobs) {
-        if (!job.torrentTarget || job.torrentId != id)
-            continue;
+    // "bt:<id>:" side by side, as forTorrentCandidates
+    const QByteArray prefix = torrentTarget(id, 0).chopped(1);
+    for (auto j = m_jobs.lower_bound(prefix); j != m_jobs.end() && j->first.startsWith(prefix); ++j) {
+        Job& job = j->second;
         const auto it = std::ranges::find_if(job.cands, [piece](const auto& c) { return c->sent.contains(piece); });
         if (it == job.cands.end())
             continue;
@@ -1557,8 +1558,9 @@ void Ed3kCandidates::save()
 {
     if (!m_stateLoaded && !(m_stateLoaded = load(1)))
         return;   // again with the next change
-    QDir().mkpath(QFileInfo(m_statePath).absolutePath());
-    BackgroundFileWriter::instance().write(m_statePath, QJsonDocument(m_state).toJson(QJsonDocument::Compact), &BackgroundFileWriter::saveFile);
+    // the JSON is made on the writer too (up to kMaxStates entries per change)
+    BackgroundFileWriter::instance().writeProduced(
+        m_statePath, [state = m_state] { return QJsonDocument(state).toJson(QJsonDocument::Compact); }, &BackgroundFileWriter::saveFile);
 }
 
 QJsonObject Ed3kCandidates::stateOf(const QByteArray& target) const

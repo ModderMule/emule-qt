@@ -13,6 +13,8 @@
 #include "chat/IrcRouting.h"
 #include "utils/InputHistory.h"
 
+#include "utils/SortHold.h"
+
 #include <QFont>
 #include <QMap>
 #include <QCborArray>
@@ -381,6 +383,7 @@ private:
 
     // Channel list accumulator
     QTreeWidget* m_channelListWidget = nullptr;
+    SortHold m_channelSort;   ///< thousands of LIST replies: one sort per loop turn
     bool m_channelListPending = false;
 
     // ed3k rooms: the "Rooms (ed3k)" tab while the node runs

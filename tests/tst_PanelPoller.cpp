@@ -37,6 +37,8 @@ private slots:
     void disabled_stopsPollingEvenWhileVisible();
     void nudge_collapsesToOneRefreshPerIteration();
     void nudge_pushesTheNextTickOutAFullInterval();
+    void nudge_underAStreamIsRateLimited();
+    void minimizedWindow_stopsPolling();
     void nudge_whileHiddenIsIgnored();
     void setInterval_takesEffect();
     void onScreenHook_followsTheWindowToTheTray();
@@ -160,6 +162,50 @@ void tst_PanelPoller::nudge_pushesTheNextTickOutAFullInterval()
     QTest::qWait(50);
 
     QCOMPARE(refreshes, beforeNudge + 1);
+}
+
+void tst_PanelPoller::nudge_underAStreamIsRateLimited()
+{
+    QWidget panel;
+    int refreshes = 0;
+    PanelPoller poller(&panel, [&refreshes] { ++refreshes; });
+    poller.setInterval(60'000);   // a panel that lives by its nudges
+    poller.setEnabled(true);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    const int afterShow = refreshes;
+
+    // a push every 10 ms for 600 ms: the first shows at once, the last within the second
+    for (int i = 0; i < 60; ++i) {
+        poller.nudge();
+        QTest::qWait(10);
+    }
+    QCOMPARE(refreshes, afterShow + 1);
+    QTRY_COMPARE_WITH_TIMEOUT(refreshes, afterShow + 2, 1500);
+}
+
+void tst_PanelPoller::minimizedWindow_stopsPolling()
+{
+    QWidget window;
+    auto* panel = new QWidget(&window);
+    int refreshes = 0;
+    QList<bool> calls;
+    PanelPoller* poller = new PanelPoller(panel, [&refreshes] { ++refreshes; });
+    poller->setOnScreenHook([&calls](bool on) { calls.append(on); });
+    poller->setInterval(60'000);
+    poller->setEnabled(true);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(poller->isPolling());
+    const int before = refreshes;
+
+    window.showMinimized();
+    QTRY_VERIFY(!poller->isPolling());
+    QCOMPARE(calls.last(), false);
+    window.showNormal();
+    QTRY_VERIFY(poller->isPolling());
+    QCOMPARE(calls.last(), true);
+    QVERIFY(refreshes > before);   // what was missed
 }
 
 void tst_PanelPoller::nudge_whileHiddenIsIgnored()

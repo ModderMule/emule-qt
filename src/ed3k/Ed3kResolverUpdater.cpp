@@ -46,7 +46,7 @@ Ed3kResolverUpdater::~Ed3kResolverUpdater()
 {
     if (m_dl)
         m_dl->abort();
-    for (QThread* t : {m_bundledRead, m_zipCheck})
+    for (QThread* t : m_oldReads + QList<QThread*>{m_bundledRead, m_zipCheck})
         if (t) {
             t->disconnect(this);
             t->wait();
@@ -111,6 +111,8 @@ void Ed3kResolverUpdater::setBundledZip(const QString& zip)
     m_bundled = zip;
     m_bundledRevision = 0;
     const quint64 gen = ++m_bundledGen;
+    if (QThread* old = std::exchange(m_bundledRead, nullptr))
+        m_oldReads.append(old);   // was: overwritten, not waited for at the end
     if (!m_backgroundReads || zip.isEmpty()) {
         m_bundledRevision = zip.isEmpty() ? 0 : Ed3kJdResolver::readZipInfo(zip).revision;
         dropCaughtUp();
@@ -124,6 +126,7 @@ void Ed3kResolverUpdater::setBundledZip(const QString& zip)
         t->deleteLater();
         if (m_bundledRead == t)
             m_bundledRead = nullptr;
+        m_oldReads.removeOne(t);
         if (gen != m_bundledGen)
             return;   // another zip set meanwhile
         const QString before = zipToUse();

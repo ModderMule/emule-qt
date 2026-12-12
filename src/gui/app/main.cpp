@@ -1841,14 +1841,17 @@ int main(int argc, char* argv[])
                     int connStatus = 0;
                     if (mainWindow.isEd2kConnected()) connStatus |= 1;
                     if (mainWindow.isKadConnected()) connStatus |= 2;
-                    QFile sigFile(configDir + QStringLiteral("/onlinesig.dat"));
-                    if (sigFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
-                        QTextStream ts(&sigFile);
-                        ts << connStatus << '\n'
-                           << QString::number(upRate, 'f', 1) << '\n'
-                           << QString::number(downRate, 'f', 1) << '\n'
-                           << "0\n";
-                    }
+                    const QByteArray sig = QByteArray::number(connStatus) + '\n'
+                        + QByteArray::number(upRate, 'f', 1) + '\n'
+                        + QByteArray::number(downRate, 'f', 1) + '\n' + "0\n";
+                    // every second: off the GUI thread, without a commit
+                    eMule::BackgroundFileWriter::instance().write(
+                        configDir + QStringLiteral("/onlinesig.dat"), sig,
+                        [](const QString& path, const QByteArray& data) {
+                            QFile sigFile(path);
+                            return sigFile.open(QIODevice::WriteOnly | QIODevice::Text)
+                                && sigFile.write(data) == data.size();
+                        });
                 }
             });
         });

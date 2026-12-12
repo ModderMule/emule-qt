@@ -345,8 +345,8 @@ void AddTorrentDialog::inspect(const QString& path)
             if (!wasChecked)   // unticked while reading: keep it so (reaches its files)
                 root->setCheckState(ColName, Qt::Unchecked);
         }
-        self->m_tree->setSortingEnabled(true);
-        self->m_tree->sortByColumn(ColName, Qt::AscendingOrder);
+        self->m_tree->header()->setSortIndicator(ColName, Qt::AscendingOrder);
+        self->m_tree->setSortingEnabled(true);   // sorts, once
         root->setExpanded(true);
         if (self->m_tree->topLevelItemCount() == 1 && root->childCount() == 1)
             root->child(0)->setExpanded(true);   // the torrent's own folder

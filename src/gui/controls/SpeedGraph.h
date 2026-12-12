@@ -3,10 +3,13 @@
 /// @file SpeedGraph.h
 /// @brief Compact dual-pane speed graph for the toolbar — upload top, download bottom.
 
+#include <QPixmap>
+#include <QRgb>
 #include <QTimer>
 #include <QWidget>
 
 #include <deque>
+#include <utility>
 
 namespace eMule {
 
@@ -43,10 +46,14 @@ private:
     /// Draw grid lines over a rectangular area.
     void drawGrid(QPainter& p, const QRect& area, const QColor& color);
 
-    /// Draw one half of the graph (upload or download).
-    void drawHalf(QPainter& p, const QRect& plotArea, const std::deque<double>& samples,
-                  double yMax, const QColor& color, const QColor& textColor,
-                  bool isUpload, const QString& rateText);
+    /// Arrow and rate of one half (upload or download).
+    void drawLabel(QPainter& p, const QRect& area, const QColor& color, const QColor& textColor,
+                   bool isUpload, const QString& rateText);
+    /// The filled curve of one half.
+    void drawCurve(QPainter& p, const QRect& area, const std::deque<double>& samples,
+                   double yMax, const QColor& color);
+    /// New samples: the curves are drawn again.
+    void dataChanged();
 
     std::deque<double> m_downData;
     std::deque<double> m_upData;
@@ -54,6 +61,11 @@ private:
 
     double m_minUpScale = 100.0;   // minimum Y scale for upload (KB/s)
     double m_minDownScale = 300.0; // minimum Y scale for download (KB/s)
+
+    /// Both curves as drawn last. The grid scrolls 5 times a second, the curves (two
+    /// antialiased polygons of 900 points) change once.
+    QPixmap m_curves;
+    std::pair<QRgb, QRgb> m_curveColors;   ///< upload, download in m_curves
 
     // Scrolling grid
     QTimer m_gridTimer;

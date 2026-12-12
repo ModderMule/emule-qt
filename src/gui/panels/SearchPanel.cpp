@@ -50,6 +50,7 @@
 #include <QTimer>
 #include <QComboBox>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QCompleter>
 #include <QAbstractItemView>
 #include <QKeyEvent>
@@ -3091,6 +3092,8 @@ void SearchPanel::saveSearches()
         return;
     }
 
+    QElapsedTimer took;
+    took.start();
     // Every kind is stored. Rows that download through the daemon (torrent/Usenet
     // meta rows, indexer rows) stay downloadable after a restart: meta rows carry
     // their catalog id + servers, indexer rows are grabbed from the daemon's grab
@@ -3124,8 +3127,11 @@ void SearchPanel::saveSearches()
     root[QStringLiteral("version")] = 1;
     root[QStringLiteral("searches")] = searchesArr;
 
+    const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    m_lastSaveMs = took.elapsed();
+
     // atomic, off the GUI thread: a commit waits for the disk (report 43); the writer logs a failure
-    BackgroundFileWriter::instance().write(path, QJsonDocument(root).toJson(QJsonDocument::Compact), {});
+    BackgroundFileWriter::instance().write(path, json, {});
     logDebug([&]() -> QString { return QStringLiteral("Stored %1 searches to %2").arg(searchesArr.size()).arg(path); });
 }
 
@@ -3202,8 +3208,9 @@ void SearchPanel::scheduleSaveSearches()
         connect(m_saveTimer, &QTimer::timeout, this, &SearchPanel::saveSearches);
     }
     // Not restarted: a running search pushes steadily and must still get written
+    // big tabs wait longer: making the JSON may take 1/50 of the time at most
     if (!m_saveTimer->isActive())
-        m_saveTimer->start();
+        m_saveTimer->start(static_cast<int>(std::clamp<qint64>(m_lastSaveMs * 50, 2000, 60'000)));
 }
 
 // ---------------------------------------------------------------------------

@@ -518,9 +518,8 @@ void SourceSaver::removeFile(const QString& tmpPath, const QString& partMetFilen
     if (path.isEmpty())
         return;
 
-    BackgroundFileWriter::instance().discard(path);   // a queued save must not bring it back
-    QFile::remove(path);
-    QFile::remove(path + QStringLiteral(".tmp"));  // a save interrupted mid-write
+    // a queued save must not bring it back; .tmp: a save interrupted mid-write
+    BackgroundFileWriter::instance().removeLater(path, {path + QStringLiteral(".tmp")});
 }
 
 QString SourceSaver::filePath(const QString& tmpPath, const QString& partMetFilename)

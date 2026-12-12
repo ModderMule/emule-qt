@@ -6,6 +6,7 @@
 #include "utils/OwnerOnly.h"
 #include "utils/PathUtils.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -441,7 +442,7 @@ void Ed3kProxyStore::moveBlobs(const std::function<bool(const Blob&)>& inUse)
                     QFile::remove(tmp);
             }
             QMetaObject::invokeMethod(
-                self.data(),
+                QCoreApplication::instance(),
                 [self, id, from, to, copied, ok] {
                     if (self)
                         self->moveDone(id, from, to, copied, ok);
@@ -464,7 +465,7 @@ bool Ed3kProxyStore::exportCopy(const Key& linkId, std::uint64_t size, const QSt
         [self, src = pathOf(linkId, size), key = b->key, size, dst, name, cipher = m_cipher] {
             const bool ok = exportFile(src, key, size, dst, cipher);
             QMetaObject::invokeMethod(
-                self.data(),
+                QCoreApplication::instance(),
                 [self, name, dst, ok] {
                     if (self)
                         emit self->exported(name, ok ? dst : QString(), ok);

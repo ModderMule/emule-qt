@@ -12,6 +12,7 @@
 
 #include "controls/Ed3kKadModels.h"
 
+#include <QElapsedTimer>
 #include <QModelIndex>
 #include <QWidget>
 
@@ -86,6 +87,9 @@ protected:
     /// The Search Details tab shows the lookup graph (not an incoming request).
     [[nodiscard]] bool lookupTabShown() const;
     [[nodiscard]] bool contactsTabShown() const;
+    /// Time to fetch the contacts: each poll while they show, else every 5 s for the
+    /// histogram and the count next to the tabs. Call it once per poll.
+    [[nodiscard]] bool contactsDue();
     /// The selected row of the searches list, 0: none.
     [[nodiscard]] std::uint64_t selectedSearchId() const;
     /// Select the row of @p sourceRow in the searches list without the selection signal.
@@ -149,6 +153,9 @@ private:
     /// visible row stays where it is. @p idAt: id of a source model row, 0 none.
     static void updateKeepingScroll(QTreeView* view, const std::function<std::uint64_t(int)>& idAt,
                                     const std::function<void()>& update);
+
+private:
+    QElapsedTimer m_contactsAsked;   ///< invalid: not since the connection
 };
 
 } // namespace eMule

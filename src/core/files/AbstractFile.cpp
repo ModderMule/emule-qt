@@ -43,9 +43,11 @@ public:
     void store(const QString& path, const QByteArray& hash, const Entry& entry)
     {
         QMutexLocker locker(&m_mutex);
-        refresh(path);
+        if (path != m_path)
+            refresh(path);   // not read yet
         m_entries.insert(hash, entry);
         m_stamp = stampOf(path);
+        m_checked.start();
     }
 
 private:

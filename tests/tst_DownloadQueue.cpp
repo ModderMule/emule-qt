@@ -109,7 +109,7 @@ private slots:
     void autoClear_removesACompletedFileWhenEnabled();
     void fileByID_found();
     void fileByID_notFound();
-    void fileByID_followsRemovalAndAChangedHash();
+    void fileByID_followsRemovalAndAReAdd();
     void fileByKadFileSearchID_found();
     void kadSearch_goesToTheFileWithFewestSources();
     void diskFloor_isJudgedPerVolumeAndResumesWithHeadroom();
@@ -742,27 +742,27 @@ void tst_DownloadQueue::fileByID_notFound()
     dq.deleteAll();
 }
 
-// the index behind fileByID() is a shortcut only
-void tst_DownloadQueue::fileByID_followsRemovalAndAChangedHash()
+// the index behind fileByID(): a listed file never changes its hash
+void tst_DownloadQueue::fileByID_followsRemovalAndAReAdd()
 {
     DownloadQueue dq;
     const uint8 hash1[16] = {7, 1};
     const uint8 hash2[16] = {7, 2};
-    const uint8 changed[16] = {7, 3};
     auto* a = createTestPartFile(hash1, QStringLiteral("a.bin"));
     auto* b = createTestPartFile(hash2, QStringLiteral("b.bin"));
     dq.addDownload(a);
     dq.addDownload(b);
+    QCOMPARE(dq.fileByID(hash1), a);
 
-    a->setFileHash(changed);
-    QVERIFY(!dq.fileByID(hash1));
-    QCOMPARE(dq.fileByID(changed), a);
-
-    // its old entry goes with it
     dq.removeFile(a);
     delete a;
     QVERIFY(!dq.fileByID(hash1));
-    QVERIFY(!dq.fileByID(changed));
+    auto* again = createTestPartFile(hash1, QStringLiteral("again.bin"));
+    dq.addDownload(again);
+    QCOMPARE(dq.fileByID(hash1), again);
+    dq.removeFile(again);
+    delete again;
+    QVERIFY(!dq.fileByID(hash1));
     QCOMPARE(dq.fileByID(hash2), b);
 
     dq.deleteAll();

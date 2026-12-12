@@ -257,6 +257,11 @@ void forgetBlobWrites(const QString& path)
     writer.discardUnder(path);
 }
 
+void flushBlobWrites(const QString& path)
+{
+    BackgroundFileWriter::instance().flush(path);
+}
+
 void flushBlobWrites()
 {
     BackgroundFileWriter::instance().flush();

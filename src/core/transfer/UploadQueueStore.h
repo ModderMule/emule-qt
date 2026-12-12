@@ -155,6 +155,12 @@ public:
     static bool write(const QString& path,
                       const std::vector<QueuedClientRecord>& records,
                       uint32 savedAtUnix);
+    /// The same on the BackgroundFileWriter, for the periodic save.
+    static void writeLater(const QString& path, const std::vector<QueuedClientRecord>& records,
+                           uint32 savedAtUnix);
+
+private:
+    [[nodiscard]] static QByteArray encode(const std::vector<QueuedClientRecord>& records, uint32 savedAtUnix);
 };
 
 // ---------------------------------------------------------------------------

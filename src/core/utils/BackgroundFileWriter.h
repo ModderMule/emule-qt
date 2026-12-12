@@ -11,7 +11,9 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
+#include <array>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -49,6 +51,9 @@ public:
     /// Drops what is queued for @p path and waits for a write of it in progress: the
     /// caller removes the file next.
     void discard(const QString& path);
+    /// discard() without the wait; the writer then removes @p path and after the last write
+    /// of it also @p others first (same folder). A remove in progress is waited for by flush().
+    void removeLater(const QString& path, QStringList others = {});
     /// The same for every path under the folder @p dir.
     void discardUnder(const QString& dir);
     /// Waits until everything queued is written.
@@ -63,6 +68,9 @@ public:
     static bool saveFile(const QString& path, const QByteArray& data);
     /// saveFile, the file there before kept as <path>.bak (an empty one is not kept).
     static bool saveFileKeepBak(const QString& path, const QByteArray& data);
+    /// For large files: written aside, then swapped in by renames, the file before becomes
+    /// <path>.bak (no copy). @p sync: flushed to the disk first (AppContext::commitFilesNow).
+    [[nodiscard]] static WriteFn rotatingSave(bool sync);
     /// Keeps @p path as <path>.bak before it is replaced. Any thread.
     static void keepBak(const QString& path);
     /// discard() + removes @p path and its .bak: a deleted file must not come back.
@@ -73,31 +81,42 @@ public:
 
 private:
     struct Job {
+        QStringList removes;   ///< set: no write, these go, in order
         QByteArray data;
         ProduceFn produce;   ///< set: data is made from it
         WriteFn fn;
     };
 
-    void enqueue(const QString& path, Job job);
+    /// One worker: the download folders' files have their own, a slow temp drive must not
+    /// hold up the config.
+    struct Lane {
+        std::condition_variable wake;   ///< work came, or stop
+        std::deque<QString> order;      ///< paths in queue order
+        std::optional<QString> writing;
+        Job writingJob;                 ///< what `writing` writes, for pending()
+        bool dropped = false;           ///< discard() of `writing`: no more retries
+        std::thread thread;
+    };
 
-    void run();
+    [[nodiscard]] Lane& laneOf(const QString& path);
+    [[nodiscard]] const Lane& laneOf(const QString& path) const;
+    void enqueue(const QString& path, Job job);
+    /// Lock held: forgets what is queued for @p path and ends the retries of its write.
+    void dropQueued(const QString& path);
+
+    void run(Lane& lane);
     /// Writes one job, retried while it fails and nothing newer or a discard came; lock held
     /// on entry and exit.
-    bool writeWithRetries(std::unique_lock<std::mutex>& lock, const QString& path, const Job& job);
+    bool writeWithRetries(std::unique_lock<std::mutex>& lock, Lane& lane, const QString& path, const Job& job);
     /// Waits, lock held, until @p path is not being written.
     void waitNotWriting(std::unique_lock<std::mutex>& lock, const std::function<bool(const QString&)>& match);
 
     mutable std::mutex m_mutex;
-    std::condition_variable m_wake;   ///< work came, or stop
     std::condition_variable m_idle;   ///< a write ended
     std::map<QString, Job> m_jobs;    ///< queued, by path
-    std::deque<QString> m_order;      ///< paths in queue order
-    std::optional<QString> m_writing;
-    Job m_writingJob;   ///< what m_writing writes, for pending()
-    bool m_writingDropped = false;   ///< discard() of m_writing: no more retries
     std::set<QString> m_failed;      ///< last write failed, nothing newer queued
     bool m_stop = false;
-    std::thread m_thread;
+    std::array<Lane, 2> m_lanes;      ///< config, temp
 };
 
 } // namespace eMule

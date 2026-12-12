@@ -58,6 +58,13 @@
 
 namespace eMule {
 
+namespace {
+
+/// The rows ride pushes; the poll only catches what has none (ed3k sources).
+constexpr int kSafetyPollMs = 2000;
+
+} // namespace
+
 UsenetPanel::UsenetPanel(QWidget* parent)
     : QWidget(parent)
 {
@@ -93,7 +100,8 @@ void UsenetPanel::setIpcClient(IpcClient* ipc)
             [this] { m_categoryTabBar->requestCategories(); });
 
     auto enable = [this] {
-        m_poller->setInterval(m_ipc->pollingInterval());
+        // was: pollingInterval(), the whole queue twice a second next to the item pushes
+        m_poller->setInterval(std::max(m_ipc->pollingInterval(), kSafetyPollMs));
         m_poller->setEnabled(true);
         // Inside `enable`, not beside it: setIpcClient() runs before the
         // handshake, and requestCategories() on a client that is not connected
@@ -102,11 +110,9 @@ void UsenetPanel::setIpcClient(IpcClient* ipc)
         m_categoryTabBar->requestCategories();
     };
 
-    if (m_ipc->isConnected()) {
+    connect(m_ipc, &IpcClient::connected, this, enable);   // reconnects too
+    if (m_ipc->isConnected())
         enable();
-    } else {
-        connect(m_ipc, &IpcClient::connected, this, enable);
-    }
 
     connect(m_ipc, &IpcClient::disconnected, this, [this] {
         m_poller->setEnabled(false);

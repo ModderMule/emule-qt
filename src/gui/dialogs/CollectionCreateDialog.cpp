@@ -4,6 +4,7 @@
 
 #include "dialogs/CollectionCreateDialog.h"
 #include "app/IpcClient.h"
+#include "utils/SortHold.h"
 #include "utils/SharedFilesFetch.h"
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
@@ -226,6 +227,11 @@ void CollectionCreateDialog::populateSharedFiles()
         for (int i = 0; i < m_collectionTree->topLevelItemCount(); ++i)
             rightHashes.insert(m_collectionTree->topLevelItem(i)->data(0, Qt::UserRole).toString());
 
+        // one sort each, not one per file
+        SortHold sharedHold(m_sharedTree);
+        SortHold collectionHold(m_collectionTree);
+        sharedHold.hold();
+        collectionHold.hold();
         for (const auto& val : arr) {
             const QCborMap m = val.toMap();
             const QString hash = m.value(QStringLiteral("hash")).toString();
@@ -244,6 +250,8 @@ void CollectionCreateDialog::populateSharedFiles()
                 m_sharedTree->addTopLevelItem(item);
             }
         }
+        sharedHold.release();
+        collectionHold.release();
         m_preselectedHashes.clear();   // once: a later refill must not move them again
 
         updateLabels();
@@ -260,21 +268,13 @@ void CollectionCreateDialog::populateSharedFiles()
 
 void CollectionCreateDialog::addToCollection()
 {
-    const auto selected = m_sharedTree->selectedItems();
-    for (auto* item : selected) {
-        m_sharedTree->takeTopLevelItem(m_sharedTree->indexOfTopLevelItem(item));
-        m_collectionTree->addTopLevelItem(item);
-    }
+    moveSelectedRows(m_sharedTree, m_collectionTree);
     updateLabels();
 }
 
 void CollectionCreateDialog::removeFromCollection()
 {
-    const auto selected = m_collectionTree->selectedItems();
-    for (auto* item : selected) {
-        m_collectionTree->takeTopLevelItem(m_collectionTree->indexOfTopLevelItem(item));
-        m_sharedTree->addTopLevelItem(item);
-    }
+    moveSelectedRows(m_collectionTree, m_sharedTree);
     updateLabels();
 }
 

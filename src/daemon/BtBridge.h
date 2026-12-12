@@ -25,6 +25,10 @@ namespace eMule {
 class I2pRouter;
 struct UsenetStreamSource;
 
+namespace DownloadProgress {
+struct Totals;
+}
+
 namespace bt {
 class BtSession;
 struct BtSettings;
@@ -80,6 +84,8 @@ void appendUploading(QCborArray& out, const QString& id);
 
 /// Torrent @p id as a Transfers row in single transfer mode (SingleTransfer); nullopt: none.
 [[nodiscard]] std::optional<SingleTransfer::Job> transferJob(const QString& id);
+/// Adds every unfinished, unpaused torrent to @p totals in one pass (DownloadProgress).
+void addProgress(DownloadProgress::Totals& totals);
 /// SingleTransfer::control on Torrent @p id. False: not done.
 bool transferControl(const QString& id, int action, qint64 value);
 /// Torrent ids; @p downloadingOnly: those fetching now (not paused, not complete, file list known), what

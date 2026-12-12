@@ -223,6 +223,9 @@ public:
     /// @p len bytes of a member at @p offset from verified blocks only (§6.3 ranges): the member
     /// kept, or the blocks of its fetch in memory there so far; nullopt: not (all) there yet.
     [[nodiscard]] std::optional<QByteArray> siteMemberRange(const ::ed3k::Root& root, std::uint64_t offset, std::uint64_t len);
+    /// A large member kept on disk only is read and checked on a worker first; true: that
+    /// runs, siteMemberReady() follows (also when it was bad). Else siteMember() says it all.
+    bool preloadSiteMember(const ::ed3k::Root& root);
     /// The disk cache of the websites (tests set a small cap).
     [[nodiscard]] Ed3kSiteCache& siteCache() { return *m_cache; }
     /// Fetches a member into memory (siteMemberReady() when it is in). false: above the cap,
@@ -235,6 +238,8 @@ public:
     [[nodiscard]] Ed3kSiteCache& mediaCache() { return *m_mediaCache; }
     /// The manifest of the set version @p b3 when held; empty: not (yet).
     [[nodiscard]] QByteArray pinnedManifest(const ::ed3k::Root& b3);
+    /// Whether it is held, nothing read.
+    [[nodiscard]] bool hasPinnedManifest(const ::ed3k::Root& b3) const;
     /// Follows the set (key, id) pinned to version @p b3 of @p sz bytes: pinnedReady() or
     /// pinnedRefused() follows. true: held already or under way; false: not running, refused.
     bool followPinned(const ::ed3k::Key32& key, const QByteArray& id, const ::ed3k::Root& b3, std::uint64_t sz);
@@ -346,6 +351,7 @@ private:
     /// website members in memory, oldest first
     std::list<std::pair<::ed3k::Root, QByteArray>> m_members;
     std::uint64_t m_memberBytes = 0;
+    std::set<::ed3k::Root> m_preloading;   ///< preloadSiteMember() runs
     /// manifests and members across restarts (§6.4)
     std::unique_ptr<Ed3kSiteCache> m_cache;
     /// pinned versions and their members (Ed3kMediaServer), apart from the websites

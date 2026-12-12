@@ -9,11 +9,14 @@
 #include "files/DownloadHistory.h"
 #include "utils/Types.h"
 
+#include <QObject>
 #include <QString>
 
 #include <array>
 #include <ctime>
 #include <functional>
+#include <memory>
+#include <vector>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -67,6 +70,9 @@ public:
     ~KnownFileList();
 
     bool init(const QString& configDir);
+    /// init() with known.met + cancelled.met read and parsed on a worker; the records go in on
+    /// @p context's thread, then @p done(ok). save() does nothing until then.
+    void initAsync(const QString& configDir, QObject* context, std::function<void(bool ok)> done);
     void save();
     void clear();
     void process();
@@ -117,11 +123,15 @@ public:
     [[nodiscard]] bool isDirty() const { return m_dirtySince != 0; }
 
 private:
-    bool loadKnownFiles();
-    /// What reading one .met file came to. Entries read before damage stay loaded.
+    using Records = std::vector<std::unique_ptr<KnownFile>>;
+    /// known_ed3k.met + known.met (or .bak) into @p out; any thread. False: damaged, no backup.
+    static bool readKnownFiles(const QString& configDir, Records& out);
+    /// What reading one .met file came to. Entries read before damage stay in @p out.
     enum class MetRead { Ok, Missing, Damaged };
     /// @p ed3kOnly: known_ed3k.met (root ahead of each record)
-    MetRead readKnownMet(const QString& filePath, bool ed3kOnly = false);
+    static MetRead readKnownMet(const QString& filePath, bool ed3kOnly, Records& out);
+    /// Lists @p records; a hash already listed keeps its first record.
+    void takeRecords(Records records);
 
     std::unordered_map<MD4Key, KnownFile*> m_filesMap;
     /// Same records by file size, for findKnownFile(): a scan asks once per file on
@@ -131,8 +141,12 @@ private:
     void unindexBySize(const KnownFile* file);
     Ed2kCancelledFiles m_cancelled;   ///< cancelled.met
     uint32 m_lastSaveTime = 0;
+    qint64 m_lastSavedBytes = 0;   ///< known.met as last encoded, reserved for the next
     uint32 m_dirtySince = 0;   ///< first unsaved record's time, 0 = clean
     QString m_configDir;
+    bool m_loading = false;   ///< initAsync() read not back: no save
+    std::vector<std::array<uint8, 16>> m_cancelledWhileLoading;   ///< added before cancelled.met was back
+    std::shared_ptr<int> m_life = std::make_shared<int>(0);   ///< a worker's post-back checks it
 };
 
 } // namespace eMule

@@ -474,7 +474,7 @@ private:
     /// Answer with the whole window the Range asks for (none: 200, the whole file),
     /// streamed off disk as @p now and later probes say it is there. Content-Length is
     /// the window: a player that opened without a Range takes it for the file's size.
-    /// A source with no total yet gets one in-memory window instead (serveRange).
+    /// A source with no total yet gets one in-memory window instead (sendWindow).
     void streamWindow(QHttpServerResponder& responder, const UsenetStreamSource& now,
                       const std::function<UsenetStreamSource(qint64 offset)>& probe,
                       const QByteArray& rangeHeader, int waitMs, const QString& what,
@@ -503,13 +503,10 @@ private:
 
     /// One in-memory answer, capped at kPreviewChunkBytes and at @p availableEnd:
     /// for a source with no total yet, which cannot promise a Content-Length.
-    /// Takes the raw `Range` header rather than the request, because the answer
-    /// may come long after the QHttpServerRequest is gone.
-    [[nodiscard]] QHttpServerResponse serveRange(const QList<UsenetStreamPiece>& pieces,
-                                                 const QString& fileName,
-                                                 qint64 totalSize,
-                                                 qint64 availableEnd,
-                                                 const QByteArray& rangeHeader);
+    /// Reads on the pool, so @p responder is moved from.
+    void sendWindow(QHttpServerResponder& responder, PreviewWindow w, const QString& fileName);
+    [[nodiscard]] QHttpServerResponse windowResponse(const PreviewWindow& w, const QString& fileName,
+                                                     const QByteArray& data) const;
 
     /// The connection of @p req: drop() closes it once queued work is done (a streamed
     /// body that ends short of its Content-Length would leave the player waiting on the

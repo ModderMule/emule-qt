@@ -50,33 +50,45 @@ DownloadHistory::DownloadHistory(int maxEntries)
 
 bool DownloadHistory::load(const QString& path)
 {
-    m_path = path;
-    m_entries.clear();
-    m_seed = 0;
-    // off: nothing counts, so nothing is read
-    if (!remembered())
-        return true;
+    return adopt(path, read(path, remembered()));
+}
 
-    const auto readOne = [this](const QString& p) {
+DownloadHistory::Contents DownloadHistory::read(const QString& path, bool remembered)
+{
+    Contents c;
+    // off: nothing counts, so nothing is read
+    if (!remembered)
+        return c;
+
+    const auto readOne = [&c](const QString& p) {
+        c = {};
         const auto raw = BackgroundFileWriter::readFile(p);   // a queued save is newer
         if (!raw || raw->isEmpty())
             return Read::Missing;
-        return parse(*raw);
+        return parse(p, *raw, c);
     };
     const Read primary = readOne(path);
     if (primary == Read::Ok)
-        return true;
-    m_entries.clear();
-    m_seed = 0;
+        return c;
     const QString bak = path + QStringLiteral(".bak");
     if (QFileInfo(bak).size() > 0) {
         logWarning(QStringLiteral("%1 unusable, reading %2").arg(argStr(path), argStr(bak)));
         if (readOne(bak) == Read::Ok)
-            return true;
-        m_entries.clear();
-        m_seed = 0;
+            return c;
     }
-    return primary == Read::Missing;
+    c = {};
+    c.ok = primary == Read::Missing;
+    return c;
+}
+
+bool DownloadHistory::adopt(const QString& path, Contents contents)
+{
+    m_path = path;
+    m_entries = std::move(contents.entries);
+    m_seed = contents.seed;
+    if (contents.unsupported)
+        BackgroundFileWriter::instance().removeWithBak(m_path);
+    return contents.ok;
 }
 
 void DownloadHistory::save()
@@ -171,22 +183,22 @@ DownloadHistory::Key DownloadHistory::keyOf(QByteArrayView id) const
     return k;
 }
 
-DownloadHistory::Read DownloadHistory::parse(const QByteArray& data)
+DownloadHistory::Read DownloadHistory::parse(const QString& path, const QByteArray& data, Contents& out)
 {
     try {
         SafeMemFile file(data);
         if (const uint8 header = file.readUInt8(); header != kHeader) {
             // MFC's pre-0x0F layout or this port's old 0xE1 one: nothing worth converting
             logWarning(QStringLiteral("%1: unsupported header 0x%2, starting a new list")
-                           .arg(argStr(QFileInfo(m_path).fileName()), argFmt(header, 2, 16, QChar(u'0'))));
-            BackgroundFileWriter::instance().removeWithBak(m_path);
+                           .arg(argStr(QFileInfo(path).fileName()), argFmt(header, 2, 16, QChar(u'0'))));
+            out.unsupported = true;
             return Read::Ok;
         }
         if (file.readUInt8() > kVersion)
             return Read::Damaged;
-        m_seed = file.readUInt32();
-        if (m_seed == 0)
-            m_seed = mintSeed();   // written empty before anything was recorded
+        out.seed = file.readUInt32();
+        if (out.seed == 0)
+            out.seed = mintSeed();   // written empty before anything was recorded
         const uint32 count = file.readUInt32();
         for (uint32 i = 0; i < count; ++i) {
             Key key;
@@ -202,11 +214,11 @@ DownloadHistory::Read DownloadHistory::parse(const QByteArray& data)
                 else if (tag.nameId() == kTagWhen)
                     e.when = tag.intValue();
             }
-            m_entries.insert_or_assign(key, e);   // read only while remembered (load)
+            out.entries.insert_or_assign(key, e);   // read only while remembered (load)
         }
         return Read::Ok;
     } catch (const std::exception& ex) {
-        logWarning(QStringLiteral("%1 load error: %2").arg(argStr(m_path), argStr(QString::fromUtf8(ex.what()))));
+        logWarning(QStringLiteral("%1 load error: %2").arg(argStr(path), argStr(QString::fromUtf8(ex.what()))));
         return Read::Damaged;
     }
 }

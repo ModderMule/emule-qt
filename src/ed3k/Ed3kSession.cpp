@@ -714,6 +714,29 @@ void Ed3kSession::pump()
     armTimer();
 }
 
+namespace {
+
+/// Down to 7/8 of @p cap, the ones seen longest ago first: one pass for many adds, not per add.
+template <class Map>
+void evictOldest(Map& map, std::size_t cap)
+{
+    if (map.size() <= cap)
+        return;
+    std::vector<qint64> seen;
+    seen.reserve(map.size());
+    for (const auto& [key, v] : map)
+        seen.push_back(v.lastSeen);
+    std::size_t drop = map.size() - (cap - cap / 8);
+    const auto nth = seen.begin() + std::ptrdiff_t(drop - 1);
+    std::ranges::nth_element(seen, nth);
+    const qint64 last = *nth;
+    // the older ones first, then of the same ms only as many as are left
+    drop -= std::erase_if(map, [last](const auto& kv) { return kv.second.lastSeen < last; });
+    std::erase_if(map, [last, &drop](const auto& kv) { return drop > 0 && kv.second.lastSeen == last && drop-- > 0; });
+}
+
+} // namespace
+
 void Ed3kSession::addPeerBytes(::ed3k::KeyKind key, const ::ed3k::NodeId& node, std::uint64_t up, std::uint64_t down)
 {
     constexpr std::size_t kMaxPeerBytesEntries = 4096;
@@ -732,12 +755,7 @@ void Ed3kSession::addPeerBytes(::ed3k::KeyKind key, const ::ed3k::NodeId& node, 
         std::erase_if(m_peerBytes, [&](const auto& kv) {
             return now - kv.second.lastSeen > kPeerStatsStaleMs;
         });
-        while (m_peerBytes.size() > kMaxPeerBytesEntries) {
-            auto oldest = std::ranges::min_element(m_peerBytes, {}, [](const auto& kv) {
-                return kv.second.lastSeen;
-            });
-            m_peerBytes.erase(oldest);
-        }
+        evictOldest(m_peerBytes, kMaxPeerBytesEntries);
     }
 
     if (down == 0)
@@ -748,6 +766,10 @@ void Ed3kSession::addPeerBytes(::ed3k::KeyKind key, const ::ed3k::NodeId& node, 
         std::erase_if(m_recentDown, [&](const auto& kv) {
             return kv.second.blocks.empty() || now - kv.second.blocks.back().first > kRateWindowMs;
         });
+    }
+    // an hour's staleness: once a minute is enough
+    if (now - m_statsPruned >= 60'000) {
+        m_statsPruned = now;
         std::erase_if(m_peerBytes, [&](const auto& kv) {
             return now - kv.second.lastSeen > kPeerStatsStaleMs;
         });
@@ -810,12 +832,7 @@ void Ed3kSession::addPeerFileDown(::ed3k::KeyKind key, const ::ed3k::NodeId& nod
         std::erase_if(m_peerFileDown, [&](const auto& kv) {
             return now - kv.second.lastSeen > kPeerStatsStaleMs;
         });
-        while (m_peerFileDown.size() > kMaxPeerFileDownEntries) {
-            auto oldest = std::ranges::min_element(m_peerFileDown, {}, [](const auto& kv) {
-                return kv.second.lastSeen;
-            });
-            m_peerFileDown.erase(oldest);
-        }
+        evictOldest(m_peerFileDown, kMaxPeerFileDownEntries);
     }
 }
 
@@ -1186,9 +1203,14 @@ void Ed3kSession::loadDeclineFile(bool force)
     // the dir catches a file created or written by rename; the file one in place
     if (m_declineWatch.directories().isEmpty()) {
         m_declineWatch.addPath(m_dir);
-        connect(&m_declineWatch, &QFileSystemWatcher::directoryChanged, this, [this] { loadDeclineFile(false); });
+        connect(&m_declineWatch, &QFileSystemWatcher::directoryChanged, this, [this] {
+            // every state save changes the dir: read only when the file is another one
+            if (declineStamp() != m_declineStamp)
+                loadDeclineFile(false);
+        });
         connect(&m_declineWatch, &QFileSystemWatcher::fileChanged, this, [this] { loadDeclineFile(false); });
     }
+    m_declineStamp = declineStamp();   // before the read: a write meanwhile is seen next time
     std::optional<DeclineList> file;
     if (QFileInfo::exists(path)) {
         if (!m_declineWatch.files().contains(path))
@@ -1208,6 +1230,12 @@ void Ed3kSession::loadDeclineFile(bool force)
     if (file)
         m_decline = std::move(*file);
     applyDeclined();
+}
+
+std::pair<qint64, qint64> Ed3kSession::declineStamp() const
+{
+    const QFileInfo fi(filePath(QString::fromLatin1(kDeclineFile)));
+    return fi.exists() ? std::pair{fi.lastModified().toMSecsSinceEpoch(), fi.size()} : std::pair<qint64, qint64>{-1, -1};
 }
 
 void Ed3kSession::applyUploadSlots()

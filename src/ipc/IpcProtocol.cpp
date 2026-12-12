@@ -57,7 +57,9 @@ FrameDecodeOutcome decodeFrame(const QByteArray& buffer)
         return {FrameDecodeStatus::Incomplete, {}, {}};
 
     // Extract and decode CBOR payload
-    const QByteArray payload = buffer.mid(FrameHeaderSize, static_cast<int>(payloadLen));
+    // was: mid(), a copy of up to 16 MiB. QCborValue takes its own copies of the strings.
+    const QByteArray payload = QByteArray::fromRawData(buffer.constData() + FrameHeaderSize,
+                                                       static_cast<qsizetype>(payloadLen));
     QCborParserError parseError{};
     QCborValue value = QCborValue::fromCbor(payload, &parseError);
 

@@ -71,6 +71,7 @@
 #include <list>
 #include <memory>
 #include <optional>
+#include <map>
 #include <set>
 
 class QHttpServer;
@@ -149,8 +150,8 @@ private:
     void onPinnedRefused(const QByteArray& b3, int why);
     /// A new pinned follow within followsPerMinute (counts it).
     bool takeFollowSlot();
-    /// The first @p n bytes of a member: memory, cache, or a whole copy on disk.
-    [[nodiscard]] std::optional<QByteArray> headOf(const ::ed3k::Root& root, std::uint64_t size, std::uint64_t n);
+    /// The first @p n bytes of a member in memory or the cache.
+    [[nodiscard]] std::optional<QByteArray> headOf(const ::ed3k::Root& root, std::uint64_t n);
     /// PUT / DELETE of `/ed3k/v1/seed/<b3>` (@p path from after the prefix).
     void onSeedRequest(QHttpServerResponder& resp, QHttpServerRequest::Method method, const QByteArray& rest, const QUrlQuery& query,
                        const QByteArray& cors);
@@ -169,6 +170,8 @@ private:
     /// hash bodies made, the newest last
     std::list<std::pair<::ed3k::Root, QByteArray>> m_bodies;
     std::uint64_t m_bodyBytes = 0;
+    /// type lines of whole copies on disk (serveTyped)
+    std::map<::ed3k::Root, QByteArray> m_types;
     std::set<::ed3k::Root> m_bodyMaking;
     /// set when the server closes: worker hashes stop
     std::shared_ptr<std::atomic<bool>> m_cancel = std::make_shared<std::atomic<bool>>(false);

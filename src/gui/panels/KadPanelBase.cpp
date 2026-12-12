@@ -43,24 +43,25 @@ KadPanelBase::~KadPanelBase() = default;
 void KadPanelBase::setIpcClient(IpcClient* client)
 {
     m_ipc = client;
-    if (m_ipc && m_ipc->isConnected()) {
-        m_poller->setInterval(m_ipc->pollingInterval());
-        m_poller->setEnabled(true);
-    } else if (m_ipc) {
-        connect(m_ipc, &IpcClient::connected, this, [this] {
-            m_poller->setInterval(m_ipc->pollingInterval());
-            m_poller->setEnabled(true);
-        });
-        connect(m_ipc, &IpcClient::disconnected, this, [this] {
-            m_poller->setEnabled(false);
-            clearAll();
-            clearIncoming();
-        });
-    } else {
+    if (!m_ipc) {
         m_poller->setEnabled(false);
         clearAll();
         clearIncoming();
+        return;
     }
+    const auto enable = [this] {
+        m_contactsAsked.invalidate();
+        m_poller->setInterval(m_ipc->pollingInterval());
+        m_poller->setEnabled(true);
+    };
+    connect(m_ipc, &IpcClient::connected, this, enable);
+    connect(m_ipc, &IpcClient::disconnected, this, [this] {
+        m_poller->setEnabled(false);
+        clearAll();
+        clearIncoming();
+    });
+    if (m_ipc->isConnected())
+        enable();
 }
 
 void KadPanelBase::switchToSubTab(int index)
@@ -273,6 +274,15 @@ bool KadPanelBase::lookupTabShown() const
 bool KadPanelBase::contactsTabShown() const
 {
     return m_topTabWidget && m_topTabWidget->currentIndex() == 0;
+}
+
+bool KadPanelBase::contactsDue()
+{
+    constexpr qint64 kHiddenMs = 5000;
+    if (!contactsTabShown() && m_contactsAsked.isValid() && m_contactsAsked.elapsed() < kHiddenMs)
+        return false;
+    m_contactsAsked.start();
+    return true;
 }
 
 std::uint64_t KadPanelBase::selectedSearchId() const

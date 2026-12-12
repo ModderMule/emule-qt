@@ -8,6 +8,8 @@
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
 
+#include <QPointer>
+#include <QThreadPool>
 #include <QCoreApplication>
 #include <QLocale>
 #include <QTimeZone>
@@ -237,10 +239,27 @@ void GeoIpUpdater::onDownloaded(const HttpFileDownload::Result& r)
         return;
     }
 
+    // Several MB written and checked on a worker; m_staging keeps isRunning() true meanwhile
     const QString target = databasePathFor(m_activeSource);
+    m_staging = true;
+    QThreadPool::globalInstance()->start([self = QPointer<GeoIpUpdater>(this), r, target] {
+        QString error;
+        const bool staged = stageDatabase(target, r.data, error);
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, r, target, staged, error] {
+            if (self)
+                self->onStaged(r, target, staged, error);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void GeoIpUpdater::onStaged(const HttpFileDownload::Result& r, const QString& target, bool staged, QString error)
+{
+    m_staging = false;
     const QDateTime previousBuilt = IP2Country::buildDateOf(target);
-    QString error;
-    if (!installDatabase(r.data, error)) {
+    if (!staged || !swapIn(target, error)) {
         finish(false, error);
         return;
     }
@@ -268,6 +287,11 @@ void GeoIpUpdater::onDownloaded(const HttpFileDownload::Result& r)
 bool GeoIpUpdater::installDatabase(const QByteArray& mmdb, QString& error)
 {
     const QString target = databasePathFor(m_activeSource);
+    return stageDatabase(target, mmdb, error) && swapIn(target, error);
+}
+
+bool GeoIpUpdater::stageDatabase(const QString& target, const QByteArray& mmdb, QString& error)
+{
     const QString staging = target + QStringLiteral(".new");
 
     QFile out(staging);
@@ -286,6 +310,12 @@ bool GeoIpUpdater::installDatabase(const QByteArray& mmdb, QString& error)
         return false;
     }
 
+    return true;
+}
+
+bool GeoIpUpdater::swapIn(const QString& target, QString& error)
+{
+    const QString staging = target + QStringLiteral(".new");
     // Windows can't replace a mapped file, so let go of it first
     const QString previous = m_ip2Country->path();
     m_ip2Country->close();

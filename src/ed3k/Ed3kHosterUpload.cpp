@@ -16,6 +16,7 @@
 #include "utils/ArgStr.h"
 #include "utils/Log.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -737,7 +738,7 @@ void Ed3kHosterUpload::startPack(UploadJob& job)
                 error = QStringLiteral("packed again, the volumes differ: start a new upload");
         }
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, id, out = std::move(out), error, renewed] {
                 if (self)
                     self->onPacked(id, out, error, renewed);

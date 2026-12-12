@@ -3,8 +3,10 @@
 
 #include "TestHelpers.h"
 #include "client/ClientAnalyzer.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Opcodes.h"
 
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <array>
@@ -43,6 +45,7 @@ private slots:
     void serializeRoundTrip();
     void neutralRecordIsNotSaved();
     void expiredRecordsDropped();
+    void loadAsyncKeepsNewRecords();
 };
 
 void tst_ClientAnalyzer::neutralRecordScoresOne()
@@ -211,4 +214,35 @@ void tst_ClientAnalyzer::expiredRecordsDropped()
 }
 
 QTEST_MAIN(tst_ClientAnalyzer)
+// read on a worker: a record made meanwhile stays, saves wait for the read
+void tst_ClientAnalyzer::loadAsyncKeepsNewRecords()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("clientanalyzer.met"));
+    const auto h1 = hashOf(1);
+    const auto h2 = hashOf(2);
+    {
+        ClientAnalyzer ca;
+        ca.record(h1.data()).addUploaded(3 * PARTSIZE, true);
+        ca.save(path);
+        BackgroundFileWriter::instance().flush();
+    }
+    ClientAnalyzer ca;
+    bool done = false;
+    bool ok = false;
+    ca.loadAsync(path, [&](bool r) { done = true; ok = r; });
+    ca.record(h2.data()).addDownloaded(5 * PARTSIZE, false, 3);
+    ca.save(path);   // held: would drop h1
+    QVERIFY(!ca.find(h1.data()));
+    QTRY_VERIFY(done);
+    QVERIFY(ok);
+    QVERIFY(ca.find(h1.data()));
+    QVERIFY(ca.find(h2.data()));
+    ca.save(path);
+    BackgroundFileWriter::instance().flush();
+    ClientAnalyzer back;
+    QVERIFY(back.load(path));
+    QCOMPARE(back.count(), std::size_t{2});
+}
+
 #include "tst_ClientAnalyzer.moc"

@@ -14,6 +14,8 @@
 #include <QString>
 #include <QWidget>
 
+#include <optional>
+
 #include "controls/TorrentListModel.h"   // torrentFilePriorityName
 
 class QCborArray;
@@ -116,6 +118,8 @@ private:
     QList<int> m_priorities;
     /// file rows are being filled from a reply, not edited
     bool m_updating = false;
+    /// Hash of the file list shown; unset: fill in whatever comes
+    std::optional<size_t> m_shownFiles;
     bool m_checkSendQueued = false;
 };
 

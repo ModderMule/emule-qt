@@ -16,6 +16,7 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
@@ -133,6 +134,9 @@ void Ed3kDownloads::stop()
     closeAll();
     for (auto& [root, e] : m_entries) {
         e.info.rate = 0;
+        // closeAll() dropped the answer: checked again at the next start
+        e.prefixChecking = false;
+        e.prefixWaiting = false;
         if (e.info.state == Ed3kDownloadInfo::State::Verifying) {
             endCompletion(e);
             e.info.state = Ed3kDownloadInfo::State::Downloading;   // hashed again at the next start
@@ -218,7 +222,7 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
     // an earlier part file of this root (cancelled, list lost) is not trusted
     QFile::remove(e.info.partPath);
     removeState(e);
-    auto [it, inserted] = m_entries.emplace(spec.root, std::move(e));
+    auto [it, inserted] = addEntry(spec.root, std::move(e));
     logInfo(QStringLiteral("download of \"%1\" (%2 B) added as %3").arg(argStr(name), argStr(spec.size), argStr(hexOf(spec.root.bytes))));
     if (it->second.info.state == Ed3kDownloadInfo::State::Downloading)
         openEntry(it->second);
@@ -362,8 +366,8 @@ bool Ed3kDownloads::cancel(const ffi::Root& root)
         if (copying) {
             (void)removeWhenFree(e.info.partPath);   // the worker still reads it (Windows)
         } else {
-            discardBlockWrites(e.info.partPath);   // a queued block would make it anew
-            QFile::remove(e.info.partPath);
+            // was: discardBlockWrites + QFile::remove, both waited for a stalled disk
+            removeBlockFile(e.info.partPath);
         }
         removeState(e);
         m_cancelled.add(root);   // rememberCancelledFiles gated there
@@ -374,6 +378,8 @@ bool Ed3kDownloads::cancel(const ffi::Root& root)
         // (Ed3kShared) keeps serving it when it took it
         unshare(root);
     }
+    m_byId.erase(it->second.id);
+    m_webSources.erase(it->second.web.source);
     m_entries.erase(it);
     saveNow();
     emit removed(root);
@@ -571,6 +577,21 @@ std::vector<Ed3kDownloadInfo> Ed3kDownloads::list() const
     return out;
 }
 
+void Ed3kDownloads::forEachDownloading(const std::function<void(const ffi::Root&, const QString&, std::uint64_t)>& visit) const
+{
+    for (const auto& [root, e] : m_entries)
+        if (e.info.state == Ed3kDownloadInfo::State::Downloading)
+            visit(root, e.info.name, e.info.size);
+}
+
+std::optional<int> Ed3kDownloads::sourceCountOf(const ffi::Root& root) const
+{
+    if (!m_entries.contains(root))
+        return std::nullopt;
+    const Download* d = downloadOf(root);
+    return d ? int(d->streams.size()) : 0;
+}
+
 std::optional<Ed3kDownloadInfo> Ed3kDownloads::info(const ffi::Root& root) const
 {
     const auto it = m_entries.find(root);
@@ -667,7 +688,7 @@ std::vector<std::uint64_t> Ed3kDownloads::missingBlocks(const ffi::Root& root) c
     if (it == m_entries.end() || it->second.info.state != Ed3kDownloadInfo::State::Downloading)
         return out;
     for (std::size_t i = 0; i < it->second.have.size(); ++i)
-        if (!it->second.have[i])
+        if (!it->second.have[i] && !it->second.writing.contains(i))   // queued for the disk: here already
             out.push_back(std::uint64_t(i) * kBlock);
     return out;
 }
@@ -741,7 +762,7 @@ std::vector<std::uint64_t> Ed3kDownloads::wantedBlocks(const Download& d) const
         return {};
     std::vector<std::uint64_t> wanted;
     for (std::size_t i = 0; i < e->have.size(); ++i)
-        if (!e->have[i])
+        if (!e->have[i] && !e->writing.contains(i))   // queued for the disk: not asked for again
             wanted.push_back(std::uint64_t(i) * kBlock);
     // unchecked bytes of a whole HTTP read last: the block values check them (webCheckPrefix)
     if (e->wholeAt >= kBlock)
@@ -776,6 +797,15 @@ std::vector<std::uint64_t> Ed3kDownloads::wantedBlocks(const Download& d) const
         });
     }
     return wanted;
+}
+
+bool Ed3kDownloads::heldBack(const Download& d, std::uint64_t offset) const
+{
+    // webCheckPrefix() runs: peers would send bytes again that are right here; not for a player
+    const Entry* e = entryOfId(d.member);
+    if (!e || (!e->prefixChecking && !e->prefixWaiting) || offset + kBlock > e->wholeAt)
+        return false;
+    return !e->focus || e->focusUntil.hasExpired() || offset < *e->focus || offset >= *e->focus + e->focusLength;
 }
 
 void Ed3kDownloads::onFileBlock(const Download& d, const ffi::event::Block& b)
@@ -905,15 +935,22 @@ Ed3kDownloads::Entry* Ed3kDownloads::entryOf(const ffi::Root& root)
 
 const Ed3kDownloads::Entry* Ed3kDownloads::entryOfId(int id) const
 {
-    for (const auto& [root, e] : m_entries)
-        if (e.id == id)
-            return &e;
-    return nullptr;
+    // was: a walk over all, per block
+    const auto it = m_byId.find(id);
+    return it == m_byId.end() ? nullptr : it->second;
 }
 
 Ed3kDownloads::Entry* Ed3kDownloads::entryOfId(int id)
 {
     return const_cast<Entry*>(std::as_const(*this).entryOfId(id));
+}
+
+std::pair<std::map<ffi::Root, Ed3kDownloads::Entry>::iterator, bool> Ed3kDownloads::addEntry(const ffi::Root& root, Entry e)
+{
+    const auto out = m_entries.emplace(root, std::move(e));
+    if (out.second)
+        m_byId[out.first->second.id] = &out.first->second;   // a map's nodes stay where they are
+    return out;
 }
 
 std::uint64_t Ed3kDownloads::blockCount(std::uint64_t size)
@@ -1188,8 +1225,8 @@ void Ed3kDownloads::blockWritten(Entry& e, std::uint64_t index, std::uint64_t si
     markChanged();
     touch(e);
     if (std::ranges::all_of(e.have, [](bool h) { return h; })) {
-        if (e.info.state == Ed3kDownloadInfo::State::Downloading)
-            verify(e);   // paused: openEntry() verifies
+        if (e.info.state == Ed3kDownloadInfo::State::Downloading && m_started)
+            verify(e);   // paused, stopped: openEntry() verifies
         return;
     }
     // a piece just completed: tell the engine (served from the part file)
@@ -1355,7 +1392,7 @@ void Ed3kDownloads::load()
             e.metDirty = true;
             migrated = true;
         }
-        m_entries.emplace(*r, std::move(e));
+        (void)addEntry(*r, std::move(e));
     }
     // written by setDirs (targets relative to the incoming dir)
     if (migrated)
@@ -1395,11 +1432,16 @@ void Ed3kDownloads::launchScan()
                                           known = std::move(known)] {
         flushBlobWrites();   // a .met still queued is listed too
         auto found = std::make_shared<ScanFound>();
-        for (const QString& metPath : metFilesIn(dirs, kMetSuffix))
-            if (!known.contains(QFileInfo(metPath).absoluteFilePath()))
-                found->mets.emplace_back(metPath, readMet(metPath, incoming));
+        for (const QString& metPath : metFilesIn(dirs, kMetSuffix)) {
+            if (known.contains(QFileInfo(metPath).absoluteFilePath()))
+                continue;
+            auto& e = found->mets.emplace_back(metPath, readMet(metPath, incoming)).second;
+            // opened at once: its .hashes too, not on the main thread
+            if (e && e->info.state == Ed3kDownloadInfo::State::Downloading)
+                loadHashes(*e);
+        }
         QMetaObject::invokeMethod(
-            self.data(), [self, gen, forStart, found] {
+            QCoreApplication::instance(), [self, gen, forStart, found] {
                 if (self)
                     self->scanDone(gen, forStart, found);
             },
@@ -1438,7 +1480,7 @@ void Ed3kDownloads::takeUp(const QString& metPath, std::optional<Entry> e)
     const ffi::Root root = e->info.root;
     logInfo(QStringLiteral("download of \"%1\" taken up from %2 (%3 of %4 B)")
                 .arg(argStr(e->info.name), argStr(metPath), argStr(e->info.done), argStr(e->info.size)));
-    auto [it, inserted] = m_entries.emplace(root, std::move(*e));
+    auto [it, inserted] = addEntry(root, std::move(*e));
     emit added(root);
     markChanged();
     if (m_started) {
@@ -1623,9 +1665,8 @@ void Ed3kDownloads::writeMet(Entry& e)
             << quint32(e.info.maxSources)            // source limit; older .met: none
             << quint64(e.info.transferred);          // bytes received; older .met: none
     }
-    const QString path = metPathOf(e);
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    writeBlobLater(path, spanOf(raw));   // the writer logs a failed write
+    // was: mkpath here (the writer makes the folder)
+    writeBlobLater(metPathOf(e), spanOf(raw));   // the writer logs a failed write
     e.metDirty = false;
 }
 
@@ -1643,7 +1684,6 @@ void Ed3kDownloads::writeHashes(const Entry& e)
 {
     if (e.have.size() < 2)
         return;
-    QDir().mkpath(QFileInfo(e.info.partPath).absolutePath());
     writeBlobLater(hashesPathOf(e), std::span{e.hashes});
 }
 
@@ -1747,7 +1787,7 @@ void Ed3kDownloads::probeMediaRate(Entry& e)
         if (extractSharedMediaInfo(path, mi) && std::isfinite(mi.lengthSec) && mi.lengthSec >= 1.0)
             rate = std::uint64_t(double(size) / mi.lengthSec);
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, root, rate] {
                 if (!self)
                     return;

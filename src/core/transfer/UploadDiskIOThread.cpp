@@ -49,7 +49,7 @@ namespace {
 
 using Mounts = std::vector<std::pair<QString, QString>>;
 
-/// Mount point → drive, longest mount point first. getmntinfo() still waits on
+/// Mount point → drive, longest mount point first. The table still waits on
 /// the kernel's mount list lock (a hung network mount), so only the first read
 /// is on the caller; refreshes run on a thread of their own.
 struct MountTable {
@@ -116,16 +116,14 @@ Mounts readMounts()
             disk = disks.insert(fields[2], wholeDiskOf(fields[2]));
         mounts.emplace_back(unescapeMountPath(fields[4]), *disk);
     }
-#elif defined(Q_OS_DARWIN) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD) || defined(Q_OS_NETBSD)
-    struct statfs* table = nullptr;
-    const int count = ::getmntinfo(&table, MNT_NOWAIT);
+#elif defined(Q_OS_DARWIN) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
     static const QRegularExpression wholeDisk(QStringLiteral("^/dev/(disk\\d+)"));
-    for (int i = 0; i < count; ++i) {
-        QString from = QFile::decodeName(table[i].f_mntfromname);
+    for (const MountEntry& m : mountEntries()) {
+        QString from = QFile::decodeName(m.from);
         // APFS: /dev/disk3s1 and /dev/disk3s5 are one physical disk
-        if (const auto m = wholeDisk.match(from); m.hasMatch())
-            from = m.captured(1);
-        mounts.emplace_back(QFile::decodeName(table[i].f_mntonname), from);
+        if (const auto disk = wholeDisk.match(from); disk.hasMatch())
+            from = disk.captured(1);
+        mounts.emplace_back(m.path, from);
     }
 #endif
     std::ranges::sort(mounts, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
@@ -205,7 +203,7 @@ QString UploadDiskIOThread::driveOf(const QString& path)
 #else
     if (!path.startsWith(QLatin1Char('/')))
         return {};
-    // Leaked: a refresh thread may still be stuck in getmntinfo() at exit
+    // Leaked: a refresh thread may still be stuck reading the table at exit
     static MountTable* const table = new MountTable;
     std::shared_ptr<const Mounts> mounts;
     {
@@ -326,8 +324,11 @@ void UploadDiskIOThread::releaseClient(const UpDownClient* client)
 {
     // No wait: a read in progress keeps its reader, which closes when it is done
     std::lock_guard lock(m_readerMutex);
-    m_readers.erase(client);
-    m_haveReaders.store(!m_readers.empty());
+    if (const auto it = m_readers.find(client); it != m_readers.end()) {
+        m_closing.push_back(std::move(it->second));   // closed by run(): a close can wait for the disk
+        m_readers.erase(it);
+    }
+    m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
 }
 
 void UploadDiskIOThread::releaseFile(const QString& path)
@@ -336,7 +337,7 @@ void UploadDiskIOThread::releaseFile(const QString& path)
     {
         std::lock_guard lock(m_readerMutex);
         std::erase_if(m_readers, [&](const auto& kv) { return kv.second->path == path; });
-        m_haveReaders.store(!m_readers.empty());
+        m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
         const uint64 now = getTickCount();
         std::erase_if(m_releasedPaths, [now](const auto& kv) { return kv.second <= now; });
         m_releasedPaths[path] = now + kReleaseHoldMs;
@@ -350,6 +351,17 @@ void UploadDiskIOThread::releaseFile(const QString& path)
             return false;
         });
     }
+#ifndef Q_OS_WIN
+    // Open or being read does not stop a rename or delete here: run() closes them, no wait
+    // on a drive that may hang.
+    std::lock_guard lock(m_readerMutex);
+    for (auto& reader : open) {
+        reader->retired = true;
+        m_closing.push_back(std::move(reader));
+    }
+    if (!m_closing.empty())
+        m_haveReaders.store(true);
+#else
     // The caller renames or deletes next: wait for a read in progress, then close
     for (const auto& reader : open) {
         std::lock_guard readLock(reader->readMutex);
@@ -357,6 +369,7 @@ void UploadDiskIOThread::releaseFile(const QString& path)
         reader->file.reset();
         reader->setAhead();
     }
+#endif
 }
 
 std::size_t UploadDiskIOThread::cachedReaderCount()
@@ -705,17 +718,24 @@ void UploadDiskIOThread::forgetReader(const UpDownClient* client, const std::sha
     std::lock_guard lock(m_readerMutex);
     if (const auto it = m_readers.find(client); it != m_readers.end() && it->second == reader)
         m_readers.erase(it);
-    m_haveReaders.store(!m_readers.empty());
+    m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
 }
 
 void UploadDiskIOThread::closeIdleReaders()
 {
+    std::vector<std::shared_ptr<Reader>> closing;   // closed when this goes, after the lock
     std::lock_guard lock(m_readerMutex);
+    closing.swap(m_closing);
     const uint64 now = getTickCount();
     const uint64 idle = m_idleCloseMs.load();
-    std::erase_if(m_readers, [&](const auto& kv) { return now - kv.second->lastUsed.load() >= idle; });
+    std::erase_if(m_readers, [&](auto& kv) {
+        if (now - kv.second->lastUsed.load() < idle)
+            return false;
+        closing.push_back(std::move(kv.second));
+        return true;
+    });
     std::erase_if(m_allReaders, [](const std::weak_ptr<Reader>& weak) { return weak.expired(); });
-    m_haveReaders.store(!m_readers.empty());
+    m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
 }
 
 void UploadDiskIOThread::logStuckReads()

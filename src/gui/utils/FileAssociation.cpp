@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #include <algorithm>
 
@@ -78,7 +79,15 @@ void refresh(const QString& tool, const QStringList& args)
 {
     if (QStandardPaths::findExecutable(tool).isEmpty())
         return;
-    QProcess::execute(tool, args);
+    // Not on the GUI thread: update-mime-database can take seconds. One thread, so they run
+    // in the order asked: xdg-mime needs the refreshed desktop database.
+    static QThreadPool* const pool = [] {
+        auto* p = new QThreadPool;
+        p->setMaxThreadCount(1);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [p] { p->waitForDone(); });
+        return p;
+    }();
+    pool->start([tool, args] { QProcess::execute(tool, args); });
 }
 #endif
 
@@ -822,9 +831,9 @@ bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
 
     refreshDatabases(dataHome);
     // the default handler too, or another client keeps magnet: and .torrent
-    if (setDefault && !QStandardPaths::findExecutable(QStringLiteral("xdg-mime")).isEmpty())
-        QProcess::execute(QStringLiteral("xdg-mime"),
-                          QStringList{QStringLiteral("default"), QLatin1String(kDesktopFileName)} + xdgMimeTypes(types));
+    if (setDefault)
+        refresh(QStringLiteral("xdg-mime"),
+                QStringList{QStringLiteral("default"), QLatin1String(kDesktopFileName)} + xdgMimeTypes(types));
     return true;
 }
 

@@ -9,6 +9,7 @@
 #include "utils/OtherFunctions.h"
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QDir>
 #include <QFile>
@@ -230,11 +231,13 @@ void tst_FriendList::process_savesEveryNineteenMinutes()
     list.process(tmp.path(), now + MIN2S(18));
     QVERIFY(!QFile::exists(met));
     list.process(tmp.path(), now + MIN2S(20));
+    eMule::BackgroundFileWriter::instance().flush();
     QVERIFY(QFile::exists(met));
 
     // the interval restarts from the save
     QVERIFY(QFile::remove(met));
     list.process(tmp.path(), now + MIN2S(30));
+    eMule::BackgroundFileWriter::instance().flush();
     QVERIFY(!QFile::exists(met));
 }
 

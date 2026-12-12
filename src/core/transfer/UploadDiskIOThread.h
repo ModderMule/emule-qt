@@ -153,7 +153,7 @@ private:
         QString path;
         QByteArray ahead;       // through setAhead() only
         uint64 aheadStart = 0;
-        bool retired = false;   // released: the next read opens its own handle
+        std::atomic<bool> retired{false};   // released: the next read opens its own handle
         std::atomic<uint64> lastUsed{0};
     };
 
@@ -199,6 +199,7 @@ private:
     std::atomic<uint64> m_aheadBytes{0};   // declared before m_readers: Readers refer to it
     std::mutex m_readerMutex;   // the maps only, never held across a disk access
     std::unordered_map<const UpDownClient*, std::shared_ptr<Reader>> m_readers;
+    std::vector<std::shared_ptr<Reader>> m_closing;        // let go, closed by run() next
     std::vector<std::weak_ptr<Reader>> m_allReaders;       // incl. ones only a worker holds
     std::unordered_map<QString, uint64> m_releasedPaths;   // path → uncached until
     std::atomic<bool> m_haveReaders{false};

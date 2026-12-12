@@ -114,6 +114,8 @@ struct TorrentRow {
     [[nodiscard]] double ratio() const;
     /// Finished or Seeding.
     [[nodiscard]] bool isComplete() const;
+
+    [[nodiscard]] bool operator==(const TorrentRow&) const = default;
 };
 
 /// Status word of @p row: "Waiting" for a download with no incoming data (MFC part file rule).
@@ -129,6 +131,8 @@ struct TorrentFileRow {
     qint64 size = 0;
     qint64 done = 0;
     int priority = 4;    ///< 0 skip .. 7 maximum
+
+    [[nodiscard]] bool operator==(const TorrentFileRow&) const = default;
 };
 
 class TorrentListModel : public QAbstractItemModel {

@@ -62,6 +62,7 @@
 #include <deque>
 #include <expected>
 #include <functional>
+#include <unordered_map>
 #include <map>
 #include <memory>
 #include <optional>
@@ -239,6 +240,10 @@ public:
     void clearCompleted();
 
     [[nodiscard]] std::vector<Ed3kDownloadInfo> list() const;
+    /// The Downloading ones by root, name and size: no row made (list() for a frequent caller).
+    void forEachDownloading(const std::function<void(const ::ed3k::Root&, const QString&, std::uint64_t)>& visit) const;
+    /// Ed3kDownloadInfo::sources alone; nullopt: not in the list.
+    [[nodiscard]] std::optional<int> sourceCountOf(const ::ed3k::Root& root) const;
     [[nodiscard]] std::optional<Ed3kDownloadInfo> info(const ::ed3k::Root& root) const;
     [[nodiscard]] bool contains(const ::ed3k::Root& root) const { return m_entries.contains(root); }
 
@@ -303,6 +308,7 @@ signals:
 
 protected:
     [[nodiscard]] std::vector<std::uint64_t> wantedBlocks(const Download& d) const override;
+    [[nodiscard]] bool heldBack(const Download& d, std::uint64_t offset) const override;
     [[nodiscard]] QString downloadName(const ffi::Root& root, const Download& d) const override;
     void onFileBlock(const Download& d, const ::ed3k::event::Block& b) override;
     bool takeLocalBlock(const Download& d, std::uint64_t offset, std::span<const std::byte> data) override;
@@ -464,7 +470,7 @@ private:
     [[nodiscard]] static std::optional<Entry> readMet(const QString& metPath, const QString& incomingDir);
     void writeMet(Entry& e);
     /// The block values kept beside the part file, once per run.
-    void loadHashes(Entry& e);
+    static void loadHashes(Entry& e);   // any thread
     void writeHashes(const Entry& e);
     /// The .met and the kept block values leave the disk.
     void removeState(const Entry& e);
@@ -483,6 +489,9 @@ private:
     [[nodiscard]] static QString freePath(const QString& path);
 
     std::map<::ed3k::Root, Entry> m_entries;
+    std::unordered_map<int, Entry*> m_byId;                ///< of m_entries (entryOfId)
+    std::unordered_map<std::uint64_t, Entry*> m_webSources;   ///< web.source → its entry
+    std::pair<std::map<::ed3k::Root, Entry>::iterator, bool> addEntry(const ::ed3k::Root& root, Entry e);
     Ed3kCancelledFiles m_cancelled;
     int m_nextId = 0;
     QStringList m_tempDirs;

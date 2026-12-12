@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 
@@ -54,11 +55,27 @@ public:
     /// The bytes of a member kept, checked against @p root and touched; nullopt: none or broken.
     [[nodiscard]] std::optional<QByteArray> member(const ::ed3k::Root& root);
     [[nodiscard]] bool hasMember(const ::ed3k::Root& root) const;
+    /// The size of a member kept; 0: none.
+    [[nodiscard]] std::uint64_t memberSize(const ::ed3k::Root& root) const;
+    /// member() split for a worker: where it is (empty: none, or not written yet), then the
+    /// read and the check under its root (any thread), then dropMember() of a bad one.
+    [[nodiscard]] QString memberPath(const ::ed3k::Root& root);
+    [[nodiscard]] static std::optional<QByteArray> readVerified(const QString& path, const ::ed3k::Root& root);
+    void dropMember(const ::ed3k::Root& root);
     /// Whether a manifest of @p site is kept (not touched).
     [[nodiscard]] bool hasManifest(const QString& site) const;
 
 private:
+    /// A file kept, as scan() or put() saw it: no stat of the folder at each use.
+    struct Kept {
+        std::uint64_t size = 0;
+        qint64 usedMs = 0;      ///< last use (LRU)
+        qint64 touchedMs = 0;   ///< its modification time on disk
+    };
+
     void scan();
+    /// Used now; the file time follows on a worker, at most once a minute.
+    void use(const QString& name, Kept& kept);
     void put(const QString& name, const QByteArray& data);
     std::optional<QByteArray> read(const QString& name);
     void remove(const QString& name);
@@ -71,6 +88,7 @@ private:
     QString m_dir;
     std::uint64_t m_max = kDefaultMax;
     std::uint64_t m_bytes = 0;
+    std::map<QString, Kept> m_kept;
     KeepFn m_keep;
 };
 

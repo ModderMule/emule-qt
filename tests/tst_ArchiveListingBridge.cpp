@@ -256,7 +256,7 @@ void tst_ArchiveListingBridge::aSharedFile()
     QCOMPARE(l.status, ArchiveListing::Status::Scanned);
     QCOMPARE(l.fileCount, 2);
     QCOMPARE(l.rows.at(1).name, QStringLiteral("beta.bin"));
-    QCOMPARE(tempEntries(), m_before);
+    QTRY_COMPARE(tempEntries(), m_before);   // deleted on the pool
 }
 
 // Both ways: the end record is missing, so the end of the file is fetched first
@@ -378,7 +378,7 @@ void tst_ArchiveListingBridge::aRemoteCopyIsReadAndDropped()
 
     r = ask(drop);
     QVERIFY(r && r->fieldBool(0));
-    QCOMPARE(tempEntries(), m_before);
+    QTRY_COMPARE(tempEntries(), m_before);   // deleted on the pool
     r = ask(read);
     QVERIFY(r && !r->fieldBool(0));
 }
@@ -421,7 +421,7 @@ void tst_ArchiveListingBridge::onlyOneAtATime()
         const auto dropped = ask(drop);
         QVERIFY(dropped && dropped->fieldBool(0));
     }
-    QCOMPARE(tempEntries(), m_before);
+    QTRY_COMPARE(tempEntries(), m_before);   // deleted on the pool
 }
 
 namespace {
@@ -461,7 +461,7 @@ void tst_ArchiveListingBridge::aSharedFileIsExtractedInPlace()
     QFile f(QDir(folder).filePath(QStringLiteral("beta.bin")));
     QVERIFY(f.open(QIODevice::ReadOnly));
     QCOMPARE(f.readAll(), QByteArray(300'000, 'b'));
-    QCOMPARE(tempEntries(), m_before);
+    QTRY_COMPARE(tempEntries(), m_before);   // deleted on the pool
 }
 
 // A download in progress, for a client elsewhere: from its preview file, then read and dropped
@@ -494,12 +494,12 @@ void tst_ArchiveListingBridge::aDownloadsWholeFilesAreExtractedForTransfer()
     }
     QCOMPARE(got, QByteArray(300'000, 'a'));
     QVERIFY(tempEntries() != m_before);   // only the files' folder; the preview file went
-    QCOMPARE(tempEntries().size(), m_before.size() + 1);
+    QTRY_COMPARE(tempEntries().size(), m_before.size() + 1);
     IpcMessage drop(IpcMsgType::DropArchiveCopy);
     drop.append(id);
     r = ask(drop);
     QVERIFY(r && r->fieldBool(0));
-    QCOMPARE(tempEntries(), m_before);
+    QTRY_COMPARE(tempEntries(), m_before);   // deleted on the pool
 }
 
 QTEST_GUILESS_MAIN(tst_ArchiveListingBridge)

@@ -11,6 +11,7 @@
 #include "utils/PathUtils.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QJsonDocument>
@@ -18,6 +19,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 
@@ -191,33 +194,24 @@ void HttpCachePublisher::start(const Request& request)
         return;
     }
 
-    QString readError;
-    const QByteArray cipher = readAndEncrypt(m_request, key, iv, &readError);
-    if (cipher.isEmpty()) {
-        fail(readError);
-        return;
-    }
-
-    m_offer.fileHash = m_request.fileHash;
-    m_offer.partIndex = m_request.partIndex;
-    m_offer.plainLength = m_request.partLength;
-    m_offer.cipherLength = static_cast<uint64>(cipher.size());
-    m_offer.key = key;
-    m_offer.iv = iv;
-    m_offer.cipherSha256 = QCryptographicHash::hash(cipher, QCryptographicHash::Sha256);
-
-    QNetworkRequest req = makeRequest(url, m_request.apiKey);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/octet-stream"));
-    req.setHeader(QNetworkRequest::ContentLengthHeader, cipher.size());
-    req.setRawHeader("X-Chunk-TTL", QByteArray::number(m_request.ttlSeconds));
-
-    m_nam = new GuardedNetworkAccessManager(this);
-
-    auto* body = new ThrottledUploadDevice(cipher, m_request.rateBytesPerSecond, this);
-    m_reply = m_nam->post(req, body);
-    body->setParent(m_reply);
-
-    connect(m_reply, &QNetworkReply::finished, this, &HttpCachePublisher::onReplyFinished);
+    // 9.28 MB read, AES and SHA-256: on a worker
+    QThreadPool::globalInstance()->start([self = QPointer<HttpCachePublisher>(this), request, key, iv, url] {
+        QString readError;
+        const QByteArray cipher = readAndEncrypt(request, key, iv, &readError);
+        const QByteArray sha = cipher.isEmpty() ? QByteArray()
+                                                : QCryptographicHash::hash(cipher, QCryptographicHash::Sha256);
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, cipher, sha, key, iv, url, readError] {
+            if (!self)
+                return;
+            if (cipher.isEmpty())
+                self->fail(readError);
+            else
+                self->post(url, cipher, sha, key, iv);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void HttpCachePublisher::deleteChunk(const QString& url, const QString& apiKey)
@@ -277,6 +271,31 @@ void HttpCachePublisher::fail(const QString& reason, HttpCachePublishStage stage
 
     emit finished(result, HttpCacheOffer{});
     deleteLater();
+}
+
+void HttpCachePublisher::post(const QUrl& url, const QByteArray& cipher, const QByteArray& sha,
+                              const QByteArray& key, const QByteArray& iv)
+{
+    m_offer.fileHash = m_request.fileHash;
+    m_offer.partIndex = m_request.partIndex;
+    m_offer.plainLength = m_request.partLength;
+    m_offer.cipherLength = static_cast<uint64>(cipher.size());
+    m_offer.key = key;
+    m_offer.iv = iv;
+    m_offer.cipherSha256 = sha;
+
+    QNetworkRequest req = makeRequest(url, m_request.apiKey);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/octet-stream"));
+    req.setHeader(QNetworkRequest::ContentLengthHeader, cipher.size());
+    req.setRawHeader("X-Chunk-TTL", QByteArray::number(m_request.ttlSeconds));
+
+    m_nam = new GuardedNetworkAccessManager(this);
+
+    auto* body = new ThrottledUploadDevice(cipher, m_request.rateBytesPerSecond, this);
+    m_reply = m_nam->post(req, body);
+    body->setParent(m_reply);
+
+    connect(m_reply, &QNetworkReply::finished, this, &HttpCachePublisher::onReplyFinished);
 }
 
 void HttpCachePublisher::onReplyFinished()

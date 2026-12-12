@@ -246,6 +246,8 @@ private:
     // Cached aggregate totals from IPC for percentage computation
     /// Period of the full re-fetch that backs the pushes up.
     static constexpr int kResyncMs = 30'000;
+    static constexpr int kResyncRows = 2000;          ///< per kResyncMs, above it the resync waits longer
+    static constexpr int kMaxResyncMs = 5 * 60'000;
     /// The model holds the shared list (not a browsed directory, not nothing).
     bool m_haveSnapshot = false;
     QStringList m_removedShared;   // pushed, not applied yet

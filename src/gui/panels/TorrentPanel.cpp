@@ -70,6 +70,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <array>
 #include <utility>
 #include <memory>
@@ -78,6 +79,13 @@ namespace eMule {
 
 using Ipc::IpcMessage;
 using Ipc::IpcMsgType;
+
+namespace {
+
+/// The rows ride pushes; the poll covers the ed3k sources and expanded files, which have none.
+constexpr int kSafetyPollMs = 2000;
+
+} // namespace
 
 TorrentPanel::TorrentPanel(QWidget* parent)
     : QWidget(parent)
@@ -102,14 +110,14 @@ void TorrentPanel::setIpcClient(IpcClient* ipc)
         return;
 
     auto enable = [this] {
-        m_poller->setInterval(m_ipc->pollingInterval());
+        // was: pollingInterval(), the whole list twice a second next to the pushes
+        m_poller->setInterval(std::max(m_ipc->pollingInterval(), kSafetyPollMs));
         m_poller->setEnabled(true);
         requestStatus();
     };
+    connect(m_ipc, &IpcClient::connected, this, enable);   // reconnects too
     if (m_ipc->isConnected())
         enable();
-    else
-        connect(m_ipc, &IpcClient::connected, this, enable);
 
     connect(m_ipc, &IpcClient::disconnected, this, [this] {
         m_poller->setEnabled(false);
@@ -1206,7 +1214,7 @@ void TorrentPanel::fetchFiles(const QString& id)
         return;
     IpcMessage msg(IpcMsgType::GetTorrentDetails);
     msg.append(id);
-    m_ipc->sendRequest(std::move(msg), [this, id](const IpcMessage& resp) {
+    m_ipc->sendPoll(this, std::move(msg), [this, id](const IpcMessage& resp) {
         if (!resp.isValid() || !resp.fieldBool(0))
             return;
         m_model->setFiles(id, resp.fieldMap(1).value(QStringLiteral("files")).toArray());

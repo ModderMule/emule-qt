@@ -199,6 +199,7 @@ void TorrentListsPane::setTorrentId(const QString& id)
     m_peers->clear();
     m_trackers->clear();
     m_files->clear();
+    m_shownFiles.reset();
     m_updating = false;
     m_priorities.clear();
     for (int tab = TabPeers; tab <= TabFiles; ++tab)
@@ -564,6 +565,11 @@ void TorrentListsPane::updateTrackerVisibility()
 
 void TorrentListsPane::applyFiles(const QCborArray& files)
 {
+    // a seeding torrent of thousands of files: the same list every poll
+    const size_t shown = qHash(files, 0x5eed);
+    if (m_shownFiles == shown)
+        return;
+    m_shownFiles = shown;
     // In place by file index / folder path, so selection and expansion survive
     QHash<int, QTreeWidgetItem*> existing;
     QHash<QString, QTreeWidgetItem*> folders;
@@ -740,6 +746,7 @@ void TorrentListsPane::onFileItemChanged(QTreeWidgetItem* item, int column)
     Q_UNUSED(item);
     if (m_updating || column != FileDownload || m_checkSendQueued)
         return;
+    m_shownFiles.reset();   // the core's answer decides what shows
     // A folder click changes every child: send once, after the burst
     m_checkSendQueued = true;
     QTimer::singleShot(0, this, [this] {

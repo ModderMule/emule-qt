@@ -27,6 +27,7 @@ class Ed3kProxyCacheView : public QWidget {
 
 public:
     explicit Ed3kProxyCacheView(QWidget* parent = nullptr);
+    ~Ed3kProxyCacheView() override;
 
     void setIpcClient(IpcClient* ipc);
     /// GetProxyCache again.
@@ -47,6 +48,10 @@ public:
     /// Ed3kProxy::fetchError() worded ("captcha not solved", ...); empty for none.
     [[nodiscard]] static QString fetchErrorText(const QString& error);
 
+protected:
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+
 private:
     void onContextMenu(const QPoint& pos);
     [[nodiscard]] QCborMap rowOf(const QString& link, qint64 size) const;
@@ -54,6 +59,9 @@ private:
     void remove(const QString& link, qint64 size);
 
     IpcClient* m_ipc = nullptr;
+    std::function<void(bool)> m_hold;   ///< the core pushes the list only while it is shown
+    bool m_held = false;
+    void holdPushes(bool on);
     QTreeWidget* m_list = nullptr;
     QCborArray m_rows;
     std::function<QString()> m_pickFolder;

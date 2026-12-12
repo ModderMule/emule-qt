@@ -1932,7 +1932,8 @@ void tst_SearchList::seenIndex_countsAHandedOverBatchOnce()
         QCOMPARE(info.seenCount, uint32{1});
         QCOMPARE(info.names, 1);
     }
-    index.prune(t0 + 10);   // waits for the writes before it
+    index.prune(t0 + 10);
+    index.waitForWrites();   // prune() does not wait
     const SeenFileIndex::Info info = index.lookup(seenHash(7).data());
     QVERIFY(info.known);
     QCOMPARE(info.seenCount, uint32{1});
@@ -1997,6 +1998,7 @@ void tst_SearchList::seenIndex_dropsWhatIsOldAndWhatIsOverTheCap()
 
     // Over the cap: the three not seen for longest go.
     index.prune(t0 + 10);
+    index.waitForWrites();   // prune() does not wait
     for (uint8 n = 0; n < 8; ++n)
         QCOMPARE(index.lookup(seenHash(n).data()).known, n >= 3);
 
@@ -2004,6 +2006,7 @@ void tst_SearchList::seenIndex_dropsWhatIsOldAndWhatIsOverTheCap()
     index.note(seenHash(3).data(), QStringLiteral("file3"), 10, t0 + 900);
     index.flush();
     index.prune(t0 + 1005);          // 4 (t0+4) is now older than the limit, 5 is not
+    index.waitForWrites();   // prune() does not wait
     QVERIFY(index.lookup(seenHash(3).data()).known);
     QVERIFY(!index.lookup(seenHash(4).data()).known);
     QVERIFY(index.lookup(seenHash(5).data()).known);

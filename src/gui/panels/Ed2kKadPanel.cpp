@@ -124,7 +124,8 @@ void Ed2kKadPanel::refresh()
     // Lookup first: the contacts reply is the big one and would queue ahead of it
     if (lookupTabShown())
         requestLookupHistory();
-    requestContacts();
+    if (contactsDue())
+        requestContacts();
     requestSearches();
     requestStatus();
 }

@@ -22,6 +22,7 @@
 
 #include <QHostAddress>
 #include <QNetworkDatagram>
+#include <QVarLengthArray>
 
 
 #include <zlib.h>
@@ -328,7 +329,7 @@ bool ClientUDPSocket::sendNattFrameNow(uint8 type, const uint8* payload, size_t 
         return false;
     // header room: 8 bytes of obfuscation plus up to 15 of padding
     constexpr size_t kRoom = 8 + 15;
-    std::vector<uint8> buf(kRoom + 2 + len);
+    QVarLengthArray<uint8, 2048> buf(static_cast<qsizetype>(kRoom + 2 + len));
     buf[kRoom] = OP_UDPRESERVEDPROT2;
     buf[kRoom + 1] = type;
     if (len > 0)
@@ -347,7 +348,7 @@ bool ClientUDPSocket::sendNattFrameNow(uint8 type, const uint8* payload, size_t 
     // QUIC datagrams carry file data the sockets above already count
     if (type != OP_NATT_FRAME_QUIC && theApp.statistics)
         theApp.statistics->addUpDataOverheadOther(size);
-    return writeDatagramNow(QByteArray(start, static_cast<qsizetype>(size)), to);
+    return writeDatagramNow(QByteArray::fromRawData(start, static_cast<qsizetype>(size)), to);   // sent before it returns
 }
 
 // ---------------------------------------------------------------------------

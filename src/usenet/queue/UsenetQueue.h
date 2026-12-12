@@ -986,7 +986,14 @@ private:
 
     /// Re-measure the scratch volume, at most every kDiskCheckIntervalMs unless
     /// @p force. Parks or unparks the queue, with one log line per edge.
+    /// The first and a forced measure run here, the others on the pool.
     void refreshDiskState(bool force = false);
+    struct DiskProbe {
+        bool missing = false;   ///< volumeMissing
+        std::optional<std::uint64_t> free;
+    };
+    [[nodiscard]] static DiskProbe probeDisk(const QString& dir);
+    void applyDiskProbe(const DiskProbe& probe);
 
     /// Whether @p dir has room to receive a release, for the publish gate.
     /// Unknown reads as "no" for the same reason it does at dispatch: a volume
@@ -995,6 +1002,12 @@ private:
     /// The disk floor for one item: the shared stall for the default folder, a measured
     /// (cached) answer for a folder it was moved to (#187).
     [[nodiscard]] bool itemDiskBlocked(const ItemRuntime& rt);
+    [[nodiscard]] static bool rootBlocked(const DiskProbe& probe);
+    /// Ends @p rt's extractions without waiting for them and, with @p dir, deletes that folder
+    /// on the pool once they are out of it. The folder is renamed aside now.
+    void releaseWorkDir(ItemRuntime& rt, const QString& dir);
+    using ExtractionThreads = std::vector<std::pair<QObject*, QThread*>>;   ///< worker, its thread
+    static void deleteWorkDir(const QString& dir, ExtractionThreads runs);
     /// moveItem(): copy once the in-flight articles are back (polls), then finishMove().
     void continueMove(const QString& id, int attempt);
     void finishMove(const QString& id, const QString& from, const QString& to, const QString& error);
@@ -1549,8 +1562,11 @@ private:
     struct RootRoom {
         QElapsedTimer clock;
         bool blocked = false;
+        bool probing = false;   ///< a measure is on the pool
     };
     QHash<QString, RootRoom> m_rootRoom;
+    bool m_diskProbing = false;   ///< the same for the shared folder
+    quint64 m_diskProbeGen = 0;   ///< a forced measure outdates the one on the pool
 
     /// Route for every connection the workers open; NoProxy unless the user's
     /// proxy is on and meant for news servers.

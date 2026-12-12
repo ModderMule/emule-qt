@@ -122,7 +122,9 @@ void tst_ConfigBackup::removeWithBakDropsBoth()
     const QString path = dir.filePath(QStringLiteral("t.json"));
     QVERIFY(BackgroundFileWriter::saveFileKeepBak(path, "one"));
     QVERIFY(BackgroundFileWriter::saveFileKeepBak(path, "two"));
+    BackgroundFileWriter::instance().write(path, "three", {});   // queued: must not bring it back
     BackgroundFileWriter::instance().removeWithBak(path);
+    QVERIFY(!BackgroundFileWriter::readFile(path));
     QVERIFY(!QFileInfo::exists(path));
     QVERIFY(!QFileInfo::exists(path + QStringLiteral(".bak")));
 }

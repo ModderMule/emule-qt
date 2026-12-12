@@ -14,6 +14,7 @@
 #include "utils/ArgStr.h"
 #include "utils/Log.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
@@ -54,10 +55,10 @@ bool LocalCopyScan::start(const QStringList& folders)
     const auto cancel = m_cancel;
     QThreadPool::globalInstance()->start([self, cancel, folders, wanted = std::move(wanted)] {
         const auto found = [self](const QString& path, const Hashed& hashed) {
-            QMetaObject::invokeMethod(self.data(), [path, hashed] { (void)takeCopy(path, hashed); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(qApp, [path, hashed] { (void)takeCopy(path, hashed); }, Qt::QueuedConnection);
         };
         const LocalScanResult r = scan(folders, wanted, *cancel, found);
-        QMetaObject::invokeMethod(self.data(), [self, r] {
+        QMetaObject::invokeMethod(qApp, [self, r] {
             if (!self)
                 return;
             self->m_running = false;

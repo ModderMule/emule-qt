@@ -28,6 +28,10 @@
 #include "utils/ArgStr.h"
 
 
+#include <QCoreApplication>
+#include <QPointer>
+#include <QThreadPool>
+
 #include <zlib.h>
 #include <algorithm>
 
@@ -2394,9 +2398,7 @@ void UpDownClient::processAICHRequest(const uint8* data, uint32 size)
     // Every other path answers with the 16-byte hash alone: "asked, cannot serve".
     // It is what lets the asker fail fast and try another source instead of waiting for
     // a disconnect that may never come. MFC DownloadClient.cpp:2134-2137.
-    SafeMemFile failure;
-    failure.writeHash16(fileHash);
-    safeConnectAndSendPacket(std::make_unique<Packet>(failure, OP_EMULEPROT, OP_AICHANSWER));
+    sendAICHRefusal(fileHash);
 }
 
 void UpDownClient::processAICHFileHash(SafeMemFile* data, PartFile* file,
@@ -2637,24 +2639,56 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
         return false;
     }
 
-    // HashSetComplete, not Verified: createPartRecoveryData() serves a complete set only
-    // and refuses (asserting in a debug build) on anything else, so seeding Verified here
-    // meant we never answered a single AICH request. MFC DownloadClient.cpp:2116.
-    AICHRecoveryHashSet recoveryHashSet(fileSize);
-    recoveryHashSet.setMasterHash(masterHash, EAICHStatus::HashSetComplete);
-
-    SafeMemFile response;
-    response.writeHash16(fileHash);
-    response.writeUInt16(part);
-    masterHash.write(response);
-
-    if (!recoveryHashSet.createPartRecoveryData(static_cast<uint64>(part) * PARTSIZE, response)) {
-        logDebug(QStringLiteral("processAICHRequest: createPartRecoveryData failed"));
+    // known2_64.met is read on a worker (a set missing from the index means a scan of the
+    // whole file, and any peer may ask); one at a time, a peer's pile is cut off.
+    if (m_aichAnswersPending >= kMaxAICHAnswersPending)
         return false;
-    }
+    ++m_aichAnswersPending;
+    static QThreadPool* const pool = [] {
+        auto* p = new QThreadPool;   // leaked: a hung disk must not hold up the exit
+        p->setMaxThreadCount(1);
+        return p;
+    }();
+    const QByteArray hash(reinterpret_cast<const char*>(fileHash), 16);
+    pool->start([self = QPointer<UpDownClient>(this), hash, part, masterHash, fileSize] {
+        // HashSetComplete, not Verified: createPartRecoveryData() serves a complete set only
+        // and refuses (asserting in a debug build) on anything else, so seeding Verified here
+        // meant we never answered a single AICH request. MFC DownloadClient.cpp:2116.
+        AICHRecoveryHashSet recoveryHashSet(fileSize);
+        recoveryHashSet.setMasterHash(masterHash, EAICHStatus::HashSetComplete);
 
-    safeConnectAndSendPacket(std::make_unique<Packet>(response, OP_EMULEPROT, OP_AICHANSWER));
+        auto response = std::make_shared<SafeMemFile>();
+        response->writeHash16(reinterpret_cast<const uint8*>(hash.constData()));
+        response->writeUInt16(part);
+        masterHash.write(*response);
+        bool ok = false;
+        try {
+            ok = recoveryHashSet.createPartRecoveryData(static_cast<uint64>(part) * PARTSIZE, *response);
+        } catch (const std::exception&) {
+        }
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, hash, response, ok] {
+            if (!self)
+                return;
+            --self->m_aichAnswersPending;
+            if (!ok) {
+                logDebug(QStringLiteral("processAICHRequest: createPartRecoveryData failed"));
+                self->sendAICHRefusal(reinterpret_cast<const uint8*>(hash.constData()));
+                return;
+            }
+            self->safeConnectAndSendPacket(std::make_unique<Packet>(*response, OP_EMULEPROT, OP_AICHANSWER));
+        }, Qt::QueuedConnection);
+    });
     return true;
+}
+
+void UpDownClient::sendAICHRefusal(const uint8* fileHash)
+{
+    SafeMemFile failure;
+    failure.writeHash16(fileHash);
+    safeConnectAndSendPacket(std::make_unique<Packet>(failure, OP_EMULEPROT, OP_AICHANSWER));
 }
 
 // ===========================================================================

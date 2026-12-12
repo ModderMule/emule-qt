@@ -296,7 +296,11 @@ private:
 
     NetworkFilter m_network = AllNetworks;
     SharedFilterType m_filterType = SharedFilterType::AllShared;
+    /// @p dir is the filter's folder (or below it, withSubdirs).
+    [[nodiscard]] bool dirMatches(const QString& dir) const;
+
     QString m_filterPath;
+    mutable QHash<QString, bool> m_dirMatches;   ///< per folder, for the current filter
     bool m_withSubdirs = false;
     QStringList m_tokens;
     int m_tokenColumn = 0;

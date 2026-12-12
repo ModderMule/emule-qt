@@ -318,6 +318,8 @@ void TransferPanel::setIpcClient(IpcClient* client)
     }
 
     auto clearAll = [this] {
+        m_ed2kRows.clear();
+        m_ed3kRows.clear();
         m_downloadModel->clear();
         for (const auto& slot : m_clients)
             if (slot.model)
@@ -1712,6 +1714,8 @@ void TransferPanel::takeEd3kDownloads(const QCborMap& list)
 {
     // was: the rows built here, the bar one run from the start (now Ed3kDownloadRows: the blocks)
     std::vector<DownloadRow> rows = ed3kDownloadRows(list);
+    if (rows == m_ed3kRows)
+        return;
     m_ed3kRows = std::move(rows);
     applyDownloadRows();
 }
@@ -1791,6 +1795,7 @@ void TransferPanel::requestDownloads()
     m_ipc->sendPoll(this, std::move(req), [this](const IpcMessage& resp) {
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
             m_ed2kRows.clear();
+            m_ed3kRows.clear();
             m_downloadModel->clear();
             updateToolbarLabels();
             return;
@@ -1875,8 +1880,10 @@ void TransferPanel::requestDownloads()
 
         // Incremental update preserves selection, expansion, and scroll natively
         // m_downloadModel->setDownloads(std::move(rows));   (was: eD2K only; now with the ed3k rows)
-        m_ed2kRows = std::move(rows);
-        applyDownloadRows();
+        if (rows != m_ed2kRows) {
+            m_ed2kRows = std::move(rows);
+            applyDownloadRows();
+        }
         updateCategoryTabInfo();
         updateToolbarLabels();
         // No category rebuild here: the tabs only ever change when the list
@@ -1907,7 +1914,7 @@ void TransferPanel::requestDownloadSources(const QString& hash)
 
     IpcMessage req(IpcMsgType::GetDownloadSources);
     req.append(hash);
-    m_ipc->sendRequest(std::move(req), [this, hash](const IpcMessage& resp) {
+    m_ipc->sendPoll(this, std::move(req), [this, hash](const IpcMessage& resp) {
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
             return;
 
@@ -1991,8 +1998,11 @@ void TransferPanel::requestUploads()
     if (!m_ipc || !m_ipc->isConnected())
         return;
 
+    // the waiting rows only while On Queue shows: the count comes with the stats push
+    const bool withWaiting = m_bottomView == OnQueue || m_topView == TopView::TopClientFirst + OnQueue;
     IpcMessage req(IpcMsgType::GetUploads);
-    m_ipc->sendPoll(this, std::move(req), [this](const IpcMessage& resp) {
+    req.append(!withWaiting);
+    m_ipc->sendPoll(this, std::move(req), [this, withWaiting](const IpcMessage& resp) {
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
             return;
 
@@ -2013,7 +2023,8 @@ void TransferPanel::requestUploads()
             waitingRows.push_back(parseClient(val.toMap()));
 
         applyClients(Uploading, std::move(uploadingRows));
-        applyClients(OnQueue, std::move(waitingRows));
+        if (withWaiting)
+            applyClients(OnQueue, std::move(waitingRows));
         updateToolbarLabels();
     });
 }

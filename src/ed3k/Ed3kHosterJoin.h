@@ -896,7 +896,14 @@ private:
     struct ScanFound;
     void scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found);
     /// The .met at @p metPath (read as @p e) becomes an item unless known; false: the list is full.
-    bool takeUp(const QString& metPath, std::unique_ptr<Entry> e, QSet<QString>& keys);
+    /// What the list holds, for many takeUp() in a row.
+    struct TakenUp {
+        QSet<QString> keys;
+        QHash<QString, quint32> urls;   ///< not Failed ones
+        QHash<std::pair<QString, QString>, quint32> packages;   ///< name and folder → packageId
+    };
+    [[nodiscard]] TakenUp takenUp() const;
+    bool takeUp(const QString& metPath, std::unique_ptr<Entry> e, TakenUp& known);
     /// start() after its scan.
     void finishStart();
     [[nodiscard]] QSet<QString> itemKeys() const;

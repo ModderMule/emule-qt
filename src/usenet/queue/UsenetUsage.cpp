@@ -3,6 +3,7 @@
 #include "queue/UsenetQueueStore.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -73,11 +74,12 @@ void UsenetUsageTracker::load()
     m_loaded = true;
 
     const QString path = usagePath();
-    if (!QFile::exists(path))
+    const auto raw = BackgroundFileWriter::readFile(path);   // a queued save is newer
+    if (!raw)
         return;
 
     try {
-        YAML::Node root = YAML::LoadFile(path.toStdString());
+        YAML::Node root = YAML::Load(raw->toStdString());
         if (!root || !root.IsMap())
             return;
 
@@ -283,9 +285,8 @@ bool UsenetUsageTracker::flush()
     out << YAML::EndSeq;
     out << YAML::EndMap;
 
-    if (!writeSidecarAtomically(usagePath(), out.c_str()))
-        return false;
-
+    BackgroundFileWriter::instance().write(usagePath(), QByteArray(out.c_str(), qsizetype(out.size())),
+                                           &saveSidecar);
     m_unflushed = 0;
     return true;
 }

@@ -18,10 +18,16 @@
 #include "utils/ArgStr.h"
 #include "utils/BackgroundFileWriter.h"
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QPointer>
+#include <QThreadPool>
 
+#include <algorithm>
+#include <cstring>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 
@@ -57,13 +63,42 @@ bool KnownFileList::init(const QString& configDir)
     m_configDir = configDir;
     m_lastSaveTime = static_cast<uint32>(std::time(nullptr));
 
-    bool ok = true;
-    if (!loadKnownFiles())
-        ok = false;
+    Records records;
+    bool ok = readKnownFiles(m_configDir, records);
+    takeRecords(std::move(records));
     // off forgets, as in MFC (srchybrid/KnownFileList.cpp:126): DownloadHistory gates it
     if (!m_cancelled.load(m_configDir + QStringLiteral("/cancelled.met")))
         ok = false;
     return ok;
+}
+
+void KnownFileList::initAsync(const QString& configDir, QObject* context, std::function<void(bool ok)> done)
+{
+    m_configDir = configDir;
+    m_lastSaveTime = static_cast<uint32>(std::time(nullptr));
+    m_loading = true;
+
+    // known.met: tens of MB on a big share; cancelled.met with it (was: both on the core thread)
+    QThreadPool::globalInstance()->start([ctx = QPointer<QObject>(context), life = std::weak_ptr<int>(m_life),
+                                          this, configDir, remembered = DownloadHistory::remembered(),
+                                          done = std::move(done)]() mutable {
+        auto records = std::make_shared<Records>();
+        const bool ok = readKnownFiles(configDir, *records);
+        const QString cancelledPath = configDir + QStringLiteral("/cancelled.met");
+        auto cancelled = std::make_shared<DownloadHistory::Contents>(DownloadHistory::read(cancelledPath, remembered));
+        QMetaObject::invokeMethod(ctx.data() ? ctx.data() : QCoreApplication::instance(),
+                                  [ctx, life, this, records, ok, cancelled, cancelledPath, done = std::move(done)] {
+            if (!ctx || life.expired())
+                return;   // list or its owner gone (shutdown mid-load)
+            m_loading = false;
+            takeRecords(std::move(*records));
+            const bool cancelledOk = m_cancelled.adopt(cancelledPath, std::move(*cancelled));
+            for (const auto& hash : std::exchange(m_cancelledWhileLoading, {}))
+                m_cancelled.add(hash.data());
+            if (done)
+                done(ok && cancelledOk);
+        }, Qt::QueuedConnection);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +107,7 @@ bool KnownFileList::init(const QString& configDir)
 
 void KnownFileList::save()
 {
-    if (m_configDir.isEmpty())
+    if (m_configDir.isEmpty() || m_loading)
         return;   // never init()ed (tests): "/known.met" only failed, now it would hold up the writer
     const QString knownPath = m_configDir + QStringLiteral("/known.met");
     if (thePrefs.wantsFileSavingLog())
@@ -103,13 +138,16 @@ void KnownFileList::save()
         // encoded here, written by the background writer: a full rewrite (tens of MB, fsync)
         // stalled the core thread on a slow disk; .bak kept as commitAndReplace did
         auto& writer = BackgroundFileWriter::instance();
+        const bool sync = theApp.commitFilesNow();
         {
             SafeMemFile file;
+            file.reserve(m_lastSavedBytes + m_lastSavedBytes / 64);
             file.writeUInt8(MET_HEADER_I64TAGS);
             file.writeUInt32(static_cast<uint32>(ed2k.size()));
             for (const KnownFile* knownFile : ed2k)
                 knownFile->writeToFile(file);
-            writer.write(knownPath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
+            m_lastSavedBytes = file.buffer().size();
+            writer.write(knownPath, file.takeBuffer(), BackgroundFileWriter::rotatingSave(sync));
         }
         // ed3k-only records; none: no file
         const QString ed3kPath = m_configDir + QStringLiteral("/known_ed3k.met");
@@ -127,7 +165,7 @@ void KnownFileList::save()
                 file.write(knownFile->ed3kOnlyRoot().constData(), 32);
                 knownFile->writeToFile(file);
             }
-            writer.write(ed3kPath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
+            writer.write(ed3kPath, file.takeBuffer(), BackgroundFileWriter::rotatingSave(sync));
         }
     } catch (const std::exception& e) {
         logError(QStringLiteral("Failed to save known.met: %1").arg(QString::fromUtf8(e.what())));
@@ -173,7 +211,9 @@ void KnownFileList::process()
 {
     const auto now = static_cast<uint32>(std::time(nullptr));
     if (now - m_lastSaveTime >= kKnownFileListSaveInterval
-        || (m_dirtySince != 0 && now - m_dirtySince >= kKnownFileListDirtySaveDelay)) {
+        || (m_dirtySince != 0 && now - m_dirtySince >= kKnownFileListDirtySaveDelay)
+        || (now - m_lastSaveTime >= kKnownFileListDirtySaveDelay
+            && BackgroundFileWriter::instance().failed(m_configDir + QStringLiteral("/known.met")))) {
         save();
     }
 }
@@ -414,11 +454,19 @@ bool KnownFileList::isFilePtrInList(const KnownFile* file) const
 
 void KnownFileList::addCancelledFileID(const uint8* hash)
 {
+    if (m_loading) {   // cancelled.met not back yet: adopt() would drop it
+        auto& h = m_cancelledWhileLoading.emplace_back();
+        std::memcpy(h.data(), hash, h.size());
+        return;
+    }
     m_cancelled.add(hash);   // rememberCancelledFiles gated there
 }
 
 bool KnownFileList::isCancelledFileByID(const uint8* hash) const
 {
+    if (std::ranges::any_of(m_cancelledWhileLoading,
+                            [hash](const auto& h) { return std::memcmp(h.data(), hash, h.size()) == 0; }))
+        return true;
     return m_cancelled.contains(hash);
 }
 
@@ -426,19 +474,19 @@ bool KnownFileList::isCancelledFileByID(const uint8* hash) const
 // loadKnownFiles
 // ---------------------------------------------------------------------------
 
-bool KnownFileList::loadKnownFiles()
+bool KnownFileList::readKnownFiles(const QString& configDir, Records& out)
 {
-    const QString filePath = m_configDir + QStringLiteral("/known.met");
+    const QString filePath = configDir + QStringLiteral("/known.met");
     // a save of this run still queued (tests, a re-init)
     BackgroundFileWriter::instance().flush(filePath);
-    BackgroundFileWriter::instance().flush(m_configDir + QStringLiteral("/known_ed3k.met"));
+    BackgroundFileWriter::instance().flush(configDir + QStringLiteral("/known_ed3k.met"));
 
     // ed3k-only records apart; a damaged file costs a rehash of those only
-    if (const QString ed3kPath = m_configDir + QStringLiteral("/known_ed3k.met");
-        readKnownMet(ed3kPath, true) == MetRead::Damaged && QFileInfo(ed3kPath + QStringLiteral(".bak")).size() > 0)
-        static_cast<void>(readKnownMet(ed3kPath + QStringLiteral(".bak"), true));
+    if (const QString ed3kPath = configDir + QStringLiteral("/known_ed3k.met");
+        readKnownMet(ed3kPath, true, out) == MetRead::Damaged && QFileInfo(ed3kPath + QStringLiteral(".bak")).size() > 0)
+        static_cast<void>(readKnownMet(ed3kPath + QStringLiteral(".bak"), true, out));
 
-    const MetRead primary = readKnownMet(filePath);
+    const MetRead primary = readKnownMet(filePath, false, out);
     if (primary == MetRead::Ok)
         return true;
 
@@ -450,7 +498,7 @@ bool KnownFileList::loadKnownFiles()
         logWarning(QStringLiteral("known.met %1, reading known.met.bak")
                        .arg(primary == MetRead::Missing ? QStringLiteral("missing or empty")
                                                         : QStringLiteral("damaged")));
-        if (readKnownMet(bakPath) == MetRead::Ok)
+        if (readKnownMet(bakPath, false, out) == MetRead::Ok)
             return true;
     }
     return primary == MetRead::Missing; // no file at all is a first run
@@ -460,7 +508,7 @@ bool KnownFileList::loadKnownFiles()
 // .met readers (private)
 // ---------------------------------------------------------------------------
 
-KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool ed3kOnly)
+KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool ed3kOnly, Records& out)
 {
     if (QFileInfo(filePath).size() <= 0)
         return MetRead::Missing;
@@ -497,25 +545,30 @@ KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool
 
             if (ed3kOnly)
                 owned->setEd3kOnlyRoot(root);   // its file hash is the root's head
-            MD4Key key(owned->fileHash());
-            if (m_filesMap.contains(key))
-                continue;
-
-            auto* kf = owned.release();
-            m_filesMap[key] = kf;
-            indexBySize(kf);
-            totalTransferred += kf->statistic.allTimeTransferred();
-            totalRequested += kf->statistic.allTimeRequests();
-            totalAccepted += kf->statistic.allTimeAccepts();
+            out.push_back(std::move(owned));
         }
-
-        if (!ed3kOnly)
-            logInfo(QStringLiteral("Loaded %1 known files").arg(m_filesMap.size()));
         return result;
     } catch (const std::exception& e) {
         logError(QStringLiteral("known.met load error: %1").arg(QString::fromUtf8(e.what())));
         return MetRead::Damaged;
     }
+}
+
+void KnownFileList::takeRecords(Records records)
+{
+    m_filesMap.reserve(m_filesMap.size() + records.size());
+    for (auto& owned : records) {
+        MD4Key key(owned->fileHash());
+        if (m_filesMap.contains(key))
+            continue;   // freed with records
+        auto* kf = owned.release();
+        m_filesMap[key] = kf;
+        indexBySize(kf);
+        totalTransferred += kf->statistic.allTimeTransferred();
+        totalRequested += kf->statistic.allTimeRequests();
+        totalAccepted += kf->statistic.allTimeAccepts();
+    }
+    logInfo(QStringLiteral("Loaded %1 known files").arg(m_filesMap.size()));
 }
 
 void KnownFileList::indexBySize(KnownFile* file)

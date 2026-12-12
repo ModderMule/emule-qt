@@ -294,6 +294,7 @@ HEADERS += \
     controls/DownloadProgressDelegate.h \
     controls/Ed3kDownloadRows.h \
     controls/BarShader.h \
+    controls/ChangedRows.h \
     controls/PartBarPainter.h \
     controls/PreviewImageView.h \
     controls/PreviewNfoView.h \

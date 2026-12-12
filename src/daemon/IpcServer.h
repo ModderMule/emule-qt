@@ -67,6 +67,10 @@ public:
     /// True when a handshaked client is there to receive a push.
     [[nodiscard]] bool hasReadyClient() const;
 
+    /// True when a client takes pushes of @p type now (Subscribe mask). Check it before
+    /// building rows for a list nobody has on screen: the list is refetched on show.
+    [[nodiscard]] bool hasSubscriber(Ipc::IpcMsgType type) const;
+
     /// The core stops: no new clients, requests dropped, broadcasts dropped. The
     /// clients stay connected for announceStop() until stop().
     void beginShutdown();

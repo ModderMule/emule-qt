@@ -625,6 +625,7 @@ void tst_IndexerFeedPoller::removingAFeedRemovesItsSidecar()
     state.name = feed.name;
     state.seededAccounts.append(QStringLiteral("Main"));
     QVERIFY(IndexerFeedStore::save(feed, state));
+    BackgroundFileWriter::instance().flush();
     QVERIFY(QFile::exists(IndexerFeedStore::pathFor(feed)));
 
     thePrefs.setIndexerFeeds({});

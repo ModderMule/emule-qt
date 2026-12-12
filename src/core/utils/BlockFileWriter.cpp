@@ -51,7 +51,12 @@ void BlockFileWriter::discard(const QString& path)
         return j.path == path && (j.kind == Kind::Write || j.kind == Kind::Barrier);
     });
     m_jobs.erase(dropped.begin(), dropped.end());
-    m_idle.wait(lock, [&] { return m_writing != path; });
+    // kept open for the writes just dropped: closed first (Windows renames an open file not)
+    if (m_open.contains(path) && m_writing != path) {
+        m_jobs.push_front(Job{.path = path, .kind = Kind::Close});
+        m_wake.notify_one();
+    }
+    m_idle.wait(lock, [&] { return m_writing != path && !m_open.contains(path); });
     m_bytes.erase(path);
 }
 
@@ -77,9 +82,14 @@ void BlockFileWriter::remove(const QString& path, QStringList rmdirs)
 {
     {
         std::lock_guard lock(m_mutex);
-        const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) { return j.path == path && j.kind == Kind::Write; });
+        const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) {
+            return j.path == path && (j.kind == Kind::Write || j.kind == Kind::Barrier);
+        });
         m_jobs.erase(dropped.begin(), dropped.end());
-        if (m_writing != path)
+        // only a write in progress counts on (was: all of them, for good: queuedBytes() stuck)
+        if (m_writing == path && m_writingBytes > 0)
+            m_bytes[path] = m_writingBytes;
+        else
             m_bytes.erase(path);
         m_jobs.push_back(Job{.path = path, .kind = Kind::Remove, .rmdirs = std::move(rmdirs)});
     }
@@ -102,6 +112,15 @@ std::uint64_t BlockFileWriter::queuedBytes(const QString& path) const
     return it == m_bytes.end() ? 0 : it->second;
 }
 
+std::uint64_t BlockFileWriter::queuedBytes() const
+{
+    std::lock_guard lock(m_mutex);
+    std::uint64_t sum = 0;
+    for (const auto& [path, bytes] : m_bytes)
+        sum += bytes;
+    return sum;
+}
+
 void BlockFileWriter::run()
 {
     std::unique_lock lock(m_mutex);
@@ -112,24 +131,30 @@ void BlockFileWriter::run()
         Job job = std::move(m_jobs.front());
         m_jobs.pop_front();
         m_writing = job.path;
-        bool last = false;
+        m_writingBytes = std::uint64_t(job.data.size());
         lock.unlock();
         qint64 size = -1;
         const QString error = runJob(job, size);
-        {
-            std::lock_guard peek(m_mutex);
-            last = !queued(job.path);
-        }
+        lock.lock();
         // closed before discard()/flush() return (m_writing still set): the caller may move or
         // remove it next. Never under the lock: close() on a busy disk took 8 s, write() waited.
-        if (last)
+        // was: open while any job was queued, a size check or remove left it open for good
+        if (!queuedWrite(job.path) && m_files.contains(job.path)) {
+            lock.unlock();
             m_files.erase(job.path);
-        lock.lock();
-        if (!queued(job.path))
-            m_bytes.erase(job.path);
-        else if (auto it = m_bytes.find(job.path); it != m_bytes.end())
-            it->second -= std::min(it->second, std::uint64_t(job.data.size()));
+            lock.lock();
+        }
+        if (m_files.contains(job.path))
+            m_open.insert(job.path);
+        else
+            m_open.erase(job.path);
+        if (auto it = m_bytes.find(job.path); it != m_bytes.end()) {
+            it->second -= std::min(it->second, m_writingBytes);
+            if (it->second == 0)
+                m_bytes.erase(it);
+        }
         m_writing.reset();
+        m_writingBytes = 0;
         m_idle.notify_all();
         if (m_stop)
             continue;   // the context goes
@@ -151,6 +176,7 @@ QString BlockFileWriter::runJob(const Job& job, qint64& size)
     case Kind::Write:
         return writeJob(job);
     case Kind::Barrier:
+    case Kind::Close:   // run() closes it
         return {};
     case Kind::Remove:
         m_files.erase(job.path);   // closed first (Windows: an open file is not removed)
@@ -194,6 +220,11 @@ QString BlockFileWriter::writeJob(const Job& job)
 bool BlockFileWriter::queued(const QString& path) const
 {
     return std::ranges::any_of(m_jobs, [&path](const Job& j) { return j.path == path; });
+}
+
+bool BlockFileWriter::queuedWrite(const QString& path) const
+{
+    return std::ranges::any_of(m_jobs, [&path](const Job& j) { return j.path == path && j.kind == Kind::Write; });
 }
 
 } // namespace eMule

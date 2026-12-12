@@ -70,6 +70,8 @@ struct Ed3kJobSource {
     [[nodiscard]] QString addressText() const;   ///< address, else "(hidden)"
     [[nodiscard]] QString stateText() const;     ///< "Downloading" / "On Queue"
     [[nodiscard]] QString toolTip() const;       ///< network line, client, file
+
+    [[nodiscard]] bool operator==(const Ed3kJobSource&) const = default;
 };
 
 /// A buddy link: the Kad buddy of eD2K, a relay of ed3k (§9.4).
@@ -118,6 +120,8 @@ struct TransferCandidate {
 
     /// Unknown networks left out.
     [[nodiscard]] static QList<TransferCandidate> listOf(const QCborArray& list);
+
+    [[nodiscard]] bool operator==(const TransferCandidate&) const = default;
 };
 /// Tooltip lines of a row's candidates: one per candidate with its name; empty: none.
 [[nodiscard]] QString candidatesText(const QList<TransferCandidate>& list);

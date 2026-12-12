@@ -192,6 +192,7 @@ void Ed3kTorrentJoin::stop()
         for (auto& [piece, done] : j->waiting)
             done(false);
         j->waiting.clear();
+        discardMemberWrites(*j);   // the files are libtorrent's alone now
     }
     closeAll();
     m_joins.clear();
@@ -753,9 +754,7 @@ void Ed3kTorrentJoin::dropJoin(const QString& id, bool keepBlob)
         stopDownloads(id);
         endSetSearches(id);
         // queued blocks would make the files anew (a removed torrent)
-        for (std::size_t i = 0; i < it->second->members.size(); ++i)
-            if (!it->second->members[i].writing.empty())
-                discardBlockWrites(memberPath(*it->second, int(i)));
+        discardMemberWrites(*it->second);
         m_joins.erase(it);
     }
     dropDirty(id);
@@ -1412,7 +1411,10 @@ bool Ed3kTorrentJoin::takeBlock(const QString& id, int index, std::uint64_t offs
         const auto [at, next] = parts[i];
         writeBlockData(path, at, data.subspan(std::size_t(at - offset), std::size_t(next - at)), true, landed);
     }
-    const auto taken = [this, id, index, offset, size, path, error](const QString& e) {
+    const auto taken = [this, id, index, offset, size, path, error, generation = j->generation](const QString& e) {
+        // a join made anew for the id meanwhile: not its block
+        if (const Join* now = findJoin(id); !now || now->generation != generation)
+            return;
         if (!e.isEmpty() && error->isEmpty())
             *error = e;
         blockWritten(id, index, offset, size, path, *error);
@@ -1526,6 +1528,13 @@ void Ed3kTorrentJoin::logMissing(const QString& id)
                    .arg(j->missing).arg(name(id), j->firstMissing));
     j->missing = 0;
     j->firstMissing.clear();
+}
+
+void Ed3kTorrentJoin::discardMemberWrites(const Join& j)
+{
+    for (std::size_t i = 0; i < j.members.size(); ++i)
+        if (!j.members[i].writing.empty())
+            discardBlockWrites(memberPath(j, int(i)));
 }
 
 void Ed3kTorrentJoin::blockWritten(const QString& id, int index, std::uint64_t offset, std::uint32_t size, const QString& path,

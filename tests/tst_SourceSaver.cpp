@@ -1184,6 +1184,7 @@ void tst_SourceSaver::removeFileDeletesList()
     QVERIFY(QFile::exists(path));
 
     SourceSaver::removeFile(file.get());
+    eMule::BackgroundFileWriter::instance().flush();
     QVERIFY(!QFile::exists(path));
 
     // Removing a list that is not there is not an error.

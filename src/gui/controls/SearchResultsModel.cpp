@@ -684,13 +684,19 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
 
     // 1. Files that left. Reindexed before endRemoveRows(), where views start asking
     //    parent() of the name rows under the shifted files.
-    for (int i = static_cast<int>(m_rows.size()) - 1; i >= 0; --i) {
-        if (!incomingByHash.contains(m_rows[static_cast<size_t>(i)].hash)) {
-            beginRemoveRows({}, i, i);
-            m_rows.erase(m_rows.begin() + i);
-            reindexRows();
-            endRemoveRows();
-        }
+    //    Bottom-up and a run at a time.
+    const auto left = [&](int row) { return !incomingByHash.contains(m_rows[static_cast<size_t>(row)].hash); };
+    for (int last = static_cast<int>(m_rows.size()) - 1; last >= 0; --last) {
+        if (!left(last))
+            continue;
+        int first = last;
+        while (first > 0 && left(first - 1))
+            --first;
+        beginRemoveRows({}, first, last);
+        m_rows.erase(m_rows.begin() + first, m_rows.begin() + last + 1);
+        reindexRows();
+        endRemoveRows();
+        last = first;
     }
 
     // 2. Files that stayed: names first, then the row itself

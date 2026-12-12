@@ -33,6 +33,8 @@ public:
     ~HosterUploadsPanel() override;
 
     void setIpcClient(IpcClient* ipc);
+    /// GetHosterUploads again: no pushes come while the Hoster window is off screen.
+    void refresh();
     [[nodiscard]] int jobCount() const { return int(m_jobs.size()); }
 
 signals:
@@ -40,7 +42,6 @@ signals:
     void countChanged(int jobs, int running);
 
 private:
-    void refresh();
     /// GetHosterUploads / PushHosterUploads data: the whole list.
     void apply(const QCborMap& data);
     void fillJob(QTreeWidgetItem* row, const QCborMap& job);

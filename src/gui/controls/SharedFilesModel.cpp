@@ -451,14 +451,16 @@ bool SharedFilesModel::setFiles(std::vector<SharedFileRow> files)
 
     // Survivors, in place; only the rows that differ are announced.
     std::vector<bool> used(files.size(), false);
+    ChangedRows changed;
     for (size_t r = 0; r < m_rows.size(); ++r) {
         const size_t src = incoming.value(keyOf(m_rows[r].hash));
         used[src] = true;
         if (m_rows[r] == files[src])
             continue;
         m_rows[r] = std::move(files[src]);
-        emit dataChanged(index(static_cast<int>(r), 0), index(static_cast<int>(r), ColCount - 1));
+        changed.add(static_cast<int>(r));
     }
+    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
 
     // Arrivals, in one batch at the end.
     const auto arrivals = static_cast<int>(std::ranges::count(used, false));
@@ -478,25 +480,30 @@ bool SharedFilesModel::setFiles(std::vector<SharedFileRow> files)
 void SharedFilesModel::upsertFiles(std::vector<SharedFileRow> files)
 {
     std::vector<SharedFileRow> arrivals;
+    QHash<QString, size_t> arrivalOf;
+    ChangedRows changed;
     for (SharedFileRow& file : files) {
         if (file.hash.isEmpty())
             continue;
         const auto it = m_rowOf.constFind(keyOf(file.hash));
         if (it == m_rowOf.constEnd()) {
             // the same file twice in one batch: the later row wins
-            const auto dup = std::ranges::find(arrivals, file.hash, &SharedFileRow::hash);
-            if (dup != arrivals.end())
-                *dup = std::move(file);
-            else
+            const QString key = keyOf(file.hash);
+            if (const auto dup = arrivalOf.constFind(key); dup != arrivalOf.constEnd()) {
+                arrivals[*dup] = std::move(file);
+            } else {
+                arrivalOf.insert(key, arrivals.size());
                 arrivals.push_back(std::move(file));
+            }
             continue;
         }
         const int row = *it;
         if (m_rows[static_cast<size_t>(row)] == file)
             continue;
         m_rows[static_cast<size_t>(row)] = std::move(file);
-        emit dataChanged(index(row, 0), index(row, ColCount - 1));
+        changed.add(row);
     }
+    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
     if (arrivals.empty())
         return;
 
@@ -520,9 +527,11 @@ SharedFilesModel::Removal SharedFilesModel::removeFiles(const QStringList& hexHa
 
     const auto leaves = [&gone](const QString& key) { return gone.contains(key); };
     if (mostLeave(gone.size())) {
-        std::vector<SharedFileRow> rest = m_rows;
-        std::erase_if(rest, [&leaves](const SharedFileRow& r) { return leaves(keyOf(r.hash)); });
-        resetFiles(std::move(rest));
+        // in place: was a copy of every row first
+        beginResetModel();
+        std::erase_if(m_rows, [&leaves](const SharedFileRow& r) { return leaves(keyOf(r.hash)); });
+        reindex();
+        endResetModel();
         return Removal::Reset;
     }
     dropRows(leaves, gone.size());
@@ -589,11 +598,13 @@ void SharedFilesSortProxy::setFolderFilter(SharedFilterType type, const QString&
     m_filterType = type;
     m_filterPath = path;
     m_withSubdirs = withSubdirs;
+    m_dirMatches.clear();
     endFilterChange();
 #else
     m_filterType = type;
     m_filterPath = path;
     m_withSubdirs = withSubdirs;
+    m_dirMatches.clear();
     invalidateFilter();
 #endif
 }
@@ -754,19 +765,29 @@ bool SharedFilesSortProxy::acceptsFolderAndText(const SharedFilesModel& model, i
     // main incoming dir only, "Shared Directories" every finished file outside it,
     // category incoming dirs included. m_filterPath holds the main incoming dir.
     case SharedFilterType::Incoming:
-        return !f->isPartFile && (m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                : sameDir(f->path, m_filterPath));
+        return !f->isPartFile && dirMatches(f->path);
     case SharedFilterType::Incomplete:
         return f->isPartFile;
     case SharedFilterType::SharedDirs:
-        return !f->isPartFile && !(m_withSubdirs ? atOrBelow(f->path, m_filterPath)
-                                                 : sameDir(f->path, m_filterPath));
+        return !f->isPartFile && !dirMatches(f->path);
     case SharedFilterType::SpecificDir:
         return sameDir(f->path, m_filterPath);
     case SharedFilterType::IncompleteCategory:
         return f->isPartFile && f->category == m_filterPath.toInt();
     }
     return true;
+}
+
+bool SharedFilesSortProxy::dirMatches(const QString& dir) const
+{
+    // thousands of files, a few folders: the paths are cleaned once per folder, not per row
+    if (const auto it = m_dirMatches.constFind(dir); it != m_dirMatches.constEnd())
+        return *it;
+    if (m_dirMatches.size() >= 4096)
+        m_dirMatches.clear();
+    const bool match = m_withSubdirs ? atOrBelow(dir, m_filterPath) : sameDir(dir, m_filterPath);
+    m_dirMatches.insert(dir, match);
+    return match;
 }
 
 } // namespace eMule

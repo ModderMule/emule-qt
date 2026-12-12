@@ -34,6 +34,23 @@ namespace eMule {
 
 class SeenFileWriter;
 
+/// "Never seen" without asking the file: a Bloom filter over the hashes on record.
+/// Fixed 512 KiB, under 0.5 % false hits at the default cap. add() and mayContain()
+/// from any thread; says yes to everything until the writer has read the hashes in.
+class SeenFileFilter {
+public:
+    void add(const QByteArray& hash);
+    [[nodiscard]] bool mayContain(const QByteArray& hash) const;
+    void setReady() { m_ready.store(true, std::memory_order_release); }
+
+private:
+    static constexpr std::size_t kWords = 64 * 1024;   // 2^22 bits
+    static constexpr int kProbes = 3;
+    [[nodiscard]] static quint32 bitOf(const QByteArray& hash, int probe);
+    std::unique_ptr<std::atomic<quint64>[]> m_bits{new std::atomic<quint64>[kWords]()};
+    std::atomic<bool> m_ready{false};
+};
+
 inline constexpr auto kSeenFileDbName = "seenfiles.db";
 
 class SeenFileIndex : public QObject {
@@ -89,8 +106,8 @@ public:
     /// Wait until every batch handed over is written (a reader of the file itself).
     void waitForWrites();
 
-    /// Drop what is too old and what is over the cap, and wait for it (and for
-    /// every write handed over before).
+    /// Drop what is too old and what is over the cap, after every write handed over
+    /// before. Does not wait: waitForWrites() does.
     void prune(qint64 nowSecs);
 
     [[nodiscard]] int pendingCount() const { return static_cast<int>(m_pending.size()); }
@@ -128,6 +145,10 @@ private:
     quint64 m_lastSeq = 0;
     /// Last batch the writer committed; written by the writer thread.
     std::shared_ptr<std::atomic<quint64>> m_committed = std::make_shared<std::atomic<quint64>>(0);
+    std::shared_ptr<SeenFileFilter> m_filter;
+    /// Prepared once: lookup() runs per search result.
+    struct Queries;
+    std::unique_ptr<Queries> m_queries;
     QTimer m_flushTimer;
     QTimer m_pruneTimer;
     bool m_open = false;
@@ -140,18 +161,26 @@ class SeenFileWriter : public QObject {
     Q_OBJECT
 
 public:
-    explicit SeenFileWriter(std::shared_ptr<std::atomic<quint64>> committed = {});
+    explicit SeenFileWriter(std::shared_ptr<std::atomic<quint64>> committed = {},
+                            std::shared_ptr<SeenFileFilter> filter = {});
+
+signals:
+    /// A batch is committed (or given up).
+    void written();
 
 public slots:
     bool open(const QString& path);
     /// Writes @p batch, then marks @p seq committed.
     void write(const eMule::SeenFileIndex::Batch& batch, int maxNamesPerFile, quint64 seq);
     void prune(qint64 nowSecs, qint64 maxAgeSecs, int maxFiles);
+    /// Reads every hash on record into the filter.
+    void fillFilter();
     void close();
 
 private:
     QString m_connection;
     std::shared_ptr<std::atomic<quint64>> m_committed;
+    std::shared_ptr<SeenFileFilter> m_filter;
     bool m_isOpen = false;
 };
 

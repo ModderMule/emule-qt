@@ -24,12 +24,31 @@ namespace eMule {
 ///
 /// Every entry, Downloaded too, counts while rememberCancelledFiles ("remember cancelled
 /// downloads"): known.met's own pref governs known files only. Off forgets: not read, not
-/// written back (MFC). The gate lives here so no caller can miss it. Main thread.
+/// written back (MFC). The gate lives here so no caller can miss it. Main thread, but read().
 class DownloadHistory {
+    struct Key {
+        std::array<uint8, 16> b{};
+        bool operator==(const Key&) const = default;
+    };
+    struct KeyHash {
+        std::size_t operator()(const Key& k) const noexcept;
+    };
+
 public:
     enum class State : uint8 {
         Cancelled  = 0,   ///< removed unfinished
         Downloaded = 1,   ///< removed complete (hoster, torrent: no known list keeps it)
+    };
+    struct Entry {
+        State state = State::Cancelled;
+        uint32 when = 0;
+    };
+    /// A file as read(): move it to adopt().
+    struct Contents {
+        uint32 seed = 0;
+        std::unordered_map<Key, Entry, KeyHash> entries;
+        bool ok = true;           ///< false: damaged, no usable backup
+        bool unsupported = false; ///< old layout: adopt() removes it
     };
 
     virtual ~DownloadHistory() = default;
@@ -38,6 +57,12 @@ public:
 
     /// Reads @p path (a queued save counts), else its .bak. False: damaged, no usable backup.
     bool load(const QString& path);
+    /// load()'s file read + parse, any thread. @p remembered: the pref, read on the owner's thread.
+    [[nodiscard]] static Contents read(const QString& path, bool remembered);
+    /// load()'s second half, on the owner's thread. Returns Contents::ok.
+    bool adopt(const QString& path, Contents contents);
+    /// The pref load() and read() go by.
+    [[nodiscard]] static bool remembered();
     /// Through BackgroundFileWriter, the previous file kept as .bak.
     void save();
     /// Waits for the queued save (shutdown, tests).
@@ -65,22 +90,10 @@ protected:
     [[nodiscard]] virtual bool keepsEmptyFile() const { return false; }
 
 private:
-    struct Key {
-        std::array<uint8, 16> b{};
-        bool operator==(const Key&) const = default;
-    };
-    struct KeyHash {
-        std::size_t operator()(const Key& k) const noexcept;
-    };
-    struct Entry {
-        State state = State::Cancelled;
-        uint32 when = 0;
-    };
     enum class Read { Ok, Missing, Damaged };
 
-    [[nodiscard]] static bool remembered();
     [[nodiscard]] Key keyOf(QByteArrayView id) const;
-    Read parse(const QByteArray& data);
+    static Read parse(const QString& path, const QByteArray& data, Contents& out);
     [[nodiscard]] QByteArray serialize() const;
     /// Oldest out past the cap, never @p keep (just recorded; times are seconds and tie).
     void evict(const Key& keep);

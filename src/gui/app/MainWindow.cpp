@@ -3217,7 +3217,8 @@ void MainWindow::onSkinInstalled(const QString& id, bool ok)
 
 void MainWindow::pollSpeedHistory()
 {
-    if (!m_ipc || !m_ipc->isConnected() || !m_speedGraph)
+    // off screen: the core keeps the samples, m_speedSeq gets them all on the next poll
+    if (!m_ipc || !m_ipc->isConnected() || !m_speedGraph || !m_speedGraph->isVisible() || isMinimized())
         return;
 
     Ipc::IpcMessage req(Ipc::IpcMsgType::GetSpeedHistory);

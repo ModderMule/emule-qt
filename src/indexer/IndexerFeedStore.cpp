@@ -219,17 +219,12 @@ QString IndexerFeedStore::pathFor(const IndexerFeed& feed)
 
 bool IndexerFeedStore::load(const IndexerFeed& feed, FeedState& out)
 {
-    const QString path = pathFor(feed);
-    if (!QFile::exists(path))
+    const auto raw = BackgroundFileWriter::readFile(pathFor(feed));   // a queued save is newer
+    if (!raw)
         return false;
-
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    const QByteArray raw = file.readAll();
 
     try {
-        const YAML::Node root = YAML::Load(std::string(raw.constData(), static_cast<size_t>(raw.size())));
+        const YAML::Node root = YAML::Load(raw->toStdString());
         if (!root.IsMap())
             return false;
 
@@ -278,44 +273,42 @@ bool IndexerFeedStore::load(const IndexerFeed& feed, FeedState& out)
 
 bool IndexerFeedStore::save(const IndexerFeed& feed, const FeedState& state)
 {
-    YAML::Emitter out;
-    out << YAML::BeginMap;
-    out << YAML::Key << "name" << YAML::Value << feed.name.toStdString();
-    out << YAML::Key << "lastPolled" << YAML::Value
-        << (state.lastPolled.isValid() ? state.lastPolled.toSecsSinceEpoch() : qint64(0));
-    out << YAML::Key << "lastError" << YAML::Value << state.lastError.toStdString();
-    out << YAML::Key << "lastMatched" << YAML::Value << state.lastMatched;
-
-    out << YAML::Key << "seededAccounts" << YAML::Value << YAML::BeginSeq;
-    for (const auto& account : state.seededAccounts)
-        out << account.toStdString();
-    out << YAML::EndSeq;
-
-    out << YAML::Key << "seen" << YAML::Value << YAML::BeginSeq;
-    for (const auto& entry : state.seen) {
+    // made and written on the writer's thread (thousands of seen rows); state is shared
+    BackgroundFileWriter::instance().writeProduced(pathFor(feed), [name = feed.name, state]() -> QByteArray {
+        YAML::Emitter out;
         out << YAML::BeginMap;
-        out << YAML::Key << "guid" << YAML::Value << entry.guid.toStdString();
-        out << YAML::Key << "at" << YAML::Value
-            << (entry.at.isValid() ? entry.at.toSecsSinceEpoch() : qint64(0));
-        out << YAML::Key << "state" << YAML::Value
-            << feedSeenStateToString(entry.state).toStdString();
-        if (entry.attempts > 0)
-            out << YAML::Key << "attempts" << YAML::Value << entry.attempts;
-        // Only for rows a person might want to read back. On a busy feed the
-        // seeded entries outnumber the rest many times over.
-        if (!entry.title.isEmpty() && entry.state != FeedSeenState::Seeded)
-            out << YAML::Key << "title" << YAML::Value << entry.title.toStdString();
-        out << YAML::EndMap;
-    }
-    out << YAML::EndSeq;
-    out << YAML::EndMap;
+        out << YAML::Key << "name" << YAML::Value << name.toStdString();
+        out << YAML::Key << "lastPolled" << YAML::Value
+            << (state.lastPolled.isValid() ? state.lastPolled.toSecsSinceEpoch() : qint64(0));
+        out << YAML::Key << "lastError" << YAML::Value << state.lastError.toStdString();
+        out << YAML::Key << "lastMatched" << YAML::Value << state.lastMatched;
 
-    const QString path = pathFor(feed);
-    const QByteArray bytes(out.c_str(), static_cast<qsizetype>(out.size()));
-    if (!savePrivateFile(path, bytes)) {
-        logWarning(QStringLiteral("Feeds: could not write %1").arg(path));
-        return false;
-    }
+        out << YAML::Key << "seededAccounts" << YAML::Value << YAML::BeginSeq;
+        for (const auto& account : state.seededAccounts)
+            out << account.toStdString();
+        out << YAML::EndSeq;
+
+        out << YAML::Key << "seen" << YAML::Value << YAML::BeginSeq;
+        for (const auto& entry : state.seen) {
+            out << YAML::BeginMap;
+            out << YAML::Key << "guid" << YAML::Value << entry.guid.toStdString();
+            out << YAML::Key << "at" << YAML::Value
+                << (entry.at.isValid() ? entry.at.toSecsSinceEpoch() : qint64(0));
+            out << YAML::Key << "state" << YAML::Value
+                << feedSeenStateToString(entry.state).toStdString();
+            if (entry.attempts > 0)
+                out << YAML::Key << "attempts" << YAML::Value << entry.attempts;
+            // Only for rows a person might want to read back. On a busy feed the
+            // seeded entries outnumber the rest many times over.
+            if (!entry.title.isEmpty() && entry.state != FeedSeenState::Seeded)
+                out << YAML::Key << "title" << YAML::Value << entry.title.toStdString();
+            out << YAML::EndMap;
+        }
+        out << YAML::EndSeq;
+        out << YAML::EndMap;
+
+        return QByteArray(out.c_str(), static_cast<qsizetype>(out.size()));
+    }, &savePrivateFile);
     return true;
 }
 
@@ -356,7 +349,9 @@ void IndexerFeedStore::saveItems(const IndexerFeed& feed, const QList<IndexerRes
 
 void IndexerFeedStore::remove(const IndexerFeed& feed)
 {
-    QFile::remove(pathFor(feed));
+    const QString state = pathFor(feed);
+    BackgroundFileWriter::instance().discard(state);
+    QFile::remove(state);
     const QString items = itemsPathFor(feed);
     BackgroundFileWriter::instance().discard(items);
     QFile::remove(items);

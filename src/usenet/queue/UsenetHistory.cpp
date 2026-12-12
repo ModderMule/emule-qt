@@ -7,6 +7,7 @@
 #include "queue/UsenetQueueStore.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -61,11 +62,12 @@ void UsenetHistory::load()
     m_loaded = true;
 
     const QString path = historyPath();
-    if (!QFile::exists(path))
+    const auto raw = BackgroundFileWriter::readFile(path);   // a queued save is newer
+    if (!raw)
         return;
 
     try {
-        YAML::Node root = YAML::LoadFile(path.toStdString());
+        YAML::Node root = YAML::Load(raw->toStdString());
         if (!root || !root.IsMap())
             return;
 
@@ -221,28 +223,34 @@ bool UsenetHistory::save()
 {
     load();
 
-    YAML::Emitter out;
-    out << YAML::BeginMap;
-    out << YAML::Key << "version" << YAML::Value << kHistoryVersion;
-    out << YAML::Key << "entries" << YAML::Value << YAML::BeginSeq;
-
-    for (auto it = m_byDigest.constBegin(); it != m_byDigest.constEnd(); ++it) {
-        const UsenetHistoryEntry& e = *it;
-        if (!isRemembered(e.state))
-            continue;   // the preference went off: writing it back would keep it
+    // made and written on the writer's thread; the entries are shared, not copied
+    const auto make = [entries = m_byDigest, cancelled = isRemembered(UsenetHistoryState::Cancelled),
+                       downloaded = isRemembered(UsenetHistoryState::Downloaded)]() -> QByteArray {
+        YAML::Emitter out;
         out << YAML::BeginMap;
-        out << YAML::Key << "digest" << YAML::Value << toStd(e.digest);
-        out << YAML::Key << "name" << YAML::Value << toStd(e.name);
-        out << YAML::Key << "size" << YAML::Value << static_cast<long long>(e.size);
-        out << YAML::Key << "when" << YAML::Value << static_cast<long long>(e.when);
-        out << YAML::Key << "state" << YAML::Value << toStd(usenetHistoryStateToString(e.state));
+        out << YAML::Key << "version" << YAML::Value << kHistoryVersion;
+        out << YAML::Key << "entries" << YAML::Value << YAML::BeginSeq;
+
+        for (auto it = entries.constBegin(); it != entries.constEnd(); ++it) {
+            const UsenetHistoryEntry& e = *it;
+            if (!(e.state == UsenetHistoryState::Cancelled ? cancelled : downloaded))
+                continue;   // the preference went off: writing it back would keep it
+            out << YAML::BeginMap;
+            out << YAML::Key << "digest" << YAML::Value << toStd(e.digest);
+            out << YAML::Key << "name" << YAML::Value << toStd(e.name);
+            out << YAML::Key << "size" << YAML::Value << static_cast<long long>(e.size);
+            out << YAML::Key << "when" << YAML::Value << static_cast<long long>(e.when);
+            out << YAML::Key << "state" << YAML::Value << toStd(usenetHistoryStateToString(e.state));
+            out << YAML::EndMap;
+        }
+
+        out << YAML::EndSeq;
         out << YAML::EndMap;
-    }
 
-    out << YAML::EndSeq;
-    out << YAML::EndMap;
-
-    return writeSidecarAtomically(historyPath(), out.c_str());
+        return QByteArray(out.c_str(), qsizetype(out.size()));
+    };
+    BackgroundFileWriter::instance().writeProduced(historyPath(), make, &saveSidecar);
+    return true;
 }
 
 bool UsenetHistory::clear()

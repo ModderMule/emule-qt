@@ -269,11 +269,9 @@ void UiState::save(const QString& configDir)
 
     // Another GUI window on this config may have ticked "Don't show this again" (#146)
     if (!m_lowIdHintDisabled) {
-        try {
-            m_lowIdHintDisabled = loadQueued(path)["lowIdHintDisabled"].as<bool>(false);
-        } catch (const YAML::Exception&) {
-            // no file yet or unreadable: nothing to keep
-        }
+        // the one line we wrote that way; was: the whole file parsed on every save
+        const auto raw = BackgroundFileWriter::readFile(path);
+        m_lowIdHintDisabled = raw && raw->contains("lowIdHintDisabled: true");
     }
 
     YAML::Emitter out;

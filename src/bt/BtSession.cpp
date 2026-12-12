@@ -245,10 +245,10 @@ void writeQueued(const QString& path, const QByteArray& json)
 }
 
 /// A set of torrent ids saved as a JSON array
-QSet<QString> readIdSet(const QString& path)
+QSet<QString> idSetOf(const QJsonDocument& doc)
 {
     QSet<QString> out;
-    for (const QJsonValue& v : readJson(path).array())
+    for (const QJsonValue& v : doc.array())
         out.insert(v.toString());
     return out;
 }
@@ -286,6 +286,92 @@ QString resumeName(const QString& id)
     QString name = id;
     name.replace(QLatin1Char(':'), QLatin1Char('_'));
     return name + kResumeSuffix;
+}
+
+/// The resume files of a state dir, one per torrent; any thread
+struct ResumeRead {
+    struct Loaded {
+        QString filePath;
+        bool canonical = false;
+        QDateTime modified;
+        lt::add_torrent_params atp;
+    };
+    std::map<QString, Loaded> loaded;
+    QStringList redundantFiles;   ///< second copies of a hybrid's data, to remove
+};
+
+ResumeRead readResumes(const QString& resumeDirPath)
+{
+    ResumeRead out;
+    const QDir resumeDir(resumeDirPath);
+    for (const QString& file : resumeDir.entryList({QStringLiteral("*") + kResumeSuffix}, QDir::Files)) {
+        const QString path = resumeDir.filePath(file);
+        lt::error_code ec;
+        lt::add_torrent_params read = readResumeOrBak(path, ec);
+        if (ec) {
+            logWarning(QStringLiteral("BitTorrent: resume data %1 unreadable: %2").arg(file, QString::fromStdString(ec.message())));
+            continue;
+        }
+        const lt::info_hash_t hashes = read.ti ? read.ti->info_hashes() : read.info_hashes;
+        const QString id = BtTorrentView::idOf(hashes);
+        if (id.isEmpty()) {
+            logWarning(QStringLiteral("BitTorrent: resume data %1 has no info hash, skipped").arg(file));
+            continue;
+        }
+        const QString v1Path = resumeDir.filePath(resumeName(id));
+        const bool canonical = (file == resumeName(id))
+                               || (QFileInfo::exists(v1Path) && QFileInfo(path) == QFileInfo(v1Path));
+        const QDateTime modified = QFileInfo(path).lastModified();
+        if (const auto existing = out.loaded.find(id); existing != out.loaded.end()) {
+            // Both a v1 and a v2 resume file exist for the same hybrid torrent:
+            // keep the newer one, breaking ties in favor of the canonical v1 filename.
+            const bool preferNew = (modified > existing->second.modified)
+                                   || (modified == existing->second.modified && canonical && !existing->second.canonical);
+            if (preferNew) {
+                if (!existing->second.canonical)
+                    out.redundantFiles << existing->second.filePath;
+                existing->second = ResumeRead::Loaded{path, canonical, modified, std::move(read)};
+            } else if (!canonical) {
+                out.redundantFiles << path;
+            }
+        } else {
+            out.loaded.emplace(id, ResumeRead::Loaded{path, canonical, modified, std::move(read)});
+        }
+    }
+    return out;
+}
+
+/// start()'s files: session.dat, the sidecars, the resume files. Any thread
+struct StateRead {
+    std::optional<lt::dht::dht_state> dht;   ///< none: no or unreadable session.dat
+    QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait;
+    ResumeRead resumes;
+};
+
+StateRead readState(const QString& stateDir, bool withResumes)
+{
+    const QDir dir(stateDir);
+    StateRead out;
+    if (const QByteArray state = readAll(dir.filePath(kSessionFile)); !state.isEmpty()) {
+        try {
+            out.dht = lt::read_session_params(lt::span<char const>(state.constData(), static_cast<std::ptrdiff_t>(state.size())),
+                                              lt::session_handle::save_dht_state)
+                          .dht_state;
+        } catch (const std::exception& e) {
+            logWarning(QStringLiteral("BitTorrent: session state unreadable, starting fresh: %1").arg(QString::fromUtf8(e.what())));
+        }
+    }
+    out.options = readJson(dir.filePath(kOptionsFile));
+    out.i2pOnly = readJson(dir.filePath(kI2pOnlyFile));
+    out.i2pListWait = readJson(dir.filePath(kI2pListWaitFile));
+    out.links = readJson(dir.filePath(kLinksFile));
+    out.located = readJson(dir.filePath(kLocatedFile));
+    out.stops = readJson(dir.filePath(kStopsFile));
+    out.defaultListWait = readJson(dir.filePath(kDefaultListWaitFile));
+    QDir().mkpath(dir.filePath(kResumeDir));
+    if (withResumes)
+        out.resumes = readResumes(dir.filePath(kResumeDir));
+    return out;
 }
 
 BtLimitMode limitMode(int v)
@@ -591,15 +677,16 @@ struct BtSession::Impl {
             disk->attach(hashes, std::make_shared<SinkHook>(id, j->second));
     }
     [[nodiscard]] QString linksPath() const { return QDir(settings.stateDir).filePath(kLinksFile); }
-    void loadLinks()
+    void loadLinks(const QJsonDocument& doc)
     {
-        links.clear();
-        const QJsonObject root = readJson(linksPath()).object();
+        const QJsonObject root = doc.object();
         for (auto it = root.begin(); it != root.end(); ++it)
-            links[it.key()] = it.value().toString();
+            links.try_emplace(it.key(), it.value().toString());
     }
     void saveLinks() const
     {
+        if (holdSave())
+            return;
         QJsonObject root;
         for (const auto& [id, link] : links)
             root.insert(id, link);
@@ -633,11 +720,12 @@ struct BtSession::Impl {
     };
     std::map<QString, DeleteAfter> deleteAfter;
     [[nodiscard]] QString locatedPath() const { return QDir(settings.stateDir).filePath(kLocatedFile); }
-    void loadLocated()
+    void loadLocated(const QJsonDocument& doc)
     {
-        located.clear();
-        const QJsonObject root = readJson(locatedPath()).object();
+        const QJsonObject root = doc.object();
         for (auto it = root.begin(); it != root.end(); ++it) {
+            if (located.contains(it.key()))
+                continue;   // set while the read was out
             const QJsonObject files = it.value().toObject();
             for (auto f = files.begin(); f != files.end(); ++f)
                 located[it.key()][f.key().toInt()] = f.value().toString();
@@ -645,6 +733,8 @@ struct BtSession::Impl {
     }
     void saveLocated() const
     {
+        if (holdSave())
+            return;
         QJsonObject root;
         for (const auto& [id, files] : located) {
             QJsonObject o;
@@ -970,13 +1060,21 @@ struct BtSession::Impl {
         }
     }
     [[nodiscard]] QString stopsPath() const { return QDir(settings.stateDir).filePath(kStopsFile); }
-    void loadStops() { stopAtMeta = readIdSet(stopsPath()); }
-    void saveStops() const { writeIdSet(stopsPath(), stopAtMeta); }
+    void loadStops(const QJsonDocument& doc) { stopAtMeta.unite(idSetOf(doc)); }
+    void saveStops() const
+    {
+        if (!holdSave())
+            writeIdSet(stopsPath(), stopAtMeta);
+    }
     /// magnets added while default trackers were set: private unknown until metadata (#302)
     QSet<QString> defaultListWait;
     [[nodiscard]] QString defaultListWaitPath() const { return QDir(settings.stateDir).filePath(kDefaultListWaitFile); }
-    void loadDefaultListWait() { defaultListWait = readIdSet(defaultListWaitPath()); }
-    void saveDefaultListWait() const { writeIdSet(defaultListWaitPath(), defaultListWait); }
+    void loadDefaultListWait(const QJsonDocument& doc) { defaultListWait.unite(idSetOf(doc)); }
+    void saveDefaultListWait() const
+    {
+        if (!holdSave())
+            writeIdSet(defaultListWaitPath(), defaultListWait);
+    }
     void forgetDefaultListWait(const QString& id)
     {
         if (defaultListWait.remove(id))
@@ -1146,6 +1244,7 @@ struct BtSession::Impl {
     }
     /// the app's filter, set again at each start (session state does not keep it)
     lt::ip_filter ipFilter;
+    quint64 ipFilterGen = 0;   ///< the newest setIpFilter()
     quint64 blockedPeers = 0;
 
     [[nodiscard]] QString resumePath(const QString& id) const { return QDir(settings.stateDir).filePath(kResumeDir + QLatin1Char('/') + resumeName(id)); }
@@ -1215,6 +1314,48 @@ struct BtSession::Impl {
     };
     /// bumped by start()/stop(): a probe answer of an older session is dropped
     quint64 resumeGen = 0;
+    bool backgroundResumeReads = false;   ///< start() reads the resume files on a worker
+    bool resumeReadPending = false;       ///< that read not back: every id counts as resuming
+    bool dhtHeld = false;                 ///< DHT off until session.dat is back (pack())
+    mutable bool savesHeld = false;       ///< a sidecar changed while the read was out
+    /// sidecar saves wait for the read: a save now would drop the entries still on disk
+    bool holdSave() const
+    {
+        if (!resumeReadPending)
+            return false;
+        savesHeld = true;
+        return true;
+    }
+    /// the sidecars read, merged into what changed meanwhile; the DHT state handed over
+    void adoptState(StateRead& st)
+    {
+        loadSeedLimits(st.options);
+        loadI2pOnly(st.i2pOnly);
+        loadI2pListWait(st.i2pListWait);
+        loadLinks(st.links);
+        loadLocated(st.located);
+        loadStops(st.stops);
+        loadDefaultListWait(st.defaultListWait);
+        if (dhtHeld && ses) {
+            dhtHeld = false;
+            if (st.dht)
+                ses->set_dht_state(std::move(*st.dht));
+            if (settings.dht) {
+                lt::settings_pack p;
+                p.set_bool(lt::settings_pack::enable_dht, true);
+                ses->apply_settings(std::move(p));
+            }
+        }
+        if (std::exchange(savesHeld, false)) {
+            saveSeedLimits();
+            saveI2pOnly();
+            saveI2pListWait();
+            saveLinks();
+            saveLocated();
+            saveStops();
+            saveDefaultListWait();
+        }
+    }
     /// main thread, no disk: what the probe needs
     [[nodiscard]] Resume prepareResume(lt::add_torrent_params atp) const
     {
@@ -1234,6 +1375,135 @@ struct BtSession::Impl {
         }
         r.atp = std::move(atp);
         return r;
+    }
+    /// readResumes()' torrents listed and handed to probeResumes(); @p late: read on a worker
+    void resumesRead(BtSession* q, ResumeRead read, bool late)
+    {
+        for (const QString& redundant : read.redundantFiles)
+            BackgroundFileWriter::instance().removeWithBak(redundant);
+
+        // Hybrid torrents added via a v2-only magnet in the previous run were stored under
+        // their v2 id; migrate their sidecars and resume file to the canonical v1 id.
+        bool seedLimitsDirty = false;
+        bool i2pOnlyDirty = false;
+        bool i2pListWaitDirty = false;
+        bool linksDirty = false;
+        bool locatedDirty = false;
+        bool stopsDirty = false;
+        bool defaultListWaitDirty = false;
+        for (auto& [id, entry] : read.loaded) {
+            const QString& v1Id = id;
+            const lt::info_hash_t hashes = entry.atp.ti ? entry.atp.ti->info_hashes() : entry.atp.info_hashes;
+            if (hashes.has_v1() && hashes.has_v2()) {
+                const QString v2Id = BtTorrentView::idOf(lt::info_hash_t(hashes.v2));
+                if (!v2Id.isEmpty() && v2Id != v1Id) {
+                    auto migrateMap = [&v1Id, &v2Id](auto& map, bool& dirty) {
+                        if (auto node = map.extract(v2Id); !node.empty()) {
+                            if (!map.contains(v1Id)) {
+                                node.key() = v1Id;
+                                map.insert(std::move(node));
+                            }
+                            dirty = true;
+                        }
+                    };
+                    auto migrateSet = [&v1Id, &v2Id](QSet<QString>& set, bool& dirty) {
+                        if (set.remove(v2Id)) {
+                            set.insert(v1Id);
+                            dirty = true;
+                        }
+                    };
+                    migrateMap(i2pOnly, i2pOnlyDirty);
+                    migrateMap(located, locatedDirty);
+                    migrateMap(links, linksDirty);
+                    migrateMap(seedLimits, seedLimitsDirty);
+                    migrateMap(i2pListWait, i2pListWaitDirty);
+                    migrateSet(stopAtMeta, stopsDirty);
+                    migrateSet(defaultListWait, defaultListWaitDirty);
+                }
+            }
+            const QString v1Path = resumePath(id);
+            if (!entry.canonical && QFileInfo(entry.filePath) != QFileInfo(v1Path)) {
+                BackgroundFileWriter::instance().flush();
+                if (!QFileInfo::exists(v1Path) && QFile::rename(entry.filePath, v1Path)) {
+                    const QString oldBak = entry.filePath + QStringLiteral(".bak");
+                    const QString newBak = v1Path + QStringLiteral(".bak");
+                    if (QFileInfo::exists(oldBak)) {
+                        QFile::remove(newBak);
+                        (void)QFile::rename(oldBak, newBak);
+                    }
+                } else {
+                    lt::error_code rawEc;
+                    QByteArray raw = readAll(entry.filePath);
+                    (void)readResume(raw, rawEc);
+                    if (rawEc)
+                        raw = readAll(entry.filePath + QStringLiteral(".bak"));
+                    if (!raw.isEmpty()) {
+                        BackgroundFileWriter::instance().discard(v1Path);
+                        if (BackgroundFileWriter::saveFileKeepBak(v1Path, raw))
+                            BackgroundFileWriter::instance().removeWithBak(entry.filePath);
+                    }
+                }
+            }
+        }
+
+        std::vector<Impl::Resume> resumes;
+        resumes.reserve(read.loaded.size());
+        for (auto& [id, entry] : read.loaded) {
+            // added meanwhile (late read): that one stays
+            if (late && !listedId(entry.atp.ti ? entry.atp.ti->info_hashes() : entry.atp.info_hashes).isEmpty())
+                continue;
+            // stored "//nas/share" from older builds gets native separators too
+            entry.atp.save_path = toLtPath(entry.atp.save_path.empty() ? settings.downloadDir : QString::fromStdString(entry.atp.save_path));
+            lt::add_torrent_params& atp = resumes.emplace_back(prepareResume(std::move(entry.atp))).atp;
+            if (stopAtMeta.contains(id)) {
+                if (!atp.ti) {
+                    atp.flags |= lt::torrent_flags::default_dont_download;
+                } else {
+                    // metadata came in, the stop did not make it to disk
+                    atp.flags |= lt::torrent_flags::paused;
+                    atp.flags &= ~lt::torrent_flags::auto_managed;
+                    atp.file_priorities.assign(static_cast<std::size_t>(atp.ti->num_files()), lt::default_priority);
+                    stopAtMeta.remove(id);
+                    stopsDirty = true;
+                }
+            }
+            settleI2pList(atp, id);
+            settleDefaultList(atp, id);
+            // older runs put all I2P trackers in one tier: only the first one was asked
+            BtAddSource::spreadI2pTiers(atp.trackers, atp.tracker_tiers);
+            defaultConnections(atp);
+            const lt::info_hash_t resumed = atp.ti ? atp.ti->info_hashes() : atp.info_hashes;
+            if (const auto strict = i2pOnly.find(id); strict != i2pOnly.end()) {
+                peerGate.setStrict(resumed, true);
+                if (strict->second.flagsSet & lt::torrent_flags::disable_pex) {
+                    atp.flags &= ~lt::torrent_flags::disable_pex;
+                    strict->second.flagsSet &= ~lt::torrent_flags::disable_pex;
+                    i2pOnlyDirty = true;
+                }
+            }
+            // listed (isResuming, listedId) while the probe runs
+            resuming.insert(id);
+        }
+        if (seedLimitsDirty)
+            saveSeedLimits();
+        if (i2pOnlyDirty)
+            saveI2pOnly();
+        if (i2pListWaitDirty)
+            saveI2pListWait();
+        if (linksDirty)
+            saveLinks();
+        if (locatedDirty)
+            saveLocated();
+        if (stopsDirty)
+            saveStops();
+        if (defaultListWaitDirty)
+            saveDefaultListWait();
+        logInfo(QStringLiteral("BitTorrent: libtorrent %1 started, port %2, %3 torrent(s) resumed")
+                    .arg(QLatin1StringView(LIBTORRENT_VERSION))
+                    .arg(settings.listenPort)
+                    .arg(resumes.size()));
+        emit q->statusChanged();
+        probeResumes(q, std::move(resumes));
     }
     /// save folders of @p resumes probed on a worker, then handed to libtorrent. None with
     /// pieces: at once
@@ -1270,7 +1540,9 @@ struct BtSession::Impl {
         for (std::size_t i = 0; i < resumes.size(); ++i) {
             Resume& r = resumes[i];
             holdIfStorageGone(r, i < gone.size() && gone[i]);
-            seedDetail(resolveId(r.atp.ti ? r.atp.ti->info_hashes() : r.atp.info_hashes), r.atp);
+            const QString id = resolveId(r.atp.ti ? r.atp.ti->info_hashes() : r.atp.info_hashes);
+            seedDetail(id, r.atp);
+            noteLimits(id, r.atp);
             ses->async_add_torrent(std::move(r.atp));
         }
     }
@@ -1353,27 +1625,28 @@ struct BtSession::Impl {
         h.post_status();
     }
     [[nodiscard]] QString optionsPath() const { return QDir(settings.stateDir).filePath(kOptionsFile); }
-    void loadSeedLimits();
+    void loadSeedLimits(const QJsonDocument& doc);
     void saveSeedLimits() const;
     [[nodiscard]] QString i2pOnlyPath() const { return QDir(settings.stateDir).filePath(kI2pOnlyFile); }
-    void loadI2pOnly();
+    void loadI2pOnly(const QJsonDocument& doc);
     void saveI2pOnly() const;
     /// magnets without metadata: URLs of the I2P list added so far; empty = list held back
     std::map<QString, QStringList> i2pListWait;
     [[nodiscard]] QString i2pListWaitPath() const { return QDir(settings.stateDir).filePath(kI2pListWaitFile); }
-    void loadI2pListWait()
+    void loadI2pListWait(const QJsonDocument& doc)
     {
-        i2pListWait.clear();
-        const QJsonObject root = readJson(i2pListWaitPath()).object();
+        const QJsonObject root = doc.object();
         for (auto it = root.begin(); it != root.end(); ++it) {
             QStringList urls;
             for (const QJsonValue& v : it.value().toArray())
                 urls << v.toString();
-            i2pListWait[it.key()] = urls;
+            i2pListWait.try_emplace(it.key(), urls);
         }
     }
     void saveI2pListWait() const
     {
+        if (holdSave())
+            return;
         if (i2pListWait.empty()) {
             BackgroundFileWriter::instance().removeWithBak(i2pListWaitPath());
             return;
@@ -1493,6 +1766,19 @@ struct BtSession::Impl {
             r.moveProgress = w->second.progress;
         return r;
     }
+    /// Per-torrent limits as given to libtorrent: its getters wait for its thread
+    struct Limits {
+        int down = 0;   ///< bytes/s, <= 0 none
+        int up = 0;
+        int peers = 0;
+        int uploads = 0;
+    };
+    std::map<QString, Limits> limits;
+    /// before the add: add_torrent_alert's params come without the limits
+    void noteLimits(const QString& id, const lt::add_torrent_params& p)
+    {
+        limits[id] = {p.download_limit, p.upload_limit, p.max_connections, p.max_uploads};
+    }
     /// upload slots per torrent for libtorrent; -1 = no limit
     static int uploadSlots(const BtSettings& s) { return s.maxUploadsPerTorrent > 0 ? s.maxUploadsPerTorrent : -1; }
     /// libtorrent reports -1 (no limit) back as kLtNoLimit
@@ -1534,19 +1820,26 @@ void BtSession::start(const BtSettings& settings)
     if (d->ses)
         return;
     d->settings = settings;
-    QDir().mkpath(QDir(settings.stateDir).filePath(kResumeDir));
+    // the sidecars of the last run fill these: what a stop left is not merged in again
+    d->seedLimits.clear();
+    d->i2pOnly.clear();
+    d->i2pListWait.clear();
+    d->links.clear();
+    d->located.clear();
+    d->stopAtMeta.clear();
+    d->defaultListWait.clear();
+    d->savesHeld = false;
 
+    // the daemon: session.dat, sidecars and resume files read on a worker (a sleeping
+    // disk held the core's IPC port ~20 s); the DHT starts once its state is back
+    std::optional<StateRead> state;
     lt::session_params params;
-    const QByteArray state = readAll(QDir(settings.stateDir).filePath(kSessionFile));
-    if (!state.isEmpty()) {
-        try {
-            params = lt::read_session_params(lt::span<char const>(state.constData(), static_cast<std::ptrdiff_t>(state.size())),
-                                             lt::session_handle::save_dht_state);
-        } catch (const std::exception& e) {
-            logWarning(QStringLiteral("BitTorrent: session state unreadable, starting fresh: %1").arg(QString::fromUtf8(e.what())));
-            params = lt::session_params{};
-        }
+    if (!d->backgroundResumeReads) {
+        state = readState(settings.stateDir, true);
+        if (state->dht)
+            params.dht_state = std::move(*state->dht);
     }
+    d->dhtHeld = d->backgroundResumeReads;
     params.settings = d->pack(settings);
     params.ip_filter = d->ipFilter;
     // bound interface gone: start paused, applySettings() resumes
@@ -1577,183 +1870,26 @@ void BtSession::start(const BtSettings& settings)
     // libtorrent's thread: only wake ours (research doc §5.2)
     d->ses->set_alert_notify([this] { QMetaObject::invokeMethod(this, &BtSession::drainAlerts, Qt::QueuedConnection); });
 
-    d->loadSeedLimits();
-    d->loadI2pOnly();
-    d->loadI2pListWait();
-    d->loadLinks();
-    d->loadLocated();
-    d->loadStops();
-    d->loadDefaultListWait();
-
-    // the torrents of the last run: resume data from the config folder here, their save
-    // folders probed on a worker (a sleeping disk held the core's IPC port ~20 s)
-    const QDir resumeDir(QDir(settings.stateDir).filePath(kResumeDir));
-    struct LoadedResume {
-        QString filePath;
-        bool canonical = false;
-        QDateTime modified;
-        lt::add_torrent_params atp;
-    };
-    std::map<QString, LoadedResume> loaded;
-    QStringList redundantFiles;
-    for (const QString& file : resumeDir.entryList({QStringLiteral("*") + kResumeSuffix}, QDir::Files)) {
-        const QString path = resumeDir.filePath(file);
-        lt::error_code ec;
-        lt::add_torrent_params read = readResumeOrBak(path, ec);
-        if (ec) {
-            logWarning(QStringLiteral("BitTorrent: resume data %1 unreadable: %2").arg(file, QString::fromStdString(ec.message())));
-            continue;
-        }
-        const lt::info_hash_t hashes = read.ti ? read.ti->info_hashes() : read.info_hashes;
-        const QString id = BtTorrentView::idOf(hashes);
-        if (id.isEmpty()) {
-            logWarning(QStringLiteral("BitTorrent: resume data %1 has no info hash, skipped").arg(file));
-            continue;
-        }
-        const QString v1Path = d->resumePath(id);
-        const bool canonical = (file == resumeName(id))
-                               || (QFileInfo::exists(v1Path) && QFileInfo(path) == QFileInfo(v1Path));
-        const QDateTime modified = QFileInfo(path).lastModified();
-        if (const auto existing = loaded.find(id); existing != loaded.end()) {
-            // Both a v1 and a v2 resume file exist for the same hybrid torrent:
-            // keep the newer one, breaking ties in favor of the canonical v1 filename.
-            const bool preferNew = (modified > existing->second.modified)
-                                   || (modified == existing->second.modified && canonical && !existing->second.canonical);
-            if (preferNew) {
-                if (!existing->second.canonical)
-                    redundantFiles << existing->second.filePath;
-                existing->second = LoadedResume{path, canonical, modified, std::move(read)};
-            } else if (!canonical) {
-                redundantFiles << path;
-            }
-        } else {
-            loaded.emplace(id, LoadedResume{path, canonical, modified, std::move(read)});
-        }
-    }
-    for (const QString& redundant : redundantFiles)
-        BackgroundFileWriter::instance().removeWithBak(redundant);
-
-    // Hybrid torrents added via a v2-only magnet in the previous run were stored under
-    // their v2 id; migrate their sidecars and resume file to the canonical v1 id.
-    bool seedLimitsDirty = false;
-    bool i2pOnlyDirty = false;
-    bool i2pListWaitDirty = false;
-    bool linksDirty = false;
-    bool locatedDirty = false;
-    bool stopsDirty = false;
-    bool defaultListWaitDirty = false;
-    for (auto& [id, entry] : loaded) {
-        const QString& v1Id = id;
-        const lt::info_hash_t hashes = entry.atp.ti ? entry.atp.ti->info_hashes() : entry.atp.info_hashes;
-        if (hashes.has_v1() && hashes.has_v2()) {
-            const QString v2Id = BtTorrentView::idOf(lt::info_hash_t(hashes.v2));
-            if (!v2Id.isEmpty() && v2Id != v1Id) {
-                auto migrateMap = [&v1Id, &v2Id](auto& map, bool& dirty) {
-                    if (auto node = map.extract(v2Id); !node.empty()) {
-                        if (!map.contains(v1Id)) {
-                            node.key() = v1Id;
-                            map.insert(std::move(node));
-                        }
-                        dirty = true;
-                    }
-                };
-                auto migrateSet = [&v1Id, &v2Id](QSet<QString>& set, bool& dirty) {
-                    if (set.remove(v2Id)) {
-                        set.insert(v1Id);
-                        dirty = true;
-                    }
-                };
-                migrateMap(d->i2pOnly, i2pOnlyDirty);
-                migrateMap(d->located, locatedDirty);
-                migrateMap(d->links, linksDirty);
-                migrateMap(d->seedLimits, seedLimitsDirty);
-                migrateMap(d->i2pListWait, i2pListWaitDirty);
-                migrateSet(d->stopAtMeta, stopsDirty);
-                migrateSet(d->defaultListWait, defaultListWaitDirty);
-            }
-        }
-        const QString v1Path = d->resumePath(id);
-        if (!entry.canonical && QFileInfo(entry.filePath) != QFileInfo(v1Path)) {
-            BackgroundFileWriter::instance().flush();
-            if (!QFileInfo::exists(v1Path) && QFile::rename(entry.filePath, v1Path)) {
-                const QString oldBak = entry.filePath + QStringLiteral(".bak");
-                const QString newBak = v1Path + QStringLiteral(".bak");
-                if (QFileInfo::exists(oldBak)) {
-                    QFile::remove(newBak);
-                    (void)QFile::rename(oldBak, newBak);
-                }
-            } else {
-                lt::error_code rawEc;
-                QByteArray raw = readAll(entry.filePath);
-                (void)readResume(raw, rawEc);
-                if (rawEc)
-                    raw = readAll(entry.filePath + QStringLiteral(".bak"));
-                if (!raw.isEmpty()) {
-                    BackgroundFileWriter::instance().discard(v1Path);
-                    if (BackgroundFileWriter::saveFileKeepBak(v1Path, raw))
-                        BackgroundFileWriter::instance().removeWithBak(entry.filePath);
-                }
-            }
-        }
-    }
-
-    std::vector<Impl::Resume> resumes;
-    resumes.reserve(loaded.size());
-    for (auto& [id, entry] : loaded) {
-        // stored "//nas/share" from older builds gets native separators too
-        entry.atp.save_path = toLtPath(entry.atp.save_path.empty() ? settings.downloadDir : QString::fromStdString(entry.atp.save_path));
-        lt::add_torrent_params& atp = resumes.emplace_back(d->prepareResume(std::move(entry.atp))).atp;
-        if (d->stopAtMeta.contains(id)) {
-            if (!atp.ti) {
-                atp.flags |= lt::torrent_flags::default_dont_download;
-            } else {
-                // metadata came in, the stop did not make it to disk
-                atp.flags |= lt::torrent_flags::paused;
-                atp.flags &= ~lt::torrent_flags::auto_managed;
-                atp.file_priorities.assign(static_cast<std::size_t>(atp.ti->num_files()), lt::default_priority);
-                d->stopAtMeta.remove(id);
-                stopsDirty = true;
-            }
-        }
-        d->settleI2pList(atp, id);
-        d->settleDefaultList(atp, id);
-        // older runs put all I2P trackers in one tier: only the first one was asked
-        BtAddSource::spreadI2pTiers(atp.trackers, atp.tracker_tiers);
-        d->defaultConnections(atp);
-        const lt::info_hash_t resumed = atp.ti ? atp.ti->info_hashes() : atp.info_hashes;
-        if (const auto strict = d->i2pOnly.find(id); strict != d->i2pOnly.end()) {
-            d->peerGate.setStrict(resumed, true);
-            if (strict->second.flagsSet & lt::torrent_flags::disable_pex) {
-                atp.flags &= ~lt::torrent_flags::disable_pex;
-                strict->second.flagsSet &= ~lt::torrent_flags::disable_pex;
-                i2pOnlyDirty = true;
-            }
-        }
-        // listed (isResuming, listedId) while the probe runs
-        d->resuming.insert(id);
-    }
-    if (seedLimitsDirty)
-        d->saveSeedLimits();
-    if (i2pOnlyDirty)
-        d->saveI2pOnly();
-    if (i2pListWaitDirty)
-        d->saveI2pListWait();
-    if (linksDirty)
-        d->saveLinks();
-    if (locatedDirty)
-        d->saveLocated();
-    if (stopsDirty)
-        d->saveStops();
-    if (defaultListWaitDirty)
-        d->saveDefaultListWait();
+    // the torrents of the last run: their save folders probed after the read
     d->ticks = 0;
     d->timer->start();
-    logInfo(QStringLiteral("BitTorrent: libtorrent %1 started, port %2, %3 torrent(s) resumed")
-                .arg(QLatin1StringView(LIBTORRENT_VERSION))
-                .arg(settings.listenPort)
-                .arg(resumes.size()));
+    if (state) {
+        d->adoptState(*state);
+        d->resumesRead(this, std::move(state->resumes), false);
+        return;
+    }
+    d->resumeReadPending = true;
     emit statusChanged();
-    d->probeResumes(this, std::move(resumes));
+    QThreadPool::globalInstance()->start([guard = d->alive, this, gen = d->resumeGen, dir = settings.stateDir] {
+        auto read = std::make_shared<StateRead>(readState(dir, true));
+        Impl::postToSession(guard, this, [gen, read](BtSession* self) {
+            if (gen != self->d->resumeGen || !self->d->ses)
+                return;   // stopped meanwhile: the files stay for the next start
+            self->d->resumeReadPending = false;
+            self->d->adoptState(*read);
+            self->d->resumesRead(self, std::move(read->resumes), true);
+        });
+    });
 }
 
 void BtSession::stop()
@@ -1764,6 +1900,13 @@ void BtSession::stop()
         d->cancelLocate(d->locating.begin()->first);
     d->timer->stop();
     d->ses->pause();
+    // read still out: the sidecars changed meanwhile merged now (resume folder made)
+    const bool readOut = std::exchange(d->resumeReadPending, false);
+    if (readOut) {
+        d->dhtHeld = false;
+        StateRead st = readState(d->settings.stateDir, false);
+        d->adoptState(st);
+    }
     // what alerts queued lands first: the writes below must not be overtaken
     BackgroundFileWriter::instance().flush();
     for (const auto& [id, h] : d->handles)
@@ -1808,7 +1951,9 @@ void BtSession::stop()
     if (d->outstandingResume > 0)
         logWarning(QStringLiteral("BitTorrent: %1 torrent(s) without fresh resume data at stop").arg(d->outstandingResume));
 
-    writeAtomic(QDir(d->settings.stateDir).filePath(kSessionFile), lt::write_session_params_buf(d->ses->session_state(lt::session_handle::save_dht_state)));
+    // DHT never had its state: session.dat stays as it is
+    if (!readOut)
+        writeAtomic(QDir(d->settings.stateDir).filePath(kSessionFile), lt::write_session_params_buf(d->ses->session_state(lt::session_handle::save_dht_state)));
 
     d->ses->set_alert_notify([] {});
     // the pump stops before the disk I/O goes
@@ -1819,6 +1964,7 @@ void BtSession::stop()
     d->handles.clear();
     d->adding.clear();
     d->resuming.clear();
+    d->resumeReadPending = false;
     ++d->resumeGen;   // a probe still out: its torrents stay in their resume files
     d->rows.clear();
     d->details.clear();
@@ -1840,6 +1986,7 @@ void BtSession::stop()
     d->fileFlush.clear();
     d->flushing.clear();
     d->unflushed.clear();
+    d->limits.clear();
     d->flushingPieces.clear();
     d->streamFocus.clear();
     d->have.clear();
@@ -1879,7 +2026,12 @@ bool BtSession::isRunning() const
 
 bool BtSession::isResuming(const QString& id) const
 {
-    return d->resuming.contains(id);
+    return d->resumeReadPending || d->resuming.contains(id);
+}
+
+void BtSession::setBackgroundResumeReads(bool on)
+{
+    d->backgroundResumeReads = on;
 }
 
 void BtSession::applySettings(const BtSettings& settings)
@@ -1920,13 +2072,18 @@ void BtSession::applySettings(const BtSettings& settings)
     // torrents on the old default follow the new one; a custom limit stays
     if (oldPerTorrent != settings.maxConnectionsPerTorrent)
         for (const auto& [id, h] : d->handles)
-            if (h.is_valid() && h.max_connections() == oldPerTorrent)
+            if (const auto l = d->limits.find(id); h.is_valid() && l != d->limits.end() && l->second.peers == oldPerTorrent) {
                 h.set_max_connections(settings.maxConnectionsPerTorrent);
+                l->second.peers = settings.maxConnectionsPerTorrent;
+            }
     if (oldUploadsPerTorrent != settings.maxUploadsPerTorrent) {
         const int oldSlots = oldUploadsPerTorrent > 0 ? oldUploadsPerTorrent : -1;
         for (const auto& [id, h] : d->handles)
-            if (h.is_valid() && Impl::sameSlots(h.max_uploads(), oldSlots))
+            if (const auto l = d->limits.find(id);
+                h.is_valid() && l != d->limits.end() && Impl::sameSlots(l->second.uploads, oldSlots)) {
                 h.set_max_uploads(Impl::uploadSlots(settings));
+                l->second.uploads = Impl::uploadSlots(settings);
+            }
     }
 }
 
@@ -1946,14 +2103,33 @@ void BtSession::setRateLimits(quint32 downKb, quint32 upKb)
 
 void BtSession::setIpFilter(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6)
 {
-    lt::ip_filter f;
-    for (const BtIpRange4& r : v4)
-        f.add_rule(lt::address_v4(r.first), lt::address_v4(r.last), lt::ip_filter::blocked);
-    for (const BtIpRange6& r : v6)
-        f.add_rule(lt::address_v6(r.first), lt::address_v6(r.last), lt::ip_filter::blocked);
-    d->ipFilter = std::move(f);
-    if (d->ses)
-        d->ses->set_ip_filter(d->ipFilter);
+    const auto build = [](const std::vector<BtIpRange4>& r4, const std::vector<BtIpRange6>& r6) {
+        lt::ip_filter f;
+        for (const BtIpRange4& r : r4)
+            f.add_rule(lt::address_v4(r.first), lt::address_v4(r.last), lt::ip_filter::blocked);
+        for (const BtIpRange6& r : r6)
+            f.add_rule(lt::address_v6(r.first), lt::address_v6(r.last), lt::ip_filter::blocked);
+        return f;
+    };
+    const quint64 gen = ++d->ipFilterGen;
+    constexpr std::size_t kInlineRanges = 1000;
+    if (d->ses && v4.size() + v6.size() > kInlineRanges) {
+        // a big list takes a while to build: on a worker, the old filter holds until then
+        QThreadPool::globalInstance()->start([guard = d->alive, this, gen, build, v4, v6] {
+            Impl::postToSession(guard, this, [gen, f = build(v4, v6)](BtSession* self) mutable {
+                if (gen != self->d->ipFilterGen)
+                    return;   // a newer list came
+                self->d->ipFilter = std::move(f);
+                if (self->d->ses)
+                    self->d->ses->set_ip_filter(self->d->ipFilter);
+            });
+        });
+    } else {
+        // not running: start() must not go without it
+        d->ipFilter = build(v4, v6);
+        if (d->ses)
+            d->ses->set_ip_filter(d->ipFilter);
+    }
     logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
 }
 
@@ -2240,6 +2416,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->fileFlush.erase(id);
     d->flushing.erase(id);
     d->unflushed.erase(id);
+    d->limits.erase(id);
     d->flushingPieces.erase(id);
     d->streamFocus.erase(id);
     d->have.erase(id);
@@ -2531,12 +2708,15 @@ std::optional<BtTorrentOptions> BtSession::options(const QString& id) const
     BtTorrentOptions o;
     if (auto it = d->seedLimits.find(id); it != d->seedLimits.end())
         o = it->second;
-    o.downloadLimitKb = std::max(0, h.download_limit()) / 1024;
-    o.uploadLimitKb = std::max(0, h.upload_limit()) / 1024;
-    const int peers = h.max_connections();
+    // was: h.download_limit() etc., four waits on libtorrent's thread per poll
+    const auto lim = d->limits.find(id);
+    const Impl::Limits limits = lim != d->limits.end() ? lim->second : Impl::Limits{};
+    o.downloadLimitKb = std::max(0, limits.down) / 1024;
+    o.uploadLimitKb = std::max(0, limits.up) / 1024;
+    const int peers = limits.peers;
     // 0 = the configured default per torrent
     o.maxPeers = peers <= 0 || peers >= kLtNoLimit || peers == d->settings.maxConnectionsPerTorrent ? 0 : peers;
-    const int upSlots = h.max_uploads();
+    const int upSlots = limits.uploads;
     o.maxUploads = upSlots <= 0 || upSlots >= kLtNoLimit || upSlots == d->settings.maxUploadsPerTorrent ? 0 : upSlots;
     o.i2pMode = d->i2pModeOf(id);
     return o;
@@ -2555,10 +2735,14 @@ bool BtSession::setOptions(const QString& id, const BtTorrentOptions& options)
         const std::int64_t bytes = static_cast<std::int64_t>(kb) * 1024;
         return static_cast<int>(std::min<std::int64_t>(bytes, std::numeric_limits<int>::max()));
     };
-    h.set_download_limit(kbToBytes(options.downloadLimitKb));
-    h.set_upload_limit(kbToBytes(options.uploadLimitKb));
-    h.set_max_connections(options.maxPeers > 0 ? options.maxPeers : d->settings.maxConnectionsPerTorrent);
-    h.set_max_uploads(options.maxUploads > 0 ? options.maxUploads : Impl::uploadSlots(d->settings));
+    const Impl::Limits given{kbToBytes(options.downloadLimitKb), kbToBytes(options.uploadLimitKb),
+                             options.maxPeers > 0 ? options.maxPeers : d->settings.maxConnectionsPerTorrent,
+                             options.maxUploads > 0 ? options.maxUploads : Impl::uploadSlots(d->settings)};
+    h.set_download_limit(given.down);
+    h.set_upload_limit(given.up);
+    h.set_max_connections(given.peers);
+    h.set_max_uploads(given.uploads);
+    d->limits[id] = given;
     if (options.i2pMode && *options.i2pMode != d->i2pModeOf(id))
         setI2pMode(id, *options.i2pMode);
 
@@ -2728,6 +2912,13 @@ QList<BtTorrentRow> BtSession::torrents() const
         out.back().i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
     }
     return out;
+}
+
+void BtSession::forEachTorrent(const std::function<void(const BtTorrentRow&)>& fn) const
+{
+    for (const auto& [id, row] : d->rows)
+        if (!d->candidates.contains(id))
+            fn(row);
 }
 
 std::optional<BtTorrentRow> BtSession::torrent(const QString& id) const
@@ -3211,6 +3402,8 @@ void BtSession::drainAlerts()
                     d->details.erase(id);
                     d->storageHeld.remove(id);
                 }
+                if (!d->handles.contains(id))
+                    d->limits.erase(id);
                 continue;
             }
             if (d->handles.contains(id))
@@ -3679,6 +3872,7 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         peerGate.setStrict(hashes, true);
         saveI2pOnly();
     }
+    noteLimits(id, atp);
     ses->async_add_torrent(std::move(atp));
     // the flag alone means I2P only unless the session mixes (i2pModeOf)
     if (candidates.contains(id))
@@ -3959,10 +4153,9 @@ void BtSession::Impl::retryI2pEndpointWaits()
     }
 }
 
-void BtSession::Impl::loadSeedLimits()
+void BtSession::Impl::loadSeedLimits(const QJsonDocument& doc)
 {
-    seedLimits.clear();
-    const QJsonObject root = readJson(optionsPath()).object();
+    const QJsonObject root = doc.object();
     for (auto it = root.begin(); it != root.end(); ++it) {
         const QJsonObject o = it.value().toObject();
         BtTorrentOptions limits;
@@ -3972,12 +4165,14 @@ void BtSession::Impl::loadSeedLimits()
         limits.seedTimeMinutes = std::max(1, o.value(QStringLiteral("seedTimeMinutes")).toInt(60));
         limits.minSeedsMode = limitMode(o.value(QStringLiteral("minSeedsMode")).toInt());
         limits.minSeeds = std::max(1, o.value(QStringLiteral("minSeeds")).toInt(2));
-        seedLimits[it.key()] = limits;
+        seedLimits.try_emplace(it.key(), limits);
     }
 }
 
 void BtSession::Impl::saveSeedLimits() const
 {
+    if (holdSave())
+        return;
     QJsonObject root;
     for (const auto& [id, o] : seedLimits)
         root.insert(id, QJsonObject{
@@ -3992,10 +4187,9 @@ void BtSession::Impl::saveSeedLimits() const
     writeQueued(optionsPath(), json);
 }
 
-void BtSession::Impl::loadI2pOnly()
+void BtSession::Impl::loadI2pOnly(const QJsonDocument& doc)
 {
-    i2pOnly.clear();
-    const QJsonObject root = readJson(i2pOnlyPath()).object();
+    const QJsonObject root = doc.object();
     for (auto it = root.begin(); it != root.end(); ++it) {
         const QJsonObject o = it.value().toObject();
         I2pOnly s;
@@ -4008,12 +4202,14 @@ void BtSession::Impl::loadI2pOnly()
             s.webSeeds.push_back(w.toString().toStdString());
         const auto flags = lt::torrent_flags_t(static_cast<std::uint64_t>(o.value(QStringLiteral("flagsSet")).toInteger()));
         s.flagsSet = flags & kI2pOnlyOffOld;
-        i2pOnly[it.key()] = std::move(s);
+        i2pOnly.try_emplace(it.key(), std::move(s));
     }
 }
 
 void BtSession::Impl::saveI2pOnly() const
 {
+    if (holdSave())
+        return;
     if (i2pOnly.empty()) {
         BackgroundFileWriter::instance().removeWithBak(i2pOnlyPath());
         return;
@@ -4165,6 +4361,9 @@ lt::settings_pack BtSession::Impl::pack(const BtSettings& s) const
         resolved.listenPort = randomPort;   // still 0 when none found: libtorrent picks
     }
     lt::settings_pack p = BtSettingsMap::toPack(resolved);
+    // no DHT state yet: a DHT started now would never take it (set_dht_state)
+    if (dhtHeld)
+        p.set_bool(lt::settings_pack::enable_dht, false);
     if (rateLimits) {
         p.set_int(lt::settings_pack::download_rate_limit, rateLimits->first);
         p.set_int(lt::settings_pack::upload_rate_limit, rateLimits->second);

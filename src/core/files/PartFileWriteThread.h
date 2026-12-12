@@ -21,7 +21,9 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 class QFile;
@@ -112,13 +114,23 @@ private slots:
 private:
     [[nodiscard]] static PartFileWriteResult execute(PartFileWriteJob& job);
 
+    /// One drive: a slow one does not hold up the others' writes. A file stays on its
+    /// drive, so its jobs run in order.
+    struct Lane {
+        QString drive;
+        std::deque<PartFileWriteJob> queue;
+        quint64 runningToken = 0;
+        QWaitCondition wake;                ///< work arrived / stop
+        std::thread thread;
+    };
+    void work(Lane& lane);
+
     QMutex m_mutex;
-    QWaitCondition m_wake;                  ///< work arrived / stop
     QWaitCondition m_done;                  ///< a result landed
-    std::deque<PartFileWriteJob> m_queue;
+    QWaitCondition m_stopped;               ///< requestStop(), for run()
+    std::vector<std::unique_ptr<Lane>> m_lanes;
     std::map<quint64, PartFileWriteResult> m_results;
     std::map<quint64, PartFile*> m_owners;  ///< by token; gone once the result is taken
-    quint64 m_runningToken = 0;
     bool m_stopRequested = false;
 };
 

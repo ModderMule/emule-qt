@@ -1758,6 +1758,8 @@ bool KnownFile::buildAICHHashSet(const QString& path, uint64 expectedSize,
     if (static_cast<uint64>(file.size()) != expectedSize)
         return false;
 
+    DiskLoadLimiter::thisThread().setFile(path);
+    ReadOnceHint hint(file);
     uint64 remaining = expectedSize;
     for (uint64 start = 0; remaining > 0; start += PARTSIZE) {
         const uint64 partLength = std::min(remaining, static_cast<uint64>(PARTSIZE));
@@ -1768,6 +1770,7 @@ bool KnownFile::buildAICHHashSet(const QString& path, uint64 expectedSize,
         if (!createHash(file, partLength, dummyHash, partTree, cancel))
             return false;
         remaining -= partLength;
+        hint.readUpTo(static_cast<qint64>(expectedSize - remaining));
         if (onProgress)
             onProgress(expectedSize - remaining, expectedSize);
     }

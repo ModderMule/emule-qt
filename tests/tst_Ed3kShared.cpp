@@ -185,6 +185,7 @@ private slots:
     void anUnreadableFileIsHashedAgainLater();
     void anAnonymousFileDownloadedElsewhereIsToldOnce();
     void lowRamKeepsBlockHashesOnDiskOnly();
+    void deadHashValuesAreCompacted();
     void tornBlockHashesAreHashedAgain();
     void theHashRamBudgetFollowsRamAndPrefs();
     void twoDisksHashAtOnce();
@@ -898,6 +899,43 @@ void tst_Ed3kShared::anAnonymousFileDownloadedElsewhereIsToldOnce()
     QCOMPARE(told.count(), 1);
     QCOMPARE(told.at(0).at(1).toString(), QStringLiteral("eD2K"));
     shared.stop();
+    a.stop();
+}
+
+// the dead part of shared-hashes.dat is dropped on a worker, the values in use stay readable
+void tst_Ed3kShared::deadHashValuesAreCompacted()
+{
+    const QByteArray data = payload(int(3 * kBlock + 777), 6);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    const QString path = QDir(da.path()).filePath(QStringLiteral("c.bin"));
+    QVERIFY(writeFile(path, data));
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    FakeSource src;
+    src.entries.push_back(SharedEntry{QByteArray(16, char(0x61)), path, QStringLiteral("c.bin"), std::uint64_t(data.size())});
+    qint64 used = 0;
+    for (int run = 0; run < 3; ++run) {
+        Ed3kShared shared(a, src, da.path());
+        shared.setLowRamCheck([] { return true; });
+        if (run == 1) {
+            used = QFileInfo(shared.hashesPath()).size();
+            QVERIFY(used > 8);
+            QFile f(shared.hashesPath());
+            QVERIFY(f.open(QIODevice::ReadWrite | QIODevice::Append));
+            QCOMPARE(f.write(QByteArray(5 << 20, 'x')), qint64(5 << 20));
+        }
+        QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+        shared.start();
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+        if (run == 1)
+            QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(shared.hashesPath()).size(), used, 10000);
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+        if (run > 0)
+            QCOMPARE(QFileInfo(shared.hashesPath()).size(), used);   // not hashed again
+        QVERIFY(!QFileInfo::exists(shared.hashesPath() + QStringLiteral(".tmp")));
+    }
     a.stop();
 }
 

@@ -1635,8 +1635,7 @@ void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStream
     // No total yet (an extraction still writing): no Content-Length can be promised,
     // so one in-memory window with `/*`
     if (w.totalUnknown) {
-        responder.sendResponse(serveRange(now.pieces, now.fileName, now.totalSize, now.availableEnd,
-                                          rangeHeader));
+        sendWindow(responder, std::move(w), now.fileName);
         return;
     }
 
@@ -1779,32 +1778,42 @@ WebServer::PreviewWindow WebServer::planRange(const QList<UsenetStreamPiece>& pi
     return w;
 }
 
-QHttpServerResponse WebServer::serveRange(const QList<UsenetStreamPiece>& pieces,
-                                          const QString& fileName,
-                                          qint64 totalSize, qint64 availableEnd,
-                                          const QByteArray& rangeHeader)
+void WebServer::sendWindow(QHttpServerResponder& responder, PreviewWindow w, const QString& fileName)
 {
-    PreviewWindow w = planRange(pieces, fileName, totalSize, availableEnd, rangeHeader);
-    if (w.error)
-        return std::move(*w.error);
-
     // Two ceilings, both load-bearing:
     //   - contentEnd, so the preallocated tail of a half-downloaded file is
     //     never handed over as content;
     //   - kPreviewChunkBytes, because the body is assembled in memory.
     // Content-Range states what was actually sent and the client comes back for
     // the next window.
-    qint64 rangeEnd = qMin(w.end, w.contentEnd - 1);
-    rangeEnd = qMin(rangeEnd, w.start + kPreviewChunkBytes - 1);
+    const qint64 rangeEnd = qMin(qMin(w.end, w.contentEnd - 1), w.start + kPreviewChunkBytes - 1);
 
     // Usually one piece — but a window landing on a volume boundary spans two
     // files, and stitching them is what makes a RAR set look like one file.
-    const QByteArray data = readPieces(w.pieces, w.start, rangeEnd - w.start + 1);
+    // Read on the pool, answered back here
+    auto pending = std::make_shared<QHttpServerResponder>(std::move(responder));
+    auto window = std::make_shared<PreviewWindow>(std::move(w));
+    QThreadPool::globalInstance()->start([self = QPointer<WebServer>(this), window, fileName, rangeEnd,
+                                          pending]() mutable {
+        QByteArray data = readPieces(window->pieces, window->start, rangeEnd - window->start + 1);
+        // Moved, not copied: the responder must die on the core thread
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, window = std::move(window), fileName,
+                                                                 data = std::move(data),
+                                                                 pending = std::move(pending)] {
+            if (self)
+                pending->sendResponse(self->windowResponse(*window, fileName, data));
+        });
+    });
+}
+
+QHttpServerResponse WebServer::windowResponse(const PreviewWindow& w, const QString& fileName,
+                                              const QByteArray& data) const
+{
     if (data.isEmpty()) {
         logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — byte %1 could not be read").arg(w.start); });
         return rangeNotSatisfiable(w.fileSize);
     }
-    rangeEnd = w.start + data.size() - 1;
+    const qint64 rangeEnd = w.start + data.size() - 1;
 
     // A capped answer to an uncapped request is still a *partial* one, so it has
     // to be 206 with a Content-Range even when the client sent no Range header.
@@ -2281,7 +2290,7 @@ void WebServer::sendIncomingStream(QHttpServerResponder& responder, IncomingSend
         return;
     }
 
-    // Deliberately not serveRange(). That one assembles its body in memory,
+    // Deliberately not sendWindow(). That one assembles its body in memory,
     // because a preview is stitched out of a release that is still arriving, and
     // its 4 MiB cap makes every answer a 206 — including the answer to a request
     // that carried no Range at all, which a browser then saves as a truncated
@@ -3548,8 +3557,11 @@ QHttpServerResponse WebServer::handleStaticFile(const QString& path)
     }
 
     const QByteArray data = file.readAll();
+    // was: mimeTypeForFile(path), which opened the file a second time
     const QMimeDatabase mimeDb;
-    const auto mimeType = mimeDb.mimeTypeForFile(filePath);
+    auto mimeType = mimeDb.mimeTypeForFile(filePath, QMimeDatabase::MatchExtension);
+    if (mimeType.isDefault())
+        mimeType = mimeDb.mimeTypeForData(data);
 
     QHttpServerResponse resp(mimeType.name().toUtf8(), data);
 

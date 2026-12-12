@@ -129,6 +129,9 @@ public:
     SafeMemFile(const SafeMemFile&) = delete;
     SafeMemFile& operator=(const SafeMemFile&) = delete;
 
+    /// Room for @p size bytes at once: no doubling while a large file is encoded.
+    void reserve(qint64 size) { m_data.reserve(size); }
+
     /// Access the underlying buffer.
     [[nodiscard]] const QByteArray& buffer() const;
 

@@ -594,7 +594,8 @@ void ClientList::releaseBuddyHeldSources()
         return;
     m_haveHeldSources = false;
     // A copy: askForDownload() dials and may swap files, which can touch the lists
-    const std::vector<UpDownClient*> held(m_items.begin(), m_items.end());
+    std::vector<UpDownClient*> held;
+    std::ranges::copy_if(m_items, std::back_inserter(held), &UpDownClient::heldForBuddyClaim);
     int dialled = 0;
     for (auto* client : held) {
         if (!isValidClient(client) || !client->heldForBuddyClaim())
@@ -1004,7 +1005,9 @@ void ClientList::processKadList()
     // can add or remove clients. MFC iterates a dedicated m_KadList; here the Kad clients
     // are simply the ones carrying a state, which keeps a second list from drifting out of
     // sync with m_items.
-    std::vector<UpDownClient*> snapshot(m_items.begin(), m_items.end());
+    std::vector<UpDownClient*> snapshot;
+    std::ranges::copy_if(m_items, std::back_inserter(snapshot),
+                         [](const UpDownClient* c) { return c->kadState() != KadState::None; });
     // Oldest Kad state first, so a lowered limit drops the newest served buddies.
     std::ranges::stable_sort(snapshot, {}, &UpDownClient::kadStateSince);
 

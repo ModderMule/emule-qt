@@ -8,6 +8,8 @@
 #include "utils/Types.h"
 #include "utils/MapKey.h"
 
+#include <QObject>
+
 #include <array>
 #include <chrono>
 #include <cstring>
@@ -63,7 +65,6 @@ struct CreditStruct {
 // ClientCredits — per-client credit tracking
 // ---------------------------------------------------------------------------
 
-class QObject;
 class ClientCreditsList; // forward declaration for back-pointer
 
 class ClientCredits {

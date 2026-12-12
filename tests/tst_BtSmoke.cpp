@@ -8,6 +8,7 @@
 #include "session/BtSettingsMap.h"
 #include "torrent/BtTorrentView.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <libtorrent/i2p_stream.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -17,6 +18,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -53,6 +56,7 @@ private slots:
     void peerFlagsChokeDirection();
     void addDoesNotWait();
     void stopRightAfterAddKeepsIt();
+    void resumeFilesReadOnAWorker();
     void removeWhileAdding();
     void watchFolderAddsTorrents();
 };
@@ -781,7 +785,7 @@ void tst_BtSmoke::i2pOnlyStrictInMixedSession()
     QVERIFY(session.setOptions(added.id, o));
     QCOMPARE(session.options(added.id)->i2pMode, BtI2pMode::Mixed);
     QCOMPARE(session.trackers(added.id).size(), 3);
-    QVERIFY(!QFile::exists(aside));
+    QTRY_VERIFY(!QFile::exists(aside));
     session.stop();
     QCOMPARE(resumedFlags(s.stateDir) & off, lt::torrent_flags_t{});
 
@@ -892,6 +896,7 @@ BtSettings quietSettings(const QTemporaryDir& dir)
     return s;
 }
 const QString kMagnet = QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&tr=http%3A%2F%2Ftracker.example%2Fa");
+const QString kMagnet2 = QStringLiteral("magnet:?xt=urn:btih:89abcdef0123456789abcdef0123456789abcdef&tr=http%3A%2F%2Ftracker.example%2Fa");
 } // namespace
 
 // the row is there at once, torrentAdded follows with libtorrent's answer
@@ -927,6 +932,57 @@ void tst_BtSmoke::stopRightAfterAddKeepsIt()
     again.start(quietSettings(dir));
     QTRY_VERIFY(again.torrent(id).has_value());
     again.stop();
+}
+
+// the daemon's start: resume files, sidecars and session.dat read on a worker, every id
+// resuming until then
+void tst_BtSmoke::resumeFilesReadOnAWorker()
+{
+    QTemporaryDir dir;
+    const QString stops = QDir(quietSettings(dir).stateDir).filePath(QStringLiteral("stop-after-metadata.json"));
+    const auto stopIds = [&stops] {
+        eMule::BackgroundFileWriter::instance().flush();
+        QFile f(stops);
+        QStringList ids;
+        if (f.open(QIODevice::ReadOnly))
+            for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array())
+                ids << v.toString();
+        ids.sort();
+        return ids;
+    };
+    QString id;
+    {
+        BtSession session;
+        session.start(quietSettings(dir));
+        id = session.addMagnet(kMagnet, {}, true, std::nullopt, true).id;
+        session.stop();
+    }
+    QCOMPARE(stopIds(), QStringList{id});
+    QString id2;
+    {
+        // stopped before the read came back: the files stay, a sidecar entry added
+        // meanwhile joins those on disk
+        BtSession early;
+        early.setBackgroundResumeReads(true);
+        early.start(quietSettings(dir));
+        QVERIFY(early.isRunning());
+        QVERIFY(early.isResuming(id));
+        id2 = early.addMagnet(kMagnet2, {}, true, std::nullopt, true).id;
+        QVERIFY(!id2.isEmpty());
+        early.stop();
+        QVERIFY(!early.isResuming(id));
+    }
+    QStringList both{id, id2};
+    both.sort();
+    QCOMPARE(stopIds(), both);
+    BtSession again;
+    again.setBackgroundResumeReads(true);
+    again.start(quietSettings(dir));
+    QVERIFY(again.isResuming(id));
+    QTRY_VERIFY(again.torrent(id).has_value());
+    QTRY_VERIFY(again.torrent(id2).has_value());
+    again.stop();
+    QCOMPARE(stopIds(), both);
 }
 
 // removed before libtorrent had it: gone, also after its answer and a restart

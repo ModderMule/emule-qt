@@ -33,6 +33,8 @@ class UsenetQueueItem;
 /// Free rather than a member because the usage meter needs the same dance and
 /// this would otherwise be its third open-coded copy in the module's orbit.
 [[nodiscard]] bool writeSidecarAtomically(const QString& path, const char* text);
+/// The same as a BackgroundFileWriter::WriteFn.
+[[nodiscard]] bool saveSidecar(const QString& path, const QByteArray& data);
 
 class UsenetQueueStore {
 public:

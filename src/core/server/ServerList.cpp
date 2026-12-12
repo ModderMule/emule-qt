@@ -12,6 +12,7 @@
 #include "net/Packet.h"
 #include "protocol/ED2KLink.h"
 #include "protocol/Tag.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
@@ -102,16 +103,19 @@ bool ServerList::loadServerMet(const QString& filePath)
 
 bool ServerList::saveServerMet(const QString& filePath)
 {
-    const QString tmpPath = filePath + QStringLiteral(".tmp");
+    auto& writer = BackgroundFileWriter::instance();
+    if (!saveServerMetLater(filePath))
+        return false;
+    writer.flush(filePath);
+    return !writer.failed(filePath);
+}
+
+bool ServerList::saveServerMetLater(const QString& filePath)
+{
     if (thePrefs.wantsFileSavingLog())
         logDebug([&]() -> QString { return QStringLiteral("Saving servers list file \"%1\"").arg(filePath); });
 
-    SafeFile file;
-    if (!file.open(tmpPath, QIODevice::WriteOnly)) {
-        logError(QStringLiteral("Failed to open %1 for writing").arg(tmpPath));
-        return false;
-    }
-
+    SafeMemFile file;
     try {
         // MFC: CServerList::SaveServermet() writes 0xE0 — the only header stock
         // eMule accepts for server.met. (0x0F is a known2.met header.)
@@ -135,13 +139,12 @@ bool ServerList::saveServerMet(const QString& filePath)
             file.writeUInt32(tagCount);
             file.seek(endPos, 0);
         }
-
-        commitAndReplace(file, tmpPath, filePath, theApp.commitFilesNow());
     } catch (const FileException& ex) {
         logError(QStringLiteral("Error saving server.met: %1").arg(QLatin1StringView(ex.what())));
-        QFile::remove(tmpPath);
         return false;
     }
+    BackgroundFileWriter::instance().write(filePath, file.takeBuffer(),
+                                           BackgroundFileWriter::rotatingSave(theApp.commitFilesNow()));
 
     m_dirty = false;
     m_lastServerMetSave = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
@@ -151,6 +154,7 @@ bool ServerList::saveServerMet(const QString& filePath)
 
 bool ServerList::addServerMetToList(const QString& filePath, bool merge)
 {
+    BackgroundFileWriter::instance().flush(filePath);   // a queued save is newer
     SafeFile file;
     if (!file.open(filePath, QIODevice::ReadOnly)) {
         if (!merge)
@@ -1051,7 +1055,7 @@ void ServerList::process(const QString& metPath)
     const bool dirtyDue = m_dirty && now - m_dirtySince >= kDirtySaveDelay;
     if (dirtyDue || now - m_lastServerMetSave >= static_cast<uint32>(MIN2S(17))) {
         m_lastServerMetSave = now;
-        saveServerMet(metPath);
+        (void)saveServerMetLater(metPath);
     }
 }
 

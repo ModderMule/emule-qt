@@ -16,6 +16,7 @@
 #include <QHash>
 #include <QRandomGenerator>
 #include <QSet>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <algorithm>
@@ -83,7 +84,7 @@ QString makeFolder()
         // a core that ended with copies left (one core per temp folder)
         const QStringList old = dir.entryList({QString(kFolderPrefix) + u'*'}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const QString& name : old)
-            QDir(dir.filePath(name)).removeRecursively();
+            discard(dir.filePath(name));
     }
     const QString name = kFolderPrefix + randomHex();
     return dir.mkdir(name) ? dir.filePath(name) : QString();
@@ -92,8 +93,13 @@ QString makeFolder()
 void discard(const QString& folder)
 {
     // only what makeFolder() made
-    if (QFileInfo(folder).fileName().startsWith(kFolderPrefix) && !QDir(folder).removeRecursively())
-        logWarning(QStringLiteral("Archive preview copy not deleted: %1").arg(folder));
+    if (!QFileInfo(folder).fileName().startsWith(kFolderPrefix))
+        return;
+    // gigabytes: off the core thread. Cut short by the end: the next run's sweep
+    QThreadPool::globalInstance()->start([folder] {
+        if (!QDir(folder).removeRecursively())
+            logWarning(QStringLiteral("Archive preview copy not deleted: %1").arg(folder));
+    });
 }
 
 QString add(const QString& path, QObject* owner, const QString& folder)

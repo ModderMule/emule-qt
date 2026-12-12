@@ -1649,6 +1649,9 @@ void SharedFilesPanel::requestSharedFiles()
         if (m_model->setFiles(sharedRowsFromCbor(arr)))
             restoreSelection(selection);
         m_haveSnapshot = true;
+        // a big share less often: the whole list crosses the link each time
+        m_poller->setInterval(static_cast<int>(std::clamp<qint64>(
+            qint64(kResyncMs) * m_model->fileCount() / kResyncRows, kResyncMs, kMaxResyncMs)));
         afterSharedRowsChanged();
     });
 }

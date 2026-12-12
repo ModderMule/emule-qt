@@ -263,6 +263,7 @@ private:
     bool m_accelerateUpload = false;
     /// Qt's write buffer is over kBusyThreshold (owner-thread sends).
     std::atomic<bool> m_busy{false};
+    std::atomic<bool> m_controlSendQueued{false};   ///< a timer for queued control packets is pending
     /// A send on the throttler thread would have blocked (MFC m_bBusy). Cleared by
     /// the next successful one, or by the busy checks once the socket is writable.
     mutable std::atomic<bool> m_rawBusy{false};

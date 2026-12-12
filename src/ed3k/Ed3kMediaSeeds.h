@@ -81,12 +81,17 @@ private:
     /// The files of a seed: its manifest and the members it lists; empty while the manifest
     /// is not here.
     [[nodiscard]] std::vector<File> filesOf(const ::ed3k::Root& b3, const Seed& s);
+    /// The same as last parsed (a manifest never changes: it is named by its root).
+    [[nodiscard]] const std::vector<File>& knownFilesOf(const ::ed3k::Root& b3, const Seed& s);
     void onFileDone(const QByteArray& root, bool ok);
 
     Ed3kNames& m_names;
     QString m_file;
     QString m_base;
     std::map<::ed3k::Root, Seed> m_seeds;
+    /// files of the seeds whose manifest is here; gone with the seed or a new base URL
+    std::map<::ed3k::Root, std::vector<File>> m_files;
+    std::vector<File> m_unknown;   ///< knownFilesOf() of a seed without manifest
     /// the file fetched now
     std::optional<::ed3k::Root> m_current;
     /// failed files: tried again after m_retryMs (ms since the epoch)

@@ -2,6 +2,7 @@
 
 #include "BandwidthCoordinator.h"
 #include "BtCreateBridge.h"
+#include "DownloadProgress.h"
 #include "Ed3kBridge.h"
 #include "Ed3kUploadsBridge.h"
 #include "app/AppConfig.h"
@@ -468,7 +469,8 @@ void appendDownloading(QCborArray& out, const QString& id)
     if (!s_session)
         return;
     const auto t = s_session->torrent(id);
-    if (!t || t->paused)
+    // idle: no peer list asked of the network thread
+    if (!t || t->paused || t->rateDown <= 0)
         return;
     for (const auto& p : s_session->peers(id))
         if (p.rateDown > 0) {
@@ -496,6 +498,8 @@ void appendUploading(QCborArray& out, const QString& id)
     // ended uploads: the next one of the same peer starts its Upload Time again
     for (auto it = s_upSince.begin(); it != s_upSince.end();)
         it = now - it->second.second > kUpSinceKeepMs ? s_upSince.erase(it) : std::next(it);
+    if (t->rateUp <= 0)
+        return;   // idle: no peer list asked of the network thread
     // the whole torrent as the file; the bar in pieces
     const qint64 size = t->totalSize > 0 ? t->totalSize : t->size;
     for (const auto& p : s_session->peers(id))
@@ -563,6 +567,30 @@ std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& i
     return j;
 #else
     return std::nullopt;
+#endif
+}
+
+void addProgress([[maybe_unused]] DownloadProgress::Totals& totals)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    if (!s_session || !s_session->isRunning())
+        return;
+    // transferJob()'s states; a check reads 0 done: left out
+    s_session->forEachTorrent([&totals](const bt::BtTorrentRow& t) {
+        using B = bt::BtState;
+        const bool error = t.state == B::Error;
+        if (!error
+            && (isComplete(t) || t.paused || t.state == B::Paused || t.state == B::CheckingFiles
+                || t.state == B::CheckingResume || t.state == B::Moving))
+            return;
+        const qint64 size = std::max<qint64>(0, t.size);
+        totals.size += size;
+        totals.done += std::clamp<qint64>(t.done, 0, size);
+        if (!t.paused && t.rateDown > 0)
+            totals.transferring += std::max(t.peers, 1);
+        if (error)
+            ++totals.errors;
+    });
 #endif
 }
 

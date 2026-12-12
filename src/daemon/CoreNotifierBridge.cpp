@@ -597,7 +597,7 @@ void CoreNotifierBridge::onGlobalSearchProgress(uint32 searchID, uint32 asked,
 void CoreNotifierBridge::onSharedFileChanged(const QByteArray& fileHash)
 {
     // Nobody to tell: a client that connects later starts from the full list.
-    if (fileHash.size() != 16 || m_ipcServer->clientCount() == 0)
+    if (fileHash.size() != 16 || !m_ipcServer->hasSubscriber(IpcMsgType::PushSharedFileUpdate))
         return;
     m_dirtySharedFiles.insert(MD4Key(reinterpret_cast<const uint8*>(fileHash.constData())));
     if (!m_sharedFlushTimer.isActive())
@@ -619,8 +619,8 @@ void CoreNotifierBridge::onSharedFileRemoved(KnownFile* file)
 
 void CoreNotifierBridge::flushSharedFiles()
 {
-    if (m_ipcServer->clientCount() == 0) {
-        m_dirtySharedFiles.clear();
+    if (!m_ipcServer->hasSubscriber(IpcMsgType::PushSharedFileUpdate)) {
+        m_dirtySharedFiles.clear();   // Shared Files refetches when it shows
         return;
     }
 

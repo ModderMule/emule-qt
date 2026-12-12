@@ -7,6 +7,7 @@
 #include "TestFixtures.h"
 #include "app/AppContext.h"
 #include "files/PartFile.h"
+#include "files/PartFileWriteThread.h"
 #include "client/UpDownClient.h"
 #include "crypto/AICHHashSet.h"
 #include "crypto/FileIdentifier.h"
@@ -149,6 +150,7 @@ private slots:
     // Changed-part tracking — MFC m_aChangedPart, srchybrid/PartFile.cpp:4154-4158
     void flushBuffer_verifiesOnlyChangedParts();
     void hashsetReceived_condemnsBadPartCompletedWithoutHashset();
+    void hashsetReceived_checksOnTheDiskWorker();
     void hashsetReceived_checksEachWaitingPartOnce();
     void createdDate_survivesReload();
 
@@ -3151,6 +3153,40 @@ void tst_PartFile::hashsetReceived_condemnsBadPartCompletedWithoutHashset()
 
     QVERIFY(pf.isCorruptedPart(0));
     QCOMPARE(pf.totalGapSizeInPart(0), uint64{PARTSIZE});
+}
+
+// The same with the disk worker running: the read and the hash are its job.
+void tst_PartFile::hashsetReceived_checksOnTheDiskWorker()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/late-bad-worker");
+    QDir().mkpath(tempDir);
+    ScopedStatistics stats;
+
+    PartFile pf;
+    pf.setFileName(QStringLiteral("late-bad-worker.bin"));
+    pf.setFileSize(PARTSIZE * 3 + 1000);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+    const auto data = makePattern(PARTSIZE);
+    pf.writeToBuffer(PARTSIZE, data.data(), 0, PARTSIZE - 1, nullptr);
+    pf.flushBuffer();
+
+    PartFileWriteThread writer;
+    theApp.partFileWriter = &writer;
+    const auto reset = qScopeGuard([] { theApp.partFileWriter = nullptr; });
+    auto& hashSet = pf.fileIdentifier().getRawMD4HashSet();
+    hashSet.assign(4, md4Of(data));
+    hashSet[0].fill(0xEE);
+
+    // part 1 is on its way to the disk when the hashset lands
+    pf.writeToBuffer(PARTSIZE, data.data(), PARTSIZE, 2 * PARTSIZE - 1, nullptr);
+    pf.flushBufferAsync();
+    pf.hashsetReceived();
+    QVERIFY(!pf.isCorruptedPart(0));   // not judged on this thread
+    QTRY_VERIFY_WITH_TIMEOUT(pf.isCorruptedPart(0), 10000);
+    QCOMPARE(pf.totalGapSizeInPart(0), uint64{PARTSIZE});
+    QCOMPARE(pf.totalGapSizeInPart(1), uint64{0});
+    QVERIFY(!pf.isCorruptedPart(1));
 }
 
 // A waiting part is checked once when the hashset lands, then left alone like any

@@ -1313,11 +1313,13 @@ std::vector<std::uint64_t> Ed3kUsenetJoin::wantedBlocks(const Download& d) const
     const auto missing = post->join.missing(std::uint64_t(d.member));
     if (!missing)
         return {};
+    static const std::set<std::uint64_t> none;
+    const auto& writing = std::size_t(d.member) < post->members.size() ? post->members[std::size_t(d.member)].writing : none;
     std::vector<std::uint64_t> wanted;   // block offsets overlapping a missing range
     for (const auto& r : *missing) {
         const std::uint64_t end = std::min(r.end, d.size);
         for (std::uint64_t off = (r.start / kBlock) * kBlock; off < end; off += kBlock)
-            if (wanted.empty() || wanted.back() != off)
+            if ((wanted.empty() || wanted.back() != off) && !writing.contains(off))   // not queued for the disk
                 wanted.push_back(off);
     }
     return wanted;
@@ -1355,7 +1357,9 @@ bool Ed3kUsenetJoin::writeBlock(QString itemId, int fileIndex, std::uint64_t off
     pm.writing.insert(offset);
     pm.writePath = st.tempPath;
     const auto size = std::uint32_t(data.size());
-    writeBlockData(st.tempPath, offset, data, false, [this, itemId, fileIndex, offset, size, path = st.tempPath](const QString& error) {
+    writeBlockData(st.tempPath, offset, data, false, [this, itemId, fileIndex, offset, size, path = st.tempPath, of = std::weak_ptr(post)](const QString& error) {
+        if (findPost(itemId) != of.lock())
+            return;   // the item added anew meanwhile
         blockWritten(itemId, fileIndex, offset, size, path, error);
     });
     return true;

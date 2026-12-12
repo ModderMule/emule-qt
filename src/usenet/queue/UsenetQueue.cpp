@@ -22,6 +22,7 @@
 #include "utils/SafeRemove.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -30,6 +31,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 
@@ -63,6 +65,8 @@ constexpr int kMaxWriteFailures = 3;
 /// tick runs four times a second and QStorageInfo is a syscall; the answer does
 /// not change that fast.
 constexpr int kDiskCheckIntervalMs = 2000;
+/// A work folder on its way out (releaseWorkDir)
+constexpr QLatin1StringView kRemovingSuffix{".removing"};
 
 /// How far above the floor space has to climb before the queue starts again.
 /// Without it a release resumes, writes one article, drops back under the floor
@@ -214,6 +218,13 @@ void UsenetQueue::start()
 
     startWorkers();
     startPostProcessor();
+
+    // work folders a run ended while deleting
+    QThreadPool::globalInstance()->start([root = thePrefs.usenetTempDir()] {
+        const QDir dir(root);
+        for (const QString& name : dir.entryList({u'*' + kRemovingSuffix}, QDir::Dirs | QDir::NoDotAndDotDot))
+            removeDirTree(dir.filePath(name));
+    });
 
     // The counter is process-wide and monotonic, so the first tick's delta must
     // not include everything read before this start.
@@ -651,13 +662,9 @@ bool UsenetQueue::removeItem(const QString& id, bool deleteFiles)
         // Same reasoning for an extraction still following this item's volumes,
         // except it is ours to join: it blocks in a read of a directory that is
         // about to be deleted.
-        cancelDirectUnpack(*m_items.at(size_t(i)));
-        cancelEncryptedPreview(*m_items.at(size_t(i)));
-
-        if (deleteFiles) {
-            const QString itemDir = m_items.at(size_t(i))->item->workDir(thePrefs.usenetTempDir());
-            removeDirTree(itemDir);
-        }
+        // was: both joined and the folder deleted here, seconds for a big release
+        releaseWorkDir(*m_items.at(size_t(i)),
+                       deleteFiles ? m_items.at(size_t(i))->item->workDir(thePrefs.usenetTempDir()) : QString());
         // Recorded before the erase, while the item is still readable. A release
         // that finished and is only now being cleared is still Downloaded —
         // record() keeps that, so clearing a row cannot read back as giving up.
@@ -4422,7 +4429,8 @@ void UsenetQueue::onPostFinished(const UsenetPostResult& result)
 
     // Everything worth keeping has been moved out by now; what is left is
     // scratch, archive volumes and recovery data.
-    removeDirTree(rt->item->workDir(thePrefs.usenetTempDir()));
+    // the extraction records stay: a preview still answers from them
+    deleteWorkDir(rt->item->workDir(thePrefs.usenetTempDir()), {});
 
     // "Auto clear completed downloads" (MFC PartFile.cpp:3000). Deferred so the
     // finish listeners see the item first.
@@ -5905,11 +5913,39 @@ void UsenetQueue::refreshDiskState(bool force)
         && m_diskCheckClock.elapsed() < kDiskCheckIntervalMs) {
         return;
     }
+    const bool first = !m_diskCheckClock.isValid();
     m_diskCheckClock.start();
 
+    const QString dir = thePrefs.usenetTempDir();
+    if (force || first) {
+        ++m_diskProbeGen;
+        applyDiskProbe(probeDisk(dir));
+        return;
+    }
+    if (std::exchange(m_diskProbing, true))
+        return;
+    QThreadPool::globalInstance()->start([self = QPointer(this), dir, gen = m_diskProbeGen] {
+        const DiskProbe probe = probeDisk(dir);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, dir, gen, probe] {
+            if (!self)
+                return;
+            self->m_diskProbing = false;
+            if (gen == self->m_diskProbeGen && dir == thePrefs.usenetTempDir())
+                self->applyDiskProbe(probe);
+        });
+    });
+}
+
+UsenetQueue::DiskProbe UsenetQueue::probeDisk(const QString& dir)
+{
+    return {eMule::volumeMissing(dir), eMule::tryFreeDiskSpace(dir)};
+}
+
+void UsenetQueue::applyDiskProbe(const DiskProbe& probe)
+{
     // an unplugged disk parks the queue even with the space check off: every article
     // written there fails, and a failed item reports a good release as bad
-    if (!thePrefs.checkDiskspace() && !eMule::volumeMissing(thePrefs.usenetTempDir())) {
+    if (!thePrefs.checkDiskspace() && !probe.missing) {
         if (m_diskBlocked) {
             m_diskBlocked = false;
             m_diskStallLogged = false;
@@ -5921,7 +5957,7 @@ void UsenetQueue::refreshDiskState(bool force)
 
     const QString dir = thePrefs.usenetTempDir();
     const qint64 floor = thePrefs.checkDiskspace() ? qint64(thePrefs.minFreeDiskSpace()) : 0;
-    const std::optional<std::uint64_t> free = eMule::tryFreeDiskSpace(dir);
+    const std::optional<std::uint64_t>& free = probe.free;
 
     // Unknown counts as blocked. Writing into a volume nothing can measure is
     // how the article-level failure path gets exercised, and that path is the
@@ -5938,7 +5974,7 @@ void UsenetQueue::refreshDiskState(bool force)
     m_diskBlocked = blocked;
 
     const QString reason = !free.has_value()
-        ? (eMule::volumeMissing(dir) ? tr("the download folder is not available")
+        ? (probe.missing ? tr("the download folder is not available")
                                      : tr("cannot read free space on the download folder"))
         : tr("waiting for disk space — %1 free, %2 required")
               .arg(formatByteSize(qint64(*free)), formatByteSize(floor));
@@ -5967,11 +6003,83 @@ bool UsenetQueue::itemDiskBlocked(const ItemRuntime& rt)
         return m_diskBlocked;
     RootRoom& room = m_rootRoom[root];
     if (!room.clock.isValid() || room.clock.elapsed() >= kDiskCheckIntervalMs) {
+        const bool first = !room.clock.isValid();
         room.clock.start();
-        // unplugged: blocked with the space check off too
-        room.blocked = thePrefs.checkDiskspace() ? !volumeHasRoom(root) : eMule::volumeMissing(root);
+        if (first) {
+            room.blocked = rootBlocked(probeDisk(root));
+        } else if (!std::exchange(room.probing, true)) {
+            QThreadPool::globalInstance()->start([self = QPointer(this), root] {
+                const DiskProbe probe = probeDisk(root);
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, root, probe] {
+                    if (!self)
+                        return;
+                    RootRoom& r = self->m_rootRoom[root];
+                    r.probing = false;
+                    r.blocked = rootBlocked(probe);
+                });
+            });
+        }
     }
     return room.blocked;
+}
+
+bool UsenetQueue::rootBlocked(const DiskProbe& probe)
+{
+    // unplugged: blocked with the space check off too
+    if (!thePrefs.checkDiskspace())
+        return probe.missing;
+    return !probe.free || qint64(*probe.free) < qint64(thePrefs.minFreeDiskSpace());
+}
+
+void UsenetQueue::releaseWorkDir(ItemRuntime& rt, const QString& dir)
+{
+    ExtractionThreads runs;
+    const auto release = [this, &runs](auto& run, int& counter) {
+        if (!run.worker)
+            return;
+        run.worker->cancel();
+        run.worker->disconnect(this);
+        run.thread->quit();
+        runs.emplace_back(run.worker, run.thread);
+        if (run.running && counter > 0)
+            --counter;
+        run.worker = nullptr;
+        run.thread = nullptr;
+        run.running = false;
+    };
+    for (DirectUnpackRun& run : rt.directUnpack)
+        release(run, m_directUnpackRuns);
+    rt.directUnpack.clear();
+    release(rt.encryptedPreview, m_encryptedPreviewRuns);
+    rt.encryptedPreview.rerunWanted = false;
+    deleteWorkDir(dir, std::move(runs));
+}
+
+void UsenetQueue::deleteWorkDir(const QString& dir, ExtractionThreads runs)
+{
+    // aside at once: the folder is gone for whoever looks next. Not renamed (a file open
+    // on Windows): deleted under its name once the extractions ended
+    QString doomed = dir;
+    if (!dir.isEmpty() && unsafeDirTreeReason(dir).isEmpty() && QFileInfo::exists(dir)) {
+        const QString aside = dir + kRemovingSuffix;
+        if (QDir().rename(dir, aside))
+            doomed = aside;
+    }
+    if (runs.empty() && doomed.isEmpty())
+        return;
+    QThreadPool::globalInstance()->start([runs = std::move(runs), doomed] {
+        for (const auto& run : runs)
+            run.second->wait();
+        if (!doomed.isEmpty())
+            removeDirTree(doomed);
+        if (!runs.empty())
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [runs] {
+                for (const auto& [worker, thread] : runs) {
+                    delete worker;
+                    delete thread;
+                }
+            });
+    });
 }
 
 void UsenetQueue::continueMove(const QString& id, int attempt)

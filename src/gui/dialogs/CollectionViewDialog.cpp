@@ -54,7 +54,6 @@ CollectionViewDialog::CollectionViewDialog(const Collection& collection,
     m_tree->setRootIsDecorated(false);
     m_tree->setAlternatingRowColors(true);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_tree->setSortingEnabled(true);
     // File Name is Interactive, not Stretch: a Qt-owned width can't be resized
     // by the user, so there would be nothing to remember.
     m_tree->header()->setStretchLastSection(true);
@@ -72,6 +71,8 @@ CollectionViewDialog::CollectionViewDialog(const Collection& collection,
         // The full link: the only thing that carries the entry's AICH hash to the daemon
         item->setData(0, Qt::UserRole, cf->getED2kLink());
     }
+
+    m_tree->setSortingEnabled(true);   // after the rows: one sort, not one per row
 
     // Select all items by default (matching MFC behavior)
     m_tree->selectAll();

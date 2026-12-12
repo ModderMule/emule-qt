@@ -3,6 +3,7 @@
 /// @brief Tree model for the downloads list — implementation.
 
 #include "controls/DownloadListModel.h"
+#include "controls/ChangedRows.h"
 #include "controls/ConfidenceStyle.h"
 
 #include "client/ClientStateDefs.h"
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include "utils/DateTimeFormat.h"
 
 namespace eMule {
@@ -798,6 +800,7 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
 
     // 3. Update surviving rows in-place (preserve existing sources)
     bool expandableFlipped = false;
+    ChangedRows changed;
     QSet<QString> existingHashes;
     existingHashes.reserve(static_cast<qsizetype>(m_downloads.size()));
     for (size_t i = 0; i < m_downloads.size(); ++i) {
@@ -815,17 +818,20 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
                     endRemoveRows();
                 }
                 // fresh.sources is already empty from the daemon snapshot
-            } else {
-                fresh.sources = std::move(existing.sources); // preserve child rows
             }
             const bool wasExpandable = isExpandable(existing);
             fresh.uid = existing.uid;
-            existing = std::move(fresh);
+            std::vector<SourceRow> kept = std::exchange(existing.sources, {}); // preserve child rows
+            if (existing != fresh) {
+                changed.add(static_cast<int>(i));
+                existing = std::move(fresh);
+            }
+            existing.sources = std::move(kept);
             expandableFlipped |= wasExpandable != isExpandable(existing);
         }
     }
-    if (!m_downloads.empty())
-        emit dataChanged(index(0, 0), index(static_cast<int>(m_downloads.size()) - 1, ColCount - 1));
+    // was: all rows, twice per poll (eD2K reply, ed3k reply)
+    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
     // QTreeView caches each row's arrow at layout time; dataChanged does not redo it
     if (expandableFlipped) {
         emit layoutAboutToBeChanged();
@@ -873,26 +879,35 @@ void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> i
         for (size_t j = 0; j < incoming.size(); ++j)
             incomingByHash.insert(incoming[j].userHash, j);
 
-        // 2. Remove departed sources (reverse order keeps indices stable)
-        for (int j = static_cast<int>(dl.sources.size()) - 1; j >= 0; --j) {
-            if (!incomingByHash.contains(dl.sources[static_cast<size_t>(j)].userHash)) {
-                beginRemoveRows(parentIdx, j, j);
-                dl.sources.erase(dl.sources.begin() + j);
-                endRemoveRows();
-            }
+        // 2. Remove departed sources, bottom-up and a run at a time
+        const auto left = [&](int j) { return !incomingByHash.contains(dl.sources[static_cast<size_t>(j)].userHash); };
+        for (int last = static_cast<int>(dl.sources.size()) - 1; last >= 0; --last) {
+            if (!left(last))
+                continue;
+            int first = last;
+            while (first > 0 && left(first - 1))
+                --first;
+            beginRemoveRows(parentIdx, first, last);
+            dl.sources.erase(dl.sources.begin() + first, dl.sources.begin() + last + 1);
+            endRemoveRows();
+            last = first;
         }
 
         // 3. Update surviving sources in-place
+        ChangedRows changed;
         QSet<QString> existingHashes;
         existingHashes.reserve(static_cast<qsizetype>(dl.sources.size()));
         for (size_t j = 0; j < dl.sources.size(); ++j) {
             existingHashes.insert(dl.sources[j].userHash);
-            if (auto it = incomingByHash.constFind(dl.sources[j].userHash); it != incomingByHash.cend())
-                dl.sources[j] = std::move(incoming[it.value()]);
+            const auto it = incomingByHash.constFind(dl.sources[j].userHash);
+            if (it == incomingByHash.cend() || dl.sources[j] == incoming[it.value()])
+                continue;
+            dl.sources[j] = std::move(incoming[it.value()]);
+            changed.add(static_cast<int>(j));
         }
-        if (!dl.sources.empty())
-            emit dataChanged(index(0, 0, parentIdx),
-                             index(static_cast<int>(dl.sources.size()) - 1, ColCount - 1, parentIdx));
+        changed.flush([&](int first, int last) {
+            emit dataChanged(index(first, 0, parentIdx), index(last, ColCount - 1, parentIdx));
+        });
 
         // 4. Append new sources in one batch
         std::vector<SourceRow> toInsert;

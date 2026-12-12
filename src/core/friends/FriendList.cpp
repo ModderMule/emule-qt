@@ -6,6 +6,7 @@
 #include "app/AppContext.h"
 #include "client/ClientList.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/Opcodes.h"
@@ -34,6 +35,7 @@ FriendList::~FriendList() = default;
 
 bool FriendList::load(const QString& configDir)
 {
+    BackgroundFileWriter::instance().flush(QDir(configDir).filePath(QString::fromLatin1(kFriendsMetFilename)));
     const QString filePath = QDir(configDir).filePath(QString::fromLatin1(kFriendsMetFilename));
     if (readFile(filePath))
         return true;
@@ -50,38 +52,23 @@ void FriendList::save(const QString& configDir) const
 {
     const QString filePath = QDir(configDir).filePath(
         QString::fromLatin1(kFriendsMetFilename));
-    const QString tmpPath = filePath + QStringLiteral(".tmp");
     if (thePrefs.wantsFileSavingLog())
         logDebug([&]() -> QString { return QStringLiteral("Saving friends list file \"%1\"").arg(filePath); });
 
+    SafeMemFile file;
     try {
-        QFile::remove(tmpPath);
-
-        {
-            SafeFile file;
-            if (!file.open(tmpPath, QIODevice::WriteOnly)) {
-                logError(QStringLiteral("FriendList: failed to open %1 for writing").arg(tmpPath));
-                return;
-            }
-
-            file.writeUInt8(MET_HEADER);
-            file.writeUInt32(static_cast<uint32>(m_friends.size()));
-
-            for (const auto& f : m_friends)
-                f->writeToFile(file);
-
-            commitAndReplace(file, tmpPath, filePath, theApp.commitFilesNow());
-        }
-
-        logDebug([&]() -> QString { return QStringLiteral("FriendList: saved %1 friends to %2")
-                    .arg(m_friends.size())
-                    .arg(filePath); });
-
+        file.writeUInt8(MET_HEADER);
+        file.writeUInt32(static_cast<uint32>(m_friends.size()));
+        for (const auto& f : m_friends)
+            f->writeToFile(file);
     } catch (const FileException& ex) {
         logError(QStringLiteral("FriendList: error writing %1: %2")
                      .arg(filePath, QString::fromUtf8(ex.what())));
-        QFile::remove(tmpPath);
+        return;
     }
+    // a reader of the file flushes first (load)
+    BackgroundFileWriter::instance().write(filePath, file.takeBuffer(),
+                                           BackgroundFileWriter::rotatingSave(theApp.commitFilesNow()));
 }
 
 void FriendList::process(const QString& configDir, time_t now)

@@ -1,11 +1,12 @@
 #include "IndexerCapsStore.h"
 
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 
 #include <QDir>
 #include <QFile>
-#include <QSaveFile>
+#include <QHash>
 #include <QTimeZone>
 
 #include <yaml-cpp/yaml.h>
@@ -13,6 +14,14 @@
 namespace eMule::indexer {
 
 namespace {
+
+/// What load() parsed or save() wrote, by path: one small entry per account (was: the file
+/// read and parsed at every feed poll). Core thread
+QHash<QString, IndexerCaps>& known()
+{
+    static QHash<QString, IndexerCaps> s_known;
+    return s_known;
+}
 
 void emitCategories(YAML::Emitter& out, const QList<IndexerCategory>& categories)
 {
@@ -53,16 +62,16 @@ QString IndexerCapsStore::pathFor(const IndexerConfig& config)
 bool IndexerCapsStore::load(const IndexerConfig& config, IndexerCaps& out)
 {
     const QString path = pathFor(config);
-    if (!QFile::exists(path))
+    if (const auto it = known().constFind(path); it != known().constEnd()) {
+        out = *it;
+        return true;
+    }
+    const auto raw = BackgroundFileWriter::readFile(path);
+    if (!raw)
         return false;
-
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    const QByteArray raw = file.readAll();
 
     try {
-        const YAML::Node root = YAML::Load(std::string(raw.constData(), static_cast<size_t>(raw.size())));
+        const YAML::Node root = YAML::Load(raw->toStdString());
         if (!root.IsMap())
             return false;
 
@@ -111,6 +120,7 @@ bool IndexerCapsStore::load(const IndexerConfig& config, IndexerCaps& out)
             }
         }
 
+        known().insert(path, caps);
         out = caps;
         return true;
     } catch (const YAML::Exception& ex) {
@@ -147,23 +157,18 @@ bool IndexerCapsStore::save(const IndexerConfig& config, const IndexerCaps& caps
     out << YAML::EndMap;
 
     const QString path = pathFor(config);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        logWarning(QStringLiteral("Indexers: could not write %1").arg(path));
-        return false;
-    }
-    const auto size = static_cast<qint64>(out.size());
-    if (file.write(out.c_str(), size) != size || !file.commit()) {
-        file.cancelWriting();
-        logWarning(QStringLiteral("Indexers: could not write %1").arg(path));
-        return false;
-    }
+    BackgroundFileWriter::instance().write(path, QByteArray(out.c_str(), qsizetype(out.size())),
+                                           &BackgroundFileWriter::saveFile);
+    known().insert(path, caps);
     return true;
 }
 
 void IndexerCapsStore::remove(const IndexerConfig& config)
 {
-    QFile::remove(pathFor(config));
+    const QString path = pathFor(config);
+    known().remove(path);
+    BackgroundFileWriter::instance().discard(path);
+    QFile::remove(path);
 }
 
 bool IndexerCapsStore::isStale(const IndexerCaps& caps, int refreshDays)

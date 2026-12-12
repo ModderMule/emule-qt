@@ -3,6 +3,7 @@
 /// node A shares a file of a fake share list, node B downloads it by its root into a part
 /// file, verifies, moves and shares it; pause/resume; a part file taken up after a restart.
 
+#include "Ed3kLocalSharer.h"
 #include "utils/BackgroundFileWriter.h"
 #include "prefs/Preferences.h"
 #include "Ed3kDownloads.h"
@@ -183,7 +184,20 @@ private slots:
     void renameAndAUrlSourceFromTheMenu();
     void swapA4afPutsAFileFirstAtItsSource();
     void aSourceLimitIsKept();
+    void aQueuedBlockIsNotWantedAgain();
+    void aCancelDropsQueuedBlocks();
+    void blocksLandingAfterAStopWaitForTheStart();
     void cleanup() { QTest::qWait(10); }
+};
+
+/// Keeps the worker of the resume checks busy.
+class ResumeReader : public eMule::ed3k::test::LocalSharer {
+public:
+    using LocalSharer::LocalSharer;
+    void read(const QString& path, std::uint64_t upTo, std::function<void()> done)
+    {
+        checkpointInBackground(path, upTo, [done = std::move(done)](const std::optional<HashCheckpoint>&) { done(); });
+    }
 };
 
 // inline writes (tests) and the writer thread (the daemon)
@@ -289,6 +303,94 @@ void tst_Ed3kDownloads::aCopyToAnotherVolumeRunsOnAWorker()
     QVERIFY(!QFile::exists(info->path + QStringLiteral(".completing")));
     d.stop();
     a.shared->stop();
+}
+
+// R-C1: a block queued for the disk is neither missing nor taken twice
+void tst_Ed3kDownloads::aQueuedBlockIsNotWantedAgain()
+{
+    const QByteArray data = payload(int(4 * kBlock), 21);
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundWrites(true);
+    d.setDirs({QDir(db.path()).filePath(QStringLiteral("temp"))}, QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    ::ed3k::Root root;
+    root.bytes.fill(std::uint8_t(0x21));
+    QVERIFY(d.add(Ed3kDownloadSpec{root, std::uint64_t(data.size()), QStringLiteral("q.bin"), {}, {}, 0, false, 1}).has_value());
+    const auto block = [&](std::uint64_t i) {
+        return std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)};
+    };
+    QCOMPARE(d.missingBlocks(root).size(), std::size_t(4));
+    QCOMPARE(d.offerBlock(root, kBlock, block(1), true), Ed3kDownloads::Outside::Taken);
+    // its done() needs the event loop: still queued here
+    QCOMPARE(d.info(root)->done, std::uint64_t(0));
+    QCOMPARE(d.missingBlocks(root), (std::vector<std::uint64_t>{0, 2 * kBlock, 3 * kBlock}));
+    QCOMPARE(d.offerBlock(root, kBlock, block(1), true), Ed3kDownloads::Outside::NotWanted);
+    QTRY_COMPARE(d.info(root)->done, std::uint64_t(kBlock));
+    QCOMPARE(d.missingBlocks(root).size(), std::size_t(3));
+    d.stop();
+}
+
+// R-C2: cancel with blocks queued: the part file goes and stays gone
+void tst_Ed3kDownloads::aCancelDropsQueuedBlocks()
+{
+    const QByteArray data = payload(int(16 * kBlock), 22);
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundWrites(true);
+    d.setDirs({QDir(db.path()).filePath(QStringLiteral("temp"))}, QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    ::ed3k::Root root;
+    root.bytes.fill(std::uint8_t(0x22));
+    QVERIFY(d.add(Ed3kDownloadSpec{root, std::uint64_t(data.size()), QStringLiteral("x.bin"), {}, {}, 0, false, 1}).has_value());
+    const QString part = d.info(root)->partPath;
+    for (std::uint64_t i = 0; i < 12; ++i)
+        QCOMPARE(d.offerBlock(root, i * kBlock, std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)}, true),
+                 Ed3kDownloads::Outside::Taken);
+    QVERIFY(d.cancel(root));
+    QTRY_VERIFY(!QFile::exists(part));
+    QTest::qWait(200);
+    QVERIFY(!QFile::exists(part));
+    d.stop();
+}
+
+// R-H1: the last blocks land after stop(): held, hashed only at the next start
+void tst_Ed3kDownloads::blocksLandingAfterAStopWaitForTheStart()
+{
+    const QByteArray data = payload(int(4 * kBlock), 23);
+    QTemporaryDir db;
+    const QString whole = QDir(db.path()).filePath(QStringLiteral("whole.bin"));
+    QVERIFY(writeFile(whole, data));
+    const std::atomic<bool> cancel{false};
+    const auto hashed = Ed3kJoinBase::hashFileRoot(whole, cancel);
+    QVERIFY(hashed);
+    const ::ed3k::Root root = hashed->first;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundWrites(true);
+    d.setDirs({QDir(db.path()).filePath(QStringLiteral("temp"))}, QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    QVERIFY(d.add(Ed3kDownloadSpec{root, std::uint64_t(data.size()), QStringLiteral("s.bin"), {}, {}, 0, false, 1}).has_value());
+    for (std::uint64_t i = 0; i < 4; ++i)
+        QCOMPARE(d.offerBlock(root, i * kBlock, std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)}, true),
+                 Ed3kDownloads::Outside::Taken);
+    d.stop();
+    QSignalSpy done(&d, &Ed3kDownloads::completed);
+    QTRY_COMPARE(d.info(root)->done, std::uint64_t(data.size()));
+    QTest::qWait(100);
+    QCOMPARE(d.info(root)->state, Ed3kDownloadInfo::State::Downloading);   // was: Verifying while stopped
+    d.start();
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 30000);
+    QVERIFY(readFile(d.info(root)->path) == data);
+    d.stop();
 }
 
 void tst_Ed3kDownloads::pauseAndResume()
@@ -542,12 +644,17 @@ void tst_Ed3kDownloads::blockValuesOutliveTwoRestarts()
 // matching blocks are held, a wrong one comes again
 void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues_data()
 {
-    backgroundWritesData();
+    QTest::addColumn<bool>("background");
+    QTest::addColumn<bool>("late");
+    QTest::newRow("inline") << false << false;
+    QTest::newRow("writer thread") << true << false;
+    QTest::newRow("the check answers late") << true << true;
 }
 
 void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues()
 {
     QFETCH(bool, background);
+    QFETCH(bool, late);
     const QByteArray data = payload(int(12 * kBlock + 99), 11);
     const std::uint64_t blocks = (std::uint64_t(data.size()) + kBlock - 1) / kBlock;
     Seeder a;
@@ -591,12 +698,23 @@ void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues()
     d.start();
     QSignalSpy done(&d, &Ed3kDownloads::completed);
     QSignalSpy progress(&d, &Ed3kDownloads::progress);
+    ResumeReader reader(b, db.path());
+    bool read = false;
+    if (late) {
+        // the one worker of these checks is busy first: the peer is not asked for the same bytes meanwhile
+        const QString big = QDir(db.path()).filePath(QStringLiteral("big.bin"));
+        QFile f(big);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.resize(qint64(1) << 30));
+        f.close();
+        reader.read(big, std::uint64_t(1) << 30, [&read] { read = true; });
+    }
     QVERIFY(d.resume(a.root));
     d.addSourceTo(a.root, sourceOf(a.session));
     QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
     QVERIFY(readFile(d.info(a.root)->path) == data);
     // one signal per block from the peer, one for the 7 checked ones
     QVERIFY2(std::uint64_t(progress.count()) < blocks, qPrintable(QString::number(progress.count())));
+    QCOMPARE(read, late);
     d.stop();
 }
 

@@ -1985,6 +1985,7 @@ enum PushGroup : int {
     PushGroupKad       = 1 << 2,  ///< Kad search list
     PushGroupTorrents  = 1 << 3,  ///< torrent rows
     PushGroupUsenet    = 1 << 4,  ///< Usenet queue rows
+    PushGroupHoster    = 1 << 5,  ///< hoster proxy cache and upload jobs (whole lists)
     PushGroupAll       = 0xFFFF,  ///< default, and what older clients send
 };
 
@@ -2001,6 +2002,8 @@ enum PushGroup : int {
     case IpcMsgType::PushKadSearchesChanged: return PushGroupKad;
     case IpcMsgType::PushTorrentUpdate:      return PushGroupTorrents;
     case IpcMsgType::PushUsenetQueueItem:    return PushGroupUsenet;
+    case IpcMsgType::PushProxyCache:
+    case IpcMsgType::PushHosterUploads:      return PushGroupHoster;
     default:                                 return 0;
     }
 }
@@ -2020,7 +2023,7 @@ inline constexpr int ErrSuperseded = 503;
 inline constexpr uint16_t DefaultIpcPort = 4712;
 
 /// Protocol version string.
-inline constexpr const char* ProtocolVersion = "1.1";   // 1.1: TLS replaces AES-CBC
+inline constexpr const char* ProtocolVersion = "1.2";   // 1.1: TLS replaces AES-CBC; 1.2: PushGroupHoster
 
 // ---------------------------------------------------------------------------
 // Framing functions

@@ -3,6 +3,7 @@
 /// @brief Model for the Torrents tab — implementation.
 
 #include "controls/TorrentListModel.h"
+#include "controls/ChangedRows.h"
 
 #include "utils/FileTypeIcons.h"
 #include "utils/ShareRatio.h"
@@ -17,7 +18,6 @@
 #include <QIcon>
 #include <QLocale>
 
-#include <QSet>
 
 #include <algorithm>
 #include <limits>
@@ -356,23 +356,52 @@ QVariant TorrentListModel::headerData(int section, Qt::Orientation orientation, 
 
 void TorrentListModel::setRows(const QList<TorrentRow>& rows)
 {
-    QSet<QString> incoming;
+    QHash<QString, qsizetype> incoming;
     incoming.reserve(rows.size());
-    for (const TorrentRow& r : rows)
-        incoming.insert(r.id);
+    for (qsizetype i = 0; i < rows.size(); ++i)
+        incoming.insert(rows[i].id, i);
 
-    // Bottom-up so the indices of rows still to check stay valid
-    for (int row = count() - 1; row >= 0; --row) {
-        if (incoming.contains(m_rows[size_t(row)].id))
+    // Departed, bottom-up and a run at a time
+    const auto left = [&](int row) { return !incoming.contains(m_rows[size_t(row)].id); };
+    for (int last = count() - 1; last >= 0; --last) {
+        if (!left(last))
             continue;
-        beginRemoveRows({}, row, row);
-        m_files.remove(m_keys[size_t(row)]);
-        m_rows.erase(m_rows.begin() + row);
-        m_keys.erase(m_keys.begin() + row);
+        int first = last;
+        while (first > 0 && left(first - 1))
+            --first;
+        beginRemoveRows({}, first, last);
+        for (int row = first; row <= last; ++row)
+            m_files.remove(m_keys[size_t(row)]);
+        m_rows.erase(m_rows.begin() + first, m_rows.begin() + last + 1);
+        m_keys.erase(m_keys.begin() + first, m_keys.begin() + last + 1);
         endRemoveRows();
+        last = first;
     }
-    for (const TorrentRow& r : rows)
-        upsertRow(r);
+
+    // Survivors in place; taken out of `incoming`, what stays there is new
+    ChangedRows changed;
+    for (int row = 0; row < count(); ++row) {
+        const TorrentRow& fresh = rows[incoming.take(m_rows[size_t(row)].id)];
+        if (m_rows[size_t(row)] == fresh)
+            continue;
+        m_rows[size_t(row)] = fresh;
+        changed.add(row);
+    }
+    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
+
+    // New ones at the end, in their order
+    QList<qsizetype> arrivals;
+    for (qsizetype i = 0; i < rows.size(); ++i)
+        if (!rows[i].id.isEmpty() && incoming.value(rows[i].id, -1) == i)
+            arrivals.append(i);
+    if (arrivals.isEmpty())
+        return;
+    beginInsertRows({}, count(), count() + int(arrivals.size()) - 1);
+    for (const qsizetype i : std::as_const(arrivals)) {
+        m_rows.push_back(rows[i]);
+        m_keys.push_back(m_nextKey++);
+    }
+    endInsertRows();
 }
 
 void TorrentListModel::upsertRow(const TorrentRow& row)
@@ -381,6 +410,8 @@ void TorrentListModel::upsertRow(const TorrentRow& row)
         return;
     const int at = rowOf(row.id);
     if (at >= 0) {
+        if (m_rows[size_t(at)] == row)
+            return;
         m_rows[size_t(at)] = row;
         emit dataChanged(index(at, 0), index(at, ColCount - 1));
         return;
@@ -494,9 +525,14 @@ void TorrentListModel::setFiles(const QString& id, const QCborArray& files)
     const int newCount = int(set.files.size());
     if (it != m_files.end() && oldCount == newCount) {
         // same file list: update in place, selection stays
+        ChangedRows changed;
+        for (int i = 0; i < newCount; ++i)
+            if (it->files[size_t(i)] != set.files[size_t(i)])
+                changed.add(i);
         *it = std::move(set);
-        if (newCount > 0)
-            emit dataChanged(index(0, 0, parent), index(newCount - 1, ColCount - 1, parent));
+        changed.flush([&](int first, int last) {
+            emit dataChanged(index(first, 0, parent), index(last, ColCount - 1, parent));
+        });
         return;
     }
     if (oldCount > 0) {

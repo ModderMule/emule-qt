@@ -212,6 +212,11 @@ void tst_IpcProtocol::pushGroupOf_masksOnlyRowUpdates()
     QCOMPARE(pushGroupOf(IpcMsgType::PushSharedFileRemoved), int(PushGroupShared));
     QCOMPARE(pushGroupOf(IpcMsgType::PushTorrentUpdate), int(PushGroupTorrents));
     QCOMPARE(pushGroupOf(IpcMsgType::PushUsenetQueueItem), int(PushGroupUsenet));
+    QCOMPARE(pushGroupOf(IpcMsgType::PushProxyCache), int(PushGroupHoster));
+    QCOMPARE(pushGroupOf(IpcMsgType::PushHosterUploads), int(PushGroupHoster));
+    // password prompts and the grabber's deltas are needed off screen too
+    QCOMPARE(pushGroupOf(IpcMsgType::PushHosterItem), 0);
+    QCOMPARE(pushGroupOf(IpcMsgType::PushLinkGrabber), 0);
     // What the tray, notifications and log need is never masked
     for (const auto type : {IpcMsgType::PushServerState, IpcMsgType::PushKadUpdate,
                             IpcMsgType::PushStatsUpdate, IpcMsgType::PushNotifierEvent,

@@ -803,14 +803,31 @@ void MessagesPanel::updateChatDisplay()
     const int scrollValue = m_chatBrowser->verticalScrollBar()->value();
     m_displayedFriendHash = m_activeFriendHash;
 
-    m_chatBrowser->clear();
+    const QList<ChatMsg> msgs = m_chatHistory.value(m_activeFriendHash);
+    // Only new messages at the end: add those. An edit, a deletion, another chat, other
+    // colours: all again. was: always all, links and smileys of a long chat per message
+    const size_t look = qHash(m_activeFriendHash, qHash(roleColorName(TextRole::Info),
+        size_t(thePrefs.showSmileys()) | size_t(thePrefs.chatWebLinks()) << 1 | size_t(isDarkScheme()) << 2));
+    QList<size_t> hashes;
+    hashes.reserve(msgs.size());
+    for (const auto& msg : msgs)
+        hashes.append(qHashMulti(look, msg.text, msg.sender, msg.timestamp, msg.outgoing, msg.system, msg.edited,
+                                 msg.retracted, msg.id, msg.image.cacheKey()));
+    const bool append = !m_displayedMsgs.isEmpty() && m_displayedMsgs.size() <= hashes.size()
+                        && std::equal(m_displayedMsgs.cbegin(), m_displayedMsgs.cend(), hashes.cbegin());
+    const qsizetype first = append ? m_displayedMsgs.size() : 0;
+    m_displayedMsgs = hashes;
+    if (!append)
+        m_chatBrowser->clear();
 
     if (m_activeFriendHash.isEmpty())
         return;
 
-    const auto& msgs = m_chatHistory.value(m_activeFriendHash);
     int imageNo = 0;
-    for (const auto& msg : msgs) {
+    for (qsizetype i = 0; i < first; ++i)
+        imageNo += msgs[i].system && !msgs[i].image.isNull() ? 1 : 0;
+    for (qsizetype n = first; n < msgs.size(); ++n) {
+        const ChatMsg& msg = msgs[n];
         const QString ts = QDateTime::fromSecsSinceEpoch(msg.timestamp)
                                .toString(QStringLiteral("HH:mm:ss"));
         if (msg.system) {

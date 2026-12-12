@@ -6,6 +6,7 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QPointer>
@@ -54,13 +55,13 @@ bool Ed3kLocalScan::start(const QStringList& folders, const Wanted& extra)
     Wanted list(wanted.begin(), wanted.end());
     QThreadPool::globalInstance()->start([self, cancel, folders, list = std::move(list)] {
         const auto found = [self](const ffi::Root& root, const QString& path, std::uint64_t size, qint64 mtimeMs) {
-            QMetaObject::invokeMethod(self.data(), [self, root, path, size, mtimeMs] {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, root, path, size, mtimeMs] {
                 if (self)
                     Ed3kJoinBase::addFoundCopy(self->m_session, root, path, size, mtimeMs);
             }, Qt::QueuedConnection);
         };
         const Result r = scan(folders, list, *cancel, found);
-        QMetaObject::invokeMethod(self.data(), [self, r] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, r] {
             if (!self)
                 return;
             self->m_running = false;

@@ -701,17 +701,17 @@ uint32 PartFile::writeToBuffer(uint64 transize, const uint8* data,
     return static_cast<uint32>(end - start + 1);
 }
 
-void PartFile::flushBufferAsync()
+void PartFile::flushBufferAsync(bool verifyToo)
 {
-    if (m_relocating)
-        return;   // held: the bytes go to the new place
+    if (m_relocating || m_cancelled)
+        return;   // held: the bytes go to the new place (cancelled: nowhere)
     PartFileWriteThread* writer = theApp.partFileWriter;
     if (!writer || m_destroying) {
         flushBuffer();
         return;
     }
     // One job per file: what came in since goes with the next one.
-    if (m_bufferedData.empty() || m_flushToken != 0)
+    if (m_flushToken != 0 || (m_bufferedData.empty() && !(verifyToo && std::ranges::find(m_changedParts, true) != m_changedParts.end())))
         return;
 
     if (theApp.downloadQueue && !theApp.downloadQueue->reserveForWrite(this, m_totalBufferData)) {
@@ -799,6 +799,8 @@ void PartFile::applyFlushResult(PartFileWriteResult& result, bool forceICH, bool
     m_flushingBytes = 0;
 
     verifyChangedParts(forceICH, noAICH, &result.digests);
+    if (std::exchange(m_verifyAgain, false))   // flagged while the worker was out (hashsetReceived)
+        QTimer::singleShot(0, &m_partNotifier, [this] { flushBufferAsync(/*verifyToo*/ true); });
 
     // A part came back bad: the sources that were held on the verdict take it up.
     if (!m_gapList.empty() && !m_destroying)
@@ -937,8 +939,13 @@ void PartFile::hashsetReceived()
         markChangedParts(static_cast<uint64>(p) * PARTSIZE, static_cast<uint64>(p) * PARTSIZE);
         any = true;
     }
-    if (any)
-        verifyChangedParts(/*forceICH*/ false, /*noAICH*/ false);
+    if (any) {
+        // was: verifyChangedParts() here, 9.28 MB read and hashed per part on this thread
+        if (theApp.partFileWriter && !m_destroying)
+            flushBufferAsync(/*verifyToo*/ true);   // a write still out: applyFlushResult goes on
+        else
+            verifyChangedParts(/*forceICH*/ false, /*noAICH*/ false);
+    }
 
     // Persist the new hashset
     savePartFile();
@@ -1960,9 +1967,14 @@ void PartFile::stopFile(bool cancel)
                 .arg(argStr(cancel ? QStringLiteral("cancelled") : QStringLiteral("stopped")),
                      argStr(fileName())));
 
-    // Flush any buffered data
-    if (!m_bufferedData.empty())
+    // Flush any buffered data; cancelled: the file goes, only a write still out is waited for
+    if (cancel) {
+        finishPendingFlush(false, false);
+        m_bufferedData.clear();
+        m_totalBufferData = 0;
+    } else if (!m_bufferedData.empty()) {
         flushBuffer();
+    }
 
     m_lastSearchTimeKad = 0;
     m_totalSearchesKad = 0;
@@ -1981,10 +1993,11 @@ void PartFile::stopFile(bool cancel)
         if (partPath.endsWith(QStringLiteral(".met")))
             partPath.chop(4);
 
-        BackgroundFileWriter::instance().discard(metPath);   // no save lands after this
-        QFile::remove(partPath);                              // NNN.part
-        QFile::remove(metPath);                               // NNN.part.met
-        QFile::remove(metPath + QStringLiteral(".bak"));      // NNN.part.met.bak
+        // On the writer: unlinking many GB can take seconds. No save of the .met lands after.
+        // NNN.part last: while it is there no new download takes the number.
+        auto& writer = BackgroundFileWriter::instance();
+        writer.removeLater(metPath, {metPath + QStringLiteral(".bak")});
+        writer.removeLater(partPath);
 
         // Must happen before m_partMetFilename is cleared below — the list path cannot be
         // derived without it (MorphXT CPartFile::Delete, PartFile.cpp:4841).
@@ -3341,10 +3354,12 @@ uint32 PartFile::process(uint32 reduceDownload, uint32 counter)
         // Deliberately not removed on sight: these sources pop in and out and cost more
         // churn than they save. Kept until either side's ID changes, and only thinned out
         // when we are near the source cap.
-        if (ds == DownloadState::LowToLowIP) {
+        // Once a second: the rendezvous check builds keys and asks every path (10 Hz with
+        // thousands of these sources was a core of its own).
+        if (ds == DownloadState::LowToLowIP && counter == 3) {
             // A NAT rendezvous also reaches it, unless one failed this session (net/natt).
-            const bool natReachable = theApp.natRendezvous && theApp.natRendezvous->canStart(*client);
-            if (client->hasLowID() && !theApp.canDoCallback(client) && !natReachable) {
+            if (client->hasLowID() && !theApp.canDoCallback(client)
+                && !(theApp.natRendezvous && theApp.natRendezvous->canStart(*client))) {
                 if (curTick >= m_lastPurgeTime + SEC2MS(30)
                     && sourceCount() >= static_cast<int>(maxSources()) * 4 / 5)
                 {
@@ -3977,6 +3992,7 @@ bool FileMoveThread::copyThenRename(const QString& srcPath, const QString& final
         return false;
 
     const qint64 total = srcFile.size();
+    ReadOnceHint hint(srcFile);   // read once, then deleted
     qint64 copied = 0;
     bool ok = true;
     std::vector<char> buf(256 * 1024);
@@ -3991,6 +4007,7 @@ bool FileMoveThread::copyThenRename(const QString& srcPath, const QString& final
             ok = false;
         else {
             copied += got;
+            hint.readUpTo(copied);
             if (onProgress)
                 onProgress(copied, total);
         }
@@ -4070,10 +4087,8 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
         m_fileOp = PartFileOp::None;
         if (success) {
             // Delete .part.met and .bak, after any save still queued
-            BackgroundFileWriter::instance().discard(m_fullName);
-            QFile::remove(m_fullName);
-            QFile::remove(m_fullName + QStringLiteral(".bak"));
-            QFile::remove(m_fullName + QStringLiteral(".backup"));
+            BackgroundFileWriter::instance().removeLater(
+                m_fullName, {m_fullName + QStringLiteral(".bak"), m_fullName + QStringLiteral(".backup")});
 
             // The download is finished, so its saved source list is dead weight
             // (MorphXT CPartFile::PerformFileComplete, PartFile.cpp:4659).
@@ -5161,10 +5176,8 @@ void PartFile::finishRelocate()
         m_partFileHandle.setFileName(partFilePath());
         savePartFile();   // the .part.met is written fresh beside the data
 
-        BackgroundFileWriter::instance().discard(oldMet);
-        QFile::remove(oldMet);
-        QFile::remove(oldMet + QStringLiteral(".bak"));
-        QFile::remove(oldMet + QStringLiteral(".backup"));
+        BackgroundFileWriter::instance().removeLater(
+            oldMet, {oldMet + QStringLiteral(".bak"), oldMet + QStringLiteral(".backup")});
         // copied: a reader may still hold the old one (Windows), then it goes later
         if (!r->renamed)
             (void)removeWhenFree(oldPart);
@@ -5262,6 +5275,12 @@ void PartFile::verifyChangedParts(bool forceICH, bool noAICH,
         return it != digests->end() ? &it->second : nullptr;
     };
 
+    // Judged off the worker's digests: a part it has none for (flagged after its job went
+    // out) is for the next job, not for a read on this thread.
+    const bool canCheck = fileIdentifier().hasExpectedMD4HashCount()
+        || (fileIdentifier().hasAICHHash() && fileIdentifier().hasExpectedAICHHashCount());
+    const bool leaveUnread = digests && canCheck && theApp.partFileWriter && !m_destroying;
+
     // Hash verification per changed part (MD4 + AICH), mirroring MFC's
     // CPartFile::FlushBuffer (srchybrid/PartFile.cpp:4154-4220). Flag cleared first.
     for (uint32 p = 0; p < partCount(); ++p) {
@@ -5279,6 +5298,11 @@ void PartFile::verifyChangedParts(bool forceICH, bool noAICH,
             // (MFC tests IsCompleteBD here, srchybrid/PartFile.cpp:4163).
             if (!isCompleteBDSafe(partStart, partEnd)) {
                 m_changedParts[p] = true;
+                continue;
+            }
+            if (leaveUnread && !digestOf(p)) {
+                m_changedParts[p] = true;
+                m_verifyAgain = true;
                 continue;
             }
             bool aichAgreed = false;

@@ -48,6 +48,8 @@ public:
 
     /// Returns true if handshake has completed.
     [[nodiscard]] bool isHandshaked() const;
+    /// PushGroup bits the client wants now (Subscribe).
+    [[nodiscard]] int subscriptionMask() const { return m_subscriptionMask; }
 
     /// The core is stopping: requests are dropped unread, the objects they reach go away
     void stopReading() { m_stopped = true; }

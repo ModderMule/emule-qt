@@ -7,6 +7,7 @@
 #include "crypto/AICHHashTree.h"
 #include "files/KnownFile.h"
 #include "files/PartFile.h"
+#include "transfer/UploadDiskIOThread.h"
 #include "utils/DiskLoadLimiter.h"
 
 #include "utils/PathUtils.h"
@@ -72,20 +73,28 @@ quint64 PartFileWriteThread::nextToken()
 
 void PartFileWriteThread::enqueue(PartFileWriteJob job, PartFile* owner)
 {
+    const QString drive = UploadDiskIOThread::driveOf(job.partPath);   // mount table in memory
     QMutexLocker locker(&m_mutex);
     if (owner)
         m_owners[job.token] = owner;
-    m_queue.push_back(std::move(job));
-    m_wake.wakeOne();
+    auto it = std::ranges::find_if(m_lanes, [&](const auto& l) { return l->drive == drive; });
+    if (it == m_lanes.end()) {
+        it = m_lanes.insert(m_lanes.end(), std::make_unique<Lane>());
+        (*it)->drive = drive;
+        (*it)->thread = std::thread([this, lane = it->get()] { work(*lane); });
+    }
+    (*it)->queue.push_back(std::move(job));
+    (*it)->wake.wakeOne();
 }
 
 std::optional<PartFileWriteResult> PartFileWriteThread::waitFor(quint64 token)
 {
     QMutexLocker locker(&m_mutex);
     const auto pending = [&] {
-        if (m_runningToken == token)
-            return true;
-        return std::ranges::any_of(m_queue, [token](const PartFileWriteJob& j) { return j.token == token; });
+        return std::ranges::any_of(m_lanes, [token](const auto& l) {
+            return l->runningToken == token
+                || std::ranges::any_of(l->queue, [token](const PartFileWriteJob& j) { return j.token == token; });
+        });
     };
     while (!m_results.contains(token) && pending())
         m_done.wait(&m_mutex);
@@ -115,22 +124,39 @@ void PartFileWriteThread::requestStop()
 {
     QMutexLocker locker(&m_mutex);
     m_stopRequested = true;
-    m_wake.wakeAll();
+    m_stopped.wakeAll();
+    for (const auto& lane : m_lanes)
+        lane->wake.wakeAll();
 }
 
 void PartFileWriteThread::run()
+{
+    // The lanes do the work; this one ends when all of them have
+    std::vector<std::thread> threads;
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_stopRequested)
+            m_stopped.wait(&m_mutex);
+        for (const auto& lane : m_lanes)
+            threads.push_back(std::move(lane->thread));
+    }
+    for (std::thread& thread : threads)
+        thread.join();
+}
+
+void PartFileWriteThread::work(Lane& lane)
 {
     for (;;) {
         PartFileWriteJob job;
         {
             QMutexLocker locker(&m_mutex);
-            while (m_queue.empty() && !m_stopRequested)
-                m_wake.wait(&m_mutex);
-            if (m_queue.empty())
+            while (lane.queue.empty() && !m_stopRequested)
+                lane.wake.wait(&m_mutex);
+            if (lane.queue.empty())
                 return;                  // stopping, and nothing left to write
-            job = std::move(m_queue.front());
-            m_queue.pop_front();
-            m_runningToken = job.token;
+            job = std::move(lane.queue.front());
+            lane.queue.pop_front();
+            lane.runningToken = job.token;
         }
 
         PartFileWriteResult result = execute(job);
@@ -139,7 +165,7 @@ void PartFileWriteThread::run()
         {
             QMutexLocker locker(&m_mutex);
             m_results.emplace(token, std::move(result));
-            m_runningToken = 0;
+            lane.runningToken = 0;
             m_done.wakeAll();
         }
         emit jobDone(fileHash, token);

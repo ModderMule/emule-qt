@@ -410,7 +410,8 @@ public:
     /// The same on the disk worker: returns at once, the outcome arrives through
     /// applyFlushResult(). Until then the data counts as buffered — not servable,
     /// and saved as gaps. Inline when there is no worker.
-    void flushBufferAsync();
+    /// @p verifyToo: also with nothing buffered, for changed parts that wait for a check.
+    void flushBufferAsync(bool verifyToo = false);
     /// @p then once what is buffered is on disk (flushBufferAsync, no wait); at once when
     /// nothing is. A failed write, no room or a move: as it is then. Not at all once the
     /// file is gone.
@@ -1006,6 +1007,7 @@ private:
     bool m_relocating = false;
     bool m_resumeAfterRelocate = false;
     std::vector<uint32> m_aichRecoveryAfterRelocate;   // parts whose recovery data came mid-move
+    bool m_verifyAgain = false;   ///< changed parts the last disk job had no digest for
     std::vector<std::function<void()>> m_afterFlush;   ///< whenFlushed()
     std::set<uint32> m_aichRecoveryHashing;            ///< parts read on a worker for AICH recovery
     QString m_completionDir;   ///< moveTo() of a finished file: completes here, not incoming

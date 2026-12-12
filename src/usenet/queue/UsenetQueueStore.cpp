@@ -441,6 +441,11 @@ bool UsenetQueueStore::save(const UsenetQueueItem& item)
     return writeSidecarAtomically(statePath(item.id), out.text().c_str());
 }
 
+bool saveSidecar(const QString& path, const QByteArray& data)
+{
+    return writeSidecarAtomically(path, data.constData());
+}
+
 bool writeSidecarAtomically(const QString& path, const char* text)
 {
     const QString tempPath = path + QStringLiteral(".backup");

@@ -26,10 +26,13 @@
 #include <cstdint>
 #include <functional>
 #include <list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
+
+class QFile;
 
 namespace eMule::ed3k {
 
@@ -110,6 +113,8 @@ protected:
         bool headWait = false;
         // a pinned set version not held (media server): waits for its manifest
         std::optional<::ed3k::Root> pinned;
+        /// its copy on disk was unreadable: not looked at again
+        bool noDisk = false;
         // the hash body of a member being made (media server)
         std::optional<::ed3k::Root> hashWait;
         // a GET without Range streamed as its blocks verify (§6.3): chunked
@@ -149,6 +154,14 @@ protected:
     /// A whole copy of @p root on disk (Ed3kJoinBase::localCopyPath here); empty: none.
     [[nodiscard]] virtual QString copyPath(const ::ed3k::Root& root, std::uint64_t size) const;
 
+    /// A large member read back from the disk cache on a worker: @p p parked until then (true).
+    bool waitForKept(std::unique_ptr<Pending>& p, const ::ed3k::Root& root);
+    /// Its bytes [first, first + want) and the open file after them; null file: unreadable.
+    using Opened = std::function<void(std::unique_ptr<Pending> p, std::shared_ptr<QFile> file, QByteArray data)>;
+    /// Opens @p path (must be @p size B) on a worker of its drive, a sleeping disk stalls nobody.
+    /// @p then on this thread, not at all once the server stopped (@p p answered 503 then).
+    void openOnDisk(std::unique_ptr<Pending> p, const QString& path, std::uint64_t size, std::uint64_t first, std::uint64_t want, Opened then);
+
     /// @p body held whole in memory (immutable, an ETag in @p headerLines): 304, one range 206,
     /// 416 beyond the end, else 200.
     void serveBytes(Pending& p, const QByteArray& body, const QByteArray& headerLines);
@@ -177,10 +190,18 @@ private:
     bool pumpStream(Pending& p);
     void pumpStreams(const QByteArray& root);
     /// A whole copy of the member on disk (localCopyPath): answered from it, the whole or the
-    /// inclusive @p range (206); false: none here (or changed since hashed).
-    bool serveFromDisk(Pending& p, const Member& m, const QByteArray& headerLines,
+    /// inclusive @p range (206), @p p taken then; false: none here. One changed since it was
+    /// hashed: resume() with noDisk.
+    bool serveFromDisk(std::unique_ptr<Pending>& p, const Member& m, const QByteArray& headerLines,
                        const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range);
 
+    /// openOnDisk() runs for these; kept here, a responder never goes on a worker
+    struct Opening {
+        std::unique_ptr<Pending> p;
+        Opened then;
+    };
+    std::map<quint64, Opening> m_opening;
+    quint64 m_openId = 0;
     QTimer m_tick;
 };
 

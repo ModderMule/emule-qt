@@ -32,7 +32,9 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 [[nodiscard]] QCborMap proxyCacheToCbor();
 
 /// Broadcasts PushProxyCache (coalesced, at most every 500 ms) for as long as @p proxy lives.
-void connectPushes(ed3k::Ed3kProxy& proxy, std::function<void(const Ipc::IpcMessage&)> broadcast);
+/// @p wanted: a client shows the list; else nothing is built (a row per object, it adds up).
+void connectPushes(ed3k::Ed3kProxy& proxy, std::function<void(const Ipc::IpcMessage&)> broadcast,
+                   std::function<bool()> wanted);
 
 } // namespace Ed3kProxyBridge
 } // namespace eMule

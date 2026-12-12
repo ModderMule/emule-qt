@@ -140,8 +140,8 @@ void pushChanged(IpcServer& server)
     pending = true;
     QTimer::singleShot(500, &server, [srv = QPointer<IpcServer>(&server)] {
         pending = false;
-        if (!srv)
-            return;
+        if (!srv || !srv->hasSubscriber(IpcMsgType::PushHosterUploads))
+            return;   // Hoster refetches when it shows
         IpcMessage msg(IpcMsgType::PushHosterUploads, 0);
         msg.append(uploadsToCbor());
         srv->broadcast(msg);

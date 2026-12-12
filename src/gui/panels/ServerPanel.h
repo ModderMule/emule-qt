@@ -67,6 +67,9 @@ public:
     /// Add the servers of eD2K server links; the list selects them when they arrive.
     void addServerLinks(const std::vector<ED2KServerLink>& links);
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private slots:
     void onConnectClicked();
     void onAddServerClicked();
@@ -81,6 +84,7 @@ private:
     QWidget* createServerListPanel();
     QWidget* createControlsPanel();
     void refreshMyInfo();
+    bool m_myInfoStale = true;   ///< My Info misses a change: made again on show
     void requestServerList();
 
     /// Apply the manual-order display mode (#24): when useUserSortedServerList turns

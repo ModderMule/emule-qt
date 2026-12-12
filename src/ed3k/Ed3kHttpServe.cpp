@@ -8,10 +8,14 @@
 #include "Ed3kSession.h"
 
 #include "utils/Log.h"
+#include "utils/PrefetchFileDevice.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
 #include <QIODevice>
+#include <QPointer>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <set>
@@ -157,39 +161,6 @@ QByteArray contentRange(std::uint64_t first, std::uint64_t last, std::uint64_t s
            + QByteArray::number(qulonglong(size)) + "\r\n";
 }
 
-/// Bytes [first, first + len) of a file, read only: the body of a member on disk. Not
-/// sequential: QHttpServerResponder sends Content-Length and reads it in steps as the
-/// socket drains (a large file never whole in memory).
-class FileWindow final : public QIODevice {
-public:
-    FileWindow(std::unique_ptr<QFile> file, std::uint64_t first, std::uint64_t len) : m_f(file.release()), m_first(first), m_len(len)
-    {
-        m_f->setParent(this);   // owned as a child
-        QIODevice::open(QIODevice::ReadOnly);
-    }
-    [[nodiscard]] bool isSequential() const override { return false; }
-    [[nodiscard]] qint64 size() const override { return qint64(m_len); }
-    bool seek(qint64 pos) override { return pos >= 0 && std::uint64_t(pos) <= m_len && QIODevice::seek(pos); }
-
-protected:
-    qint64 readData(char* data, qint64 maxSize) override
-    {
-        const std::uint64_t at = std::uint64_t(pos());
-        if (at >= m_len)
-            return 0;
-        const qint64 n = qint64(std::min<std::uint64_t>(std::uint64_t(maxSize), m_len - at));
-        if (!m_f->seek(qint64(m_first + at)))
-            return -1;
-        return m_f->read(data, n);
-    }
-    qint64 writeData(const char*, qint64) override { return -1; }
-
-private:
-    QFile* m_f = nullptr;
-    std::uint64_t m_first = 0;
-    std::uint64_t m_len = 0;
-};
-
 } // namespace
 
 Ed3kHttpServe::Ed3kHttpServe(Ed3kSession& session, Ed3kNames& names, QObject* parent)
@@ -249,6 +220,8 @@ void Ed3kHttpServe::serveMember(std::unique_ptr<Pending> p, const Member& m, std
         reply(*p, 416, {}, kPlain + "Content-Range: bytes */" + QByteArray::number(qulonglong(m.size)) + "\r\n");
         return;
     }
+    if (waitForKept(p, m.root))
+        return;
     if (ask.kind == RangeAsk::One) {
         const std::uint64_t len = ask.last - ask.first + 1;
         if (const auto bytes = m_names.siteMemberRange(m.root, ask.first, len)) {
@@ -262,7 +235,7 @@ void Ed3kHttpServe::serveMember(std::unique_ptr<Pending> p, const Member& m, std
         return;
     }
     // a whole copy here (shared, verified when hashed): read from disk, never fetched
-    if (serveFromDisk(*p, m, member, ask.kind == RangeAsk::One ? std::optional{std::pair{ask.first, ask.last}} : std::nullopt))
+    if (serveFromDisk(p, m, member, ask.kind == RangeAsk::One ? std::optional{std::pair{ask.first, ask.last}} : std::nullopt))
         return;
     if (m.size > fetchMax) {
         // was: reply(*p, 403, tooLargeText(), kPlain);
@@ -322,6 +295,47 @@ QString Ed3kHttpServe::copyPath(const ffi::Root& root, std::uint64_t size) const
     return Ed3kJoinBase::localCopyPath(m_session, root, size);
 }
 
+bool Ed3kHttpServe::waitForKept(std::unique_ptr<Pending>& p, const ffi::Root& root)
+{
+    if (!m_names.preloadSiteMember(root))
+        return false;
+    p->member = root;   // onMemberReady → resume
+    park(std::move(p));
+    return true;
+}
+
+void Ed3kHttpServe::openOnDisk(std::unique_ptr<Pending> p, const QString& path, std::uint64_t size, std::uint64_t first, std::uint64_t want,
+                               Opened then)
+{
+    const quint64 id = ++m_openId;
+    m_opening.emplace(id, Opening{std::move(p), std::move(then)});
+    m_session.readPool(path).start([self = QPointer<Ed3kHttpServe>(this), id, path, size, first, want] {
+        auto file = std::make_shared<QFile>(path);
+        QByteArray data;
+        bool ok = file->open(QIODevice::ReadOnly) && std::uint64_t(file->size()) == size && file->seek(qint64(first));
+        if (ok && want > 0) {
+            data = file->read(qint64(want));
+            ok = std::uint64_t(data.size()) == want;
+        }
+        file->moveToThread(nullptr);   // read by any pool thread next
+        if (!ok)
+            file.reset();
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, id, file = std::move(file), data = std::move(data)]() mutable {
+                if (!self)
+                    return;
+                const auto it = self->m_opening.find(id);
+                if (it == self->m_opening.end())
+                    return;   // stopped meanwhile
+                Opening o = std::move(it->second);
+                self->m_opening.erase(it);
+                o.then(std::move(o.p), std::move(file), std::move(data));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 void Ed3kHttpServe::reply(Pending& p, int status, const QByteArray& body, const QByteArray& headerLines)
 {
     answer(p.responder, status, body, headerLines + p.extra, p.head);
@@ -360,6 +374,9 @@ void Ed3kHttpServe::dropAll(const QByteArray& why)
         if (!p->started)   // a stream under way is cut (destroyed below)
             reply(*p, 503, why, kPlain);
     m_pending.clear();
+    for (auto& [id, o] : m_opening)
+        reply(*o.p, 503, why, kPlain);
+    m_opening.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -452,15 +469,13 @@ void Ed3kHttpServe::pumpStreams(const QByteArray& root)
     }
 }
 
-bool Ed3kHttpServe::serveFromDisk(Pending& p, const Member& m, const QByteArray& headerLines,
+bool Ed3kHttpServe::serveFromDisk(std::unique_ptr<Pending>& p, const Member& m, const QByteArray& headerLines,
                                   const std::optional<std::pair<std::uint64_t, std::uint64_t>>& range)
 {
+    if (p->noDisk)
+        return false;
     const QString path = copyPath(m.root, m.size);
     if (path.isEmpty())
-        return false;
-    auto file = std::make_unique<QFile>(path);
-    // gone or changed since it was hashed: fetched as if not here
-    if (!file->open(QIODevice::ReadOnly) || std::uint64_t(file->size()) != m.size)
         return false;
     const std::uint64_t first = range ? range->first : 0;
     const std::uint64_t len = range ? range->second - range->first + 1 : m.size;
@@ -470,13 +485,26 @@ bool Ed3kHttpServe::serveFromDisk(Pending& p, const Member& m, const QByteArray&
         status = 206;
         lines += contentRange(first, range->second, m.size);
     }
-    logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: HTTP member of %1 B from disk").arg(m.size); });
-    const auto code = static_cast<QHttpServerResponder::StatusCode>(status);
-    if (p.head || len == 0) {
-        p.responder.write(headersOf(lines + "Content-Length: " + QByteArray::number(qulonglong(len)) + "\r\n"), code);
-        return true;
-    }
-    p.responder.write(new FileWindow(std::move(file), first, len), headersOf(lines), code);
+    const std::uint64_t ahead = p->head ? 0 : std::min<std::uint64_t>(len, std::uint64_t(PrefetchFileDevice::kChunk));
+    // was: QFile open, stat and every read here, on the main thread
+    openOnDisk(std::move(p), path, m.size, first, ahead,
+               [this, path, len, lines, status, size = m.size](std::unique_ptr<Pending> p, std::shared_ptr<QFile> file, QByteArray data) {
+        if (!file) {
+            // gone or changed since it was hashed: fetched as if not here
+            p->noDisk = true;
+            resume(std::move(p));
+            return;
+        }
+        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: HTTP member of %1 B from disk").arg(size); });
+        const auto code = static_cast<QHttpServerResponder::StatusCode>(status);
+        if (p->head || len == 0) {
+            p->responder.write(headersOf(lines + "Content-Length: " + QByteArray::number(qulonglong(len)) + "\r\n"), code);
+            return;
+        }
+        auto* device = new PrefetchFileDevice(std::move(file), qint64(len), std::move(data), m_session.readPool(path));
+        device->open(QIODevice::ReadOnly);
+        p->responder.write(device, headersOf(lines), code);
+    });
     return true;
 }
 

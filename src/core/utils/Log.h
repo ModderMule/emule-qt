@@ -77,6 +77,12 @@ public:
     /// Append `category: message`; empty @p category writes the message alone.
     bool log(QLatin1StringView category, const QString& message);
 
+    /// The line log() writes, time stamp taken now.
+    [[nodiscard]] static QByteArray format(QLatin1StringView category, const QString& message);
+    /// Append a finished line; @p flush false: a later flush() hands it to the system.
+    bool append(const QByteArray& line, bool flush = true);
+    void flush();
+
     /// Rotate the log file when it exceeds the maximum size.
     void startNewLogFile();
 
@@ -336,6 +342,9 @@ void installLogFileMessageHandler();
 
 /// Close all nine files.
 void closeLogFileSink();
+
+/// Wait until the lines handed to the sink are in the files (written on a thread of their own).
+void flushLogFileSink(int timeoutMs);
 
 // ---------------------------------------------------------------------------
 // Gated server-verbose logging (server TCP/UDP/search handshake detail)

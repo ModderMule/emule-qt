@@ -17,6 +17,8 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <unordered_map>
 
 namespace eMule {
@@ -110,6 +112,9 @@ public:
     ClientAnalyzer& operator=(const ClientAnalyzer&) = delete;
 
     bool load(const QString& filePath);
+    /// load() read and parsed on a worker; @p done(ok) back on the main thread, unless this
+    /// is gone. Records made meanwhile stay; save() waits for it
+    void loadAsync(const QString& filePath, std::function<void(bool)> done);
     /// Queued on the BackgroundFileWriter; nothing if unchanged since the last save.
     void save(const QString& filePath);
     /// Saves every kSaveIntervalMs.
@@ -148,6 +153,8 @@ private:
     std::unordered_map<Key, uint32, KeyHash> m_corrupt;   ///< hash → unix seconds added
     uint64 m_lastSaved = 0;
     bool m_dirty = false;
+    bool m_loading = false;   ///< loadAsync() out: a save would drop the records on disk
+    std::shared_ptr<int> m_life = std::make_shared<int>();   ///< loadAsync() post-back guard
 };
 
 } // namespace eMule

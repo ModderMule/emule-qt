@@ -365,6 +365,10 @@ private:
     void applyDeclined();
     /// decline.txt read again: at start (@p force), on a change; watched from start to stop
     void loadDeclineFile(bool force);
+    /// Time and size of decline.txt; -1: none.
+    [[nodiscard]] std::pair<qint64, qint64> declineStamp() const;
+    std::pair<qint64, qint64> m_declineStamp{-1, -1};   ///< when last read
+    qint64 m_statsPruned = 0;   ///< m_peerBytes and m_peerFileDown, m_rateClock ms
     /// packmule's log level from the filter rules of emule.ed3k / emule.ed3k.kad (verbose
     /// when either lets debug lines through); set when it changed.
     void applyLogLevel();

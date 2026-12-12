@@ -29,6 +29,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -335,6 +336,11 @@ private:
     std::unique_ptr<Ed3kProxyStore> m_store;
     QString m_storeDir;
     Ed3kProxyBudget m_budget;
+    QByteArray m_budgetSaved;   ///< JSON last queued
+    /// free bytes of the store's disk, read on a worker (§10.1 floor); none read yet: enough
+    std::uint64_t m_diskFree = std::numeric_limits<std::uint64_t>::max();
+    void readDiskFree();
+    [[nodiscard]] QString budgetPath() const;
     bool m_budgetLocked = false;   ///< its file could not be read yet
     std::map<Ed3kResolver::TaskId, Ask> m_asks;
     std::map<FetchId, Fetch> m_fetches;

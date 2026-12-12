@@ -451,7 +451,7 @@ QString nickOf(const QByteArray& node)
     return {};
 }
 
-void appendRows(QCborArray& uploading, QCborArray& waiting)
+void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting)
 {
 #ifdef EMULE_HAVE_ED3K
     if (!s_uploads)
@@ -466,11 +466,14 @@ void appendRows(QCborArray& uploading, QCborArray& waiting)
         m.insert(QStringLiteral("slot"), ++slot);
         uploading.append(m);
     }
+    if (!withWaiting)
+        return;
     for (const auto& r : s_uploads->waiting())
         waiting.append(rowToCbor(r, now));
 #else
     (void)uploading;
     (void)waiting;
+    (void)withWaiting;
 #endif
 }
 

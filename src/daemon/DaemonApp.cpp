@@ -1322,7 +1322,7 @@ bool DaemonApp::start()
         Ed3kProxyBridge::connectPushes(*m_hosterProxy, [this](const IpcMessage& msg) {
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);
-        });
+        }, [this] { return m_ipcServer && m_ipcServer->hasSubscriber(IpcMsgType::PushProxyCache); });
         Ed3kHosterBridge::connectPushes(*m_hosterJoin, [this](const IpcMessage& msg) {
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);
@@ -1398,6 +1398,7 @@ bool DaemonApp::start()
 #ifdef EMULE_HAVE_BITTORRENT
     m_btSession = std::make_unique<bt::BtSession>();
     btSession = m_btSession.get();
+    m_btSession->setBackgroundResumeReads(true);   // .fastresume files read off the core thread
     m_btWatchFolder = std::make_unique<bt::BtWatchFolder>(m_btSession.get());
     BtBridge::setSession(m_btSession.get());
 #ifdef EMULE_HAVE_ED3K
@@ -2083,7 +2084,9 @@ void DaemonApp::connectUsenetPushes()
         const auto subKey = static_cast<quint32>(qHash(id));
         coalescer->post(IpcMsgType::PushUsenetQueueItem, [this, id] {
             IpcMessage msg(IpcMsgType::PushUsenetQueueItem, 0);
-            if (auto* session = m_usenetSession.get(); session && session->queue()) {
+            // no row for a list off screen; the empty message still hints the REST events
+            if (auto* session = m_usenetSession.get();
+                session && session->queue() && m_ipcServer->hasSubscriber(IpcMsgType::PushUsenetQueueItem)) {
                 if (const auto* item = session->queue()->findItem(id))
                     msg.append(UsenetBridge::itemToCbor(*item));
             }
@@ -2138,7 +2141,9 @@ void DaemonApp::connectBtPushes()
     });
 
     // A row per second per torrent: coalesced on the id
-    connect(m_btSession.get(), &bt::BtSession::torrentChanged, this, [coalescer](const QString& id) {
+    connect(m_btSession.get(), &bt::BtSession::torrentChanged, this, [this, coalescer](const QString& id) {
+        if (!m_ipcServer->hasSubscriber(IpcMsgType::PushTorrentUpdate))
+            return;   // Torrents refetches when it shows
         coalescer->post(IpcMsgType::PushTorrentUpdate, [id] {
             IpcMessage msg(IpcMsgType::PushTorrentUpdate, 0);
             msg.append(BtBridge::rowToCbor(id));
@@ -2218,10 +2223,26 @@ void DaemonApp::guardSavedTorrents()
 {
 #ifdef EMULE_HAVE_BITTORRENT
     const bt::BtSettings settings = BtBridge::settingsFromPrefs();
+    // resume files with info dicts, MBs: was read here, on the core thread
+    QThreadPool::globalInstance()->start([self = QPointer<DaemonApp>(this), stateDir = settings.stateDir,
+                                          downloadDir = settings.downloadDir] {
+        auto saved = std::make_shared<QList<bt::BtSavedTorrent>>(bt::BtSession::savedTorrents(stateDir, downloadDir));
+        QMetaObject::invokeMethod(self.data(), [self, saved] {
+            // started meanwhile: the session's own rows feed the guard
+            if (self && !(self->m_btSession && self->m_btSession->isRunning()))
+                self->guardTorrents(*saved);
+        }, Qt::QueuedConnection);
+    });
+#endif
+}
+
+#ifdef EMULE_HAVE_BITTORRENT
+void DaemonApp::guardTorrents(const QList<bt::BtSavedTorrent>& saved)
+{
     QStringList released;
     QStringList completed;
     bool blockedMore = false;
-    for (const bt::BtSavedTorrent& t : bt::BtSession::savedTorrents(settings.stateDir, settings.downloadDir)) {
+    for (const bt::BtSavedTorrent& t : saved) {
         const auto change = m_btShareGuard.update(t.row.id, t.row, [&t] { return std::optional(t.files); });
         released += change.released;
         blockedMore = blockedMore || change.blockedMore;
@@ -2236,8 +2257,8 @@ void DaemonApp::guardSavedTorrents()
     for (const QString& f : std::as_const(completed))
         if (!m_btShareGuard.blocks(f))
             (void)theApp.sharedFileList->addFileInSharedLocation(f);
-#endif
 }
+#endif
 
 void DaemonApp::applyI2pRouter(const bt::BtSettings& settings)
 {

@@ -131,14 +131,14 @@ private:
     std::condition_variable m_pauseCV;
 
     // Statistics (guarded by m_sendMutex)
-    uint64 m_sentBytesSinceLastCall = 0;
-    uint64 m_sentBytesOverheadSinceLastCall = 0;
+    std::atomic<uint64> m_sentBytesSinceLastCall{0};
+    std::atomic<uint64> m_sentBytesOverheadSinceLastCall{0};
     std::atomic<uint64> m_outsideBytesForStats{0};
     std::atomic<uint64> m_outsideBytesForOverheadStats{0};
     std::atomic<uint64> m_outsideBytesForBudget{0};
     std::atomic<uint64> m_foreignBytesForBudget{0};
     std::atomic<uint32> m_ownFloor{0};
-    int m_highestNumberOfFullyActivatedSlots = 0;
+    std::atomic<int> m_highestNumberOfFullyActivatedSlots{0};
 
     // Components (not owned)
     UploadQueue* m_uploadQueue = nullptr;

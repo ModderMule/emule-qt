@@ -51,12 +51,8 @@ Totals collect()
 
     for (const auto& job : Ed3kDownloadsBridge::progressJobs())
         add(t, job);
-    for (const QString& id : BtBridge::jobIds(false))
-        if (const auto job = BtBridge::transferJob(id))
-            add(t, *job, true);
-    for (const QString& id : UsenetBridge::jobIds(false))
-        if (const auto job = UsenetBridge::transferJob(id))
-            add(t, *job);
+    BtBridge::addProgress(t);
+    UsenetBridge::addProgress(t);
     // Gone items left out (were errors: owners() + transferJob(), red bar)
     for (const auto& job : Ed3kHosterBridge::progressJobs())
         add(t, job);

@@ -87,7 +87,15 @@ qint64 UsenetStateWriter::dueAtMs(const QString& id, const Pending& p) const
     if (p.removeFirst || m_flushRequests > 0)
         return 0;
     const auto last = m_lastWriteMs.constFind(id);
-    return last == m_lastWriteMs.constEnd() ? 0 : *last + kMinIntervalMs;
+    return last == m_lastWriteMs.constEnd() ? 0 : *last + (p.save ? intervalMs(*p.save) : kMinIntervalMs);
+}
+
+qint64 UsenetStateWriter::intervalMs(const UsenetQueueItem& item)
+{
+    qint64 articles = 0;
+    for (const auto& f : item.nzb.files)
+        articles += f.segments.size();
+    return std::min<qint64>(kMinIntervalMs + articles * 1000 / kArticlesPerSecond, kMaxIntervalMs);
 }
 
 void UsenetStateWriter::run(std::stop_token stop)

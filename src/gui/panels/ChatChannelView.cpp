@@ -5,6 +5,7 @@
 #include "panels/ChatChannelView.h"
 
 #include "controls/LogTextView.h"
+#include "prefs/Preferences.h"
 #include "utils/TextLinks.h"
 
 namespace eMule {
@@ -52,6 +53,7 @@ void ChatChannelView::setTopicHtml(const QString& html)
 void ChatChannelView::append(const QString& html)
 {
     TextLinks::appendHtml(m_log, html);
+    (void)m_log->trimTo(static_cast<int>(thePrefs.maxLogLines()));   // as a log pane
 }
 
 void ChatChannelView::applyFont(const QFont& font)

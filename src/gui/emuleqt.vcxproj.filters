@@ -715,6 +715,9 @@
     <ClInclude Include="controls\Ed3kDownloadRows.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="controls\ChangedRows.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="controls\BarShader.h">
       <Filter>Header Files</Filter>
     </ClInclude>

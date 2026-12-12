@@ -8,6 +8,7 @@
 #include "Ed3kPlumbing.h"
 #include "Ed3kSetManifest.h"
 
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 
 #include <QDateTime>
@@ -76,6 +77,7 @@ void Ed3kMediaSeeds::setBaseUrl(const QString& url)
     if (base == m_base)
         return;
     m_base = base;
+    m_files.clear();   // their URLs
     pump();
 }
 
@@ -87,6 +89,7 @@ void Ed3kMediaSeeds::add(const ffi::Key32& key, const QByteArray& id, const ffi:
         return;
     }
     m_seeds[b3] = s;
+    m_files.erase(b3);
     save();
     logEd3k(QStringLiteral("ed3k: media server seeds set version %1").arg(b32(b3.bytes)));
     pump();
@@ -99,6 +102,7 @@ void Ed3kMediaSeeds::addFile(const ffi::Root& root, std::uint64_t sz)
         return;
     }
     m_seeds[root] = Seed{{}, {}, sz};
+    m_files.erase(root);
     save();
     logEd3k(QStringLiteral("ed3k: media server seeds file %1").arg(b32(root.bytes)));
     pump();
@@ -108,6 +112,7 @@ bool Ed3kMediaSeeds::remove(const ffi::Root& b3)
 {
     if (!m_seeds.erase(b3))
         return false;
+    m_files.erase(b3);
     save();
     logEd3k(QStringLiteral("ed3k: media server stops seeding set version %1").arg(b32(b3.bytes)));
     pump();   // pins of its files dropped
@@ -128,8 +133,8 @@ bool Ed3kMediaSeeds::complete(const ffi::Root& b3)
     const auto it = m_seeds.find(b3);
     if (it == m_seeds.end())
         return false;
-    const auto files = filesOf(b3, it->second);
-    if (!it->second.single() && files.size() < 2 && m_names.pinnedManifest(b3).isEmpty())
+    const auto& files = knownFilesOf(b3, it->second);
+    if (!it->second.single() && !m_files.contains(b3))
         return false;   // the manifest alone: its members not known yet
     auto& media = m_names.mediaFiles();
     return std::ranges::all_of(files, [&](const File& f) { return !media.held(f.root, f.size).isEmpty(); });
@@ -162,9 +167,9 @@ void Ed3kMediaSeeds::pump()
     std::set<ffi::Root> pinned;
     std::vector<File> todo;
     for (const auto& [b3, s] : m_seeds) {
-        const auto files = filesOf(b3, s);
+        const auto& files = knownFilesOf(b3, s);
         // no manifest yet (none on disk, none from peers): followed pinned (key, id, size checked)
-        if (!s.single() && m_names.pinnedManifest(b3).isEmpty() && !m_names.pinnedPending(b3))
+        if (!s.single() && !m_names.hasPinnedManifest(b3) && !m_names.pinnedPending(b3))
             (void)m_names.followPinned(s.key, s.id, b3, s.sz);
         for (const File& f : files) {
             pinned.insert(f.root);
@@ -208,11 +213,9 @@ void Ed3kMediaSeeds::pump()
 
 void Ed3kMediaSeeds::load()
 {
-    QFile f(m_file);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-        return;
-    while (!f.atEnd()) {
-        const QStringList cols = QString::fromLatin1(f.readLine()).trimmed().split(QLatin1Char('\t'));
+    const QByteArray kept = BackgroundFileWriter::readFile(m_file).value_or(QByteArray());
+    for (const QByteArray& line : kept.split('\n')) {
+        const QStringList cols = QString::fromLatin1(line).trimmed().split(QLatin1Char('\t'));
         if (cols.size() != 4)
             continue;
         const auto b3 = rootOf(cols[0]);
@@ -235,23 +238,33 @@ void Ed3kMediaSeeds::load()
 
 void Ed3kMediaSeeds::save() const
 {
-    QDir().mkpath(QFileInfo(m_file).absolutePath());
-    QSaveFile f(m_file);   // a few lines, on a request: small enough for the main thread
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
-        return;
+    QByteArray out;
     for (const auto& [b3, s] : m_seeds) {
         if (s.single()) {
-            f.write((b32(b3.bytes) + QStringLiteral("\t-\t-\t") + QString::number(s.sz) + QLatin1Char('\n')).toLatin1());
+            out += (b32(b3.bytes) + QStringLiteral("\t-\t-\t") + QString::number(s.sz) + QLatin1Char('\n')).toLatin1();
             continue;
         }
         const QByteArray id = s.id;
-        f.write((b32(b3.bytes) + QLatin1Char('\t') + b32(s.key) + QLatin1Char('\t')
+        out += (b32(b3.bytes) + QLatin1Char('\t') + b32(s.key) + QLatin1Char('\t')
                  + b32(std::span(reinterpret_cast<const std::uint8_t*>(id.constData()), std::size_t(id.size()))) + QLatin1Char('\t')
                  + QString::number(s.sz) + QLatin1Char('\n'))
-                    .toLatin1());
+                    .toLatin1();
     }
-    if (!f.commit())
-        logEd3kWarning(QStringLiteral("ed3k: media seeds not saved: %1").arg(f.errorString()));
+    // was: QSaveFile here, its fsync on the main thread per request
+    BackgroundFileWriter::instance().write(m_file, out, &BackgroundFileWriter::saveFile);
+}
+
+const std::vector<Ed3kMediaSeeds::File>& Ed3kMediaSeeds::knownFilesOf(const ffi::Root& b3, const Seed& s)
+{
+    // was: the manifest read and parsed for every seed at every tick
+    if (const auto it = m_files.find(b3); it != m_files.end())
+        return it->second;
+    auto files = filesOf(b3, s);
+    if (s.single() || m_names.hasPinnedManifest(b3))
+        return m_files[b3] = std::move(files);
+    // the manifest alone, not kept: asked again
+    m_unknown = std::move(files);
+    return m_unknown;
 }
 
 std::vector<Ed3kMediaSeeds::File> Ed3kMediaSeeds::filesOf(const ffi::Root& b3, const Seed& s)
@@ -285,6 +298,7 @@ std::vector<Ed3kMediaSeeds::File> Ed3kMediaSeeds::filesOf(const ffi::Root& b3, c
     const auto m = Ed3kSetManifest::parse(manifest);
     if (!m)
         return out;
+    std::set<ffi::Root> seen{b3};
     for (const Ed3kSetEntry& e : m->files) {
         if (e.isSet || e.mount || e.isSealed() || e.size == 0)
             continue;
@@ -294,7 +308,7 @@ std::vector<Ed3kMediaSeeds::File> Ed3kMediaSeeds::filesOf(const ffi::Root& b3, c
             if (e.size > kBlockSize)
                 f.hashes = base + QStringLiteral("/ed3k/") + b32(e.root.bytes);
         }
-        if (std::ranges::none_of(out, [&](const File& o) { return o.root == f.root; }))
+        if (seen.insert(f.root).second)
             out.push_back(std::move(f));
     }
     return out;

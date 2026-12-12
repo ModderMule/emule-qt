@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "controls/UsenetQueueModel.h"
+#include "controls/ChangedRows.h"
 #include "utils/Appearance.h"
 
 #include "prefs/Preferences.h"
@@ -11,10 +12,12 @@
 
 #include <QCborArray>
 #include <QFont>
+#include <QHash>
 #include <QIcon>
 #include <QLocale>
 
 #include <algorithm>
+#include <utility>
 
 namespace eMule {
 
@@ -675,32 +678,38 @@ QString usenetPriorityName(int priority)
 
 void UsenetQueueModel::setItems(const QList<UsenetItemRow>& items)
 {
-    // Phase 1: drop departed rows, bottom-up. internalId encodes the parent's row
-    // index, so removing top-down invalidates every surviving child's id.
-    for (int row = int(m_items.size()) - 1; row >= 0; --row) {
-        const QString& id = m_items[size_t(row)].id;
-        const bool stillThere = std::any_of(items.cbegin(), items.cend(),
-                                            [&id](const UsenetItemRow& r) { return r.id == id; });
-        if (stillThere)
+    QHash<QString, qsizetype> incoming;
+    incoming.reserve(items.size());
+    for (qsizetype i = 0; i < items.size(); ++i)
+        incoming.insert(items[i].id, i);
+
+    // Phase 1: drop departed rows, bottom-up and a run at a time. internalId encodes the
+    // parent's row index, so removing top-down invalidates every surviving child's id.
+    const auto left = [&](int row) { return !incoming.contains(m_items[size_t(row)].id); };
+    for (int last = int(m_items.size()) - 1; last >= 0; --last) {
+        if (!left(last))
             continue;
-
-        beginRemoveRows({}, row, row);
-        m_items.erase(m_items.begin() + row);
+        int first = last;
+        while (first > 0 && left(first - 1))
+            --first;
+        beginRemoveRows({}, first, last);
+        m_items.erase(m_items.begin() + first, m_items.begin() + last + 1);
         endRemoveRows();
+        last = first;
     }
 
-    // Phase 2: update survivors in place.
-    for (const UsenetItemRow& incoming : items) {
-        if (const int row = rowOf(incoming.id); row >= 0)
-            updateRow(row, incoming);
-    }
+    // Phase 2: update survivors in place; taken out of `incoming`, what stays is new.
+    ChangedRows changed;
+    for (int row = 0; row < int(m_items.size()); ++row)
+        if (updateRow(row, items[incoming.take(m_items[size_t(row)].id)]))
+            changed.add(row);
+    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
 
     // Phase 3: append arrivals in one batch.
     QList<UsenetItemRow> arrivals;
-    for (const UsenetItemRow& incoming : items) {
-        if (rowOf(incoming.id) < 0)
-            arrivals.append(incoming);
-    }
+    for (qsizetype i = 0; i < items.size(); ++i)
+        if (incoming.value(items[i].id, -1) == i)
+            arrivals.append(items[i]);
     if (!arrivals.isEmpty()) {
         const int first = int(m_items.size());
         beginInsertRows({}, first, first + int(arrivals.size()) - 1);
@@ -713,7 +722,8 @@ void UsenetQueueModel::setItems(const QList<UsenetItemRow>& items)
 void UsenetQueueModel::upsertItem(const UsenetItemRow& item)
 {
     if (const int row = rowOf(item.id); row >= 0) {
-        updateRow(row, item);
+        if (updateRow(row, item))
+            emit dataChanged(index(row, 0), index(row, ColCount - 1));
         return;
     }
 
@@ -866,26 +876,33 @@ int UsenetQueueModel::rowOf(const QString& id) const
     return -1;
 }
 
-void UsenetQueueModel::updateRow(int row, const UsenetItemRow& incoming)
+bool UsenetQueueModel::updateRow(int row, const UsenetItemRow& incoming)
 {
     UsenetItemRow& item = m_items[size_t(row)];
+    UsenetItemRow fresh;
+    applyInto(fresh, incoming);
+    if (item == fresh)
+        return false;
     const QModelIndex p = index(row, 0);
     const int oldN = item.childCount();
-    const int newN = incoming.childCount();
+    const int newN = fresh.childCount();
+    // the Status and check cells of a child read the release's own state too
+    const bool children = item.files != fresh.files || item.ed3kSources != fresh.ed3kSources
+                          || item.status != fresh.status;
     if (newN < oldN) {
         beginRemoveRows(p, newN, oldN - 1);
-        applyInto(item, incoming);
+        item = std::move(fresh);
         endRemoveRows();
     } else if (newN > oldN) {
         beginInsertRows(p, oldN, newN - 1);
-        applyInto(item, incoming);
+        item = std::move(fresh);
         endInsertRows();
     } else {
-        applyInto(item, incoming);
+        item = std::move(fresh);
     }
-    emit dataChanged(index(row, 0), index(row, ColCount - 1));
-    if (const int kept = std::min(oldN, newN); kept > 0)
+    if (const int kept = std::min(oldN, newN); kept > 0 && children)
         emit dataChanged(index(0, 0, p), index(kept - 1, ColCount - 1, p));
+    return true;
 }
 
 } // namespace eMule

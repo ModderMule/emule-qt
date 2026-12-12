@@ -8,6 +8,8 @@
 ///   SHGetFolderPath    → appDirectory(AppDir)
 ///   slosh() / unslosh()→ ensureTrailingSeparator / removeTrailingSeparator
 
+#include <QByteArray>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -106,6 +108,18 @@ enum class AppDir {
 /// writes cannot run out of space or fragment. The logical size is not changed.
 /// @return false when the file system cannot or will not.
 [[nodiscard]] bool preallocateFile(QFile& file, std::uint64_t size);
+
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
+/// One row of the kernel's mount table (struct statfs, f_flags in flags).
+struct MountEntry {
+    QString path;
+    QByteArray from;
+    QByteArray fsType;
+    std::uint64_t flags = 0;
+};
+/// The mount table, no disk asked. Any thread.
+[[nodiscard]] QList<MountEntry> mountEntries();
+#endif
 
 /// Mark an open, still empty file as sparse (NTFS). Only Windows needs asking: there a
 /// resized file claims every cluster at once, elsewhere it has holes by default.

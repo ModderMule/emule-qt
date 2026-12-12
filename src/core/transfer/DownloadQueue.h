@@ -16,6 +16,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 
 #include <array>
@@ -417,18 +418,27 @@ private:
     [[nodiscard]] static bool diskCheckApplies(const PartFile* file);
     [[nodiscard]] QString volumeKey(const QString& dir) const;
     /// Free bytes on dir's volume; cached for a second unless `fresh`.
+    /// Without a probe injected it never asks the disk here: the last answer, and a
+    /// new one is fetched on a worker when that is older.
     [[nodiscard]] std::optional<uint64> probeFreeSpace(const QString& dir, bool fresh);
+    /// Measures @p key on a worker; @p sweep: then pause / resume its files.
+    void measureVolume(const QString& key, const QString& dir, bool sweep);
+    void onVolumeMeasured(const QString& key, std::optional<uint64> free);
+    /// checkDiskspace() for the volumes @p measured, off m_volumeFree.
+    void sweepDiskspace(const QSet<QString>& measured);
 
     struct VolumeFree {
         std::optional<uint64> free;
         qint64 stamp = -1;
+        bool measuring = false;
+        bool sweep = false;   ///< a sweep waits for the answer
     };
     QHash<QString, VolumeFree> m_volumeFree;
     QElapsedTimer m_volumeClock;
     FreeSpaceProbe m_freeSpaceProbe;
 
-    /// Whether the "no room" line has already been said for the current stall.
-    bool m_diskStallLogged = false;
+    /// Volumes whose "no room" line has already been said for the current stall.
+    QSet<QString> m_diskStalled;
 
     void onDownloadCompleted(PartFile* file);
     void connectPartFileSignals(PartFile* file);
@@ -491,8 +501,9 @@ private:
     void dropCandidate(const uint8* hash);
     void indexFile(PartFile* file);
     void unindexFile(const PartFile* file);
-    /// fileByID(): hash → file. Only a shortcut, m_items decides on a miss.
+    /// fileByID(): hash → file. m_items decides on a miss only while m_unindexed > 0.
     std::map<std::array<uint8, 16>, PartFile*> m_byHash;
+    int m_unindexed = 0;   ///< listed files whose hash another one holds in m_byHash
     /// files() while candidates are queued
     mutable std::vector<PartFile*> m_visible;
     mutable bool m_visibleDirty = true;

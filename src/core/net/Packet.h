@@ -66,6 +66,8 @@ public:
 
     /// Copy constructor.
     Packet(const Packet& other);
+    /// Takes the buffers; @p other is empty after.
+    Packet(Packet&& other) noexcept;
 
     virtual ~Packet();
 

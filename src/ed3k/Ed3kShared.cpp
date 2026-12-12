@@ -19,6 +19,7 @@
 #include <QDataStream>
 #include <QDateTime>
 #include <QDir>
+#include <QCoreApplication>
 #include <QFile>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -45,6 +46,7 @@ constexpr char kHashesMagic[] = "E3SHASH1";
 constexpr qint64 kHashesMagicLen = 8;
 /// rewritten when the dead values are at least this much and more than the live ones
 constexpr qint64 kCompactMinDead = 4 << 20;
+const QString kTmpSuffix = QStringLiteral(".tmp");
 constexpr qint64 kCopyChunk = 1 << 20;
 // was: kNoteRepublishMs (20 h): packmule stores a kept note again by itself
 /// Note.nick and the media tags at most (Protocol.md §10.7, §5.4)
@@ -1665,58 +1667,98 @@ std::optional<ffi::Bytes> Ed3kShared::loadHashes(const Hashed& h) const
 
 void Ed3kShared::compactHashes()
 {
-    QFile src(hashesPath());
-    if (!src.open(QIODevice::ReadOnly))
+    if (m_compacting)
         return;
-    std::vector<Hashed*> live;
+    const qint64 size = QFileInfo(hashesPath()).size();
+    auto job = std::make_shared<Compaction>();
+    job->srcSize = size;
     qint64 liveBytes = 0;
-    for (auto& [md4, h] : m_cache)
-        if (h.diskOffset >= kHashesMagicLen && h.diskOffset + qint64(h.diskLen) <= src.size()) {
-            live.push_back(&h);
+    for (const auto& [md4, h] : m_cache)
+        if (h.diskOffset >= kHashesMagicLen && h.diskOffset + qint64(h.diskLen) <= size) {
+            job->live.push_back(Compaction::Value{h.diskOffset, h.diskLen, 0});
             liveBytes += h.diskLen;
         }
-    const qint64 dead = src.size() - kHashesMagicLen - liveBytes;
-    if (dead < kCompactMinDead || dead < liveBytes)
+    job->dead = size - kHashesMagicLen - liveBytes;
+    if (job->dead < kCompactMinDead || job->dead < liveBytes)
         return;
-    QElapsedTimer timer;
-    timer.start();
-    std::ranges::sort(live, {}, &Hashed::diskOffset);
-    const QString tmpPath = hashesPath() + QStringLiteral(".tmp");
-    QFile dst(tmpPath);
-    if (!dst.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return;
+    // was: copied here, the start waited for it
+    m_compacting = true;
+    QThreadPool::globalInstance()->start([self = QPointer<Ed3kShared>(this), job, src = hashesPath()] {
+        const bool ok = copyLiveHashes(*job, src);
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, job, ok, src] {
+                if (self)
+                    self->m_compacting = false;
+                if (!ok || !self || !self->takeCompacted(*job))
+                    QFile::remove(src + kTmpSuffix);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+bool Ed3kShared::copyLiveHashes(Compaction& job, const QString& path)
+{
+    QFile src(path);
+    QFile dst(path + kTmpSuffix);
+    if (!src.open(QIODevice::ReadOnly) || !dst.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
     dst.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    const auto fail = [&] {
-        dst.close();
-        QFile::remove(tmpPath);
-    };
     if (dst.write(kHashesMagic, kHashesMagicLen) != kHashesMagicLen)
-        return fail();
-    // chunked copy: never more than kCopyChunk in RAM
-    std::vector<std::pair<Hashed*, qint64>> moved;
-    moved.reserve(live.size());
-    for (Hashed* h : live) {
-        const qint64 at = dst.pos();
-        if (!src.seek(h->diskOffset))
-            return fail();
-        for (qint64 left = h->diskLen; left > 0;) {
-            const QByteArray chunk = src.read(std::min(left, kCopyChunk));
-            if (chunk.isEmpty() || dst.write(chunk) != chunk.size())
-                return fail();
-            left -= chunk.size();
-        }
-        moved.emplace_back(h, at);
+        return false;
+    std::ranges::sort(job.live, {}, &Compaction::Value::from);
+    for (Compaction::Value& v : job.live) {
+        v.to = dst.pos();
+        if (!copyRange(src, v.from, v.len, dst))
+            return false;
     }
     dst.close();
-    src.close();
-    if (dst.error() != QFileDevice::NoError)
-        return fail();
+    return dst.error() == QFileDevice::NoError;
+}
+
+bool Ed3kShared::copyRange(QFile& src, qint64 from, qint64 len, QFile& dst)
+{
+    if (!src.seek(from))
+        return false;
+    // chunked: never more than kCopyChunk in RAM
+    for (qint64 left = len; left > 0;) {
+        const QByteArray chunk = src.read(std::min(left, kCopyChunk));
+        if (chunk.isEmpty() || dst.write(chunk) != chunk.size())
+            return false;
+        left -= chunk.size();
+    }
+    return true;
+}
+
+bool Ed3kShared::takeCompacted(const Compaction& job)
+{
+    const QString tmpPath = hashesPath() + kTmpSuffix;
+    qint64 shift = 0;
+    {
+        // values stored while it was copied: at the end, few
+        QFile src(hashesPath());
+        QFile dst(tmpPath);
+        if (!src.open(QIODevice::ReadOnly) || src.size() < job.srcSize || !dst.open(QIODevice::WriteOnly | QIODevice::Append))
+            return false;
+        shift = dst.size() - job.srcSize;
+        if (!copyRange(src, job.srcSize, src.size() - job.srcSize, dst))
+            return false;
+        dst.close();
+        if (dst.error() != QFileDevice::NoError)
+            return false;
+    }
     // the index with the new offsets, then the file under them (a crash between: checks fail, hashed again)
-    std::vector<qint64> before;
-    before.reserve(moved.size());
-    for (auto& [h, at] : moved) {
-        before.push_back(h->diskOffset);
-        h->diskOffset = at;
+    std::vector<std::pair<Hashed*, qint64>> before;
+    for (auto& [md4, h] : m_cache) {
+        if (h.diskOffset < kHashesMagicLen)
+            continue;
+        before.emplace_back(&h, h.diskOffset);
+        if (h.diskOffset >= job.srcSize) {
+            h.diskOffset += shift;
+            continue;
+        }
+        const auto it = std::ranges::lower_bound(job.live, h.diskOffset, {}, &Compaction::Value::from);
+        h.diskOffset = it != job.live.end() && it->from == h.diskOffset && it->len == h.diskLen ? it->to : -1;
     }
     forgetBlobWrites(cachePath());
     std::error_code ec;
@@ -1724,16 +1766,17 @@ void Ed3kShared::compactHashes()
         || (std::filesystem::rename(std::filesystem::path(tmpPath.toStdU16String()),
                                     std::filesystem::path(hashesPath().toStdU16String()), ec),
             ec)) {
-        for (std::size_t i = 0; i < moved.size(); ++i)
-            moved[i].first->diskOffset = before[i];
+        for (const auto& [h, at] : before)
+            h->diskOffset = at;
         (void)writeBlob(cachePath(), spanOf(indexBlob()));
         logWarning(QStringLiteral("cannot compact %1").arg(hashesPath()));
-        return fail();
+        return false;
     }
 #ifdef Q_OS_WIN
     (void)makeOwnerOnly(hashesPath());
 #endif
-    logInfo(QStringLiteral("hash cache compacted: %1 MiB dead dropped in %2 ms").arg(dead >> 20).arg(timer.elapsed()));
+    logInfo(QStringLiteral("hash cache compacted: %1 MiB dead dropped").arg(job.dead >> 20));
+    return true;
 }
 
 bool Ed3kShared::lowRam()

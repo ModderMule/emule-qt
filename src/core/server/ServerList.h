@@ -55,6 +55,8 @@ public:
 
     /// Save servers to a server.met binary file. Returns true on success.
     bool saveServerMet(const QString& filePath);
+    /// The same without waiting for the disk (BackgroundFileWriter), for the periodic save.
+    bool saveServerMetLater(const QString& filePath);
 
     /// Load/merge additional servers from a server.met file.
     bool addServerMetToList(const QString& filePath, bool merge);

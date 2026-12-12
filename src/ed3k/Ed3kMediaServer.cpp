@@ -14,6 +14,7 @@
 #include "utils/ArgStr.h"
 #include "utils/Log.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QHttpServer>
@@ -40,6 +41,8 @@ constexpr std::string_view kPrefix = "/ed3k/v1/";
 constexpr std::uint64_t kSetManifestMax = 4ULL * 1024 * 1024;
 /// what the type is read from
 constexpr std::uint64_t kHeadLen = 16;
+/// types of copies on disk remembered
+constexpr std::size_t kTypesMax = 1024;
 constexpr std::uint64_t kBlock = 256 * 1024;
 
 /// immutable, untrusted content (chaintube.md §5.6)
@@ -632,9 +635,34 @@ void Ed3kMediaServer::serveFile(std::unique_ptr<Pending> p, const ffi::Root& roo
 void Ed3kMediaServer::serveTyped(std::unique_ptr<Pending> p, const ffi::Root& root, std::uint64_t size)
 {
     const std::uint64_t n = std::min(kHeadLen, size);
-    QByteArray head;
-    if (n > 0) {
-        const auto h = headOf(root, size, n);
+    if (waitForKept(p, root))
+        return;
+    // a copy on disk whose type is known: its first bytes are not read for every range
+    const QString disk = p->noDisk || n == 0 ? QString() : copyPath(root, size);
+    if (p->noDisk)
+        m_types.erase(root);
+    const auto known = disk.isEmpty() ? m_types.end() : m_types.find(root);
+    const bool inCache = m_names.siteCache().hasMember(root) || m_names.mediaCache().hasMember(root);
+    if (!disk.isEmpty() && known == m_types.end() && !inCache && !m_names.siteMemberRange(root, 0, n)) {
+        openOnDisk(std::move(p), disk, size, 0, n, [this, root](std::unique_ptr<Pending> p, std::shared_ptr<QFile> file, QByteArray data) {
+            if (file) {
+                if (m_types.size() >= kTypesMax)
+                    m_types.clear();
+                m_types[root] = typeLines(data);
+            } else {
+                p->noDisk = true;
+            }
+            resume(std::move(p));
+        });
+        return;
+    }
+    QByteArray type;
+    if (known != m_types.end()) {
+        type = known->second;
+    } else if (n == 0) {
+        type = typeLines({});
+    } else {
+        const auto h = headOf(root, n);
         if (!h) {
             // not here: fetched first, its first block gives the type (onTick → resume)
             if (!p->user) {
@@ -657,10 +685,10 @@ void Ed3kMediaServer::serveTyped(std::unique_ptr<Pending> p, const ffi::Root& ro
             park(std::move(p));
             return;
         }
-        head = *h;
+        type = typeLines(*h);
     }
     m_names.mediaFiles().touch(root);
-    serveMember(std::move(p), Member{root, size, 200, kImmutable + typeLines(head) + etagLine(root)}, fetchMax());
+    serveMember(std::move(p), Member{root, size, 200, kImmutable + type + etagLine(root)}, fetchMax());
 }
 
 void Ed3kMediaServer::serveHashBody(std::unique_ptr<Pending> p, const ffi::Root& root, std::uint64_t size)
@@ -766,7 +794,7 @@ void Ed3kMediaServer::hashOnWorker(const ffi::Root& root, std::uint64_t size, co
         if (cancel->load() || !self)
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, root, body = std::move(body)] {
                 if (self)
                     self->onBodyMade(root, body);
@@ -836,20 +864,12 @@ bool Ed3kMediaServer::takeFollowSlot()
     return true;
 }
 
-std::optional<QByteArray> Ed3kMediaServer::headOf(const ffi::Root& root, std::uint64_t size, std::uint64_t n)
+std::optional<QByteArray> Ed3kMediaServer::headOf(const ffi::Root& root, std::uint64_t n)
 {
     if (auto h = m_names.siteMemberRange(root, 0, n))
         return h;
-    const QString path = copyPath(root, size);
-    if (path.isEmpty())
-        return std::nullopt;
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly) || std::uint64_t(f.size()) != size)
-        return std::nullopt;
-    QByteArray h = f.read(qint64(n));
-    if (std::uint64_t(h.size()) != n)
-        return std::nullopt;
-    return h;
+    // was: the copy on disk read here, on the main thread (done: serveTyped, openOnDisk)
+    return std::nullopt;
 }
 
 bool Ed3kMediaServer::hostServed(const QByteArray& hostHeader) const

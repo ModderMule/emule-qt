@@ -593,6 +593,19 @@ void Ed3kJoinBase::requestBlocks(const ffi::Root& root)
     // #224: a local copy is read first; the network gets what it lacks after (endLocalCopy)
     if (d.copying)
         return;
+    // a slow disk: blocks pile up in memory, so no more are asked for until it caught up
+    if (!d.inMemory && writesBehind(d)) {
+        if (!std::exchange(d.writeWait, true))
+            QTimer::singleShot(kCopyWaitMs, this, [this, root] {
+                const auto at = m_downloads.find(root);
+                if (at == m_downloads.end())
+                    return;
+                at->second->writeWait = false;
+                requestBlocks(root);
+                pumpSession();
+            });
+        return;
+    }
 
     std::vector<std::uint64_t> wanted = stillWanted(d);
     std::erase_if(wanted, [&](std::uint64_t off) { return d.outstanding.contains(off); });
@@ -606,7 +619,7 @@ void Ed3kJoinBase::requestBlocks(const ffi::Root& root)
             (void)switchTurn(root, stream);
         return;
     }
-    std::erase_if(wanted, [&](std::uint64_t off) { return !e->canVerify(root, off); });
+    std::erase_if(wanted, [&](std::uint64_t off) { return !e->canVerify(root, off) || heldBack(d, off); });
     // was: std::erase_if(wanted, [&](std::uint64_t off) { return d.outstanding.contains(off) || !e->canVerify(root, off); });
     std::size_t granted = 0;   // not `slots`: a Qt macro
     for (const auto& [stream, slot] : d.streams)
@@ -1605,7 +1618,7 @@ void Ed3kJoinBase::runHashJob(std::function<std::function<void()>(const std::ato
         if (cancel->load() || !then)
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, then = std::move(then)] {
                 if (self && !cancel->load())
                     then();
@@ -1630,7 +1643,7 @@ void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std:
         if (hashed)
             out = FileHash{hashed->first.root, hashed->first.size, std::move(hashed->second), ed2k};
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, done = std::move(done), out = std::move(out)]() mutable {
                 if (self && !cancel->load())
                     done(std::move(out));
@@ -1677,7 +1690,7 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
         if (cancel->load())
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, done = std::move(done), out = std::move(out)]() mutable {
                 if (self && !cancel->load())
                     done(std::move(out));
@@ -1697,7 +1710,7 @@ void Ed3kJoinBase::relocateInBackground(const QString& src, const QString& dst, 
                                           permille = std::move(permille)]() mutable {
         const QString error = relocateFile(src, dst, floor, /*removeSource*/ true, nullptr, dataSize, permille.get());
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, error, done = std::move(done)] {
                 if (self && !cancel->load())
                     done(error);
@@ -1718,7 +1731,7 @@ void Ed3kJoinBase::copyInBackground(const QString& src, const QString& dst, std:
                 step->permille.store(total > 0 ? int(copied * 1000 / total) : 1000, std::memory_order_relaxed);
             });
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, ok, done = std::move(done)] {
                 if (self && !cancel->load())
                     done(ok);
@@ -1805,6 +1818,24 @@ void Ed3kJoinBase::discardBlockWrites(const QString& path)
         m_blockWriter->discard(path);
 }
 
+void Ed3kJoinBase::removeBlockFile(const QString& path)
+{
+    if (path.isEmpty())
+        return;
+    if (!m_backgroundWrites && !m_blockWriter) {
+        QFile::remove(path);
+        return;
+    }
+    if (!m_blockWriter)
+        m_blockWriter = std::make_unique<BlockFileWriter>(this);
+    m_blockWriter->remove(path);
+}
+
+bool Ed3kJoinBase::blockWritesBehind() const
+{
+    return m_blockWriter && m_blockWriter->queuedBytes() > kWritesMax;
+}
+
 bool Ed3kJoinBase::whenBlocksWritten(const QString& path, std::function<void()> then)
 {
     if (!m_blockWriter || path.isEmpty())
@@ -1828,7 +1859,7 @@ void Ed3kJoinBase::statInBackground(const QStringList& paths, std::function<void
             break;
         }
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, stat, done = std::move(done)] {
                 if (self && !cancel->load())
                     done(stat);
@@ -2225,7 +2256,7 @@ void Ed3kJoinBase::shareKeptOwner(const QString& owner)
         if (cancel->load())
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, owner, kept = std::move(kept), blobs = std::move(blobs)] {
                 if (self && !cancel->load())
                     self->shareKeptRead(owner, kept, blobs);
@@ -2767,7 +2798,7 @@ void Ed3kJoinBase::runReads(const QString& owner)
             out.push_back(readFile(r));
         }
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, owner, out = std::move(out)]() mutable {
                 if (self && !cancel->load())
                     self->readsDone(owner, std::move(out));
@@ -3157,7 +3188,7 @@ void Ed3kJoinBase::shareKeptMember(const QString& owner, int member, const ffi::
         if (cancel->load())
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, owner, member, root, size, name, tries, path, cache, mtimeMs, hashes = std::move(hashes)]() mutable {
                 if (self && !cancel->load())
                     self->shareKeptChecked(owner, member, root, size, name, tries, path, cache, mtimeMs, std::move(hashes));
@@ -3274,7 +3305,7 @@ void Ed3kJoinBase::publishKeptRecords(const QString& owner)
         if (cancel->load())
             return;
         QMetaObject::invokeMethod(
-            self.data(),
+            QCoreApplication::instance(),
             [self, cancel, owner, kept = std::move(kept), manifest = std::move(manifest), records = std::move(records)] {
                 if (self && !cancel->load())
                     self->publishKeptRead(owner, kept, manifest, records);

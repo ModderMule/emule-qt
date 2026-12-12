@@ -80,29 +80,21 @@ UploadBandwidthThrottler::~UploadBandwidthThrottler()
 
 uint64 UploadBandwidthThrottler::getSentBytesSinceLastCallAndReset()
 {
-    std::lock_guard lock(m_sendMutex);
+    // no m_sendMutex: the loop holds it across whole send rounds
     const uint64 outside = m_outsideBytesForStats.exchange(0, std::memory_order_relaxed);
     m_outsideBytesForOverheadStats.fetch_add(outside, std::memory_order_relaxed);   // all of it is overhead
-    uint64 result = m_sentBytesSinceLastCall + outside;
-    m_sentBytesSinceLastCall = 0;
-    return result;
+    return m_sentBytesSinceLastCall.exchange(0, std::memory_order_relaxed) + outside;
 }
 
 uint64 UploadBandwidthThrottler::getSentBytesOverheadSinceLastCallAndReset()
 {
-    std::lock_guard lock(m_sendMutex);
-    uint64 result = m_sentBytesOverheadSinceLastCall
-                    + m_outsideBytesForOverheadStats.exchange(0, std::memory_order_relaxed);
-    m_sentBytesOverheadSinceLastCall = 0;
-    return result;
+    return m_sentBytesOverheadSinceLastCall.exchange(0, std::memory_order_relaxed)
+         + m_outsideBytesForOverheadStats.exchange(0, std::memory_order_relaxed);
 }
 
 int UploadBandwidthThrottler::getHighestNumberOfFullyActivatedSlotsSinceLastCallAndReset()
 {
-    std::lock_guard lock(m_sendMutex);
-    int result = m_highestNumberOfFullyActivatedSlots;
-    m_highestNumberOfFullyActivatedSlots = 0;
-    return result;
+    return m_highestNumberOfFullyActivatedSlots.exchange(0, std::memory_order_relaxed);
 }
 
 int UploadBandwidthThrottler::standardListSize() const
@@ -337,6 +329,7 @@ void UploadBandwidthThrottler::runInternal()
         uint32 nBusy = 0;
         uint32 nCanSend = 0;
         bool standardListEmpty = false;
+        bool standardListIdle = false;   // slots, but nothing queued on any of them
         bool controlQueuesEmpty = false;
 
         {
@@ -364,6 +357,8 @@ void UploadBandwidthThrottler::runInternal()
             // not nCanSend: nCanSend only scans the first slotLimit entries, while the
             // trickle / equal-bandwidth / full-priority loops all walk the full list.
             standardListEmpty = m_standardOrder.empty();
+            standardListIdle = nCanSend == 0
+                && std::ranges::none_of(m_standardOrder, [](const ThrottledFileSocket* s) { return s && s->hasQueues(); });
             controlQueuesEmpty = m_controlQueue.empty();
             if (controlQueuesEmpty) {
                 std::lock_guard tempLock(m_tempMutex);  // same nesting as the drain below
@@ -410,6 +405,9 @@ void UploadBandwidthThrottler::runInternal()
         // delivery mechanism — it costs no latency. The 1 ms cadence is kept verbatim
         // the moment there is anything at all in the throttler.
         constexpr uint32 kIdleSleepMs = 100;
+        // Slots without data: short enough that the slot statistics, read every 100 ms,
+        // still see several loops.
+        constexpr uint32 kIdleSlotsSleepMs = 10;
 
         if (timeSinceLastLoop < sleepTime) {
             auto dwSleep = static_cast<uint32>(sleepTime - timeSinceLastLoop);
@@ -418,6 +416,8 @@ void UploadBandwidthThrottler::runInternal()
                 // std::max keeps the bandwidth pacing floor intact.
                 if (standardListEmpty && controlQueuesEmpty)
                     dwSleep = std::max(dwSleep, kIdleSleepMs);
+                else if (standardListIdle && controlQueuesEmpty)
+                    dwSleep = std::max(dwSleep, kIdleSlotsSleepMs);
                 std::unique_lock lock(m_wakeMutex);
                 m_wakeCV.wait_for(lock, std::chrono::milliseconds(dwSleep),
                     [this] { return m_dataAvailable.load() || m_socketAvailable.load() || !m_run.load(); });

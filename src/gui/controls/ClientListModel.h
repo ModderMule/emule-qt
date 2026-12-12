@@ -33,6 +33,8 @@ struct UpStatusBar {
     std::vector<int> nextParts;                           ///< whole parts about to be sent
     std::vector<std::pair<int64_t, int64_t>> sentRanges;  ///< inclusive byte ranges already sent
     bool greyed = false;                                  ///< slot past the active upload count
+
+    [[nodiscard]] bool operator==(const UpStatusBar&) const = default;
 };
 
 /// Which bottom tab this model is configured for.
@@ -117,6 +119,8 @@ struct ClientRow {
     int64_t reqFileSize = 0;       // size of the file we ask this peer for
     QByteArray partMap;            // as SourceRow::partMap, for the Available Parts bar
     UpStatusBar upStatus;
+
+    [[nodiscard]] bool operator==(const ClientRow&) const = default;
 };
 
 /// Table model backing the client list tree views in the Transfer panel.

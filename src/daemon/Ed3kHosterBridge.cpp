@@ -572,6 +572,33 @@ std::optional<ed3k::Ed3kHosterJoin::Item> itemOfOwner(const QString& owner)
     return ok ? s_join->item(id) : std::nullopt;
 }
 
+SingleTransfer::Job jobOf(const ed3k::Ed3kHosterJoin::Item& item)
+{
+    using S = SingleTransfer::RowState;
+    using H = ed3k::Ed3kHosterJoin::State;
+    SingleTransfer::Job j;
+    j.name = item.name;
+    j.size = qint64(item.size);
+    j.done = qint64(item.done);
+    j.rate = item.state == H::Downloading ? qint64(item.speed) : 0;
+    // the hoster while it sends, and the ed3k streams of its root
+    j.sources = item.peerSources + (item.state == H::Downloading ? 1 : 0);
+    j.transferring = j.rate > 0 ? j.sources : 0;
+    j.path = item.file;
+    j.addedOn = item.added / 1000;   // ms → s, as the ed3k rows
+    j.error = item.reasonArg;
+    switch (item.state) {
+    case H::Paused: j.state = S::Paused; break;
+    case H::Complete: j.state = S::Complete; break;
+    case H::Gone:
+    case H::NeedsUser:
+    case H::NoResolver:
+    case H::Failed: j.state = S::Error; break;
+    default: break;
+    }
+    return j;
+}
+
 } // namespace
 #endif
 
@@ -621,31 +648,7 @@ std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& o
 {
 #ifdef EMULE_HAVE_ED3K
     const auto item = itemOfOwner(owner);
-    if (!item)
-        return std::nullopt;
-    using S = SingleTransfer::RowState;
-    using H = ed3k::Ed3kHosterJoin::State;
-    SingleTransfer::Job j;
-    j.name = item->name;
-    j.size = qint64(item->size);
-    j.done = qint64(item->done);
-    j.rate = item->state == H::Downloading ? qint64(item->speed) : 0;
-    // the hoster while it sends, and the ed3k streams of its root
-    j.sources = item->peerSources + (item->state == H::Downloading ? 1 : 0);
-    j.transferring = j.rate > 0 ? j.sources : 0;
-    j.path = item->file;
-    j.addedOn = item->added / 1000;   // ms → s, as the ed3k rows
-    j.error = item->reasonArg;
-    switch (item->state) {
-    case H::Paused: j.state = S::Paused; break;
-    case H::Complete: j.state = S::Complete; break;
-    case H::Gone:
-    case H::NeedsUser:
-    case H::NoResolver:
-    case H::Failed: j.state = S::Error; break;
-    default: break;
-    }
-    return j;
+    return item ? std::optional(jobOf(*item)) : std::nullopt;
 #else
     return std::nullopt;
 #endif
@@ -692,8 +695,7 @@ QList<SingleTransfer::Job> progressJobs()
         // Revert: drop this check.
         if (item.state == ed3k::Ed3kHosterJoin::State::Gone)
             continue;
-        if (const auto job = transferJob(QStringLiteral("h%1").arg(item.id)))
-            out << *job;
+        out << jobOf(item);
     }
 #endif
     return out;

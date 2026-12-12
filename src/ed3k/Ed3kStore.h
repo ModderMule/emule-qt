@@ -65,6 +65,8 @@ void forgetBlobWrites(const QString& path);
 void removeBlobLater(const QString& path);
 /// Waits until every writeBlobLater is on disk (a stop).
 void flushBlobWrites();
+/// The same for @p path alone.
+void flushBlobWrites(const QString& path);
 /// The last writeBlobLater of @p path failed (after the writer's retries): write it again.
 [[nodiscard]] bool blobWriteFailed(const QString& path);
 

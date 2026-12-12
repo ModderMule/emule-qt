@@ -27,8 +27,8 @@ namespace Ed3kUploadsBridge {
 /// Set by DaemonApp, null when absent.
 void setUploads(ed3k::Ed3kUploads* uploads);
 
-/// Appends the ed3k rows to GetUploads' two lists.
-void appendRows(QCborArray& uploading, QCborArray& waiting);
+/// Appends the ed3k rows to GetUploads' two lists. @p withWaiting off: slots only.
+void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting = true);
 
 /// The user name (Hello.nick) of a node in the upload queue, by its 16 id bytes; empty: not there.
 [[nodiscard]] QString nickOf(const QByteArray& node);

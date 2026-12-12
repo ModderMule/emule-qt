@@ -160,9 +160,12 @@ private:
     void fail(const QString& error);
     /// A free loopback TCP port for SAM (released again before i2pd binds it).
     [[nodiscard]] static quint16 freeLoopbackPort();
-    /// Ends an i2pd still on @p dataDir from an earlier core that died or hung (#129):
-    /// it holds i2pd.pid's lock, so ours would not start. Only ours use that folder.
-    static void stopStaleRouter(const QString& dataDir);
+    /// Pid of an i2pd still on @p dataDir from an earlier core that died or hung (#129):
+    /// it holds i2pd.pid's lock, so ours would not start. Only ours use that folder. 0: none
+    [[nodiscard]] static qint64 staleRouter(const QString& dataDir);
+    /// Asks it to end, killed after a while. true: still there, launch() is tried again soon.
+    /// Never waits (was: slept up to 7 s on the core's thread)
+    [[nodiscard]] bool stoppingStaleRouter();
 
     SidecarProcess m_proc;
     Config m_config;
@@ -177,6 +180,9 @@ private:
     QTimer m_pollTimer;
     QTimer m_restartTimer;
     QElapsedTimer m_launchedAt;
+    qint64 m_stalePid = 0;   ///< being ended by stoppingStaleRouter()
+    QElapsedTimer m_staleSince;
+    bool m_staleKilled = false;
     int m_restartDelayMs = kFirstRestartMs;
     QTcpSocket* m_probe = nullptr;
     QTcpSocket* m_tunnelProbe = nullptr;

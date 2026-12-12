@@ -73,6 +73,8 @@ SpeedGraph::SpeedGraph(QWidget* parent)
     // Scrolling grid timer — 200ms matches original eMule
     m_gridTimer.setInterval(200);
     connect(&m_gridTimer, &QTimer::timeout, this, [this] {
+        if (!isVisible() || window()->isMinimized())
+            return;
         m_gridXOffset = (m_gridXOffset + 1) % kGridSpacing;
         update();
     });
@@ -91,14 +93,14 @@ void SpeedGraph::appendSample(double downKBs, double upKBs)
     if (static_cast<int>(m_upData.size()) > m_maxPoints)
         m_upData.pop_front();
 
-    update();
+    dataChanged();
 }
 
 void SpeedGraph::clear()
 {
     m_downData.clear();
     m_upData.clear();
-    update();
+    dataChanged();
 }
 
 void SpeedGraph::setTimeRangeMinutes(int minutes)
@@ -110,7 +112,7 @@ void SpeedGraph::setTimeRangeMinutes(int minutes)
     while (static_cast<int>(m_upData.size()) > m_maxPoints)
         m_upData.pop_front();
 
-    update();
+    dataChanged();
 }
 
 double SpeedGraph::niceYMax(double raw)
@@ -148,15 +150,17 @@ void SpeedGraph::drawGrid(QPainter& p, const QRect& area, const QColor& color)
         p.drawLine(area.left(), y, area.right(), y);
 }
 
-void SpeedGraph::drawHalf(QPainter& p, const QRect& area,
-                          const std::deque<double>& samples,
-                          double yMax, const QColor& color, const QColor& textColor,
-                          bool isUpload, const QString& rateText)
+void SpeedGraph::dataChanged()
+{
+    m_curves = {};
+    update();
+}
+
+void SpeedGraph::drawLabel(QPainter& p, const QRect& area, const QColor& color, const QColor& textColor,
+                           bool isUpload, const QString& rateText)
 {
     if (area.width() < 4 || area.height() < 4)
         return;
-
-    const int n = static_cast<int>(samples.size());
 
     // Arrow + rate label at top-left
     QFont labelFont;
@@ -193,8 +197,13 @@ void SpeedGraph::drawHalf(QPainter& p, const QRect& area,
     p.setPen(textColor);
     p.drawText(labelX + arrowSize + 3, labelY, area.width(), fm.height(),
                Qt::AlignLeft | Qt::AlignTop, rateText);
+}
 
-    if (n < 2 || yMax <= 0.0)
+void SpeedGraph::drawCurve(QPainter& p, const QRect& area, const std::deque<double>& samples,
+                           double yMax, const QColor& color)
+{
+    const int n = static_cast<int>(samples.size());
+    if (area.width() < 4 || area.height() < 4 || n < 2 || yMax <= 0.0)
         return;
 
     const double xStep = static_cast<double>(area.width()) / (n - 1);
@@ -254,17 +263,6 @@ void SpeedGraph::paintEvent(QPaintEvent* /*event*/)
     p.setPen(QPen(pal.border, 1));
     p.drawLine(r.left(), midY, r.right(), midY);
 
-    // Compute Y scales with minimum floor
-    double upMax = 0.0;
-    for (double v : m_upData)
-        upMax = std::max(upMax, v);
-    const double upScale = std::max(m_minUpScale, niceYMax(upMax));
-
-    double downMax = 0.0;
-    for (double v : m_downData)
-        downMax = std::max(downMax, v);
-    const double downScale = std::max(m_minDownScale, niceYMax(downMax));
-
     // Format current rate label with unit
     auto fmtRate = [](double val) -> QString {
         if (val >= 1000.0)
@@ -275,13 +273,36 @@ void SpeedGraph::paintEvent(QPaintEvent* /*event*/)
     const double curUp = m_upData.empty() ? 0.0 : m_upData.back();
     const double curDown = m_downData.empty() ? 0.0 : m_downData.back();
 
-    // Draw upload half (red, top) with ▲ arrow
-    drawHalf(p, upArea, m_upData, upScale, pal.upload, pal.text,
-             true, fmtRate(curUp));
+    // Upload half on top (red, ▲), download half below (green, ▼)
+    drawLabel(p, upArea, pal.upload, pal.text, true, fmtRate(curUp));
+    drawLabel(p, downArea, pal.download, pal.text, false, fmtRate(curDown));
 
-    // Draw download half (green, bottom) with ▼ arrow
-    drawHalf(p, downArea, m_downData, downScale, pal.download, pal.text,
-             false, fmtRate(curDown));
+    const qreal dpr = devicePixelRatioF();
+    const std::pair colors{pal.upload.rgba(), pal.download.rgba()};
+    if (m_curves.isNull() || m_curves.size() != (QSizeF(size()) * dpr).toSize()
+        || m_curves.devicePixelRatio() != dpr || m_curveColors != colors) {
+        m_curveColors = colors;
+        m_curves = QPixmap((QSizeF(size()) * dpr).toSize());
+        m_curves.setDevicePixelRatio(dpr);
+        m_curves.fill(Qt::transparent);
+        QPainter cp(&m_curves);
+        cp.setRenderHint(QPainter::Antialiasing, true);
+
+        // Compute Y scales with minimum floor
+        double upMax = 0.0;
+        for (double v : m_upData)
+            upMax = std::max(upMax, v);
+        const double upScale = std::max(m_minUpScale, niceYMax(upMax));
+
+        double downMax = 0.0;
+        for (double v : m_downData)
+            downMax = std::max(downMax, v);
+        const double downScale = std::max(m_minDownScale, niceYMax(downMax));
+
+        drawCurve(cp, upArea, m_upData, upScale, pal.upload);
+        drawCurve(cp, downArea, m_downData, downScale, pal.download);
+    }
+    p.drawPixmap(0, 0, m_curves);
 }
 
 } // namespace eMule

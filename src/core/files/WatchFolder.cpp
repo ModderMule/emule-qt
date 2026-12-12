@@ -6,11 +6,16 @@
 
 #include "files/SharedDirWatcher.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSet>
+#include <QThreadPool>
 #include <QTimer>
+
+#include <utility>
 
 namespace eMule {
 
@@ -35,6 +40,16 @@ QString uniqueIn(const QString& dir, const QString& fileName)
     return target.filePath(fileName + QStringLiteral(".dup"));
 }
 
+/// Top level only, never the two output folders: a scanner reading its own output
+/// re-adds every file forever. Size and mtime are read here. Pool-safe
+QFileInfoList listDrops(const QString& dir, const QString& pattern)
+{
+    QFileInfoList entries = QDir(dir).entryInfoList({pattern}, QDir::Files);
+    for (QFileInfo& info : entries)
+        info.stat();
+    return entries;
+}
+
 } // namespace
 
 WatchFolder::WatchFolder(QObject* parent)
@@ -42,7 +57,7 @@ WatchFolder::WatchFolder(QObject* parent)
     , m_rescan(new QTimer(this))
 {
     m_rescan->setInterval(kRescanMs);
-    connect(m_rescan, &QTimer::timeout, this, &WatchFolder::scan);
+    connect(m_rescan, &QTimer::timeout, this, &WatchFolder::scanLater);
 }
 
 WatchFolder::~WatchFolder() = default;
@@ -70,9 +85,10 @@ void WatchFolder::applyPreferences()
 
     // adds the watch off-thread; scan() does its own settle, so report fast
     m_watcher = new SharedDirWatcher(this);
-    m_watcher->setTimings(200, 1000, kRescanMs);
-    connect(m_watcher, &SharedDirWatcher::directoryChanged, this, &WatchFolder::scan);
-    connect(m_watcher, &SharedDirWatcher::overflow, this, &WatchFolder::scan);
+    // m_rescan polls already: not twice
+    m_watcher->setTimings(200, 1000, 0);
+    connect(m_watcher, &SharedDirWatcher::directoryChanged, this, &WatchFolder::scanLater);
+    connect(m_watcher, &SharedDirWatcher::overflow, this, &WatchFolder::scanLater);
     m_watcher->setRoots({m_dir});
     m_rescan->start();
 
@@ -86,12 +102,40 @@ void WatchFolder::scan()
 {
     if (m_dir.isEmpty() || !ready())
         return;
+    const QFileInfoList entries = listDrops(m_dir, pattern());
+    sift(entries, QDateTime::currentDateTimeUtc());
+}
 
-    // top level only, never the two output folders: a scanner reading its own output
-    // re-adds every file forever
-    const auto entries = QDir(m_dir).entryInfoList({pattern()}, QDir::Files);
+// ---------------------------------------------------------------------------
+// Private
+// ---------------------------------------------------------------------------
 
-    const QDateTime now = QDateTime::currentDateTimeUtc();
+void WatchFolder::scanLater()
+{
+    if (m_dir.isEmpty() || !ready())
+        return;
+    if (m_listing) {
+        m_listAgain = true;
+        return;
+    }
+    m_listing = true;
+    QThreadPool::globalInstance()->start([self = QPointer(this), dir = m_dir, filter = pattern()] {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QFileInfoList entries = listDrops(dir, filter);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, dir, now, entries = std::move(entries)] {
+            if (!self)
+                return;
+            self->m_listing = false;
+            if (self->m_dir == dir && self->ready())
+                self->sift(entries, now);
+            if (std::exchange(self->m_listAgain, false))
+                self->scanLater();
+        });
+    });
+}
+
+void WatchFolder::sift(const QFileInfoList& entries, const QDateTime& now)
+{
     QSet<QString> present;
 
     for (const QFileInfo& info : entries) {
@@ -124,10 +168,6 @@ void WatchFolder::scan()
     for (auto it = m_seen.begin(); it != m_seen.end();)
         it = present.contains(it.key()) ? std::next(it) : m_seen.erase(it);
 }
-
-// ---------------------------------------------------------------------------
-// Private
-// ---------------------------------------------------------------------------
 
 void WatchFolder::consume(const QString& path)
 {

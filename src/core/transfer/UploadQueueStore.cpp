@@ -15,6 +15,7 @@
 #include "net/PeerVetting.h"
 #include "prefs/Preferences.h"
 #include "transfer/UploadQueue.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
@@ -24,11 +25,18 @@
 #include <QFile>
 
 #include <algorithm>
+#include <limits>
 #include <ctime>
 
 namespace eMule {
 
 namespace {
+
+/// Seconds of a record as ms; a value past 49 days stays at the top instead of wrapping.
+uint32 toMs(uint32 seconds)
+{
+    return std::min(seconds, std::numeric_limits<uint32>::max() / 1000) * 1000;
+}
 
 /// Expiry is MAX_PURGEQUEUETIME (1 h) — deliberately the same constant
 /// findBestClientInQueue() already purges on, so a record we accept is one the queue would
@@ -71,6 +79,7 @@ bool QueuedClientRecord::isRestorable() const
 
 UploadQueueFile::Contents UploadQueueFile::read(const QString& path)
 {
+    BackgroundFileWriter::instance().flush(path);   // a queued save is newer
     Contents out;
 
     if (!QFile::exists(path))
@@ -156,67 +165,59 @@ bool UploadQueueFile::write(const QString& path,
                             const std::vector<QueuedClientRecord>& records,
                             uint32 savedAtUnix)
 {
-    const QString tmpPath = path + QStringLiteral(".tmp");
+    BackgroundFileWriter::instance().discard(path);   // an older save must not land after this
+    return BackgroundFileWriter::rotatingSave(theApp.commitFilesNow())(path, encode(records, savedAtUnix));
+}
 
-    try {
-        QFile::remove(tmpPath);
+void UploadQueueFile::writeLater(const QString& path, const std::vector<QueuedClientRecord>& records,
+                                 uint32 savedAtUnix)
+{
+    BackgroundFileWriter::instance().write(path, encode(records, savedAtUnix),
+                                           BackgroundFileWriter::rotatingSave(theApp.commitFilesNow()));
+}
 
-        {
-            SafeFile file;
-            if (!file.open(tmpPath, QIODevice::WriteOnly)) {
-                logWarning(QStringLiteral("uploadqueue.met: cannot write %1").arg(tmpPath));
-                return false;
-            }
+QByteArray UploadQueueFile::encode(const std::vector<QueuedClientRecord>& records, uint32 savedAtUnix)
+{
+    SafeMemFile file;
+    file.writeUInt8(kUploadQueueFileVersion);
+    file.writeUInt32(savedAtUnix);
+    file.writeUInt16(static_cast<uint16>(records.size()));
 
-            file.writeUInt8(kUploadQueueFileVersion);
-            file.writeUInt32(savedAtUnix);
-            file.writeUInt16(static_cast<uint16>(records.size()));
+    for (const QueuedClientRecord& rec : records) {
+        file.writeHash16(rec.userHash.data());
+        file.writeHash16(rec.reqUpFileId.data());
 
-            for (const QueuedClientRecord& rec : records) {
-                file.writeHash16(rec.userHash.data());
-                file.writeHash16(rec.reqUpFileId.data());
+        file.writeUInt32(rec.userIDHybrid);
+        file.writeUInt32(rec.userIPv4.isIPv4() ? rec.userIPv4.toNetworkUint32() : 0);
 
-                file.writeUInt32(rec.userIDHybrid);
-                file.writeUInt32(rec.userIPv4.isIPv4() ? rec.userIPv4.toNetworkUint32() : 0);
+        const std::array<uint8, 16> zero{};
+        const std::array<uint8, 16>& v6 =
+            rec.userIPv6.isIPv6() ? rec.userIPv6.ipv6Bytes() : zero;
+        file.write(v6.data(), static_cast<qint64>(v6.size()));
 
-                const std::array<uint8, 16> zero{};
-                const std::array<uint8, 16>& v6 =
-                    rec.userIPv6.isIPv6() ? rec.userIPv6.ipv6Bytes() : zero;
-                file.write(v6.data(), static_cast<qint64>(v6.size()));
+        file.writeUInt16(rec.userPort);
+        file.writeUInt32(rec.serverIP);
+        file.writeUInt16(rec.serverPort);
+        file.writeUInt16(rec.kadPort);
+        file.writeUInt16(rec.udpPort);
+        file.writeUInt8(rec.connectOptions);
+        file.writeUInt8(rec.kadVersion);
+        file.writeUInt8(rec.udpVer);
 
-                file.writeUInt16(rec.userPort);
-                file.writeUInt32(rec.serverIP);
-                file.writeUInt16(rec.serverPort);
-                file.writeUInt16(rec.kadPort);
-                file.writeUInt16(rec.udpPort);
-                file.writeUInt8(rec.connectOptions);
-                file.writeUInt8(rec.kadVersion);
-                file.writeUInt8(rec.udpVer);
+        file.writeUInt32(rec.waitedSeconds);
+        file.writeUInt32(rec.sinceLastRequestSeconds);
+        file.writeUInt32(rec.askedCount);
 
-                file.writeUInt32(rec.waitedSeconds);
-                file.writeUInt32(rec.sinceLastRequestSeconds);
-                file.writeUInt32(rec.askedCount);
+        file.writeString(rec.userName, UTF8Mode::Raw);
+        file.writeUInt32(rec.clientVersion);
+        file.writeUInt8(rec.emuleVersion);
+        file.writeUInt8(rec.compatibleClient);
 
-                file.writeString(rec.userName, UTF8Mode::Raw);
-                file.writeUInt32(rec.clientVersion);
-                file.writeUInt8(rec.emuleVersion);
-                file.writeUInt8(rec.compatibleClient);
-
-                file.writeUInt8(rec.hadSlot ? 1 : 0);
-                file.writeUInt32(rec.slotSeconds);
-                file.writeUInt64(rec.slotPayload);
-            }
-
-            commitAndReplace(file, tmpPath, path, theApp.commitFilesNow());
-        }
-    } catch (const std::exception& e) {
-        logError(QStringLiteral("uploadqueue.met: save failed (%1)")
-                     .arg(QString::fromUtf8(e.what())));
-        QFile::remove(tmpPath);
-        return false;
+        file.writeUInt8(rec.hadSlot ? 1 : 0);
+        file.writeUInt32(rec.slotSeconds);
+        file.writeUInt64(rec.slotPayload);
     }
-
-    return true;
+    return file.takeBuffer();
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +242,7 @@ void UploadQueueStore::process(UploadQueue* queue, const QString& path)
     const auto now = getTickCount();
     if (now - m_lastSaved > kQueueResaveTimeMs) {
         m_lastSaved = now;
-        static_cast<void>(save(queue, path));
+        UploadQueueFile::writeLater(path, collectRecords(queue), nowUnix());
     }
 }
 
@@ -343,7 +344,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         // to lastUpRequest — that really is "time since we last heard from them" — and not
         // to the wait time, since they were not queued while we were down. Relative order
         // among restored clients is preserved either way.
-        client->restoreWaitStartTime(rec.hadSlot && !resumeSlot ? 0 : rec.waitedSeconds * 1000);
+        client->restoreWaitStartTime(rec.hadSlot && !resumeSlot ? 0 : toMs(rec.waitedSeconds));
         client->setLastUpRequest(tickNow - uint64{sinceRequest} * 1000);
 
         // Mandatory: without an upload file, score() returns 0 *and* the queue's noFile
@@ -355,7 +356,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         // Must land in the queue on this same tick — ClientList::process() reaps any client
         // that is not socketed, transferring, or on the upload queue.
         const bool queued = resumeSlot
-            ? queue->addRestoredSlot(client, rec.slotSeconds * 1000,  rec.slotPayload)
+            ? queue->addRestoredSlot(client, toMs(rec.slotSeconds), rec.slotPayload)
             : queue->addRestoredClient(client);
         if (!queued) {
             clients->removeClient(client, QStringLiteral("upload queue restore rejected"));

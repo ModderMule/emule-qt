@@ -29,6 +29,9 @@
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
+#include <QPointer>
+#include <QThreadPool>
 #include <QFileInfo>
 
 
@@ -126,8 +129,9 @@ void UploadQueue::onBlockPacketsReady(UpDownClient* client, QByteArray fileId,
             // from a transferring one, and what startBlockReads() holds against its limit.
             client->addQueueSessionUploadAdded(pkt->statsPayload);
 
-            // EMSocket takes ownership via unique_ptr; copy from shared_ptr
-            sock->sendPacket(std::make_unique<Packet>(*pkt), false, pkt->statsPayload);
+            // made for this slot alone: its buffer (up to 180 KiB) moves to the socket
+            const uint32 payload = pkt->statsPayload;
+            sock->sendPacket(std::make_unique<Packet>(std::move(*pkt)), false, payload);
         }
     }
     if (const KnownFile* file = m_sharedFiles ? m_sharedFiles->getFileByID(id) : nullptr)
@@ -162,21 +166,32 @@ void UploadQueue::onReadError(UpDownClient* client, const QString& filePath,
 
     // Not MFC, which keeps offering a file that is gone until the user reloads: the
     // peer would queue up again, get a slot and fail the same way.
-    QString goneDir;
+    QString served;
     if (const KnownFile* file = m_sharedFiles ? m_sharedFiles->getFileByID(servedFileId(client))
                                               : nullptr;
-        file && !file->isPartFile() && !file->filePath().isEmpty()
-        && !QFileInfo::exists(file->filePath()))
+        file && !file->isPartFile() && !file->filePath().isEmpty())
     {
-        goneDir = QFileInfo(file->filePath()).absolutePath();
+        served = file->filePath();
     }
 
     // "IO/Other Error while creating data packet" — MFC srchybrid/UploadQueue.cpp:321-324.
     removeFromUploadQueue(client, QStringLiteral("IO error while creating data packet"));
 
     // Takes the file out of the share (or follows a move); onSharedFileRemoved() does the rest.
-    if (!goneDir.isEmpty())
-        m_sharedFiles->rescanDirectory(goneDir);
+    // Looked at on a worker: the drive that just failed a read can hang the stat too.
+    if (served.isEmpty())
+        return;
+    QThreadPool::globalInstance()->start([self = QPointer<UploadQueue>(this), served] {
+        if (QFileInfo::exists(served))
+            return;
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, served] {
+            if (self && self->m_sharedFiles)
+                self->m_sharedFiles->rescanDirectory(QFileInfo(served).absolutePath());
+        }, Qt::QueuedConnection);
+    });
 }
 
 // ===========================================================================
@@ -1645,8 +1660,13 @@ void UploadQueue::process()
     recycleDeadSlots(curTick);
 
     // Check if we should accept a new client
-    if (forceNewClient())
-        addUpNextClient();
+    // Nobody could take the slot: not again within a second unless the list changed
+    if ((curTick >= m_noCandidateUntil || m_waitingList.size() != m_noCandidateWaiting) && forceNewClient()) {
+        const std::size_t waiting = m_waitingList.size();
+        const bool none = !addUpNextClient() && m_waitingList.size() == waiting;
+        m_noCandidateUntil = none ? curTick + SEC2MS(1) : 0;
+        m_noCandidateWaiting = waiting;
+    }
 
     // Process each uploading client.
     //

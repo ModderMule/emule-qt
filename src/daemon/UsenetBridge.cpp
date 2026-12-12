@@ -4,6 +4,7 @@
 #include "UsenetBridge.h"
 
 #include "BandwidthCoordinator.h"
+#include "DownloadProgress.h"
 #include "Ed3kUploadsBridge.h"
 #include "IndexerQuery.h"
 #include "UsenetSession.h"
@@ -169,6 +170,25 @@ std::optional<SingleTransfer::Job> transferJob(const QString& itemId)
     return j;
 }
 
+void addProgress(DownloadProgress::Totals& totals)
+{
+    const auto* q = queue();
+    if (!q)
+        return;
+    using U = usenet::UsenetItemStatus;
+    for (const auto* item : q->items()) {
+        if (item->status == U::Paused || item->status == U::Complete)
+            continue;   // before the segments are summed
+        const qint64 size = std::max<qint64>(0, item->totalEncodedBytes());
+        totals.size += size;
+        totals.done += std::clamp<qint64>(item->doneEncodedBytes(), 0, size);
+        if (item->status == U::Downloading && q->itemRate(item->id) > 0)
+            totals.transferring += q->itemServers(item->id).size();
+        if (item->status == U::Failed)
+            ++totals.errors;
+    }
+}
+
 bool transferControl(const QString& itemId, int action, qint64 value)
 {
     auto* q = queue();
@@ -196,6 +216,29 @@ QStringList jobIds(bool downloadingOnly)
                 out << item->id;
     return out;
 }
+
+namespace {
+
+/// Size of a published file, read again after 30 s: a list push stats no finished release
+/// each time. Core thread
+qint64 publishedSize(const QString& path)
+{
+    struct Seen {
+        qint64 size = 0;
+        qint64 at = 0;
+    };
+    static QHash<QString, Seen> s_seen;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (const auto it = s_seen.constFind(path); it != s_seen.constEnd() && qAbs(now - it->at) < 30)
+        return it->size;
+    if (s_seen.size() >= 1000)
+        s_seen.clear();
+    const qint64 size = QFileInfo(path).size();
+    s_seen.insert(path, {size, now});
+    return size;
+}
+
+} // namespace
 
 QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
 {
@@ -226,11 +269,7 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
         if (name.isEmpty())
             name = info.subject;
 
-        int done = 0;
-        for (qsizetype b = 0; b < st.done.size(); ++b) {
-            if (st.done.testBit(b))
-                ++done;
-        }
+        const int done = int(st.done.count(true));
         const int total = int(info.segments.size());
         const qint64 encoded = info.encodedBytes();
         const qint64 fileProgress = i < progress.size() ? progress.at(i) : st.doneEncodedBytes(info);
@@ -313,7 +352,7 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
             {QStringLiteral("name"),    fi.fileName()},
             {QStringLiteral("path"),    path},
             {QStringLiteral("relPath"), rel},
-            {QStringLiteral("size"),    static_cast<qint64>(fi.size())},
+            {QStringLiteral("size"),    publishedSize(path)},
         });
     }
 
@@ -387,11 +426,7 @@ QCborMap itemDetailsToCbor(const usenet::UsenetQueueItem& item)
 
         QCborMap f = i < base.size() ? base.at(i).toMap() : QCborMap{};
 
-        int done = 0;
-        for (qsizetype b = 0; b < st.done.size(); ++b) {
-            if (st.done.testBit(b))
-                ++done;
-        }
+        const int done = int(st.done.count(true));
 
         QCborArray groups;
         for (const QString& g : info.groups)
@@ -610,6 +645,7 @@ struct PreviewEntry {
 using PreviewSlot = PreviewPending PreviewEntry::*;
 constexpr qint64 kPreviewKeepSecs = 3 * 3600;
 constexpr int kPreviewMaxEntries = 32;
+constexpr qint64 kPreviewMaxBytes = 64 * 1024 * 1024;   ///< NZB text held; the newest always stays
 
 QHash<QString, PreviewEntry>& previewEntries()
 {
@@ -617,7 +653,7 @@ QHash<QString, PreviewEntry>& previewEntries()
     return entries;
 }
 
-void prunePreviewEntries()
+void prunePreviewEntries(const QString& newest)
 {
     auto& entries = previewEntries();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
@@ -627,14 +663,18 @@ void prunePreviewEntries()
         else
             ++it;
     }
+    qint64 bytes = 0;
+    for (const PreviewEntry& e : std::as_const(entries))
+        bytes += e.nzb.size();
     // oldest idle first
-    while (entries.size() > kPreviewMaxEntries) {
+    while (entries.size() > kPreviewMaxEntries || bytes > kPreviewMaxBytes) {
         auto oldest = entries.end();
         for (auto it = entries.begin(); it != entries.end(); ++it)
-            if (!it->busy() && (oldest == entries.end() || it->at < oldest->at))
+            if (!it->busy() && it.key() != newest && (oldest == entries.end() || it->at < oldest->at))
                 oldest = it;
         if (oldest == entries.end())
             break;
+        bytes -= oldest->nzb.size();
         entries.erase(oldest);
     }
 }
@@ -647,7 +687,7 @@ QString rememberPreviewNzb(const QByteArray& data)
     if (entry.nzb.isEmpty())
         entry.nzb = data;
     entry.at = QDateTime::currentSecsSinceEpoch();
-    prunePreviewEntries();
+    prunePreviewEntries(token);
     return token;
 }
 

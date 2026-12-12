@@ -27,7 +27,9 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QHash>
 #include <QHttpServer>
 #include <QHttpServerRequest>
 #include <QHttpServerResponse>
@@ -148,18 +150,43 @@ constexpr qint64 kEtaInfinite = 8640000;
     return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(file.fileHash()), 16).toHex());
 }
 
+/// Preferences::incomingDirForCategory stats the folder: a list of rows asks once per
+/// category, held for 2 s. Core thread
+[[nodiscard]] QString incomingDirOf(int category)
+{
+    struct Known {
+        QString configured;
+        QString global;
+        QString dir;
+        QElapsedTimer age;
+    };
+    static QHash<int, Known> s_known;
+    const QString configured = thePrefs.category(category).incomingPath;
+    if (configured.isEmpty())
+        return thePrefs.incomingDir();
+    Known& k = s_known[category];
+    if (const QString global = thePrefs.incomingDir();
+        !k.age.isValid() || k.age.hasExpired(2000) || k.configured != configured || k.global != global) {
+        k.configured = configured;
+        k.global = global;
+        k.dir = thePrefs.incomingDirForCategory(category);
+        k.age.start();
+    }
+    return k.dir;
+}
+
 [[nodiscard]] QString savePathOf(const PartFile& file)
 {
     if (file.status() == PartFileStatus::Complete)
         return QDir::toNativeSeparators(QFileInfo(file.filePath()).absolutePath());
-    return QDir::toNativeSeparators(thePrefs.incomingDirForCategory(int(file.category())));
+    return QDir::toNativeSeparators(incomingDirOf(int(file.category())));
 }
 
 [[nodiscard]] QString contentPathOf(const PartFile& file)
 {
     if (file.status() == PartFileStatus::Complete)
         return QDir::toNativeSeparators(file.filePath());
-    return QDir::toNativeSeparators(thePrefs.incomingDirForCategory(int(file.category())) + u'/' + file.fileName());
+    return QDir::toNativeSeparators(incomingDirOf(int(file.category())) + u'/' + file.fileName());
 }
 
 } // namespace

@@ -27,6 +27,8 @@ struct KadContactRow {
     uint8_t type = 0;
     bool ipVerified = false;
     bool bootstrap = false;
+
+    [[nodiscard]] bool operator==(const KadContactRow&) const = default;
 };
 
 /// Table model backing the Kad contacts tree view.

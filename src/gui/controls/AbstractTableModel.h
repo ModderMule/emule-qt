@@ -14,12 +14,16 @@
 /// `QAbstractTableModel::staticMetaObject`, so concrete subclasses compile with
 /// `Q_OBJECT` intact and keep their `tr()` context and `qobject_cast` support.
 
+#include "controls/ChangedRows.h"
+
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QSet>
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <numeric>
 #include <type_traits>
 #include <utility>
@@ -125,20 +129,28 @@ public:
             while (end < rows.size() && !oldKeys.contains(keyOf(rows[end])))
                 ++end;
             this->beginInsertRows({}, static_cast<int>(i), static_cast<int>(end - 1));
-            for (size_t k = i; k < end; ++k) {
-                arrived[k] = true;
-                m_rows.insert(m_rows.begin() + static_cast<std::ptrdiff_t>(k), std::move(rows[k]));
-            }
+            std::fill(arrived.begin() + std::ptrdiff_t(i), arrived.begin() + std::ptrdiff_t(end), true);
+            m_rows.insert(m_rows.begin() + std::ptrdiff_t(i), std::make_move_iterator(rows.begin() + std::ptrdiff_t(i)),
+                          std::make_move_iterator(rows.begin() + std::ptrdiff_t(end)));
             this->endInsertRows();
             i = end;
         }
 
-        // 4. survivors' values
-        for (size_t i = 0; i < rows.size(); ++i)
-            if (!arrived[i])
-                m_rows[i] = std::move(rows[i]);
-        emit this->dataChanged(this->index(0, 0),
-                               this->index(rowCount() - 1, columnCount() - 1));
+        // 4. survivors' values; only what differs is announced (a Row with operator==)
+        ChangedRows changed;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (arrived[i])
+                continue;
+            if constexpr (std::equality_comparable<Row>) {
+                if (m_rows[i] == rows[i])
+                    continue;
+            }
+            m_rows[i] = std::move(rows[i]);
+            changed.add(static_cast<int>(i));
+        }
+        changed.flush([this](int first, int last) {
+            emit this->dataChanged(this->index(first, 0), this->index(last, columnCount() - 1));
+        });
     }
 
     /// Remove all rows (full reset). No-op when already empty.

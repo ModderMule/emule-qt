@@ -9,6 +9,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "dialogs/Ed3kSellDialogs.h"
+#include "utils/SortHold.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/DialogSizing.h"
 #include "utils/SharedFilesFetch.h"
@@ -256,6 +257,11 @@ void Ed3kOwnSetDialog::populateSharedFiles()
         if (!ok)
             return;
         const QSet<QString> pre(m_preselected.cbegin(), m_preselected.cend());
+        // one sort each, not one per file
+        SortHold sharedHold(m_sharedTree);
+        SortHold setHold(m_setTree);
+        sharedHold.hold();
+        setHold.hold();
         for (const auto& v : rows) {
             const QCborMap m = v.toMap();
             // part files are no member (a set lists complete files)
@@ -270,25 +276,21 @@ void Ed3kOwnSetDialog::populateSharedFiles()
             else
                 m_sharedTree->addTopLevelItem(item);
         }
+        sharedHold.release();
+        setHold.release();
         updateLabels();
     });
 }
 
 void Ed3kOwnSetDialog::addToSet()
 {
-    for (auto* item : m_sharedTree->selectedItems()) {
-        m_sharedTree->takeTopLevelItem(m_sharedTree->indexOfTopLevelItem(item));
-        m_setTree->addTopLevelItem(item);
-    }
+    moveSelectedRows(m_sharedTree, m_setTree);
     updateLabels();
 }
 
 void Ed3kOwnSetDialog::removeFromSet()
 {
-    for (auto* item : m_setTree->selectedItems()) {
-        m_setTree->takeTopLevelItem(m_setTree->indexOfTopLevelItem(item));
-        m_sharedTree->addTopLevelItem(item);
-    }
+    moveSelectedRows(m_setTree, m_sharedTree);
     updateLabels();
 }
 

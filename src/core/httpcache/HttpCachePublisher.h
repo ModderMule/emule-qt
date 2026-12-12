@@ -135,6 +135,9 @@ private:
     // Private helpers live after the public interface, per the house style.
     void fail(const QString& reason, HttpCachePublishStage stage = HttpCachePublishStage::Local,
               int httpStatus = 0, int retryAfterSeconds = 0);
+    /// Uploads what readAndEncrypt() made.
+    void post(const QUrl& url, const QByteArray& cipher, const QByteArray& sha,
+              const QByteArray& key, const QByteArray& iv);
     void onReplyFinished();
 
     /// Read the part and encrypt it. Empty on any failure.

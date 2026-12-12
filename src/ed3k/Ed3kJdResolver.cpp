@@ -1441,6 +1441,7 @@ void Ed3kJdResolver::readPendingVersion()
         if (m_pendingZip == zip)   // still the one waiting
             notePendingVersion(*rev);
     });
+    m_versionReads.removeIf([](const QPointer<QThread>& r) { return r.isNull(); });   // done ones
     m_versionReads.append(t);
     t->start(QThread::LowPriority);
 }

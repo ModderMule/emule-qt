@@ -82,6 +82,11 @@ private:
     [[nodiscard]] QUrl dbIpUrl(int monthsBack) const;
     void startRequest(const QUrl& url);
     void onDownloaded(const HttpFileDownload::Result& r);
+    /// Written and checked as <target>.new. Any thread.
+    [[nodiscard]] static bool stageDatabase(const QString& target, const QByteArray& mmdb, QString& error);
+    /// Swaps <target>.new in.
+    [[nodiscard]] bool swapIn(const QString& target, QString& error);
+    void onStaged(const HttpFileDownload::Result& r, const QString& target, bool staged, QString error);
     void finish(bool ok, const QString& message, bool routine = false);   ///< routine: debug log only
     [[nodiscard]] bool installDatabase(const QByteArray& mmdb, QString& error);
 

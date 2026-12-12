@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -32,6 +33,25 @@
 
 namespace eMule {
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
+QList<MountEntry> mountEntries()
+{
+    QList<MountEntry> out;
+    // getfsstat, not getmntinfo: that one fills a static buffer, not thread safe
+    const int n = ::getfsstat(nullptr, 0, MNT_NOWAIT);
+    if (n <= 0)
+        return out;
+    std::vector<struct statfs> buf(std::size_t(n) + 4);
+    const int got = ::getfsstat(buf.data(), int(buf.size() * sizeof(struct statfs)), MNT_NOWAIT);
+    for (int i = 0; i < got; ++i) {
+        const struct statfs& m = buf[std::size_t(i)];
+        out.append({QFile::decodeName(m.f_mntonname), QByteArray(m.f_mntfromname),
+                    QByteArray(m.f_fstypename), std::uint64_t(m.f_flags)});
+    }
+    return out;
+}
+#endif
+
 namespace {
 
 /// Mount points from the kernel's table, longest first. Read without touching any disk
@@ -45,20 +65,14 @@ QStringList mountPoints()
     static constexpr qint64 kRefreshMs = 2000;
     static QMutex mutex;
     static QStringList cached;
-    static qint64 readAtMs = -kRefreshMs;
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    static QElapsedTimer readAt;   // monotonic: a clock set back must not freeze the table
     QMutexLocker locker(&mutex);
-    if (nowMs - readAtMs < kRefreshMs)
+    if (readAt.isValid() && readAt.elapsed() < kRefreshMs)
         return cached;
     QStringList points;
 #if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD)
-    // getfsstat, not getmntinfo: that one fills a static buffer, not thread safe
-    if (const int n = ::getfsstat(nullptr, 0, MNT_NOWAIT); n > 0) {
-        std::vector<struct statfs> buf(std::size_t(n) + 4);
-        const int got = ::getfsstat(buf.data(), int(buf.size() * sizeof(struct statfs)), MNT_NOWAIT);
-        for (int i = 0; i < got; ++i)
-            points << QFile::decodeName(buf[std::size_t(i)].f_mntonname);
-    }
+    for (const MountEntry& m : mountEntries())
+        points << m.path;
 #else
     QFile f(QStringLiteral("/proc/self/mounts"));
     if (f.open(QIODevice::ReadOnly)) {
@@ -72,11 +86,14 @@ QStringList mountPoints()
             out.reserve(mp.size());
             for (qsizetype i = 0; i < mp.size(); ++i) {
                 if (mp.at(i) == '\\' && i + 3 < mp.size()) {
-                    out.append(char(mp.mid(i + 1, 3).toInt(nullptr, 8)));
-                    i += 3;
-                } else {
-                    out.append(mp.at(i));
+                    bool ok = false;
+                    if (const int c = mp.mid(i + 1, 3).toInt(&ok, 8); ok) {
+                        out.append(char(c));
+                        i += 3;
+                        continue;
+                    }
                 }
+                out.append(mp.at(i));
             }
             points << QFile::decodeName(out);
         }
@@ -84,7 +101,7 @@ QStringList mountPoints()
 #endif
     std::ranges::sort(points, [](const QString& a, const QString& b) { return a.size() > b.size(); });
     cached = points;
-    readAtMs = nowMs;
+    readAt.start();
     return cached;
 #endif
 }
@@ -446,7 +463,9 @@ bool preallocateFile(QFile& file, std::uint64_t size)
     store.fst_flags = F_ALLOCATEALL;   // contiguous was too much to ask
     return fcntl(file.handle(), F_PREALLOCATE, &store) != -1;
 #elif defined(Q_OS_LINUX)
-    return posix_fallocate(file.handle(), 0, static_cast<off_t>(size)) == 0;
+    // fallocate, not posix_fallocate: that one writes zeroes over the whole file where the
+    // file system cannot reserve (FAT, SMB, FUSE), minutes on a large one
+    return ::fallocate(file.handle(), 0, 0, static_cast<off_t>(size)) == 0;
 #else
     return false;
 #endif

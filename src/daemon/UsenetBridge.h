@@ -31,6 +31,10 @@ class QObject;
 
 namespace eMule {
 
+namespace DownloadProgress {
+struct Totals;
+}
+
 namespace usenet {
 class UsenetQueue;
 class UsenetQueueItem;
@@ -54,6 +58,8 @@ void appendDownloading(QCborArray& out, const QString& itemId);
 
 /// Queue item @p itemId as a Transfers row in single transfer mode (SingleTransfer); nullopt: none.
 [[nodiscard]] std::optional<SingleTransfer::Job> transferJob(const QString& itemId);
+/// Adds every unfinished, unpaused release to @p totals in one pass (DownloadProgress).
+void addProgress(DownloadProgress::Totals& totals);
 /// SingleTransfer::control on Queue item @p itemId. False: not done.
 bool transferControl(const QString& itemId, int action, qint64 value);
 /// Item ids; @p downloadingOnly: those fetching now (not paused, not complete), what

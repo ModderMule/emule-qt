@@ -11,9 +11,11 @@
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
 #include "transfer/DownloadQueue.h"
+#include "utils/DiskLoadLimiter.h"
 #include "utils/Log.h"
 #include "utils/SafeFile.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -65,6 +67,7 @@ void AICHSyncThread::setPurgeSource(KnownFileList* knownFiles)
 
 void AICHSyncThread::run()
 {
+    DiskLoadLimiter::lowerThisThread();   // as the hash workers
     if (isClosing() || !loadIndex())
         return;
 
@@ -365,7 +368,7 @@ void AICHSyncThread::applyStoredHashSets(const std::vector<KnownFile*>& files, s
             if (set->loadHashSet())
                 l.set = std::move(set);
         }
-        QMetaObject::invokeMethod(self.data(), [self, loads, done = std::move(done)] {
+        QMetaObject::invokeMethod(qApp, [self, loads, done = std::move(done)] {
             if (!self)
                 return;
             // by hash, not by pointer: unshared or replaced meanwhile

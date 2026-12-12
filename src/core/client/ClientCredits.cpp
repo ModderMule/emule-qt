@@ -22,6 +22,7 @@
 #include <openssl/x509.h>
 #include <openssl/err.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -272,7 +273,7 @@ void ClientCreditsList::loadListAsync(const QString& filePath, QObject* context,
     QPointer<QObject> alive(context);
     QThreadPool::globalInstance()->start([this, alive, filePath, done = std::move(done)]() mutable {
         auto records = std::make_shared<std::optional<std::vector<CreditStruct>>>(readRecords(filePath));
-        QMetaObject::invokeMethod(alive.data(), [this, alive, records, done = std::move(done)] {
+        QMetaObject::invokeMethod(qApp, [this, alive, records, done = std::move(done)] {
             if (!alive)
                 return;
             if (*records)
@@ -299,11 +300,12 @@ bool ClientCreditsList::saveList(const QString& filePath) const
             ++count;
     }
     file.writeUInt32(count);
+    file.reserve(qint64(count) * qint64(sizeof(CreditStruct)) + 8);
     for (auto& [key, credit] : m_clients) {
         if (credit->uploadedTotal() || credit->downloadedTotal())
             file.write(&credit->m_credits, sizeof(CreditStruct));
     }
-    BackgroundFileWriter::instance().write(filePath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
+    BackgroundFileWriter::instance().write(filePath, file.takeBuffer(), BackgroundFileWriter::rotatingSave(theApp.commitFilesNow()));
     return true;
 }
 

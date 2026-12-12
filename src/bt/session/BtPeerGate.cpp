@@ -11,6 +11,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -154,8 +155,13 @@ struct BtPeerGate::State {
     std::mutex mutex;
     std::map<lt::info_hash_t, std::weak_ptr<GateTorrent>> torrents;
     std::vector<lt::info_hash_t> strict;
-    /// one flag per torrent, shared by its gate and its ut_pex
-    std::vector<std::pair<lt::info_hash_t, std::weak_ptr<std::atomic<bool>>>> flags;
+    /// one flag per torrent, shared by its gate and its ut_pex; by each hash it has
+    /// (was: one list scanned per torrent added: T^2 at start)
+    using WeakFlag = std::weak_ptr<std::atomic<bool>>;
+    std::unordered_map<lt::sha1_hash, WeakFlag> flagsV1;
+    std::unordered_map<lt::sha256_hash, WeakFlag> flagsV2;
+    std::size_t pruneFlagsAt = 64;
+    std::size_t pruneTorrentsAt = 64;
 
     [[nodiscard]] bool isStrict(const lt::info_hash_t& h) const
     {
@@ -164,14 +170,32 @@ struct BtPeerGate::State {
     /// under mutex
     [[nodiscard]] StrictFlag flagOf(const lt::info_hash_t& h)
     {
-        std::erase_if(flags, [](const auto& e) { return e.second.expired(); });
-        for (const auto& [fh, weak] : flags)
-            if (same(fh, h))
-                if (auto f = weak.lock())
-                    return f;
-        auto f = std::make_shared<std::atomic<bool>>(isStrict(h));
-        flags.emplace_back(h, f);
+        if (flagsV1.size() + flagsV2.size() >= pruneFlagsAt) {
+            const auto gone = [](const auto& e) { return e.second.expired(); };
+            std::erase_if(flagsV1, gone);
+            std::erase_if(flagsV2, gone);
+            pruneFlagsAt = 2 * (flagsV1.size() + flagsV2.size()) + 64;
+        }
+        StrictFlag f = knownFlag(h);
+        if (!f)
+            f = std::make_shared<std::atomic<bool>>(isStrict(h));
+        if (h.has_v1())
+            flagsV1[h.v1] = f;
+        if (h.has_v2())
+            flagsV2[h.v2] = f;
         return f;
+    }
+    /// under mutex; null: none
+    [[nodiscard]] StrictFlag knownFlag(const lt::info_hash_t& h) const
+    {
+        if (h.has_v1())
+            if (const auto it = flagsV1.find(h.v1); it != flagsV1.end())
+                if (auto f = it->second.lock())
+                    return f;
+        if (h.has_v2())
+            if (const auto it = flagsV2.find(h.v2); it != flagsV2.end())
+                return it->second.lock();
+        return {};
     }
 };
 
@@ -185,7 +209,10 @@ public:
     {
         std::scoped_lock lock(m_state->mutex);
         auto t = std::make_shared<GateTorrent>(m_state->flagOf(h.info_hashes()));
-        std::erase_if(m_state->torrents, [](const auto& e) { return e.second.expired(); });
+        if (m_state->torrents.size() >= m_state->pruneTorrentsAt) {
+            std::erase_if(m_state->torrents, [](const auto& e) { return e.second.expired(); });
+            m_state->pruneTorrentsAt = 2 * m_state->torrents.size() + 64;
+        }
         m_state->torrents[h.info_hashes()] = t;
         return t;
     }
@@ -244,9 +271,13 @@ void BtPeerGate::setStrict(const lt::info_hash_t& hashes, bool on) const
     std::erase_if(m_state->strict, [&hashes](const lt::info_hash_t& s) { return same(s, hashes); });
     if (on)
         m_state->strict.push_back(hashes);
-    for (const auto& [h, weak] : m_state->flags)
-        if (same(h, hashes))
-            if (const auto f = weak.lock())
+    if (hashes.has_v1())
+        if (const auto it = m_state->flagsV1.find(hashes.v1); it != m_state->flagsV1.end())
+            if (const auto f = it->second.lock())
+                f->store(on);
+    if (hashes.has_v2())
+        if (const auto it = m_state->flagsV2.find(hashes.v2); it != m_state->flagsV2.end())
+            if (const auto f = it->second.lock())
                 f->store(on);
 }
 

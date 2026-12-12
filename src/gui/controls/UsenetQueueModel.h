@@ -123,6 +123,8 @@ struct UsenetFileRow {
 
     /// An archive or disc image the Archive Preview can list.
     bool archive = false;
+
+    [[nodiscard]] bool operator==(const UsenetFileRow&) const = default;
 };
 
 /// One file the release actually put on disk, as the daemon resolved it.
@@ -137,6 +139,8 @@ struct UsenetPublishedFile {
     /// remote core. Empty when the file landed outside it, which no URL can reach.
     QString relPath;
     qint64  size = 0;
+
+    [[nodiscard]] bool operator==(const UsenetPublishedFile&) const = default;
 };
 
 struct UsenetItemRow {
@@ -211,6 +215,8 @@ struct UsenetItemRow {
     /// The release's bar: its files laid end to end by size. Built once per
     /// decode by usenetRowFromCbor(), not per paint.
     QByteArray bar;
+
+    [[nodiscard]] bool operator==(const UsenetItemRow&) const = default;
 };
 
 /// Mirrors usenet::UsenetItemStatus. Read as an int off the wire, because the GUI
@@ -333,7 +339,8 @@ private:
     [[nodiscard]] int rowOf(const QString& id) const;
     /// Apply @p incoming to top-level @p row; file rows inserted/removed, never a reset
     /// (a reset swallows a double click and collapses the tree).
-    void updateRow(int row, const UsenetItemRow& incoming);
+    /// @return the parent row changed; its own dataChanged() is the caller's.
+    bool updateRow(int row, const UsenetItemRow& incoming);
 
     /// Where a release stands, as an order rather than a word. The enum above is
     /// wire order and reads as nonsense in a column; this is the same

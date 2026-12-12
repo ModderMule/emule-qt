@@ -1387,7 +1387,7 @@ void tst_WebServer::friendsLifecycle()
     if (resp.statusCode == 200) {
         auto addedFriend = resp.json.object();
         QVERIFY(addedFriend.contains(QStringLiteral("name")));
-        QVERIFY(QFile::exists(friendsMet));
+        QTRY_VERIFY(QFile::exists(friendsMet));
 
         resp = sendRequest(QByteArrayLiteral("GET"),
                            QStringLiteral("/api/v1/friends"));
@@ -5369,7 +5369,7 @@ void tst_WebServer::webUi_friendsAddAndRemove()
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
             (QStringLiteral("w=messages&op=addfriend&name=Al%3Ci%3E&hash=") + hash).toLatin1(), kForm);
     QCOMPARE(m_friendList->count(), before + 1);
-    QVERIFY(QFile::exists(friendsDir.filePath(QStringLiteral("emfriends.met"))));
+    QTRY_VERIFY(QFile::exists(friendsDir.filePath(QStringLiteral("emfriends.met"))));
     QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=messages").arg(ses)).contains(QStringLiteral("Al&lt;i&gt;")));
     // neither hash nor address: refused
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=messages&op=addfriend&name=x", kForm);

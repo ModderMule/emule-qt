@@ -1011,7 +1011,8 @@ void SharedFileList::saveSharedFilesConfig() const
 void SharedFileList::purgeUnseenEntries(time_t cutoff, QHash<QString, time_t> recordSeen)
 {
     const QString storePath = QDir(thePrefs.configDir()).filePath(QStringLiteral("sharedfiles_missing.dat"));
-    diskWorker()->run(QStringLiteral("singles"),
+    // own lane: a stats request on "singles" would replace it
+    diskWorker()->run(QStringLiteral("purge-singles"),
         [this, cutoff, storePath, recordSeen = std::move(recordSeen),
          shared = m_singleSharedFiles, excluded = m_singleExcludedFiles]() -> ShareDiskApply {
             QHash<QString, time_t> missingSince;

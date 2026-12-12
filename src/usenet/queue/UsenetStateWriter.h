@@ -10,9 +10,10 @@
 ///
 /// Now the queue posts a snapshot (cheap: every member is implicitly shared Qt
 /// data) and this thread writes it. Per item, only the newest snapshot is kept,
-/// and saves are debounced to one per kMinIntervalMs. A remove is never delayed
+/// and saves are debounced to one per kMinIntervalMs, longer for a large NZB (the file
+/// holds every message ID: megabytes of YAML for some progress bits). A remove is never delayed
 /// and runs in posting order, so a pending save cannot resurrect a removed item.
-/// The crash window is at most ~1 s of progress bits; the bytes are on disk and
+/// The crash window is ~1 s of progress bits (kMaxIntervalMs at most); the bytes are on disk and
 /// those articles are simply fetched again.
 
 #include "queue/UsenetQueueItem.h"
@@ -32,6 +33,9 @@ namespace eMule::usenet {
 class UsenetStateWriter {
 public:
     static constexpr int kMinIntervalMs = 1000;
+    static constexpr int kMaxIntervalMs = 10'000;
+    /// Articles for which the interval grows by a second.
+    static constexpr int kArticlesPerSecond = 10'000;
 
     UsenetStateWriter();
     ~UsenetStateWriter();
@@ -60,6 +64,7 @@ private:
     void run(std::stop_token stop);
     [[nodiscard]] qint64 dueAtMs(const QString& id, const Pending& p) const;
     [[nodiscard]] static qint64 nowMs();
+    [[nodiscard]] static qint64 intervalMs(const UsenetQueueItem& item);
 
     mutable std::mutex m_mutex;
     std::condition_variable_any m_wake;

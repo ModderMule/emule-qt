@@ -130,6 +130,7 @@ private:
     int m_bundledRevision = 0;
     bool m_backgroundReads = false;
     quint64 m_bundledGen = 0;
+    QList<QThread*> m_oldReads;         ///< of zips set before, still running
     QThread* m_bundledRead = nullptr;   ///< reading the bundled zip's revision
     QThread* m_zipCheck = nullptr;      ///< checking a fetched zip
     quint64 m_checkGen = 0;             ///< stop() drops a zip check in flight

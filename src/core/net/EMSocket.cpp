@@ -603,8 +603,11 @@ void EMSocket::sendPacket(std::unique_ptr<Packet> packet, bool controlPacket,
         send(1024, 0, true);
         scheduleRetryIfNeeded();
     } else if (controlPacket) {
-        // Schedule send on the socket's thread via QTimer.
+        // Schedule send on the socket's thread via QTimer; one for all packets queued by then.
+        if (m_controlSendQueued.exchange(true))
+            return;
         QTimer::singleShot(0, this, [this] {
+            m_controlSendQueued = false;
             if (m_conState.load(std::memory_order_acquire) == EMSState::Connected) {
                 send(1024 * 64, 0, true);
                 scheduleRetryIfNeeded();

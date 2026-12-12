@@ -9,6 +9,7 @@
 
 #include <QLoggingCategory>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #ifdef Q_OS_WIN
@@ -27,6 +28,7 @@ private slots:
     void addIPRange_basic();
     void removeRanges_byStart();
     void loadFromFile_filterDat();
+    void loadFromDefaultFileAsync_parsesOnAWorker();
     void loadFromFile_peerGuardian();
     void loadFromFile_nonexistent();
     void loadFromFile_commentsIgnored();
@@ -81,6 +83,23 @@ void tst_IPFilter::removeRanges_byStart()
     QCOMPARE(filter.entries().front().start, 0x0B000000u);
     QVERIFY(filter.isFiltered(htonl(0x0B000001), 127));
     QVERIFY(!filter.isFiltered(htonl(0x0A000001), 127));
+}
+
+// parsed on a worker, the ranges taken in on this thread with the same signals
+void tst_IPFilter::loadFromDefaultFileAsync_parsesOnAWorker()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QFile::copy(eMule::testing::testDataDir() + QStringLiteral("/ipfilter_sample.dat"),
+                        dir.filePath(QStringLiteral("ipfilter.dat"))));
+    IPFilter filter;
+    QSignalSpy loaded(&filter, &IPFilter::filterLoaded);
+    int entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QCOMPARE(filter.entryCount(), 0);   // not on this thread
+    QTRY_COMPARE(entries, 3);
+    QCOMPARE(filter.entryCount(), 3);
+    QCOMPARE(loaded.count(), 1);
 }
 
 void tst_IPFilter::loadFromFile_filterDat()

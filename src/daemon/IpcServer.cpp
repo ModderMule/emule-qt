@@ -191,6 +191,14 @@ bool IpcServer::hasReadyClient() const
     return std::ranges::any_of(m_clients, [](const auto& h) { return h->isHandshaked(); });
 }
 
+bool IpcServer::hasSubscriber(Ipc::IpcMsgType type) const
+{
+    const int group = Ipc::pushGroupOf(type);
+    return std::ranges::any_of(m_clients, [group](const auto& handler) {
+        return handler->isHandshaked() && (group == 0 || (handler->subscriptionMask() & group) != 0);
+    });
+}
+
 int IpcServer::clientCount() const
 {
     return static_cast<int>(m_clients.size());

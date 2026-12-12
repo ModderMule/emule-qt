@@ -18,6 +18,7 @@
 /// Consumed files are moved, never deleted.
 
 #include <QDateTime>
+#include <QFileInfoList>
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -45,7 +46,8 @@ public:
 
     /// Re-read wantedDir() and start or stop accordingly. At startup and on every settings save.
     void applyPreferences();
-    /// Scan now. Also the whole of what the timer and the watcher do, so a test never waits.
+    /// Scan now, listing here. The timer and the watcher do the same with the listing on the
+    /// pool (scanLater), so a test never waits.
     void scan();
 
     [[nodiscard]] QString directory() const { return m_dir; }
@@ -81,6 +83,9 @@ private:
         int attempts = 0;
     };
 
+    /// A listing taken at @p now: settle, then consume.
+    void sift(const QFileInfoList& entries, const QDateTime& now);
+    void scanLater();
     void consume(const QString& path);
     void fileTo(const QString& path, const char* subdir);
     void stopWatching();
@@ -90,6 +95,8 @@ private:
     QTimer* m_rescan = nullptr;
     /// Keyed by absolute path.
     QHash<QString, Sighting> m_seen;
+    bool m_listing = false;      ///< a listing is on the pool
+    bool m_listAgain = false;    ///< asked for meanwhile
 };
 
 } // namespace eMule

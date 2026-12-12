@@ -502,6 +502,7 @@ private:
     /// starved every other reply on the socket for over a second at a time.
     QTimer* m_resultRefreshTimer = nullptr;
     QTimer* m_saveTimer = nullptr;
+    qint64 m_lastSaveMs = 0;   ///< what the last saveSearches() took
     QTimer* m_loadMoreTimer = nullptr;   ///< loadMoreIfAtEnd() after the view's layout
     /// saveSearches() is a no-op until loadSearches() ran, or an early quit would
     /// overwrite the stored tabs with an empty list.

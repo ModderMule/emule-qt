@@ -324,13 +324,13 @@ bool RoutingZone::addOrUpdateContact(const UInt128& id, uint32 ip, uint16 udpPor
 
 Contact* RoutingZone::getContact(const UInt128& id) const
 {
-    if (isLeaf())
-        return m_bin->getContact(id);
-
-    Contact* result = m_subZones[0]->getContact(id);
-    if (result)
-        return result;
-    return m_subZones[1]->getContact(id);
+    // down the one branch add() would take, not through every bin
+    UInt128 distance(id);
+    distance.xorWith(s_localKadId);
+    const RoutingZone* zone = this;
+    while (!zone->isLeaf())
+        zone = zone->m_subZones[distance.getBitNumber(zone->m_level)];
+    return zone->m_bin->getContact(id);
 }
 
 Contact* RoutingZone::getContact(uint32 ip, uint16 port, bool tcpPort) const

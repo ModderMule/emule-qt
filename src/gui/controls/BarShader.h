@@ -11,7 +11,6 @@
 #include <QRect>
 
 #include <cstdint>
-#include <map>
 #include <vector>
 
 class QPainter;
@@ -43,11 +42,17 @@ public:
                             bool flat, int level);
 
     /// MFC BuildModifiers(): brightness factor per row from the edge to the middle.
-    [[nodiscard]] static std::vector<float> shadeModifiers(int height, int level);
+    /// Cached per height and level, GUI thread only.
+    [[nodiscard]] static const std::vector<float>& shadeModifiers(int height, int level);
 
 private:
+    struct Span {
+        uint64_t start;
+        QRgb color;
+    };
+
     uint64_t m_fileSize = 1;
-    std::map<uint64_t, QColor> m_spans;  ///< span start → colour; key m_fileSize ends the bar
+    std::vector<Span> m_spans;  ///< by start, no two alike; the one at m_fileSize ends the bar
 };
 
 /// MFC CPreferences::UseFlatBar(): slider at 0.

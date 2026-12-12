@@ -11,6 +11,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
@@ -329,7 +330,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             parsed->v4 = std::move(tmp.m_entries);
             parsed->v6 = std::move(tmp.m_entries6);
         }
-        QMetaObject::invokeMethod(self.data(), [self, parsed, done = std::move(done)] {
+        QMetaObject::invokeMethod(qApp, [self, parsed, done = std::move(done)] {
             if (!self)
                 return;
             self->removeAllFilters();

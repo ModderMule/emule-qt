@@ -97,11 +97,7 @@ int clampUsenetPriority(int priority)
 
 bool UsenetFileState::allSegmentsDone() const
 {
-    for (qsizetype i = 0; i < done.size(); ++i) {
-        if (!done.testBit(i))
-            return false;
-    }
-    return done.size() > 0;
+    return !done.isEmpty() && done.count(false) == 0;
 }
 
 void UsenetFileState::addWritten(qint64 start, qint64 length)

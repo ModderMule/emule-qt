@@ -21,6 +21,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QHeaderView>
 #include <QMenu>
 #include <QPainter>
 #include <QPointer>
@@ -152,9 +153,25 @@ void SharedHashingView::refresh()
 
 void SharedHashingView::showRows(const QCborArray& rows, qint64 total)
 {
-    // in place: a full rebuild each second would lose scroll and selection
-    const bool sorting = m_list->isSortingEnabled();
-    m_list->setSortingEnabled(false);
+    // in place: a full rebuild each second would lose scroll and selection.
+    // Only what changed is written: of some thousand waiting rows one file progresses.
+    const int sortColumn = m_list->header()->sortIndicatorSection();
+    // off from the first change that can move a row: back on sorts all, once
+    bool resort = false;
+    const auto holdSort = [&] {
+        if (!resort && m_list->isSortingEnabled()) {
+            resort = true;
+            m_list->setSortingEnabled(false);
+        }
+    };
+    const auto setCell = [&](QTreeWidgetItem* item, int column, int role, const QVariant& value) {
+        if (item->data(column, role) == value)
+            return false;
+        if (column == sortColumn)
+            holdSort();
+        item->setData(column, role, value);
+        return true;
+    };
     QSet<QString> seen;
     seen.reserve(rows.size());
     for (const auto& v : rows) {
@@ -172,19 +189,21 @@ void SharedHashingView::showRows(const QCborArray& rows, qint64 total)
             item->setToolTip(ColName, QDir::toNativeSeparators(path));
             item->setData(ColName, kPathRole, path);
             item->setTextAlignment(ColSize, Qt::AlignRight | Qt::AlignVCenter);
+            holdSort();
             m_list->addTopLevelItem(item);
         }
         const qint64 size = m.value(QStringLiteral("size")).toInteger();
         const qint64 done = m.value(QStringLiteral("done")).toInteger();
         const int state = static_cast<int>(m.value(QStringLiteral("state")).toInteger());
         const double percent = size > 0 ? 100.0 * static_cast<double>(std::min(done, size)) / static_cast<double>(size) : 0.0;
-        item->setText(ColSize, formatByteSize(size));
-        item->setData(ColSize, SortRole, size);
-        item->setText(ColProgress, QStringLiteral("%1%").arg(formatPercent(percent)));
-        item->setData(ColProgress, kPercentRole, percent);
-        item->setData(ColProgress, SortRole, percent);
-        item->setText(ColStatus, stateText(state));
-        item->setData(ColStatus, SortRole, state);
+        if (setCell(item, ColSize, SortRole, size))
+            item->setText(ColSize, formatByteSize(size));
+        if (setCell(item, ColProgress, SortRole, percent)) {
+            item->setText(ColProgress, QStringLiteral("%1%").arg(formatPercent(percent)));
+            item->setData(ColProgress, kPercentRole, percent);
+        }
+        if (setCell(item, ColStatus, SortRole, state))
+            item->setText(ColStatus, stateText(state));
     }
     for (auto it = m_items.begin(); it != m_items.end();) {
         if (seen.contains(it.key())) {
@@ -194,7 +213,8 @@ void SharedHashingView::showRows(const QCborArray& rows, qint64 total)
         delete it.value();
         it = m_items.erase(it);
     }
-    m_list->setSortingEnabled(sorting);
+    if (resort)
+        m_list->setSortingEnabled(true);
     emit totalChanged(total);
 }
 

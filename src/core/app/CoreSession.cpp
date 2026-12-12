@@ -1711,12 +1711,16 @@ void CoreSession::purgeStaleRecords()
     const time_t cutoff = std::time(nullptr) - static_cast<time_t>(DAY2S(days));
 
     // shared entries start from their record's last-seen: read before records go
+    // (only for singly shared files: 100k records are not walked for nothing)
     QHash<QString, time_t> recordSeen;
-    recordSeen.reserve(static_cast<qsizetype>(known->count()));
-    known->forEachFile([&](const KnownFile* file) {
-        if (file->lastSeen() > 0 && !file->filePath().isEmpty())
-            recordSeen.insert(SharedFileList::pathKey(file->filePath()), file->lastSeen());
-    });
+    if (shared->hasSingleSharedFiles()) {
+        known->forEachFile([&](const KnownFile* file) {
+            if (file->lastSeen() <= 0 || file->filePath().isEmpty())
+                return;
+            if (const QString key = SharedFileList::pathKey(file->filePath()); shared->isSingleSharedKey(key))
+                recordSeen.insert(key, file->lastSeen());
+        });
+    }
     shared->purgeUnseenEntries(cutoff, std::move(recordSeen));
 
     if (const int dropped = known->purgeUnseen(cutoff); dropped > 0)
@@ -2636,20 +2640,35 @@ void CoreSession::loadStep()
         } else {
             m_creditsLoaded = true;
         }
-        // Read even while switched off: turning it on later finds the old records
-        if (m_clientAnalyzer && QFile::exists(clientAnalyzerPath()))
-            m_clientAnalyzer->load(clientAnalyzerPath());
+        // Read even while switched off: turning it on later finds the old records. On a
+        // worker (was: here); records made meanwhile stay, saves wait for it
+        if (m_clientAnalyzer && QFile::exists(clientAnalyzerPath())) {
+            ++m_startReads;
+            m_clientAnalyzer->loadAsync(clientAnalyzerPath(), [this](bool) { startReadDone(); });
+        }
         m_loadStage = LoadStage::KnownFiles;
         break;
 
     case LoadStage::KnownFiles:
-        if (m_knownFileList)
-            m_knownFileList->init(thePrefs.configDir());
-        m_knownFilesLoaded = true;
+        if (m_knownFileList) {
+            // read and parsed on a worker (was: here); the shared files wait for it
+            m_knownFileList->initAsync(thePrefs.configDir(), this, [this](bool) {
+                m_knownFilesLoaded = true;
+                if (std::exchange(m_knownFilesAwaited, false))
+                    loadStep();
+            });
+        } else {
+            m_knownFilesLoaded = true;
+        }
         m_loadStage = LoadStage::SharedFiles;
         break;
 
     case LoadStage::SharedFiles:
+        // shares match against the known records
+        if (!m_knownFilesLoaded) {
+            m_knownFilesAwaited = true;
+            return;   // initAsync()'s done calls loadStep()
+        }
         // Initial scan of shared files
         if (theApp.sharedFileList) {
             ensureSeenFileIndex();   // our own shares are files we have seen

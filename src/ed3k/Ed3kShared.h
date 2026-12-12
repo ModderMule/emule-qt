@@ -49,6 +49,8 @@ class KnownFile;
 class SharedFileList;
 }
 
+class QFile;
+
 namespace eMule::ed3k {
 
 /// A complete shared file as Ed3kShared sees it.
@@ -386,6 +388,21 @@ private:
     [[nodiscard]] std::optional<::ed3k::Bytes> loadHashes(const Hashed& h) const;
     /// shared-hashes.dat rewritten with the live values when mostly dead.
     void compactHashes();
+    /// The values in use of shared-hashes.dat copied aside on a worker, then swapped in.
+    struct Compaction {
+        struct Value {
+            qint64 from = 0;
+            quint32 len = 0;
+            qint64 to = 0;
+        };
+        std::vector<Value> live;   ///< by from
+        qint64 srcSize = 0;        ///< of the file when listed: later values lie behind
+        qint64 dead = 0;
+    };
+    [[nodiscard]] static bool copyLiveHashes(Compaction& job, const QString& path);
+    [[nodiscard]] static bool copyRange(QFile& src, qint64 from, qint64 len, QFile& dst);
+    [[nodiscard]] bool takeCompacted(const Compaction& job);
+    bool m_compacting = false;
     /// Free RAM below m_lowRamPercent (checked at most every few seconds).
     [[nodiscard]] bool lowRam();
     /// Values stored on disk leave RAM: after a hash run, or any time RAM is low.

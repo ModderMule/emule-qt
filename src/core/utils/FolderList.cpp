@@ -1,4 +1,5 @@
 #include "utils/FolderList.h"
+#include "utils/PathUtils.h"
 
 #include <algorithm>
 
@@ -242,7 +243,9 @@ NetworkShare networkShare(const QByteArray& type, const QString& source)
     } else if (const qsizetype colon = source.indexOf(u':'); colon > 0) {
         // nfs/sshfs "[user@]host:/path"; "[v6]:/path" kept in brackets
         host = source.left(colon);
-        if (host.startsWith(u'[') && !host.endsWith(u']'))
+        // the first ':' can be inside "[v6]"
+        if (const qsizetype open = host.lastIndexOf(u'['); open >= 0 && (open == 0 || host.at(open - 1) == u'@')
+            && !host.endsWith(u']') && source.indexOf(u']') > colon)
             host = source.left(source.indexOf(u']') + 1);
         rest = source.mid(host.size() + 1);
     }
@@ -271,14 +274,12 @@ QList<FolderEntry> folderRoots()
     // mount table like Finder: skips nobrowse mounts (installer images, system,
     // VeraCrypt aux), keeps mounts outside /Volumes (Mountain Duck, other FUSE/NFS).
     // MNT_NOWAIT: no stat, a dead network mount does not block
-    struct statfs* mounts = nullptr;
-    const int n = getmntinfo(&mounts, MNT_NOWAIT);
     QList<FolderEntry> vols;
-    for (int i = 0; i < n; ++i) {
-        const struct statfs& m = mounts[i];
-        if (m.f_flags & MNT_DONTBROWSE)
+    const QList<MountEntry> mounts = mountEntries();
+    for (const MountEntry& m : mounts) {
+        if (m.flags & MNT_DONTBROWSE)
             continue;
-        const QString path = QString::fromUtf8(m.f_mntonname);
+        const QString path = m.path;
         if (path == u'/' || std::ranges::find(vols, path, &FolderEntry::path) != vols.end())
             continue;
         QString label = QFileInfo(path).fileName();
@@ -288,7 +289,7 @@ QList<FolderEntry> folderRoots()
             continue;
         // a NAS share goes under its server like Finder's Locations, wherever it is
         // mounted: two NAS often share names ("Multimedia" on both)
-        const NetworkShare net = networkShare(QByteArray(m.f_fstypename), QString::fromUtf8(m.f_mntfromname));
+        const NetworkShare net = networkShare(m.fsType, QString::fromUtf8(m.from));
         if (!net.share.isEmpty())
             label = net.share;
         // arrow assumed like a drive: reading each one wakes a sleeping disk
