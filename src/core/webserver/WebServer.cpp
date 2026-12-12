@@ -1576,9 +1576,20 @@ void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStream
             .arg(argStr(what), argStr(w.start), argStr(w.end), argStr(w.fileSize), argStr(w.contentEnd),
                  argStr(w.hasRange)); });
 
-    responder.write(device, headers,
-                    w.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
-                               : QHttpServerResponse::StatusCode::Ok);
+    writeDevice(responder, device, headers,
+                w.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
+                           : QHttpServerResponse::StatusCode::Ok);
+}
+
+void WebServer::writeDevice(QHttpServerResponder& responder, QIODevice* device,
+                            const QHttpHeaders& headers, QHttpServerResponse::StatusCode status)
+{
+    device->setParent(this);
+    const QPointer<QIODevice> sent(device);
+    responder.write(device, headers, status);
+    // Qt unparents what it takes; a client gone before: not taken, it leaked with its file
+    if (sent && sent->parent() == this)
+        sent->deleteLater();
 }
 
 WebServer::PreviewWindow WebServer::planRange(const QList<UsenetStreamPiece>& piecesIn,
@@ -2281,9 +2292,9 @@ void WebServer::sendIncomingStream(QHttpServerResponder& responder, IncomingSend
     headers.append(QHttpHeaders::WellKnownHeader::ContentDisposition,
                    contentDisposition(forceAttachment ? u"attachment" : u"inline", name));
 
-    responder.write(device, headers,
-                    send.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
-                                  : QHttpServerResponse::StatusCode::Ok);
+    writeDevice(responder, device, headers,
+                send.hasRange ? static_cast<QHttpServerResponse::StatusCode>(206)
+                              : QHttpServerResponse::StatusCode::Ok);
 }
 
 void WebServer::handleIncomingDownload(const QHttpServerRequest& req,
@@ -2342,7 +2353,7 @@ void WebServer::sendIncomingDownload(QHttpServerResponder& responder, IncomingSe
     // per download.
     auto* device = new PrefetchFileDevice(std::move(send.file), send.size, std::move(send.first), *QThreadPool::globalInstance(), this);
     device->open(QIODevice::ReadOnly);
-    responder.write(device, headers, QHttpServerResponse::StatusCode::Ok);
+    writeDevice(responder, device, headers, QHttpServerResponse::StatusCode::Ok);
 }
 
 bool WebServer::streamTokenValid(const QHttpServerRequest& req)

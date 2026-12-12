@@ -122,7 +122,8 @@ int memberSets(Ed3kSession& s, const ::ed3k::Root& root)
     return sets ? int(*sets) : -1;
 }
 
-/// A follower: its node, downloads, sets and paid subscriptions.
+/// A follower: its node, downloads, sets and paid subscriptions. Started with the node that
+/// holds the records: a search that finds none is not repeated for minutes.
 struct Follower {
     std::unique_ptr<Ed3kSession> session;
     std::unique_ptr<Ed3kDownloads> downloads;
@@ -130,13 +131,13 @@ struct Follower {
     std::unique_ptr<Ed3kSets> sets;
     QString dir;
 
-    bool start(const QString& d, const ::ed3k::Node& known)
+    bool start(const QString& d, std::vector<::ed3k::Node> known)
     {
         dir = d;
         session = std::make_unique<Ed3kSession>();
         if (!session->start(loopback(dir)))
             return false;
-        session->post([known](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&known, 1}); });
+        session->post([known](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, known); });
         downloads = std::make_unique<Ed3kDownloads>(*session, dir);
         downloads->setSourceResearch(3000, 2000);
         downloads->setDirs(QDir(dir).filePath(QStringLiteral("temp")), incoming());
@@ -191,6 +192,11 @@ private slots:
 private:
     /// waits for a version of @p id (true: published)
     bool waitVersion(const QString& id, int timeoutMs = 60000);
+    /// B publishes too: its stores wait until it is connected
+    void connectB();
+    /// A and B store no record any more: versionDone comes before the head is out, and a
+    /// follower searching in between finds the version before
+    bool storesDone();
 
     QTemporaryDir m_da, m_db, m_dc, m_dd, m_de, m_files;
     Ed3kSession m_a, m_b;
@@ -235,6 +241,34 @@ void tst_Ed3kOwnSets::cleanupTestCase()
     m_seller.reset();
     m_a.stop();
     m_b.stop();
+}
+
+void tst_Ed3kOwnSets::connectB()
+{
+    const ::ed3k::Node aNode = nodeOf(m_a);
+    m_b.post([aNode](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&aNode, 1}); });
+    QTRY_VERIFY_WITH_TIMEOUT(m_b.status().kadConnected, 20000);
+}
+
+bool tst_Ed3kOwnSets::storesDone()
+{
+    const auto storing = [](Ed3kSession& s) {
+        bool any = false;
+        s.post([&any](::ed3k::Engine& e, ::ed3k::Now now) {
+            if (const auto l = e.kadLookups(now))
+                any = std::ranges::any_of(*l, [](const auto& i) { return i.store && !i.ended; });
+        });
+        return any;
+    };
+    QElapsedTimer t;
+    t.start();
+    for (int quiet = 0; t.elapsed() < 60000;) {
+        QTest::qWait(50);
+        quiet = storing(m_a) || storing(m_b) ? 0 : quiet + 1;
+        if (quiet >= 5)
+            return true;
+    }
+    return false;
 }
 
 bool tst_Ed3kOwnSets::waitVersion(const QString& id, int timeoutMs)
@@ -286,7 +320,8 @@ void tst_Ed3kOwnSets::aFolderIsPublishedAndFollowed()
     QCOMPARE(QFile::permissions(key) & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions{});
 #endif
 
-    QVERIFY(m_c.start(m_dc.path(), nodeOf(m_b)));
+    QVERIFY(storesDone());
+    QVERIFY(m_c.start(m_dc.path(), {nodeOf(m_b)}));
     QTRY_VERIFY_WITH_TIMEOUT(m_c.session->contactCount() > 0, 20000);
     const auto cid = m_c.sets->follow(info->link, Ed3kSets::Policy::Download, QStringList{});
     QVERIFY2(cid, qPrintable(cid ? QString() : cid.error()));
@@ -315,7 +350,8 @@ void tst_Ed3kOwnSets::aNewVersionIsSeenByTheFollower()
     // new node key (as tst_Ed3kSets::restartC: A and B still hold the old one's connection)
     m_c.stop();
     QVERIFY(QFile::remove(QDir(stateDir(m_dc.path())).filePath(QStringLiteral("node.key"))));
-    QVERIFY(m_c.start(m_dc.path(), nodeOf(m_b)));
+    QVERIFY(storesDone());
+    QVERIFY(m_c.start(m_dc.path(), {nodeOf(m_b)}));
     QTRY_VERIFY_WITH_TIMEOUT(m_c.session->contactCount() > 0, 20000);
     QVERIFY(m_c.sets->info(m_cSet));
     QTRY_VERIFY_WITH_TIMEOUT(m_c.sets->info(m_cSet)->seq == std::uint64_t(2), 120000);
@@ -397,7 +433,8 @@ void tst_Ed3kOwnSets::aHiddenSetsLinkComesOnlyFrom1148()
 
     // a follower with the link opens it
     Follower d;
-    QVERIFY(d.start(m_dd.path(), nodeOf(m_b)));
+    QVERIFY(storesDone());
+    QVERIFY(d.start(m_dd.path(), {nodeOf(m_b)}));
     QTRY_VERIFY_WITH_TIMEOUT(d.session->contactCount() > 0, 20000);
     const auto did = d.sets->follow(link, Ed3kSets::Policy::Download, QStringList{});
     QVERIFY2(did, qPrintable(did ? QString() : did.error()));
@@ -467,7 +504,8 @@ void tst_Ed3kOwnSets::aPaidCatalogueIsSealedAndAPassHolderOpensIt()
 
     // E: a voucher (by hand, §9.3), then the catalogue's ordinary link
     Follower e;
-    QVERIFY(e.start(m_de.path(), nodeOf(m_b)));
+    QVERIFY(storesDone());
+    QVERIFY(e.start(m_de.path(), {nodeOf(m_b)}));
     QTRY_VERIFY_WITH_TIMEOUT(e.session->contactCount() > 0, 20000);
     const auto pass = m_seller->issuePass({scope}, std::nullopt, m_a.now().unixS + 7 * 86400);
     QVERIFY2(pass, qPrintable(pass ? QString() : pass.error()));
@@ -772,11 +810,8 @@ QTEST_GUILESS_MAIN(tst_Ed3kOwnSets)
 void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
 {
     // B publishes here: its lookups need it connected (it only held records so far)
-    const ::ed3k::Node aNode = nodeOf(m_a);
-    m_b.post([aNode](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&aNode, 1}); });
-    QTRY_VERIFY_WITH_TIMEOUT(m_b.contactCount() > 0, 20000);
-    // was: a wait of 2 s, B's head stored after the follower had looked for it
-    QTRY_VERIFY_WITH_TIMEOUT(m_b.status().kadConnected, 20000);
+    connectB();
+    QVERIFY(m_b.status().kadConnected);
     QTemporaryDir coDir;
     Ed3kOwnSets co(m_b, coDir.path());
     QVERIFY(co.isStarted());
@@ -820,8 +855,9 @@ void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
     QCOMPARE(coInfo->files, 1);
 
     Follower d;
-    QVERIFY(d.start(m_dd.path(), nodeOf(m_a)));
-    QTRY_VERIFY_WITH_TIMEOUT(d.session->contactCount() > 0, 20000);
+    QVERIFY(storesDone());
+    QVERIFY(d.start(m_dd.path(), {nodeOf(m_a), nodeOf(m_b)}));
+    QTRY_VERIFY_WITH_TIMEOUT(d.session->contactCount() > 1, 20000);
     const auto did = d.sets->follow(link, Ed3kSets::Policy::Download, QStringList{});
     QVERIFY2(did, qPrintable(did ? QString() : did.error()));
     // the newest version of either author: B's
@@ -857,6 +893,8 @@ void tst_Ed3kOwnSets::aCertifiedPartIsSeenByAFollower()
     // a hidden set takes no parts
     const QString link = m_own->info(*id)->link;
 
+    connectB();
+    QVERIFY(m_b.status().kadConnected);
     // the part on B: its own key, then the certificate of that key
     QTemporaryDir partDir;
     Ed3kOwnSets author(m_b, partDir.path());
@@ -889,8 +927,9 @@ void tst_Ed3kOwnSets::aCertifiedPartIsSeenByAFollower()
     // a follower of the set finds the part (its first version with rules searches them)
     QTemporaryDir followDir;
     Follower f;
-    QVERIFY(f.start(followDir.path(), nodeOf(m_a)));
-    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    QVERIFY(storesDone());
+    QVERIFY(f.start(followDir.path(), {nodeOf(m_a), nodeOf(m_b)}));
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 1, 20000);
     const auto fid = f.sets->follow(link, Ed3kSets::Policy::Browse);
     QVERIFY2(fid, qPrintable(fid ? QString() : fid.error()));
     QTRY_VERIFY_WITH_TIMEOUT(!f.sets->info(*fid)->parts.empty(), 120000);
@@ -950,9 +989,8 @@ void tst_Ed3kOwnSets::aPostFromAWebsiteBecomesAPart()
 // follower holds); a follower of A's set downloads B's file there; taken back: gone again
 void tst_Ed3kOwnSets::aHandedOverFolderIsDownloadedAndTakenBack()
 {
-    const ::ed3k::Node aNode = nodeOf(m_a);
-    m_b.post([aNode](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&aNode, 1}); });
-    QTRY_VERIFY_WITH_TIMEOUT(m_b.contactCount() > 0, 20000);
+    connectB();
+    QVERIFY(m_b.status().kadConnected);
     // B's set
     QTemporaryDir subDir;
     Ed3kOwnSets sub(m_b, subDir.path());
@@ -981,8 +1019,9 @@ void tst_Ed3kOwnSets::aHandedOverFolderIsDownloadedAndTakenBack()
     // A follows B's set (its own follower stands in for A's Ed3kSets: the version is the same)
     QTemporaryDir heldDir;
     Follower held;
-    QVERIFY(held.start(heldDir.path(), aNode));
-    QTRY_VERIFY_WITH_TIMEOUT(held.session->contactCount() > 0, 20000);
+    QVERIFY(storesDone());
+    QVERIFY(held.start(heldDir.path(), {nodeOf(m_a), nodeOf(m_b)}));
+    QTRY_VERIFY_WITH_TIMEOUT(held.session->contactCount() > 1, 20000);
     const auto heldId = held.sets->follow(subLink, Ed3kSets::Policy::Browse);
     QVERIFY2(heldId, qPrintable(heldId ? QString() : heldId.error()));
     // Browse: the version waits for the user's yes
@@ -1008,8 +1047,9 @@ void tst_Ed3kOwnSets::aHandedOverFolderIsDownloadedAndTakenBack()
     // a follower of A's set gets B's file below photos/
     QTemporaryDir followDir;
     Follower f;
-    QVERIFY(f.start(followDir.path(), aNode));
-    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    QVERIFY(storesDone());
+    QVERIFY(f.start(followDir.path(), {nodeOf(m_a), nodeOf(m_b)}));
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 1, 20000);
     const auto fid = f.sets->follow(info->link, Ed3kSets::Policy::Download, QStringList{});
     QVERIFY2(fid, qPrintable(fid ? QString() : fid.error()));
     QTRY_VERIFY_WITH_TIMEOUT(f.sets->info(*fid)->seq == info->seq, 120000);
@@ -1027,8 +1067,9 @@ void tst_Ed3kOwnSets::aHandedOverFolderIsDownloadedAndTakenBack()
     // aNewVersionIsSeenByTheFollower)
     f.stop();
     QVERIFY(QFile::remove(QDir(stateDir(followDir.path())).filePath(QStringLiteral("node.key"))));
-    QVERIFY(f.start(followDir.path(), aNode));
-    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    QVERIFY(storesDone());
+    QVERIFY(f.start(followDir.path(), {nodeOf(m_a), nodeOf(m_b)}));
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 1, 20000);
     QTRY_VERIFY_WITH_TIMEOUT(f.sets->info(*fid)->seq == info->seq, 120000);
     const auto members = f.sets->info(*fid)->members;
     QVERIFY(std::ranges::none_of(members, [](const auto& m) { return m.path.startsWith(QStringLiteral("photos/")); }));

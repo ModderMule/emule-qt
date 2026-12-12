@@ -3606,6 +3606,14 @@ void tst_UploadQueue::upSlotActivity_stalledWhenUnackedStopsMoving()
         sock->write(chunk);
         sock->waitForBytesWritten(50);
     }
+    // loopback goes on draining for a moment
+    auto last = sock->sendBacklog();
+    for (int still = 0, i = 0; still < 10 && i < 200; ++i) {
+        QThread::msleep(10);   // not qWait: the peer would read it all
+        const auto now = sock->sendBacklog();
+        still = now == last ? still + 1 : 0;
+        last = now;
+    }
     QVERIFY2(sock->sendBacklog() != 0, "fixture needs unacked bytes");
 
     using Activity = UpDownClient::UpSlotActivity;
