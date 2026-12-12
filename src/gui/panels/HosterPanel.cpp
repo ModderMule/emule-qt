@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "panels/HosterPanel.h"
+#include "panels/Ed3kProxyCacheView.h"
 #include "dialogs/AddLinksDialog.h"
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/FitDialog.h"
@@ -129,6 +130,12 @@ bool previewable(const QCborMap& it)
            || it.value(QStringLiteral("verified")).toBool();
 }
 
+/// A proxy row (a node's link, or a cached blob) nobody asks for: not paused, nothing to resume.
+bool servedIdle(const QCborMap& it)
+{
+    return it.value(QStringLiteral("served")).toBool() && it.value(QStringLiteral("state")).toInteger() == kStatePaused;
+}
+
 /// The filter row's buttons. Persisted in UiState: append only.
 enum Filter : int { FilterAll, FilterDownloading, FilterComplete, FilterPaused, FilterActive, FilterError, FilterCount };
 
@@ -151,7 +158,7 @@ bool matchesFilter(const QCborMap& it, int filter)
     case FilterComplete:
         return state == kStateComplete;
     case FilterPaused:
-        return state == kStatePaused;
+        return state == kStatePaused && !servedIdle(it);
     case FilterActive:
         return it.value(QStringLiteral("speed")).toInteger() > 0;
     case FilterError:
@@ -193,8 +200,17 @@ QString servedStateText(int state)
     case 3: return HosterPanel::tr("Complete");
     case 4: return HosterPanel::tr("Node stopped asking");
     case 5: return HosterPanel::tr("Partial, nobody asking");
+    case 6: return HosterPanel::tr("Nothing fetched, nobody asking");
     default: return {};
     }
+}
+
+/// Status of a proxy row: why its last fetch failed, else where it stands
+QString servedStatusText(const QCborMap& it)
+{
+    const QString error = Ed3kProxyCacheView::fetchErrorText(it.value(QStringLiteral("servedError")).toString());
+    return error.isEmpty() ? servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()))
+                           : HosterPanel::tr("Failed") + QStringLiteral(": ") + error;
 }
 
 /// Reason::HosterStep: what the resolver does before bytes flow
@@ -1174,14 +1190,14 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setToolTip(ColStatus, status);
     const bool known = it.value(QStringLiteral("verified")).toBool();
     if (it.value(QStringLiteral("proxyCache")).toBool()) {
-        const QString served = servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()));
+        const QString served = servedStatusText(it);
         row->setText(ColStatus, served);
         row->setToolTip(ColStatus, served);
         row->setText(ColSource, tr("proxy cache"));
         row->setToolTip(ColSource, tr("In the hoster proxy cache, read only (Shared Files, Proxy cache)"));
     } else if (it.value(QStringLiteral("served")).toBool()) {
         // hoster proxy: fetched for an ed3k node, nothing to change here
-        const QString served = servedStateText(int(it.value(QStringLiteral("servedState")).toInteger()));
+        const QString served = servedStatusText(it);
         row->setText(ColStatus, served);
         row->setToolTip(ColStatus, served);
         QString node = it.value(QStringLiteral("nodeName")).toString();
@@ -2080,6 +2096,7 @@ void HosterPanel::applyProxyCache(const QCborArray& rows)
                                                        && held >= prev->first)
             speed = (held - prev->first) * 1000 / (now - prev->second);
         m_cacheAt.insert(id, {held, now});
+        const QString error = whole || fetching ? QString() : m.value(QStringLiteral("error")).toString();
         QString name = m.value(QStringLiteral("name")).toString();
         if (name.isEmpty())
             name = link.left(16);
@@ -2089,11 +2106,15 @@ void HosterPanel::applyProxyCache(const QCborArray& rows)
                         {QStringLiteral("size"), size},
                         {QStringLiteral("done"), held},
                         {QStringLiteral("speed"), speed},
-                        {QStringLiteral("state"), whole ? kStateComplete : fetching ? kStateDownloading : kStatePaused},
+                        {QStringLiteral("state"), whole               ? kStateComplete
+                                                   : fetching          ? kStateDownloading
+                                                   : !error.isEmpty() ? kStateFailed
+                                                                      : kStatePaused},
                         {QStringLiteral("reason"), 0},
                         {QStringLiteral("served"), true},
                         {QStringLiteral("proxyCache"), true},
-                        {QStringLiteral("servedState"), whole ? 3 : fetching ? 1 : 5},
+                        {QStringLiteral("servedState"), whole ? 3 : fetching ? 1 : held > 0 ? 5 : 6},
+                        {QStringLiteral("servedError"), error},
                         {QStringLiteral("packageId"), kCacheBase},
                         {QStringLiteral("package"), tr("Hoster proxy cache")}});
     }

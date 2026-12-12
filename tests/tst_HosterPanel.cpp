@@ -223,6 +223,26 @@ private slots:
         QCOMPARE(status.value(u"b.mkv"_s), u"Partial, nobody asking"_s);
         QCOMPARE(status.value(u"c.mkv"_s), u"Complete"_s);
 
+        // idle isn't paused: nothing to resume. A failed fetch tells why and counts as an error
+        const auto hasButton = [&panel](const QString& text) {
+            const auto buttons = panel.findChildren<QAbstractButton*>();
+            return std::ranges::any_of(buttons, [&](const QAbstractButton* b) { return b->text() == text; });
+        };
+        QVERIFY(hasButton(u"Paused (0)"_s));
+        QCborMap failed = blob(u"bb"_s, u"b.mkv"_s, false, false, false);
+        failed.insert(u"error"_s, u"captcha"_s);
+        failed.insert(u"held"_s, 0);
+        QCborMap empty = blob(u"ee"_s, u"e.mkv"_s, false, false, false);
+        empty.insert(u"held"_s, 0);
+        pushCache(QCborArray{failed, empty, rows.at(2)});
+        status.clear();
+        for (int i = 0; i < pkg->childCount(); ++i)
+            status.insert(pkg->child(i)->text(0), pkg->child(i)->text(5));
+        QCOMPARE(status.value(u"b.mkv"_s), u"Failed: captcha not solved"_s);
+        QCOMPARE(status.value(u"e.mkv"_s), u"Nothing fetched, nobody asking"_s);
+        QVERIFY(hasButton(u"Paused (0)"_s));
+        QVERIFY(hasButton(u"Error (1)"_s));
+
         pushCache(QCborArray{rows.at(2)});   // a and b evicted
         QCOMPARE(tree->topLevelItem(0)->childCount(), 1);
 

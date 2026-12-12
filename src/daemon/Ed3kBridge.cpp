@@ -74,11 +74,12 @@ void forCandidates(const QByteArray& target, const QString& torrentId,
 {
     if (!s_candidates || !s_candidates->isEnabled())
         return;
-    const QByteArray prefix = torrentId.isEmpty() ? QByteArray() : ed3k::Ed3kCandidates::torrentTarget(torrentId, 0).chopped(1);
-    s_candidates->forEachCandidate([&](const QByteArray& t, const QString& name, const ed3k::CandidateInfo& c) {
-        if (prefix.isEmpty() ? t == target : t.startsWith(prefix))
-            visit(name, c);
-    });
+    // was: forEachCandidate with a filter; once per list row, so quadratic
+    const auto each = [&visit](const QByteArray&, const QString& name, const ed3k::CandidateInfo& c) { visit(name, c); };
+    if (torrentId.isEmpty())
+        s_candidates->forCandidatesOf(target, each);
+    else
+        s_candidates->forTorrentCandidates(torrentId, each);
 }
 
 QCborMap candidateSummary(const ed3k::CandidateInfo& c)

@@ -420,13 +420,10 @@ void tst_ServerSocket::natRendezvous_serverIdentNatPort()
     clientSocket.close();
 }
 
-// ST_ED3K (0xE3, ed2k-signals.md §3): the server's index node link goes to the ed3k hook
+// ST_ED3K (0xE3, ed2k-signals.md §3): the server's index node link is kept on the socket's
+// server; ServerConnect hands it to ed3k
 void tst_ServerSocket::serverIdent_ed3kTagNamesTheIndexNode()
 {
-    QStringList links;
-    theApp.ed3kIndexLink = [&links](const QString& link) { links << link; };
-    const auto unhook = qScopeGuard([] { theApp.ed3kIndexLink = {}; });
-
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost, 0));
     ServerSocket clientSocket;
@@ -451,7 +448,8 @@ void tst_ServerSocket::serverIdent_ed3kTagNamesTheIndexNode()
                    static_cast<uint32>(payload.size()));
 
     QTRY_COMPARE_WITH_TIMEOUT(identSpy.count(), 1, 3000);
-    QCOMPARE(links, QStringList{link});
+    QVERIFY(clientSocket.currentServer());
+    QCOMPARE(clientSocket.currentServer()->ed3kLink(), link);
     serverSide->close();
     clientSocket.close();
 }

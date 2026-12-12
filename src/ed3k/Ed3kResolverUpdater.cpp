@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QThread>
 
 namespace eMule::ed3k {
 
@@ -45,6 +46,11 @@ Ed3kResolverUpdater::~Ed3kResolverUpdater()
 {
     if (m_dl)
         m_dl->abort();
+    for (QThread* t : {m_bundledRead, m_zipCheck})
+        if (t) {
+            t->disconnect(this);
+            t->wait();
+        }
 }
 
 void Ed3kResolverUpdater::setDir(const QString& dir)
@@ -103,7 +109,39 @@ void Ed3kResolverUpdater::setBundledZip(const QString& zip)
     if (zip == m_bundled)
         return;
     m_bundled = zip;
-    m_bundledRevision = Ed3kJdResolver::readZipInfo(zip).revision;
+    m_bundledRevision = 0;
+    const quint64 gen = ++m_bundledGen;
+    if (!m_backgroundReads || zip.isEmpty()) {
+        m_bundledRevision = zip.isEmpty() ? 0 : Ed3kJdResolver::readZipInfo(zip).revision;
+        dropCaughtUp();
+        return;
+    }
+    // a scan of every entry: seconds on a cold disk, never on the core thread
+    auto rev = std::make_shared<int>(0);
+    QThread* t = QThread::create([zip, rev] { *rev = Ed3kJdResolver::readZipInfo(zip).revision; });
+    m_bundledRead = t;
+    connect(t, &QThread::finished, this, [this, t, rev, gen] {
+        t->deleteLater();
+        if (m_bundledRead == t)
+            m_bundledRead = nullptr;
+        if (gen != m_bundledGen)
+            return;   // another zip set meanwhile
+        const QString before = zipToUse();
+        m_bundledRevision = *rev;
+        dropCaughtUp();
+        if (zipToUse() != before)
+            emit zipReady();
+    });
+    t->start(QThread::LowPriority);
+}
+
+bool Ed3kResolverUpdater::bundledPending() const
+{
+    return m_bundledRead != nullptr;
+}
+
+void Ed3kResolverUpdater::dropCaughtUp()
+{
     // a fetched zip the application caught up with is not needed any more
     if (!m_fetched.isEmpty() && zipToUse() != fetchedZip()) {
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: fetched resolver plugins r%1 replaced by bundled r%2")
@@ -132,7 +170,7 @@ QString Ed3kResolverUpdater::zipToUse() const
 
 bool Ed3kResolverUpdater::busy() const
 {
-    return isRunning() || (m_dl && m_dl->isRunning()) || m_lockRetry.isActive();
+    return isRunning() || (m_dl && m_dl->isRunning()) || m_lockRetry.isActive() || m_zipCheck;
 }
 
 void Ed3kResolverUpdater::checkSchedule()
@@ -178,6 +216,7 @@ void Ed3kResolverUpdater::stop()
 {
     ScheduledUpdater::stop();
     m_lockRetry.stop();
+    ++m_checkGen;
     if (m_dl && m_dl->isRunning()) {
         m_dl->abort();
         logHosterDebug([] { return QStringLiteral("hoster: resolver plugin download stopped"); });
@@ -212,6 +251,11 @@ bool Ed3kResolverUpdater::wanted(const HosterResolverRelease& r, int haveRevisio
 
 void Ed3kResolverUpdater::fetchManifest()
 {
+    // the bundled revision decides what is newer: asked again once it is read
+    if (bundledPending()) {
+        m_lockRetry.start();
+        return;
+    }
     if (!takeFetchLock())
         return;
     // the other instance's fetch ended: its zip, no second download
@@ -274,8 +318,26 @@ void Ed3kResolverUpdater::onZipDone(bool ok)
         finish(false, QStringLiteral("resolver.zip: %1").arg(m_dl->errorString()));
         return;
     }
+    if (!m_backgroundReads) {
+        onZipChecked(path, Ed3kJdResolver::readZipInfo(path));
+        return;
+    }
+    auto zi = std::make_shared<Ed3kJdResolver::ZipInfo>();
+    QThread* t = QThread::create([path, zi] { *zi = Ed3kJdResolver::readZipInfo(path); });
+    m_zipCheck = t;
+    const quint64 gen = m_checkGen;
+    connect(t, &QThread::finished, this, [this, t, path, zi, gen] {
+        t->deleteLater();
+        m_zipCheck = nullptr;
+        if (gen == m_checkGen)   // else stopped meanwhile (off, another folder)
+            onZipChecked(path, *zi);
+    });
+    t->start(QThread::LowPriority);
+}
+
+void Ed3kResolverUpdater::onZipChecked(const QString& path, const Ed3kJdResolver::ZipInfo& zi)
+{
     // the manifest may lie about what is inside: the zip's own word decides
-    const Ed3kJdResolver::ZipInfo zi = Ed3kJdResolver::readZipInfo(path);
     if (!zi.layout || zi.api != Ed3kJdResolver::kProtocol || zi.revision != m_wanted.jdRevision) {
         QFile::remove(path);
         finish(false, QStringLiteral("resolver.zip is not r%1 of api %2 (has r%3, api %4)")

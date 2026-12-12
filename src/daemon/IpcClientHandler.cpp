@@ -1512,6 +1512,10 @@ void IpcClientHandler::handleSetFileComment(const IpcMessage& msg)
 
 void IpcClientHandler::handleConnectToServer(const IpcMessage& msg)
 {
+    if (msg.fieldCount() >= 4 && msg.fieldBool(3)) {
+        sendStatus(msg, ops::connectToIndexNode(resolveServerFromMsg(msg, 0, 2)));
+        return;
+    }
     // If IP and port fields are provided, connect to a specific server
     Server* srv = nullptr;
     if (msg.fieldCount() >= 2 && theApp.serverConnect && BindAddress::outboundAllowed()) {
@@ -2727,6 +2731,8 @@ void IpcClientHandler::handleGetStats(const IpcMessage& msg)
             // whatever the HTTPS option says
             stats.insert(QStringLiteral("streamHttps"), ws->isHttps());
             stats.insert(QStringLiteral("streamLocalHost"), ws->localHost());
+            // preview-only may sit on a free port instead of webServerPort
+            stats.insert(QStringLiteral("streamPort"), ws->port());
         }
     }
 

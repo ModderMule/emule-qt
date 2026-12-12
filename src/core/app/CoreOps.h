@@ -118,6 +118,10 @@ Status disconnectFromServer();
 /// The server list's Disconnect: the eD2K session when it is with @p server, and the ed3k
 /// index node @p server names (ST_ED3K), dropped without an ed3k restart.
 Status disconnectFromServer(Server* server);
+/// Only the ed3k index node @p server names, as second connection: the eD2K session stays,
+/// another index node's connection is dropped. The user's choice, so not gated by
+/// ed3kAutoIndexNode.
+Status connectToIndexNode(Server* server);
 
 /// Merges a downloaded server.met into the list. @p done gets the number added.
 void importServerMetFromUrl(const QString& url,

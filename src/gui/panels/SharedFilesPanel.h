@@ -128,6 +128,8 @@ private:
     void onSharedFilesPushed(const Ipc::IpcMessage& msg);
     void onSharedFileRemovedPush(const Ipc::IpcMessage& msg);
     /// Totals, header and the detail tabs, after the listed rows changed.
+    /// The removals pushed since the last call, in one go.
+    void applySharedRemovals();
     void afterSharedRowsChanged();
     /// Counts on the network filter buttons, for the selected folder and text filter.
     void updateNetworkCounts();
@@ -246,6 +248,7 @@ private:
     static constexpr int kResyncMs = 30'000;
     /// The model holds the shared list (not a browsed directory, not nothing).
     bool m_haveSnapshot = false;
+    QStringList m_removedShared;   // pushed, not applied yet
     int m_listFetchId = 0;   // the newest list fetch; older ones are dropped
 
     int64_t m_totalRequests = 0;

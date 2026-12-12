@@ -319,16 +319,28 @@ std::vector<CandidateInfo> Ed3kCandidates::candidatesOf(const QByteArray& target
     if (it == m_jobs.end())
         return out;
     for (const auto& c : it->second.cands)
-        out.push_back(CandidateInfo{c->hit.kind, c->hit.id, c->hit.name, c->isConfirmed, c->bytes, c->rate,
-                                    c->feed ? c->feed->sources() : -1});
+        out.push_back(infoOf(*c));
     return out;
 }
 
 void Ed3kCandidates::forEachCandidate(const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const
 {
     for (const auto& [target, job] : m_jobs)
-        for (const CandidateInfo& info : candidatesOf(target))
-            visit(target, job.name, info);
+        visitJob(target, job, visit);
+}
+
+void Ed3kCandidates::forCandidatesOf(const QByteArray& target, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const
+{
+    if (const auto it = m_jobs.find(target); it != m_jobs.end())
+        visitJob(it->first, it->second, visit);
+}
+
+void Ed3kCandidates::forTorrentCandidates(const QString& id, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const
+{
+    // "bt:<id>:": its files lie side by side in the map
+    const QByteArray prefix = torrentTarget(id, 0).chopped(1);
+    for (auto it = m_jobs.lower_bound(prefix); it != m_jobs.end() && it->first.startsWith(prefix); ++it)
+        visitJob(it->first, it->second, visit);
 }
 
 bool Ed3kCandidates::isConfirmed(const QByteArray& target) const
@@ -383,6 +395,18 @@ void Ed3kCandidates::tick()
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
+
+void Ed3kCandidates::visitJob(const QByteArray& target, const Job& job,
+                              const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit)
+{
+    for (const auto& c : job.cands)
+        visit(target, job.name, infoOf(*c));
+}
+
+CandidateInfo Ed3kCandidates::infoOf(const Cand& c)
+{
+    return CandidateInfo{c.hit.kind, c.hit.id, c.hit.name, c.isConfirmed, c.bytes, c.rate, c.feed ? c.feed->sources() : -1};
+}
 
 bool Ed3kCandidates::active() const
 {
@@ -601,13 +625,18 @@ bool Ed3kCandidates::gapPassed(const Job& job, qint64 now) const
     return now >= searched + std::min(ladder, m_searchGapMs);
 }
 
-bool Ed3kCandidates::networkBusy(const Job& job) const
+bool Ed3kCandidates::networkBusy(const Job& job)
 {
     // was: && !o.current (a job with a candidate asked nobody); #320: one looks on once its
     // candidates are proven
-    return std::ranges::any_of(m_jobs, [&job](const auto& j) {
-        const Job& o = j.second;
-        return &o != &job && o.ranNetwork && roomForMore(o) && (o.searching || o.step != Step::Done);
+    // was: any_of over m_jobs, for each job each tick
+    std::erase_if(m_askers, [this](const QByteArray& target) {
+        const auto it = m_jobs.find(target);
+        return it == m_jobs.end() || !it->second.ranNetwork;
+    });
+    return std::ranges::any_of(m_askers, [this, &job](const QByteArray& target) {
+        const Job& o = m_jobs.find(target)->second;
+        return &o != &job && roomForMore(o) && (o.searching || o.step != Step::Done);
     });
 }
 
@@ -690,6 +719,7 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
             // the first network asked makes it a lookup: the ladder counts from here
             if (step != Step::Memory && !job.ranNetwork) {
                 job.ranNetwork = true;
+                m_askers.insert(target);
                 changeState(target, [now](QJsonObject& s) {
                     s[QLatin1String("searched")] = now;
                     s[QLatin1String("lookups")] = s.value(QLatin1String("lookups")).toInteger() + 1;
@@ -766,9 +796,14 @@ bool Ed3kCandidates::wanted(const Job& job, const CandidateHit& hit) const
 
 bool Ed3kCandidates::openNext(Job& job, qint64 now)
 {
+    // was: over m_jobs, for each job with a hit waiting each tick
     std::size_t feeds = 0;
-    for (const auto& [t, j] : m_jobs)
-        feeds += std::size_t(std::ranges::count_if(j.cands, [](const auto& c) { return bool(c->feed); }));
+    std::erase_if(m_feeders, [this, &feeds](const QByteArray& target) {
+        const auto it = m_jobs.find(target);
+        const auto n = it == m_jobs.end() ? 0 : std::ranges::count_if(it->second.cands, [](const auto& c) { return bool(c->feed); });
+        feeds += std::size_t(n);
+        return n == 0;
+    });
     while (!job.hits.empty()) {
         const bool ed3kRoot = job.hits.front().kind == CandidateHit::Kind::Ed3k;
         if (!ed3kRoot && feeds >= std::size_t(kMaxFeeds))
@@ -803,8 +838,10 @@ bool Ed3kCandidates::openNext(Job& job, qint64 now)
         cand->hit = std::move(hit);
         cand->openedAt = cand->progressAt = cand->rateAt = now;
         Cand& c = *job.cands.emplace_back(std::move(cand));
-        if (c.feed)
+        if (c.feed) {
+            m_feeders.insert(job.target);
             allow(job, c);
+        }
         return true;
     }
     return false;

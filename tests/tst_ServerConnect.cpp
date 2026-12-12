@@ -168,6 +168,7 @@ private slots:
     void disconnect_whileNotConnected_returnsFalse();
     void serverDropsConnection_clearsConnectedSocket();
     void serverDropsConnection_autoReconnects();
+    void ed3kIndexNode_followsTheConnectedServer();
 
     // Public IP derived from the login answer
     void setClientID_highIDBecomesPublicIP();
@@ -782,6 +783,75 @@ void tst_ServerConnect::serverDropsConnection_clearsConnectedSocket()
     QTRY_COMPARE(disconnSpy.count(), 1);
     QCOMPARE(conn.clientID(), uint32{0});
     QCOMPARE(theApp.publicIP(), uint32{0});
+}
+
+/// #326: only the connected server's ed3k index node (ST_ED3K) is handed to ed3k; a switch
+/// to another server, a Disconnect and a lost session each drop it.
+void tst_ServerConnect::ed3kIndexNode_followsTheConnectedServer()
+{
+    QStringList log;
+    theApp.ed3kIndexLink = [&log](const QString& l) { log << QStringLiteral("+") + l; };
+    theApp.ed3kIndexDrop = [&log](const QString& l) { log << QStringLiteral("-") + l; };
+    const auto unhook = qScopeGuard([] { theApp.ed3kIndexLink = {}; theApp.ed3kIndexDrop = {}; });
+
+    const QString linkA = QStringLiteral("ed3k:node?id=00112233445566778899aabbccddeeff&ep=192.0.2.7:4672");
+    QTcpServer listenA, listenB;
+    QVERIFY(listenA.listen(QHostAddress::LocalHost, 0));
+    QVERIFY(listenB.listen(QHostAddress::LocalHost, 0));
+    Server a = makeLoopbackServer(listenA.serverPort());
+    Server b = makeLoopbackServer(listenB.serverPort());
+
+    ServerList list;
+    ServerConnect conn(list);
+    conn.setConfig(makeTestConfig());
+
+    const auto login = [&](Server& srv, QTcpServer& listener) -> QTcpSocket* {
+        conn.connectToServer(&srv, false, true);
+        if (!QTest::qWaitFor([&] { return listener.hasPendingConnections(); }, 5000))
+            return nullptr;
+        QTcpSocket* side = listener.nextPendingConnection();
+        if (!QTest::qWaitFor([&] { return side->bytesAvailable() > 0; }, 5000))
+            return nullptr;
+        writeIdChange(side, 0x12345678);
+        return QTest::qWaitFor([&] { return conn.isConnected(); }, 5000) ? side : nullptr;
+    };
+    const auto ident = [](QTcpSocket* side, const QString& link) {
+        SafeMemFile data;
+        const uint8 hash[16] = {};
+        data.writeHash16(hash);
+        data.writeUInt32(0);
+        data.writeUInt16(0);
+        data.writeUInt32(1);
+        Tag(static_cast<uint8>(ST_ED3K), link).writeTagToFile(data);
+        const QByteArray body = data.takeBuffer();
+        writeRawPacket(side, OP_EDONKEYPROT, OP_SERVERIDENT, body.constData(), static_cast<uint32>(body.size()));
+    };
+
+    QTcpSocket* side = login(a, listenA);
+    QVERIFY(side);
+    QCOMPARE(log, QStringList{});
+    ident(side, linkA);
+    QTRY_COMPARE(log, QStringList{QStringLiteral("+") + linkA});
+
+    // another server, without an index node: A's goes
+    log.clear();
+    QVERIFY(login(b, listenB));
+    QCOMPARE(log, QStringList{QStringLiteral("-") + linkA});
+
+    // known from a description reply: used at login, dropped by Disconnect
+    log.clear();
+    a.setEd3kLink(linkA);
+    QVERIFY(login(a, listenA));
+    QCOMPARE(log, QStringList{QStringLiteral("+") + linkA});
+    QVERIFY(conn.disconnect());
+    QCOMPARE(log, (QStringList{QStringLiteral("+") + linkA, QStringLiteral("-") + linkA}));
+
+    // the server drops us
+    log.clear();
+    side = login(a, listenA);
+    QVERIFY(side);
+    side->abort();
+    QTRY_COMPARE(log, (QStringList{QStringLiteral("+") + linkA, QStringLiteral("-") + linkA}));
 }
 
 /// The Disconnected branch of connectionFailed() was dead code: ServerSocket only

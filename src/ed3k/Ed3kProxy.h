@@ -100,11 +100,15 @@ public:
         std::uint64_t size = 0;   ///< 0 until the Check
         std::uint64_t done = 0;   ///< bytes held in the cache
         ServedState state = ServedState::Checking;
+        QString error;            ///< fetchError(), while nothing is fetched
     };
     /// Links fetched for nodes, oldest first.
     [[nodiscard]] QList<ServedRow> served() const;
     /// A hoster open of the blob runs now (Proxy cache rows).
     [[nodiscard]] bool isFetching(const Key& linkId, std::uint64_t size) const;
+    /// Why the blob's last fetch failed: "captcha", "login", "quota", "gone", "private", "plugin"
+    /// or "hoster"; empty: it did not, or bytes came since. This run only.
+    [[nodiscard]] QString fetchError(const Key& linkId, std::uint64_t size) const;
     /// A served() row names the blob.
     [[nodiscard]] bool isServed(const Key& linkId, std::uint64_t size) const;
     /// The user removes a blob (the engine forgets it). False: none.
@@ -367,6 +371,7 @@ private:
     QTimer m_timer;                         ///< ask timeouts, ads, sweep
     std::map<std::uint64_t, Served> m_served;   ///< ServedRow::id → row
     std::uint64_t m_nextServed = 1;
+    std::map<QString, QString> m_fetchErrors;   ///< Ed3kProxyStore::fileName → fetchError()
 };
 
 } // namespace eMule::ed3k

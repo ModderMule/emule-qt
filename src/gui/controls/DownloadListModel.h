@@ -312,12 +312,11 @@ private:
     /// alphabetically by token. srchybrid/PartFile.cpp:3456-3476.
     [[nodiscard]] static int statusRank(const DownloadRow& d);
 
-    /// Row of the download with this uid, -1 if it has gone.
+    /// Row of the download with this uid, -1 if it has gone. Rows are only appended and
+    /// removed, so uids ascend.
     [[nodiscard]] int rowOfUid(quintptr uid) const;
-    void reindexRows();
 
     std::vector<DownloadRow> m_downloads;
-    QHash<quintptr, int> m_rowByUid;
     quintptr m_nextUid = 1;
     QStringList m_categoryNames;
 };

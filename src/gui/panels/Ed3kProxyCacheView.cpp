@@ -116,6 +116,10 @@ void Ed3kProxyCacheView::showRows(const QCborArray& rows)
         // a hoster open runs now (Hoster window: Show proxy cache)
         if (m.value(QStringLiteral("fetching")).toBool())
             haveText = tr("%1, fetching").arg(haveText);
+        else if (const QString error = fetchErrorText(m.value(QStringLiteral("error")).toString());
+                 !error.isEmpty() && !m.value(QStringLiteral("whole")).toBool())
+            haveText += QStringLiteral(", ") + error;
+        item->setToolTip(ColHave, haveText);
         item->setText(ColHave, haveText);
         item->setData(ColHave, SortRole, double(have) / double(total));
         const qint64 lastUse = m.value(QStringLiteral("lastUse")).toInteger();
@@ -132,6 +136,25 @@ void Ed3kProxyCacheView::showRows(const QCborArray& rows)
             m_list->setCurrentItem(item);
     }
     m_list->setSortingEnabled(true);
+}
+
+QString Ed3kProxyCacheView::fetchErrorText(const QString& error)
+{
+    if (error.isEmpty())
+        return {};
+    if (error == u"captcha")
+        return tr("captcha not solved");
+    if (error == u"login")
+        return tr("the hoster wants a login");
+    if (error == u"quota")
+        return tr("hoster limit reached");
+    if (error == u"gone")
+        return tr("file removed at the hoster");
+    if (error == u"private")
+        return tr("leads to a private address");
+    if (error == u"plugin")
+        return tr("the plugin cannot fetch it");
+    return tr("error at the hoster");
 }
 
 void Ed3kProxyCacheView::addRowActions(QMenu* menu, const QString& link, qint64 size)

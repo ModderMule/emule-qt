@@ -11,13 +11,17 @@
 #include "app/AppContext.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
+#include "files/KnownFileList.h"
 #include "files/PartFile.h"
 #include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
 #include "transfer/DownloadQueue.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Opcodes.h"
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -130,6 +134,8 @@ private slots:
     void aContradictedSizeIsNotJoinedAndACorrectedOneIsLookedUpAgain();
     void anEd3kFileOfKnownEd2kHashIsOneJointDownload();
     void aJointDownloadKeepsItsRootOverARestart();
+    void thousandsOfDownloadsAreAddedAtOnce();
+    void thousandsOfDownloadsAreCancelledAtOnce();
 
 private:
     /// B's eD2K part file for @p md4 of @p size (owned by the queue).
@@ -744,6 +750,111 @@ bool tst_Ed3kEd2kJoin::flushUntil(const std::function<bool()>& done, int ms)
             return done();
         },
         ms);
+}
+
+// each add sorted, disk-checked and synced the whole list (report 89)
+void tst_Ed3kEd2kJoin::thousandsOfDownloadsAreAddedAtOnce()
+{
+    constexpr int kDownloads = 6000;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Ed3kSession session;
+    QVERIFY(session.start(loopback(dir.path())));
+    Ed3kEd2kJoin join(session, *m_queue, dir.path());
+    join.start();
+    m_queue->checkDiskspaceTimed();   // running as in the core: adds are disk-checked
+
+    std::vector<PartFile*> files;
+    for (int i = 0; i < kDownloads; ++i) {
+        const QByteArray md4 = md4Of(QByteArray::number(i));
+        auto* file = new PartFile;   // no part file on disk: only listed
+        file->setFileName(QStringLiteral("many%1.bin").arg(i));
+        file->setFileSize(EMFileSize(uint64(kFileSize)));
+        file->setTmpPath(m_dir.filePath(QStringLiteral("temp")));
+        file->setFileHash(reinterpret_cast<const uint8*>(md4.constData()));
+        file->setAutoDownPriority(false);
+        file->setDownPriority(i % 3 == 0 ? kPrHigh : i % 3 == 1 ? kPrLow : kPrNormal);
+        files.push_back(file);
+    }
+    QElapsedTimer clock;
+    clock.start();
+    for (PartFile* file : files)
+        m_queue->addDownload(file);
+    const qint64 ms = clock.elapsed();
+    qInfo("%d downloads added in %lld ms", kDownloads, ms);
+
+    // in priority order and looked up at once, without a tick
+    const auto& listed = m_queue->files();
+    QCOMPARE(int(listed.size()), kDownloads);
+    QVERIFY(std::ranges::is_sorted(listed, [](const PartFile* a, const PartFile* b) { return PartFile::rightFileHasHigherPrio(b, a); }));
+    for (const PartFile* file : files)
+        QVERIFY(join.infoOf(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16)));
+    QVERIFY2(ms < 3000, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+    join.stop();
+}
+
+// part files on disk and a saved ed3k root each, as in a core that ran for a while
+void tst_Ed3kEd2kJoin::thousandsOfDownloadsAreCancelledAtOnce()
+{
+    constexpr int kDownloads = 6000;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    KnownFileList known;
+    known.init(dir.path());
+    m_queue->setKnownFileList(&known);
+    const auto md4At = [](int i) { return md4Of("cancel" + QByteArray::number(i)); };
+    QByteArray roots;
+    for (int i = 0; i < kDownloads; ++i)
+        roots += md4At(i).toHex() + '\t' + md4At(i).toHex() + md4At(i).toHex() + '\n';
+    const QString rootsPath = QDir(stateDir(dir.path())).filePath(QStringLiteral("ed2k/roots.tsv"));
+    QVERIFY(QDir().mkpath(QFileInfo(rootsPath).path()));
+    QVERIFY(writeFile(rootsPath, roots));
+
+    Ed3kSession session;
+    QVERIFY(session.start(loopback(dir.path())));
+    Ed3kEd2kJoin join(session, *m_queue, dir.path());
+    join.start();
+    QVERIFY(join.seededRoot(md4At(0)));
+
+    const QString temp = m_dir.filePath(QStringLiteral("temp"));
+    const auto partFiles = [&temp] { return QDir(temp).entryList({QStringLiteral("*.part*")}, QDir::Files).size(); };
+    const auto before = partFiles();
+    for (int i = 0; i < kDownloads; ++i)
+        QVERIFY(m_queue->addDownloadFromED2KLink(
+            ed2kFileLink(QStringLiteral("cancel%1.bin").arg(i), kFileSize, QString::fromLatin1(md4At(i).toHex())), temp));
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(partFiles() >= before + kDownloads);
+
+    // every other one first: what stays keeps its order and is still found
+    const std::vector<PartFile*> listed = m_queue->files();
+    std::vector<PartFile*> kept;
+    QElapsedTimer clock;
+    clock.start();
+    for (std::size_t i = 0; i < listed.size(); ++i) {
+        if (i % 2 == 0)
+            m_queue->cancelFile(listed[i]);
+        else
+            kept.push_back(listed[i]);
+    }
+    qint64 ms = clock.elapsed();
+    const bool inOrder = m_queue->files() == kept;
+    for (PartFile* file : kept)
+        QCOMPARE(m_queue->fileByID(file->fileHash()), file);
+
+    clock.start();
+    for (PartFile* file : kept)
+        m_queue->cancelFile(file);
+    ms += clock.elapsed();
+    qInfo("%d downloads cancelled in %lld ms", kDownloads, ms);
+    QVERIFY(inOrder);
+    QVERIFY(m_queue->files().empty());
+    QVERIFY(!join.seededRoot(md4At(0)));
+    QVERIFY(known.isCancelledFileByID(reinterpret_cast<const uint8*>(md4At(0).constData())));
+    BackgroundFileWriter::instance().flush();
+    QCOMPARE(partFiles(), before);
+    QVERIFY2(ms < 5000, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+    join.stop();
+    m_queue->setKnownFileList(nullptr);
 }
 
 QTEST_MAIN(tst_Ed3kEd2kJoin)

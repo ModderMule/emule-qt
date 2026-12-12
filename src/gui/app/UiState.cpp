@@ -528,9 +528,9 @@ void UiState::bindSharedVertSplitter(QSplitter* splitter)
     bindSplitter(splitter, m_sharedVertSplitSizes);
 }
 
-void UiState::bindMessagesSplitter(QSplitter* splitter)
+bool UiState::bindMessagesSplitter(QSplitter* splitter)
 {
-    bindSplitter(splitter, m_messagesSplitSizes);
+    return bindSplitter(splitter, m_messagesSplitSizes);
 }
 
 void UiState::bindIrcSplitter(QSplitter* splitter)
@@ -796,12 +796,13 @@ QByteArray UiState::repairedHeaderState(const QByteArray& state)
     return fixed;
 }
 
-void UiState::bindSplitter(QSplitter* splitter, QList<int>& sizes)
+bool UiState::bindSplitter(QSplitter* splitter, QList<int>& sizes)
 {
     // Only restore a size list that matches the pane count — a mismatch means the
     // splitter was saved by a different layout, and QSplitter would silently
     // ignore the extra/missing entries.
-    if (!sizes.isEmpty() && sizes.size() == splitter->count())
+    const bool restored = !sizes.isEmpty() && sizes.size() == splitter->count();
+    if (restored)
         splitter->setSizes(sizes);
 
     QObject::connect(splitter, &QSplitter::splitterMoved, splitter,
@@ -809,6 +810,7 @@ void UiState::bindSplitter(QSplitter* splitter, QList<int>& sizes)
         sizes = splitter->sizes();
         scheduleSave();
     });
+    return restored;
 }
 
 void UiState::importLegacySettings()

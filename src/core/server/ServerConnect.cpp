@@ -29,6 +29,7 @@
 #include <QTime>
 
 #include <algorithm>
+#include <utility>
 
 
 
@@ -427,6 +428,9 @@ void ServerConnect::connectionEstablished(ServerSocket* sender)
         if (const Server* entry = cserver ? listEntryFor(cserver) : nullptr)
             m_lastLoginServerId = entry->serverId();
         m_preferredRetriedId = 0;
+
+        // known from its description reply, else its ident brings it (onServerIdent)
+        setIndexLink(cserver ? cserver->ed3kLink() : QString());
 
         emit stateChanged();
         emit connectedToServer(cserver ? listEntryFor(cserver) : nullptr);
@@ -1338,6 +1342,21 @@ void ServerConnect::clearServerIdentity()
     // The server-observed IPv6 (and its reachability verdict) were this server's
     // observation of us; drop them too so a stale value can't outlive the session.
     theApp.clearPublicIPv6Observed();
+    setIndexLink({});
+}
+
+void ServerConnect::setIndexLink(const QString& link)
+{
+    if (link == m_indexLink)
+        return;
+    const QString old = std::exchange(m_indexLink, link);
+    if (!old.isEmpty() && theApp.ed3kIndexDrop)
+        theApp.ed3kIndexDrop(old);
+    // Connected server's node only. Other servers' links are known too (Server::ed3kLink):
+    // the user can pick one as 2nd connection (ops::connectToIndexNode); may do so
+    // automatically later, once ed3k is more mature
+    if (!link.isEmpty() && theApp.ed3kIndexLink)
+        theApp.ed3kIndexLink(link);
 }
 
 // ---------------------------------------------------------------------------
@@ -1533,6 +1552,7 @@ void ServerConnect::failHandover(ServerSocket* socket, const QString& reason)
     }
 
     // The old session is gone already (or replaced): back to it
+    setIndexLink({});
     if (!entry) {
         disconnect();
         stopConnectionTry();
@@ -1719,6 +1739,8 @@ void ServerConnect::applyServerFlags(ServerSocket* socket, uint32 tcpFlags)
 void ServerConnect::onServerIdent(ServerSocket* socket, const uint8* serverHash,
                                   const QString& name, const QString& description)
 {
+    if (socket == m_connectedSocket && socket->currentServer())
+        setIndexLink(socket->currentServer()->ed3kLink());
     Server* entry = resolveListEntry(socket);
     if (!entry)
         return;

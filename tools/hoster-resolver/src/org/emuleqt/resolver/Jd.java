@@ -594,6 +594,13 @@ final class Jd {
         if (e instanceof java.io.IOException) {
             return errorEvent(id, "io", e.getClass().getSimpleName());
         }
+        // no message: it may hold a link or a login
+        final StringBuilder at = new StringBuilder();
+        final StackTraceElement[] st = e.getStackTrace();
+        for (int i = 0; i < Math.min(st.length, 8); i++) {
+            at.append(i == 0 ? " at " : " < ").append(st[i]);
+        }
+        Out.warn("task " + id + ": " + e.getClass().getName() + at);
         return errorEvent(id, "defect", e.getClass().getSimpleName());
     }
 

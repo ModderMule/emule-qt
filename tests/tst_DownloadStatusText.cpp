@@ -11,9 +11,12 @@
 
 #include "controls/DownloadListModel.h"
 
+#include <QElapsedTimer>
+#include <QHeaderView>
 #include <QSignalSpy>
 #include <QSortFilterProxyModel>
 #include <QTest>
+#include <QTreeView>
 
 using namespace eMule;
 
@@ -29,6 +32,7 @@ private slots:
     void rankGroupsTheWayMfcDoes();
     void expandArrowShowsBeforeSourcesLoad();
     void expandArrowChangeRelaysOutTheView();
+    void thousandsOfRowsLeaveAtOnce();
 
 private:
     /// The model exposes the mapping only through data(); build a one-row model and
@@ -212,6 +216,53 @@ void tst_DownloadStatusText::expandArrowChangeRelaysOutTheView()
     model.setDownloads({row});
     QCOMPARE(layout.count(), 2);
     QVERIFY(!model.hasChildren(model.index(0, 0)));
+}
+
+// the Transfers list after a mass cancel: sorted view, the rows that left scattered
+void tst_DownloadStatusText::thousandsOfRowsLeaveAtOnce()
+{
+    constexpr int kRows = 6000;
+    const auto rowAt = [](int i) {
+        DownloadRow row = rowWith(QStringLiteral("ready"));
+        row.hash = QStringLiteral("%1").arg(i, 32, 16, QLatin1Char('0'));
+        row.fileName = QStringLiteral("file%1").arg((i * 7919) % kRows);
+        row.sourceCount = 1;
+        return row;
+    };
+    std::vector<DownloadRow> all;
+    std::vector<DownloadRow> half;
+    for (int i = 0; i < kRows; ++i) {
+        all.push_back(rowAt(i));
+        if (i % 2 != 0)
+            half.push_back(rowAt(i));
+    }
+    DownloadListModel model;
+    DownloadSortProxy proxy;
+    proxy.setSourceModel(&model);
+    QTreeView view;
+    view.setModel(&proxy);
+    view.setSortingEnabled(true);
+    view.sortByColumn(DownloadListModel::ColFileName, Qt::AscendingOrder);
+    model.setDownloads(all);
+    SourceRow source;
+    source.userHash = QStringLiteral("source");
+    model.setSources(all.back().hash, {source});
+    const QPersistentModelIndex child = model.index(0, 0, model.index(kRows - 1, 0));
+    QVERIFY(child.isValid());
+
+    QElapsedTimer clock;
+    clock.start();
+    model.setDownloads(half);
+    const qint64 halfMs = clock.restart();
+    QCOMPARE(proxy.rowCount(), kRows / 2);
+    // a child still finds its download, which moved up
+    QCOMPARE(child.parent().row(), kRows / 2 - 1);
+    clock.restart();
+    model.setDownloads({});
+    const qint64 allMs = clock.elapsed();
+    QCOMPARE(proxy.rowCount(), 0);
+    qInfo("%d of %d rows left in %lld ms, the rest in %lld ms", kRows / 2, kRows, halfMs, allMs);
+    QVERIFY2(halfMs + allMs < 1500, qPrintable(QStringLiteral("%1 + %2 ms").arg(halfMs).arg(allMs)));
 }
 
 QTEST_MAIN(tst_DownloadStatusText)

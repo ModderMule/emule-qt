@@ -968,6 +968,7 @@ private:
     bool m_paused = false;
     bool m_destroying = false;   // set first thing in the destructor
     bool m_stopped = false;
+    bool m_cancelled = false;   // stopFile(true): no .part.met any more
     bool m_insufficient = false;
     bool m_completionError = false;
     CompletionFailure m_completionFailure = CompletionFailure::None;

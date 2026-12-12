@@ -782,15 +782,18 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
     for (size_t i = 0; i < incoming.size(); ++i)
         incomingByHash.insert(incoming[i].hash, i);
 
-    // 2. Remove departed downloads. Reindexed before endRemoveRows(), which is where
-    //    views start asking parent() of the child indexes under the shifted rows.
-    for (int i = static_cast<int>(m_downloads.size()) - 1; i >= 0; --i) {
-        if (!incomingByHash.contains(m_downloads[static_cast<size_t>(i)].hash)) {
-            beginRemoveRows({}, i, i);
-            m_downloads.erase(m_downloads.begin() + i);
-            reindexRows();
-            endRemoveRows();
-        }
+    // 2. Remove departed downloads, bottom-up and a run at a time
+    const auto left = [&](int row) { return !incomingByHash.contains(m_downloads[static_cast<size_t>(row)].hash); };
+    for (int last = static_cast<int>(m_downloads.size()) - 1; last >= 0; --last) {
+        if (!left(last))
+            continue;
+        int first = last;
+        while (first > 0 && left(first - 1))
+            --first;
+        beginRemoveRows({}, first, last);
+        m_downloads.erase(m_downloads.begin() + first, m_downloads.begin() + last + 1);
+        endRemoveRows();
+        last = first;
     }
 
     // 3. Update surviving rows in-place (preserve existing sources)
@@ -841,7 +844,6 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
         beginInsertRows({}, first, last);
         for (auto& r : toInsert) {
             r.uid = m_nextUid++;
-            m_rowByUid.insert(r.uid, static_cast<int>(m_downloads.size()));
             m_downloads.push_back(std::move(r));
         }
         endInsertRows();
@@ -914,7 +916,6 @@ void DownloadListModel::clear()
 {
     beginResetModel();
     m_downloads.clear();
-    m_rowByUid.clear();
     endResetModel();
 }
 
@@ -1088,14 +1089,8 @@ QString DownloadListModel::sourceStatusText(const SourceRow& s) const
 
 int DownloadListModel::rowOfUid(quintptr uid) const
 {
-    return m_rowByUid.value(uid, -1);
-}
-
-void DownloadListModel::reindexRows()
-{
-    m_rowByUid.clear();
-    for (size_t i = 0; i < m_downloads.size(); ++i)
-        m_rowByUid.insert(m_downloads[i].uid, static_cast<int>(i));
+    const auto it = std::ranges::lower_bound(m_downloads, uid, {}, &DownloadRow::uid);
+    return it != m_downloads.end() && it->uid == uid ? static_cast<int>(it - m_downloads.begin()) : -1;
 }
 
 // ---------------------------------------------------------------------------

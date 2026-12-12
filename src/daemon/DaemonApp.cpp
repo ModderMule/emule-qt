@@ -686,6 +686,7 @@ bool DaemonApp::start()
     // ed3k §11: an eD2K server's index node (ST_ED3K of its ident or description reply)
     theApp.ed3kIndexLink = [s = m_ed3kSession.get()](const QString& link) { (void)s->addIndexLink(link); };
     theApp.ed3kIndexDrop = [s = m_ed3kSession.get()](const QString& link) { (void)s->removeIndexLink(link); };
+    theApp.ed3kIndexConnect = [s = m_ed3kSession.get()](const QString& link) { return s->connectIndexLink(link); };
     m_ed3kBootstrap->setAsker([this](std::uint64_t ask, const QString& host, const QString& url) {
         if (!m_ipcServer || !m_ipcServer->hasReadyClient())
             return false;
@@ -1209,6 +1210,7 @@ bool DaemonApp::start()
         ed3k::Ed3kJavaRuntime* java = nullptr;
 #ifdef EMULE_HAVE_HOSTER_JD
         m_jdResolver = std::make_unique<ed3k::Ed3kJdResolver>();
+        m_jdResolver->setBackgroundInstalls(true);   // unpacks and zip reads off the core thread
         // one folder for ed3k: config/ed3k/java; older versions fetched it to <eMuleQt>/runtime
         m_javaRuntime = std::make_unique<ed3k::Ed3kJavaRuntime>(
             ed3k::stateDir(thePrefs.configDir()),
@@ -1249,6 +1251,7 @@ bool DaemonApp::start()
         });
         m_resolverUpdater = std::make_unique<ed3k::Ed3kResolverUpdater>(
             QDir(thePrefs.configDir()).filePath(QStringLiteral("ed3k/resolver/update")));
+        m_resolverUpdater->setBackgroundReads(true);   // the bundled zip's revision: a scan of the whole zip
         // a new zip: the resolver swaps it in once its sidecar is idle
         connect(m_resolverUpdater.get(), &ed3k::Ed3kResolverUpdater::zipReady, this, [this] { applyHosterConfig(); });
         // bundles ship no zip: the first one when a hoster link wants it, not at start
@@ -1779,6 +1782,7 @@ void DaemonApp::stop()
     theApp.ed3kKadSeed = {};
     theApp.ed3kIndexLink = {};
     theApp.ed3kIndexDrop = {};
+    theApp.ed3kIndexConnect = {};
     Ed3kBridge::setBootstrap(nullptr);
     m_ed3kBootstrap.reset();
     Ed3kNamesBridge::setNames(nullptr, nullptr);
@@ -2037,9 +2041,12 @@ void DaemonApp::startWebServer()
     // The web port only needs forwarding while the server is actually up, and
     // only when the user asked for it. This is what finally gives the
     // webServerUPnP preference an effect — the old UPnPManager exposed
-    // enableWebServerPort() but nothing ever called it.
-    if (m_coreSession)
+    // enableWebServerPort() but nothing ever called it. Map the bound port: 0 when
+    // the listen failed (e.g. a second instance on the same port)
+    if (m_coreSession) {
+        m_coreSession->setWebServerPort(m_webServer->port());
         m_coreSession->updatePortMappings();
+    }
 }
 
 namespace {
@@ -3133,8 +3140,10 @@ void DaemonApp::stopWebServer()
         m_webServer->stop();
         m_webServer.reset();
     }
-    if (m_coreSession)
+    if (m_coreSession) {
+        m_coreSession->setWebServerPort(0);
         m_coreSession->updatePortMappings();
+    }
 }
 
 void DaemonApp::onWebServerConfigChanged()

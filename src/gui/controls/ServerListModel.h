@@ -108,6 +108,11 @@ public:
     /// Node IDs (hex) of the connected ed3k index nodes: rows naming one are emphasised
     /// too, so eD2K and ed3k may each mark a server.
     void setConnectedIndexNodes(const QStringList& nodeIds);
+    /// The ed3k index node @p r names is connected.
+    [[nodiscard]] bool isIndexNodeConnected(const ServerRow& r) const;
+    /// @p r can be the second connection: it names an index node, and we are logged in to
+    /// another server that names none.
+    [[nodiscard]] bool isSecondConnection(const ServerRow& r) const;
 
     /// Repaint the connected row's colour and font, e.g. after the bold option changed.
     void refreshEmphasis();

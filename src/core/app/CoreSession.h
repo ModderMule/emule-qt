@@ -93,6 +93,9 @@ public:
     /// stopping, which is what finally gives the webServerUPnP pref an effect.
     void updatePortMappings();
 
+    /// Port the web server is bound to, 0 while it is down; the UPnP web mapping uses it
+    void setWebServerPort(uint16 port) { m_webServerPort = port; }
+
     /// Follow the enableUPnP pref on a running session: start or drop the mapper,
     /// else re-declare the mappings. Call after a preference save.
     void applyPortMapPreferences();
@@ -298,6 +301,7 @@ private:
     uint16 m_appliedTcpPort = 0;
     uint16 m_appliedUdpPort = 0;
     uint16 m_appliedServerUdpPort = 0;
+    uint16 m_webServerPort = 0;       ///< bound web port, not the pref (may be taken by another instance)
 
     // Owned components
     std::unique_ptr<DownloadQueue> m_downloadQueue;

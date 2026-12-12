@@ -25,6 +25,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
@@ -477,6 +478,7 @@ private slots:
     void switchedOffNothingIsLeft();
     void openResultsComeAlsoWithEnoughSources();
     void aCandidateGetsOneOfAnotherNetworkBeside();
+    void thousandsOfDownloadsAreLookedUpNotWalked();
 
 private:
     PartFile* addPartFile(const QByteArray& data, const QString& name = kName);
@@ -1677,6 +1679,58 @@ void tst_Ed3kCandidates::aCandidateGetsOneOfAnotherNetworkBeside()
     // the hidden downloads gone with the job
     w.cand->tick();
     QVERIFY(w.hiddenEmpty());
+}
+
+// 6000 downloads: each list row walked every download for its candidates, the core stalled
+// for seconds at each refresh of Transfers
+void tst_Ed3kCandidates::thousandsOfDownloadsAreLookedUpNotWalked()
+{
+    using Step = Ed3kCandidates::Step;
+    constexpr int kDownloads = 6000;
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    w.cand->setEnabled(false);
+    std::vector<QByteArray> targets;
+    for (int i = 0; i < kDownloads; ++i) {
+        const QByteArray hash = QCryptographicHash::hash(QByteArray::number(i), QCryptographicHash::Md5);
+        auto* file = new PartFile;   // no part file on disk: only listed
+        file->setFileName(kName);
+        file->setFileSize(EMFileSize(uint64(kThreeParts)));
+        file->setFileHash(u8(hash));
+        m_queue->addDownload(file, /*paused=*/false);
+        targets.push_back(hash);
+    }
+    CandidateHit torrent = ed3kHit({}, kThreeParts);
+    torrent.kind = CandidateHit::Kind::Torrent;
+    torrent.id = QByteArray(16, char(7));
+    torrent.fetch = [](const auto&) {};
+    w.finds[Step::Memory] = {torrent};
+    w.cand->setOpenFeed([](const CandidateHit&, const Ed3kCandidates::Query&, const QString& dir) -> std::unique_ptr<Ed3kCandidateFeed> {
+        return std::make_unique<FakeFeed>(dir, QByteArray("x"), std::vector<CandidateRange>{});
+    });
+    w.cand->setEnabled(true);
+    const auto withCandidate = [&] {
+        std::map<QByteArray, int> all;
+        w.cand->forEachCandidate([&all](const QByteArray& t, const QString&, const CandidateInfo&) { ++all[t]; });
+        return all;
+    };
+    QElapsedTimer clock;
+    clock.start();
+    w.cand->tick();
+    const qint64 tickMs = clock.elapsed();
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), !withCandidate().empty()), 60000);
+
+    // a list: every row asks for its own
+    const auto all = withCandidate();
+    std::map<QByteArray, int> looked;
+    clock.start();
+    for (const QByteArray& t : targets)
+        w.cand->forCandidatesOf(t, [&](const QByteArray& of, const QString&, const CandidateInfo&) { ++looked[of]; });
+    const qint64 listMs = clock.elapsed();
+    QCOMPARE(looked, all);
+    qInfo("%d downloads: tick %lld ms, candidates of all rows %lld ms", kDownloads, tickMs, listMs);
+    QVERIFY2(listMs < 500, qPrintable(QString::number(listMs)));
+    w.cand->setEnabled(false);
 }
 
 // ---------------------------------------------------------------------------

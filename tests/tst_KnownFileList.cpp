@@ -1,6 +1,7 @@
 /// @file tst_KnownFileList.cpp
 /// @brief Tests for files/KnownFileList — persistence, lookup, cancelled files.
 
+#include "utils/BackgroundFileWriter.h"
 #include "TestHelpers.h"
 #include "files/DownloadHistory.h"
 #include "files/KnownFile.h"
@@ -400,7 +401,9 @@ void tst_KnownFileList::load_fallsBackToTheBackup()
         addFile(list, 0xA1, QStringLiteral("one.bin"));
         addFile(list, 0xA2, QStringLiteral("two.bin"));
         list.save();
+        eMule::BackgroundFileWriter::instance().flush();   // else the second save replaces the queued first
         list.save();   // the second save leaves the first as known.met.bak
+        eMule::BackgroundFileWriter::instance().flush();
     }
     QVERIFY(QFileInfo(met + QStringLiteral(".bak")).size() > 0);
 

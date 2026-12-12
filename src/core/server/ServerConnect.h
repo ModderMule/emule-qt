@@ -379,6 +379,9 @@ private:
     /// ID and our public IP, since both were the departing server's claim.
     /// MFC: CServerConnect::Disconnect() — sockets.cpp:506.
     void clearServerIdentity();
+    /// The live session's ed3k index node (ST_ED3K link, empty = none): the one before it is
+    /// dropped from ed3k, so only the connected server's is ever dialled (#326).
+    void setIndexLink(const QString& link);
 
     // -- Login packet construction -------------------------------------------
     void sendLoginPacket(ServerSocket* socket);
@@ -427,6 +430,7 @@ private:
     uint8 m_smartIdState = 0;  // 0=idle, 1=got HighID once, 2=retrying after LowID
     bool m_evidenceArmed = false;          ///< port evidence armed the smart-LowID once
     uint32 m_lastLoginServerId = 0;        ///< list entry of the last login, 0 = none
+    QString m_indexLink;                   ///< setIndexLink
     uint32 m_preferredRetriedId = 0;       ///< preferred server already redialed this pass
     qint64 m_netChangedAtMs = -1;          ///< m_elapsedTimer time; -1 = none this run
     qint64 m_portOpenAtMs = -1;            ///< last port open evidence; -1 = none

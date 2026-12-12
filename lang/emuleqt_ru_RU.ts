@@ -1385,7 +1385,7 @@ The core keeps listening on TCP port %1 and UDP port %2.</source>
 <context>
     <name>PreviewLauncher</name>
     <message>
-        <location filename="../src/gui/utils/PreviewLauncher.cpp" line="+256"/>
+        <location filename="../src/gui/utils/PreviewLauncher.cpp" line="+257"/>
         <source>Preview</source>
         <translation>Предпросмотр</translation>
     </message>
@@ -1465,7 +1465,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+1047"/>
+        <location filename="../src/gui/app/main.cpp" line="+1059"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -1973,7 +1973,7 @@ Has comments</source>
         <translation type="vanished">Запуск BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1461"/>
+        <location filename="../src/gui/app/main.cpp" line="-1472"/>
         <source>Connecting to the core...</source>
         <translation>Подключение к ядру...</translation>
     </message>
@@ -2054,7 +2054,7 @@ Has comments</source>
         <translation>Завершение работы...</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+325"/>
         <source>Opening the window...</source>
         <translation>Открытие окна...</translation>
     </message>
@@ -2078,7 +2078,7 @@ Has comments</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5810"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5821"/>
         <source>Bytes</source>
         <translation>байт</translation>
     </message>
@@ -11986,7 +11986,7 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>%1, загружается</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>until %1</source>
         <translation>до %1</translation>
     </message>
@@ -12008,6 +12008,41 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
     </message>
     <message>
         <location line="+13"/>
+        <source>captcha not solved</source>
+        <translation>капча не решена</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>the hoster wants a login</source>
+        <translation>хостер требует вход</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>hoster limit reached</source>
+        <translation>достигнут лимит хостера</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>file removed at the hoster</source>
+        <translation>файл удалён с хостера</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>leads to a private address</source>
+        <translation>ведёт на частный адрес</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>the plugin cannot fetch it</source>
+        <translation>плагин не может его загрузить</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>error at the hoster</source>
+        <translation>ошибка хостера</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Stop Seeding</source>
         <translation>Остановить раздачу</translation>
     </message>
@@ -16194,7 +16229,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+169"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+176"/>
         <source>Finding a resolver</source>
         <translation>Поиск резолвера</translation>
     </message>
@@ -16275,11 +16310,12 @@ Towards it: %2</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+25"/>
         <source>Failed</source>
         <translation>Ошибка</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-15"/>
         <source>Fetching for the node</source>
         <translation>Загрузка для узла</translation>
     </message>
@@ -16299,7 +16335,12 @@ Towards it: %2</source>
         <translation>Частично, никто не запрашивает</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+1"/>
+        <source>Nothing fetched, nobody asking</source>
+        <translation>Ничего не загружено, никто не запрашивает</translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Opening the link</source>
         <translation>Открытие ссылки</translation>
     </message>
@@ -16498,7 +16539,7 @@ Towards it: %2</source>
         <translation>Показать прокси-загрузки</translation>
     </message>
     <message>
-        <location line="+1597"/>
+        <location line="+1622"/>
         <source>Hoster proxy cache</source>
         <translation>Кэш прокси хостера</translation>
     </message>
@@ -16507,7 +16548,7 @@ Towards it: %2</source>
         <translation type="vanished">Архиву нужен пароль</translation>
     </message>
     <message>
-        <location line="-1626"/>
+        <location line="-1651"/>
         <source>Hoster downloads</source>
         <translation>Загрузки с хостеров</translation>
     </message>
@@ -16524,7 +16565,7 @@ Towards it: %2</source>
         <translation type="vanished">Загрузка через прокси...</translation>
     </message>
     <message>
-        <location line="+961"/>
+        <location line="+976"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Прокси узнает ссылку и ваш адрес. Продолжить?</translation>
     </message>
@@ -16619,7 +16660,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1613"/>
+        <location line="-1628"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Не найден премиум-отдающий для этого хостера, попытка повторится</translation>
     </message>
@@ -16640,7 +16681,7 @@ Continue?</source>
         <translation type="vanished">Прокси недоступен, попытка будет повторена</translation>
     </message>
     <message>
-        <location line="+1007"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Включить загрузку через прокси за кредиты...</translation>
     </message>
@@ -16731,7 +16772,7 @@ Continue?</source>
         <translation type="vanished">Параметры...</translation>
     </message>
     <message>
-        <location line="-1218"/>
+        <location line="-1233"/>
         <source>File Name</source>
         <translation>Имя файла</translation>
     </message>
@@ -16766,7 +16807,7 @@ Continue?</source>
         <translation>Источник</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Add hoster links...</source>
         <translation>Добавить ссылки хостеров...</translation>
     </message>
@@ -16809,23 +16850,23 @@ Continue?</source>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1169"/>
+        <location line="+1183"/>
         <source>Not connected to the eMule core.</source>
         <translation>Нет соединения с ядром eMule.</translation>
     </message>
     <message>
-        <location line="-1185"/>
+        <location line="-1199"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1040"/>
+        <location line="+1054"/>
         <source>Open DLC</source>
         <translation>Открыть DLC</translation>
     </message>
     <message>
-        <location line="-1106"/>
+        <location line="-1120"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Не удаётся прочитать %1.</translation>
@@ -16869,7 +16910,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+248"/>
         <source>%1 of %2 complete</source>
         <translation>Завершено %1 из %2</translation>
     </message>
@@ -16895,7 +16936,7 @@ Continue?</source>
         <translation>Известен в ed3k: каждый блок проверяется, пиры помогают</translation>
     </message>
     <message>
-        <location line="-923"/>
+        <location line="-938"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Поиск прокси за кредиты для этого хостера</translation>
     </message>
@@ -16980,7 +17021,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1556"/>
+        <location line="+1576"/>
         <source>Downloads (%1)</source>
         <translation>Загрузки (%1)</translation>
     </message>
@@ -16989,12 +17030,12 @@ Continue?</source>
         <translation type="vanished">Показать кэш прокси</translation>
     </message>
     <message>
-        <location line="-1512"/>
+        <location line="-1532"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Файлы, загруженные вашими аккаунтами хостеров для узлов ed3k (прокси хостера), только чтение</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+81"/>
         <source>Uploads</source>
         <translation>Загрузки</translation>
     </message>
@@ -17009,12 +17050,12 @@ Continue?</source>
         <translation>Загрузки (%1)</translation>
     </message>
     <message>
-        <location line="+415"/>
+        <location line="+418"/>
         <source>Hoster proxy for %1</source>
         <translation>Прокси хостера для %1</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+194"/>
         <source>proxy cache</source>
         <translation>кэш прокси</translation>
     </message>
@@ -17069,13 +17110,13 @@ Continue?</source>
         <translation>Продолжить</translation>
     </message>
     <message>
-        <location line="-704"/>
-        <location line="+735"/>
+        <location line="-718"/>
+        <location line="+749"/>
         <source>Remove</source>
         <translation>Удалить</translation>
     </message>
     <message>
-        <location line="-1025"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Архиву нужен пароль (Задать пароль…)</translation>
     </message>
@@ -17190,34 +17231,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1348"/>
+        <location line="+1363"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1334"/>
-        <location line="+837"/>
+        <location line="-1349"/>
+        <location line="+852"/>
         <source>Add Links...</source>
         <translation>Добавить ссылки...</translation>
     </message>
     <message>
-        <location line="-836"/>
+        <location line="-851"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Ссылки на файлы на хостерах, по одной в строке</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+835"/>
+        <location line="+850"/>
         <source>Open DLC...</source>
         <translation>Открыть DLC...</translation>
     </message>
     <message>
-        <location line="-834"/>
+        <location line="-849"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Добавляет ссылки из контейнера ссылок (.dlc, .rsdf, .ccf); его можно также перетащить сюда</translation>
     </message>
     <message>
-        <location line="+694"/>
+        <location line="+709"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>не проверено</translation>
@@ -20510,9 +20551,9 @@ Post anyway?</source>
     <name>eMule::LinkGrabberPanel</name>
     <message>
         <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
-        <location line="+100"/>
+        <location line="+101"/>
         <location line="+17"/>
-        <location line="+375"/>
+        <location line="+374"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
@@ -20541,12 +20582,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Clear</source>
         <translation>Очистить</translation>
     </message>
     <message>
-        <location line="-32"/>
+        <location line="-33"/>
         <source>Removes every link and stops the crawling</source>
         <translation>Удаляет все ссылки и останавливает анализ</translation>
     </message>
@@ -20576,7 +20617,7 @@ Post anyway?</source>
         <translation>Ссылка</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>Удалить все ссылки из LinkGrabber?</translation>
     </message>
@@ -20628,7 +20669,7 @@ Post anyway?</source>
         <translation>Нет соединения с ядром eMule.</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+164"/>
         <source>Archive passwords: %1</source>
         <translation>Пароли архивов: %1</translation>
     </message>
@@ -22161,26 +22202,26 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+201"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
-        <location line="+544"/>
+        <location line="+546"/>
         <location line="+126"/>
         <source> ...failed</source>
         <translation> ...ошибка</translation>
     </message>
     <message>
-        <location line="-789"/>
+        <location line="-791"/>
         <source>Me</source>
         <translation>Я</translation>
     </message>
     <message>
         <location line="+95"/>
-        <location line="+223"/>
+        <location line="+225"/>
         <source>ed3k %1</source>
         <translation>ed3k %1</translation>
     </message>
     <message>
-        <location line="-204"/>
+        <location line="-206"/>
         <source> ...failed: the peer does not chat</source>
         <translation> ...ошибка: пир не поддерживает чат</translation>
     </message>
@@ -22210,7 +22251,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>Инфо</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Name:</source>
         <translation>Имя:</translation>
     </message>
@@ -31111,7 +31152,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::ServerListModel</name>
     <message>
-        <location filename="../src/gui/controls/ServerListModel.cpp" line="+79"/>
+        <location filename="../src/gui/controls/ServerListModel.cpp" line="+81"/>
         <source>%1 (disabled)</source>
         <translation>%1 (отключено)</translation>
     </message>
@@ -31128,7 +31169,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Нет</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+105"/>
         <source>Server Name</source>
         <translation>Имя сервера</translation>
     </message>
@@ -31262,28 +31303,33 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+31"/>
-        <location line="+91"/>
+        <location line="+106"/>
         <source>Disconnect</source>
         <translation>Отсоединиться</translation>
     </message>
     <message>
-        <location line="-89"/>
+        <location line="-104"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+424"/>
+        <location line="+439"/>
         <source>Connect</source>
         <translation>Соединиться</translation>
     </message>
     <message>
-        <location line="-351"/>
+        <location line="-360"/>
         <source>Connect To</source>
         <translation>Соединиться с</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+14"/>
+        <source>Connect to ed3k</source>
+        <translation>Подключиться к ed3k</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Priority</source>
         <translation>Приоритет</translation>
     </message>

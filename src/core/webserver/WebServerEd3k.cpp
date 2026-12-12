@@ -664,7 +664,8 @@ void WebServer::addHosterProxyOperations()
                             "The proxy cache",
                             "Files this node's premium accounts fetched for others: running, cap and used (bytes), "
                             "seed (the default), rows with link id (hex), size, name, host, have and total (pieces), "
-                            "lastUse, pinnedUntil (unix s), seed, whole, root, sold (bytes).");
+                            "lastUse, pinnedUntil (unix s), seed, whole, root, sold (bytes), error (why the last "
+                            "fetch failed: captcha, login, quota, gone, private, plugin, hoster; empty: it did not).");
         op.flags = ReadOnly;
         op.mcpTool = s("hoster_proxy_cache");
         op.handler = [this](const Call&) {

@@ -154,6 +154,11 @@ Ed3kJdResolver::~Ed3kJdResolver()
         m_installThread->disconnect(this);
         m_installThread->wait();
     }
+    for (const QPointer<QThread>& t : std::as_const(m_versionReads))
+        if (t) {
+            t->disconnect(this);
+            t->wait();
+        }
     m_stopping = true;
     closeChannel();
     // m_sidecar waits for java, then kills it
@@ -170,11 +175,11 @@ void Ed3kJdResolver::setConfig(const JdResolverConfig& config)
     if (swap && running()) {
         if (m_pendingZip != next.zip) {
             m_pendingZip = next.zip;
-            const int rev = readZipInfo(next.zip).revision;
-            m_pendingVersion = rev > 0 ? QStringLiteral("r%1").arg(rev) : QString();
-            logHoster(QStringLiteral("hoster: new resolver plugins %1 wait until the resolver is idle")
-                          .arg(m_pendingVersion.isEmpty() ? next.zip : m_pendingVersion));
-            emit stateChanged();
+            m_pendingVersion.clear();
+            if (m_backgroundInstalls)
+                readPendingVersion();
+            else
+                notePendingVersion(readZipInfo(next.zip).revision);
         }
         next.zip = m_config.zip;
     } else if (!m_pendingZip.isEmpty()) {
@@ -197,7 +202,7 @@ void Ed3kJdResolver::setConfig(const JdResolverConfig& config)
         stop();
         if (installing())
             m_reinstall = true;   // after the running unpack, with this config
-        else if (swap || m_fetching)   // the first fetched zip: links wait, unpack off the GUI thread
+        else if (swap || m_fetching || m_backgroundInstalls)   // links wait, unpack off the core thread
             installAsync();
         else
             installPlugins();
@@ -791,6 +796,10 @@ Ed3kResolver::TaskId Ed3kJdResolver::request(QJsonObject req, bool task)
         return id;
     }
     if (task && !ensureStarted()) {
+        if (installing()) {   // a pruned shared version is unpacked again
+            m_held.emplace_back(id, req);
+            return id;
+        }
         // answered on the next turn, like a sidecar would
         ResolverEvent e;
         e.kind = ResolverEvent::Kind::Failed;
@@ -885,6 +894,10 @@ void Ed3kJdResolver::onInstalled(const InstallResult& r)
 {
     if (std::exchange(m_reinstall, false)) {
         // the config changed meanwhile: what it says now
+        if (m_backgroundInstalls && m_config.enabled && !m_config.dataDir.isEmpty()) {
+            installAsync();
+            return;   // held tasks wait for this one
+        }
         installPlugins();
     } else {
         m_root = r.root;
@@ -924,8 +937,13 @@ bool Ed3kJdResolver::ensureStarted()
     if (installing())
         return false;
     // a shared version pruned while this instance idled: unpack it again
-    if (m_config.enabled && !m_config.sharedDir.isEmpty() && !layoutOk(m_root))
+    if (m_config.enabled && !m_config.sharedDir.isEmpty() && !layoutOk(m_root)) {
+        if (m_backgroundInstalls) {
+            installAsync();   // held tasks go out once it is in
+            return false;
+        }
         installPlugins();
+    }
     if (!available())
         return false;
     if (!m_config.sharedDir.isEmpty())
@@ -1403,6 +1421,28 @@ void Ed3kJdResolver::onOwnTaskEvent(TaskId id, const ResolverEvent& e)
     else if (code.isEmpty())
         code = QStringLiteral("failed");
     emit uploadSessionFailed(id, code, e.text);
+}
+
+void Ed3kJdResolver::notePendingVersion(int revision)
+{
+    m_pendingVersion = revision > 0 ? QStringLiteral("r%1").arg(revision) : QString();
+    logHoster(QStringLiteral("hoster: new resolver plugins %1 wait until the resolver is idle")
+                  .arg(m_pendingVersion.isEmpty() ? m_pendingZip : m_pendingVersion));
+    emit stateChanged();
+}
+
+void Ed3kJdResolver::readPendingVersion()
+{
+    const QString zip = m_pendingZip;
+    auto rev = std::make_shared<int>(0);
+    QThread* t = QThread::create([zip, rev] { *rev = readZipInfo(zip).revision; });
+    connect(t, &QThread::finished, t, &QObject::deleteLater);
+    connect(t, &QThread::finished, this, [this, zip, rev] {
+        if (m_pendingZip == zip)   // still the one waiting
+            notePendingVersion(*rev);
+    });
+    m_versionReads.append(t);
+    t->start(QThread::LowPriority);
 }
 
 } // namespace eMule::ed3k

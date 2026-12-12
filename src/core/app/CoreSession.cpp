@@ -2271,8 +2271,7 @@ std::vector<PortMapRequest> CoreSession::buildPortMapRequests() const
     // would add inbound attack surface for no gain — do not "fix" this.
 
     if (thePrefs.webServerEnabled() && thePrefs.webServerUPnP()) {
-        add(PortMapPurpose::WebServer, PortMapProtocol::Tcp,
-            static_cast<uint16>(thePrefs.webServerPort()), QStringLiteral("eMule Web"));
+        add(PortMapPurpose::WebServer, PortMapProtocol::Tcp, m_webServerPort, QStringLiteral("eMule Web"));
     }
 
 #ifdef EMULE_HAVE_BITTORRENT

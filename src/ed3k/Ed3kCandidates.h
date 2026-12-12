@@ -202,6 +202,10 @@ public:
     [[nodiscard]] std::vector<CandidateInfo> candidatesOf(const QByteArray& target) const;
     /// Every download with a candidate in use: target, the download's name, its candidates.
     void forEachCandidate(const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
+    /// Those of one download / of every file of torrent @p id. Looked up, not searched: asked
+    /// per list row (6000 downloads: a walk over all of them per row stalled the core).
+    void forCandidatesOf(const QByteArray& target, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
+    void forTorrentCandidates(const QString& id, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
     /// Any candidate of the download proven.
     [[nodiscard]] bool isConfirmed(const QByteArray& target) const;
     [[nodiscard]] bool isRefused(const QByteArray& target, const CandidateHit& hit) const;
@@ -298,6 +302,9 @@ private:
         QByteArray data;                 ///< empty: unreadable
     };
 
+    static void visitJob(const QByteArray& target, const Job& job,
+                         const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit);
+    [[nodiscard]] static CandidateInfo infoOf(const Cand& cand);
     [[nodiscard]] bool active() const;
     [[nodiscard]] PartFile* partFile(const Job& job) const;
     /// Jobs for the downloads running now; the others end.
@@ -305,7 +312,7 @@ private:
     /// The lookup's gap since the last one has passed (kLookupLadderMs, at most the search gap).
     [[nodiscard]] bool gapPassed(const Job& job, qint64 now) const;
     /// Another job asks the networks now (one lookup at a time).
-    [[nodiscard]] bool networkBusy(const Job& job) const;
+    [[nodiscard]] bool networkBusy(const Job& job);
     [[nodiscard]] int sourcesOf(const Job& job) const;
     void advance(Job& job, qint64 now);
     /// No ALIAS (search) to wait for: none found, or its root has no source.
@@ -380,6 +387,8 @@ private:
     OpenFeed m_openFeed;
     QTimer m_tick;
     std::map<QByteArray, Job> m_jobs;
+    std::set<QByteArray> m_askers;       ///< jobs with ranNetwork set; stale ones go in networkBusy()
+    std::set<QByteArray> m_feeders;      ///< jobs with a feed; stale ones go in openNext()
     QJsonObject m_state;                 ///< target hex → searched, refused, confirmed
     bool m_stateLoaded = false;          ///< else never written: it would lose what is there
     std::uint64_t m_feedSerial = 0;

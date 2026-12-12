@@ -36,6 +36,7 @@ class MetaResultActions;
 class PanelPoller;
 class LogWidget;
 class ServerListModel;
+struct ServerRow;
 namespace Ipc { enum class IpcMsgType : int; }
 
 /// Full Server tab page matching the MFC eMule Server window.
@@ -132,6 +133,13 @@ private:
     /// Connect to one server: double click, Enter and "Connect To" all land here.
     /// The daemon aborts a running attempt; the same server is a no-op there.
     void connectToServer(uint32_t ip, const QString& addr, uint16_t port);
+    /// Connect To and double click: eD2K and, when the row names one, its ed3k index node
+    /// both move to it; only Connect to ed3k leaves eD2K where it is
+    void connectToRow(ServerRow row);
+    /// only its ed3k index node, beside the eD2K session (replaces another index node)
+    void connectToIndexNode(uint32_t ip, const QString& addr, uint16_t port);
+    /// the row's index node can be the second connection now (ed3k runs)
+    [[nodiscard]] bool offersIndexNode(const ServerRow& row) const;
     /// the server list's Disconnect: eD2K when connected to it, and its ed3k index node
     void disconnectFromServer(uint32_t ip, const QString& addr, uint16_t port);
 

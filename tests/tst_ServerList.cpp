@@ -104,6 +104,7 @@ private slots:
 
     // OP_SERVER_DESC_RES parsing
     void descResponse_taggedRefresh();
+    void descResponse_ed3kIndexNodeOnlyNoted();
     void descResponse_wrongChallengeIgnored();
     void descResponse_oldFormat();
     void descResponse_oldFormatUnsolicitedIgnored();
@@ -2067,6 +2068,32 @@ void tst_ServerList::descResponse_taggedRefresh()
     QCOMPARE(s->description(), QStringLiteral("New Desc"));
     QCOMPARE(s->version(), QStringLiteral("17.15"));
     QCOMPARE(s->descReqChallenge(), 0u);
+}
+
+// #326: a listed server's ST_ED3K is kept on its row, never handed to ed3k: we are not
+// logged in to it
+void tst_ServerList::descResponse_ed3kIndexNodeOnlyNoted()
+{
+    QStringList handed;
+    theApp.ed3kIndexLink = [&handed](const QString& l) { handed << l; };
+    const auto unhook = qScopeGuard([] { theApp.ed3kIndexLink = {}; });
+
+    ServerList list;
+    Server* s = list.addServer(makeServer(0x08080808, 4661, QStringLiteral("Name")));
+    QVERIFY(s != nullptr);
+    const uint32 challenge = (0x1234u << 16) | INV_SERV_DESC_LEN;
+    s->setDescReqChallenge(challenge);
+
+    const QString link = QStringLiteral("ed3k:node?id=00112233445566778899aabbccddeeff&ep=192.0.2.7:4672");
+    SafeMemFile f;
+    f.writeUInt32(challenge);
+    f.writeUInt32(1);
+    Tag(static_cast<uint8>(ST_ED3K), link).writeNewEd2kTag(f, UTF8Mode::OptBOM);
+    const QByteArray body = f.buffer();
+    list.processDescResponse(reinterpret_cast<const uint8*>(body.constData()),
+                             static_cast<uint32>(body.size()), udpSenderFor(0x08080808, 4661));
+    QCOMPARE(s->ed3kLink(), link);
+    QCOMPARE(handed, QStringList{});
 }
 
 void tst_ServerList::descResponse_wrongChallengeIgnored()

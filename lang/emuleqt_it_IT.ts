@@ -1365,7 +1365,7 @@ Il core resta in ascolto sulla porta TCP %1 e sulla porta UDP %2.</translation>
 <context>
     <name>PreviewLauncher</name>
     <message>
-        <location filename="../src/gui/utils/PreviewLauncher.cpp" line="+256"/>
+        <location filename="../src/gui/utils/PreviewLauncher.cpp" line="+257"/>
         <source>Preview</source>
         <translation>Anteprima</translation>
     </message>
@@ -1469,7 +1469,7 @@ Abilita l&apos;interfaccia web o l&apos;API REST in Opzioni → Interfaccia web.
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+1047"/>
+        <location filename="../src/gui/app/main.cpp" line="+1059"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -2024,7 +2024,7 @@ Scaricarlo di nuovo?</translation>
         <translation type="vanished">Avvio di BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1461"/>
+        <location filename="../src/gui/app/main.cpp" line="-1472"/>
         <source>Connecting to the core...</source>
         <translation>Connessione al core...</translation>
     </message>
@@ -2105,7 +2105,7 @@ Scaricarlo di nuovo?</translation>
         <translation>Chiusura in corso...</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+325"/>
         <source>Opening the window...</source>
         <translation>Apertura della finestra...</translation>
     </message>
@@ -2129,7 +2129,7 @@ Scaricarlo di nuovo?</translation>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5810"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5821"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -12214,7 +12214,7 @@ I suoi file non sono più condivisi qui; ciò che la rete ne conserva scade. &qu
         <translation>%1, in scaricamento</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>until %1</source>
         <translation>fino al %1</translation>
     </message>
@@ -12236,6 +12236,41 @@ I suoi file non sono più condivisi qui; ciò che la rete ne conserva scade. &qu
     </message>
     <message>
         <location line="+13"/>
+        <source>captcha not solved</source>
+        <translation>captcha non risolto</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>the hoster wants a login</source>
+        <translation>l&apos;hoster richiede l&apos;accesso</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>hoster limit reached</source>
+        <translation>limite dell&apos;hoster raggiunto</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>file removed at the hoster</source>
+        <translation>file rimosso dall&apos;hoster</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>leads to a private address</source>
+        <translation>porta a un indirizzo privato</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>the plugin cannot fetch it</source>
+        <translation>il plugin non può scaricarlo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>error at the hoster</source>
+        <translation>errore dell&apos;hoster</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Stop Seeding</source>
         <translation>Interrompi seeding</translation>
     </message>
@@ -16498,7 +16533,7 @@ Verso di esso: %2</translation>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+169"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+176"/>
         <source>Finding a resolver</source>
         <translation>Ricerca di un resolver</translation>
     </message>
@@ -16579,11 +16614,12 @@ Verso di esso: %2</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+25"/>
         <source>Failed</source>
         <translation>Fallito</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-15"/>
         <source>Fetching for the node</source>
         <translation>Recupero per il nodo</translation>
     </message>
@@ -16603,7 +16639,12 @@ Verso di esso: %2</translation>
         <translation>Parziale, nessuno lo chiede</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+1"/>
+        <source>Nothing fetched, nobody asking</source>
+        <translation>Nulla scaricato, nessuno lo richiede</translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Opening the link</source>
         <translation>Apertura del link</translation>
     </message>
@@ -16801,7 +16842,7 @@ Verso di esso: %2</translation>
         <translation>Mostra download proxy</translation>
     </message>
     <message>
-        <location line="+1597"/>
+        <location line="+1622"/>
         <source>Hoster proxy cache</source>
         <translation>Cache del proxy hoster</translation>
     </message>
@@ -16810,7 +16851,7 @@ Verso di esso: %2</translation>
         <translation type="vanished">L&apos;archivio richiede una password</translation>
     </message>
     <message>
-        <location line="-1626"/>
+        <location line="-1651"/>
         <source>Hoster downloads</source>
         <translation>Download dagli hoster</translation>
     </message>
@@ -16827,7 +16868,7 @@ Verso di esso: %2</translation>
         <translation type="vanished">Download tramite proxy...</translation>
     </message>
     <message>
-        <location line="+961"/>
+        <location line="+976"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Il proxy viene a conoscere il link e il tuo indirizzo. Continuare?</translation>
     </message>
@@ -16922,7 +16963,7 @@ Continuare?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1613"/>
+        <location line="-1628"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nessun uploader premium trovato per questo hoster, si riproverà</translation>
     </message>
@@ -16943,7 +16984,7 @@ Continuare?</translation>
         <translation type="vanished">Il proxy non è raggiungibile, si riproverà</translation>
     </message>
     <message>
-        <location line="+1007"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Attiva download tramite proxy a crediti...</translation>
     </message>
@@ -17031,7 +17072,7 @@ Continuare?</translation>
         <translation type="vanished">Opzioni...</translation>
     </message>
     <message>
-        <location line="-1218"/>
+        <location line="-1233"/>
         <source>File Name</source>
         <translation>Nome file</translation>
     </message>
@@ -17066,7 +17107,7 @@ Continuare?</translation>
         <translation>Fonte</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Add hoster links...</source>
         <translation>Aggiungi link degli hoster...</translation>
     </message>
@@ -17108,23 +17149,23 @@ Continuare?</translation>
         <location line="+0"/>
         <location line="+14"/>
         <location line="+16"/>
-        <location line="+1169"/>
+        <location line="+1183"/>
         <source>Not connected to the eMule core.</source>
         <translation>Non connesso al core di eMule.</translation>
     </message>
     <message>
-        <location line="-1185"/>
+        <location line="-1199"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1040"/>
+        <location line="+1054"/>
         <source>Open DLC</source>
         <translation>Apri DLC</translation>
     </message>
     <message>
-        <location line="-1106"/>
+        <location line="-1120"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Impossibile leggere %1.</translation>
@@ -17166,7 +17207,7 @@ Continuare?</translation>
         </translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+248"/>
         <source>%1 of %2 complete</source>
         <translation>%1 di %2 completati</translation>
     </message>
@@ -17192,7 +17233,7 @@ Continuare?</translation>
         <translation>Noto in ed3k: ogni blocco è verificato, i peer aiutano</translation>
     </message>
     <message>
-        <location line="-923"/>
+        <location line="-938"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Ricerca di proxy a crediti per questo hoster</translation>
     </message>
@@ -17276,7 +17317,7 @@ Continuare?</translation>
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1556"/>
+        <location line="+1576"/>
         <source>Downloads (%1)</source>
         <translation>Download (%1)</translation>
     </message>
@@ -17285,12 +17326,12 @@ Continuare?</translation>
         <translation type="vanished">Mostra cache del proxy</translation>
     </message>
     <message>
-        <location line="-1512"/>
+        <location line="-1532"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>File che i tuoi account hoster hanno scaricato per nodi ed3k (proxy hoster), sola lettura</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+81"/>
         <source>Uploads</source>
         <translation>Upload</translation>
     </message>
@@ -17305,12 +17346,12 @@ Continuare?</translation>
         <translation>Upload (%1)</translation>
     </message>
     <message>
-        <location line="+415"/>
+        <location line="+418"/>
         <source>Hoster proxy for %1</source>
         <translation>Proxy hoster per %1</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+194"/>
         <source>proxy cache</source>
         <translation>cache del proxy</translation>
     </message>
@@ -17365,13 +17406,13 @@ Continuare?</translation>
         <translation>Riprendi</translation>
     </message>
     <message>
-        <location line="-704"/>
-        <location line="+735"/>
+        <location line="-718"/>
+        <location line="+749"/>
         <source>Remove</source>
         <translation>Rimuovi</translation>
     </message>
     <message>
-        <location line="-1025"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>L&apos;archivio richiede una password (Imposta password…)</translation>
     </message>
@@ -17485,34 +17526,34 @@ Continuare?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1348"/>
+        <location line="+1363"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1334"/>
-        <location line="+837"/>
+        <location line="-1349"/>
+        <location line="+852"/>
         <source>Add Links...</source>
         <translation>Aggiungi link...</translation>
     </message>
     <message>
-        <location line="-836"/>
+        <location line="-851"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Link a file sugli hoster, uno per riga</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+835"/>
+        <location line="+850"/>
         <source>Open DLC...</source>
         <translation>Apri DLC...</translation>
     </message>
     <message>
-        <location line="-834"/>
+        <location line="-849"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Aggiunge i link di un contenitore di link (.dlc, .rsdf, .ccf); puoi anche trascinarlo qui</translation>
     </message>
     <message>
-        <location line="+694"/>
+        <location line="+709"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>non verificato</translation>
@@ -20812,9 +20853,9 @@ Inviare comunque?</translation>
     <name>eMule::LinkGrabberPanel</name>
     <message>
         <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+104"/>
-        <location line="+100"/>
+        <location line="+101"/>
         <location line="+17"/>
-        <location line="+375"/>
+        <location line="+374"/>
         <location line="+2"/>
         <location line="+111"/>
         <source>Link Grabber</source>
@@ -20843,12 +20884,12 @@ Inviare comunque?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Clear</source>
         <translation>Cancella</translation>
     </message>
     <message>
-        <location line="-32"/>
+        <location line="-33"/>
         <source>Removes every link and stops the crawling</source>
         <translation>Rimuove tutti i link e ferma l&apos;analisi</translation>
     </message>
@@ -20878,7 +20919,7 @@ Inviare comunque?</translation>
         <translation>Link</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Remove every link from the Link Grabber?</source>
         <translation>Rimuovere tutti i link dal LinkGrabber?</translation>
     </message>
@@ -20930,7 +20971,7 @@ Inviare comunque?</translation>
         <translation>Non connesso al core di eMule.</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+164"/>
         <source>Archive passwords: %1</source>
         <translation>Password degli archivi: %1</translation>
     </message>
@@ -22459,26 +22500,26 @@ Ottieni meno fonti e download più lenti, e due client con Low ID raramente ries
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+201"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
-        <location line="+544"/>
+        <location line="+546"/>
         <location line="+126"/>
         <source> ...failed</source>
         <translation> ...fallito</translation>
     </message>
     <message>
-        <location line="-789"/>
+        <location line="-791"/>
         <source>Me</source>
         <translation>Io</translation>
     </message>
     <message>
         <location line="+95"/>
-        <location line="+223"/>
+        <location line="+225"/>
         <source>ed3k %1</source>
         <translation>ed3k %1</translation>
     </message>
     <message>
-        <location line="-204"/>
+        <location line="-206"/>
         <source> ...failed: the peer does not chat</source>
         <translation> ...non riuscito: il peer non supporta la chat</translation>
     </message>
@@ -22508,7 +22549,7 @@ Ottieni meno fonti e download più lenti, e due client con Low ID raramente ries
         <translation>Info</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Name:</source>
         <translation>Nome:</translation>
     </message>
@@ -31517,7 +31558,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
 <context>
     <name>eMule::ServerListModel</name>
     <message>
-        <location filename="../src/gui/controls/ServerListModel.cpp" line="+79"/>
+        <location filename="../src/gui/controls/ServerListModel.cpp" line="+81"/>
         <source>%1 (disabled)</source>
         <translation>%1 (disabilitato)</translation>
     </message>
@@ -31534,7 +31575,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>No</translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+105"/>
         <source>Server Name</source>
         <translation>Nome server</translation>
     </message>
@@ -31642,23 +31683,23 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
     <name>eMule::ServerPanel</name>
     <message>
         <location filename="../src/gui/panels/ServerPanel.cpp" line="+339"/>
-        <location line="+91"/>
+        <location line="+106"/>
         <source>Disconnect</source>
         <translation>Disconnetti</translation>
     </message>
     <message>
-        <location line="-89"/>
+        <location line="-104"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+424"/>
+        <location line="+439"/>
         <source>Connect</source>
         <translation>Connetti</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-504"/>
         <source>Invalid URL: %1</source>
         <translation>URL non valido: %1</translation>
     </message>
@@ -31688,7 +31729,7 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>server.met scaricato, &quot;%1&quot; estratto (%2 byte). Analisi in corso...</translation>
     </message>
     <message>
-        <location line="+623"/>
+        <location line="+638"/>
         <location line="+2"/>
         <location line="+25"/>
         <location line="+41"/>
@@ -31786,12 +31827,17 @@ Le parole chiave per la ricerca sulla rete Kad devono avere un minimo di 3 carat
         <translation>▸ Server (%1)</translation>
     </message>
     <message>
-        <location line="-646"/>
+        <location line="-655"/>
         <source>Connect To</source>
         <translation>Connetti a</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+14"/>
+        <source>Connect to ed3k</source>
+        <translation>Connetti a ed3k</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Priority</source>
         <translation>Priorità</translation>
     </message>

@@ -35,6 +35,7 @@ struct DaemonWebEndpoint {
     bool known = false;
     bool https = false;
     QString localHost;
+    uint16_t port = 0; ///< bound port; preview-only may differ from webServerPort
 };
 DaemonWebEndpoint& webEndpoint()
 {
@@ -59,7 +60,7 @@ QUrl daemonBaseUrl(const IpcClient* ipc)
     url.setScheme(ssl ? QStringLiteral("https") : QStringLiteral("http"));
     url.setHost(ipc->isLocalConnection() && !ep.localHost.isEmpty() ? ep.localHost
                                                                     : ipc->daemonHost());
-    url.setPort(thePrefs.webServerPort());
+    url.setPort(ep.known && ep.port != 0 ? ep.port : thePrefs.webServerPort());
     return url;
 }
 
@@ -172,9 +173,9 @@ QString titledPlaylist(const QString& url, const QString& title)
 
 } // namespace
 
-void setDaemonWebEndpoint(bool known, bool https, const QString& localHost)
+void setDaemonWebEndpoint(bool known, bool https, const QString& localHost, uint16_t port)
 {
-    webEndpoint() = known ? DaemonWebEndpoint{true, https, localHost} : DaemonWebEndpoint{};
+    webEndpoint() = known ? DaemonWebEndpoint{true, https, localHost, port} : DaemonWebEndpoint{};
 }
 
 void launchPreview(const QString& url, const QString& title)

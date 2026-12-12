@@ -97,6 +97,7 @@ Server::Server(const Server& other)
     , m_metaApiUrl(other.m_metaApiUrl)
     , m_metaApiPin(other.m_metaApiPin)
     , m_metaNetworks(other.m_metaNetworks)
+    , m_ed3kLink(other.m_ed3kLink)
 {
 }
 

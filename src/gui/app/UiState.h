@@ -54,7 +54,8 @@ public:
     void bindTransferSplitter(QSplitter* splitter);
     void bindSharedHorzSplitter(QSplitter* splitter);
     void bindSharedVertSplitter(QSplitter* splitter);
-    void bindMessagesSplitter(QSplitter* splitter);
+    /// true when saved sizes were restored
+    bool bindMessagesSplitter(QSplitter* splitter);
     void bindIrcSplitter(QSplitter* splitter);
     void bindStatsSplitter(QSplitter* splitter);
     /// Torrents tab: the list over the Peers/Trackers/Files pane.
@@ -668,7 +669,7 @@ public:
 private:
     /// Restore @p sizes into @p splitter and capture every later drag into it.
     /// Shared by all eight bind*Splitter() entry points.
-    void bindSplitter(QSplitter* splitter, QList<int>& sizes);
+    bool bindSplitter(QSplitter* splitter, QList<int>& sizes);
 
     /// One-time move of the keys older builds kept in the platform QSettings store
     /// (~/.config/eMule/GUI.conf, a macOS plist, the registry), which ignored --config.

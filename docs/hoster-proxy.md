@@ -121,7 +121,7 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 
 | Id | Name | Payload |
 |---|---|---|
-| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold, held, fetching, served}]}` (`fetching`: a hoster open runs; `served`: a Hoster window row of a node names it); keys never leave the daemon |
+| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold, held, fetching, served, error}]}` (`fetching`: a hoster open runs; `served`: a Hoster window row of a node names it); keys never leave the daemon |
 | 1243 | `ProxyCacheAction` | `[action (1 remove, 2 seed on, 3 seed off, 4 export), link hex, size, folder]` |
 | 1167 | `PushProxyCache` | `[{...GetProxyCache...}]`, coalesced 500 ms |
 
@@ -132,7 +132,10 @@ Web: proxy cache on the Hoster page; REST `/hoster-proxy/cache`.
 Hoster window: links fetched for a node show as read-only "Hoster proxy for <node>" rows (`Ed3kProxy::served`, ids
 from 1 << 40, kept 1 h after the node's stream ends). "Show proxy downloads" right of the status filter row (ext controls,
 UiState `showHosterProxyCache`, default off) adds every other blob as a read-only row in a "Hoster proxy cache" package
-(ids from 1 << 41, GUI only): Fetching / Partial, nobody asking / Complete, polled with the 2 s source poll.
+(ids from 1 << 41, GUI only): Fetching / Partial, nobody asking / Nothing fetched, nobody asking / Failed: why / Complete,
+polled with the 2 s source poll. Idle proxy rows don't count as Paused (nothing to resume); failed ones count as Error.
+Why a fetch failed (`Ed3kProxy::fetchError`, `error` in GetProxyCache rows and REST, this run only): `captcha`, `login`,
+`quota`, `gone`, `private`, `plugin`, `hoster`; gone once bytes come.
 
 ## Tests
 

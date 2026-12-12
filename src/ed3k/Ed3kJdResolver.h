@@ -26,6 +26,7 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QList>
 #include <QPointer>
 #include <QString>
 #include <QTimer>
@@ -126,6 +127,8 @@ public:
     [[nodiscard]] QString pendingVersion() const override { return m_pendingVersion; }
     /// A new zip is being unpacked (worker thread)
     [[nodiscard]] bool installing() const { return m_installThread != nullptr; }
+    /// Daemon: every unpack and zip read on a worker (links wait). Tests keep start-up installs inline
+    void setBackgroundInstalls(bool on) { m_backgroundInstalls = on; }
     [[nodiscard]] QList<SolverAccountState> solverStates() const override { return m_solverStates; }
     /// No zip and nothing unpacked: emits pluginsNeeded() (once while fetching)
     void wantPlugins() override;
@@ -196,6 +199,9 @@ private:
     void installPlugins();
     /// installPlugins() on a worker thread: a new zip swapped in at run time
     void installAsync();
+    /// The revision of m_pendingZip read on a worker, then notePendingVersion()
+    void readPendingVersion();
+    void notePendingVersion(int revision);
     void onInstalled(const InstallResult& r);
     /// Sends the tasks held while installing, or fails them when the resolver can't start
     void releaseHeld();
@@ -251,6 +257,8 @@ private:
     QString m_pendingZip;      ///< waits for the sidecar to end
     QString m_pendingVersion;
     QPointer<QThread> m_installThread;
+    QList<QPointer<QThread>> m_versionReads;   ///< pending zip revisions being read
+    bool m_backgroundInstalls = false;
     bool m_reinstall = false;  ///< config changed while installing: install again after
     bool m_fetching = false;   ///< setFetching()
     std::vector<std::pair<TaskId, QJsonObject>> m_held;   ///< tasks asked while installing

@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_HosterPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\HosterPanel.cpp" />
+    <ClCompile Include="..\..\src\gui\panels\Ed3kProxyCacheView.cpp" />
     <ClCompile Include="..\..\src\gui\panels\LinkGrabberPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\HosterUploadsPanel.cpp" />
     <ClCompile Include="..\..\src\gui\controls\StatusFilterBar.cpp" />
@@ -204,6 +205,9 @@
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="..\..\src\gui\panels\HosterPanel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\panels\Ed3kProxyCacheView.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\panels\LinkGrabberPanel.h">

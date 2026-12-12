@@ -11,14 +11,18 @@ import jd.controlling.downloadcontroller.DownloadLinkCandidate;
 import jd.controlling.downloadcontroller.DownloadWatchDog;
 import jd.controlling.downloadcontroller.SingleDownloadController;
 import jd.plugins.AccountInfo;
+import jd.plugins.CaptchaException;
 import jd.plugins.DownloadLink;
+import jd.plugins.LinkStatus;
 import jd.plugins.MultiHostHost;
 import jd.plugins.FilePackage;
+import jd.plugins.PluginException;
 import jd.plugins.PluginForHost;
 import jd.plugins.PluginProgress;
 import jd.plugins.download.DownloadInterface;
 
 import org.jdownloader.captcha.blacklist.CaptchaBlackList;
+import org.jdownloader.captcha.v2.Challenge;
 import org.jdownloader.plugins.CaptchaStepProgress;
 import org.jdownloader.plugins.SleepPluginProgress;
 import org.jdownloader.plugins.controller.LazyPlugin;
@@ -413,6 +417,8 @@ final class OpenTask extends Task {
      * watchdog's queue, the download list and the link collector (note §6).
      */
     private static final class Driver extends SingleDownloadController {
+        /** captchas per open while automatic solvers answer wrong */
+        private static final int CAPTCHA_TRIES = 3;
         private final jd.plugins.Account acc;
         private final java.util.concurrent.atomic.AtomicBoolean abort = new java.util.concurrent.atomic.AtomicBoolean(false);
         private volatile PluginForHost plugin;
@@ -423,6 +429,7 @@ final class OpenTask extends Task {
         private final LazyHostPlugin via;
         private final long task;
         private final String loginHost;   ///< whose login a confirmation code is for
+        private final org.appwork.utils.logging2.LogInterface log;
 
         Driver(final DownloadLinkCandidate cand, final jd.plugins.Account acc, final LazyHostPlugin via, final long task,
                 final String loginHost) {
@@ -431,6 +438,18 @@ final class OpenTask extends Task {
             this.via = via;
             this.task = task;
             this.loginHost = loginHost;
+            this.log = Jd.quietLog(cand.getLink().getHost());
+        }
+
+        /**
+         * JD sets its logger in the run() replaced here and takes none from outside. Without one
+         * PluginForHost.setHasCaptcha throws a NullPointerException when a login that should need no
+         * captcha (premium) gets one.
+         */
+        @Override
+        public org.appwork.utils.logging2.LogInterface getLogger() {
+            // null while the super constructor runs
+            return log;
         }
 
         @Override
@@ -474,25 +493,69 @@ final class OpenTask extends Task {
                 CodeAsker.checking(task, loginHost, acc.getUser());
             }
             try {
-                p = via == null ? Jd.newPlugin(dl) : Jd.newPlugin(dl, via);
-                plugin = p;
-                dl.setLivePlugin(p);
-                p.handle(dl, acc);
-                final DownloadInterface di = p.getDownloadInterface();
-                resumedHere = di != null && di.isResumedDownload();
-            } catch (final Throwable e) {
-                failure = e;
+                for (int attempt = 1;; attempt++) {
+                    failure = null;
+                    try {
+                        p = via == null ? Jd.newPlugin(dl) : Jd.newPlugin(dl, via);
+                        plugin = p;
+                        dl.setLivePlugin(p);
+                        p.handle(dl, acc);
+                        final DownloadInterface di = p.getDownloadInterface();
+                        resumedHere = di != null && di.isResumedDownload();
+                    } catch (final Throwable e) {
+                        failure = e;
+                    }
+                    final boolean again = captchaResult(p) && attempt < CAPTCHA_TRIES;
+                    dl.setLivePlugin(null);
+                    if (p != null) {
+                        try {
+                            p.clean();
+                        } catch (final Throwable ignore) {
+                        }
+                    }
+                    plugin = null;
+                    p = null;
+                    if (!again || abort.get()) {
+                        break;
+                    }
+                    Out.info("captcha for " + dl.getHost() + ": answer refused, trying a new one");
+                }
             } finally {
                 blocked = AddressGuard.takeBlocked(Thread.currentThread());
                 CodeAsker.done();
-                dl.setLivePlugin(null);
-                if (p != null) {
-                    try {
-                        p.clean();
-                    } catch (final Throwable ignore) {
-                    }
+            }
+        }
+
+        /**
+         * Tells the solvers whether their answer was right, as JD's download() does (paid ones refund
+         * a wrong one). True: an automatic solver's answer was refused before any transfer, worth a
+         * new captcha. The user isn't asked over and over: their wrong answer ends the open.
+         */
+        private boolean captchaResult(final PluginForHost p) {
+            if (p == null || abort.get()) {
+                return false;
+            }
+            try {
+                final Challenge<?> last = p.getLastestChallengeResponse();
+                if (last == null) {
+                    return false;
                 }
-                plugin = null;
+                final Throwable e = failure;
+                final boolean refused = e instanceof PluginException
+                        && ((PluginException) e).getLinkStatus() == LinkStatus.ERROR_CAPTCHA;
+                if (!refused) {
+                    p.validateLastChallengeResponse();
+                    return false;
+                }
+                p.invalidateLastChallengeResponse();
+                if (e instanceof CaptchaException || !SolverChain.answered(last)) {
+                    return false;
+                }
+                PuzzleSolver.refused(task);
+                return p.getDownloadInterface() == null;
+            } catch (final Throwable e) {
+                Out.log("captcha feedback failed: " + e.getClass().getSimpleName());
+                return false;
             }
         }
     }

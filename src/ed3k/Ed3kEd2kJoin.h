@@ -193,6 +193,10 @@ private:
     };
 
     void onTick();
+    /// A new download, alone: the rest of sync() waits for the tick (thousands may be added).
+    void onAdded(PartFile& pf);
+    /// Alias searches without an answer yet.
+    [[nodiscard]] int runningSearches() const;
     [[nodiscard]] PartFile* partFile(const QByteArray& md4) const;
     [[nodiscard]] static bool eligible(const PartFile* f);
     [[nodiscard]] static QString ownerOf(const QByteArray& md4) { return QString::fromLatin1(md4.toHex()); }
@@ -228,7 +232,9 @@ private:
     void loadSavedRoots();
     void saveRoot(const QByteArray& md4, const ffi::Root& root);
     void unsaveRoot(const QByteArray& md4);
-    void writeSavedRoots() const;
+    /// One write for all changes until it fires: the file is written whole.
+    void writeSavedRootsLater();
+    void writeSavedRoots();
     [[nodiscard]] QString savedRootsPath() const;
     [[nodiscard]] bool blockServable(const File& f, const PartFile& pf, std::uint64_t off) const;
     [[nodiscard]] std::uint64_t blockEnd(const File& f, std::uint64_t off) const;
@@ -244,6 +250,7 @@ private:
     std::map<QByteArray, ffi::Root> m_saved;
     std::map<std::uint32_t, QByteArray> m_searches;
     QTimer m_tick;
+    QTimer m_rootsSave;   // active = m_saved is newer than roots.tsv
     int m_aliasPercent = 0;
     int m_searchGapMs = 60 * 60 * 1000;
     int m_hintTimeoutMs = 30 * 1000;

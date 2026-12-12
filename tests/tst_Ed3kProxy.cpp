@@ -266,6 +266,7 @@ private slots:
     void resumableFromPluginAndTransfers();
     void denyListMatchesNamesAndLinks();
     void fetchStopsAfterThePiecesAsked();
+    void failedFetchTellsWhy();
     void parkedFetchGoesOnFromItsWorkFile();
     void aSeekIsASecondOpen();
     void streamLimitMakesPiecesWait();
@@ -466,6 +467,29 @@ void tst_Ed3kProxy::fetchStopsAfterThePiecesAsked()
     QCOMPARE(r.read(1), r.expect(1));
     QCOMPARE(r.hoster.haves, QList<std::uint64_t>{0});
     QVERIFY(r.proxy->budget().sold(QStringLiteral("hoster.example"), QDateTime::currentDateTime()) < 3 * kPiece);
+}
+
+// the Hoster window and the proxy cache tell why nothing came
+void tst_Ed3kProxy::failedFetchTellsWhy()
+{
+    Rig r;
+    QVERIFY(r.start(qsizetype(2 * kPiece)));
+    know(r, true);
+    r.hoster.stall = true;
+    r.proxy->onFetch(r.linkId, r.size, 0, kLink);
+    QVERIFY(r.proxy->fetchError(r.linkId, r.size).isEmpty());
+    ResolverEvent e;
+    e.kind = ResolverEvent::Kind::NeedsUser;
+    e.text = QStringLiteral("wrong");   // a refused captcha answer
+    emit r.hoster.taskEvent(r.proxy->m_fetches.begin()->second.task, e);
+    QVERIFY(r.proxy->m_fetches.empty());
+    QCOMPARE(r.proxy->fetchError(r.linkId, r.size), QStringLiteral("captcha"));
+
+    // asked again, bytes come: forgotten
+    r.hoster.stall = false;
+    r.proxy->onFetch(r.linkId, r.size, 0, kLink);
+    QTRY_VERIFY(r.held(0));
+    QVERIFY(r.proxy->fetchError(r.linkId, r.size).isEmpty());
 }
 
 void tst_Ed3kProxy::parkedFetchGoesOnFromItsWorkFile()

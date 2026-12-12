@@ -4381,6 +4381,56 @@ private slots:
         QVERIFY(QDir(dir).entryList({QStringLiteral("*.zip")}, QDir::Files).isEmpty());
     }
 
+    /// background reads: the bundled revision comes later; a fetched zip serves meanwhile, then
+    /// the newer bundled one takes over (zipReady) and the fetched one goes
+    void resolverUpdater_readsBundledZipOnAWorker()
+    {
+        QTemporaryDir tmp;
+        const QString dir = tmp.filePath(QStringLiteral("update"));
+        QVERIFY(QDir().mkpath(dir));
+        const QString fetched = QDir(dir).filePath(QStringLiteral("resolver-r53800.zip"));
+        QVERIFY(writeResolverZip(fetched, "53800", QByteArray::number(Ed3kJdResolver::kProtocol)));
+        {
+            QFile f(QDir(dir).filePath(QStringLiteral("update.json")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QJsonDocument(QJsonObject{{QStringLiteral("file"), QStringLiteral("resolver-r53800.zip")},
+                                              {QStringLiteral("revision"), 53800},
+                                              {QStringLiteral("api"), Ed3kJdResolver::kProtocol}})
+                        .toJson());
+        }
+        const QString bundled = tmp.filePath(QStringLiteral("bundled.zip"));
+        QVERIFY(writeResolverZip(bundled, "53900", QByteArray::number(Ed3kJdResolver::kProtocol)));
+        Ed3kResolverUpdater u(dir);
+        u.setBackgroundReads(true);
+        QSignalSpy ready(&u, &Ed3kResolverUpdater::zipReady);
+        u.setBundledZip(bundled);
+        QVERIFY(u.bundledPending());
+        QCOMPARE(u.zipToUse(), fetched);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 10000);
+        QVERIFY(!u.bundledPending());
+        QCOMPARE(u.zipToUse(), bundled);
+        QVERIFY(!QFileInfo::exists(fetched));
+        eMule::BackgroundFileWriter::instance().flush();   // update.json is queued: on disk before tmp goes
+    }
+
+    /// background installs: links wait while a worker unpacks the zip
+    void jdResolver_installsOnAWorker()
+    {
+        QTemporaryDir tmp;
+        const QString zip = tmp.filePath(QStringLiteral("r.zip"));
+        QVERIFY(writeResolverZip(zip, "53779", "2"));
+        Ed3kJdResolver r;
+        r.setBackgroundInstalls(true);
+        JdResolverConfig cfg;
+        cfg.dataDir = tmp.filePath(QStringLiteral("resolver"));
+        cfg.zip = zip;
+        cfg.enabled = true;
+        r.setConfig(cfg);
+        QVERIFY(r.installing());
+        QTRY_VERIFY_WITH_TIMEOUT(!r.installing(), 10000);
+        QCOMPARE(r.engineVersion(), QStringLiteral("r53779"));
+    }
+
     /// a new zip waits while the sidecar runs; once it ends, the new plugins are unpacked
     void jdResolver_newZipWaitsForIdle()
     {

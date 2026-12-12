@@ -44,6 +44,8 @@ public:
     /// ProxyCacheAction (1 remove, 2 seed on, 3 seed off, 4 export into @p folder).
     void act(int action, const QString& link, qint64 size, const QString& folder = {});
     [[nodiscard]] QTreeWidget* list() const { return m_list; }
+    /// Ed3kProxy::fetchError() worded ("captcha not solved", ...); empty for none.
+    [[nodiscard]] static QString fetchErrorText(const QString& error);
 
 private:
     void onContextMenu(const QPoint& pos);

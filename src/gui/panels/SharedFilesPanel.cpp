@@ -213,6 +213,9 @@ constexpr int PrNormal   = 1;
 constexpr int PrHigh     = 2;
 constexpr int PrVeryHigh = 3;
 
+/// Removals pushed within this time are applied together.
+constexpr int kRemovalWindowMs = 100;
+
 } // anonymous namespace
 
 // ---------------------------------------------------------------------------
@@ -1638,6 +1641,7 @@ void SharedFilesPanel::requestSharedFiles()
         if (!m_browseDir.isEmpty())
             return;
 
+        applySharedRemovals();   // not on top of the newer list
         const ViewSelection selection = saveSelection();
 
         // Updated in place: the view keeps selection and scroll by itself. Only a
@@ -1659,6 +1663,7 @@ void SharedFilesPanel::onSharedFilesPushed(const IpcMessage& msg)
     // Before the first full list there is nothing to update; it will have these rows.
     if (!m_haveSnapshot)
         return;
+    applySharedRemovals();   // in the order they came
     m_model->upsertFiles(sharedRowsFromCbor(msg.fieldArray(0)));
     afterSharedRowsChanged();
 }
@@ -1669,8 +1674,26 @@ void SharedFilesPanel::onSharedFileRemovedPush(const IpcMessage& msg)
         m_poller->nudge();
         return;
     }
-    if (m_haveSnapshot && m_model->removeFile(msg.fieldString(0)))
-        afterSharedRowsChanged();
+    if (!m_haveSnapshot)
+        return;
+    // One push per file: cancelling thousands renumbered and summed the list for each
+    m_removedShared << msg.fieldString(0);
+    if (m_removedShared.size() == 1)
+        QTimer::singleShot(kRemovalWindowMs, this, &SharedFilesPanel::applySharedRemovals);
+}
+
+void SharedFilesPanel::applySharedRemovals()
+{
+    const QStringList removed = std::exchange(m_removedShared, {});
+    if (removed.isEmpty() || !m_haveSnapshot || !m_browseDir.isEmpty())
+        return;
+    const ViewSelection selection = saveSelection();
+    const auto result = m_model->removeFiles(removed);
+    if (result == SharedFilesModel::Removal::None)
+        return;
+    if (result == SharedFilesModel::Removal::Reset)
+        restoreSelection(selection);
+    afterSharedRowsChanged();
 }
 
 void SharedFilesPanel::afterSharedRowsChanged()

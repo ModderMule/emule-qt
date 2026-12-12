@@ -16,6 +16,7 @@
 #include "utils/Log.h"
 #include "utils/SafeFile.h"
 #include "utils/ArgStr.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QFile>
 
@@ -72,14 +73,10 @@ bool KnownFileList::init(const QString& configDir)
 void KnownFileList::save()
 {
     const QString knownPath = m_configDir + QStringLiteral("/known.met");
-    const QString tmpPath   = knownPath + QStringLiteral(".tmp");
     if (thePrefs.wantsFileSavingLog())
         logDebug([&]() -> QString { return QStringLiteral("Saving known files list file \"%1\"").arg(knownPath); });
 
     try {
-        // Clean up stale .tmp from a previous failed save
-        QFile::remove(tmpPath);
-
         // What "Remember downloaded files" actually does: with it off, only files
         // we are currently sharing survive the write, so a completed download is
         // forgotten as soon as it leaves the shared list. MFC decides it the same
@@ -101,24 +98,26 @@ void KnownFileList::save()
         const std::span<const KnownFile* const> ed3kOnly(toWrite.begin(), ed3kFirst.begin());
         const std::span<const KnownFile* const> ed2k(ed3kFirst.begin(), toWrite.end());
 
-        // Write to temp file
+        // encoded here, written by the background writer: a full rewrite (tens of MB, fsync)
+        // stalled the core thread on a slow disk; .bak kept as commitAndReplace did
+        auto& writer = BackgroundFileWriter::instance();
         {
-            SafeFile file(tmpPath, QIODevice::WriteOnly);
+            SafeMemFile file;
             file.writeUInt8(MET_HEADER_I64TAGS);
             file.writeUInt32(static_cast<uint32>(ed2k.size()));
             for (const KnownFile* knownFile : ed2k)
                 knownFile->writeToFile(file);
-
-            commitAndReplace(file, tmpPath, knownPath, theApp.commitFilesNow());
+            writer.write(knownPath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
         }
         // ed3k-only records; none: no file
         const QString ed3kPath = m_configDir + QStringLiteral("/known_ed3k.met");
         if (ed3kOnly.empty()) {
-            QFile::remove(ed3kPath);
+            writer.write(ed3kPath, {}, [](const QString& path, const QByteArray&) {
+                QFile::remove(path);
+                return true;
+            });
         } else {
-            const QString ed3kTmp = ed3kPath + QStringLiteral(".tmp");
-            QFile::remove(ed3kTmp);
-            SafeFile file(ed3kTmp, QIODevice::WriteOnly);
+            SafeMemFile file;
             file.writeUInt8(MET_HEADER_I64TAGS);
             file.writeUInt8(kEd3kOnlyMetVersion);
             file.writeUInt32(static_cast<uint32>(ed3kOnly.size()));
@@ -126,11 +125,10 @@ void KnownFileList::save()
                 file.write(knownFile->ed3kOnlyRoot().constData(), 32);
                 knownFile->writeToFile(file);
             }
-            commitAndReplace(file, ed3kTmp, ed3kPath, theApp.commitFilesNow());
+            writer.write(ed3kPath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
         }
     } catch (const std::exception& e) {
         logError(QStringLiteral("Failed to save known.met: %1").arg(QString::fromUtf8(e.what())));
-        QFile::remove(tmpPath);
     }
 
     m_cancelled.save();
@@ -429,6 +427,9 @@ bool KnownFileList::isCancelledFileByID(const uint8* hash) const
 bool KnownFileList::loadKnownFiles()
 {
     const QString filePath = m_configDir + QStringLiteral("/known.met");
+    // a save of this run still queued (tests, a re-init)
+    BackgroundFileWriter::instance().flush(filePath);
+    BackgroundFileWriter::instance().flush(m_configDir + QStringLiteral("/known_ed3k.met"));
 
     // ed3k-only records apart; a damaged file costs a rehash of those only
     if (const QString ed3kPath = m_configDir + QStringLiteral("/known_ed3k.met");

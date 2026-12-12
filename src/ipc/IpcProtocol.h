@@ -85,7 +85,7 @@ enum class IpcMsgType : int {
     SetServerOrder       = 136,  ///< [CborArray of [ip:int64, port:int64, addr:string]] (#24)
     SetServerEnabled     = 137,  ///< [ip: int64, port: int64, enabled: bool, addr: string] — lift or set the "disabled after too many failures" mark
     GetConnection        = 140,
-    ConnectToServer      = 141,  ///< [] or [ip: int64, port: int64, addr: string]
+    ConnectToServer      = 141,  ///< [] or [ip: int64, port: int64, addr: string, indexNode?: bool] — indexNode: only its ed3k index node, the eD2K session stays
     DisconnectFromServer = 142,
     ReleaseConnectHold   = 143,  ///< [] — first start wizard closed: do the auto-connect a `--hold-connect` daemon deferred
     StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta]

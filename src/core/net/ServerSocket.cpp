@@ -462,9 +462,7 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
                     natPort = static_cast<uint16>(tag.intValue());
                 }
                 else if (tag.nameId() == ST_ED3K && tag.isStr()) {
-                    ed3kLink = tag.strValue();
-                    if (theApp.ed3kIndexLink)
-                        theApp.ed3kIndexLink(ed3kLink);
+                    ed3kLink = tag.strValue();   // to ed3k: ServerConnect::onServerIdent
                 }
                 else if (tag.nameId() == ST_NATT_TOKEN && tag.isHash()) {
                     natToken.emplace();

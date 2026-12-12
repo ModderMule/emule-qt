@@ -1942,6 +1942,7 @@ void PartFile::stopFile(bool cancel)
     // its ID. Doing it by hand here used to leave the search dangling, so Stop/Start
     // did not recover a file whose search ID had gone stale (Pause/Resume did).
     m_stopped = true;
+    m_cancelled = m_cancelled || cancel;
     pauseFile(false);
     removeAllSources(true);
 
@@ -3041,7 +3042,8 @@ namespace {
 
 bool PartFile::savePartFile()
 {
-    if (m_fullName.isEmpty())
+    // cancelled: its files go, the delete would wait for this write
+    if (m_fullName.isEmpty() || m_cancelled)
         return false;
 
     // Writing the .met mid-rehash would persist a gap list the worker is about to

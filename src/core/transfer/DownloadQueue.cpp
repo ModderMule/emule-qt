@@ -41,6 +41,7 @@
 #include "utils/ArgStr.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include <QDir>
 #include <QFile>
@@ -153,6 +154,7 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
 
     connectPartFileSignals(partFile);
     m_items.push_back(partFile);
+    indexFile(partFile);
     m_visibleDirty = true;
     // "part files are always shared files" — srchybrid/DownloadQueue.cpp:109,127.
     // loadPartFile() has already latched Ready if a part verified, so this
@@ -251,8 +253,8 @@ void DownloadQueue::addDownload(PartFile* file, bool paused)
     addEntity(file, /*skipDupCheck=*/true);
 
     // A new file can be the one that does not fit (srchybrid/DownloadQueue.cpp:314).
-    if (m_diskCheckClock.isValid())
-        checkDiskspace();
+    // On the next tick: a pass walks every file, thousands added at once took minutes.
+    m_diskCheckPending = true;
 }
 
 void DownloadQueue::removeFile(PartFile* file)
@@ -312,6 +314,7 @@ void DownloadQueue::deleteAll()
         delete file;
     }
     m_items.clear();
+    m_byHash.clear();
     m_candidates = 0;
     m_visibleDirty = true;
     m_localServerReqQueue.clear();
@@ -371,6 +374,11 @@ PartFile* DownloadQueue::fileByID(const uint8* hash) const
     if (!hash)
         return nullptr;
 
+    std::array<uint8, 16> key;
+    std::memcpy(key.data(), hash, key.size());
+    // the hash may have changed since it was listed
+    if (const auto it = m_byHash.find(key); it != m_byHash.end() && md4equ(it->second->fileHash(), hash))
+        return it->second;
     for (auto* file : m_items) {
         if (md4equ(file->fileHash(), hash))
             return file;
@@ -973,7 +981,7 @@ void DownloadQueue::addKadNoteResult(const uint8* fileHash, const uint8* publish
     if (m_knownFileList) {
         if (KnownFile* kf = m_knownFileList->findKnownFileByID(fileHash)) {
             kf->addKadNote(pub, name, comment, rating, now);
-            m_knownFileList->save();  // persist into known.met
+            m_knownFileList->markDirty();  // known.met with the next timed save, not per note
         }
     }
 }
@@ -1631,10 +1639,13 @@ void DownloadQueue::sortByPriority()
 /// pre-write refusal to catch what happens in between — a failed write calls
 /// checkDiskspace() directly rather than waiting for this.
 static constexpr qint64 kDiskCheckIntervalMs = 60 * 1000;
+/// The same after a download was added.
+static constexpr qint64 kDiskCheckAddedMs = 1000;
 
 void DownloadQueue::checkDiskspaceTimed()
 {
-    if (m_diskCheckClock.isValid() && m_diskCheckClock.elapsed() < kDiskCheckIntervalMs)
+    if (m_diskCheckClock.isValid()
+        && m_diskCheckClock.elapsed() < (m_diskCheckPending ? kDiskCheckAddedMs : kDiskCheckIntervalMs))
         return;
     m_diskCheckClock.start();
     checkDiskspace();
@@ -1642,6 +1653,7 @@ void DownloadQueue::checkDiskspaceTimed()
 
 void DownloadQueue::checkDiskspace()
 {
+    m_diskCheckPending = false;
     // Switched off: nothing may stay parked for a floor that no longer applies.
     if (!thePrefs.checkDiskspace()) {
         int resumed = 0;
@@ -1665,10 +1677,18 @@ void DownloadQueue::checkDiskspace()
         uint64 parkedNeed = 0;
     };
     QHash<QString, Volume> volumes;
+    // few temp dirs, many files
+    QHash<QString, QString> keys;
+    const auto keyOf = [&](const QString& dir) {
+        auto it = keys.constFind(dir);
+        if (it == keys.constEnd())
+            it = keys.insert(dir, volumeKey(dir));
+        return *it;
+    };
     for (auto* file : m_items) {
         if (!file || !diskCheckApplies(file))
             continue;
-        const QString key = volumeKey(file->tmpPath());
+        const QString key = keyOf(file->tmpPath());
         auto it = volumes.find(key);
         if (it == volumes.end())
             it = volumes.insert(key, Volume{probeFreeSpace(file->tmpPath(), /*fresh*/ true), 0});
@@ -1684,7 +1704,7 @@ void DownloadQueue::checkDiskspace()
     for (auto* file : m_items) {
         if (!file || !diskCheckApplies(file))
             continue;
-        const Volume& vol = volumes[volumeKey(file->tmpPath())];
+        const Volume& vol = volumes[keyOf(file->tmpPath())];
 
         // Unknown is not full. Unlike the Usenet queue, which waits and can afford
         // to be wrong in the safe direction, pausing eD2K downloads because a path
@@ -2198,9 +2218,18 @@ void DownloadQueue::connectPartFileSignals(PartFile* file)
 
 void DownloadQueue::onEntityAdded(PartFile* file)
 {
+    indexFile(file);
     if (file->isCandidate())
         ++m_candidates;
-    sortByPriority();
+    // To its place in the sorted list. The others may have changed since the last sort:
+    // process() sorts once for everything added by then.
+    const auto last = std::prev(m_items.end());
+    const auto place = std::upper_bound(m_items.begin(), last, file, [](const PartFile* a, const PartFile* b) {
+        return PartFile::rightFileHasHigherPrio(b, a);
+    });
+    std::rotate(place, last, m_items.end());
+    m_visibleDirty = true;
+    requestPrioritySort();
     if (file->isCandidate())
         return;
     logInfo(QStringLiteral("Download started: %1").arg(file->fileName()));
@@ -2339,6 +2368,7 @@ DownloadQueue::SourceStats DownloadQueue::sourceStats() const
 
 void DownloadQueue::onEntityRemoved(PartFile* file)
 {
+    unindexFile(file);
     removeLocalServerRequest(file);
 
     // Keep the global-UDP-source file cursor from dangling on the freed file.
@@ -2362,7 +2392,7 @@ void DownloadQueue::onEntityRemoved(PartFile* file)
 
     if (file->isCandidate())
         --m_candidates;
-    sortByPriority();
+    m_visibleDirty = true;   // no sort: the rest stays in order
     if (file->isCandidate()) {
         emit candidateRemoved(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16));
         return;
@@ -2752,6 +2782,25 @@ bool DownloadQueue::addSourceAndConnect(PartFile* file, UpDownClient* client)
     if (added == client && (!client->isUrlClient() || theApp.isConnectedAnyNetwork()))
         client->tryToConnect();
     return added != nullptr;
+}
+
+void DownloadQueue::indexFile(PartFile* file)
+{
+    std::array<uint8, 16> key;
+    std::memcpy(key.data(), file->fileHash(), key.size());
+    m_byHash.try_emplace(key, file);
+}
+
+void DownloadQueue::unindexFile(const PartFile* file)
+{
+    std::array<uint8, 16> key;
+    std::memcpy(key.data(), file->fileHash(), key.size());
+    if (const auto it = m_byHash.find(key); it != m_byHash.end() && it->second == file) {
+        m_byHash.erase(it);   // indexed once
+        return;
+    }
+    // by pointer: the hash may have changed, and the file is deleted next
+    std::erase_if(m_byHash, [file](const auto& e) { return e.second == file; });
 }
 
 void DownloadQueue::dropCandidate(const uint8* hash)

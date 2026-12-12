@@ -25,6 +25,11 @@ bool Settings::contains(const QString& key) const
     return m_settings.contains(key);
 }
 
+QStringList Settings::childGroups() const
+{
+    return m_settings.childGroups();
+}
+
 void Settings::remove(const QString& key)
 {
     m_settings.remove(key);

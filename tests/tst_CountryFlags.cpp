@@ -32,6 +32,8 @@ private slots:
     void columnText_isLongName();
     void clientModel_countryColumnAndDecoration();
     void serverModel_parsesCc();
+    void serverModel_ed3kIconAfterFlag();
+    void serverModel_secondConnection();
     void kadModel_countryColumn();
     void countryColumn_hiddenByDefaultSavedLayoutWins();
     void sharedListColumn_hiddenByDefaultAndExtOnly();
@@ -153,6 +155,58 @@ void tst_CountryFlags::serverModel_parsesCc()
 
     CountryFlags::setSettings(false);
     QVERIFY(!model.data(model.index(0, ServerListModel::ColName), Qt::DecorationRole).isValid());
+}
+
+void tst_CountryFlags::serverModel_ed3kIconAfterFlag()
+{
+    ServerListModel model;
+    QCborMap plain, node;
+    plain.insert(QStringLiteral("serverId"), 1);
+    plain.insert(QStringLiteral("cc"), QStringLiteral("GB"));
+    node.insert(QStringLiteral("serverId"), 2);
+    node.insert(QStringLiteral("cc"), QStringLiteral("GB"));
+    node.insert(QStringLiteral("ed3k"), QStringLiteral("ed3k:node:abcd"));
+    model.refreshFromCborArray(QCborArray{plain, node});
+    const auto width = [&](int row) {
+        const QIcon icon = model.data(model.index(row, ServerListModel::ColName), Qt::DecorationRole).value<QIcon>();
+        return icon.isNull() ? 0 : icon.availableSizes().constFirst().width();
+    };
+    const qreal dpr = qApp->devicePixelRatio();
+    QCOMPARE(width(0), qRound(18 * dpr));
+    QCOMPARE(width(1), qRound((18 + 4 + 16) * dpr));   // flag, gap, ed3k icon
+
+    // flags off: the ed3k icon alone
+    CountryFlags::setSettings(false);
+    QCOMPARE(width(0), 0);
+    QVERIFY(width(1) > 0);
+}
+
+// an index node is offered beside another, eD2K only, server
+void tst_CountryFlags::serverModel_secondConnection()
+{
+    ServerListModel model;
+    const auto server = [](int id, const QString& link) {
+        return QCborMap{{QStringLiteral("serverId"), id}, {QStringLiteral("ed3k"), link}};
+    };
+    model.refreshFromCborArray(QCborArray{server(1, {}), server(2, QStringLiteral("ed3k:node?id=ABCD")),
+                                          server(3, QStringLiteral("ed3k:node?id=ef01"))});
+    const auto offered = [&] {
+        QList<int> ids;
+        for (int i = 0; i < model.rowCount(); ++i)
+            if (model.isSecondConnection(*model.rowAt(i)))
+                ids << int(model.rowAt(i)->serverId);
+        std::ranges::sort(ids);
+        return ids;
+    };
+    QCOMPARE(offered(), QList<int>{});   // no eD2K session
+    model.setConnectedServer(1);
+    QCOMPARE(offered(), (QList<int>{2, 3}));
+    model.setConnectedServer(2);         // names one itself
+    QCOMPARE(offered(), QList<int>{});
+
+    model.setConnectedIndexNodes({QStringLiteral("abcd")});
+    for (int i = 0; i < model.rowCount(); ++i)
+        QCOMPARE(model.isIndexNodeConnected(*model.rowAt(i)), model.rowAt(i)->serverId == 2);
 }
 
 void tst_CountryFlags::kadModel_countryColumn()

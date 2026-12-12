@@ -8,11 +8,104 @@
 #include "utils/Opcodes.h"
 #include "utils/SettingsUtils.h"
 
+#include <QDateTime>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QHash>
+#include <QMutex>
 #include <QObject>
 #include <QStringList>
 
+#include <optional>
 
 namespace eMule {
+
+namespace {
+
+/// fileinfo.ini read once, not per file: a QSettings per file stat'ed (and on a change
+/// parsed) the ini for every shared file a start joined, on the core thread.
+class FileCommentCache {
+public:
+    struct Entry {
+        QString comment;
+        uint32 rating = 0;
+    };
+
+    std::optional<Entry> find(const QString& path, const QByteArray& hash)
+    {
+        QMutexLocker locker(&m_mutex);
+        refresh(path);
+        const auto it = m_entries.constFind(hash);
+        return it != m_entries.constEnd() ? std::optional(*it) : std::nullopt;
+    }
+
+    /// After a write of @p path: the cache follows without reading the file again.
+    void store(const QString& path, const QByteArray& hash, const Entry& entry)
+    {
+        QMutexLocker locker(&m_mutex);
+        refresh(path);
+        m_entries.insert(hash, entry);
+        m_stamp = stampOf(path);
+    }
+
+private:
+    struct Stamp {
+        qint64 mtimeMs = -1;
+        qint64 size = -1;
+        bool operator==(const Stamp&) const = default;
+    };
+
+    static Stamp stampOf(const QString& path)
+    {
+        const QFileInfo fi(path);
+        return fi.exists() ? Stamp{fi.lastModified().toMSecsSinceEpoch(), fi.size()} : Stamp{};
+    }
+
+    void refresh(const QString& path)
+    {
+        // one stat per couple of seconds, not per file
+        if (path == m_path && m_checked.isValid() && m_checked.elapsed() < kRecheckMs)
+            return;
+        const Stamp stamp = stampOf(path);
+        m_checked.start();
+        if (path == m_path && stamp == m_stamp)
+            return;
+        m_path = path;
+        m_stamp = stamp;
+        m_entries.clear();
+        if (stamp.size < 0)
+            return;
+        Settings ini(path);
+        for (const QString& group : ini.childGroups()) {
+            const QByteArray hash = QByteArray::fromHex(group.toLatin1());
+            if (hash.size() != 16)
+                continue;
+            // Read as a list and re-joined: a bare comma is QSettings' list separator,
+            // and a comment the original client wrote is bare text
+            const QString comment = ini.value<QStringList>(group + QStringLiteral("/Comment"))
+                                        .join(QStringLiteral(", "))
+                                        .left(MAXFILECOMMENTLEN);
+            const uint rate = ini.value<uint>(group + QStringLiteral("/Rate"), 0u);
+            m_entries.insert(hash, {comment, rate <= 5 ? rate : 0});
+        }
+    }
+
+    static constexpr qint64 kRecheckMs = 2000;
+
+    QMutex m_mutex;
+    QString m_path;
+    Stamp m_stamp;
+    QElapsedTimer m_checked;
+    QHash<QByteArray, Entry> m_entries;   ///< by raw MD4
+};
+
+FileCommentCache& fileComments()
+{
+    static FileCommentCache cache;
+    return cache;
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -197,21 +290,13 @@ void AbstractFile::loadComment()
     // your own comment made a file you commented briefly claim someone else had,
     // until the next recompute wiped it. Your own comment shows as the
     // FileCommentsOvl mark instead. MFC's LoadComment leaves it alone too.
-    Settings ini(thePrefs.fileCommentsFilePath());
-    const QString section = encodeBase16({fileHash(), 16}) + QLatin1Char('/');
-
-    // Read as a list and re-join, never as a plain QString. A comment the original
-    // client wrote is bare text, and a bare comma is QSettings' list separator — so
-    // "german audio, full length" parses as two elements and converts to an *empty*
-    // QString, silently losing every comment that has a comma in it. Reading it as
-    // the list QSettings thinks it is and joining it back is lossless either way: a
-    // value we wrote ourselves comes back quoted, hence as a single element.
-    m_comment = ini.value<QStringList>(section + QStringLiteral("Comment"))
-                    .join(QStringLiteral(", "))
-                    .left(MAXFILECOMMENTLEN);
-
-    const uint rate = ini.value<uint>(section + QStringLiteral("Rate"), 0u);
-    m_rating = (rate <= 5) ? rate : 0;
+    //
+    // Read once for all files (FileCommentCache), as a list and re-joined (a bare
+    // comma in "german audio, full length" is QSettings' list separator).
+    const auto entry = fileComments().find(thePrefs.fileCommentsFilePath(),
+                                           QByteArray(reinterpret_cast<const char*>(fileHash()), 16));
+    m_comment = entry ? entry->comment : QString();
+    m_rating = entry ? entry->rating : 0;
 }
 
 void AbstractFile::saveComment() const
@@ -225,6 +310,8 @@ void AbstractFile::saveComment() const
     ini.setValue(section + QStringLiteral("Comment"), m_comment);
     ini.setValue(section + QStringLiteral("Rate"), static_cast<uint>(m_rating));
     ini.sync();
+    fileComments().store(thePrefs.fileCommentsFilePath(), QByteArray(reinterpret_cast<const char*>(fileHash()), 16),
+                         {m_comment, m_rating});
 }
 
 void AbstractFile::setKadCommentSearchRunning(bool val)

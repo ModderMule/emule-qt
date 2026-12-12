@@ -1499,6 +1499,7 @@ if(EMULE_HOSTER_JD)
     emule_add_test(tst_HosterPanel FOLDER "Gui"
         SOURCES tst_HosterPanel.cpp
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterPanel.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kProxyCacheView.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/LinkGrabberPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterUploadsPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/StatusFilterBar.cpp"

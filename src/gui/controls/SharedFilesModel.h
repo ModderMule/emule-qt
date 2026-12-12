@@ -10,11 +10,13 @@
 #include <QSet>
 #include <QSortFilterProxyModel>
 #include <QString>
+#include <QStringList>
 
 #include "AbstractTableModel.h"
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace eMule {
@@ -174,8 +176,10 @@ public:
 
     /// Add or update single rows (a push from the daemon).
     void upsertFiles(std::vector<SharedFileRow> files);
-    /// Drop the row of @p hexHash. False if there is none.
-    bool removeFile(const QString& hexHash);
+    enum class Removal { None, Rows, Reset };
+    /// Drop the rows of @p hexHashes, at once. Reset: most of the list went, the view
+    /// lost its selection.
+    Removal removeFiles(const QStringList& hexHashes);
 
     void clear();
 
@@ -212,6 +216,15 @@ private:
     /// The daemon sends hashes in upper case, the GUI's own are lower case.
     [[nodiscard]] static QString keyOf(const QString& hexHash) { return hexHash.toLower(); }
     void reindex();
+    /// Removing one by one from a large list is quadratic; when most of it goes, a reset
+    /// is the cheaper answer.
+    [[nodiscard]] bool mostLeave(qsizetype leaving) const
+    {
+        return leaving > 2000 && leaving > static_cast<qsizetype>(m_rows.size()) / 2;
+    }
+    [[nodiscard]] qsizetype countRows(const std::function<bool(const QString&)>& leaves) const;
+    /// The index is stale afterwards: reindex().
+    void dropRows(const std::function<bool(const QString&)>& leaves, qsizetype leaving);
 
     bool m_browseMode = false;
     /// keyOf(hash) -> row. Rows without a hash (browse mode) are not in it.

@@ -201,6 +201,7 @@ private:
 
     // Splitter
     QSplitter* m_splitter = nullptr;
+    bool m_splitDefaultPending = false;   ///< no saved sizes: 25/75 on first show
 
     // Refresh timer
     /// Friend list refresh, suspended while this panel is not the visible tab.

@@ -53,6 +53,8 @@ public:
     void discardUnder(const QString& dir);
     /// Waits until everything queued is written.
     void flush();
+    /// Waits until what is queued for @p path is written: a reader of the file itself
+    void flush(const QString& path);
     /// The last write of @p path failed after its retries and nothing newer is queued:
     /// the caller writes it again (e.g. on its next save).
     [[nodiscard]] bool failed(const QString& path) const;

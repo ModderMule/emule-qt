@@ -147,6 +147,7 @@ QCborMap proxyCacheToCbor()
                     {QStringLiteral("held"), qint64(std::min(b->held(), b->size))},
                     {QStringLiteral("fetching"), s_proxy->isFetching(b->linkId, b->size)},
                     {QStringLiteral("served"), s_proxy->isServed(b->linkId, b->size)},
+                    {QStringLiteral("error"), s_proxy->fetchError(b->linkId, b->size)},
                 });
             }
         }

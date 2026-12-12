@@ -25,6 +25,7 @@ import org.jdownloader.captcha.v2.ChallengeSolver;
 import org.jdownloader.captcha.v2.PluginChallengeSolver;
 import org.jdownloader.captcha.v2.SolverService;
 import org.jdownloader.captcha.v2.challenge.oauth.OAuthChallenge;
+import org.jdownloader.captcha.v2.solverjob.ResponseList;
 import org.jdownloader.captcha.v2.solverjob.SolverJob;
 import org.jdownloader.captcha.v2.solverjob.SolverJob.SolverOutcome;
 import org.jdownloader.captcha.v2.solverjob.SolverJob.SolverResult;
@@ -62,6 +63,13 @@ final class SolverChain implements ChallengeResponseListener {
     /** True for solvers that work without the user (paid services, JD's local OCR). */
     static boolean automatic(final ChallengeSolver<?> s) {
         return !s.getSolverType().requiresUserOnThisComputer();
+    }
+
+    /** True when a solver without the user gave the answer used for @p c. */
+    static boolean answered(final Challenge<?> c) {
+        final ResponseList<?> r = c.getResult();
+        final Object s = r == null || r.isEmpty() ? null : r.get(0).getSolver();
+        return s instanceof ChallengeSolver && automatic((ChallengeSolver<?>) s);
     }
 
     /** "anti-captcha.com (1.23 USD)" */

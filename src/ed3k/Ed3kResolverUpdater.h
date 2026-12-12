@@ -23,6 +23,7 @@
 #ifdef EMULE_HAVE_HOSTER_JD
 
 #include "app/VersionManifest.h"
+#include "Ed3kJdResolver.h"
 #include "net/ScheduledUpdater.h"
 
 #include <QDateTime>
@@ -30,6 +31,8 @@
 #include <QString>
 #include <QTimer>
 #include <QUrl>
+
+class QThread;
 
 #include <memory>
 
@@ -59,8 +62,14 @@ public:
     [[nodiscard]] QString dir() const { return m_dir; }
     /// @p on: autoUpdate and hoster downloads on. @p hours: check interval
     void setSchedule(bool on, int hours);
-    /// The zip that ships with the application; empty: none
+    /// The zip that ships with the application; empty: none. Its revision is read on a worker
+    /// with setBackgroundReads(true): zipToUse() takes a usable fetched zip meanwhile, and
+    /// zipReady() follows when the bundled one turns out newer
     void setBundledZip(const QString& zip);
+    /// Daemon: zip reads off the calling thread. Tests keep them inline
+    void setBackgroundReads(bool on) { m_backgroundReads = on; }
+    /// The bundled zip's revision is still being read
+    [[nodiscard]] bool bundledPending() const;
     /// Tests: a local manifest; default VersionManifest::manifestUrl()
     void setManifestUrl(const QUrl& url) { m_manifestUrl = url; }
     /// Tests: wait for another instance's fetch this long; default kLockRetryMs
@@ -96,6 +105,8 @@ private:
     void onManifest(const QByteArray& json);
     void startZip(const HosterResolverRelease& r);
     void onZipDone(bool ok);
+    /// Fetched zip's own api/revision/layout (read on a worker with background reads)
+    void onZipChecked(const QString& path, const Ed3kJdResolver::ZipInfo& zi);
     void finish(bool ok, const QString& message);
     void loadState();
     void saveState() const;
@@ -107,6 +118,8 @@ private:
     /// Removes fetched zips but @p keep and the previous one (the resolver may still use it)
     void pruneZips(const QString& keep) const;
     [[nodiscard]] int haveRevision() const;
+    /// Drops a fetched zip the bundled one caught up with
+    void dropCaughtUp();
 
     QString m_dir;
     bool m_on = false;
@@ -115,6 +128,11 @@ private:
     QUrl m_manifestUrl;
     QString m_bundled;
     int m_bundledRevision = 0;
+    bool m_backgroundReads = false;
+    quint64 m_bundledGen = 0;
+    QThread* m_bundledRead = nullptr;   ///< reading the bundled zip's revision
+    QThread* m_zipCheck = nullptr;      ///< checking a fetched zip
+    quint64 m_checkGen = 0;             ///< stop() drops a zip check in flight
     QDateTime m_checked;          ///< last good check
     QString m_fetched;            ///< file name in m_dir; empty: none
     int m_fetchedRevision = 0;

@@ -2228,6 +2228,8 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
                              || std::ranges::any_of(scope, [&](const QString& key) { return inShareTree(rules, key); })))
         requestTreeWalk(rules);
     const time_t now = std::time(nullptr);
+    QElapsedTimer took;   // core-thread time of the pass, in the log line
+    took.start();
 
     // 1. What the disk offers, as listed off-thread just now.
     QHash<QString, DiskEntry> onDisk;
@@ -2455,9 +2457,10 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         m_watcher->setRoots(watchRoots(roots));
 
     if (joined > 0 || relocated > 0 || !leaving.empty() || !toHash.empty())
-        logInfo(QStringLiteral("Shared files%1: %2 joined, %3 left, %4 renamed, %5 to hash")
+        logInfo(QStringLiteral("Shared files%1: %2 joined, %3 left, %4 renamed, %5 to hash (%6 ms)")
                     .arg(argStr(full ? QString() : QStringLiteral(" in ") + onlyDirs.join(QStringLiteral(", "))),
-                         argStr(joined), argStr(leaving.size()), argStr(relocated), argStr(toHash.size())));
+                         argStr(joined), argStr(leaving.size()), argStr(relocated), argStr(toHash.size()),
+                         argStr(took.elapsed())));
     emit scanned(full);
 }
 

@@ -60,6 +60,7 @@ constexpr int kReadRetryMs = 250;                  ///< this much later
 constexpr int kStateSaveMs = 2'000;                ///< paid pieces saved together
 constexpr qint64 kServedKeepMs = 60 * 60'000;      ///< a served row stays this long after its stream
 constexpr std::size_t kServedMax = 500;
+constexpr std::size_t kFetchErrorsMax = 1000;
 
 // ProxyState.State / Reason (proxy.md §4)
 constexpr std::uint32_t kPaused = 4;
@@ -105,6 +106,29 @@ Ed3kProxyStore::Cipher engineCipher()
 #else
     return {};
 #endif
+}
+
+/// Ed3kProxy::fetchError() for what ended a fetch
+QString fetchErrorOf(const ResolverEvent& ev)
+{
+    using K = ResolverEvent::Kind;
+    switch (ev.kind) {
+    case K::NeedsUser:
+        return ev.text == u"login" ? QStringLiteral("login") : QStringLiteral("captcha");
+    case K::Wait:
+        return QStringLiteral("quota");
+    case K::Gone:
+        return QStringLiteral("gone");
+    case K::Progress:   // muxed: not a file a proxy can pass on
+    case K::Done:
+        return QStringLiteral("plugin");
+    default:
+        if (ev.code == u"private")
+            return QStringLiteral("private");
+        if (ev.code == u"noPlugin" || ev.code == u"unavailable")
+            return QStringLiteral("plugin");
+        return QStringLiteral("hoster");
+    }
 }
 
 } // namespace
@@ -303,7 +327,7 @@ QList<Ed3kProxy::ServedRow> Ed3kProxy::served() const
     QList<ServedRow> out;
     out.reserve(qsizetype(m_served.size()));
     for (const auto& [id, r] : m_served) {
-        ServedRow row{id, r.node, r.link, r.host, r.name, r.size, 0, ServedState::Checking};
+        ServedRow row{id, r.node, r.link, r.host, r.name, r.size, 0, ServedState::Checking, {}};
         const auto* blob = m_store && r.size > 0 ? m_store->find(r.linkId, r.size) : nullptr;
         row.done = blob ? std::min(blob->held(), r.size) : 0;
         const bool fetching = std::ranges::any_of(m_fetches, [&r](const auto& f) {
@@ -317,6 +341,8 @@ QList<Ed3kProxy::ServedRow> Ed3kProxy::served() const
             row.state = ServedState::Fetching;
         else
             row.state = r.ask ? ServedState::Waiting : ServedState::Ended;
+        if (row.state == ServedState::Waiting || row.state == ServedState::Ended)
+            row.error = fetchError(r.linkId, r.size);
         out.append(row);
     }
     return out;
@@ -327,6 +353,12 @@ bool Ed3kProxy::isFetching(const Key& linkId, std::uint64_t size) const
     return std::ranges::any_of(m_fetches, [&](const auto& f) {
         return f.second.linkId == linkId && f.second.size == size && f.second.task != 0 && !f.second.done;
     });
+}
+
+QString Ed3kProxy::fetchError(const Key& linkId, std::uint64_t size) const
+{
+    const auto it = m_fetchErrors.find(Ed3kProxyStore::fileName(linkId, size));
+    return it == m_fetchErrors.end() ? QString() : it->second;
 }
 
 bool Ed3kProxy::isServed(const Key& linkId, std::uint64_t size) const
@@ -344,6 +376,7 @@ bool Ed3kProxy::removeBlob(const Key& linkId, std::uint64_t size)
             endFetch(cur->first);
     }
     m_waiting.removeIf([&](const Waiting& w) { return w.linkId == linkId && w.size == size; });
+    m_fetchErrors.erase(Ed3kProxyStore::fileName(linkId, size));
     return m_store->remove(linkId, size);
 }
 
@@ -1049,7 +1082,12 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
         endFetch(id);
         for (std::uint32_t i : pieces)
             failPiece(linkId, size, i, state, value, resumeAt);
-        settleReserve(Ed3kProxyStore::fileName(linkId, size));
+        const QString blobId = Ed3kProxyStore::fileName(linkId, size);
+        settleReserve(blobId);
+        if (m_fetchErrors.size() >= kFetchErrorsMax)
+            m_fetchErrors.clear();
+        m_fetchErrors[blobId] = fetchErrorOf(ev);
+        emit cacheChanged();
     };
     // stopped for nobody asking: parked, or on again when somebody asked meanwhile
     if (f.stopping && ev.isFinal() && ev.kind != K::Done && ev.kind != K::Gone) {
@@ -1103,8 +1141,10 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
         }
         if (ev.resumable && *ev.resumable)
             m_budget.setResume(f.site, true, QDateTime::currentDateTime());
-        if (bytes > f.onDisk)
+        if (bytes > f.onDisk) {
             f.fails = 0;
+            m_fetchErrors.erase(Ed3kProxyStore::fileName(f.linkId, f.size));
+        }
         f.onDisk = std::max(f.onDisk, bytes);
         if (ev.kind == K::Done) {
             f.done = true;
@@ -1166,6 +1206,11 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
         return tryAgain(id) ? void() : failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + kFailedS);
     case K::Cancelled:
         return tryAgain(id) ? void() : failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + 60);
+    case K::NeedsUser:
+        // nobody is asked for a proxy fetch: only the captcha solvers could help
+        logHosterWarning(QStringLiteral("proxy: fetching %1 failed: the hoster wants a %2")
+                             .arg(argStr(f.link), argStr(fetchErrorOf(ev))));
+        return failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + kFailedS);
     default:
         if (ev.isFinal())
             return failAll(kRefused, kFetchFailed, std::uint64_t(nowS()) + kFailedS);

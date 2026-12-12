@@ -97,6 +97,11 @@ final class PuzzleSolver extends ChallengeSolver<String> {
         return OUTCOME.get(task);
     }
 
+    /** The hoster refused an automatic solver's answer. */
+    static void refused(final long task) {
+        OUTCOME.put(task, "wrong");
+    }
+
     /** The task ended. */
     static void forget(final long task) {
         OUTCOME.remove(task);

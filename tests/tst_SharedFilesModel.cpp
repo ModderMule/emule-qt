@@ -33,7 +33,8 @@ private slots:
     void sameListAgainTouchesNothing();
     void newListKeepsSurvivorsInPlace();
     void upsertUpdatesOneRowOrAppends();
-    void removeFileDropsTheRowAndKeepsTheIndexRight();
+    void removeFilesDropsTheRowsAndKeepsTheIndexRight();
+    void thousandsOfFilesLeaveAtOnce();
     void hashesMatchInEitherCase();
     void browsedRowsWithoutAHashFallBackToAReset();
     void aLargeListIsDiffedQuickly();
@@ -155,14 +156,14 @@ void tst_SharedFilesModel::upsertUpdatesOneRowOrAppends()
     QCOMPARE(model.findByHash(row(1, "a").hash)->requests, 3);
 }
 
-void tst_SharedFilesModel::removeFileDropsTheRowAndKeepsTheIndexRight()
+void tst_SharedFilesModel::removeFilesDropsTheRowsAndKeepsTheIndexRight()
 {
     SharedFilesModel model;
     QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
     model.setFiles({row(1, "a"), row(2, "b"), row(3, "c")});
 
-    QVERIFY(model.removeFile(row(1, "a").hash));
-    QVERIFY(!model.removeFile(row(1, "a").hash));
+    QVERIFY(model.removeFiles({row(1, "a").hash}) == SharedFilesModel::Removal::Rows);
+    QVERIFY(model.removeFiles({row(1, "a").hash}) == SharedFilesModel::Removal::None);
     QCOMPARE(names(model), QStringLiteral("b,c"));
     // the rows behind it moved: lookups and updates must land on the right one
     QCOMPARE(model.findByHash(row(3, "c").hash)->fileName, QStringLiteral("c"));
@@ -173,6 +174,37 @@ void tst_SharedFilesModel::removeFileDropsTheRowAndKeepsTheIndexRight()
     QVERIFY(!model.containsHash(row(2, "b").hash));
     model.upsertFiles({row(2, "b")});
     QCOMPARE(model.fileCount(), 1);
+}
+
+void tst_SharedFilesModel::thousandsOfFilesLeaveAtOnce()
+{
+    constexpr int kRows = 20000;
+    std::vector<SharedFileRow> files;
+    QStringList third;
+    QStringList rest;
+    for (int i = 0; i < kRows; ++i) {
+        files.push_back(row(i + 1, "f"));
+        (i % 3 == 0 ? third : rest) << files.back().hash;
+    }
+    SharedFilesModel model;
+    SharedFilesSortProxy proxy;
+    proxy.setSourceModel(&model);
+    model.setFiles(files);
+
+    QElapsedTimer clock;
+    clock.start();
+    QVERIFY(model.removeFiles(third) == SharedFilesModel::Removal::Rows);
+    const qint64 ms = clock.elapsed();
+    qInfo("%lld of %d files left in %lld ms", qint64(third.size()), kRows, ms);
+    QCOMPARE(model.fileCount(), int(rest.size()));
+    QCOMPARE(proxy.rowCount(), int(rest.size()));
+    for (int i = 0; i < model.fileCount(); i += 997)
+        QCOMPARE(model.findByHash(rest[i]), model.fileAt(i));
+    QVERIFY2(ms < 5000, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+
+    // most of the list: a reset
+    QVERIFY(model.removeFiles(rest) == SharedFilesModel::Removal::Reset);
+    QCOMPARE(model.fileCount(), 0);
 }
 
 void tst_SharedFilesModel::hashesMatchInEitherCase()
@@ -186,7 +218,7 @@ void tst_SharedFilesModel::hashesMatchInEitherCase()
     lower.requests = 2;
     model.upsertFiles({lower});
     QCOMPARE(model.fileCount(), 1);
-    QVERIFY(model.removeFile(upper.hash.toLower()));
+    QVERIFY(model.removeFiles({upper.hash.toLower()}) == SharedFilesModel::Removal::Rows);
 }
 
 void tst_SharedFilesModel::browsedRowsWithoutAHashFallBackToAReset()

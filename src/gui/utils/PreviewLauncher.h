@@ -6,6 +6,8 @@
 
 #include <QString>
 
+#include <cstdint>
+
 class QWidget;
 
 namespace eMule {
@@ -15,9 +17,10 @@ class IpcClient;
 class PreviewApps;
 
 /// The daemon's web server as it reports it with its stats: TLS or not, and the
-/// host a player on its machine reaches it at. Not @p known: guessed from the
-/// preferences. Every daemon*Url() builder below uses it.
-void setDaemonWebEndpoint(bool known, bool https = false, const QString& localHost = {});
+/// host a player on its machine reaches it at, and the bound port (0: from prefs).
+/// Not @p known: guessed from the preferences. Every daemon*Url() builder below uses it.
+void setDaemonWebEndpoint(bool known, bool https = false, const QString& localHost = {},
+                          uint16_t port = 0);
 
 /// Launch the configured video player with the given streaming URL.
 /// If VLC is detected, reuses an existing instance instead of spawning a new one.

@@ -683,6 +683,12 @@ puzzle ended in `needsUser{kind}`: `skipped` (no answer), `wrong` (answered, the
 run: its open puzzles are answered empty, later ones never reach the GUI, and those links end as
 `HosterSkipped`. JD's own skip variants (package, all, stop downloads) are not offered.
 
+**Solver answers**: `OpenTask.Driver` tells the solver whether its answer was right (paid ones refund wrong
+ones), as JD's own `download()`. A refused answer of an automatic solver gets a new captcha, 3 per open
+(`CAPTCHA_TRIES`), then `wrong`; a user's wrong answer ends the open at once. `Driver` has its own
+`getLogger()`: JD sets one only in the `run()` we replace, and a captcha on a premium login (tezfiles.com:
+`setHasCaptcha`) threw a NullPointerException without it. Unexpected exceptions log their top frames.
+
 JD clears its `CaptchaBlackList` only when its download watchdog stops, which never runs in the sidecar:
 a browser captcha (`BLOCK_HOSTER`, "no solver") would skip every later puzzle of that hoster. Each
 `open` clears it (`OpenTask`); what to skip is the daemon's call.

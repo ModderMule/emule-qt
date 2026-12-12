@@ -46,6 +46,7 @@ private slots:
     void trafficCountedAcrossRestart();
     void limitsKeptAcrossRestart();
     void serverIndexNode_dialledOnlyWithAutoConnect();
+    void serverIndexNode_pickedByUser();
     void declineListParsed();
     void declineListPrefixes();
     void declineFileReadAtStartAndOnChange();
@@ -671,6 +672,57 @@ void tst_Ed3kSession::limitsKeptAcrossRestart()
     s.setLimits(0, 0);
     QCOMPARE(s.limits().up, std::uint64_t(0));
     s.stop();
+}
+
+// the server list's "Connect to ed3k": one index node at a time, whatever the pref says
+void tst_Ed3kSession::serverIndexNode_pickedByUser()
+{
+    QTemporaryDir dirA, dirB, dirC;
+    QVERIFY(dirA.isValid() && dirB.isValid() && dirC.isValid());
+    Ed3kSession a, b, c;
+    QVERIFY(b.start(loopback(dirB.path())));
+    QVERIFY(c.start(loopback(dirC.path())));
+    const auto linkOf = [](const Ed3kSession& s) {
+        return QStringLiteral("ed3k:node?id=%1&ep=127.0.0.1:%2").arg(s.nodeIdHex().toLower()).arg(s.udpPort());
+    };
+    const auto onlyConnectedTo = [&a](const Ed3kSession& s) {
+        const auto links = a.status().indexLinks;
+        return links.size() == 1 && links.front().state == 2   // ED3K_INDEX_CONNECTED
+            && links.front().nodeId.toLower() == s.nodeIdHex().toLower();
+    };
+    const QString linkB = linkOf(b), linkC = linkOf(c);
+    QVERIFY(!a.connectIndexLink(linkB));   // not running
+    QVERIFY(a.start(loopback(dirA.path())));
+    QVERIFY(!a.connectIndexLink(QStringLiteral("ed3k:node?id=zz")));
+
+    // auto connect off: dialled all the same; another pick replaces it
+    QVERIFY(!a.autoIndexNodes());
+    QVERIFY(a.connectIndexLink(linkB));
+    QTRY_VERIFY_WITH_TIMEOUT(onlyConnectedTo(b), 15000);
+    QVERIFY(a.connectIndexLink(linkC));
+    QTRY_VERIFY_WITH_TIMEOUT(onlyConnectedTo(c), 15000);
+
+    // a new eD2K server's own: only noted while auto connect is off, else it takes over
+    QVERIFY(a.addIndexLink(linkB));
+    QTest::qWait(300);
+    QVERIFY(onlyConnectedTo(c));
+    a.setAutoIndexNodes(true);
+    QTRY_VERIFY_WITH_TIMEOUT(onlyConnectedTo(b), 15000);
+
+    // a pick over the server's own, kept across a restart
+    QVERIFY(a.connectIndexLink(linkC));
+    QTRY_VERIFY_WITH_TIMEOUT(onlyConnectedTo(c), 15000);
+    a.setAutoIndexNodes(false);
+    a.stop();
+    QVERIFY(a.start(loopback(dirA.path())));
+    QTRY_VERIFY_WITH_TIMEOUT(onlyConnectedTo(c), 15000);
+
+    // the row's Disconnect
+    QVERIFY(a.removeIndexLink(linkC));
+    QVERIFY(a.status().indexLinks.isEmpty());
+    a.stop();
+    b.stop();
+    c.stop();
 }
 
 // pref ed3kAutoIndexNode: a server's ST_ED3K node is kept while off, dialled once on; off

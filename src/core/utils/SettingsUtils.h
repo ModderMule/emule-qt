@@ -50,6 +50,9 @@ public:
     /// Check whether a key exists.
     [[nodiscard]] bool contains(const QString& key) const;
 
+    /// The top-level sections.
+    [[nodiscard]] QStringList childGroups() const;
+
     /// Remove a key.
     void remove(const QString& key);
 

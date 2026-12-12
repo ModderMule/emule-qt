@@ -287,6 +287,7 @@ public:
     /// checkDiskspace() at most every kDiskCheckIntervalMs, for the tick to
     /// call. MFC re-checks every 15 minutes (DISKSPACERECHECKTIME); a write
     /// failure calls the unthrottled one directly instead of waiting.
+    /// After an add: at most once a second.
     void checkDiskspaceTimed();
 
     // -- Category management --------------------------------------------------
@@ -488,6 +489,10 @@ private:
     void onEntityRemoved(PartFile* file) override;
     /// The user wants @p hash itself: its candidate makes room.
     void dropCandidate(const uint8* hash);
+    void indexFile(PartFile* file);
+    void unindexFile(const PartFile* file);
+    /// fileByID(): hash → file. Only a shortcut, m_items decides on a miss.
+    std::map<std::array<uint8, 16>, PartFile*> m_byHash;
     /// files() while candidates are queued
     mutable std::vector<PartFile*> m_visible;
     mutable bool m_visibleDirty = true;
@@ -515,6 +520,7 @@ private:
 
     std::vector<PartFile*> m_localServerReqQueue;   // non-owning
     bool m_prioritySortPending = false;
+    bool m_diskCheckPending = false;   // a download was added since the last pass
     bool m_wasConnected = false;     // edge detector for PartFile::setActive
     uint64 m_nextTcpSrcReq = 0;                     // m_dwNextTCPSrcReq
 

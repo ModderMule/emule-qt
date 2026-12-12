@@ -486,10 +486,12 @@ QHash<qint64, QCborMap> servedItems()
                                 {QStringLiteral("size"), qint64(r.size)},
                                 {QStringLiteral("done"), done},
                                 {QStringLiteral("speed"), speed},
-                                {QStringLiteral("state"), servedJoinState(r.state)},
+                                {QStringLiteral("state"), r.error.isEmpty() ? servedJoinState(r.state)
+                                                                            : int(ed3k::Ed3kHosterJoin::State::Failed)},
                                 {QStringLiteral("reason"), 0},
                                 {QStringLiteral("served"), true},
                                 {QStringLiteral("servedState"), int(r.state)},
+                                {QStringLiteral("servedError"), r.error},
                                 {QStringLiteral("node"), QString::fromLatin1(r.node.toHex())},
                                 {QStringLiteral("nodeName"), s_nodeNames.value(r.node)},
                                 {QStringLiteral("packageId"), package}});

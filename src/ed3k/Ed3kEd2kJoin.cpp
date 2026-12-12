@@ -69,10 +69,13 @@ Ed3kEd2kJoin::Ed3kEd2kJoin(Ed3kSession& session, DownloadQueue& queue, const QSt
     loadSavedRoots();
     m_tick.setInterval(kTickMs);
     connect(&m_tick, &QTimer::timeout, this, &Ed3kEd2kJoin::onTick);
+    m_rootsSave.setSingleShot(true);
+    m_rootsSave.setInterval(kTickMs);
+    connect(&m_rootsSave, &QTimer::timeout, this, &Ed3kEd2kJoin::writeSavedRoots);
     // a new download is looked up at once; removed / completed ones on the next tick
-    connect(&m_queue, &DownloadQueue::fileAdded, this, [this](PartFile*) {
-        if (m_started)
-            sync();
+    connect(&m_queue, &DownloadQueue::fileAdded, this, [this](PartFile* f) {
+        if (f)
+            onAdded(*f);
     });
     connect(&m_queue, &DownloadQueue::fileRemoved, this, [this](PartFile* f) {
         if (!f)
@@ -93,6 +96,8 @@ Ed3kEd2kJoin::Ed3kEd2kJoin(Ed3kSession& session, DownloadQueue& queue, const QSt
 
 Ed3kEd2kJoin::~Ed3kEd2kJoin()
 {
+    if (m_rootsSave.isActive())
+        writeSavedRoots();
     for (auto& [md4, f] : m_files)
         releaseHints(f);
 }
@@ -109,6 +114,8 @@ void Ed3kEd2kJoin::start()
 
 void Ed3kEd2kJoin::stop()
 {
+    if (m_rootsSave.isActive())
+        writeSavedRoots();
     if (!m_started)
         return;
     m_tick.stop();
@@ -147,7 +154,7 @@ std::expected<bool, QString> Ed3kEd2kJoin::addDownload(const ffi::Root& root, co
         return std::unexpected(tr("\"%1\" is downloading already.").arg(name));
     if (m_queue.isFileExisting(hash))
         return std::unexpected(tr("You share \"%1\" already.").arg(name));
-    // before the add: its fileAdded syncs at once
+    // before the add: its fileAdded takes the root at once
     m_seeded[md4] = root;
     if (!m_queue.addDownloadFromED2KLink(ed2kFileLink(name, size, QString::fromLatin1(md4.toHex())), {}, uint32(std::max(0, category)),
                                          paused)) {
@@ -430,8 +437,7 @@ void Ed3kEd2kJoin::sync()
         forget(md4);
 
     const qint64 now = nowMs();
-    const auto running = std::ranges::count_if(m_files, [](const auto& f) { return f.second.searching; });
-    auto budget = kMaxSearches - int(running);
+    auto budget = kMaxSearches - runningSearches();
     for (auto& [md4, f] : m_files) {
         if (budget > 0 && !f.root && !f.searching && now >= f.nextSearch) {
             startSearch(f);
@@ -652,6 +658,24 @@ void Ed3kEd2kJoin::saveOwner(const QString& owner)
 void Ed3kEd2kJoin::onTick()
 {
     sync();
+}
+
+void Ed3kEd2kJoin::onAdded(PartFile& pf)
+{
+    File* f = ensureFile(pf);
+    if (!f)
+        return;
+    if (!f->root && !f->searching && nowMs() >= f->nextSearch && runningSearches() < kMaxSearches)
+        startSearch(*f);
+    pumpSession();
+}
+
+int Ed3kEd2kJoin::runningSearches() const
+{
+    return int(std::ranges::count_if(m_searches, [this](const auto& s) {
+        const auto it = m_files.find(s.second);
+        return it != m_files.end() && it->second.searching;
+    }));
 }
 
 PartFile* Ed3kEd2kJoin::partFile(const QByteArray& md4) const
@@ -1114,17 +1138,24 @@ void Ed3kEd2kJoin::saveRoot(const QByteArray& md4, const ffi::Root& root)
     if (const auto it = m_saved.find(md4); it != m_saved.end() && it->second == root)
         return;
     m_saved[md4] = root;
-    writeSavedRoots();
+    writeSavedRootsLater();
 }
 
 void Ed3kEd2kJoin::unsaveRoot(const QByteArray& md4)
 {
     if (m_saved.erase(md4) != 0)
-        writeSavedRoots();
+        writeSavedRootsLater();
 }
 
-void Ed3kEd2kJoin::writeSavedRoots() const
+void Ed3kEd2kJoin::writeSavedRootsLater()
 {
+    if (!m_rootsSave.isActive())
+        m_rootsSave.start();
+}
+
+void Ed3kEd2kJoin::writeSavedRoots()
+{
+    m_rootsSave.stop();
     QByteArray out;
     for (const auto& [md4, root] : m_saved)
         out += md4.toHex() + '\t' + hexOf(root.bytes).toLatin1() + '\n';

@@ -107,6 +107,12 @@ void BackgroundFileWriter::flush()
     m_idle.wait(lock, [this] { return m_jobs.empty() && !m_writing; });
 }
 
+void BackgroundFileWriter::flush(const QString& path)
+{
+    std::unique_lock lock(m_mutex);
+    m_idle.wait(lock, [&] { return !m_jobs.contains(path) && (!m_writing || *m_writing != path); });
+}
+
 bool BackgroundFileWriter::failed(const QString& path) const
 {
     std::lock_guard lock(m_mutex);

@@ -354,7 +354,7 @@ void ServerPanel::onServerDoubleClicked(const QModelIndex& index)
     if (!row || (row->numericIp == 0 && row->addr.isEmpty()))
         return;
 
-    connectToServer(row->numericIp, row->addr, row->port);
+    connectToRow(*row);   // a copy: the row may not outlive the call
 }
 
 void ServerPanel::onServerContextMenu(const QPoint& pos)
@@ -417,12 +417,16 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     connectAction->setIcon(ico("ConnectDo.ico", QStyle::SP_MediaPlay));
     connectAction->setEnabled(hasSelection);
     if (hasSelection) {
-        const uint32_t ip = row->numericIp;
-        const QString addr = row->addr;
-        const uint16_t port = row->port;
-        connect(connectAction, &QAction::triggered, this, [this, ip, addr, port]() {
-            connectToServer(ip, addr, port);
-        });
+        connect(connectAction, &QAction::triggered, this, [this, r = *row] { connectToRow(r); });
+    }
+
+    // -- Connect to ed3k: the index node of this server, beside an eD2K only server ---
+    if (hasSelection && offersIndexNode(*row)) {
+        auto* ed3kAction = m_serverMenu->addAction(tr("Connect to ed3k"));
+        ed3kAction->setIcon(ico("Ed3k.ico", QStyle::SP_MediaPlay));
+        ed3kAction->setEnabled(!m_serverListModel->isIndexNodeConnected(*row));
+        connect(ed3kAction, &QAction::triggered, this,
+                [this, ip = row->numericIp, addr = row->addr, port = row->port] { connectToIndexNode(ip, addr, port); });
     }
 
     // -- Disconnect: the connected server, or one naming an ed3k index node ------
@@ -1732,6 +1736,32 @@ void ServerPanel::connectToServer(uint32_t ip, const QString& addr, uint16_t por
         m_ed2kConnecting = true;
         updateConnectButton(m_ed2kConnected, m_ed2kConnecting);
     }
+}
+
+void ServerPanel::connectToRow(ServerRow row)
+{
+    if (!row.ed3kLink.isEmpty() && m_ed3kInfo.value(QStringLiteral("running")).toBool()
+        && !m_serverListModel->isIndexNodeConnected(row))
+        connectToIndexNode(row.numericIp, row.addr, row.port);
+    connectToServer(row.numericIp, row.addr, row.port);
+}
+
+void ServerPanel::connectToIndexNode(uint32_t ip, const QString& addr, uint16_t port)
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    Ipc::IpcMessage req(Ipc::IpcMsgType::ConnectToServer);
+    req.append(static_cast<qint64>(ip));
+    req.append(static_cast<qint64>(port));
+    req.append(addr);
+    req.append(true);
+    // the index node before is gone at once, the new one shows with a later poll
+    m_ipc->sendRequest(std::move(req), [this](const Ipc::IpcMessage&) { requestNetworkInfo(); });
+}
+
+bool ServerPanel::offersIndexNode(const ServerRow& row) const
+{
+    return m_ed3kInfo.value(QStringLiteral("running")).toBool() && m_serverListModel->isSecondConnection(row);
 }
 
 void ServerPanel::disconnectFromServer(uint32_t ip, const QString& addr, uint16_t port)

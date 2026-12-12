@@ -606,6 +606,19 @@ Status disconnectFromServer(Server* server)
     return {};
 }
 
+Status connectToIndexNode(Server* server)
+{
+    if (!server)
+        return Status::fail(404, QStringLiteral("Server not found"));
+    if (server->ed3kLink().isEmpty())
+        return Status::fail(409, QStringLiteral("The server names no ed3k index node"));
+    if (!BindAddress::outboundAllowed())
+        return Status::fail(409, BindAddress::current().reason);
+    if (!theApp.ed3kIndexConnect || !theApp.ed3kIndexConnect(server->ed3kLink()))
+        return Status::fail(409, QStringLiteral("ed3k is not running, or the index node link is not usable"));
+    return {};
+}
+
 void importServerMetFromUrl(const QString& urlText, std::function<void(const Status&, int)> done)
 {
     Status st;

@@ -533,16 +533,42 @@ bool Ed3kSession::removeIndexLink(const QString& link)
 {
     const QString trimmed = link.trimmed();
     const QByteArray text = trimmed.toUtf8();
-    const auto parsed = ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size())));
-    if (!parsed)
+    if (!ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size()))))
         return false;
-    m_indexLinks.removeAll(trimmed);
-    logEd3k(QStringLiteral("ed3k: index node of a disconnected eD2K server dropped: %1").arg(trimmed));
+    const bool byUser = m_userIndexLink == trimmed;
+    if (byUser)
+        m_userIndexLink.clear();
+    if (m_indexLinks.removeAll(trimmed) > 0 || byUser)
+        logEd3k(QStringLiteral("ed3k: index node of a disconnected eD2K server dropped: %1").arg(trimmed));
     if (!m_engine)
         return true;
-    // NOT_FOUND: never dialled (auto connect off); the next of the list only with auto connect
-    if (auto ok = m_engine->removeIndexNode(now(), parsed->id, m_autoIndex); !ok && ok.error() != ffi::Error::NotFound)
-        logEd3kWarning(QStringLiteral("ed3k: index node not removed (error %1)").arg(errorName(ok.error())));
+    dropIndexLink(trimmed, m_autoIndex);   // the next of the list only with auto connect
+    pump();
+    emit statusChanged();
+    return true;
+}
+
+bool Ed3kSession::connectIndexLink(const QString& link)
+{
+    if (!m_engine)
+        return false;
+    const QString trimmed = link.trimmed();
+    const QByteArray text = trimmed.toUtf8();
+    const auto parsed = ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size())));
+    if (!parsed || parsed->endpoints.empty())
+        return false;
+    // one index node at a time (§11), as with a new eD2K server
+    for (const QString& old : QStringList(m_indexLinks) << m_userIndexLink)
+        if (!old.isEmpty() && old != trimmed)
+            dropIndexLink(old, false);
+    if (const auto links = m_engine->indexLinks(now()))   // one of an opened node link
+        for (const auto& l : *links)
+            if (l.current != 0 && !std::ranges::equal(l.node.id, parsed->id.bytes))
+                (void)m_engine->removeIndexNode(now(), ffi::NodeId{std::to_array(l.node.id)}, false);
+    m_indexLinks.clear();
+    m_userIndexLink = trimmed;
+    logEd3k(QStringLiteral("ed3k: connecting to the index node of an eD2K server: %1").arg(trimmed));
+    dialIndexLink(trimmed);
     pump();
     emit statusChanged();
     return true;
@@ -1047,20 +1073,45 @@ void Ed3kSession::applyEd2kCap()
 
 void Ed3kSession::applyIndexLinks()
 {
-    if (!m_engine || !m_autoIndex)
+    if (!m_engine)
         return;
-    // packmule keeps one entry per node ID: repeats only refresh the address
-    for (const QString& link : std::as_const(m_indexLinks)) {
-        const QByteArray text = link.toUtf8();
-        const auto parsed = ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size())));
-        if (!parsed || parsed->endpoints.empty())
-            continue;
-        // its IPv4 endpoint first, else the link's first
-        const auto v4 = std::ranges::find_if(parsed->endpoints, [](const ffi::Address& a) { return a.isV4(); });
-        const ffi::Address& ep = v4 != parsed->endpoints.end() ? *v4 : parsed->endpoints.front();
-        if (auto ok = m_engine->addIndexNode(ffi::Node{parsed->id, ep}); !ok)
-            logEd3kWarning(QStringLiteral("ed3k: index node not added (error %1)").arg(errorName(ok.error())));
+    // the connected server's takes over from the one the user picked
+    if (m_autoIndex && !m_indexLinks.isEmpty() && !m_userIndexLink.isEmpty()) {
+        if (!m_indexLinks.contains(m_userIndexLink))
+            dropIndexLink(m_userIndexLink, false);
+        m_userIndexLink.clear();
     }
+    if (!m_userIndexLink.isEmpty())
+        dialIndexLink(m_userIndexLink);
+    if (!m_autoIndex)
+        return;
+    for (const QString& link : std::as_const(m_indexLinks))
+        dialIndexLink(link);
+}
+
+void Ed3kSession::dialIndexLink(const QString& link)
+{
+    const QByteArray text = link.toUtf8();
+    const auto parsed = ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size())));
+    if (!m_engine || !parsed || parsed->endpoints.empty())
+        return;
+    // its IPv4 endpoint first, else the link's first
+    const auto v4 = std::ranges::find_if(parsed->endpoints, [](const ffi::Address& a) { return a.isV4(); });
+    const ffi::Address& ep = v4 != parsed->endpoints.end() ? *v4 : parsed->endpoints.front();
+    // packmule keeps one entry per node ID: repeats only refresh the address
+    if (auto ok = m_engine->addIndexNode(ffi::Node{parsed->id, ep}); !ok)
+        logEd3kWarning(QStringLiteral("ed3k: index node not added (error %1)").arg(errorName(ok.error())));
+}
+
+void Ed3kSession::dropIndexLink(const QString& link, bool dialNext)
+{
+    const QByteArray text = link.toUtf8();
+    const auto parsed = ffi::parseNodeLink(std::string_view(text.constData(), std::size_t(text.size())));
+    if (!m_engine || !parsed)
+        return;
+    // NOT_FOUND: never dialled (auto connect off)
+    if (auto ok = m_engine->removeIndexNode(now(), parsed->id, dialNext); !ok && ok.error() != ffi::Error::NotFound)
+        logEd3kWarning(QStringLiteral("ed3k: index node not removed (error %1)").arg(errorName(ok.error())));
 }
 
 void Ed3kSession::setDeclined(DeclineList list)

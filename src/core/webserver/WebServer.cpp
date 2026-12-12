@@ -835,9 +835,14 @@ bool WebServer::start(const WebServerConfig& config)
         ? QHostAddress::Any
         : QHostAddress(m_config.listenAddress);
 
+    // Preview-only: no surface the user set a port for, so a taken port (2nd
+    // instance) just moves to a free one; the GUI reads the port from the stats.
+    const bool previewOnly = !(m_config.webUiEnabled || m_config.restApiEnabled
+                               || m_config.mcpEnabled || m_config.arrApiEnabled);
+
     // A wildcard listen succeeds even if another program holds the port on one
     // local address; requests to that address would then go to it, key included.
-    if (const auto held = heldLocalAddresses(addr, m_config.port); !held.isEmpty()) {
+    if (const auto held = heldLocalAddresses(addr, m_config.port); !held.isEmpty() && !previewOnly) {
         // Status bar too: the server staying off is otherwise only a log line.
         logStatusError(QStringLiteral("WebServer: port %1 is already used by another program on %2 "
                                 "— not started").arg(m_config.port).arg(addressListText(held)));
@@ -853,7 +858,13 @@ bool WebServer::start(const WebServerConfig& config)
         m_tcpServer = new QTcpServer(m_server.get());
     }
 
-    if (!m_tcpServer->listen(addr, m_config.port)) {
+    bool bound = m_tcpServer->listen(addr, m_config.port);
+    if (!bound && previewOnly && m_config.port != 0) {
+        logDebug([&]() -> QString { return QStringLiteral("WebServer: preview port %1 taken (%2), using a free one")
+                     .arg(argStr(m_config.port), argStr(m_tcpServer->errorString())); });
+        bound = m_tcpServer->listen(addr, 0);
+    }
+    if (!bound) {
         // Status bar too: without the server there is no preview at all
         logStatusError(QStringLiteral("WebServer: failed to listen on port %1: %2")
                      .arg(m_config.port)

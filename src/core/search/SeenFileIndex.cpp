@@ -7,6 +7,7 @@
 #include "utils/Log.h"
 
 #include <QAtomicInt>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -39,8 +40,9 @@ bool exec(QSqlQuery& query, const QString& sql)
 // SeenFileWriter — owns the write connection, lives on the worker thread
 // ---------------------------------------------------------------------------
 
-SeenFileWriter::SeenFileWriter()
+SeenFileWriter::SeenFileWriter(std::shared_ptr<std::atomic<quint64>> committed)
 : m_connection(nextConnectionName("write"))
+, m_committed(std::move(committed))
 {
 }
 
@@ -93,8 +95,13 @@ bool SeenFileWriter::open(const QString& path)
     return true;
 }
 
-void SeenFileWriter::write(const eMule::SeenFileIndex::Batch& batch, int maxNamesPerFile)
+void SeenFileWriter::write(const eMule::SeenFileIndex::Batch& batch, int maxNamesPerFile, quint64 seq)
 {
+    // committed or given up: either way the index stops counting it in memory
+    const auto done = qScopeGuard([this, seq] {
+        if (m_committed)
+            m_committed->store(seq, std::memory_order_release);
+    });
     if (!m_isOpen || batch.isEmpty())
         return;
     QSqlDatabase db = QSqlDatabase::database(m_connection);
@@ -215,7 +222,7 @@ bool SeenFileIndex::open(const QString& path)
 
     m_thread = new QThread(this);
     m_thread->setObjectName(QStringLiteral("SeenFiles"));
-    m_writer = new SeenFileWriter;
+    m_writer = new SeenFileWriter(m_committed);
     m_writer->moveToThread(m_thread);
     m_thread->start();
 
@@ -275,33 +282,44 @@ SeenFileIndex::Info SeenFileIndex::lookup(const uint8* fileHash)
         return info;
     const QByteArray key(reinterpret_cast<const char*>(fileHash), 16);
 
-    QSet<QString> pendingNames;
-    if (const auto it = m_pending.constFind(key); it != m_pending.constEnd()) {
-        info.known = true;
-        info.firstSeen = it->firstSeen;
-        info.lastSeen = it->lastSeen;
-        info.seenCount = it->count;
-        pendingNames = QSet<QString>(it->names.keyBegin(), it->names.keyEnd());
-    }
-
-    QSqlQuery query(QSqlDatabase::database(m_readConnection));
-    query.prepare(QStringLiteral("SELECT first_seen, last_seen, seen_count FROM files WHERE hash = ?"));
-    query.addBindValue(key);
-    if (query.exec() && query.next()) {
-        const qint64 first = query.value(0).toLongLong();
-        info.firstSeen = info.known ? std::min(info.firstSeen, first) : first;
-        info.lastSeen = std::max(info.lastSeen, query.value(1).toLongLong());
-        info.seenCount += query.value(2).toUInt();
-        info.known = true;
-
-        query.prepare(QStringLiteral("SELECT name FROM names WHERE hash = ?"));
+    // What is on disk, read with the writer's progress the same before and after:
+    // a batch committed during the read would be counted twice or not at all
+    QSet<QString> names;
+    quint64 committed = 0;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        const quint64 before = m_committed->load(std::memory_order_acquire);
+        info = {};
+        names.clear();
+        QSqlQuery query(QSqlDatabase::database(m_readConnection));
+        query.prepare(QStringLiteral("SELECT first_seen, last_seen, seen_count FROM files WHERE hash = ?"));
         query.addBindValue(key);
-        if (query.exec())
-            while (query.next())
-                pendingNames.insert(query.value(0).toString());
+        if (query.exec() && query.next()) {
+            info.firstSeen = query.value(0).toLongLong();
+            info.lastSeen = query.value(1).toLongLong();
+            info.seenCount = query.value(2).toUInt();
+            info.known = true;
+
+            query.prepare(QStringLiteral("SELECT name FROM names WHERE hash = ?"));
+            query.addBindValue(key);
+            if (query.exec())
+                while (query.next())
+                    names.insert(query.value(0).toString());
+        }
+        committed = m_committed->load(std::memory_order_acquire);
+        if (committed == before)
+            break;
     }
-    info.names = std::min(static_cast<int>(pendingNames.size()), m_limits.maxNamesPerFile);
-    info.nameList = QStringList(pendingNames.cbegin(), pendingNames.cend());
+
+    // ...plus what was not committed at the read, and what still waits
+    for (const auto& [seq, batch] : m_inFlight)
+        if (const auto it = batch.constFind(key); seq > committed && it != batch.constEnd())
+            addSighting(info, names, *it);
+    if (const auto it = m_pending.constFind(key); it != m_pending.constEnd())
+        addSighting(info, names, *it);
+    dropCommitted();
+
+    info.names = std::min(static_cast<int>(names.size()), m_limits.maxNamesPerFile);
+    info.nameList = QStringList(names.cbegin(), names.cend());
     info.nameList.sort();
     info.nameList.resize(info.names);
     return info;
@@ -312,13 +330,25 @@ void SeenFileIndex::flush()
     m_flushTimer.stop();
     if (!m_open || m_pending.isEmpty())
         return;
+    dropCommitted();
     Batch batch;
     batch.swap(m_pending);
-    // Blocking only for the hand-over of the batch to the worker's queue would not
-    // do: a lookup right after must see it. Batches are small (seconds of sightings).
-    QMetaObject::invokeMethod(m_writer, "write", Qt::BlockingQueuedConnection,
+    // was: BlockingQueuedConnection, so a lookup right after saw it. A start joining
+    // thousands of shared files waited on SQLite per 5000 (a LowID when a server's
+    // callback came then). Lookups count m_inFlight until the writer commits it.
+    const quint64 seq = ++m_lastSeq;
+    QMetaObject::invokeMethod(m_writer, "write", Qt::QueuedConnection,
                               Q_ARG(eMule::SeenFileIndex::Batch, batch),
-                              Q_ARG(int, m_limits.maxNamesPerFile));
+                              Q_ARG(int, m_limits.maxNamesPerFile), Q_ARG(quint64, seq));
+    m_inFlight.emplace_back(seq, std::move(batch));
+}
+
+void SeenFileIndex::waitForWrites()
+{
+    if (!m_writer)
+        return;
+    QMetaObject::invokeMethod(m_writer, [] {}, Qt::BlockingQueuedConnection);
+    dropCommitted();
 }
 
 void SeenFileIndex::prune(qint64 nowSecs)
@@ -328,6 +358,7 @@ void SeenFileIndex::prune(qint64 nowSecs)
     QMetaObject::invokeMethod(m_writer, "prune", Qt::BlockingQueuedConnection,
                               Q_ARG(qint64, nowSecs), Q_ARG(qint64, m_limits.maxAgeSecs),
                               Q_ARG(int, m_limits.maxFiles));
+    dropCommitted();   // the writes before it are done
 }
 
 // ---------------------------------------------------------------------------
@@ -338,6 +369,23 @@ void SeenFileIndex::scheduleFlush()
 {
     if (!m_flushTimer.isActive())
         m_flushTimer.start();
+}
+
+void SeenFileIndex::dropCommitted()
+{
+    const quint64 committed = m_committed->load(std::memory_order_acquire);
+    while (!m_inFlight.empty() && m_inFlight.front().first <= committed)
+        m_inFlight.pop_front();
+}
+
+void SeenFileIndex::addSighting(Info& info, QSet<QString>& names, const Sighting& seen)
+{
+    info.firstSeen = info.known ? std::min(info.firstSeen, seen.firstSeen) : seen.firstSeen;
+    info.lastSeen = std::max(info.lastSeen, seen.lastSeen);
+    info.seenCount += seen.count;
+    info.known = true;
+    for (auto n = seen.names.keyBegin(); n != seen.names.keyEnd(); ++n)
+        names.insert(*n);
 }
 
 void SeenFileIndex::close()
@@ -355,7 +403,8 @@ void SeenFileIndex::close()
         m_readConnection.clear();
     }
     if (m_thread) {
-        QMetaObject::invokeMethod(m_writer, "close", Qt::BlockingQueuedConnection);
+        QMetaObject::invokeMethod(m_writer, "close", Qt::BlockingQueuedConnection);   // after the writes
+        m_inFlight.clear();
         m_thread->quit();
         m_thread->wait();
         delete m_writer;

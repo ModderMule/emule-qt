@@ -3,6 +3,7 @@
 /// @brief Credit system + clients.met persistence — replaces MFC CClientCredits + CClientCreditsList.
 
 #include "client/ClientCredits.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/TimeUtils.h"
 #include "prefs/Preferences.h"
 #include "server/ServerConnect.h"
@@ -256,6 +257,7 @@ void ClientCredits::clearWaitStartTime()
 
 bool ClientCreditsList::loadList(const QString& filePath)
 {
+    BackgroundFileWriter::instance().flush(filePath);   // a save of this run still queued
     if (readList(filePath))
         return true;
     // saveList keeps the previous file as .bak: a damaged one must not cost all credits
@@ -269,43 +271,26 @@ bool ClientCreditsList::loadList(const QString& filePath)
 
 bool ClientCreditsList::saveList(const QString& filePath) const
 {
-    const QString tmpPath = filePath + QStringLiteral(".tmp");
     if (thePrefs.wantsFileSavingLog())
         logDebug([&]() -> QString { return QStringLiteral("Saving clients credit list file \"%1\"").arg(filePath); });
 
-    try {
-        QFile::remove(tmpPath);
-
-        {
-            SafeFile file;
-            if (!file.open(tmpPath, QIODevice::WriteOnly))
-                return false;
-
-            file.writeUInt8(CREDITFILE_VERSION);
-
-            // Count entries with actual transfer data
-            uint32 count = 0;
-            for (auto& [key, credit] : m_clients) {
-                if (credit->uploadedTotal() || credit->downloadedTotal())
-                    ++count;
-            }
-
-            file.writeUInt32(count);
-
-            for (auto& [key, credit] : m_clients) {
-                if (credit->uploadedTotal() || credit->downloadedTotal())
-                    file.write(&credit->m_credits, sizeof(CreditStruct));
-            }
-
-            commitAndReplace(file, tmpPath, filePath, theApp.commitFilesNow());
-        }
-
-        return true;
-    } catch (const FileException& e) {
-        logError(QStringLiteral("Error saving credit file: %1").arg(QLatin1StringView(e.what())));
-        QFile::remove(tmpPath);
-        return false;
+    // encoded here, written by the background writer (MBs, fsync: stalled the core thread
+    // on a slow disk); the file before stays as .bak for loadList
+    SafeMemFile file;
+    file.writeUInt8(CREDITFILE_VERSION);
+    // Count entries with actual transfer data
+    uint32 count = 0;
+    for (auto& [key, credit] : m_clients) {
+        if (credit->uploadedTotal() || credit->downloadedTotal())
+            ++count;
     }
+    file.writeUInt32(count);
+    for (auto& [key, credit] : m_clients) {
+        if (credit->uploadedTotal() || credit->downloadedTotal())
+            file.write(&credit->m_credits, sizeof(CreditStruct));
+    }
+    BackgroundFileWriter::instance().write(filePath, file.takeBuffer(), &BackgroundFileWriter::saveFileKeepBak);
+    return true;
 }
 
 ClientCredits* ClientCreditsList::getCredit(const uint8* userHash)

@@ -1814,7 +1814,8 @@ int main(int argc, char* argv[])
                     mainWindow.setStreamToken(st.toString());
                 if (const QCborValue https = stats.value(QStringLiteral("streamHttps")); https.isBool())
                     eMule::setDaemonWebEndpoint(true, https.toBool(),
-                        stats.value(QStringLiteral("streamLocalHost")).toString());
+                        stats.value(QStringLiteral("streamLocalHost")).toString(),
+                        static_cast<uint16_t>(stats.value(QStringLiteral("streamPort")).toInteger()));
                 else
                     eMule::setDaemonWebEndpoint(false);
 
