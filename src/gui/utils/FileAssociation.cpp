@@ -619,10 +619,23 @@ bool unregisterFileTypes(QString& error)
 
 namespace {
 
-/// Gives up an extension and its ProgID, the extension only while it still points
-/// at the ProgID: another application may have taken it since.
+QString openCommand(const QSettings& classes, const QString& key)
+{
+    return classes.value(key + QStringLiteral("/shell/open/command/.")).toString();
+}
+
+/// Starts this executable, not another install (e.g. portable copy).
+bool isOurs(const QString& command)
+{
+    return command.contains(QDir::toNativeSeparators(exePath()), Qt::CaseInsensitive);
+}
+
+/// Gives up an extension and its ProgID unless the ProgID starts another install;
+/// the extension only while it still points at the ProgID: another application may have taken it since.
 void dropFileType(QSettings& classes, const QString& ext, const QString& progId)
 {
+    if (const QString command = openCommand(classes, progId); !command.isEmpty() && !isOurs(command))
+        return;
     if (classes.value(ext + QStringLiteral("/.")).toString() == progId)
         classes.remove(ext);
     classes.remove(progId);
@@ -631,8 +644,7 @@ void dropFileType(QSettings& classes, const QString& ext, const QString& progId)
 /// Gives up a URL scheme while its command still starts this executable.
 void dropScheme(QSettings& classes, const QString& scheme)
 {
-    const QString command = classes.value(scheme + QStringLiteral("/shell/open/command/.")).toString();
-    if (command.contains(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), Qt::CaseInsensitive))
+    if (isOurs(openCommand(classes, scheme)))
         classes.remove(scheme);
 }
 
