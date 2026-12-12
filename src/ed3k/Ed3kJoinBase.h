@@ -39,6 +39,10 @@
 
 class QLoggingCategory;
 
+namespace eMule {
+class BlockFileWriter;
+}
+
 namespace eMule::ed3k {
 
 namespace ffi = ::ed3k;
@@ -79,6 +83,8 @@ public:
     [[nodiscard]] std::size_t deletedCount() const { return deletedRows().size(); }
     /// Kad searches (sources, claims) on/off; tests switch them off.
     void setSearchEnabled(bool on) { m_searchEnabled = on; }
+    /// Block writes on a writer thread (the daemon); off: inline (tests).
+    void setBackgroundWrites(bool on) { m_backgroundWrites = on; }
     /// Sources of a download are searched again every @p everyMs while no stream holds a
     /// slot, and when its last stream closed, at most once per @p minGapMs. Tests shorten it.
     void setSourceResearch(int everyMs, int minGapMs);
@@ -628,6 +634,18 @@ protected:
     /// thread, not at all once stopped or destroyed.
     void statInBackground(const QStringList& paths, std::function<void(FileStat)> done);
 
+    // -- block writes --------------------------------------------------------
+
+    /// @p data into @p path at @p offset; @p done(error) on this thread, empty: written.
+    /// Inline unless setBackgroundWrites(): then on the join's writer thread in call order,
+    /// @p done later (not at all once destroyed). @p makeFolder: the folder made if missing.
+    void writeBlockData(const QString& path, std::uint64_t offset, std::span<const std::byte> data, bool makeFolder,
+                        std::function<void(const QString& error)> done);
+    /// Drops the writes queued for @p path, waits for one in progress (the file moves or goes next).
+    void discardBlockWrites(const QString& path);
+    /// @p then once what is queued for @p path now landed; false: nothing queued, no call.
+    bool whenBlocksWritten(const QString& path, std::function<void()> then);
+
     // -- §4.2 set searches (alias.md §4) ---------------------------------
 
     /// ALIAS search of @p id under @p scheme with relation @p rel. Once it found roots and
@@ -955,6 +973,8 @@ private:
     std::map<ffi::Root, ffi::FileInfo> m_publishInfo;
     std::set<ffi::Root> m_declinedOut;
     bool m_keepPublishInfo = true;
+    bool m_backgroundWrites = false;
+    std::unique_ptr<BlockFileWriter> m_blockWriter;   ///< made on first background write
 };
 
 } // namespace eMule::ed3k

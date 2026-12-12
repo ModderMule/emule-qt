@@ -231,9 +231,16 @@ bool buildCopy(const Subject& subject, const ArchiveSource& source, const QStrin
         if (PartFile* pf = downloadOf(subject.id)) {
             if (pf->isRecoveringArchive())
                 return false;
-            pf->flushBuffer();   // what is only buffered is not in the .part yet
-            ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {
-                QMetaObject::invokeMethod(qApp, [done, path] { done(path, false); }, Qt::QueuedConnection);
+            // what is only buffered is not in the .part yet (was: flushBuffer(), inline)
+            pf->whenFlushed([id = subject.id, outDir, done] {
+                PartFile* pf = downloadOf(id);
+                if (!pf || pf->isRecoveringArchive()) {
+                    done(QString(), false);
+                    return;
+                }
+                ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {
+                    QMetaObject::invokeMethod(qApp, [done, path] { done(path, false); }, Qt::QueuedConnection);
+                });
             });
             return true;
         }

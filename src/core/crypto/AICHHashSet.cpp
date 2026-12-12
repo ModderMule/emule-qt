@@ -25,6 +25,7 @@ inline constexpr int kMinPercentageToTrust = 92;
 
 // Static member definitions
 QMutex AICHRecoveryHashSet::s_mutKnown2File;
+QMutex AICHRecoveryHashSet::s_mutIndex;
 QString AICHRecoveryHashSet::s_known2MetPath;
 std::unordered_map<AICHHash, uint64> AICHRecoveryHashSet::s_storedHashes;
 std::unordered_set<AICHHash> AICHRecoveryHashSet::s_savedThisSession;
@@ -223,6 +224,7 @@ bool AICHRecoveryHashSet::isPartDataAvailable(uint64 partStartPos, EMFileSize fi
 void AICHRecoveryHashSet::setKnown2MetPath(const QString& path)
 {
     QMutexLocker lock(&s_mutKnown2File);
+    QMutexLocker index(&s_mutIndex);
     if (path != s_known2MetPath) {
         s_storedHashes.clear();   // positions belong to the old file
         s_savedThisSession.clear();
@@ -232,18 +234,20 @@ void AICHRecoveryHashSet::setKnown2MetPath(const QString& path)
 
 bool AICHRecoveryHashSet::hasKnown2MetPath()
 {
-    QMutexLocker lock(&s_mutKnown2File);
+    QMutexLocker lock(&s_mutIndex);   // set under both
     return !s_known2MetPath.isEmpty();
 }
 
 bool AICHRecoveryHashSet::isStored(const AICHHash& hash)
 {
-    QMutexLocker lock(&s_mutKnown2File);
+    // was: s_mutKnown2File, held by the AICH thread for a whole compaction
+    QMutexLocker lock(&s_mutIndex);
     return s_storedHashes.contains(hash);
 }
 
 uint64 AICHRecoveryHashSet::addStoredAICHHash(const AICHHash& hash, uint64 filePos)
 {
+    QMutexLocker lock(&s_mutIndex);   // the caller holds s_mutKnown2File
     auto it = s_storedHashes.find(hash);
     if (it != s_storedHashes.end()) {
         if (filePos <= it->second)
@@ -258,7 +262,7 @@ uint64 AICHRecoveryHashSet::addStoredAICHHash(const AICHHash& hash, uint64 fileP
 
 std::vector<AICHHash> AICHRecoveryHashSet::storedHashes()
 {
-    QMutexLocker lock(&s_mutKnown2File);
+    QMutexLocker lock(&s_mutIndex);
     std::vector<AICHHash> hashes;
     hashes.reserve(s_storedHashes.size());
     for (const auto& [hash, pos] : s_storedHashes)
@@ -349,6 +353,7 @@ bool AICHRecoveryHashSet::compactKnown2(const std::function<bool(const AICHHash&
             return false;
         }
     }
+    QMutexLocker indexLock(&s_mutIndex);
     s_storedHashes = std::move(index);
     return true;
 }

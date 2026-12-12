@@ -158,7 +158,10 @@ private:
 
     // Static state for known2_64.met hash index
     static QString s_known2MetPath;
+    /// written under s_mutKnown2File and s_mutIndex; read under either (isStored() takes only
+    /// s_mutIndex: the main thread never waits for a known2 rewrite)
     static std::unordered_map<AICHHash, uint64> s_storedHashes;
+    static QMutex s_mutIndex;
     /// Sets saved, or found already stored, since the program started.
     static std::unordered_set<AICHHash> s_savedThisSession;
     static std::vector<RequestedData> s_requestedData;

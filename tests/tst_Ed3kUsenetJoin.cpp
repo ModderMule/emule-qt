@@ -224,6 +224,7 @@ private slots:
     void nzbBufferFromNzbInfo();
     void serverTagIsStableAndOpaque();
     void articlesFromTheQueueVerifyAClaimedMember();
+    void blocksFromAnotherNodeFillTheHoles_data();
     void blocksFromAnotherNodeFillTheHoles();
     void aLocalCopyFillsAMember();
     void aFalseClaimDropsItsEd3kBytes();
@@ -459,8 +460,17 @@ void tst_Ed3kUsenetJoin::articlesFromTheQueueVerifyAClaimedMember()
 // usenet-join-host.md loop step 4: the member's holes come from another ed3k node.
 // Articles of block 0 land first (they test the claim, §4.2), blocks 1 and 2 come from
 // A; ACCEPT_RANGEs reach the queue merged; the member verifies
+// inline writes (tests) and the writer thread (the daemon)
+void tst_Ed3kUsenetJoin::blocksFromAnotherNodeFillTheHoles_data()
+{
+    QTest::addColumn<bool>("background");
+    QTest::newRow("inline") << false;
+    QTest::newRow("writer thread") << true;
+}
+
 void tst_Ed3kUsenetJoin::blocksFromAnotherNodeFillTheHoles()
 {
+    QFETCH(bool, background);
     constexpr int kParts = 3;
     constexpr int kPart = 200000;
     const QByteArray data = payload(int(2 * kBlock + 70000), 3);
@@ -477,6 +487,7 @@ void tst_Ed3kUsenetJoin::blocksFromAnotherNodeFillTheHoles()
     queue.item = fakeItem(db.path(), data.size(), kParts);
     Ed3kUsenetJoin join(b, queue, db.path());
     join.setSearchEnabled(false);
+    join.setBackgroundWrites(background);
     QSignalSpy verified(&join, &Ed3kUsenetJoin::memberVerified);
     join.start();
     QVERIFY(queue.hold);

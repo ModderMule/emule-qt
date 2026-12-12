@@ -15,6 +15,7 @@
 #include <QString>
 
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,9 @@ public:
 
     /// Clear and reload from the default ipfilter.dat in configDir.
     int loadFromDefaultFile(const QString& configDir);
+    /// The same with the parse on a worker (was: the core thread, a list of MBs); the ranges
+    /// go in on this thread, then @p done(entries). Not at all once this filter is gone.
+    void loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done = {});
 
     /// Save current filter list to a file in FilterDat format, atomically (no disk sync);
     /// false: not written, the old file stays.

@@ -207,6 +207,9 @@ private:
     /// A block of file @p fileIndex written into its temp file and handed to the join
     /// (ed3kBlock: its articles accepted). false: not written (sealed, gone).
     bool writeBlock(QString itemId, int fileIndex, std::uint64_t offset, std::span<const std::byte> data);
+    /// writeBlock()'s write landed (@p error empty): the block goes to the join; a seal held for it goes on.
+    void blockWritten(const QString& itemId, int fileIndex, std::uint64_t offset, std::uint32_t size, const QString& path,
+                      const QString& error);
     void onAliasFound(const ::ed3k::event::AliasFound& f);
     /// §4.2: the `nzb` search of the post id; none (no post id, searches off): the claims.
     void startPostSearch(const QString& itemId);

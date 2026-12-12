@@ -411,6 +411,10 @@ public:
     /// applyFlushResult(). Until then the data counts as buffered — not servable,
     /// and saved as gaps. Inline when there is no worker.
     void flushBufferAsync();
+    /// @p then once what is buffered is on disk (flushBufferAsync, no wait); at once when
+    /// nothing is. A failed write, no room or a move: as it is then. Not at all once the
+    /// file is gone.
+    void whenFlushed(std::function<void()> then);
     void applyFlushResult(PartFileWriteResult& result, bool forceICH = false, bool noAICH = false);
     [[nodiscard]] bool isFlushPending() const { return m_flushToken != 0; }
     /// No gap left, but the disk worker has not said yet whether the last parts
@@ -856,6 +860,13 @@ private:
     [[nodiscard]] PartDigestRequest digestRequest(uint32 partNumber);
     [[nodiscard]] QString partFilePath() const;
     void finishPendingFlush(bool forceICH, bool noAICH);
+    /// whenFlushed() calls: run once no write is out and nothing is buffered (@p asIs: now).
+    void settleFlush(bool asIs);
+    /// aichRecoveryDataAvailable() on a worker: the part read and hashed with the geometry
+    /// of its recovery node; nullptr tree: unreadable.
+    void aichRecoveryHashed(uint32 partNumber, std::shared_ptr<AICHHashTree> tree, const PartDigest& digest);
+    /// relocate()'s copy on a worker, once no write is out.
+    void startRelocateThread(const QString& target, const QString& metName);
     /// moveTo() worker done: switch to the new place (ok) and resume as before. Also
     /// from the destructor, for a move that finished before its queued call ran.
     void finishRelocate();
@@ -995,6 +1006,8 @@ private:
     bool m_relocating = false;
     bool m_resumeAfterRelocate = false;
     std::vector<uint32> m_aichRecoveryAfterRelocate;   // parts whose recovery data came mid-move
+    std::vector<std::function<void()>> m_afterFlush;   ///< whenFlushed()
+    std::set<uint32> m_aichRecoveryHashing;            ///< parts read on a worker for AICH recovery
     QString m_completionDir;   ///< moveTo() of a finished file: completes here, not incoming
     QByteArray m_completedAICHMaster;   // root of the set the move thread stored
     bool m_recoveringArchive = false;

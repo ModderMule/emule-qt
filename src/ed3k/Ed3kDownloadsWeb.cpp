@@ -350,24 +350,22 @@ void Ed3kDownloads::webUnverified(Entry& e, std::uint64_t offset, const ffi::Byt
     if (e.info.state != Ed3kDownloadInfo::State::Downloading || data.empty())
         return;
     const QString path = e.info.partPath;
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::ReadWrite)) {
-        fail(e, QStringLiteral("cannot write %1: %2").arg(path, f.errorString()));
-        return;
-    }
+    // was: QFile open/seek/write here, 4 MiB per fetch on the main thread
+    const ffi::Root root = e.info.root;
+    const std::weak_ptr<const bool> token = e.alive;
+    const auto written = [this, root, token, path](const QString& error) {
+        Entry* e = entryOf(root);
+        if (!error.isEmpty() && e && e->alive == token.lock() && e->info.partPath == path
+            && e->info.state == Ed3kDownloadInfo::State::Downloading)
+            failWrite(*e, error);
+    };
     // verified blocks stay: bytes of this source are not trusted before HttpWhole
     const std::uint64_t end = offset + std::uint64_t(data.size());
     for (std::uint64_t at = offset; at < end;) {
         const std::uint64_t index = at / kBlock;
         const std::uint64_t next = std::min(end, (index + 1) * kBlock);
-        if (index < e.have.size() && !e.have[std::size_t(index)]) {
-            const auto* p = reinterpret_cast<const char*>(data.data()) + (at - offset);
-            if (!f.seek(qint64(at)) || f.write(p, qint64(next - at)) != qint64(next - at)) {
-                fail(e, QStringLiteral("cannot write %1: %2").arg(path, f.errorString()));
-                return;
-            }
-        }
+        if (index < e.have.size() && !e.have[std::size_t(index)] && !e.writing.contains(index))
+            writeBlockData(path, at, std::span{data}.subspan(std::size_t(at - offset), std::size_t(next - at)), true, written);
         at = next;
     }
     e.web.whole = true;
@@ -494,6 +492,17 @@ void Ed3kDownloads::webCheckPrefix(Entry& e)
     if (e.hashes.empty() || e.have.size() < 2 || e.wholeAt < kBlock || e.prefixChecking
         || e.info.state != Ed3kDownloadInfo::State::Downloading)
         return;
+    // bytes of the whole read still queued for the part file: checked once they landed
+    if (e.prefixWaiting)
+        return;
+    const ffi::Root root = e.info.root;
+    if (whenBlocksWritten(e.info.partPath, [this, root] {
+            if (Entry* e = entryOf(root); e && std::exchange(e->prefixWaiting, false))
+                webCheckPrefix(*e);
+        })) {
+        e.prefixWaiting = true;
+        return;
+    }
     const qint64 onDisk = QFileInfo(e.info.partPath).size();
     const std::uint64_t upTo = std::min({e.wholeAt, e.info.size, std::uint64_t(std::max<qint64>(0, onDisk))});
     if (upTo < kBlock) {
@@ -502,7 +511,6 @@ void Ed3kDownloads::webCheckPrefix(Entry& e)
         return;
     }
     e.prefixChecking = true;
-    const ffi::Root root = e.info.root;
     checkpointInBackground(e.info.partPath, upTo, [this, root, upTo](std::optional<HashCheckpoint> cp) {
         webPrefixChecked(root, upTo, cp);
     });

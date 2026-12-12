@@ -111,6 +111,7 @@ struct Ed3kTorrentJoin::Join {
         quint64 generation = 0;
         int rehashTries = 0;
         std::set<std::uint64_t> received;   ///< ed3k blocks written (offsets)
+        std::set<std::uint64_t> writing;    ///< ed3k blocks queued for the file (offsets)
         // was: copying, copied (#224); now the base's Download
         std::set<std::uint64_t> local;      ///< #224: blocks of received taken from a local copy
     };
@@ -471,9 +472,10 @@ std::vector<std::uint64_t> Ed3kTorrentJoin::wantedBlocks(const Download& d) cons
     // was: ToDo: skip the blocks libtorrent has already (done: Join::have, piecesHad)
     // was: #224 nothing while copying (members[].copying); now the base holds its requests
     const auto& received = j->members[std::size_t(d.member)].received;
+    const auto& writing = j->members[std::size_t(d.member)].writing;
     std::vector<std::uint64_t> wanted;
     for (std::uint64_t off = 0; off < d.size; off += kBlock)
-        if (!received.contains(off) && !piecesHad(*j, m->start + off, m->start + std::min(off + kBlock, d.size)))
+        if (!received.contains(off) && !writing.contains(off) && !piecesHad(*j, m->start + off, m->start + std::min(off + kBlock, d.size)))
             wanted.push_back(off);
     return wanted;
 }
@@ -750,6 +752,10 @@ void Ed3kTorrentJoin::dropJoin(const QString& id, bool keepBlob)
             done(false);
         stopDownloads(id);
         endSetSearches(id);
+        // queued blocks would make the files anew (a removed torrent)
+        for (std::size_t i = 0; i < it->second->members.size(); ++i)
+            if (!it->second->members[i].writing.empty())
+                discardBlockWrites(memberPath(*it->second, int(i)));
         m_joins.erase(it);
     }
     dropDirty(id);
@@ -1376,37 +1382,46 @@ bool Ed3kTorrentJoin::takeBlock(const QString& id, int index, std::uint64_t offs
         return false;
     j->have = m_bt.havePieces(id);
     const QString path = memberPath(*j, index);
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile f(path);
-    if (!f.open(QIODevice::ReadWrite)) {
-        logWarning(QStringLiteral("cannot write a block into %1").arg(path));
-        return false;
-    }
+    auto& member = j->members[std::size_t(index)];
+    if (member.writing.contains(offset))
+        return false;   // queued already
     // the parts of the block in pieces libtorrent lacks, in member offsets
     const auto pieceLength = std::uint64_t(j->layout.pieceLength);
     const std::uint64_t end = offset + data.size();
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> parts;
     for (std::uint64_t at = offset; at < end;) {
         std::uint64_t next = end;
         if (pieceLength > 0) {
             const std::uint64_t abs = tm->start + at;
             next = std::min(end, (abs / pieceLength + 1) * pieceLength - tm->start);
         }
-        if (!piecesHad(*j, tm->start + at, tm->start + next)
-            && (!f.seek(qint64(at))
-                || f.write(reinterpret_cast<const char*>(data.data() + (at - offset)), qint64(next - at)) != qint64(next - at))) {
-            logWarning(QStringLiteral("cannot write a block into %1").arg(path));
-            return false;
-        }
+        if (!piecesHad(*j, tm->start + at, tm->start + next))
+            parts.emplace_back(at, next);
         at = next;
     }
-    f.close();
-    j->members[std::size_t(index)].received.insert(offset);
-    auto pieces = j->torrent.ed3kBlock(std::uint64_t(index), offset, std::uint32_t(data.size()));
-    if (!pieces) {
-        logDebug([&]() -> QString { return QStringLiteral("block %1 of member %2 not taken (error %3)").arg(offset).arg(index).arg(errorName(pieces.error())); });
+    // was: QFile open/seek/write/close here (a busy disk held up the core); now on the writer,
+    // the block taken once its last part landed (writes land in order)
+    member.writing.insert(offset);
+    const auto size = std::uint32_t(data.size());
+    auto error = std::make_shared<QString>();
+    const auto landed = [error](const QString& e) {
+        if (!e.isEmpty() && error->isEmpty())
+            *error = e;
+    };
+    for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
+        const auto [at, next] = parts[i];
+        writeBlockData(path, at, data.subspan(std::size_t(at - offset), std::size_t(next - at)), true, landed);
+    }
+    const auto taken = [this, id, index, offset, size, path, error](const QString& e) {
+        if (!e.isEmpty() && error->isEmpty())
+            *error = e;
+        blockWritten(id, index, offset, size, path, *error);
+    };
+    if (parts.empty()) {
+        taken({});
     } else {
-        logDebug([&]() -> QString { return QStringLiteral("ed3k block %1 of member %2: %3 piece(s) for BitTorrent").arg(offset).arg(index).arg(pieces->size()); });
-        feedPieces(id, *pieces);
+        const auto [at, next] = parts.back();
+        writeBlockData(path, at, data.subspan(std::size_t(at - offset), std::size_t(next - at)), true, taken);
     }
     return true;
 }
@@ -1511,6 +1526,27 @@ void Ed3kTorrentJoin::logMissing(const QString& id)
                    .arg(j->missing).arg(name(id), j->firstMissing));
     j->missing = 0;
     j->firstMissing.clear();
+}
+
+void Ed3kTorrentJoin::blockWritten(const QString& id, int index, std::uint64_t offset, std::uint32_t size, const QString& path,
+                                   const QString& error)
+{
+    Join* j = findJoin(id);
+    if (!j || index < 0 || std::size_t(index) >= j->members.size() || !j->members[std::size_t(index)].writing.erase(offset))
+        return;   // dropped meanwhile
+    if (!error.isEmpty()) {
+        logWarning(QStringLiteral("cannot write a block into %1: %2").arg(path, error));
+        return;   // wanted again
+    }
+    j->members[std::size_t(index)].received.insert(offset);
+    auto pieces = j->torrent.ed3kBlock(std::uint64_t(index), offset, size);
+    if (!pieces) {
+        logDebug([&]() -> QString { return QStringLiteral("block %1 of member %2 not taken (error %3)").arg(offset).arg(index).arg(errorName(pieces.error())); });
+    } else {
+        logDebug([&]() -> QString { return QStringLiteral("ed3k block %1 of member %2: %3 piece(s) for BitTorrent").arg(offset).arg(index).arg(pieces->size()); });
+        feedPieces(id, *pieces);
+    }
+    drainEvents(id);
 }
 
 } // namespace eMule::ed3k

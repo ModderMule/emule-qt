@@ -66,6 +66,7 @@ private slots:
     void flushBuffer_isRefusedAtTheDiskFloorAndRetried();
     void moveTo_takesAStarvedFileAndItsBufferToAnotherFolder();
     void moveTo_refusesWhileMoving();
+    void aichRecovery_readsThePartOnAWorker();
     void getNextRequestedBlock_basic();
     void httpRange_takesLargestGap();
     void httpRange_splitsAGapAnotherSourceIsIn();
@@ -486,6 +487,41 @@ void tst_PartFile::moveTo_refusesWhileMoving()
     QVERIFY(!pf.moveTo(QStringLiteral("relative/dir")).isEmpty());
     QTRY_VERIFY(!pf.isRelocating());
     QVERIFY(pf.isPaused() == false);   // it was running: on again
+}
+
+// The part is read and hashed on a worker: the good blocks fill only once the result is back
+void tst_PartFile::aichRecovery_readsThePartOnAWorker()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/aichRecovery");
+    QDir().mkpath(tempDir);
+    const uint32 size = EMBLOCKSIZE * 4;
+    QByteArray good(static_cast<qsizetype>(size), Qt::Uninitialized);
+    for (uint32 i = 0; i < size; ++i)
+        good[static_cast<qsizetype>(i)] = static_cast<char>(i % 251);
+
+    PartFile pf;
+    pf.setFileSize(size);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+    // the trusted tree, as recovery data would give it
+    AICHRecoveryHashSet& trusted = pf.aichRecoveryHashSet();
+    uint8 md4[16]{};
+    KnownFile::createHashFromMemory(reinterpret_cast<const uint8*>(good.constData()), size, md4, &trusted.m_hashTree);
+    QVERIFY(trusted.reCalculateHash(false));
+
+    // on disk: block 2 corrupt; nothing counted as held yet
+    QByteArray bad = good;
+    bad[static_cast<qsizetype>(EMBLOCKSIZE) * 2 + 7] ^= 0x5A;
+    QFile part(pf.partDataPath());
+    QVERIFY(part.open(QIODevice::ReadWrite));
+    QCOMPARE(part.write(bad), qint64(size));
+    part.close();
+
+    pf.aichRecoveryDataAvailable(0);
+    QVERIFY(!pf.isComplete(0, EMBLOCKSIZE - 1));   // not on this thread
+    QTRY_VERIFY(pf.isComplete(0, 2 * uint64(EMBLOCKSIZE) - 1));
+    QVERIFY(pf.isComplete(3 * uint64(EMBLOCKSIZE), size - 1));
+    QVERIFY(!pf.isComplete(2 * uint64(EMBLOCKSIZE), 3 * uint64(EMBLOCKSIZE) - 1));
 }
 
 void tst_PartFile::getNextRequestedBlock_basic()

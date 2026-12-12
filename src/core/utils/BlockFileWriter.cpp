@@ -33,12 +33,12 @@ BlockFileWriter::~BlockFileWriter()
         m_thread.join();
 }
 
-void BlockFileWriter::write(const QString& path, std::uint64_t offset, QByteArray data, Done done)
+void BlockFileWriter::write(const QString& path, std::uint64_t offset, QByteArray data, Done done, bool makeFolder)
 {
     {
         std::lock_guard lock(m_mutex);
         m_bytes[path] += std::uint64_t(data.size());
-        m_jobs.push_back(Job{.path = path, .offset = offset, .data = std::move(data), .done = std::move(done)});
+        m_jobs.push_back(Job{.path = path, .offset = offset, .data = std::move(data), .done = std::move(done), .makeFolder = makeFolder});
     }
     m_wake.notify_one();
 }
@@ -175,7 +175,7 @@ QString BlockFileWriter::writeJob(const Job& job)
         // unbuffered: done() means the bytes are with the OS, readable by other handles
         const auto mode = QIODevice::ReadWrite | QIODevice::Unbuffered;
         // the folder made here, not on the main thread (a stalled disk)
-        if (!f->open(mode) && QDir().mkpath(QFileInfo(job.path).absolutePath()))
+        if (!f->open(mode) && job.makeFolder && QDir().mkpath(QFileInfo(job.path).absolutePath()))
             (void)f->open(mode);
         if (!f->isOpen()) {
             const QString error = f->errorString();

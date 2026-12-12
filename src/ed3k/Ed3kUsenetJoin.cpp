@@ -105,6 +105,9 @@ struct Ed3kUsenetJoin::Post {
         /// ACCEPT_RANGEs merged: they come per block, an article across two blocks is
         /// only accepted inside their union (acceptExternalRange: wholly inside)
         QList<QPair<qint64, qint64>> accepted;
+        std::set<std::uint64_t> writing;   ///< blocks queued for the file (offsets)
+        QString writePath;                 ///< where they go
+        bool writeHeld = false;            ///< sealing waits for them (blockWritten releases)
     };
     std::vector<Member> members;
     /// #224: ranges came before the queue knew the part size (no article taken): offered again
@@ -175,11 +178,18 @@ void Ed3kUsenetJoin::stop()
         savePost(id);
     flushBlobWrites();   // on disk once stopped
 
+    // blocks still queued: dropped, the articles fetch them (sealing renames the file)
+    for (const auto& [id, post] : m_posts)
+        for (const auto& m : post->members)
+            if (!m.writing.empty())
+                discardBlockWrites(m.writePath);
+
     // files held unsealed for ed3k or a hash: sealed now
     QList<std::pair<QString, int>> held;
     for (const auto& [id, post] : m_posts)
         for (std::size_t f = 0; f < post->members.size(); ++f)
-            if (post->members[f].holdUntil || post->members[f].hashing || post->members[f].readHeld)
+            if (post->members[f].holdUntil || post->members[f].hashing || post->members[f].readHeld
+                || post->members[f].writeHeld)
                 held.append({id, int(f)});
 
     if (auto* e = m_session.engine())
@@ -801,6 +811,10 @@ void Ed3kUsenetJoin::dropPost(const QString& itemId, bool keepBlob)
     if (it != m_posts.end()) {
         stopDownloads(itemId);
         endSetSearches(itemId);
+        // queued blocks would make a removed item's files anew
+        for (const auto& m : it->second->members)
+            if (!m.writing.empty())
+                discardBlockWrites(m.writePath);
         auto* e = m_session.engine();
         for (auto s = m_claimSearches.begin(); s != m_claimSearches.end();) {
             if (s->second.first == itemId) {
@@ -1185,6 +1199,11 @@ bool Ed3kUsenetJoin::sealHold(const QString& itemId, int fileIndex)
     const auto post = findPost(itemId);
     if (!post || fileIndex < 0 || std::size_t(fileIndex) >= post->members.size())
         return false;
+    // ed3k blocks queued for it: sealing would rename it under them; blockWritten() releases
+    if (!post->members[std::size_t(fileIndex)].writing.empty()) {
+        post->members[std::size_t(fileIndex)].writeHeld = true;
+        return true;
+    }
     // hashed in place: sealing renames it and post-processing moves it away mid-hash;
     // onMemberHashed() releases
     if (post->members[std::size_t(fileIndex)].hashing)
@@ -1326,20 +1345,19 @@ bool Ed3kUsenetJoin::writeBlock(QString itemId, int fileIndex, std::uint64_t off
     // a sealed file is the queue's and post-processing's now
     if (st.finalized || st.tempPath.isEmpty())
         return false;
-    QFile f(st.tempPath);
-    // not there before the first article: made in the item's folder (a gone folder: the item is)
-    const auto mode = QFileInfo(st.tempPath).dir().exists() ? QIODevice::ReadWrite
-                                                            : QIODevice::ReadWrite | QIODevice::ExistingOnly;
-    if (!f.open(mode) || !f.seek(qint64(offset))
-        || f.write(reinterpret_cast<const char*>(data.data()), qint64(data.size())) != qint64(data.size())) {
-        logEd3kWarning(QStringLiteral("ed3k usenet: cannot write a block into %1").arg(st.tempPath));
+    if (fileIndex >= int(post->members.size()))
         return false;
-    }
-    f.close();
-    if (auto ok = post->join.ed3kBlock(std::uint64_t(fileIndex), offset, std::uint32_t(data.size())); !ok)
-        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k usenet: block %1 of file %2 not taken (error %3)")
-                         .arg(argStr(offset), argStr(fileIndex), argStr(errorName(ok.error()))); });
-    drainEvents(itemId);
+    auto& pm = post->members[std::size_t(fileIndex)];
+    if (pm.writing.contains(offset))
+        return false;   // queued already
+    // not there before the first article: made in the item's folder (a gone folder: the item is)
+    // was: QFile open/seek/write/close here (a busy disk held up the core); now on the writer
+    pm.writing.insert(offset);
+    pm.writePath = st.tempPath;
+    const auto size = std::uint32_t(data.size());
+    writeBlockData(st.tempPath, offset, data, false, [this, itemId, fileIndex, offset, size, path = st.tempPath](const QString& error) {
+        blockWritten(itemId, fileIndex, offset, size, path, error);
+    });
     return true;
 }
 
@@ -1569,6 +1587,30 @@ void Ed3kUsenetJoin::releaseReadHolds(const QString& itemId)
 QString Ed3kUsenetJoin::usenetDir() const
 {
     return joinDir(QStringLiteral("usenet"));
+}
+
+void Ed3kUsenetJoin::blockWritten(const QString& itemId, int fileIndex, std::uint64_t offset, std::uint32_t size,
+                                  const QString& path, const QString& error)
+{
+    const auto post = findPost(itemId);
+    if (!post || fileIndex < 0 || std::size_t(fileIndex) >= post->members.size())
+        return;   // dropped meanwhile
+    auto& pm = post->members[std::size_t(fileIndex)];
+    if (!pm.writing.erase(offset))
+        return;
+    const bool release = pm.writing.empty() && std::exchange(pm.writeHeld, false);
+    const auto* item = m_queue.findItem(itemId);
+    if (!error.isEmpty()) {
+        logEd3kWarning(QStringLiteral("ed3k usenet: cannot write a block into %1: %2").arg(path, error));
+    } else if (item && fileIndex < item->files.size() && item->files.at(fileIndex).tempPath == path
+               && !item->files.at(fileIndex).finalized) {
+        if (auto ok = post->join.ed3kBlock(std::uint64_t(fileIndex), offset, size); !ok)
+            logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k usenet: block %1 of file %2 not taken (error %3)")
+                                 .arg(argStr(offset), argStr(fileIndex), argStr(errorName(ok.error()))); });
+        drainEvents(itemId);
+    }
+    if (release)
+        m_queue.releaseSealHold(itemId, fileIndex);
 }
 
 } // namespace eMule::ed3k

@@ -499,6 +499,7 @@ bool DaemonApp::start()
     // Usenet. Always constructed; usenetEnabled() gates only the auto-start, so
     // the switch takes effect without a daemon restart.
     m_usenetSession = std::make_unique<usenet::UsenetSession>();
+    m_usenetSession->queue()->setBackgroundRestore(true);   // stored items read off the main thread
     usenet::theUsenetSession = m_usenetSession.get();
     connectUsenetPushes();
 
@@ -594,6 +595,7 @@ bool DaemonApp::start()
     if (auto* queue = m_usenetSession->queue()) {
         m_usenetJoinQueue = ed3k::Ed3kUsenetJoin::queueAdapter(*queue);
         m_usenetJoin = std::make_unique<ed3k::Ed3kUsenetJoin>(*m_ed3kSession, *m_usenetJoinQueue, thePrefs.configDir());
+        m_usenetJoin->setBackgroundWrites(true);   // block writes off the main thread
         m_usenetJoin->connectQueue(*queue);
         m_usenetJoin->setHoldBack(!thePrefs.ed3kShareUsenetPosts());
         m_usenetJoin->setAnonKey(thePrefs.ed3kAnonUsenet());
@@ -784,6 +786,7 @@ bool DaemonApp::start()
     // complete files of the share list: those are not shared twice)
     steps.mark("ed3k friends, rooms, names, credit, filters");
     m_ed3kDownloads = std::make_unique<ed3k::Ed3kDownloads>(*m_ed3kSession, thePrefs.configDir());
+    m_ed3kDownloads->setBackgroundWrites(true);   // block writes off the main thread
     m_ed3kDownloads->setBackgroundScans(true);   // temp dirs on a sleeping disk stalled the start
     {
         const QStringList temps = thePrefs.tempDirs();
@@ -1507,6 +1510,7 @@ bool DaemonApp::start()
     // after both sessions; the node may run already (statusChanged was before this)
     steps.mark("BitTorrent");
     m_torrentJoin = std::make_unique<ed3k::Ed3kTorrentJoin>(*m_ed3kSession, *m_btSession, thePrefs.configDir());
+    m_torrentJoin->setBackgroundWrites(true);   // block writes off the main thread
     m_torrentJoin->setI2pJoins(thePrefs.btI2pEd3kJoin());
     m_torrentJoin->setAnonKey(thePrefs.ed3kAnonTorrent());
     // torrent.md §6.3: private torrents join only with btShareMode "all"

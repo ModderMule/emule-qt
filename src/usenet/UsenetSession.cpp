@@ -161,6 +161,8 @@ void UsenetSession::remapCategories(const QHash<uint32, uint32>& oldToNew)
 {
     // Listed: the live items are the truth and persist themselves. Otherwise
     // the queue is holding nothing, and the sidecars on disk are all there is.
+    if (m_queue)
+        m_queue->waitForRestore();   // start()'s read: not the files under it
     if (m_queue && m_queue->itemsRestored()) {
         m_queue->remapCategories(oldToNew);
         return;

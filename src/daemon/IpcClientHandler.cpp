@@ -2563,7 +2563,7 @@ void IpcClientHandler::handleImportDownloadParts(const IpcMessage& msg)
 void IpcClientHandler::handleFlushDownload(const IpcMessage& msg)
 {
     PartFile* file = partFileFor(msg.fieldString(0));
-    // ed3k writes each block at once: nothing to flush, just its part file
+    // ed3k holds nothing back (its writer lands blocks in moments): just its part file
     if (QString path, name; !file && Ed3kDownloadsBridge::fileOf(msg.fieldString(0), path, name)) {
         sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(path)));
         return;
@@ -2572,8 +2572,15 @@ void IpcClientHandler::handleFlushDownload(const IpcMessage& msg)
         sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Download not found")));
         return;
     }
-    file->flushBuffer(true);
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(file->dataFilePath())));
+    // was: flushBuffer(true), the write and the part checks on this thread; the answer
+    // now once the disk worker is done (none: the download went meanwhile)
+    QPointer<IpcClientHandler> self(this);
+    file->whenFlushed([self, hash = msg.fieldString(0), seq = msg.seqId()] {
+        if (!self)
+            return;
+        if (PartFile* file = partFileFor(hash))
+            self->sendMessage(IpcMessage::makeResult(seq, true, QCborValue(file->dataFilePath())));
+    });
 }
 
 void IpcClientHandler::handleUnbanClient(const IpcMessage& msg)
@@ -4538,7 +4545,7 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
         !generalOnly
         && (type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
             || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0))
-        pf->flushBuffer();
+        pf->flushBufferAsync();   // was: flushBuffer(), inline; archiveGaps leave out what is still buffered
 
     QCborMap details = toCbor(*pf);
     // Add extended fields
@@ -4580,7 +4587,7 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
     // (MFC ArchivePreviewDlg.cpp:1003-1005).
     {
         QCborArray exact;
-        for (const Gap& gap : pf->gapList()) {
+        for (const Gap& gap : pf->missingOnDisk()) {
             exact.append(static_cast<qint64>(gap.start));
             exact.append(static_cast<qint64>(gap.end));
         }
@@ -4881,10 +4888,10 @@ void IpcClientHandler::handleGetSharedFileDetails(const IpcMessage& msg)
         if (const QString type = pf->fileType();
             type.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0
             || type.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0)
-            pf->flushBuffer();
+            pf->flushBufferAsync();   // was: flushBuffer(), inline
         details.insert(QLatin1StringView("dataPath"), pf->partDataPath());
         QCborArray exact;
-        for (const Gap& gap : pf->gapList()) {
+        for (const Gap& gap : pf->missingOnDisk()) {   // buffered bytes read as zeros
             exact.append(static_cast<qint64>(gap.start));
             exact.append(static_cast<qint64>(gap.end));
         }

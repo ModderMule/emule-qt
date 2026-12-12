@@ -65,6 +65,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 class QThread;
@@ -155,6 +156,11 @@ public:
     [[nodiscard]] bool isRunning() const { return m_running; }
     /// The items are in memory: running, or listed by an add while stopped.
     [[nodiscard]] bool itemsRestored() const { return m_itemsRestored; }
+    /// start() reads the stored items on a worker: they are in memory once this returns
+    /// (each announced with itemAdded). Nothing to do when no read runs.
+    void waitForRestore();
+    /// start() reads the stored items on a worker (the daemon); off: inline (tests).
+    void setBackgroundRestore(bool on) { m_backgroundRestore = on; }
 
     /// Block until every posted `.nzbstate` write is on disk. stop() does this;
     /// tests that read a sidecar mid-run call it first.
@@ -892,8 +898,16 @@ private:
         QHash<quint64, QPair<qint64, qint64>> landed;
     };
 
-    /// Lists the saved items, once until stop(). start(), or an add while stopped.
+    /// Lists the saved items, once until stop(). An add while stopped; while start()'s read
+    /// runs, waits for it.
     void restoreItems();
+    /// The stored items, read and parsed; any thread.
+    [[nodiscard]] static std::vector<std::unique_ptr<UsenetQueueItem>> loadStoredItems(const QString& tempDir);
+    /// @p items into the queue (m_itemsRestored). @p announce: itemAdded each, and dispatched
+    /// when running (start()'s read, done after the queue started).
+    void adoptRestored(std::vector<std::unique_ptr<UsenetQueueItem>> items, bool announce);
+    /// start()'s read of generation @p gen is done: adoptRestored().
+    void finishRestore(quint64 gen);
     void startWorkers();
     void stopWorkers();
     void startPostProcessor();
@@ -1565,6 +1579,11 @@ private:
 
     bool m_running = false;
     bool m_itemsRestored = false;   ///< m_items holds what is on disk
+    /// start()'s read of the stored items (was: on this thread, a YAML parse per item)
+    std::thread m_restoreThread;
+    std::vector<std::unique_ptr<UsenetQueueItem>> m_restored;   ///< its result, read after the join
+    quint64 m_restoreGen = 0;
+    bool m_backgroundRestore = false;
 };
 
 } // namespace eMule::usenet

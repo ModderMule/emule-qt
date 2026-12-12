@@ -26,6 +26,8 @@
 
 #include <atomic>
 #include <deque>
+#include <functional>
+#include <vector>
 #include <unordered_set>
 
 namespace eMule {
@@ -91,8 +93,10 @@ private:
 
     bool loadIndex();
     bool convertKnown2ToKnown264(SafeFile& targetFile);
-    /// Give @p file the part hashes of a set that is in known2. Owner thread.
-    void applyStoredHashSet(KnownFile* file);
+    /// Give @p files the part hashes of their sets in known2: read on a worker (was: here,
+    /// under the known2 lock a compaction holds for seconds), set on the owner thread; then
+    /// @p done. Files gone or changed meanwhile are skipped.
+    void applyStoredHashSets(const std::vector<KnownFile*>& files, std::function<void()> done = {});
     /// The master hashes still referred to, or false when that cannot be told. Owner thread.
     bool collectKeepSet(std::unordered_set<AICHHash>& keep) const;
     /// Did building this file's set fail before, with the file unchanged since? Owner thread.

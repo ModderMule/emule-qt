@@ -188,6 +188,8 @@ private slots:
     void onTimer();
     /// One slice of the deferred load; re-posts itself until the last.
     void loadStep();
+    /// One of m_startReads is back: loadStep() goes on when it waited.
+    void startReadDone();
 
 private:
     /// clientanalyzer.met in the config folder, apart from clients.met.
@@ -295,6 +297,8 @@ private:
     bool m_knownFilesLoaded = false;  ///< known.met was read: saving it is safe
     bool m_sharedFilesScanned = false;  ///< the share is listed: a shared-only save is safe
     bool m_creditsLoaded = false;     ///< same for clients.met
+    int m_startReads = 0;             ///< start-up reads on workers (IP filter, credits) not back yet
+    bool m_startReadsAwaited = false; ///< loadStep() stopped to wait for them
     // Preference values the sockets were last bound with (not the socket ports:
     // a configured 0 gets an OS-assigned one).
     QList<int> m_failedBindPorts;

@@ -10,6 +10,7 @@
 #include "files/PartFile.h"
 #include "transfer/EndgameTrim.h"
 #include "prefs/Preferences.h"
+#include "utils/BlockFileWriter.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/FileRelocate.h"
 #include "utils/ReadOnceHint.h"
@@ -1771,6 +1772,44 @@ void Ed3kJoinBase::readInBackground(const QString& owner, std::vector<FileRead> 
     q.batches.push_back(ReadBatch{std::move(reads), std::move(done), std::move(wanted)});
     if (!q.busy)
         runReads(owner);
+}
+
+void Ed3kJoinBase::writeBlockData(const QString& path, std::uint64_t offset, std::span<const std::byte> data, bool makeFolder,
+                                  std::function<void(const QString& error)> done)
+{
+    if (!m_backgroundWrites) {
+        if (makeFolder)
+            QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        const bool ok = f.open(QIODevice::ReadWrite) && f.seek(qint64(offset))
+                        && f.write(reinterpret_cast<const char*>(data.data()), qint64(data.size())) == qint64(data.size());
+        const QString error = ok ? QString() : (f.errorString().isEmpty() ? QStringLiteral("cannot write") : f.errorString());
+        f.close();
+        if (done)
+            done(error);
+        return;
+    }
+    if (!m_blockWriter)
+        m_blockWriter = std::make_unique<BlockFileWriter>(this);
+    m_blockWriter->write(path, offset, QByteArray(reinterpret_cast<const char*>(data.data()), qsizetype(data.size())),
+                         [done = std::move(done)](const QString& error) {
+                             if (done)
+                                 done(error);
+                         },
+                         makeFolder);
+}
+
+void Ed3kJoinBase::discardBlockWrites(const QString& path)
+{
+    if (m_blockWriter && !path.isEmpty())
+        m_blockWriter->discard(path);
+}
+
+bool Ed3kJoinBase::whenBlocksWritten(const QString& path, std::function<void()> then)
+{
+    if (!m_blockWriter || path.isEmpty())
+        return false;
+    return m_blockWriter->whenWritten(path, [then = std::move(then)](const QString&) { then(); });
 }
 
 void Ed3kJoinBase::statInBackground(const QStringList& paths, std::function<void(FileStat)> done)

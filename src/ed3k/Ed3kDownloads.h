@@ -65,6 +65,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace eMule::ed3k {
@@ -372,6 +373,10 @@ private:
         std::shared_ptr<FileStep> completion;   ///< final hash/copy running
         Web web;
         std::vector<std::pair<std::uint64_t, std::uint64_t>> elsewhere;   ///< setFetchedElsewhere
+        std::set<std::uint64_t> writing;   ///< blocks queued for the part file, held once landed
+        bool prefixWaiting = false;        ///< webCheckPrefix() waits for queued writes
+        /// this entry, not a later one of the same root (a write landing after a cancel)
+        std::shared_ptr<const bool> alive = std::make_shared<const bool>(true);
     };
 
     Entry* entryOf(const ::ed3k::Root& root);
@@ -385,6 +390,8 @@ private:
     void openEntry(Entry& e);
     /// Every block held: hash on a worker, then finish().
     void verify(Entry& e);
+    /// verify()'s hash of the part file, once no block is queued for it.
+    void hashPartFile(Entry& e);
     /// @p step: the verify's own; another (cancelled, verified again since): dropped
     void verified(const ::ed3k::Root& root, const std::optional<FileHash>& hashed, const std::shared_ptr<FileStep>& step);
     /// Moves the part file to its target; the path taken, empty on failure.
@@ -402,6 +409,10 @@ private:
     /// A verified block into the part file; false: not taken. @p counted: its bytes went to
     /// the rate already (an HTTP source's, onHttpSourceBytes).
     bool storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data, bool counted = false);
+    /// storeBlock()'s write landed (@p error empty) or failed.
+    void blockWritten(Entry& e, std::uint64_t index, std::uint64_t size, const QString& error);
+    /// @p e's part file folder gone: "temp folder not available", else "cannot write".
+    void failWrite(Entry& e, const QString& error);
 
     // -- HTTP sources (Ed3kDownloadsWeb.cpp) ----------------------------------
     /// URLs new to @p list: kept; true when one was added.
@@ -461,6 +472,8 @@ private:
     [[nodiscard]] bool lacksHashes(const Entry& e) const;
     /// moveTo() done: the entry's part file is at @p to now (its .met written there).
     void relocated(Entry& e, const QString& from, const QString& to, const QString& dir);
+    /// moveTo()'s move of the part file on a worker, once no block is queued for it.
+    void relocatePartFile(Entry& e, const QString& from, const QString& to, const QString& dir);
     [[nodiscard]] static QString metPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".met"); }
     [[nodiscard]] static QString hashesPathOf(const Entry& e) { return e.info.partPath + QStringLiteral(".hashes"); }
     /// <temp dir on the disk of @p destDir>/<root>.ed3k.part

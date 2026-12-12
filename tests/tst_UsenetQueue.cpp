@@ -247,6 +247,7 @@ private slots:
     void moveItemTakesTheWorkFolderAndGoesOn();
     void queuedItemChangesItsExtraction();
     void addingWhileStoppedNeverDuplicates();
+    void anAddRightAfterABackgroundStartSeesTheStoredItems();
     void awkwardSidecarStringsSurviveTheRoundTrip();
     void anUnchangedSettingsSaveKeepsTheConnections();
     void connectionBudgetIsDividedNotReplicated();
@@ -581,6 +582,41 @@ void tst_UsenetQueue::addingWhileStoppedNeverDuplicates()
     again.start();
     QCOMPARE(again.items().size(), 1);
     QCOMPARE(again.items().constFirst()->id, id2);
+    again.stop();
+}
+
+// start() reads the stored items on a worker: an add before it is back waits for it, so
+// the duplicate guard still sees them; each restored item is announced once
+void tst_UsenetQueue::anAddRightAfterABackgroundStartSeesTheStoredItems()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    const QByteArray first = makeNzb(QStringLiteral("first.bin"), 2);
+    QString error;
+    QString id;
+    {
+        UsenetQueue queue;
+        id = queue.addNzb(first, QStringLiteral("first"), error);
+        QVERIFY2(!id.isEmpty(), qPrintable(error));
+    }
+
+    UsenetQueue again;
+    again.setBackgroundRestore(true);
+    QSignalSpy added(&again, &UsenetQueue::itemAdded);
+    again.start();
+    auto outcome = UsenetAddOutcome::Failed;
+    QVERIFY(again.addNzb(first, QStringLiteral("first"), error, {}, &outcome).isEmpty());
+    QCOMPARE(outcome, UsenetAddOutcome::Duplicate);
+    QCOMPARE(again.items().size(), 1);
+    QCOMPARE(added.count(), 1);
+    QCOMPARE(added.first().first().toString(), id);
+    QTest::qWait(50);   // the worker's queued finish: stale, nothing twice
+    QCOMPARE(again.items().size(), 1);
+    QCOMPARE(added.count(), 1);
     again.stop();
 }
 
@@ -2385,8 +2421,14 @@ void tst_UsenetQueue::theCategorySurvivesARestart()
     // user decision and nothing else on disk records it.
     UsenetQueue restored;
     restored.applyServers({serverConfig(1119, 1)}, 0);
+    restored.setBackgroundRestore(true);   // as the daemon does
+    QSignalSpy added(&restored, &UsenetQueue::itemAdded);
     restored.start();
-    QCOMPARE(restored.items().size(), 1);
+    // read on a worker: the item joins once it is back, announced like an add
+    QVERIFY(restored.items().isEmpty());
+    QTRY_COMPARE(restored.items().size(), 1);
+    QCOMPARE(added.count(), 1);
+    QCOMPARE(added.first().first().toString(), id);
     QCOMPARE(restored.findItem(id)->category, 2);
     restored.stop();
 
@@ -2491,6 +2533,7 @@ void tst_UsenetQueue::aQueueThatIsNotRunningIsStillRemappedOnDisk()
     UsenetQueue restored;
     restored.applyServers({serverConfig(1119, 1)}, 0);
     restored.start();
+    QVERIFY(restored.findItem(inTv) && restored.findItem(inMovies));
     QCOMPARE(restored.findItem(inTv)->category, 0);
     QCOMPARE(restored.findItem(inMovies)->category, 1);
     restored.stop();

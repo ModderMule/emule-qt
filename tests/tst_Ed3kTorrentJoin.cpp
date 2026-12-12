@@ -139,6 +139,7 @@ private slots:
     void initTestCase();
     void completeTorrentGivesItsSet();
     void createdTorrentGivesItsSet();
+    void ed3kAloneFillsATorrent_data();
     void ed3kAloneFillsATorrent();
     void aLocalCopyFillsATorrent();
     void linkJoinFetchesItsSet();
@@ -375,8 +376,17 @@ void tst_Ed3kTorrentJoin::aLocalCopyFillsATorrent()
     node.stop();
 }
 
+// inline writes (tests) and the writer thread (the daemon)
+void tst_Ed3kTorrentJoin::ed3kAloneFillsATorrent_data()
+{
+    QTest::addColumn<bool>("background");
+    QTest::newRow("inline") << false;
+    QTest::newRow("writer thread") << true;
+}
+
 void tst_Ed3kTorrentJoin::ed3kAloneFillsATorrent()
 {
+    QFETCH(bool, background);
     if (m_manifest.isEmpty())
         QSKIP("needs the set of completeTorrentGivesItsSet");
     // one node per member: a node grants a slot on a peer's first request only
@@ -388,13 +398,14 @@ void tst_Ed3kTorrentJoin::ed3kAloneFillsATorrent()
     shareFrom(a, m_a, hashOf(m_a), this);
     shareFrom(c, m_b, hashOf(m_b), this);
 
-    const QString dir = m_dir.filePath(QStringLiteral("leech2"));
+    const QString dir = m_dir.filePath(background ? QStringLiteral("leech2w") : QStringLiteral("leech2"));   // a folder per row
     Ed3kSession node;
     QVERIFY(node.start(loopback(dir)));
     BtSession leecher;
     leecher.start(btSettings(dir));
     Ed3kTorrentJoin join(node, leecher, dir);
     join.setSearchEnabled(false);
+    join.setBackgroundWrites(background);
     join.start();
     QSignalSpy finished(&leecher, &BtSession::torrentFinished);
 

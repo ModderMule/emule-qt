@@ -42,8 +42,9 @@ public:
     /// What a size check found: the file's size, -1 when missing.
     using Sized = std::function<void(qint64 size)>;
 
-    /// Queues @p data for @p path at @p offset (the file and its folder are made if missing).
-    void write(const QString& path, std::uint64_t offset, QByteArray data, Done done);
+    /// Queues @p data for @p path at @p offset (the file made if missing; its folder too
+    /// unless !@p makeFolder: a gone temp folder is an unplugged disk, an error then).
+    void write(const QString& path, std::uint64_t offset, QByteArray data, Done done, bool makeFolder = true);
     /// Drops the writes queued for @p path (no done() for them) and waits for a write of it in
     /// progress: the caller removes or moves the file next. A queued remove() stays.
     void discard(const QString& path);
@@ -77,6 +78,7 @@ private:
         Kind kind = Kind::Write;
         QStringList rmdirs;   ///< Remove: folders removed after it when empty
         Sized sized;          ///< Size
+        bool makeFolder = true;   ///< Write: its folder made when missing
     };
 
     void run();

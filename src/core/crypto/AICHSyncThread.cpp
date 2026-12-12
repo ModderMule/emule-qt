@@ -18,6 +18,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMutexLocker>
+#include <QPointer>
+#include <QThreadPool>
 
 namespace eMule {
 
@@ -234,9 +236,9 @@ void AICHSyncThread::onIndexLoaded()
         logDebug(QStringLiteral("AICH sync: %1 files skipped, their hashset could not be built before")
                      .arg(m_failures.size()));
 
-    // Same thread as every add and remove of the share, so the pointers are still good.
-    for (KnownFile* file : needPartHashes)
-        applyStoredHashSet(file);
+    // Same thread as every add and remove of the share, so the pointers are still good;
+    // the sets are read on a worker and found again by hash
+    applyStoredHashSets(needPartHashes);
 
     std::unordered_set<AICHHash> keep;
     const bool purge = !isClosing() && collectKeepSet(keep);
@@ -265,12 +267,14 @@ void AICHSyncThread::onHashSetBuilt(const QByteArray& fileHash, const QByteArray
     if (file && !file->isPartFile() && success && masterHash.size() == kAICHHashSize) {
         file->fileIdentifier().setAICHHash(
             AICHHash(reinterpret_cast<const uint8*>(masterHash.constData())));
-        applyStoredHashSet(file);
         file->setAICHRecoverHashSetAvailable(true);
         // The hash lives in known.met. Left to the save interval, a daemon that is
         // killed before it comes round reads the same files again at the next start.
         if (m_knownFiles)
             m_knownFiles->markDirty();
+        // fileHashed once the part hashes are set
+        applyStoredHashSets({file}, [this, fileHash] { emit fileHashed(fileHash, true); });
+        return;
     } else if (file && !file->isPartFile() && !success && readInFull) {
         const QFileInfo info(file->filePath());
         if (info.isFile()) {
@@ -336,13 +340,47 @@ bool AICHSyncThread::collectKeepSet(std::unordered_set<AICHHash>& keep) const
     });
 }
 
-void AICHSyncThread::applyStoredHashSet(KnownFile* file)
+void AICHSyncThread::applyStoredHashSets(const std::vector<KnownFile*>& files, std::function<void()> done)
 {
-    FileIdentifier& fileId = file->fileIdentifier();
-    AICHRecoveryHashSet stored(file->fileSize());
-    stored.setMasterHash(fileId.getAICHHash(), EAICHStatus::HashSetComplete);
-    if (!stored.loadHashSet() || !fileId.setAICHHashSet(stored))
-        logDebug([&]() -> QString { return QStringLiteral("Failed to create AICH part hashset for %1").arg(file->fileName()); });
+    struct Load {
+        QByteArray fileHash;
+        uint64 size = 0;
+        AICHHash master;
+        std::shared_ptr<AICHRecoveryHashSet> set;   ///< worker: loaded, nullptr: not
+    };
+    auto loads = std::make_shared<std::vector<Load>>();
+    for (KnownFile* file : files)
+        loads->push_back({QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16),
+                          static_cast<uint64>(file->fileSize()), file->fileIdentifier().getAICHHash(), nullptr});
+    if (loads->empty()) {
+        if (done)
+            done();
+        return;
+    }
+    QPointer<AICHSyncThread> self(this);
+    QThreadPool::globalInstance()->start([self, loads, done = std::move(done)]() mutable {
+        for (Load& l : *loads) {
+            auto set = std::make_shared<AICHRecoveryHashSet>(l.size);
+            set->setMasterHash(l.master, EAICHStatus::HashSetComplete);
+            if (set->loadHashSet())
+                l.set = std::move(set);
+        }
+        QMetaObject::invokeMethod(self.data(), [self, loads, done = std::move(done)] {
+            if (!self)
+                return;
+            // by hash, not by pointer: unshared or replaced meanwhile
+            for (const Load& l : *loads) {
+                KnownFile* file = self->m_sharedFiles
+                    ? self->m_sharedFiles->getFileByID(reinterpret_cast<const uint8*>(l.fileHash.constData())) : nullptr;
+                if (!file || file->isPartFile() || file->fileIdentifier().getAICHHash() != l.master)
+                    continue;
+                if (!l.set || !file->fileIdentifier().setAICHHashSet(*l.set))
+                    logDebug([&]() -> QString { return QStringLiteral("Failed to create AICH part hashset for %1").arg(file->fileName()); });
+            }
+            if (done)
+                done();
+        }, Qt::QueuedConnection);
+    });
 }
 
 bool AICHSyncThread::convertKnown2ToKnown264(SafeFile& targetFile)

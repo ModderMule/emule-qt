@@ -175,6 +175,8 @@ UsenetQueue::UsenetQueue(QObject* parent)
 UsenetQueue::~UsenetQueue()
 {
     stop();
+    if (m_restoreThread.joinable())
+        m_restoreThread.join();
 }
 
 // ---------------------------------------------------------------------------
@@ -195,8 +197,18 @@ void UsenetQueue::start()
     m_usage.rollOverIfDue();
     refreshQuotaState();
 
-    // Before the workers exist, so nothing dispatches into a half-built queue.
-    restoreItems();
+    // was: restoreItems() here, every stored item parsed on this thread before the core
+    // went on; now on a worker, its items join like added ones (finishRestore)
+    if (!m_backgroundRestore) {
+        restoreItems();   // before the workers exist: nothing dispatches into a half-built queue
+    } else if (!m_itemsRestored && !m_restoreThread.joinable()) {
+        m_stateWriter.flush();   // a remove posted while stopped must land before the listing
+        const quint64 gen = ++m_restoreGen;
+        m_restoreThread = std::thread([this, gen, tempDir = thePrefs.usenetTempDir()] {
+            m_restored = loadStoredItems(tempDir);
+            QMetaObject::invokeMethod(this, [this, gen] { finishRestore(gen); }, Qt::QueuedConnection);
+        });
+    }
     for (auto& rt : m_items)
         noteWaitReason(*rt);
 
@@ -218,11 +230,24 @@ void UsenetQueue::start()
     dispatch();
 }
 
+void UsenetQueue::waitForRestore()
+{
+    if (m_restoreThread.joinable())
+        restoreItems();
+}
+
 void UsenetQueue::stop()
 {
     if (!m_running)
         return;
     m_running = false;
+
+    // start()'s read: nothing to take up (the items are cleared below)
+    if (m_restoreThread.joinable()) {
+        m_restoreThread.join();
+        ++m_restoreGen;
+        m_restored.clear();
+    }
 
     if (m_tickTimer)
         m_tickTimer->stop();
@@ -1913,10 +1938,21 @@ void UsenetQueue::restoreItems()
 {
     if (m_itemsRestored)
         return;
-    m_itemsRestored = true;
-
+    // start()'s read still runs (an add right after start): waited for
+    if (m_restoreThread.joinable()) {
+        m_restoreThread.join();
+        ++m_restoreGen;   // its queued finish is stale
+        adoptRestored(std::exchange(m_restored, {}), true);
+        return;
+    }
     // A remove posted while stopped must land before the listing.
     m_stateWriter.flush();
+    adoptRestored(loadStoredItems(thePrefs.usenetTempDir()), false);
+}
+
+std::vector<std::unique_ptr<UsenetQueueItem>> UsenetQueue::loadStoredItems(const QString& tempDir)
+{
+    std::vector<std::unique_ptr<UsenetQueueItem>> out;
     for (const QString& path : UsenetQueueStore::listStateFiles()) {
         auto item = std::make_unique<UsenetQueueItem>();
         QString error;
@@ -1925,23 +1961,49 @@ void UsenetQueue::restoreItems()
                            .arg(path, error));
             continue;
         }
-        item->initFileStates(thePrefs.usenetTempDir());
+        item->initFileStates(tempDir);
         // Re-derived rather than persisted: every message-id is already in the
         // sidecar, so a stored digest would only be a second thing that could
         // disagree with the first. Without this the duplicate guard is blind to
         // everything restored from disk, which after one restart is everything.
         item->articleDigest = nzbArticleDigest(item->nzb);
         item->releaseKey = nzbReleaseKey(item->name, item->nzb.totalEncodedBytes());
+        out.push_back(std::move(item));
+    }
+    return out;
+}
 
+void UsenetQueue::adoptRestored(std::vector<std::unique_ptr<UsenetQueueItem>> items, bool announce)
+{
+    m_itemsRestored = true;
+    QStringList ids;
+    for (auto& item : items) {
         auto rt = std::make_unique<ItemRuntime>();
         rt->item = std::move(item);
         rebuildPlan(*rt);
+        if (announce && m_running)
+            noteWaitReason(*rt);
+        ids << rt->item->id;
         m_items.push_back(std::move(rt));
     }
 
-    if (!m_items.empty()) {
-        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(m_items.size())));
+    if (!ids.isEmpty()) {
+        logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(ids.size())));
     }
+    if (!announce)
+        return;
+    for (const QString& id : std::as_const(ids))
+        emit itemAdded(id);
+    if (m_running && !ids.isEmpty())
+        dispatch();
+}
+
+void UsenetQueue::finishRestore(quint64 gen)
+{
+    if (gen != m_restoreGen || !m_restoreThread.joinable())
+        return;   // stopped, or an add took it up first
+    m_restoreThread.join();
+    adoptRestored(std::exchange(m_restored, {}), true);
 }
 
 void UsenetQueue::startWorkers()

@@ -2609,8 +2609,11 @@ void CoreSession::loadStep()
         // Before the part files: their sources are checked against it. The server
         // list re-checks itself on filterLoaded.
         // loadFromDefaultFile() logs the result (entry count, or why not loaded)
-        if (m_ipFilter)
-            m_ipFilter->loadFromDefaultFile(thePrefs.configDir());
+        // parsed on a worker (was: here, a list of MBs); the part files wait for it
+        if (m_ipFilter) {
+            ++m_startReads;
+            m_ipFilter->loadFromDefaultFileAsync(thePrefs.configDir(), [this](int) { startReadDone(); });
+        }
         m_loadStage = LoadStage::Credits;
         break;
 
@@ -2619,15 +2622,23 @@ void CoreSession::loadStep()
         if (m_clientCredits) {
             const QString creditsPath = QDir(thePrefs.configDir()).filePath(
                 QStringLiteral("clients.met"));
-            if (QFile::exists(creditsPath))
-                m_clientCredits->loadList(creditsPath);
-            else
+            if (QFile::exists(creditsPath)) {
+                // read on a worker (was: here); saved only once in (m_creditsLoaded)
+                ++m_startReads;
+                m_clientCredits->loadListAsync(creditsPath, this, [this](bool) {
+                    m_creditsLoaded = true;
+                    startReadDone();
+                });
+            } else {
                 logInfo(QStringLiteral("Credit file not found, 0 clients are known"));
+                m_creditsLoaded = true;
+            }
+        } else {
+            m_creditsLoaded = true;
         }
         // Read even while switched off: turning it on later finds the old records
         if (m_clientAnalyzer && QFile::exists(clientAnalyzerPath()))
             m_clientAnalyzer->load(clientAnalyzerPath());
-        m_creditsLoaded = true;
         m_loadStage = LoadStage::KnownFiles;
         break;
 
@@ -2680,6 +2691,11 @@ void CoreSession::loadStep()
         break;
 
     case LoadStage::PartFiles: {
+        // the IP filter and the credits first: sources are checked against them
+        if (m_startReads > 0) {
+            m_startReadsAwaited = true;
+            return;   // startReadDone() calls loadStep()
+        }
         if (!m_partMetsListed) {
             m_partMetsAwaited = true;
             return;   // the listing calls loadStep() when it lands
@@ -2912,6 +2928,12 @@ bool CoreSession::ed2kUdpWanted()
 #else
     return false;
 #endif
+}
+
+void CoreSession::startReadDone()
+{
+    if (m_startReads > 0 && --m_startReads == 0 && std::exchange(m_startReadsAwaited, false))
+        loadStep();
 }
 
 } // namespace eMule

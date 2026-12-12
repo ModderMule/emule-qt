@@ -11,7 +11,10 @@
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <memory>
+#include <optional>
+#include <vector>
 #include <unordered_map>
 
 class QString;
@@ -60,6 +63,7 @@ struct CreditStruct {
 // ClientCredits — per-client credit tracking
 // ---------------------------------------------------------------------------
 
+class QObject;
 class ClientCreditsList; // forward declaration for back-pointer
 
 class ClientCredits {
@@ -139,6 +143,9 @@ public:
     ClientCreditsList& operator=(const ClientCreditsList&) = delete;
 
     bool loadList(const QString& filePath);
+    /// loadList() with the read on a worker (was: the core thread, MBs); the entries go in on
+    /// @p context's thread, then @p done (true: read). Not at all once @p context is gone.
+    void loadListAsync(const QString& filePath, QObject* context, std::function<void(bool)> done);
     bool saveList(const QString& filePath) const;
 
     ClientCredits* getCredit(const uint8* userHash);
@@ -175,8 +182,12 @@ public:
     [[nodiscard]] static KeyFileInfo inspectKeyFile(const QString& keyPath);
 
 private:
-    /// One file, no fallback: loadList tries the .bak with it.
-    bool readList(const QString& filePath);
+    /// The records of @p filePath, its .bak when damaged; any thread. nullopt: none read.
+    [[nodiscard]] static std::optional<std::vector<CreditStruct>> readRecords(const QString& filePath);
+    /// One file, no fallback: readRecords tries the .bak with it.
+    [[nodiscard]] static std::optional<std::vector<CreditStruct>> readFile(const QString& filePath);
+    /// @p records become the list's entries.
+    void takeRecords(const std::vector<CreditStruct>& records);
 
     struct EvpKeyDeleter { void operator()(evp_pkey_st* p) const; };
     using EvpKeyPtr = std::unique_ptr<evp_pkey_st, EvpKeyDeleter>;

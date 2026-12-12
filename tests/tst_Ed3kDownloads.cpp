@@ -145,6 +145,7 @@ class tst_Ed3kDownloads : public QObject {
     Q_OBJECT
 
 private slots:
+    void aFileIsDownloadedVerifiedAndShared_data();
     void aFileIsDownloadedVerifiedAndShared();
     void pauseAndResume();
     void aCopyToAnotherVolumeRunsOnAWorker();
@@ -154,9 +155,11 @@ private slots:
     void aCancelledRootIsRememberedAfterARestart();
     void blockValuesOutliveTwoRestarts_data();
     void blockValuesOutliveTwoRestarts();
+    void uncheckedHttpBytesAreCheckedByPeerValues_data();
     void uncheckedHttpBytesAreCheckedByPeerValues();
     void aWholeReadWithKeptValuesGoesOnAfterARestart();
     void aCopiedPartFileGoesOnElsewhere();
+    void aMovedPartFileGoesOnInItsNewFolder_data();
     void aMovedPartFileGoesOnInItsNewFolder();
     void anOldStateFileMovesToMetFiles();
     void theIpcListsAndControls();
@@ -183,8 +186,22 @@ private slots:
     void cleanup() { QTest::qWait(10); }
 };
 
+// inline writes (tests) and the writer thread (the daemon)
+static void backgroundWritesData()
+{
+    QTest::addColumn<bool>("background");
+    QTest::newRow("inline") << false;
+    QTest::newRow("writer thread") << true;
+}
+
+void tst_Ed3kDownloads::aFileIsDownloadedVerifiedAndShared_data()
+{
+    backgroundWritesData();
+}
+
 void tst_Ed3kDownloads::aFileIsDownloadedVerifiedAndShared()
 {
+    QFETCH(bool, background);
     const QByteArray data = payload(int(5 * kBlock + 4321), 1);
     Seeder a;
     QVERIFY(a.start(data, QStringLiteral("movie one.bin")));
@@ -195,6 +212,7 @@ void tst_Ed3kDownloads::aFileIsDownloadedVerifiedAndShared()
     QVERIFY(b.start(loopback(db.path())));
     Ed3kDownloads d(b, db.path());
     d.setSearchEnabled(false);
+    d.setBackgroundWrites(background);
     d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("incoming")));
     std::optional<Ed3kDownloadInfo> hooked;
     d.setCompletedHook([&](const Ed3kDownloadInfo& i) { hooked = i; });
@@ -522,8 +540,14 @@ void tst_Ed3kDownloads::blockValuesOutliveTwoRestarts()
 
 // a whole HTTP read kept over a restart (wholeAt): the block values of a peer check its bytes,
 // matching blocks are held, a wrong one comes again
+void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues_data()
+{
+    backgroundWritesData();
+}
+
 void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues()
 {
+    QFETCH(bool, background);
     const QByteArray data = payload(int(12 * kBlock + 99), 11);
     const std::uint64_t blocks = (std::uint64_t(data.size()) + kBlock - 1) / kBlock;
     Seeder a;
@@ -537,6 +561,7 @@ void tst_Ed3kDownloads::uncheckedHttpBytesAreCheckedByPeerValues()
     {
         Ed3kDownloads d(b, db.path());
         d.setSearchEnabled(false);
+        d.setBackgroundWrites(background);
         d.setDirs(temp, in);
         d.start();
         QVERIFY(d.add(Ed3kDownloadSpec{a.root, std::uint64_t(data.size()), QStringLiteral("w.bin"), {}, {}, 0, true, 1}).has_value());
@@ -629,8 +654,14 @@ void tst_Ed3kDownloads::aWholeReadWithKeptValuesGoesOnAfterARestart()
 }
 
 // #187: "Move to" a paused download; it stays paused, its .met follows, it completes from there
+void tst_Ed3kDownloads::aMovedPartFileGoesOnInItsNewFolder_data()
+{
+    backgroundWritesData();
+}
+
 void tst_Ed3kDownloads::aMovedPartFileGoesOnInItsNewFolder()
 {
+    QFETCH(bool, background);
     const QByteArray data = payload(int(10 * kBlock + 3), 9);
     Seeder a;
     QVERIFY(a.start(data, QStringLiteral("m.bin")));
@@ -641,6 +672,7 @@ void tst_Ed3kDownloads::aMovedPartFileGoesOnInItsNewFolder()
     const QString other = QDir(db.path()).filePath(QStringLiteral("other"));
     Ed3kDownloads d(b, db.path());
     d.setSearchEnabled(false);
+    d.setBackgroundWrites(background);
     d.setDirs({temp}, QDir(db.path()).filePath(QStringLiteral("in")));
     d.start();
     bool once = true;
