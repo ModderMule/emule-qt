@@ -207,9 +207,8 @@ void Ed3kSiteCache::remove(const QString& name)
     const auto it = m_kept.find(name);
     if (it == m_kept.end())
         return;
-    const QString p = path(name);
-    BackgroundFileWriter::instance().discard(p);
-    QFile::remove(p);
+    // was: discard() + QFile::remove, a wait for the disk on the main thread
+    BackgroundFileWriter::instance().removeLater(path(name));
     m_bytes -= std::min(m_bytes, it->second.size);
     m_kept.erase(it);
 }

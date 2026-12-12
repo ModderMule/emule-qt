@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <vector>
 #include <optional>
 
 namespace eMule::ed3k {
@@ -116,7 +117,9 @@ public:
 
     /// Reads the saved list (once, at start).
     void load();
-    /// Writes the list now (shutdown).
+    /// load() on a worker: links grabbed meanwhile are kept (their ids win), saves held
+    void loadAsync();
+    /// Writes the list now (shutdown); a read still out is done here first.
     void save();
 
     /// Crawls the http(s) links in @p text. @p clipboard: links no plugin takes are dropped
@@ -198,6 +201,15 @@ private:
         Crawl crawl;
     };
 
+    /// The list as read from linkgrabber.json.
+    struct Saved {
+        std::vector<Package> packages;
+        std::vector<Link> links;
+    };
+    /// Reads and parses @p path; any thread.
+    [[nodiscard]] static Saved readSaved(const QString& path);
+    /// Takes @p saved into the list; ids taken meanwhile are given new ones.
+    void adopt(Saved saved);
     void onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
     /// a download already, or removed by the user: a copied link of it is no news
     [[nodiscard]] bool knownToBackend(const QString& url) const;
@@ -219,6 +231,9 @@ private:
     bool m_on = false;
     bool m_all = false;
     bool m_loaded = false;
+    bool m_loading = false;     ///< loadAsync() read out
+    bool m_saveHeld = false;    ///< a timed save came while loading
+    quint64 m_loadGen = 0;      ///< a sync catch-up drops the read out
     std::map<quint32, Package> m_packages;
     std::map<quint32, Link> m_links;
     QHash<QString, quint32> m_byUrl;   ///< url -> link id

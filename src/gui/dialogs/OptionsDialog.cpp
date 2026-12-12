@@ -9,6 +9,7 @@
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
 #include "dialogs/TrackerListDialog.h"
+#include "utils/Log.h"
 #include "utils/MenuUtils.h"
 #include "dialogs/IntegrationsPage.h"
 #include "dialogs/UploadsPage.h"
@@ -3819,16 +3820,20 @@ QWidget* OptionsDialog::createWebInterfacePage()
             keyPath += QStringLiteral("_key.pem");
 
         // was: waitForFinished(10000), the window frozen while the key was made
-        auto* proc = new QProcess(this);
-        m_webCreateCertBtn->setEnabled(false);
+        // Not the dialog's child: ~QProcess kills, waits and emits finished() into a dialog
+        // half gone. Closed meanwhile, the key is still made where the user said.
+        auto* proc = new QProcess(qApp);
+        m_webCertProcess = proc;
+        updateWebEnabledStates();
         const auto done = [this, proc, certPath, keyPath](bool ok) {
-            if (proc->property("done").toBool())
+            if (m_webCertProcess != proc)
                 return;   // finished and errorOccurred may both come
-            proc->setProperty("done", true);
-            proc->deleteLater();
+            m_webCertProcess = nullptr;
             updateWebEnabledStates();   // the button again
-            if (!ok)
+            if (!ok) {
+                logWarning(QStringLiteral("Cannot create the web server certificate: %1").arg(proc->errorString()));
                 return;
+            }
             m_webCertEdit->setText(certPath);
             m_webKeyEdit->setText(keyPath);
             markDirty();
@@ -3837,6 +3842,14 @@ QWidget* OptionsDialog::createWebInterfacePage()
             done(status == QProcess::NormalExit && code == 0);
         });
         connect(proc, &QProcess::errorOccurred, this, [done](QProcess::ProcessError) { done(false); });
+        connect(proc, &QProcess::finished, proc, &QObject::deleteLater);
+        connect(proc, &QProcess::errorOccurred, proc, [proc](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart)
+                proc->deleteLater();   // no finished()
+        });
+        constexpr int kCertTimeoutMs = 30'000;
+        QTimer::singleShot(kCertTimeoutMs, proc, &QProcess::kill);
+        proc->setStandardInputFile(QProcess::nullDevice());   // a question would wait forever
         proc->start(QStringLiteral("openssl"), {
             QStringLiteral("req"), QStringLiteral("-x509"),
             QStringLiteral("-newkey"), QStringLiteral("rsa:2048"),
@@ -9858,7 +9871,7 @@ void OptionsDialog::updateWebEnabledStates()
     m_webUPnPCheck->setEnabled(anyOn);
     m_webHttpsCheck->setEnabled(anyOn);
     const bool httpsOn = anyOn && m_webHttpsCheck->isChecked();
-    m_webCreateCertBtn->setEnabled(httpsOn);
+    m_webCreateCertBtn->setEnabled(httpsOn && !m_webCertProcess);   // one key at a time
     m_webCertEdit->setEnabled(httpsOn);
     m_webCertBrowseBtn->setEnabled(httpsOn);
     m_webKeyEdit->setEnabled(httpsOn);

@@ -97,8 +97,10 @@ void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
 /// The plain ed3k downloads as jobs (size, done, transferring, state) for DownloadProgress.
 [[nodiscard]] QList<SingleTransfer::Job> progressJobs();
 
-/// Broadcasts PushEd3kDownloads on every change of @p downloads for as long as it lives.
-void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc::IpcMessage&)> broadcast);
+/// Broadcasts PushEd3kDownloads on every change of @p downloads for as long as it lives,
+/// while @p wanted says a client listens.
+void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc::IpcMessage&)> broadcast,
+                   std::function<bool()> wanted);
 
 } // namespace Ed3kDownloadsBridge
 } // namespace eMule

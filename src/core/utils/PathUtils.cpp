@@ -26,9 +26,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
-#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD)
-#include <sys/mount.h>
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
 #include <sys/param.h>
+#include <sys/mount.h>
 #endif
 
 namespace eMule {
@@ -70,7 +70,7 @@ QStringList mountPoints()
     if (readAt.isValid() && readAt.elapsed() < kRefreshMs)
         return cached;
     QStringList points;
-#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD)
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
     for (const MountEntry& m : mountEntries())
         points << m.path;
 #else

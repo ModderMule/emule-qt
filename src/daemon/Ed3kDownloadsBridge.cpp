@@ -29,6 +29,7 @@
 #include "files/SharedFileList.h"
 #include "search/SearchList.h"
 #include "transfer/UploadQueue.h"
+#include "utils/DiskPool.h"
 #include "utils/BlockRuns.h"
 #include "utils/Log.h"
 
@@ -593,13 +594,16 @@ void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
     }
 #ifdef EMULE_HAVE_ED3K
     // the file's size and media head: a slow or sleeping disk never stops the core
-    QThreadPool::globalInstance()->start([m = std::move(*details), media, reply, guard = QPointer(guard)]() mutable {
+    diskPool().start([m = std::move(*details), media, reply, guard = QPointer(guard)]() mutable {
         const QString path = m.value(QStringLiteral("dataPath")).toString();
         m.insert(QStringLiteral("sizeOnDisk"), QFileInfo(path).size());
         MediaInfo mi;
         if (media && extractMediaInfo(path, mi))
             insertMediaInfoFields(m, mi);
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [m = std::optional(std::move(m)), reply, guard] {
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [m = std::optional(std::move(m)), reply, guard] {
             if (guard)
                 reply(m);
         });
@@ -818,10 +822,13 @@ QList<SingleTransfer::Job> progressJobs()
     return out;
 }
 
-void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcMessage&)> broadcast)
+void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcMessage&)> broadcast,
+                   std::function<bool()> wanted)
 {
 #ifdef EMULE_HAVE_ED3K
-    QObject::connect(&downloads, &ed3k::Ed3kDownloads::changed, &downloads, [broadcast] {
+    QObject::connect(&downloads, &ed3k::Ed3kDownloads::changed, &downloads, [broadcast, wanted] {
+        if (wanted && !wanted())
+            return;   // nobody listens: the list is not built
         IpcMessage m(IpcMsgType::PushEd3kDownloads, 0);
         m.append(listToCbor());
         broadcast(m);
@@ -829,6 +836,7 @@ void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcM
 #else
     (void)downloads;
     (void)broadcast;
+    (void)wanted;
 #endif
 }
 

@@ -7,6 +7,7 @@
 #include "net/Address.h"
 #include "net/HostResolver.h"
 #include "utils/ArgStr.h"
+#include "utils/DiskPool.h"
 #include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/OwnerOnly.h"
@@ -1839,14 +1840,22 @@ void Ed3kProxy::loadState()
 
 void Ed3kProxy::readDiskFree()
 {
-    QThreadPool::globalInstance()->start([self = QPointer<Ed3kProxy>(this), dir = m_storeDir, state = stateDir(m_configDir)] {
+    if (m_diskFreeReading == m_storeDir)
+        return;
+    m_diskFreeReading = m_storeDir;
+    diskPool().start([self = QPointer<Ed3kProxy>(this), dir = m_storeDir, state = stateDir(m_configDir)] {
         const QStorageInfo disk(QFileInfo::exists(dir) ? dir : state);
         const std::uint64_t free = disk.isValid() ? std::uint64_t(disk.bytesAvailable()) : std::numeric_limits<std::uint64_t>::max();
+        auto* app = QCoreApplication::instance();
+        if (!app)
+            return;
         QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [self, free] {
-                if (self)
-                    self->m_diskFree = free;
+            app,
+            [self, dir, free] {
+                if (!self || self->m_diskFreeReading != dir)
+                    return;   // another folder meanwhile
+                self->m_diskFreeReading.reset();
+                self->m_diskFree = free;
             },
             Qt::QueuedConnection);
     });

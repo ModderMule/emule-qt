@@ -267,13 +267,6 @@ void UiState::save(const QString& configDir)
 {
     const QString path = configDir + QStringLiteral("/uistate.yml");
 
-    // Another GUI window on this config may have ticked "Don't show this again" (#146)
-    if (!m_lowIdHintDisabled) {
-        // the one line we wrote that way; was: the whole file parsed on every save
-        const auto raw = BackgroundFileWriter::readFile(path);
-        m_lowIdHintDisabled = raw && raw->contains("lowIdHintDisabled: true");
-    }
-
     YAML::Emitter out;
     out << YAML::BeginMap;
 
@@ -318,7 +311,7 @@ void UiState::save(const QString& configDir)
         out << YAML::Key << "language" << YAML::Value << m_language->toStdString();
     out << YAML::Key << "dateFormat" << YAML::Value << m_dateFormat;
     out << YAML::Key << "startCount" << YAML::Value << m_startCount;
-    out << YAML::Key << "lowIdHintDisabled" << YAML::Value << m_lowIdHintDisabled;
+    out << YAML::Key << "lowIdHintDisabled" << YAML::Value << lowIdHintDisabled();
     out << YAML::Key << "showCountryFlags" << YAML::Value << m_showCountryFlags;
     out << YAML::Key << "showTaskbarProgress" << YAML::Value << m_showTaskbarProgress;
     out << YAML::Key << "mainAlwaysOnTop" << YAML::Value << m_mainAlwaysOnTop;
@@ -436,7 +429,24 @@ void UiState::save(const QString& configDir)
     // off the GUI thread: a commit waits for the disk (report 43); the writer logs a failure
     QByteArray bytes(out.c_str(), static_cast<qsizetype>(out.size()));
     bytes.append('\n');
-    BackgroundFileWriter::instance().write(path, std::move(bytes), {});
+    if (lowIdHintDisabled()) {
+        BackgroundFileWriter::instance().write(path, std::move(bytes), {});
+        return;
+    }
+    // Another GUI window on this config may have ticked "Don't show this again" (#146): the
+    // file is looked at by the writer. was: read here, behind a write of it in progress
+    BackgroundFileWriter::instance().writeProduced(
+        path,
+        [path, bytes = std::move(bytes), offOnDisk = m_lowIdHintOffOnDisk] {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || !file.readAll().contains("lowIdHintDisabled: true"))
+                return bytes;
+            *offOnDisk = true;
+            QByteArray kept = bytes;
+            kept.replace("lowIdHintDisabled: false", "lowIdHintDisabled: true");
+            return kept;
+        },
+        {});
 }
 
 // ---------------------------------------------------------------------------

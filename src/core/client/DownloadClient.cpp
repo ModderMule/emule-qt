@@ -2641,9 +2641,11 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
 
     // known2_64.met is read on a worker (a set missing from the index means a scan of the
     // whole file, and any peer may ask); one at a time, a peer's pile is cut off.
-    if (m_aichAnswersPending >= kMaxAICHAnswersPending)
+    static std::atomic<int> queued{0};
+    if (m_aichAnswersPending >= kMaxAICHAnswersPending || queued.load() >= kMaxAICHAnswersQueued)
         return false;
     ++m_aichAnswersPending;
+    ++queued;
     static QThreadPool* const pool = [] {
         auto* p = new QThreadPool;   // leaked: a hung disk must not hold up the exit
         p->setMaxThreadCount(1);
@@ -2651,6 +2653,9 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
     }();
     const QByteArray hash(reinterpret_cast<const char*>(fileHash), 16);
     pool->start([self = QPointer<UpDownClient>(this), hash, part, masterHash, fileSize] {
+        const auto done = qScopeGuard([] { --queued; });
+        if (!self)
+            return;   // peer gone: no scan for nobody
         // HashSetComplete, not Verified: createPartRecoveryData() serves a complete set only
         // and refuses (asserting in a debug build) on anything else, so seeding Verified here
         // meant we never answered a single AICH request. MFC DownloadClient.cpp:2116.
@@ -2673,6 +2678,9 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
             if (!self)
                 return;
             --self->m_aichAnswersPending;
+            // left meanwhile: no new connection just to answer
+            if (!self->m_socket || !self->m_socket->isConnected())
+                return;
             if (!ok) {
                 logDebug(QStringLiteral("processAICHRequest: createPartRecoveryData failed"));
                 self->sendAICHRefusal(reinterpret_cast<const uint8*>(hash.constData()));

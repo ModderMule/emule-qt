@@ -235,7 +235,7 @@ bool buildCopy(const Subject& subject, const ArchiveSource& source, const QStrin
             pf->whenFlushed([id = subject.id, outDir, done] {
                 PartFile* pf = downloadOf(id);
                 if (!pf || pf->isRecoveringArchive()) {
-                    done(QString(), false);
+                    done(QString(), pf != nullptr);   // two asks waited for the same flush
                     return;
                 }
                 ArchiveRecovery::recoverToCopyAsync(pf, outDir, [done](const QString& path) {

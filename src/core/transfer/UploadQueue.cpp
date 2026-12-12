@@ -24,6 +24,7 @@
 #include "prefs/Preferences.h"
 #include "stats/Statistics.h"
 #include "server/ServerConnect.h"
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
 #include "utils/SafeFile.h"
 #include "utils/TimeUtils.h"
@@ -181,7 +182,7 @@ void UploadQueue::onReadError(UpDownClient* client, const QString& filePath,
     // Looked at on a worker: the drive that just failed a read can hang the stat too.
     if (served.isEmpty())
         return;
-    QThreadPool::globalInstance()->start([self = QPointer<UploadQueue>(this), served] {
+    diskPool().start([self = QPointer<UploadQueue>(this), served] {
         if (QFileInfo::exists(served))
             return;
         QCoreApplication* const app = QCoreApplication::instance();

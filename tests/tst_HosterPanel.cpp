@@ -36,6 +36,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -489,6 +490,45 @@ private slots:
         QTRY_COMPARE(pkg->text(1), formatByteSize(100 * kRows));
         for (int i = 1; i < kRows; ++i)
             QVERIFY(pkg->child(i - 1)->text(0) <= pkg->child(i)->text(0));
+    }
+
+    /// Sorted by a live column: progress pushes sort a burst once, not the tree per push
+    void progressPushesSortTogether()
+    {
+        theUiState.setHosterFilter(0);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        constexpr int kRows = 500;
+        const auto withSpeed = [](int i, int round) {
+            QCborMap m = item(i, QStringLiteral("file %1.rar").arg(i), 0, {});
+            m[QStringLiteral("speed")] = qint64((i * 7919LL * round) % 10007);
+            return m;
+        };
+        for (int i = 1; i <= kRows; ++i)
+            emitItem(ipc, withSpeed(i, 1));
+        tree->sortByColumn(3, Qt::AscendingOrder);
+        QTRY_VERIFY(tree->isSortingEnabled());
+        QSignalSpy sorts(tree->model(), &QAbstractItemModel::layoutChanged);
+        for (int i = 1; i <= kRows; ++i)
+            emitItem(ipc, withSpeed(i, 2));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(tree->isSortingEnabled());
+        QVERIFY2(sorts.count() <= 2, qPrintable(QString::number(sorts.count())));
+        for (int i = 1; i < kRows; ++i)
+            QVERIFY(tree->topLevelItem(i - 1)->data(3, Qt::UserRole).toLongLong()
+                    <= tree->topLevelItem(i)->data(3, Qt::UserRole).toLongLong());
+
+        // sorted by name: nothing moves, nothing sorts
+        tree->sortByColumn(0, Qt::AscendingOrder);
+        sorts.clear();
+        for (int i = 1; i <= kRows; ++i)
+            emitItem(ipc, withSpeed(i, 3));
+        QVERIFY(tree->isSortingEnabled());
+        QCoreApplication::processEvents();
+        QCOMPARE(sorts.count(), 0);
     }
 
     /// The status filter row hides rows of other states; a package shows while an item does

@@ -146,6 +146,7 @@ void Ed3kNames::stop()
     m_siteTopics.clear();
     m_members.clear();
     m_memberBytes = 0;
+    m_preloading.clear();   // a read still out is not kept
 }
 
 void Ed3kNames::setDnsResolver(DnsResolver resolver)
@@ -604,12 +605,15 @@ bool Ed3kNames::preloadSiteMember(const ffi::Root& root)
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [self, root, media, data = std::move(data)] {
-                if (!self || !self->m_preloading.erase(root))
+                if (!self)
                     return;
-                if (data)
-                    self->keepMember(root, *data, true);
-                else
-                    (media ? self->m_mediaCache : self->m_cache)->dropMember(root);
+                // stopped meanwhile: told only, a request parked for it asks again
+                if (self->m_preloading.erase(root)) {
+                    if (data)
+                        self->keepMember(root, *data, true);
+                    else
+                        (media ? self->m_mediaCache : self->m_cache)->dropMember(root);
+                }
                 emit self->siteMemberReady(toBytes(root.bytes));
             },
             Qt::QueuedConnection);

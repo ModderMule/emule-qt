@@ -979,6 +979,8 @@ void tst_BtSmoke::resumeFilesReadOnAWorker()
     again.setBackgroundResumeReads(true);
     again.start(quietSettings(dir));
     QVERIFY(again.isResuming(id));
+    // listed on disk, not read yet: a second add must not replace it
+    QCOMPARE(again.addMagnet(kMagnet, {}, true).outcome, BtAddOutcome::Duplicate);
     QTRY_VERIFY(again.torrent(id).has_value());
     QTRY_VERIFY(again.torrent(id2).has_value());
     again.stop();

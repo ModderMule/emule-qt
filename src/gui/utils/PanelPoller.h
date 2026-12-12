@@ -55,8 +55,8 @@ public:
     /// period from here so the push and the poll never both fire for one change.
     /// Collapses to a single refresh per event-loop iteration, and is a no-op while
     /// hidden — the refresh on show covers whatever was missed. One event shows at once;
-    /// under a stream of them at most one refresh in two periods (1 s at most) is extra,
-    /// the poll carries the rest.
+    /// under a stream of them the extra refreshes get rarer (1 s, 2 s, 4 s, ...) until the
+    /// poll carries all of it (a slower poll than 10 s: one each 10 s).
     void nudge();
 
     /// Refresh now (if visible and enabled) and restart the period.
@@ -82,7 +82,10 @@ private:
     std::function<void()> m_refresh;
     QTimer* m_timer = nullptr;
     QTimer* m_nudgeTimer = nullptr;
-    QElapsedTimer m_lastNudged;   ///< last refresh a nudge made; invalid: none
+    QElapsedTimer m_lastNudged;   ///< last refresh a nudge made, or a poll that took its place
+    QElapsedTimer m_lastAsked;    ///< last nudge() that counted
+    int m_nudgeGap = 0;           ///< ms from m_lastNudged to the next one, 0: at once
+    bool m_pollServesNudge = false;   ///< a push waits for the next poll
     QPointer<QWidget> m_window;
     bool m_enabled = false;
     std::function<void(bool)> m_onScreenHook;

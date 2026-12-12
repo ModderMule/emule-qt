@@ -30,6 +30,10 @@
 #include <QTimer>
 #include <QTranslator>
 
+#include <chrono>
+#include <future>
+#include <thread>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -1891,6 +1895,14 @@ int main(int argc, char* argv[])
                 }
                 eMule::logWarning(QStringLiteral("GUI did not close for the core update, exiting now"));
                 eMule::theUiState.save();
+                // queued on the writer: _Exit() would lose it. A dead disk does not hold us
+                std::promise<void> written;
+                auto landed = written.get_future();
+                std::thread([&written] {
+                    eMule::BackgroundFileWriter::instance().flush();
+                    written.set_value();
+                }).detach();
+                landed.wait_for(std::chrono::seconds(5));
                 std::fflush(nullptr);
                 std::_Exit(0);
             });

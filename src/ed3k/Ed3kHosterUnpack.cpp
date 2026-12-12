@@ -6,6 +6,7 @@
 #include "prefs/Preferences.h"
 #include "utils/SafeRemove.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -64,13 +65,14 @@ bool Ed3kHosterUnpack::start(const HosterUnpackJob& job)
     // was: QThreadPool::globalInstance()->start([self, job] {
     QThread* worker = QThread::create([self, job] {
         const auto report = [self, key = job.firstVolume](int percent) {
-            QMetaObject::invokeMethod(self, [self, key, percent] {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, key, percent] {
                 if (self)
                     emit self->progress(key, percent);
             }, Qt::QueuedConnection);
         };
         HosterUnpackResult r = run(job, report);
-        QMetaObject::invokeMethod(self, [self, r = std::move(r)] {
+        // never to self: it may go while this posts
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, r = std::move(r)] {
             if (!self)
                 return;
             self->m_running.clear();

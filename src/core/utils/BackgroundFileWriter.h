@@ -81,10 +81,11 @@ public:
 
 private:
     struct Job {
-        QStringList removes;   ///< set: no write, these go, in order
-        QByteArray data;
-        ProduceFn produce;   ///< set: data is made from it
-        WriteFn fn;
+        QStringList removes{};       ///< these go first, in order
+        bool removesPath = false;    ///< then the path itself: no write
+        QByteArray data{};
+        ProduceFn produce{};   ///< set: data is made from it
+        WriteFn fn{};
     };
 
     /// One worker: the download folders' files have their own, a slow temp drive must not

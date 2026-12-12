@@ -55,7 +55,10 @@ bool LocalCopyScan::start(const QStringList& folders)
     const auto cancel = m_cancel;
     QThreadPool::globalInstance()->start([self, cancel, folders, wanted = std::move(wanted)] {
         const auto found = [self](const QString& path, const Hashed& hashed) {
-            QMetaObject::invokeMethod(qApp, [path, hashed] { (void)takeCopy(path, hashed); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(qApp, [self, path, hashed] {
+                if (self)
+                    (void)takeCopy(path, hashed);
+            }, Qt::QueuedConnection);
         };
         const LocalScanResult r = scan(folders, wanted, *cancel, found);
         QMetaObject::invokeMethod(qApp, [self, r] {

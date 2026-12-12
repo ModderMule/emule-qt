@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <utility>
 
 namespace eMule {
 
@@ -18,8 +19,16 @@ namespace {
 /// remote daemon.
 constexpr int kDefaultIntervalMs = 500;
 
-/// Longest a nudge waits behind another one.
-constexpr int kMaxNudgeGapMs = 1000;
+/// Longest wait behind the last nudge, for panels whose poll is only a rare safety net
+/// (IpcClient's slowest period).
+constexpr int kMaxNudgeGapMs = 10'000;
+
+/// Wait of a nudge behind the first one at this poll period. Doubles while they keep coming.
+int firstNudgeGap(int periodMs)
+{
+    constexpr int kGapMs = 1000;
+    return std::min(2 * periodMs, kGapMs);
+}
 
 } // namespace
 
@@ -33,10 +42,13 @@ PanelPoller::PanelPoller(QWidget* panel, std::function<void()> refresh)
     m_nudgeTimer->setSingleShot(true);
     connect(m_nudgeTimer, &QTimer::timeout, this, [this] {
         m_lastNudged.start();
+        m_nudgeGap = std::clamp(2 * m_nudgeGap, firstNudgeGap(m_timer->interval()), kMaxNudgeGapMs);
         refreshNow();
     });
     m_timer->setInterval(kDefaultIntervalMs);
     connect(m_timer, &QTimer::timeout, this, [this] {
+        if (std::exchange(m_pollServesNudge, false))
+            m_lastNudged.start();   // else the next push refetched right behind it
         if (m_refresh)
             m_refresh();
     });
@@ -90,16 +102,25 @@ void PanelPoller::nudge()
 {
     // Hidden panels ignore pushes outright: nothing is on screen to update, and the
     // refresh on show fetches the current state anyway.
-    if (!isPolling() || m_nudgeTimer->isActive())
+    if (!isPolling())
         return;
 
-    // was: a refetch per push, beside the poll: a busy core pushed faster than the period
+    // A lone push shows at once. A stream slows down to the poll's own rate: that is what
+    // was chosen for a slow link, and every refresh is the whole list.
+    const int slowest = std::max(firstNudgeGap(m_timer->interval()), std::min(m_timer->interval(), kMaxNudgeGapMs));
+    if (!m_lastAsked.isValid() || m_lastAsked.elapsed() >= slowest)
+        m_nudgeGap = 0;
+    m_lastAsked.start();
+    if (m_nudgeTimer->isActive())
+        return;
+
     int wait = 0;
     if (m_lastNudged.isValid()) {
-        const int gap = std::min(2 * m_timer->interval(), kMaxNudgeGapMs);
-        wait = static_cast<int>(std::max<qint64>(0, gap - m_lastNudged.elapsed()));
-        if (wait > 0 && m_timer->remainingTime() <= wait)
-            return;   // the poll is there first
+        wait = static_cast<int>(std::max<qint64>(0, std::min(m_nudgeGap, slowest) - m_lastNudged.elapsed()));
+        if (wait > 0 && m_timer->remainingTime() <= wait) {
+            m_pollServesNudge = true;   // the poll is there first
+            return;
+        }
     }
     m_nudgeTimer->start(wait);
 }
@@ -184,6 +205,7 @@ void PanelPoller::applyState()
     } else {
         m_timer->stop();
         m_nudgeTimer->stop();
+        m_pollServesNudge = false;
     }
 }
 

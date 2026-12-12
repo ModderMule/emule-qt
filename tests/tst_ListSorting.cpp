@@ -234,6 +234,8 @@ private slots:
     void barShaderMatchesTheRectByRectDraw();
     void changedRowsMakesRunsOrOneSpan();
     void moveSelectedRowsKeepsBothSorted();
+    void sortHoldEndsWithItsViewOrItself();
+    void searchRefetchTellsOnlyChangedRows();
     void downloadBarDrawsDataWhereItSits();
     void completingFileShowsItsProgress();
     void barRangesAreCappedKeepingTheEnds();
@@ -2031,7 +2033,9 @@ void tst_ListSorting::moveSelectedRowsKeepsBothSorted()
     for (const int i : {1, 3, 4})   // b, d, e
         from.topLevelItem(i)->setSelected(true);
     from.topLevelItem(4)->setHidden(true);
+    QSignalSpy fromSorted(from.model(), &QAbstractItemModel::layoutChanged);
     moveSelectedRows(&from, &to);
+    QCOMPARE(fromSorted.count(), 0);   // rows taken out leave the rest in order
     const auto names = [](const QTreeWidget& w) {
         QStringList list;
         for (int i = 0; i < w.topLevelItemCount(); ++i)
@@ -2041,6 +2045,61 @@ void tst_ListSorting::moveSelectedRowsKeepsBothSorted()
     QCOMPARE(names(from), QStringLiteral("a c e"));
     QCOMPARE(names(to), QStringLiteral("b bb d"));
     QVERIFY(from.isSortingEnabled() && to.isSortingEnabled());
+}
+
+void tst_ListSorting::sortHoldEndsWithItsViewOrItself()
+{
+    QTreeWidget first;
+    QTreeWidget second;
+    for (QTreeWidget* w : {&first, &second}) {
+        w->setSortingEnabled(true);
+        w->sortByColumn(0, Qt::AscendingOrder);
+    }
+    {
+        SortHold hold(&first);
+        hold.hold();
+        QVERIFY(!first.isSortingEnabled());
+        // the list made again (IRC reconnect): the new one is held by its own rows
+        hold.setView(&second);
+        QVERIFY(first.isSortingEnabled());
+        QVERIFY(!hold.held());
+        hold.hold();
+        QVERIFY(!second.isSortingEnabled());
+        second.addTopLevelItem(new QTreeWidgetItem({QStringLiteral("b")}));
+        second.addTopLevelItem(new QTreeWidgetItem({QStringLiteral("a")}));
+    }
+    QVERIFY(second.isSortingEnabled());
+    QCOMPARE(second.topLevelItem(0)->text(0), QStringLiteral("a"));
+}
+
+void tst_ListSorting::searchRefetchTellsOnlyChangedRows()
+{
+    const auto rows = [](int changed) {
+        std::vector<SearchResultRow> list(6);
+        for (size_t i = 0; i < list.size(); ++i) {
+            list[i].hash = QString::number(i);
+            list[i].fileName = QStringLiteral("file %1").arg(i);
+            list[i].children.resize(1);
+            list[i].children[0].fileName = QStringLiteral("other name");
+        }
+        if (changed >= 0)
+            list[size_t(changed)].sourceCount = 7;
+        return list;
+    };
+    SearchResultsModel model;
+    model.setResults(rows(-1));
+    QList<std::pair<int, int>> told;
+    connect(&model, &QAbstractItemModel::dataChanged, &model, [&told](const QModelIndex& a, const QModelIndex& b) {
+        if (!a.parent().isValid())
+            told.append({a.row(), b.row()});
+    });
+    model.setResults(rows(-1));
+    QCOMPARE(told.size(), 0);
+    model.setResults(rows(3));
+    QCOMPARE(told, (QList<std::pair<int, int>>{{3, 3}}));
+    told.clear();
+    QVERIFY(model.mergeResults(rows(4)));   // neighbours: one signal
+    QCOMPARE(told, (QList<std::pair<int, int>>{{0, 5}}));
 }
 
 void tst_ListSorting::downloadBarDrawsDataWhereItSits()

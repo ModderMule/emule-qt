@@ -129,14 +129,22 @@ void IpFilterUpdater::onDownloaded(const QString& source, bool keepNewer,
     // Atomic write off the main thread (#169); the load below reads the queued bytes
     BackgroundFileWriter::instance().write(listPath, r.data, {});
 
-    const int entries = m_filter ? m_filter->loadFromDefaultFile(m_configDir) : 0;
-    thePrefs.setIpFilterLastUpdate(QDateTime::currentSecsSinceEpoch());
-    thePrefs.setDownloadValidators(QString::fromLatin1(kValidatorKey), source, r.validators);
-    finish(true, entries,
-           r.entryName.isEmpty()
-               ? QStringLiteral("IP filter updated: %1 ranges").arg(entries)
-               : QStringLiteral("IP filter updated: %1 ranges (unpacked \"%2\")")
-                     .arg(entries).arg(r.entryName));
+    const auto loaded = [self = QPointer<IpFilterUpdater>(this), source, validators = r.validators,
+                         entryName = r.entryName](int entries) {
+        if (!self)
+            return;
+        thePrefs.setIpFilterLastUpdate(QDateTime::currentSecsSinceEpoch());
+        thePrefs.setDownloadValidators(QString::fromLatin1(kValidatorKey), source, validators);
+        self->finish(true, entries,
+                     entryName.isEmpty()
+                         ? QStringLiteral("IP filter updated: %1 ranges").arg(entries)
+                         : QStringLiteral("IP filter updated: %1 ranges (unpacked \"%2\")")
+                               .arg(entries).arg(entryName));
+    };
+    if (m_filter)
+        m_filter->loadFromDefaultFileAsync(m_configDir, loaded);   // parsed on a worker
+    else
+        loaded(0);
 }
 
 void IpFilterUpdater::finish(bool ok, int entries, const QString& message)

@@ -77,6 +77,18 @@ void PartFileWriteThread::enqueue(PartFileWriteJob job, PartFile* owner)
     QMutexLocker locker(&m_mutex);
     if (owner)
         m_owners[job.token] = owner;
+    if (m_stopRequested) {
+        // no lane takes it any more: written here, data is never dropped
+        locker.unlock();
+        PartFileWriteResult result = execute(job);
+        const QByteArray fileHash = result.fileHash;
+        const quint64 token = result.token;
+        locker.relock();
+        m_results.emplace(token, std::move(result));
+        locker.unlock();
+        emit jobDone(fileHash, token);
+        return;
+    }
     auto it = std::ranges::find_if(m_lanes, [&](const auto& l) { return l->drive == drive; });
     if (it == m_lanes.end()) {
         it = m_lanes.insert(m_lanes.end(), std::make_unique<Lane>());

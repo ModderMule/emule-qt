@@ -27,6 +27,7 @@ public:
         m_timer.setSingleShot(true);
         QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { release(); });
     }
+    ~SortHold() { release(); }   // the view may outlive us: it must not stay unsorted
     SortHold(const SortHold&) = delete;
     SortHold& operator=(const SortHold&) = delete;
 
@@ -59,8 +60,13 @@ public:
 
     [[nodiscard]] bool held() const { return m_held; }
 
-    /// The view, when made after its owner
-    void setView(QTreeView* view) { m_view = view; }
+    /// The view, when made after its owner or made again: a hold of the one before ends
+    void setView(QTreeView* view)
+    {
+        release();
+        m_view = view;
+        m_lastSortMs = 0;
+    }
 
 private:
     QPointer<QTreeView> m_view;
@@ -69,12 +75,11 @@ private:
     bool m_held = false;
 };
 
-/// The selected top-level rows of @p from move to @p to, each view sorted once at the end.
+/// The selected top-level rows of @p from move to @p to, which sorts once at the end.
+/// Taking rows out leaves @p from in order.
 inline void moveSelectedRows(QTreeWidget* from, QTreeWidget* to)
 {
-    SortHold fromHold(from);
     SortHold toHold(to);
-    fromHold.hold();
     toHold.hold();
     QList<QTreeWidgetItem*> moved;
     for (int last = from->topLevelItemCount() - 1; last >= 0; --last) {
@@ -84,7 +89,6 @@ inline void moveSelectedRows(QTreeWidget* from, QTreeWidget* to)
     }
     std::ranges::reverse(moved);
     to->addTopLevelItems(moved);
-    fromHold.release();
     toHold.release();
 }
 

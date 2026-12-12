@@ -3582,7 +3582,7 @@ SharedFileList::DirListings SharedFileList::listByVolume(const QStringList& dirs
     qsizetype left = volumes.size();
     {
         std::vector<std::jthread> threads;
-        threads.reserve(volumes.size());
+        threads.reserve(static_cast<std::size_t>(volumes.size()));
         for (const auto& [volume, volumeDirs] : volumes)
             threads.emplace_back([&, volumeDirs] {
                 DirListings mine = listVolume(volumeDirs);

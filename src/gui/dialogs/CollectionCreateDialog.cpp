@@ -62,6 +62,8 @@ void CollectionCreateDialog::loadExistingCollection(const QString& name,
     onFormatChanged();
 
     // Populate right pane with existing collection files
+    SortHold hold(m_collectionTree);
+    hold.hold();
     for (const auto& f : files) {
         m_collectionTree->addTopLevelItem(makeRow(f.value(QStringLiteral("fileName")).toString(),
                                                   f.value(QStringLiteral("fileSize")).toLongLong(),

@@ -103,6 +103,7 @@
 #include "prefs/PreferenceSchema.h"
 #include "prefs/Preferences.h"
 #include "app/ConfigBackup.h"
+#include "utils/DiskPool.h"
 #include "utils/BackgroundFileWriter.h"
 #include "net/Packet.h"
 #include "protocol/ED2KLink.h"
@@ -157,18 +158,6 @@ namespace eMule {
 using namespace Ipc;
 
 namespace {
-
-/// Disk reads for requests. Own pool, never deleted: a listing stuck on an offline share
-/// neither takes the global pool's threads nor holds up the exit (a QThreadPool's dtor waits).
-QThreadPool& diskPool()
-{
-    static QThreadPool* pool = [] {
-        auto* p = new QThreadPool;
-        p->setMaxThreadCount(std::max(4, QThread::idealThreadCount()));
-        return p;
-    }();
-    return *pool;
-}
 
 /// Runs @p work on the pool and hands its result to @p reply on the core thread, if the
 /// handler still exists then. Folder reads off the core thread (#84).
@@ -2227,11 +2216,16 @@ void IpcClientHandler::handleGetEd2kLink(const IpcMessage& msg)
 
 void IpcClientHandler::handleReloadIPFilter(const IpcMessage& msg)
 {
-    int count = 0;
-    if (theApp.ipFilter)
-        count = theApp.ipFilter->loadFromDefaultFile(thePrefs.configDir());
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true,
-        QCborValue(static_cast<qint64>(count))));
+    if (!theApp.ipFilter) {
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(qint64{0})));
+        return;
+    }
+    // a big list takes a while to parse: on a worker
+    theApp.ipFilter->loadFromDefaultFileAsync(thePrefs.configDir(),
+        [self = QPointer<IpcClientHandler>(this), seqId = msg.seqId()](int entries) {
+            if (self)
+                self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(qint64(entries))));
+        });
 }
 
 void IpcClientHandler::handleUpdateIpFilterNow(const IpcMessage& msg)
@@ -2612,13 +2606,15 @@ void IpcClientHandler::handleFlushDownload(const IpcMessage& msg)
         return;
     }
     // was: flushBuffer(true), the write and the part checks on this thread; the answer
-    // now once the disk worker is done (none: the download went meanwhile)
+    // now once the disk worker is done
     QPointer<IpcClientHandler> self(this);
     file->whenFlushed([self, hash = msg.fieldString(0), seq = msg.seqId()] {
         if (!self)
             return;
         if (PartFile* file = partFileFor(hash))
             self->sendMessage(IpcMessage::makeResult(seq, true, QCborValue(file->dataFilePath())));
+        else
+            self->sendMessage(IpcMessage::makeError(seq, 404, QStringLiteral("Download not found")));
     });
 }
 
@@ -4377,9 +4373,12 @@ void IpcClientHandler::handleListenIpcAddress(const IpcMessage& msg)
     }
     // A name: its own addresses plus loopback, as at start. DNS off the core thread.
     const QPointer<IpcClientHandler> self(this);
-    diskPool().start([self, value, apply, reply] {
-        const auto own = OwnAddress::ownBindAddressesOf(value, thePrefs.ipcListenTemporaryIpv6());
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, value, own, apply, reply] {
+    diskPool().start([self, value, apply, reply, temporary = thePrefs.ipcListenTemporaryIpv6()] {
+        const auto own = OwnAddress::ownBindAddressesOf(value, temporary);
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, value, own, apply, reply] {
             if (!self)
                 return;
             if (!own)

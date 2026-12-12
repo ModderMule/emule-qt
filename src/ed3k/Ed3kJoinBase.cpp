@@ -1704,15 +1704,15 @@ void Ed3kJoinBase::relocateInBackground(const QString& src, const QString& dst, 
                                         std::shared_ptr<std::atomic<int>> permille)
 {
     QPointer<Ed3kJoinBase> self(this);
-    const auto cancel = m_cancel;
+    // no m_cancel: a stop left the entry "moving" for good, its file at the new place unseen
     const std::uint64_t floor = thePrefs.checkDiskspace() ? thePrefs.minFreeDiskSpace() : 0;
-    QThreadPool::globalInstance()->start([self, cancel, src, dst, dataSize, floor, done = std::move(done),
+    QThreadPool::globalInstance()->start([self, src, dst, dataSize, floor, done = std::move(done),
                                           permille = std::move(permille)]() mutable {
         const QString error = relocateFile(src, dst, floor, /*removeSource*/ true, nullptr, dataSize, permille.get());
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, cancel, error, done = std::move(done)] {
-                if (self && !cancel->load())
+            [self, error, done = std::move(done)] {
+                if (self)
                     done(error);
             },
             Qt::QueuedConnection);

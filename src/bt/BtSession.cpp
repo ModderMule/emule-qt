@@ -1421,6 +1421,9 @@ struct BtSession::Impl {
                     migrateSet(defaultListWait, defaultListWaitDirty);
                 }
             }
+            // added meanwhile (late read): that one's file stays
+            if (late && !listedId(hashes).isEmpty())
+                continue;
             const QString v1Path = resumePath(id);
             if (!entry.canonical && QFileInfo(entry.filePath) != QFileInfo(v1Path)) {
                 BackgroundFileWriter::instance().flush();
@@ -3789,6 +3792,10 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
             wantFiles(handle(id), id, wanted);
         return {BtAddOutcome::Duplicate, id, QStringLiteral("already in the list")};
     }
+    // the last run's list still being read: this one is in it, its resume data must not be lost
+    if (resumeReadPending)
+        if (const QString id = BtTorrentView::idOf(hashes); QFileInfo::exists(resumePath(id)))
+            return {BtAddOutcome::Duplicate, id, QStringLiteral("already in the list")};
     // only the picked files: the rest start skipped
     if (atp.ti && !wanted.isEmpty()) {
         const int files = atp.ti->num_files();

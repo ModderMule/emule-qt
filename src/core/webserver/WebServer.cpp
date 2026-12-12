@@ -40,6 +40,7 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "kademlia/Kademlia.h"
+#include "utils/PrefetchFileDevice.h"
 #include "utils/CreditsText.h"
 #include "utils/DateTimeText.h"
 #include "utils/HosterLinkPrivacy.h"
@@ -171,98 +172,6 @@ constexpr int kDownloadStreamWaitMs = 60000;
     err.setHeaders(std::move(h));
     return err;
 }
-
-/// A read-only window onto a file, read ahead on the pool (#84).
-///
-/// QHttpServerResponder reads the device it writes on this thread, a chunk per
-/// readyRead or bytesWritten, so a QFile here would read a NAS on the core
-/// thread. This one hands out what the pool read ahead and asks for more; while
-/// nothing is buffered a read returns 0 and readyRead says when to try again.
-/// Not sequential, so the responder still sends size() as Content-Length.
-class PrefetchFileDevice : public QIODevice     // no Q_OBJECT: adds no signals
-{
-public:
-    static constexpr qint64 kChunk = 256 * 1024;
-    static constexpr qint64 kAhead = 1024 * 1024;
-
-    /// @p file already open and seeked, with no thread affinity; @p first read from it.
-    PrefetchFileDevice(std::shared_ptr<QFile> file, qint64 length, QByteArray first, QObject* parent)
-        : QIODevice(parent), m_file(std::move(file)), m_length(length), m_buf(std::move(first)),
-          m_fetched(m_buf.size())
-    {
-    }
-
-    bool open(OpenMode mode) override { return QIODevice::open(mode | QIODevice::Unbuffered); }
-
-    /// The window, sent as Content-Length
-    qint64 size() const override { return m_length; }
-    bool isSequential() const override { return false; }
-    qint64 bytesAvailable() const override { return m_buf.size() - m_bufPos; }
-    bool atEnd() const override { return m_failed || pos() >= m_length; }
-
-    /// Forward only: nothing behind is kept
-    bool seek(qint64 pos) override { return pos == this->pos() && QIODevice::seek(pos); }
-
-protected:
-    qint64 readData(char* data, qint64 maxSize) override
-    {
-        const qint64 n = qMin(maxSize, bytesAvailable());
-        std::memcpy(data, m_buf.constData() + m_bufPos, static_cast<size_t>(n));
-        m_bufPos += n;
-        if (m_bufPos == m_buf.size()) {
-            m_buf.clear();
-            m_bufPos = 0;
-        }
-        requestMore();
-        return n;
-    }
-
-    qint64 writeData(const char*, qint64) override { return -1; }
-
-private:
-    void requestMore()
-    {
-        if (m_reading || m_failed || m_fetched >= m_length || bytesAvailable() >= kAhead)
-            return;
-        m_reading = true;
-        const qint64 want = qMin(kChunk, m_length - m_fetched);
-        QThreadPool::globalInstance()->start([self = QPointer<QObject>(this), file = m_file, want] {
-            QByteArray data = file->read(want);
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, data = std::move(data), want] {
-                if (self)
-                    static_cast<PrefetchFileDevice*>(self.data())->onRead(data, want);
-            });
-        });
-    }
-
-    void onRead(const QByteArray& data, qint64 want)
-    {
-        m_reading = false;
-        if (data.size() < want) {
-            // Shrunk or unreadable: the promised length cannot be kept
-            logDebug([&]() -> QString { return QStringLiteral("Incoming: read failed at %1 of %2 bytes").arg(m_fetched).arg(m_length); });
-            m_failed = true;
-            emit readChannelFinished();
-            return;
-        }
-        if (m_bufPos > 0) {
-            m_buf.remove(0, m_bufPos);
-            m_bufPos = 0;
-        }
-        m_buf.append(data);
-        m_fetched += data.size();
-        emit readyRead();
-        requestMore();
-    }
-
-    std::shared_ptr<QFile> m_file;   ///< read by one pool task at a time
-    qint64 m_length;
-    QByteArray m_buf;
-    qint64 m_bufPos = 0;
-    qint64 m_fetched;                ///< bytes of the window read so far
-    bool m_reading = false;
-    bool m_failed = false;
-};
 
 /// @p want bytes of the logical file at @p from, stitched across @p pieces; short
 /// at a gap in the map or an unreadable file. Pool-safe. A piece with no length
@@ -2311,7 +2220,7 @@ void WebServer::sendIncomingStream(QHttpServerResponder& responder, IncomingSend
     // responder documents that it takes the device, and a parent makes the other
     // reading harmless instead of a leak per request.
     auto* device = new PrefetchFileDevice(std::move(send.file), send.end - send.start + 1,
-                                          std::move(send.first), this);
+                                          std::move(send.first), *QThreadPool::globalInstance(), this);
     device->open(QIODevice::ReadOnly);
 
     const QString& name = send.name;
@@ -2431,7 +2340,7 @@ void WebServer::sendIncomingDownload(QHttpServerResponder& responder, IncomingSe
     // Parented rather than owned outright: the responder documents that it takes
     // the device, and a parent makes the other reading harmless instead of a leak
     // per download.
-    auto* device = new PrefetchFileDevice(std::move(send.file), send.size, std::move(send.first), this);
+    auto* device = new PrefetchFileDevice(std::move(send.file), send.size, std::move(send.first), *QThreadPool::globalInstance(), this);
     device->open(QIODevice::ReadOnly);
     responder.write(device, headers, QHttpServerResponse::StatusCode::Ok);
 }

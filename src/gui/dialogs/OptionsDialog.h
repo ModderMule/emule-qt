@@ -14,6 +14,7 @@
 #include <QColor>
 #include "dialogs/RememberedSizeDialog.h"
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QIcon>
 
@@ -40,6 +41,7 @@ class QTreeView;
 class QAbstractItemModel;
 class QColorDialog;
 class QTimeEdit;
+class QProcess;
 
 namespace eMule {
 
@@ -921,6 +923,7 @@ private:
     QSpinBox*     m_webSessionTimeoutSpin = nullptr;
     QCheckBox*    m_webHttpsCheck = nullptr;
     QPushButton*  m_webCreateCertBtn = nullptr;
+    QPointer<QProcess> m_webCertProcess;   ///< openssl makes the key; none: not running
     QLineEdit*    m_webCertEdit = nullptr;
     QPushButton*  m_webCertBrowseBtn = nullptr;
     QLineEdit*    m_webKeyEdit = nullptr;

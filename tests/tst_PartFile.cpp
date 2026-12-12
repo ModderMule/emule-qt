@@ -68,6 +68,9 @@ private slots:
     void moveTo_takesAStarvedFileAndItsBufferToAnotherFolder();
     void moveTo_refusesWhileMoving();
     void aichRecovery_readsThePartOnAWorker();
+    void aichRecovery_noRoomForThePartEnds();
+    void aichRecovery_blockInMeanwhileIsLeftAlone();
+    void whenFlushed_runsWhenTheFileIsGone();
     void getNextRequestedBlock_basic();
     void httpRange_takesLargestGap();
     void httpRange_splitsAGapAnotherSourceIsIn();
@@ -524,6 +527,105 @@ void tst_PartFile::aichRecovery_readsThePartOnAWorker()
     QTRY_VERIFY(pf.isComplete(0, 2 * uint64(EMBLOCKSIZE) - 1));
     QVERIFY(pf.isComplete(3 * uint64(EMBLOCKSIZE), size - 1));
     QVERIFY(!pf.isComplete(2 * uint64(EMBLOCKSIZE), 3 * uint64(EMBLOCKSIZE) - 1));
+}
+
+// A block of the part only buffered and no room to write it: given up, not asked forever
+void tst_PartFile::aichRecovery_noRoomForThePartEnds()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/aichNoRoom");
+    QDir().mkpath(tempDir);
+    DownloadQueue dq;
+    DownloadQueue* const savedQueue = theApp.downloadQueue;
+    const bool savedCheck = thePrefs.checkDiskspace();
+    const auto savedFloor = thePrefs.minFreeDiskSpace();
+    theApp.downloadQueue = &dq;
+    const auto restore = qScopeGuard([&] {
+        theApp.downloadQueue = savedQueue;
+        thePrefs.setCheckDiskspace(savedCheck);
+        thePrefs.setMinFreeDiskSpace(savedFloor);
+    });
+    thePrefs.setCheckDiskspace(true);
+    thePrefs.setMinFreeDiskSpace(1000);
+    dq.setFreeSpaceProbe([](const QString&) { return std::optional<uint64>(1050); });
+
+    PartFileWriteThread writer;
+    theApp.partFileWriter = &writer;
+    const auto reset = qScopeGuard([] { theApp.partFileWriter = nullptr; });
+    PartFile pf;
+    pf.setFileSize(EMBLOCKSIZE * 4);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+    std::vector<uint8> data(100, 0xCD);
+    pf.writeToBuffer(100, data.data(), 0, 99, nullptr);
+    pf.aichRecoveryDataAvailable(0);   // was: endless recursion
+    QTest::qWait(50);
+    QVERIFY(pf.isInsufficient());
+    QVERIFY(!pf.isComplete(0, 99) || pf.totalGapSize() == EMBLOCKSIZE * 4 - 100);
+}
+
+// A block that comes in while the worker reads the part: that read says nothing about it
+void tst_PartFile::aichRecovery_blockInMeanwhileIsLeftAlone()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/aichMeanwhile");
+    QDir().mkpath(tempDir);
+    const uint32 size = EMBLOCKSIZE * 4;
+    QByteArray good(static_cast<qsizetype>(size), Qt::Uninitialized);
+    for (uint32 i = 0; i < size; ++i)
+        good[static_cast<qsizetype>(i)] = static_cast<char>(i % 251);
+
+    PartFileWriteThread writer;
+    theApp.partFileWriter = &writer;
+    const auto reset = qScopeGuard([] { theApp.partFileWriter = nullptr; });
+    PartFile pf;
+    pf.setFileSize(size);
+    pf.setTmpPath(tempDir);
+    QVERIFY(pf.createPartFile(tempDir));
+    AICHRecoveryHashSet& trusted = pf.aichRecoveryHashSet();
+    uint8 md4[16]{};
+    KnownFile::createHashFromMemory(reinterpret_cast<const uint8*>(good.constData()), size, md4, &trusted.m_hashTree);
+    QVERIFY(trusted.reCalculateHash(false));
+    pf.setFileHash(md4);   // one part: the file hash is the part hash
+
+    QByteArray bad = good;
+    bad[static_cast<qsizetype>(EMBLOCKSIZE) * 2 + 7] ^= 0x5A;
+    QFile part(pf.partDataPath());
+    QVERIFY(part.open(QIODevice::ReadWrite));
+    QCOMPARE(part.write(bad), qint64(size));
+    part.close();
+
+    // the read is done before the good block 2 is written, its answer comes after
+    pf.aichRecoveryDataAvailable(0);
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
+    const uint64 at = 2 * uint64(EMBLOCKSIZE);
+    pf.writeToBuffer(EMBLOCKSIZE, reinterpret_cast<const uint8*>(good.constData()) + at, at, at + EMBLOCKSIZE - 1, nullptr);
+    QTRY_VERIFY(pf.totalGapSize() == 0);
+    // was: the stale digest condemned the whole part again
+    for (int i = 0; i < 20; ++i) {
+        QTest::qWait(10);
+        QCOMPARE(pf.totalGapSize(), uint64{0});
+    }
+}
+
+// The caller's answer must not be lost with the file
+void tst_PartFile::whenFlushed_runsWhenTheFileIsGone()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/flushGone");
+    QDir().mkpath(tempDir);
+    PartFileWriteThread writer;
+    theApp.partFileWriter = &writer;
+    const auto reset = qScopeGuard([] { theApp.partFileWriter = nullptr; });
+    int ran = 0;
+    {
+        PartFile pf;
+        pf.setFileSize(1000);
+        pf.setTmpPath(tempDir);
+        QVERIFY(pf.createPartFile(tempDir));
+        std::vector<uint8> data(100, 0xCD);
+        pf.writeToBuffer(100, data.data(), 0, 99, nullptr);
+        pf.whenFlushed([&ran] { ++ran; });
+        QCOMPARE(ran, 0);
+    }
+    QTRY_COMPARE(ran, 1);
 }
 
 void tst_PartFile::getNextRequestedBlock_basic()

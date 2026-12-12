@@ -181,6 +181,8 @@ Ed3kShared::Ed3kShared(Ed3kSession& session, SharedFileSource& source, const QSt
 
 Ed3kShared::~Ed3kShared()
 {
+    if (m_compactStop)
+        m_compactStop->store(true);   // a copy of the hash cache running ends now
     stop();
 }
 
@@ -568,7 +570,7 @@ public:
         FileHash hashed = std::move(*m_done);
         // queued to the owner's thread ahead of the share list's hashingFinished
         QMetaObject::invokeMethod(
-            m_owner.data(),
+            QCoreApplication::instance(),
             [owner = m_owner, md4, path, mtimeMs, hashed = std::move(hashed)] {
                 if (owner)
                     owner->primeHash(md4, path, mtimeMs, hashed);
@@ -1566,7 +1568,7 @@ void Ed3kShared::pruneCacheLater()
     QThreadPool::globalInstance()->start([self, unlisted = std::move(unlisted)]() mutable {
         std::erase_if(unlisted, [](const auto& u) { return QFileInfo::exists(u.second); });
         QMetaObject::invokeMethod(
-            self.get(),
+            QCoreApplication::instance(),
             [self, gone = std::move(unlisted)] {
                 if (self)
                     self->onCachePruned(gone);
@@ -1683,6 +1685,7 @@ void Ed3kShared::compactHashes()
         return;
     // was: copied here, the start waited for it
     m_compacting = true;
+    m_compactStop = job->stop;
     QThreadPool::globalInstance()->start([self = QPointer<Ed3kShared>(this), job, src = hashesPath()] {
         const bool ok = copyLiveHashes(*job, src);
         QMetaObject::invokeMethod(
@@ -1709,7 +1712,7 @@ bool Ed3kShared::copyLiveHashes(Compaction& job, const QString& path)
     std::ranges::sort(job.live, {}, &Compaction::Value::from);
     for (Compaction::Value& v : job.live) {
         v.to = dst.pos();
-        if (!copyRange(src, v.from, v.len, dst))
+        if (job.stop->load(std::memory_order_relaxed) || !copyRange(src, v.from, v.len, dst))
             return false;
     }
     dst.close();

@@ -53,12 +53,12 @@ BackgroundFileWriter& BackgroundFileWriter::instance()
 
 void BackgroundFileWriter::write(const QString& path, QByteArray data, WriteFn fn)
 {
-    enqueue(path, Job{{}, std::move(data), {}, std::move(fn)});
+    enqueue(path, Job{.data = std::move(data), .fn = std::move(fn)});
 }
 
 void BackgroundFileWriter::writeProduced(const QString& path, ProduceFn produce, WriteFn fn)
 {
-    enqueue(path, Job{{}, {}, std::move(produce), std::move(fn)});
+    enqueue(path, Job{.produce = std::move(produce), .fn = std::move(fn)});
 }
 
 std::optional<QByteArray> BackgroundFileWriter::pending(const QString& path) const
@@ -73,7 +73,7 @@ std::optional<QByteArray> BackgroundFileWriter::pending(const QString& path) con
         else
             return std::nullopt;
     }
-    if (!job.removes.isEmpty())
+    if (job.removesPath)
         return std::nullopt;   // on its way out
     // made outside the lock: the worker goes on meanwhile
     return job.produce ? job.produce() : job.data;
@@ -94,8 +94,7 @@ void BackgroundFileWriter::removeLater(const QString& path, QStringList others)
             dropQueued(other);
         dropQueued(path);
     }
-    others.append(path);
-    enqueue(path, Job{std::move(others), {}, {}, {}});
+    enqueue(path, Job{.removes = std::move(others), .removesPath = true});
 }
 
 void BackgroundFileWriter::discardUnder(const QString& dir)
@@ -218,7 +217,7 @@ BackgroundFileWriter::Lane& BackgroundFileWriter::laneOf(const QString& path)
 const BackgroundFileWriter::Lane& BackgroundFileWriter::laneOf(const QString& path) const
 {
     // NNN.part, NNN.part.met and the source lists beside them
-    const qsizetype name = path.lastIndexOf(u'/') + 1;
+    const qsizetype name = std::max(path.lastIndexOf(u'/'), path.lastIndexOf(u'\\')) + 1;
     return m_lanes[path.indexOf(QLatin1String(".part"), name) >= 0 ? 1 : 0];
 }
 
@@ -252,16 +251,18 @@ void BackgroundFileWriter::run(Lane& lane)
         lane.writingJob = job;
         lane.dropped = false;
         bool ok = true;
-        if (job.removes.isEmpty()) {
-            ok = writeWithRetries(lock, lane, path, job);
-        } else {
+        if (QStringList removes = job.removes; job.removesPath || !removes.isEmpty()) {
+            if (job.removesPath)
+                removes.append(path);
             lock.unlock();
-            for (const QString& file : std::as_const(job.removes)) {
+            for (const QString& file : std::as_const(removes)) {
                 if (!QFile::remove(file) && QFile::exists(file))
                     logWarning(QStringLiteral("Cannot remove %1").arg(file));
             }
             lock.lock();
         }
+        if (!job.removesPath)
+            ok = writeWithRetries(lock, lane, path, job);
         // newer data queued meanwhile: that write decides
         if (ok || lane.dropped || m_jobs.contains(path))
             m_failed.erase(path);
@@ -302,9 +303,16 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
     Lane& lane = laneOf(path);
     {
         std::lock_guard lock(m_mutex);
-        const auto [it, added] = m_jobs.insert_or_assign(path, std::move(job));
-        if (added)
+        if (const auto it = m_jobs.find(path); it != m_jobs.end()) {
+            // what a removal queued before takes along still goes
+            for (const QString& other : std::as_const(it->second.removes))
+                if (!job.removes.contains(other))
+                    job.removes.append(other);
+            it->second = std::move(job);
+        } else {
+            m_jobs.emplace(path, std::move(job));
             lane.order.push_back(path);
+        }
         m_failed.erase(path);
     }
     lane.wake.notify_all();   // the worker: idle, or a retry of this path that can end

@@ -34,6 +34,8 @@ struct SearchChildRow {
     int64_t sourceCount = 0;   ///< sources that reported this name
     int64_t length = 0;
     int64_t bitrate = 0;
+
+    bool operator==(const SearchChildRow&) const = default;
 };
 
 /// Row data for one search result (SearchFile) in the results list.
@@ -103,6 +105,8 @@ struct SearchResultRow {
 
     /// Model-assigned identity, never 0. Child indexes carry it as internalId.
     quintptr uid = 0;
+
+    bool operator==(const SearchResultRow&) const = default;
 
     /// Nobody is known to have the file whole: no complete source, a torrent without
     /// seeders, a Kad file without sources. Never for kinds that state no counts.

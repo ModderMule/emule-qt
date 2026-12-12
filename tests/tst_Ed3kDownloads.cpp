@@ -811,6 +811,13 @@ void tst_Ed3kDownloads::aMovedPartFileGoesOnInItsNewFolder()
     QTRY_VERIFY(QFile::exists(d.info(a.root)->partPath + QStringLiteral(".met")));
     QVERIFY(!QFile::exists(oldPart + QStringLiteral(".met")));
 
+    // stopped while it moves: taken in all the same (was: "already moving" for good)
+    const QString third = QDir(db.path()).filePath(QStringLiteral("third"));
+    QCOMPARE(d.moveTo(a.root, third), QString());
+    d.stop();
+    QTRY_VERIFY(d.info(a.root)->partPath.startsWith(third + u'/'));
+    d.start();
+
     QSignalSpy done(&d, &Ed3kDownloads::completed);
     QVERIFY(d.resume(a.root));
     d.addSourceTo(a.root, sourceOf(a.session));

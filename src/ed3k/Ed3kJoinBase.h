@@ -615,8 +615,9 @@ protected:
                                 std::shared_ptr<std::atomic<int>> permille = {});
 
     /// "Move to" (#187): the part file @p src to @p dst on a worker (rename, else a copy
-    /// that fits; the source then goes). @p done on this thread, empty = moved; not at all
-    /// once stopped or destroyed. The caller writes its .met beside the new place.
+    /// that fits; the source then goes). @p done on this thread, empty = moved; also after a
+    /// stop (the move is not cut short: the caller must learn where the file is), not at all
+    /// once destroyed. The caller writes its .met beside the new place.
     /// @p permille: the copy so far, 0-1000.
     void relocateInBackground(const QString& src, const QString& dst, std::uint64_t dataSize,
                               std::function<void(QString error)> done,

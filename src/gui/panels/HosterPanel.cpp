@@ -972,8 +972,9 @@ void HosterPanel::applySources(const QCborMap& sources)
         for (const QCborValue& v : sources.value(it.key()).toArray()) {
             const Ed3kJobSource e = Ed3kJobSource::fromCbor(v.toMap());
             QTreeWidgetItem* child = existing.take(e.key);
+            if (!child || sortedByLiveColumn())
+                m_sortHold.hold();   // else the next child(i) sorts all rows, or each change moves one
             if (!child) {
-                m_sortHold.hold();   // else the next child(i) sorts all rows
                 child = new HosterRow(row);
                 child->setData(ColName, kItemIdRole, it.key());
                 child->setData(ColName, kSourceKeyRole, e.key);
@@ -992,8 +993,6 @@ void HosterPanel::applySources(const QCborMap& sources)
             child->setText(ColSource, e.addressText());
             child->setToolTip(ColSource, tip);
         }
-        if (!existing.isEmpty())
-            m_sortHold.hold();
         qDeleteAll(existing);
     }
 }
@@ -1003,14 +1002,15 @@ void HosterPanel::upsert(const QCborMap& item)
     const qint64 id = item.value(QStringLiteral("id")).toInteger();
     if (id == 0)
         return;
-    const qint64 oldPackage = m_items.value(id).value(QStringLiteral("packageId")).toInteger();
+    const QCborMap old = m_items.value(id);
+    const qint64 oldPackage = old.value(QStringLiteral("packageId")).toInteger();
     // an extraction that just ended wanting a password asks for one (not a refresh's rows)
     const bool askPassword = m_items.contains(id)
-        && m_items.value(id).value(QStringLiteral("reason")).toInteger() != kReasonUnpackPassword
+        && old.value(QStringLiteral("reason")).toInteger() != kReasonUnpackPassword
         && item.value(QStringLiteral("state")).toInteger() == kStateComplete
         && item.value(QStringLiteral("reason")).toInteger() == kReasonUnpackPassword;
     // the proxy download that moved last is the one the bottom bar tells about
-    if (const QCborMap old = m_items.value(id); item.value(QStringLiteral("viaProxy")).toBool() && !m_bulkFill
+    if (item.value(QStringLiteral("viaProxy")).toBool() && !m_bulkFill
         && (!old.value(QStringLiteral("viaProxy")).toBool()
             || old.value(QStringLiteral("state")) != item.value(QStringLiteral("state"))
             || old.value(QStringLiteral("reason")) != item.value(QStringLiteral("reason")))) {
@@ -1036,12 +1036,12 @@ void HosterPanel::upsert(const QCborMap& item)
         parent->setIcon(ColName, hoster);
     }
     QTreeWidgetItem* row = m_rows.value(id);
-    if (!row || row->parent() != parent)
+    if (!row || row->parent() != parent || (sortedByLiveColumn() && old != item))
         m_sortHold.hold();
     if (row && row->parent() != parent) {
         // moved between packages: take it out, put it back under the new parent
-        if (QTreeWidgetItem* old = row->parent())
-            old->removeChild(row);
+        if (QTreeWidgetItem* from = row->parent())
+            from->removeChild(row);
         else
             m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(row));
         if (parent)
@@ -2167,8 +2167,16 @@ void HosterPanel::updateSummaries()
     m_summaryTimer->setInterval(SortHold::paceMs(took.elapsed()));
 }
 
+bool HosterPanel::sortedByLiveColumn() const
+{
+    const int col = m_tree->sortColumn();
+    return col == ColProgress || col == ColSpeed || col == ColStatus;
+}
+
 void HosterPanel::updateBulkPackages()
 {
+    if (m_bulkPackages.size() > 1 && sortedByLiveColumn())
+        m_sortHold.hold();
     for (const qint64 id : std::exchange(m_bulkPackages, {}))
         updatePackage(id);
 }

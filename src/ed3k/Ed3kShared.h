@@ -398,11 +398,13 @@ private:
         std::vector<Value> live;   ///< by from
         qint64 srcSize = 0;        ///< of the file when listed: later values lie behind
         qint64 dead = 0;
+        std::shared_ptr<std::atomic<bool>> stop = std::make_shared<std::atomic<bool>>(false);
     };
     [[nodiscard]] static bool copyLiveHashes(Compaction& job, const QString& path);
     [[nodiscard]] static bool copyRange(QFile& src, qint64 from, qint64 len, QFile& dst);
     [[nodiscard]] bool takeCompacted(const Compaction& job);
     bool m_compacting = false;
+    std::shared_ptr<std::atomic<bool>> m_compactStop;   ///< of the job running, set at the end
     /// Free RAM below m_lowRamPercent (checked at most every few seconds).
     [[nodiscard]] bool lowRam();
     /// Values stored on disk leave RAM: after a hash run, or any time RAM is low.

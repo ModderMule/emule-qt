@@ -321,6 +321,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             std::vector<IPFilterEntry> v4;
             std::vector<IPFilterEntry6> v6;
             bool loaded = false;
+            bool modified = false;
         };
         auto parsed = std::make_shared<Parsed>();
         {
@@ -329,6 +330,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             tmp.loadFromDefaultFile(configDir);
             parsed->v4 = std::move(tmp.m_entries);
             parsed->v6 = std::move(tmp.m_entries6);
+            parsed->modified = tmp.m_modified;
         }
         QMetaObject::invokeMethod(qApp, [self, parsed, done = std::move(done)] {
             if (!self)
@@ -336,6 +338,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             self->removeAllFilters();
             self->m_entries = std::move(parsed->v4);
             self->m_entries6 = std::move(parsed->v6);
+            self->m_modified = parsed->modified;
             if (parsed->loaded) {
                 emit self->filterLoaded(self->entryCount());
                 emit self->filterChanged();

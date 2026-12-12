@@ -2254,13 +2254,17 @@ void DownloadQueue::onEntityAdded(PartFile* file)
     indexFile(file);
     if (file->isCandidate())
         ++m_candidates;
-    // To its place in the sorted list. The others may have changed since the last sort:
-    // process() sorts once for everything added by then.
-    const auto last = std::prev(m_items.end());
-    const auto place = std::upper_bound(m_items.begin(), last, file, [](const PartFile* a, const PartFile* b) {
-        return PartFile::rightFileHasHigherPrio(b, a);
-    });
-    std::rotate(place, last, m_items.end());
+    // To its place in the sorted list. The others may have changed since the last sort, so by
+    // hand: upper_bound is undefined then. process() sorts once for everything added by then.
+    auto place = m_items.begin();
+    for (auto end = std::prev(m_items.end()); place != end;) {
+        const auto mid = place + (end - place) / 2;
+        if (PartFile::rightFileHasHigherPrio(*mid, file))
+            end = mid;
+        else
+            place = std::next(mid);
+    }
+    std::rotate(place, std::prev(m_items.end()), m_items.end());
     m_visibleDirty = true;
     requestPrioritySort();
     if (file->isCandidate())

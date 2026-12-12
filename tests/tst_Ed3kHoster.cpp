@@ -3175,6 +3175,40 @@ private slots:
         QVERIFY(QDir(disk2).entryList(QDir::Files).filter(QStringLiteral(".hoster.part")).isEmpty());
     }
 
+    /// stopped while its file moves: the move is still taken in, the item goes on after the
+    /// restart from the new place (was: "moving" for good, the old path kept)
+    void move_stopMeanwhile_data()
+    {
+        QTest::addColumn<bool>("endsWhileStopped");
+        QTest::newRow("ends while stopped") << true;
+        QTest::newRow("started again at once") << false;
+    }
+    void move_stopMeanwhile()
+    {
+        QFETCH(bool, endsWhileStopped);
+        Rig r;
+        r.resolver.data = content(3 * 1024 * 1024 + 77);
+        r.resolver.breakAt = 1800 * 1024;
+        QVERIFY(r.start(true));
+        const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/mvs"));
+        QCOMPARE(ids.size(), 1);
+        const quint32 id = ids[0];
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->item(id)->done >= 1024 * 1024, 20000);
+        QVERIFY(r.state(id) != Ed3kHosterJoin::State::Complete);
+        const QString disk2 = r.tmp.filePath(QStringLiteral("disk2"));
+        QCOMPARE(r.join->moveTo(id, disk2), QString());
+        r.join->stop();
+        if (endsWhileStopped)
+            QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(r.join->item(id)->file).absolutePath(), QDir::cleanPath(disk2), 5000);
+        r.join->start();
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 30000);
+        QCOMPARE(r.join->item(id)->movePermille, -1);
+        QFile f(r.join->item(id)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
+        QVERIFY(QDir(disk2).entryList(QDir::Files).filter(QStringLiteral(".hoster.part")).isEmpty());
+    }
+
     /// a package's item goes into its own subfolder of the chosen folder (as a multi-file
     /// torrent does); the chosen folder is the temp dir, a restart finds the item one level down
     void move_packageGoesIntoSubfolder()

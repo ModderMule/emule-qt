@@ -1423,6 +1423,7 @@ private:
     /// The 16-byte hash alone: "asked, cannot serve".
     void sendAICHRefusal(const uint8* fileHash);
     static constexpr int kMaxAICHAnswersPending = 4;
+    static constexpr int kMaxAICHAnswersQueued = 64;   ///< of all peers, also those gone since
     int m_aichAnswersPending = 0;
 
     // -- Phase 3 — private helpers ------------------------------------------

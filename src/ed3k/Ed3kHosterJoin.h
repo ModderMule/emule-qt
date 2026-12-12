@@ -786,8 +786,8 @@ private:
     void vouch(Entry& e, std::uint64_t link, const ::ed3k::Root& root, bool aliasConfirmed);
     /// The bytes of a rootless @p e are bad (checksum): dropped, Failed (a mirror follows).
     void dropBadFile(Entry& e, const QString& type);
-    /// @p dir/@p name, or "name (n).ext" when taken
-    [[nodiscard]] static QString freePath(const QString& dir, const QString& name);
+    /// @p dir/@p name, or "name (n).ext" when there or in @p taken
+    [[nodiscard]] static QString freePath(const QString& dir, const QString& name, const QSet<QString>& taken = {});
     /// incoming, or incoming/<package>
     [[nodiscard]] QString destDirOf(const Item& it) const;
     /// Where archives wait for their unpack: <first temp>/hoster-archives/<package or "_">.

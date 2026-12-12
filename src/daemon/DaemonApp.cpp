@@ -825,7 +825,7 @@ bool DaemonApp::start()
     Ed3kDownloadsBridge::connectPushes(*m_ed3kDownloads, [this](const IpcMessage& msg) {
         if (m_ipcServer)
             m_ipcServer->broadcast(msg);
-    });
+    }, [this] { return m_ipcServer && m_ipcServer->hasSubscriber(IpcMsgType::PushEd3kDownloads); });
     // single transfer mode: torrent/usenet/hoster jobs joined with ed3k as Transfers rows
     SingleTransfer::setSession(m_ed3kSession.get(), [this](const IpcMessage& msg) {
         if (m_ipcServer)
@@ -1361,7 +1361,7 @@ bool DaemonApp::start()
             if (m_ipcServer)
                 m_ipcServer->broadcast(msg);
         });
-        m_linkGrabber->load();
+        m_linkGrabber->loadAsync();   // linkgrabber.json read on a worker
         // what the Add account dialogs offer: account plugins and favicons
         m_hosterCatalog = std::make_unique<ed3k::Ed3kHosterCatalog>(thePrefs.configDir());
         m_hosterCatalog->setResolver(resolver);
@@ -2227,7 +2227,10 @@ void DaemonApp::guardSavedTorrents()
     QThreadPool::globalInstance()->start([self = QPointer<DaemonApp>(this), stateDir = settings.stateDir,
                                           downloadDir = settings.downloadDir] {
         auto saved = std::make_shared<QList<bt::BtSavedTorrent>>(bt::BtSession::savedTorrents(stateDir, downloadDir));
-        QMetaObject::invokeMethod(self.data(), [self, saved] {
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, saved] {
             // started meanwhile: the session's own rows feed the guard
             if (self && !(self->m_btSession && self->m_btSession->isRunning()))
                 self->guardTorrents(*saved);

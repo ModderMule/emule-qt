@@ -69,7 +69,35 @@ private slots:
     void backgroundWriter_readFileSeesQueued();
     void backgroundWriter_retriesThenReportsFailure();
     void backgroundWriter_discardEndsRetries();
+    void backgroundWriter_writeAfterRemoveKeepsTheRemoval();
 };
+
+// removed, then written again before the writer got there: the .bak still goes
+void tst_StallWatchdog::backgroundWriter_writeAfterRemoveKeepsTheRemoval()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("a.json"));
+    const QString bak = path + QStringLiteral(".bak");
+    QVERIFY(BackgroundFileWriter::saveFile(path, "old"));
+    QVERIFY(BackgroundFileWriter::saveFile(bak, "older"));
+    std::binary_semaphore started{0}, go{0};
+    BackgroundFileWriter writer;
+    writer.write(dir.filePath(QStringLiteral("first")), "x", [&](const QString&, const QByteArray&) {
+        started.release();
+        go.acquire();
+        return true;
+    });
+    started.acquire();   // the worker is held: both below stay queued
+    writer.removeWithBak(path);
+    writer.write(path, "new", {});
+    QCOMPARE(writer.pending(path), std::optional<QByteArray>("new"));
+    go.release();
+    writer.flush();
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), QByteArray("new"));
+    QVERIFY(!QFile::exists(bak));
+}
 
 void tst_StallWatchdog::runningLoop_noReport()
 {

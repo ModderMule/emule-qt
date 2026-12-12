@@ -3,6 +3,7 @@
 ///        import from the platform QSettings store older builds wrote (issue #25).
 
 #include "app/UiState.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/DateTimeFormat.h"
 
 #include <QCoreApplication>
@@ -326,7 +327,9 @@ void tst_UiState::lowIdHintDisabled_survivesStaleSecondWindow()
         ticked.load(cfg.path());
         ticked.setLowIdHintDisabled(true);
     }
+    BackgroundFileWriter::instance().flush();   // another process wrote it
     stale.save();   // its exit save
+    BackgroundFileWriter::instance().flush();
     QVERIFY(stale.lowIdHintDisabled());
 
     UiState r;

@@ -6,6 +6,7 @@
 #include "ArchiveCopies.h"
 
 #include "prefs/Preferences.h"
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
 
 #include <QCoreApplication>
@@ -96,7 +97,7 @@ void discard(const QString& folder)
     if (!QFileInfo(folder).fileName().startsWith(kFolderPrefix))
         return;
     // gigabytes: off the core thread. Cut short by the end: the next run's sweep
-    QThreadPool::globalInstance()->start([folder] {
+    diskPool().start([folder] {
         if (!QDir(folder).removeRecursively())
             logWarning(QStringLiteral("Archive preview copy not deleted: %1").arg(folder));
     });

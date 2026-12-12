@@ -49,9 +49,7 @@ void emitCategories(YAML::Emitter& out, const QList<IndexerCategory>& categories
 
 QString IndexerCapsStore::directory()
 {
-    const QString dir = QDir(thePrefs.configDir()).filePath(QStringLiteral("Indexers"));
-    QDir().mkpath(dir);
-    return dir;
+    return QDir(thePrefs.configDir()).filePath(QStringLiteral("Indexers"));   // made by the writer
 }
 
 QString IndexerCapsStore::pathFor(const IndexerConfig& config)

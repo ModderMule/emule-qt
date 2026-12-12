@@ -3,6 +3,7 @@
 /// GetProxyCache (name, size, host, have, last use, pinned, seeded) and the row menu (Seed /
 /// Stop Seeding, Export Copy... only for a whole blob, Remove) sending ProxyCacheAction.
 
+#include "app/IpcClient.h"
 #include "panels/Ed3kProxyCacheView.h"
 
 #include "IpcMessage.h"
@@ -59,6 +60,7 @@ class tst_Ed3kProxyCacheView : public QObject {
 private slots:
     void rowsShowTheStore();
     void menuSendsActions();
+    void pushesOnlyWhileOnScreen();
 };
 
 void tst_Ed3kProxyCacheView::rowsShowTheStore()
@@ -130,6 +132,24 @@ void tst_Ed3kProxyCacheView::menuSendsActions()
     QCOMPARE(sent.at(2).fieldInt(0), 2);
     view.act(1, kLinkB, qint64(12) << 20);
     QCOMPARE(sent.at(3).fieldInt(0), 1);
+}
+
+void tst_Ed3kProxyCacheView::pushesOnlyWhileOnScreen()
+{
+    IpcClient ipc;
+    {
+        QWidget window;
+        auto* view = new Ed3kProxyCacheView(&window);
+        view->setIpcClient(&ipc);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(ipc.subscriptionMask() & Ipc::PushGroupHoster);
+        window.showMinimized();
+        QTRY_VERIFY(!(ipc.subscriptionMask() & Ipc::PushGroupHoster));
+        window.showNormal();
+        QTRY_VERIFY(ipc.subscriptionMask() & Ipc::PushGroupHoster);
+    }
+    QVERIFY(!(ipc.subscriptionMask() & Ipc::PushGroupHoster));   // gone: given back
 }
 
 QTEST_MAIN(tst_Ed3kProxyCacheView)

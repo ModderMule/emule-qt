@@ -7,6 +7,7 @@
 #include "files/PartFile.h"
 #include "files/PartFileWriteThread.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QFile>
 #include <QScopeGuard>
@@ -29,6 +30,7 @@ private slots:
     void job_writesItsChunksAndHashesTheParts();
     void job_thatCannotWriteHandsItsBytesBack();
     void stop_finishesWhatIsQueued();
+    void stop_aLaterJobIsStillWritten();
 
     // PartFile through the worker
     void asyncFlush_dataIsNotServableUntilItLanded();
@@ -183,6 +185,28 @@ void tst_PartFileWriteThread::stop_finishesWhatIsQueued()
 // PartFile through the worker
 // ---------------------------------------------------------------------------
 
+// asked to stop, then a job for a drive without a lane: was a thread nobody joined
+void tst_PartFileWriteThread::stop_aLaterJobIsStillWritten()
+{
+    const QString path = makeFile(QStringLiteral("late.part"), 1000);
+    quint64 token = 0;
+    {
+        PartFileWriteThread writer;
+        writer.requestStop();
+        PartFileWriteJob job;
+        job.token = token = PartFileWriteThread::nextToken();
+        job.partPath = path;
+        job.chunks.push_back({10, pattern(100, 7)});
+        writer.enqueue(std::move(job));
+        const auto result = writer.waitFor(token);
+        QVERIFY(result && result->written);
+    }
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly) && f.seek(10));
+    const auto want = pattern(100, 7);
+    QCOMPARE(f.read(100), QByteArray(reinterpret_cast<const char*>(want.data()), 100));
+}
+
 void tst_PartFileWriteThread::asyncFlush_dataIsNotServableUntilItLanded()
 {
     const QString dir = m_tmp.filePath(QStringLiteral("t1"));
@@ -329,6 +353,7 @@ void tst_PartFileWriteThread::writeFailure_keepsTheBuffer()
 
     // The .part vanishes under it (a pulled disk, a deleted temp directory).
     const QString partPath = pf.dataFilePath();
+    BackgroundFileWriter::instance().flush();   // the .part.met save is queued: not into the removal
     QVERIFY(QFile::remove(partPath));
     QVERIFY(QDir(dir).removeRecursively());
 

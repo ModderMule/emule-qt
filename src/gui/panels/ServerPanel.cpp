@@ -886,7 +886,8 @@ void ServerPanel::showEvent(QShowEvent* event)
 void ServerPanel::refreshMyInfo()
 {
     // pushes come several times a second: the page is made when somebody sees it
-    m_myInfoStale = !isVisible();
+    // (a minimized window's panel stays "visible"; m_poller refreshes on restore)
+    m_myInfoStale = !isVisible() || window()->isMinimized();
     if (m_myInfoStale)
         return;
     // Format Kad-style IP (first octet in MSB, same as QHostAddress) to dotted string

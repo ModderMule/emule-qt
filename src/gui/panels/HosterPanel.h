@@ -189,6 +189,9 @@ private:
     void updateFilterCounts();
     /// What the pushes left to sum: the packages of m_bulkPackages, the counts, the proxy line.
     void updateSummaries();
+    /// Sorted by Progress, Speed or Status: a push may move its row. One sort per burst then
+    /// (m_sortHold); per row the tree lays out again each time.
+    [[nodiscard]] bool sortedByLiveColumn() const;
     /// The favicon and server flag of @p host in @p row's Hoster column (none: empty host).
     void setHosterIcon(QTreeWidgetItem* row, const QString& host, bool force = false);
     /// Composes them again for rows of @p host (all: empty), when one came or flags toggled.

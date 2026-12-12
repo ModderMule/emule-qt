@@ -353,6 +353,58 @@ private slots:
         QCOMPARE(b.addedPaused, (QList<bool>{true, false}));
     }
 
+    /// loadAsync(): links added while the read is out keep their ids, saved ones that clash
+    /// get new ones; a save() before the read is back reads first (nothing lost)
+    void loadAsyncKeepsNewLinks()
+    {
+        QTemporaryDir tmp;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("a.mkv"))}, {});
+            g.add({link(QStringLiteral("b.mkv"))}, {});
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.loadAsync();
+            g.add({link(QStringLiteral("c.mkv"))}, {});
+            const quint32 cId = byName(g, QStringLiteral("c.mkv"))->id;
+            QTRY_COMPARE(g.links().size(), 3);
+            QCOMPARE(byName(g, QStringLiteral("c.mkv"))->id, cId);
+            QSet<quint32> ids, pkgs;
+            for (const auto& k : g.links()) {
+                ids.insert(k.id);
+                pkgs.insert(k.packageId);
+            }
+            QCOMPARE(ids.size(), 3);
+            QCOMPARE(pkgs.size(), 3);
+            QCOMPARE(g.packages().size(), 3);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.loadAsync();
+            g.add({link(QStringLiteral("d.mkv"))}, {});
+            g.save();   // shutdown before the read came back
+            QCOMPARE(g.links().size(), 4);
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        g.load();
+        QCOMPARE(g.links().size(), 4);
+        for (const char* n : {"a.mkv", "b.mkv", "c.mkv", "d.mkv"})
+            QVERIFY(byName(g, QString::fromLatin1(n)));
+    }
+
     /// "Download to": kept with the package (over a load too), handed on at Start Downloads;
     /// a later add with a folder moves the package there
     void packageDownloadDir()

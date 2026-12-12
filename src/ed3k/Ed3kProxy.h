@@ -339,6 +339,7 @@ private:
     QByteArray m_budgetSaved;   ///< JSON last queued
     /// free bytes of the store's disk, read on a worker (§10.1 floor); none read yet: enough
     std::uint64_t m_diskFree = std::numeric_limits<std::uint64_t>::max();
+    std::optional<QString> m_diskFreeReading;   ///< the folder a read is out for (a hung mount: one at most)
     void readDiskFree();
     [[nodiscard]] QString budgetPath() const;
     bool m_budgetLocked = false;   ///< its file could not be read yet

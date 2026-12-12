@@ -9,6 +9,7 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -16,10 +17,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 namespace eMule::ed3k {
 
@@ -77,12 +82,18 @@ Ed3kLinkGrabber::Ed3kLinkGrabber(const QString& configDir, QObject* parent)
     connect(&m_emit, &QTimer::timeout, this, [this] { emit changed(std::exchange(m_delta, {})); });
     m_save.setSingleShot(true);
     m_save.setInterval(kSaveMs);
-    connect(&m_save, &QTimer::timeout, this, &Ed3kLinkGrabber::save);
+    // held while loadAsync() reads: a write now would drop the saved list
+    connect(&m_save, &QTimer::timeout, this, [this] {
+        if (m_loading)
+            m_saveHeld = true;
+        else
+            save();
+    });
 }
 
 Ed3kLinkGrabber::~Ed3kLinkGrabber()
 {
-    if (m_save.isActive())
+    if (m_save.isActive() || m_saveHeld)
         save();
 }
 
@@ -509,55 +520,38 @@ void Ed3kLinkGrabber::load()
     if (m_loaded)
         return;
     m_loaded = true;
-    const auto raw = BackgroundFileWriter::readFile(file());   // a queued save is newer
-    if (!raw)
+    adopt(readSaved(file()));
+}
+
+void Ed3kLinkGrabber::loadAsync()
+{
+    if (m_loaded)
         return;
-    const QJsonObject root = QJsonDocument::fromJson(*raw).object();
-    for (const QJsonValue& v : root.value(QStringLiteral("packages")).toArray()) {
-        const QJsonObject o = v.toObject();
-        Package p;
-        p.id = quint32(o.value(QStringLiteral("id")).toInteger());
-        p.name = cleanName(o.value(QStringLiteral("name")).toString());
-        for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
-            p.passwords << pw.toString();
-        p.source = o.value(QStringLiteral("source")).toString();
-        p.added = o.value(QStringLiteral("added")).toInteger();
-        p.paused = o.value(QStringLiteral("paused")).toBool(false);
-        p.destDir = o.value(QStringLiteral("destDir")).toString();
-        if (p.id == 0 || m_packages.contains(p.id))
-            continue;
-        m_packages[p.id] = p;
-        m_nextPackage = std::max(m_nextPackage, p.id + 1);
-    }
-    for (const QJsonValue& v : root.value(QStringLiteral("links")).toArray()) {
-        const QJsonObject o = v.toObject();
-        Link k;
-        k.id = quint32(o.value(QStringLiteral("id")).toInteger());
-        k.packageId = quint32(o.value(QStringLiteral("pkg")).toInteger());
-        k.url = o.value(QStringLiteral("url")).toString();
-        k.name = o.value(QStringLiteral("name")).toString();
-        k.host = o.value(QStringLiteral("host")).toString();
-        k.size = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("size")).toInteger()));
-        const int st = o.value(QStringLiteral("status")).toInt(int(Status::Unknown));
-        // a check that ran when the core stopped: not known
-        k.status = st == int(Status::Online) || st == int(Status::Offline) ? Status(st) : Status::Unknown;
-        k.enabled = o.value(QStringLiteral("enabled")).toBool(true);
-        k.autoNamed = o.value(QStringLiteral("autoNamed")).toBool(false);
-        if (k.id == 0 || k.url.isEmpty() || !m_packages.contains(k.packageId) || m_byUrl.contains(k.url)
-            || int(m_links.size()) >= kMaxLinks)
-            continue;
-        m_links[k.id] = k;
-        m_byUrl.insert(k.url, k.id);
-        m_nextLink = std::max(m_nextLink, k.id + 1);
-    }
-    dropEmptyPackages();
-    touchAll();
-    m_save.stop();   // nothing new to write
+    m_loaded = true;
+    m_loading = true;
+    const quint64 gen = ++m_loadGen;
+    QPointer<Ed3kLinkGrabber> self(this);
+    QThreadPool::globalInstance()->start([self, gen, path = file()] {
+        auto saved = std::make_shared<Saved>(readSaved(path));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, saved] {
+            if (!self || !self->m_loading || gen != self->m_loadGen)
+                return;
+            self->m_loading = false;
+            self->adopt(std::move(*saved));
+        }, Qt::QueuedConnection);
+    });
 }
 
 void Ed3kLinkGrabber::save()
 {
+    if (m_loading) {
+        // shutdown before the read came back: read here, the worker's result dropped
+        m_loading = false;
+        ++m_loadGen;
+        adopt(readSaved(file()));
+    }
     m_save.stop();
+    m_saveHeld = false;
     QJsonArray pkgs;
     for (const auto& [id, p] : m_packages)
         pkgs.append(QJsonObject{{QStringLiteral("id"), qint64(id)},
@@ -593,6 +587,82 @@ void Ed3kLinkGrabber::save()
 }
 
 // ---- private ----
+
+Ed3kLinkGrabber::Saved Ed3kLinkGrabber::readSaved(const QString& path)
+{
+    Saved out;
+    const auto raw = BackgroundFileWriter::readFile(path);   // a queued save is newer
+    if (!raw)
+        return out;
+    const QJsonObject root = QJsonDocument::fromJson(*raw).object();
+    for (const QJsonValue& v : root.value(QStringLiteral("packages")).toArray()) {
+        const QJsonObject o = v.toObject();
+        Package p;
+        p.id = quint32(o.value(QStringLiteral("id")).toInteger());
+        p.name = cleanName(o.value(QStringLiteral("name")).toString());
+        for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
+            p.passwords << pw.toString();
+        p.source = o.value(QStringLiteral("source")).toString();
+        p.added = o.value(QStringLiteral("added")).toInteger();
+        p.paused = o.value(QStringLiteral("paused")).toBool(false);
+        p.destDir = o.value(QStringLiteral("destDir")).toString();
+        out.packages.push_back(std::move(p));
+    }
+    for (const QJsonValue& v : root.value(QStringLiteral("links")).toArray()) {
+        const QJsonObject o = v.toObject();
+        Link k;
+        k.id = quint32(o.value(QStringLiteral("id")).toInteger());
+        k.packageId = quint32(o.value(QStringLiteral("pkg")).toInteger());
+        k.url = o.value(QStringLiteral("url")).toString();
+        k.name = o.value(QStringLiteral("name")).toString();
+        k.host = o.value(QStringLiteral("host")).toString();
+        k.size = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("size")).toInteger()));
+        const int st = o.value(QStringLiteral("status")).toInt(int(Status::Unknown));
+        // a check that ran when the core stopped: not known
+        k.status = st == int(Status::Online) || st == int(Status::Offline) ? Status(st) : Status::Unknown;
+        k.enabled = o.value(QStringLiteral("enabled")).toBool(true);
+        k.autoNamed = o.value(QStringLiteral("autoNamed")).toBool(false);
+        out.links.push_back(std::move(k));
+    }
+    return out;
+}
+
+void Ed3kLinkGrabber::adopt(Saved saved)
+{
+    // grabbed while the read was out: those keep their ids, saved ones taken get new ones
+    const bool fresh = m_packages.empty() && m_links.empty();
+    for (const Package& p : saved.packages)
+        m_nextPackage = std::max(m_nextPackage, p.id + 1);
+    for (const Link& k : saved.links)
+        m_nextLink = std::max(m_nextLink, k.id + 1);
+    QHash<quint32, quint32> pkgIds;   // saved -> now
+    for (Package& p : saved.packages) {
+        if (p.id == 0 || pkgIds.contains(p.id))
+            continue;
+        const quint32 savedId = p.id;
+        if (m_packages.contains(p.id))
+            p.id = m_nextPackage++;
+        pkgIds.insert(savedId, p.id);
+        m_packages[p.id] = std::move(p);
+    }
+    for (Link& k : saved.links) {
+        const auto pkg = pkgIds.constFind(k.packageId);
+        if (k.id == 0 || k.url.isEmpty() || pkg == pkgIds.cend() || m_byUrl.contains(k.url)
+            || int(m_links.size()) >= kMaxLinks)
+            continue;
+        k.packageId = *pkg;
+        if (m_links.contains(k.id))
+            k.id = m_nextLink++;
+        m_byUrl.insert(k.url, k.id);
+        m_links[k.id] = std::move(k);
+    }
+    dropEmptyPackages();
+    touchAll();
+    if (fresh && !m_saveHeld)
+        m_save.stop();   // nothing new to write
+    else if (std::exchange(m_saveHeld, false))
+        save();
+}
 
 void Ed3kLinkGrabber::onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev)
 {

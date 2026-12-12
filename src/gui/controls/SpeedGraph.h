@@ -5,7 +5,6 @@
 
 #include <QPixmap>
 #include <QRgb>
-#include <QTimer>
 #include <QWidget>
 
 #include <deque>
@@ -68,7 +67,6 @@ private:
     std::pair<QRgb, QRgb> m_curveColors;   ///< upload, download in m_curves
 
     // Scrolling grid
-    QTimer m_gridTimer;
     int m_gridXOffset = 0;
 };
 

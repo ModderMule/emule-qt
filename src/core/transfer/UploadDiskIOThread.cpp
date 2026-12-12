@@ -336,8 +336,6 @@ void UploadDiskIOThread::releaseFile(const QString& path)
     std::vector<std::shared_ptr<Reader>> open;
     {
         std::lock_guard lock(m_readerMutex);
-        std::erase_if(m_readers, [&](const auto& kv) { return kv.second->path == path; });
-        m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
         const uint64 now = getTickCount();
         std::erase_if(m_releasedPaths, [now](const auto& kv) { return kv.second <= now; });
         m_releasedPaths[path] = now + kReleaseHoldMs;
@@ -350,6 +348,9 @@ void UploadDiskIOThread::releaseFile(const QString& path)
                 open.push_back(reader);
             return false;
         });
+        // after `open` holds them: the last reference gone here would close the file under the lock
+        std::erase_if(m_readers, [&](const auto& kv) { return kv.second->path == path; });
+        m_haveReaders.store(!m_readers.empty() || !m_closing.empty());
     }
 #ifndef Q_OS_WIN
     // Open or being read does not stop a rename or delete here: run() closes them, no wait

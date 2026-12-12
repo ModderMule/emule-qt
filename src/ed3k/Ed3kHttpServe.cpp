@@ -501,9 +501,12 @@ bool Ed3kHttpServe::serveFromDisk(std::unique_ptr<Pending>& p, const Member& m, 
             p->responder.write(headersOf(lines + "Content-Length: " + QByteArray::number(qulonglong(len)) + "\r\n"), code);
             return;
         }
-        auto* device = new PrefetchFileDevice(std::move(file), qint64(len), std::move(data), m_session.readPool(path));
+        auto* device = new PrefetchFileDevice(std::move(file), qint64(len), std::move(data), m_session.readPool(path), this);
         device->open(QIODevice::ReadOnly);
         p->responder.write(device, headersOf(lines), code);
+        // Qt unparents what it takes; a client gone before: not taken, it leaked with its file
+        if (device->parent() == this)
+            device->deleteLater();
     });
     return true;
 }

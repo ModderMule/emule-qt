@@ -598,7 +598,6 @@ private:
     // pollSpeedHistory(). m_speedSeq/m_speedEpoch say which slice of the daemon's
     // history the widget currently holds.
     SpeedGraph* m_speedGraph = nullptr;
-    QTimer* m_speedHistoryTimer = nullptr;
     quint32 m_speedSeq = 0;
     quint32 m_speedEpoch = 0;
 

@@ -413,8 +413,8 @@ public:
     /// @p verifyToo: also with nothing buffered, for changed parts that wait for a check.
     void flushBufferAsync(bool verifyToo = false);
     /// @p then once what is buffered is on disk (flushBufferAsync, no wait); at once when
-    /// nothing is. A failed write, no room or a move: as it is then. Not at all once the
-    /// file is gone.
+    /// nothing is. A failed write, no room or a move: as it is then. File gone meanwhile:
+    /// after that, so @p then looks the file up instead of holding it.
     void whenFlushed(std::function<void()> then);
     void applyFlushResult(PartFileWriteResult& result, bool forceICH = false, bool noAICH = false);
     [[nodiscard]] bool isFlushPending() const { return m_flushToken != 0; }
@@ -865,7 +865,15 @@ private:
     void settleFlush(bool asIs);
     /// aichRecoveryDataAvailable() on a worker: the part read and hashed with the geometry
     /// of its recovery node; nullptr tree: unreadable.
-    void aichRecoveryHashed(uint32 partNumber, std::shared_ptr<AICHHashTree> tree, const PartDigest& digest);
+    /// @p missing: blockGaps() at the read.
+    void aichRecoveryHashed(uint32 partNumber, std::shared_ptr<AICHHashTree> tree, const PartDigest& digest,
+                            const std::vector<uint64>& missing);
+    /// aichRecoveryDataAvailable(); @p flushes: waited for that many already
+    void recoverWithAICH(uint32 partNumber, int flushes);
+    /// Bytes of the range still buffered or with the disk worker.
+    [[nodiscard]] bool hasUnwrittenData(uint64 start, uint64 end) const;
+    /// Bytes missing in each EMBLOCKSIZE block of the part.
+    [[nodiscard]] std::vector<uint64> blockGaps(uint64 partStart, uint64 partLen) const;
     /// relocate()'s copy on a worker, once no write is out.
     void startRelocateThread(const QString& target, const QString& metName);
     /// moveTo() worker done: switch to the new place (ok) and resume as before. Also

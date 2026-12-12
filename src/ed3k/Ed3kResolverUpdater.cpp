@@ -50,6 +50,7 @@ Ed3kResolverUpdater::~Ed3kResolverUpdater()
         if (t) {
             t->disconnect(this);
             t->wait();
+            delete t;   // its deleteLater() was in the handler just cut off
         }
 }
 
@@ -327,11 +328,14 @@ void Ed3kResolverUpdater::onZipDone(bool ok)
     }
     auto zi = std::make_shared<Ed3kJdResolver::ZipInfo>();
     QThread* t = QThread::create([path, zi] { *zi = Ed3kJdResolver::readZipInfo(path); });
-    m_zipCheck = t;
+    if (QThread* old = std::exchange(m_zipCheck, t))
+        m_oldReads.append(old);   // of a fetch stopped meanwhile (setDir)
     const quint64 gen = m_checkGen;
     connect(t, &QThread::finished, this, [this, t, path, zi, gen] {
         t->deleteLater();
-        m_zipCheck = nullptr;
+        if (m_zipCheck == t)
+            m_zipCheck = nullptr;
+        m_oldReads.removeOne(t);
         if (gen == m_checkGen)   // else stopped meanwhile (off, another folder)
             onZipChecked(path, *zi);
     });

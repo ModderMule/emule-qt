@@ -192,6 +192,7 @@ struct Ed3kHosterJoin::Entry {
     std::uint64_t link = 0;              ///< the core's link; 0 = none yet
     std::set<std::uint64_t> have;        ///< verified block offsets (rooted), written
     std::set<std::uint64_t> writing;     ///< verified block offsets queued to write (rooted)
+    quint32 proxyLosses = 0;   ///< proxy pieces thrown away: a write begun before does not count
     std::uint64_t writeGen = 0;          ///< dropWrites() count: writes of an earlier one are void
     std::optional<std::uint32_t> search; ///< §4 lookup running
     Ed3kResolver::TaskId task = 0;       ///< the resolver task of this item's link
@@ -843,7 +844,8 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, 
         }
         changed(*e);
         save();
-        if (std::exchange(e->resumeAfterMove, false))
+        // stopped meanwhile: finishStart() resumes it
+        if (m_started && std::exchange(e->resumeAfterMove, false))
             resume(id);
     };
     e->moving = true;
@@ -4351,7 +4353,8 @@ void Ed3kHosterJoin::learnSites(const QStringList& sites)
 void Ed3kHosterJoin::publishShared(Entry& e)
 {
     auto* eng = m_session.engine();
-    if (!eng || !e.root)
+    // stopped: start() publishes
+    if (!m_started || !eng || !e.root)
         return;
     const qint64 now = nowMs();
     const auto t = m_session.now();
@@ -4868,11 +4871,18 @@ void Ed3kHosterJoin::finishStart()
     // volumes deleted after unpacking: their links go out below with the rest
     loadDeleted();
     for (auto& [id, e] : m_items) {
+        // its move ended while stopped
+        const bool moved = !e->moving && std::exchange(e->resumeAfterMove, false);
         switch (e->item.state) {
-        case State::Complete:
         case State::Paused:
-        case State::Gone:
         case State::Failed:
+            if (moved) {
+                e->tries = 0;
+                begin(*e);
+            }
+            break;
+        case State::Complete:
+        case State::Gone:
             break;
         case State::NoResolver:
             // not ready last run (e.g. Java not found yet): try again
@@ -5136,11 +5146,11 @@ void Ed3kHosterJoin::retryNotReady()
 }
 
 
-QString Ed3kHosterJoin::freePath(const QString& dir, const QString& name)
+QString Ed3kHosterJoin::freePath(const QString& dir, const QString& name, const QSet<QString>& taken)
 {
     const QFileInfo base(name);
     QString to = QDir(dir).filePath(name);
-    for (int n = 1; QFileInfo::exists(to) && n < 1000; ++n)
+    for (int n = 1; (taken.contains(to) || QFileInfo::exists(to)) && n < 1000; ++n)
         to = QDir(dir).filePath(base.completeSuffix().isEmpty()
                                     ? QStringLiteral("%1 (%2)").arg(argStr(base.baseName()), argStr(n))
                                     : QStringLiteral("%1 (%2).%3").arg(argStr(base.baseName()), argStr(n), argStr(base.completeSuffix())));
@@ -5415,7 +5425,7 @@ void Ed3kHosterJoin::onDeletedEnded(const DeletedFile& f)
 void Ed3kHosterJoin::releaseArchives()
 {
     QSet<QString> targets;
-    std::vector<std::function<void(const QString&)>> moved;   // renamed: told after the walk
+    std::vector<std::function<void(const QString&, bool)>> moved;   // renamed: told after the walk
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.item.state != State::Complete || e.item.retired || e.moving
@@ -5425,15 +5435,13 @@ void Ed3kHosterJoin::releaseArchives()
         const QString dir = destDirOf(e.item);
         QDir().mkpath(dir);
         const QString from = e.item.file;
-        QString to = freePath(dir, QFileInfo(from).fileName());
         // copies of this run are not there yet: no two to one name
-        for (int n = 1; targets.contains(to); ++n)
-            to = freePath(dir, QStringLiteral("%1 (%2).%3").arg(QFileInfo(from).completeBaseName()).arg(n).arg(QFileInfo(from).suffix()));
+        const QString to = freePath(dir, QFileInfo(from).fileName(), targets);
         targets.insert(to);
         const bool held = e.item.unverified && m_hold;
         if (held)
             m_hold({to}, true);
-        const auto done = [this, item = e.item.id, from, to, held](const QString& error) {
+        const auto done = [this, item = e.item.id, from, to, held](const QString& error, bool saves) {
             Entry* e = find(item);
             if (e) {
                 e->moving = false;
@@ -5457,7 +5465,8 @@ void Ed3kHosterJoin::releaseArchives()
             if (!e)
                 return;
             changed(*e);
-            save();
+            if (saves)
+                save();
             if (const auto del = std::exchange(e->removeAfterMove, std::nullopt))
                 remove(item, *del);
         };
@@ -5470,10 +5479,10 @@ void Ed3kHosterJoin::releaseArchives()
         e.moveProgress = std::make_shared<std::atomic<int>>(0);
         e.item.movePermille = 0;
         changed(e);
-        relocateInBackground(from, to, e.item.size, done, e.moveProgress);
+        relocateInBackground(from, to, e.item.size, [done](const QString& error) { done(error, true); }, e.moveProgress);
     }
     for (const auto& done : moved)
-        done({});
+        done({}, false);   // saved once below
     save();
 }
 
@@ -5487,7 +5496,8 @@ void Ed3kHosterJoin::shareDone(Entry& e)
 {
     // the values are needed once only: the engine keeps its own copy
     const ffi::Bytes blocks = std::exchange(e.blocks, {});
-    if (!m_prefs.shareFiles || e.item.unverified || !e.root || e.item.size == 0 || sharedElsewhere(*e.root))
+    // stopped (a move ended after it): the share list has the file
+    if (!m_started || !m_prefs.shareFiles || e.item.unverified || !e.root || e.item.size == 0 || sharedElsewhere(*e.root))
         return;
     // more than one block: no values, no serving (§7.2); eD2K's hash brings them
     if (blocks.empty() && e.item.size > kBlock)
@@ -5919,13 +5929,16 @@ void Ed3kHosterJoin::onProxyBlock(quint32 id, quint64 offset, const QByteArray& 
         return;
     if (rooted)
         e->writing.insert(offset);
-    writeAt(*e, offset, data, [this, offset, rooted, n = std::uint64_t(data.size())](Entry& e) {
+    writeAt(*e, offset, data, [this, offset, rooted, losses = e->proxyLosses, n = std::uint64_t(data.size())](Entry& e) {
         if (rooted)
             e.writing.erase(offset);
         // rooted meanwhile (onProxyVerified): done is counted from have now
         if (e.item.state == State::Complete || (rooted ? e.have.contains(offset) : bool(e.root)))
             return;
-        e.item.done += n;
+        if (!rooted && losses != e.proxyLosses && m_buyer)
+            e.item.done = m_buyer->bytesHere(e.item.id);   // maybe of a piece thrown away meanwhile
+        else
+            e.item.done += n;
         // was: peerBytes; proxy pieces apart (Statistics › Hoster)
         count(&HosterCounters::proxyBytes, n);
         touch(e);
@@ -5941,6 +5954,7 @@ void Ed3kHosterJoin::onProxyLost(quint32 id, const QList<quint32>& pieces)
     Entry* e = find(id);
     if (!e || e->item.state == State::Complete)
         return;
+    ++e->proxyLosses;
     for (const quint32 i : pieces)
         for (std::uint64_t k = 0; k < Ed3kProxyPlan::kPiece / kBlock; ++k)
             e->have.erase(std::uint64_t(i) * Ed3kProxyPlan::kPiece + k * kBlock);

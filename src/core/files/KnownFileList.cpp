@@ -86,8 +86,11 @@ void KnownFileList::initAsync(const QString& configDir, QObject* context, std::f
         const bool ok = readKnownFiles(configDir, *records);
         const QString cancelledPath = configDir + QStringLiteral("/cancelled.met");
         auto cancelled = std::make_shared<DownloadHistory::Contents>(DownloadHistory::read(cancelledPath, remembered));
-        QMetaObject::invokeMethod(ctx.data() ? ctx.data() : QCoreApplication::instance(),
-                                  [ctx, life, this, records, ok, cancelled, cancelledPath, done = std::move(done)] {
+        // to the app, not to the context: that may go while this posts
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [ctx, life, this, records, ok, cancelled, cancelledPath, done = std::move(done)] {
             if (!ctx || life.expired())
                 return;   // list or its owner gone (shutdown mid-load)
             m_loading = false;

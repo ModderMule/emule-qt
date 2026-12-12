@@ -582,8 +582,10 @@ constexpr const char* kSinkSuffix[SinkCount] = {".log", "_Verbose.log", "_Kad.lo
 
 // Write lock to open/close, read lock to write a line: each LogFile has its own
 // mutex, so threads logging to different files never wait on each other.
-QReadWriteLock s_sinkLock;
-LogFile s_sinks[SinkCount];   ///< SinkLog: non-debug lines; SinkVerbose: debug lines of the rest
+// Both leaked: the detached worker may still sit in a write when the statics go.
+QReadWriteLock& s_sinkLock = *new QReadWriteLock;
+/// SinkLog: non-debug lines; SinkVerbose: debug lines of the rest
+std::array<LogFile, SinkCount>& s_sinks = *new std::array<LogFile, SinkCount>;
 std::atomic_bool s_sinkEnabled = false;
 
 void closeSinksLocked()
@@ -610,7 +612,7 @@ void sinkQueueRun(SinkQueue* q)
 {
     std::unique_lock lock(q->mutex);
     for (;;) {
-        q->wake.wait(lock, [q] { return !q->lines.empty(); });
+        q->wake.wait(lock, [q] { return !q->lines.empty() || q->dropped > 0; });
         std::deque<std::pair<Sink, QByteArray>> batch;
         batch.swap(q->lines);
         q->bytes = 0;
@@ -628,7 +630,7 @@ void sinkQueueRun(SinkQueue* q)
                 s_sinks[SinkLog].append(LogFile::format({}, QStringLiteral("%1 log lines dropped: disk too slow").arg(dropped)));
             for (int i = 0; i < SinkCount; ++i)
                 if (touched[std::size_t(i)])
-                    s_sinks[i].flush();
+                    s_sinks[std::size_t(i)].flush();
         }
         batch.clear();
         lock.lock();
@@ -644,8 +646,8 @@ SinkQueue& sinkQueue()
         auto* q = new SinkQueue;
         std::thread(sinkQueueRun, q).detach();
         std::atexit([] {
+            s_sinkEnabled = false;   // what is queued still goes out
             flushLogFileSink(1000);
-            s_sinkEnabled = false;   // s_sinks goes next
         });
         return q;
     }();
@@ -659,7 +661,7 @@ void flushLogFileSink(int timeoutMs)
     SinkQueue& q = sinkQueue();
     std::unique_lock lock(q.mutex);
     q.drained.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                       [&q] { return q.lines.empty() && !q.writing; });
+                       [&q] { return q.lines.empty() && q.dropped == 0 && !q.writing; });
 }
 
 void applyLogFileSink(const QString& dir, const QString& baseName,
@@ -678,7 +680,7 @@ void applyLogFileSink(const QString& dir, const QString& baseName,
         const QString base = QDir(dir).filePath(baseName);
         for (int i = 0; i < SinkCount && failedPath.isEmpty(); ++i) {
             const QString path = base + QLatin1StringView(kSinkSuffix[i]);
-            if (!s_sinks[i].create(path, maxSize))
+            if (!s_sinks[std::size_t(i)].create(path, maxSize))
                 failedPath = path;
         }
         s_sinkEnabled = failedPath.isEmpty();

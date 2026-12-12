@@ -365,7 +365,7 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         for (int i = 1; i < thePrefs.categoryCount(); ++i) {
             const QString title = thePrefs.category(i).title;
             cats.insert(title, QJsonObject{{s("name"), title},
-                                           {s("savePath"), QDir::toNativeSeparators(thePrefs.incomingDirForCategory(i))}});
+                                           {s("savePath"), QDir::toNativeSeparators(incomingDirOf(i))}});
         }
         return json(QJsonDocument(cats));
     }

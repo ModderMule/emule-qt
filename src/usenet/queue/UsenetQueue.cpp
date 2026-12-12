@@ -14,6 +14,7 @@
 #include "app/AppContext.h"
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
+#include "utils/DiskPool.h"
 #include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
@@ -67,6 +68,13 @@ constexpr int kMaxWriteFailures = 3;
 constexpr int kDiskCheckIntervalMs = 2000;
 /// A work folder on its way out (releaseWorkDir)
 constexpr QLatin1StringView kRemovingSuffix{".removing"};
+/// Marks the work folders this run put aside: start()'s sweep leaves them to deleteWorkDir(),
+/// an extraction may still read them.
+const QString& runTag()
+{
+    static const QString tag = u'.' + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    return tag;
+}
 
 /// How far above the floor space has to climb before the queue starts again.
 /// Without it a release resumes, writes one article, drops back under the floor
@@ -223,7 +231,8 @@ void UsenetQueue::start()
     QThreadPool::globalInstance()->start([root = thePrefs.usenetTempDir()] {
         const QDir dir(root);
         for (const QString& name : dir.entryList({u'*' + kRemovingSuffix}, QDir::Dirs | QDir::NoDotAndDotDot))
-            removeDirTree(dir.filePath(name));
+            if (!name.endsWith(runTag() + kRemovingSuffix))
+                removeDirTree(dir.filePath(name));
     });
 
     // The counter is process-wide and monotonic, so the first tick's delta must
@@ -5924,9 +5933,12 @@ void UsenetQueue::refreshDiskState(bool force)
     }
     if (std::exchange(m_diskProbing, true))
         return;
-    QThreadPool::globalInstance()->start([self = QPointer(this), dir, gen = m_diskProbeGen] {
+    diskPool().start([self = QPointer(this), dir, gen = m_diskProbeGen] {
         const DiskProbe probe = probeDisk(dir);
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, dir, gen, probe] {
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [self, dir, gen, probe] {
             if (!self)
                 return;
             self->m_diskProbing = false;
@@ -6008,9 +6020,12 @@ bool UsenetQueue::itemDiskBlocked(const ItemRuntime& rt)
         if (first) {
             room.blocked = rootBlocked(probeDisk(root));
         } else if (!std::exchange(room.probing, true)) {
-            QThreadPool::globalInstance()->start([self = QPointer(this), root] {
+            diskPool().start([self = QPointer(this), root] {
                 const DiskProbe probe = probeDisk(root);
-                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, root, probe] {
+                QCoreApplication* const app = QCoreApplication::instance();
+                if (!app)
+                    return;
+                QMetaObject::invokeMethod(app, [self, root, probe] {
                     if (!self)
                         return;
                     RootRoom& r = self->m_rootRoom[root];
@@ -6061,7 +6076,7 @@ void UsenetQueue::deleteWorkDir(const QString& dir, ExtractionThreads runs)
     // on Windows): deleted under its name once the extractions ended
     QString doomed = dir;
     if (!dir.isEmpty() && unsafeDirTreeReason(dir).isEmpty() && QFileInfo::exists(dir)) {
-        const QString aside = dir + kRemovingSuffix;
+        const QString aside = dir + runTag() + kRemovingSuffix;
         if (QDir().rename(dir, aside))
             doomed = aside;
     }

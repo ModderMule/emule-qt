@@ -508,6 +508,8 @@ void Ed3kMediaServer::route(std::unique_ptr<Pending> p)
         std::uint64_t size = q.queryItemValue(QStringLiteral("sz")).toULongLong(&ok);
         if (!ok || size == 0) {
             // without a size only a file held (its size known here)
+            if (waitForKept(p, *root))
+                return;
             const auto held = m_names.siteMember(*root);
             size = held ? std::uint64_t(held->size()) : 0;
         }
@@ -549,6 +551,8 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
             if (!k || setId.isEmpty()) {
                 // was: 404 without key and id. A b3-only lookup: the manifest is a file by its
                 // root (§3.2 step 2); its key and id say what to follow pinned
+                if (waitForKept(p, b3))
+                    return;
                 const auto file = m_names.siteMember(b3);
                 const auto m = file ? Ed3kSetManifest::parse(*file) : std::nullopt;
                 if (!file) {

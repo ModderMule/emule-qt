@@ -179,6 +179,7 @@ private slots:
     void aHidingNodePublishesUnderTheAnonymousKey();
     void shareUnderKeyMovesTheFilesAlong();
     void aChangedFolderPublishesANewVersion();
+    void foldersChangedTogetherAllPublish();
     void aCoOwnerPublishesTheSet();
     void aCertifiedPartIsSeenByAFollower();
     void aPostFromAWebsiteBecomesAPart();
@@ -730,6 +731,36 @@ void tst_Ed3kOwnSets::aChangedFolderPublishesANewVersion()
     own.setWatchFolders(true);
     QTRY_COMPARE_WITH_TIMEOUT(own.info(*id)->seq, std::uint64_t(4), 60000);
     QCOMPARE(own.info(*id)->files, 2);
+    own.stop();
+    e.stop();
+}
+
+// events of several sets at once: the scan of one does not drop the change found in another
+void tst_Ed3kOwnSets::foldersChangedTogetherAllPublish()
+{
+    QTemporaryDir dir;
+    Ed3kSession e;
+    QVERIFY(e.start(loopback(dir.path())));
+    Ed3kOwnSets own(e, dir.path());
+    own.setWatchTimings(300, 1000);
+    own.setWatchFolders(true);
+    QStringList folders, ids;
+    for (int i = 0; i < 4; ++i) {
+        folders << QDir(m_files.path()).filePath(QStringLiteral("Together%1").arg(i));
+        QVERIFY(writeFile(QDir(folders[i]).filePath(QStringLiteral("a.bin")), payload(20 * 1024 + i, char(61 + i))));
+        const auto id = own.create(QStringLiteral("Together%1").arg(i), folders[i], {}, Ed3kOwnSets::Kind::Open);
+        QVERIFY(id);
+        ids << *id;
+    }
+    for (const QString& id : ids)
+        QTRY_COMPARE_WITH_TIMEOUT(own.info(id)->seq, std::uint64_t(1), 60000);
+    for (const QString& f : folders)
+        QTRY_VERIFY_WITH_TIMEOUT(own.watchedDirs().contains(QDir(f).absolutePath()), 5000);
+    QTest::qWait(1500);   // the watches settle (fseventsd)
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(writeFile(QDir(folders[i]).filePath(QStringLiteral("b.bin")), payload(21 * 1024 + i, char(71 + i))));
+    for (const QString& id : ids)
+        QTRY_COMPARE_WITH_TIMEOUT(own.info(id)->seq, std::uint64_t(2), 10000);
     own.stop();
     e.stop();
 }

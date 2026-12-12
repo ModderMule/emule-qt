@@ -45,6 +45,8 @@
 #include <QScrollBar>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QFile>
+#include <QFileDialog>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -57,6 +59,8 @@
 #include <QTemporaryDir>
 #include <QTreeView>
 #include <QTreeWidget>
+
+#include <memory>
 #include "controls/FolderTreeModel.h"
 #include "utils/SharedDirState.h"
 
@@ -182,6 +186,7 @@ private slots:
     void aLargeConnectionLimitSurvivesTheSpin();
     void extendedValuesComeFromThePrefsNotFallbacks();
     void generalPageControlsEnableApply();
+    void certificateProcessMayOutliveTheDialog();
     void ussShowsTheLowestAllowedUploadSpeed();
     void schedulerActionsFollowMfc();
     void schedulerActionsSurviveSwitchingSchedules();
@@ -758,6 +763,66 @@ void TestOptionsDialogSizing::extendedValuesComeFromThePrefsNotFallbacks()
 }
 
 /// Six General-page controls never called markDirty, so changing only them left Apply grey.
+// openssl runs beside the dialog: one at a time, and closing the dialog waits for nothing
+void TestOptionsDialogSizing::certificateProcessMayOutliveTheDialog()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a shell script as openssl");
+#else
+    QTemporaryDir bin;
+    const QString script = bin.filePath(QStringLiteral("openssl"));
+    const QString started = bin.filePath(QStringLiteral("started"));
+    const QString ended = bin.filePath(QStringLiteral("ended"));
+    {
+        QFile f(script);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QStringLiteral("#!/bin/sh\necho x > '%1'\nsleep 1\necho x > '%2'\n").arg(started, ended).toUtf8());
+        f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH", QByteArray(bin.path().toUtf8() + ':' + path));
+    const auto restore = qScopeGuard([&path] {
+        qputenv("PATH", path);
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+    });
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+
+    auto dialog = std::make_unique<OptionsDialog>(nullptr, nullptr, nullptr);
+    QPushButton* create = nullptr;
+    for (auto* b : dialog->findChildren<QPushButton*>())
+        if (b->text() == OptionsDialog::tr("Create new certificate"))
+            create = b;
+    QCheckBox* https = nullptr;
+    QCheckBox* rest = nullptr;
+    for (auto* c : dialog->findChildren<QCheckBox*>()) {
+        if (c->text() == OptionsDialog::tr("Use HTTPS"))
+            https = c;
+        if (c->text().contains(QStringLiteral("REST")))
+            rest = c;
+    }
+    QVERIFY(create && https && rest);
+    rest->setChecked(true);
+    https->setChecked(true);
+    QVERIFY(create->isEnabled());
+
+    QTimer::singleShot(0, dialog.get(), [&] {
+        auto* pick = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        QVERIFY(pick);
+        pick->selectFile(bin.filePath(QStringLiteral("web.pem")));
+        QMetaObject::invokeMethod(pick, "accept");
+    });
+    create->click();
+    QTRY_VERIFY(QFile::exists(started));
+    QVERIFY(!create->isEnabled());
+    https->setChecked(false);
+    https->setChecked(true);
+    QVERIFY2(!create->isEnabled(), "a second openssl over the same files");
+
+    dialog.reset();   // was: killed openssl, and its finished() ran in the half-destroyed dialog
+    QTRY_VERIFY(QFile::exists(ended));
+#endif
+}
+
 void TestOptionsDialogSizing::generalPageControlsEnableApply()
 {
     const auto applyOf = [](OptionsDialog& dlg) {

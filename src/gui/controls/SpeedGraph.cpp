@@ -6,6 +6,7 @@
 #include "app/SkinColors.h"
 #include "app/UiState.h"
 #include "utils/Appearance.h"
+#include "utils/PanelPoller.h"
 
 #include <QFontMetrics>
 #include <QPainter>
@@ -70,15 +71,13 @@ SpeedGraph::SpeedGraph(QWidget* parent)
     setFixedHeight(50);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 
-    // Scrolling grid timer — 200ms matches original eMule
-    m_gridTimer.setInterval(200);
-    connect(&m_gridTimer, &QTimer::timeout, this, [this] {
-        if (!isVisible() || window()->isMinimized())
-            return;
+    // Scrolling grid — 200ms matches original eMule; no wake-ups while off screen
+    auto* scroll = new PanelPoller(this, [this] {
         m_gridXOffset = (m_gridXOffset + 1) % kGridSpacing;
         update();
     });
-    m_gridTimer.start();
+    scroll->setInterval(200);
+    scroll->setEnabled(true);
 
     connect(&SkinColors::instance(), &SkinColors::changed, this, qOverload<>(&QWidget::update));
 }

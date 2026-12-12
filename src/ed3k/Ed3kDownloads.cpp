@@ -977,6 +977,9 @@ void Ed3kDownloads::openEntry(Entry& e)
         std::fill(e.have.begin(), e.have.end(), false);  // not ranges: GCC 12 rejects vector<bool>
         e.info.done = 0;
         e.wholeAt = 0;
+        // writes still out may have landed in the file that is gone: fetched again too
+        e.writing.clear();
+        e.alive = std::make_shared<const bool>(true);
     }
     QDir().mkpath(QFileInfo(e.info.partPath).absolutePath());
     if (!openDownload(e.info.root, e.info.size, e.info.owner, e.id))

@@ -13,6 +13,7 @@
 #include "ipc/IpcTls.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
+#include "utils/DiskPool.h"
 #include "utils/OtherFunctions.h"
 #include "webserver/WebServer.h"
 
@@ -177,8 +178,12 @@ IpcMessage dataAnswer(int seqId, const Source& s, const QByteArray& data, bool w
 template <typename Make>
 void answerFromPool(QObject* owner, const Reply& reply, Make make)
 {
-    QThreadPool::globalInstance()->start([guard = QPointer(owner), reply, make = std::move(make)] {
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [guard, reply, answer = make()] {
+    diskPool().start([guard = QPointer(owner), reply, make = std::move(make)] {
+        auto answer = make();
+        QCoreApplication* const app = QCoreApplication::instance();
+        if (!app)
+            return;
+        QMetaObject::invokeMethod(app, [guard, reply, answer = std::move(answer)] {
             if (guard)
                 reply(answer);
         }, Qt::QueuedConnection);
