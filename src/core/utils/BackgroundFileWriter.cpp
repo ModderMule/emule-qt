@@ -7,6 +7,7 @@
 #include "utils/SafeFile.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -48,6 +49,13 @@ BackgroundFileWriter::~BackgroundFileWriter()
 BackgroundFileWriter& BackgroundFileWriter::instance()
 {
     static BackgroundFileWriter writer;
+    // Written while the app object goes, not first by the destructor: that runs inside exit(),
+    // where MSVC holds the atexit lock. A worker making its first function-local static there
+    // (a log category) waits for the lock, exit() for the worker.
+    [[maybe_unused]] static const bool flushedAtEnd = [] {
+        qAddPostRoutine([] { writer.flush(); });
+        return true;
+    }();
     return writer;
 }
 

@@ -47,6 +47,7 @@ Ed3kSettings loopback(const QString& dir)
     s.bindAddress = QHostAddress::LocalHost;
     s.network = QStringLiteral("ed3k test");
     s.forceOpen = true;
+    s.smallNetS = 1;   // a few nodes: connected 1 s after the first answer, not 45 s
     return s;
 }
 
@@ -774,7 +775,8 @@ void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
     const ::ed3k::Node aNode = nodeOf(m_a);
     m_b.post([aNode](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&aNode, 1}); });
     QTRY_VERIFY_WITH_TIMEOUT(m_b.contactCount() > 0, 20000);
-    QTest::qWait(2000);
+    // was: a wait of 2 s, B's head stored after the follower had looked for it
+    QTRY_VERIFY_WITH_TIMEOUT(m_b.status().kadConnected, 20000);
     QTemporaryDir coDir;
     Ed3kOwnSets co(m_b, coDir.path());
     QVERIFY(co.isStarted());

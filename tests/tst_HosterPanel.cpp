@@ -181,7 +181,7 @@ private slots:
         QVERIFY(menuEnabled(own) > 0);
         pushRemoved(ipc, base + 2);
         pushRemoved(ipc, base + 1);
-        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);   // the summary is paced: up to 0.5 s
     }
 
     // "Show proxy downloads" (ext controls): blobs as read-only rows; one a node's row names shows there only

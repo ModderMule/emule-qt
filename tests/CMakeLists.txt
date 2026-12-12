@@ -1655,6 +1655,9 @@ target_link_libraries(tst_OptionsDialogSizing PRIVATE
     eMule::Core eMule::Ipc Qt6::Widgets)
 if(WIN32)
     target_link_libraries(tst_OptionsDialogSizing PRIVATE shell32)  # SHChangeNotify
+    # offscreen finds no fonts by itself here: text is measured far too wide
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" EMULE_WIN_FONTS)
+    set_property(TEST tst_OptionsDialogSizing APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=${EMULE_WIN_FONTS}")
 endif()
 
 # The Statistics window's Usenet branch, fed a GetUsenetStats reply in wire shape.
