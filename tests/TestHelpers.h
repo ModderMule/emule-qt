@@ -31,6 +31,17 @@
 
 namespace eMule::testing {
 
+/// A time limit of @p ms, wider where nothing is optimized: an MSVC Debug build (checked
+/// iterators, debug Qt) takes 5 to 10 times as long as a Release one.
+constexpr qint64 timeLimitMs(qint64 ms)
+{
+#if defined(_MSC_VER) && defined(_DEBUG)
+    return ms * 5;
+#else
+    return ms;
+#endif
+}
+
 /// RAII temporary directory that self-cleans on destruction.
 /// Use this instead of raw QTemporaryDir for deterministic cleanup.
 class TempDir {

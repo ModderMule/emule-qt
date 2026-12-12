@@ -2980,7 +2980,7 @@ void tst_PartFile::completion_storesTheAICHRecoverySet()
     QCOMPARE(f.pf.fileIdentifier().getAICHHash(), expected.getMasterHash());
     QVERIFY(AICHRecoveryHashSet::isStored(expected.getMasterHash()));
     QVERIFY(f.pf.isAICHRecoverHashSetAvailable());
-    QVERIFY(f.pf.fileIdentifier().hasExpectedAICHHashCount());
+    QTRY_VERIFY(f.pf.fileIdentifier().hasExpectedAICHHashCount());   // read from known2 on a worker
 }
 
 void tst_PartFile::completion_loadedCompleteFileIsVerifiedAndDelivered_data()

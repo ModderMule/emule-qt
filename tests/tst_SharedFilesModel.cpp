@@ -1,6 +1,8 @@
 /// @file tst_SharedFilesModel.cpp
 /// @brief The shared-files model takes a new list and single rows without a reset.
 
+#include "TestHelpers.h"
+
 #include "controls/HashProgressBar.h"
 #include "controls/SharedFilesModel.h"
 #include "dialogs/FileDetailsMerge.h"
@@ -200,7 +202,7 @@ void tst_SharedFilesModel::thousandsOfFilesLeaveAtOnce()
     QCOMPARE(proxy.rowCount(), int(rest.size()));
     for (int i = 0; i < model.fileCount(); i += 997)
         QCOMPARE(model.findByHash(rest[i]), model.fileAt(i));
-    QVERIFY2(ms < 5000, qPrintable(QStringLiteral("%1 ms").arg(ms)));
+    QVERIFY2(ms < eMule::testing::timeLimitMs(5000), qPrintable(QStringLiteral("%1 ms").arg(ms)));
 
     // most of the list: a reset
     QVERIFY(model.removeFiles(rest) == SharedFilesModel::Removal::Reset);
