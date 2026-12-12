@@ -4,6 +4,8 @@
 ///
 /// No daemon: items go in as the IpcClient's push signals, as the core would send them.
 
+#include "TestHelpers.h"
+
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "prefs/Preferences.h"
@@ -484,7 +486,7 @@ private slots:
             QCoreApplication::processEvents();
         }
         qInfo("%lld ms", static_cast<long long>(timer.elapsed()));
-        QVERIFY2(timer.elapsed() < 3000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
+        QVERIFY2(timer.elapsed() < eMule::testing::timeLimitMs(3000), qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
         QTRY_VERIFY(tree->isSortingEnabled());
         QTreeWidgetItem* pkg = tree->topLevelItem(0);
         QTRY_COMPARE(pkg->text(1), formatByteSize(100 * kRows));

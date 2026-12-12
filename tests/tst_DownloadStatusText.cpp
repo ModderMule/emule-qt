@@ -9,6 +9,8 @@
 /// Also the expand arrow of a download, which must show before its sources load
 /// (issue #55).
 
+#include "TestHelpers.h"
+
 #include "controls/DownloadListModel.h"
 
 #include <QElapsedTimer>
@@ -262,7 +264,7 @@ void tst_DownloadStatusText::thousandsOfRowsLeaveAtOnce()
     const qint64 allMs = clock.elapsed();
     QCOMPARE(proxy.rowCount(), 0);
     qInfo("%d of %d rows left in %lld ms, the rest in %lld ms", kRows / 2, kRows, halfMs, allMs);
-    QVERIFY2(halfMs + allMs < 1500, qPrintable(QStringLiteral("%1 + %2 ms").arg(halfMs).arg(allMs)));
+    QVERIFY2(halfMs + allMs < eMule::testing::timeLimitMs(1500), qPrintable(QStringLiteral("%1 + %2 ms").arg(halfMs).arg(allMs)));
 }
 
 QTEST_MAIN(tst_DownloadStatusText)
