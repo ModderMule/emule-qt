@@ -653,3 +653,35 @@ jobs:
             cat emuleqt-version.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # winget (#323, docs/winget.md): PR with the new version's manifests to
+  # microsoft/winget-pkgs. winget-releaser (Komac) copies the previous version's
+  # manifest and swaps URL/SHA256/ReleaseDate, so it only works once the package
+  # exists there (first submission: scripts/winget-manifest.sh, by hand).
+  # Needs WINGET_TOKEN: classic PAT (public_repo) of an account with a fork of
+  # microsoft/winget-pkgs; fine-grained PATs can't open cross-repo PRs. Skips
+  # without it. Not in any needs: a winget hiccup never holds back the release.
+  # A re-run for an already submitted version fails harmlessly.
+  winget:
+    name: Submit winget manifest
+    needs: [guard, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HAS_WINGET_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+    steps:
+      - name: Check secret
+        if: env.HAS_WINGET_TOKEN != 'true'
+        run: echo "::warning::WINGET_TOKEN not set -- winget manifest not submitted. Fallback - wingetcreate update ModderMule.eMuleQt -v ${{ needs.guard.outputs.version }} -u <setup url> --submit"
+
+      - name: Open the winget-pkgs PR
+        if: env.HAS_WINGET_TOKEN == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: ModderMule.eMuleQt
+          version: ${{ needs.guard.outputs.version }}
+          release-tag: ${{ needs.guard.outputs.tag }}
+          # setup exe only, never the portable zip
+          installers-regex: '-win64-setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

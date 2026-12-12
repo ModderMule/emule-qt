@@ -898,6 +898,8 @@ private slots:
     void api_playgroundIsLocalAndFollowsTheRestSwitch();
     void api_eventsStreamResumeAndReset();
     void listen_refusesPortHeldOnLoopback();
+    void listen_previewOnlyLeavesAHeldPort_data();
+    void listen_previewOnlyLeavesAHeldPort();
     void mcp_isItsOwnSwitch();
     void mcp_discoverListAndCall();
     void mcp_refusesStrangers();
@@ -7486,6 +7488,33 @@ void tst_WebServer::listen_refusesPortHeldOnLoopback()
     WebServerConfig again = server->config();
     QVERIFY(server->start(again));
     QVERIFY(server->isRunning());
+}
+
+void tst_WebServer::listen_previewOnlyLeavesAHeldPort_data()
+{
+    QTest::addColumn<QString>("heldOn");
+    QTest::newRow("loopback") << QStringLiteral("127.0.0.1");
+    QTest::newRow("IPv4 wildcard") << QStringLiteral("0.0.0.0");
+}
+
+// Windows and macOS let a wildcard listen succeed beside the holder: the preview URL
+// (127.0.0.1) and its token would then go to the other program.
+void tst_WebServer::listen_previewOnlyLeavesAHeldPort()
+{
+    QFETCH(QString, heldOn);
+    QTcpServer holder;
+    QVERIFY(holder.listen(QHostAddress(heldOn), 0));
+    const quint16 port = holder.serverPort();
+
+    auto server = startServer(false, false, {}, [port](WebServer&, WebServerConfig& config) {
+        config.listenAddress.clear();
+        config.port = port;
+    });
+    QVERIFY(server->isRunning());
+    QVERIFY(server->port() != 0);
+    QVERIFY(server->port() != port);
+    QCOMPARE(sendRaw(server->port(), "GET",
+                     QStringLiteral("/api/v1/incoming?token=") + server->streamToken()).statusCode, 200);
 }
 
 void tst_WebServer::mcp_perRequestRevision()

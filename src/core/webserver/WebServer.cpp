@@ -842,7 +842,8 @@ bool WebServer::start(const WebServerConfig& config)
 
     // A wildcard listen succeeds even if another program holds the port on one
     // local address; requests to that address would then go to it, key included.
-    if (const auto held = heldLocalAddresses(addr, m_config.port); !held.isEmpty() && !previewOnly) {
+    const auto held = heldLocalAddresses(addr, m_config.port);
+    if (!held.isEmpty() && !previewOnly) {
         // Status bar too: the server staying off is otherwise only a log line.
         logStatusError(QStringLiteral("WebServer: port %1 is already used by another program on %2 "
                                 "— not started").arg(m_config.port).arg(addressListText(held)));
@@ -858,10 +859,16 @@ bool WebServer::start(const WebServerConfig& config)
         m_tcpServer = new QTcpServer(m_server.get());
     }
 
-    bool bound = m_tcpServer->listen(addr, m_config.port);
+    // Preview-only: never beside a holder, Windows and macOS would let the listen succeed
+    const bool shared = previewOnly
+                        && (!held.isEmpty()
+                            || (addr == QHostAddress(QHostAddress::Any)
+                                && ipv4WildcardHeld(m_config.port, QAbstractSocket::TcpSocket)));
+    bool bound = !shared && m_tcpServer->listen(addr, m_config.port);
     if (!bound && previewOnly && m_config.port != 0) {
         logDebug([&]() -> QString { return QStringLiteral("WebServer: preview port %1 taken (%2), using a free one")
-                     .arg(argStr(m_config.port), argStr(m_tcpServer->errorString())); });
+                     .arg(argStr(m_config.port),
+                          shared ? QStringLiteral("held by another program") : argStr(m_tcpServer->errorString())); });
         bound = m_tcpServer->listen(addr, 0);
     }
     if (!bound) {
