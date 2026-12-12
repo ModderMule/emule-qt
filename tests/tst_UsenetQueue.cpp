@@ -452,7 +452,8 @@ void tst_UsenetQueue::leavesNoScratchBehind()
 void tst_UsenetQueue::persistedStateResumesInsteadOfRefetching()
 {
     eMule::testing::TempDir tmp;
-    thePrefs.setConfigDir(tmp.path());
+    // not ASCII: std::ofstream wrote to a mangled path there on Windows
+    thePrefs.setConfigDir(tmp.filePath(QStringLiteral("Конфиг 設定")));
     thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
     thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
 

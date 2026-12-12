@@ -4029,7 +4029,7 @@ bool FileMoveThread::copyThenRename(const QString& srcPath, const QString& final
         QFile::remove(staged);
         return false;
     }
-    QFile::remove(srcPath);
+    (void)removeWhenFree(srcPath);   // a reader may still hold it (Windows)
     return true;
 }
 

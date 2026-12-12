@@ -70,7 +70,53 @@ private slots:
     void backgroundWriter_retriesThenReportsFailure();
     void backgroundWriter_discardEndsRetries();
     void backgroundWriter_writeAfterRemoveKeepsTheRemoval();
+    void backgroundWriter_heldFileGoesOnceFree();
+    void backgroundWriter_heldFileWrittenAgainStays();
 };
+
+// a .part another reader has open (Windows): not given up on after one try
+void tst_StallWatchdog::backgroundWriter_heldFileGoesOnceFree()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("002.part"));
+    QVERIFY(BackgroundFileWriter::saveFile(path, "data"));
+    BackgroundFileWriter writer;
+    {
+        eMule::testing::HeldFile held(path);
+        if (QFile::remove(path))
+            QSKIP("nothing is held here (root)");
+        writer.removeLater(path);
+        writer.flush();   // does not wait for the reader
+        QVERIFY(QFile::exists(path));
+    }
+    QTRY_VERIFY(!QFile::exists(path));
+}
+
+// written again while its removal waited: the new file stays
+void tst_StallWatchdog::backgroundWriter_heldFileWrittenAgainStays()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("a.json"));
+    QVERIFY(BackgroundFileWriter::saveFile(path, "old"));
+    auto& writer = BackgroundFileWriter::instance();
+    {
+        eMule::testing::HeldFile held(path);
+        if (QFile::remove(path))
+            QSKIP("nothing is held here (root)");
+        writer.removeLater(path);
+        writer.flush();
+        QVERIFY(!BackgroundFileWriter::readFile(path));   // gone for its readers
+    }
+    // in place: the same file, so only the writer knows it is new
+    writer.write(path, "new", [](const QString& p, const QByteArray& data) {
+        QFile f(p);
+        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+    });
+    writer.flush();
+    QTest::qWait(1000);   // past the next try
+    writer.flush();
+    QCOMPARE(BackgroundFileWriter::readFile(path), std::optional<QByteArray>("new"));
+}
 
 // removed, then written again before the writer got there: the .bak still goes
 void tst_StallWatchdog::backgroundWriter_writeAfterRemoveKeepsTheRemoval()

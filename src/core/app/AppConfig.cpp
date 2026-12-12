@@ -6,6 +6,7 @@
 #include "geo/IP2Country.h"
 
 #include "utils/Log.h"
+#include "utils/YamlFile.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -51,7 +52,7 @@ static int peekMultiUserSharing()
         return 2; // default: program-dir (portable)
 
     try {
-        const YAML::Node root = YAML::LoadFile(prefsPath.toStdString());
+        const YAML::Node root = loadYamlFile(prefsPath);
         if (auto t = root["transfer"])
             return t["multiUserSharing"].as<int>(2);
     } catch (...) {
@@ -461,7 +462,7 @@ void writeWebReadme(const QString& configDir, const QString& bundleDir)
     if (!QFile::exists(path))
         return out;
     try {
-        const YAML::Node root = YAML::LoadFile(path.toStdString());
+        const YAML::Node root = loadYamlFile(path);
         if (!root["files"] || !root["files"].IsMap())
             return out;
         for (const auto& it : root["files"]) {

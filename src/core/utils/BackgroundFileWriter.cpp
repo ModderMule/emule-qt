@@ -17,6 +17,7 @@
 #include <array>
 #include <chrono>
 #include <utility>
+#include <vector>
 
 namespace eMule {
 
@@ -91,6 +92,8 @@ void BackgroundFileWriter::discard(const QString& path)
 {
     std::unique_lock lock(m_mutex);
     dropQueued(path);
+    // the caller may save it itself next, with a new .bak
+    laneOf(path).late.forgetIf([beside = path + u'.'](const QString& p) { return p.startsWith(beside); });
     waitNotWriting(lock, [&path](const QString& p) { return p == path; });
 }
 
@@ -114,6 +117,7 @@ void BackgroundFileWriter::discardUnder(const QString& dir)
     std::erase_if(m_failed, under);
     for (Lane& lane : m_lanes) {
         std::erase_if(lane.order, under);
+        lane.late.forgetIf(under);
         if (lane.writing && under(*lane.writing)) {
             lane.dropped = true;
             lane.wake.notify_all();
@@ -126,8 +130,12 @@ void BackgroundFileWriter::discardUnder(const QString& dir)
 void BackgroundFileWriter::flush()
 {
     std::unique_lock lock(m_mutex);
+    for (Lane& lane : m_lanes) {
+        lane.late.hurry();
+        lane.wake.notify_all();
+    }
     m_idle.wait(lock, [this] {
-        return m_jobs.empty() && std::ranges::none_of(m_lanes, [](const Lane& l) { return l.writing.has_value(); });
+        return m_jobs.empty() && std::ranges::none_of(m_lanes, [](const Lane& l) { return l.writing || l.late.anyDue(); });
     });
 }
 
@@ -206,7 +214,13 @@ std::optional<QByteArray> BackgroundFileWriter::readFile(const QString& path)
 {
     if (auto queued = instance().pending(path))
         return queued;
-    instance().flush(path);   // only a removal can still be out: the file goes first
+    auto& writer = instance();
+    writer.flush(path);   // only a removal can still be out: the file goes first
+    {
+        std::lock_guard lock(writer.m_mutex);
+        if (writer.laneOf(path).late.contains(path))
+            return std::nullopt;   // removed, only still held by someone
+    }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return std::nullopt;
@@ -235,6 +249,7 @@ void BackgroundFileWriter::dropQueued(const QString& path)
     if (m_jobs.erase(path) > 0)
         std::erase(lane.order, path);
     m_failed.erase(path);
+    lane.late.forget(path);
     if (lane.writing && *lane.writing == path) {
         lane.dropped = true;   // a retry waiting ends now
         lane.wake.notify_all();
@@ -246,9 +261,17 @@ void BackgroundFileWriter::run(Lane& lane)
 {
     std::unique_lock lock(m_mutex);
     for (;;) {
-        lane.wake.wait(lock, [&] { return m_stop || !lane.order.empty(); });
-        if (lane.order.empty())
-            return;   // stopped, all written
+        const auto ready = [&] { return m_stop || !lane.order.empty() || lane.late.anyDue(); };
+        if (const auto due = lane.late.nextDue())
+            lane.wake.wait_until(lock, *due, ready);
+        else
+            lane.wake.wait(lock, ready);
+        if (lane.order.empty()) {
+            if (m_stop)
+                return;   // all written
+            retryRemoval(lock, lane);
+            continue;
+        }
         const QString path = lane.order.front();
         lane.order.pop_front();
         auto node = m_jobs.extract(path);
@@ -262,12 +285,19 @@ void BackgroundFileWriter::run(Lane& lane)
         if (QStringList removes = job.removes; job.removesPath || !removes.isEmpty()) {
             if (job.removesPath)
                 removes.append(path);
+            std::vector<LateRemovals::Item> held;
             lock.unlock();
+            // was: one try, a warning (Windows: a .part being read stayed for good)
             for (const QString& file : std::as_const(removes)) {
-                if (!QFile::remove(file) && QFile::exists(file))
-                    logWarning(QStringLiteral("Cannot remove %1").arg(file));
+                if (auto item = LateRemovals::remove(file))
+                    held.push_back(std::move(*item));
             }
             lock.lock();
+            // written again now or next: those files stay
+            if (job.removesPath && !lane.dropped && !m_jobs.contains(path)) {
+                for (auto& item : held)
+                    lane.late.add(std::move(item));
+            }
         }
         if (!job.removesPath)
             ok = writeWithRetries(lock, lane, path, job);
@@ -281,6 +311,26 @@ void BackgroundFileWriter::run(Lane& lane)
         lane.dropped = false;
         m_idle.notify_all();
     }
+}
+
+void BackgroundFileWriter::retryRemoval(std::unique_lock<std::mutex>& lock, Lane& lane)
+{
+    auto item = lane.late.takeDue();
+    if (!item)
+        return;
+    const QString path = item->path;
+    lane.writing = path;   // a discard or flush waits for it
+    lane.writingJob = Job{.removesPath = true};
+    lane.dropped = false;
+    lock.unlock();
+    item = LateRemovals::retry(std::move(*item));
+    lock.lock();
+    if (item && !lane.dropped && !m_jobs.contains(path))
+        lane.late.add(std::move(*item));
+    lane.writing.reset();
+    lane.writingJob = {};
+    lane.dropped = false;
+    m_idle.notify_all();
 }
 
 bool BackgroundFileWriter::writeWithRetries(std::unique_lock<std::mutex>& lock, Lane& lane, const QString& path,
@@ -311,6 +361,11 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
     Lane& lane = laneOf(path);
     {
         std::lock_guard lock(m_mutex);
+        if (!job.removesPath) {
+            // a new file now, and what its save puts beside it (.bak, .tmp)
+            const QString beside = path + u'.';
+            lane.late.forgetIf([&](const QString& p) { return p == path || p.startsWith(beside); });
+        }
         if (const auto it = m_jobs.find(path); it != m_jobs.end()) {
             // what a removal queued before takes along still goes
             for (const QString& other : std::as_const(it->second.removes))

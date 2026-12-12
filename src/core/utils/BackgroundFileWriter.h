@@ -9,6 +9,8 @@
 /// A failed write is tried again a few times (Windows: a scanner or indexer holding the
 /// file blocks the rename); failed() tells a caller to write it again later.
 
+#include "utils/LateRemovals.h"
+
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
@@ -53,10 +55,11 @@ public:
     void discard(const QString& path);
     /// discard() without the wait; the writer then removes @p path and after the last write
     /// of it also @p others first (same folder). A remove in progress is waited for by flush().
+    /// One still held by a reader (Windows) is tried again until it is free (LateRemovals).
     void removeLater(const QString& path, QStringList others = {});
     /// The same for every path under the folder @p dir.
     void discardUnder(const QString& dir);
-    /// Waits until everything queued is written.
+    /// Waits until everything queued is written; what could not be removed yet gets one more try.
     void flush();
     /// Waits until what is queued for @p path is written: a reader of the file itself
     void flush(const QString& path);
@@ -96,6 +99,7 @@ private:
         std::optional<QString> writing;
         Job writingJob;                 ///< what `writing` writes, for pending()
         bool dropped = false;           ///< discard() of `writing`: no more retries
+        LateRemovals late;              ///< could not be removed yet
         std::thread thread;
     };
 
@@ -106,6 +110,8 @@ private:
     void dropQueued(const QString& path);
 
     void run(Lane& lane);
+    /// One more try at a removal that is due; lock held on entry and exit.
+    void retryRemoval(std::unique_lock<std::mutex>& lock, Lane& lane);
     /// Writes one job, retried while it fails and nothing newer or a discard came; lock held
     /// on entry and exit.
     bool writeWithRetries(std::unique_lock<std::mutex>& lock, Lane& lane, const QString& path, const Job& job);

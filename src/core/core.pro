@@ -486,6 +486,8 @@ HEADERS += \
     utils/OtherFunctions.h \
     utils/SidecarProcess.h \
     utils/FileRelocate.h \
+    utils/LateRemovals.h \
+    utils/YamlFile.h \
     utils/CreditsText.h \
     utils/HosterLinkPrivacy.h \
     utils/FolderList.h \

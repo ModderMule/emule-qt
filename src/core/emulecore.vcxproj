@@ -696,6 +696,8 @@
     <ClInclude Include="utils\FileDate.h" />
     <ClInclude Include="utils\CommandLine.h" />
     <ClInclude Include="utils\FileRelocate.h" />
+    <ClInclude Include="utils\LateRemovals.h" />
+    <ClInclude Include="utils\YamlFile.h" />
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\PathUtils.h" />

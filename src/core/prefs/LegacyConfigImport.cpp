@@ -11,6 +11,7 @@
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ArgStr.h"
+#include "utils/YamlFile.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -288,7 +289,7 @@ Outcome run(const QString& configDir, Preferences& prefs)
     bool parts = true;
     std::optional<QStringList> chosenTemps;
     try {
-        const YAML::Node root = YAML::LoadFile(requestFile.toStdString());
+        const YAML::Node root = loadYamlFile(requestFile);
         out.sourceDir = QDir::cleanPath(QDir::fromNativeSeparators(expandEnvironment(
             QString::fromStdString(root["source"].as<std::string>(std::string{})))));
         if (root["kind"].as<std::string>(std::string{}) == "amule")
@@ -368,7 +369,7 @@ QStringList takePendingTempDirs(const QString& configDir)
     QStringList pending;
     QString sourceDir;
     try {
-        const YAML::Node root = YAML::LoadFile(statePath.toStdString());
+        const YAML::Node root = loadYamlFile(statePath);
         sourceDir = QString::fromStdString(root["source"].as<std::string>(std::string{}));
         if (root["pendingTempDirs"] && root["pendingTempDirs"].IsSequence()) {
             for (const auto& item : root["pendingTempDirs"])

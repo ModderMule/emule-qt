@@ -3,6 +3,7 @@
 #include "queue/UsenetQueueItem.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
+#include "utils/YamlFile.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -14,7 +15,7 @@
 #include <algorithm>
 #include <charconv>
 #include <concepts>
-#include <fstream>
+#include <cstring>
 #include <string_view>
 
 namespace eMule::usenet {
@@ -452,13 +453,14 @@ bool writeSidecarAtomically(const QString& path, const char* text)
     const QString bakPath = path + QStringLiteral(".bak");
 
     {
-        std::ofstream file(tempPath.toStdString(), std::ios::out | std::ios::trunc);
-        if (!file.is_open()) {
+        // was: std::ofstream(toStdString()): the ANSI code page path on Windows
+        QFile file(tempPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             logUsenetError(QStringLiteral("Usenet: cannot write %1").arg(tempPath));
             return false;
         }
-        file << text;
-        if (!file.good()) {
+        const qint64 size = qint64(std::strlen(text));
+        if (file.write(text, size) != size || !file.flush()) {
             logUsenetError(QStringLiteral("Usenet: write failed for %1").arg(tempPath));
             return false;
         }
@@ -482,7 +484,7 @@ bool writeSidecarAtomically(const QString& path, const char* text)
 bool UsenetQueueStore::load(const QString& path, UsenetQueueItem& out, QString& error)
 {
     try {
-        YAML::Node root = YAML::LoadFile(path.toStdString());
+        YAML::Node root = loadYamlFile(path);
         if (!root || !root.IsMap()) {
             error = QStringLiteral("not a YAML map");
             return false;
