@@ -70,6 +70,7 @@
 #include "utils/StringUtils.h"
 #include "dialogs/FolderPickerDialog.h"
 #include "utils/TaskbarProgress.h"
+#include "utils/TrayIconWin.h"
 
 #include "dialogs/PasteLinksDialog.h"
 #include "dialogs/ToolbarCustomizeDialog.h"
@@ -305,6 +306,14 @@ MainWindow::MainWindow(QWidget* parent)
         // Linux: StatusNotifierItem hosts (XFCE, KDE, GNOME ext.) show the menu over
         // DBusMenu and may never send ContextMenu() for a popup of our own (issue #38)
         m_trayIcon->setContextMenu(m_trayMenu);
+#endif
+
+#ifdef Q_OS_WIN
+        // The shell can miss or lose the icon (NIM_ADD before Explorer's tray is up, or
+        // timed out) and Qt never retries: hidden in the tray there'd be no way back in
+        auto* trayWatch = new QTimer(this);
+        connect(trayWatch, &QTimer::timeout, this, [this] { (void)ensureTrayIconShown(); });
+        trayWatch->start(15'000);
 #endif
     }
 
@@ -3846,18 +3855,19 @@ bool MainWindow::ensureTrayIconShown()
     if (!trayInUse())
         return false;
 #ifdef Q_OS_WIN
-    // geometry() = Shell_NotifyIconGetRect: S_OK also in the overflow area, E_FAIL when
-    // the shell never took the icon (NIM_ADD before Explorer's tray was up, Server 2019)
-    if (m_trayIcon->geometry().isValid())
+    // Not geometry(): invalid for an icon in the overflow area as well (Server 2019), and
+    // hide() + show() on such a healthy icon lost it when the shell was busy
+    if (trayIconRegistered()) {
+        m_trayLostLogged = false;
         return true;
-    m_trayIcon->hide();
-    m_trayIcon->show();   // fresh NIM_ADD
-    updateTrayIcon(/*force*/ true);
-    if (m_trayIcon->geometry().isValid()) {
+    }
+    if (readdTrayIcon()) {
+        m_trayLostLogged = false;
         logInfo(QStringLiteral("Tray icon was missing from the notification area, re-added"));
         return true;
     }
-    logWarning(QStringLiteral("Tray icon not in the notification area: window stays on the taskbar"));
+    if (!std::exchange(m_trayLostLogged, true))
+        logWarning(QStringLiteral("Tray icon not in the notification area, retrying"));
     return false;
 #else
     return true;

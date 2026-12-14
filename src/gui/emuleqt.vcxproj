@@ -424,6 +424,7 @@
     <ClCompile Include="utils\TaskbarProgressMac.cpp" />
     <ClCompile Include="utils\TaskbarProgressUnity.cpp" />
     <ClCompile Include="utils\TaskbarProgressWin.cpp" />
+    <ClCompile Include="utils\TrayIconWin.cpp" />
     <ClCompile Include="utils\SharedFilesFetch.cpp" />
     <ClCompile Include="utils\PreviewLauncher.cpp" />
     <ClCompile Include="utils\ArchivePreviewFile.cpp" />
@@ -457,6 +458,7 @@
     <ClInclude Include="app\AppIcon.h" />
     <ClInclude Include="controls\TrayMeterIcon.h" />
     <ClInclude Include="utils\TaskbarProgress.h" />
+    <ClInclude Include="utils\TrayIconWin.h" />
     <ClInclude Include="dialogs\ConnectionPresets.h" />
     <ClInclude Include="dialogs\PortChangeNotice.h" />
     <ClInclude Include="dialogs\RenameFileDialog.h" />
