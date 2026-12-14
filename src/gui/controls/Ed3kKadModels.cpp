@@ -390,20 +390,29 @@ QString KadIncomingModel::keywordAt(int r) const
     const QCborMap& m = row(r);
     const int type = int(number(m, "type"));
     const QString name = value(m, "name").trimmed();
-    if (isFileRow(r))
-        return name;   // file name: the search picks its keyword, the rest must match
-    // eD2K kad::IncomingType KeywordSearch 2 / PublishKeyword 5; ed3k kind Keyword 2 + 100 × op
-    const bool search = m_network == Network::Ed2k ? type == 2 : type == 102;
+    if (isFileRow(r) || isKeywordSearchRow(r))
+        return name;   // file name or search words: the search picks its keyword, the rest must match
+    // eD2K kad::IncomingType PublishKeyword 5; ed3k kind Keyword 2 + 100 × store 2
     const bool store = m_network == Network::Ed2k ? type == 5 : type == 202;
-    if (search)
-        return name;
     if (!store)
         return {};
-    // store: "word: file name" (keywords hold no spaces); else the file name only
+    // store: "word: file name" (keywords hold no spaces); search the file name, else the whole name
     const qsizetype colon = name.indexOf(QStringLiteral(": "));
     if (colon > 0 && !name.left(colon).contains(u' '))
-        return name.left(colon);
+        return name.mid(colon + 2).trimmed();
+    // keyword prefix with no file name after ":" (e.g. "word: " trimmed to "word:")
+    if (name.endsWith(u':') && !name.contains(u' '))
+        return {};
     return name;
+}
+
+bool KadIncomingModel::isKeywordSearchRow(int r) const
+{
+    if (r < 0 || r >= count())
+        return false;
+    // eD2K kad::IncomingType KeywordSearch 2; ed3k kind Keyword 2 + 100 × search 1
+    const int type = int(number(row(r), "type"));
+    return m_network == Network::Ed2k ? type == 2 : type == 102;
 }
 
 QString KadIncomingModel::fileHashAt(int r) const

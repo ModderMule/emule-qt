@@ -49,7 +49,7 @@ public:
     void switchToBottomTab(int index);
 
 signals:
-    /// "Search Keyword" / "Search Hash" in the Incoming Searches list; @p method is a SearchType.
+    /// "Search File Name" / "Search Keyword" / "Search Hash" in the Incoming Searches list; @p method is a SearchType.
     void searchRequested(const QString& expression, int method);
 
 protected:

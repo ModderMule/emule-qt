@@ -103,9 +103,11 @@ public:
     [[nodiscard]] QString titleAt(int row) const;
     /// The Answer column of a row.
     [[nodiscard]] QString answerAt(int row) const { return answerText(this->row(row)); }
-    /// Words to search for a row: a keyword search's words, a keyword publish's keyword,
-    /// the file name of an eD2K source/notes row (sent or looked up). Empty: none.
+    /// Words to search for a row: a keyword search's words, a keyword store's file name,
+    /// the file name of a source/notes row (sent or looked up). Empty: none.
     [[nodiscard]] QString keywordAt(int row) const;
+    /// Keyword search row (eD2K KeywordSearch, ed3k Search Keyword); its name is search words, not a file name.
+    [[nodiscard]] bool isKeywordSearchRow(int row) const;
     /// File hash of an eD2K source/notes row (lower-case hex); empty: other row or ed3k.
     [[nodiscard]] QString fileHashAt(int row) const;
 
