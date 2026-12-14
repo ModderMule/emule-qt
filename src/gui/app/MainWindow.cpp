@@ -2826,8 +2826,9 @@ void MainWindow::setupPages()
             [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
 
     // "Search File Name" / "Search Keyword" / "Search Hash" from the Kad Incoming Searches lists → SearchPanel
-    connect(m_kadPanel, &KadPanel::searchRequested, this, [this](const QString& expression, int method) {
-        m_searchPanel->startSearchFromExternal(expression, {}, method);
+    connect(m_kadPanel, &KadPanel::searchRequested, this,
+            [this](const QString& expression, int method, const QString& targetKeyword) {
+        m_searchPanel->startSearchFromExternal(expression, {}, method, {}, targetKeyword);
         switchToTab(TabSearch);
     });
 

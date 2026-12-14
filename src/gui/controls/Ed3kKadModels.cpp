@@ -27,6 +27,94 @@ qint64 number(const QCborMap& m, const char* key)
     return m.value(QLatin1String(key)).toInteger();
 }
 
+/// Split @p text into lowercase alphanumeric words, stripping punctuation, boolean
+/// operators (AND/OR/NOT) and (when @p stripExtension) a trailing 1..8 char extension.
+/// Capped to 10 terms so SearchExprParser (kMaxSearchOperators = 10) never rejects it.
+QString sanitizeSearchTerms(const QString& text, bool stripExtension, const QString& mustInclude = {})
+{
+    constexpr qsizetype kMaxTerms = 10;
+    QString base = text.trimmed();
+    if (base.isEmpty())
+        return {};
+    if (stripExtension) {
+        if (const qsizetype dot = base.lastIndexOf(u'.'); dot > 0) {
+            const qsizetype extLen = base.size() - dot - 1;
+            bool isExt = extLen > 0 && extLen <= 8;
+            for (qsizetype i = dot + 1; isExt && i < base.size(); ++i)
+                isExt = base[i].isLetterOrNumber();
+            if (isExt)
+                base.truncate(dot);
+        }
+    }
+
+    const auto extractWords = [](const QString& s) {
+        QStringList out;
+        qsizetype pos = 0;
+        const qsizetype n = s.size();
+        while (pos < n) {
+            while (pos < n && !(s[pos].isLetter() || s[pos].isMark() || s[pos].isNumber()))
+                ++pos;
+            const qsizetype start = pos;
+            while (pos < n && (s[pos].isLetter() || s[pos].isMark() || s[pos].isNumber()))
+                ++pos;
+            if (pos > start)
+                out << s.mid(start, pos - start).toLower();
+        }
+        return out;
+    };
+
+    const auto isBooleanOp = [](const QString& w) {
+        return w == QLatin1String("and") || w == QLatin1String("or") || w == QLatin1String("not");
+    };
+
+    const QStringList rawWords = extractWords(base);
+    if (rawWords.isEmpty())
+        return {};
+
+    // First pass: distinct non-operator words >= 3 UTF-8 bytes (Kad minimum).
+    QStringList kept;
+    for (const QString& w : rawWords) {
+        if (w.toUtf8().size() < 3 || isBooleanOp(w) || kept.contains(w))
+            continue;
+        kept << w;
+        if (kept.size() >= kMaxTerms)
+            break;
+    }
+    // Fallback if every word was < 3 bytes or a boolean word: keep distinct non-operator words,
+    // or all distinct words as last resort (already lowercased, so not eD2K operators).
+    if (kept.isEmpty()) {
+        for (const QString& w : rawWords) {
+            if (isBooleanOp(w) || kept.contains(w))
+                continue;
+            kept << w;
+            if (kept.size() >= kMaxTerms)
+                break;
+        }
+    }
+    if (kept.isEmpty()) {
+        for (const QString& w : rawWords) {
+            if (!kept.contains(w))
+                kept << w;
+            if (kept.size() >= kMaxTerms)
+                break;
+        }
+    }
+
+    // Keep the incoming Store Keyword target present even if a long name was capped.
+    if (!mustInclude.isEmpty()) {
+        const QStringList incWords = extractWords(mustInclude);
+        if (!incWords.isEmpty()) {
+            const QString& inc = incWords.front();
+            if (!kept.contains(inc)) {
+                if (kept.size() >= kMaxTerms)
+                    kept.removeLast();
+                kept.prepend(inc);
+            }
+        }
+    }
+    return kept.join(u' ');
+}
+
 /// "12 s", "3 min", "2 h" of milliseconds.
 QString ageText(qint64 ms)
 {
@@ -387,23 +475,32 @@ QString KadIncomingModel::keywordAt(int r) const
 {
     if (r < 0 || r >= count())
         return {};
-    const QCborMap& m = row(r);
-    const int type = int(number(m, "type"));
-    const QString name = value(m, "name").trimmed();
-    if (isFileRow(r) || isKeywordSearchRow(r))
-        return name;   // file name or search words: the search picks its keyword, the rest must match
-    // eD2K kad::IncomingType PublishKeyword 5; ed3k kind Keyword 2 + 100 × store 2
-    const bool store = m_network == Network::Ed2k ? type == 5 : type == 202;
-    if (!store)
+    const QString name = value(row(r), "name").trimmed();
+    if (isFileRow(r))
+        return sanitizeSearchTerms(name, true);
+    if (isKeywordSearchRow(r))
+        return sanitizeSearchTerms(name, false);
+    if (!isKeywordStoreRow(r))
         return {};
     // store: "word: file name" (keywords hold no spaces); search the file name, else the whole name
     const qsizetype colon = name.indexOf(QStringLiteral(": "));
     if (colon > 0 && !name.left(colon).contains(u' '))
-        return name.mid(colon + 2).trimmed();
+        return sanitizeSearchTerms(name.mid(colon + 2), true, name.left(colon));
     // keyword prefix with no file name after ":" (e.g. "word: " trimmed to "word:")
     if (name.endsWith(u':') && !name.contains(u' '))
         return {};
-    return name;
+    return sanitizeSearchTerms(name, true);
+}
+
+QString KadIncomingModel::targetKeywordAt(int r) const
+{
+    if (!isKeywordStoreRow(r))
+        return {};
+    const QString name = value(row(r), "name").trimmed();
+    const qsizetype colon = name.indexOf(QStringLiteral(": "));
+    if (colon > 0 && !name.left(colon).contains(u' ') && !name.mid(colon + 2).trimmed().isEmpty())
+        return name.left(colon).toLower();
+    return {};
 }
 
 bool KadIncomingModel::isKeywordSearchRow(int r) const
@@ -496,6 +593,15 @@ QString KadIncomingModel::refusalText(int code, int arg)
     case 9: return tr("already a known client");
     default: return tr("reason %1").arg(code);
     }
+}
+
+bool KadIncomingModel::isKeywordStoreRow(int r) const
+{
+    if (r < 0 || r >= count())
+        return false;
+    // eD2K kad::IncomingType PublishKeyword 5; ed3k kind Keyword 2 + 100 × store 2
+    const int type = int(number(row(r), "type"));
+    return m_network == Network::Ed2k ? type == 5 : type == 202;
 }
 
 bool KadIncomingModel::isFileRow(int r) const

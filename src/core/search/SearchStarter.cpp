@@ -60,9 +60,9 @@ SearchDispatch refusedDispatch(const QString& why)
 
 // Only words every result must hold can be the Kad target: never a NOT or OR
 // term, never an @attribute.
-kad::KeywordSelection selectKadKeyword(const QString& expression)
+kad::KeywordSelection selectKadKeyword(const QString& expression, const QString& preferredKeyword = {})
 {
-    return kad::SearchManager::selectKeyword(kadKeywordSource(expression));
+    return kad::SearchManager::selectKeyword(kadKeywordSource(expression), preferredKeyword);
 }
 
 SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const SearchParams& params)
@@ -73,10 +73,11 @@ SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const Search
         !error.isEmpty())
         return refusedDispatch(error);
 
-    // A Kad search is indexed under a single keyword, its longest word. When that
+    // A Kad search is indexed under a single keyword: params.keyword when explicitly
+    // given (e.g. incoming Store Keyword target), else its longest word. When that
     // is already the target of a running search, fall back to the next longest. With every keyword taken the search waits
     // for one of them to come free.
-    const kad::KeywordSelection sel = selectKadKeyword(params.expression);
+    const kad::KeywordSelection sel = selectKadKeyword(params.expression, params.keyword);
     if (sel.status == kad::KeywordStatus::TooShort)
         return refusedDispatch(kadKeywordTooShortError());
     if (sel.status == kad::KeywordStatus::AllActive) {

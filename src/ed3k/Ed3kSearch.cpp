@@ -340,7 +340,8 @@ void Ed3kSearch::startMetaSearch(uint32 searchID, SearchType type, const SearchP
     // (done: channel searches too; the files are fetched and watched under the same key)
     const bool anon = m_session.hide().keyForUse() == ::ed3k::KeyKind::Anon;
     const std::string_view text(query.constData(), std::size_t(query.size()));
-    // was: auto lookup = e->search(m_session.now(), text, filter);
+    // params.keyword carries an optional explicit target keyword (e.g. incoming Store Keyword);
+    // packmule's Engine::search currently picks the longest word internally.
     auto lookup = anon ? e->anonSearch(m_session.now(), text, filter) : e->search(m_session.now(), text, filter);
     if (!lookup) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k search %1 refused (error %2)").arg(argStr(searchID), argStr(int(lookup.error()))); });

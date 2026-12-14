@@ -32,6 +32,7 @@ private slots:
     void alreadySearchingFor_duplicate();
     void prepareFindKeywords_splits();
     void selectKeyword_picksLongestFreeWord();
+    void selectKeyword_prefersExplicitTarget();
     void selectKeyword_allActive();
     void selectKeyword_tooShort();
     void prepareFindKeywords_fallbackTarget();
@@ -141,6 +142,26 @@ void tst_KadSearchManager::selectKeyword_picksLongestFreeWord()
     QCOMPARE(sel.status, KeywordStatus::Ok);
     QCOMPARE(sel.keyword, QStringLiteral("server"));
     QCOMPARE(sel.primaryKeyword, QStringLiteral("desktop"));
+    QVERIFY(sel.isFallback);
+}
+
+void tst_KadSearchManager::selectKeyword_prefersExplicitTarget()
+{
+    // Shorter explicit keyword overrides longest-word default (incoming Store Keyword target)
+    auto sel = SearchManager::selectKeyword(
+        QStringLiteral("batman imposter urban comics"), QStringLiteral("urban"));
+    QCOMPARE(sel.status, KeywordStatus::Ok);
+    QCOMPARE(sel.keyword, QStringLiteral("urban"));
+    QCOMPARE(sel.primaryKeyword, QStringLiteral("urban"));
+    QVERIFY(!sel.isFallback);
+
+    // If the explicit target is already active, fall back to the longest free word
+    startKeywordSearch(QStringLiteral("urban"));
+    sel = SearchManager::selectKeyword(
+        QStringLiteral("batman imposter urban comics"), QStringLiteral("urban"));
+    QCOMPARE(sel.status, KeywordStatus::Ok);
+    QCOMPARE(sel.keyword, QStringLiteral("imposter"));
+    QCOMPARE(sel.primaryKeyword, QStringLiteral("urban"));
     QVERIFY(sel.isFallback);
 }
 

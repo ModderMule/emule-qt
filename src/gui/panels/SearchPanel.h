@@ -71,6 +71,7 @@ struct SearchRequest {
     QString artist;
     QString tabTitle;        ///< empty → use expression (MFC's strSpecialTitle)
     int blendMeta = 0;       ///< kBlendMeta* bits: Meta API networks asked beside ED2K / Kad
+    QString targetKeyword;   ///< Kad: optional explicit DHT target keyword
     // indexer methods only
     int indexerCategory = 0; ///< newznab top-level id, 0 = any
     int season = 0;          ///< TV: 0 = none
@@ -146,14 +147,16 @@ public:
     /// equivalent of MFC's StartSearch(SSearchParams*), used by "Search Author's
     /// Collections…" so a stale filter cannot silently discard every hit.
     ///
-    /// @param fileType  ED2KFTSTR_* value; empty keeps the type combo's choice.
-    /// @param method    SearchType value (3 = Kademlia); -1 keeps the method combo's choice.
-    /// @param tabTitle  Caption for the results tab; empty uses @p expression.
-    ///                  MFC calls this strSpecialTitle.
+    /// @param fileType       ED2KFTSTR_* value; empty keeps the type combo's choice.
+    /// @param method         SearchType value (3 = Kademlia); -1 keeps the method combo's choice.
+    /// @param tabTitle       Caption for the results tab; empty uses @p expression.
+    ///                       MFC calls this strSpecialTitle.
+    /// @param targetKeyword  Optional explicit Kad DHT target keyword (e.g. incoming Store Keyword).
     void startSearchFromExternal(const QString& expression,
                                  const QString& fileType = {},
                                  int method = -1,
-                                 const QString& tabTitle = {});
+                                 const QString& tabTitle = {},
+                                 const QString& targetKeyword = {});
 
     /// Pick a method in the combo by SearchType value. One hidden in Options comes back until
     /// the options are applied again; no-op when its network is off or it is unknown

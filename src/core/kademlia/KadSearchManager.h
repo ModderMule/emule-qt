@@ -50,9 +50,11 @@ public:
 
     static Search* prepareLookup(SearchType type, bool start, const UInt128& id, const QString& guiName = QString());
 
-    /// Pick the keyword @p expression should be searched under: its longest word
-    /// (first of equals) that is not already the target of a running search.
-    static KeywordSelection selectKeyword(const QString& expression);
+    /// Pick the keyword @p expression should be searched under: @p preferredKeyword
+    /// first when set and valid, else the longest word (first of equals) that is not
+    /// already the target of a running search.
+    static KeywordSelection selectKeyword(const QString& expression,
+                                          const QString& preferredKeyword = QString());
 
     /// Create (but do not start) a keyword search for @p expression.
     /// @param targetKeyword  Keyword to hash as the DHT target; when empty the

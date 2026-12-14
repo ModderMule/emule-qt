@@ -15,6 +15,7 @@
 #include "utils/ArgStr.h"
 
 #include <algorithm>
+#include <vector>
 
 
 namespace eMule::kad {
@@ -93,7 +94,8 @@ Search* SearchManager::prepareLookup(SearchType type, bool start, const UInt128&
     return search;
 }
 
-KeywordSelection SearchManager::selectKeyword(const QString& expression)
+KeywordSelection SearchManager::selectKeyword(const QString& expression,
+                                              const QString& preferredKeyword)
 {
     KeywordSelection sel;
 
@@ -106,11 +108,24 @@ KeywordSelection SearchManager::selectKeyword(const QString& expression)
     // in expression order. MFC takes the first word.
     std::ranges::stable_sort(words, std::ranges::greater{},
                              [](const QString& w) { return w.toUtf8().size(); });
+
+    // Explicit target keyword (e.g. from an incoming Store Keyword row): try it first
+    // so Kad queries the same DHT target nodes that received the store.
+    if (!preferredKeyword.isEmpty()) {
+        std::vector<QString> prefWords;
+        getWords(kadTagStrToLower(preferredKeyword), prefWords);
+        if (!prefWords.empty()) {
+            const QString& pref = prefWords.front();
+            std::erase(words, pref);
+            words.insert(words.begin(), pref);
+        }
+    }
+
     sel.primaryKeyword = words.front();
 
     // The Kad DHT indexes every keyword of a file individually, so any word of
-    // the expression is a valid target. Take the longest one not already being
-    // searched for — otherwise "ubuntu desktop" would block "ubuntu desktops".
+    // the expression is a valid target. Take the preferred/longest one not already
+    // being searched for — otherwise "ubuntu desktop" would block "ubuntu desktops".
     for (const auto& word : words) {
         UInt128 target;
         getKeywordHash(word, target);

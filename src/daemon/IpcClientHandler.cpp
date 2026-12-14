@@ -1583,6 +1583,8 @@ void IpcClientHandler::handleStartSearch(const IpcMessage& msg)
     // Meta API networks asked beside an ED2K / Kad search (kBlendMeta* bits)
     if (canBlendMetaSearch(params.type))
         params.blendMeta = static_cast<uint8>(msg.fieldInt(14) & (kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb));
+    // Optional explicit Kad target keyword (e.g. incoming Store Keyword row)
+    params.keyword = msg.fieldString(15).trimmed();
 
     // Shared with REST and the web interface: search/SearchStarter.
     const SearchStartResult outcome = startSearch(*theApp.searchList, params);

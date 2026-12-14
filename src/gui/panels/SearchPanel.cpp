@@ -289,9 +289,10 @@ void SearchPanel::setTorrentSearchVisible(bool visible)
 void SearchPanel::startSearchFromExternal(const QString& expression,
                                           const QString& fileType,
                                           int method,
-                                          const QString& tabTitle)
+                                          const QString& tabTitle,
+                                          const QString& targetKeyword)
 {
-    if (fileType.isEmpty() && method < 0 && tabTitle.isEmpty()) {
+    if (fileType.isEmpty() && method < 0 && tabTitle.isEmpty() && targetKeyword.isEmpty()) {
         // Plain hand-off ("Search Related Files"): behave as if the user typed and pressed
         // Start, so the visible filter settings apply.
         m_nameEdit->setText(expression);
@@ -302,10 +303,11 @@ void SearchPanel::startSearchFromExternal(const QString& expression,
     // Parameterized hand-off: build the request from the arguments alone and leave the
     // filter UI untouched, so a leftover filter cannot discard every result.
     SearchRequest req;
-    req.expression = expression;
-    req.fileType   = fileType;
-    req.method     = method >= 0 ? method : m_methodCombo->currentData().toInt();
-    req.tabTitle   = tabTitle;
+    req.expression    = expression;
+    req.fileType      = fileType;
+    req.method        = method >= 0 ? method : m_methodCombo->currentData().toInt();
+    req.tabTitle      = tabTitle;
+    req.targetKeyword = targetKeyword;
     sendSearchRequest(req);
 }
 
@@ -779,6 +781,7 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
     msg.append(req.album);                                // field 12
     msg.append(req.artist);                               // field 13
     msg.append(static_cast<qint64>(req.blendMeta));       // field 14
+    msg.append(req.targetKeyword);                        // field 15
 
     const QString expression = req.expression;
     const int method = req.method;

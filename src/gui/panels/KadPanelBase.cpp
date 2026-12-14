@@ -509,6 +509,7 @@ void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
         return;
     const int row = index.isValid() ? proxy->mapToSource(index).row() : -1;
     const QString term = row >= 0 ? m_incomingModel->keywordAt(row) : QString();
+    const QString targetKeyword = row >= 0 ? m_incomingModel->targetKeywordAt(row) : QString();
     const bool keywordSearch = row >= 0 && m_incomingModel->isKeywordSearchRow(row);
     QMenu menu(this);
     QAction* searchAction = menu.addAction(skinIcon(QStringLiteral(":/icons/KadFileSearch.ico")),
@@ -526,9 +527,9 @@ void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
     QAction* chosen = menu.exec(m_incomingView->viewport()->mapToGlobal(pos));
     // SearchType: Automatic 0 (a hash term goes to the server, or the global UDP sweep), Kademlia 3, Ed3k 9
     if (chosen == searchAction)
-        emit searchRequested(term, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9);
+        emit searchRequested(term, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9, targetKeyword);
     else if (chosen && chosen == searchHash)
-        emit searchRequested(QStringLiteral("ed2k::") + hash, 0);
+        emit searchRequested(QStringLiteral("ed2k::") + hash, 0, {});
 }
 
 void KadPanelBase::onSearchesContextMenu(const QPoint& pos)

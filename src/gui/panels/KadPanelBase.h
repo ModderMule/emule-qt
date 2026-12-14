@@ -49,8 +49,9 @@ public:
     void switchToBottomTab(int index);
 
 signals:
-    /// "Search File Name" / "Search Keyword" / "Search Hash" in the Incoming Searches list; @p method is a SearchType.
-    void searchRequested(const QString& expression, int method);
+    /// "Search File Name" / "Search Keyword" / "Search Hash" in the Incoming Searches list;
+    /// @p method is a SearchType; @p targetKeyword optionally pins the Kad DHT target.
+    void searchRequested(const QString& expression, int method, const QString& targetKeyword);
 
 protected:
     explicit KadPanelBase(QWidget* parent = nullptr);

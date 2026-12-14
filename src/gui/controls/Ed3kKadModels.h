@@ -103,9 +103,12 @@ public:
     [[nodiscard]] QString titleAt(int row) const;
     /// The Answer column of a row.
     [[nodiscard]] QString answerAt(int row) const { return answerText(this->row(row)); }
-    /// Words to search for a row: a keyword search's words, a keyword store's file name,
-    /// the file name of a source/notes row (sent or looked up). Empty: none.
+    /// Sanitized words to search for a row: a keyword search's words, a keyword store's
+    /// file name, or the file name of a source/notes row (sent or looked up). Empty: none.
     [[nodiscard]] QString keywordAt(int row) const;
+    /// Incoming keyword prefix of a Store Keyword row ("word: file name" -> "word"),
+    /// so Kad can query the same DHT target while filtering by the file name. Empty: none.
+    [[nodiscard]] QString targetKeywordAt(int row) const;
     /// Keyword search row (eD2K KeywordSearch, ed3k Search Keyword); its name is search words, not a file name.
     [[nodiscard]] bool isKeywordSearchRow(int row) const;
     /// File hash of an eD2K source/notes row (lower-case hex); empty: other row or ed3k.
@@ -117,6 +120,8 @@ public:
     [[nodiscard]] static QString ed3kTypeText(int type);
 
 private:
+    /// Keyword store row (eD2K PublishKeyword, ed3k Store Keyword).
+    [[nodiscard]] bool isKeywordStoreRow(int row) const;
     /// eD2K or ed3k source/notes row: its name is a file name.
     [[nodiscard]] bool isFileRow(int row) const;
     /// eD2K source/notes row: its target is a file hash.
