@@ -2473,11 +2473,9 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
             return;
         // the core's disk walked where it is (IPC ListFolders for a remote one)
         FolderLister::tree(m_ipc, path, this, [this](const QStringList& tree) {
-            auto dirs = thePrefs.sharedDirs();
-            for (const QString& d : tree)
-                if (!SharedDirState::isSharedDir(dirs, d) && thePrefs.isShareableDirectory(d))
-                    dirs.append(d);
-            sendShareDirsUpdate(dirs);
+            QStringList refused = thePrefs.tempDirs();
+            refused << thePrefs.configDir() << thePrefs.incomingDir();
+            sendShareDirsUpdate(SharedDirState::withTree(thePrefs.sharedDirs(), tree, refused));
         });
     });
     // Incoming is shared on its own and refused as a list entry, but its subfolders
@@ -2887,15 +2885,15 @@ void SharedFilesPanel::syncSharedDirState()
 
 void SharedFilesPanel::applyShareState(QTreeWidgetItem* item)
 {
+    const auto& listed = m_sharedIndex.of(thePrefs.sharedDirs());
+    const auto& single = m_singleIndex.of(m_singleSharedDirs);
     const QString path = item->data(0, kRolePath).toString();
     if (!item->data(0, kRoleServer).toString().isEmpty()) {
         // a NAS is bold when a share of it is or holds something shared
-        const auto dirs = thePrefs.sharedDirs();
         bool bold = false;
         for (int i = 0; i < item->childCount() && !bold; ++i) {
             const QString share = item->child(i)->data(0, kRolePath).toString();
-            bold = SharedDirState::isSharedDir(dirs, share) || SharedDirState::hasSharedSubdir(dirs, share)
-                || SharedDirState::hasDirAtOrBelow(m_singleSharedDirs, share);
+            bold = listed.contains(share) || listed.hasBelow(share) || single.contains(share) || single.hasBelow(share);
         }
         setItemBold(item, bold);
         return;
@@ -2905,12 +2903,10 @@ void SharedFilesPanel::applyShareState(QTreeWidgetItem* item)
 
     // MFC: an overlay on the shared folder itself, bold on it and on every folder
     // above something shared (srchybrid/SharedDirsTreeCtrl.cpp:727, :743).
-    const auto dirs = thePrefs.sharedDirs();
-    const bool shared = SharedDirState::isSharedDir(dirs, path) || inIncomingTree(path);
+    const bool shared = listed.contains(path) || inIncomingTree(path);
     item->setIcon(0, folderIcon(shared ? QStringLiteral(":/icons/SharedFolderOvl.ico")
                                        : QString()));
-    setItemBold(item, shared || SharedDirState::hasSharedSubdir(dirs, path)
-                          || SharedDirState::hasDirAtOrBelow(m_singleSharedDirs, path));
+    setItemBold(item, shared || listed.hasBelow(path) || single.contains(path) || single.hasBelow(path));
 }
 
 void SharedFilesPanel::rebuildSharedDirsNode()

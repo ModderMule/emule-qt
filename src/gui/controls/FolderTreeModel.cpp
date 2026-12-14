@@ -5,7 +5,6 @@
 #include "controls/FolderTreeModel.h"
 
 #include "utils/FolderLister.h"
-#include "utils/SharedDirState.h"
 
 #include <QApplication>
 #include <QFont>
@@ -19,6 +18,7 @@ namespace eMule {
 struct FolderTreeModel::Node {
     QString label;
     QString path;
+    QString key;          // dirKey(path)
     bool hasChildren = true;
     bool fetched = false;
     bool fetching = false;
@@ -103,7 +103,7 @@ QVariant FolderTreeModel::data(const QModelIndex& index, int role) const
         return QApplication::style()->standardIcon(n->added ? QStyle::SP_DriveNetIcon : QStyle::SP_DriveHDIcon);
     case Qt::CheckStateRole:
         if (m_checkable && !n->server)
-            return m_checked.contains(n->path) ? Qt::Checked : Qt::Unchecked;
+            return m_checked.containsKey(n->key) ? Qt::Checked : Qt::Unchecked;
         break;
     case Qt::FontRole:
         if (m_checkable && hasCheckedBelow(n)) {
@@ -123,10 +123,15 @@ bool FolderTreeModel::setData(const QModelIndex& index, const QVariant& value, i
     if (!m_checkable || role != Qt::CheckStateRole || !index.isValid() || nodeOf(index)->server)
         return false;
     const QString path = nodeOf(index)->path;
-    if (value.toInt() == Qt::Checked)
-        m_checked.insert(path);
-    else
+    if (value.toInt() == Qt::Checked) {
+        m_checked.add(path);
+        for (Walk& w : m_walks)
+            w.dropped.remove(path);
+    } else {
         m_checked.remove(path);
+        for (Walk& w : m_walks)
+            w.dropped.add(path);
+    }
     emit dataChanged(index, index, {Qt::CheckStateRole});
     // the folders above gain or lose their bold (MFC UpdateParentItems)
     for (QModelIndex up = index.parent(); up.isValid(); up = up.parent())
@@ -151,34 +156,49 @@ QString FolderTreeModel::filePath(const QModelIndex& index) const
 
 void FolderTreeModel::setCheckedPaths(const QStringList& paths)
 {
-    // the tree stays as it is; views re-read every check and keep what is expanded
-    emit layoutAboutToBeChanged();
-    m_checked = QSet<QString>(paths.begin(), paths.end());
-    emit layoutChanged();
+    // a new list: what a walk still brings belongs to the old one
+    const bool wasWalking = walking();
+    m_walks.clear();
+    replaceChecks(paths);
+    if (wasWalking)
+        emit walksDone();
 }
 
 QStringList FolderTreeModel::checkedPaths() const
 {
-    return QStringList(m_checked.begin(), m_checked.end());
+    return m_checked.dirs();
 }
 
-void FolderTreeModel::setSubtreeChecked(const QString& path, bool checked)
+bool FolderTreeModel::isChecked(const QModelIndex& index) const
 {
+    return index.isValid() && !nodeOf(index)->server && m_checked.containsKey(nodeOf(index)->key);
+}
+
+bool FolderTreeModel::hasCheckedBelow(const QModelIndex& index) const
+{
+    return index.isValid() && hasCheckedBelow(nodeOf(index));
+}
+
+void FolderTreeModel::setSubtreeChecked(const QModelIndex& index, bool checked, const QStringList& refused)
+{
+    if (!m_checkable || !index.isValid() || nodeOf(index)->server)
+        return;
+    const QString path = nodeOf(index)->path;
+    const QString key = nodeOf(index)->key;
     if (!checked) {
-        setCheckedPaths(SharedDirState::withoutDir(checkedPaths(), path, true));
+        for (Walk& w : m_walks)
+            w.droppedTrees.append(key);
+        replaceChecks(SharedDirState::withoutDir(checkedPaths(), path, true));
         emit checksChanged();
         return;
     }
-    FolderLister::tree(m_ipc, path, this, [this](const QStringList& tree) {
-        QStringList dirs = checkedPaths();
-        QSet<QString> listed;
-        for (const QString& d : std::as_const(dirs))
-            listed.insert(SharedDirState::dirKey(d));
-        for (const QString& d : tree)
-            if (!listed.contains(SharedDirState::dirKey(d)))
-                dirs.append(d);
-        setCheckedPaths(dirs);
-        emit checksChanged();
+    const int id = ++m_lastWalk;
+    m_walks.push_back({id, key, {}, {}});
+    const QPersistentModelIndex row(index);
+    emit loading(row, true);
+    FolderLister::tree(m_ipc, path, this, [this, id, path, refused, row](const QStringList& tree) {
+        emit loading(row, false);
+        endWalk(id, path, tree, refused);
     });
 }
 
@@ -208,10 +228,12 @@ void FolderTreeModel::removeRoot(const QString& path)
     if (it == roots.end())
         return;
     const int row = int(it - roots.begin());
+    for (Walk& w : m_walks)
+        w.droppedTrees.append(key);
     beginRemoveRows({}, row, row);
     roots.erase(it);
     endRemoveRows();
-    setCheckedPaths(SharedDirState::withoutDir(checkedPaths(), path, true));
+    replaceChecks(SharedDirState::withoutDir(checkedPaths(), path, true));
     emit checksChanged();
 }
 
@@ -277,6 +299,7 @@ void FolderTreeModel::load(Node* node)
                 auto child = std::make_unique<Node>();
                 child->label = e.label;
                 child->path = e.path;
+                child->key = SharedDirState::dirKey(e.path);
                 child->hasChildren = e.hasSubfolders;
                 child->parent = parent;
                 if (parent == node)
@@ -361,6 +384,7 @@ void FolderTreeModel::insertRoot(const QString& path, const QString& label)
     auto node = std::make_unique<Node>();
     node->label = label;
     node->path = path;
+    node->key = key;
     node->added = true;
     node->parent = m_root.get();
     beginInsertRows({}, row, row);
@@ -372,12 +396,44 @@ bool FolderTreeModel::hasCheckedBelow(const Node* node) const
 {
     if (node->server)
         return std::ranges::any_of(node->children, [this](const auto& share) {
-            return m_checked.contains(share->path) || hasCheckedBelow(share.get());
+            return m_checked.containsKey(share->key) || m_checked.hasBelowKey(share->key);
         });
-    const QString key = SharedDirState::dirKey(node->path);
-    return std::ranges::any_of(m_checked, [&key](const QString& checked) {
-        return SharedDirState::isBelowKey(SharedDirState::dirKey(checked), key);
-    });
+    return m_checked.hasBelowKey(node->key);
+}
+
+void FolderTreeModel::replaceChecks(const QStringList& paths)
+{
+    // the tree stays as it is; views re-read every check and keep what is expanded
+    emit layoutAboutToBeChanged();
+    m_checked = SharedDirState::DirIndex(paths);
+    emit layoutChanged();
+}
+
+void FolderTreeModel::endWalk(int id, const QString& path, const QStringList& tree, const QStringList& refused)
+{
+    const auto it = std::ranges::find(m_walks, id, &Walk::id);
+    if (it == m_walks.end())
+        return;   // the list was replaced meanwhile
+    const Walk walk = std::move(*it);
+    m_walks.erase(it);
+
+    QStringList found;
+    found.reserve(tree.size());
+    for (const QString& d : tree) {
+        const QString key = SharedDirState::dirKey(d);
+        const bool dropped = walk.dropped.containsKey(key)
+            || std::ranges::any_of(walk.droppedTrees, [&key](const QString& top) {
+                   return key == top || SharedDirState::isBelowKey(key, top);
+               });
+        if (!dropped)
+            found.append(d);
+    }
+    replaceChecks(SharedDirState::withTree(checkedPaths(), found, refused));
+    emit checksChanged();
+    if (tree.size() >= kFolderTreeCap)
+        emit treeCut(path);   // may show a box: before anyone closes on walksDone
+    if (!walking())
+        emit walksDone();
 }
 
 } // namespace eMule

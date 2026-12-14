@@ -927,7 +927,7 @@ void SearchPanel::onSearchStatePush(const IpcMessage& msg)
     }
 }
 
-void SearchPanel::showClientSharedFiles(uint32_t searchID, const QString& userName)
+void SearchPanel::showClientSharedFiles(uint32_t searchID, const QString& userName, bool activate)
 {
     if (searchID == 0)
         return;
@@ -946,8 +946,15 @@ void SearchPanel::showClientSharedFiles(uint32_t searchID, const QString& userNa
         tab.model = new SearchResultsModel(this);
         idx = addResultTab(std::move(tab));
     }
-    m_tabBar->setCurrentIndex(idx);
-    requestSearchResults(searchID);
+    if (activate) {
+        m_tabBar->setCurrentIndex(idx);
+        requestSearchResults(searchID);
+        return;
+    }
+    // A further directory: the rows come with the next refresh, the user stays where they are
+    m_dirtySearchIDs.insert(searchID);
+    if (!m_resultRefreshTimer->isActive())
+        m_resultRefreshTimer->start();
 }
 
 int SearchTab::resultCount() const
@@ -2210,19 +2217,28 @@ void SearchPanel::requestSearchResults(uint32_t searchID, bool whole)
         }
     }
 
+    fetchSearchResults(searchID, since, since, std::make_shared<std::vector<SearchResultRow>>());
+}
+
+void SearchPanel::fetchSearchResults(uint32_t searchID, quint64 since, quint64 cursor,
+                                     std::shared_ptr<std::vector<SearchResultRow>> collected)
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+
     IpcMessage msg(IpcMsgType::GetSearchResults);
     msg.append(static_cast<qint64>(searchID));
-    msg.append(static_cast<qint64>(since));
+    msg.append(static_cast<qint64>(cursor));
 
     m_fetchingSearchIDs.insert(searchID);
-    m_ipc->sendRequest(std::move(msg), [this, searchID, since](const IpcMessage& resp) {
+    m_ipc->sendRequest(std::move(msg), [this, searchID, since, cursor, collected](const IpcMessage& resp) {
         m_fetchingSearchIDs.remove(searchID);
         if (!resp.isValid() || !resp.fieldBool(0))
             return;
 
         const auto arr = resp.fieldArray(1);
-        std::vector<SearchResultRow> rows;
-        rows.reserve(static_cast<size_t>(arr.size()));
+        std::vector<SearchResultRow>& rows = *collected;
+        rows.reserve(rows.size() + static_cast<size_t>(arr.size()));
 
         for (const auto& val : arr) {
             const auto m = val.toMap();
@@ -2297,6 +2313,26 @@ void SearchPanel::requestSearchResults(uint32_t searchID, bool whole)
                 row.children.push_back(std::move(child));
             }
             rows.push_back(std::move(row));
+        }
+
+        if (resp.fieldBool(4)) {
+            fetchSearchResults(searchID, since, static_cast<quint64>(resp.fieldInt(2)), collected);
+            return;
+        }
+        // A row that changed between two parts is in both: the later one counts
+        if (cursor != since) {
+            QSet<QString> seen;
+            seen.reserve(static_cast<qsizetype>(rows.size()));
+            std::vector<SearchResultRow> latest;
+            latest.reserve(rows.size());
+            for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+                if (seen.contains(it->hash))
+                    continue;
+                seen.insert(it->hash);
+                latest.push_back(std::move(*it));
+            }
+            std::ranges::reverse(latest);
+            rows = std::move(latest);
         }
 
         // Find the matching tab and update
@@ -3632,6 +3668,13 @@ void SearchPanel::drainDirtySearches()
     // pushes for the same search may arrive before those replies land.
     const auto dirty = std::exchange(m_dirtySearchIDs, {});
     for (const uint32_t searchID : dirty) {
+        // A big list may still be on its way: one fetch at a time
+        if (m_fetchingSearchIDs.contains(searchID)) {
+            m_dirtySearchIDs.insert(searchID);
+            if (!m_resultRefreshTimer->isActive())
+                m_resultRefreshTimer->start();
+            continue;
+        }
         // !isIndexer matters: the two kinds number their searches independently,
         // so an ED2K push for #1 would otherwise refresh an indexer tab #1 —
         // through a SearchResultsModel it does not have.

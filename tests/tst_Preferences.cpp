@@ -1487,6 +1487,37 @@ private slots:
         QCOMPARE(loaded.btMaxDownloadKb(), uint32{0});
     }
 
+    // YAML only keys (#330): defaults, read, kept by a save, clamped
+    void bittorrent_chokingYamlOnly()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("bt_choke.yaml"));
+        const auto write = [&file](const char* yaml) {
+            QFile f(file);
+            return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(yaml) > 0;
+        };
+        QVERIFY(write("bittorrent:\n  listenPort: 6881\n"));
+        Preferences defaults;
+        QVERIFY(defaults.load(file));
+        QCOMPARE(defaults.btSeedChokingAlgorithm(), 1);
+        QCOMPARE(defaults.btMixedModeAlgorithm(), 0);
+
+        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 2\n  mixedModeAlgorithm: 1\n"));
+        Preferences edited;
+        QVERIFY(edited.load(file));
+        QVERIFY(edited.saveTo(file));
+        Preferences again;
+        QVERIFY(again.load(file));
+        QCOMPARE(again.btSeedChokingAlgorithm(), 2);
+        QCOMPARE(again.btMixedModeAlgorithm(), 1);
+
+        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 9\n  mixedModeAlgorithm: -4\n"));
+        Preferences bad;
+        QVERIFY(bad.load(file));
+        QCOMPARE(bad.btSeedChokingAlgorithm(), 2);
+        QCOMPARE(bad.btMixedModeAlgorithm(), 0);
+    }
+
     // Schema holds REST/IPC writes to the documented ranges
     void bittorrent_schema()
     {

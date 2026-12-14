@@ -1757,6 +1757,11 @@ public:
     void setBtMaxUploads(int val);
     [[nodiscard]] int btMaxUploadsPerTorrent() const;
     void setBtMaxUploadsPerTorrent(int val);
+    /// YAML only (bittorrent.seedChokingAlgorithm): who keeps an upload slot while seeding;
+    /// 0 round robin, 1 fastest upload, 2 anti-leech
+    [[nodiscard]] int btSeedChokingAlgorithm() const;
+    /// YAML only (bittorrent.mixedModeAlgorithm): TCP next to uTP; 0 prefer TCP, 1 peer proportional
+    [[nodiscard]] int btMixedModeAlgorithm() const;
 
     /// Map the listen port through the app's PortMapper (needs enableUPnP).
     [[nodiscard]] bool btPortMapping() const;

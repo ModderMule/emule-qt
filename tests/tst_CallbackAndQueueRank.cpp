@@ -2124,6 +2124,7 @@ void tst_CallbackAndQueueRank::requestSharedFileList_deniedAndAnsweredAreReporte
     QTRY_COMPARE_WITH_TIMEOUT(answerSpy.count(), 1, 5000);
     const auto searchID = answerSpy.at(0).at(2).value<uint32>();
     QVERIFY(searchID != 0);
+    QVERIFY(answerSpy.at(0).at(3).toBool());   // the GUI brings the tab up
     QCOMPARE(client->searchID(), searchID);
     QCOMPARE(searchList.resultCount(searchID), uint32{1});
     QCOMPARE(client->fileListRequested(), 0);
@@ -2166,6 +2167,11 @@ void tst_CallbackAndQueueRank::requestSharedFileList_deniedAndAnsweredAreReporte
     QTRY_COMPARE_WITH_TIMEOUT(client->fileListRequested(), 1, 5000);
     dirAnswer(QStringLiteral("films"));
     QTRY_COMPARE_WITH_TIMEOUT(client->fileListRequested(), 0, 5000);
+
+    // One announcement per answer, only the first of a request asks for the focus (#328)
+    QCOMPARE(answerSpy.count(), 3);
+    QVERIFY(answerSpy.at(1).at(3).toBool());
+    QVERIFY(!answerSpy.at(2).at(3).toBool());
 
     peer->close();
     peer->deleteLater();

@@ -61,8 +61,11 @@ enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
 /// Any visible, readable folder below @p path
 [[nodiscard]] bool hasSubfolders(const QString& path);
 
+/// Most folders one folderTree() call hands out
+inline constexpr int kFolderTreeCap = 50000;
+
 /// @p root and every visible folder below it, symlinks followed once; at most @p cap
-[[nodiscard]] QStringList folderTree(const QString& root, int cap = 50000);
+[[nodiscard]] QStringList folderTree(const QString& root, int cap = kFolderTreeCap);
 
 /// "//server/share" of a UNC path (either separator), "" for any other path. No
 /// drive is listed for these: the trees add them as roots (MFC m_aUNCshares).

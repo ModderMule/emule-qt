@@ -1089,7 +1089,7 @@ void CoreSession::shutdownClientInfra()
             m_clientCredits->saveList(creditsPath);
         if (theApp.clientCredits == m_clientCredits.get())
             theApp.clientCredits = nullptr;
-        m_clientCredits.reset();
+        // freed below the client list: a slot cut by the closing sockets still stamps its credits
     }
 
     if (m_clientAnalyzer) {
@@ -1114,6 +1114,7 @@ void CoreSession::shutdownClientInfra()
     if (m_clientList && theApp.clientList == m_clientList.get())
         theApp.clientList = nullptr;
     m_clientList.reset();
+    m_clientCredits.reset();
 
     if (m_ipFilter) {
         theApp.ipFilter = nullptr;

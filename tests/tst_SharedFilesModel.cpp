@@ -568,6 +568,21 @@ void tst_SharedFilesModel::sharedDirState_nestsUnderNearestSharedParent()
     QCOMPARE(parents.value(videos), QString());
     QCOMPARE(parents.value(live), music);       // "albums" between them is not shared
     QCOMPARE(parents.value(bootleg), live);     // the nearest one, not the topmost
+
+    // roots: the walk up ends there
+    QCOMPARE(parentKey(QStringLiteral("/data")), QStringLiteral("/"));
+    QCOMPARE(parentKey(QStringLiteral("/")), QString());
+    QCOMPARE(parentKey(QStringLiteral("c:/x")), QStringLiteral("c:/"));
+    QCOMPARE(parentKey(QStringLiteral("c:/")), QString());
+    QCOMPARE(parentKey(QStringLiteral("//nas/share/x")), QStringLiteral("//nas/share"));
+    QCOMPARE(parentKey(QStringLiteral("//nas/share")), QString());
+
+    DirIndex index({live, bootleg, videos});
+    QVERIFY(index.contains(live) && !index.contains(music));
+    QVERIFY(index.hasBelow(music) && index.hasBelow(live) && !index.hasBelow(bootleg));
+    QVERIFY(!index.add(live + u'/'));   // listed already
+    QVERIFY(index.remove(bootleg) && !index.hasBelow(live) && index.hasBelow(music));
+    QVERIFY(index.remove(live) && !index.hasBelow(music) && index.hasBelow(QStringLiteral("/data")));
 }
 
 // Ctrl+click in Options and "Share with Subdirectories" (report #9)

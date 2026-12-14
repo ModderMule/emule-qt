@@ -590,6 +590,9 @@ void UpDownClient::setUploadState(UploadState state)
             m_upDatarate = 0;
             m_sumForAvgUpDataRate = 0;
             m_averageUDR.clear();
+            // a long slot is not silence
+            if (m_credits)
+                m_credits->setLastUpActivity(getTickCount());
         }
         if (state == UploadState::Uploading) {
             m_sentOutOfPartReqs = false;
@@ -3434,6 +3437,7 @@ void UpDownClient::requestSharedFileList()
 
     logStatusInfo(QStringLiteral("Requesting shared files from '%1'").arg(statusName()));
     m_fileListRequested = 1;
+    m_sharedListShown = false;
     m_sharedDirsToAsk.clear();
     tryToConnect(true);
 }
@@ -3475,7 +3479,7 @@ void UpDownClient::processSharedFileList(const uint8* data, uint32 size, const Q
 
     emit sharedFileListReceived(
         QByteArray(reinterpret_cast<const char*>(m_userHash.data()), 16),
-        userName(), searchID);
+        userName(), searchID, !std::exchange(m_sharedListShown, true));
 }
 
 // ===========================================================================

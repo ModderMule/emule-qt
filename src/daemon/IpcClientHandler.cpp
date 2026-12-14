@@ -1624,13 +1624,13 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
     if (since > stampNow)
         since = 0;
 
+    // A browsed peer's list has no cap: in parts, well inside Ipc::MaxPayloadSize
+    constexpr size_t kMaxRowsPerReply = 4000;
+    const auto page = theApp.searchList->resultsSince(searchID, since, kMaxRowsPerReply);
+
     QCborArray results;
-    qint64 total = 0;
     std::optional<QHash<QByteArray, QByteArray>> sharedRoots;
-    theApp.searchList->forEachResult(searchID, [&results, &total, since, &sharedRoots](const SearchFile* sf) {
-        ++total;
-        if (since != 0 && sf->changeSeq() <= since)
-            return;
+    for (const SearchFile* sf : page.rows) {
         QCborMap m = toCbor(*sf);
         if (sf->isEd3kResult()) {
             QString folder;
@@ -1643,11 +1643,12 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
             m.insert(QStringLiteral("localFolder"), localFolderOf(sf->fileHash()));
         }
         results.append(m);
-    });
+    }
     // total lets the client notice a row that left: a delta cannot say so
     IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, QCborValue(results));
-    reply.append(static_cast<qint64>(stampNow));
-    reply.append(total);
+    reply.append(static_cast<qint64>(page.stamp));
+    reply.append(page.total);
+    reply.append(page.more);
     sendMessage(reply);
 }
 

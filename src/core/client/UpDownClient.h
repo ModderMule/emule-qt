@@ -579,7 +579,8 @@ public:
     [[nodiscard]] const std::list<PartFile*>& otherRequests() const { return m_otherRequests; }
 
     [[nodiscard]] uint64 lastUpRequest() const { return m_lastUpRequest; }
-    void setLastUpRequest(uint64 t) { m_lastUpRequest = t; }
+    /// Also noted in the credits, see ClientCredits::setLastUpActivity().
+    void setLastUpRequest(uint64 t);
 
     [[nodiscard]] uint32 slotNumber() const { return m_slotNumber; }
     void setSlotNumber(uint32 s) { m_slotNumber = s; }
@@ -1089,6 +1090,8 @@ public:
     /// ClientCredits::restoreWaitStartTime(). Upload queue store load path only.
     void restoreWaitStartTime(uint32 elapsedMs);
     void clearWaitStartTime();
+    /// See ClientCredits::restartStaleWait(); call before setLastUpRequest().
+    void restartStaleWait();
     [[nodiscard]] EMSocket* getFileUploadSocket() const;
     [[nodiscard]] bool isUpPartAvailable(uint32 part) const;
     [[nodiscard]] KnownFile* uploadFile() const { return m_uploadFile; }
@@ -1260,10 +1263,11 @@ signals:
     void uploadStateChanged(UploadState newState);
     void downloadStateChanged(DownloadState newState);
     void chatMessageReceived(const QString& fromUser, const QString& message);
-    /// A shared-file answer landed in the peer's search tab @p searchID.
+    /// A shared-file answer landed in the peer's search tab @p searchID; @p first:
+    /// the first one of this request (one answer comes per directory).
     void sharedFileListReceived(const QByteArray& userHash,
                                 const QString& userName,
-                                uint32 searchID);
+                                uint32 searchID, bool first);
     void captchaRequestReceived(const QString& fromUser, const QImage& captchaImage);
     /// The peer's verdict on the captcha answer we sent.
     void captchaResultReceived(const QString& fromUser, bool solved);
@@ -1667,6 +1671,7 @@ private:
     // -- Misc ---------------------------------------------------------------
     uint32 m_searchID = 0;
     int m_fileListRequested = 0;
+    bool m_sharedListShown = false;         // this request's first answer was announced
     /// Directories of an OP_ASKSHAREDDIRSANS not asked yet: asked a few at a
     /// time as answers come, so a long list floods neither side
     std::deque<QString> m_sharedDirsToAsk;

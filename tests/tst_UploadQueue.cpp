@@ -181,6 +181,9 @@ private slots:
     void score_onlyBaseValueIgnoresFilePriority();
     void waitStartTime_clampsCollisionWhileUploading();
     void waitStartTime_notClampedWhenNotUploading();
+    void waitTime_runsAgainAfterTheSlot();
+    void staleWait_restartsAfterAnHourOfSilence();
+    void staleWait_slotIsNotSilence();
 
     // MFC's IsDownloading() is the upload state, not the uploading list
     void alreadyUploading_connectingClientIsQueuedNotAccepted();
@@ -2778,6 +2781,72 @@ void tst_UploadQueue::waitStartTime_notClampedWhenNotUploading()
     const uint32 waited = client->getWaitTimeDelay();
     QVERIFY2(waited > 59'000 && waited < 65'000,
              qPrintable(QStringLiteral("waited %1 ms, expected about 60000").arg(waited)));
+}
+
+// m_uploadTime outlives the slot: the shown (and stored) wait stood still from then on.
+void tst_UploadQueue::waitTime_runsAgainAfterTheSlot()
+{
+    QueueRankEnv env;
+    auto* client = env.makeClient(85, env.veryHigh());
+    client->restoreWaitStartTime(60'000);
+
+    client->setUploadState(UploadState::Uploading);
+    const uint32 atGrant = client->getWaitTimeDelay();
+    QTest::qWait(50);
+    QCOMPARE(client->getWaitTimeDelay(), atGrant);   // frozen while uploading (MFC)
+
+    client->setUploadState(UploadState::OnUploadQueue);
+    QVERIFY(client->getWaitTimeDelay() >= atGrant + 40);
+}
+
+// Outside the queue nothing purges the wait: the next request decides by the last one.
+void tst_UploadQueue::staleWait_restartsAfterAnHourOfSilence()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    env.fillWaitingList(queue, 1, env.veryHigh());   // no direct grant, which restamps the wait
+
+    constexpr uint32 kWait = 3 * MAX_PURGEQUEUETIME;
+    const auto ask = [&](int index, uint64 silentMs) {
+        auto* client = env.makeClient(index, env.veryHigh());
+        client->restoreWaitStartTime(kWait);
+        client->setLastUpRequest(getTickCount() - silentMs);
+        return queue.addClientToQueue(client) ? client : nullptr;
+    };
+
+    auto* away = ask(86, MAX_PURGEQUEUETIME);
+    QVERIFY(away);
+    QVERIFY(queue.isOnUploadQueue(away));
+    QVERIFY(away->getWaitTimeDelay() < 5000);
+
+    auto* back = ask(87, MAX_PURGEQUEUETIME - 60'000);
+    QVERIFY(back);
+    QVERIFY(queue.isOnUploadQueue(back));
+    QVERIFY(back->getWaitTimeDelay() >= kWait);
+}
+
+// A slot longer than an hour: the last request is old, the peer was never away.
+void tst_UploadQueue::staleWait_slotIsNotSilence()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    env.fillWaitingList(queue, 1, env.veryHigh());
+
+    constexpr uint32 kWait = 3 * MAX_PURGEQUEUETIME;
+    auto* client = env.makeClient(88, env.veryHigh());
+    client->restoreWaitStartTime(kWait);
+    client->setUploadState(UploadState::Uploading);
+    client->setLastUpRequest(getTickCount() - 2 * MAX_PURGEQUEUETIME);
+    client->setUploadState(UploadState::None);   // slot over
+
+    QVERIFY(queue.addClientToQueue(client));
+    QVERIFY(client->getWaitTimeDelay() >= kWait);
 }
 
 // ===========================================================================

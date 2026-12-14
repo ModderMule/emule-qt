@@ -72,6 +72,11 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   libtorrent). Per-torrent override `maxUploads` in Options… / the inspector's Options tab /
   REST `PATCH /api/v1/torrents/{id}` (0 = default), kept in the resume data like `maxPeers`.
   A changed default moves only the torrents still on the old one.
+- Who gets the slots (#330, defaults as qBittorrent). YAML only, read at start:
+  `bittorrent.seedChokingAlgorithm` 0 = round robin (libtorrent's default: a peer loses its
+  slot after a minute and 20 pieces), 1 = fastest upload (default), 2 = anti-leech;
+  `bittorrent.mixedModeAlgorithm` 0 = prefer TCP (default), 1 = peer proportional (TCP
+  throttled while uTP peers are active).
 - LSD while `bindAddress` selects an interface: off, as libtorrent binds LSD to
   `0.0.0.0:6771` regardless. YAML only: `bittorrent.lsdWhenBound: true` keeps it on.
 

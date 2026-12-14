@@ -44,6 +44,7 @@ private slots:
     void i2pSettingsMap();
     void proxySettingsMap();
     void uploadSlotsMap();
+    void chokingAndMixedModeMap();
     void i2pAddPolicy();
     void defaultTrackersPolicy();
     void defaultTrackersOnAdd();
@@ -132,6 +133,21 @@ void tst_BtSmoke::uploadSlotsMap()
     QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), 7);
     s.maxUploads = 0;
     QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), -1);
+}
+
+// #330: defaults as qBittorrent, not libtorrent's round robin / peer proportional
+void tst_BtSmoke::chokingAndMixedModeMap()
+{
+    using sp = libtorrent::settings_pack;
+    BtSettings s;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::seed_choking_algorithm), int(sp::fastest_upload));
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::mixed_mode_algorithm), int(sp::prefer_tcp));
+    s.seedChokingAlgorithm = 0;
+    s.mixedModeAlgorithm = 1;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::seed_choking_algorithm), int(sp::round_robin));
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::mixed_mode_algorithm), int(sp::peer_proportional));
+    s.seedChokingAlgorithm = 2;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::seed_choking_algorithm), int(sp::anti_leech));
 }
 
 // blocked at start: the session comes up paused, unblocking resumes it

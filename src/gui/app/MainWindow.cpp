@@ -3284,12 +3284,15 @@ void MainWindow::cycleTab(int direction)
 
 void MainWindow::onClientSharedFilesReceived(const Ipc::IpcMessage& msg)
 {
-    // [clientHash, userName, searchID]
+    // [clientHash, userName, searchID, first]
     const auto searchID = static_cast<uint32_t>(msg.fieldInt(2));
     if (searchID == 0 || !m_searchPanel)
         return;
-    m_searchPanel->showClientSharedFiles(searchID, msg.fieldString(1));
-    switchToTab(TabSearch);
+    // One push per directory: only the first may take the user to the list (#328)
+    const bool first = msg.fieldBool(3);
+    m_searchPanel->showClientSharedFiles(searchID, msg.fieldString(1), first);
+    if (first)
+        switchToTab(TabSearch);
 }
 
 void MainWindow::handleOtherEd2kLinks(const Ed2kLinkImporter::OtherLinks& links, QWidget* parent)

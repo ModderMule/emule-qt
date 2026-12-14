@@ -89,7 +89,7 @@ enum class IpcMsgType : int {
     DisconnectFromServer = 142,
     ReleaseConnectHold   = 143,  ///< [] — first start wizard closed: do the auto-connect a `--hold-connect` daemon deferred
     StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta]
-    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total]
+    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp
     StopSearch           = 152,  ///< [searchID: int]
     RemoveSearch         = 153,  ///< [searchID: int]
     ClearAllSearches     = 154,  ///< []
@@ -1699,7 +1699,7 @@ enum class IpcMsgType : int {
     /// [hash, userName, frames: bytes[] (PNG)] — the answer to RequestSearchPreview;
     /// no frames means the peer had nothing to show or could not be reached.
     PushSearchPreview     = 521,
-    PushClientSharedFiles = 520,  ///< [clientHash, userName, searchID] — browse answer landed in that Search tab
+    PushClientSharedFiles = 520,  ///< [clientHash, userName, searchID, first: bool] — browse answer landed in that Search tab; first = of this request, bring it up
     PushPortMapStatus     = 530,  ///< [{status, statusText, method, methodText, externalAddress}]
     /// [] — the category list changed; re-fetch with GetCategories.
     /// Carries no payload on purpose: every consumer wants the whole list

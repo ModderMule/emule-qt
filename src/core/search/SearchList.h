@@ -62,6 +62,8 @@ struct SearchListEntry {
     uint32 minSources = 0;
     uint32 minCompleteSources = 0;
     std::list<std::unique_ptr<SearchFile>> files;
+    /// The top-level rows of files by hash: a browsed list may hold 100k of them.
+    std::unordered_map<MD4Key, SearchFile*> rowByHash;
     bool capLogged = false;         ///< result cap hit was logged
     /// Servers that sent catalogue rows (eNode meta, Kad or web rows) for this search:
     /// a global sweep declines them from the rest once enough did (SRVCAP_UDP_NO_META).
@@ -175,7 +177,7 @@ public:
                    uint32 fromUDPServerIP = 0);
 
     /// Distinct files (top-level rows) one search keeps; past it new files are
-    /// dropped, known ones still merge sources.
+    /// dropped, known ones still merge sources. Not for a browsed peer's list, as MFC.
     static constexpr uint32 kMaxResultsPerSearch = 5000;
     /// Tests only: override the cap (0 = kMaxResultsPerSearch).
     void setMaxResultsPerSearchForTest(uint32 cap) { m_maxResultsPerSearch = cap; }
@@ -198,6 +200,17 @@ public:
                              uint32 fromIP = 0);
 
     // --- Queries ---
+
+    /// One reply's worth of a search's rows (resultsSince).
+    struct ResultPage {
+        std::vector<const SearchFile*> rows;
+        uint64 stamp = 0;   ///< pass as since for what comes after
+        qint64 total = 0;   ///< all rows of the search
+        bool more = false;  ///< further changed rows wait behind stamp
+    };
+    /// The rows changed after @p since (0 = all), at most @p maxRows, oldest change first
+    /// when they do not fit.
+    [[nodiscard]] ResultPage resultsSince(uint32 searchID, uint64 since, size_t maxRows) const;
 
     /// Find a top-level search file by hash within the current search.
     [[nodiscard]] SearchFile* searchFileByHash(const uint8* hash, uint32 searchID) const;

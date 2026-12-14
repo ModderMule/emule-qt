@@ -961,6 +961,8 @@ struct Preferences::Data {
     int btMaxConnectionsPerTorrent = Preferences::kDefaultBtMaxConnectionsPerTorrent;
     int btMaxUploads = Preferences::kDefaultBtMaxUploads;                         // 0 = no limit
     int btMaxUploadsPerTorrent = Preferences::kDefaultBtMaxUploadsPerTorrent;     // 0 = no limit
+    int btSeedChokingAlgorithm = 1;    // YAML only: 0 round robin, 1 fastest upload, 2 anti-leech
+    int btMixedModeAlgorithm = 0;      // YAML only: 0 prefer TCP, 1 peer proportional
     bool btPortMapping = true;
     QStringList btPublicTrackers = Preferences::defaultBtPublicTrackers();   // Torrent Creator drop-down
     // added to new public torrents (#302) and candidates; was: empty. One so a torrent without
@@ -2912,6 +2914,9 @@ void Preferences::setBtMaxUploadsPerTorrent(int val)
 {
     set(&Data::btMaxUploadsPerTorrent, std::clamp(val, 0, kMaxBtConnections));
 }
+
+int Preferences::btSeedChokingAlgorithm() const { return get(&Data::btSeedChokingAlgorithm); }
+int Preferences::btMixedModeAlgorithm() const { return get(&Data::btMixedModeAlgorithm); }
 
 bool Preferences::btPortMapping() const { return get(&Data::btPortMapping); }
 void Preferences::setBtPortMapping(bool val) { set(&Data::btPortMapping, val); }
@@ -7150,6 +7155,10 @@ bool Preferences::load(const QString& filePath)
                 bt["maxUploads"].as<int>(m_data->btMaxUploads), 0, kMaxBtConnections);
             m_data->btMaxUploadsPerTorrent = std::clamp(
                 bt["maxUploadsPerTorrent"].as<int>(m_data->btMaxUploadsPerTorrent), 0, kMaxBtConnections);
+            m_data->btSeedChokingAlgorithm = std::clamp(
+                bt["seedChokingAlgorithm"].as<int>(m_data->btSeedChokingAlgorithm), 0, 2);
+            m_data->btMixedModeAlgorithm = std::clamp(
+                bt["mixedModeAlgorithm"].as<int>(m_data->btMixedModeAlgorithm), 0, 1);
             m_data->btPortMapping = bt["portMapping"].as<bool>(m_data->btPortMapping);
             if (auto list = bt["publicTrackers"]; list && list.IsSequence()) {
                 QStringList urls;
@@ -8887,6 +8896,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "maxConnectionsPerTorrent" << YAML::Value << m_data->btMaxConnectionsPerTorrent;
     out << YAML::Key << "maxUploads" << YAML::Value << m_data->btMaxUploads;
     out << YAML::Key << "maxUploadsPerTorrent" << YAML::Value << m_data->btMaxUploadsPerTorrent;
+    out << YAML::Key << "seedChokingAlgorithm" << YAML::Value << m_data->btSeedChokingAlgorithm;
+    out << YAML::Key << "mixedModeAlgorithm" << YAML::Value << m_data->btMixedModeAlgorithm;
     out << YAML::Key << "portMapping" << YAML::Value << m_data->btPortMapping;
     out << YAML::Key << "publicTrackers" << YAML::Value << YAML::BeginSeq;
     for (const QString& u : m_data->btPublicTrackers)

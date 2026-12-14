@@ -227,6 +227,8 @@ void SearchList::removeResult(SearchFile* file)
     }
 
     emit resultAboutToBeRemoved(file);
+    if (!file->listParent())
+        entry->rowByHash.erase(MD4Key(file->fileHash()));
     auto fileIt = std::find_if(entry->files.begin(), entry->files.end(),
                                 [file](const auto& ptr) { return ptr.get() == file; });
     if (fileIt != entry->files.end())
@@ -544,27 +546,20 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         entry = &m_fileLists.back();
     }
 
-    // Look for existing parent with same hash; count top-level rows for the cap
-    SearchFile* parent = nullptr;
-    uint32 topLevelRows = 0;
-    for (auto& existing : entry->files) {
-        if (existing->listParent() != nullptr)
-            continue;
-        if (md4equ(existing->fileHash(), fileOwner->fileHash())) {
-            parent = existing.get();
-            break;
-        }
-        ++topLevelRows;
-    }
+    // Look for existing parent with same hash
+    const MD4Key hashKey(fileOwner->fileHash());
+    const auto known = entry->rowByHash.find(hashKey);
+    SearchFile* parent = known != entry->rowByHash.end() ? known->second : nullptr;
 
     // A listed file keeps every answer's sources; a new one must reach the limits
     if (!parent && !clientResponse
         && !meetsSourceLimits(*fileOwner, entry->minSources, entry->minCompleteSources))
         return;
 
-    // Per-search cap on distinct files: flood guard, known files still merge
+    // Per-search cap on distinct files: flood guard, known files still merge.
+    // A peer's list is shown whole (MFC has no cap)
     const uint32 cap = m_maxResultsPerSearch ? m_maxResultsPerSearch : kMaxResultsPerSearch;
-    if (!parent && topLevelRows >= cap) {
+    if (!parent && !clientResponse && entry->rowByHash.size() >= cap) {
         if (!entry->capLogged) {
             entry->capLogged = true;
             logDebug([&]() -> QString { return QStringLiteral("Search #%1 reached %2 distinct files — further new files ignored")
@@ -734,6 +729,7 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         SearchFile* newFile = fileOwner.get();
         noteSeen(*newFile, *entry, /*newToSearch*/ true);
         entry->files.push_back(std::move(fileOwner));
+        entry->rowByHash.emplace(hashKey, newFile);
 
         // Update counters
         m_foundFilesCount[searchID]++;
@@ -762,11 +758,28 @@ SearchFile* SearchList::searchFileByHash(const uint8* hash, uint32 searchID) con
     if (!entry)
         return nullptr;
 
-    for (const auto& file : entry->files) {
-        if (file->listParent() == nullptr && md4equ(file->fileHash(), hash))
-            return file.get();
-    }
-    return nullptr;
+    const auto it = entry->rowByHash.find(MD4Key(hash));
+    return it != entry->rowByHash.end() ? it->second : nullptr;
+}
+
+SearchList::ResultPage SearchList::resultsSince(uint32 searchID, uint64 since, size_t maxRows) const
+{
+    ResultPage page;
+    page.stamp = m_changeSeq;
+    forEachResult(searchID, [&page, since](const SearchFile* file) {
+        ++page.total;
+        if (since == 0 || file->changeSeq() > since)
+            page.rows.push_back(file);
+    });
+    if (maxRows == 0 || page.rows.size() <= maxRows)
+        return page;
+
+    // Stamps are unique, so the last one sent is where the next page starts
+    std::ranges::sort(page.rows, {}, [](const SearchFile* file) { return file->changeSeq(); });
+    page.rows.resize(maxRows);
+    page.stamp = page.rows.back()->changeSeq();
+    page.more = true;
+    return page;
 }
 
 SearchFile* SearchList::restoredFile(const uint8* hash) const

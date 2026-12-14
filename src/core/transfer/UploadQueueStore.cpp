@@ -325,7 +325,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
             continue;
 
         // Slot holders within the window get their slot back; past it, they wait from zero
-        // like anyone whose slot ended (MFC clears the wait at slot end)
+        // (stricter than a running core, which keeps the wait of a peer back within the hour)
         const bool resumeSlot = rec.hadSlot && offline < kSlotResumeSeconds;
 
         UpDownClient* client = buildClient(rec, v4, v6);
@@ -491,6 +491,8 @@ std::vector<QueuedClientRecord> UploadQueueStore::collectRecords(const UploadQue
             rec.hadSlot     = true;
             rec.slotSeconds = client->slotSessionAgeMs() / 1000;
             rec.slotPayload = client->slotSessionPayloadUp();
+            // Not silent: its request may be hours old, and the load drops those past 1 h
+            rec.sinceLastRequestSeconds = 0;
             holders.push_back(std::move(rec));
         } else {
             scored.push_back({std::move(rec), client->queueScore()});

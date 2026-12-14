@@ -72,6 +72,10 @@ private slots:
     void load_skipsFilteredAddress();
     void load_skipsClientAlreadyKnown();
     void load_marksLoadedEvenWhenFileMissing();
+    void load_longWaitSurvivesTheNextReask();
+    void load_offlineGapCountsAsSilence();
+    void save_waitRunsAgainAfterASlot();
+    void save_longSlotIsNotSilent();
     void load_expiredSlotHolderWaitsFromZero();
 
     // -- obfuscation ---------------------------------------------------------
@@ -621,6 +625,105 @@ void tst_UploadQueueStore::load_expiredSlotHolderWaitsFromZero()
     QCOMPARE(startedSpy.count(), 0);
     QCOMPARE(queue.waitingUserCount(), 1);
     queue.forEachWaiting([](UpDownClient* c) { QVERIFY(c->getWaitTimeDelay() < 5000); });
+}
+
+// The 1 h limit is about silence, not about the wait: 3 h earned before the restart stay.
+void tst_UploadQueueStore::load_longWaitSurvivesTheNextReask()
+{
+    const uint32 now = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
+    QueuedClientRecord rec = makeRecord(7, m_fileHash);
+    rec.waitedSeconds           = 3 * 3600;
+    rec.sinceLastRequestSeconds = 600;
+    QVERIFY(UploadQueueFile::write(storePath(), {rec}, now - 600));
+
+    UploadQueue queue;
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, storePath()), 1);
+    UpDownClient* client = nullptr;
+    queue.forEachWaiting([&](UpDownClient* c) { client = c; });
+    QVERIFY(client);
+
+    QVERIFY(queue.addClientToQueue(client));
+    QVERIFY(client->getWaitTimeDelay() >= 3 * 3600 * 1000);
+}
+
+// Asked 50 min before the save, 5 min offline, 6 more min silent: over the hour together.
+void tst_UploadQueueStore::load_offlineGapCountsAsSilence()
+{
+    const uint32 now = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
+    QueuedClientRecord rec = makeRecord(7, m_fileHash);
+    rec.waitedSeconds           = 3 * 3600;
+    rec.sinceLastRequestSeconds = 50 * 60;
+    QVERIFY(UploadQueueFile::write(storePath(), {rec}, now - 300));
+
+    UploadQueue queue;
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, storePath()), 1);
+    UpDownClient* client = nullptr;
+    queue.forEachWaiting([&](UpDownClient* c) { client = c; });
+    QVERIFY(client);
+
+    const uint64 silent = getTickCount() - client->lastUpRequest();
+    QVERIFY(silent >= 55 * 60 * 1000 && silent < 56 * 60 * 1000);
+    client->setLastUpRequest(client->lastUpRequest() - 6 * 60 * 1000);
+    QVERIFY(queue.addClientToQueue(client));
+    QVERIFY(client->getWaitTimeDelay() < 5000);
+}
+
+// Back on the waiting list after a slot: the file gets the running wait, not the one
+// frozen at the grant.
+void tst_UploadQueueStore::save_waitRunsAgainAfterASlot()
+{
+    UploadQueue queue;
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, storePath()), 0);   // unblocks saving
+
+    auto client = std::make_unique<UpDownClient>();
+    std::array<uint8, 16> hash{};
+    hash.fill(0x31);
+    ClientCredits credits(hash.data());
+    client->setUserHash(hash.data());
+    client->setUserAddress(Address::fromString(QStringLiteral("77.13.31.9")));
+    client->setUserPort(4662);
+    client->setCredits(&credits);
+    client->setUploadFileID(m_file);
+    client->setReqUpFileId(m_fileHash.data());
+    client->restoreWaitStartTime(60'000);
+    client->setUploadState(UploadState::Uploading);
+    client->setUploadState(UploadState::None);
+    QTest::qWait(1100);
+    QVERIFY(queue.addRestoredClient(client.get()));
+
+    QVERIFY(store.saveNow(&queue, storePath()));
+    const auto contents = UploadQueueFile::read(storePath());
+    QCOMPARE(contents.records.size(), size_t{1});
+    QVERIFY(contents.records.front().waitedSeconds >= 61);
+    queue.removeFromWaitingQueue(client.get());
+}
+
+// A slot held for hours: its last request is older than the expiry, the peer is not.
+void tst_UploadQueueStore::save_longSlotIsNotSilent()
+{
+    const uint32 now = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
+    QueuedClientRecord rec = makeRecord(7, m_fileHash);
+    rec.hadSlot = true;
+    QVERIFY(UploadQueueFile::write(storePath(), {rec}, now));
+
+    UploadQueue queue;
+    UploadQueueStore store;
+    QCOMPARE(store.loadAndInject(&queue, storePath()), 1);
+    UpDownClient* client = nullptr;
+    queue.forEachUploading([&](UpDownClient* c) { client = c; });
+    if (!client)
+        QSKIP("slot could not be dialled here");
+    client->setUploadState(UploadState::Uploading);
+    client->setLastUpRequest(getTickCount() - 2 * MAX_PURGEQUEUETIME);
+
+    QVERIFY(store.saveNow(&queue, storePath()));
+    const auto contents = UploadQueueFile::read(storePath());
+    QCOMPARE(contents.records.size(), size_t{1});
+    QVERIFY(contents.records.front().hadSlot);
+    QCOMPARE(contents.records.front().sinceLastRequestSeconds, uint32{0});
 }
 
 void tst_UploadQueueStore::load_marksLoadedEvenWhenFileMissing()

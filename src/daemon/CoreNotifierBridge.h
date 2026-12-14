@@ -121,7 +121,7 @@ private slots:
     // Client shared files signals
     void onClientSharedFilesReceived(const QByteArray& userHash,
                                      const QString& userName,
-                                     uint32 searchID);
+                                     uint32 searchID, bool first);
     void onPreviewAnswerReceived(const std::array<uint8, 16>& fileHash,
                                  const std::vector<QImage>& images);
 

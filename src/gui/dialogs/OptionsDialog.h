@@ -234,6 +234,9 @@ private:
     /// The shared-folder tree's checks, local or remote model
     [[nodiscard]] QStringList sharedDirsChecked() const;
     void setSharedDirsChecked(const QStringList& dirs);
+    /// Folders never shared: config, incoming and temp (MFC IsShareableDirectory)
+    [[nodiscard]] QStringList unshareableDirs() const;
+    void showSharedDirsMenu(const QModelIndex& index, const QPoint& globalPos);
     void fillDaemonSettings(const QCborMap& prefs);
     void fillDaemonSettingsFromPrefs();
     /// Value text for the slot-rate slider and the slot count it yields.

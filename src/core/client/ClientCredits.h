@@ -106,6 +106,13 @@ public:
     /// after a restart, so a persisted queue position has to be rebased onto the live clock.
     void restoreWaitStartTime(const Address& forIP, uint32 elapsedMs);
     void clearWaitStartTime();
+    /// The peer asked for an upload or ended a slot at @p tick. Kept here because the client
+    /// object may be gone by the time the peer returns.
+    void setLastUpActivity(uint64 tick) { m_lastUpActivity = tick; }
+    /// A new upload request: the wait starts over when the peer was silent for
+    /// MAX_PURGEQUEUETIME, as the queue purge does for peers still waiting. Not MFC, which
+    /// counts any absence outside the queue as waiting. True: it was restarted.
+    bool restartStaleWait(const Address& forIP);
 
     uint32 cryptRndChallengeFor  = 0;
     uint32 cryptRndChallengeFrom = 0;
@@ -126,6 +133,7 @@ private:
     uint64 m_secureWaitTime   = 0;
     uint64 m_unsecureWaitTime = 0;
     Address m_waitTimeIP;
+    uint64 m_lastUpActivity = 0;   // tick, 0 = none; session only like the wait
     std::array<uint8, kMaxPubKeySize> m_publicKey{};
     uint8 m_publicKeyLen = 0;
     const ClientCreditsList* m_creditsList = nullptr;

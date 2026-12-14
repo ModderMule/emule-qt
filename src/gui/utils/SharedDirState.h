@@ -44,6 +44,66 @@ namespace eMule::SharedDirState {
     return parentKey.endsWith(u'/') || childKey.at(parentKey.size()) == u'/';
 }
 
+/// Key of the folder right above @p key (a dirKey() value), empty at a root
+/// ("/", "c:/", "//server/share")
+[[nodiscard]] inline QString parentKey(const QString& key)
+{
+    const qsizetype i = key.lastIndexOf(u'/');
+    if (i < 0 || i == key.size() - 1)
+        return {};
+    if (key.startsWith(QLatin1String("//")))
+        return key.indexOf(u'/', 2) == i ? QString() : key.left(i);
+    if (i == 0 || (i == 2 && key.at(1) == u':'))
+        return key.left(i + 1);
+    return key.left(i);
+}
+
+/// Lookups in a directory list without walking it: a shared drive has tens of
+/// thousands of entries, and every visible tree row asks.
+class DirIndex {
+public:
+    DirIndex() = default;
+    explicit DirIndex(const QStringList& dirs)
+    {
+        for (const QString& d : dirs)
+            add(d);
+    }
+
+    /// False when it is in already
+    bool add(const QString& dir)
+    {
+        const QString key = dirKey(dir);
+        if (key.isEmpty() || m_dirs.contains(key))
+            return false;
+        m_dirs.insert(key, dir);
+        for (QString up = parentKey(key); !up.isEmpty(); up = parentKey(up))
+            ++m_above[up];
+        return true;
+    }
+
+    bool remove(const QString& dir)
+    {
+        const QString key = dirKey(dir);
+        if (!m_dirs.remove(key))
+            return false;
+        for (QString up = parentKey(key); !up.isEmpty(); up = parentKey(up))
+            if (const auto it = m_above.find(up); it != m_above.end() && --it.value() == 0)
+                m_above.erase(it);
+        return true;
+    }
+
+    [[nodiscard]] bool contains(const QString& dir) const { return containsKey(dirKey(dir)); }
+    [[nodiscard]] bool hasBelow(const QString& dir) const { return hasBelowKey(dirKey(dir)); }
+    [[nodiscard]] bool containsKey(const QString& key) const { return m_dirs.contains(key); }
+    [[nodiscard]] bool hasBelowKey(const QString& key) const { return m_above.contains(key); }
+    [[nodiscard]] QString dirOfKey(const QString& key) const { return m_dirs.value(key); }
+    [[nodiscard]] QStringList dirs() const { return m_dirs.values(); }
+
+private:
+    QHash<QString, QString> m_dirs;   // key -> as listed
+    QHash<QString, int> m_above;      // key of a folder -> entries below it
+};
+
 /// What the menu of a file-set node offers (MFC CSharedDirsTreeCtrl::OnContextMenu,
 /// SharedDirsTreeCtrl.cpp:456-521). The commands act on every file the list shows.
 struct FileSetMenuState {
@@ -118,6 +178,20 @@ struct FileSetMenuState {
     return kept;
 }
 
+/// @p dirs with every folder of @p tree that is new to it, the @p refused ones
+/// (config, incoming, temp: MFC IsShareableDirectory) left out
+[[nodiscard]] inline QStringList withTree(const QStringList& dirs, const QStringList& tree,
+                                          const QStringList& refused)
+{
+    const DirIndex no(refused);
+    DirIndex listed(dirs);
+    QStringList out = dirs;
+    for (const QString& d : tree)
+        if (!no.contains(d) && listed.add(d))
+            out.append(d);
+    return out;
+}
+
 namespace detail {
 
 /// @p walked holds canonical paths already entered: a symlink back up the tree
@@ -163,19 +237,13 @@ void collectSubdirectories(const QString& root, QStringList& dirs, const Shareab
 /// string for a top-level one. Keyed and valued by the entries as given.
 [[nodiscard]] inline QHash<QString, QString> nearestSharedParents(const QStringList& dirs)
 {
+    const DirIndex index(dirs);
     QHash<QString, QString> parents;
     for (const QString& d : dirs) {
-        const QString key = dirKey(d);
-        QString best;
-        qsizetype bestLen = -1;
-        for (const QString& other : dirs) {
-            const QString otherKey = dirKey(other);
-            if (isBelowKey(key, otherKey) && otherKey.size() > bestLen) {
-                best = other;
-                bestLen = otherKey.size();
-            }
-        }
-        parents.insert(d, best);
+        QString up = parentKey(dirKey(d));
+        while (!up.isEmpty() && !index.containsKey(up))
+            up = parentKey(up);
+        parents.insert(d, up.isEmpty() ? QString() : index.dirOfKey(up));
     }
     return parents;
 }

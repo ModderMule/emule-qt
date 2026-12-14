@@ -1049,8 +1049,9 @@ uint32 UpDownClient::getWaitTimeDelay() const
     const uint64 wst = waitStartTime();
     if (wst == 0)
         return 0;
-    // MFC: freeze waited time once upload starts (GetWaitTime = m_dwUploadTime - GetWaitStartTime)
-    if (m_uploadTime > 0 && m_uploadTime >= wst)
+    // Frozen while it holds the slot (MFC GetWaitTime = m_dwUploadTime - GetWaitStartTime).
+    // m_uploadTime outlives the slot, so back on the waiting list the clock runs again.
+    if (isUploadingToPeer() && m_uploadTime >= wst)
         return static_cast<uint32>(m_uploadTime - wst);
     const uint64 curTick = getTickCount();
     return (curTick >= wst) ? static_cast<uint32>(curTick - wst) : 0;
@@ -1076,6 +1077,21 @@ void UpDownClient::clearWaitStartTime()
 {
     if (m_credits)
         m_credits->clearWaitStartTime();
+}
+
+void UpDownClient::restartStaleWait()
+{
+    if (m_credits && m_credits->restartStaleWait(m_userAddress)) {
+        logDebug([&]() -> QString { return QStringLiteral("%1 was silent for an hour or more: its queue wait starts over")
+                     .arg(userName()); });
+    }
+}
+
+void UpDownClient::setLastUpRequest(uint64 t)
+{
+    m_lastUpRequest = t;
+    if (m_credits)
+        m_credits->setLastUpActivity(t);
 }
 
 // ===========================================================================

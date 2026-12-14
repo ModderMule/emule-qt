@@ -676,6 +676,20 @@ void OptionsDialog::checkAndSave(bool close)
 {
     if (m_checking)
         return;
+    if (m_folderTreeModel->walking()) {
+        // "with subdirectories" still reads the disk: saving now would share the top folder only
+        m_checking = true;
+        m_okBtn->setEnabled(false);
+        m_applyBtn->setEnabled(false);
+        connect(m_folderTreeModel, &FolderTreeModel::walksDone, this, [this, close] {
+            m_checking = false;
+            m_okBtn->setEnabled(true);
+            m_applyBtn->setEnabled(true);
+            if (isVisible())
+                checkAndSave(close);
+        }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        return;
+    }
     validateDirectories([this, close] {
         if (!isVisible() || !m_ed3kPages->validate())
             return;   // cancelled while the disk was asked
@@ -2204,7 +2218,7 @@ namespace {
 /// the whole subtree follows, as MFC OnLButtonDown / OnKeyDown (DirectoryTreeCtrl.cpp:136)
 class SharedDirsDelegate : public QStyledItemDelegate {
 public:
-    using Subtree = std::function<void(const QString& path, bool checked)>;
+    using Subtree = std::function<void(const QModelIndex& index, bool checked)>;
 
     SharedDirsDelegate(Subtree subtree, QObject* parent)
         : QStyledItemDelegate(parent), m_subtree(std::move(subtree)) {}
@@ -2220,7 +2234,7 @@ public:
             return false;
         const QVariant after = index.data(Qt::CheckStateRole);
         if (recurse && after != before)   // the walk runs on a worker
-            m_subtree(index.data(FolderTreeModel::PathRole).toString(), after.toInt() == Qt::Checked);
+            m_subtree(index, after.toInt() == Qt::Checked);
         return true;
     }
 
@@ -2300,7 +2314,13 @@ QWidget* OptionsDialog::createDirectoriesPage()
     });
 
     // --- Shared Directories group ---
-    auto* sharedGroup = new QGroupBox(tr("Shared Directories (Ctrl+Click includes subdirectories)"), page);
+    // macOS: Ctrl+click is the right click there, it opens the menu
+#ifdef Q_OS_MACOS
+    const QString sharedTitle = tr("Shared Directories (Cmd+Click includes subdirectories)");
+#else
+    const QString sharedTitle = tr("Shared Directories (Ctrl+Click includes subdirectories)");
+#endif
+    auto* sharedGroup = new QGroupBox(sharedTitle, page);
     auto* sharedLayout = new QVBoxLayout(sharedGroup);
 
     m_sharedDirsTree = new QTreeView(sharedGroup);
@@ -2310,7 +2330,9 @@ QWidget* OptionsDialog::createDirectoriesPage()
     m_folderTreeModel = new FolderTreeModel(m_ipc, true, this);
     m_sharedDirsTree->setModel(m_folderTreeModel);
     m_sharedDirsTree->setItemDelegate(new SharedDirsDelegate(
-        [model = m_folderTreeModel](const QString& path, bool checked) { model->setSubtreeChecked(path, checked); },
+        [this](const QModelIndex& idx, bool checked) {
+            m_folderTreeModel->setSubtreeChecked(idx, checked, unshareableDirs());
+        },
         m_sharedDirsTree));
     connect(m_folderTreeModel, &FolderTreeModel::homeKnown, this, [this](const QString& home) {
         m_folderTreeModel->reveal(home);
@@ -2322,18 +2344,14 @@ QWidget* OptionsDialog::createDirectoriesPage()
     connect(m_folderTreeModel, &FolderTreeModel::checksChanged, this, &OptionsDialog::markDirty);
     connect(m_folderTreeModel, &FolderTreeModel::loading, new TreeLoadSpinner(m_sharedDirsTree),
             &TreeLoadSpinner::setLoading);
-    // MFC MP_REMOVESHARE: an added UNC root goes with every share below it
+    connect(m_folderTreeModel, &FolderTreeModel::treeCut, this, [this](const QString& path) {
+        QMessageBox::information(this, tr("Shared Directories"),
+            tr("\"%1\" holds more than %2 folders. Only the first %2 were selected.")
+                .arg(QDir::toNativeSeparators(path), QLocale().toString(kFolderTreeCap)));
+    });
     m_sharedDirsTree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_sharedDirsTree, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-        const QModelIndex idx = m_sharedDirsTree->indexAt(pos);
-        if (!m_folderTreeModel->isAddedRoot(idx))
-            return;
-        const QString root = m_folderTreeModel->filePath(idx);
-        QMenu menu(this);
-        menu.addAction(tr("Remove %1").arg(uncLabel(root)), this, [this, root] {
-            m_folderTreeModel->removeRoot(root);
-        });
-        menu.exec(m_sharedDirsTree->viewport()->mapToGlobal(pos));
+        showSharedDirsMenu(m_sharedDirsTree->indexAt(pos), m_sharedDirsTree->viewport()->mapToGlobal(pos));
     });
 
     giveListRoom(m_sharedDirsTree, 8);
@@ -10885,6 +10903,55 @@ void OptionsDialog::setSharedDirsChecked(const QStringList& dirs)
     m_folderTreeModel->setCheckedPaths(dirs);
     for (const QString& root : uncShareRoots(dirs))
         m_folderTreeModel->addRoot(root, uncLabel(root));
+}
+
+QStringList OptionsDialog::unshareableDirs() const
+{
+    // the folders as edited here, not as last saved
+    QStringList dirs = tempDirsFromEdit();
+    dirs << m_incomingDirEdit->text().trimmed() << thePrefs.configDir();
+    return dirs;
+}
+
+void OptionsDialog::showSharedDirsMenu(const QModelIndex& index, const QPoint& globalPos)
+{
+    // MFC CDirectoryTreeCtrl::OnContextMenu (DirectoryTreeCtrl.cpp:459), laid out like
+    // the Shared Files tree's menu. Checks only: Apply shares them.
+    const QString path = m_folderTreeModel->filePath(index);
+    if (path.isEmpty())
+        return;   // beside the rows, or a NAS node
+    m_sharedDirsTree->setCurrentIndex(index);
+    const QPersistentModelIndex row(index);
+    const bool checked = m_folderTreeModel->isChecked(index);
+    const bool shareable = !SharedDirState::isSharedDir(unshareableDirs(), path);
+    const auto check = [this, row](bool on) {
+        m_folderTreeModel->setData(row, on ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
+    };
+
+    QMenu menu(this);
+    menu.addAction(skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), tr("Open Folder"), this, [path] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    })->setEnabled(!FolderLister::remote(m_ipc));
+    menu.addSeparator();
+    menu.addAction(tr("Share Directory"), this, [check] { check(true); })->setEnabled(!checked && shareable);
+    menu.addAction(tr("Share with Subdirectories"), this, [this, row, check, shareable] {
+        if (shareable)
+            check(true);   // at once, the folders below follow
+        m_folderTreeModel->setSubtreeChecked(row, true, unshareableDirs());
+    })->setEnabled(m_folderTreeModel->hasChildren(index));
+    menu.addSeparator();
+    menu.addAction(tr("Unshare Directory"), this, [check] { check(false); })->setEnabled(checked);
+    menu.addAction(tr("Unshare with Subdirectories"), this, [this, row] {
+        m_folderTreeModel->setSubtreeChecked(row, false);
+    })->setEnabled(checked || m_folderTreeModel->hasCheckedBelow(index));
+    if (m_folderTreeModel->isAddedRoot(index)) {
+        // MFC MP_REMOVESHARE: an added UNC root goes with every share below it
+        menu.addSeparator();
+        menu.addAction(tr("Remove %1").arg(uncLabel(path)), this, [this, path] {
+            m_folderTreeModel->removeRoot(path);
+        });
+    }
+    menu.exec(globalPos);
 }
 
 void OptionsDialog::updateSingleTransferChecks()

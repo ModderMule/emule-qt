@@ -4,6 +4,7 @@
 
 #include "client/ClientCredits.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/Opcodes.h"
 #include "utils/TimeUtils.h"
 #include "prefs/Preferences.h"
 #include "server/ServerConnect.h"
@@ -31,6 +32,7 @@
 #include <QFile>
 #include <QString>
 
+#include <algorithm>
 
 namespace eMule {
 
@@ -253,6 +255,18 @@ void ClientCredits::clearWaitStartTime()
 {
     m_unsecureWaitTime = 0;
     m_secureWaitTime = 0;
+}
+
+bool ClientCredits::restartStaleWait(const Address& forIP)
+{
+    if (m_secureWaitTime == 0 || m_unsecureWaitTime == 0)
+        return false;   // not running: starts with the next read
+    // Never asked yet: silent since the clock started
+    const uint64 last = std::max(m_lastUpActivity, m_secureWaitTime);
+    if (getTickCount() < last + MAX_PURGEQUEUETIME)
+        return false;
+    setSecWaitStartTime(forIP);
+    return true;
 }
 
 // ---------------------------------------------------------------------------

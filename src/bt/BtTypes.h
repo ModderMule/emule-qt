@@ -54,6 +54,10 @@ struct BtSettings {
     /// upload slots (unchoked peers), session-wide and per torrent; 0 = no limit
     int maxUploads = 20;
     int maxUploadsPerTorrent = 4;
+    /// who keeps an upload slot while seeding: 0 round robin, 1 fastest upload, 2 anti-leech (#330)
+    int seedChokingAlgorithm = 1;
+    /// TCP next to uTP: 0 prefer TCP, 1 peer proportional (throttles TCP)
+    int mixedModeAlgorithm = 0;
     /// stop seeding at this ratio, percent; 0 = no limit
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit

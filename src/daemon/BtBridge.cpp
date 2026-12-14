@@ -1066,6 +1066,8 @@ bt::BtSettings settingsFromPrefs()
     s.maxConnectionsPerTorrent = thePrefs.btMaxConnectionsPerTorrent();
     s.maxUploads = thePrefs.btMaxUploads();
     s.maxUploadsPerTorrent = thePrefs.btMaxUploadsPerTorrent();
+    s.seedChokingAlgorithm = thePrefs.btSeedChokingAlgorithm();
+    s.mixedModeAlgorithm = thePrefs.btMixedModeAlgorithm();
     s.seedRatioPercent = thePrefs.btSeedRatioPercent();
     s.seedTimeLimitMinutes = thePrefs.btSeedTimeLimitMinutes();
     s.seedMinSeeds = thePrefs.btSeedMinSeeds();

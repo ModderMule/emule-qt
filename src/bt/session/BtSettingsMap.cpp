@@ -45,6 +45,13 @@ lt::settings_pack BtSettingsMap::toPack(const BtSettings& s)
     p.set_int(lt::settings_pack::connections_limit, std::max(2, s.maxConnections));
     // upload slots of the fixed-slot choker (libtorrent's default); -1 = no limit, as qBittorrent
     p.set_int(lt::settings_pack::unchoke_slots_limit, s.maxUploads > 0 ? s.maxUploads : -1);
+    // as qBittorrent: libtorrent's round robin takes the slot of a fast peer after a minute,
+    // and its peer_proportional throttles TCP while uTP peers are active (#330)
+    static_assert(lt::settings_pack::round_robin == 0 && lt::settings_pack::fastest_upload == 1
+                  && lt::settings_pack::anti_leech == 2);
+    static_assert(lt::settings_pack::prefer_tcp == 0 && lt::settings_pack::peer_proportional == 1);
+    p.set_int(lt::settings_pack::seed_choking_algorithm, std::clamp(s.seedChokingAlgorithm, 0, 2));
+    p.set_int(lt::settings_pack::mixed_mode_algorithm, std::clamp(s.mixedModeAlgorithm, 0, 1));
     // off = the first working tracker per tier, the rest stay "not contacted".
     // On = every tracker, as qBittorrent, BiglyBT and Tixati (#144)
     p.set_bool(lt::settings_pack::announce_to_all_trackers, s.announceToAll);

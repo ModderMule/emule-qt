@@ -17,6 +17,7 @@
 
 #include "dialogs/DetailDialog.h"
 #include "utils/Ed3kKeyText.h"
+#include "utils/SharedDirState.h"
 #include "utils/ViewSelection.h"
 
 class QCheckBox;
@@ -329,6 +330,21 @@ private:
 
     /// Folders holding an individually shared file — bold in the tree like a shared one.
     QStringList m_singleSharedDirs;
+    /// thePrefs.sharedDirs() and m_singleSharedDirs as lookups, rebuilt when a list changed
+    struct ListedDirs {
+        QStringList dirs;
+        SharedDirState::DirIndex index;
+        const SharedDirState::DirIndex& of(const QStringList& now)
+        {
+            if (now != dirs) {
+                dirs = now;
+                index = SharedDirState::DirIndex(now);
+            }
+            return index;
+        }
+    };
+    ListedDirs m_sharedIndex;
+    ListedDirs m_singleIndex;
     int m_dirStateFetchId = 0;   // the newest GetSharedDirState; older replies are dropped
 
     /// Fetch the shared directories and single-file folders, then re-mark the tree.

@@ -981,6 +981,9 @@ bool UploadQueue::addClientToQueue(UpDownClient* client, bool ignoreTimeLimit)
 
     client->incAskedCount();
     client->noteAnalyzerUploadRequest(getTickCount());   // before the stamp: reask interval
+    // Back after an hour of silence: no wait for the absence. A slot holder was not away.
+    if (!isDownloading(client))
+        client->restartStaleWait();
     client->setLastUpRequest(getTickCount());
     // It asked us itself: fresh hello, fresh routes, so a new callback may be tried (#150).
     // Not while it is calling in for one.

@@ -213,6 +213,7 @@ private slots:
     void windowsDoesNotForceTheContentHeight();
     void theSharedDirTreeStartsAtTheMachineRoot();
     void ctrlClickSharesTheSubdirectories();
+    void sharedDirsMenuSharesTheSubdirectories();
     void uploadsPageIsLeftAlignedAndMirrored();
 };
 
@@ -1650,6 +1651,94 @@ void TestOptionsDialogSizing::ctrlClickSharesTheSubdirectories()
     clickBox(Qt::NoModifier);
     QTRY_COMPARE(checkOf(QString()), int(Qt::Checked));
     QCOMPARE(checkOf(QStringLiteral("a")), int(Qt::Unchecked));
+}
+
+/// The folder tree's right click menu (MFC CDirectoryTreeCtrl::OnContextMenu); on macOS
+/// also what Ctrl+click opens. A folder's own check leaves those below alone.
+void TestOptionsDialogSizing::sharedDirsMenuSharesTheSubdirectories()
+{
+    QTemporaryDir scratch(QDir::homePath() + QStringLiteral("/emuleqt-dirtree-XXXXXX"));
+    QVERIFY(scratch.isValid());
+    const QString root = QDir::cleanPath(scratch.path());
+    QVERIFY(QDir(root).mkpath(QStringLiteral("a/a1")));
+    QVERIFY(QDir(root).mkpath(QStringLiteral("b")));
+
+    OptionsDialog dlg(nullptr, nullptr);
+    dlg.selectPage(OptionsDialog::PageDirectories);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    auto* tree = stackOf(dlg)->widget(OptionsDialog::PageDirectories)->findChild<QTreeView*>();
+    QVERIFY(tree);
+    auto* folders = qobject_cast<FolderTreeModel*>(tree->model());
+    QVERIFY(folders);
+    QTRY_VERIFY(!folders->homePath().isEmpty());
+    folders->setCheckedPaths({});
+    const QPersistentModelIndex dir = revealFolder(*folders, root);
+    QVERIFY(dir.isValid());
+    tree->scrollTo(dir);
+    QTRY_VERIFY(tree->visualRect(dir).isValid());
+
+    const auto checked = [&] {
+        QStringList rel;
+        for (const QString& p : folders->checkedPaths())
+            rel << QDir(root).relativeFilePath(p);
+        rel.sort();
+        return rel;
+    };
+    // opens the menu, notes what is enabled, picks @p name ("" = closes it)
+    QStringList enabled;
+    const auto pick = [&](const QString& name) {
+        enabled.clear();
+        QTimer::singleShot(0, &dlg, [&, name] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            QAction* hit = nullptr;
+            for (QAction* a : menu->actions()) {
+                if (a->isEnabled() && !a->isSeparator())
+                    enabled << a->text();
+                if (a->text() == name)
+                    hit = a;
+            }
+            menu->close();
+            if (hit && hit->isEnabled())
+                hit->trigger();
+        });
+        emit tree->customContextMenuRequested(tree->visualRect(dir).center());
+    };
+    const QString share = OptionsDialog::tr("Share Directory");
+    const QString shareSub = OptionsDialog::tr("Share with Subdirectories");
+    const QString unshare = OptionsDialog::tr("Unshare Directory");
+    const QString unshareSub = OptionsDialog::tr("Unshare with Subdirectories");
+
+    folders->setCheckedPaths({root + QStringLiteral("/b")});
+    pick(share);
+    QVERIFY(enabled.contains(share) && enabled.contains(shareSub));
+    QVERIFY(!enabled.contains(unshare) && enabled.contains(unshareSub));
+    QCOMPARE(checked(), (QStringList{QStringLiteral("."), QStringLiteral("b")}));   // b stays
+
+    // shared already: the subfolders can still follow
+    pick(shareSub);
+    QVERIFY(!enabled.contains(share) && enabled.contains(unshare));
+    QVERIFY(folders->walking());
+    QTRY_VERIFY(!folders->walking());
+    QCOMPARE(checked(), (QStringList{QStringLiteral("."), QStringLiteral("a"), QStringLiteral("a/a1"),
+                                     QStringLiteral("b")}));
+    pick(unshare);
+    QCOMPARE(checked().size(), 3);
+    pick(unshareSub);
+    QVERIFY(folders->checkedPaths().isEmpty());
+
+    // unchecked while the disk is still read: the answer does not bring it back
+    folders->setSubtreeChecked(dir, true, {root + QStringLiteral("/a")});
+    folders->setSubtreeChecked(dir, false);
+    QTRY_VERIFY(!folders->walking());
+    QVERIFY(folders->checkedPaths().isEmpty());
+
+    // a refused folder is left out, what is below it is not
+    folders->setSubtreeChecked(dir, true, {root + QStringLiteral("/a")});
+    QTRY_VERIFY(!folders->walking());
+    QCOMPARE(checked(), (QStringList{QStringLiteral("."), QStringLiteral("a/a1"), QStringLiteral("b")}));
 }
 
 /// Issue #193: typing hides pages without a match, highlights the control and opens

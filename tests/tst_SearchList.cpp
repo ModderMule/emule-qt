@@ -156,6 +156,8 @@ private slots:
     void clientSharedFiles_marksWhatThePeerCanPreview();
     void clientSharedFiles_reusesTabThenReopensAfterClose();
     void clientSharedFiles_emptyListStillOpensTab();
+    void clientSharedFiles_isNotCapped();
+    void resultsSince_pagesThroughEveryRow();
     void kadKeywordResult_setsKadFlagAndMaxesSources();
     void kadKeywordResult_keepsTheBestPublishTrust();
     void fakeVerdict_followsTheNamesOfAHash();
@@ -2589,6 +2591,67 @@ void tst_SearchList::clientSharedFiles_reusesTabThenReopensAfterClose()
     QCOMPARE(bob.searchID(), reopened);
     QVERIFY(list.searchEntry(reopened) != nullptr);
     QCOMPARE(list.resultCount(reopened), uint32{1});
+}
+
+// #328: a browsed list stopped at the cap meant for searches
+void tst_SearchList::clientSharedFiles_isNotCapped()
+{
+    SearchList list;
+    list.setMaxResultsPerSearchForTest(3);
+    UpDownClient dave;
+    dave.setUserName(QStringLiteral("Dave"));
+
+    const QByteArray packet = buildTCPSearchPacket(8);
+    const auto browse = [&] {
+        return list.processClientSharedFiles(dave, reinterpret_cast<const uint8*>(packet.constData()),
+                                             static_cast<uint32>(packet.size()));
+    };
+    const uint32 id = browse();
+    QCOMPARE(list.resultCount(id), uint32{8});
+
+    // Asked again: the same files, no second row each
+    QCOMPARE(browse(), id);
+    QCOMPARE(list.resultCount(id), uint32{8});
+
+    // A removed row is gone from the lookup too, and can come back
+    const SearchFile* first = list.resultsSince(id, 0, 0).rows.front();
+    const MD4Key hash(first->fileHash());
+    list.removeResult(list.searchFileByHash(hash.data.data(), id));
+    QVERIFY(list.searchFileByHash(hash.data.data(), id) == nullptr);
+    QCOMPARE(list.resultCount(id), uint32{7});
+    browse();
+    QVERIFY(list.searchFileByHash(hash.data.data(), id) != nullptr);
+    QCOMPARE(list.resultCount(id), uint32{8});
+}
+
+void tst_SearchList::resultsSince_pagesThroughEveryRow()
+{
+    SearchList list;
+    UpDownClient erin;
+    const QByteArray packet = buildTCPSearchPacket(8);
+    const auto browse = [&] {
+        return list.processClientSharedFiles(erin, reinterpret_cast<const uint8*>(packet.constData()),
+                                             static_cast<uint32>(packet.size()));
+    };
+    const uint32 id = browse();
+
+    QSet<const SearchFile*> seen;
+    uint64 since = 0;
+    QList<size_t> sizes;
+    for (bool more = true; more;) {
+        const auto page = list.resultsSince(id, since, 3);
+        QCOMPARE(page.total, qint64{8});
+        sizes << page.rows.size();
+        for (const SearchFile* f : page.rows)
+            seen.insert(f);
+        since = page.stamp;
+        more = page.more;
+        QVERIFY(sizes.size() <= 3);
+    }
+    QCOMPARE(sizes, (QList<size_t>{3, 3, 2}));
+    QCOMPARE(seen.size(), 8);
+    QCOMPARE(since, list.changeSeq());
+    QVERIFY(list.resultsSince(id, since, 3).rows.empty());
 }
 
 void tst_SearchList::clientSharedFiles_emptyListStillOpensTab()

@@ -850,12 +850,13 @@ void CoreNotifierBridge::onPreviewAnswerReceived(const std::array<uint8, 16>& fi
 
 void CoreNotifierBridge::onClientSharedFilesReceived(const QByteArray& userHash,
                                                       const QString& userName,
-                                                      uint32 searchID)
+                                                      uint32 searchID, bool first)
 {
     IpcMessage msg(IpcMsgType::PushClientSharedFiles, 0);
     msg.append(md4str(reinterpret_cast<const uint8*>(userHash.constData())));
     msg.append(userName);
     msg.append(static_cast<qint64>(searchID));
+    msg.append(first);
     m_ipcServer->broadcast(msg);
 }
 
