@@ -654,14 +654,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # winget (#323, docs/winget.md): PR with the new version's manifests to
-  # microsoft/winget-pkgs. winget-releaser (Komac) copies the previous version's
-  # manifest and swaps URL/SHA256/ReleaseDate, so it only works once the package
-  # exists there (first submission: scripts/winget-manifest.sh, by hand).
-  # Needs WINGET_TOKEN: classic PAT (public_repo) of an account with a fork of
-  # microsoft/winget-pkgs; fine-grained PATs can't open cross-repo PRs. Skips
-  # without it. Not in any needs: a winget hiccup never holds back the release.
-  # A re-run for an already submitted version fails harmlessly.
   winget:
     name: Submit winget manifest
     needs: [guard, release]

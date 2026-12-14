@@ -78,7 +78,7 @@ public:
         QString text;
         std::optional<::ed3k::PostId> replyTo;
         std::optional<Ed3kRoomMedia::Media> media;   ///< §2.6, valid by the core
-        std::optional<::ed3k::PostId> edits;   ///< §2.8: the own post it changes
+        std::optional<::ed3k::PostId> edits;   ///< §2.8: the post it changes
         bool retract = false;                  ///< ... takes back
         bool counted = false;                  ///< ... and that counts (kept): not shown itself
         bool edited = false;                   ///< shown(): the text is an edit's
@@ -141,6 +141,8 @@ public:
         bool reModSelf = false;
 
         [[nodiscard]] bool isModerator(const ::ed3k::Key32& member) const;
+        /// @p member as a moderator may take back a post of @p author (§2.8).
+        [[nodiscard]] bool mayRetract(const ::ed3k::Key32& member, const ::ed3k::Key32& author) const;
         /// This member may admit, ban and start generations.
         [[nodiscard]] bool canModerate() const { return owner || isModerator(memberKey); }
     };
@@ -185,7 +187,7 @@ public:
     ::ed3k::Result<> postWithoutInfo(const ::ed3k::Room& room);
     ::ed3k::Result<std::vector<::ed3k::PostId>> post(const ::ed3k::Room& room, const QString& text,
                                                       std::optional<::ed3k::PostId> replyTo = {});
-    /// Changes an own post's text, or takes it back (nullopt), §2.8; the post that says so.
+    /// Changes an own post's text, or takes it back (nullopt), a moderator a member's too, §2.8; the post that says so.
     /// Denied: not ours, or too late; an own post of an earlier run too.
     ::ed3k::Result<::ed3k::PostId> changePost(const ::ed3k::Room& room, const ::ed3k::PostId& target, const std::optional<QString>& text);
     /// The posts as shown (§2.8): edits in their target, changes that count left out.
@@ -322,6 +324,8 @@ private:
     [[nodiscard]] static bool changeCounts(const Room& r, const Post& change, const Post& target);
     /// §2.8: a change not shown itself: it counts, or its target isn't held.
     [[nodiscard]] static bool hiddenChange(const Room& r, const Post& p);
+    /// §2.8: a dropped moderator's retractions of others' posts stop counting.
+    void dropRetractions(Room& r);
     /// Marks @p r's changes that count now and tells the GUI; @p only: those of that post.
     void countChanges(Room& r, std::optional<::ed3k::PostId> only = {});
     void readEditLimits(Room& r);

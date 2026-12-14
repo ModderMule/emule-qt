@@ -1400,7 +1400,7 @@ enum class IpcMsgType : int {
     /// [room, dropRoomKey (owner: also delete the room key)] -> [ok]
     LeaveEd3kRoom           = 1124,
     /// [room, text, replyTo (hex, "" none), withoutInfo, edits (hex, "" none), retract] -> [ok, ids: array];
-    ///   edits: an own post whose text it changes, or with retract takes back (§2.8); rows carry
+    ///   edits: an own post whose text it changes, or with retract takes back (§2.8), a moderator also another member's; rows carry
     ///   editSecs, retractSecs (how long, 0 not). Shown as
     ///   PushEd3kRoomPost. Fails with waitsInfo: true while a room with a secret has no room info
     ///   (room.md §2.1): ask the user, then post with withoutInfo

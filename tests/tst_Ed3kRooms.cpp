@@ -196,6 +196,7 @@ private slots:
     // batch 13
     void replyRoundTripShowsTheQuotedLine();
     void postEditedAndDeleted();
+    void moderatorDeletesMembersPost();
     void changeWithoutItsTargetIsNotShown();
     void muteIsKeptAndHidesPosts();
     void roomMemberShowsTheMemberKey();
@@ -708,6 +709,10 @@ void tst_Ed3kRooms::postEditedAndDeleted()
     own.sent -= 901;
     QVERIFY(!tabA->canChange(own, false) && tabA->canChange(own, true));
     own.sent -= 3600;
+    QVERIFY(tabA->canChange(own, true));   // a moderator at any time
+    QCborMap plain = rowOf(ra, *room);
+    plain.insert(QStringLiteral("mods"), QCborArray());
+    tabA->setRow(plain);
     QVERIFY(!tabA->canChange(own, true));
     tab->setRow(rowOf(rb, *room));
     QVERIFY(!tab->canChange(tab->posts().first(), true));
@@ -728,6 +733,63 @@ void tst_Ed3kRooms::postEditedAndDeleted()
     const auto again = postsOf(rb, *room);
     QCOMPARE(again.size(), 1);
     QVERIFY(again.first().retracted);
+}
+
+// §2.8: the moderator (owner) deletes a member's message at any time, a member nobody else's;
+// a moderator dropped from the mods: the message is back
+void tst_Ed3kRooms::moderatorDeletesMembersPost()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kRooms ra(a), rb(b);
+    const IpcMessage made = create(ra, QStringLiteral("Links"), 1, QStringLiteral("alice"));
+    const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
+    QVERIFY(room.has_value());
+    QVERIFY(join(rb, made.fieldMap(1).value(QStringLiteral("link")).toString(), QStringLiteral("bob")).fieldBool(0));
+    QVERIFY(connectTo(rb, *room, a));
+    QTRY_VERIFY_WITH_TIMEOUT(rb.find(*room)->joined && !rb.find(*room)->mods.empty(), 30000);
+    const auto remove = [&](Ed3kRooms& rooms, const QString& id) {
+        IpcMessage m(IpcMsgType::PostEd3kRoom, 4);
+        m.append(hexOf(*room));
+        m.append(QString());
+        m.append(QString());
+        m.append(false);
+        m.append(id);
+        m.append(true);
+        return ask(&rooms, m).fieldBool(0);
+    };
+    const IpcMessage byA = post(ra, *room, QStringLiteral("rules"));
+    const IpcMessage byB = post(rb, *room, QStringLiteral("a link"));
+    QVERIFY(byA.fieldBool(0) && byB.fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(postsOf(ra, *room).size() == 2 && postsOf(rb, *room).size() == 2, 30000);
+    const auto linkAt = [&](Ed3kRooms& rooms) {
+        const auto posts = postsOf(rooms, *room);
+        const auto it = std::ranges::find(posts, byB.fieldArray(1).first().toString(), &eMule::Ed3kRoomTab::Post::id);
+        return it != posts.end() ? *it : eMule::Ed3kRoomTab::Post{};
+    };
+    // the menu: old posts too, never an edit; the member not the moderator's
+    auto tabA = tabOf(*room);
+    tabA->setRow(rowOf(ra, *room));
+    auto old = linkAt(ra);
+    old.sent -= 7 * 24 * 3600;
+    QVERIFY(tabA->canChange(old, true) && !tabA->canChange(old, false));
+    auto tabB = tabOf(*room);
+    tabB->setRow(rowOf(rb, *room));
+    for (const auto& p : postsOf(rb, *room))
+        QCOMPARE(tabB->canChange(p, true), p.text == QStringLiteral("a link"));
+
+    QVERIFY(!remove(rb, byA.fieldArray(1).first().toString()));
+    QVERIFY(remove(ra, byB.fieldArray(1).first().toString()));
+    QTRY_VERIFY_WITH_TIMEOUT(linkAt(rb).retracted, 30000);
+    QVERIFY(linkAt(ra).retracted && linkAt(rb).text.isEmpty());
+    QCOMPARE(postsOf(rb, *room).size(), 2);
+
+    QVERIFY(ra.setInfo(*room, QStringLiteral("Links"), QString(), 0, {}).has_value());
+    QTRY_VERIFY_WITH_TIMEOUT(linkAt(rb).text == QStringLiteral("a link"), 30000);
+    QVERIFY(!linkAt(rb).retracted);
 }
 
 // §2.8: a change is shown as a post only while its target is held and it doesn't count

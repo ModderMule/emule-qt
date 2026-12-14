@@ -312,7 +312,12 @@ const Ed3kRoomTab::Post* Ed3kRoomTab::lastPostOf(const QString& key) const
 
 bool Ed3kRoomTab::canChange(const Post& p, bool retract) const
 {
-    if (p.retracted || p.author.isEmpty() || p.author != memberKey())
+    if (p.retracted || p.author.isEmpty())
+        return false;
+    // a moderator at any time, but not another moderator's. Not canModerate(): an owner out of the mods can't
+    if (retract && isModerator(memberKey()) && (p.author == memberKey() || !isModerator(p.author)))
+        return true;
+    if (p.author != memberKey())
         return false;
     const qint64 window = m_row.value(retract ? QStringLiteral("retractSecs") : QStringLiteral("editSecs")).toInteger();
     return window > 0 && QDateTime::currentSecsSinceEpoch() - p.sent <= window;
