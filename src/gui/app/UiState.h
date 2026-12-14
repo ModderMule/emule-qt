@@ -616,6 +616,16 @@ public:
         scheduleSave();
     }
 
+    /// Search methods left out of the Search panel's list, as SearchType values.
+    [[nodiscard]] const QList<int>& hiddenSearchMethods() const { return m_hiddenSearchMethods; }
+    void setHiddenSearchMethods(const QList<int>& types)
+    {
+        if (m_hiddenSearchMethods == types)
+            return;
+        m_hiddenSearchMethods = types;
+        scheduleSave();
+    }
+
     /// Search box auto completion history, newest first.
     [[nodiscard]] const QStringList& searchHistory() const { return m_searchHistory; }
     void setSearchHistory(const QStringList& history)
@@ -753,6 +763,7 @@ private:
     bool m_searchHideRelatedContent = true;
     bool m_searchCompleteOnly = false;
     int  m_searchLastMethod = -1;     ///< -1 = never saved
+    QList<int> m_hiddenSearchMethods;
     QStringList m_searchHistory;
     int  m_transferTopView = -1;      ///< -1 = never saved
     int  m_transferBottomView = -1;

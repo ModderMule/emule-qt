@@ -2237,6 +2237,13 @@ private slots:
         QCOMPARE(cfg.userHash, hash);
         QCOMPARE(cfg.cryptTCPPaddingLength, static_cast<uint8>(200));
 
+        // over IPC; 255 would be a modulo by zero in a uint8
+        Preferences gui;
+        gui.updateFromCbor(prefs.toIpcMap());
+        QCOMPARE(gui.cryptTCPPaddingLength(), static_cast<uint8>(200));
+        prefs.setCryptTCPPaddingLength(255);
+        QCOMPARE(prefs.cryptTCPPaddingLength(), static_cast<uint8>(254));
+
         // Strict propagates only when explicitly set.
         prefs.setCryptLayerRequiredStrict(true);
         QCOMPARE(prefs.obfuscationConfig().cryptLayerRequiredStrict, true);

@@ -5491,6 +5491,9 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         thePrefs.setMaxHalfConnections(static_cast<uint16>(val.toInteger()));
     else if (key == QStringLiteral("maxServedBuddies"))
         thePrefs.setMaxServedBuddies(static_cast<uint16>(std::clamp<qint64>(val.toInteger(), 0, Preferences::kMaxServedBuddiesLimit)));
+    else if (key == QStringLiteral("cryptTCPPaddingLength"))
+        thePrefs.setCryptTCPPaddingLength(static_cast<uint8>(
+            std::clamp<qint64>(val.toInteger(), 0, Preferences::kMaxCryptTCPPadding)));
     else if (key == QStringLiteral("serverKeepAliveTimeout"))
         thePrefs.setServerKeepAliveTimeout(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("filterLANIPs")) {

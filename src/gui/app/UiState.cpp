@@ -195,6 +195,7 @@ void UiState::load(const QString& configDir)
         m_searchHideRelatedContent = root["searchHideRelatedContent"].as<bool>(m_searchHideRelatedContent);
         m_searchCompleteOnly = root["searchCompleteOnly"].as<bool>(m_searchCompleteOnly);
         m_searchLastMethod = root["searchLastMethod"].as<int>(m_searchLastMethod);
+        m_hiddenSearchMethods = readIntList(root, "hiddenSearchMethods");
         m_transferTopView = root["transferTopView"].as<int>(m_transferTopView);
         m_transferBottomView = root["transferBottomView"].as<int>(m_transferBottomView);
         if (auto hist = root["searchHistory"]; hist && hist.IsSequence()) {
@@ -355,6 +356,8 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "searchCompleteOnly" << YAML::Value << m_searchCompleteOnly;
     if (m_searchLastMethod >= 0)
         out << YAML::Key << "searchLastMethod" << YAML::Value << m_searchLastMethod;
+    if (!m_hiddenSearchMethods.isEmpty())
+        writeIntList(out, "hiddenSearchMethods", m_hiddenSearchMethods);
     if (m_transferTopView >= 0)
         out << YAML::Key << "transferTopView" << YAML::Value << m_transferTopView;
     if (m_transferBottomView >= 0)

@@ -1429,7 +1429,7 @@ void Preferences::setNatTraversalStrictObfuscation(bool val) { set(&Data::natTra
 
 uint8 Preferences::cryptTCPPaddingLength() const { return get(&Data::cryptTCPPaddingLength); }
 
-void Preferences::setCryptTCPPaddingLength(uint8 val) { set(&Data::cryptTCPPaddingLength, val); }
+void Preferences::setCryptTCPPaddingLength(uint8 val) { set(&Data::cryptTCPPaddingLength, std::min(val, kMaxCryptTCPPadding)); }
 
 // ---------------------------------------------------------------------------
 // Getters / setters — Proxy
@@ -5014,6 +5014,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("cryptLayerRequested"), cryptLayerRequested());
     prefs.insert(QStringLiteral("cryptLayerRequired"), cryptLayerRequired());
     prefs.insert(QStringLiteral("cryptLayerRequiredStrict"), cryptLayerRequiredStrict());
+    prefs.insert(QStringLiteral("cryptTCPPaddingLength"), static_cast<qint64>(cryptTCPPaddingLength()));
     prefs.insert(QStringLiteral("natTraversalStrictObfuscation"), natTraversalStrictObfuscation());
     prefs.insert(QStringLiteral("useSafeKad"), useSafeKad());
     prefs.insert(QStringLiteral("useFastKad"), useFastKad());
@@ -5526,6 +5527,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->cryptLayerRequested       = p.value(QStringLiteral("cryptLayerRequested")).toBool();
     m_data->cryptLayerRequired        = p.value(QStringLiteral("cryptLayerRequired")).toBool();
     m_data->cryptLayerRequiredStrict  = p.value(QStringLiteral("cryptLayerRequiredStrict")).toBool();
+    m_data->cryptTCPPaddingLength     = static_cast<uint8>(
+        std::clamp<qint64>(p.value(QStringLiteral("cryptTCPPaddingLength")).toInteger(128), 0, kMaxCryptTCPPadding));
     m_data->natTraversalStrictObfuscation = p.value(QStringLiteral("natTraversalStrictObfuscation")).toBool();
     m_data->useSecureIdent            = p.value(QStringLiteral("useSecureIdent")).toBool();
     m_data->antiLeecher               = p.value(QStringLiteral("antiLeecher")).toBool(true);
@@ -5907,8 +5910,8 @@ void Preferences::validate()
     m_data->maxServedBuddies = std::min<uint16>(m_data->maxServedBuddies, kMaxServedBuddiesLimit);
 
     // cryptTCPPaddingLength: clamp 0–254
-    if (m_data->cryptTCPPaddingLength > 254)
-        m_data->cryptTCPPaddingLength = 254;
+    if (m_data->cryptTCPPaddingLength > kMaxCryptTCPPadding)
+        m_data->cryptTCPPaddingLength = kMaxCryptTCPPadding;
 
     // proxyType: clamp 0–5
     if (m_data->proxyType < 0 || m_data->proxyType > 5)
@@ -6246,7 +6249,8 @@ bool Preferences::load(const QString& filePath)
             m_data->cryptLayerRequiredStrict = e["cryptLayerRequiredStrict"].as<bool>(m_data->cryptLayerRequiredStrict);
             m_data->natTraversalStrictObfuscation =
                 e["natTraversalStrictObfuscation"].as<bool>(m_data->natTraversalStrictObfuscation);
-            m_data->cryptTCPPaddingLength = static_cast<uint8>(e["cryptTCPPaddingLength"].as<int>(m_data->cryptTCPPaddingLength));
+            m_data->cryptTCPPaddingLength = static_cast<uint8>(
+                std::clamp<int>(e["cryptTCPPaddingLength"].as<int>(m_data->cryptTCPPaddingLength), 0, kMaxCryptTCPPadding));
         }
 
         // Proxy

@@ -25,6 +25,7 @@
 #include "utils/ArchiveContentsIpc.h"
 #include "utils/MetaResultActions.h"
 #include "utils/PreviewLauncher.h"
+#include "utils/SearchMethods.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/Ed3kLinkMenu.h"
@@ -234,13 +235,7 @@ void SearchPanel::setIpcClient(IpcClient* client)
         updateSweepProgress();
     });
 
-    // Restore the last-used search method. Stored as the SearchType value, not the
-    // combo index — startSearchFromExternal() already reads the combo as data, and an
-    // index would silently mean a different method if the entries were ever reordered.
-    const int lastMethod = theUiState.searchLastMethod(static_cast<int>(SearchType::Kademlia));
-    if (const int idx = m_methodCombo->findData(lastMethod); idx >= 0)
-        m_methodCombo->setCurrentIndex(idx);
-    onMethodChanged();   // index 0 emits no change
+    onMethodChanged();   // the form was built before its filters
 
     loadSearches();
     refreshKnownTypes();
@@ -267,6 +262,8 @@ void SearchPanel::setDownloadModel(DownloadListModel* model)
 
 void SearchPanel::applyDisplayOptions()
 {
+    m_forcedMethod = -1;
+    rebuildMethodCombo();
     m_resultView->applyExtColumns(thePrefs.showExtControls());
     m_feedsBtn->setVisible(thePrefs.showExtControls());
 }
@@ -274,21 +271,14 @@ void SearchPanel::applyDisplayOptions()
 void SearchPanel::setEd3kMethodVisible(bool visible)
 {
     // ed3k and its live channel search (batch 14: SearchType::Ed3kLive) come and go together
-    const QString icon = QStringLiteral(":/icons/Ed3k.ico");
-    setMethodEntriesVisible({{static_cast<int>(SearchType::Ed3k), tr("ed3k"), icon},
-                             {static_cast<int>(SearchType::Ed3kLive), tr("ed3k Channel (live)"), icon}},
-                            visible);
+    m_ed3kMethods = visible;
+    rebuildMethodCombo();
 }
 
 void SearchPanel::setTorrentSearchVisible(bool visible)
 {
-    // back in their place behind the Usenet twins
-    const QString icon = QStringLiteral(":/icons/Torrent.ico");
-    setMethodEntriesVisible({{static_cast<int>(SearchType::TorrentIndexer), tr("Torrent (Indexer)"), icon,
-                              static_cast<int>(SearchType::UsenetIndexer)},
-                             {static_cast<int>(SearchType::MetaTorrent), tr("Torrent (Server)"), icon,
-                              static_cast<int>(SearchType::MetaUsenet)}},
-                            visible);
+    m_torrentMethods = visible;
+    rebuildMethodCombo();
     if (m_showTorrentCheck && m_showTorrentCheck->isHidden() == visible) {
         m_showTorrentCheck->setVisible(visible);
         for (SearchTab& tab : m_tabs)
@@ -321,6 +311,10 @@ void SearchPanel::startSearchFromExternal(const QString& expression,
 
 void SearchPanel::selectMethod(int searchType)
 {
+    if (m_methodCombo->findData(searchType) < 0) {
+        m_forcedMethod = searchType;
+        rebuildMethodCombo();
+    }
     if (const int idx = m_methodCombo->findData(searchType); idx >= 0)
         m_methodCombo->setCurrentIndex(idx);
 }
@@ -496,28 +490,9 @@ QWidget* SearchPanel::createSearchBar()
     typeRow->addWidget(m_typeCombo);
     typeRow->addWidget(new QLabel(tr("Method:"), container));
     m_methodCombo = new QComboBox(container);
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/KadServer.ico")),  tr("Automatic"),    0);  // SearchType::Automatic
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/SearchKad.ico")),  tr("Kad Network"),  3);  // SearchType::Kademlia
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Server.ico")),     tr("Ed2k Server"),  1);  // SearchType::Ed2kServer
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Global.ico")),     tr("Ed2k Global"),  2);  // SearchType::Ed2kGlobal
-    // Not in "Automatic": an indexer search spends a paid quota and hands the
-    // query to a third party, so it has to be chosen deliberately. See the note
-    // on resolveAutomaticSearchType().
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/UsenetSearch.ico")),
-                           tr("Usenet (Indexer)"), 5);  // SearchType::UsenetIndexer
-    // torznab accounts: Jackett, Prowlarr
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
-                           tr("Torrent (Indexer)"), 11);  // SearchType::TorrentIndexer
-    // Asked of an eD2K server's catalogue (eNode Meta API): the connected server
-    // if it has one, else the best known one. Not in "Automatic" either.
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Usenet.ico")),
-                           tr("Usenet (Server)"), 6);   // SearchType::MetaUsenet
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Torrent.ico")),
-                           tr("Torrent (Server)"), 7);  // SearchType::MetaTorrent
-    m_methodCombo->addItem(skinIcon(QStringLiteral(":/icons/Web.ico")),
-                           tr("Web (Server)"), 8);      // SearchType::MetaWeb
-    // the ed3k node's keyword search (Protocol.md §10.3); no MFC original. Only while enabled
-    setEd3kMethodVisible(thePrefs.ed3kEnabled());
+    m_ed3kMethods = thePrefs.ed3kEnabled();
+    m_torrentMethods = thePrefs.btEnabled();
+    rebuildMethodCombo();
     connect(m_methodCombo, &QComboBox::currentIndexChanged, this, &SearchPanel::onMethodChanged);
     typeRow->addWidget(m_methodCombo);
     m_resetBtn = new QPushButton(tr("Reset"), container);
@@ -3593,8 +3568,7 @@ void SearchPanel::applyRequestToUi(const SearchRequest& req)
     // the two kinds have different type lists: switch the method when they differ
     if (const bool indexer = isIndexerSearchType(static_cast<SearchType>(req.method));
         indexer != m_typeComboIndexer) {
-        if (const int idx = m_methodCombo->findData(req.method); idx >= 0)
-            m_methodCombo->setCurrentIndex(idx);
+        selectMethod(req.method);
     }
     onResetFilters();
     m_nameEdit->setText(req.expression);
@@ -4073,23 +4047,53 @@ std::function<bool(const QString&)> SearchPanel::pausedLookup() const
     };
 }
 
-void SearchPanel::setMethodEntriesVisible(std::initializer_list<MethodEntry> entries, bool visible)
+void SearchPanel::rebuildMethodCombo()
 {
-    for (const MethodEntry& e : entries) {
-        const int idx = m_methodCombo->findData(e.id);
-        if (visible && idx < 0) {
-            const int after = e.after < 0 ? -1 : m_methodCombo->findData(e.after);
-            const int at = after < 0 ? m_methodCombo->count() : after + 1;
-            m_methodCombo->insertItem(at, skinIcon(e.icon), e.text, e.id);
-            // daemon prefs land after the restore in the ctor
-            if (theUiState.searchLastMethod(0) == e.id)
-                m_methodCombo->setCurrentIndex(at);
-        } else if (!visible && idx >= 0) {
-            if (m_methodCombo->currentIndex() == idx)
-                m_methodCombo->setCurrentIndex(m_methodCombo->findData(static_cast<int>(SearchType::Kademlia)));
-            m_methodCombo->removeItem(idx);
-        }
+    const QList<int> hidden = theUiState.hiddenSearchMethods();
+    QList<SearchMethodEntry> available;
+    QList<SearchMethodEntry> shown;
+    for (const SearchMethodEntry& e : searchMethodEntries()) {
+        if (isEd3kSearchType(e.type) && !m_ed3kMethods)
+            continue;
+        if ((e.type == SearchType::TorrentIndexer || e.type == SearchType::MetaTorrent) && !m_torrentMethods)
+            continue;
+        available.append(e);
+        const int id = static_cast<int>(e.type);
+        if (id == m_forcedMethod || !hidden.contains(id))
+            shown.append(e);
     }
+    if (shown.isEmpty())
+        shown = available;   // the only methods left belong to a switched-off network
+
+    QList<int> before;
+    for (int i = 0; i < m_methodCombo->count(); ++i)
+        before.append(m_methodCombo->itemData(i).toInt());
+    QList<int> after;
+    for (const SearchMethodEntry& e : std::as_const(shown))
+        after.append(static_cast<int>(e.type));
+    if (before == after)
+        return;
+
+    const int current = before.isEmpty() ? -1 : m_methodCombo->currentData().toInt();
+    // the last used one, when it just appeared: daemon prefs land after the ctor
+    const int last = theUiState.searchLastMethod(static_cast<int>(SearchType::Kademlia));
+    int pick = after.first();
+    if (after.contains(last) && !before.contains(last))
+        pick = last;
+    else if (after.contains(current))
+        pick = current;
+    else if (after.contains(static_cast<int>(SearchType::Kademlia)))
+        pick = static_cast<int>(SearchType::Kademlia);
+
+    {
+        const QSignalBlocker blocker(m_methodCombo);
+        m_methodCombo->clear();
+        for (const SearchMethodEntry& e : std::as_const(shown))
+            m_methodCombo->addItem(skinIcon(e.icon), e.text, static_cast<int>(e.type));
+        m_methodCombo->setCurrentIndex(static_cast<int>(after.indexOf(pick)));
+    }
+    if (pick != current && !before.isEmpty())
+        onMethodChanged();
 }
 
 bool SearchPanel::torrentResultsShown() const

@@ -533,6 +533,7 @@
     <ClInclude Include="utils\PreviewLauncher.h" />
     <ClInclude Include="utils\ArchivePreviewFile.h" />
     <ClInclude Include="utils\TextLinks.h" />
+    <ClInclude Include="utils\SearchMethods.h" />
     <ClInclude Include="utils\StatusBarNotifier.h" />
     <ClInclude Include="utils\WebServices.h" />
     <ClInclude Include="app\SkinEngine.h" />

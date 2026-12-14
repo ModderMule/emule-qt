@@ -154,7 +154,8 @@ public:
                                  int method = -1,
                                  const QString& tabTitle = {});
 
-    /// Pick a method in the combo by SearchType value; no-op when hidden or unknown
+    /// Pick a method in the combo by SearchType value. One hidden in Options comes back until
+    /// the options are applied again; no-op when its network is off or it is unknown
     void selectMethod(int searchType);
 
     /// "Search Related Files": ask the connected server what else the sharers of these
@@ -398,10 +399,9 @@ private:
     void updateMoreButton();
     /// Grey the result check boxes neither the form's method nor the open tab uses.
     void updateNetworkChecks();
-    /// One method combo entry; @a after = the entry it goes behind, -1 = at the end
-    struct MethodEntry { int id; QString text; QString icon; int after = -1; };
-    /// Add or drop @p entries; a dropped current method falls back to Kad
-    void setMethodEntriesVisible(std::initializer_list<MethodEntry> entries, bool visible);
+    /// Fill the method combo: network on and not hidden in Options. A dropped current
+    /// method falls back to Kad, else to the first entry.
+    void rebuildMethodCombo();
     /// "Torrent results" ticked and not hidden by a switched-off BitTorrent
     [[nodiscard]] bool torrentResultsShown() const;
     /// Hide the rows of unticked networks. A tab that asked for one network shows all.
@@ -422,6 +422,9 @@ private:
     QPushButton* m_cancelBtn = nullptr;
     QComboBox* m_typeCombo = nullptr;
     QComboBox* m_methodCombo = nullptr;
+    bool m_ed3kMethods = false;           ///< ed3k node on
+    bool m_torrentMethods = false;        ///< BitTorrent on
+    int m_forcedMethod = -1;              ///< in the combo although hidden, see selectMethod()
     QPushButton* m_resetBtn = nullptr;
     QPushButton* m_feedsBtn = nullptr;    ///< ext controls only
     QProgressBar* m_sweepProgress = nullptr;

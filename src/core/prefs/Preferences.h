@@ -578,6 +578,8 @@ public:
     void setNatTraversalStrictObfuscation(bool val);
     void setCryptLayerRequiredStrict(bool val);
 
+    /// Most random bytes after an obfuscated client TCP handshake (MFC cap 254)
+    static constexpr uint8 kMaxCryptTCPPadding = 254;
     [[nodiscard]] uint8 cryptTCPPaddingLength() const;
     void setCryptTCPPaddingLength(uint8 val);
 

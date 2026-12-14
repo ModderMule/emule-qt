@@ -8,9 +8,11 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QCompleter>
 #include <QLineEdit>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QStringListModel>
 #include <QTest>
 #include <QTimer>
@@ -25,6 +27,23 @@ QLineEdit* nameEdit(SearchPanel& panel)
         if (edit->completer())
             return edit;
     return nullptr;
+}
+
+QComboBox* methodCombo(SearchPanel& panel)
+{
+    for (auto* combo : panel.findChildren<QComboBox*>())
+        if (combo->findText(QStringLiteral("Kad Network")) >= 0 || combo->findText(QStringLiteral("Ed2k Server")) >= 0)
+            return combo;
+    return nullptr;
+}
+
+/// SearchType values in the method combo, top to bottom
+QList<int> methods(const QComboBox* combo)
+{
+    QList<int> ids;
+    for (int i = 0; i < combo->count(); ++i)
+        ids.append(combo->itemData(i).toInt());
+    return ids;
 }
 
 /// Type @p prefix and wait for the history drop-down.
@@ -139,6 +158,50 @@ private slots:
         triggerMenuEntry(QStringLiteral("Clear Search History"));
         emit edit->customContextMenuRequested(QPoint(5, 5));
         QVERIFY(theUiState.searchHistory().isEmpty());
+    }
+
+    /// Options > Extended: hidden methods leave the combo, whatever the networks do
+    void hiddenMethods()
+    {
+        thePrefs.setEd3kEnabled(false);
+        thePrefs.setBtEnabled(true);
+        theUiState.setSearchLastMethod(3);
+        const auto restore = qScopeGuard([] { theUiState.setHiddenSearchMethods({}); });
+        SearchPanel panel;
+        QComboBox* combo = methodCombo(panel);
+        QVERIFY(combo);
+        const QList<int> all{0, 3, 1, 2, 5, 11, 6, 7, 8};
+        QCOMPARE(methods(combo), all);
+        QCOMPARE(combo->currentData().toInt(), 3);
+
+        // the current one and Kad go: the first left is picked
+        theUiState.setHiddenSearchMethods({0, 3, 5, 11});
+        panel.applyDisplayOptions();
+        QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 7, 8}));
+        QCOMPARE(combo->currentData().toInt(), 1);
+
+        // BitTorrent off and on does not bring a hidden one back
+        panel.setTorrentSearchVisible(false);
+        QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 8}));
+        panel.setTorrentSearchVisible(true);
+        QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 7, 8}));
+
+        // asked for by the caller: shown until the options are applied again
+        panel.selectMethod(5);
+        QCOMPARE(combo->currentData().toInt(), 5);
+        panel.applyDisplayOptions();
+        QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 7, 8}));
+
+        // all that is left belongs to a switched-off network: never empty
+        theUiState.setHiddenSearchMethods({0, 1, 2, 3, 5, 6, 8});
+        panel.applyDisplayOptions();
+        QCOMPARE(methods(combo), (QList<int>{11, 7}));
+        panel.setTorrentSearchVisible(false);
+        QCOMPARE(methods(combo), (QList<int>{0, 3, 1, 2, 5, 6, 8}));
+
+        theUiState.setHiddenSearchMethods({});
+        panel.setTorrentSearchVisible(true);
+        QCOMPARE(methods(combo), all);
     }
 
     /// Right-click on the empty result list before any search must not crash

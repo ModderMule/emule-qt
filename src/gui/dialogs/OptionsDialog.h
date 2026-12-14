@@ -837,6 +837,8 @@ private:
     QSpinBox*     m_maxHalfOpenSpin = nullptr;
     QSpinBox*     m_maxServedBuddiesSpin = nullptr;
     QSpinBox*     m_serverKeepAliveSpin = nullptr;
+    QSpinBox*     m_cryptPaddingSpin = nullptr;
+    QList<std::pair<int, QCheckBox*>> m_searchMethodChecks;   ///< SearchType value → box
     QSpinBox*     m_minFreeDiskSpaceSpin = nullptr;
     QCheckBox*    m_useCreditSystemCheck = nullptr;
     QCheckBox*    m_rememberUploadQueueCheck = nullptr;

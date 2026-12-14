@@ -182,6 +182,7 @@ private slots:
     void theIpcLogBoxShowsTheStoredValue();
     void anEmptiedLedgerUrlTakesTheDefault();
     void aLargeQueueSizeSurvivesTheSlider();
+    void extendedPagePaddingAndSearchMethods();
     void theSlotTargetRateSurvivesTheSlider();
     void aLargeConnectionLimitSurvivesTheSpin();
     void extendedValuesComeFromThePrefsNotFallbacks();
@@ -691,6 +692,34 @@ void TestOptionsDialogSizing::aLargeQueueSizeSurvivesTheSlider()
     QCOMPARE(queue->minimum(), 20);
     QCOMPARE(queue->value(), 420);
     thePrefs.setQueueSize(5000);
+}
+
+/// Extended: the handshake padding and the Search page's methods load; one method always stays.
+void TestOptionsDialogSizing::extendedPagePaddingAndSearchMethods()
+{
+    thePrefs.setCryptTCPPaddingLength(254);
+    theUiState.setHiddenSearchMethods({0, 5});
+    const auto restore = qScopeGuard([] {
+        thePrefs.setCryptTCPPaddingLength(128);
+        theUiState.setHiddenSearchMethods({});
+    });
+    OptionsDialog dlg(nullptr, nullptr);
+    const QWidget* page = stackOf(dlg)->widget(OptionsDialog::PageExtended);
+    const auto* padding = page->findChild<QSpinBox*>(QStringLiteral("cryptPadding"));
+    QVERIFY(padding);
+    QCOMPARE(padding->value(), 254);
+
+    QList<QCheckBox*> checks;
+    for (int id : {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11}) {
+        auto* check = page->findChild<QCheckBox*>(QStringLiteral("searchMethod%1").arg(id));
+        QVERIFY(check);
+        QCOMPARE(check->isChecked(), id != 0 && id != 5);
+        checks.append(check);
+    }
+    for (QCheckBox* check : checks)
+        if (check->isChecked())
+            check->click();
+    QCOMPARE(std::ranges::count_if(checks, &QCheckBox::isChecked), 1);
 }
 
 /// Unchecked = automatic (0); a stored rate ticks the box and lands on the slider.

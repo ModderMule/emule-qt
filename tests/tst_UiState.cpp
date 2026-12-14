@@ -57,6 +57,7 @@ void tst_UiState::roundTrip_searchAndTransferKeys()
         UiState s;
         s.load(cfg.path());
         s.setSearchLastMethod(1);
+        s.setHiddenSearchMethods({0, 5});
         s.setSearchHistory({QStringLiteral("ubuntu"), QStringLiteral("a, b: \"c\"")});
         s.setTransferViews(2, 3);
         s.save();
@@ -64,6 +65,7 @@ void tst_UiState::roundTrip_searchAndTransferKeys()
     UiState r;
     r.load(cfg.path());
     QCOMPARE(r.searchLastMethod(9), 1);
+    QCOMPARE(r.hiddenSearchMethods(), (QList<int>{0, 5}));
     QCOMPARE(r.searchHistory(), (QStringList{QStringLiteral("ubuntu"), QStringLiteral("a, b: \"c\"")}));
     QCOMPARE(r.transferTopView(9), 2);
     QCOMPARE(r.transferBottomView(9), 3);
@@ -75,6 +77,7 @@ void tst_UiState::fallbacks_whenNeverSaved()
     UiState s;
     s.load(cfg.path());
     QCOMPARE(s.searchLastMethod(3), 3);
+    QVERIFY(s.hiddenSearchMethods().isEmpty());
     QCOMPARE(s.transferTopView(0), 0);
     QCOMPARE(s.transferBottomView(1), 1);
     QVERIFY(s.searchHistory().isEmpty());
