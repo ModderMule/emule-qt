@@ -9,6 +9,7 @@
 #include <QTest>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QTemporaryDir>
 #include <QString>
@@ -41,6 +42,34 @@ constexpr qint64 timeLimitMs(qint64 ms)
     return ms;
 #endif
 }
+
+/// Keeps @p path from being deleted while it lives: another handle (Windows), a folder
+/// without write access elsewhere.
+class HeldFile {
+public:
+    explicit HeldFile(const QString& path)
+        : m_file(path)
+        , m_dir(QFileInfo(path).absolutePath())
+    {
+#ifdef Q_OS_WIN
+        (void)m_file.open(QIODevice::ReadOnly);   // plain QFile: no FILE_SHARE_DELETE
+#else
+        QFile::setPermissions(m_dir, QFile::ReadOwner | QFile::ExeOwner);
+#endif
+    }
+    ~HeldFile()
+    {
+#ifndef Q_OS_WIN
+        QFile::setPermissions(m_dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+#endif
+    }
+    HeldFile(const HeldFile&) = delete;
+    HeldFile& operator=(const HeldFile&) = delete;
+
+private:
+    QFile m_file;
+    QString m_dir;
+};
 
 /// RAII temporary directory that self-cleans on destruction.
 /// Use this instead of raw QTemporaryDir for deterministic cleanup.

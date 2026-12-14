@@ -1457,6 +1457,12 @@
     <ClInclude Include="utils\FileRelocate.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\LateRemovals.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\YamlFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\FolderList.h">
       <Filter>Header Files</Filter>
     </ClInclude>

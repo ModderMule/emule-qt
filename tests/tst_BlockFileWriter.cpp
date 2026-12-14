@@ -1,6 +1,8 @@
 /// @file tst_BlockFileWriter.cpp
 /// @brief BlockFileWriter: ordered block writes off the main thread, discard, flush, remove, size.
 
+#include "TestHelpers.h"
+
 #include "utils/BlockFileWriter.h"
 
 #include <QFile>
@@ -31,7 +33,56 @@ private slots:
     void sizeOf_tellsAfterTheQueuedOnes();
     void remove_leavesNoBytesCounted();
     void discard_closesTheFile();
+    void remove_heldFileGoesOnceFree();
+    void remove_heldFileWrittenAgainStays();
 };
+
+// a reader has the file open (Windows): tried again, the folder goes after it
+void TestBlockFileWriter::remove_heldFileGoesOnceFree()
+{
+    QTemporaryDir dir;
+    const QString pkg = dir.filePath(QStringLiteral("pkg"));
+    const QString path = pkg + QStringLiteral("/h.part");
+    BlockFileWriter w(this);
+    w.write(path, 0, QByteArray(1024, 'x'), {});
+    w.flush(path);
+    {
+        eMule::testing::HeldFile held(path);
+        if (QFile::remove(path))
+            QSKIP("nothing is held here (root)");
+        w.remove(path, {pkg});
+        w.flush(path);
+        QVERIFY(QFile::exists(path));
+        qint64 told = -2;
+        w.sizeOf(path, [&](qint64 size) { told = size; });
+        QTRY_COMPARE(told, qint64(-1));   // removed, for whoever asks
+    }
+    QTRY_VERIFY(!QFile::exists(path));
+    QTRY_VERIFY(!QFileInfo::exists(pkg));
+}
+
+// added again while the old file was held: its blocks must not go
+void TestBlockFileWriter::remove_heldFileWrittenAgainStays()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("i.part"));
+    BlockFileWriter w(this);
+    w.write(path, 0, QByteArray(1024, 'x'), {});
+    w.flush(path);
+    {
+        eMule::testing::HeldFile held(path);
+        if (QFile::remove(path))
+            QSKIP("nothing is held here (root)");
+        w.remove(path);
+        w.flush(path);
+        w.write(path, 0, QByteArray(1024, 'y'), {});
+        w.flush(path);
+    }
+    QTest::qWait(1000);   // past the next try
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.read(1), QByteArrayLiteral("y"));
+}
 
 void TestBlockFileWriter::write_landsInOrderThenTellsOnTheContextThread()
 {

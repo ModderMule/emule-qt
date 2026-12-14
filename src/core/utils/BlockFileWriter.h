@@ -9,6 +9,8 @@
 /// open while writes for it are queued and is closed once none are. Removes and size checks of
 /// part files queue here too: a stat or unlink on that disk stalled the core the same way.
 
+#include "utils/LateRemovals.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QString>
@@ -56,7 +58,8 @@ public:
     bool whenWritten(const QString& path, Done then);
     /// Drops what is queued for @p path (no done() for it), then removes the file once a write
     /// of it in progress ended, no wait; then each of @p rmdirs if empty. Writes queued after
-    /// it make the file anew. Runs even when the writer goes (a stop).
+    /// it make the file anew. Runs even when the writer goes (a stop). One still held by a
+    /// reader (Windows) is tried again until it is free (LateRemovals).
     void remove(const QString& path, QStringList rmdirs = {});
     /// @p sized with the size of @p path once what is queued before it landed; on the
     /// context's thread.
@@ -86,10 +89,13 @@ private:
     };
 
     void run();
+    /// One more try at a removal that is due; lock held on entry and exit.
+    void retryRemoval(std::unique_lock<std::mutex>& lock);
     /// Writes @p job, lock not held; the error, empty: written.
     QString writeJob(const Job& job);
-    /// Runs @p job, lock not held; the error, empty: done. @p size: what a Size job found.
-    QString runJob(const Job& job, qint64& size);
+    /// Runs @p job, lock not held; the error, empty: done. @p size: what a Size job found;
+    /// @p held: what a Remove could not delete yet.
+    QString runJob(const Job& job, qint64& size, std::optional<LateRemovals::Item>& held);
     [[nodiscard]] bool queued(const QString& path) const;   ///< lock held
     [[nodiscard]] bool queuedWrite(const QString& path) const;   ///< lock held: a Write only
 
@@ -102,6 +108,7 @@ private:
     std::optional<QString> m_writing;
     std::uint64_t m_writingBytes = 0;   ///< of the job running now
     std::set<QString> m_open;           ///< paths of m_files, for discard()
+    LateRemovals m_late;                ///< could not be removed yet
     bool m_stop = false;
     // worker only: files with writes queued, closed once none are
     std::map<QString, std::unique_ptr<QFile>> m_files;

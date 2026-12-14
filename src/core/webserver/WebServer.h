@@ -39,6 +39,7 @@
 #include <vector>
 
 class QHttpServer;
+class QIODevice;
 class QTimer;
 class QHttpServerRequest;
 class QHttpServerResponder;
@@ -505,6 +506,9 @@ private:
     /// for a source with no total yet, which cannot promise a Content-Length.
     /// Reads on the pool, so @p responder is moved from.
     void sendWindow(QHttpServerResponder& responder, PreviewWindow w, const QString& fileName);
+    /// Sends @p device and drops it if the client is gone already
+    void writeDevice(QHttpServerResponder& responder, QIODevice* device,
+                     const QHttpHeaders& headers, QHttpServerResponse::StatusCode status);
     [[nodiscard]] QHttpServerResponse windowResponse(const PreviewWindow& w, const QString& fileName,
                                                      const QByteArray& data) const;
 
