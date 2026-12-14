@@ -943,6 +943,13 @@ emule_add_test(tst_TransferToolbar FOLDER "GUI"
 target_include_directories(tst_TransferToolbar PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_TransferToolbar PRIVATE eMule::Core Qt6::Widgets)
 
+# Windows tray icon: lost by the shell, put back
+emule_add_test(tst_TrayIconWin FOLDER "GUI"
+    SOURCES tst_TrayIconWin.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/TrayIconWin.cpp")
+target_include_directories(tst_TrayIconWin PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
+target_link_libraries(tst_TrayIconWin PRIVATE eMule::Core Qt6::Widgets)
+
 # Kad window: graph of one incoming request
 emule_add_test(tst_KadIncomingGraph FOLDER "GUI"
     SOURCES tst_KadIncomingGraph.cpp

@@ -587,6 +587,7 @@ private:
     bool m_waylandMinimizeHooked = false;
     QSoundEffect* m_notifySound = nullptr;
     QStringList m_lastNotification;   ///< title, text, sound — what was last asked for
+    bool m_trayLostLogged = false;    ///< logged once per outage that the shell lacks our icon
     bool m_popupDropLogged = false;   ///< logged once that a pop-up had no tray icon
     std::function<void()> m_notificationClick;   ///< click on the last pop-up; empty = restore
     QElapsedTimer m_notificationShownAt;   ///< last tray pop-up (mac: own click action only while fresh)
